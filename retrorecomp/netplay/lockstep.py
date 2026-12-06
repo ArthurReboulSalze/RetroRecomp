@@ -153,6 +153,7 @@ class Settings:
     late_token: int = 0
     start_seat_state: tuple | None = None   # ... and the seat mapper's state before that frame (sharing, token, previous)
     watch: bool = False                 # ... as a spectator: `seat` is its peer id, above the seats; it plays no port
+    restart_relaunches: bool = False    # the host: after a late join, its restart relaunches the match (late_join.RESTART_FROM_BOOT)
 
 
 class RecordLog:
@@ -310,6 +311,7 @@ class LockstepDriver(LateJoin):
         self._catch_up = settings.start_frame is not None
         self._late_own = settings.start_frame is not None and not settings.watch
         self._watchers: set[int] = set()        # the host: spectators watching (past their catch-up)
+        self._late_seen = False                 # the host: a member was let in (or watched) since the match began
         self._host_said = -1                    # a spectator catching up: the newest frame the host said it was at
         self._own_from: int | None = None
         self._late_local: tuple | None = None
@@ -785,6 +787,15 @@ class LockstepDriver(LateJoin):
             system &= seat_map.SYS_GAME_MASK     # a game can only ask for a pause; the other control bits come from the worker's requests
         if typing:
             system |= seat_map.SYS_KEYBOARD     # the host types: its record's keys are every seat's this frame
+        if (self.seat == HOST and self._late_seen and self.settings.restart_relaunches and self.outcome is None
+                and (self._request | system) & seat_map.SYS_RESTART):
+            # A machine whose restart in a match goes back to a snapshot of its own first frame (late_join.RESTART_FROM_BOOT): a
+            # member let in late took that snapshot after the image it loaded, so the host's restart relaunches the match.
+            self._request &= ~seat_map.SYS_RESTART
+            self.relaunch_options = self.settings.options
+            self.detail = 'a restart after a player joined late: the match starts again for everyone'
+            self._end('relaunch', pipe.STOP_RELAUNCH, wire.BYE_RELAUNCH)
+            return
         if frame > self.game_frame:
             self._local_at = time.monotonic()
         self.game_frame = max(self.game_frame, frame)

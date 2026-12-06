@@ -367,7 +367,9 @@ class RoomWorker:
         info = pending['info']
         try:
             vacant = pending.get('vacant', 0)
-            late = {'vacant': tuple(range(info.seats - vacant, info.seats)), 'late_join': True} if vacant else {}
+            machine = (pending.get('identity') or {}).get('machine')
+            late = {'vacant': tuple(range(info.seats - vacant, info.seats)), 'late_join': True,
+                    'restart_relaunches': machine in late_join.RESTART_FROM_BOOT} if vacant else {}
             settings = test_settings(Settings(seat=0, seats=info.seats, names=tuple(info.names), **pending['net'], **late),
                                      pending['values'], self.tests)
             self.launched_with = {'info': info, 'identity': pending.get('identity'), 'save': pending.get('save'),

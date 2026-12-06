@@ -33,7 +33,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from retrorecomp.netplay import (LinkSimulator, Settings, rollback, scripted_inputs,      # noqa: E402
+from retrorecomp.netplay import (LinkSimulator, Settings, late_join, rollback, scripted_inputs,      # noqa: E402
                                  session_pipe as pipe, seat_map)
 from retrorecomp.netplay.session_game import SessionGame                                              # noqa: E402
 
@@ -112,6 +112,9 @@ def main() -> int:
     parser.add_argument('--machine', default=None, help='the profile id (a handheld plays in input sharing)')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--json', type=Path, help='write the result row here')
+    parser.add_argument('--restart-at', type=int, default=0,
+                        help='the host restarts everyone in its LOCAL of this frame, after the joins: in place on every seat, or a '
+                             'relaunch of the match on a machine of late_join.RESTART_FROM_BOOT')
     args = parser.parse_args()
     game = args.game.resolve()
     if not game.is_file():
@@ -134,9 +137,15 @@ def main() -> int:
         return driver
 
     problems, row = [], {'game': game.name, 'machine': args.machine, 'tier': 'rollback' if args.rollback else 'delay'}
+    relaunches = args.machine in late_join.RESTART_FROM_BOOT
+    expected = 'relaunch' if args.restart_at and relaunches else 'ended'
+    script = {'kind': 'random', 'seat': 0, 'hold': 12}
+    if args.restart_at:
+        script['system_at'] = {str(args.restart_at): seat_map.SYS_RESTART}
+        row['restart'] = 'relaunch' if relaunches else 'in place'
     try:
-        host = start(0, 'host', vacant=(1,), late_join=True,
-                     local_source=scripted_inputs.local_source({'kind': 'random', 'seat': 0, 'hold': 12}))
+        host = start(0, 'host', vacant=(1,), late_join=True, restart_relaunches=relaunches,
+                     local_source=scripted_inputs.local_source(script))
         host.on_join = lambda seat, what, info: events.put((seat, what, info))
         if not host.reached(args.join_at, WAIT):
             problems.append(f'the host did not reach frame {args.join_at}: {host.outcome} {host.detail}')
@@ -177,8 +186,10 @@ def main() -> int:
     for name, driver in drivers.items():
         print(f'{name}: outcome {driver.outcome} {driver.detail}; {driver.history_frames} frames, {len(driver.digests)} digests; '
               f'catch-up {driver.stats.get("catch_up_frames", 0)}; joins {driver.stats.get("joins", 0)}')
-        if driver.outcome != 'ended':
-            problems.append(f'{name}: {driver.outcome} {driver.detail}')
+        if driver.outcome != expected:
+            problems.append(f'{name}: {driver.outcome} {driver.detail} (expected {expected})')
+        if args.restart_at and expected == 'ended' and list(driver.restarts) != list(drivers['host'].restarts):
+            problems.append(f'{name}: restarted before {list(driver.restarts)}, the host before {list(drivers["host"].restarts)}')
         if name != 'host':
             part = driver.history
             if not part or part != whole[-len(part):]:

@@ -15,7 +15,7 @@ import unittest
 from unittest import mock
 
 from retrorecomp.netplay import (LinkSimulator, LockstepDriver, Settings, input_records as wire, late_join, rollback,
-                                 scripted_inputs, session_pipe as pipe)
+                                 scripted_inputs, seat_map, session_pipe as pipe)
 
 MASK = 0xffffffffffffffff
 TOKEN = 0x5eed_1234_abcd_0042
@@ -44,6 +44,7 @@ class LateGame:
         self.silent_runs = self.live_runs = self.catch_up_runs = 0     # silent: a catch-up's, or a correction's
         self.loaded_from = None
         self.locals = []                    # the frames it reported LOCAL for
+        self.restarts = []                  # the frames it restarted before
         self.errors = []
         self._inbox: queue.Queue = queue.Queue()
         self._sink = None
@@ -153,6 +154,9 @@ class LateGame:
             words = struct.unpack_from(f'<{count}H', payload, 6)
             if frame != self.live:
                 return self._fail(f'RUN {frame} when the game is at {self.live}')
+            if flags & pipe.RUN_RESET:          # its hardware restarts: the same state on every seat, whatever it was
+                self.state = fold(0x5ee7, frame, ())
+                self.restarts.append(frame)
             if flags & pipe.RUN_SILENT:
                 if not (self.depth or self.late):
                     return self._fail('a silent frame without snapshots')
@@ -187,12 +191,14 @@ class Room:
         self.events = collections.defaultdict(list)
         self.joined = threading.Event()
         self.games, self.drivers = {}, {}
+        host_source = host.pop('host_script', None)
         for seat in (0, *present):
             self.games[seat] = LateGame(**host.pop('game', {})) if seat == 0 else LateGame()
             self.drivers[seat] = self._driver(seat, self.games[seat], Settings(
                 seat=seat, seats=seats, delay=2, digest_every=20, keep_history=True, last_frame=last_frame,
                 rollback=rollback_cap, vacant=tuple(vacant) if seat == 0 else (), late_join=seat == 0,
-                local_source=scripted_inputs.local_source({'kind': 'pad', 'seat': seat}), **(host if seat == 0 else {})))
+                local_source=scripted_inputs.local_source(host_source if seat == 0 and host_source else {'kind': 'pad', 'seat': seat}),
+                **(host if seat == 0 else {})))
         self.host = self.drivers[0]
         self.host.on_join = self._on_join
 
@@ -330,6 +336,38 @@ class LateJoinTests(unittest.TestCase):
         self.assertIsNone(wire.decode(data[:-1], 2))
         self.assertIsNone(wire.decode(data[:4] + bytes([4]) + data[5:], 2))      # protocol 4 (session ABI 10) and 5 never meet
         self.assertEqual(wire.PROTO, 5)
+
+
+class RestartAfterLateJoinTests(unittest.TestCase):
+    """A machine whose restart in a match goes back to a snapshot of its own first frame (the Atari ST, the Amiga, the GBA): a member
+    let in late took that snapshot after its loaded image, so after a late join the host's restart relaunches the match. Any other
+    machine restarts in place on every seat, the newcomer included, and the games stay in step."""
+
+    def run_room(self, relaunches):
+        script = {'kind': 'pad', 'seat': 0, 'system_at': {'400': seat_map.SYS_RESTART}}
+        with Room(self, last_frame=700, host_script=script, restart_relaunches=relaunches) as room:
+            self.assertTrue(room.host.reached(120, 30))
+            room.host.let_in(1, TOKEN)
+            self.assertTrue(room.joined.wait(30), room.host.snapshot())
+        return room
+
+    def test_a_restart_after_a_late_join_relaunches_the_match_where_restart_is_a_boot_snapshot(self):
+        room = self.run_room(True)
+        host, late = room.drivers[0], room.drivers[1]
+        self.assertEqual((host.outcome, late.outcome), ('relaunch', 'relaunch'), (host.detail, late.detail))
+        self.assertEqual(host.relaunch_options, host.settings.options)
+        self.assertEqual(room.games[0].restarts, [])                 # nobody restarted in place
+
+    def test_elsewhere_the_restart_happens_in_place_on_every_seat_the_newcomer_included(self):
+        room = self.run_room(False)
+        host, late = room.drivers[0], room.drivers[1]
+        self.assertEqual((host.outcome, late.outcome), ('ended', 'ended'), (host.detail, late.detail))
+        self.assertEqual(len(host.restarts), 1)
+        self.assertEqual(room.games[0].restarts, room.games[1].restarts)
+        self.assertEqual(room.games[0].state, room.games[1].state)
+        common = set(host.digests) & set(late.digests)
+        self.assertTrue(any(frame > host.restarts[0] for frame in common))
+        self.assertEqual({f: host.digests[f] for f in common}, {f: late.digests[f] for f in common})
 
 
 class JoinLimitTests(unittest.TestCase):

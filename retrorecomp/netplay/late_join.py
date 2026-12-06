@@ -40,6 +40,10 @@ MAX_WATCHERS = wire.MAX_WATCHERS     # spectators of a match, at most (peer ids 
 # then. A test names its own (`test_settings`).
 # Measured 6 Dec 2026 (.build/next-version/ABI11-late-join.md, « Step 4 results »): every one passed both tiers with a newcomer and a
 # spectator, and refused the six damaged images. The NES and the Mega Drive join on their own branches (their loaders' fixes).
+# The machines whose restart in a match goes back to a snapshot of their own first frame (the Atari ST's rr_st_snapshot_restart,
+# the Amiga's a_boot, the GBA's g_boot_state): a member let in late took it after the image it loaded, so after a late join the
+# host's restart relaunches the match for everyone instead (the lead's option 3, 6 Dec 2026). The others reset their hardware.
+RESTART_FROM_BOOT: frozenset = frozenset({'atarist', 'amiga', 'gba'})
 PROVEN_MACHINES: frozenset = frozenset({'sms', 'gg', 'gb', 'pce', 'snes', 'msx', 'msx2', 'msx2plus', 'ng', 'cps1', 'cps2', 'amiga'})
 # The largest state image a room hands over (with the kit's header): the largest measured on a proven machine plus a quarter,
 # rounded up to a MiB, never above the kit's own bound (step 4 writes the table in .build/next-version/ABI11-late-join.md).
@@ -188,6 +192,7 @@ class LateJoin:
         if info.get('watch'):                   # a spectator near the match watches: no record to name
             del self._joining[seat]
             self._watchers.add(seat)
+            self._late_seen = True
             self._join_tell(seat, 'watching', {'first': info['first']})
             return
         info['record'] = len(self._records[seat]) + JOIN_MARGIN
@@ -214,6 +219,7 @@ class LateJoin:
         """The host: the newcomer's first own record came. Its seat is no longer vacant; it is a guest like the others."""
         info = self._joining.pop(seat)
         self._vacant.discard(seat)
+        self._late_seen = True
         self._joined_floor = info['first'] if self._joined_floor is None else max(self._joined_floor, info['first'])
         self.stats['joins'] += 1
         self._join_tell(seat, 'joined', {'first': info['first'], 'record': info['record']})

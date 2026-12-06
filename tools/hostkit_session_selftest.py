@@ -1445,6 +1445,34 @@ def late_scenarios(executable: Path, out: Path) -> list[str]:
     passed.append('late join: the host exports the state before frame 20 (header: ABI, frame, token), the late player loads '
                   'it, catches up 20..29 silently and ends on the host\'s digests at frame 30')
 
+    # 1b. A late join, then the host's restart for everyone (RUN_RESET before frame 31 on both seats): the late player restarts
+    # in place as the host does, and both end on the same digests (a machine whose restart goes back to a snapshot of its own
+    # first frame relaunches the match instead: the worker's late_join.RESTART_FROM_BOOT).
+    host = Game(executable, out)
+    setup(host)
+    history = []
+    for frame in range(20):
+        live_frame(host, frame, (0, *remote(frame)), history)
+    host.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 20, token))
+    image = take_image(host)
+    for frame in range(20, 31):
+        live_frame(host, frame, (0, *remote(frame)), history)
+    late = late_game(image, token)
+    for frame in range(20, 31):
+        late.send('RRHK_MSG_RUN', run_payload(frame, history[frame], silent=frame < 30))
+    assert struct.unpack_from('<I', late.expect('RRHK_MSG_DONE'))[0] == 30
+    for game in (host, late):
+        game.send('RRHK_MSG_RUN', run_payload(31, (0, *remote(31)), reset=True))
+        assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 31
+    history.append((0, *remote(31)))
+    for game in (host, late):
+        check_digest(game, history, restarts=(31,))
+        stop(game)
+        code, result, _text = game.finish()
+        assert code == 0 and int(result['digest'], 16) == digest_of(history, restarts=(31,)), (code, result)
+    passed.append('late join then restart: the host restarts everyone before frame 31, the late player restarts in place too, '
+                  'both end on the same digests')
+
     # 2. Crafted images: a wrong token, a changed byte, a truncated image, random bytes, another machine's name, a length
     # beyond its bound: every one is refused at SETUP (REFUSED_SNAPSHOT « late »), no frame runs.
     head = wire.STATE_HEADER + image[32]
