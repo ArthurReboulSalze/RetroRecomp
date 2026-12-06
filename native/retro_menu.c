@@ -244,6 +244,16 @@ void rr_menu_begin_panel(SDL_Renderer *r, int ox, int oy, int unit) {
     rr_menu_box(r, ox, oy, unit, 6, 6, 244, 2, RR_MENU_GOLD, 255);
 }
 
+/* A list that scrolls (Arthur, 6 December 2026: « une petite flèche en bas à droite qui indique qu'il y a des options qu'on peut
+ * faire défiler »): a small gold arrow at the right edge, x 244 to 248, pointing down on the line `bottom` while rows lie below,
+ * and up on the line `top` while rows lie above; nothing when everything fits. `top` and `bottom` are lines' tops, in units. */
+void rr_menu_scroll_marks(SDL_Renderer *r, int ox, int oy, int unit, int top, int bottom, bool above, bool below) {
+    for (int i = 0; i < 3; ++i) {
+        if (above) rr_menu_box(r, ox, oy, unit, 246 - i, top + 3 + i, 1 + 2 * i, 1, RR_MENU_GOLD, 255);
+        if (below) rr_menu_box(r, ox, oy, unit, 244 + i, bottom + 4 + i, 5 - 2 * i, 1, RR_MENU_GOLD, 255);
+    }
+}
+
 void rr_menu_end(SDL_Renderer *r) { SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE); }
 /* F2 pages: title at the left, one small square per page at the right.
  * Pages up to the current one are filled, the current one brightest. */

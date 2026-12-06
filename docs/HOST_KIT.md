@@ -1409,6 +1409,13 @@ X68000 too, without asking again**.
   (`rrhk_computer.inc`). Its foot says « Left/Right: page | Esc: close ». `rrhk_pages_ring` (`rrhk_options.c`) is the ring's pages, the
   F1 page included. Self-test: `tools/hostkit_capabilities_selftest.py` (`ring_help_script`: from F1 in play both ways, Tab, the
   D-pad, from the tiles and back to them).
+* <a id="d59"></a>**D59 — A list that scrolls shows a small arrow** (Arthur, 6 December 2026, relayed by the interface lead: « une
+  petite flèche en bas à droite qui indique qu'il y a des options qu'on peut faire défiler »). Every in-game list with more rows
+  than it shows (the options list, a control page, the F2 tiles past two lines, the gun and pointer page) draws a small gold arrow
+  at its right edge (x 244 to 248): pointing down beside its last shown line while rows lie below, pointing up beside its first
+  while rows lie above; nothing when everything fits. One drawing for every machine, `rr_menu_scroll_marks` (`retro_menu.c`, a few
+  boxes, no image), in place of the former « ^ » and « v » letters. Self-test: `tools/hostkit_capabilities_selftest.py`
+  (`arrows_script`: the options list at its top and its end, the F2 tiles of one line, counted in the picture).
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

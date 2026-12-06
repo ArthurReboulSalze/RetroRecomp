@@ -69,6 +69,8 @@ size_t rr_menu_ascii_text(const char *text, char *out, size_t cap);
 void rr_menu_begin(SDL_Renderer *renderer, int ox, int oy, int unit);
 void rr_menu_begin_panel(SDL_Renderer *renderer, int ox, int oy, int unit);   /* the veil on the canvas only (G1) */
 void rr_menu_end(SDL_Renderer *renderer);
+/* A scrolling list's arrows at its right edge: up on the line `top` (rows above), down on the line `bottom` (rows below). */
+void rr_menu_scroll_marks(SDL_Renderer *renderer, int ox, int oy, int unit, int top, int bottom, bool above, bool below);
 void rr_menu_page_header(SDL_Renderer *renderer, int ox, int oy, int unit,
                          const char *title, int page, int count);
 /* Pixel art of the menus (1.7.4): small icons, block letters, key caps and notice plates, all drawn from packed rows of

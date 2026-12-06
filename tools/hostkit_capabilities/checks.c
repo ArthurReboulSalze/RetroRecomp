@@ -190,6 +190,8 @@ static bool want_digest;
 static Uint32 frame_digest;
 static int blue_seen;
 static bool want_version;            /* G11: count the version line's pixels on the F1 page */
+static bool want_arrows;             /* the scroll arrows of the list drawn, counted in the next picture */
+static int arrows_up, arrows_down, arrows_all;
 static int version_pixels = -1;
 static Uint32 digest_frame(SDL_Renderer *renderer) {
     int w = 0, h = 0;
@@ -220,6 +222,19 @@ static void before_present(SDL_Renderer *renderer) {
         if (w > 0 && read_pixel(renderer, w / 2, h / 2) == 0 && read_pixel(renderer, w / 4, h / 4) == 0 &&
             read_pixel(renderer, w * 3 / 4, h * 3 / 4) == 0 && filter >= 0 && filter < RR_FILTERS) ++black_seen[filter];
         else ++black_wrong;
+    }
+    if (want_arrows && rrhk_ui()->menu) {      /* the scroll arrows: gold pixels in the right edge's column (x 244 to 249) */
+        int ox, oy, unit;
+        rr_menu_panel_layout(renderer, RRHK_PANEL_PERCENT, &ox, &oy, &unit);
+        arrows_up = arrows_down = arrows_all = 0;
+        for (int y = RR_MENU_FIRST_LINE * unit; y < RR_MENU_HINT_LINE * unit; ++y)
+            for (int x = 244 * unit; x < 250 * unit; ++x) {
+                if (read_pixel(renderer, ox + x, oy + y) != 0xefc64fu) continue;
+                ++arrows_all;
+                if (y >= 31 * unit && y < 41 * unit) ++arrows_up;
+                if (y >= 151 * unit && y < 161 * unit) ++arrows_down;
+            }
+        want_arrows = false;
     }
     if (want_version && rrhk_ui()->menu == RRHK_MENU_HELP) {      /* G11: the version line at the foot of the F1 page, drawn */
         int ox, oy, unit;
@@ -1619,6 +1634,23 @@ static void ring_help_script(void) {
     }
 }
 
+/* Arthur, 6 December 2026: « une petite flèche en bas à droite » while a list has more rows below, one at the top right while rows
+ * lie above, none when everything fits: the options list at its top and at its end, then the F2 tiles of one line. */
+static void arrows_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); want_arrows = true; break;
+    case 1: CHECK(!want_arrows && arrows_down > 0 && arrows_up == 0 && arrows_all == arrows_down);
+        rrhk_option_select(rrhk_option_count() - 1); want_arrows = true; break;
+    case 2: CHECK(!want_arrows && arrows_up > 0 && arrows_down == 0 && arrows_all == arrows_up);
+        rrhk_option_select(0); ui->menu = 0; key(SDL_SCANCODE_F2); break;
+    case 3: CHECK(ui->menu == RRHK_MENU_HUB); want_arrows = true; break;
+    case 4: CHECK(!want_arrows && arrows_all == 0); key(SDL_SCANCODE_ESCAPE); break;     /* five tiles, one line: no arrow */
+    case 5: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
 /* 1.7.6: a stick direction bound to a game row on a console profile: captured by F2 (a host-side row refuses it), kept, held in
  * play with the hysteresis of the triggers; the machine's own reading of the sticks is untouched. */
 static void stick_script(void) {
@@ -2676,6 +2708,10 @@ int main(int argc, char **argv) {
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
         CHECK(step >= 4); }
     set_env("RETRORECOMP_TEST_REWIND", "");
+    /* 10g. the scroll arrows of a long list, none on a short one. */
+    begin(arrows_script);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step >= 6);
     /* 10f. G5: the ring through the F1 page. */
     begin(ring_help_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);

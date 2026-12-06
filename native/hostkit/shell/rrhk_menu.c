@@ -261,9 +261,8 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     if (hub_first_line > lines - shown) hub_first_line = lines - shown;
     if (hub_first_line < 0) hub_first_line = 0;
     const int top = shown > 1 ? 38 : 44;
-    if (hub_first_line > 0) rr_menu_text_plain(ren, ox, oy, unit, 245, top + 2, 5, "^", RR_MENU_HINT);
-    if (hub_first_line + shown < lines)
-        rr_menu_text_plain(ren, ox, oy, unit, 245, top + (shown - 1) * (TILE_H + TILE_GAP) + TILE_H - 12, 5, "v", RR_MENU_HINT);
+    rr_menu_scroll_marks(ren, ox, oy, unit, top, top + (shown - 1) * (TILE_H + TILE_GAP) + TILE_H - 10, hub_first_line > 0,
+                         hub_first_line + shown < lines);
     char label[16], title[80], value[80];
     for (int i = hub_first_line * columns; i < tiles && i < (hub_first_line + shown) * columns; ++i) {
         /* The main page centres each line (Restart and Quit under the others); the sub-page keeps the first line's grid, so a
@@ -741,9 +740,9 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         enum { ICON_X = 20, NAME_X = 32, VALUE_X = 104 };     /* 1.7.5: each row has its icon before the name */
         const int first = rrhk_page_scroll();
         const int stick = stick_row();
-        /* 1.7.6: drawn in their own cell (rr_menu_text fits text up to x 242: at 246 it had no room and drew nothing) */
-        if (first > 0) rr_menu_text_plain(ren, ox, oy, unit, 245, RR_MENU_FIRST_LINE, 5, "^", RR_MENU_HINT);
-        if (first + shown < rows) rr_menu_text_plain(ren, ox, oy, unit, 245, RR_MENU_FIRST_LINE + (shown - 1) * RR_MENU_LINE, 5, "v", RR_MENU_HINT);
+        /* the arrows of a list that scrolls, at the right edge (Arthur, 6 December 2026) */
+        rr_menu_scroll_marks(ren, ox, oy, unit, RR_MENU_FIRST_LINE, RR_MENU_FIRST_LINE + (shown - 1) * RR_MENU_LINE, first > 0,
+                             first + shown < rows);
         const int extra = rrhk_pad_rows_here();
         for (int r = first; r < first + shown; ++r) {
             const int a = r - extra;       /* the action or combination of the row; below 0, a machine row */

@@ -197,6 +197,14 @@ F2 (HOST_KIT D58).
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_options.c`, `rrhk_menu.c`, `rrhk_events.c`,
   `hostkit_internal.h`): every export is outdated once. No game stamp moves.
 
+## Every machine with the host kit: a small arrow on the lists that scroll (next release)
+
+A list with more rows than it shows has a small arrow at its right edge, down while rows lie below, up while rows lie above
+(HOST_KIT D59).
+
+- **What moves:** the host stamps of every machine (`native/retro_menu.c`, `retro_menu.h`, `native/hostkit/shell/rrhk_menu.c`,
+  `rrhk_options.c`, `rrhk_pointer.c`): every export is outdated once. No game stamp moves.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made

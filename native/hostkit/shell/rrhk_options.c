@@ -643,10 +643,9 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
             rr_menu_box(renderer, c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_PANEL_RGB, 160);
         }
     }
-    /* ^ and v at the right edge: more lines above or below */
-    if (first > 0) rr_menu_text_plain(renderer, c.ox, c.oy, c.unit, 245, RRHK_TITLE_BODY, 5, "^", RR_MENU_HINT);
-    if (first + OPTION_SHOWN < n)
-        rr_menu_text_plain(renderer, c.ox, c.oy, c.unit, 245, RRHK_TITLE_BODY + (OPTION_SHOWN - 1) * RR_MENU_LINE, 5, "v", RR_MENU_HINT);
+    /* the arrows at the right edge: more lines above or below */
+    rr_menu_scroll_marks(renderer, c.ox, c.oy, c.unit, RRHK_TITLE_BODY, RRHK_TITLE_BODY + (OPTION_SHOWN - 1) * RR_MENU_LINE, first > 0,
+                         first + OPTION_SHOWN < n);
     const bool computer = all.keys[rr_options.row] == RR_ROW_FKEYS;
     if (rr_options.status[0]) rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, rr_options.status, RR_MENU_GOLD);
     else rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228,
