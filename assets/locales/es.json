@@ -1395,7 +1395,8 @@
     "patch_form_order": "El parche se aplicó a la imagen en el orden de bytes de la máquina (CRC32 {crc}), la forma que usan los autores de parches.",
     "patch_form_header_order": "El parche se aplicó a la imagen sin su cabecera de copiadora y desentrelazada (CRC32 {crc}), la forma que usan los autores de parches.",
     "patch_form_image": "El parche correspondía a la imagen del juego propia de la máquina (CRC32 {crc}), no al archivo tal como lo guardas.",
-    "apply_patch_on_file": "Aplicar un hack al archivo con su cabecera (parches antiguos)…"
+    "apply_patch_on_file": "Aplicar un hack al archivo con su cabecera (parches antiguos)…",
+    "patch_member_ambiguous": "el parche « {file} » no comprueba nada y su nombre no indica el archivo del set al que va: llámalo como ese archivo (« {example} »)."
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

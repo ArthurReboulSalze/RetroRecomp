@@ -1395,7 +1395,8 @@
     "patch_form_order": "Der Patch wurde auf das Image in der Bytereihenfolge der Maschine angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
     "patch_form_header_order": "Der Patch wurde auf das Image ohne Kopierer-Header und entschachtelt angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
     "patch_form_image": "Der Patch passte zum maschineneigenen Image des Spiels (CRC32 {crc}), nicht zur Datei, wie du sie hast.",
-    "apply_patch_on_file": "Hack auf die Datei mit Header anwenden (alte Patches)…"
+    "apply_patch_on_file": "Hack auf die Datei mit Header anwenden (alte Patches)…",
+    "patch_member_ambiguous": "der Patch « {file} » prüft nichts und sein Name nennt nicht die Datei des Sets, für die er ist: benenne ihn nach dieser Datei (« {example} »)."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

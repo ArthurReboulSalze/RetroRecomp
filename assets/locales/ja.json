@@ -1395,7 +1395,8 @@
     "patch_form_order": "パッチは本体のバイト順のイメージに当てられました (CRC32 {crc})。パッチ作者が使う形式です。",
     "patch_form_header_order": "パッチはコピー機ヘッダーを除き、インターリーブを解いたイメージに当てられました (CRC32 {crc})。パッチ作者が使う形式です。",
     "patch_form_image": "パッチは保存しているファイルではなく、本体側のゲームイメージに一致しました (CRC32 {crc})。",
-    "apply_patch_on_file": "ヘッダー付きのファイルにハックを当てる (以前のパッチ)…"
+    "apply_patch_on_file": "ヘッダー付きのファイルにハックを当てる (以前のパッチ)…",
+    "patch_member_ambiguous": "パッチ « {file} » は何も確認せず、名前からセットのどのファイル用かわかりません。そのファイル名を付けてください (« {example} »)。"
   },
   "runtime": {
     "Internal resolution": "内部解像度",

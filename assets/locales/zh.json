@@ -1395,7 +1395,8 @@
     "patch_form_order": "patch 已应用到机器自身字节排列的映像 (CRC32 {crc})，这是 patch 作者使用的形式。",
     "patch_form_header_order": "patch 已应用到没有复制器文件头并重新排列的映像 (CRC32 {crc})，这是 patch 作者使用的形式。",
     "patch_form_image": "patch 与机器自身的游戏映像一致 (CRC32 {crc})，而不是你保存的文件。",
-    "apply_patch_on_file": "对带文件头的文件应用 hack (旧 patch)…"
+    "apply_patch_on_file": "对带文件头的文件应用 hack (旧 patch)…",
+    "patch_member_ambiguous": "patch « {file} » 不能检查，名称也没有表示是 set 中哪个文件的：请用那个文件名命名 (« {example} »)。"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",
