@@ -148,6 +148,8 @@ static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; 
 static uint64_t zero(void) { return 0; }
 /* Review B1: a machine page as long as the tallest ones (an arcade board's three lines, a computer's, and more), when asked. */
 static int help_extra, help_end;
+static bool own_help_page;            /* NEW-B: the machine draws a page of its own (as a computer's Tab) */
+static bool own_page_hook(RrhkUi *ui, const RrhkMenuCtx *ctx) { (void)ui; (void)ctx; return own_help_page; }
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
     char line[48];
@@ -1674,10 +1676,38 @@ static void help_page_script(void) {
         int height, first, room;
         rrhk_help_layout(&height, &first, &room);
         CHECK(ui->menu == RRHK_MENU_HELP && first == 0);
+        for (int k = 0; k < 40; ++k) key(SDL_SCANCODE_DOWN);
+        break; }
+    case 13: {     /* NEW-B: F7 changes what the page holds (its language): it shows from its top */
+        int height, first, room;
+        rrhk_help_layout(&height, &first, &room);
+        CHECK(first > 0);
+        key(SDL_SCANCODE_F7);
+        break; }
+    case 14: break;
+    case 15: {
+        int height, first, room;
+        rrhk_help_layout(&height, &first, &room);
+        CHECK(ui->menu == RRHK_MENU_HELP && ui->language == 1 && first == 0);
+        rr_language_set(0); ui->language = 0;
+        break; }
+    case 16: for (int k = 0; k < 40; ++k) key(SDL_SCANCODE_DOWN); break;     /* drawn in English first, then scrolled */
+    case 17: {     /* a machine's own page (a computer's Tab): Up and Down do not scroll the kit's under it; back, from the top */
+        int height, first, room;
+        rrhk_help_layout(&height, &first, &room);
+        CHECK(first > 0);
+        own_help_page = true;
+        break; }
+    case 18: { int height, first, room; rrhk_help_layout(&height, &first, &room); CHECK(first == 0); key(SDL_SCANCODE_DOWN); break; }
+    case 19: { int height, first, room; rrhk_help_layout(&height, &first, &room); CHECK(first == 0); own_help_page = false; break; }
+    case 20: {
+        int height, first, room;
+        rrhk_help_layout(&height, &first, &room);
+        CHECK(ui->menu == RRHK_MENU_HELP && first == 0);
         help_extra = 0;
         key(SDL_SCANCODE_ESCAPE);
         break; }
-    case 13: CHECK(ui->menu == 0); stop = true; break;
+    case 21: CHECK(ui->menu == 0); stop = true; break;
     default: break;
     }
 }
@@ -2989,8 +3019,9 @@ int main(int argc, char **argv) {
         ring->actions = coin_actions;
         ring->help_lines = long_cap_lines;          /* a sixteen-character cap drawn on the page */
         begin(help_page_script);
+        ring->help_page = own_page_hook;
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
-        CHECK(step >= 14); }
+        CHECK(step >= 22); }
 
     /* last: review B1's pictures, on request only (the window grows: nothing after them) */
     if (getenv("RR_HELP_SHOTS")) {

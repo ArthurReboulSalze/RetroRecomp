@@ -87,6 +87,8 @@ void rrhk_title_marks(const RrhkMenuCtx *c) {
 
 static bool from_hub;                  /* the page was opened from the F2 tiles (defined with them, below) */
 static int help_first;                 /* the F1 page's first unit shown (review B1, with its drawing below) */
+static unsigned help_signature;         /* NEW-B: what the page held when drawn last */
+static bool help_own;                   /* a machine's own help page (a computer's Tab) was drawn last */
 /* The page rrhk_pages_goto chose: one of the machine's own, or a player's keyboard or gamepad. */
 static void show_page(int control) {
     rrhk_page_at = rrhk.menu == RRHK_MENU_PAGE ? control : 0;
@@ -744,6 +746,10 @@ static void help_page(const RrhkMenuCtx *c, const HelpItem *items, int n) {
     help_body(&measure, HELP_TOP, items, n);
     help_height = rr_menu_extent() > HELP_TOP ? rr_menu_extent() - HELP_TOP : 0;
     help_lines = rr_menu_extent_lines(help_tops, 64);
+    /* NEW-B: other content (F7's language, a machine's lines that changed, back from a computer's own page) opens at its top */
+    const unsigned signature = (unsigned)help_height * 131u + (unsigned)n * 7u + (unsigned)rrhk.language;
+    if (signature != help_signature || help_own) help_first = 0;
+    help_signature = signature; help_own = false;
     const int most = help_most();
     if (help_first > most) help_first = most;
     if (help_first < 0) help_first = 0;
@@ -765,6 +771,7 @@ static void help_page(const RrhkMenuCtx *c, const HelpItem *items, int n) {
 }
 /* Up / Down on the F1 page: the body moves to the line before or after the first one shown. */
 void rrhk_help_scroll(int lines) {
+    if (help_own) return;          /* a computer's own page is shown: nothing of the kit's scrolls under it */
     const int most = help_most();
     for (int step = lines; step; step += step > 0 ? -1 : 1) {
         int next = help_first;
@@ -838,7 +845,8 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     } else if (rrhk.menu == RRHK_MENU_HELP && m->help_page && m->help_page(&rrhk, &ctx)) {
         /* the machine drew a whole page of its own, from RR_MENU_FIRST_LINE (X68000: Tab), with a line of its own on the last line:
          * the foot goes on the hint line above it */
-        own_help = true;
+        own_help = help_own = true;
+        help_first = 0;
         rr_menu_header_compact(ren, ox, oy, unit, rrhk_tr("RetroRecomp - Help", "RetroRecomp - Aide"), -1);
     } else if (rrhk.menu == RRHK_MENU_HELP) {
         rrhk_menu_title(&ctx, rr_tr("Help"));
