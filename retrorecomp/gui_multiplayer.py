@@ -70,7 +70,7 @@ class MultiplayerMixin:
                                                  font=(self.ui_font, 8, 'bold'), padx=3, pady=0, cursor='hand2')
             badge.bind('<Button-1>', lambda event: self.show_nearby())
         badge.configure(text=str(min(count, 99)))
-        badge.place(relx=1.0, rely=0.0, anchor='ne')
+        badge.place(relx=1.0, rely=0.0, x=-2, y=2, anchor='ne')      # inside the rounded corner (interface specialist)
 
     def show_nearby(self):
         window = self.show_multiplayer()
