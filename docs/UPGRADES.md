@@ -155,6 +155,35 @@ Two host modules change, `artwork.py` and `cover_sources.py`: the saved cover's 
 no game's code, runtime or data changes, and an export made before is not affected. New modules `game_titles.py`, `gui_titles.py` and
 `gui_cover_search.py` are in no stamp (interface modules). See [BOXART.md](BOXART.md#readable-titles-and-a-title-typed-when-the-search-misses).
 
+## Neo Geo: the Test button (next release)
+
+The cabinet's Test button, which opens the BIOS system menu (soft DIP switches, calendar, memory management), was out of reach: the game always read it as
+released. It is now the last row of each player's keyboard page of F2, **0** by default (the key of the arcade boards' Test), with no pad button until you bind
+one; held, it opens the menu. A player's saved keys keep their place (the row is added after the ten others). Arcade MVS only: a console AES has no such
+button and the row does nothing there. The menu's « clear backup RAM » erases the game's saves; the help says where the key is, not what to avoid, so
+look before you press.
+
+- **For tests:** a `--script` row takes an optional sixth column, 0 or 1, that holds the button; a script without it is read as before.
+- **What moves:** the `ng` game and host stamps only (`native/neogeo_main.c`, `native/neogeo_input.h`, `native/hostkit/adapters/rrhk_ng.c`); an existing Neo Geo
+  export is outdated at its next conversion and its quick states of the earlier build are refused cleanly. No other machine moves (checked with
+  `.build/stamp-guard/stamps.py` against lead/wave3).
+- **Also:** `tools/hostkit_shell_stubs.h` gets the no-op `rrhk_motion_load` the gyro merge left out; the controls self-test links again.
+
+## Smaller lookup tables in the generated code (next release)
+
+The maps a conversion writes from each ROM position to its native step or function are written by one shared helper, `retrorecomp/dense_tables.py`: the narrowest
+unsigned type that holds every value, and pages written once where long runs are empty or repeat (an idea from popcar2's SNES pull request). Each machine's
+generator moves to it on its own branch, with its own proof: the same native code, the same counted fallback, the same reference comparisons, a smaller
+executable. The helper is in the game stamps of the machines whose generator uses it, twenty in all: CPS-1 and CPS-2, the Game Boy and Color, and the groups
+of the Neo Geo code generator, the arcade 68000 boards and the Mega Drive Z80 generator (Neo Geo, X68000, Amiga 500 and 1200, Atari ST, Mega Drive,
+Mega-CD, 32X, System 16, 18, 24 and 32, X Board, Y Board, Konami, GX400). Their exports are upgraded. The banked Z80 chain (Master System, Game Gear,
+SG-1000, ColecoVision, MSX, CPC, ZX Spectrum) uses its C twin, `native/dense_table_emit.h`, which writes the same text. As with any move of a game stamp, a quick
+state of an earlier export of these machines is refused cleanly (the Neo Geo's state key hashes its code generator); saves are kept. The CPS-1
+generator's revision goes from 16 to 17, so the CPS-1 and CPS-2 paths learned before wait to be qualified again; the X68000's revision stays 2 (its
+translated code does not change). The Mega Drive Z80 generator's guarded variants now name their body by a number into one table: the game code
+changes for the Mega Drive, the Mega-CD and the 32X only, and the stamps of every machine that shares that generator move (the same group:
+Neo Geo, CPS-1, CPS-2, the Sega and Konami boards); the CPS-1 generator's revision goes to 18 for it.
+
 ## Every machine: a game whose every test route is still or black is said so (next release)
 
 A conversion compares the native game with the same machine interpreted, so a game that is black on both sides was delivered as validated (Impact
@@ -366,6 +395,22 @@ The F2 Options page starts with « Settings: Shared / This game »: the same cho
   A value the game reads at power-on (DIP switches) follows at the next restart, as when it is changed by hand.
 - **Multiplayer:** no row in a match, and no profile read there, as before. No change of the session's ABI. Quick states are unchanged.
 - **A game of 1.12.1 beside it:** unchanged; it reads only the variable, which the front-end sets from the header.
+
+## Adventure (ScummVM): this game's own settings, switched in the game (next release)
+
+The Retro-Recomp page of the in-game options starts with « Settings: Shared / This game » (patch `0008-retrorecomp-settings-switch-row.patch`; the work is in
+patch `0005`): the same choice as the front-end's and Compiled Games' « Custom settings », with the same header key as the other machines
+([HOST_KIT D36](HOST_KIT.md#d36), amended 3 December 2026).
+
+- **What moves:** ScummVM's own game and build stamps only (patches 0005 and 0008, and the two excerpts of the host kit that the runtime's identity now counts).
+  Every adventure executable is rebuilt at the next conversion, as with any patch change.
+- **Same state as everywhere:** `enabled` of the profile's header `[Retro-Recomp.Profile]`. A game started by double-click or by its Linux launcher, without the variable, looks for
+  `datas/profiles/<executable name without .exe>.ini` and uses it when it says `enabled=1`; the variable, when set, still wins; `RETRO_RECOMP_SETTINGS_SHARED` (a launch that asks for the
+  console's settings) keeps the base file. The name goes through the host kit's own test, the same function as before.
+- **Switched on:** the values in use go to the base file's `[Adventure]` section, the profile is made from it when there is none (the host kit's own first copy, cut from its source
+  at build time like the name test: the same bytes as the converter's copy, checked on the four base files of the kit's tests), `enabled=1` is written, the profile's values take the place of the shared
+  ones and the game's own lines of those keys are noted as at a profile start. **Switched off:** `enabled=0`, the profile kept, the base file's values back. Both apply the values at once (full screen,
+  scaling, aspect, picture effect, CRT, volumes) and close the options with a notice; a key the profile lacks stays until the next start. No row is active in a multiplayer session, or when the name is refused.
 
 ## Every machine on the kit: tools to time a game (next release)
 
@@ -591,6 +636,12 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
 - **The variable `SNESRECOMP_MSU1`** of the pinned engine, which earlier exports still read although it was never supported, has no
   effect any more.
 - A game that is up to date gets its pack too: run its conversion again with the pack beside the ROM, and only the files are placed.
+
+## PC Engine: a patch made for the dump without its copier header (next release)
+
+A HuCard dump with a 512-byte copier header now gives the patch code the cartridge as patch authors keep it: the file
+without the header, in the dump's own bit order (`pce_rom.HuCard.data`). A checked patch made for the No-Intro file then
+applies to a headered dump too. Converting a dump is unchanged; the PC Engine and PC Engine CD game stamps move, since `pce_rom.py` is in both.
 
 ## PC Engine and PC Engine CD: more of a conversion runs side by side (next release)
 
@@ -862,6 +913,106 @@ Windows and on Linux (Debian 13 in WSL), on a busy PC:
 
 `snes_codegen.py` is a game input of the Super Nintendo: its game stamp moves and its exports are reconverted. No other
 machine's stamp moves. Quick states are not affected (the map keeps no state, and the state key does not include it).
+## Mega Drive: smaller executables, same results (next release)
+
+Sonic The Hedgehog 2 on Linux: 16.8 MB to 12.4 MB unpacked, 4.92 MB to 4.05 MB as published (UPX -9). The same routes
+run with 0 interpreted opcodes on both CPUs, the internal reference comparison passes and the 16 state hashes of a
+3,000-frame run are equal to the previous build's. Each change was timed alone on that run (CPU time, median of seven or
+nine runs, the profile trained again by a full conversion when an engine file changed): none moved it beyond noise.
+The conversion's compile time is unchanged (41 to 42 s).
+On Windows, where the offset table and the unwind and alignment settings do not apply, the published executables are
+0.3 to 1.2 % smaller (Sonic The Hedgehog 2 3,705,637 to 3,660,581 bytes, Super Street Fighter II 6,755,621 to 6,735,653,
+Phantasy Star IV 7,482,149 to 7,399,717), with every frame hash of the conversion checks equal to the previous build's.
+
+- **A table of relative offsets instead of a function pointer in each step** (`megadrive_codegen.execute_dispatch`,
+  `native/md_native_steps.h`). `RrMdNativeStep` loses its `execute` pointer; `rr_md_native_execute(op, next_pc)` calls
+  the body. On a position-independent ELF executable each pointer cost 8 bytes and a 24-byte relocation; with GCC or
+  Clang on ELF the table holds 32-bit offsets from each slot to its body, which the static linker resolves (an assembler
+  table: C cannot write that initialiser). Other toolchains keep a table of plain pointers. 0.9 MB on Sonic 2, and the
+  entries move from relocated data to read-only data. A switch on the entry number gave the same size but cost 1.8 %
+  of speed and, as one switch, ten times the compile time of the index file: not kept.
+- **The steps' extension-word reader is always inlined** (`megadrive_codegen.inline_extension_reader`). Left to the
+  compiler, `er_next` stayed out of line in about 12,000 of the 32,000 steps: each of those kept its reader on the stack
+  (its address escaped, which also gave it a stack-protector canary on toolchains that enable one by default) and its
+  `decoded` descriptor in `.rodata`. Inlined, the words and the address are constants of the step; the same reads happen
+  in the same order. 0.7 MB less code and 0.8 MB less data on Sonic 2. Only the steps' header (`md_step_semantics.h`)
+  changes, the interpreter keeps its own reader.
+- **No unwind tables and no function alignment for the cartridge translation** (`megadrive_codegen.MACHINE_CMAKE`). The step functions
+  (`steps/*.c`, and `generated/*.c` on the older function build) are compiled with `-fno-asynchronous-unwind-tables
+  -fno-unwind-tables -falign-functions=1` on ELF systems with GCC or Clang. Nothing in the game catches a C++ exception
+  and these functions are only called from C, so the tables were never read (1.2 MB); the 16-byte alignment padded the
+  32,000 entries with 0.23 MB. Windows builds are unchanged (x64 SEH and `longjmp` need the unwind data).
+  The Mega Drive's step generator writes these settings to `machine.cmake` in the project; the 16-bit `CMakeLists.txt`
+  ends, for every machine, with `include(${CMAKE_CURRENT_LIST_DIR}/machine.cmake OPTIONAL)`. A machine whose generator
+  writes no such file builds as before; later Mega Drive build settings go in that file and move only the stamps of the
+  machines that own `megadrive_codegen.py`. The file is part of the reference identity (`console16.reference_identity`).
+- **16-bit step slots** (`megadrive_codegen.py`). The ROM lookup's slots hold entry numbers in `unsigned short` when the
+  translation has at most 65,535 instructions (`unsigned` otherwise): 164 KB on Sonic 2, same lookup.
+- **The battery save record is zero-initialised** (`native/md_battery.c`). Its pointer initialiser put the whole record,
+  a 128 KiB path buffer included, in `.data`; the pointers are now set when the save is opened, and every other entry
+  point does nothing until then. 131 KB.
+
+Stamps: `console16.py` gains one line for every 16-bit machine (the optional include) and is a game input of the 16-bit
+family and of the Amiga, Atari ST and X68000 (it gives their setup and pins); `megadrive_codegen.py` is shared with the
+machines that call its helpers (their `stamp_groups`); `md_battery.c`, `md_native_steps.h` and `md_mapper_checks.c` are the
+Mega Drive's own. The game stamps that move: a1200, amiga, atarist, cdi, cps1, cps2, gx400, konami, md, megacd, ng, pce,
+pcecd, psx, s32x, snes, sys16, sys18, sys24, sys32, x68, xboard and yboard; those exports are reconverted, although only the
+Mega Drive's (and the 32X's Mega Drive side's) generated sources change. The include line moves the others once; later
+Mega Drive build settings go in `machine.cmake` and move only the owners of `megadrive_codegen.py`. No pinned generator
+source changes (`tests/cps1_generator_pins.json`, `tests/x68_generator_pins.json`).
+
+## NES: smaller executables, same results (next release)
+
+Super Mario Bros. on Linux: 9.35 MB to 4.05 MB unpacked, 3.01 MB to 1.45 MB as published (UPX -9). The tested routes
+run with 0 interpreted CPU cycles, the internal CPU/visible-state/audio comparison passes and the state hash of a
+3,600-frame run is equal to the previous build's; `tools/nes_native_selftest.py` (every opcode, 14 mappers, NTSC and PAL),
+`nes_ppu_selftest.py` and `nes_machine_selftest.py` pass. The game runs a little faster (3,600 frames, median of nine:
+6.40 s to 6.13 s of CPU) and the conversion's compile step falls from 64 s to about 20 s. No compiler or linker option
+changes: the C that the NES compiler writes for the PRG ROM positions outside the hot blocks, the PPU's sprite slots, and
+a strip of the symbol table after the link.
+
+- **One body per opcode, not per byte of the cartridge** (`native/nes_dense_codegen.inc`). Every PRG position kept its
+  own native body, specialised on its operand bytes: 12,614 bodies for Super Mario Bros.' 32,768 positions, 3.3 MB of
+  code, although most positions are data that never runs (about 630 bodies ran in a 3,600-frame play, 1.35 % of the
+  CPU time). A position now runs, after its opcode fetch, the body of its opcode with the operands read on the live bus
+  with their own cycles: the body the live path (RAM entries, PPU-dependent windows) already had for that opcode, so
+  each is written once (`game_cyc_live.c`, at most 256). Every position is still native; the hot blocks keep their
+  operands as constants. The opcode comes from the byte the conversion read at the position, in the table `live_step`
+  already had (`rr_nes_rom_opcodes`), which replaces the 16-bit position table. The compiler patches that folded the
+  operands (`nes_codegen.py`) are removed: without folding they wrote the upstream live-operand text.
+- **One shared copy of each bus cycle for these bodies** (`rr_nes_dense_*`, in `game_cyc_dense_000.c`): the same calls
+  in the same order, measured a little faster than one inlined copy per access. The hot blocks keep theirs inlined:
+  shared, they ran 1.5 % slower for 29 KB.
+- **One sprite-slot function instead of eight** (`native/nes_ppu_lazy.inc`): `rr_ppu_slot_run` was inlined once per
+  slot number (12.7 KB each); the slot is now an argument. 70 KB unpacked, no measurable speed change (6.15 s to 6.13 s).
+- **The symbol table is stripped after the link** (`nes_runtime.py`: `strip --strip-all` on the game, every toolchain but
+  MSVC, whose symbols are in a separate PDB already). Nothing reads it at run time: 4.41 MB to 4.05 MB unpacked, 1.55 MB
+  to 1.45 MB published, the same code (state hash and speed unchanged).
+
+Checked again on Windows (portable llvm-mingw), on four cartridges of three mappers converted by the code before and after,
+at the standard scan level, on a busy PC:
+
+| Cartridge | Unpacked | Published | Compile step | Generated C files |
+|---|---:|---:|---:|---:|
+| Super Mario Bros. (NROM) | 8.37 → 2.82 MB | 2.31 → 1.08 MB | 18.9 → 11.4 s | 30 → 6 |
+| Super Mario Bros. 3 (MMC3) | 27.65 → 3.30 MB | 6.67 → 1.54 MB | 47.9 → 16.6 s | 109 → 4 |
+| Mega Man 2 (MMC1) | 22.39 → 3.24 MB | 5.46 → 1.39 MB | 26.9 → 11.3 s | 96 → 16 |
+| Kirby's Adventure (MMC3) | 43.67 → 3.90 MB | 10.43 → 2.11 MB | 57.2 → 10.9 s | 170 → 4 |
+
+- **The same game.** 2,400 frames of one fixed input (Start twice, then a fixed walk through the buttons) give, for each
+  cartridge, the same record before and after, frame by frame: the trace of executed instructions, the memory, the CPU's
+  registers, the cycle count, the hardware state, the picture and the sound. The share of CPU cycles run as native code is
+  the same (all of them but the 7 of the power-on sequence), and the interpreted ROM and RAM cycles are 0 on both sides.
+  The new executable run interpreter-only gives the same record as its native run. The conversion's own boot and route
+  checks (native, reference, packed) leave the same hash files, and every field of the conversion report is the same apart
+  from what the generation itself counts (source files, objects rebuilt, sizes, program hash).
+- **Speed.** Five interleaved pairs per game on one CPU: the same executable varies by up to two times from run to run on
+  that PC (Super Mario Bros. 3: 6.0 to 14.6 ms per frame), so no difference can be read, in either direction. Not timed on a
+  quiet PC; the Linux figures above are the contributor's.
+
+`tools/nes_native_selftest.py` links `native/platform_io.c` again (the machine's `runtime_feedback.c` needs it; the
+self-test no longer linked) and clears each fixture's `generated/` before the conversion (it linked the previous run's files). `nes_dense_codegen.inc`, `nes_live_codegen.inc`, `nes_ppu_lazy.inc`, `nes_codegen.py` and `nes_runtime.py` are
+game inputs of the NES only: its game stamp moves and its exports are reconverted. No other machine's stamp moves.
 
 ## Every machine: other players' paths kept one file per game (1.12.1)
 

@@ -54,10 +54,12 @@ enum {
 typedef struct {
     M68KInstr instruction;
     unsigned cycles;
-    M68kiStatus (*execute)(uint32_t *next_pc);
     RrMdPrefetchPlan prefetch;
 } RrMdNativeStep;
 const RrMdNativeStep *rr_md_native_lookup(uint32_t pc);
+/* Runs the translated body of a step rr_md_native_lookup returned, through a table indexed by its entry (no function
+ * pointer stored in each step). */
+M68kiStatus rr_md_native_execute(const RrMdNativeStep *op, uint32_t *next_pc);
 /* These keys address immutable physical ROM bytes, not the mapped guest PC. */
 extern uint32_t rr_md_rom_fetch_offset;
 uint32_t rr_md_cart_rom_offset(uint32_t pc);

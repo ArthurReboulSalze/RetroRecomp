@@ -4,11 +4,14 @@
 #include <stdio.h>
 #include "z80.h"
 #define RR_MD_Z80_VARIANT_LIMIT 32768
+/* One guarded variant: the bytes it is valid for, and the number of its body (table slimming, 1.15.0: a number, not a pointer of
+ * its own; rr_md_z80_run calls it). */
 typedef struct {
     uint8_t mask, bytes[4];
-    void (*run)(z80 *);
+    uint16_t op;
 } RrMdZ80Body;
 const RrMdZ80Body *rr_md_z80_bodies(uint16_t pc, unsigned *count);
+void rr_md_z80_run(const RrMdZ80Body *body, z80 *z);
 int rr_md_z80_peek(uint16_t pc, uint8_t *value);
 int rr_md_z80_force_reference(void);
 int rr_md_z80_probe(void);

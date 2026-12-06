@@ -85,6 +85,14 @@ is the host kit's own, cut from `rrhk_input.c` at build time).
 * A profile that is missing or whose name is refused: the common settings, and « Custom settings not found: default settings ».
   One that cannot be written: « Config unavailable », and nothing is written elsewhere. One deleted while the game runs is not
   made again. A valid one says « Custom settings » for three seconds at start. A multiplayer session ignores the variable.
+* **Switched in the game (3 December 2026).** The first row of the Retro-Recomp page is « Settings: Shared / This game » (patch
+  `0008-retrorecomp-settings-switch-row.patch`; the work is in patch 0005, `rr-profile.c`). The profile's header `[Retro-Recomp.Profile]` has one key,
+  `enabled` (exactly 1 is on), written by the game, the front-end and Compiled Games. A game started without the variable looks for
+  `datas/profiles/<executable name without .exe>.ini` and uses it when it is enabled; the variable, when set, still wins; with
+  `RETRO_RECOMP_SETTINGS_SHARED` it uses the base file. On: the profile is made from the values in use (the host kit's own first copy,
+  cut from `rrhk_profile_switch.inc` like the name test) and used; off: `enabled=0`, the profile kept, the base file's values back.
+  Both act at once and close the options; a key the profile lacks stays until the next start. No row to use in a multiplayer session.
+  Tested without ScummVM (`tests/test_scummvm_export.py`, `SettingsSwitchInGame`: rr-profile.c compiled from the patch and driven).
 * Without the variable nothing changes. Checked on 28 November 2026 with Monkey Island on a private desktop, no sound: the three
   ini files equal, byte for byte, those of a runtime without the patch; with a profile, `Retro-Recomp.ini` unchanged through a
   hotkey, the options page and ScummVM's own dialog, with an accented and Japanese profile name, read-only, missing, refused,

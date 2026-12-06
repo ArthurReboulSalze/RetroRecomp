@@ -212,12 +212,10 @@ static void banked_body(FILE *o, const Z80Insn *in, uint32_t id) {
         in->prefix == Z80_PFX_ED && (in->opcode == 0x57 || in->opcode == 0x5F));
 }
 
+/* A map of body numbers, written by the dense-table rule (native/dense_table_emit.h, staged before this emitter by z80_chain): the
+ * narrowest type and pages where they pay, read through `name_at()` (table slimming, 1.15.0). */
 static void banked_array(FILE *o, const char *name, const uint32_t *ids, size_t n) {
-    fprintf(o, "static const uint32_t %s[%zu] = {\n", name, n);
-    for (size_t i = 0; i < n; ++i) {
-        fprintf(o, "%u,", ids[i]); if ((i & 15) == 15) fputc('\n', o);
-    }
-    fprintf(o, "\n};\n");
+    dense_emit(o, name, ids, n);
 }
 
 /* The bank key of game_banked_step on a machine keyed by registers: one register value per slot. */
@@ -463,7 +461,7 @@ int cg_emit_banked_mapped(const char *rom_path, const GameConfig *cfg, const cha
         "    if (region->ram || off >= 0x%zX || (off < region->guard_to && off + 3 >= region->guard_from)) return game_banked_guarded_step();\n"
         "    switch (region->source) {\n", machine->slot_bits, slot_size - 1, slot_tail);
     for (unsigned s = 0; s < machine->sources; ++s)
-        fprintf(o, "    case %u: id = positions_%u[((uint32_t)region->bank*0x%zX+off) %% %zu]; break;\n", s, s, slot_size, sources[s].size);
+        fprintf(o, "    case %u: id = positions_%u_at(((uint32_t)region->bank*0x%zX+off) %% %zu); break;\n", s, s, slot_size, sources[s].size);
     fprintf(o, "    default: return game_banked_guarded_step();\n    }\n"
         "    if (!id) return game_banked_guarded_step();\n"
         "    bodies[id](); return fragments[id] ? 3 : 1;\n}\n");
@@ -535,12 +533,12 @@ void cg_emit_banked_step(const SmsRom *rom, const GameConfig *cfg, const char *d
     fprintf(o, "    uint32_t b[%u] = { ", machine->slots);
     for (unsigned slot = 0; slot <= last; ++slot) fprintf(o, "%sb%u %% %zu", slot ? ", " : "", slot, period);
     fprintf(o, " };\n    uint32_t slot = pc >> %u, off = pc & 0x%zX, id;\n    if (", machine->slot_bits, slot_size - 1);
-    if (fixed) fprintf(o, "pc >= 0x%zX && pc < 0x%zX) id = fixed_seams[(pc-0x%zX)*%zu+b[0]];\n    else if (",
+    if (fixed) fprintf(o, "pc >= 0x%zX && pc < 0x%zX) id = fixed_seams_at((pc-0x%zX)*%zu+b[0]);\n    else if (",
         fixed_tail, fixed, fixed_tail, period);
-    fprintf(o, "off >= 0x%zX && slot < %u) id = seams[((off-0x%zX)*%zu+b[slot])*%zu+b[slot+1]];\n",
+    fprintf(o, "off >= 0x%zX && slot < %u) id = seams_at(((off-0x%zX)*%zu+b[slot])*%zu+b[slot+1]);\n",
         slot_tail, last, slot_tail, period, period);
-    if (fixed) fprintf(o, "    else id = positions[((pc < 0x%zX ? 0 : b[slot]*0x%zX)+off) %% %zu];\n", fixed, slot_size, rom->size);
-    else fprintf(o, "    else id = positions[(b[slot]*0x%zX+off) %% %zu];\n", slot_size, rom->size);
+    if (fixed) fprintf(o, "    else id = positions_at(((pc < 0x%zX ? 0 : b[slot]*0x%zX)+off) %% %zu);\n", fixed, slot_size, rom->size);
+    else fprintf(o, "    else id = positions_at((b[slot]*0x%zX+off) %% %zu);\n", slot_size, rom->size);
     fprintf(o, "    if (!id || (slot == %u && off + lengths[id] + fragments[id] > 0x%zX)) return game_banked_guarded_step();\n"
         "    bodies[id](); return fragments[id] ? 3 : 1;\n}\n", last, slot_size);
     fclose(o);

@@ -16,7 +16,8 @@
 #include "neogeo_fixmask.h"
 #include "hostkit/hostkit.h"
 
-enum { A, B, C, D, START, COIN, UP, DOWN, LEFT, RIGHT, ACTIONS };
+/* TEST is last, so that the keys a player saved for the first ten rows keep their place. */
+enum { A, B, C, D, START, COIN, UP, DOWN, LEFT, RIGHT, TEST, ACTIONS };
 static const RrhkAction actions[ACTIONS] = {
     {"A", L"A", 16, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_8}, {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_A}, NULL, SDLK_w},
     {"B", L"B", 32, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_9}, {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_B}, NULL, SDLK_x},
@@ -27,7 +28,10 @@ static const RrhkAction actions[ACTIONS] = {
     {"Up", L"Up", 1, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, {SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_UP}},
     {"Down", L"Down", 2, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_DOWN}},
     {"Left", L"Left", 4, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, {SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_LEFT}},
-    {"Right", L"Right", 8, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT}}};
+    {"Right", L"Right", 8, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT}},
+    /* The cabinet's Test button (REG_SYSTYPE bit 7: the BIOS system menu, the soft DIP switches), named as on the cabinet and in the BIOS
+     * menu, not translated, as the Test row of the arcade boards: key 0 as there, no pad button until the player binds one. Console AES has none. */
+    {"Test", L"Test", 1024, RRHK_SYSTEM, 0, {SDL_SCANCODE_0, 0}, {SDL_CONTROLLER_BUTTON_INVALID, SDL_CONTROLLER_BUTTON_INVALID}}};
 
 /* Autofire counts guest frames; a reset or a load forgets held buttons. */
 void rr16_host_discontinuity(void) { rrhk_autofire_reset(); }
@@ -97,7 +101,7 @@ static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     rrhk_menu_line(ctx, y, rrhk_tr("Arrows + S/D/F/E: A/B/C/D", "Fleches + S/D/F/E : A/B/C/D"));
     /* In AES the Coin action drives nothing (rr_ng_host_coin_bits), so only Start is listed. */
     rrhk_menu_line(ctx, y + RR_MENU_LINE, rr_ng_aes() ? rrhk_tr("Enter / pad Start: cartridge Start", "Entree / Start manette : Start jeu") :
-                                                       rrhk_tr("Enter: Start; Shift/Back: coin", "Entree : Start; Maj/Back : credit"));
+                                                       rrhk_tr("Enter: Start; Shift: coin; 0: Test", "Entree: Start; Maj: credit; 0: Test"));
 }
 
 static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {

@@ -66,6 +66,13 @@ class HuCard:
         return self.sha256
 
     @property
+    def data(self) -> bytes:
+        """The cartridge as patch authors keep it (the No-Intro file): the file without its copier header, in the dump's own
+        bit order, not decoded. Read again from the file each time (`rom_patch` retries a patch on it)."""
+        raw = file_bytes(self.path)
+        return raw[HEADER:] if self.header == 'copier512' else raw
+
+    @property
     def banks(self) -> int:
         return self.rom_bytes // BANK
 

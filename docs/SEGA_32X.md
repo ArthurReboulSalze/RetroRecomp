@@ -28,27 +28,13 @@ The name in front of the module header is not checked: some cartridges write the
 
 ## 3. The SH-2 chain
 
-In the repository since 2 December 2026. It knows no machine: a board gives its memory and a device function.
+In the repository since 2 December 2026. The chain is the project's SH-2, shared with any machine that uses the processor: its core and
+our edits, the on-chip modules, the native runs, code that changes, the waits and its self-test are described on
+[CPU_SH2.md](CPU_SH2.md). What is the 32X's own:
 
-- **The core.** The operations, the interpreter and the models of the cache and on-chip registers come from the pinned
-  [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) (MIT). Our edits, in `retrorecomp/sh2_core.py`, follow the Hitachi SH-1/SH-2 Programming Manual:
-  five instructions it does not decode, the entry of an exception, the `MACH` bit that an overflowing `MAC.W` sets with the S bit, a `RTE` that can wait, and `TAS.B`, which
-  reads around the cache (SH7604 Hardware Manual, 8.4.4).
-- **On the chip** (`native/sh2_chain/sh2_onchip.c`, from the hardware manual). The interrupt controller with its priorities and vectors; the DMA controller with its two
-  channels, every unit size, both bus modes and requests by level or edge; the free-running timer, the watchdog and interval timer, the refresh timer and the divider with their
-  interrupts; the address errors of a wrong access size. An access to a register that nothing models is counted. Not modelled: NMI, user breaks, external interrupt vectors,
-  receiving or interrupting through the serial interface, single address DMA. The user break controller's registers keep their words, as the manual says, and no break is made: After Burner uses them as storage. During a burst the CPU waits, where a real one may go on from its cache.
-- **Native runs.** A run is a straight sequence of instructions, entered at any of them. The bytes the CPU really fetches, through the cache model, are compared with the
-  words the run was made from, a cache line at a time; when they differ the interpreter takes the instruction and counts it. Code run from the cartridge or SDRAM,
-  through the cache or around it, and from the cache's data array can have native runs; each view has its own. Around the cache they run one instruction at a time.
-- **Code that changes.** Games load small routines over each other, in the cache's data array above all, and some code rewrites itself. An address may then have several runs: when the words are not those of the
-  run that was entered, the one whose words fill the line is taken, else the interpreter. Virtua Fighter interpreted 15.1 M SH-2 instructions on its first route before, none since.
-- **Waits.** A device may ask the CPU to wait, so that two processors can be ordered without a thread. The instruction keeps its word and what it has already read.
-
-`tools/sh2_chain_selftest.py` runs random programs in the interpreter and in the native runs, with and without waits, and compares registers, states, the cache, memory, device
-accesses and counts after every slice, the on-chip modules at work; with `--defects` it puts known defects back on a copy and must see each of them. **It shows that the native code does what the interpreter does, not that
-either is a real SH-2**: both expand the same operations. The directed checks of the on-chip modules (`native/sh2_chain/sh2_onchip_checks.c`) are the part whose answers come from
-the manual. Vectors from other models and measured timing are still to come; the wait states and refill times in it are placeholders.
+- **The user break registers** keep their words and make no break: After Burner uses them as storage.
+- **Code that changes.** Games load small routines over each other, in the cache's data array above all, and some code rewrites itself.
+  Virtua Fighter interpreted 15.1 M SH-2 instructions on its first route before, none since.
 
 A replay on seven cartridges, read in place (2 December 2026): their SH-2 routines, called one by one with made-up arguments, in the interpreter and in the native runs. **No game
 is running there, and no interrupt is taken.** The runs were made from what the first 6,000 calls reached, then 12,000 calls were compared, the first 6,000 among them: no difference, with and without waits.
