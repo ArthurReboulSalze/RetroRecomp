@@ -843,7 +843,9 @@ def cover_source(source, work: Path, title: str) -> Path:
     if not source.variant:
         return source.path
     from .core import executable_name
-    stand_in = work / 'cover-source' / (Path(executable_name(title)).stem + '.lha')
+    name = executable_name(title)
+    name = name[:-4] if name.lower().endswith('.exe') else name       # Linux adds no suffix: never cut a title at its dot
+    stand_in = work / 'cover-source' / (name + '.lha')
     stand_in.parent.mkdir(parents=True, exist_ok=True)
     stand_in.write_text(source.sha256, encoding='ascii')
     return stand_in

@@ -869,6 +869,7 @@
     "delete_game_final": "Estos archivos no tienen Papelera (unidad de red o extraíble): se eliminarán definitivamente.",
     "delete_game_saves": "Eliminar también las partidas guardadas y los guardados rápidos ({count})",
     "delete_game_kept": "Se conservan la ROM, las observaciones de la biblioteca y las rutas compartidas.",
+    "delete_game_shared_kept": "Las partidas guardadas compartidas con otro juego del mismo archivo se conservan: ese juego aún puede usarlas.",
     "delete_game_confirm": "Eliminar",
     "delete_game_busy": "No se puede eliminar un juego durante una conversión, una actualización o un escaneo.",
     "delete_game_running": "Cierra el juego antes de eliminarlo.",

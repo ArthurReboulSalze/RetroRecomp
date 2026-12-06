@@ -799,6 +799,7 @@ STRINGS = {
     'delete_game_final': ('There is no Recycle Bin for these files (a network or removable drive): they will be deleted for good.', 'Ces fichiers n’ont pas de Corbeille (lecteur réseau ou amovible) : ils seront supprimés définitivement.'),
     'delete_game_saves': ('Also delete the saves and quick states ({count})', 'Supprimer aussi les sauvegardes ({count})'),
     'delete_game_kept': ("The ROM, the library's observations and the shared paths are kept.", 'La ROM, les observations de la bibliothèque et les chemins partagés sont conservés.'),
+    'delete_game_shared_kept': ('Saves shared with another game of the same archive stay: that game may still use them.', "Les sauvegardes partagées avec un autre jeu de la même archive restent : ce jeu peut encore s'en servir."),
     'delete_game_confirm': ('Delete', 'Supprimer'),
     'delete_game_busy': ('A game cannot be deleted while a conversion, an update or a scan is running.', 'Impossible de supprimer un jeu pendant une conversion, une mise à jour ou un scan.'),
     'delete_game_running': ('Close the game before deleting it.', 'Ferme le jeu avant de le supprimer.'),

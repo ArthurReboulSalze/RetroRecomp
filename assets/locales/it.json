@@ -869,6 +869,7 @@
     "delete_game_final": "Per questi file non c’è un Cestino (unità di rete o rimovibile): saranno eliminati definitivamente.",
     "delete_game_saves": "Elimina anche i salvataggi e i salvataggi rapidi ({count})",
     "delete_game_kept": "La ROM, le osservazioni della libreria e i percorsi condivisi vengono mantenuti.",
+    "delete_game_shared_kept": "I salvataggi condivisi con un altro gioco dello stesso archivio restano: quel gioco può ancora usarli.",
     "delete_game_confirm": "Elimina",
     "delete_game_busy": "Non si può eliminare un gioco durante una conversione, un aggiornamento o una scansione.",
     "delete_game_running": "Chiudi il gioco prima di eliminarlo.",

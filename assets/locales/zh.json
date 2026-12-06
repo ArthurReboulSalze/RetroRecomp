@@ -869,6 +869,7 @@
     "delete_game_final": "这些文件没有回收站（网络或可移动驱动器）：将被直接删除，无法恢复。",
     "delete_game_saves": "同时删除存档和快速存档（{count}）",
     "delete_game_kept": "ROM、资料库的观测数据和共享路径会保留。",
+    "delete_game_shared_kept": "与同一压缩包中另一个游戏共用的存档会保留：那个游戏可能仍在使用它们。",
     "delete_game_confirm": "删除",
     "delete_game_busy": "转换、更新或扫描进行时无法删除游戏。",
     "delete_game_running": "请先关闭游戏再删除。",

@@ -869,6 +869,7 @@
     "delete_game_final": "このファイルにはごみ箱がありません（ネットワークまたはリムーバブルドライブ）：完全に削除されます。",
     "delete_game_saves": "セーブデータとクイックセーブも削除する（{count}）",
     "delete_game_kept": "ROM、ライブラリの観測データ、共有パスは残ります。",
+    "delete_game_shared_kept": "同じアーカイブの別のゲームと共有しているセーブは残ります。そのゲームがまだ使うことがあります。",
     "delete_game_confirm": "削除",
     "delete_game_busy": "変換、更新、スキャンの実行中はゲームを削除できません。",
     "delete_game_running": "削除する前にゲームを閉じてください。",

@@ -846,12 +846,15 @@ slaves (both games of the archive, and `Bloodwych.lha`) stopped at once with « 
 `Custom=` text is not read: the string stays empty (CUSTOM1 to CUSTOM5 are). The games of one archive share the folder of the files
 the install saves (`datas/games/amiga-<archive SHA-256>/saves`), as the slaves of one WHDLoad folder do: Bloodwych - Extended Levels
 transfers a Bloodwych position. Quick states and settings stay per game; an archive of one game keeps its folder. « Delete game… »
-with its saves takes that shared folder only with the last game of the archive still exported.
+with its saves takes that shared folder only with the last game of the archive (the games of the archive deleted together take
+it once); when another game of the archive may still use it (its report kept, unreadable or rebuilt by the scan) it stays, and
+the dialog says so. `memory` lists each game of an archive (it failed on any Amiga archive before).
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_whdload.py`, `amiga.py`, `amiga_conversion.py`,
 `amiga_kickstart.py`, `amiga_knowledge.py`, `systems/amiga.py`, `native/amiga_whdload/rr_resload.c`,
 `native/amiga_machine/amiga_player.c`, and a comment in `native/amiga_machine/amiga_session.cpp`); `batch.py`, `gui_queue.py`,
-`gui_conversion.py`, `gui_collection.py`, `gui_titles.py`, `game_details.py`, `game_removal.py`, `rom_sources.py`, `queue_state.py`,
+`gui_conversion.py`, `gui_collection.py`, `gui_titles.py`, `game_details.py`, `game_removal.py`, `compiled_games_view.py`, `i18n.py`
+and the locales, `rom_sources.py`, `queue_state.py`,
 `netplay_recipe.py` and `RetroRecomp.py` are in no stamp. No other machine.
 
 **Proof:** `tests/test_amiga_profile.py` (each packing, collections in every packing, an archive chosen before keeps its slave,
