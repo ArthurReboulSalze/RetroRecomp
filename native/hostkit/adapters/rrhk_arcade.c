@@ -289,7 +289,7 @@ const RrhkMachine *rrhk_adapter(void)
             .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_controls = help_controls,
             .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
             /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
-            .analog_sticks = arcade_game.analog_count ? 2 : 0, .pedals = arcade_has_pedals(),
+            .analog_sticks = arcade_game.analog_count ? 2 : 0, .stick_deadzone = arcade_game.analog_count ? 15 : 0, .pedals = arcade_has_pedals(),
             .pointer = arcade_game.guns ? RRHK_POINTER_GUNCON : RRHK_POINTER_NONE, .pointer_input = arcade_game.guns ? pointer_input : NULL, .pointer_players = guns(),
             .pointer_keeps_player2 = arcade_game.guns > 0,          /* a coin, the joystick and the buttons a gun does not have */
             .session_option = session_option, .session_options = session_options, /* a gun set has the reticle's page, then its switches' */

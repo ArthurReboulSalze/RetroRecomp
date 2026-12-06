@@ -379,6 +379,9 @@ typedef struct RrhkMachine {
     int analog_sticks;                /* sticks per player the machine reads with rrhk_pad_axes (1 or 2). Not 0: the left stick no
                                        * longer drives the four directions (the d-pad still does), and each gamepad page of F2 has
                                        * a "Stick dead zone" row */
+    int stick_deadzone;               /* that row's default, percent (0..RRHK_DEADZONE_MAX): 0 the raw sticks, for games that have
+                                       * their own dead zone (a console's); an arcade cabinet with analogue controls has none, so it
+                                       * declares MAME's (15 %): a stick that drifts would steer, and hide the d-pad (D51) */
     /* A machine that replays a script inside the window gives its recorded axes here; true: rrhk_pad_axes returns them as they
      * are (no dead zone). NULL or false: the gamepad's. */
     bool (*script_axes)(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
@@ -534,8 +537,8 @@ void rrhk_bind(const RrhkMachine *machine);        /* default bindings; rrhk_mai
 void rrhk_load_bindings(void);                     /* preferences, after SDL video init */
 uint16_t rrhk_pad_word(int player, uint64_t frame);
 bool rrhk_pad_released(int player);                /* no button and no trigger of that player's pad is down (no pad: true) */
-/* The sticks of a player for the frame being run (RrhkMachine.analog_sticks), after the player's dead zone (0 % by default: the
- * raw values). false: no gamepad for that player, the axes are 0 (centred). Never a cost for a machine that does not call it. */
+/* The sticks of a player for the frame being run (RrhkMachine.analog_sticks), after the player's dead zone (the machine's
+ * stick_deadzone by default, 0 %: the raw values). false: no gamepad for that player, the axes are 0 (centred). Never a cost for a machine that does not call it. */
 bool rrhk_pad_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
 /* An action the machine handles itself instead of reading it in the pad word: its row in RrhkMachine.actions, as the player bound it.
  * Pressed: the players who pressed it in this event, in play (bit 0 = first player; 0 in a menu, during a capture, on a repeating key).

@@ -242,6 +242,8 @@ The converter knows which special controls each converted game reads (gun, wheel
 lever) from its report and its machine's catalogue: `retrorecomp/special_controls.py`, an interface module in no stamp, so existing
 exports are recognised without a conversion. The F1 page can say which gun is aimed with what and whether a wheel or pedals are in use
 ([HOST_KIT D50](HOST_KIT.md#d50)): `rrhk_pointer.c`, `rrhk_wheel.inc` and `hostkit_internal.h`, **host stamps only** (one big release: allowed).
+An arcade cabinet with analogue controls starts with a 15 % stick dead zone, MAME's default ([HOST_KIT D51](HOST_KIT.md#d51)); the consoles
+keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone the player saved is kept.
 
 ## Arcade boards: a gun game starts calibrated (next release)
 

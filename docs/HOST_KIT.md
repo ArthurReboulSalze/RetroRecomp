@@ -1267,6 +1267,12 @@ X68000 too, without asking again**.
   Self-tests: `tools/hostkit_guns_selftest.py` (case `gyro`: the pad aims with its gyro, then its row off) and
   `tools/hostkit_wheel_selftest.py` (case `combined`: wheel and pedals, then the pedals unplugged). The converter's side, which game
   reads which special control (a column of the lists, the front-end's « Light Gun » category), is `retrorecomp/special_controls.py`.
+* <a id="d51"></a>**D51 — A machine's own stick dead zone** (the System 24 / X / Y Board specialist's proposal for P1, 6 December 2026).
+  The F2 « Stick dead zone » row starts at `RrhkMachine.stick_deadzone` (percent, 0 to 30) instead of 0, and Delete and Restore defaults
+  give that value back; a value the player chose is kept as before. The consoles leave it at 0, the raw sticks: their games have their own
+  dead zone. The arcade player declares MAME 0.289's default, 15 %, for a set with analogue controls (`rrhk_arcade.c`): a cabinet has no
+  dead zone of its own, so a pad's stick that drifts would steer a wheel or a yoke, and while it is not 0 the arcade core ignores the
+  d-pad. Self-test: `tools/hostkit_capabilities_selftest.py`. Not tried with a real drifting stick.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
