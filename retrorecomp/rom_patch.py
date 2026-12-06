@@ -28,6 +28,7 @@ import json
 import os
 import re
 import shutil
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,7 +42,9 @@ PATCH_SUFFIXES = ('.ips', '.ups', '.bps', '.ppf', '.xdelta', '.vcdiff', '.delta'
 MOST_PATCH_BYTES = 1 << 30
 # Files that hold several of a game's files: patching one member is a later step.
 CONTAINERS = {'.zip': 'romset', '.7z': 'romset', '.lha': 'whdload', '.lzh': 'whdload', '.m3u': 'playlist',
-              '.chd': 'chd', '.pbp': 'pbp', '.ccd': 'clone_cd'}
+              '.chd': 'chd', '.pbp': 'pbp', '.ccd': 'clone_cd',
+              # Flux-level disk images: patches are made on plain sector images, never on these (Atari ST row, 6 Dec).
+              '.ipf': 'flux', '.stx': 'flux', '.msa': 'msa'}
 LATER_REASONS = {
     'romset': 'a ZIP romset: patching one file of a set comes later',
     'whdload': 'a WHDLoad archive: patching a file inside it comes later',
@@ -50,6 +53,8 @@ LATER_REASONS = {
     'pbp': 'a PBP image: patching it comes later',
     'clone_cd': 'a CloneCD image: patching it comes later',
     'folder': 'a game folder: replacing its files comes later',
+    'flux': 'a flux-level disk image (IPF, STX): patches are made on plain disk images such as .st, never on these',
+    'msa': 'a compressed .msa disk image: patches are made on the plain .st image; unpacking it first comes later',
 }
 CHECKED = ('crc32', 'adler32', 'block')
 # The refusals the window says in the player's language (i18n keys; the others print their English sentence).
@@ -146,8 +151,16 @@ def hack_name(patch: Path, title: str = '') -> str:
     stem = Path(patch).stem.strip()
     inner = re.findall(r'[\[(]([^\])]+)[\])]', stem)
     bare = re.sub(r'\s*[\[(][^\])]*[\])]', '', stem).strip(' -_.')
-    if title and bare.casefold().startswith(title.casefold()):
-        bare = bare[len(title):].strip(' -_.')
+    wanted = _squashed(title) if title else ''
+    if wanted and _squashed(bare).startswith(wanted):
+        # The game's title starts the name, whatever its punctuation (« Ristar - The… » / « Ristar the… »): cut it off.
+        seen = 0
+        for index, char in enumerate(bare):
+            if _squashed(char):              # counted as _squashed counts
+                seen += 1
+                if seen == len(wanted):
+                    bare = bare[index + 1:].strip(' -_.')
+                    break
     if not bare:
         regions = re.compile(r'^(usa|europe|japan|world|en|fr|de|es|it|ja|rev ?\w+|v[\d.]+|[a-z]{1,2}(,[a-z]{1,2})*)$', re.I)
         named = [part for part in inner if not regions.match(part.strip())]
@@ -176,11 +189,11 @@ def _canonical_bytes(profile, path: Path) -> bytes | None:
 
 
 def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
-    """(Applied, view): the patch applied to the file as given (`raw`: the cartridge inside a ZIP), or to the machine's own
-    image of it."""
+    """(Applied, view, CRC-32 of the bytes patched): the patch applied to the file as given (`raw`: the cartridge inside a
+    ZIP), or to the machine's own image of it."""
     raw = Path(path).read_bytes() if raw is None else raw
     try:
-        return apply_patch(raw, patch), 'file'
+        return apply_patch(raw, patch), 'file', zlib.crc32(raw) & 0xFFFFFFFF
     except PatchError as first:
         if first.key not in ('patch_source_mismatch', 'patch_already_applied'):
             raise
@@ -188,7 +201,7 @@ def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
         if canonical is None or canonical == raw:
             raise
         try:
-            return apply_patch(canonical, patch), 'machine_image'
+            return apply_patch(canonical, patch), 'machine_image', zlib.crc32(canonical) & 0xFFFFFFFF
         except PatchError as second:
             if second.key in ('patch_source_mismatch', 'patch_already_applied'):
                 raise first from None
@@ -235,6 +248,14 @@ def _apply_ppf_streamed(track: Path, patch: bytes, destination: Path):
     return Applied(b'', 'ppf', check, detail, facts['description'])
 
 
+def _crc32_file(path: Path) -> int:
+    crc = 0
+    with open(path, 'rb') as stream:
+        for block in iter(lambda: stream.read(1 << 20), b''):
+            crc = zlib.crc32(block, crc)
+    return crc & 0xFFFFFFFF
+
+
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with open(path, 'rb') as stream:
@@ -261,11 +282,15 @@ def main_cpus(profile) -> frozenset:
 
 def other_machines(system: str) -> list:
     """The machines a patch may turn a game of `system` into (a Game Gear game made a Master System one, a Game Boy game
-    coloured for the Game Boy Color): the other convertible machines with the same main CPU, whose games are one file."""
+    coloured for the Game Boy Color): the other convertible machines of its family — the same main CPU and the same host-kit
+    adapter (Master System and Game Gear, Game Boy and Color, the MSX generations, Mega Drive and 32X) — whose games are
+    one file."""
     from .systems import convertible_profiles, get_profile
-    own = main_cpus(get_profile(system))
+    origin = get_profile(system)
+    own = main_cpus(origin)
     return [profile for profile in convertible_profiles()
             if profile.id != system and own and main_cpus(profile) & own and profile.extensions
+            and origin.host_adapter and profile.host_adapter == origin.host_adapter
             and not {'romset', 'disc', 'folder', 'whdload'} & set(profile.media_kinds)]
 
 
@@ -352,7 +377,7 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
                 except Exception as exc:
                     raise PatchError('patch_game_unreadable', f'The cartridge cannot be read from its ZIP: {exc}',
                                      reason=str(exc)) from None
-            applied, view = _apply_to_file(profile, source, patch, raw)
+            applied, view, source_crc = _apply_to_file(profile, source, patch, raw)
             if (view == 'machine_image' or result is not profile) and result.extensions:
                 suffix = result.extensions[0]               # the machine's own form, as its first extension names it
             out = staging / f'{stem}{suffix}'
@@ -363,13 +388,16 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
         else:
             applied, view, out, replaced = _apply_to_disc(source, patch, staging)
             patched_sha = _sha256_file(out)
+            source_crc = _crc32_file(source.parent / replaced)
             queued = staging / f'{stem}.cue'
             shutil.copyfile(source, queued)
         record = {
             'schema': SCHEMA, 'title': title, 'hack': hack, 'system': result.id,
             'created_utc': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'original': {'title': base_title, 'file': source.name, 'path': str(source), 'sha256': original.sha256,
-                         'system': original.system, 'replaced': replaced},
+                         'system': original.system, 'replaced': replaced,
+                         # What the player compares with the CRC a readme names: IPS and PPF without a block check nothing.
+                         'crc32': f'{source_crc:08X}'},
             'patch': {'file': patch_file.name, 'sha256': hashlib.sha256(patch).hexdigest(), 'format': applied.format,
                       'format_name': FORMAT_NAMES[applied.format], 'check': applied.check, 'checked': applied.check in CHECKED,
                       'detail': applied.detail, 'applied_to': view, 'description': applied.description[:500]},

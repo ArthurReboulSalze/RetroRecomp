@@ -1386,7 +1386,9 @@
     "patch_result_unreadable": "パッチ後のゲームが正しくありません。パッチはおそらく別のバージョン用です。",
     "patch_applying": "{title} のコピーにパッチを当てています…",
     "patch_kept_aside": "{title}: パッチ済みのコピーは準備できましたが、その間に変換が始まりました。終わったら右クリックからもう一度当ててください。",
-    "patch_other_machine": "このパッチはゲームを {original} ではなく {machine} のゲームにするとしています。パッチ済みのコピーを {machine} のゲームとして変換しますか？"
+    "patch_other_machine": "このパッチはゲームを {original} ではなく {machine} のゲームにするとしています。パッチ済みのコピーを {machine} のゲームとして変換しますか？",
+    "apply_patch_as": "ハックを当てて {machine} のゲームにする…",
+    "patch_dump_crc": "あなたのダンプの CRC32 は {crc} です。パッチの readme に書かれている値と比べてください。"
   },
   "runtime": {
     "Internal resolution": "内部解像度",

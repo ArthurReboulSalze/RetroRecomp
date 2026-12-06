@@ -346,6 +346,7 @@ class MediaTests(unittest.TestCase):
         self.assertNotEqual(item.key, identify(rom).key)
         record = json.loads((game.path.parent / 'patch.json').read_text(encoding='utf-8'))
         self.assertEqual(record['original']['sha256'], hashlib.sha256(before).hexdigest())
+        self.assertEqual(record['original']['crc32'], f'{zlib.crc32(before) & 0xFFFFFFFF:08X}')
         self.assertEqual((record['patch']['format'], record['patch']['check'], record['patch']['checked']),
                          ('bps', 'crc32', True))
         again = rom_patch.apply(rom, patch, directory=self.store)
@@ -455,7 +456,8 @@ class MediaTests(unittest.TestCase):
         from retrorecomp.systems import get_profile
         sms, cps1, ng = get_profile('sms'), get_profile('cps1'), get_profile('ng')
         for profile, name, words in ((cps1, 'set.zip', 'romset'), (ng, 'set.zip', 'romset'), (sms, 'game.lha', 'WHDLoad'),
-                                     (sms, 'disc.chd', 'CHD'), (sms, 'disks.m3u', 'playlist')):
+                                     (sms, 'disc.chd', 'CHD'), (sms, 'disks.m3u', 'playlist'),
+                                     (sms, 'disk.ipf', 'flux'), (sms, 'disk.STX', 'flux'), (sms, 'disk.msa', '.st')):
             with self.subTest(name=name, machine=profile.id):
                 target, reason = rom_patch.target_for(profile, self.folder / name)
                 self.assertEqual(target, '')
@@ -522,12 +524,17 @@ class MediaTests(unittest.TestCase):
         self.assertIsNone(rom_patch.suggested_system(plain, 'nes'))     # an NES game never becomes a Master System one
         self.assertIn('gbc', [profile.id for profile in rom_patch.other_machines('gb')])
         self.assertNotIn('nes', [profile.id for profile in rom_patch.other_machines('gg')])
+        # A family is the same main CPU and the same host-kit adapter: not every Z80 or 68000 machine.
+        self.assertEqual([profile.id for profile in rom_patch.other_machines('gg')], ['sms'])
+        self.assertEqual([profile.id for profile in rom_patch.other_machines('gb')], ['gbc'])
+        self.assertNotIn('atarist', [profile.id for profile in rom_patch.other_machines('md')])
 
     def test_hack_names_from_patch_file_names(self):
         for stem, title, expected in (('Super Game (USA) [T-Fr]', 'Super Game', 'T-Fr'),
                                       ('Super Game - Widescreen', 'Super Game', 'Widescreen'),
                                       ('widescreen_v1.2', 'Super Game', 'widescreen_v1.2'),
-                                      ('Super Game (USA)', 'Super Game', 'Super Game (USA)')):
+                                      ('Super Game (USA)', 'Super Game', 'Super Game (USA)'),
+                                      ('Ristar the Shooting Star 1.5 GG2SMS', 'Ristar - The Shooting Star', '1.5 GG2SMS')):
             with self.subTest(stem=stem):
                 self.assertEqual(rom_patch.hack_name(Path(stem + '.bps'), title), expected)
 
@@ -613,6 +620,23 @@ class WindowHandlerTests(unittest.TestCase):
                 self.assertEqual(applied.call_args.kwargs['result_system'], expected)
 
 
+    def test_the_explicit_entry_asks_nothing_and_keeps_its_machine(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from retrorecomp.gui_queue import QueueMixin
+        stub, _, _ = self.window()
+        stub.patching = False
+        stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: call())
+        stub.patch_finished = lambda outcome: None
+        stub.items['row1'] = SimpleNamespace(path=Path('Pocket Game.gb'), system='gb', title='Pocket Game')
+        with patch('retrorecomp.gui_queue.filedialog.askopenfilename', return_value='Pocket Game DX.bps'), \
+                patch('retrorecomp.gui_queue.messagebox.askyesno') as asked, \
+                patch('retrorecomp.gui_queue.rom_patch.apply') as applied:
+            QueueMixin.apply_patch_to(stub, 'row1', result_system='gbc')
+        asked.assert_not_called()
+        self.assertEqual(applied.call_args.kwargs['result_system'], 'gbc')
+
+
 class CommandLineTests(unittest.TestCase):
     """`convert ROM --patch FILE`: the same entry as the window's right-click, then the ordinary conversion of the copy."""
 
@@ -646,6 +670,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(seen[0].path.read_bytes()[0x100:0x107], b'PATCHED')
         self.assertEqual(self.rom.read_bytes(), before)
         self.assertIn('IPS carries no checksum', err)
+        self.assertIn(f"your dump's CRC32 is {zlib.crc32(before) & 0xFFFFFFFF:08X}", err)
         code, err, seen = self.run_convert('--patch', patch_file, '--patch-name', 'FR')
         self.assertEqual([item.title for item in seen], ['Test Game [FR]'])
 
