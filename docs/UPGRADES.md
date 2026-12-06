@@ -823,7 +823,7 @@ conversion given its game, the Kickstart of the chosen game (also the window's c
 rows, a restored queue and a reload per game, an older saved queue, the refused row, Delete game and the shared saves, `inspect`,
 the readable-title lookup); `tests/amiga_resload_harness.c` (GetCustom). An independent review (6 December 2026) found the
 recognition run twice, the box, queue and Kickstart-check keys and the archive-name rule; each is fixed with its test. On the 4,788 archives of the maintainer's library: 40 with several slaves, the same 29 chosen as
-before; the 11 others now give one game per slave.
+before, with or without the archive-name rule, none with several slaves at its root; the 11 others now give one game per slave.
 
 ## Commodore Amiga 500: Kickstart 1.2 and the 3.1 for the A500, A600 and A2000 (next release)
 
