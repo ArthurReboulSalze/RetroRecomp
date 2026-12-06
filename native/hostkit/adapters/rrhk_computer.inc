@@ -8,7 +8,6 @@
  *   the actions of its pad table and their bit:      RRC_UP RRC_DOWN RRC_LEFT RRC_RIGHT RRC_BUTTON_A RRC_BUTTON_B RRC_START RRC_PAUSE   RRC_BIT(action)
  *   its section of the settings file:                RRC_INI_SECTION
  *   the notice of the full guest keyboard (a translated text, it names the machine): RRC_KEYBOARD_ON
- *   the last function key the guest owns with full typing: RRC_GUEST_FKEY_LAST
  *   the disk keys its help page lists, each followed by a comma: RRC_HELP_DISKS (only those the computer answers)
  * and its frontend (the file that includes the adapter) defines these variables, which the libretro callbacks and the kit's loop share:
  *   guest_keyboard mouse_grab mouse_game input_focus fast_forward loading_holdoff want_swap swap_drive swap_direction want_eject
@@ -18,6 +17,13 @@
  * the PC's keyboard its table knows, and wires guest_keys, key_rows (RRC_KEY1, its « Key 1 » action) and pad_keys_path.
  * The machine table wires the computer's hooks: settings_loaded, option_rows, key_event, help_lines, help_controls, frame_start,
  * finished, event, keyboard_pad, fast_forward, game_rect, help_page and action_held (the x_ functions below). */
+
+/* The function keys F1-F10 are the computer's own (Arthur, 6 December 2026, R26 choice D), on every computer, by default (game_options.h keeps
+ * a player's "fkeys_machine=0"): they reach the guest, and every Retro-Recomp shortcut is under Ctrl (Ctrl+F1 help, Ctrl+F2 menu,
+ * Ctrl+F3 filter, Ctrl+F4 display, Ctrl+F5 fast loading, Ctrl+F6 autofire, Ctrl+F7 language, Ctrl+F8/F9 quick states, Ctrl+Shift+F1
+ * restart, Ctrl+F12 the fallback hints). F11 (Pause) and F12 (the menu, as Ctrl+F2) are on no computer's keyboard and stay as they are.
+ * With full typing (Ctrl+Alt+K) the rule is unchanged. */
+#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F10
 
 /* The state of the windowed player that the computer's functions keep. */
 static struct {
@@ -57,15 +63,25 @@ static int player_escape_held(void) { return ca.windowed && ca.escape_held; }
 
 static void player_notice(const char *message) { if (ca.windowed) rrhk_notice(rr_tr(message), 3500); }
 
-/* Function keys are Retro-Recomp shortcuts unless the options hand F1-F10 to the guest, or full typing keeps F1-F10
- * for it (Pinball Dreams picks its table with F1-F4). Ctrl+F1-F12 (not Ctrl+Alt) and any function key inside a menu stay
- * with Retro-Recomp, so the help stays at Ctrl+F1 and Ctrl+Alt+H. */
+/* F1-F10 are the guest's (the options row can give them back to Retro-Recomp, and full typing keeps them for the guest
+ * whatever the row says: Pinball Dreams picks its table with F1-F4). Ctrl+F1-F12 (not Ctrl+Alt), F11, F12 and any function key
+ * inside a menu stay with Retro-Recomp, so the help is at Ctrl+F1 and Ctrl+Alt+H. */
 static int player_host_fkey(int key, SDL_Keymod mod) {
    if (key < SDL_SCANCODE_F1 || key > SDL_SCANCODE_F12) return 0;
    if (rrc_session()) return 1;                    /* no function key reaches the guest in a session */
    if ((ca.windowed && rrhk_ui()->menu) || ((mod & KMOD_CTRL) && !(mod & KMOD_ALT))) return 1;
    if (guest_keyboard && key <= RRC_GUEST_FKEY_LAST) return 0;
    return rrhk_options_host_fkey(key, mod, false);
+}
+
+/* The notice at the start of a game on the CPC, the MSX and the Spectrum: help, and the key
+ * that gives the whole keyboard to the computer. Help is Ctrl+F1 while F1-F10 are the computer's. */
+static void rrc_start_notice(const char *name) {
+   char english[96], french[96];
+   const char *ctrl = rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false) ? "" : "Ctrl+";
+   snprintf(english, sizeof english, "%sF1: help | Ctrl+Alt+K: %s keyboard", ctrl, name);
+   snprintf(french, sizeof french, "%sF1 : aide | Ctrl+Alt+K : clavier %s", ctrl, name);
+   rrhk_notice(rrhk_tr(english, french), 2400);
 }
 
 /* The Return key of the guest: Start of the first player (any binding), or -1 without the kit. */
@@ -341,7 +357,7 @@ static void x_toggle_keyboard(void) {
    guest_keyboard = !guest_keyboard;
    if (guest_keyboard && !rrhk_ui()->pads[0])
       player_notice(rrhk_tr("Computer keyboard: no gamepad connected", "Clavier de l'ordinateur : aucune manette connectee"));
-   else player_notice(guest_keyboard ? RRC_KEYBOARD_ON : "Game shortcuts: ON (F8/F9 save and load)");
+   else player_notice(guest_keyboard ? RRC_KEYBOARD_ON : rrhk_tr("Game shortcuts: ON (Ctrl+F8/F9 save and load)", "Raccourcis du jeu : OUI (Ctrl+F8/F9 sauvegarde et charge)"));
    player_save();
 }
 static void x_option_rows(int slot, RrhkOptionRows *rows) {
@@ -442,18 +458,18 @@ static bool x_event(const SDL_Event *e, bool *running) {
 
 /* ---- help (F1) ---- */
 static void x_help_lines(int slot, const char **lines, int *count) {
-   if (slot == 0) lines[(*count)++] = rr_tr("F5  Fast loading (hold)");
+   if (slot == 0) lines[(*count)++] = rr_tr("F5  Fast loading (hold)");      /* the help page puts Ctrl+ before it while F1-F10 are the guest's */
    else lines[(*count)++] = rr_tr("F11 Pause");
 }
 static void x_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    (void)ui;
    rrhk_menu_line(ctx, y, rr_tr("Tab: game / computer shortcuts"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Ctrl+Alt+K: keyboard only (F1-F10 in game)", "Ctrl+Alt+K : clavier seul (F1-F10 au jeu)"));
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Ctrl+Alt+K: keyboard only | F12: menu", "Ctrl+Alt+K : clavier seul | F12 : menu"));
 }
 static bool x_help_page(RrhkUi *ui, const RrhkMenuCtx *ctx) {
    const char *const lines[] = {"Ctrl+Alt+K: full guest keyboard", rrhk_tr("Ctrl+Alt+M / middle click: mouse", "Ctrl+Alt+M / clic milieu : souris"), "Ctrl+Alt+F: rapid fire",
       RRC_HELP_DISKS "Ctrl+Alt+H: help", "Ctrl+Alt+O: options",
-      "Ctrl+Alt+Enter: display mode", "Ctrl+Alt+Q: quit", "Ctrl+F1-F12: Retro-Recomp shortcuts"};
+      "Ctrl+Alt+Enter: display mode", "Ctrl+Alt+Q: quit", "Ctrl+F1-F12 / F12: Retro-Recomp"};
    /* 1.7.6: each line has its icon; the computer's disk lines (RRC_HELP_DISKS, between the first three and the last five) the
     * floppy */
    static const int first_icons[3] = {RR_ICON_ROW_KEYBOARD, RR_ICON_ROW_MOUSE, RR_ICON_ROW_AUTOFIRE};

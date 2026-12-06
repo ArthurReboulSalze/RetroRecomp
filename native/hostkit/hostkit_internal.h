@@ -375,6 +375,7 @@ void rrhk_turn_page(int step);
 /* The graphics or wheel page with the focus on its title (rrhk.on_title): a mark each side of the title, the ring's way. */
 void rrhk_title_marks(const RrhkMenuCtx *c);
 void rrhk_toggle_settings(void);
+bool rrhk_fkeys_guest(void);           /* a computer whose F1-F10 are the machine's (R26): Retro-Recomp's keys are under Ctrl, and F12 opens the menu */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */
 int rrhk_hub_selected(void);           /* the selected F2 tile, on the page shown */

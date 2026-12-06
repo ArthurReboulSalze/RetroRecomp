@@ -86,16 +86,20 @@ int main(int argc,char **argv){
         press(SDL_SCANCODE_PAGEDOWN,CHORD);check(want_swap&&swap_direction==1&&!swap_drive,"Ctrl+Alt+Page Down is the next disk of FDD0");want_swap=false;
         press(SDL_SCANCODE_PAGEUP,(SDL_Keymod)(CHORD|KMOD_SHIFT));check(want_swap&&swap_direction==-1&&swap_drive==1,"Shift selects FDD1");want_swap=false;
         press(SDL_SCANCODE_BACKSPACE,CHORD);check(want_eject,"Ctrl+Alt+Backspace ejects");want_eject=false;
-        /* Function keys: Retro-Recomp's by default; F1-F10 are the X68000's when the options hand them over. */
-        check(!press(SDL_SCANCODE_F2,KMOD_NONE)&&!press(SDL_SCANCODE_F8,KMOD_NONE),"function keys stay Retro-Recomp's by default");
-        {wchar_t on[2]=L"1";rr_ini_set(L"X68000.Options",L"fkeys_machine",on,ui->ini_file);}
-        rrhk_options_keyboard("X68000",10);
-        check(press(SDL_SCANCODE_F2,KMOD_NONE)&&press(SDL_SCANCODE_F8,KMOD_NONE),"the options row hands F1-F10 to the X68000");
-        check(!press(SDL_SCANCODE_F12,KMOD_NONE),"F12, absent from the X68000, stays Retro-Recomp's");
+        /* Function keys (R26, Arthur 6 December 2026): F1-F10 are the X68000's by default and every Retro-Recomp shortcut is under Ctrl; the
+         * options row gives them back to Retro-Recomp, and a player's own "fkeys_machine=0" keeps them there. */
+        check(press(SDL_SCANCODE_F2,KMOD_NONE)&&press(SDL_SCANCODE_F8,KMOD_NONE)&&press(SDL_SCANCODE_F1,KMOD_NONE)&&press(SDL_SCANCODE_F10,KMOD_NONE),"F1 to F10 go to the X68000 by default");
+        check(!ui->menu&&!ui->paused,"and open nothing");
+        check(!press(SDL_SCANCODE_F2,KMOD_LCTRL)&&!press(SDL_SCANCODE_F8,KMOD_LCTRL)&&!press(SDL_SCANCODE_F1,KMOD_LCTRL),"Ctrl+F1, Ctrl+F2 and Ctrl+F8 stay Retro-Recomp's");
+        check(rrhk_fkeys_guest()&&!press(SDL_SCANCODE_F12,KMOD_NONE),"F12 passes on to the kit, which opens the menu with it (the kit's loop is proved in hostkit_padkeys_selftest)");
+        check(!press(SDL_SCANCODE_F12,KMOD_LCTRL),"Ctrl+F12 stays the kit's");
         check(press(SDL_SCANCODE_F11,KMOD_NONE)&&ui->paused,"F11 still pauses");ui->paused=0;
-        check(!press(SDL_SCANCODE_F8,KMOD_LCTRL),"Ctrl+F8 stays Retro-Recomp's");
         ui->menu=2;check(!press(SDL_SCANCODE_F2,KMOD_NONE),"inside a menu F2 closes it without Ctrl");ui->menu=0;
         {wchar_t off[2]=L"0";rr_ini_set(L"X68000.Options",L"fkeys_machine",off,ui->ini_file);}
+        rrhk_options_keyboard("X68000",10);
+        check(!press(SDL_SCANCODE_F2,KMOD_NONE)&&!press(SDL_SCANCODE_F8,KMOD_NONE),"with the row on Retro-Recomp, the function keys are Retro-Recomp's again");
+        check(!rrhk_fkeys_guest(),"and F12 is no longer the menu's second key");
+        {wchar_t on[2]=L"1";rr_ini_set(L"X68000.Options",L"fkeys_machine",on,ui->ini_file);}
         rrhk_options_keyboard("X68000",10);
         /* Every shared page renders in every game language, on the real renderer. */
         for(int lang=0;lang<RR_LANGUAGE_COUNT;lang++){
@@ -107,8 +111,16 @@ int main(int argc,char **argv){
             ui->menu=0;ui->paused=1;rrhk_menu_draw(renderer);ui->paused=0;
         }
         check(!core_error,"all menu pages render in every game language");
-        rr_language_set(0);ui->language=0;ui->menu=RRHK_MENU_HELP;ca.help_page=1;
+        rr_language_set(0);ui->language=0;ui->menu=RRHK_MENU_HELP;ca.help_page=0;
         SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
+        {   /* the first help page, with the keys under Ctrl (R26): the same pixels a game shows, for the capture of the sheet */
+            int w,h;SDL_GetRendererOutputSize(renderer,&w,&h);
+            SDL_Surface *first=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_ARGB8888);
+            char *base=SDL_GetBasePath(),name[4096];snprintf(name,sizeof(name),"%smenu-preview-first.bmp",base?base:"");
+            check(first&&SDL_RenderReadPixels(renderer,NULL,first->format->format,first->pixels,first->pitch)==0&&SDL_SaveBMP(first,name)==0,"the first help page captured from the actual SDL renderer");
+            if(first)SDL_FreeSurface(first);SDL_free(base);
+        }
+        ca.help_page=1;SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
         {
             int w,h;SDL_GetRendererOutputSize(renderer,&w,&h);
             SDL_Surface *preview=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_ARGB8888);

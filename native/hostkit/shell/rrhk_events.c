@@ -22,6 +22,11 @@ void rrhk_toggle_autofire(void) {
         rr_ini_set(rrhk_autofire_section(), L"autofire", rrhk.autofire ? L"1" : L"0", rrhk.ini_file);
 }
 
+/* R26 (Arthur, 6 December 2026): on a computer (machine_fkeys) F1-F10 are the machine's unless the options row gives them back. */
+bool rrhk_fkeys_guest(void) {
+    return rrhk.machine && rrhk.machine->machine_fkeys > 0 && !rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false);
+}
+
 /* The player whose gamepad this event came from, -1 for a gamepad no player holds. */
 static int event_player(SDL_JoystickID which) {
     for (int p = 0; p < rrhk.machine->table_players; ++p)
@@ -546,6 +551,7 @@ void rrhk_poll_events(RrhkRun *run) {
         /* F1 opens help. */
         else if (key == SDL_SCANCODE_F1) rrhk_toggle_menu(RRHK_MENU_HELP);
         else if (key == SDL_SCANCODE_F2) rrhk_toggle_settings();
+        else if (key == SDL_SCANCODE_F12 && !(event.key.keysym.mod & KMOD_CTRL) && rrhk_fkeys_guest()) rrhk_toggle_settings();    /* R26: F12 also opens the menu */
         else if (key == SDL_SCANCODE_F12) {
             rr_feedback_toggle(); rrhk_notice(rr_feedback_label(), 1800);
         }

@@ -65,7 +65,6 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_BIT(action) C_BIT(action)
 #define RRC_INI_SECTION L"CPC"
 #define RRC_KEYBOARD_ON "Full CPC keyboard: ON (ESC sent to the CPC)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_UNKNOWN      /* the CPC's f0-f9 are the keypad's: F1-F12 stay Retro-Recomp's */
 #define RRC_HELP_DISKS                                /* one disk a game for now: no disk key to list */
 #include "hostkit/adapters/rrhk_computer.inc"
 
@@ -286,7 +285,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->frame_seconds = 64.0 * 312.0 / 1000000.0;              /* the firmware's screen: 312 lines of 64 us */
       t->own_audio = true; t->driven = true; t->state_deferred = false;
       t->video_section = L"CPC"; t->autofire_section = L"CPC"; t->indexed_bindings = true;
-      t->machine_fkeys = 0;
+      t->machine_fkeys = 10;
       t->reset = c_reset; t->run_frame = c_run_frame; t->pause = c_pause;
       t->pixels = c_pixels; t->visible_width = c_width; t->visible_height = c_height; t->raster_height = c_height;
       t->display_width = c_display_width;
@@ -322,7 +321,7 @@ static bool cpc_host_open(const char *title, int scale) {
    rrhk_autofire_reset();
    host_audio_init(CPC_AUDIO_RATE);
    c_sound_load();                              /* the player's sound output for this game: mono unless sound.cfg says stereo */
-   rrhk_notice(rrhk_tr("F1: help | Ctrl+Alt+K: CPC keyboard", "F1 : aide | Ctrl+Alt+K : clavier CPC"), 2400);
+   rrc_start_notice("CPC");
    return true;
 }
 

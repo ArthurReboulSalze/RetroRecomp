@@ -4,6 +4,7 @@
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED
 #endif
+#include <ctype.h>
 #include <SDL.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -531,12 +532,38 @@ static void quit_draw(SDL_Renderer *ren, int ox, int oy, int unit) {
 static bool help_key(const char *part, size_t length, size_t *key) {
     size_t n = 0;
     while (n < length && part[n] != ' ') ++n;
-    if (!n || n >= length || n > 12) return false;
+    if (!n || n >= length || n > 13) return false;       /* "Ctrl+Shift+F1" is the longest key (a computer's restart) */
     const bool function = part[0] == 'F' && n >= 2 && part[1] >= '0' && part[1] <= '9';
     const bool spaced = n + 1 < length && part[n + 1] == ' ';
     if (!function && !spaced && !memchr(part, '+', n)) return false;
     *key = n;
     return true;
+}
+/* A computer's help (R26, Arthur 6 December 2026): while F1-F10 are the machine's, each Retro-Recomp function key the page names is under
+ * Ctrl ("F8  Save game state" is Ctrl+F8): F1-F10 and F12 (the fallback hints), with a modifier before it ("Shift+F1" is Ctrl+Shift+F1);
+ * F11 (Pause) stays. The lines are the ones every machine shows, so no machine has a text of its own to keep in step. */
+static size_t help_fkey_length(const char *part) {
+    const char *q = part;
+    while (isalpha((unsigned char)*q)) ++q;
+    if (q > part && *q == '+') ++q; else q = part;
+    if (*q != 'F' || !isdigit((unsigned char)q[1])) return 0;
+    int number = 0;
+    for (++q; isdigit((unsigned char)*q); ++q) number = number * 10 + (*q - '0');
+    return ((number >= 1 && number <= 10) || number == 12) && (*q == ' ' || *q == ':' || !*q) ? (size_t)(q - part) : 0;
+}
+static const char *help_ctrl_keys(const char *text, char *out, size_t size) {
+    size_t used = 0;
+    for (const char *part = text; *part && used + 1 < size;) {
+        const char *end = strstr(part, " | ");
+        const size_t length = end ? (size_t)(end - part) : strlen(part);
+        if (help_fkey_length(part) && strncmp(part, "Ctrl+", 5)) used += (size_t)snprintf(out + used, size - used, "Ctrl+");
+        const size_t copy = length < size - 1 - used ? length : size - 1 - used;
+        memcpy(out + used, part, copy); used += copy;
+        part += length;
+        if (end) { const size_t gap = size - 1 - used < 3 ? size - 1 - used : 3; memcpy(out + used, " | ", gap); used += gap; part += 3; }
+    }
+    out[used < size ? used : size - 1] = 0;
+    return out;
 }
 static void help_line(const RrhkMenuCtx *ctx, int y, const char *text) {
     enum { COLUMN = 38 };
@@ -645,7 +672,11 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         lines[count++] = rr_feedback_label();
         lines[count++] = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");
         int y = 36;
-        for (int i = 0; i < count; ++i, y += RR_MENU_LINE) help_line(&ctx, y, rr_tr(lines[i]));
+        const bool ctrl_keys = rrhk_fkeys_guest();      /* a computer: Ctrl+ before each Retro-Recomp function key */
+        for (int i = 0; i < count; ++i, y += RR_MENU_LINE) {
+            char under_ctrl[160];
+            help_line(&ctx, y, ctrl_keys ? help_ctrl_keys(rr_tr(lines[i]), under_ctrl, sizeof under_ctrl) : rr_tr(lines[i]));
+        }
         rr_menu_box(ren, ox, oy, unit, 14, y + 1, 228, 1, RR_MENU_SHADE, 255);
         y += 4;
         m->help_controls(&rrhk, &ctx, y);

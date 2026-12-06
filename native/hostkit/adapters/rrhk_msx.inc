@@ -51,7 +51,6 @@ static const RrhkAction m_actions[M_ACTIONS] = {
 #define RRC_BIT(action) M_BIT(action)
 #define RRC_INI_SECTION L"MSX"
 #define RRC_KEYBOARD_ON "Full MSX keyboard: ON (F1-F5 sent to the MSX)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F5
 #define RRC_HELP_DISKS
 #include "hostkit/adapters/rrhk_computer.inc"
 
@@ -293,7 +292,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.frame_seconds = (double)MSX_CYCLES_PER_LINE * MSX_LINES_NTSC / MSX_CPU_CLOCK;
       machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
       machine.video_section = L"MSX"; machine.autofire_section = L"MSX"; machine.indexed_bindings = true;
-      machine.machine_fkeys = 5;
+      machine.machine_fkeys = 10;
       machine.reset = m_reset; machine.run_frame = m_run_frame; machine.pause = m_pause;
       machine.pixels = m_pixels; machine.visible_width = m_width; machine.visible_height = m_height; machine.raster_height = m_height;
       machine.display_width = m_display_width;
@@ -338,7 +337,7 @@ static bool msx_host_open(const char *title, int scale, const MsxMachine *m) {
    if (!rrhk_open(machine, title, scale)) return false;
    rrhk_autofire_reset();
    host_audio_init(MSX_AUDIO_RATE);
-   rrhk_notice(rrhk_tr("F1: help | Ctrl+Alt+K: MSX keyboard", "F1 : aide | Ctrl+Alt+K : clavier MSX"), 2400);
+   rrc_start_notice("MSX");
    return true;
 }
 
