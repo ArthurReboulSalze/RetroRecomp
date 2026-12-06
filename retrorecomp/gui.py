@@ -5,6 +5,7 @@ The code of the window lives in the gui_*.py modules, one responsibility each (d
 Every name the module had before the split is still importable from here."""
 from __future__ import annotations
 
+import functools
 import collections
 import os
 import queue
@@ -748,83 +749,228 @@ def close_splash():
 
 SPLASH_STEPS = 4
 SPLASH_SIZE = 200       # the start-up square (Arthur's 04 quater A, 6 December 2026)
+SPLASH_GOLD = (224, 177, 63)
+SPLASH_BACK = (27, 27, 27)
+# Where things sit on the square (pixels from its top): the cartridge at rest, the wordmark, the circle, the step's text.
+SPLASH_CART_TOP, SPLASH_WORD_TOP, SPLASH_RING_TOP, SPLASH_TEXT_TOP, SPLASH_RING = 22, 104, 130, 151, 16
+SPLASH_RAIN_CELL = 11
+SPLASH_RAIN_SPEEDS = (18, 30, 46)        # pixels a second of the three layers of falling 0 and 1
+SPLASH_BOUNCE = 1.3                      # seconds of one bounce
 
 
-def startup_picture(step, text, version, transparent=False, language='en'):
-    """The start-up picture (Arthur's 04 quater A, 6 December 2026): a 200-pixel square with a gold top edge, the pixel-art RR
-    cartridge and the banner's wordmark (assets/Retro-Recomp-splash.png, made by tools/prepare_logo.py --splash), a loading
-    circle, the current step and the version, over a faint rain of 0 and 1 (the website's look). The same picture on Windows
-    and Linux: no transparent window any more (`transparent` is kept for the callers and ignored). A still picture per step:
-    the interface loads on the window's own thread, so nothing can move in between; the circle, the rain and the cartridge's
-    place change with the step, so each step looks like the next frame. The packaged converter's unpacking picture
-    (tools/build_splash.py) is step 1 of it."""
-    from PIL import Image, ImageDraw, ImageFont
-    gold, size = (224, 177, 63), SPLASH_SIZE
-    image = Image.new('RGBA', (size, size), (27, 27, 27, 255))
-    rain = Image.new('RGBA', image.size, (0, 0, 0, 0))
-    draw = ImageDraw.Draw(rain)
-    mono = ImageFont.truetype(str(ASSETS / 'assets/RetroRecomp-Mono.ttf'), 9)
-    cell, art_top, ring_top, text_top = 11, 12, 130, 151
-    for column in range(size // cell + 1):
-        seed = (column * 2654435761) & 0xffffffff
-        speed, length = 3 + seed % 4, 5 + (seed >> 8) % 8
-        head = ((seed >> 16) % 24 + step * speed) % (size // cell + length)
-        for row in range(size // cell + 1):
-            x, y = column * cell + cell // 2, row * cell + cell // 2
-            back = head - row
-            alpha = 14 + (seed >> (row % 24)) % 10
-            if 0 <= back < length:
-                alpha += int(100 * (1 - back / length))
-            if abs(x - size // 2) < size * 0.47 and art_top - 4 < y < text_top + 36:
-                alpha //= 8                       # quiet behind the cartridge, the name, the circle and the text
-            glyph = '1' if ((seed >> (row % 31)) ^ (row * 7 + step)) & 1 else '0'
-            draw.text((x, y), glyph, font=mono, fill=(255, 213, 74, min(255, alpha)) if back == 0 else (212, 167, 55, min(255, alpha)),
-                      anchor='mm')
-    image.alpha_composite(rain)
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, size - 1, 2), fill=gold)
-    art = Image.open(ASSETS / 'assets/Retro-Recomp-splash.png').convert('RGBA')
-    shake = (0, 1, 0, -1)[step % 4]                   # a whole pixel: the pixel art stays crisp
-    image.alpha_composite(art, ((size - art.width) // 2 + shake, art_top))
-    ring = 16
-    box = ((size - ring) // 2, ring_top, (size + ring) // 2, ring_top + ring)
-    draw.ellipse(box, outline=(58, 58, 58), width=3)
-    begin = (step * 100) % 360
-    draw.arc(box, begin - 90, begin, fill=gold, width=3)
-    face = 'SC' if language_code(language) == 'zh' else 'JP'
-    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 12)
-    if text:
-        draw.text((size // 2, text_top + 8), text, font=font, fill=(235, 235, 235, 255), anchor='mm')
-    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 11)
-    draw.text((size // 2, text_top + 25), 'v' + version, font=small, fill=(196, 158, 62, 255), anchor='mm')
+def splash_bounce(seconds):
+    """The cartridge's height above its rest at `seconds` (Arthur, 6 December 2026): it rises, falls, settles a pixel lower as it
+    lands, makes a small second bounce, then rests; one loop every SPLASH_BOUNCE seconds. Whole pixels, so the art stays crisp:
+    negative is up."""
+    import math
+    t = seconds % SPLASH_BOUNCE
+    if t < 0.30:                                    # up, slowing
+        return -round(14 * math.sin(t / 0.30 * math.pi / 2))
+    if t < 0.60:                                    # down, faster and faster
+        return -round(14 * math.cos((t - 0.30) / 0.30 * math.pi / 2))
+    if t < 0.68:                                    # it lands: a pixel lower for a moment
+        return 1
+    if t < 0.86:                                    # the small second bounce
+        return -round(4 * math.sin((t - 0.68) / 0.18 * math.pi))
+    return 0
+
+
+_SPLASH_GLYPHS = {}
+
+
+def _splash_glyph(glyph, bright, level):
+    """A 0 or a 1 of the rain, in gold or bright gold, at one of 16 levels of opacity: drawn once, pasted many times (drawing every
+    glyph cost about 0.14 s at each start, 6 December 2026)."""
+    key = (glyph, bright, level)
+    if key not in _SPLASH_GLYPHS:
+        from PIL import Image, ImageDraw, ImageFont
+        cell = SPLASH_RAIN_CELL
+        sprite = Image.new('RGBA', (cell, cell), (0, 0, 0, 0))
+        mono = ImageFont.truetype(str(ASSETS / 'assets/RetroRecomp-Mono.ttf'), 9)
+        colour = (255, 213, 74) if bright else (212, 167, 55)
+        ImageDraw.Draw(sprite).text((cell // 2, cell // 2), glyph, font=mono, fill=colour + (min(255, level * 8 + 8),), anchor='mm')
+        _SPLASH_GLYPHS[key] = sprite
+    return _SPLASH_GLYPHS[key]
+
+
+@functools.lru_cache(maxsize=None)
+def _splash_rain(column):
+    """One column of the falling 0 and 1, opaque on the square's colour (a partly transparent picture costs Tk about 30 ms to
+    take), twice the square's height so it scrolls without a seam: a bright head, a fading tail, the rest faint. Its speed is its
+    layer's (every third column), SPLASH_RAIN_SPEEDS. Made once per run."""
+    from PIL import Image
+    size, cell = SPLASH_SIZE, SPLASH_RAIN_CELL
+    rows = size // cell + 1
+    strip = Image.new('RGBA', (cell, rows * cell), SPLASH_BACK + (255,))
+    seed = (column * 2654435761) & 0xffffffff
+    length, head = 5 + (seed >> 8) % 8, (seed >> 16) % rows
+    for row in range(rows):
+        back = (head - row) % rows
+        alpha = 14 + (seed >> (row % 24)) % 10
+        if back < length:
+            alpha += int(100 * (1 - back / length))
+        glyph = '1' if ((seed >> (row % 31)) ^ (row * 7)) & 1 else '0'
+        strip.alpha_composite(_splash_glyph(glyph, back == 0, max(0, min(15, (alpha - 8) // 8))), (0, row * cell))
+    image = Image.new('RGB', (cell, 2 * rows * cell))
+    image.paste(strip.convert('RGB'), (0, 0))
+    image.paste(strip.convert('RGB'), (0, rows * cell))
     return image
 
 
+SPLASH_COLUMNS = SPLASH_SIZE // SPLASH_RAIN_CELL + 1
+# The band that holds the cartridge (its whole bounce), the wordmark, the circle and the text: the rain is not drawn behind it.
+SPLASH_BAND = (6, SPLASH_CART_TOP - 18, SPLASH_SIZE - 6, SPLASH_TEXT_TOP + 34)
+
+
+def _splash_front(text, version, language):
+    """What does not move, opaque: the band that holds the content (the rain is not drawn behind it), the wordmark, the step's
+    text and the version. RGB, the band's size."""
+    from PIL import Image, ImageDraw, ImageFont
+    from .branding import wordmark_rectangles
+    left, top, right, bottom = SPLASH_BAND
+    image = Image.new('RGB', (right - left, bottom - top), SPLASH_BACK)
+    draw = ImageDraw.Draw(image)
+    rectangles = list(wordmark_rectangles(0, 0, 2))
+    width = max(box[2] for box, _ in rectangles)
+    x = (SPLASH_SIZE - width) // 2 - left
+    for (x0, y0, x1, y1), colour in rectangles:
+        draw.rectangle((x + x0, SPLASH_WORD_TOP - top + y0, x + x1 - 1, SPLASH_WORD_TOP - top + y1 - 1), fill=colour)
+    face = 'SC' if language_code(language) == 'zh' else 'JP'
+    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 12)
+    middle = SPLASH_SIZE // 2 - left
+    if text:
+        draw.text((middle, SPLASH_TEXT_TOP - top + 8), text, font=font, fill=(235, 235, 235), anchor='mm')
+    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 11)
+    draw.text((middle, SPLASH_TEXT_TOP - top + 25), 'v' + version, font=small, fill=(196, 158, 62), anchor='mm')
+    return image
+
+
+@functools.lru_cache(maxsize=None)
+def _splash_cartridge():
+    """The cartridge laid on the square's colour (it moves inside the band only, which is that colour): opaque, RGB."""
+    from PIL import Image
+    art = Image.open(ASSETS / 'assets/Retro-Recomp-splash.png').convert('RGBA')
+    image = Image.new('RGBA', art.size, SPLASH_BACK + (255,))
+    image.alpha_composite(art)
+    return image.convert('RGB')
+
+
+def startup_picture(step, text, version, transparent=False, language='en', seconds=None):
+    """The start-up picture (Arthur's 04 quater A, 6 December 2026, and his bounce of the same evening) at one moment: a 200-pixel
+    square with a gold top edge, the falling 0 and 1 (the website's look) in three speeds, the pixel-art RR cartridge
+    (assets/Retro-Recomp-splash.png, tools/prepare_logo.py --splash) at its height in the bounce, the banner's wordmark, the
+    loading circle, the step's text and the version. The same on Windows and Linux (`transparent` is kept for the callers and
+    ignored). `seconds` is the moment (by default one per step, so each step differs): StartupSplash draws the same pictures on
+    its canvas; the packaged converter's unpacking picture (tools/build_splash.py) is step 1."""
+    from PIL import Image, ImageDraw
+    seconds = step * 0.37 if seconds is None else seconds
+    size, cell = SPLASH_SIZE, SPLASH_RAIN_CELL
+    image = Image.new('RGB', (size, size), SPLASH_BACK)
+    for column in range(SPLASH_COLUMNS):
+        rain = _splash_rain(column)
+        period = rain.height // 2
+        offset = int(seconds * SPLASH_RAIN_SPEEDS[column % 3]) % period
+        image.paste(rain.crop((0, period - offset, cell, period - offset + size)), (column * cell, 0))
+    image.paste(_splash_front(text, version, language), SPLASH_BAND[:2])
+    cartridge = _splash_cartridge()
+    image.paste(cartridge, ((size - cartridge.width) // 2, SPLASH_CART_TOP + splash_bounce(seconds)))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, size - 1, 2), fill=SPLASH_GOLD)
+    box = ((size - SPLASH_RING) // 2, SPLASH_RING_TOP, (size + SPLASH_RING) // 2, SPLASH_RING_TOP + SPLASH_RING)
+    draw.ellipse(box, outline=(58, 58, 58), width=3)
+    begin = int(seconds * 400) % 360
+    draw.arc(box, begin - 90, begin, fill=SPLASH_GOLD, width=3)
+    return image.convert('RGBA')
+
+
 class StartupSplash:
-    """The start-up window once Python runs: the same picture as the unpacking
-    one, its segments moving on while the interface loads."""
+    """The start-up window once Python runs: the square of startup_picture as canvas layers that move, the cartridge bouncing, the
+    rain falling and the circle turning, from the clock. While the window builds, the build gives the beats (splash_tick: each
+    import, skin picture and icon); once Tk's loop runs, a timer does. A beat draws nothing while one of the window's own idle
+    calls waits (update_idletasks would run it before the window is whole): the motion holds a moment, the window never changes."""
     def __init__(self, app, language):
+        import time
+        from PIL import ImageTk
         self.app, self.language = app, language
-        self.transparent = False                           # 04 quater: an opaque square, the same on Windows and Linux
+        self.transparent = False
+        self.started = time.perf_counter()
         window = self.window = tk.Toplevel(app)
         window.overrideredirect(True)
         window.attributes('-topmost', True)
-        window.configure(bg='#1b1b1b')
+        back = '#%02x%02x%02x' % SPLASH_BACK
+        window.configure(bg=back)
         size = SPLASH_SIZE
-        self.canvas = tk.Canvas(window, width=size, height=size, bg='#1b1b1b', highlightthickness=0, borderwidth=0)
-        self.canvas.pack()
+        canvas = self.canvas = tk.Canvas(window, width=size, height=size, bg=back, highlightthickness=0, borderwidth=0)
+        canvas.pack()
         left, top, right, bottom = work_area(app)          # the screen it opens on, taskbar excluded
         window.geometry(f'{size}x{size}+{(left + right - size) // 2}+{(top + bottom - size) // 2}')
+        self.rain = []
+        for column in range(SPLASH_COLUMNS):
+            picture = _splash_rain(column)
+            photo = ImageTk.PhotoImage(picture, master=window)
+            self.rain.append((canvas.create_image(column * SPLASH_RAIN_CELL, 0, image=photo, anchor='nw'), photo,
+                              SPLASH_RAIN_SPEEDS[column % 3], picture.height // 2, column * SPLASH_RAIN_CELL))
+        self.front_photo = None
+        self.front = canvas.create_image(*SPLASH_BAND[:2], anchor='nw')
+        self.cartridge_photo = ImageTk.PhotoImage(_splash_cartridge(), master=window)
+        self.cartridge_x = (size - self.cartridge_photo.width()) // 2
+        self.cartridge = canvas.create_image(self.cartridge_x, SPLASH_CART_TOP, image=self.cartridge_photo, anchor='nw')
+        gold = '#%02x%02x%02x' % SPLASH_GOLD
+        canvas.create_rectangle(0, 0, size, 2, fill=gold, outline=gold)
+        box = ((size - SPLASH_RING) // 2 + 1, SPLASH_RING_TOP + 1, (size + SPLASH_RING) // 2 - 1, SPLASH_RING_TOP + SPLASH_RING - 1)
+        canvas.create_oval(*box, outline='#3a3a3a', width=3)
+        self.arc = canvas.create_arc(*box, start=0, extent=90, style='arc', outline=gold, width=3)
+        self.closed = False
+
+    def draw(self, seconds):
+        """The layers at `seconds` (whole pixels)."""
+        for item, _photo, speed, period, x in self.rain:
+            self.canvas.coords(item, x, int(seconds * speed) % period - period)
+        self.canvas.coords(self.cartridge, self.cartridge_x, SPLASH_CART_TOP + splash_bounce(seconds))
+        self.canvas.itemconfigure(self.arc, start=-int(seconds * 400) % 360)
+
+    # Idle calls a beat may run before the window is whole: they only place things and run again when it shows (<Configure>).
+    IDLE_SAFE = ('layout_header',)
+
+    def idle_calls_waiting(self):
+        try:
+            tcl = self.app.tk
+            for job in tcl.splitlist(tcl.call('after', 'info')):
+                script, kind = tcl.splitlist(tcl.call('after', 'info', job))[-2:]
+                if kind == 'idle' and str(script).lstrip('0123456789') not in self.IDLE_SAFE:
+                    return True
+        except tk.TclError:
+            return True
+        return False
+
+    def beat(self):
+        """A beat from the build (splash_tick): the next frame, unless one of the window's idle calls waits."""
+        import time
+        if self.closed or self.idle_calls_waiting():
+            return
+        self.draw(time.perf_counter() - self.started)
+        self.window.update_idletasks()
+
+    def loop(self):
+        """Once Tk's loop runs: a frame every 33 ms until the window shows."""
+        import time
+        if self.closed:
+            return
+        self.draw(time.perf_counter() - self.started)
+        self.window.after(33, self.loop)
 
     def step(self, step, key):
         from PIL import ImageTk
-        picture = startup_picture(step, tr(key, self.language), __version__, self.transparent, self.language)
-        self.photo = ImageTk.PhotoImage(picture, master=self.window)
-        self.canvas.delete('all')
-        self.canvas.create_image(0, 0, image=self.photo, anchor='nw')
+        import time
+        self.front_photo = ImageTk.PhotoImage(_splash_front(tr(key, self.language), __version__, self.language), master=self.window)
+        self.canvas.itemconfigure(self.front, image=self.front_photo)
+        self.draw(time.perf_counter() - self.started)
         self.window.update()
 
     def close(self):
+        from . import splash_tick
+        splash_tick.stop()
+        self.closed = True
         try:
             self.window.destroy()
         except tk.TclError:
@@ -858,7 +1004,11 @@ def launch(update_error: str | None = None):
     close_splash()
     if splash:
         splash.step(3, 'splash_interface')
+        from . import splash_tick
+        splash_tick.start(splash.beat)     # the cartridge bounces while the window builds (each import, skin picture, icon)
     application = Application(app)
+    if splash:
+        splash_tick.stop()
     if server:
         serve_instance(server, application)
     roms = ROOT / 'ROMS'
@@ -876,6 +1026,7 @@ def launch(update_error: str | None = None):
             application.tr('update_failed', error=update_error)))
     if splash:
         splash.step(4, 'splash_ready')
+        splash.loop()                       # Tk's loop runs from here: a timer moves it
         app.after(250, lambda: (splash.close(), app.deiconify()))
     else:
         app.deiconify()

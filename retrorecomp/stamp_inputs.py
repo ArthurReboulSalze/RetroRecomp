@@ -99,6 +99,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # The window's colour themes (Options › Colour theme): a palette overlaid on branding.COLORS, which stays untouched.
                                'themes',
                                'dropfiles', 'updater', 'linux_desktop', 'queue_state', 'tk_threads', 'tk_later',
+                               # The start-up picture's beat while the window builds (gui.StartupSplash).
+                               'splash_tick',
                                # The conversion line that takes new games while it runs (the window's runs and
                                # reconversions); it calls convert_in_groups and changes nothing a game is or does.
                                'live_queue',
