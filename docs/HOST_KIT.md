@@ -1353,6 +1353,19 @@ X68000 too, without asking again**.
   (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back).
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
+* <a id="d56"></a>**D56 — The F1 page: the function first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
+  6 December 2026; D55 is held by the bundle branch's « Switch game » tile). The head is centred, RETRO-RECOMP in block letters and
+  « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « Function [key] » (G4: the key's cap at the end), two
+  items a line in two columns; an item wider than a column takes the whole line and the next narrow one fills a line left with a
+  free column. The lines keep their catalogue form (« F5  Reduce sprite flicker », several keys joined by « | »), so the machines'
+  `help_lines` and their translations are read as before. Under the keys, **IN THIS GAME** (only when there is something to say):
+  each gun the game reads and what aims it now, the wheel and the pedals of a cabinet (D50, `rrhk_special_now`), where the coins go
+  (player 1's key and button of the control named « Coin ») and, on a computer, « Whole keyboard to the game: Ctrl+Alt+K »
+  (`rrhk_help_special` composes them, translated). Then the console's own controls, as before. At the foot, right, one discreet
+  ASCII line: `rr_menu_build_label()`, « Retro-Recomp v1.15.0 », from `RR_RECOMP_VERSION`, which every export already compiles in
+  and the stamps leave out (`compatibility.py`); the help's former « v1.x » at the right of its title is gone. A computer's own
+  page (Tab) is unchanged. Self-test: `tools/hostkit_capabilities_selftest.py` (`help_page_script`: the lines on a gun machine with
+  a wheel game and a Coin control, then with pedals and a computer's keyboard, in English and French; the version line's pixels).
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

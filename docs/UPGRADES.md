@@ -168,6 +168,15 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
 - **Options page:** the rows after F4 Display move down by one; nothing saved changes place (`[Interface] screen_rate` is new).
 
+## Every machine with the host kit: the F1 page (next release)
+
+F1 lists each key as « Function [key] », two to a line, then **In this game** where the game has a gun, a wheel or pedals, coins
+or a computer's keyboard, and ends with the build's version (« Retro-Recomp v1.15.0 ») at its foot (HOST_KIT D56).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_menu.c`, `hostkit_internal.h`, the runtime catalogue):
+  every export is outdated once. No game stamp moves. The version line reads `RR_RECOMP_VERSION`, a define every export already
+  compiles in and that no stamp hashes: no new build input.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made

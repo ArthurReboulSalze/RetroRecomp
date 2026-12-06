@@ -189,6 +189,8 @@ static int black_seen[RR_FILTERS], black_wrong;
 static bool want_digest;
 static Uint32 frame_digest;
 static int blue_seen;
+static bool want_version;            /* G11: count the version line's pixels on the F1 page */
+static int version_pixels = -1;
 static Uint32 digest_frame(SDL_Renderer *renderer) {
     int w = 0, h = 0;
     SDL_GetRendererOutputSize(renderer, &w, &h);
@@ -218,6 +220,16 @@ static void before_present(SDL_Renderer *renderer) {
         if (w > 0 && read_pixel(renderer, w / 2, h / 2) == 0 && read_pixel(renderer, w / 4, h / 4) == 0 &&
             read_pixel(renderer, w * 3 / 4, h * 3 / 4) == 0 && filter >= 0 && filter < RR_FILTERS) ++black_seen[filter];
         else ++black_wrong;
+    }
+    if (want_version && rrhk_ui()->menu == RRHK_MENU_HELP) {      /* G11: the version line at the foot of the F1 page, drawn */
+        int ox, oy, unit;
+        rr_menu_layout(renderer, &ox, &oy, &unit);
+        const int width = rr_menu_text_width(rr_menu_build_label());
+        version_pixels = 0;
+        for (int y = 0; y < RR_MENU_LINE * unit; ++y)
+            for (int x = 0; x < width * unit; x += 1)
+                version_pixels += read_pixel(renderer, ox + (242 - width) * unit + x, oy + RR_MENU_LAST_LINE * unit + y) == 0xc4a048u;
+        want_version = false;
     }
     if (!want_picture || rrhk_ui()->menu) return;
     const SDL_Rect dst = rrhk_game_rect(renderer);
@@ -1441,6 +1453,43 @@ static void ring_title_script(void) {
     }
 }
 
+/* G11 (Arthur, 6 December 2026): the F1 page's « In this game » lines (D50) on a gun machine with a wheel game and a Coin
+ * control, then with pedals and a computer's keyboard; the version line drawn at its foot. */
+static RrhkMachine ring_machine;
+static RrhkAction coin_actions[ACTIONS];
+static bool always(void) { return true; }
+static void help_page_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    RrhkHelpLine lines[8];
+    switch (step++) {
+    case 0: key(SDL_SCANCODE_F1); break;
+    case 1: {
+        CHECK(ui->menu == RRHK_MENU_HELP);
+        int n = rrhk_help_special(lines, 8);
+        CHECK(n == 3);
+        CHECK(!strncmp(lines[0].text, "Gun active: player 1 (", 22) && lines[0].accent);
+        CHECK(!strcmp(lines[1].text, "Wheel game: the gamepad's stick") && lines[1].accent);
+        CHECK(!strcmp(lines[2].text, "Coins:") && !strcmp(lines[2].cap, "Left Shift") && !strcmp(lines[2].between, "or") &&
+              lines[2].cap2[0] && !lines[2].accent);
+        CHECK(rrhk_help_special(lines, 1) == 1);            /* never past `max` */
+        ring_machine.pedals = true; ring_machine.keyboard_pad = always;
+        n = rrhk_help_special(lines, 8);
+        CHECK(n == 4 && !strcmp(lines[1].text, "Wheel game: the gamepad's stick and triggers"));
+        CHECK(n == 4 && !strcmp(lines[3].text, "Whole keyboard to the game:") && !strcmp(lines[3].cap, "Ctrl+Alt+K"));
+        ring_machine.pedals = false; ring_machine.keyboard_pad = NULL;
+        rr_language_set(1);
+        n = rrhk_help_special(lines, 8);
+        CHECK(n == 3 && !strncmp(lines[0].text, "Pistolet actif : joueur 1 (", 27) && !strcmp(lines[2].text, "Pieces :"));
+        rr_language_set(0);
+        CHECK(!strcmp(rr_menu_build_label(), "Retro-Recomp vdev"));      /* no RR_RECOMP_VERSION in this build */
+        want_version = true;
+        break; }
+    case 4: CHECK(!want_version && version_pixels > 20); key(SDL_SCANCODE_ESCAPE); break;
+    case 5: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
 static void graphics_entry_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
@@ -2530,12 +2579,20 @@ int main(int argc, char **argv) {
     CHECK(step >= 7);
     /* 10b. 4 December 2026: the ring of a gun machine with a wheel game and DIP switches, each page that changes values
      * opened on its title. */
-    {   RrhkMachine ring = full;
-        ring.pointer = RRHK_POINTER_GUNCON; ring.pointer_input = ring_pointer_input; ring.page = &rrhk_pointer_page;
-        ring.page2 = &second_page; ring.wheel = RRHK_WHEEL_GAME;
+    {   RrhkMachine *ring = &ring_machine;
+        *ring = full;
+        ring->pointer = RRHK_POINTER_GUNCON; ring->pointer_input = ring_pointer_input; ring->page = &rrhk_pointer_page;
+        ring->page2 = &second_page; ring->wheel = RRHK_WHEEL_GAME;
         begin(ring_title_script);
-        CHECK(rrhk_main(&ring, "Capabilities", 2) == 0);
-        CHECK(step >= 24); }
+        CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
+        CHECK(step >= 24);
+        /* 10d. G11: the F1 page's « In this game » and its version line; the Select row named Coin, as an arcade set's */
+        memcpy(coin_actions, actions, sizeof coin_actions);
+        coin_actions[A_SELECT].name = "Coin";
+        ring->actions = coin_actions;
+        begin(help_page_script);
+        CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
+        CHECK(step >= 6); }
 
     if (stick) SDL_JoystickClose(stick);
     SDL_Quit();

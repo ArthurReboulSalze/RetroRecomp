@@ -2042,6 +2042,24 @@
     "No key pressed: back to the desktop's rate": "未按键：恢复桌面刷新率",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "保持 %d Hz？按任意键保持，否则 %d 秒后恢复桌面",
     "Screen refresh kept": "已保持屏幕刷新率",
-    "Not with Variable refresh": "可变刷新率下不可用"
+    "Not with Variable refresh": "可变刷新率下不可用",
+    "In this game": "本游戏",
+    "Gun active: player %d (%s)": "光枪启用：玩家 %d（%s）",
+    "mouse": "鼠标",
+    "light gun": "光枪",
+    "gamepad": "手柄",
+    "gamepad gyro": "手柄陀螺仪",
+    "gamepad touchpad": "手柄触摸板",
+    "gamepad gyro and touchpad": "陀螺仪和触摸板",
+    "not aimed yet": "尚未瞄准",
+    "Wheel and pedals: player %d": "方向盘和踏板：玩家 %d",
+    "Wheel: player %d": "方向盘：玩家 %d",
+    "Pedals: player %d": "踏板：玩家 %d",
+    "Wheel game: the gamepad's stick and triggers": "方向盘游戏：手柄摇杆和扳机",
+    "Wheel game: the gamepad's stick": "方向盘游戏：手柄摇杆",
+    "Coins:": "投币：",
+    "or": "或",
+    "Whole keyboard to the game:": "整个键盘交给游戏：",
+    "Esc: close": "Esc：关闭"
   }
 }

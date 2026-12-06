@@ -334,6 +334,11 @@ typedef struct {
     bool wheel_game, wheel_in_use, pedals_in_use;
 } RrhkSpecialNow;
 void rrhk_special_now(RrhkSpecialNow *out);
+/* G11 (rrhk_menu.c): the F1 page's « In this game » lines, from rrhk_special_now and the machine: each gun the game reads and what
+ * aims it, the wheel and the pedals, where the coins go (player 1's key `cap`, `between` « or », his button `cap2`), a computer's
+ * Ctrl+Alt+K. Translated; `accent`: drawn in the emphasis colour. Returns how many (at most `max`). */
+typedef struct { int icon; bool accent; char text[120], cap[24], cap2[24], between[16]; } RrhkHelpLine;
+int rrhk_help_special(RrhkHelpLine *out, int max);
 void rrhk_wheel_now(int player, bool *wheel, bool *pedals);
 void rrhk_motion_load(void);
 extern const RrhkPage rrhk_motion_page;
@@ -374,6 +379,10 @@ void rrhk_graphics_draw(SDL_Renderer *renderer);
 void rrhk_turn_page(int step);
 /* The graphics or wheel page with the focus on its title (rrhk.on_title): a mark each side of the title, the ring's way. */
 void rrhk_title_marks(const RrhkMenuCtx *c);
+/* G3, G11 (Arthur, 6 December 2026): the head of the F1 page and of the options, RETRO-RECOMP centred in block letters and the
+ * page's name (translated, or NULL) under it; their body starts at RRHK_TITLE_BODY. */
+#define RRHK_TITLE_BODY 31
+void rrhk_menu_title(const RrhkMenuCtx *c, const char *page);
 void rrhk_toggle_settings(void);
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */

@@ -2042,6 +2042,24 @@
     "No key pressed: back to the desktop's rate": "キー入力なし: デスクトップのレートに戻します",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "%d Hz を保持しますか? キーで保持、押さなければ %d 秒でデスクトップに戻ります",
     "Screen refresh kept": "リフレッシュレートを保持しました",
-    "Not with Variable refresh": "可変リフレッシュでは不可"
+    "Not with Variable refresh": "可変リフレッシュでは不可",
+    "In this game": "このゲームでは",
+    "Gun active: player %d (%s)": "ガン有効：プレイヤー%d（%s）",
+    "mouse": "マウス",
+    "light gun": "ライトガン",
+    "gamepad": "コントローラー",
+    "gamepad gyro": "コントローラーのジャイロ",
+    "gamepad touchpad": "コントローラーのタッチパッド",
+    "gamepad gyro and touchpad": "ジャイロとタッチパッド",
+    "not aimed yet": "まだ照準なし",
+    "Wheel and pedals: player %d": "ハンドルとペダル：プレイヤー%d",
+    "Wheel: player %d": "ハンドル：プレイヤー%d",
+    "Pedals: player %d": "ペダル：プレイヤー%d",
+    "Wheel game: the gamepad's stick and triggers": "ハンドルゲーム：コントローラーのスティックとトリガー",
+    "Wheel game: the gamepad's stick": "ハンドルゲーム：コントローラーのスティック",
+    "Coins:": "コイン：",
+    "or": "または",
+    "Whole keyboard to the game:": "キーボード全体をゲームへ：",
+    "Esc: close": "Esc：閉じる"
   }
 }
