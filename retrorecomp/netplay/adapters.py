@@ -45,6 +45,12 @@ class LocalAddress:
     gateway: bool = False            # a default route leaves by this adapter
     metric: int = NO_METRIC
     up: bool = True
+    prefix: int = 24                 # the network's prefix length (its mask), for the broadcast address nearby PCs listen on
+
+    def broadcast(self) -> str:
+        """The directed broadcast address of this address's network (a prefix of 31 or 32 has none: the address itself)."""
+        network = ipaddress.IPv4Network(f'{self.address}/{self.prefix if 0 < self.prefix <= 32 else 24}', strict=False)
+        return str(network.broadcast_address) if network.prefixlen < 31 else self.address
 
 
 def _shares(address: str, gateway: bool) -> bool:
@@ -109,6 +115,16 @@ _AdapterAddress._fields_ = [('length', ctypes.c_uint32), ('flags', ctypes.c_uint
                             ('next', ctypes.POINTER(_AdapterAddress)), ('address', _SocketAddress)]
 
 
+class _UnicastAddress(ctypes.Structure):
+    """IP_ADAPTER_UNICAST_ADDRESS_LH, up to its on-link prefix length."""
+
+
+_UnicastAddress._fields_ = [('length', ctypes.c_uint32), ('flags', ctypes.c_uint32), ('next', ctypes.c_void_p),
+                            ('address', _SocketAddress), ('prefix_origin', ctypes.c_int), ('suffix_origin', ctypes.c_int),
+                            ('dad_state', ctypes.c_int), ('valid', ctypes.c_uint32), ('preferred', ctypes.c_uint32),
+                            ('lease', ctypes.c_uint32), ('prefix_length', ctypes.c_uint8)]
+
+
 class _Adapter(ctypes.Structure):
     """IP_ADAPTER_ADDRESSES_LH, up to the IPv4 metric."""
 
@@ -160,8 +176,10 @@ def _windows() -> list[LocalAddress]:
             while entry:
                 address = _ipv4(entry.contents.address.sockaddr)
                 if address is not None:
+                    prefix = ctypes.cast(entry, ctypes.POINTER(_UnicastAddress)).contents.prefix_length
                     found.append(LocalAddress(address, item.name or '', windows_kind(
-                        item.if_type, item.name or '', item.description or '', address, gateway), gateway, item.metric))
+                        item.if_type, item.name or '', item.description or '', address, gateway), gateway, item.metric,
+                        prefix=prefix if 0 < prefix <= 32 else 24))
                 entry = entry.contents.next
         adapter = item.next
     return found
@@ -212,8 +230,10 @@ def _linux() -> list[LocalAddress]:
             if address is not None and item.flags & 0x1:                       # IFF_UP
                 name = (item.name or b'').decode('utf-8', errors='replace')
                 gateway = name in routes
+                mask = _ipv4(item.netmask)
+                prefix = ipaddress.IPv4Network(f'0.0.0.0/{mask}').prefixlen if mask else 24
                 found.append(LocalAddress(address, name, linux_kind(name, address, gateway), gateway,
-                                          routes.get(name, NO_METRIC), bool(item.flags & 0x40)))     # IFF_RUNNING
+                                          routes.get(name, NO_METRIC), bool(item.flags & 0x40), prefix or 24))     # IFF_RUNNING
             entry = item.next
     finally:
         libc.freeifaddrs(head)

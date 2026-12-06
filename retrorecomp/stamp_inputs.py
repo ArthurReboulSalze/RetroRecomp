@@ -79,7 +79,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # rounded cards and round button (rounded_ui, Pillow pictures, proposal A of 19 Nov 2026).
                                'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
                                # multiplayer_view.py's parts (rule 12): what they share, the first pages, the lobby.
-                               'multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby',
+                               'multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby', 'multiplayer_nearby',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
                                # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
@@ -140,6 +140,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # the host's log, the room's worker and the command line of the two-PC test.
                                'invitation', 'internet_key', 'reach', 'adapters', 'firewall_check', 'handshake', 'sealing', 'control', 'datagram', 'limits', 'room_log', 'lan_transport',
                                'room_worker', 'room_cli', 'lag_link',
+                               # Finding the PCs nearby and calling one (M1): the pure packets and answers, and their sockets.
+                               'nearby', 'nearby_transport',
                                # The lobby: its rules (a pure state machine for the host and one for each guest), the check of
                                # the host's game against the player's own compiled games, and the converter's side of it (the model
                                # the window draws and the controller that answers from the library). They read the inventory

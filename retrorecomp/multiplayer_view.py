@@ -44,9 +44,10 @@ from .multiplayer_common import (  # noqa: F401
     open_firewall_settings, handheld, shared_only, refused_setting)
 from .multiplayer_setup import MultiplayerSetup
 from .multiplayer_lobby import MultiplayerLobby
+from .multiplayer_nearby import MultiplayerNearby
 
 
-class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby):
+class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby):
     """One room at most. `app` is the converter's Application (tr, ui_font, the Tk root as app.app); `library` is this PC's
     `LocalLibrary`; `configs` (host_config, guest_config, start, close), `controller_class`, `addresses()` and `internet`
     (None: ask lobby_client) can be replaced (galleries, tests)."""
@@ -113,6 +114,7 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby):
         self.build_entry()
         self.build_host()
         self.build_join()
+        self.build_nearby()
         self.build_lobby()
         self.show('host' if pick is not None else 'entry')
         self.load_games()
