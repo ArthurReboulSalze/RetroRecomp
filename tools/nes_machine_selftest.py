@@ -73,6 +73,7 @@ endforeach()
             output = run([build_executable(project / 'build', f'fourscore{pal}'), str(mapper)])
             print(output, flush=True)
             results.append(json.loads(output))
+    results.extend(travel(project))
     (project / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
 
 if __name__ == '__main__':
