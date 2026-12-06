@@ -1,5 +1,39 @@
 # Runtime performance without changing the output
 
+## NES on Windows: a profile trained on each game (6 December 2026, next release)
+
+On Windows the NES machine core is now built with a clang profile taken on the game being converted, the way the Super Nintendo and
+the Mega Drive are (`retrorecomp/nes_optimization.py`, [NES.md](NES.md#runtime-performance-the-linux-and-windows-builds)). The
+profile-guided build is kept only when it gives the plain build's per-frame hashes and cycle counts; these are **development figures
+on a busy PC, three runs each, never published ones** (the performance specialist's quiet-PC timings are the official ones).
+
+Headless, 2,400 frames, one fresh copy of each executable, each pair run in turn, median of three. A is the walk the training used (it
+flatters the profile); B is another walk that the training never saw. "Before" is the executable of the code before this change.
+
+| Game | Mapper | Input | Before | Profile-guided | Change |
+|---|---|---|---|---|---|
+| Super Mario Bros. 3 | MMC3 | A | 14.51 s | 10.12 s | -30 % |
+| Super Mario Bros. 3 | MMC3 | B | 13.44 s | 10.37 s | -23 % |
+| Kirby's Adventure | MMC3 | A | 13.36 s | 11.03 s | -17 % |
+| Kirby's Adventure | MMC3 | B | 15.06 s | 11.95 s | -21 % |
+| Mega Man 2 | MMC1 | A | 6.78 s | 5.76 s | -15 % |
+| Mega Man 2 | MMC1 | B | 6.44 s | 6.15 s | -4.5 % |
+
+Mega Man 2 is a light game and one of its six runs is an outlier: read its row as "a few percent", not as a figure. The per-frame hash
+files of the two executables are the same line for line on both inputs for the three games (2,400 lines each), and the cycle counts
+(total, native, interpreted) are the same. This is host time only: it says nothing of native code (unchanged), CPU or hardware
+fidelity, gameplay or physical latency.
+
+**Cost at conversion time**, from the report of each conversion: the training run (1,800 frames) took 11.4 s for Super Mario Bros. 3,
+17.1 s for Kirby and 5.7 s for Mega Man 2; the comparison with the plain build (1,200 frames, both side by side) took 7.5, 10.4 and 3.0 s,
+and it is made again in every pass of the discovery (Kirby has two passes: 7.0 s more, the second pass reusing the profile without
+training). The instrumented build and the second build of the machine core add to the compile phase (8.7 s before and 18.9 s now for
+Super Mario Bros. 3; 8.9 and 20.5 s for Kirby; 13.1 and 16.8 s for Mega Man 2, whose first figure was taken on a busier PC). In all,
+about 29 s (Super Mario Bros. 3), 46 s (Kirby, two passes) and 12 s (Mega Man 2) more than a conversion without the profile, from the
+phase times of the reports of the two proofs (the totals of the two proofs ran at different loads and are not compared). A reconversion of the same game does not train again: it reads the profile
+recorded under the key of the machine core, the cartridge and the toolchain (Super Mario Bros. 3: 93 s against 118 s with the
+training; the executable is the same to the byte).
+
 ## Measured on 8 November 2026 — 1.7.0 against 1.7.1 (Amiga, Super Nintendo)
 
 The Amiga's game code moved in 1.7.1, and the Super Nintendo stands for the machines where only shared strings and kit calls that run
