@@ -133,6 +133,14 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_LCD_STYLE (SDL_NUM_SCANCODES + 23)    /* the "LCD style" row (D35, a handheld) */
 #define RRHK_KEY_RESUME (SDL_NUM_SCANCODES + 24)       /* the "Resume last session" row (D38) */
 #define RRHK_KEY_PROFILE (SDL_NUM_SCANCODES + 25)      /* the "Settings: Shared / This game" row (D36, 3 December 2026) */
+#define RRHK_KEY_SCREEN_RATE (SDL_NUM_SCANCODES + 27)  /* the "Screen refresh" row (D54; + 26 is rewind's, D53) */
+
+/* D54 (rrhk_refresh.inc): « Screen refresh: the desktop's / the game's », in full screen, for every game of this PC. */
+#define RRHK_REFRESH_GAP 0.015   /* a rate within 1.5 % is the game's (SDL 2 lists whole hertz: 60 for 59.94, 50 for 49.70) */
+int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out);
+bool rrhk_refresh_game(void);             /* the row says « the game's » */
+const char *rrhk_refresh_value(void);     /* the row's value as shown */
+void rrhk_refresh_cycle(void);            /* the row pressed: saved in [Interface] screen_rate */
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
 bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */

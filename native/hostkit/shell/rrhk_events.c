@@ -553,6 +553,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_SCREEN_RATE && from_row) {
+            rrhk_refresh_cycle();     /* D54: applied by the loop (refresh_follow) at the next iteration */
         } else if (key == RRHK_KEY_SYNC && from_row) {
             rrhk_sync_next();         /* 1.7.7 (D30): the outcome is named once the refresh is measured */
         } else if (key == RRHK_KEY_TURN_BADGE && from_row) {

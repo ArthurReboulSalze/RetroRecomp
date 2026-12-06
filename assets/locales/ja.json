@@ -1992,6 +1992,11 @@
     "DirectInput programs lose the pad until it reconnects": "再接続までDirectInputのソフトはパッドを使えません",
     "Setting the guns, once only... %d%%": "ガンを調整中（初回のみ）... %d%%",
     "Guns set": "ガン調整完了",
-    "Guns not set: the game asks for it": "ガン未調整：ゲームが調整を求めます"
+    "Guns not set: the game asks for it": "ガン未調整：ゲームが調整を求めます",
+    "Screen refresh: %s": "画面のリフレッシュレート: %s",
+    "The game's": "ゲームに合わせる",
+    "The desktop's": "デスクトップと同じ",
+    "Not on this system": "このシステムでは不可",
+    "No %d Hz mode on this screen: the desktop's": "この画面に %d Hz のモードはありません: デスクトップと同じ"
   }
 }

@@ -1992,6 +1992,11 @@
     "DirectInput programs lose the pad until it reconnects": "I programmi DirectInput perdono il pad finché non si ricollega",
     "Setting the guns, once only... %d%%": "Regolazione delle pistole, una volta sola... %d%%",
     "Guns set": "Pistole regolate",
-    "Guns not set: the game asks for it": "Pistole non regolate: lo chiede il gioco"
+    "Guns not set: the game asks for it": "Pistole non regolate: lo chiede il gioco",
+    "Screen refresh: %s": "Frequenza dello schermo: %s",
+    "The game's": "quella del gioco",
+    "The desktop's": "quella del desktop",
+    "Not on this system": "Non su questo sistema",
+    "No %d Hz mode on this screen: the desktop's": "Nessuna modalità a %d Hz su questo schermo: quella del desktop"
   }
 }

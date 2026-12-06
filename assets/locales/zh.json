@@ -1992,6 +1992,11 @@
     "DirectInput programs lose the pad until it reconnects": "重新连接前，DirectInput 程序无法使用手柄",
     "Setting the guns, once only... %d%%": "正在校准光枪（仅一次）... %d%%",
     "Guns set": "光枪已校准",
-    "Guns not set: the game asks for it": "光枪未校准：游戏会要求校准"
+    "Guns not set: the game asks for it": "光枪未校准：游戏会要求校准",
+    "Screen refresh: %s": "屏幕刷新率：%s",
+    "The game's": "跟随游戏",
+    "The desktop's": "跟随桌面",
+    "Not on this system": "此系统不可用",
+    "No %d Hz mode on this screen: the desktop's": "此屏幕没有 %d Hz 模式：跟随桌面"
   }
 }

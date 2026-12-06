@@ -325,6 +325,7 @@ int rrhk_option_icon(int key) {
     case SDL_SCANCODE_GRAVE: return RR_ICON_ROW_MAXSPEED;
     case RRHK_KEY_RUMBLE: return RR_ICON_ROW_RUMBLE;
     case RRHK_KEY_SYNC: return RR_ICON_ROW_SYNC;
+    case RRHK_KEY_SCREEN_RATE: return RR_ICON_ROW_DISPLAY;
     case RRHK_KEY_START_HELP: return RR_ICON_ROW_REMINDER;
     case RRHK_KEY_PROFILE: return RR_ICON_ROW_SLIDERS;
     case RRHK_KEY_TURN_BADGE: return RR_ICON_ROW_GAMEPAD;
@@ -351,6 +352,8 @@ static RrhkOptionRows option_rows(void) {
     if (m->gfx_option_count <= 0) rrhk_option_row_icon(&d, RRHK_KEY_CRT_STYLE, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
     if (m->lcd_screen) rrhk_option_row_icon(&d, RRHK_KEY_LCD_STYLE, RR_ICON_ROW_FILTER, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
     rrhk_option_row(&d, SDL_SCANCODE_F4, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
+    /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC */
+    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Screen refresh: %s", rrhk_refresh_value());
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
     {   /* 1.7.7 (D30): Sync to display, kept for this machine */

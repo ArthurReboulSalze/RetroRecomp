@@ -484,10 +484,11 @@ static void full_script(void) {
         CHECK(rumble_calls == 1 && rumble_low == 1000 && rumble_high == 2000);
         rrhk_rumble(1, 3000, 4000, 10000);
         CHECK(rumble_calls == 1);
-        /* the Vibration row of the options page: Settings (D36, 3 December 2026), F3, F4, Sync to display (1.7.7), F6, F7, then Vibration */
+        /* the Vibration row of the options page: Settings (D36, 3 December 2026), F3, F4, Screen refresh (D54), Sync to display
+         * (1.7.7), F6, F7, then Vibration */
         ui->menu = RRHK_MENU_OPTIONS;
         key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
-        key(SDL_SCANCODE_DOWN);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 45:    /* off: the vibration stops, none starts, kept */
@@ -590,7 +591,8 @@ static void full_script(void) {
         CHECK(ui->menu == 0 && !ui->capturing);
         extra_rows = true;
         ui->menu = RRHK_MENU_OPTIONS;
-        option_rows_total = 20;      /* 1.7.4: the Start-up reminders row, before the last one; 1.7.7: Sync to display; D36: Settings first */
+        option_rows_total = 21;      /* 1.7.4: the Start-up reminders row, before the last one; 1.7.7: Sync to display; D36: Settings first;
+                                      * D54: Screen refresh */
         for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 67:    /* the last row (` Max speed) is reached, the window scrolled; Enter runs it */
@@ -604,24 +606,24 @@ static void full_script(void) {
         break;
     case 69:
         CHECK(ui->max_speed == 0 && rrhk_option_selected() == 0 && rrhk_option_scroll() == 0);
-        for (int k = 0; k < 11; ++k) key(SDL_SCANCODE_DOWN);    /* the machine's third row of slot 1 */
+        for (int k = 0; k < 12; ++k) key(SDL_SCANCODE_DOWN);    /* the machine's third row of slot 1 (D54: one row more above) */
         key(SDL_SCANCODE_RETURN);
         break;
     case 70:
-        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 11 && rrhk_option_scroll() == 0);
+        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 12 && rrhk_option_scroll() == 0);
         for (int k = 0; k < 5; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 71:
-        CHECK(rrhk_option_selected() == 16 && rrhk_option_scroll() == 3);
+        CHECK(rrhk_option_selected() == 17 && rrhk_option_scroll() == 4);
         key(SDL_SCANCODE_UP);       /* Volume: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, three rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 15 && rrhk_option_scroll() == 3);
+        CHECK(rrhk_option_selected() == 16 && rrhk_option_scroll() == 4);
         CHECK(ini(L"Interface", L"start_help") == -1000);
         key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
         break;
     case 73:
-        CHECK(rrhk_option_selected() == 18 && ini(L"Interface", L"start_help") == 0);
+        CHECK(rrhk_option_selected() == 19 && ini(L"Interface", L"start_help") == 0);
         key(SDL_SCANCODE_RETURN);
         break;
     case 74:
@@ -1584,9 +1586,11 @@ static void widescreen_script(void) {
         key(SDL_SCANCODE_RETURN);   /* the options tile: before Display mode (1.9.0), Restart and Quit */
         break;
     }
-    case 1:     /* Settings (D36), F3 Filter, CRT style (D35: this run has no graphics page), F4 Display, then Screen format */
+    case 1:     /* Settings (D36), F3 Filter, CRT style (D35: this run has no graphics page), F4 Display, Screen refresh (D54),
+                 * then Screen format */
         CHECK(ui->menu == RRHK_MENU_OPTIONS);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
+        key(SDL_SCANCODE_RETURN);
         break;
     case 2: {
         CHECK(ui->widescreen == 1 && !strcmp(ui->status, "16:9"));
@@ -1717,6 +1721,76 @@ static void sync_pure_checks(void) {
     }
 }
 
+/* D54 (6 December 2026): « Screen refresh: the desktop's / the game's ». The mode chosen for a game's rate among made-up lists of a
+ * screen's modes (no display changes here); then the row, through the real loop: it cycles, is kept in [Interface] screen_rate for
+ * every game of this PC, names its value, and in a hidden-window test run the window keeps its mode. */
+static SDL_DisplayMode mode_of(int w, int h, int hz) { SDL_DisplayMode m; memset(&m, 0, sizeof m); m.w = w; m.h = h; m.refresh_rate = hz; m.format = SDL_PIXELFORMAT_RGB888; return m; }
+static void refresh_pure_checks(void) {
+    const SDL_DisplayMode desk60 = mode_of(1920, 1080, 60), desk144 = mode_of(1920, 1080, 144), desk120 = mode_of(1920, 1080, 120);
+    const SDL_DisplayMode tv[] = { mode_of(1920, 1080, 60), mode_of(1920, 1080, 50), mode_of(1920, 1080, 24), mode_of(1280, 720, 50),
+                                   mode_of(1280, 720, 60) };
+    const SDL_DisplayMode pc[] = { mode_of(1920, 1080, 144), mode_of(1920, 1080, 120), mode_of(1920, 1080, 100), mode_of(1920, 1080, 60),
+                                   mode_of(2560, 1440, 50) };
+    const SDL_DisplayMode none[] = { mode_of(1920, 1080, 60), mode_of(1920, 1080, 75), mode_of(1280, 720, 50) };
+    SDL_DisplayMode out;
+    /* the desktop already fits: nothing changes (59.94 and 60 are one mode for SDL 2; twice the rate fits too) */
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 60.0988, &out) == 0);          /* NES, Super Nintendo */
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 59.9228, &out) == 0);          /* Mega Drive, Master System */
+    CHECK(rrhk_refresh_pick(pc, 5, &desk120, 59.9228, &out) == 0);         /* 120 Hz: twice the game's */
+    /* a PAL game on a 60 Hz television: its 50 Hz mode at the desktop's resolution, never the 720p one */
+    out = mode_of(0, 0, 0);
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 50.0070, &out) == 1 && out.w == 1920 && out.h == 1080 && out.refresh_rate == 50);
+    out = mode_of(0, 0, 0);
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 49.7015, &out) == 1 && out.refresh_rate == 50);     /* Mega Drive PAL: 0.6 % */
+    /* a 144 Hz monitor: a 60 Hz game gets 60 first (its own rate before twice it), a PAL game 100 */
+    out = mode_of(0, 0, 0);
+    CHECK(rrhk_refresh_pick(pc, 5, &desk144, 60.0988, &out) == 1 && out.refresh_rate == 60);
+    out = mode_of(0, 0, 0);
+    CHECK(rrhk_refresh_pick(pc, 5, &desk144, 50.0070, &out) == 1 && out.refresh_rate == 100 && out.w == 1920);
+    /* no such mode at the desktop's resolution: -1, the desktop's kept (the 50 Hz mode is 720p only) */
+    CHECK(rrhk_refresh_pick(none, 3, &desk60, 50.0070, &out) == -1);
+    CHECK(rrhk_refresh_pick(none, 3, &desk60, 59.1856, &out) == 0);        /* Neo Geo: 1.4 % from 60, within the gap */
+    CHECK(rrhk_refresh_pick(none, 3, &desk60, 57.5, &out) == -1);          /* 4 %: no mode */
+    /* nothing to decide: no rate, no list */
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 0.0, &out) == 0 && rrhk_refresh_pick(NULL, 0, &desk60, 50.0, &out) == -1);
+}
+static void refresh_row_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0:
+        CHECK(!rrhk_refresh_game() && !strcmp(rrhk_refresh_value(), rr_tr("The desktop's")));
+        ui->menu = RRHK_MENU_OPTIONS;
+        for (int k = rrhk_option_selected(); k > 3; --k) key(SDL_SCANCODE_UP);     /* Settings (D36), F3 page, F4, then Screen refresh */
+        for (int k = rrhk_option_selected(); k < 3; ++k) key(SDL_SCANCODE_DOWN);
+        key(SDL_SCANCODE_RETURN);
+        break;
+    case 1: {   /* the game's, kept for every game of this PC; a hidden-window run keeps the desktop's mode */
+        wchar_t value[16];
+        rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, ui->ini_file);
+        CHECK(rrhk_refresh_game() && !wcscmp(value, L"game") && !strcmp(rrhk_refresh_value(), rr_tr("The game's")));
+        CHECK(!(SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN) || (SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP);
+        key(SDL_SCANCODE_RETURN);
+        break;
+    }
+    case 2: {
+        wchar_t value[16];
+        rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, ui->ini_file);
+        CHECK(!rrhk_refresh_game() && !wcscmp(value, L"desktop"));
+        key(SDL_SCANCODE_RETURN);                       /* the game's again, read back by the next run */
+        break;
+    }
+    case 3: ui->menu = 0; break;
+    case 4: stop = true; break;
+    default: break;
+    }
+}
+static void refresh_row_again(void) {
+    switch (step++) {
+    case 0: CHECK(rrhk_refresh_game()); stop = true; break;
+    default: break;
+    }
+}
+
 static void set_env(const char *name, const char *value);
 static void refresh(const char *hz) { set_env("RETRORECOMP_TEST_REFRESH_HZ", hz); rrhk_sync.remeasure = true; }
 static bool quick_seen;
@@ -1763,8 +1837,8 @@ static void sync_script(void) {
     case 15:
         CHECK(!rrhk_sync.lock);
         ui->menu = RRHK_MENU_OPTIONS;
-        for (int k = rrhk_option_selected(); k > 3; --k) key(SDL_SCANCODE_UP);     /* Settings (D36), F3 page, F4, then Sync to display */
-        for (int k = rrhk_option_selected(); k < 3; ++k) key(SDL_SCANCODE_DOWN);
+        for (int k = rrhk_option_selected(); k > 4; --k) key(SDL_SCANCODE_UP);     /* Settings (D36), F3 page, F4, Screen refresh (D54), then Sync */
+        for (int k = rrhk_option_selected(); k < 4; ++k) key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 18: {  /* Locked, kept; named once measured */
@@ -2270,6 +2344,16 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step >= 8 * 4 + 2 + 3);      /* the four filters of the F3 page twice, then the picture again */
     graphics_page = false;
+    /* 14 bis. D54: Screen refresh, the desktop's or the game's */
+    refresh_pure_checks();
+    CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_ui()->ini_file));   /* whatever an earlier run left */
+    begin(refresh_row_script);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step >= 5);
+    begin(refresh_row_again);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step >= 1);
+    CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_ui()->ini_file));
     /* 15. 1.7.7 (HOST_KIT D30): Sync to display (the checks set SDL_RENDER_VSYNC=0, which keeps the kit's vsync as the
      * conversion's runs have it; this run lifts it and stands in for the measured refresh). */
     sync_pure_checks();
