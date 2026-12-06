@@ -514,7 +514,7 @@ tools/hostkit_profiles_selftest.py tools/hostkit_profiles/checks.c tests/test_ho
 tools/hostkit_renderer_selftest.py tools/hostkit_renderer/checks.c tests/test_hostkit_renderer.py
 tools/hostkit_guns_selftest.py tools/hostkit_guns/checks.c tools/hostkit_guns/motion.inc tests/test_hostkit_guns.py
 tests/test_hidden_windows.py
-native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_ab.py tools/hostkit_keypad_selftest.py tools/hostkit_padkeys_selftest.py tools/hostkit_padkeys/checks.c tools/hostkit_padkeys/adapters.c tests/test_hostkit_padkeys.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py
+native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_ab.py tools/hostkit_keypad_selftest.py tools/hostkit_padkeys_selftest.py tools/hostkit_padkeys/checks.c tools/hostkit_padkeys/adapters.c tests/test_hostkit_padkeys.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py tests/test_shell_stub_selftests.py
 tools/hostkit_session_selftest.py tools/hostkit_session/fake.c tests/test_hostkit_session.py
 native/scanline_sdl.h native/display_settings.h
 native/display_settings_checks.c tools/display_settings_selftest.py
