@@ -524,8 +524,9 @@ class HostLobby:
 
     # ---- launching and ending ----
 
-    def plan_launch(self, need_ready: bool = False) -> LaunchPlan | Refusal:
-        """Who a launch would take now. Nothing changes."""
+    def plan_launch(self, need_ready: bool = False, keep_open: bool = False) -> LaunchPlan | Refusal:
+        """Who a launch would take now. Nothing changes. With `keep_open` (seats kept open for a member who arrives, lobby 7)
+        the host may start alone and wait for a friend."""
         if self.phase != PHASE_LOBBY:
             return Refusal('a match is already starting or running')
         game = self.game
@@ -542,7 +543,7 @@ class HostLobby:
                 chosen.append(guest)
             else:
                 left_out.append((guest, member.name, reason))
-        if not chosen:
+        if not chosen and not (keep_open and self.seat_limit() >= MIN_PLAYERS):
             return Refusal('nobody who has the game is ready' if need_ready else 'nobody has the game')
         return LaunchPlan(tuple(chosen), tuple(left_out), game, game.digest(), game.rom, game.game_options, self.sharing)
 

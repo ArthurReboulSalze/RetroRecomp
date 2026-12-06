@@ -635,7 +635,7 @@ class RoomHost(HostLate):
                 if len(set(guests)) != len(guests) or any(guest not in by_id for guest in guests):
                     raise RoomError('a seated guest is not in the room')
                 ready = [by_id[guest] for guest in guests]
-            if not ready:
+            if not ready and not vacant:
                 raise RoomError('nobody has joined the room')
             if not (isinstance(stamp, bytes) and len(stamp) == 32 and isinstance(rom_sha, bytes) and len(rom_sha) == 32):
                 raise RoomError('the game is not identified')
@@ -662,6 +662,10 @@ class RoomHost(HostLate):
                                        seat_count=len(names), **kwargs)
             match = self._match = _HostMatch(match_id, seats, names, now)
             self._act(self.lobby.begin([peer.guest_id for peer in ready], match_id, vacant))
+            if not seats:                   # the host alone, its other seats kept open: nobody to wait for (lobby 7)
+                match.ready = True
+                self.lobby.playing()
+                self._emit({'event': 'all_launched', 'match_id': match_id})
             for seat, peer in seats.items():
                 match.senders[seat] = datagram.Sender(keys[seat][1], match_id, 0)
                 # The host's save first (lobby version 4): every seat plays on it, in memory, for this match.
@@ -776,10 +780,10 @@ class RoomHost(HostLate):
             self._act(self.lobby.say(0, text, self._clock(), phrase))
         self._flush()
 
-    def lobby_can_launch(self, need_ready: bool = False) -> Refusal | None:
+    def lobby_can_launch(self, need_ready: bool = False, keep_open: bool = False) -> Refusal | None:
         """Why a lobby launch would be refused now, or None (nothing changes: the host asks before it starts its own game)."""
         with self._lock:
-            plan = self.lobby.plan_launch(need_ready)
+            plan = self.lobby.plan_launch(need_ready, keep_open)
         return plan if isinstance(plan, Refusal) else None
 
     def lobby_launch(self, *, need_ready: bool = False, delay: int = 0, digest_every: int = 60,
@@ -789,7 +793,7 @@ class RoomHost(HostLate):
         the run-changing options every seat plays with (the pick's merged with the host game's own); None: the pick's."""
         try:
             with self._lock:
-                plan = self.lobby.plan_launch(need_ready)
+                plan = self.lobby.plan_launch(need_ready, vacant > 0)
                 if isinstance(plan, Refusal):
                     return plan
                 try:

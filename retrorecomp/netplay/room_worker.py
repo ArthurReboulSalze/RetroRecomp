@@ -574,7 +574,10 @@ class RoomWorker:
         if isinstance(check, Refusal):
             raise ValueError(check.reason)
         need_ready = bool(message.get('need_ready'))
-        refusal = self.room.lobby_can_launch(need_ready)       # before the host's game is started for nothing
+        picked = self.room.lobby.game
+        keep_open = bool(self._kept_open(message, picked.machine if picked is not None else None, self.room.lobby.sharing,
+                                         self.room.lobby.seat_limit()))
+        refusal = self.room.lobby_can_launch(need_ready, keep_open)       # before the host's game is started for nothing
         if refusal is not None:
             self.emit({'event': 'launch_error', 'detail': refusal.reason})
             return
@@ -624,10 +627,11 @@ class RoomWorker:
 
     def _kept_open(self, message: dict, machine: str | None, sharing, seats_max: int) -> int:
         """The seats the host keeps open at a launch: asked (`keep_open`), and only on a proven machine; the room fills them
-        up to the game's seats. Tests may name their own proven machines (`test_settings.late_join_machines`)."""
+        up to the game's seats. Tests may name their own proven machines (the room config's `late_join_machines`)."""
         if not message.get('keep_open'):
             return 0
-        proven = frozenset(self.test_values.get('late_join_machines', ())) if self.tests else None
+        named = self.room_config.get('late_join_machines') if self.tests else None
+        proven = frozenset(named) if isinstance(named, list) else None
         if not late_join.offers_late_join(machine, sharing, proven):
             return 0
         return max(0, min(seats_max, control.MAX_SEATS) - 1)     # the room's launch keeps what the seated guests leave
