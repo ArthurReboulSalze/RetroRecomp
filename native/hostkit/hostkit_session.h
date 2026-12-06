@@ -6,7 +6,10 @@
  *
  * In a session the game opens no socket and decides nothing. Once per frame it reports its local pad (LOCAL) and executes the
  * worker's commands: run a frame with the given port words (live, or silent: no picture, no sound), save or load a snapshot of
- * its own ring (memory only, never sent), give a digest, pause, show a notice, stop. Snapshots never leave the process.
+ * its own ring (memory only), give a digest, pause, show a notice, stop. Since session ABI 11 one snapshot may leave the process:
+ * the host's EXPORT hands its state (the snapshot, or the machine's image_* when it has them) to a player let in late, so that state
+ * holds no host pointer and nothing tied to its process, and a loader takes it as untrusted input (it range-checks before the
+ * image replaces the machine; the kit checked the header and the checksum first).
  *
  * Messages, both ways: u16 type, u16 payload length, payload (little-endian, at most RRHK_SESSION_MAX_PAYLOAD bytes). A message
  * that breaks these rules stops the session ("connection to Retro-Recomp lost"); the game never blocks on the pipe.

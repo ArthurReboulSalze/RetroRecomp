@@ -435,8 +435,10 @@ typedef struct RrhkMachine {
     int (*media_current)(void);       /* 0-based */
     bool (*media_select)(int index);  /* false: refused (the notice then names the disc in place) */
     /* Multiplayer (hostkit_session.h). Every field is NULL when left out, and none is called outside a session. */
-    /* An in-process snapshot for rollback: never a file, never sent, no envelope, no allocation per call, valid after any
-     * run_frame. NULL: the machine plays on the delay tier only. snap_save returns the bytes written, 0 on failure. */
+    /* A snapshot for rollback: never a file, no envelope, no allocation per call, valid after any run_frame. NULL: the machine
+     * plays on the delay tier only. snap_save returns the bytes written, 0 on failure. Since session ABI 11 it is also the state a
+     * player let in late loads in ANOTHER process (unless image_* below are set): no host pointer in it, and snap_load takes it as
+     * untrusted input (range checks before it replaces the machine; a refusal returns false and leaves the machine as it was). */
     size_t (*snap_bound)(void);
     size_t (*snap_save)(void *buffer, size_t capacity);
     bool (*snap_load)(const void *buffer, size_t size);
