@@ -69,12 +69,12 @@ class FrontEndMixin:
         opens: no restart."""
         row = ttk.Frame(parent)
         row.pack(anchor='w', pady=(0, 8))
-        ttk.Label(row, text=self.tr('front_end_menu_style')).pack(side='left', padx=(0, 10))
+        ttk.Label(row, text=self.tr('front_end_menu_style'), wraplength=260, justify='left').pack(anchor='w', pady=(0, 4))
         names = {style: self.tr('front_end_menu_' + style) for style in ('wheel', 'list')}
         shown = tk.StringVar(value=names.get(self.front_end_menu.get(), names['wheel']))
         from .gui_options import fit_combobox
         box = fit_combobox(ttk.Combobox(row, textvariable=shown, values=list(names.values()), width=18, state='readonly'))
-        box.pack(side='left')
+        box.pack(anchor='w')
         self.wheel_guard(box)
         box.bind('<<ComboboxSelected>>', lambda _event: self.front_end_menu.set(
             next(style for style, text in names.items() if text == shown.get())))

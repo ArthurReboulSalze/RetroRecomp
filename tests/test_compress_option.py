@@ -304,10 +304,11 @@ class RealWindowTests(unittest.TestCase):
         boxes = [w for w in self.walk(window.options_panel) if isinstance(w, ttk.Checkbutton)
                  and w.cget('text') == window.tr('compress_games')]
         self.assertEqual(len(boxes), 1)
-        notes = [w for w in self.walk(window.options_panel) if isinstance(w, ttk.Label)
-                 and w.cget('text') == window.tr('compress_games_note')]
+        # Since 6 December 2026 the explanation is an « i » beside the check box, not a line of text.
+        notes = [w for w in self.walk(window.options_panel) if hasattr(w, 'note_text')
+                 and w.note_text() == window.tr('compress_games_note')]
         self.assertEqual(len(notes), 1)
-        self.assertEqual(str(boxes[0].master), str(notes[0].master))   # the same list as the other common options
+        self.assertEqual(str(boxes[0].master), str(notes[0].master))   # on the same line
         boxes[0].invoke()
         self.assertIs(window.preferences()['compress_games'], False)
         with patch_gui('save_preferences') as saved:
