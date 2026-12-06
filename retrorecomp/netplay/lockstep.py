@@ -42,17 +42,7 @@ rate are bounded (`_net_in`), a seat that talks but gives no record is dropped a
 taken only for a PING of ours and a measure is checked against the host's own, a guest's BYE_DESYNC is a claim the host
 checks with its own digests (`_claim_desync`), and records, history and digests are trimmed behind the match.
 
-A match that runs takes a player (session ABI 11, star only). The host's **vacant** seats (`Settings.vacant`) have nobody on
-them: the host writes a neutral record for each beside its own, relayed like any other, so nobody ever waits for them, and they
-are not peers. `let_in(seat, token)` asks the host's game for its state before the next frame F it can vouch for (EXPORT; one at
-a time, `EXPORTS_PER_MINUTE`), adds the seat as a **joining** peer whose records it relays from F - 1, and gives the image to
-`on_join` (the room carries it). The newcomer's driver (`Settings.start_frame`) hands its game the image (STATE_IN, SETUP_LATE),
-takes the seat's neutral records from the host, and runs F onwards **silently** as their records come. Once its game is near the
-host's frame, the host names the newcomer's first own record K (JOIN) and stops writing the seat at K; the newcomer runs from
-K - delay live, and its record K, made by the LOCAL of that frame, ends the join on the host. A join that does not end within
-`JOIN_WITHIN`, a newcomer that goes silent or stalls the match, or a game that cannot export, drops the join: the seat is
-vacant again and the match goes on. The host refuses its own F9 (a load of the match's state) when a player let in since its
-last F8 has no such state.
+A match that runs takes a player or a spectator (session ABI 11, star only): `late_join.LateJoin`, a mixin of this class.
 
 The rollback tier (`rollback.RollbackDriver`, for games that keep snapshots, when `Settings.rollback` asks for it) is a
 subclass: it replaces how frames are given (`_step`) and which frame a digest is of, through the few hooks marked
@@ -75,7 +65,7 @@ from .session_game import SessionGame
 from .limits import TokenBucket
 from .session_transport import SeatLink
 from .time_sync import PaceController
-from .late_join import EXPORTS_PER_MINUTE, LateJoin
+from .late_join import EXPORTS_PER_MINUTE, MAX_WATCHERS, LateJoin
 
 HOST = 0
 TICK = 0.01                  # the longest sleep of the loop, seconds
@@ -162,6 +152,7 @@ class Settings:
     state: bytes | None = None          # ... that image (STATE_IN), checked by the kit against `late_token`
     late_token: int = 0
     start_seat_state: tuple | None = None   # ... and the seat mapper's state before that frame (sharing, token, previous)
+    watch: bool = False                 # ... as a spectator: `seat` is its peer id, above the seats; it plays no port
 
 
 class RecordLog:
@@ -208,6 +199,9 @@ class LockstepDriver(LateJoin):
         if settings.start_frame is not None and not (self.star and self.seat != HOST and settings.delay and settings.state
                                                      and settings.start_frame >= 1):
             raise ValueError('a player let in late is a guest of a star, with the delay, the state and its frame')
+        self.watching = settings.watch          # a spectator: a peer id above the seats, no record of its own
+        if self.watching and not (settings.start_frame is not None and self.seats <= self.seat < self.seats + MAX_WATCHERS):
+            raise ValueError('a spectator is let in to a match that runs, under an id above the seats')
         if self.star and self.seat != HOST:
             self.peers = [HOST]                 # a guest talks to the host only
         else:
@@ -314,7 +308,9 @@ class LockstepDriver(LateJoin):
         self._last_save: int | None = None      # the record of the host's latest F8
         # ... and the newcomer's: catching up silently until its first live frame; its own records from K, named by the host.
         self._catch_up = settings.start_frame is not None
-        self._late_own = settings.start_frame is not None
+        self._late_own = settings.start_frame is not None and not settings.watch
+        self._watchers: set[int] = set()        # the host: spectators watching (past their catch-up)
+        self._host_said = -1                    # a spectator catching up: the newest frame the host said it was at
         self._own_from: int | None = None
         self._late_local: tuple | None = None
         self.stats.update({'joins': 0, 'joins_refused': 0, 'joins_dropped': 0, 'catch_up_frames': 0, 'loads_refused': 0})
@@ -336,11 +332,6 @@ class LockstepDriver(LateJoin):
     def resume(self) -> None:
         """Asks to resume a pause; honoured for the seat that paused and for the host (`stats['resumes_refused']`)."""
         self._events.put(('call', self._resume_asked))
-
-    def let_in(self, seat: int, token: int) -> None:
-        """The host: a player takes vacant `seat` while the match runs. `on_join` hears what follows: 'exported' with the image
-        to carry to that player's worker, then 'joined' or 'dropped'; or 'refused' with the reason."""
-        self._events.put(('call', lambda: self._let_in(seat, token)))
 
     def pass_token(self, to: int | None = None) -> None:
         """Asks to pass the turn (input sharing): the token holder passes it to the next seat, the host may name any seat with
@@ -410,7 +401,8 @@ class LockstepDriver(LateJoin):
             'history_digest': f'{self.history_digest:016x}',
             'vacant': sorted(self._vacant), 'joining': {str(seat): {'first': info['first'], 'record': info['record']}
                                                         for seat, info in self._joining.items()},
-            'catching_up': self._catch_up, 'own_from': self._own_from,
+            'catching_up': self._catch_up, 'own_from': self._own_from, 'watching': self.watching,
+            'watchers': sorted(self._watchers),
             'pace': {'ppm': self._pace.ppm, 'median': round(self._pace.median, 3), 'changes': self._pace.changes},
             'hello': None if hello is None else {'name': hello.name, 'players': hello.players, 'caps': hello.caps,
                                                  'millihertz': hello.frame_rate_millihertz, 'options': hello.options},
@@ -637,7 +629,8 @@ class LockstepDriver(LateJoin):
             for message in pipe.state_in(self.settings.state):
                 self._tell(message)
             self._tell(pipe.setup(self.seat, seat_map.ports(self.settings.sharing, self.seats), self._ring_depth(hello),
-                                  guest=True, options=self.settings.options, late_token=self.settings.late_token))
+                                  guest=True, options=self.settings.options, late_token=self.settings.late_token,
+                                  watch=self.watching))
             if self.settings.clock_ppm:
                 self._tell(pipe.pace(self.settings.clock_ppm))
             self._begin_late()
@@ -722,6 +715,11 @@ class LockstepDriver(LateJoin):
     def _local(self, frame: int, word: int, system: int, axes=None, keys=None, pointer=None):
         if self._phase in ('hello', 'gate') or self._holding:
             self._pending_locals.append((frame, word, system, axes, keys, pointer))   # kept in order until the match starts
+            return
+        if self.watching:                       # a spectator's controls count for nothing (the kit sends them anyway)
+            if frame > self.game_frame:
+                self._local_at = time.monotonic()
+            self.game_frame = max(self.game_frame, frame)
             return
         if self._late_own:
             # A player let in: its seat's records below K are the host's neutral ones. The LOCAL of frame K - delay makes record
@@ -826,7 +824,7 @@ class LockstepDriver(LateJoin):
         """THE place a packet's seat is decided: (seat, packet), or None. In stage 1 `source` is what the link says; the
         transport of stage 2 hands over a seat its keys proved, and nothing else here changes. The header's seat byte
         must agree with it and is never believed on its own."""
-        packet = wire.decode(data, self.seats)
+        packet = wire.decode(data, self.seats, self.seats + MAX_WATCHERS if self._relays else None)
         if packet is None or packet.seat != source or source == self.seat or source not in self.peers:
             return None
         return source, packet
@@ -899,12 +897,14 @@ class LockstepDriver(LateJoin):
                 return
             hold = min(packet.hold_ms, wire.MAX_HOLD_MS)
             self._set_delay(packet.delay, now + max(0.0, hold - self._one_way_ms[HOST]) / 1000.0)
+        if source == HOST and self._catch_up:
+            self._host_said = max(self._host_said, packet.sender_frame)    # a spectator catching up: how far to go silently
         near = abs(packet.sender_frame - self.next_run) <= FRAME_WINDOW     # a frame far from ours is not believed
         if near:
             self._peer_frame[source] = (packet.sender_frame, now)
         if (near and self.settings.pace and self._phase == 'play' and not self._holding and self.paused is None
                 and self.next_run >= 2 and self.game_frame >= 0 and self.hello is not None and not self._catch_up
-                and source not in self._joining):      # a player let in is not a seat to keep pace with until it plays
+                and source not in self._joining and source < self.seats):  # nor a player let in until it plays, nor a spectator
             # Where this game is: the frame its latest LOCAL reported, plus the part of it that has passed (a frame at most;
             # a game that waits for records stays at the end of its frame). The peer reported its frame when it began it,
             # and the packet took one way to come. Counting whole frames only would make the estimate move by steps of a
@@ -966,7 +966,8 @@ class LockstepDriver(LateJoin):
             # The host forwards at once what a guest said to the others (and says nothing new to that guest).
             self.stats['records_forwarded'] += 1
             self._send_inputs(now, only=[peer for peer in self.peers if peer != source])
-        if packet.digest_frame != wire.NONE and packet.digest_frame <= window - RECORD_WINDOW + DIGEST_WINDOW:
+        if (packet.digest_frame != wire.NONE and packet.digest_frame <= window - RECORD_WINDOW + DIGEST_WINDOW
+                and source < self.seats):       # a spectator's digest decides nothing for the match (it stops watching alone)
             digests = self._peer_digests[source]
             if packet.digest_frame not in digests:
                 digests[packet.digest_frame] = packet.digest
@@ -979,7 +980,7 @@ class LockstepDriver(LateJoin):
         player being let in, its own seat's neutral records too)."""
         if self._relays:
             return [seat for seat in range(self.seats) if seat != peer or peer in self._joining]
-        return [self.seat]
+        return [] if self.watching else [self.seat]
 
     def _accepts(self, source: int, owner: int) -> bool:
         """Whether a section about `owner` is believed from `source`: a seat speaks for itself, and in a star the host
@@ -1030,9 +1031,18 @@ class LockstepDriver(LateJoin):
             silent = False
             if self._catch_up:
                 # A player let in catches up silently. Before K is named no frame at or after K - delay may run, and K is at
-                # least the records of its seat the host has sent.
+                # least the records of its seat the host has sent. A spectator watches live once near the host's frame.
                 own = self._own_from
-                if own is None:
+                if self.watching:
+                    if self._host_said < 0:
+                        return                  # where the host is decides silent or live: nothing heard yet
+                    # silent up to the host's last word (less the delay: the records it can have), so that it watches live
+                    # within JOIN_NEAR of the host, where the host counts it as watching
+                    if frame + self.delay < self._host_said:
+                        silent = True
+                    else:
+                        self._catch_up = False
+                elif own is None:
                     if frame >= len(self._records[self.seat]) - self.delay:
                         return
                     silent = True
@@ -1187,13 +1197,13 @@ class LockstepDriver(LateJoin):
         mine = self.digests.get(frame)
         if mine is None or self.desync is not None:
             return
-        for seat in self.peers:
+        for seat in self._seat_peers():
             theirs = self._peer_digests[seat].get(frame)
             if theirs is not None and theirs != mine:
                 self._desync(frame, seat, mine, theirs)
                 return
         final = self.settings.last_frame
-        if final is not None and frame == final - 1 and all(frame in self._peer_digests[seat] for seat in self.peers):
+        if final is not None and frame == final - 1 and all(frame in self._peer_digests[seat] for seat in self._seat_peers()):
             self.stats['final_compared'] = True
 
     def _desync(self, frame: int, seat: int, mine: int, theirs: int):
@@ -1233,6 +1243,9 @@ class LockstepDriver(LateJoin):
     def _peer_left(self, seat: int, reason: int, who: int):
         if seat in self._joining:
             self._drop_join(seat, 'the player left before playing')
+            return
+        if seat >= self.seats:                  # a spectator that goes is only removed
+            self._watcher_gone(seat, 'left')
             return
         self._peer_gone.add(seat)
         if self.outcome is not None or self._phase in ('linger', 'closing'):
@@ -1317,7 +1330,7 @@ class LockstepDriver(LateJoin):
             self._pace_round(now)
         elif self._phase == 'linger':
             final = self.settings.last_frame - 1
-            served = all(self._holds[peer][owner] >= final for peer in self.peers if peer not in self._peer_gone
+            served = all(self._holds[peer][owner] >= final for peer in self._seat_peers() if peer not in self._peer_gone
                          for owner in self._owners_for(peer))
             if (served and self.stats['final_compared']) or now >= self._linger_until:
                 self.outcome = 'ended'
@@ -1429,9 +1442,13 @@ class LockstepDriver(LateJoin):
             self.stats['waits'] += 1
 
     def _silence(self, now: float):
-        for seat in self.peers:
+        for seat in list(self.peers):
             if seat in self._joining:
                 continue                        # bounded by JOIN_WITHIN (its image travels and its game starts first)
+            if seat >= self.seats:
+                if now - self._last_heard[seat] >= self.settings.drop_after:
+                    self._watcher_gone(seat, 'silent')
+                continue
             if now - self._last_heard[seat] >= self.settings.drop_after:
                 self.detail = f'nothing from seat {seat + 1} for {self.settings.drop_after:g} s'
                 self._tell(pipe.notice(pipe.NOTICE_LEFT, self.names[seat]))

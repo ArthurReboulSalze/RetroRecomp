@@ -173,7 +173,7 @@ class RollbackDriver(LockstepDriver):
         return self.ring + 1 if self.rolling else 1
 
     def _ring_depth(self, hello: pipe.Hello) -> int:
-        self.rolling = self.cap > 0 and can_roll_back(hello)
+        self.rolling = self.cap > 0 and can_roll_back(hello) and not self.settings.watch     # a spectator never guesses
         self.ring = min(pipe.MAX_RING, self.cap + RING_MARGIN) if self.rolling else 0
         return self.ring
 

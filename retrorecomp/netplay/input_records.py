@@ -181,12 +181,13 @@ def encode_join(seat: int, joining: int, first_frame: int, record: int) -> bytes
     return _head(JOIN, seat) + struct.pack('<BII', joining, first_frame & 0xffffffff, record & 0xffffffff)
 
 
-def decode(data: bytes, seats: int = MAX_SEATS) -> Packet | None:
-    """The packet, or None when anything in it is out of the rules (it is then ignored whole)."""
+def decode(data: bytes, seats: int = MAX_SEATS, senders: int | None = None) -> Packet | None:
+    """The packet, or None when anything in it is out of the rules (it is then ignored whole). `senders`: the host of a match
+    with spectators hears from peers above the seats (up to that bound), whose packets still speak of seats only."""
     if not _HEAD.size <= len(data) <= MAX_PACKET:
         return None
     magic, proto, kind, seat, flags = _HEAD.unpack_from(data)
-    if magic != MAGIC or proto != PROTO or seat >= seats or flags & ~FLAGS or (flags and kind != INPUT):
+    if magic != MAGIC or proto != PROTO or seat >= (senders or seats) or flags & ~FLAGS or (flags and kind != INPUT):
         return None                     # an unknown flag: a later meaning cannot be pre-sent
     size = record_size(bool(flags & FLAG_AXES), bool(flags & FLAG_KEYS), bool(flags & FLAG_POINTER))
     body = data[_HEAD.size:]

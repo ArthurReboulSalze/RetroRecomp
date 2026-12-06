@@ -176,9 +176,10 @@ class Room:
     """A host whose other seats are vacant, and players let in through `let_in`: what the room will do with the image (carry it
     to the player's worker) is done here at once, on the same in-memory link."""
 
-    def __init__(self, test, seats=2, vacant=(1,), present=(), rollback_cap=0, last_frame=600, link=None, **host):
+    def __init__(self, test, seats=2, vacant=(1,), present=(), rollback_cap=0, last_frame=600, link=None, watcher=None, **host):
         self.test, self.seats, self.last_frame = test, seats, last_frame
-        self.link = LinkSimulator(seats, seed=5, **(link or {}))
+        self.watcher = watcher or {}            # a spectator's own settings (words_filter, drop_after)
+        self.link = LinkSimulator(seats + 2, seed=5, **(link or {}))     # two ids above the seats for spectators
         self.rollback_cap = rollback_cap
         self.events = collections.defaultdict(list)
         self.joined = threading.Event()
@@ -198,14 +199,20 @@ class Room:
     def _on_join(self, seat, event, info):
         self.events[seat].append((event, info))
         if event == 'exported':
+            watch = seat >= self.seats
             game = self.games[seat] = LateGame()
             driver = self.drivers[seat] = self._driver(seat, game, Settings(
                 seat=seat, seats=self.seats, delay=info['delay'], digest_every=20, keep_history=True,
                 last_frame=self.last_frame, rollback=self.rollback_cap, start_frame=info['frame'], state=info['image'],
-                late_token=info['token'], start_seat_state=tuple(info['seat_state']),
-                local_source=scripted_inputs.local_source({'kind': 'pad', 'seat': seat})))
-            driver.start()
-        elif event in ('joined', 'dropped', 'refused'):
+                late_token=info['token'], start_seat_state=tuple(info['seat_state']), watch=watch,
+                local_source=None if watch else scripted_inputs.local_source({'kind': 'pad', 'seat': seat}),
+                **(self.watcher if watch else {})))
+            if watch:       # its image takes a while to travel: the host is 100 frames further when its game starts
+                threading.Thread(target=lambda: (self.host.reached(info['frame'] + 100, 30), driver.start()),
+                                 daemon=True).start()
+            else:
+                driver.start()
+        elif event in ('joined', 'dropped', 'refused', 'watching'):
             self.joined.set()
 
     def __enter__(self):
@@ -381,6 +388,72 @@ class JoinLimitTests(unittest.TestCase):
         self.assertEqual(len(room.host.history), 400)
         self.assertEqual(room.host.stats['joins_dropped'], 1)
         self.assertNotIn(1, room.host.peers)
+
+
+class SpectatorTests(unittest.TestCase):
+    WATCHER = 2                                 # the first id above the seats of a two-seat match
+
+    def watched_match(self, rollback_cap=0, **room):
+        with Room(self, vacant=(), present=(1,), rollback_cap=rollback_cap, **room) as match:
+            self.assertTrue(match.host.reached(120, 30))
+            match.host.let_watch(self.WATCHER, TOKEN)
+            self.assertTrue(match.joined.wait(30), match.host.snapshot())
+            yield match
+
+    def test_a_spectator_sees_every_frame_of_the_match_on_both_tiers_and_plays_no_port(self):
+        for cap in (0, 4):
+            for match in self.watched_match(rollback_cap=cap, link=dict(latency_ms=2.0, jitter_ms=1.0, loss=0.02)):
+                pass
+            host, guest, watcher = match.drivers[0], match.drivers[1], match.drivers[self.WATCHER]
+            self.assertEqual([event for event, _ in match.events[self.WATCHER]], ['exported', 'watching'], cap)
+            first = match.events[self.WATCHER][0][1]['frame']
+            for driver in (host, guest, watcher):
+                self.assertEqual(driver.outcome, 'ended', (cap, driver.seat, driver.detail))
+            self.assertTrue(watcher.watching)
+            self.assertFalse(getattr(watcher, 'rolling', False))         # a spectator never runs a frame on a guess
+            self.assertEqual(watcher.history, host.history[first:])
+            self.assertEqual(match.games[self.WATCHER].state, match.games[0].state)
+            self.assertEqual(guest.history, host.history)
+            self.assertEqual(host.snapshot()['watchers'], [self.WATCHER])
+            self.assertEqual({len(words) for words in host.history}, {2})             # two ports: the seats', none for it
+            self.assertEqual(port_words(host.history, 1)[200], scripted_inputs.pad(1, 198))
+            self.assertGreater(watcher.stats['catch_up_frames'], 0)
+            self.assertEqual(watcher.stats['joins'], 0)
+
+    def test_a_spectator_cut_off_is_never_waited_for(self):
+        for match in self.watched_match(watcher={'drop_after': 1.0}):
+            match.link.silence(self.WATCHER, True)
+        host, watcher = match.drivers[0], match.drivers[self.WATCHER]
+        self.assertEqual(host.outcome, 'ended', host.detail)
+        self.assertEqual(len(host.history), 600)
+        self.assertEqual(host.stats['waits'], 0)
+        self.assertEqual(watcher.outcome, 'seat_silent')
+
+    def test_a_spectator_out_of_step_stops_watching_alone(self):
+        tamper = scripted_inputs.words_filter({'kind': 'xor', 'frame': 300, 'port': 0, 'mask': 0x40})
+        for match in self.watched_match(watcher={'words_filter': tamper}):
+            pass
+        host, guest, watcher = match.drivers[0], match.drivers[1], match.drivers[self.WATCHER]
+        self.assertEqual(watcher.outcome, 'desync', watcher.detail)
+        self.assertEqual((host.outcome, guest.outcome), ('ended', 'ended'), (host.detail, guest.detail))
+        self.assertEqual(guest.history, host.history)
+        self.assertIn(('left', {'reason': 'left'}), match.events[self.WATCHER])
+        self.assertEqual(host.snapshot()['watchers'], [])
+
+    def test_a_spectator_needs_an_id_above_the_seats_and_room_for_it(self):
+        with Room(self, vacant=(), present=(1,), last_frame=200) as match:
+            self.assertTrue(match.host.reached(40, 30))
+            match.host.let_watch(1, TOKEN)
+            match.host.let_watch(2 + lockstep_watchers(), TOKEN)
+            self.assertTrue(match.host.settle(10))
+        self.assertEqual(match.events[1][0][1]['reason'], 'no room for this spectator')
+        self.assertEqual(match.events[2 + lockstep_watchers()][0][1]['reason'], 'no room for this spectator')
+        with self.assertRaises(ValueError):
+            LockstepDriver(LateGame(), None, Settings(seat=1, seats=2, delay=2, state=b'x', start_frame=5, watch=True))
+
+
+def lockstep_watchers():
+    return late_join.MAX_WATCHERS
 
 
 class StateLoadTests(unittest.TestCase):

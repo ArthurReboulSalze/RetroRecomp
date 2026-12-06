@@ -1,10 +1,23 @@
-"""A match that runs takes a player (session ABI 11): the part of the lockstep driver that lets a player in.
+"""A match that runs takes a player or a spectator (session ABI 11): the part of the lockstep driver that lets them in.
+
+Star only. The host's **vacant** seats (`Settings.vacant`) have nobody on
+them: the host writes a neutral record for each beside its own, relayed like any other, so nobody ever waits for them, and they
+are not peers. `let_in(seat, token)` asks the host's game for its state before the next frame F it can vouch for (EXPORT; one at
+a time, `EXPORTS_PER_MINUTE`), adds the seat as a **joining** peer whose records it relays from F - 1, and gives the image to
+`on_join` (the room carries it). The newcomer's driver (`Settings.start_frame`) hands its game the image (STATE_IN, SETUP_LATE),
+takes the seat's neutral records from the host, and runs F onwards **silently** as their records come. Once its game is near the
+host's frame, the host names the newcomer's first own record K (JOIN) and stops writing the seat at K; the newcomer runs from
+K - delay live, and its record K, made by the LOCAL of that frame, ends the join on the host. A join that does not end within
+`JOIN_WITHIN`, a newcomer that goes silent or stalls the match, or a game that cannot export, drops the join: the seat is
+vacant again and the match goes on. A **spectator** (`let_watch`, `Settings.watch`) is let in the same way under a peer id
+above the seats (`MAX_WATCHERS`): it has no record, the host relays every seat's records to it and never waits for it, ignores
+its digests (a spectator out of step stops watching alone), and a spectator that goes silent or leaves is only removed; it
+catches up silently to the host's last word, then watches live. The host refuses its own F9 (a load of the match's state) when
+a player let in since its last F8 has no such state.
 
 `LockstepDriver` takes this mixin; its state (`_vacant`, `_joining`, `_export`, `_catch_up`, `_own_from`...) is set up in the
-driver's `__init__`, and the frames of a player catching up are given by the driver's `_step`. The rules are in the driver's
-module doc ("A match that runs takes a player"); this module is the host's side (vacant seats, the export, naming the
-newcomer's first record, the limits) and the newcomer's (the JOIN it takes). It opens nothing: the image travels through
-`on_join`, which the room carries.
+driver's `__init__`, and the frames of a player catching up are given by the driver's `_step`. It opens nothing: the image
+travels through `on_join`, which the room carries.
 """
 from __future__ import annotations
 
@@ -20,10 +33,25 @@ EXPORT_WITHIN = 10.0         # the host's game hands over its state within this
 EXPORTS_PER_MINUTE = 4       # states a room's host exports in a minute, at most (one in flight at a time)
 JOIN_NEAR = 8                # frames: the host names the newcomer's first record once its game is this close (plus the delay)
 JOIN_MARGIN = 6              # frames of the seat's neutral records the host writes after naming it (the newcomer's last catch-up)
+MAX_WATCHERS = 8             # spectators of a match, at most (peer ids from the seats on)
 JOIN_REPEAT = 0.05           # the JOIN is said again this often until the newcomer's first record comes
 
 
 class LateJoin:
+    def let_in(self, seat: int, token: int) -> None:
+        """The host: a player takes vacant `seat` while the match runs. `on_join` hears what follows: 'exported' with the image
+        to carry to that player's worker, then 'joined' or 'dropped'; or 'refused' with the reason."""
+        self._events.put(('call', lambda: self._let_in(seat, token)))
+
+    def let_watch(self, watcher: int, token: int) -> None:
+        """The host: a spectator (peer id `watcher`, from `seats` to `seats + MAX_WATCHERS - 1`) watches the match that runs.
+        `on_join` hears 'exported', then 'watching' (or 'dropped'), and 'left' when it goes; or 'refused'."""
+        self._events.put(('call', lambda: self._let_in(watcher, token, watch=True)))
+
+    def _seat_peers(self) -> list[int]:
+        """The peers that hold a seat (not the spectators)."""
+        return [peer for peer in self.peers if peer < self.seats]
+
     def _neutral(self) -> tuple:
         """A record with nothing pressed, of the shape this match's records have (what a vacant seat holds)."""
         if self.pointer:
@@ -51,7 +79,7 @@ class LateJoin:
         confirmed. The delay tier: the next frame to run (the game holds the state before it). None: not now."""
         return self.next_run, self._seat_state
 
-    def _join_refusal(self, seat: int, now: float) -> str | None:
+    def _join_refusal(self, seat: int, now: float, watch: bool = False) -> str | None:
         hello = self.hello
         if self.seat != HOST or not self.star:
             return 'only the host of a star lets a player in'
@@ -63,7 +91,10 @@ class LateJoin:
             return 'a link cable match takes no player while it runs'
         if self._phase != 'play' or self._holding or self.outcome is not None or self.next_run < 1:
             return 'the match is not running'
-        if seat not in self._vacant or seat in self._joining:
+        if watch:
+            if not self.seats <= seat < self.seats + MAX_WATCHERS or seat in self.peers:
+                return 'no room for this spectator'
+        elif seat not in self._vacant or seat in self._joining:
             return 'this seat is not free'
         if self._export is not None:
             return 'another player is being let in'
@@ -71,9 +102,9 @@ class LateJoin:
             return 'too many players let in this minute'
         return None
 
-    def _let_in(self, seat: int, token: int) -> None:
+    def _let_in(self, seat: int, token: int, watch: bool = False) -> None:
         now = time.monotonic()
-        reason = self._join_refusal(seat, now)
+        reason = self._join_refusal(seat, now, watch)
         point = self._export_point() if reason is None else None
         if reason is None and point is None:
             reason = 'no state to hand over yet'
@@ -86,7 +117,7 @@ class LateJoin:
         self._export = {'seat': seat, 'frame': first, 'token': token & 0xffffffffffffffff, 'parts': bytearray(), 'total': 0,
                         'since': now, 'seat_state': (state.sharing, state.token, list(state.previous))}
         self._add_peer(seat, first, now)
-        self._joining[seat] = {'first': first, 'record': None, 'since': now, 'told': 0.0}
+        self._joining[seat] = {'first': first, 'record': None, 'since': now, 'told': 0.0, 'watch': watch}
         self._tell(pipe.export(first, token))
 
     def _state_out(self, payload: bytes) -> None:
@@ -126,6 +157,11 @@ class LateJoin:
         if info['record'] is not None or (self._export is not None and self._export['seat'] == seat):
             return
         if sender_frame < info['first'] or sender_frame + JOIN_NEAR + self.delay < self.next_run:
+            return
+        if info.get('watch'):                   # a spectator near the match watches: no record to name
+            del self._joining[seat]
+            self._watchers.add(seat)
+            self._join_tell(seat, 'watching', {'first': info['first']})
             return
         info['record'] = len(self._records[seat]) + JOIN_MARGIN
         info['told'] = 0.0
@@ -168,10 +204,18 @@ class LateJoin:
         self._fill_vacant()
         self._join_tell(seat, 'dropped', {'reason': why})
 
+    def _watcher_gone(self, seat: int, why: str) -> None:
+        """The host: a spectator left, went silent or stopped watching (out of step): it is removed, nothing else changes."""
+        with self._admit:
+            if seat in self.peers:
+                self.peers.remove(seat)
+        self._watchers.discard(seat)
+        self._join_tell(seat, 'left', {'reason': why})
+
     def _may_load(self) -> bool:
         """The host's F9: every player let in (or being let in) must have run the F8 it loads (one at or after the frame its
         game began from)."""
-        floors = [info['first'] for info in self._joining.values()]
+        floors = [info['first'] for info in self._joining.values() if not info.get('watch')]   # a spectator's game only stops
         if self._joined_floor is not None:
             floors.append(self._joined_floor)
         return not floors or (self._last_save is not None and self._last_save >= max(floors))
