@@ -41,7 +41,9 @@ PATCH_SUFFIXES = ('.ips', '.ups', '.bps', '.ppf', '.xdelta', '.vcdiff', '.delta'
 MOST_PATCH_BYTES = 1 << 30
 # Files that hold several of a game's files: patching one member is a later step.
 CONTAINERS = {'.zip': 'romset', '.7z': 'romset', '.lha': 'whdload', '.lzh': 'whdload', '.m3u': 'playlist',
-              '.chd': 'chd', '.pbp': 'pbp', '.ccd': 'clone_cd'}
+              '.chd': 'chd', '.pbp': 'pbp', '.ccd': 'clone_cd',
+              # Flux-level disk images: patches are made on plain sector images, never on these (Atari ST row, 6 Dec).
+              '.ipf': 'flux', '.stx': 'flux', '.msa': 'msa'}
 LATER_REASONS = {
     'romset': 'a ZIP romset: patching one file of a set comes later',
     'whdload': 'a WHDLoad archive: patching a file inside it comes later',
@@ -50,6 +52,8 @@ LATER_REASONS = {
     'pbp': 'a PBP image: patching it comes later',
     'clone_cd': 'a CloneCD image: patching it comes later',
     'folder': 'a game folder: replacing its files comes later',
+    'flux': 'a flux-level disk image (IPF, STX): patches are made on plain disk images such as .st, never on these',
+    'msa': 'a compressed .msa disk image: patches are made on the plain .st image; unpacking it first comes later',
 }
 CHECKED = ('crc32', 'adler32', 'block')
 # The refusals the window says in the player's language (i18n keys; the others print their English sentence).

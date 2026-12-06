@@ -455,7 +455,8 @@ class MediaTests(unittest.TestCase):
         from retrorecomp.systems import get_profile
         sms, cps1, ng = get_profile('sms'), get_profile('cps1'), get_profile('ng')
         for profile, name, words in ((cps1, 'set.zip', 'romset'), (ng, 'set.zip', 'romset'), (sms, 'game.lha', 'WHDLoad'),
-                                     (sms, 'disc.chd', 'CHD'), (sms, 'disks.m3u', 'playlist')):
+                                     (sms, 'disc.chd', 'CHD'), (sms, 'disks.m3u', 'playlist'),
+                                     (sms, 'disk.ipf', 'flux'), (sms, 'disk.STX', 'flux'), (sms, 'disk.msa', '.st')):
             with self.subTest(name=name, machine=profile.id):
                 target, reason = rom_patch.target_for(profile, self.folder / name)
                 self.assertEqual(target, '')
