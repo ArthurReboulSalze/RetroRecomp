@@ -171,7 +171,9 @@ class WindowFolderImport(unittest.TestCase):
     def prepare(self, path, mode):
         from types import SimpleNamespace
         from retrorecomp.gui_queue import QueueMixin
-        return QueueMixin._prepare_path(SimpleNamespace(), path, mode, Path('Games'))
+        # The window's title lookup (gui_titles) is not this test's subject: the fake window has it, doing nothing.
+        window = SimpleNamespace(readable_title=lambda item, has_export: None)
+        return QueueMixin._prepare_path(window, path, mode, Path('Games'))
 
     def test_the_data_files_of_a_game_folder_are_not_queued_as_cartridges(self):
         with tempfile.TemporaryDirectory() as tmp:
