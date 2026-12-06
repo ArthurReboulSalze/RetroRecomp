@@ -5,7 +5,7 @@ import unittest
 from unittest import mock
 
 from retrorecomp import splash_tick
-from retrorecomp.gui import SPLASH_BOUNCE, SPLASH_SIZE, SPLASH_STEPS, splash_bounce, startup_picture
+from retrorecomp.gui import SPLASH_BOUNCE, SPLASH_SIZE, SPLASH_STEPS, SPLASH_WORD_TOP, splash_bounce, startup_picture
 
 
 class StartupPictureTests(unittest.TestCase):
@@ -18,9 +18,9 @@ class StartupPictureTests(unittest.TestCase):
     def test_gold_top_edge_cartridge_and_wordmark(self):
         picture = startup_picture(1, '', '9.9.9', seconds=0)
         self.assertEqual(picture.getpixel((100, 1))[:3], (224, 177, 63))
-        middle = [picture.getpixel((x, 50))[:3] for x in range(60, 140)]
+        middle = [picture.getpixel((x, 60))[:3] for x in range(60, 140)]
         self.assertTrue(any(max(pixel) > 150 for pixel in middle))          # the cartridge's light edges
-        word = [picture.getpixel((x, 104 + 4))[:3] for x in range(30, 170)]
+        word = [picture.getpixel((x, SPLASH_WORD_TOP + 4))[:3] for x in range(30, 170)]
         self.assertTrue(any(min(pixel) > 200 for pixel in word))            # the wordmark's white letters
 
     def test_each_step_differs(self):
