@@ -10,8 +10,8 @@ device accesses with their times and the counts must be the same. The programs r
 code from the cache's data array and around the cache, sleep, trap, take interrupts and address errors, and drive the DMA controller, the
 timers and the divider. The on-chip modules have directed checks of their own, whose answers come from the hardware manual.
 
-This shows that the native code is the interpreter's, not that either is a real SH-2: both expand the pinned core's operations. The independent
-evidence is elsewhere (docs/SEGA_32X.md).
+This shows that the native code is the interpreter's, not that either is a real SH-2: both expand the pinned core's operations. What this
+shows and what it does not, with the cases still open: docs/CPU_SH2.md, section 6.
 """
 from __future__ import annotations
 

@@ -174,6 +174,13 @@ def hack_name(patch: Path, title: str = '') -> str:
     return re.sub(r'[\\/:*?"<>|]+', ' ', bare).strip()[:60] or 'Patch'
 
 
+def original_tags(source: Path) -> str:
+    """The parenthesised tags of a dump's file name (« (Europe) », « (Rev 1) », « (Disk 1 of 2) » excepted), each with
+    its leading space; a patched copy's own name keeps them after its « [hack] »."""
+    tags = [tag for tag in re.findall(r'\([^()]*\)', Path(source).stem) if not DISK_WORDS.fullmatch(tag)]
+    return ''.join(f' {tag}' for tag in dict.fromkeys(tags))
+
+
 def _safe_file_stem(title: str) -> str:
     stem = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', ' ', title).strip(' .')
     return stem[:120] or 'Game'
@@ -476,7 +483,9 @@ def apply(source: Path, patch_file, *, system: str | None = None, name: str | No
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
     try:
-        stem = _safe_file_stem(title)
+        # The original's tags stay in the copy's name: machines read the region (PAL or NTSC) and more from « (Europe) »,
+        # « (Rev 1) »… (NES row, 6 Dec: a patched PAL game converted as NTSC without them).
+        stem = _safe_file_stem(title + original_tags(source))
         if target in ('file', 'archived_file'):
             raw, suffix = None, source.suffix
             if target == 'archived_file':

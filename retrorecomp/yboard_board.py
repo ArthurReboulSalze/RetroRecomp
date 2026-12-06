@@ -101,9 +101,17 @@ FAST_IS_LOW = frozenset(('gforce2',))
 AIM = {'rchase': (((10, 307), (40, 210)),)}
 
 
+# MAME's PORT_NAME of the buttons that keep their place, by (port, mask): the window says each change (arcade_game.toggle_notices). Power Drift's lever,
+# segaybd.cpp:1337 « Gear Shift », IP_ACTIVE_HIGH: moved from its power-on place it is the high gear, read from pictures (about 212 km/h at the first bend against
+# about 165). The catalogue keeps no name (tools/mame_driver_parse.toggles, shared with other boards).
+TOGGLE_NAMES = {('GENERAL', 0x20): 'Gear Shift'}
+
+
 def controls(game: dict) -> dict:
-    """The set's controls for the player; a throttle pushed up flies faster on every cabinet and comes back to the middle speed, and Power Drift's gear lever keeps its place."""
-    found = {**sega_cabinets.controls(game), 'toggles': [tuple(row) for row in game['toggles']]}
+    """The set's controls for the player; a throttle pushed up flies faster on every cabinet and comes back to the middle speed, and Power Drift's gear lever
+    keeps its place and says its gear."""
+    toggles = [(port, mask, TOGGLE_NAMES[port, mask]) if (port, mask) in TOGGLE_NAMES else (port, mask) for port, mask in game['toggles']]
+    found = {**sega_cabinets.controls(game), 'toggles': toggles}
     if game['input'] in FAST_IS_LOW:
         found['analogs'] = [(*row[:3], 1 - row[3], *row[4:]) if row[0] == 'ARCADE_SPRING' else row for row in found['analogs']]
     return found

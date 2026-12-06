@@ -84,6 +84,6 @@ starts of 700 frames with the window's loop on SDL's offscreen driver, each of t
 
 With the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)): the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the
 cabinet); the right stick's height moves the throttle, which comes back to the middle speed when it is let go ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)), or the
-pedals; so do the first buttons of the pad that the game does not read. Rail Chase has two guns. Power Drift's gear lever keeps its place, as on the cabinet: each press of Button 3 moves it. The screen does not show where it is.
+pedals; so do the first buttons of the pad that the game does not read. Rail Chase has two guns. Power Drift's gear lever keeps its place, as on the cabinet: each press of Button 3 moves it. The game's screen does not show where it is, so the window says « Gear: High » or « Gear: Low » at each change (MAME's « Gear Shift », `yboard_board.TOGGLE_NAMES`; moved from its power-on place it is the high gear).
 
 What a player finds and what is left out, for the three boards: [SEGA_XBOARD.md](SEGA_XBOARD.md#5-what-a-player-finds-on-the-three-boards).
