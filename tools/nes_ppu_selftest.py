@@ -1,6 +1,11 @@
-"""Compare optimized and original PPU/APU clocks on authored activity, no ROMs."""
+"""Compare optimized and original PPU/APU clocks on authored activity, no ROMs.
+
+The optimized machine is run twice against the original: as built, and with its run-time switch `rr_nes_exact` set (the host's
+`--exact`, here the environment variable RR_NES_CHECK_EXACT): the fast paths then give way to the engine's own code, and the traces
+must still be the original's."""
 from pathlib import Path
 import json
+import os
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -8,6 +13,21 @@ sys.path.insert(0, str(ROOT))
 from retrorecomp.core import run, toolchain
 from retrorecomp.nes_machine import prepare_machine
 from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
+
+
+def traces_for(project, config, mapper, args, timeout, stem):
+    """The traces of the original machine, of the optimized one, and of the optimized one with its run-time switch (--exact) set."""
+    traces = []
+    for variant, exact in (('baseline', False), ('optimized', False), ('optimized', True)):
+        if exact:
+            os.environ['RR_NES_CHECK_EXACT'] = '1'
+        try:
+            text = run([build_executable(project / 'build', f'{variant}{config}'), str(mapper), *args], timeout=timeout)
+        finally:
+            os.environ.pop('RR_NES_CHECK_EXACT', None)
+        (project / f'{variant}{"-exact" if exact else ""}-{stem}.txt').write_text(text, encoding='ascii')
+        traces.append(text.splitlines())
+    return traces
 
 
 def main():
@@ -52,15 +72,11 @@ target_link_libraries({name} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
     for pal, zapper in configs:
         config = f'{pal}{zapper}'
         for mapper in (0, 1, 2, 4, 5, 69, 85, 153):
-            traces = []
-            for variant in machines:
-                text = run([build_executable(project / 'build', f'{variant}{config}'), str(mapper)], timeout=240)
-                (project / f'{variant}-{config}-{mapper}.txt').write_text(text, encoding='ascii')
-                traces.append(text.splitlines())
+            traces = traces_for(project, config, mapper, (), 240, f'{config}-{mapper}')
             # 2,800 checkpoints, then 24 cycles around each of four vblanks from each of four alignments
             expected = 2800 + 4 * 4 * 24
-            if len(traces[0]) != expected or traces[0] != traces[1]:
-                first = next((i for i, pair in enumerate(zip(*traces)) if pair[0] != pair[1]), -1)
+            if len(traces[0]) != expected or any(trace != traces[0] for trace in traces):
+                first = next((i for i, group in enumerate(zip(*traces)) if len(set(group)) > 1), -1)
                 raise RuntimeError(f'PPU mismatch: PAL={pal}, Zapper={zapper}, mapper={mapper}, checkpoint={first}; traces in {project}')
             result = dict(pal=pal, zapper=zapper, mapper=mapper, alignments=4, checkpoints=2800, vblank_cycles=expected - 2800,
                           hidden_ppu_apu_frame_bus_pcm_match=True)
@@ -69,14 +85,10 @@ target_link_libraries({name} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
         # The APU alone over long runs (the deferred cycles of nes_apu_batch.inc): interrupt lines and cycle count on every
         # cycle, the APU state, the sound and the machine at the end of each run; boards with expansion sound included.
         for mapper in (0, 1, 4, 5, 69, 85):
-            traces = []
-            for variant in machines:
-                text = run([build_executable(project / 'build', f'{variant}{config}'), str(mapper), 'apu'], timeout=600)
-                (project / f'{variant}-{config}-{mapper}-apu.txt').write_text(text, encoding='ascii')
-                traces.append(text.splitlines())
+            traces = traces_for(project, config, mapper, ('apu',), 600, f'{config}-{mapper}-apu')
             expected = 28 * 14
-            if len(traces[0]) != expected or traces[0] != traces[1]:
-                first = next((i for i, pair in enumerate(zip(*traces)) if pair[0] != pair[1]), -1)
+            if len(traces[0]) != expected or any(trace != traces[0] for trace in traces):
+                first = next((i for i, group in enumerate(zip(*traces)) if len(set(group)) > 1), -1)
                 raise RuntimeError(f'APU mismatch: PAL={pal}, Zapper={zapper}, mapper={mapper}, run={first}; traces in {project}')
             result = dict(pal=pal, zapper=zapper, mapper=mapper, apu_scenarios=28, runs=expected, cycles_hashed_each=True)
             print(json.dumps(result), flush=True)
@@ -84,14 +96,10 @@ target_link_libraries({name} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
         # Sprites on every line (the random activity above almost never has one in range), uninterrupted runs, the hidden PPU,
         # the picture and the machine hashed every 331 cycles; the boards that run the deferred clock and one that does not.
         for mapper in (0, 1, 2, 4):
-            traces = []
-            for variant in machines:
-                text = run([build_executable(project / 'build', f'{variant}{config}'), str(mapper), 'sprites'], timeout=900)
-                (project / f'{variant}-{config}-{mapper}-sprites.txt').write_text(text, encoding='ascii')
-                traces.append(text.splitlines())
+            traces = traces_for(project, config, mapper, ('sprites',), 900, f'{config}-{mapper}-sprites')
             expected = 4 * 12 * 420
-            if len(traces[0]) != expected or traces[0] != traces[1]:
-                first = next((i for i, pair in enumerate(zip(*traces)) if pair[0] != pair[1]), -1)
+            if len(traces[0]) != expected or any(trace != traces[0] for trace in traces):
+                first = next((i for i, group in enumerate(zip(*traces)) if len(set(group)) > 1), -1)
                 raise RuntimeError(f'Sprite mismatch: PAL={pal}, Zapper={zapper}, mapper={mapper}, checkpoint={first}; traces in {project}')
             result = dict(pal=pal, zapper=zapper, mapper=mapper, sprite_runs=48, checkpoints=expected)
             print(json.dumps(result), flush=True)
@@ -103,6 +111,14 @@ target_link_libraries({name} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
             expected = 'deferred' if mapper in (0, 1, 2) and not zapper else 'eager'
             if text != expected:
                 raise RuntimeError(f'Clock mode: PAL={pal}, Zapper={zapper}, mapper={mapper}: {text}, expected {expected}')
+            # With the run-time switch set (--exact) no board runs the deferred clock.
+            os.environ['RR_NES_CHECK_EXACT'] = '1'
+            try:
+                text = run([build_executable(project / 'build', f'optimized{config}'), str(mapper), 'engaged'], timeout=240).strip()
+            finally:
+                os.environ.pop('RR_NES_CHECK_EXACT', None)
+            if text != 'eager':
+                raise RuntimeError(f'Clock mode under --exact: PAL={pal}, Zapper={zapper}, mapper={mapper}: {text}, expected eager')
         print(json.dumps(dict(pal=pal, zapper=zapper, deferred_mappers=[0, 1, 2] if not zapper else [])), flush=True)
         # Host-only extra sprites (F5): deferred (Zapper off) and eager clocks.
         text = run([build_executable(project / 'build', f'optimized{config}'), '0', 'extra'], timeout=240)

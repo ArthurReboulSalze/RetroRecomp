@@ -882,7 +882,7 @@ void rr_ppu_lazy_reset(void)
      * Up to 256 KiB of PRG ROM, only RAM accesses can observe it, and those
      * synchronize; the A12 hook still runs on every deferred dot. */
     bool mmc1 = (RR_NES_MAPPER == 1 || RR_NES_MAPPER == 155) && hw_cart.prg_slots <= 64;
-    rr_ppu_lazy = !RR_NES_ZAPPER && (!hw_cart.watch_ppu_addr || mmc1) && !hw_cart.watch_cpu &&
+    rr_ppu_lazy = !rr_nes_exact && !RR_NES_ZAPPER && (!hw_cart.watch_ppu_addr || mmc1) && !hw_cart.watch_cpu &&
                   RR_NES_MAPPER != 5;
     /* CHR latches (MMC2/4), nametable ROM, CHR enables and cartridge
      * mirroring overrides keep the full VRAM path. */

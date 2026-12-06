@@ -187,6 +187,48 @@ class StateKeyTests(unittest.TestCase):
                     self.assertIn(f's->{row["member"]}', writer_of(row['struct']), f'{row["struct"]}.{row["member"]}')
 
 
+class ExactSwitchTests(unittest.TestCase):
+    """Rule 13: every fast path of the NES machine can be put back to the engine's own code (`--exact`, RETRO_RECOMP_NES_EXACT=1)."""
+
+    FAST_PATHS = (('nes_ppu_lazy.inc', 'rr_ppu_lazy = !rr_nes_exact &&'),       # the deferred PPU clock
+                  ('nes_ppu_fast.inc', 'return !rr_nes_exact &&'),              # the settled-dot path
+                  ('nes_apu_batch.inc', 'if (rr_nes_exact) return 0;'))         # the batched APU cycles
+
+    def test_the_native_fast_paths_give_way_to_the_switch_and_the_host_declares_it(self):
+        for name, guard in self.FAST_PATHS:
+            with self.subTest(name=name):
+                self.assertIn(guard, (ROOT / 'native' / name).read_text(encoding='utf-8'))
+        self.assertIn('extern bool rr_nes_exact;', (ROOT / 'native' / 'retro_nes.h').read_text(encoding='utf-8'))
+
+    def test_the_host_reads_the_option_and_a_conversion_can_ask_for_the_reference_build(self):
+        import inspect
+        from retrorecomp import nes_runtime
+        self.assertIn('exact', inspect.signature(nes_runtime.prepare_host).parameters)
+        self.assertIn('RETRO_RECOMP_NES_EXACT', (ROOT / 'retrorecomp' / 'nes.py').read_text(encoding='utf-8'))
+        self.assertIn('"--exact")) rr_nes_exact = true', (ROOT / 'retrorecomp' / 'nes_runtime.py').read_text(encoding='utf-8'))
+
+    @unittest.skipUnless((ENGINE / 'runner/cyc/hw_internal.h').is_file(), 'the pinned NES engine is not checked out')
+    def test_the_staged_machine_carries_the_switch_and_the_reference_machine_carries_no_fast_path(self):
+        from retrorecomp.nes_machine import prepare_machine
+        with tempfile.TemporaryDirectory() as folder:
+            fast = prepare_machine(Path(folder) / 'fast', ENGINE)
+            reference = prepare_machine(Path(folder) / 'reference', ENGINE, fast_ppu=False, fast_audio=False, fast_mmc1=False,
+                                        fast_apu=False)
+            text = lambda machine, name: (machine / name).read_text(encoding='utf-8')
+            for machine in (fast, reference):
+                self.assertIn('bool rr_nes_exact;', text(machine, 'hw_machine.c'), 'the host option needs its variable in both')
+                self.assertIn('extern bool rr_nes_exact;', text(machine, 'hw_internal.h'))
+            self.assertIn('void rr_nes_extra_sprites(bool enabled) { (void)enabled; }', text(reference, 'hw_ppu.c'),
+                          'the player shell calls it: the reference machine must still define it')
+            self.assertNotIn('void rr_nes_extra_sprites(bool enabled) { (void)', text(fast, 'hw_ppu.c'))
+            self.assertIn('rr_nes_exact ||', text(fast, 'hw_mapper.c'))
+            self.assertIn('rr_mix_dirty || rr_nes_exact', text(fast, 'hw_apu.c'))
+            for name, token in (('hw_machine.c', 'rr_ppu_lazy'), ('hw_machine.c', 'rr_apu_pend'), ('hw_ppu.c', 'rr_ppu_steady'),
+                                ('hw_apu.c', 'rr_mix_dirty'), ('hw_apu.c', 'rr_apu_pend'), ('hw_mapper.c', 'rr_nes_exact ||')):
+                with self.subTest(name=name, token=token):
+                    self.assertNotIn(token, text(reference, name))
+
+
 class AuthoredPrgCartridgeTests(unittest.TestCase):
     def test_each_board_has_its_program_in_the_fixed_bank_and_distinct_banks(self):
         import sys

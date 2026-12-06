@@ -149,6 +149,7 @@ int main(int argc,char **argv){
         rom[pos+4091]=rom[pos+4093]=rom[pos+4095]=0x80;
     }
     if(!cyc_load_ines(rom,size))return 3;free(rom);cyc_run_native=false;
+    if(getenv("RR_NES_CHECK_EXACT"))rr_nes_exact=true;   /* the run-time switch of the fast machine (retro_nes.h): compared with the original too */
     if(argc>2&&!strcmp(argv[2],"apu"))return apu_checks(mapper);
     if(argc>2&&!strcmp(argv[2],"sprites"))return sprites_checks();
 #if RR_NES_FAST_PPU
