@@ -960,11 +960,8 @@ class OptionsPagesBuiltWhenShown(ToolbarWindow):
     def test_only_the_page_shown_is_built(self):
         self.app.show_options()
         self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
-        self.assertEqual(self.built(), [])               # the Common tab is shown: no machine page yet
-        holder = self.app.options_console_picker.master.master        # the Consoles tab: picker, its row, the tab
-        holder.master.select(holder)                                   # shown: its chosen page is built now
         self.root.update()
-        first = self.built()
+        first = self.built()                              # the machines are a column now: the chosen page, and only it
         self.assertEqual(first, [self.app.options_console_index])
         other = (first[0] + 5) % len(self.app.options_console_pages)
         self.app.show_console_page(other)
@@ -1067,7 +1064,7 @@ class EveryMachinePageBuilds(ToolbarWindow):
         from retrorecomp.gui_options import PROFILES
         self.app.show_options()
         self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
-        self.assertEqual([system for system, _, _ in self.app.options_console_pages], [profile.id for profile in PROFILES])
+        self.assertEqual(sorted(system for system, _, _ in self.app.options_console_pages), sorted(profile.id for profile in PROFILES))
         scan_title = self.app.tr('scan_section')
         def descendants(widget):
             for child in widget.winfo_children():

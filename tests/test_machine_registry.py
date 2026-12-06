@@ -144,8 +144,11 @@ def _gui_builds_the_tab(source: str, system: str) -> bool:
         return system in {profile.id for profile in ALL_PROFILES}
     # Since 27 November 2026 the pages are built when first shown: one page per registered profile, each built by
     # build_console_tab (tests/test_toolbar.py OptionsPagesBuiltWhenShown builds every one of them in a real window).
-    lazy = (re.search(r'pages = \[\(profile\.id, profile\.options_tab, ttk\.Frame\(\w+\)\) for profile in PROFILES\]', source)
-            and 'self.build_console_tab(PROFILES[index], ' in source)
+    # Since 6 December 2026 the pages are the third column, sorted by title (`ordered` is PROFILES sorted), each built by
+    # build_console_tab(profiles[...]).
+    lazy = bool(re.search(r'pages = \[\(profile\.id, profile\.options_tab, ttk\.Frame\(\w+\)\) for profile in (PROFILES|ordered)\]', source)
+                and ('self.build_console_tab(PROFILES[index], ' in source
+                     or 'self.build_console_tab(profiles[pages[index][0]], ' in source))
     if lazy:
         return system in {profile.id for profile in ALL_PROFILES}
     quoted = r"""['"]%s['"]""" % re.escape(system)
