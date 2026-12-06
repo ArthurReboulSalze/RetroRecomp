@@ -214,6 +214,7 @@ class LockstepDriver:
         self.desync: tuple | None = None        # (frame, seat, mine, theirs)
         self.pauses: list[tuple] = []           # (frame, seat that paused, seat that resumed or None)
         self.measured: tuple | None = None      # (one way ms, jitter ms) of this seat's worst link, when probed
+        self.chosen_from: tuple | None = None   # the host: the worst path (one way ms, jitter ms) its measured delay was chosen for
         self.pace_trace: list[tuple] = []       # (next frame, median advantage, pace ppm), every time-sync round
         self.stats = {'runs': 0, 'late_frames': 0, 'waits': 0, 'packets_sent': 0, 'packets_received': 0,
                       'packets_ignored': 0, 'records_repeated': 0, 'records_forwarded': 0, 'pace_changes': 0,
@@ -361,6 +362,7 @@ class LockstepDriver:
             'sharing': seat_map.NAMES[self._seat_state.sharing], 'token': self._seat_state.token, 'tier': 'delay',
             'pauses': [list(item) for item in self.pauses], 'desync': list(self.desync) if self.desync else None,
             'measured': list(self.measured) if self.measured else None, 'boot_digest': self.boot_digest,
+            'chosen_from': list(self.chosen_from) if self.chosen_from else None,
             'exit_code': self.exit_code, 'exit_reason': self.exit_reason, 'history_frames': self.history_frames,
             'restarts': list(self.restarts[-64:]), 'states': [list(item) for item in self.states[-64:]],
             'history_digest': f'{self.history_digest:016x}',
@@ -1206,6 +1208,7 @@ class LockstepDriver:
                 return
             self._hold_ms = min(wire.MAX_HOLD_MS, int(max(self._one_way_ms.values())))
             one_way, jitter = self._worst_path()
+            self.chosen_from = (one_way, jitter)        # what the delay was chosen for (tests check it covers that)
             # the host starts once its word reached the farthest guest
             self._set_delay(self._delay_for(one_way, jitter), now + self._hold_ms / 1000.0)
         self._send_inputs(now)

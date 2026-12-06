@@ -481,6 +481,16 @@ def converter_gone(executable, out):
 FRAME_60 = 1000.0 / 60.0
 
 
+def check_delay(delay, chosen, worst) -> None:
+    """The rule, always (an AssertionError): the delay covers the worst path the host measured when it chose (or is the clamp,
+    MAX_DELAY). The scripted link `worst` is a wall-clock matter (a TimingMiss: run once more): its measure is a median and a
+    spread over real time, which a busy PC or a jitter drawn low can leave just under the script's bound (full suite 42,
+    6 Dec 2026: delay 9 for 120 +- 20 ms)."""
+    assert chosen is not None and (delay == wire.MAX_DELAY or wire.covers(delay, chosen[0], chosen[1], FRAME_60)), \
+        (delay, chosen)
+    timed(wire.covers(delay, worst[0], worst[1], FRAME_60), (delay, worst, chosen))
+
+
 def slow(name, seats, frames, limit, rules, worst):
     """A 60 Hz machine; the host chooses the delay from what the seats measured."""
     def scenario(executable, out):
@@ -490,7 +500,7 @@ def slow(name, seats, frames, limit, rules, worst):
         match.finish(limit)
         line = in_step(match, frames)
         delay = match.drivers[0].delay
-        assert wire.covers(delay, worst[0], worst[1], FRAME_60), (delay, worst)
+        check_delay(delay, match.drivers[0].chosen_from, worst)
         timed(all(driver.stats['waits'] == 0 for driver in match.drivers), match.counts('waits'))
         measured = ', '.join(f'{driver.measured[0]:.0f}+{driver.measured[1]:.0f}' for driver in match.drivers)
         return f'delay {delay} chosen (covers {worst[0]} ms +- {worst[1]} ms; measured one-way+jitter ms per seat: {measured}); {line}'

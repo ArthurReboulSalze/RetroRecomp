@@ -217,6 +217,21 @@ class LinkSimulatorTests(unittest.TestCase):
             link.close()
 
 
+class DelayCheckTests(unittest.TestCase):
+    def test_only_a_delay_short_of_what_the_host_measured_fails_the_slow_scenarios(self):
+        frame = selftest.FRAME_60
+        selftest.check_delay(10, (120.0, 18.0), (120.0, 20.0))                         # covers both
+        with self.assertRaises(selftest.TimingMiss):                                    # the measure came in under the script:
+            selftest.check_delay(9, (118.0, 15.0), (120.0, 20.0))                       # the wall clock's, run again
+        with self.assertRaises(AssertionError) as missed:                               # short of its own measure: a real miss
+            selftest.check_delay(8, (118.0, 15.0), (120.0, 20.0))
+        self.assertNotIsInstance(missed.exception, selftest.TimingMiss)
+        with self.assertRaises(AssertionError):
+            selftest.check_delay(9, None, (120.0, 20.0))                                # nothing measured: never a pass
+        selftest.check_delay(wire.MAX_DELAY, (400.0, 50.0), (120.0, 20.0))             # the clamp covers what it can
+        self.assertEqual(frame, 1000.0 / 60)
+
+
 class NothingOpenedTests(unittest.TestCase):
     def test_only_the_transport_imports_socket(self):
         """Stage 2: `lan_transport.py` is the one module that imports `socket` (and `selectors`) for the room; the Internet
