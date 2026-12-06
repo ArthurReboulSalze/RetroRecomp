@@ -1413,7 +1413,8 @@
     "special_swing": "击打杆",
     "special_controls": "外设",
     "special_category_gun": "光枪游戏",
-    "apply_patch_on_file": "对带文件头的文件应用 hack (旧 patch)…"
+    "apply_patch_on_file": "对带文件头的文件应用 hack (旧 patch)…",
+    "patch_member_ambiguous": "patch « {file} » 不能检查，名称也没有表示是 set 中哪个文件的：请用那个文件名命名 (« {example} »)。"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

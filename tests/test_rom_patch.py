@@ -606,10 +606,78 @@ class MediaTests(unittest.TestCase):
         self.assertEqual((game.path.read_bytes(), game.path.suffix), (bytes(expected), '.smc'))
         self.assertEqual(game.record['patch']['applied_to'], 'file')
 
+    def arcade_set(self):
+        import zipfile
+        archive = self.folder / 'brawl.zip'
+        members = {'br_36.11f': bytes([0x11]) * 4096, 'br_42.11h': bytes([0x22]) * 4096, 'br-5m.7a': bytes([0x33]) * 4096}
+        with zipfile.ZipFile(archive, 'w') as out:
+            for name, data in members.items():
+                out.writestr(name, data)
+        return archive, members
+
+    def test_each_patch_of_a_romset_goes_on_the_member_it_is_for(self):
+        import zipfile
+        archive, members = self.arcade_set()
+        before = archive.read_bytes()
+        program = members['br_42.11h']
+        patches = [self.write('br_36.11f.ips', ips([(0, b'AE')])),
+                   self.write('anniversary.bps', bps(program, b'NEW' + program[3:], [('tread', b'NEW'), ('sread', len(program) - 3)]))]
+        staging = self.folder / 'staging'
+        staging.mkdir()
+
+        seen = []
+
+        class Profile:                      # a machine whose reader picks the set inside a ZIP by the ZIP's name
+            @staticmethod
+            def patched_set_name(path, found):
+                seen.append((path, found))
+                return 'brawlae'
+        done, copy = rom_patch._apply_to_romset(archive, [(path, path.read_bytes()) for path in patches], staging, 'Brawl [AE]', Profile())
+        self.assertEqual([(name, member, applied.check) for name, applied, member, _ in done],
+                         [('br_36.11f.ips', 'br_36.11f', 'none'), ('anniversary.bps', 'br_42.11h', 'crc32')])
+        self.assertEqual(copy.name, 'brawlae.zip')
+        self.assertEqual(seen[0][0], archive)
+        self.assertEqual([(name, size) for name, crc, size in seen[0][1]], [(name, 4096) for name in members])
+        with zipfile.ZipFile(copy) as made:
+            self.assertEqual(made.namelist(), ['br_36.11f', 'br_42.11h', 'br-5m.7a'])
+            self.assertEqual(made.read('br_36.11f')[:3], b'AE\x11')
+            self.assertEqual(made.read('br_42.11h')[:3], b'NEW')
+            self.assertEqual(made.read('br-5m.7a'), members['br-5m.7a'])
+
+        class Unknown:                      # no catalogued set: refused, never guessed
+            @staticmethod
+            def patched_set_name(path, found):
+                return None
+        staging2 = self.folder / 'staging2'
+        staging2.mkdir()
+        with self.assertRaises(PatchError) as caught:
+            rom_patch._apply_to_romset(archive, [(patches[0], patches[0].read_bytes())], staging2, 'Brawl [x]', Unknown())
+        self.assertEqual(caught.exception.key, 'patch_result_unreadable')
+        self.assertEqual(archive.read_bytes(), before)
+        unnamed = self.write('fix.ips', ips([(0, b'X')]))
+        with self.assertRaises(PatchError) as caught:
+            rom_patch._apply_to_romset(archive, [(unnamed, unnamed.read_bytes())], staging, 'Brawl [x]', Profile())
+        self.assertEqual(caught.exception.key, 'patch_member_ambiguous')
+
+    def test_a_romset_patched_through_apply_is_a_game_of_its_own(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch as mock
+        archive, _ = self.arcade_set()
+        patches = [self.write('br_36.11f.ips', ips([(0, b'AE')])), self.write('br_42.11h.ips', ips([(0, b'AE')]))]
+
+        def identify(path, system=None):
+            return SimpleNamespace(error='', system='cps1', title='Brawl', sha256=hashlib.sha256(Path(path).read_bytes()).hexdigest())
+        with mock('retrorecomp.rom_patch._identify', side_effect=identify):
+            game = rom_patch.apply(archive, patches, name='AE', directory=self.store)
+            again = rom_patch.apply(archive, list(reversed(patches)), name='AE', directory=self.store)
+        self.assertEqual((game.title, game.path.suffix, game.system), ('Brawl [AE]', '.zip', 'cps1'))
+        self.assertEqual([entry['member'] for entry in game.record['patches']], ['br_36.11f', 'br_42.11h'])
+        self.assertEqual(again.path, game.path)
+
     def test_media_not_patchable_yet_say_why(self):
         from retrorecomp.systems import get_profile
         sms, cps1, ng = get_profile('sms'), get_profile('cps1'), get_profile('ng')
-        for profile, name, words in ((cps1, 'set.zip', 'romset'), (ng, 'set.zip', 'romset'), (sms, 'game.lha', 'WHDLoad'),
+        for profile, name, words in ((sms, 'game.lha', 'WHDLoad'),
                                      (sms, 'disc.chd', 'CHD'),
                                      (sms, 'disk.ipf', 'flux'), (sms, 'disk.STX', 'flux'), (sms, 'disk.msa', '.st')):
             with self.subTest(name=name, machine=profile.id):
@@ -617,6 +685,8 @@ class MediaTests(unittest.TestCase):
                 self.assertEqual(target, '')
                 self.assertIn(words, reason)
         self.assertEqual(rom_patch.target_for(sms, self.folder / 'game.zip'), ('archived_file', ''))
+        self.assertEqual(rom_patch.target_for(cps1, self.folder / 'set.zip'), ('romset', ''))
+        self.assertEqual(rom_patch.target_for(ng, self.folder / 'set.zip'), ('romset', ''))
         self.assertEqual(rom_patch.target_for(sms, self.folder / 'game.cue'), ('disc_track', ''))
         self.assertEqual(rom_patch.target_for(sms, self.folder / 'disks.m3u'), ('disk_set', ''))
         self.assertEqual(rom_patch.target_for(sms, self.folder)[0], '')

@@ -1413,7 +1413,8 @@
     "special_swing": "Schlaghebel",
     "special_controls": "Spezielle Steuerung",
     "special_category_gun": "Light Gun",
-    "apply_patch_on_file": "Hack auf die Datei mit Header anwenden (alte Patches)…"
+    "apply_patch_on_file": "Hack auf die Datei mit Header anwenden (alte Patches)…",
+    "patch_member_ambiguous": "der Patch « {file} » prüft nichts und sein Name nennt nicht die Datei des Sets, für die er ist: benenne ihn nach dieser Datei (« {example} »)."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

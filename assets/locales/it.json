@@ -1413,7 +1413,8 @@
     "special_swing": "Leva di swing",
     "special_controls": "Comandi speciali",
     "special_category_gun": "Light Gun",
-    "apply_patch_on_file": "Applica un hack al file con il suo header (vecchie patch)…"
+    "apply_patch_on_file": "Applica un hack al file con il suo header (vecchie patch)…",
+    "patch_member_ambiguous": "la patch « {file} » non verifica nulla e il suo nome non indica il file del set a cui va: chiamala come quel file (« {example} »)."
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",
