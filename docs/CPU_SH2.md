@@ -18,7 +18,7 @@ machines that use it, each point with the file, test or commit that shows it. Wh
 | Machine | SH-2 | Status | Page |
 |---|---|---|---|
 | Sega 32X | two SH7604 (master and slave) sharing memory | experimental, offered in no installation | [SEGA_32X.md](SEGA_32X.md) |
-| Sega Saturn | two SH7604 | waiting: not in the converter | [README](../README.md#console-support) |
+| Sega Saturn | two SH7604 | in development, not in the converter | [README](../README.md#console-support) |
 
 The chain knows no machine: a board gives it its memory and a device function.
 
