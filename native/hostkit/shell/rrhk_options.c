@@ -371,7 +371,8 @@ static void machine_rows(RrhkOptionRows *d, const RrhkOptionRows *own, int part)
 static void shared_row(RrhkOptionRows *d, const RrOptionRows *shared, int key) {
     for (int i = 0; i < shared->count; ++i) if (shared->keys[i] == key) add_row(d, key, shared->text[i]);
 }
-static SDL_Renderer *options_renderer;      /* the renderer the list was last drawn with: the Filter row's « not at this size » */
+/* The game window's renderer, asked each time (never kept: a renderer made again, or one a check drew on, would be freed). */
+static SDL_Renderer *window_renderer(void) { SDL_Window *win = rrhk_window(); return win ? SDL_GetRenderer(win) : NULL; }
 
 /* Option rows run their function keys exactly as the shortcuts do. In the order of the sheet Arthur chose (en-jeu/02, way A):
  * Graphics, Misc, Optimisations. */
@@ -397,8 +398,9 @@ static RrhkOptionRows option_rows(void) {
         /* scanlines need two window pixels a row and 300 lines or fewer (RR_CRT_FINE_LINES): otherwise the filter does nothing,
          * and the row says so */
         bool inert = false;
-        if (options_renderer) {
-            const SDL_Rect dst = rrhk_game_rect(options_renderer);
+        SDL_Renderer *renderer = window_renderer();
+        if (renderer) {
+            const SDL_Rect dst = rrhk_game_rect(renderer);
             const bool lines = rrhk.filter == RR_FILTER_SCANLINES || rrhk.filter == RR_FILTER_SCANLINES_LIGHT;
             inert = (lines && (dst.h < 2 * m->raster_height() || m->raster_height() > RR_CRT_FINE_LINES)) ||
                     (rrhk.filter == RR_FILTER_LCD && !rr_look_lcd_fits(&dst, m->visible_width(), m->visible_height()));
@@ -524,12 +526,13 @@ int rrhk_option_selected(void) { return rr_options.row; }
 
 /* A click on a row selects it and changes it, as Enter does; -1: not on a row. */
 static int option_clicked(const SDL_Event *event, const RrhkOptionRows *all) {
-    if (event->type != SDL_MOUSEBUTTONDOWN || event->button.button != SDL_BUTTON_LEFT || !options_renderer) return -1;
+    SDL_Renderer *renderer = window_renderer();
+    if (event->type != SDL_MOUSEBUTTONDOWN || event->button.button != SDL_BUTTON_LEFT || !renderer) return -1;
     SDL_Window *win = SDL_GetWindowFromID(event->button.windowID);
     int x, y, unit, ww, wh, rw, rh;
     if (!win) return -1;
-    rr_menu_panel_layout(options_renderer, RRHK_PANEL_PERCENT, &x, &y, &unit);
-    SDL_GetWindowSize(win, &ww, &wh); SDL_GetRendererOutputSize(options_renderer, &rw, &rh);
+    rr_menu_panel_layout(renderer, RRHK_PANEL_PERCENT, &x, &y, &unit);
+    SDL_GetWindowSize(win, &ww, &wh); SDL_GetRendererOutputSize(renderer, &rw, &rh);
     if (ww <= 0 || wh <= 0 || unit <= 0) return -1;
     const int px = (event->button.x * rw / ww - x) / unit, py = (event->button.y * rh / wh - y) / unit;
     OptionLine lines[OPTION_LINES];
@@ -601,7 +604,7 @@ static bool faded(const RrhkOptionRows *all, int row) {
     return rrhk_session_on && all->run[row] && (rrhk_session_guest() || all->keys[row] == SDL_SCANCODE_GRAVE);
 }
 void rrhk_option_page_draw(SDL_Renderer *renderer) {
-    options_renderer = rr_options.renderer = renderer;
+    rr_options.renderer = window_renderer();      /* game_options.h's own mouse reading: the window's, never a check's */
     RrhkOptionRows all = option_rows();
     OptionLine lines[OPTION_LINES];
     const int n = option_lines(&all, lines), first = option_scroll_in(&all, lines, n);
