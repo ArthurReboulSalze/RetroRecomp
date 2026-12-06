@@ -375,6 +375,7 @@ void rrhk_turn_page(int step);
 /* The graphics or wheel page with the focus on its title (rrhk.on_title): a mark each side of the title, the ring's way. */
 void rrhk_title_marks(const RrhkMenuCtx *c);
 void rrhk_toggle_settings(void);
+size_t rrhk_help_cap_size(void);          /* the cap buffer of a help line: its longest key plus the terminator */
 const char *rrhk_ctrl_keys(const char *text, char *out, size_t size);   /* a text naming function keys, with Ctrl+ before them while rrhk_fkeys_guest() */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */

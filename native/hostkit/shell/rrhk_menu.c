@@ -530,10 +530,14 @@ static void quit_draw(SDL_Renderer *ren, int ox, int oy, int unit) {
 
 /* One line of the help: "F5  Reduce sprite flicker", or several keys on a line ("P  Pause | Enter  Start"). A part that starts
  * with a key (a function key, a key followed by two spaces, a combination with '+') gets a key cap; any other line is plain. */
+/* The longest key a help line draws as a cap, and the buffer that holds one with its terminator: one constant, so the two cannot drift. */
+#define RRHK_HELP_CAP_MAX 16
+typedef char RrhkHelpCap[RRHK_HELP_CAP_MAX + 1];
+size_t rrhk_help_cap_size(void) { return sizeof(RrhkHelpCap); }      /* a check ties it to the limit */
 static bool help_key(const char *part, size_t length, size_t *key) {
     size_t n = 0;
     while (n < length && part[n] != ' ') ++n;
-    if (!n || n >= length || n > 16) return false;       /* "Ctrl+Umschalt+F1" is the longest key (a computer's restart, in German) */
+    if (!n || n >= length || n > RRHK_HELP_CAP_MAX) return false;       /* "Ctrl+Umschalt+F1" is the longest key (a computer's restart, in German) */
     const bool function = part[0] == 'F' && n >= 2 && part[1] >= '0' && part[1] <= '9';
     const bool spaced = n + 1 < length && part[n + 1] == ' ';
     if (!function && !spaced && !memchr(part, '+', n)) return false;
@@ -597,7 +601,8 @@ static void help_line(const RrhkMenuCtx *ctx, int y, const char *text) {
     while (*text) {
         const char *end = strstr(text, " | ");
         size_t length = end ? (size_t)(end - text) : strlen(text), key = 0;
-        char word[100], cap[16];
+        char word[100];
+        RrhkHelpCap cap;
         if (help_key(text, length, &key)) {
             memcpy(cap, text, key); cap[key] = 0;
             x += rr_menu_keycap(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, x, y, cap) + 3;

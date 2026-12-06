@@ -96,6 +96,8 @@ int main(int argc,char **argv){
             check(!strcmp(rrhk_ctrl_keys("F6 Autofire: ON",text,sizeof text),"Ctrl+F6 Autofire: ON"),"an options row names Ctrl+F6");
             check(!strcmp(rrhk_ctrl_keys("F12 Record fallback hints: ON",text,sizeof text),"Ctrl+F12 Record fallback hints: ON"),"the fallback hints are Ctrl+F12");
             check(!strcmp(rrhk_ctrl_keys("F1  Help | Shift+F1 Restart",text,sizeof text),"Ctrl+F1  Help | Ctrl+Shift+F1 Restart"),"the restart is Ctrl+Shift+F1");
+            check(rrhk_help_cap_size()==17,"the help's cap buffer holds the longest key (16 characters, Ctrl+Umschalt+F1) and its terminator");
+            rr_language_set(4);ui->language=4;ui->menu=RRHK_MENU_HELP;ca.help_page=0;rrhk_menu_draw(renderer);ui->menu=0;rr_language_set(0);ui->language=0;     /* draws that 16-character cap */
             check(!strcmp(rrhk_ctrl_keys("F8  Save game state | F9  Load game state",text,sizeof text),"Ctrl+F8/F9  Save game state | Load game state"),"two following keys share one cap");
             check(!strcmp(rrhk_ctrl_keys("F7  Next language | F10  Screenshot",text,sizeof text),"Ctrl+F7  Next language | Ctrl+F10  Screenshot"),"keys that do not follow each other keep their own");
             check(!strcmp(rrhk_ctrl_keys("F11 Pause",text,sizeof text),"F11 Pause")&&!strcmp(rrhk_ctrl_keys("F1-F10 keys: X68000",text,sizeof text),"F1-F10 keys: X68000"),"F11 and the row's own name stay");
@@ -142,6 +144,15 @@ int main(int argc,char **argv){
             char *base=SDL_GetBasePath(),name[4096];snprintf(name,sizeof(name),"%smenu-preview-first.bmp",base?base:"");
             check(first&&SDL_RenderReadPixels(renderer,NULL,first->format->format,first->pixels,first->pitch)==0&&SDL_SaveBMP(first,name)==0,"the first help page captured from the actual SDL renderer");
             if(first)SDL_FreeSurface(first);SDL_free(base);
+        }
+        {   /* the options page, whose rows name Ctrl+F3, Ctrl+F4, Ctrl+F6, Ctrl+F7 while the computer has F1-F10 (R26 review, S4) */
+            int w,h;ui->menu=RRHK_MENU_OPTIONS;ui->row=0;
+            SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
+            SDL_GetRendererOutputSize(renderer,&w,&h);
+            SDL_Surface *rows=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_ARGB8888);
+            char *base=SDL_GetBasePath(),name[4096];snprintf(name,sizeof(name),"%smenu-options.bmp",base?base:"");
+            check(rows&&SDL_RenderReadPixels(renderer,NULL,rows->format->format,rows->pixels,rows->pitch)==0&&SDL_SaveBMP(rows,name)==0,"the options page captured");
+            if(rows)SDL_FreeSurface(rows);SDL_free(base);ui->menu=RRHK_MENU_HELP;
         }
         ca.help_page=1;SDL_SetRenderDrawColor(renderer,0,0,0,255);SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
         {
