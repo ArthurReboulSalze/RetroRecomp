@@ -1718,6 +1718,28 @@ static void help_shot_script(void) {
     }
 }
 
+/* NEW-A (6 December 2026): the options list opened as a computer opens it (Ctrl+Alt+O sets the menu, nothing else) over a notice of
+ * the game (« Mouse captured ») shows its own hint; an expired notice is not drawn; a fresh one is, while it lasts. */
+static void stale_status_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0:     /* as rrhk_computer.inc's Ctrl+Alt+O opens it */
+        rrhk_notice("Mouse captured", 60000); rrhk_option_list_opened(); ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0);
+        break;
+    case 1:
+        CHECK(!strcmp(rrhk_option_hint_shown(), "Enter / A: change") && !ui->status[0]);
+        snprintf(ui->status, sizeof ui->status, "%s", "An old notice"); ui->status_until = SDL_GetTicks64() - 1;    /* expired */
+        break;
+    case 2:
+        CHECK(!strcmp(rrhk_option_hint_shown(), "Enter / A: change"));
+        rrhk_notice("A fresh notice", 60000);
+        break;
+    case 3: CHECK(!strcmp(rrhk_option_hint_shown(), "A fresh notice")); key(SDL_SCANCODE_ESCAPE); break;
+    case 4: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
 static void graphics_entry_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
@@ -2934,6 +2956,10 @@ int main(int argc, char **argv) {
     begin(arrows_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step >= 6);
+    /* 10i. NEW-A: no stale notice on the options list's hint line. */
+    begin(stale_status_script);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step >= 5);
     /* 10f. G5: the ring through the F1 page. */
     begin(ring_help_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);

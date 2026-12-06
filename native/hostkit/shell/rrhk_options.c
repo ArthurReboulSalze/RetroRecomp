@@ -568,7 +568,7 @@ int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
                       key == SDL_SCANCODE_KP_PLUS || button == SDL_CONTROLLER_BUTTON_A;
     if (!back && !next) return 0;
     const int row = rr_options.row, own = all.keys[row];
-    rr_options.status[0] = 0; rrhk.status[0] = 0;
+    rr_options.status[0] = 0; rrhk.status[0] = 0; rrhk.status_until = 0;   /* what the row says next is the list's (0: until the next change) */
     if (own >= RRHK_KEY_GFX_ROW && own < RRHK_KEY_GFX_ROW + RRHK_MAX_GFX_OPTIONS + 4) {
         rrhk_graphics_row(run, own - RRHK_KEY_GFX_ROW, back);
         return -1;
@@ -618,7 +618,13 @@ static const char *const part_names[RRHK_PARTS] = {"Graphics", "Misc", "Optimisa
 static bool faded(const RrhkOptionRows *all, int row) {
     return rrhk_session_on && all->run[row] && (rrhk_session_guest() || all->keys[row] == SDL_SCANCODE_GRAVE);
 }
+/* NEW-A (6 December 2026): the hint line as the list drew it last, for the self-test. */
+static char hint_shown[120];
+const char *rrhk_option_hint_shown(void) { return hint_shown; }
+/* A way into the list that clears nothing itself (a computer's Ctrl+Alt+O): a notice the game showed before is not the list's. */
+void rrhk_option_list_opened(void) { rrhk.status[0] = 0; rrhk.status_until = 0; }
 void rrhk_option_page_draw(SDL_Renderer *renderer) {
+    bool hint_drawn = false;
     rr_options.renderer = window_renderer();      /* game_options.h's own mouse reading: the window's, never a check's */
     RrhkOptionRows all = option_rows();
     OptionLine lines[OPTION_LINES];
@@ -662,10 +668,20 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
     const bool computer = all.keys[rr_options.row] == RR_ROW_FKEYS;
     if (rr_options.status[0]) rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, rr_options.status, RR_MENU_GOLD);
     /* review S3: what a row said (a 3D machine's graphics note, « Config unavailable », Precision's notice): the notices are not drawn
-     * over a menu, so the list shows it, until the next change (as the former graphics page did) */
-    else if (rrhk.status[0]) rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, rrhk.status, RR_MENU_GOLD);
-    else rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228,
-                       rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change"), RR_MENU_HINT);
+     * over a menu, so the list shows it: a notice while it lasts (status_until), a message written as it is (no time: the list cleared
+     * status_until to 0 when it opened and at each change) until the next change. A notice of the game from before the list opened
+     * (a computer's « Mouse captured ») never shows there: every way in clears it (the tiles, the ring and F3 already did; a computer's
+     * Ctrl+Alt+O calls rrhk_option_list_opened). */
+    else if (rrhk.status[0] && (!rrhk.status_until || SDL_GetTicks64() < rrhk.status_until)) {
+        rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, rrhk.status, RR_MENU_GOLD);
+        snprintf(hint_shown, sizeof hint_shown, "%s", rrhk.status);
+        hint_drawn = true;
+    }
+    if (!rr_options.status[0] && !hint_drawn) {
+        const char *hint = rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change");
+        rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
+        snprintf(hint_shown, sizeof hint_shown, "%s", hint);
+    } else if (rr_options.status[0]) snprintf(hint_shown, sizeof hint_shown, "%s", rr_options.status);
     rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
     rr_menu_end(renderer);
 }

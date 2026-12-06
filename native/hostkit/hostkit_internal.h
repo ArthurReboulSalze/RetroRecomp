@@ -482,7 +482,8 @@ void rrhk_menu_page_header(const RrhkMenuCtx *ctx, const char *title);
 const char *rrhk_filter_name(int filter);
 const char *rrhk_display_name(int mode);    /* "Windowed", "Pixel perfect", "Fit to screen", "Stretched" (translated) */   /* the translated name of a picture filter, as the options page shows it */
 int rrhk_option_scroll(void);               /* the first line the options list shows (its parts' titles and notes are lines too) */
-int rrhk_option_selected_key(void);          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
+int rrhk_option_selected_key(void);
+const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
 int rrhk_option_selected(void);             /* the selected row of the options page */
 
 /* audio.c */
