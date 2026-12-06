@@ -1,7 +1,8 @@
-/* The Konami 68000 boards of the Teenage Mutant Ninja Turtles family and X-Men: a 68000, a sound Z80 and Konami's chips.
+/* The Konami 68000 boards of the Teenage Mutant Ninja Turtles family, X-Men and Run and Gun: a 68000, a sound Z80 and Konami's chips.
  *
  * The memory maps, the interrupts, the wiring of the chips and the mix of the sound follow MAME's src/mame/konami/tmnt.cpp, tmnt2.cpp and xmen.cpp
- * (BSD-3-Clause, copyright-holders: Nicola Salmoria) at the revision of the Konami catalogue; see licenses/konami-machine.md.
+ * (BSD-3-Clause, copyright-holders: Nicola Salmoria) and rungun.cpp (BSD-3-Clause, copyright-holders: R. Belmont) at the revision of the Konami catalogue;
+ * see licenses/konami-machine.md.
  *
  * The 68000 runs on the shared piece of the arcade boards (m68000_board_sched.h). The Z80 runs behind it and is brought up to it at
  * every 68000 access to something the two share (docs/KONAMI.md, "How the two processors are kept in step"). One machine a process. */
@@ -11,12 +12,13 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define KONAMI_MAX_WIDTH 320
+#define KONAMI_MAX_WIDTH 416
 #define KONAMI_HEIGHT 224
 
 /* Input ports, by MAME's names; a board reads some of them. */
 enum { KONAMI_COINS, KONAMI_P1, KONAMI_P2, KONAMI_P3, KONAMI_P4, KONAMI_DSW1, KONAMI_DSW2, KONAMI_DSW3,
-       KONAMI_EEPROM, KONAMI_DSW1_DSW2, KONAMI_COINS_DSW3, KONAMI_P1_P2, KONAMI_P3_P4, KONAMI_P1_COINS, KONAMI_P2_EEPROM, KONAMI_P1_P3, KONAMI_P2_P4, KONAMI_PORTS };
+       KONAMI_EEPROM, KONAMI_DSW1_DSW2, KONAMI_COINS_DSW3, KONAMI_P1_P2, KONAMI_P3_P4, KONAMI_P1_COINS, KONAMI_P2_EEPROM, KONAMI_P1_P3, KONAMI_P2_P4,
+       KONAMI_SYSTEM, KONAMI_DSW, KONAMI_PORTS };
 
 typedef struct {
     char set[32], board[16];
@@ -35,6 +37,8 @@ typedef struct {
     const uint8_t *k053260; size_t k053260_size;
     const uint8_t *k054539; size_t k054539_size;
     const uint8_t *eeprom; size_t eeprom_size;          /* the starting contents, when the romset has them */
+    const uint8_t *roz; size_t roz_size;                /* Run and Gun: the tiles of the 053936's layer, as MAME's region */
+    const uint8_t *text; size_t text_size;              /* Run and Gun: the tiles of the text layer */
 } konami_regions;
 
 /* The board description written by retrorecomp/konami_board.py. */

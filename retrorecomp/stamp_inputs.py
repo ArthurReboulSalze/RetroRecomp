@@ -1474,6 +1474,7 @@ INPUTS = _resolve({
         'native/konami_machine/konami_board.h',
         'native/konami_machine/konami_board2.c',
         'native/konami_machine/konami_board3.c',
+        'native/konami_machine/konami_board4.c',
         'native/konami_machine/konami_internal.h',
         'native/konami_machine/konami_volumes.h',
         'native/konami_machine/konami_zoom.h',

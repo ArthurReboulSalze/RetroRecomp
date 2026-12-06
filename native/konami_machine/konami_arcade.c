@@ -10,8 +10,8 @@ static int port_of[ARCADE_PORTS];
 
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
-    static const char *const names[] = {"board", "maincpu", "audiocpu", "tiles", "sprites", "k007232", "upd", "title", "k053260", "eeprom", "k054539"};
-    enum { NAMES = sizeof names / sizeof *names, NEEDED = 5 };
+    static const char *const names[] = {"board", "maincpu", "audiocpu", "sprites", "tiles", "k007232", "upd", "title", "k053260", "eeprom", "k054539", "roz", "text"};
+    enum { NAMES = sizeof names / sizeof *names, NEEDED = 4 };       /* Run and Gun has no 052109: its layers are the 053936's and the text's */
     ArcadeRegion found[NAMES] = {{0}};
     konami_config config;
     char text[2048];
@@ -23,10 +23,11 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     if (!konami_config_parse(&config, text, error, error_bytes)) return false;
     const konami_regions roms = {
         .maincpu = found[1].data, .maincpu_size = found[1].size, .audiocpu = found[2].data, .audiocpu_size = found[2].size,
-        .tiles = found[3].data, .tiles_size = found[3].size, .sprites = found[4].data, .sprites_size = found[4].size,
+        .sprites = found[3].data, .sprites_size = found[3].size, .tiles = found[4].data, .tiles_size = found[4].size,
         .k007232 = found[5].data, .k007232_size = found[5].size, .upd = found[6].data, .upd_size = found[6].size,
         .title = found[7].data, .title_size = found[7].size, .k053260 = found[8].data, .k053260_size = found[8].size,
         .eeprom = found[9].data, .eeprom_size = found[9].size, .k054539 = found[10].data, .k054539_size = found[10].size,
+        .roz = found[11].data, .roz_size = found[11].size, .text = found[12].data, .text_size = found[12].size,
     };
     if (!konami_init(&config, &roms)) { snprintf(error, error_bytes, "The %s board refuses this set.", config.board); return false; }
     board.audio_numerator = konami_audio_clock();               /* as the saves: the player reads it after the start */
