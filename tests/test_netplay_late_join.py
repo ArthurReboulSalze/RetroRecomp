@@ -1,0 +1,401 @@
+"""A match that runs takes a player (session ABI 11, step 2: the driver). No compiler, no socket, no ROM, no window.
+
+Drivers of `retrorecomp.netplay` over the in-memory link, with a pure-Python game that speaks its end of the session pipe as
+the kit does for a late player: it hands over its state (EXPORT, STATE_OUT, the kit's header), loads one (STATE_IN, SETUP_LATE
+with the token), runs silent frames while it catches up and reports its controls for the frame it reached (the kit's
+`local_sent` rule), keeps a ring for the rollback tier. Its state folds the port words of every frame, so a frame run on
+another word, or a state loaded wrong, shows in its digest.
+"""
+import collections
+import struct
+import threading
+import queue
+import time
+import unittest
+from unittest import mock
+
+from retrorecomp.netplay import (LinkSimulator, LockstepDriver, Settings, input_records as wire, late_join, rollback,
+                                 scripted_inputs, session_pipe as pipe)
+
+MASK = 0xffffffffffffffff
+TOKEN = 0x5eed_1234_abcd_0042
+
+
+def fold(state, frame, words):
+    value = sum(word << (16 * port) for port, word in enumerate(words))
+    return ((state * 1000003) ^ value ^ (frame << 7)) & MASK
+
+
+class LateGame:
+    """The game's end of the pipe, free-running as a real one: it reports LOCAL for the frame it is at, runs a live RUN for
+    it (a short sleep stands for the frame), answers DIGEST with its state and the last frame run."""
+
+    NAME = b'LATEFAKE'
+
+    def __init__(self, hz=500, refuse_export=False, never_export=False):
+        self.hz, self.refuse_export, self.never_export = hz, refuse_export, never_export
+        self.broken = None
+        self.state, self.live = 0x9e3779b97f4a7c15, 0
+        self.depth, self.ring = 0, {}
+        self.late = self.ready = self.local_sent = False
+        self.image = bytearray()
+        self.silent_runs = self.live_runs = self.catch_up_runs = 0     # silent: a catch-up's, or a correction's
+        self.loaded_from = None
+        self.locals = []                    # the frames it reported LOCAL for
+        self.errors = []
+        self._inbox: queue.Queue = queue.Queue()
+        self._sink = None
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def attach(self, sink):
+        self._sink = sink
+        self._thread.start()
+
+    def send(self, data):
+        self._inbox.put(data)
+        return True
+
+    def close_pipe(self):
+        self._inbox.put(None)
+
+    def finish(self, timeout=10.0):
+        self._inbox.put(None)
+        self._thread.join(timeout)
+        return 0
+
+    def _say(self, kind, payload=b''):
+        self._sink((kind, payload))
+
+    def _image(self, frame, token, state):
+        body = struct.pack('<Q', state)
+        head = pipe.STATE_HEADER + len(self.NAME)
+        return (pipe.STATE_MAGIC + struct.pack('<HHIIIQIB', pipe.ABI, head, frame, 64, len(body), token, 0, len(self.NAME))
+                + self.NAME + body)
+
+    def _run(self):
+        self._say(pipe.MSG_HELLO, struct.pack('<HBBIIB', pipe.ABI, 4, pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT, 64, self.hz * 1000,
+                                              len(self.NAME)) + self.NAME)
+        reader = pipe.MessageReader()
+        while True:
+            try:
+                chunk = self._inbox.get(timeout=0.002)
+            except queue.Empty:
+                chunk = b''
+            if chunk is None:
+                break
+            for kind, payload in reader.feed(chunk):
+                if not self._execute(kind, payload):
+                    self._sink(None)
+                    return
+            if self.ready and not self.local_sent:
+                self.locals.append(self.live)
+                self._say(pipe.MSG_LOCAL, struct.pack('<IHH', self.live, 0, 0))
+                self.local_sent = True
+        self._sink(None)
+
+    def _fail(self, text):
+        self.errors.append(text)
+        return False
+
+    def _execute(self, kind, payload):
+        if kind == pipe.MSG_STATE_IN:
+            total, offset = struct.unpack_from('<II', payload)
+            if offset != len(self.image):
+                return self._fail('STATE_IN out of order')
+            self.image += payload[8:]
+        elif kind == pipe.MSG_SETUP:
+            seat, _ports, depth, flags, length = struct.unpack_from('<BBBBH', payload)
+            self.depth = depth
+            if flags & pipe.SETUP_LATE:
+                token = struct.unpack_from('<Q', payload, 6 + length)[0]
+                header = pipe.state_header(bytes(self.image))
+                if header is None or header['token'] != token or header['name'] != self.NAME.decode():
+                    return self._fail('a state image the kit would refuse')
+                self.state = struct.unpack_from('<Q', self.image, len(self.image) - 8)[0]
+                self.live = self.loaded_from = header['frame']
+                self.late = True
+            self.ready = True
+        elif kind == pipe.MSG_EXPORT:
+            frame, token = struct.unpack('<IQ', payload)
+            if self.never_export:
+                return True
+            if self.refuse_export:
+                text = b'export'
+                self._say(pipe.MSG_REFUSED, struct.pack('<HB', pipe.REFUSED_SNAPSHOT, len(text)) + text)
+                return True
+            if frame == self.live:
+                state = self.state
+            elif self.depth and self.ring.get(frame % self.depth, (None,))[0] == frame:
+                state = self.ring[frame % self.depth][1]
+            else:
+                return self._fail(f'EXPORT {frame}: no such state (live {self.live})')
+            image = self._image(frame, token, state)
+            for at in range(0, len(image), 20):              # small parts: the driver puts them together
+                self._say(pipe.MSG_STATE_OUT, struct.pack('<II', len(image), at) + image[at:at + 20])
+        elif kind == pipe.MSG_DIGEST:
+            self._say(pipe.MSG_DIGEST_OF, struct.pack('<IQ', max(self.live - 1, 0), self.state))
+        elif kind in (pipe.MSG_SAVE, pipe.MSG_LOAD):
+            frame = struct.unpack('<I', payload)[0]
+            if not self.depth:
+                return self._fail('a snapshot without a ring')
+            slot = frame % self.depth
+            if kind == pipe.MSG_SAVE:
+                self.ring[slot] = (frame, self.state)
+            else:
+                if self.ring.get(slot, (None,))[0] != frame:
+                    return self._fail(f'LOAD {frame}: no such snapshot')
+                self.state, self.live = self.ring[slot][1], frame
+        elif kind == pipe.MSG_RUN:
+            frame, flags, count = struct.unpack_from('<IBB', payload)
+            words = struct.unpack_from(f'<{count}H', payload, 6)
+            if frame != self.live:
+                return self._fail(f'RUN {frame} when the game is at {self.live}')
+            if flags & pipe.RUN_SILENT:
+                if not (self.depth or self.late):
+                    return self._fail('a silent frame without snapshots')
+                self.state = fold(self.state, frame, words)
+                self.live = frame + 1
+                self.silent_runs += 1
+                if self.late:
+                    self.catch_up_runs += 1
+                    self.local_sent = False     # the kit: catching up, the frame to report moved on
+                return True
+            self.late = False
+            self.state = fold(self.state, frame, words)
+            time.sleep(1.0 / self.hz)
+            self.live = frame + 1
+            self.live_runs += 1
+            self.local_sent = False
+        elif kind == pipe.MSG_STOP:
+            self._say(pipe.MSG_EXIT, struct.pack('<H', pipe.EXIT_STOPPED))
+            return False
+        return True
+
+
+class Room:
+    """A host whose other seats are vacant, and players let in through `let_in`: what the room will do with the image (carry it
+    to the player's worker) is done here at once, on the same in-memory link."""
+
+    def __init__(self, test, seats=2, vacant=(1,), present=(), rollback_cap=0, last_frame=600, link=None, **host):
+        self.test, self.seats, self.last_frame = test, seats, last_frame
+        self.link = LinkSimulator(seats, seed=5, **(link or {}))
+        self.rollback_cap = rollback_cap
+        self.events = collections.defaultdict(list)
+        self.joined = threading.Event()
+        self.games, self.drivers = {}, {}
+        for seat in (0, *present):
+            self.games[seat] = LateGame(**host.pop('game', {})) if seat == 0 else LateGame()
+            self.drivers[seat] = self._driver(seat, self.games[seat], Settings(
+                seat=seat, seats=seats, delay=2, digest_every=20, keep_history=True, last_frame=last_frame,
+                rollback=rollback_cap, vacant=tuple(vacant) if seat == 0 else (), late_join=seat == 0,
+                local_source=scripted_inputs.local_source({'kind': 'pad', 'seat': seat}), **(host if seat == 0 else {})))
+        self.host = self.drivers[0]
+        self.host.on_join = self._on_join
+
+    def _driver(self, seat, game, settings):
+        return rollback.driver_for(game, self.link.endpoint(seat), settings)
+
+    def _on_join(self, seat, event, info):
+        self.events[seat].append((event, info))
+        if event == 'exported':
+            game = self.games[seat] = LateGame()
+            driver = self.drivers[seat] = self._driver(seat, game, Settings(
+                seat=seat, seats=self.seats, delay=info['delay'], digest_every=20, keep_history=True,
+                last_frame=self.last_frame, rollback=self.rollback_cap, start_frame=info['frame'], state=info['image'],
+                late_token=info['token'], start_seat_state=tuple(info['seat_state']),
+                local_source=scripted_inputs.local_source({'kind': 'pad', 'seat': seat})))
+            driver.start()
+        elif event in ('joined', 'dropped', 'refused'):
+            self.joined.set()
+
+    def __enter__(self):
+        for driver in self.drivers.values():
+            driver.start()
+        return self
+
+    def __exit__(self, *_exc):
+        try:
+            for seat, driver in list(self.drivers.items()):
+                if driver._thread is not None:
+                    self.test.assertTrue(driver.join(60), f'seat {seat + 1} did not end: {driver.snapshot()}')
+        finally:
+            self.link.close()
+
+
+def port_words(history, port):
+    return [words[port] for words in history]
+
+
+class VacantSeatTests(unittest.TestCase):
+    def test_a_vacant_seat_is_never_waited_for_and_never_spoken_to(self):
+        with Room(self, seats=3, vacant=(2,), present=(1,), last_frame=200, link=dict(latency_ms=2.0, jitter_ms=1.0,
+                                                                                      loss=0.02)) as room:
+            pass
+        host, guest = room.drivers[0], room.drivers[1]
+        for driver in (host, guest):
+            self.assertEqual(driver.outcome, 'ended', driver.detail)
+        self.assertEqual(host.history, guest.history)
+        self.assertEqual(len(host.history), 200)
+        self.assertEqual(host.digests, guest.digests)
+        self.assertEqual(set(port_words(host.history, 2)), {0})                 # nobody on the seat: nothing pressed
+        self.assertEqual(port_words(host.history, 1)[5], scripted_inputs.pad(1, 3))
+        self.assertFalse(room.link.fates[(0, 2)])                               # the host never sends to a vacant seat
+        self.assertEqual(host.snapshot()['vacant'], [2])
+
+    def test_vacant_seats_are_the_hosts_in_a_star_and_never_its_own(self):
+        game = LateGame()
+        with self.assertRaises(ValueError):
+            LockstepDriver(game, None, Settings(seat=0, seats=2, vacant=(0,)))
+        with self.assertRaises(ValueError):
+            LockstepDriver(game, None, Settings(seat=1, seats=2, vacant=(1,)))
+        with self.assertRaises(ValueError):
+            LockstepDriver(game, None, Settings(seat=0, seats=2, vacant=(1,), topology='mesh'))
+        with self.assertRaises(ValueError):                 # a late player needs the delay, the state and a frame past 0
+            LockstepDriver(game, None, Settings(seat=1, seats=2, start_frame=10))
+
+
+class LateJoinTests(unittest.TestCase):
+    def joined_match(self, rollback_cap=0, link=None, at=120):
+        with Room(self, rollback_cap=rollback_cap, link=link) as room:
+            self.assertTrue(room.host.reached(at, 30))
+            room.host.let_in(1, TOKEN)
+            self.assertTrue(room.joined.wait(30), room.host.snapshot())
+        return room
+
+    def check_joined(self, room):
+        host, late = room.drivers[0], room.drivers[1]
+        events = [event for event, _info in room.events[1]]
+        self.assertEqual(events, ['exported', 'joined'], room.events[1])
+        exported, joined = room.events[1][0][1], room.events[1][1][1]
+        first, record = exported['frame'], joined['record']
+        self.assertEqual(joined['first'], first)
+        self.assertGreater(record, first)
+        for driver in (host, late):
+            self.assertEqual(driver.outcome, 'ended', (driver.seat, driver.detail, driver.snapshot()))
+        self.assertEqual(host.stats['joins'], 1)
+        self.assertEqual(late.settings.start_frame, first)
+        # The late player ran from the image's frame on: the same words as the host, frame for frame, and the same games.
+        self.assertEqual(late.history, host.history[first:])
+        self.assertEqual(room.games[1].state, room.games[0].state)
+        self.assertEqual(room.games[1].loaded_from, first)
+        common = set(host.digests) & set(late.digests)
+        self.assertTrue(common, (host.digests, late.digests))
+        self.assertEqual({frame: host.digests[frame] for frame in common}, {frame: late.digests[frame] for frame in common})
+        self.assertTrue(host.stats['final_compared'])
+        # Seat 2 was neutral up to its first own record, then the player's own controls.
+        live_from = record - host.delay
+        words = port_words(host.history, 1)
+        self.assertEqual(set(words[:record]), {0})
+        self.assertEqual(words[record + 3], scripted_inputs.pad(1, record + 3 - host.delay))
+        # It caught up silently, then played live from K - delay; its LOCAL of that frame made record K.
+        self.assertEqual(late.stats['catch_up_frames'], live_from - first)
+        self.assertEqual(room.games[1].catch_up_runs, live_from - first)
+        self.assertIn(live_from, room.games[1].locals)
+        self.assertEqual(host.snapshot()['vacant'], [])
+        self.assertFalse(late.snapshot()['catching_up'])
+        return first, record
+
+    def test_a_player_let_in_on_the_delay_tier_plays_the_hosts_game_from_its_state(self):
+        room = self.joined_match()
+        first, record = self.check_joined(room)
+        self.assertGreaterEqual(first, 120)
+
+    def test_a_player_let_in_through_loss_and_jitter_still_ends_on_the_hosts_digests(self):
+        room = self.joined_match(link=dict(latency_ms=3.0, jitter_ms=2.0, loss=0.05, duplicate=0.02, reorder=0.03))
+        self.check_joined(room)
+
+    def test_a_player_let_in_on_the_rollback_tier_starts_from_a_verified_frame(self):
+        room = self.joined_match(rollback_cap=4, link=dict(latency_ms=3.0, jitter_ms=2.0, loss=0.03))
+        host, late = room.drivers[0], room.drivers[1]
+        self.assertTrue(host.rolling and late.rolling)
+        first, _record = self.check_joined(room)
+        self.assertEqual(room.games[1].errors, [])
+
+    def test_the_join_packet_is_read_as_it_is_written_and_nothing_else_passes(self):
+        data = wire.encode_join(0, 1, 120, 131)
+        packet = wire.decode(data, 2)
+        self.assertEqual((packet.kind, packet.seat, packet.who, packet.first_frame, packet.frame), (wire.JOIN, 0, 1, 120, 131))
+        self.assertIsNone(wire.decode(wire.encode_join(0, 2, 120, 131), 2))     # a seat the room does not have
+        self.assertIsNone(wire.decode(wire.encode_join(0, 1, 131, 131), 2))     # its first record before its image
+        self.assertIsNone(wire.decode(data[:-1], 2))
+        self.assertIsNone(wire.decode(data[:4] + bytes([4]) + data[5:], 2))      # protocol 4 (session ABI 10) and 5 never meet
+        self.assertEqual(wire.PROTO, 5)
+
+
+class JoinLimitTests(unittest.TestCase):
+    def test_a_join_is_refused_with_a_reason_when_it_cannot_be_made(self):
+        with Room(self, seats=3, vacant=(2,), present=(1,), last_frame=300) as room:
+            self.assertTrue(room.host.reached(60, 30))
+            room.host.let_in(1, TOKEN)                  # a seat somebody holds
+            room.host.let_in(0, TOKEN)
+            self.assertTrue(room.host.settle(10))
+        self.assertEqual([event for event, _ in room.events[1]], ['refused'])
+        self.assertEqual(room.events[1][0][1]['reason'], 'this seat is not free')
+        self.assertEqual(room.events[0][0][1]['reason'], 'this seat is not free')
+        self.assertEqual(room.host.stats['joins_refused'], 2)
+
+    def test_a_machine_without_the_proof_or_a_link_cable_match_takes_nobody(self):
+        with Room(self, last_frame=200) as room:
+            room.host.settings.late_join = False
+            self.assertTrue(room.host.reached(40, 30))
+            room.host.let_in(1, TOKEN)
+            self.assertTrue(room.joined.wait(10))
+        self.assertEqual(room.events[1][0][1]['reason'], 'this machine does not take a player in a match that runs')
+        self.assertEqual(room.host.outcome, 'ended')
+
+    def test_one_export_at_a_time_and_at_most_four_a_minute(self):
+        with Room(self, seats=3, vacant=(1, 2), last_frame=300, game={'never_export': True}) as room:
+            self.assertTrue(room.host.reached(40, 30))
+            room.host.let_in(1, TOKEN)
+            room.host.let_in(2, TOKEN)                  # the first is still waiting for its state
+            self.assertTrue(room.host.settle(10))
+            self.assertEqual(room.events[2][0][1]['reason'], 'another player is being let in')
+            room.host._events.put(('call', lambda: room.host._drop_join(1, 'test')))
+            room.host._events.put(('call', lambda: room.host._exports.extend([time.monotonic()] * 4)))
+            room.host.let_in(2, TOKEN)
+            self.assertTrue(room.host.settle(10))
+        self.assertEqual(room.events[2][-1][1]['reason'], 'too many players let in this minute')
+        self.assertEqual(room.host.outcome, 'ended')
+
+    def test_a_game_that_cannot_hand_over_its_state_drops_the_join_and_the_match_goes_on(self):
+        with Room(self, last_frame=300, game={'refuse_export': True}) as room:
+            self.assertTrue(room.host.reached(40, 30))
+            room.host.let_in(1, TOKEN)
+            self.assertTrue(room.joined.wait(10))
+        self.assertEqual([event for event, _ in room.events[1]], ['dropped'])
+        self.assertEqual(room.host.outcome, 'ended')
+        self.assertEqual(len(room.host.history), 300)
+        self.assertEqual(set(port_words(room.host.history, 1)), {0})
+        self.assertEqual(room.host.snapshot()['vacant'], [1])
+
+    def test_a_player_that_never_plays_is_dropped_and_the_seat_is_vacant_again(self):
+        with mock.patch.object(late_join, 'JOIN_WITHIN', 0.5):
+            with Room(self, last_frame=400) as room:
+                room.host.on_join = lambda seat, event, info: (room.events[seat].append((event, info)),
+                                                               event != 'exported' and room.joined.set())
+                self.assertTrue(room.host.reached(40, 30))
+                room.host.let_in(1, TOKEN)              # its image is never carried: nobody plays the seat
+                self.assertTrue(room.joined.wait(10))
+        self.assertEqual([event for event, _ in room.events[1]], ['exported', 'dropped'])
+        self.assertEqual(room.host.outcome, 'ended')
+        self.assertEqual(len(room.host.history), 400)
+        self.assertEqual(room.host.stats['joins_dropped'], 1)
+        self.assertNotIn(1, room.host.peers)
+
+
+class StateLoadTests(unittest.TestCase):
+    def test_the_hosts_load_waits_for_a_save_every_player_let_in_has_run(self):
+        host = LockstepDriver(LateGame(), None, Settings(seat=0, seats=2, vacant=(1,)))
+        self.assertTrue(host._may_load())
+        host._joined_floor = 100
+        self.assertFalse(host._may_load())          # no F8 since: the late player's game has none
+        host._last_save = 90
+        self.assertFalse(host._may_load())
+        host._last_save = 100
+        self.assertTrue(host._may_load())
+        host._joining[1] = {'first': 150, 'record': None, 'since': 0.0, 'told': 0.0}
+        self.assertFalse(host._may_load())
+
+
+if __name__ == '__main__':
+    unittest.main()

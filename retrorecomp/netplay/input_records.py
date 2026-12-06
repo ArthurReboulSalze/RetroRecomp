@@ -22,6 +22,9 @@ Every packet, little-endian, at most MAX_PACKET bytes:
     MEASURE  one_way_ms u16, jitter_ms u16     a guest's worst link, for the host's choice of the delay
     BYE      reason u8 (BYE_*), frame u32, who u8 (the seat the reason is about, 0xff none)
     BOOT     digest u64         a guest's game state after its setup and before frame 0, for the host to compare
+    JOIN     seat u8, first_frame u32, record u32      the host to a player let into a match that runs (PROTO 5): its seat
+                                was vacant, its game starts from the state before `first_frame`, and its own records begin at
+                                `record` (the host's neutral ones fill the seat before it)
 
 A record is one seat's controls for one frame: the pad word and the system bits (pause request). Records are
 indexed by frame and the first one received wins; a packet repeats records until the peer acknowledged them, and
@@ -36,7 +39,8 @@ import math
 import struct
 
 MAGIC = b'RRNG'
-PROTO = 4                    # 3: FLAG_KEYS and BYE_RELAUNCH (session ABI 9); 4: FLAG_POINTER (session ABI 10)
+PROTO = 5                    # 3: FLAG_KEYS and BYE_RELAUNCH (session ABI 9); 4: FLAG_POINTER (session ABI 10);
+                             # 5: JOIN, a seat taken in a match that runs (session ABI 11)
 MAX_PACKET = 508             # no IP fragmentation later, on IPv4 or IPv6
 # What a driver's packet may weigh so that the sealed datagram carrying it stays within MAX_PACKET: the datagram adds its head
 # (20) and its tag (16) and drops the packet's own head (8) (`datagram.MAX_BODY`).
@@ -48,7 +52,7 @@ MAX_DELAY = 15
 MAX_HOLD_MS = 500            # the longest start hold a packet may ask for (a forged value must not hold every game)
 NONE = 0xffffffff
 NO_SEAT = 0xff
-INPUT, PING, PONG, MEASURE, BYE, BOOT = 1, 2, 3, 4, 5, 6
+INPUT, PING, PONG, MEASURE, BYE, BOOT, JOIN = 1, 2, 3, 4, 5, 6, 7
 FLAG_AXES = 1                # an INPUT whose records carry the sticks (a game with sticks: session ABI 7)
 FLAG_KEYS = 2                # an INPUT whose records carry the keys typed (a computer: session ABI 9)
 FLAG_POINTER = 4             # an INPUT whose records carry the seat's pointer (a light gun or a mouse: session ABI 10)
@@ -92,6 +96,7 @@ class Packet:
     reason: int = 0
     frame: int = 0
     who: int = NO_SEAT
+    first_frame: int = 0        # JOIN
 
 
 def _head(kind: int, seat: int, flags: int = 0) -> bytes:
@@ -172,6 +177,10 @@ def encode_boot(seat: int, digest: int) -> bytes:
     return _head(BOOT, seat) + struct.pack('<Q', digest & 0xffffffffffffffff)
 
 
+def encode_join(seat: int, joining: int, first_frame: int, record: int) -> bytes:
+    return _head(JOIN, seat) + struct.pack('<BII', joining, first_frame & 0xffffffff, record & 0xffffffff)
+
+
 def decode(data: bytes, seats: int = MAX_SEATS) -> Packet | None:
     """The packet, or None when anything in it is out of the rules (it is then ignored whole)."""
     if not _HEAD.size <= len(data) <= MAX_PACKET:
@@ -190,6 +199,13 @@ def decode(data: bytes, seats: int = MAX_SEATS) -> Packet | None:
         return Packet(kind, seat, one_way_ms=one_way, jitter_ms=jitter)
     if kind == BOOT:
         return Packet(kind, seat, digest=struct.unpack('<Q', body)[0]) if len(body) == 8 else None
+    if kind == JOIN:
+        if len(body) != 9:
+            return None
+        joining, first, record = struct.unpack('<BII', body)
+        if joining >= seats or not first < record:
+            return None
+        return Packet(kind, seat, who=joining, first_frame=first, frame=record)
     if kind == BYE:
         if len(body) != 6:
             return None

@@ -968,6 +968,7 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
                     s.driven_silent = true;
                     s.last_run = frame;
                     s.live = frame + 1;
+                    if (s.late) s.local_sent = false;   /* catching up: the frame to report moved on (see below) */
                     return 2;
                 }
                 const bool ok = m->run_frame(s.ports[0], reads_port2(m) ? s.ports[1] : 0);   /* as the live frame */
@@ -976,6 +977,10 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
                 if (!ok) return lost(run, "the machine stopped");
                 s.last_run = frame;
                 s.live = frame + 1;
+                /* A late player catching up: its LOCAL is of the frame it will run live, so the one sent for the image's frame
+                 * no longer counts. Reported again for the new frame, the last one reaches the worker as the first live
+                 * frame's (its first own record). A correction's silent frames go back to the same live frame: unchanged. */
+                if (s.late) s.local_sent = false;
                 break;
             }
             if (frame != s.live) return lost(run, "a RUN for another frame");

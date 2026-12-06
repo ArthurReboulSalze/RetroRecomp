@@ -1420,6 +1420,12 @@ def late_scenarios(executable: Path, out: Path) -> list[str]:
     late = late_game(image, token)
     for frame in range(20, 30):
         late.send('RRHK_MSG_RUN', run_payload(frame, history[frame], silent=True))
+    # Caught up, the late game reports its controls for frame 30, the first it runs live (its first own record): the LOCAL
+    # it sent for frame 20 before the catch-up does not count.
+    reported = None
+    while reported != 30:
+        reported = struct.unpack_from('<I', late.expect('RRHK_MSG_LOCAL'))[0]
+        assert reported <= 30, reported
     for game in (host, late):
         game.send('RRHK_MSG_RUN', run_payload(30, (0, *remote(30))))
         assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 30

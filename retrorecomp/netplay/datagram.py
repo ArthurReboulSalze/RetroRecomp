@@ -39,7 +39,7 @@ MIN_SIZE, MAX_SIZE = 40, 508
 HEAD_SIZE, TAG_SIZE = 20, 16
 READ_SIZE = 1024                 # the transport reads this much: a longer datagram is seen as longer and dropped
 MAX_BODY = MAX_SIZE - HEAD_SIZE - TAG_SIZE
-KINDS = frozenset((wire.INPUT, wire.PING, wire.PONG, wire.MEASURE, wire.BYE, wire.BOOT))
+KINDS = frozenset((wire.INPUT, wire.PING, wire.PONG, wire.MEASURE, wire.BYE, wire.BOOT, wire.JOIN))
 
 
 def _flags_allowed(kind: int, flags: int) -> bool:
