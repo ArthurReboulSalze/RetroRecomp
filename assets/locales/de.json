@@ -1404,7 +1404,8 @@
     "special_trackball": "Trackball",
     "special_swing": "Schlaghebel",
     "special_controls": "Spezielle Steuerung",
-    "special_category_gun": "Light Gun"
+    "special_category_gun": "Light Gun",
+    "apply_patch_on_file": "Hack auf die Datei mit Header anwenden (alte Patches)…"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

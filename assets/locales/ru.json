@@ -1404,7 +1404,8 @@
     "special_trackball": "Трекбол",
     "special_swing": "Рычаг удара",
     "special_controls": "Особые контроллеры",
-    "special_category_gun": "Световой пистолет"
+    "special_category_gun": "Световой пистолет",
+    "apply_patch_on_file": "Применить хак к файлу с заголовком (старые патчи)…"
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",

@@ -1404,7 +1404,8 @@
     "special_trackball": "トラックボール",
     "special_swing": "スイングレバー",
     "special_controls": "専用コントローラー",
-    "special_category_gun": "ガンシューティング"
+    "special_category_gun": "ガンシューティング",
+    "apply_patch_on_file": "ヘッダー付きのファイルにハックを当てる (以前のパッチ)…"
   },
   "runtime": {
     "Internal resolution": "内部解像度",

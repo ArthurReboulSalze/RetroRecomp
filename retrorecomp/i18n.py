@@ -1504,6 +1504,7 @@ STRINGS = {
     # Applying a player's own patch, a ROM hack or a translation, to a copy of their dump (rom_patch.py, 4 December 2026).
     'apply_patch': ('Apply a hack / translation…', 'Appliquer un hack / une traduction…'),
     'apply_patch_as': ('Apply a hack as a {machine} game…', 'Appliquer un hack comme jeu {machine}…'),
+    'apply_patch_on_file': ('Apply a hack to the file with its header (old patches)…', 'Appliquer un hack au fichier avec son en-tête (anciens patchs)…'),
     'pick_patch': ('Choose the patch file (IPS, UPS, BPS, PPF, xdelta)', 'Choisis le fichier de patch (IPS, UPS, BPS, PPF, xdelta)'),
     'patch_applied': ('{title}: patch applied to a copy of your dump, added to the list as a game of its own. {check}', '{title} : patch appliqué à une copie de ton dump, ajoutée à la liste comme un jeu à part. {check}'),
     'patch_check_done': ('The patch checked that it was made for this exact dump.', 'Le patch a vérifié qu’il a été fait pour ce dump exact.'),

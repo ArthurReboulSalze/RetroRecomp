@@ -272,7 +272,25 @@ def checks_nothing(patch: bytes) -> bool:
     return kind == 'ips' or (kind == 'ppf' and ppf_facts(patch)['block'] is None)
 
 
-def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
+def has_copier_header(path: Path) -> bool:
+    """True when a cartridge file carries a 512-byte copier header: its size is 512 over a multiple of 8 KiB (SNES, PC Engine,
+    Mega Drive .smd dumps). For a ZIP holding one cartridge, its member's size. The window then offers « Apply a hack to the
+    file with its header », for old patches made on the headered file (Arthur, 6 Dec)."""
+    path = Path(path)
+    try:
+        if path.suffix.casefold() == '.zip':
+            from zipfile import ZipFile
+            with ZipFile(path) as archive:
+                sizes = [entry.file_size for entry in archive.infolist() if not entry.is_dir()]
+            size = sizes[0] if len(sizes) == 1 else 0
+        else:
+            size = path.stat().st_size
+    except (OSError, ValueError):
+        return False
+    return size > COPIER_HEADER and size % 0x2000 == COPIER_HEADER
+
+
+def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None, on_file: bool = False):
     """(Applied, view, CRC-32 of the bytes patched, form of the image: `image_form`, 'image' for another one a checked
     patch matched, '' for the file): the patch applied to the file as given (`raw`: the cartridge inside a
     ZIP), or to the machine's own image of it.
@@ -283,7 +301,7 @@ def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
     is something else (a decompressed snapshot) is never used for it; a machine whose image is its whole file (the NES, with
     its iNES header) keeps the file. No machine declares anything: the rule is the same for all."""
     raw = Path(path).read_bytes() if raw is None else raw
-    if checks_nothing(patch):
+    if checks_nothing(patch) and not on_file:            # on_file: the player chose the file with its header
         canonical = _canonical_bytes(profile, path)
         form = image_form(raw, canonical) if canonical is not None else ''
         if form:
@@ -434,9 +452,12 @@ def _patch_entry(file_name: str, patch: bytes, applied, view: str) -> dict:
 
 
 def apply(source: Path, patch_file, *, system: str | None = None, name: str | None = None,
-          directory: Path | None = None, result_system: str | None = None) -> PatchedGame:
+          directory: Path | None = None, result_system: str | None = None, on_file: bool = False) -> PatchedGame:
     """Apply `patch_file` (one path, or several for a game on several disks) to a copy of the game `source` (its dump, its
     .cue or its .m3u) and return the copy to convert.
+
+    `on_file`: a patch that checks nothing goes on the file as the player keeps it (an old patch made on a headered dump),
+    not on the machine's own image.
 
     `result_system`: the patch makes the game another machine's (one of `other_machines`): the copy takes that machine's
     own extension and converts as its game; patch.json keeps the original's machine and dump.
@@ -495,7 +516,7 @@ def apply(source: Path, patch_file, *, system: str | None = None, name: str | No
                 except Exception as exc:
                     raise PatchError('patch_game_unreadable', f'The cartridge cannot be read from its ZIP: {exc}',
                                      reason=str(exc)) from None
-            applied, view, source_crc, form = _apply_to_file(profile, source, patch, raw)
+            applied, view, source_crc, form = _apply_to_file(profile, source, patch, raw, on_file)
             if (view == 'machine_image' or result is not profile) and result.extensions:
                 suffix = result.extensions[0]               # the machine's own form, as its first extension names it
             out = staging / f'{stem}{suffix}'

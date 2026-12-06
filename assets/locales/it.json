@@ -1404,7 +1404,8 @@
     "special_trackball": "Trackball",
     "special_swing": "Leva di swing",
     "special_controls": "Comandi speciali",
-    "special_category_gun": "Light Gun"
+    "special_category_gun": "Light Gun",
+    "apply_patch_on_file": "Applica un hack al file con il suo header (vecchie patch)…"
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",

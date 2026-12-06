@@ -1404,7 +1404,8 @@
     "special_trackball": "Trackball",
     "special_swing": "Palanca de swing",
     "special_controls": "Mandos especiales",
-    "special_category_gun": "Light Gun"
+    "special_category_gun": "Light Gun",
+    "apply_patch_on_file": "Aplicar un hack al archivo con su cabecera (parches antiguos)…"
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

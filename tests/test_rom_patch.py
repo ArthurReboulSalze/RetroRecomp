@@ -587,6 +587,25 @@ class MediaTests(unittest.TestCase):
                                directory=self.store)
         self.assertEqual((game.path.read_bytes(), game.record['patch']['checked']), (target, True))
 
+    def test_an_old_ips_made_on_the_headered_file_can_go_on_the_file(self):
+        import zipfile
+        from tests.test_registration_surface import snes_rom
+        headered = self.write('Synth (USA).smc', snes_rom(copier=True))
+        plain = self.write('Plain (USA).sfc', snes_rom())
+        self.assertTrue(rom_patch.has_copier_header(headered))
+        self.assertFalse(rom_patch.has_copier_header(plain))
+        archive = self.folder / 'Zipped (USA).zip'
+        with zipfile.ZipFile(archive, 'w') as out:
+            out.writestr('Zipped (USA).smc', snes_rom(copier=True))
+        self.assertTrue(rom_patch.has_copier_header(archive))
+        # The same IPS, made on the headered file: offset 0x210 is 0x10 of the image.
+        patch_file = self.write('Synth - Old fix.ips', ips([(0x210, b'OLD')]))
+        game = rom_patch.apply(headered, patch_file, on_file=True, directory=self.store)
+        expected = bytearray(snes_rom(copier=True))
+        expected[0x210:0x213] = b'OLD'
+        self.assertEqual((game.path.read_bytes(), game.path.suffix), (bytes(expected), '.smc'))
+        self.assertEqual(game.record['patch']['applied_to'], 'file')
+
     def test_media_not_patchable_yet_say_why(self):
         from retrorecomp.systems import get_profile
         sms, cps1, ng = get_profile('sms'), get_profile('cps1'), get_profile('ng')
@@ -783,6 +802,21 @@ class WindowHandlerTests(unittest.TestCase):
             QueueMixin.apply_patch_to(stub, 'row1', result_system='gbc')
         asked.assert_not_called()
         self.assertEqual(applied.call_args.kwargs['result_system'], 'gbc')
+
+
+    def test_the_file_entry_reaches_apply(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from retrorecomp.gui_queue import QueueMixin
+        stub, _, _ = self.window()
+        stub.patching = False
+        stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: call())
+        stub.patch_finished = lambda outcome: None
+        stub.items['row1'] = SimpleNamespace(path=Path('Synth (USA).smc'), system='snes', title='Synth')
+        with patch('retrorecomp.gui_queue.filedialog.askopenfilenames', return_value=('old.ips',)), \
+                patch('retrorecomp.gui_queue.rom_patch.apply') as applied:
+            QueueMixin.apply_patch_to(stub, 'row1', on_file=True)
+        self.assertTrue(applied.call_args.kwargs['on_file'])
 
 
 class CommandLineTests(unittest.TestCase):
