@@ -600,7 +600,11 @@ class QueueMixin:
             return
         check = self.tr('patch_check_done' if game.record['patch']['checked'] else 'patch_check_none')
         crc = game.record.get('original', {}).get('crc32')
-        if crc and not game.record['patch']['checked']:
+        form = game.record['patch'].get('applied_form') or ''
+        if crc and form in rom_patch.FORM_WORDS:
+            # The patch went on the machine's own image (no copier header, its byte order): said, with those bytes' CRC32.
+            check += ' ' + self.tr('patch_form_' + form, crc=crc)
+        elif crc and not game.record['patch']['checked']:
             check += ' ' + self.tr('patch_dump_crc', crc=crc)       # the same ROM can sit under two names (MSX row, 6 Dec)
         self.messages.put(('log', self.tr('patch_applied', title=game.title, check=check)))
         self.add_paths([game.path])

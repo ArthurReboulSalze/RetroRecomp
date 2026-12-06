@@ -1390,7 +1390,11 @@
     "apply_patch_as": "Aplicar un hack como juego de {machine}…",
     "patch_dump_crc": "El CRC32 de tu dump es {crc}: compáralo con el que indica el readme del parche.",
     "patch_one_file": "elige un solo archivo de parche para este juego: varios solo para un juego en varios discos.",
-    "patch_set_ambiguous": "el parche « {file} » no comprueba nada y su nombre no dice para qué disco es: añade el número del disco a su nombre (« Disk 2 »)."
+    "patch_set_ambiguous": "el parche « {file} » no comprueba nada y su nombre no dice para qué disco es: añade el número del disco a su nombre (« Disk 2 »).",
+    "patch_form_header": "El parche se aplicó a la imagen sin su cabecera de copiadora (CRC32 {crc}), la forma que usan los autores de parches.",
+    "patch_form_order": "El parche se aplicó a la imagen en el orden de bytes de la máquina (CRC32 {crc}), la forma que usan los autores de parches.",
+    "patch_form_header_order": "El parche se aplicó a la imagen sin su cabecera de copiadora y desentrelazada (CRC32 {crc}), la forma que usan los autores de parches.",
+    "patch_form_image": "El parche correspondía a la imagen del juego propia de la máquina (CRC32 {crc}), no al archivo tal como lo guardas."
   },
   "runtime": {
     "Internal resolution": "Resolución interna",
