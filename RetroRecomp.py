@@ -520,7 +520,6 @@ def main() -> int:
                         raise ConversionError('The Amiga keeps its own records of verified paths, not Sega observation manifests.')
                     # Each game of the archive (one, or one per slave of an archive of several: docs/ARCHITECTURE.md, « Variants »)
                     # and whether this library holds its record of verified paths (amiga_knowledge.library_record).
-                    from retrorecomp.batch import identify_all
                     from retrorecomp.amiga_knowledge import library_record
                     rows = identify_all(Path(args.rom), system.id)
                     if all(row.error for row in rows):
