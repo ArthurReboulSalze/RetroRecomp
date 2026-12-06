@@ -221,14 +221,25 @@ class NothingOpenedTests(unittest.TestCase):
     def test_only_the_transport_imports_socket(self):
         """Stage 2: `lan_transport.py` is the one module that imports `socket` (and `selectors`) for the room; the Internet
         room adds `reach.py`, which talks to the player's own box (UPnP, NAT-PMP) and, last, to retro-recomp.com's echo, with
-        the socket factory and the HTTP opener as arguments. Every other module of the package, the worker and the driver
-        included, opens nothing and names no socket call."""
+        the socket factory and the HTTP opener as arguments. « Visible » adds `nearby_transport.py`, the second module allowed
+        to open sockets: UDP datagrams on the discovery port 24612 of the local network only (queries, answers, calls), with
+        no TCP, no listening socket and no web access; the packets it sends and reads are built and checked by the pure
+        `nearby.py`, which opens nothing. Every other module of the package, the worker and the driver included, opens
+        nothing and names no socket call."""
         for path in sorted(PACKAGE.glob('*.py')):
             text = path.read_text(encoding='utf-8')
             if path.name == 'lan_transport.py':
                 self.assertRegex(text, r'(?m)^import socket$')
                 continue
             if path.name == 'reach.py':
+                continue
+            if path.name == 'nearby_transport.py':
+                self.assertRegex(text, r'(?m)^import socket$')
+                self.assertIn('SOCK_DGRAM', text)
+                self.assertNotIn('SOCK_STREAM', text)
+                self.assertNotRegex(text, r'(?m)^\s*(import|from)\s+(socketserver|asyncio|http|urllib|ssl)\b')
+                self.assertNotRegex(text, r'\.listen\s*\(|socket\.(create_connection|create_server)\s*\(')
+                self.assertNotRegex(text, r'\b\w*sock\w*\.(accept|connect|connect_ex)\s*\(')   # Visible.accept answers a call
                 continue
             self.assertNotRegex(text, r'(?m)^\s*(import|from)\s+(socket|socketserver|asyncio|http|urllib|ssl|selectors)\b',
                                 path.name)
