@@ -188,11 +188,16 @@ def main() -> int:
               f'catch-up {driver.stats.get("catch_up_frames", 0)}; joins {driver.stats.get("joins", 0)}')
         if driver.outcome != expected:
             problems.append(f'{name}: {driver.outcome} {driver.detail} (expected {expected})')
-        if args.restart_at and expected == 'ended' and list(driver.restarts) != list(drivers['host'].restarts):
-            problems.append(f'{name}: restarted before {list(driver.restarts)}, the host before {list(drivers["host"].restarts)}')
+        start = driver.settings.start_frame or 0      # a member let in after the restart started from a state past it
+        host_restarts = [frame for frame in drivers['host'].restarts if frame >= start]
+        if args.restart_at and expected == 'ended' and list(driver.restarts) != host_restarts:
+            problems.append(f'{name}: restarted before {list(driver.restarts)}, the host before {host_restarts}')
         if name != 'host':
-            part = driver.history
-            if not part or part != whole[-len(part):]:
+            # the frames both ran, from this member's image on (a match that stops for a relaunch ends before every seat has
+            # confirmed the same last frames)
+            part, start = driver.history, driver.settings.start_frame or 0
+            overlap = min(len(part), len(whole) - start)
+            if overlap <= 0 or part[:overlap] != whole[start:start + overlap] or (expected == 'ended' and len(part) != len(whole) - start):
                 problems.append(f'{name}: its frames are not the host\'s')
             common_frames = set(driver.digests) & set(drivers['host'].digests)
             if not common_frames:
