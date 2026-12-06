@@ -871,6 +871,23 @@ converter from the NAS folder: Chaos Engine, Banshee, Bubba'N'Stix and Arcade Po
 0.15 % or less); Alien Breed Tower Assault stops at frame 430 (the slave's debug abort, reason 5) and Cannon Fodder gives no
 usable picture: both open.
 
+## Commodore Amiga 500 and 1200: the CD32 pad in the machine (next release)
+
+The machine can now hold CD32 pads instead of joysticks (`rr_amiga_cd32_pad`): seven buttons that a program reads one by one, as
+lowlevel.library's ReadJoyPort does (pin 5 driven low through POTGO, pin 6 clocked by CIA-A, pin 9 read through POTGOR). vAmiga's
+joystick has three buttons: the pad is a new layer of changes to the adapted vAmiga, `retrorecomp/amiga_vamiga_ports.py`, kept
+outside the generator pins (with the pad off, which is every game today, the machine does exactly what it did; the qualified paths
+stay qualified). Which games get the pad and how the player's pad maps to it come in a later step: until then nothing turns it on.
+The quick state's second joystick now has room for the pad's buttons; vAmiga's state holds the pad's register (a state of the
+release before is refused cleanly, as after any build change).
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga_ports.py`, `amiga_vamiga_session.py`,
+`native/amiga_machine/amiga_session.*`). No other machine.
+
+**Proof:** `tools/amiga_cd32_pad_selftest.py` (an authored slave that reads both ports as lowlevel does, 40 button patterns per run,
+the Amiga 500 and 1200, pads and joysticks, and a snapshot taken mid-read that replays the same reads and digests: the four runs
+pass); `tests/test_amiga_cd32_pad.py` (the layer touches the control ports only and nothing runs while the pad is off).
+
 ## Commodore Amiga 500 and 1200: archives with several slaves (next release)
 
 A player's report (Discord, 4 December 2026): WHDLoad archives with two slaves, among them 3DPool and Bart vs. the Space Mutants,
