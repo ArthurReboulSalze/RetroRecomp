@@ -173,7 +173,9 @@ Mega-CD, 32X, System 16, 18, 24 and 32, X Board, Y Board, Konami, GX400). Their 
 SG-1000, ColecoVision, MSX, CPC, ZX Spectrum) uses its C twin, `native/dense_table_emit.h`, which writes the same text. As with any move of a game stamp, a quick
 state of an earlier export of these machines is refused cleanly (the Neo Geo's state key hashes its code generator); saves are kept. The CPS-1
 generator's revision goes from 16 to 17, so the CPS-1 and CPS-2 paths learned before wait to be qualified again; the X68000's revision stays 2 (its
-translated code does not change).
+translated code does not change). The Mega Drive Z80 generator's guarded variants now name their body by a number into one table: the game code
+changes for the Mega Drive, the Mega-CD and the 32X only, and the stamps of every machine that shares that generator move (the same group:
+Neo Geo, CPS-1, CPS-2, the Sega and Konami boards); the CPS-1 generator's revision goes to 18 for it.
 
 ## Every machine: a game whose every test route is still or black is said so (next release)
 
