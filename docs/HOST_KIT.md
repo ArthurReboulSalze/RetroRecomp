@@ -1400,6 +1400,15 @@ X68000 too, without asking again**.
     graphics page; `precision_script`: the Precision row, and the panel at 66 % of a 1536 x 1152 window drawn on a software
     renderer, the game untouched around it), `tools/hostkit_profiles_selftest.py` (Settings, first row of Misc),
     `tools/hostkit_guns_selftest.py` (the ring's pictures).
+* <a id="d58"></a>**D58 — The ring goes through the F1 page** (Arthur's G5, RECAP « En jeu » C, 6 December 2026: « Gauche/Droite fait le
+  tour de toutes les pages utiles : les joueurs, le volant, le pistolet quand il est actif, les pages de la machine, les options et la
+  page F1 »). The ring of Left/Right, LB/RB and the D-pad is each player's keyboard and gamepad, the wheel and pedals where offered (D46),
+  the machine's own pages (the gun page where the game takes one, D46; DIP switches), the options, then the F1 page, and around again.
+  F1 opens that page wherever the player is, and it turns from there both ways; reached from the F2 tiles, Esc on it comes back to
+  them and F2 closes it with them. Tab does not turn it there: a computer's Tab shows its own shortcuts on that page
+  (`rrhk_computer.inc`). Its foot says « Left/Right: page | Esc: close ». `rrhk_pages_ring` (`rrhk_options.c`) is the ring's pages, the
+  F1 page included. Self-test: `tools/hostkit_capabilities_selftest.py` (`ring_help_script`: from F1 in play both ways, Tab, the
+  D-pad, from the tiles and back to them).
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

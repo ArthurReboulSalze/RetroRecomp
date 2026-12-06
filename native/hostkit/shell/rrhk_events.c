@@ -423,7 +423,7 @@ void rrhk_poll_events(RrhkRun *run) {
         }
         /* Left/Right, Tab, LB/RB or the D-pad turn the F2 pages and B
          * closes them; on a page the D-pad and A choose rows. */
-        if (rrhk_pages_open(rrhk.menu) && !rrhk.capturing) {
+        if (rrhk_pages_ring(rrhk.menu) && !rrhk.capturing) {
             int step = rrhk_pages_step(&event);
             if (step) { rrhk_turn_page(step); continue; }
             if (event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {

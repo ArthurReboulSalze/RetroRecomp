@@ -328,7 +328,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
 /* F2 opens the menu of tiles from the game, the help or the Pause menu, and closes F2 from the tiles or from any page. */
 void rrhk_toggle_settings(void) {
     rrhk.capturing = 0;
-    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || (from_hub && rrhk_pages_open(rrhk.menu))) {
+    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || (from_hub && rrhk_pages_ring(rrhk.menu))) {
         rrhk.menu = hub_parent; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false;
     } else if (rrhk_pages_open(rrhk.menu)) rrhk_close_menu();      /* a page opened by itself (the Guide button) */
     else {
@@ -345,7 +345,7 @@ void rrhk_close_menu(void) {
     if (rrhk.menu == RRHK_MENU_QUIT && asking_relaunch) { relaunch_back(false); return; }
     if (rrhk.menu == RRHK_MENU_HUB && hub_controls) { hub_controls = false; hub_tile = hub_first_line = 0; return; }  /* Controls */
     if (rrhk.menu == RRHK_MENU_HUB) { rrhk.menu = hub_parent; hub_parent = 0; rrhk.parent_menu = 0; from_hub = false; return; }
-    if (from_hub && rrhk_pages_open(rrhk.menu)) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }
+    if (from_hub && rrhk_pages_ring(rrhk.menu)) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }   /* G5: F1 too */
     rrhk.menu = rrhk.parent_menu;
     rrhk.parent_menu = 0;
 }
@@ -641,13 +641,13 @@ static void help_foot(const RrhkMenuCtx *c) {
     const char *version = rr_menu_build_label();
     const int width = rr_menu_text_width(version);
     rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, 242 - width, RR_MENU_LAST_LINE, width, version, RR_MENU_HINT);
-    rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, 14, RR_MENU_LAST_LINE, 222 - width, rr_tr("Esc: close"), RR_MENU_HINT);
+    rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, 14, RR_MENU_LAST_LINE, 222 - width, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
 }
 
 void rrhk_menu_draw(SDL_Renderer *ren) {
     const RrhkMachine *m = rrhk.machine;
     /* A menu left another way (a quick state loaded, a restart, the help opened over a page) forgets the tiles. */
-    if (rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_GIVE && rrhk.menu != RRHK_MENU_WHEEL && !rrhk_pages_open(rrhk.menu) &&
+    if (rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_GIVE && rrhk.menu != RRHK_MENU_WHEEL && !rrhk_pages_ring(rrhk.menu) &&
         !(rrhk.menu == RRHK_MENU_QUIT && (rrhk.parent_menu == RRHK_MENU_HUB || asking_relaunch))) { from_hub = false; hub_parent = 0; }
     if (rrhk.menu != RRHK_MENU_PAGE && !(rrhk.menu == RRHK_MENU_QUIT && asking_relaunch)) relaunch_page_ok = false;
     if (!rrhk.menu) {

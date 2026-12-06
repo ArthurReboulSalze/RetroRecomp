@@ -969,7 +969,7 @@ static void quick_script(void) {
         break;
     case 26:
         if (now - quick_t0 < 800) { --step; break; }
-        CHECK(quick_saves == 1 && ui->menu == RRHK_MENU_HELP);
+        CHECK(quick_saves == 1 && ui->menu != 0);     /* G5: L1 turns the ring from the F1 page too; nothing is saved */
         pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, false);
         key(SDL_SCANCODE_ESCAPE);
         break;
@@ -1518,7 +1518,7 @@ static void graphics_entry_script(void) {
     case 0: key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;   /* Controls, then Options */
     case 1:     /* D57: the graphics rows open the list; no Graphics tile, no graphics page in the ring (four control pages, Options) */
         CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0 && rrhk_option_part(0) == RRHK_PART_GRAPHICS);
-        CHECK(rrhk_pages_count() == 5 && rrhk_pages_index() == 4);
+        CHECK(rrhk_pages_count() == 6 && rrhk_pages_index() == 4);     /* G5: the F1 page after the options */
         key(SDL_SCANCODE_LEFT);
         break;
     case 2: CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_pages_index() == 3); key(SDL_SCANCODE_RIGHT); break;
@@ -1592,6 +1592,29 @@ static void precision_script(void) {
         key(SDL_SCANCODE_ESCAPE);
         break; }
     case 3: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
+/* G5 (Arthur, 6 December 2026): the ring of Left/Right goes through the F1 page, last after the options, both ways, from F1 in play
+ * and from the F2 tiles, by the keyboard and the pad's D-pad; Tab there is a computer's (it does not turn); Esc comes back where the
+ * page was opened from. */
+static void ring_help_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: key(SDL_SCANCODE_F1); break;
+    case 1: CHECK(ui->menu == RRHK_MENU_HELP && rrhk_pages_index() == rrhk_pages_count() - 1); key(SDL_SCANCODE_RIGHT); break;
+    case 2: CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_pages_index() == 0 && ui->player == 0 && !ui->gamepad_page); key(SDL_SCANCODE_LEFT); break;
+    case 3: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_LEFT); break;
+    case 4: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_pages_index() == rrhk_pages_count() - 2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_TAB); break;
+    case 5: CHECK(ui->menu == RRHK_MENU_HELP); button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, true); break;      /* Tab did not turn it */
+    case 6: break;
+    case 7: button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, false); CHECK(ui->menu == RRHK_MENU_OPTIONS); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_ESCAPE); break;
+    case 8: CHECK(ui->menu == 0); key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); break;
+    case 9: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_ESCAPE); break;                           /* back to the tiles */
+    case 10: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); break;      /* Options, then F1 */
+    case 11: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_F2); break;                              /* F2 closes it and the tiles */
+    case 12: CHECK(ui->menu == 0); stop = true; break;
     default: break;
     }
 }
@@ -2653,6 +2676,10 @@ int main(int argc, char **argv) {
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
         CHECK(step >= 4); }
     set_env("RETRORECOMP_TEST_REWIND", "");
+    /* 10f. G5: the ring through the F1 page. */
+    begin(ring_help_script);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step >= 13);
     /* 10e. G10 and G1: the Precision row, the panel at 66 %. */
     {   RrhkMachine exact = full;
         exact.precision = precision;

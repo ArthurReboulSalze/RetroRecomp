@@ -444,6 +444,7 @@ int rrhk_pages_step_shoulders(const SDL_Event *event);   /* Tab, LB/RB only: the
 int rrhk_pages_index(void);
 int rrhk_pages_goto(int page, int *control);
 bool rrhk_pages_open(int menu);
+bool rrhk_pages_ring(int menu);      /* G5: a page of the ring, the F1 page included (its Left/Right turn it) */
 int rrhk_pages_step(const SDL_Event *event);
 int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event);
 void rrhk_option_page_draw(SDL_Renderer *renderer);

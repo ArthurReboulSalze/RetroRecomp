@@ -189,6 +189,14 @@ Misc and Optimisations, each row's key at its end; a 3D machine's graphics page 
 - **Options list:** rows changed places (the parts); nothing saved changes key or value. The MSX family's sprite row now runs
   its own option instead of the CRT style.
 
+## Every machine with the host kit: the F1 page in the ring (next release)
+
+Left/Right (LB/RB, the D-pad) turn from the options to the F1 page and on to player 1's controls, and from F1 to every page of
+F2 (HOST_KIT D58).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_options.c`, `rrhk_menu.c`, `rrhk_events.c`,
+  `hostkit_internal.h`): every export is outdated once. No game stamp moves.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made
