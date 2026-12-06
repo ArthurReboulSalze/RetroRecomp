@@ -1811,6 +1811,60 @@ static void smaller_script(void) {
     }
 }
 
+
+/* D50 (6 December 2026): Rewind. The machine's state is its frame counter, its save image a counter the script changes (the game
+ * « writes its save »). Off by default (no ring); turned on, a copy every 6 frames; held, the counter goes back; let go, it goes on
+ * from there, with the side effects back on; a save write is a wall the rewind does not cross; no row on a machine without the
+ * flag (the other scripts' machines). */
+static uint32_t rewind_save_image;
+static bool rewind_effects = true;
+static uint64_t rewind_mark, rewind_low;
+static size_t rewind_bound(void) { return sizeof(uint64_t); }
+static size_t rewind_snap_save(void *buffer, size_t capacity) {
+    if (capacity < sizeof(uint64_t)) return 0;
+    memcpy(buffer, &frames, sizeof(uint64_t));
+    return sizeof(uint64_t);
+}
+static bool rewind_snap_load(const void *buffer, size_t size) {
+    if (size != sizeof(uint64_t)) return false;
+    memcpy(&frames, buffer, sizeof(uint64_t));
+    return true;
+}
+static size_t rewind_session_save(void *out, size_t capacity) {
+    if (out && capacity >= sizeof rewind_save_image) memcpy(out, &rewind_save_image, sizeof rewind_save_image);
+    return sizeof rewind_save_image;
+}
+static void rewind_side_effects(bool allowed) { rewind_effects = allowed; }
+static void rewind_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 1) {
+        CHECK(rrhk_rewind_offered() && !rrhk_rewind_on());              /* offered, off by default */
+        rrhk_rewind_cycle();
+        CHECK(rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "30 s") && ini(L"Test3D.Options", L"rewind") == 30);
+    } else if (s == 80) {
+        rewind_mark = frames; ui->rewind_hold = 1;                       /* Backspace held */
+    } else if (s > 81 && s < 100) {
+        CHECK(!rewind_effects);                                          /* silent, no side effects while it goes back */
+    } else if (s == 100) {
+        CHECK(frames + 6 < rewind_mark);                                 /* it went back */
+        ui->rewind_hold = 0; rewind_mark = frames;
+    } else if (s == 103) {
+        CHECK(rewind_effects && frames > rewind_mark);                   /* let go: on from there, side effects back */
+    } else if (s == 120) {
+        ++rewind_save_image; rewind_mark = frames;                       /* the game writes its save */
+    } else if (s == 160) {
+        ui->rewind_hold = 1; rewind_low = frames;
+    } else if (s > 160 && s < 230) {
+        if (frames < rewind_low) rewind_low = frames;
+    } else if (s == 230) {
+        CHECK(rewind_low + 12 < rewind_mark + 40 && rewind_low >= rewind_mark);   /* back, but never before the save */
+        ui->rewind_hold = 0;
+        rrhk_rewind_cycle(); CHECK(!strcmp(rrhk_rewind_value(), "1 min"));
+        rrhk_rewind_cycle(); CHECK(!rrhk_rewind_on() && ini(L"Test3D.Options", L"rewind") == 0);
+        stop = true;
+    }
+}
 static void (*script)(void);
 static void frame_start(void *window, void *renderer) { (void)window; (void)renderer; if (script) script(); }
 
@@ -2278,6 +2332,16 @@ int main(int argc, char **argv) {
     CHECK(step >= 3);
     set_env("RETRORECOMP_TEST_REFRESH_HZ", "");
     set_env("SDL_RENDER_VSYNC", "0");
+    /* 10c. D50: Rewind on a machine that offers it (its snap hooks, a save image). */
+    CHECK(!rrhk_rewind_offered());          /* the machine before it has no flag: no row, no control */
+    set_env("RETRORECOMP_TEST_REWIND", "1");
+    {   RrhkMachine back = full;
+        back.rewind = true; back.snap_bound = rewind_bound; back.snap_save = rewind_snap_save; back.snap_load = rewind_snap_load;
+        back.session_save = rewind_session_save; back.side_effects = rewind_side_effects;
+        begin(rewind_script);
+        CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
+        CHECK(step >= 231); }
+    set_env("RETRORECOMP_TEST_REWIND", "");
     /* 10. 1.7.6: the graphics page from F2 and from the options page, on the machine that has one. */
     begin(graphics_entry_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);

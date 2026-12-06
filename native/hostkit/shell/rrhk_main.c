@@ -876,6 +876,7 @@ static void end_frame(RrhkRun *r) {
 static void close_run(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     rrhk_session_close(r, r->running ? RRHK_EXIT_FAILED : RRHK_EXIT_CLOSED);
+    rewind_close();                    /* D50: the ring goes; the next run (a restart, the self-tests' next machine) decides again */
     double elapsed = (double)(SDL_GetPerformanceCounter() - r->test_started) / r->frequency;
     if (m->finished) m->finished(elapsed);
     if (r->test_frames) {

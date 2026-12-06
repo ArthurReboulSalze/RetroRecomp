@@ -32,6 +32,8 @@ static void rewind_free(void) {
     rw.ring = NULL; rw.len = NULL; rw.frame = NULL; rw.save = NULL;
     rw.depth = rw.count = rw.newest = 0; rw.save_cap = 0; rw.save_known = false; rw.barrier = false;
 }
+/* The run closes: nothing kept for the next one, which reads the choice again at its first frame. */
+static void rewind_close(void) { rewind_free(); memset(&rw, 0, sizeof rw); }
 /* The ring for rw.seconds, or none (off, no memory): false when it could not be made. */
 static bool rewind_alloc(const RrhkMachine *m) {
     rewind_free();
