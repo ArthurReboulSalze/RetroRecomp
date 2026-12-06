@@ -457,7 +457,7 @@ static bool x_event(const SDL_Event *e, bool *running) {
       SDL_Keycode sym = e->key.keysym.sym;
       rrhk_options_observe(e);
       if (sym == SDLK_h) ui->menu = ui->menu ? 0 : RRHK_MENU_HELP;
-      else if (sym == SDLK_o) ui->menu = RRHK_MENU_OPTIONS;
+      else if (sym == SDLK_o) { rrhk_option_list_opened(); ui->menu = RRHK_MENU_OPTIONS; }   /* NEW-A: no « Mouse captured » left on its hint line */
       else if (sym == SDLK_RETURN) rrhk_cycle_display();
       else if (sym == SDLK_q) *running = false;
       else if (sym == SDLK_k) x_toggle_keyboard();
