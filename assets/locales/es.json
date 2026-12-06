@@ -2043,6 +2043,10 @@
     "No key pressed: back to the desktop's rate": "Ninguna tecla: vuelta a la frecuencia del escritorio",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "Mantener %d Hz? Una tecla lo mantiene; si no, el escritorio en %d s",
     "Screen refresh kept": "Frecuencia de pantalla mantenida",
-    "Not with Variable refresh": "No con la frecuencia variable"
+    "Not with Variable refresh": "No con la frecuencia variable",
+    "Yellow": "Amarillo",
+    "Forward": "Avance",
+    "Reverse": "Retroceso",
+    "Play": "Play"
   }
 }

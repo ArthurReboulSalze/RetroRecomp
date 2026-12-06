@@ -2043,6 +2043,10 @@
     "No key pressed: back to the desktop's rate": "Клавиша не нажата: возврат к частоте рабочего стола",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "Оставить %d Гц? Любая клавиша оставит, иначе рабочий стол через %d с",
     "Screen refresh kept": "Частота экрана сохранена",
-    "Not with Variable refresh": "Не с переменной частотой"
+    "Not with Variable refresh": "Не с переменной частотой",
+    "Yellow": "Жёлтая",
+    "Forward": "Вперёд",
+    "Reverse": "Назад",
+    "Play": "Play"
   }
 }

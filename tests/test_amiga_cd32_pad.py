@@ -68,6 +68,31 @@ class PortLayerTests(unittest.TestCase):
             self.assertIn('rrCd32Potgo();', (core / 'Components/Paula/PaulaRegs.cpp').read_text(encoding='utf-8'))
 
 
+class WhichInstallsTests(unittest.TestCase):
+    def test_a_cd32_install_gets_the_pad_and_a_floppy_game_keeps_the_joystick(self):
+        from types import SimpleNamespace
+        from retrorecomp.amiga_conversion import cd32_pad
+
+        def source(folder):
+            return SimpleNamespace(path=Path('roms') / folder / 'Game.lha')
+        plain = b'\x00\x00\x03\xf3WHDLOADS some game\x00'
+        self.assertFalse(cd32_pad(source('amiga'), plain))
+        self.assertFalse(cd32_pad(source('amiga1200'), plain))
+        for folder in ('amigacd32', 'CD32', 'Amiga CD32'):
+            self.assertTrue(cd32_pad(source(folder), plain), folder)
+        self.assertTrue(cd32_pad(source('amiga'), plain + b'lowlevel.library\x00'))      # the game reads the pad through ReadJoyPort
+        self.assertTrue(cd32_pad(source('amiga1200'), plain + b'CD32 pad support\x00'))   # a slave that adds CD32 controls
+
+    def test_the_player_and_the_reference_runs_hold_the_same_pads(self):
+        text = (ROOT / 'retrorecomp' / 'amiga_conversion.py').read_text(encoding='utf-8')
+        self.assertIn("'#define RR_AMIGA_CD32_PAD 1'", text)
+        self.assertIn("*(['--cd32-pad'] if pad else [])", text)
+        player = (ROOT / 'native' / 'amiga_machine' / 'amiga_player.c').read_text(encoding='utf-8')
+        self.assertIn('rr_amiga_cd32_pad(session, cd32_pad ? 1 : 0);', player)
+        adapter = (ROOT / 'native' / 'hostkit' / 'adapters' / 'rrhk_amiga.inc').read_text(encoding='utf-8')
+        self.assertIn('machine.actions = cd32_pad ? a_cd32_actions : a_actions;', adapter)
+
+
 class SelfTestProgramTests(unittest.TestCase):
     def test_the_slave_reads_as_a_whdload_slave(self):
         header = amiga_whdload.slave_header(amiga_whdload.hunks(selftest.slave(selftest.program())))

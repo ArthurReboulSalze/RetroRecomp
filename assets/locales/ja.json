@@ -2043,6 +2043,10 @@
     "No key pressed: back to the desktop's rate": "キー入力なし: デスクトップのレートに戻します",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "%d Hz を保持しますか? キーで保持、押さなければ %d 秒でデスクトップに戻ります",
     "Screen refresh kept": "リフレッシュレートを保持しました",
-    "Not with Variable refresh": "可変リフレッシュでは不可"
+    "Not with Variable refresh": "可変リフレッシュでは不可",
+    "Yellow": "黄",
+    "Forward": "早送り",
+    "Reverse": "巻き戻し",
+    "Play": "プレイ"
   }
 }

@@ -877,16 +877,26 @@ The machine can now hold CD32 pads instead of joysticks (`rr_amiga_cd32_pad`): s
 lowlevel.library's ReadJoyPort does (pin 5 driven low through POTGO, pin 6 clocked by CIA-A, pin 9 read through POTGOR). vAmiga's
 joystick has three buttons: the pad is a new layer of changes to the adapted vAmiga, `retrorecomp/amiga_vamiga_ports.py`, kept
 outside the generator pins (with the pad off, which is every game today, the machine does exactly what it did; the qualified paths
-stay qualified). Which games get the pad and how the player's pad maps to it come in a later step: until then nothing turns it on.
-The quick state's second joystick now has room for the pad's buttons; vAmiga's state holds the pad's register (a state of the
-release before is refused cleanly, as after any build change).
+stay qualified). The quick state's second joystick now has room for the pad's buttons; vAmiga's state holds the pad's register (a
+state of the release before is refused cleanly, as after any build change).
+
+Which installs get it (`amiga_conversion.cd32_pad`): the slave names lowlevel.library or carries the word CD32, or the install sits
+in a CD32 folder. In the maintainer's library: all 211 CD32 installs, 54 Amiga 1200 and 39 Amiga 500 ones (slaves that add CD32
+pad support to a floppy game). In normal mode the pad is a two-button joystick, so such a game that never reads it plays as before.
+The reference runs hold the same pads (`--cd32-pad`); the report says which (`whdload.pad`). The player of such a game gets the
+CD32 table of controls (`rrhk_amiga.inc`, the interface specialist's choice: no shared change): red Button A, blue Button B, play
+on Start (which then types no Return), yellow, green, forward and reverse on four new rows (pad X, Y, RB, LB as on the CD32 pad),
+and four key rows instead of six. Every other game keeps its table. A game converted before keeps its joystick until reconverted.
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga_ports.py`, `amiga_vamiga_session.py`,
-`native/amiga_machine/amiga_session.*`). No other machine.
+`amiga_conversion.py`, `native/amiga_machine/`, `systems/amiga.py`); the host stamps of every machine (`native/runtime_catalog.inc`:
+the four new button names Yellow, Forward, Reverse and Play, in the game menus' languages; and `rrhk_amiga.inc` for the Amiga's).
 
 **Proof:** `tools/amiga_cd32_pad_selftest.py` (an authored slave that reads both ports as lowlevel does, 40 button patterns per run,
 the Amiga 500 and 1200, pads and joysticks, and a snapshot taken mid-read that replays the same reads and digests: the four runs
-pass); `tests/test_amiga_cd32_pad.py` (the layer touches the control ports only and nothing runs while the pad is off).
+pass); `tests/test_amiga_cd32_pad.py` (the layer touches the control ports only and nothing runs while the pad is off; which
+installs get the pad); `tools/hostkit_padkeys_selftest.py` (`amiga_cd32`: each CD32 button of either player reaches the machine, play
+types no Return, four key rows).
 
 ## Commodore Amiga 500 and 1200: archives with several slaves (next release)
 
