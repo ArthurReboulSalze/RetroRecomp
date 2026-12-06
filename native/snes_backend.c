@@ -523,6 +523,7 @@ extern void rr_snes_load_delivery(SaveLoadInfo *sli);
 extern void rr_snes_apply_delivery(void);
 extern void rr_snes_driver_save(uint32_t state[2]);
 extern bool rr_snes_driver_load(const uint32_t state[2]);
+extern void rr_sn_raster_rebase(void);
 static bool loaded_execution_ok;
 static uint8_t loaded_gun[256], loaded_msu1[RR_MSU1_STATE_BYTES];
 static uint32_t loaded_driver[2];
@@ -579,6 +580,7 @@ static void state_loaded(uint32_t version) {
     memcpy(&g_ppu->vramPointer,loaded_ppu_ports,sizeof loaded_ppu_ports);
     g_ppu->evenFrame=loaded_video[3];g_ppu->frameOverscan=loaded_video[4];g_ppu->frameInterlace=loaded_video[5];
     retained_hires[0]=loaded_video[6];retained_hires[1]=loaded_video[7];
+    rr_sn_raster_rebase();          /* the field being recorded starts from the loaded PPU, not the timeline the load left */
     loaded_execution_ok=rr_snes_driver_load(loaded_driver) &&
         rr16_gun_state_load(loaded_gun,rr16_gun_state_save(NULL,0));
     rr_msu1_state_load(loaded_msu1);
