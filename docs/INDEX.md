@@ -123,6 +123,7 @@ upstream, how code is found and translated, what stays interpreted, semantics an
 - [CPU_6502.md](CPU_6502.md) — 6502 (Ricoh 2A03 and 2A07): NES.
 - [CPU_SM83.md](CPU_SM83.md) — SM83: the original Game Boy and the Game Boy Color.
 - [CPU_65816_SPC700.md](CPU_65816_SPC700.md) — 65816 and SPC700: Super Nintendo.
+- [CPU_SH2.md](CPU_SH2.md) — Hitachi SH-2 (SH7604): Sega 32X (in development); the Saturn uses it too.
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Machines

@@ -42,7 +42,8 @@ native/scummvm/patches/0004-retrorecomp-crt-looks.patch -text
 native/scummvm/patches/0005-retrorecomp-game-profiles.patch -text
 native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch -text
 native/scummvm/patches/0007-retrorecomp-crt-light.patch -text
-native/scummvm/patches/0008-retrorecomp-f3-looks.patch -text
+native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch -text
+native/scummvm/patches/0009-retrorecomp-f3-looks.patch -text
 native/scummvm/libmad/md_size.diff -text
 native/scummvm/libmad/length-check.patch -text
 native/scummvm/LICENSE -text

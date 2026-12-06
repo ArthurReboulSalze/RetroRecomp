@@ -10,7 +10,7 @@ from unittest.mock import patch
 import zipfile
 import zlib
 
-from retrorecomp import sega_cabinets, xboard_catalogue, yboard, yboard_board, yboard_catalogue
+from retrorecomp import arcade_game, sega_cabinets, xboard_catalogue, yboard, yboard_board, yboard_catalogue
 from retrorecomp.paths import ASSETS
 from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.sega_yboard import SEGA_YBOARD
@@ -56,11 +56,16 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(controls('gloc'), [(3, 'ad_stick_y', 0x80, 0x40, 0xc0, True), (4, 'ad_stick_z', 0x80, 0, 0xff, False), (5, 'ad_stick_x', 0x80, 0x20, 0xe0, False)])
         self.assertEqual(controls('pdrift'), [(3, 'pedal2', 0, 0, 0xff, False), (4, 'pedal', 0, 0, 0xff, False), (5, 'paddle', 0x80, 0x20, 0xe0, False)])
         self.assertEqual(yboard_board.controls(yboard_catalogue.by_set()['rchase']), {'analogs': [], 'guns': 2, 'toggles': []})
-        self.assertEqual(yboard_board.controls(yboard_catalogue.by_set()['pdrift'])['toggles'], [('GENERAL', 0x20)])
+        self.assertEqual(yboard_board.controls(yboard_catalogue.by_set()['pdrift'])['toggles'], [('GENERAL', 0x20, 'Gear Shift')])
 
     def test_the_gear_lever_of_power_drift_is_the_only_button_that_stays(self):
         self.assertEqual({item['set'] for item in yboard_catalogue.games() if item['toggles']}, {item['set'] for item in yboard_catalogue.games() if item['set'].startswith('pdrift')})
         self.assertEqual(yboard_catalogue.by_set()['pdrift']['toggles'], [['GENERAL', 0x20]])
+
+    def test_the_gear_lever_says_its_gear_in_every_power_drift(self):
+        for item in yboard_catalogue.games():
+            if item['toggles']:
+                self.assertEqual(arcade_game.toggle_notices(yboard_board.controls(item)), [(1, 1, 'Gear Shift')], item['set'])
 
     def test_the_bundled_file_is_what_the_builder_writes(self):
         if not CACHE.is_dir():
@@ -99,8 +104,8 @@ class BoardTests(unittest.TestCase):
 
     def test_the_throttle_of_galaxy_force_is_turned(self):
         sets = yboard_catalogue.by_set()
-        turned = {name: [row[3] for row in yboard_board.controls(sets[name])['analogs'] if row[0] == 'ARCADE_THROTTLE'] for name in ('gforce2', 'gloc')}
-        self.assertEqual(turned, {'gforce2': [1], 'gloc': [0]})
+        turned = {name: [row[3] for row in yboard_board.controls(sets[name])['analogs'] if row[0] == 'ARCADE_SPRING'] for name in ('gforce2', 'gloc')}
+        self.assertEqual(turned, {'gforce2': [0], 'gloc': [1]})
 
     def test_the_processors(self):
         main, (sound,) = yboard_board.cpus()

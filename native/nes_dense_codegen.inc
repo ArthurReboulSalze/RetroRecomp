@@ -1,94 +1,85 @@
 /* Private NESRecomp generator extension, included by nes_codegen.py.
  *
- * Compile every physical PRG byte once, irrespective of the CPU slot in which
- * a mapper exposes it. Equal (opcode, known operands) share a native body.
- * There is no opcode decoder or interpreter call in this generated path.
- * Bus cycles still run through the normal CPU/PPU/APU helpers. Only operands
- * in the opcode's own 4 KiB bank can be constants: boundary operands are read
- * from the live bus, including $FFFF wrapping into RAM.
+ * Compile every physical PRG byte, irrespective of the CPU slot in which a
+ * mapper exposes it: each position runs the native body of the opcode it
+ * holds, one body per opcode the ROM contains (256 at most), with the opcode
+ * fixed and the operands read on the live bus with their own cycles. There is
+ * no opcode decoder or interpreter call in this generated path. Bus cycles
+ * still run through the normal CPU/PPU/APU helpers (docs/UPGRADES.md has the
+ * measurements against the former per-operand bodies).
  *
  * A body ends after one instruction. Dispatch rechecks the live bank, so a
  * mapper write, interrupt, or jump cannot continue in an obsolete mapping.
  * Discovered hot paths retain the upstream multi-instruction native blocks.
  */
-#define DENSE_GROUP_SHIFT 9
-#define DENSE_GROUP_SIZE (1u << DENSE_GROUP_SHIFT)
+
+/* The per-opcode bodies' bus cycles, one out-of-line copy shared by every
+ * body instead of one inlined copy per access (the same calls in the same
+ * order): measured a little faster than inlined on Super Mario Bros. The hot
+ * blocks keep theirs inlined (shared, they ran 1.5 % slower for 29 KB).
+ * The interpreter-mode bodies only read and write (cpu_read_rom and
+ * cpu_fetch_rom are compiled-block helpers). */
+#define DENSE_BUS_DECLARATIONS \
+    "#if defined(_MSC_VER) && !defined(__clang__)\n" \
+    "#define RR_NES_DENSE_BUS __declspec(noinline)\n" \
+    "#else\n" \
+    "#define RR_NES_DENSE_BUS __attribute__((noinline))\n" \
+    "#endif\n" \
+    "RR_NES_DENSE_BUS uint8_t rr_nes_dense_read(uint16_t addr, unsigned f);\n" \
+    "RR_NES_DENSE_BUS void rr_nes_dense_write(uint16_t addr, uint8_t value, unsigned f);\n"
+/* Written after `#include "cyc_recomp.h"` in the file of the per-opcode bodies
+ * (nes_live_codegen.inc), so that they call the shared copies. */
+#define DENSE_BUS_REMAP \
+    DENSE_BUS_DECLARATIONS \
+    "#define cpu_read rr_nes_dense_read\n" \
+    "#define cpu_write rr_nes_dense_write\n"
+
+/* The physical PRG position i (bank << 12 | offset) of the ROM. */
+static uint8_t prg_at(const Program *p, uint32_t i) {
+    return prg_byte(p, i >> SLOT_SHIFT, i & (SLOT_SIZE - 1));
+}
+
+/* The opcodes the PRG holds (one body each); returns how many. */
+static unsigned rom_opcodes_used(const Program *p, bool used[256]) {
+    unsigned count = 0;
+    for (uint32_t i = 0; i < p->banks * SLOT_SIZE; i++) {
+        uint8_t op = prg_at(p, i);
+        count += !used[op];
+        used[op] = true;
+    }
+    return count;
+}
 
 static void emit_dense_rom(const Program *p, FILE *main_file, const char *prefix) {
     fprintf(main_file, "static void live_step(uint16_t pc);\n");
     uint32_t positions = p->banks * SLOT_SIZE;
-    size_t capacity = 1;
-    while (capacity < (size_t)positions * 2) capacity <<= 1;
-    uint32_t *keys = (uint32_t *)calloc(capacity, sizeof(uint32_t));
-    uint32_t *ids = (uint32_t *)calloc(capacity, sizeof(uint32_t));
-    uint32_t *body_keys = (uint32_t *)malloc((size_t)positions * sizeof(uint32_t));
-    uint32_t *entries = (uint32_t *)malloc((size_t)positions * sizeof(uint32_t));
-    if (!keys || !ids || !body_keys || !entries) {
-        fprintf(stderr, "[cyc] out of memory for dense ROM generation\n");
-        exit(1);
-    }
-    uint32_t count = 0;
-    for (uint32_t i = 0; i < positions; i++) {
-        uint32_t bank = i >> SLOT_SHIFT, k = i & (SLOT_SIZE - 1);
-        uint8_t op = prg_byte(p, bank, k);
-        int len = op_length(op);
-        uint32_t key = op;
-        for (int delta = 1; delta < len; delta++) {
-            if (k + (uint32_t)delta >= SLOT_SIZE) continue;
-            key |= (uint32_t)prg_byte(p, bank, k + delta) << (8 * delta);
-            key |= 1u << (23 + delta);
-        }
-        size_t h = ((uint64_t)key * 2654435761u) & (capacity - 1);
-        while (ids[h] && keys[h] != key) h = (h + 1) & (capacity - 1);
-        if (!ids[h]) {
-            keys[h] = key;
-            body_keys[count] = key;
-            ids[h] = ++count; /* zero is the hash-table empty marker */
-        }
-        entries[i] = ids[h] - 1;
-    }
+    bool used[256] = {0};
+    unsigned count = rom_opcodes_used(p, used);
 
-    uint32_t groups = (count + DENSE_GROUP_SIZE - 1) / DENSE_GROUP_SIZE;
-    for (uint32_t group = 0; group < groups; group++) {
-        char path[512];
-        snprintf(path, sizeof(path), "generated/%s_cyc_dense_%03u.c", prefix, group);
-        FILE *f = open_out(path);
-        fprintf(f, "/* ROM-specialized native instruction bodies. Generated, do not edit. */\n"
-                   "#include \"cyc_recomp.h\"\n\n");
-        uint32_t first = group * DENSE_GROUP_SIZE;
-        uint32_t end = first + DENSE_GROUP_SIZE;
-        if (end > count) end = count;
-        for (uint32_t id = first; id < end; id++) {
-            uint32_t key = body_keys[id];
-            Emit e = {0};
-            e.f = f;
-            e.p = p;
-            e.dense = true;
-            e.opcode = (uint8_t)key;
-            e.dense_known = (uint8_t)(key >> 24);
-            e.dense_bytes[0] = (uint8_t)(key >> 8);
-            e.dense_bytes[1] = (uint8_t)(key >> 16);
-            fprintf(f, "static void body_%u(void) {\n"
-                       "    uint16_t pc = cpu.pc;\n"
-                       "    uint8_t b1 = 0, b2 = 0;\n"
-                       "    if (cpu_fetch_rom(pc, 0x%02X)) { cpu_interrupt(false); return; }\n",
-                    id, e.opcode);
-            emit_body(&e);
-            fprintf(f, "    (void)pc; (void)b1; (void)b2;\n}\n\n");
-        }
-        fprintf(f, "void (*const cyc_dense_group_%u[])(void) = {\n", group);
-        for (uint32_t id = first; id < end; id++) fprintf(f, "    body_%u,\n", id);
-        fprintf(f, "};\n");
-        fclose(f);
-        fprintf(main_file, "extern void (*const cyc_dense_group_%u[])(void);\n", group);
-    }
-    fprintf(main_file, "\nstatic void (*const *const dense_groups[])(void) = {\n");
-    for (uint32_t group = 0; group < groups; group++)
-        fprintf(main_file, "    cyc_dense_group_%u,\n", group);
-    fprintf(main_file, "};\nstatic const %s dense_entries[%u] = {",
-            count <= 65536 ? "uint16_t" : "uint32_t", positions);
+    /* The shared bus cycles, and the entry of a ROM position: its opcode
+     * fetch, then the body of that opcode (emit_live_native writes one per
+     * opcode the PRG holds, from the same template as for RAM entries). */
+    char path[512];
+    snprintf(path, sizeof(path), "generated/%s_cyc_dense_000.c", prefix);
+    FILE *f = open_out(path);
+    fprintf(f, "/* Shared bus cycles and the ROM entry of the native bodies. Generated, do not edit. */\n"
+               "#include \"cyc_recomp.h\"\n\n" DENSE_BUS_DECLARATIONS
+               "uint8_t rr_nes_dense_read(uint16_t addr, unsigned f) { return cpu_read(addr, f); }\n"
+               "void rr_nes_dense_write(uint16_t addr, uint8_t value, unsigned f) { cpu_write(addr, value, f); }\n"
+               "\n"
+               "extern void (*const cyc_live_bodies[256])(void);\n"
+               "void rr_nes_dense_run(uint8_t opcode) {\n"
+               "    if (cpu_fetch_rom(cpu.pc, opcode)) { cpu_interrupt(false); return; }\n"
+               "    cyc_live_bodies[opcode]();\n"
+               "}\n");
+    fclose(f);
+
+    /* The opcode byte of every physical position, read by the conversion:
+     * it selects the body (never decoded at run time); shared with live_step. */
+    fprintf(main_file, "void rr_nes_dense_run(uint8_t opcode);\n"
+                       "static const uint8_t rr_nes_rom_opcodes[%u] = {", positions);
     for (uint32_t i = 0; i < positions; i++)
-        fprintf(main_file, "%s%u,", i % 16 ? "" : "\n    ", entries[i]);
+        fprintf(main_file, "%s%u,", i % 32 ? "" : "\n    ", prg_at(p, i));
     fprintf(main_file,
         "\n};\n\n"
         "static bool dense_has(uint16_t pc) {\n"
@@ -96,11 +87,8 @@ static void emit_dense_rom(const Program *p, FILE *main_file, const char *prefix
         "}\n"
         "static void dense_step(uint16_t pc) {\n"
         "    if (pc < 0x8000) { live_step(pc); return; }\n"
-        "    unsigned physical = (hw_prg_bank4(pc) << 12) | (pc & 0xFFF);\n"
-        "    unsigned id = dense_entries[physical];\n"
-        "    dense_groups[id >> %u][id & %uu]();\n"
-        "}\n\n", p->banks, DENSE_GROUP_SHIFT, DENSE_GROUP_SIZE - 1);
+        "    rr_nes_dense_run(rr_nes_rom_opcodes[(hw_prg_bank4(pc) << 12) | (pc & 0xFFF)]);\n"
+        "}\n\n", p->banks);
     printf("[NESRecomp] Native PRG ROM positions: %u/%u; %u shared native bodies\n",
            p->prg_len, p->prg_len, count);
-    free(keys); free(ids); free(body_keys); free(entries);
 }

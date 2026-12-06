@@ -146,6 +146,7 @@ docs/*
 !docs/CPU_Z80.md
 !docs/CPU_6502.md
 !docs/CPU_SM83.md
+!docs/CPU_SH2.md
 !docs/CPU_65816_SPC700.md
 !docs/NES_LOG.md
 !docs/GAME_BOY_LOG.md

@@ -1386,7 +1386,15 @@
     "patch_result_unreadable": "应用 patch 后的游戏无效：patch 可能是为该游戏的其他版本制作的。",
     "patch_applying": "正在对 {title} 的一份复制应用 patch…",
     "patch_kept_aside": "{title}：已应用 patch 的复制已准备好；其间开始了转换：转换结束后请通过右键再次应用。",
-    "patch_other_machine": "此 patch 表示会把游戏变成 {machine} 游戏（而不是 {original}）。要把已应用 patch 的复制作为 {machine} 游戏转换吗？"
+    "patch_other_machine": "此 patch 表示会把游戏变成 {machine} 游戏（而不是 {original}）。要把已应用 patch 的复制作为 {machine} 游戏转换吗？",
+    "apply_patch_as": "应用 hack，作为 {machine} 游戏…",
+    "patch_dump_crc": "你的转储的 CRC32 是 {crc}：请与 patch 的 readme 中写的值比较。",
+    "patch_one_file": "请为这个游戏只选择一个 patch 文件：多个文件只用于有多个磁盘的游戏。",
+    "patch_set_ambiguous": "patch « {file} » 不能检查，名称也没有表示是哪个磁盘的：请在名称中加上磁盘编号 (« Disk 2 »)。",
+    "patch_form_header": "patch 已应用到没有复制器文件头的映像 (CRC32 {crc})，这是 patch 作者使用的形式。",
+    "patch_form_order": "patch 已应用到机器自身字节排列的映像 (CRC32 {crc})，这是 patch 作者使用的形式。",
+    "patch_form_header_order": "patch 已应用到没有复制器文件头并重新排列的映像 (CRC32 {crc})，这是 patch 作者使用的形式。",
+    "patch_form_image": "patch 与机器自身的游戏映像一致 (CRC32 {crc})，而不是你保存的文件。"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",
@@ -1530,6 +1538,8 @@
     "Num Enter": "数字回车",
     "OFF": "关",
     "ON": "开",
+    "Gear: High": "档位：高",
+    "Gear: Low": "档位：低",
     "Original console sprite limit": "原始主机精灵上限",
     "P  Pause | Enter  Start": "P  暂停 | 回车  开始",
     "P1/P2 controllers swapped": "玩家1/2手柄已互换",

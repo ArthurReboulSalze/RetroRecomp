@@ -1386,7 +1386,15 @@
     "patch_result_unreadable": "el juego parcheado no es válido: el parche probablemente es para otra versión del juego.",
     "patch_applying": "Aplicando el parche a una copia de {title}…",
     "patch_kept_aside": "{title}: la copia parcheada está lista, pero mientras tanto empezó una conversión: vuelve a aplicarla con el clic derecho cuando termine.",
-    "patch_other_machine": "Este parche dice que convierte el juego en un juego de {machine} (en lugar de {original}). ¿Convertir la copia parcheada como juego de {machine}?"
+    "patch_other_machine": "Este parche dice que convierte el juego en un juego de {machine} (en lugar de {original}). ¿Convertir la copia parcheada como juego de {machine}?",
+    "apply_patch_as": "Aplicar un hack como juego de {machine}…",
+    "patch_dump_crc": "El CRC32 de tu dump es {crc}: compáralo con el que indica el readme del parche.",
+    "patch_one_file": "elige un solo archivo de parche para este juego: varios solo para un juego en varios discos.",
+    "patch_set_ambiguous": "el parche « {file} » no comprueba nada y su nombre no dice para qué disco es: añade el número del disco a su nombre (« Disk 2 »).",
+    "patch_form_header": "El parche se aplicó a la imagen sin su cabecera de copiadora (CRC32 {crc}), la forma que usan los autores de parches.",
+    "patch_form_order": "El parche se aplicó a la imagen en el orden de bytes de la máquina (CRC32 {crc}), la forma que usan los autores de parches.",
+    "patch_form_header_order": "El parche se aplicó a la imagen sin su cabecera de copiadora y desentrelazada (CRC32 {crc}), la forma que usan los autores de parches.",
+    "patch_form_image": "El parche correspondía a la imagen del juego propia de la máquina (CRC32 {crc}), no al archivo tal como lo guardas."
   },
   "runtime": {
     "Internal resolution": "Resolución interna",
@@ -1530,6 +1538,8 @@
     "Num Enter": "Intro numérico",
     "OFF": "NO",
     "ON": "SÍ",
+    "Gear: High": "Marcha: larga",
+    "Gear: Low": "Marcha: corta",
     "Original console sprite limit": "Límite original de sprites",
     "P  Pause | Enter  Start": "P  Pausa | Intro  Start",
     "P1/P2 controllers swapped": "Mandos J1/J2 intercambiados",

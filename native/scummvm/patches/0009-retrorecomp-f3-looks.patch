@@ -1,8 +1,17 @@
 diff --git a/backends/fs/packed/packed-fs.cpp b/backends/fs/packed/packed-fs.cpp
-index 54a27eb..38fd66a 100644
+index 95ce6bf..5f1e64e 100644
 --- a/backends/fs/packed/packed-fs.cpp
 +++ b/backends/fs/packed/packed-fs.cpp
-@@ -1329,6 +1329,18 @@ void packedSetScanlines(bool on) {
+@@ -540,7 +540,7 @@ Common::String setIniValue(const Common::String &text, const char *section, cons
+ namespace {
+ 
+ const char *const kSharedKeys[] = {"fullscreen", "stretch_mode", "aspect_ratio", "music_volume", "sfx_volume", "speech_volume", "mute",
+-                                   "scaler", "scale_factor", "rr_scanlines", "rr_crt", "rr_crt_style"};
++                                   "scaler", "scale_factor", "rr_scanlines", "rr_scanlines_light", "rr_crt", "rr_crt_style"};
+ 
+ Common::String g_commonIni, g_gameIni;
+ 
+@@ -1428,6 +1428,18 @@ void packedSetScanlines(bool on) {
  	g_scanlines = on ? 1 : 0;
  }
  
@@ -21,11 +30,20 @@ index 54a27eb..38fd66a 100644
  // The CRT looks: "rr_crt" off / flat / curved, "rr_crt_style" 0 soft, 1 sharp, 2 arcade, 3 light (the ids of native/scanlines.h). An unknown
  // value is off, and soft.
  static int g_crtKind = -1, g_crtStyle = -1;
+@@ -1481,7 +1493,7 @@ bool packedCrtChanged() {
+ void packedApplySettings() {
+ 	if (!g_pack.present)
+ 		return;
+-	g_scanlines = -1;
++	g_scanlines = g_scanlinesLight = -1;
+ 	g_crtKind = g_crtStyle = -1;
+ 	g_crtChanged = true;
+ 	g_system->beginGFXTransaction();
 diff --git a/backends/fs/packed/packed-fs.h b/backends/fs/packed/packed-fs.h
-index a610281..0dda601 100644
+index 48ce6e0..7dac0c3 100644
 --- a/backends/fs/packed/packed-fs.h
 +++ b/backends/fs/packed/packed-fs.h
-@@ -101,6 +101,9 @@ Common::U32String retroRecompProfileNotice(int notice);
+@@ -115,6 +115,9 @@ Common::U32String retroRecompSwitchNotice(int notice);
  /** The host kit's scanline mask, drawn over the scaled picture by the SDL graphics (the fourth picture effect). */
  bool packedScanlinesOn();
  void packedSetScanlines(bool on);
@@ -36,7 +54,7 @@ index a610281..0dda601 100644
  /**
   * The host kit's CRT looks (CRT flat, CRT curved: the fifth and sixth picture effect) and their style (0 soft, 1 sharp, 2 arcade, 3 light),
 diff --git a/backends/fs/packed/packed-options.cpp b/backends/fs/packed/packed-options.cpp
-index ea92fc4..2b99105 100644
+index d52da39..837810e 100644
 --- a/backends/fs/packed/packed-options.cpp
 +++ b/backends/fs/packed/packed-options.cpp
 @@ -102,9 +102,9 @@ const Text kTexts[kTextCount] = {
@@ -122,8 +140,8 @@ index ea92fc4..2b99105 100644
 +	rememberKey("rr_scanlines_light", effect.scanlines == 2 ? "true" : "false");
  }
  
- class RetroRecompOptionsWidget;
-@@ -351,6 +364,9 @@ void RetroRecompOptionsWidget::showEffect(int index) {
+ // The texts of the switch « Settings: Shared / This game » (3 December 2026), the five languages of the game menus, the words of the
+@@ -379,6 +392,9 @@ void RetroRecompOptionsWidget::showEffect(int index) {
  	_lookAtLoad = index;
  	_lookPopUp->setSelectedTag(index);
  	_lookPopUp->markAsDirty();
@@ -133,7 +151,7 @@ index ea92fc4..2b99105 100644
  	updateCrtStyle();
  }
  
-@@ -580,13 +596,27 @@ Common::String stretchName(int id) {
+@@ -633,13 +649,27 @@ Common::String stretchName(int id) {
  void retroRecompNextEffect() {
  	if (!g_system->hasFeature(OSystem::kFeatureScalers))
  		return;

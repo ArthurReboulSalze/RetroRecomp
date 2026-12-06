@@ -241,6 +241,8 @@ static const char *const rr_translations[][5] = {
     {"Gamepad menu: Guide button","Menu manette : bouton Guide","Menu pad: pulsante Guide","Menu mando: boton Guide","Controller-Menue: Guide-Taste"},
     {"Gamepad shortcuts: see F2","Raccourcis manette : voir F2","Scorciatoie pad: vedi F2","Atajos del mando: ver F2","Controller-Kuerzel: siehe F2"},
     {"Gamma dither","Tramage gamma","Dithering gamma","Tramado gamma","Gamma-Dithering"},
+    {"Gear: High","Vitesse : haute","Marcia: alta","Marcha: larga","Gang: hoch"},
+    {"Gear: Low","Vitesse : basse","Marcia: bassa","Marcha: corta","Gang: niedrig"},
     {"Geometry precision (PGXP)","Precision geometrique (PGXP)","Precisione geometrica (PGXP)","Precision geometrica (PGXP)","Geometriegenauigkeit (PGXP)"},
     {"Give the controller","Donner la manette","Dai il controller","Dar el mando","Controller geben"},
     {"Graphics card (Vulkan)","Carte graphique (Vulkan)","Scheda grafica (Vulkan)","Tarjeta grafica (Vulkan)","Grafikkarte (Vulkan)"},

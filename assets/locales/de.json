@@ -1386,7 +1386,15 @@
     "patch_result_unreadable": "das gepatchte Spiel ist ungültig: Der Patch ist wohl für eine andere Version des Spiels.",
     "patch_applying": "Patch wird auf eine Kopie von {title} angewendet…",
     "patch_kept_aside": "{title}: Die gepatchte Kopie ist fertig, aber inzwischen hat eine Konvertierung begonnen: wende sie nach deren Ende per Rechtsklick erneut an.",
-    "patch_other_machine": "Dieser Patch macht laut eigener Angabe ein {machine}-Spiel daraus (statt {original}). Die gepatchte Kopie als {machine}-Spiel konvertieren?"
+    "patch_other_machine": "Dieser Patch macht laut eigener Angabe ein {machine}-Spiel daraus (statt {original}). Die gepatchte Kopie als {machine}-Spiel konvertieren?",
+    "apply_patch_as": "Hack als {machine}-Spiel anwenden…",
+    "patch_dump_crc": "Der CRC32 deines Dumps ist {crc}: vergleiche ihn mit dem, den das Readme des Patches nennt.",
+    "patch_one_file": "wähle für dieses Spiel nur eine Patch-Datei: mehrere nur für ein Spiel auf mehreren Disketten.",
+    "patch_set_ambiguous": "der Patch « {file} » prüft nichts und sein Name sagt nicht, für welche Diskette er ist: füge die Diskettennummer an (« Disk 2 »).",
+    "patch_form_header": "Der Patch wurde auf das Image ohne Kopierer-Header angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
+    "patch_form_order": "Der Patch wurde auf das Image in der Bytereihenfolge der Maschine angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
+    "patch_form_header_order": "Der Patch wurde auf das Image ohne Kopierer-Header und entschachtelt angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
+    "patch_form_image": "Der Patch passte zum maschineneigenen Image des Spiels (CRC32 {crc}), nicht zur Datei, wie du sie hast."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",
@@ -1530,6 +1538,8 @@
     "Num Enter": "Num Eingabe",
     "OFF": "AUS",
     "ON": "AN",
+    "Gear: High": "Gang: hoch",
+    "Gear: Low": "Gang: niedrig",
     "Original console sprite limit": "Originales Sprite-Limit",
     "P  Pause | Enter  Start": "P  Pause | Eingabe  Start",
     "P1/P2 controllers swapped": "Controller S1/S2 getauscht",
