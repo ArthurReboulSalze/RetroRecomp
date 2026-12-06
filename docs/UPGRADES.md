@@ -374,6 +374,22 @@ The F2 Options page starts with « Settings: Shared / This game »: the same cho
 - **Multiplayer:** no row in a match, and no profile read there, as before. No change of the session's ABI. Quick states are unchanged.
 - **A game of 1.12.1 beside it:** unchanged; it reads only the variable, which the front-end sets from the header.
 
+## Adventure (ScummVM): this game's own settings, switched in the game (next release)
+
+The Retro-Recomp page of the in-game options starts with « Settings: Shared / This game » (patch `0008-retrorecomp-settings-switch-row.patch`; the work is in
+patch `0005`): the same choice as the front-end's and Compiled Games' « Custom settings », with the same header key as the other machines
+([HOST_KIT D36](HOST_KIT.md#d36), amended 3 December 2026).
+
+- **What moves:** ScummVM's own game and build stamps only (patches 0005 and 0008, and the two excerpts of the host kit that the runtime's identity now counts).
+  Every adventure executable is rebuilt at the next conversion, as with any patch change.
+- **Same state as everywhere:** `enabled` of the profile's header `[Retro-Recomp.Profile]`. A game started by double-click or by its Linux launcher, without the variable, looks for
+  `datas/profiles/<executable name without .exe>.ini` and uses it when it says `enabled=1`; the variable, when set, still wins; `RETRO_RECOMP_SETTINGS_SHARED` (a launch that asks for the
+  console's settings) keeps the base file. The name goes through the host kit's own test, the same function as before.
+- **Switched on:** the values in use go to the base file's `[Adventure]` section, the profile is made from it when there is none (the host kit's own first copy, cut from its source
+  at build time like the name test: the same bytes as the converter's copy, checked on the four base files of the kit's tests), `enabled=1` is written, the profile's values take the place of the shared
+  ones and the game's own lines of those keys are noted as at a profile start. **Switched off:** `enabled=0`, the profile kept, the base file's values back. Both apply the values at once (full screen,
+  scaling, aspect, picture effect, CRT, volumes) and close the options with a notice; a key the profile lacks stays until the next start. No row is active in a multiplayer session, or when the name is refused.
+
 ## Every machine on the kit: tools to time a game (next release)
 
 For the timed passes before the release; nothing a player sees or runs ([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). The timing report
