@@ -140,9 +140,8 @@ class ProfileTests(unittest.TestCase):
 
     def test_the_game_is_found_however_the_install_is_packed(self):
         # A player's 3DPool and Bart archives (Discord, 4 December 2026) were refused: the rule asked only the archive's first
-        # folder. The same install inside another folder, with its release in the folder's name or at the archive's root is chosen.
-        for folder, archive in (('Games/Game', 'Synthetic.lha'), ('Game_v1.2_0621', 'Synthetic.lha'), ('Game (2 Disk)', 'Synthetic.lha'),
-                                ('', 'Game.lha'), ('', 'Game_v1.2_0621.lha'), ('', 'Game (AGA).lha')):
+        # folder. The same install inside another folder or with its release in the folder's name is chosen.
+        for folder, archive in (('Games/Game', 'Synthetic.lha'), ('Game_v1.2_0621', 'Synthetic.lha'), ('Game (2 Disk)', 'Synthetic.lha')):
             with self.subTest(folder=folder, archive=archive):
                 prefix = folder + '/' if folder else ''
                 path = self.write(install(prefix + 'Intro.Slave', prefix + 'Game.Slave', data=((prefix + 'data/Disk.1', b'\x01' * 64),)),
@@ -151,6 +150,18 @@ class ProfileTests(unittest.TestCase):
                 self.assertIs(profile_for_path(path), get_profile('amiga'))
                 self.assertEqual(amiga.read_input(path).slave_path, prefix + 'Game.Slave')
                 path.unlink()
+
+    def test_slaves_at_the_archives_root_are_several_games_whatever_its_name(self):
+        # Review M5: the archive's file name decided « one game or several », so a renamed copy changed identity. It never decides.
+        from retrorecomp.batch import identify_all
+        found = []
+        for archive in ('Game.lha', 'Game_v1.2_0621.lha', 'Game (AGA).lha', 'Copy of pool.lha'):
+            with self.subTest(archive):
+                path = self.write(install('Intro.Slave', 'Game.Slave', data=(('data/Disk.1', b'\x01' * 64),)), archive)
+                self.assert_several_games(path, ('Intro.Slave', 'Game.Slave'))
+                found.append([item.sha256 for item in identify_all(path)])
+                path.unlink()
+        self.assertEqual(len({tuple(identities) for identities in found}), 1)     # the same bytes, the same games, any name
 
     def test_a_collection_stays_refused_in_any_packing(self):
         for names, archive in ((('Games/Pack/One.Slave', 'Games/Pack/Two.Slave'), 'Synthetic.lha'),

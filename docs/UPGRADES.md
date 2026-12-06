@@ -789,30 +789,40 @@ release before, on the same folder, reads the same copy; nothing it wrote is nee
 
 A player's report (Discord, 4 December 2026): WHDLoad archives with two slaves, among them 3DPool and Bart vs. the Space Mutants,
 showed « Unknown console · skipped ». The rule that picks the game's slave asked only the archive's first folder. It now finds the
-install's folder anywhere above the slave, with its release cut from its name (`3DPool_v1.2_0621`, `Game (2 Disk)`), and, for slaves
-at the archive's root, takes the archive's own name. An archive of several games (Bloodwych & Extended Levels) is never guessed:
+install's folder anywhere above the slave, with its release cut from its name (`3DPool_v1.2_0621`, `Game (2 Disk)`). The archive's
+file name never decides: slaves at the archive's root, with no folder to be named after, are several games, so a renamed copy is
+the same install with the same identity. An archive of several games (Bloodwych & Extended Levels) is never guessed:
 each of its slaves becomes a game of its own, one row each in the window and on the command line, with its own identity (the
-SHA-256 of « archive SHA-256:slave »), title (the slave's name), report, library folder and export. An archive of one game keeps
+SHA-256 of « archive SHA-256:slave »), title (the slave's name), report, library folder, box and export. An archive of one game keeps
 the archive's SHA-256, so no existing export, report or shared path changes identity. The mechanism is generic: an optional
 `variants(path)` hook on a machine's profile, whose contract is in [ARCHITECTURE.md](ARCHITECTURE.md#variants-one-file-several-games);
-only the Amiga declares it. The collection's reconversion and upgrade, the recipe mode and the ROM lookup find each game again from
-the identity its report recorded. Read as one game, such an archive's row names the Amiga and says « Several games · not converted »
-in the eight languages. `RetroRecomp.py convert` of such an archive converts each game; with `--json` it prints the list of their
-results (one game: its result, as before). An interrupted queue saved by an earlier version is still restored.
+only the Amiga declares it, and a file is still recognised once (an archive of one game is read as often as before). The
+collection's reconversion and upgrade, the recipe mode and the ROM lookup find each game again from the identity its report
+recorded. An archive of several slaves none of which reads as a game names the Amiga and says « Several games · not converted » in
+the eight languages. `RetroRecomp.py convert` of such an archive converts each game; with `--json` it prints the list of their
+results (one game: its result, as before), and a failure names the games made beside it; `inspect` lists each game. The window
+keeps each game's own choices (box, PAL/NTSC) and its place in an interrupted queue; a queue saved by an earlier version is still
+restored. The window's Kickstart check reads the game's own slave.
 `resload_GetCustom` now answers TRUE when the (empty) Custom string fits, as WHDLoad does: it always answered FALSE, and Bloodwych's
-slaves (both games of the archive, and `Bloodwych.lha`) stopped at once with « CUSTOM parameter value is invalid ». The games of one
-archive share the folder of the files the install saves (`datas/games/amiga-<archive SHA-256>/saves`), as the slaves of one WHDLoad
-folder do: Bloodwych - Extended Levels transfers a Bloodwych position. Quick states and settings stay per game; an archive of one
-game keeps its folder.
+slaves (both games of the archive, and `Bloodwych.lha`) stopped at once with « CUSTOM parameter value is invalid ». An icon's
+`Custom=` text is not read: the string stays empty (CUSTOM1 to CUSTOM5 are). The games of one archive share the folder of the files
+the install saves (`datas/games/amiga-<archive SHA-256>/saves`), as the slaves of one WHDLoad folder do: Bloodwych - Extended Levels
+transfers a Bloodwych position. Quick states and settings stay per game; an archive of one game keeps its folder. « Delete game… »
+with its saves takes that shared folder only with the last game of the archive still exported.
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_whdload.py`, `amiga.py`, `amiga_conversion.py`,
-`amiga_kickstart.py`, `amiga_knowledge.py`, `systems/amiga.py`, `native/amiga_whdload/rr_resload.c`); `batch.py`, `gui_queue.py`, `gui_collection.py`, `rom_sources.py`,
-`queue_state.py`, `netplay_recipe.py` and `RetroRecomp.py` are in no stamp. No other machine.
+`amiga_kickstart.py`, `amiga_knowledge.py`, `systems/amiga.py`, `native/amiga_whdload/rr_resload.c`,
+`native/amiga_machine/amiga_player.c`, and a comment in `native/amiga_machine/amiga_session.cpp`); `batch.py`, `gui_queue.py`,
+`gui_conversion.py`, `gui_collection.py`, `gui_titles.py`, `game_details.py`, `game_removal.py`, `rom_sources.py`, `queue_state.py`,
+`netplay_recipe.py` and `RetroRecomp.py` are in no stamp. No other machine.
 
 **Proof:** `tests/test_amiga_profile.py` (each packing, collections in every packing, an archive chosen before keeps its slave,
-the row of a refused archive; `SeveralGamesTests`: rows and identities, an archive of one game unchanged, reconversion and the ROM
-lookup from a report, the lobby, the conversion given its game, the Kickstart of the chosen game, the Amiga 1200 per archive, the
-window's rows, an older saved queue). On the 4,788 archives of the maintainer's library: 40 with several slaves, the same 29 chosen as
+root slaves several games under any name; `SeveralGamesTests`: rows and identities, one recognition per file and no more reads
+than before, a box per game, an archive of one game unchanged, reconversion and the ROM lookup from a report, the lobby, the
+conversion given its game, the Kickstart of the chosen game (also the window's check), the Amiga 1200 per archive, the window's
+rows, a restored queue and a reload per game, an older saved queue, the refused row, Delete game and the shared saves, `inspect`,
+the readable-title lookup); `tests/amiga_resload_harness.c` (GetCustom). An independent review (6 December 2026) found the
+recognition run twice, the box, queue and Kickstart-check keys and the archive-name rule; each is fixed with its test. On the 4,788 archives of the maintainer's library: 40 with several slaves, the same 29 chosen as
 before; the 11 others now give one game per slave.
 
 ## Commodore Amiga 500: Kickstart 1.2 and the 3.1 for the A500, A600 and A2000 (next release)

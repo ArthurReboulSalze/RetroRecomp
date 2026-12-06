@@ -30,7 +30,9 @@ guessed: from the next release each of its slaves is a game of its own, one row 
 « archive SHA-256:slave member name »), report, library folder and export, titled with the slave's own name
 ([variants](ARCHITECTURE.md#variants-one-file-several-games)); before, it was refused (« Unknown console »). A machine is chosen per
 archive: the Amiga 1200 when it sits in an Amiga 1200 folder or one of its games asks for a 68020 or AGA. The install's folder is found wherever it sits in the archive (next release): inside
-another folder, with its release in its name (`3DPool_v1.2_0621/`) or, for slaves at the archive's root, the archive's own name.
+another folder or with its release in its name (`3DPool_v1.2_0621/`). The archive's file name never decides: several slaves at the
+archive's root are several games, whatever the archive is called. Known limit (plausible, none in the maintainer's library): a
+collection whose games sit in sub-folders, where exactly one slave bears its sub-folder's name, is read as that one game.
 The archive's first folder is still asked first: on the 4,788 archives the same 29 slaves are chosen and the same 11 archives refused.
 The detection and the conversion choose with the same rule (`amiga_whdload.slave_choice`, 1.10.0). The archive is read in place and never
 changed. An install that asks for a Kickstart uses the player's own image (section 2a); Retro-Recomp supplies none, fetches none
@@ -235,7 +237,8 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   it off for speed (`DENISE_CLX_SPR_SPR`, `DENISE_CLX_SPR_PLF`, `DENISE_CLX_PLF_PLF`), which would have hidden every collision from a game
   that reads CLXDAT. Apidya reads it never (0 reads in 1,700 frames); Blood Money does (36 reads over the 2,500 frames of the standard
   route, and its RAM then differs from frame 859 of that route with the detection on).
-- (1.7.2) The files an install saves go to `datas/games/amiga-<identity>/saves`, below that folder only, whole or not at all (a temporary file replaces the old
+- (1.7.2) The files an install saves go to `datas/games/amiga-<identity>/saves` (one game of an archive of several: the archive's
+  SHA-256, shared by its games, next release), below that folder only, whole or not at all (a temporary file replaces the old
   one once every byte is flushed and closed; a refusal is reported to the slave as a full disk and leaves the file and the game's view of it as they were).
   Shown on one game, 5th Gear (`tools/amiga_saves_check.py`, 8 November 2026): it writes `5thgear.highs` by itself on the exploration route, a relaunch keeps it, a fresh
   process reads it (through a one-byte-changed copy: the game saved what its install already holds), a quick state does not roll it back, a damaged file never stops the

@@ -338,17 +338,18 @@ _RELEASE_TAIL = re.compile(r'(?i)(_v\d.*|\s*[\(\[].*)$')
 
 
 def _install_name(text: str) -> str:
-    """The install's own name in a folder or archive name, its release tail cut (`_RELEASE_TAIL`), letters and digits only."""
+    """The install's own name in a folder name, its release tail cut (`_RELEASE_TAIL`), letters and digits only."""
     return _plain(_RELEASE_TAIL.sub('', text))
 
 
-def _named_after_its_folder(slaves: list, archive_name: str = '') -> list:
+def _named_after_its_folder(slaves: list) -> list:
     """The slaves named as the install ("Superfrog/Superfrog.slave" beside "Superfrog/SuperfrogIntro.slave"): the game, the others
     being its intro, an editor or a helper. The install is any folder above the slave, so that the same install repacked inside
     another folder ("Games/3DPool/3DPool.Slave") or with its release in the folder's name ("3DPool_v1.2_0621/") is read the
-    same. When no slave is named as a folder above it (slaves at the archive's root), the archive's own name stands for the
-    install's folder. A collection of several games names none of them so, or names each after its own folder: refused.
-    The archive's first folder is asked first, as before 1.15.0, so every archive chosen then keeps its slave."""
+    same. A collection of several games names none of them so, or names each after its own folder: refused. Slaves at the
+    archive's root have no folder to be named after: several of them are several games. The archive's FILE NAME never decides
+    (review M5, 6 Dec 2026): a renamed copy is the same install, with the same identity. The archive's first folder is asked
+    first, as before 1.15.0, so every archive chosen then keeps its slave."""
     def stem(member) -> str:
         return _plain(posixpath.splitext(posixpath.basename(member.name))[0])
     for folders in (lambda m: m.name.split('/')[:1], lambda m: m.name.split('/')[:-1]):
@@ -356,17 +357,12 @@ def _named_after_its_folder(slaves: list, archive_name: str = '') -> list:
                                                                 for name in (_plain(part), _install_name(part))}]
         if named:
             return named
-    # Only slaves at the archive's root stand for an install without a folder: an install folder that names no slave is a collection
-    # (« Vroom&DataDisk/ » holds Vroom.Slave and DataDisk.Slave), never settled by the archive's name.
-    if not archive_name or any('/' in m.name for m in slaves):
-        return []
-    return [m for m in slaves if stem(m) == _install_name(posixpath.splitext(posixpath.basename(archive_name))[0])]
+    return []
 
 
-def slave_choice(slaves: list, choose: str | None = None, archive_name: str = '') -> list:
+def slave_choice(slaves: list, choose: str | None = None) -> list:
     """The candidates for an install's slave among its archive's slaves; exactly one means it is chosen. `choose` names it;
-    without it a lone slave is the game, else the one named as the install (`_named_after_its_folder`; `archive_name` is the
-    archive's file name, used only when no folder names a slave). When that name is found more than once and every copy is
+    without it a lone slave is the game, else the one named as the install (`_named_after_its_folder`). When that name is found more than once and every copy is
     the same file (same size and stored CRC), the shallowest copy wins: some installs also keep their slave in their data
     folder ("WesternGames/WesternGames.Slave", its icon beside it, and the same "WesternGames/data/WesternGames.slave").
     Different files of that name, a collection of several games (none named so): refused, never guessed. The converter's
@@ -375,7 +371,7 @@ def slave_choice(slaves: list, choose: str | None = None, archive_name: str = ''
         return [m for m in slaves if m.name == choose]
     if len(slaves) == 1:
         return list(slaves)
-    named = _named_after_its_folder(slaves, archive_name)
+    named = _named_after_its_folder(slaves)
     if len(named) > 1 and len({(m.size, m.crc) for m in named}) == 1:
         depth = min(m.name.count('/') for m in named)
         top = [m for m in named if m.name.count('/') == depth]
@@ -384,15 +380,15 @@ def slave_choice(slaves: list, choose: str | None = None, archive_name: str = ''
     return named
 
 
-def install(blob: bytes, choose: str | None = None, archive_name: str = '') -> Install:
+def install(blob: bytes, choose: str | None = None) -> Install:
     """Describe a WHDLoad install archive. With several slaves, `choose` names the one to use; without it the one named as the
-    install's folder (or, with no such folder, as the archive `archive_name`) is the game (`slave_choice`), and an archive where
-    no single slave is (a collection) is refused, never guessed."""
+    install's folder is the game (`slave_choice`), and an archive where no single slave is (a collection) is refused, never
+    guessed."""
     listed = amiga_lha.members(blob)
     slaves = [m for m in listed if m.name.lower().endswith('.slave')]
     if not slaves:
         raise InstallError('no WHDLoad slave in this archive')
-    chosen = slave_choice(slaves, choose, archive_name)
+    chosen = slave_choice(slaves, choose)
     if len(chosen) != 1:
         raise InstallError('choose one slave: ' + ', '.join(m.name for m in slaves))
     member = chosen[0]
