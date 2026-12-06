@@ -30,9 +30,6 @@ from .gui_common import INTERFACE_PREFERENCES, SENDING_AVAILABLE, SEND_EVERY
 LOG_KEEP = 5000
 DRAIN_BUDGET = 0.030
 LOG_SHOWN = 8
-PULSE_MAXIMUM = 100         # the moving bar's own range: 200 ticks of PULSE_MS for a round trip (3 seconds)
-PULSE_MS = 15
-
 
 
 def short_error(message: str, limit: int = 90) -> str:
@@ -459,8 +456,17 @@ class ConversionMixin:
         if getattr(self, 'queue_pill', None) is None:
             return
         games, covers = self.queue_counts()
-        parts = ([self.tr('queue_pill', count=games)] if games else []) + \
-                ([self.tr('queue_pill_covers', count=covers)] if covers else [])
+        line = getattr(self, 'line', None)
+        if games and line is not None:
+            # The conversions' count (Arthur, 6 Dec 2026): the games running now, then finished / all of the line (the queue's
+            # rows and the reconversions that joined it).
+            running, finished, _ = line.task_counts()
+            finished += self.completed_jobs
+            counted = self.tr('queue_indicator', running=len(self.running_jobs) + running, done=finished,
+                              total=finished + games)      # after Stop, the games that will not start leave the total
+        else:
+            counted = self.tr('queue_pill', count=games) if games else ''
+        parts = ([counted] if counted else []) + ([self.tr('queue_pill_covers', count=covers)] if covers else [])
         self.show_queue_pill(' · '.join(parts))
 
     def set_controls(self, enabled):
@@ -596,46 +602,25 @@ class ConversionMixin:
         lines.clear()
 
     def progress_pulse(self, maximum=1):
-        """The converter's bar moves (one Tk timer, no loop) while a conversion runs, whichever view started it.
-        An indeterminate ttk bar folds `value` back and forth over 0..maximum, one step per tick: with the number of
-        games as maximum (1 for one game) every step wrapped and the block flickered at both ends (seen on Tk 9). The
-        pulse therefore has its own fixed maximum; the games' count waits in `progress_total` for the counted bar.
-        A pulse already running is left alone: restarting it on every call would rewind it."""
+        """The window's small circle turns (one Tk timer, no loop) while a conversion runs, whichever view started it. The
+        number of games waits in `progress_total` for the indicator's « done/total ». A circle already turning is left alone."""
         if getattr(self, 'progress', None) is None:
             return
         self.progress_total = max(1, maximum)
-        if getattr(self, 'progress_pulsing', False):
-            return
-        self.progress.stop()
-        self.progress.configure(mode='indeterminate', value=0, maximum=PULSE_MAXIMUM)
-        self.progress.start(PULSE_MS)
-        self.progress_pulsing = True
+        self.progress.start()
 
     def progress_total_set(self, total):
-        """The games of the running line changed (a game joined): kept for the counted bar, the pulse untouched."""
+        """The games of the running line changed (a game joined): kept for the indicator."""
         self.progress_total = max(1, total)
-        if not getattr(self, 'progress_pulsing', False) and getattr(self, 'progress', None) is not None:
-            self.progress.configure(maximum=self.progress_total)
 
     def progress_count(self, done):
-        """The first finished game turns the moving bar into the counted one."""
-        if getattr(self, 'progress', None) is None:
-            return
-        if str(self.progress.cget('mode')) != 'determinate' or getattr(self, 'progress_pulsing', False):
-            self.progress.stop()
-            self.progress_pulsing = False
-            self.progress.configure(mode='determinate', maximum=getattr(self, 'progress_total', 1))
-        self.progress.configure(value=done)
+        """A game finished: the indicator's count follows (the circle keeps turning until the line ends)."""
+        self.update_queue_pill()
 
     def progress_rest(self):
-        """A conversion ended or was stopped: the bar stops moving and is a plain one again."""
-        if getattr(self, 'progress', None) is None:
-            return
-        if str(self.progress.cget('mode')) == 'determinate' and not getattr(self, 'progress_pulsing', False):
-            return                  # a counted bar keeps what it reached
-        self.progress.stop()
-        self.progress_pulsing = False
-        self.progress.configure(mode='determinate', value=0, maximum=getattr(self, 'progress_total', 1))
+        """A conversion ended or was stopped: the circle stops."""
+        if getattr(self, 'progress', None) is not None:
+            self.progress.stop()
 
     def drain(self):
         lines = []
@@ -680,6 +665,7 @@ class ConversionMixin:
                     self.table.set(row, 'status', self.row_running_text(event[1]))
                     self.row_status[row] = 'converting'
                     self.table.see(row)
+                    self.update_queue_pill()
                     if not self.cancel.is_set():
                         self.set_status('batch_running', completed=self.completed_jobs,
                                         total=len(self.active_rows), active=len(self.running_jobs))
@@ -809,6 +795,8 @@ class ConversionMixin:
                     self.cover_missing(*event[1:])
                 elif kind == 'cover_drop':
                     self.cover_drop_paths(event[1])
+                elif kind == 'cover_title_done':
+                    self.cover_title_done(*event[1:])
                 elif kind == 'cover_drop_error':
                     self.messages.put(('log', self.tr('cover_ask_no_drop')))
                 elif kind == 'reconverted':
@@ -835,6 +823,8 @@ class ConversionMixin:
         self.app.after(1 if more else 100, self.drain)
 
     def play(self):
+        """Start the one selected game that was converted (no button or menu entry of conversion mode calls it any more, 6 Dec
+        2026: Play lives in Compiled Games; it stays the one place the queue launches a game, with its settings profile)."""
         rows = self.table.selection()
         if self.busy or len(rows) != 1:
             return

@@ -41,7 +41,6 @@ from .gui_common import (
     INTERFACE_PREFERENCES, EDGE, STATUS_MARK,
 )
 from . import gui_icons
-from .gui_icons import HERO_CONVERT
 from .gui_drawing import (
     HATCH_SPACING, HEADER_SCALE, HEADER_HEIGHT, PORTRAIT_SIZE, NUMBER_MARKS, compact_number, _scaled_photo,
     _portrait_photo, frame_side, _framed, _portrait_picture, _tint, _colour, NAME_GOLD, NAME_AMBER, NAME_LIGHT,
@@ -67,6 +66,7 @@ from .gui_estimates import EstimatesMixin
 from .gui_welcome import WelcomeMixin
 from .gui_front_end import FrontEndMixin
 from .gui_multiplayer import MultiplayerMixin
+from .gui_panel import ConversionPanelMixin
 from .gui_object_store import ObjectStoreMixin
 
 
@@ -86,7 +86,8 @@ def warm_modules():
 
 class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, UpdatesMixin, OptionsMixin,
                  SharingMixin, ReportsMixin, AccountMixin, LeaderboardMixin, FirmwareSearchMixin, MissingCoversMixin,
-                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin, TitlesMixin):
+                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin, TitlesMixin,
+                 ConversionPanelMixin):
     """The window. Its methods live in the mixins above, one responsibility each; no name is
     defined twice, so the order of the bases decides nothing."""
     def __init__(self, app: tk.Tk):
@@ -395,8 +396,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         body.bind('<Configure>', self.draw_background)
         body.pack(fill='both', expand=True)
         body.columnconfigure(0, weight=1)
-        body.rowconfigure(1, weight=4, minsize=100)
-        body.rowconfigure(7, weight=2, minsize=52)
+        body.rowconfigure(1, weight=1, minsize=100)       # the queue area: the left panel, the list over the log (gui_panel)
         toolbar = ttk.Frame(body)
         self.toolbar = toolbar
         toolbar.grid(row=0, column=0, sticky='ew', padx=EDGE, pady=(16, 10))
@@ -426,13 +426,18 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.icon_button(self.queue_actions, 'clear', 'tip_clear', self.clear, 'clear').pack(side='left', padx=(6, 0))
         # One button for both views, right after the visible view's buttons:
         # the same as recompiling at closing, for games with new paths only.
+        # Open folder (Arthur, 6 Dec 2026, U3): at the top in both modes, just left of New paths, always the same games folder.
+        self.open_folder_button = self.icon_button(toolbar, 'open_folder', 'tip_open_folder', self.open_output, 'folder',
+                                                   managed=False)
+        self.open_folder_button.pack(side='left', padx=(12, 0))
         self.new_paths_buttons = []
-        self.new_paths_button(toolbar).pack(side='left', padx=(12, 0))
+        self.new_paths_button(toolbar).pack(side='left', padx=(8, 0))
         # Pictures only, with their hover hints, so the bar fits every language; the right-hand end, from the edge:
         # a problem report (an account needed, like the one of the Help window), then the rarely used buttons. (The
         # ROM count moved to the middle of the status line, 20 Nov 2026.)
         self.report_button = self.icon_button(toolbar, 'report_title', 'tip_report_problem',
                                               lambda: self.report_problem('manual'), 'report', managed=False)
+        self.plain_picture(self.report_button, 'report')       # a plain pictogram with no frame, never the accent (U2)
         if SENDING_AVAILABLE:
             self.report_button.pack(side='right', padx=(0, 12))
         self.credits_button = self.button(toolbar, self.tr('credits'), self.show_credits, 'tip_credits')
@@ -456,7 +461,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.options_button = self.icon_button(toolbar, 'options', 'tip_options', self.show_options, 'options')
         self.options_button.pack(side='right', padx=(0, 8))
         # Shared discoveries: visible beside the queue and the collection (a brain; the menu opens under it).
-        self.knowledge_button = self.icon_button(toolbar, 'knowledge', 'tip_knowledge', self.knowledge_menu, 'network')
+        self.knowledge_button = self.icon_button(toolbar, 'knowledge', 'tip_knowledge', self.knowledge_menu, 'book_in')
         self.knowledge_button.pack(side='right', padx=(0, 8))
         # The community's Discord server, in the web browser: left of Knowledge (Arthur's placement, 21 Nov 2026).
         self.discord_button = self.icon_button(toolbar, 'discord', 'tip_discord', self.open_discord, 'discord', managed=False)
@@ -473,8 +478,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # « Visible » (M1), right of Multiplayer: this PC can be found and called on the local network; off at every start.
         self.visible_switch_create(self.toolbar_centre).pack(side='left', padx=(6, 0))
 
-        table_frame = ttk.Frame(body)
-        table_frame.grid(row=1, column=0, sticky='nsew', padx=EDGE)
+        list_pane = self.queue_area_create(body)
+        table_frame = ttk.Frame(list_pane)
+        table_frame.pack(fill='both', expand=True)
         self.table = ttk.Treeview(table_frame, columns=('title', 'system', 'video', 'size', 'cover', 'status'), show='headings', selectmode='extended', height=3)
         for key, width in (('title', 350), ('system', 125), ('video', 115), ('size', 70), ('cover', 100), ('status', 210)):
             self.table.heading(key, command=lambda column=key: self.sort_queue(column))    # gui_queue: click to sort
@@ -489,7 +495,6 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.hint(self.table, 'tip_table')
         scrollbar.pack(side='right', fill='y')
         self.table.bind('<<TreeviewSelect>>', lambda event: self.selection_changed())
-        self.table.bind('<Double-1>', lambda event: self.play())
         self.table.bind('<Button-3>', self.queue_menu)
         self.table.bind('<Delete>', lambda event: self.remove_selected())
         self.table.bind('<Control-a>', lambda event: (self.select_all_rows(), 'break')[1])
@@ -507,23 +512,15 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.update_empty_state()
         self.table.bind('<Configure>', self.layout_empty_state, add='+')
 
-        selection = ttk.Frame(body)
-        selection.grid(row=2, column=0, sticky='ew', padx=EDGE, pady=(8, 12))
-        # Pictures only, with their hints (the text stays set on each button).
-        self.cover_button = self.icon_button(selection, 'choose_cover', 'tip_choose_cover', self.choose_cover,
-                                             'cover_choose')
-        self.cover_button.pack(side='left')
-        self.auto_cover_button = self.icon_button(selection, 'auto_cover', 'tip_auto_cover', self.automatic_cover,
-                                                  'cover_auto')
-        self.auto_cover_button.pack(side='left', padx=8)
-        self.play_button = self.icon_button(selection, 'play', 'tip_play', self.play, 'play_game', managed=False)
-        self.play_button.configure(state='disabled')
-        self.play_button.pack(side='left')
+        # Under the list, the video timing of the selected game (its other controls moved: the cover into a row's right-click
+        # menu, Game memory into the Knowledge menu, Play out of this mode, Open folder to the toolbar).
+        selection = ttk.Frame(list_pane)
+        selection.pack(fill='x', pady=(8, 0))
         # The video timing: a small screen in front of its list, carrying the hint the word used to.
         self.video_icon = gui_icons.pixel_picture(app, 'screen', COLORS['muted'])   # kept: Tk drops a picture nobody holds
         self.video_label = ttk.Label(selection, text=self.tr('video_timing'), compound='image', image=self.video_icon)
         self.name_picture(self.video_label, 'video_timing')
-        self.video_label.pack(side='left', padx=(18, 6))
+        self.video_label.pack(side='left', padx=(0, 6))
         self.hint(self.video_label, 'tip_video_timing', 'video_timing')
         self.video_name = tk.StringVar(value=self.tr('auto'))
         self.video_field = ttk.Combobox(selection, textvariable=self.video_name,
@@ -532,48 +529,29 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.video_field.bind('<<ComboboxSelected>>', self.change_video)
         self.controls.append(self.video_field)
         self.hint(self.video_field, 'tip_video_timing')
-        self.memory_button = self.icon_button(selection, 'memory', 'tip_memory', self.show_library, 'memory_chip',
-                                              managed=False)
-        self.memory_button.pack(side='right')
-        # The detail row: the selected game's line, and on its right the queue's counter (place_queue_pill).
-        self.detail_row = ttk.Frame(body)
-        self.detail_row.grid(row=3, column=0, sticky='ew', padx=EDGE, pady=(0, 12))
-        ttk.Label(self.detail_row, textvariable=self.detail, style='Muted.TLabel', wraplength=850).pack(
-            side='left', fill='x', expand=True)
-        self.queue_pill_create(body)
 
-        actions = ttk.Frame(body)
-        actions.grid(row=4, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
-        # Pictures only (the text stays set on each button, its hint starts with it): every row of the queue against
-        # the selected rows, gold for the main one. Convert alone also says its word (a player's remark, 3 December 2026: the
-        # one button everybody needs on this page), under a larger picture (Arthur's form B, the same evening); its hint keeps
-        # the full name.
-        self.start_button = self.icon_button(actions, 'start', 'tip_start', self.start, HERO_CONVERT, managed=False,
-                                             hero=True)
-        self.start_button.configure(text=self.tr('start_word'))
-        self.name_picture(self.start_button, 'start_word')
-        self.convert_face_update()
-        self.start_button.pack(side='left')
-        self.selected_button = self.icon_button(actions, 'start_selected', 'tip_start_selected',
-                                                lambda: self.start(selected=True), 'convert_selected', managed=False)
+        # The left panel's big drawn buttons (Arthur's sheet 01 C): every row of the queue against the selected rows, then Stop and
+        # Retry. Their word is drawn under their picture (gui_panel.panel_faces_update); the hint keeps the full name.
+        panel = self.side_panel
+        self.start_button = self.icon_button(panel, 'start', 'tip_start', self.start, 'convert_fan', managed=False, hero=True)
+        self.start_button.configure(style='Convert.Toolbar.TButton')
+        self.selected_button = self.icon_button(panel, 'start_selected', 'tip_start_selected',
+                                                lambda: self.start(selected=True), 'convert_one', managed=False, hero=True)
         self.selected_button.configure(state='disabled')
-        self.selected_button.pack(side='left', padx=(8, 0))
-        self.stop_button = self.icon_button(actions, 'stop', 'tip_stop', self.stop, 'stop', managed=False)
+        self.stop_button = self.icon_button(panel, 'stop', 'tip_stop', self.stop, 'stop', managed=False)
         self.stop_button.configure(state='disabled')
-        self.stop_button.pack(side='left', padx=8)
         # Retry: the rows that failed or were stopped, as one more batch.
-        self.retry_button = self.icon_button(actions, 'retry', 'tip_retry', self.retry_failed, 'retry_failed',
-                                             managed=False)
+        self.retry_button = self.icon_button(panel, 'retry', 'tip_retry', self.retry_failed, 'retry_failed', managed=False)
         self.retry_button.configure(state='disabled')
-        self.retry_button.pack(side='left')
-        open_button = self.icon_button(actions, 'open_folder', 'tip_open_folder', self.open_output, 'folder',
-                                       managed=False)
-        open_button.pack(side='right')
-        self.progress = ttk.Progressbar(body, mode='determinate')
-        self.progress.grid(row=5, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
-        ttk.Label(body, textvariable=self.status, wraplength=850).grid(row=6, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
-        log_frame = tk.Frame(body, bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['border'])
-        log_frame.grid(row=7, column=0, sticky='nsew', padx=EDGE)
+        for button, word in ((self.start_button, 'start_all_word'), (self.selected_button, 'start_word'),
+                             (self.stop_button, 'stop'), (self.retry_button, 'retry_word')):
+            self.name_picture(button, word)
+        self.panel_buttons_create()
+        self.panel_faces_update()
+        # The log (the terminal), folded to its caption: the player pulls it open (gui_panel.log_pane_create).
+        log_pane = self.log_pane_create(self.queue_split)
+        log_frame = tk.Frame(log_pane, bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['border'])
+        log_frame.pack(fill='both', expand=True)
         self.log = tk.Text(log_frame, height=2, font=(mono_family(self.app), 9), bg=COLORS['field'],
                            fg=COLORS['muted'], relief='flat', padx=10, pady=9,
                            state='disabled', wrap='word', insertbackground=COLORS['gold'])

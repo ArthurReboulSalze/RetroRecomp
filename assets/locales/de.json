@@ -1444,7 +1444,12 @@
     "mp_call_preparing": "{name} hat ja gesagt und öffnet einen Raum…",
     "mp_call_refused": "{name} hat abgelehnt.",
     "mp_call_busy": "{name} beantwortet gerade einen anderen Anruf. Versuch es gleich noch einmal.",
-    "mp_call_none": "Keine Antwort."
+    "mp_call_none": "Keine Antwort.",
+    "queue_indicator": "{running} aktiv · {done}/{total}",
+    "log_pane": "Konvertierungsprotokoll",
+    "start_all_word": "Alle konvertieren",
+    "retry_word": "Erneut",
+    "cover_into_exe": "Das Cover für die Exe…"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

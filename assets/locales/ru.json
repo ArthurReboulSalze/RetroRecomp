@@ -1444,7 +1444,12 @@
     "mp_call_preparing": "{name} согласился и открывает комнату…",
     "mp_call_refused": "{name} отказал.",
     "mp_call_busy": "{name} отвечает на другой вызов. Попробуйте чуть позже.",
-    "mp_call_none": "Нет ответа."
+    "mp_call_none": "Нет ответа.",
+    "queue_indicator": "{running} в работе · {done}/{total}",
+    "log_pane": "Журнал конвертации",
+    "start_all_word": "Конвертировать всё",
+    "retry_word": "Повторить",
+    "cover_into_exe": "Обложка для exe…"
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",

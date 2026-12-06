@@ -30,24 +30,20 @@ class SharingMixin:
     """Sharing discoveries: knowledge export and import, the shared base and sending."""
 
     def knowledge_menu(self):
+        """The Knowledge book's click (Arthur, 6 Dec 2026, sheet 02 drawing B): no window, the four choices in a small menu under
+        the button, each one the action that was already there: update the base (the sync with the shared base, first, in gold and
+        bold since the owner's request of 28 November: it is what players come for), import the base, export the base and Game
+        memory. Signing in lives in the header and in Options; Sync says when it is needed."""
         menu = tk.Menu(self.app, tearoff=False, bg=COLORS['button'], fg=COLORS['text'],
                        activebackground=COLORS['selected'], activeforeground=COLORS['gold_hover'])
-        # The owner's request of 28 November 2026: the sync with the shared base is what players come for, so it is the
-        # first entry, in gold and bold; the file import and export follow below the separator.
-        if not SENDING_AVAILABLE:
-            # Sending arrives with the web service.
-            menu.add_command(label=self.tr('knowledge_export_web'), state='disabled')
-        else:
-            # One entry both ways: the local base first, then this account's discoveries.
+        if SENDING_AVAILABLE:
             menu.add_command(label=self.tr('knowledge_sync'), command=self.sync_shared_base,
                              foreground=COLORS['gold'], font=_bold_menu_font(menu))
-            # Signing out lives in the header (and Options); signing in stays
-            # here too, next to the send that needs it.
-            if not online.account():
-                menu.add_command(label=self.tr('knowledge_sign_in'), command=self.sign_in_dialog)
-        menu.add_separator()
+        else:
+            menu.add_command(label=self.tr('knowledge_sync'), state='disabled')    # arrives with the web service
         menu.add_command(label=self.tr('knowledge_import'), command=self.import_knowledge)
         menu.add_command(label=self.tr('knowledge_export'), command=self.export_knowledge)
+        menu.add_command(label=self.tr('memory'), command=self.show_library)
         button = self.knowledge_button
         popup_menu(menu, button.winfo_rootx(), button.winfo_rooty() + button.winfo_height())
 

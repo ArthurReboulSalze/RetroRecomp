@@ -14,6 +14,8 @@ from .dialogs import center_dialog, popup_menu
 from . import themes
 from .themes import PALETTE as COLORS
 from .gui_common import EDGE
+from .gui_spinner import Spinner
+from .ui_fonts import scaled
 from .compiled_games import LEVEL_STARS, Game, default_roots, scan, refresh
 from .path_profiles import STABLE_SHARED
 from .paths import APP_NAME
@@ -193,9 +195,10 @@ class CompiledGamesView(ttk.Frame):
         bottom = ttk.Frame(self)
         bottom.pack(fill='x',pady=(10,0))
         self.status = tk.StringVar()
+        # The window's small spinning circle (gui_spinner), as conversion mode's indicator has it: it replaces the yellow bar.
+        self.progress = Spinner(bottom,size=scaled(self,14))
+        self.progress.pack(side='left',padx=(0,8))
         ttk.Label(bottom,textvariable=self.status,style='Muted.TLabel',wraplength=820).pack(side='left')
-        self.progress = ttk.Progressbar(self,mode='indeterminate')
-        self.progress.pack(fill='x',pady=(7,4))
         # The last one or two converter lines, quiet and unframed.
         self.log_lines = deque(maxlen=2)
         self.log_text = tk.StringVar()
@@ -454,7 +457,7 @@ class CompiledGamesView(ttk.Frame):
         menu.add_command(label=self.tr('card_fetch_info'),command=lambda:self.card.search_games(self.chosen()),
                          state='disabled' if self.card.pending else 'normal')
         # The box-art window (gui_covers): one row per selected game, applied to the exports.
-        menu.add_command(label=self.tr('card_choose_cover'),command=lambda:self.owner.choose_compiled_covers(self.chosen()))
+        menu.add_command(label=self.tr('cover_into_exe'),command=lambda:self.owner.choose_compiled_covers(self.chosen()))
         # The covers the front-end shows (found online or chosen), into these executables (cover_apply.py, never a reconversion).
         menu.add_command(label=self.tr('compiled_apply_front_end_covers'),command=lambda:self.owner.apply_front_end_covers(
             self.chosen(),self.ask_cover_apply))
