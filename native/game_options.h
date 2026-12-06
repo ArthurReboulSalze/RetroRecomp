@@ -44,10 +44,12 @@ static inline bool rr_trigger_step(bool down, int value) {return down ? value >=
  * L2 and R2 are free for the game. */
 /* 1.9.0: Options, last (the stored entries and the capture ids of the others do not move): a press of its buttons opens the F2
  * tiles, F2 itself on the keyboard. It replaces the Guide button's fixed opening of the options page. */
-#define RR_COMBO_ROWS 9
+#define RR_COMBO_ROWS 10
 enum { RR_COMBO_QUIT, RR_COMBO_RESTART, RR_COMBO_SAVE, RR_COMBO_LOAD, RR_COMBO_FAST, RR_COMBO_MAX, RR_COMBO_OPTIONS,
        RR_COMBO_SHOT,        /* Screenshot (issue 7), after Options: a press; F10 unless the player moved it, no pad button by default */
-       RR_COMBO_FIRE };      /* Autofire on/off (D44): a press, F6 on the keyboard, no pad button by default */
+       RR_COMBO_FIRE,        /* Autofire on/off (D44): a press, F6 on the keyboard, no pad button by default */
+       RR_COMBO_REWIND };    /* Rewind (D50, 6 December 2026): held, Backspace on the keyboard, no pad button by default; shown only
+                             * where the kit offers it (rrhk_rewind_offered) */
 /* D44: the host's own actions outside this table (Pause/Menu, Change disc, the keypad...), one set per player, take combinations too.
  * The host describes them; RR_COMBO_HOST + row names one where a row of this table is named (RR_COMBO_ROWS is the chat). */
 #define RR_COMBO_HOST (RR_COMBO_ROWS + 1)
@@ -88,7 +90,8 @@ static const struct {
      "F2: fixed key"},
     {{L"screenshot_key0", L"screenshot_key1", L"screenshot_key2"}, L"screenshot_pad", 0, SDL_SCANCODE_UNKNOWN, 0, "Screenshot",
      "Press: screenshot", NULL, SDL_SCANCODE_F10},
-    {{NULL, NULL, NULL}, L"autofire_pad", 0, SDL_SCANCODE_F6, 0, "Autofire", "Press: autofire on/off", "F6: fixed key"}};
+    {{NULL, NULL, NULL}, L"autofire_pad", 0, SDL_SCANCODE_F6, 0, "Autofire", "Press: autofire on/off", "F6: fixed key"},
+    {{NULL, NULL, NULL}, L"rewind_pad", 0, SDL_SCANCODE_BACKSPACE, 0, "Rewind", "Hold: rewind", "Backspace: fixed key"}};
 static struct {
     /* file: where the options are read and written, the machine's datas/Retro-Recomp.ini or the game's profile (docs/HOST_KIT.md
      * D36); base: always datas/Retro-Recomp.ini, which keeps the base-only audio_device. Without a profile they are the same. */
@@ -854,6 +857,14 @@ static bool rr_options_fast_forward(int menu) {
     RrCombo *combo = &rr_options.combo[RR_COMBO_FAST];
     if (!rr_options.focused || rr_options.capture) {combo->held = 0; return false;}
     combo->held = rr_combo_live(combo);      /* at once: a longer combination stops it when it is complete */
+    return combo->held != 0;
+}
+/* D50: Rewind lasts while its whole combination is held, as Fast forward. */
+static bool rr_options_rewind(int menu) {
+    (void)menu;
+    RrCombo *combo = &rr_options.combo[RR_COMBO_REWIND];
+    if (!rr_options.focused || rr_options.capture) {combo->held = 0; return false;}
+    combo->held = rr_combo_live(combo);
     return combo->held != 0;
 }
 #endif

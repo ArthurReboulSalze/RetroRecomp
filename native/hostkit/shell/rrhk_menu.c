@@ -44,7 +44,9 @@ int rrhk_pad_rows_here(void) {
 int rrhk_action_row(void) { return rrhk.row - rrhk_pad_rows_here(); }
 /* 1.7.6: every control page ends with Restore defaults. */
 int rrhk_page_rows(void) {
-    return rrhk_pad_rows_here() + rrhk.machine->action_count + (rrhk.player ? 0 : RRHK_COMBO_ROWS) + (rrhk.gamepad_page ? 1 : 0) +
+    /* D50: player 1's combinations, the tenth (Rewind) only where it is offered: the other rows keep their places */
+    return rrhk_pad_rows_here() + rrhk.machine->action_count + (rrhk.player ? 0 : RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0)) +
+           (rrhk.gamepad_page ? 1 : 0) +
            stick_row() + 1;
 }
 bool rrhk_device_row(void) { return rrhk.gamepad_page && rrhk.row == rrhk_page_rows() - 2 - stick_row(); }
@@ -824,7 +826,7 @@ void rrhk_menu_icon(const RrhkMenuCtx *ctx, int x, int y, int icon) {
 /* The combinations below player 1's controls: Quit, Restart (1.7.5: then Quick save and Quick load). */
 int rrhk_combo_icon(int index) {
     static const int icons[] = {RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE, RR_ICON_ROW_LOAD, RR_ICON_ROW_SPEED,
-                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA, RR_ICON_ROW_AUTOFIRE};
+                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA, RR_ICON_ROW_AUTOFIRE, RR_ICON_ROW_RESTART};
     return index >= 0 && index < (int)(sizeof icons / sizeof icons[0]) ? icons[index] : RR_ICON_ROW_GENERIC;
 }
 

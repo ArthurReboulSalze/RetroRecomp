@@ -1962,6 +1962,14 @@
     "DirectInput programs lose the pad until it reconnects": "Los programas DirectInput pierden el mando hasta que se reconecte",
     "Setting the guns, once only... %d%%": "Ajustando las pistolas, solo una vez... %d%%",
     "Guns set": "Pistolas ajustadas",
-    "Guns not set: the game asks for it": "Pistolas sin ajustar: el juego lo pide"
+    "Guns not set: the game asks for it": "Pistolas sin ajustar: el juego lo pide",
+    "Rewind": "Rebobinar",
+    "Rewind: %s": "Rebobinar: %s",
+    "Hold: rewind": "Mantener: rebobinar",
+    "Backspace: fixed key": "Retroceso: tecla fija",
+    "Rewinding: %d s": "Rebobinando: %d s",
+    "Rewind: nothing further back": "Rebobinar: nada más atrás",
+    "The game saved here: no further back": "El juego guardó aquí: no más atrás",
+    "Not enough memory to rewind": "No hay memoria suficiente para rebobinar"
   }
 }

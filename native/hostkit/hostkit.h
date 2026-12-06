@@ -157,6 +157,7 @@ typedef struct RrhkUi {
      * preferences or from the machine's former file; after the start they live in the options (the audio callback reads
      * them). max_speed is the toggle of the backquote key (5x), fast_hold the Tab key or the right trigger (2.5x) held. */
     int audio_volume, audio_muted, max_speed, fast_hold;
+    int rewind_hold;                      /* D50: Backspace (1) or player 1's Rewind combination (2) held */
     char audio_device[256];
     char status[80];
     Uint64 status_until;
@@ -467,6 +468,9 @@ typedef struct RrhkMachine {
      * sets it from `clock` (seconds since 1970, the same on every seat) instead of this PC's time, here and at every restart
      * of the session. NULL: nothing to do. */
     void (*session_begin)(uint64_t clock);
+    /* D50 (6 December 2026): the machine rewinds in play through its snap hooks, proved first (a run, back, the same run: the same
+     * digests and pictures). false: no Rewind row nor control. A machine whose guest owns its loop (driven) is not offered yet. */
+    bool rewind;
     bool session_no_restart;          /* the machine cannot restart inside a session (its restart relaunches the process): the kit
                                        * refuses Shift+F1 and the pad's Restart there with a notice, and asks nothing of the others */
     /* A computer whose keyboard the host may type on in a session (session ABI 9; Arthur, 19 Nov 2026: the host types, guests

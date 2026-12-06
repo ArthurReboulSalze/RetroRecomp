@@ -1962,6 +1962,14 @@
     "DirectInput programs lose the pad until it reconnects": "DirectInput-Programme verlieren den Controller bis zur Neuverbindung",
     "Setting the guns, once only... %d%%": "Pistolen werden eingestellt, nur einmal... %d%%",
     "Guns set": "Pistolen eingestellt",
-    "Guns not set: the game asks for it": "Pistolen nicht eingestellt: das Spiel fragt danach"
+    "Guns not set: the game asks for it": "Pistolen nicht eingestellt: das Spiel fragt danach",
+    "Rewind": "Zurückspulen",
+    "Rewind: %s": "Zurückspulen: %s",
+    "Hold: rewind": "Halten: zurückspulen",
+    "Backspace: fixed key": "Rücktaste: feste Taste",
+    "Rewinding: %d s": "Zurückspulen: %d s",
+    "Rewind: nothing further back": "Zurückspulen: nichts weiter zurück",
+    "The game saved here: no further back": "Das Spiel hat hier gespeichert: nicht weiter",
+    "Not enough memory to rewind": "Zu wenig Speicher zum Zurückspulen"
   }
 }

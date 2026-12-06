@@ -13,7 +13,7 @@
  * other files of the kit use these names. A mismatch is a negative array size. */
 typedef char rrhk_menu_numbers_follow_game_options[
     (RRHK_MENU_CONTROLS == RR_CONTROLS_MENU && RRHK_MENU_PAGE == RR_GUN_MENU &&
-     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS == RR_COMBO_ROWS &&
+     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 1 == RR_COMBO_ROWS && RRHK_COMBO_REWIND == RR_COMBO_REWIND &&
      RRHK_COMBO_L2 == RR_PAD_L2 && RRHK_COMBO_R2 == RR_PAD_R2 && RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX) ? 1 : -1];
 
 /* The options page holds more rows than the fourteen game_options.h draws at once (1.7.0: the kit's own rows, the shared ones
@@ -227,6 +227,7 @@ void rrhk_options_let_go(bool playing) {
 }
 bool rrhk_options_fast_forward(int menu) { return player1_only(rr_options_fast_forward, menu); }
 bool rrhk_options_max_speed(int menu) { return player1_only(rr_options_max_speed, menu); }
+bool rrhk_options_rewind(int menu) { return player1_only(rr_options_rewind, menu); }
 void rrhk_options_audio(void *pcm, unsigned frames, int channels, int floating, int rate) {
     rr_options_audio(pcm, frames, channels, floating, rate);
 }
@@ -327,6 +328,7 @@ int rrhk_option_icon(int key) {
     case RRHK_KEY_SYNC: return RR_ICON_ROW_SYNC;
     case RRHK_KEY_START_HELP: return RR_ICON_ROW_REMINDER;
     case RRHK_KEY_PROFILE: return RR_ICON_ROW_SLIDERS;
+    case RRHK_KEY_REWIND: return RR_ICON_ROW_RESTART;
     case RRHK_KEY_TURN_BADGE: return RR_ICON_ROW_GAMEPAD;
     case RR_ROW_AUDIO: return RR_ICON_ROW_WAVE;
     case RR_ROW_FKEYS: return RR_ICON_ROW_FKEY;
@@ -367,6 +369,8 @@ static RrhkOptionRows option_rows(void) {
     /* D38: this game's last session, written when it closes and loaded when it starts; absent where the machine does not offer
      * it, in a match and in the converter's own runs. */
     if (rrhk_resume_offered()) rrhk_option_row_icon(&d, RRHK_KEY_RESUME, RR_ICON_ROW_SAVE, "Resume last session: %s", rr_tr(rrhk_resume_on() ? "ON" : "OFF"));
+    /* D50: Rewind, where the machine proved it (never in a match, nor in the converter's runs): Off, 30 s, 1 min */
+    if (rrhk_rewind_offered()) rrhk_option_row_icon(&d, RRHK_KEY_REWIND, RR_ICON_ROW_RESTART, "Rewind: %s", rrhk_rewind_value());
     rrhk_option_row(&d, SDL_SCANCODE_F12, "%s", rr_tr(rr_feedback_label()));
     RrOptionRows shared; shared.count = 0;
     rr_option_shared_rows(&shared);

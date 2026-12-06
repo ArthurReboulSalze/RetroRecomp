@@ -1962,6 +1962,14 @@
     "DirectInput programs lose the pad until it reconnects": "重新连接前，DirectInput 程序无法使用手柄",
     "Setting the guns, once only... %d%%": "正在校准光枪（仅一次）... %d%%",
     "Guns set": "光枪已校准",
-    "Guns not set: the game asks for it": "光枪未校准：游戏会要求校准"
+    "Guns not set: the game asks for it": "光枪未校准：游戏会要求校准",
+    "Rewind": "倒带",
+    "Rewind: %s": "倒带：%s",
+    "Hold: rewind": "按住：倒带",
+    "Backspace: fixed key": "退格键：固定按键",
+    "Rewinding: %d s": "倒带中：%d 秒",
+    "Rewind: nothing further back": "倒带：无法再往前",
+    "The game saved here: no further back": "游戏在此存档：无法再往前",
+    "Not enough memory to rewind": "内存不足，无法倒带"
   }
 }

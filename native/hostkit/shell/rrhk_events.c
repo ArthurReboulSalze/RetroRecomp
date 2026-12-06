@@ -300,6 +300,9 @@ void rrhk_speed_combos(void) {
     const bool open = !rrhk.menu && sound_keys_open();
     if (fast && open && speed_free(RRHK_COMBO_FAST)) { rrhk.fast_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_FAST); } else rrhk.fast_hold &= ~HOLD_PAD;
     if (max && open && speed_free(RRHK_COMBO_MAX)) { toggle_max_speed(); rrhk_combo_hide(RRHK_COMBO_MAX); }
+    const bool back = rrhk_rewind_on() && rrhk_options_rewind(rrhk.menu);      /* D50 */
+    if (back && !rrhk.menu && speed_free(RRHK_COMBO_REWIND)) { rrhk.rewind_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_REWIND); }
+    else rrhk.rewind_hold &= ~HOLD_PAD;
 }
 
 /* The speed events that come before everything else, so that a key released in a menu or a lost window never stays held. */
@@ -308,7 +311,12 @@ static void speed_event(const SDL_Event *event) {
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_TAB &&
              !rrhk.menu && !rrhk_session_on && sound_keys_open() && !key_bound(SDL_SCANCODE_TAB) && !rrhk_options_component(SDL_SCANCODE_TAB, -1))
         rrhk.fast_hold |= HOLD_KEY;
-    else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) rrhk.fast_hold = 0;
+    else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) rrhk.fast_hold = rrhk.rewind_hold = 0;
+    /* D50: Backspace held rewinds, where it is on and the key is no game control */
+    if (event->type == SDL_KEYUP && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE) rrhk.rewind_hold &= ~HOLD_KEY;
+    else if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE &&
+             !rrhk.menu && rrhk_rewind_on() && !key_bound(SDL_SCANCODE_BACKSPACE) && !rrhk_options_component(SDL_SCANCODE_BACKSPACE, -1))
+        rrhk.rewind_hold |= HOLD_KEY;
     /* 1.7.7 (D30): another display, another refresh: measured again, the decision said again */
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && rrhk_sync.active) {
         rrhk_sync.remeasure = true; rrhk_sync.announce = true;
@@ -557,6 +565,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_sync_next();         /* 1.7.7 (D30): the outcome is named once the refresh is measured */
         } else if (key == RRHK_KEY_TURN_BADGE && from_row) {
             rrhk_toggle_turn_badge();
+        } else if (key == RRHK_KEY_REWIND && from_row) {
+            rrhk_rewind_cycle();                 /* D50 */
         } else if (key == RRHK_KEY_START_HELP && from_row) {
             rrhk_toggle_start_help();
         } else if (key == SDL_SCANCODE_F4) {

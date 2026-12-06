@@ -1962,6 +1962,14 @@
     "DirectInput programs lose the pad until it reconnects": "I programmi DirectInput perdono il pad finché non si ricollega",
     "Setting the guns, once only... %d%%": "Regolazione delle pistole, una volta sola... %d%%",
     "Guns set": "Pistole regolate",
-    "Guns not set: the game asks for it": "Pistole non regolate: lo chiede il gioco"
+    "Guns not set: the game asks for it": "Pistole non regolate: lo chiede il gioco",
+    "Rewind": "Riavvolgi",
+    "Rewind: %s": "Riavvolgi: %s",
+    "Hold: rewind": "Tieni premuto: riavvolgi",
+    "Backspace: fixed key": "Backspace: tasto fisso",
+    "Rewinding: %d s": "Riavvolgimento: %d s",
+    "Rewind: nothing further back": "Riavvolgi: niente di più vecchio",
+    "The game saved here: no further back": "Il gioco ha salvato qui: non oltre",
+    "Not enough memory to rewind": "Memoria insufficiente per riavvolgere"
   }
 }
