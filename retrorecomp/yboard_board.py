@@ -102,10 +102,10 @@ AIM = {'rchase': (((10, 307), (40, 210)),)}
 
 
 def controls(game: dict) -> dict:
-    """The set's controls for the player; a throttle pushed up flies faster on every cabinet, and Power Drift's gear lever keeps its place."""
+    """The set's controls for the player; a throttle pushed up flies faster on every cabinet and comes back to the middle speed, and Power Drift's gear lever keeps its place."""
     found = {**sega_cabinets.controls(game), 'toggles': [tuple(row) for row in game['toggles']]}
     if game['input'] in FAST_IS_LOW:
-        found['analogs'] = [(*row[:3], 1 - row[3], *row[4:]) if row[0] == 'ARCADE_THROTTLE' else row for row in found['analogs']]
+        found['analogs'] = [(*row[:3], 1 - row[3], *row[4:]) if row[0] == 'ARCADE_SPRING' else row for row in found['analogs']]
     return found
 
 

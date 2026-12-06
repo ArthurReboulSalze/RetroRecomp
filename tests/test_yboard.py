@@ -99,8 +99,8 @@ class BoardTests(unittest.TestCase):
 
     def test_the_throttle_of_galaxy_force_is_turned(self):
         sets = yboard_catalogue.by_set()
-        turned = {name: [row[3] for row in yboard_board.controls(sets[name])['analogs'] if row[0] == 'ARCADE_THROTTLE'] for name in ('gforce2', 'gloc')}
-        self.assertEqual(turned, {'gforce2': [1], 'gloc': [0]})
+        turned = {name: [row[3] for row in yboard_board.controls(sets[name])['analogs'] if row[0] == 'ARCADE_SPRING'] for name in ('gforce2', 'gloc')}
+        self.assertEqual(turned, {'gforce2': [0], 'gloc': [1]})
 
     def test_the_processors(self):
         main, (sound,) = yboard_board.cpus()
