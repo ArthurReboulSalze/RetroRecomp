@@ -36,6 +36,12 @@ static Uint64 start_until;
 static bool start_shown;
 static bool start_help = true;   /* [Interface] start_help: the player may turn the opening plates off (the options page) */
 static bool turn_badge = true;   /* [Interface] turn_badge: the plate naming who holds the controls in turns (multiplayer) */
+static int screen_rate = 0;      /* [Interface] screen_rate (D54): desktop (0) or game (1), the screen's rate in full screen */
+static int read_screen_rate(void) {
+    wchar_t value[16];
+    rr_ini_get(L"Interface", L"screen_rate", L"desktop", value, 16, rrhk_base_read_file());   /* this PC's, never a game's own */
+    return !wcscmp(value, L"game");
+}
 static bool quit_asked;          /* the Quit combination asked its question and is still held */
 
 static void remember_window(void) {
@@ -472,6 +478,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     quit_asked = false;
     start_help = rr_ini_int(L"Interface", L"start_help", 1, rrhk.read_file) != 0;
     turn_badge = rr_ini_int(L"Interface", L"turn_badge", 1, rrhk.read_file) != 0;
+    screen_rate = read_screen_rate();
     if (!r->test_frames && !start_shown) { start_shown = true; start_until = start_help ? SDL_GetTicks64() + 4500 : 0; }
     /* Multiplayer: only when the converter started this game in a session (hostkit_session.h); alone, nothing happens. */
     if (!rrhk_session_open(r)) { close_run(r); return false; }
@@ -491,11 +498,13 @@ static void rewind_reload(void);
 void rrhk_main_settings_reload(void) {
     start_help = rr_ini_int(L"Interface", L"start_help", 1, rrhk.read_file) != 0;
     turn_badge = rr_ini_int(L"Interface", L"turn_badge", 1, rrhk.read_file) != 0;
+    screen_rate = read_screen_rate();
     if (resume.offered && resume.key[0]) resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
     rewind_reload();                   /* D53: this game's own settings or the shared ones (D36) */
 }
 #include "rrhk_shot.inc"          /* D43: screenshots */
 #include "rrhk_rewind.inc"        /* D53: rewind */
+#include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
 
 /* ---- Notices over the game (1.7.4) ----
  * A notice is a dark plate at the bottom of the menu grid, drawn on the window after the picture (never in the machine's
@@ -581,6 +590,7 @@ static bool begin_frame(RrhkRun *r) {
     if (!rrhk_session_on) rrhk_audio_wait_room(r);
     if (m->frame_start) m->frame_start(r->win, r->ren);
     rrhk_poll_events(r);
+    refresh_follow(r);        /* D54: after F4 or the row, before the frame */
     /* 1.7.4: the Quit combination asks "Quit?" like Esc, once per hold (a hidden-window test run stops as before). */
     const bool quit_held = rrhk_options_quit(rrhk.menu);
     if (quit_held && !quit_asked) {
@@ -913,6 +923,7 @@ static void close_run(RrhkRun *r) {
     SDL_free(r->ghost); r->ghost = NULL; r->ghost_size = 0; r->ghost_valid = false;
     rrhk_crt_pass_release();
     SDL_ShowCursor(SDL_ENABLE);
+    refresh_close();          /* D54: SDL_DestroyWindow gives the desktop's mode back */
     SDL_DestroyRenderer(r->ren); SDL_DestroyWindow(r->win);
     r->ren = NULL; r->win = NULL; r->tex = NULL; r->upscaled = NULL;
 }

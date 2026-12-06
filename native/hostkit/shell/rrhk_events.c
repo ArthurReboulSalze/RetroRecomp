@@ -312,6 +312,9 @@ static void speed_event(const SDL_Event *event) {
              !rrhk.menu && !rrhk_session_on && sound_keys_open() && !key_bound(SDL_SCANCODE_TAB) && !rrhk_options_component(SDL_SCANCODE_TAB, -1))
         rrhk.fast_hold |= HOLD_KEY;
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) rrhk.fast_hold = rrhk.rewind_hold = 0;
+    /* D54: back from Alt+Tab, the changed mode is set again by SDL; Sync to display measures it */
+    else if (event->type == SDL_WINDOWEVENT && (event->window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+                                                event->window.event == SDL_WINDOWEVENT_RESTORED)) rrhk_refresh_focus();
     /* D53: Backspace held rewinds, where it is on and the key is no game control */
     if (event->type == SDL_KEYUP && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE) rrhk.rewind_hold &= ~HOLD_KEY;
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE &&
@@ -335,6 +338,7 @@ void rrhk_poll_events(RrhkRun *run) {
     SDL_Event event;
     for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event); host_press_step()) {
         speed_event(&event);
+        rrhk_refresh_event(&event);                    /* D54: a key confirms a new screen mode; the event goes on */
         rrhk_pointer_event(&event);                    /* D49: the mouse's wheel, a gun's shot off the screen; the event goes on */
         if (rrhk_motion_event(&event)) continue;        /* D47: a pad's gyro and touchpad, read by the guns and the mice only */
         /* The output device the sound plays on went away: the loop opens the one asked for again (or the default). */
@@ -561,6 +565,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_SCREEN_RATE && from_row) {
+            rrhk_refresh_cycle();     /* D54: applied by the loop (refresh_follow) at the next iteration */
         } else if (key == RRHK_KEY_SYNC && from_row) {
             rrhk_sync_next();         /* 1.7.7 (D30): the outcome is named once the refresh is measured */
         } else if (key == RRHK_KEY_TURN_BADGE && from_row) {

@@ -320,6 +320,7 @@
     "credits_own_cores": "Atari ST, Nintendo 64 y PlayStation: pasos nativos para la CPU principal, escritos a partir de lo que cada juego ejecutó y que llaman al código de instrucciones de los núcleos citados arriba (en el Atari ST, el código de Hatari especializado por opcode y encadenado), con su código de unión, la comparación con el intérprete de cada núcleo y sus comprobaciones.",
     "credits_own_new_machines": "SG-1000, ColecoVision, Amstrad CPC, ZX Spectrum, Game Boy Color y PC Engine CD: nuestros propios SN76489A, AY-3-8910, la ULA del Spectrum con su contención de memoria, el Gate Array, el CRTC y el controlador de disquetes uPD765 del CPC, sobre la cadena Z80 compartida con la Master System y el MSX; las correcciones del hardware de la Color sobre el motor de la Game Boy, halladas con ROM de prueba públicas; nuestra propia lectura de discos para la PC Engine CD; con su multijugador y sus comprobaciones.",
     "credits_license": "Algunos componentes tienen condiciones no comerciales. Lee sus licencias antes de reutilizarlos.",
+    "credits_game_names": "Nombres de juegos: libretro-database, de No-Intro y Redump · CC BY-SA 4.0 · los descarga tu convertidor, nunca se redistribuyen",
     "credits_notices": "Licencias y avisos incluidos",
     "upx_source_link": "Código fuente de UPX ↗",
     "close": "Cerrar",
@@ -601,6 +602,13 @@
     "card_saved": "Información guardada localmente.",
     "card_cover_saved": "Carátula guardada. Reconvierte para actualizar el icono.",
     "card_failed": "Búsqueda o archivo no disponible. Revisa la conexión, el cortafuegos y el acceso al archivo.",
+    "cover_title_window": "Buscar la carátula por título",
+    "cover_title_missed": "No se encontró carátula para « {title} ». Escribe el título del juego para buscar de nuevo:",
+    "cover_title_ask": "Escribe el título del juego para buscar su carátula:",
+    "cover_title_search": "Buscar",
+    "card_cover_missed": "No se encontró carátula para este juego.",
+    "front_end_find_by_title": "Buscar la carátula por título…",
+    "titles_readable": "{count} juego(s) tienen ahora un título legible, sacado de su volcado.",
     "favorite_star": "★",
     "favorites_only": "Solo favoritos",
     "favorite_add": "Añadir a favoritos",
@@ -1405,7 +1413,8 @@
     "special_swing": "Palanca de swing",
     "special_controls": "Mandos especiales",
     "special_category_gun": "Light Gun",
-    "apply_patch_on_file": "Aplicar un hack al archivo con su cabecera (parches antiguos)…"
+    "apply_patch_on_file": "Aplicar un hack al archivo con su cabecera (parches antiguos)…",
+    "patch_member_ambiguous": "el parche « {file} » no comprueba nada y su nombre no indica el archivo del set al que va: llámalo como ese archivo (« {example} »)."
   },
   "runtime": {
     "Internal resolution": "Resolución interna",
@@ -1994,6 +2003,15 @@
     "Not enough memory to rewind": "No hay memoria suficiente para rebobinar",
     "Not with this game": "No con este juego",
     "This game writes its save all the time: no rewind": "Este juego escribe su partida sin parar: no hay rebobinado",
-    "This game saves often: rewind stops at each of its saves": "Este juego guarda a menudo: el rebobinado se detiene en cada guardado"
+    "This game saves often: rewind stops at each of its saves": "Este juego guarda a menudo: el rebobinado se detiene en cada guardado",
+    "Screen refresh: %s": "Frecuencia de pantalla: %s",
+    "The game's": "la del juego",
+    "The desktop's": "la del escritorio",
+    "Not on this system": "No en este sistema",
+    "No %d Hz mode on this screen: the desktop's": "No hay modo de %d Hz en esta pantalla: la del escritorio",
+    "No key pressed: back to the desktop's rate": "Ninguna tecla: vuelta a la frecuencia del escritorio",
+    "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "Mantener %d Hz? Una tecla lo mantiene; si no, el escritorio en %d s",
+    "Screen refresh kept": "Frecuencia de pantalla mantenida",
+    "Not with Variable refresh": "No con la frecuencia variable"
   }
 }

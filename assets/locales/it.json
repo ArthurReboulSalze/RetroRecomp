@@ -320,6 +320,7 @@
     "credits_own_cores": "Atari ST, Nintendo 64 e PlayStation: passi nativi per la CPU principale, scritti in base a ciò che ogni gioco ha eseguito e che chiamano il codice di istruzione dei core citati sopra (sull’Atari ST, il codice di Hatari specializzato per opcode e concatenato), con il loro codice di raccordo, il confronto con l'interprete di ogni core e le loro verifiche.",
     "credits_own_new_machines": "SG-1000, ColecoVision, Amstrad CPC, ZX Spectrum, Game Boy Color e PC Engine CD: i nostri SN76489A, AY-3-8910, la ULA dello Spectrum con la sua contesa della memoria, il Gate Array, il CRTC e il controller dei dischi uPD765 del CPC, sulla catena Z80 condivisa con Master System e MSX; le correzioni dell’hardware del Color sul motore del Game Boy, trovate con ROM di test pubbliche; la nostra lettura dei dischi per il PC Engine CD; con il loro multigiocatore e le loro verifiche.",
     "credits_license": "Alcuni componenti hanno condizioni non commerciali. Leggi le loro licenze prima del riutilizzo.",
+    "credits_game_names": "Nomi dei giochi: libretro-database, da No-Intro e Redump · CC BY-SA 4.0 · scaricati dal tuo convertitore, mai ridistribuiti",
     "credits_notices": "Licenze e avvisi inclusi",
     "upx_source_link": "Codice sorgente UPX ↗",
     "close": "Chiudi",
@@ -601,6 +602,13 @@
     "card_saved": "Informazioni salvate in locale.",
     "card_cover_saved": "Copertina salvata. Riconverti per aggiornare l’icona.",
     "card_failed": "Ricerca o file non disponibile. Verifica connessione, firewall e accesso al file.",
+    "cover_title_window": "Cerca la copertina per titolo",
+    "cover_title_missed": "Nessuna copertina trovata per « {title} ». Scrivi il titolo del gioco per cercare di nuovo:",
+    "cover_title_ask": "Scrivi il titolo del gioco per cercare la sua copertina:",
+    "cover_title_search": "Cerca",
+    "card_cover_missed": "Nessuna copertina trovata per questo gioco.",
+    "front_end_find_by_title": "Cerca la copertina per titolo…",
+    "titles_readable": "{count} gioco/giochi hanno ora un titolo leggibile, ricavato dal loro dump.",
     "favorite_star": "★",
     "favorites_only": "Solo preferiti",
     "favorite_add": "Aggiungi ai preferiti",
@@ -1405,7 +1413,8 @@
     "special_swing": "Leva di swing",
     "special_controls": "Comandi speciali",
     "special_category_gun": "Light Gun",
-    "apply_patch_on_file": "Applica un hack al file con il suo header (vecchie patch)…"
+    "apply_patch_on_file": "Applica un hack al file con il suo header (vecchie patch)…",
+    "patch_member_ambiguous": "la patch « {file} » non verifica nulla e il suo nome non indica il file del set a cui va: chiamala come quel file (« {example} »)."
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",
@@ -1994,6 +2003,15 @@
     "Not enough memory to rewind": "Memoria insufficiente per riavvolgere",
     "Not with this game": "Non con questo gioco",
     "This game writes its save all the time: no rewind": "Questo gioco scrive di continuo il salvataggio: niente riavvolgimento",
-    "This game saves often: rewind stops at each of its saves": "Questo gioco salva spesso: il riavvolgimento si ferma a ogni salvataggio"
+    "This game saves often: rewind stops at each of its saves": "Questo gioco salva spesso: il riavvolgimento si ferma a ogni salvataggio",
+    "Screen refresh: %s": "Frequenza dello schermo: %s",
+    "The game's": "quella del gioco",
+    "The desktop's": "quella del desktop",
+    "Not on this system": "Non su questo sistema",
+    "No %d Hz mode on this screen: the desktop's": "Nessuna modalità a %d Hz su questo schermo: quella del desktop",
+    "No key pressed: back to the desktop's rate": "Nessun tasto: si torna alla frequenza del desktop",
+    "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "Tenere %d Hz? Un tasto lo tiene, altrimenti il desktop tra %d s",
+    "Screen refresh kept": "Frequenza dello schermo mantenuta",
+    "Not with Variable refresh": "Non con la frequenza variabile"
   }
 }

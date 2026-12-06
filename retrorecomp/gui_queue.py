@@ -315,6 +315,7 @@ class QueueMixin:
                                       'created_experimental' if report.get('status') == 'experimental' else 'created')
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
+        self.readable_title(item, prepared['result'] is not None)     # gui_titles: from the cache only, never a request
         return prepared
 
     def _insert_prepared(self, prepared):
@@ -340,6 +341,7 @@ class QueueMixin:
 
     def _finish_adding(self):
         self.count.set(f'{len(self.items)} ROM' + ('s' if len(self.items) != 1 else ''))
+        self.learn_titles()          # gui_titles: the DATs the new rows' machines lack, then their readable titles
         self.update_empty_state()
         self.apply_queue_sort()      # added rows take their place in a sorted list
         self.selection_changed()     # the queue's estimate follows what was added

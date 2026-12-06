@@ -135,6 +135,16 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_RESUME (SDL_NUM_SCANCODES + 24)       /* the "Resume last session" row (D38) */
 #define RRHK_KEY_PROFILE (SDL_NUM_SCANCODES + 25)      /* the "Settings: Shared / This game" row (D36, 3 December 2026) */
 #define RRHK_KEY_REWIND (SDL_NUM_SCANCODES + 26)       /* the "Rewind: Off / 30 s / 1 min" row (D53, 6 December 2026) */
+#define RRHK_KEY_SCREEN_RATE (SDL_NUM_SCANCODES + 27)  /* the "Screen refresh" row (D54; + 26 is rewind's, D53) */
+
+/* D54 (rrhk_refresh.inc): « Screen refresh: the desktop's / the game's », in full screen, for every game of this PC. */
+#define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
+int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out);
+bool rrhk_refresh_game(void);             /* the row says « the game's » */
+const char *rrhk_refresh_value(void);     /* the row's value as shown */
+void rrhk_refresh_cycle(void);            /* the row pressed: saved in the base file's [Interface] screen_rate */
+void rrhk_refresh_focus(void);            /* back from Alt+Tab: Sync to display measures the changed mode again */
+void rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s) */
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
 bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */

@@ -320,6 +320,7 @@
     "credits_own_cores": "Atari ST、Nintendo 64、PlayStation：各ゲームの実行内容から書き出すメイン CPU のネイティブステップ。上記のコアの命令コードを使い（Atari ST では Hatari のコードをオペコードごとに専用化して連結）、接続コード、各コアのインタプリタとの比較、検証を含む。",
     "credits_own_new_machines": "SG-1000、ColecoVision、Amstrad CPC、ZX Spectrum、Game Boy Color と PC Engine CD：独自の SN76489A、AY-3-8910、メモリ待ちを含む Spectrum の ULA、CPC の Gate Array、CRTC と uPD765 ディスクコントローラー。Master System と MSX と共有する Z80 チェーンの上で動作します。公開テスト ROM で見つけた、Game Boy エンジン上の Color 用ハードウェア修正、PC Engine CD 用の独自のディスク読み込み、マルチプレイと検証も行います。",
     "credits_license": "一部の上流コンポーネントには非商用条件があります。再利用前に各ライセンスを確認してください。",
+    "credits_game_names": "ゲーム名：libretro-database（No-Intro・Redump由来）· CC BY-SA 4.0 · お使いのコンバーターが取得し、再配布はしません",
     "credits_notices": "同梱ライセンス・著作権表示",
     "upx_source_link": "UPXソースコード ↗",
     "close": "閉じる",
@@ -601,6 +602,13 @@
     "card_saved": "情報をローカルに保存しました。",
     "card_cover_saved": "表紙を保存しました。再変換するとアイコンが更新されます。",
     "card_failed": "検索またはファイルを利用できません。接続やファイアウォール、アクセス権を確認してください。",
+    "cover_title_window": "タイトルでパッケージ画像を探す",
+    "cover_title_missed": "「{title}」のパッケージ画像が見つかりません。ゲームのタイトルを入力して、もう一度探してください：",
+    "cover_title_ask": "パッケージ画像を探すゲームのタイトルを入力してください：",
+    "cover_title_search": "検索",
+    "card_cover_missed": "このゲームのパッケージ画像は見つかりませんでした。",
+    "front_end_find_by_title": "タイトルでパッケージ画像を探す…",
+    "titles_readable": "{count} 本のゲームにダンプから読みやすいタイトルが付きました。",
     "favorite_star": "★",
     "favorites_only": "お気に入りのみ",
     "favorite_add": "お気に入りに追加",
@@ -1405,7 +1413,8 @@
     "special_swing": "スイングレバー",
     "special_controls": "専用コントローラー",
     "special_category_gun": "ガンシューティング",
-    "apply_patch_on_file": "ヘッダー付きのファイルにハックを当てる (以前のパッチ)…"
+    "apply_patch_on_file": "ヘッダー付きのファイルにハックを当てる (以前のパッチ)…",
+    "patch_member_ambiguous": "パッチ « {file} » は何も確認せず、名前からセットのどのファイル用かわかりません。そのファイル名を付けてください (« {example} »)。"
   },
   "runtime": {
     "Internal resolution": "内部解像度",
@@ -1994,6 +2003,15 @@
     "Not enough memory to rewind": "巻き戻しに必要なメモリが足りません",
     "Not with this game": "このゲームでは不可",
     "This game writes its save all the time: no rewind": "このゲームは常にセーブを書き込むため巻き戻しできません",
-    "This game saves often: rewind stops at each of its saves": "このゲームは頻繁にセーブします: 巻き戻しはセーブごとに止まります"
+    "This game saves often: rewind stops at each of its saves": "このゲームは頻繁にセーブします: 巻き戻しはセーブごとに止まります",
+    "Screen refresh: %s": "画面のリフレッシュレート: %s",
+    "The game's": "ゲームに合わせる",
+    "The desktop's": "デスクトップと同じ",
+    "Not on this system": "このシステムでは不可",
+    "No %d Hz mode on this screen: the desktop's": "この画面に %d Hz のモードはありません: デスクトップと同じ",
+    "No key pressed: back to the desktop's rate": "キー入力なし: デスクトップのレートに戻します",
+    "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "%d Hz を保持しますか? キーで保持、押さなければ %d 秒でデスクトップに戻ります",
+    "Screen refresh kept": "リフレッシュレートを保持しました",
+    "Not with Variable refresh": "可変リフレッシュでは不可"
   }
 }

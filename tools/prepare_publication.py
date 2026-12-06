@@ -204,6 +204,7 @@ retrorecomp/queue_state.py tests/test_queue_state.py tests/test_console_jobs.py
 retrorecomp/live_queue.py tests/test_live_queue.py tests/test_queue_live_window.py
 retrorecomp/run_priority.py tests/test_run_priority.py
 retrorecomp/cover_apply.py retrorecomp/cover_start.py tests/test_cover_apply.py
+retrorecomp/game_titles.py retrorecomp/gui_titles.py retrorecomp/gui_cover_search.py tests/test_game_titles.py tests/test_gui_titles.py
 tools/queue_recovery_selftest.py
 tests/test_freshness.py
 tests/test_gui_shutdown.py
@@ -502,7 +503,7 @@ native/hostkit/shell/rrhk_audio.c native/hostkit/shell/rrhk_events.c native/host
 native/hostkit/shell/rrhk_main.c native/hostkit/shell/rrhk_menu.c native/hostkit/shell/rrhk_options.c
 native/hostkit/shell/rrhk_pointer.c native/hostkit/shell/rrhk_ring.c native/hostkit/shell/rrhk_session.inc
 native/hostkit/shell/rrhk_chat.inc native/hostkit/shell/rrhk_crt_shader.inc native/hostkit/shell/rrhk_crts.inc native/hostkit/shell/rrhk_mice.inc native/hostkit/shell/rrhk_motion.inc
-native/hostkit/shell/rrhk_resume.inc native/hostkit/shell/rrhk_script.inc native/hostkit/shell/rrhk_wheel.inc native/hostkit/shell/rrhk_padkeys.inc native/hostkit/shell/rrhk_profile_switch.inc native/hostkit/shell/rrhk_rewind.inc native/hostkit/shell/rrhk_shot.inc
+native/hostkit/shell/rrhk_resume.inc native/hostkit/shell/rrhk_script.inc native/hostkit/shell/rrhk_wheel.inc native/hostkit/shell/rrhk_padkeys.inc native/hostkit/shell/rrhk_profile_switch.inc native/hostkit/shell/rrhk_refresh.inc native/hostkit/shell/rrhk_rewind.inc native/hostkit/shell/rrhk_shot.inc
 native/hostkit/shell/rrhk_timing.c
 native/hostkit/shell/rrhk_video.c
 native/hostkit/adapters/rrhk_md.c native/hostkit/adapters/rrhk_snes.c native/hostkit/adapters/rrhk_ng.c

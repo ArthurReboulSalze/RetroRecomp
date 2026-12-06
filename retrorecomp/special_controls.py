@@ -34,6 +34,10 @@ GUN = 'gun'
 ANALOG_KINDS = {'ARCADE_WHEEL': 'wheel', 'ARCADE_PEDAL': 'pedals', 'ARCADE_THROTTLE': 'throttle', 'ARCADE_STICK_X': 'flight_stick',
                 'ARCADE_STICK_Y': 'flight_stick', 'ARCADE_DIAL': 'dial', 'ARCADE_TRACKBALL_X': 'trackball', 'ARCADE_TRACKBALL_Y': 'trackball',
                 'ARCADE_TRACKBALL': 'trackball', 'ARCADE_SPRING': 'swing'}
+# A kind that several controls share, told apart by the MAME name of the catalogue's analogue row on the same channel (the row's slot):
+# a spring is a baseball bat or a golf swing (sys16), or since spec/sys24-13 a flight cabinet's throttle, which comes back to the middle
+# on a pad (sega_cabinets). Never resolved by machine: the catalogue's own name says it.
+SHARED_KINDS = {'ARCADE_SPRING': {'ad_stick_z': 'throttle'}}
 # MAME's input names in a catalogue -> a kind. 'paddle' is Puzz Loop 2's spinner on the CPS-2, the only catalogue outside the
 # arcade loop that has one (the CPS-2 player reads it as its dial).
 INPUT_KINDS = {'dial': 'dial', 'dial_v': 'dial', 'paddle': 'dial', 'paddle_v': 'dial', 'trackball_x': 'trackball', 'trackball_y': 'trackball',
@@ -112,7 +116,9 @@ def of_set(system: str, name: str) -> tuple[str, ...]:
                 return ()
             machine = importlib.import_module(module).MACHINE
             extra = machine.controls(machine.game(SimpleNamespace(set_name=name, board=row.get('board'), parent=row.get('parent'))))
-            found = {ANALOG_KINDS[row[0]] for row in extra.get('analogs', ()) if row[0] in ANALOG_KINDS} | ({GUN} if extra.get('guns') else set())
+            names = {c.get('channel'): c.get('kind') for c in row.get('analogue') or () if isinstance(c, dict)}
+            found = {SHARED_KINDS.get(analog[0], {}).get(names.get(analog[2]), ANALOG_KINDS[analog[0]])
+                     for analog in extra.get('analogs', ()) if analog[0] in ANALOG_KINDS} | ({GUN} if extra.get('guns') else set())
         else:
             row = _catalogue(system).get(name)
             if row is None:

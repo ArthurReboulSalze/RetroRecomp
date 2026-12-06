@@ -161,6 +161,15 @@ gamepad page) goes back, no further than the game's own last save, never in a ma
 - **Not on the Super Nintendo** in this release: the first picture after a rewind could differ (HOST_KIT D53); it comes back once proved.
 - **Gamepad page:** player 1's page has one more row, last of the combinations, only where rewind is offered; the other rows keep their places.
 
+## Every machine with the host kit: Screen refresh (next release)
+
+F2 › Options gets a **Screen refresh** row after F4 Display, « The desktop's » by default: « The game's » puts the screen, in full screen
+only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`,
+  `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
+- **Options page:** the rows after F4 Display move down by one; nothing saved changes place (`[Interface] screen_rate` is new).
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).
@@ -169,6 +178,13 @@ The machine (`konami`, in development, for developers only) gains a tenth board 
   a board file may bring its own sound event, colours and saved state), `konami_board2.c`, `konami_board3.c`, `konami_internal.h`, `k053247.c`/`.h` (the 055673's layout, the order
   of its sort) and the new `konami_board4.c`. The catalogue grows from 75 entries to 87; the 75 earlier rows are unchanged. The GX400 machine's stamps do not move.
 - **What a player sees:** nothing; no installation offers the machine. A developer's earlier Konami 68000 export is converted again in full.
+
+## Covers: readable titles, and a title typed when the search misses (next release)
+
+Two host modules change, `artwork.py` and `cover_sources.py`: the saved cover's record and the ScreenScraper answer carry the game's name
+(a text field, never used to build a game). Their stamps move with the next release, which moves every host stamp anyway;
+no game's code, runtime or data changes, and an export made before is not affected. New modules `game_titles.py`, `gui_titles.py` and
+`gui_cover_search.py` are in no stamp (interface modules). See [BOXART.md](BOXART.md#readable-titles-and-a-title-typed-when-the-search-misses).
 
 ## Neo Geo: the Test button (next release)
 

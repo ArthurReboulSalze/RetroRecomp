@@ -46,6 +46,8 @@ disks (its `.m3u`), repeat `--patch` once per disk: a checked patch (BPS, UPS, x
 An IPS goes on the machine's own image when the file is that image in another form (an SNES or PC Engine copier header, an
 N64 byte order, a Mega Drive `.smd`), the form patch authors use; `--patch-on-file` puts it on the file as it is instead, for an old
 patch made on a headered dump.
+An arcade set (a ZIP romset) takes `--patch` once per file of the set it changes: a checked patch finds its file, an
+unchecked one is named after the file it is for (« 36.11f.ips »); the new set is identified by the machine's own reader.
 
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 

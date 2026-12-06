@@ -281,7 +281,7 @@ def _saved_cover(directory: Path, key: str | None, system_id: str, prefer3d: boo
             return {'path': path, 'data': data, 'source': provider + '_cache',
                     'url': _public_url(record.get('url')), 'style': record.get('style', 'front'),
                     'source_page': _public_url(record.get('source_page')),
-                    'reference_revision': record.get('reference_revision')}
+                    'reference_revision': record.get('reference_revision'), 'title': str(record.get('title') or '')[:160]}
         except (OSError, ArtworkError, ValueError, KeyError, TypeError, AttributeError):
             pass  # Missing or damaged artwork can be recovered by the usual search.
     return None
@@ -303,7 +303,7 @@ def _remember_cover(cover: dict, directory: Path, key: str | None, system_id: st
                   'sha256': hashlib.sha256(cover['data']).hexdigest(),
                   'style': cover.get('style', 'front'), 'url': _public_url(cover.get('url')),
                   'source_page': _public_url(cover.get('source_page')),
-                  'reference_revision': cover.get('reference_revision')}
+                  'reference_revision': cover.get('reference_revision'), 'title': str(cover.get('title') or '')[:160]}
         _atomic(directory / 'Saved' / (key + ('-box3d.json' if prefer3d else '-front.json')),
                 json.dumps(record, indent=2).encode())
     except (OSError, ValueError):
@@ -711,7 +711,7 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
             filename = re.sub(r'[&*/:`<>?\\|"\x00-\x1f]', '_', rom_path.stem) + '.png'
             data = buffer.getvalue()
             record = {'provider': provider, 'source_page': _public_url(cover.source_page),
-                      'url': _public_url(cover.url), 'style': cover.style,
+                      'url': _public_url(cover.url), 'style': cover.style, 'title': cover.title,
                       'checked_sources': active, 'settings_revision': settings.get('revision', ''),
                       'checked_box_3d': prefer3d,
                       'checked_image_policy': IMAGE_SOURCE_POLICY,
@@ -719,7 +719,7 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
                       'downloaded_utc': datetime.now(timezone.utc).isoformat()}
             path = _store_download(storage, filename, data, record)
             return remember({'path': path, 'source': provider, 'data': data, 'url': record['url'],
-                             'source_page': record['source_page'], 'style': cover.style})
+                             'source_page': record['source_page'], 'style': cover.style, 'title': cover.title})
         except CoverServiceError as exc:
             emit(f"Box art · {PROVIDERS[provider][0]}: {exc}")
         except (ArtworkError, OSError):

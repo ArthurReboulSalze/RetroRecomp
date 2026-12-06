@@ -14,7 +14,10 @@ What is patched comes from the kind of file the player gave, the same rule for e
 * a game on several disks (an ``.m3u``, the player's own or the one the queue writes): each patch on the disk it is for (a
   checked patch finds it by its own check, an unchecked one by the disk number in its name, « Disk 2 »); the other disks are
   linked or copied, and a new playlist keeps the original's order and marker line;
-* a romset or WHDLoad archive, a CHD or PBP image, a flux disk image, a game folder: not yet (``target_for`` says why).
+* an arcade ZIP set (a machine whose media include romsets): each patch on the member it is for (by its check, else by the
+  member its file name names), the others copied into a new ZIP the machine's reader identifies; a machine whose reader
+  picks the set by the ZIP's name names the copy after the set it now is (``profile.patched_set_name``), or refuses it;
+* a WHDLoad archive, a CHD or PBP image, a flux disk image, a game folder: not yet (``target_for`` says why).
 
 A machine whose games need another rule declares ``SystemProfile.rom_patching`` (``specs.RomPatching``); none does yet.
 When a checked patch (UPS, BPS, PPF with its block, xdelta with checksums) does not match the file as given, it is tried
@@ -64,7 +67,8 @@ DISK_WORDS = re.compile(r'[\s_\-]*\(?\s*(?<![a-z0-9])dis[kc][\s_\-]*(\d{1,2}|[a-
 # The refusals the window says in the player's language (i18n keys; the others print their English sentence).
 WINDOW_KEYS = ('patch_unknown_format', 'patch_damaged', 'patch_source_mismatch', 'patch_already_applied',
                'patch_target_mismatch', 'patch_unsupported', 'patch_game_unreadable', 'patch_media_later',
-               'patch_unreadable', 'patch_result_unreadable', 'patch_one_file', 'patch_set_ambiguous')
+               'patch_unreadable', 'patch_result_unreadable', 'patch_one_file', 'patch_set_ambiguous',
+               'patch_member_ambiguous')
 
 
 @dataclass
@@ -95,6 +99,8 @@ def target_for(profile, path: Path) -> tuple[str, str]:
     kind = CONTAINERS.get(path.suffix.casefold())
     if kind == 'romset' and getattr(profile, 'archived_rom_limits', ()) and 'romset' not in profile.media_kinds:
         return 'archived_file', ''      # a ZIP holding one cartridge, which the machine reads as such (systems.archive_rom)
+    if kind == 'romset' and path.suffix.casefold() == '.zip' and 'romset' in profile.media_kinds:
+        return 'romset', ''             # an arcade set: each patch on the member it is for, the machine's reader names the result
     if kind:
         return '', LATER_REASONS[kind]
     if path.suffix.casefold() == '.cue':
@@ -478,12 +484,12 @@ def apply(source: Path, patch_file, *, system: str | None = None, name: str | No
     target, reason = target_for(profile, source)
     if not target:
         raise PatchError('patch_media_later', f'This game cannot take a patch yet: it is {reason}.', reason=reason)
-    if len(patch_files) > 1 and target != 'disk_set':
+    if len(patch_files) > 1 and target not in ('disk_set', 'romset'):
         raise PatchError('patch_one_file', 'Choose one patch file for this game: several go only to a game on several disks.')
     result = profile
     if result_system and result_system != original.system:
         allowed = {other.id: other for other in other_machines(original.system)}
-        if result_system not in allowed or target in ('disc_track', 'disk_set'):
+        if result_system not in allowed or target in ('disc_track', 'disk_set', 'romset'):
             names = ', '.join(sorted(allowed)) or 'none'
             raise PatchError('patch_machine_refused',
                              f'A patch cannot make a {profile.name} game a {result_system} one here '
@@ -533,17 +539,25 @@ def apply(source: Path, patch_file, *, system: str | None = None, name: str | No
             shutil.copyfile(source, queued)
             entries = [_patch_entry(patch_file.name, patch, applied, view)]
         else:
-            done, queued = _apply_to_set(source, patches, staging, stem)
+            done, queued = (_apply_to_set(source, patches, staging, stem) if target == 'disk_set' else
+                            _apply_to_romset(source, patches, staging, stem, profile))
             by_name = dict((path.name, data) for path, data in patches)
-            entries = [dict(_patch_entry(file_name, by_name[file_name], applied, 'disk'), disk=disk, crc32=f'{crc:08X}')
-                       for file_name, applied, disk, crc in done]
+            part = 'disk' if target == 'disk_set' else 'member'
+            entries = [dict(_patch_entry(file_name, by_name[file_name], applied, part), **{part: name}, crc32=f'{crc:08X}')
+                       for file_name, applied, name, crc in done]
             applied = done[0][1]
-            replaced = ', '.join(entry['disk'] for entry in entries)
+            replaced = ', '.join(entry[part] for entry in entries)
             source_crc = done[0][3]
-            # The copy's key: the set's disks in order, by content.
+            # The copy's key: the set's disks in order, or the new ZIP's members, by content.
             digest = hashlib.sha256()
-            for disk_name in playlist_entries(queued)[0]:
-                digest.update(_sha256_file(disk_name).encode('ascii'))
+            if target == 'disk_set':
+                for disk_name in playlist_entries(queued)[0]:
+                    digest.update(_sha256_file(disk_name).encode('ascii'))
+            else:
+                from zipfile import ZipFile
+                with ZipFile(queued) as made:
+                    for entry in made.infolist():
+                        digest.update(entry.filename.encode('utf-8') + b'\0' + hashlib.sha256(made.read(entry)).hexdigest().encode('ascii'))
             patched_sha = digest.hexdigest()
         record = {
             'schema': SCHEMA, 'title': title, 'hack': hack, 'system': result.id,
@@ -555,8 +569,8 @@ def apply(source: Path, patch_file, *, system: str | None = None, name: str | No
             'patch': dict(entries[0], checked=all(entry['checked'] for entry in entries)),
             'patched': {'file': queued.name, 'sha256': patched_sha},
         }
-        if target == 'disk_set':
-            record['patches'] = entries                 # one per disk patched, with that disk's name and CRC-32
+        if target in ('disk_set', 'romset'):
+            record['patches'] = entries                 # one per disk or member patched, with its name and CRC-32
         final = root / result.id / f"{re.sub(r'[^A-Za-z0-9]+', '_', stem).strip('_')[:60] or 'Game'}-{patched_sha[:12]}"
         reused = (final / queued.name).is_file() and patched_record(final / queued.name) is not None
         if not reused:
@@ -600,6 +614,73 @@ def playlist_entries(m3u: Path) -> tuple[list, list]:
         value = Path(line)
         disks.append(value if value.is_absolute() else Path(m3u).parent / value)
     return disks, markers
+
+
+def member_named(patch_name: str, names: list) -> int | None:
+    """The member of a set a patch file names: the longest member name its file name holds (« 36.11f.ips », « ff_36.11f
+    fix.ips »), case ignored; None when it names none."""
+    stem = Path(patch_name).name.casefold()
+    found = [(len(name), index) for index, name in enumerate(names) if name.casefold() in stem]
+    return max(found)[1] if found else None
+
+
+def _apply_to_romset(archive: Path, patches: list, staging: Path, stem: str, profile):
+    """Each patch on the member of the ZIP set it is for: a checked patch finds it by its own check (the member its name says
+    first), an unchecked one goes on the member its file name names. The other members are copied unchanged into a new ZIP
+    in the same order. A machine whose reader chooses the set inside a ZIP by the ZIP's name (a merged set holds every clone)
+    names the copy through ``profile.patched_set_name(path, members)`` — members as [(name, CRC-32, size)] after patching —
+    which returns the one catalogued set the patched members form, or None: the copy is then refused, never guessed. Returns
+    (the applied patches as (file name, Applied, member, CRC-32 of the bytes patched), the new ZIP)."""
+    from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+    try:
+        with ZipFile(archive) as source:
+            entries = [(entry.filename, source.read(entry)) for entry in source.infolist() if not entry.is_dir()]
+    except (BadZipFile, OSError, RuntimeError) as exc:
+        raise PatchError('patch_game_unreadable', f'The set cannot be read: {exc}', reason=str(exc)) from None
+    if not entries:
+        raise PatchError('patch_game_unreadable', 'The set holds no file.', reason='')
+    names = [Path(name).name for name, _ in entries]
+    current = {index: data for index, (_, data) in enumerate(entries)}
+    done = []
+    for patch_path, patch in patches:
+        said = member_named(patch_path.name, names)
+        order = ([said] if said is not None else []) + [index for index in range(len(entries)) if index != said]
+        first_error, chosen = None, None
+        for index in order:
+            before = current[index]
+            try:
+                applied = apply_patch(before, patch)
+            except PatchError as exc:
+                if exc.key not in ('patch_source_mismatch', 'patch_already_applied'):
+                    raise
+                first_error = first_error or exc
+                continue
+            if applied.check not in CHECKED and index != said and len(entries) > 1:
+                raise PatchError('patch_member_ambiguous',
+                                 f'The patch « {patch_path.name} » checks nothing and its name does not name the file of the '
+                                 f'set it is for: name it after that file (« {names[0]}.ips »).',
+                                 file=patch_path.name, example=f'{names[0]}.ips')
+            chosen = (index, applied, zlib.crc32(before) & 0xFFFFFFFF)
+            break
+        if chosen is None:
+            raise first_error or PatchError('patch_source_mismatch', f'« {patch_path.name} » matches no file of the set.',
+                                            format='', expected='', found='')
+        index, applied, crc = chosen
+        current[index] = applied.data
+        done.append((patch_path.name, applied, entries[index][0], crc))
+    name_set = getattr(profile, 'patched_set_name', None)
+    zip_stem = stem
+    if callable(name_set):
+        members = [(name, zlib.crc32(current[index]) & 0xFFFFFFFF, len(current[index])) for index, (name, _) in enumerate(entries)]
+        zip_stem = name_set(archive, members)
+        if not zip_stem or Path(zip_stem).name != zip_stem or zip_stem.startswith('.'):
+            raise PatchError('patch_result_unreadable',
+                             'The patched set matches no set the catalogue knows (or several): it is not converted.', reason='')
+    out = staging / f'{zip_stem}.zip'
+    with ZipFile(out, 'w', compression=ZIP_DEFLATED) as target:
+        for index, (name, _) in enumerate(entries):
+            target.writestr(name, current[index])
+    return done, out
 
 
 def _apply_to_set(m3u: Path, patches: list, staging: Path, stem: str):

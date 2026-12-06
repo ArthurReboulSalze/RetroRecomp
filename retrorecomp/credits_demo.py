@@ -491,6 +491,8 @@ class CreditsDemo:
         _,used = text(self.tr('credits_thanks'),y,17,WHITE,True)
         y += used+18
         _,used = text(self.tr('credits_license'),y,9)
+        y += used+8
+        _,used = text(self.tr('credits_game_names'),y,9)
         y += used+20
         item,used = text('libxmp-lite  /  miniaudio',y,9,GOLD)
         c.tag_bind(item,'<Button-1>',lambda _e:self.owner.show_legal_notices())
