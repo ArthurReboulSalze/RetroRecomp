@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import struct
 import unicodedata
 
-ABI = 10                     # 2: restart for everyone (SYS_RESTART in LOCAL, RUN_RESET in RUN); 3: the chat and the turn notices;
+ABI = 11                     # 2: restart for everyone (SYS_RESTART in LOCAL, RUN_RESET in RUN); 3: the chat and the turn notices;
                              # 4: the host's quick save and load for everyone (SYS_STATE_*, RUN_STATE_*); 5: a driven machine with
                              # snapshots takes silent RUNs (rollback for every machine); 6: HELLO carries the game's run-changing
                              # options (the host's go to every seat); 7: the sticks travel (LOCAL and RUN carry AXES int8 values);
@@ -19,7 +19,8 @@ ABI = 10                     # 2: restart for everyone (SYS_RESTART in LOCAL, RU
                              # and RUN carry its keys: CAP_KEYBOARD, SYS_KEYBOARD, RUN_KEYS); the shared controls from the game
                              # (SYS_PASS, SYS_SHARE_*: pass them, give them, switch the mode) and who holds them (TURNS);
                              # 10: the light guns and the mice travel (HELLO's pointer port, LOCAL's and RUN's pointers:
-                             # CAP_POINTER, RUN_POINTER)
+                             # CAP_POINTER, RUN_POINTER); 11: joining a match that runs and watching one (EXPORT, STATE_OUT,
+                             # STATE_IN, SETUP_LATE, SETUP_WATCH, NOTICE_SEAT)
 MAX_PAYLOAD = 4096
 MAX_RING = 64
 MAX_OPTIONS = 1024           # RRHK_SESSION_MAX_OPTIONS: the run-changing options a HELLO may carry
@@ -32,15 +33,21 @@ MAX_PLAYERS = 4              # RRHK_MAX_PLAYERS: the port words a RUN may carry
 # game -> worker
 MSG_HELLO, MSG_LOCAL, MSG_DONE, MSG_DIGEST_OF, MSG_REFUSED, MSG_EXIT, MSG_CHAT_OUT, MSG_SAVE_OUT = 1, 2, 3, 4, 5, 6, 7, 8
 MSG_RELAUNCH = 9
+MSG_STATE_OUT = 10           # the host's state image after an EXPORT (session ABI 11)
 # worker -> game
 MSG_SETUP, MSG_RUN, MSG_SAVE, MSG_LOAD, MSG_DIGEST, MSG_PAUSE, MSG_NOTICE, MSG_PACE, MSG_STOP, MSG_CHAT_SHOW, MSG_SAVE_IN = range(32, 43)
 MSG_TURNS = 43
+MSG_EXPORT, MSG_STATE_IN = 44, 45                       # session ABI 11
+MAX_STATE = 16 * 1024 * 1024 # RRHK_SESSION_MAX_STATE: the largest state image a game sends or takes
+STATE_MAGIC = b'RRS1'
+STATE_HEADER = 33            # RRHK_STATE_HEADER: the kit's header of a state image, without the machine's name
 MAX_SAVE = 2 * 1024 * 1024   # RRHK_SESSION_MAX_SAVE: the largest save image a game gives or takes
 SAVE_CHUNK = 4000            # the data of one SAVE_OUT / SAVE_IN
 
 CAP_SNAPSHOT, CAP_DIGEST, CAP_POINTER, CAP_AXES, CAP_KEYBOARD, CAP_DRIVEN, CAP_LINK = 1, 2, 4, 8, 16, 32, 64
 CAP_GUN_PAD = 128            # a one-gun game still reads port 2's pad beside the gun: « a gun and a pad » can play
-SETUP_GUEST, SETUP_LINK = 1, 2
+SETUP_GUEST, SETUP_LINK, SETUP_LATE, SETUP_WATCH = 1, 2, 4, 8
+WATCH_SEAT = 0xff            # SETUP's seat for a spectator
 RUN_SILENT, RUN_RESET, RUN_STATE_SAVE, RUN_STATE_LOAD, RUN_AXES, RUN_KEYS = 1, 2, 4, 8, 16, 32
 RUN_POINTER = 64             # the RUN carries every port's pointer after the keys (session ABI 10)
 # A pointer (session ABI 10): i16 x, i16 y, u8 bits. A gun's x and y are its picture position (-1 off the picture), a computer's
@@ -62,7 +69,7 @@ SYS_PASS_TO_SHIFT, SYS_PASS_TO_MASK = 8, 0x0700            # with SYS_PASS, the 
 SHARING_PER_PLAYER, SHARING_EVERYONE, SHARING_TURNS, SHARING_LINK = 0, 1, 2, 3      # TURNS: the mode in force
 REFUSED_OPTION, REFUSED_SNAPSHOT, REFUSED_COMMAND = 1, 2, 3
 EXIT_CLOSED, EXIT_LOST, EXIT_STOPPED, EXIT_FAILED = 1, 2, 3, 4
-NOTICE_WAITING, NOTICE_RESUMED, NOTICE_LEFT, NOTICE_TURN, NOTICE_YOUR_TURN, NOTICE_CHAT_SLOW = 1, 2, 3, 4, 5, 6
+NOTICE_WAITING, NOTICE_RESUMED, NOTICE_LEFT, NOTICE_TURN, NOTICE_YOUR_TURN, NOTICE_CHAT_SLOW, NOTICE_SEAT = 1, 2, 3, 4, 5, 6, 7
 CHAT_MAX_TEXT, CHAT_MAX_NAME = 80, 16
 PHRASE_GG, PHRASE_READY, PHRASE_AGAIN, PHRASE_PAUSE, PHRASE_MOMENT, PHRASE_THANKS = 1, 2, 3, 4, 5, 6
 PHRASE_COUNT = 6
@@ -107,6 +114,8 @@ HEADER_NAMES = {
     'RRHK_PHRASE_COUNT': PHRASE_COUNT,
     'RRHK_STOP_HOST_CLOSED': STOP_HOST_CLOSED, 'RRHK_STOP_DESYNC': STOP_DESYNC, 'RRHK_STOP_ENDED': STOP_ENDED,
     'RRHK_STOP_BOOT_MISMATCH': STOP_BOOT_MISMATCH, 'RRHK_STOP_RELAUNCH': STOP_RELAUNCH,
+    'RRHK_MSG_STATE_OUT': MSG_STATE_OUT, 'RRHK_MSG_EXPORT': MSG_EXPORT, 'RRHK_MSG_STATE_IN': MSG_STATE_IN,
+    'RRHK_SETUP_LATE': SETUP_LATE, 'RRHK_SETUP_WATCH': SETUP_WATCH, 'RRHK_NOTICE_SEAT': NOTICE_SEAT,
 }
 
 
@@ -350,10 +359,52 @@ def clean_name(name: str) -> bytes:
     return text.strip()[:16].encode('ascii') or b'?'
 
 
-def setup(seat: int, ports: int, ring_depth: int = 0, guest: bool = False, options: str = '', link: bool = False) -> bytes:
+def setup(seat: int, ports: int, ring_depth: int = 0, guest: bool = False, options: str = '', link: bool = False,
+          late_token: int | None = None, watch: bool = False) -> bytes:
+    """SETUP. `late_token`: the game starts from the STATE_IN image, which must name this token (session ABI 11); `watch`: a
+    spectator (its seat is WATCH_SEAT). Both are a guest's."""
     text = options.encode('ascii')
-    flags = (SETUP_GUEST if guest else 0) | (SETUP_LINK if link else 0)
-    return frame(MSG_SETUP, struct.pack('<BBBBH', seat, ports, ring_depth, flags, len(text)) + text)
+    flags = ((SETUP_GUEST if guest or late_token is not None or watch else 0) | (SETUP_LINK if link else 0) |
+             (SETUP_LATE if late_token is not None else 0) | (SETUP_WATCH if watch else 0))
+    payload = struct.pack('<BBBBH', WATCH_SEAT if watch else seat, ports, ring_depth, flags, len(text)) + text
+    if late_token is not None:
+        payload += struct.pack('<Q', late_token & 0xffffffffffffffff)
+    return frame(MSG_SETUP, payload)
+
+
+def export(frame_number: int, token: int) -> bytes:
+    """The host's game sends the state before `frame_number` (now, or its ring's snapshot), with this match token."""
+    return frame(MSG_EXPORT, struct.pack('<IQ', frame_number, token & 0xffffffffffffffff))
+
+
+def parse_state_out(payload: bytes) -> tuple[int, int, bytes]:
+    """(total, offset, data) of a STATE_OUT, or ValueError."""
+    if not 8 < len(payload) <= 8 + SAVE_CHUNK:
+        raise ValueError('a STATE_OUT of a wrong size')
+    total, offset = struct.unpack_from('<II', payload)
+    data = payload[8:]
+    if not 0 < total <= MAX_STATE or offset + len(data) > total:
+        raise ValueError('a STATE_OUT out of its image')
+    return total, offset, data
+
+
+def state_in(image: bytes) -> list[bytes]:
+    """The STATE_IN frames that hand a late player's game the state image, in order."""
+    if not 0 < len(image) <= MAX_STATE:
+        raise ValueError('a state image of a wrong size')
+    return [frame(MSG_STATE_IN, struct.pack('<II', len(image), offset) + image[offset:offset + SAVE_CHUNK])
+            for offset in range(0, len(image), SAVE_CHUNK)]
+
+
+def state_header(image: bytes) -> dict | None:
+    """The kit's header of a state image (`hostkit_session.h`), or None: what the worker checks before it forwards one."""
+    if len(image) < STATE_HEADER or image[:4] != STATE_MAGIC:
+        return None
+    abi, head, frame_number, bound, length, token, checksum, name_length = struct.unpack_from('<HHIIIQIB', image, 4)
+    if head != STATE_HEADER + name_length or head + length != len(image) or not 0 < length <= bound:
+        return None
+    return {'abi': abi, 'frame': frame_number, 'bound': bound, 'length': length, 'token': token, 'checksum': checksum,
+            'name': printable(image[STATE_HEADER:head])}
 
 
 def run(frame_number: int, words, silent: bool = False, reset: bool = False, action: int = 0, axes=None,

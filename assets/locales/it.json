@@ -1992,6 +1992,9 @@
     "DirectInput programs lose the pad until it reconnects": "I programmi DirectInput perdono il pad finché non si ricollega",
     "Setting the guns, once only... %d%%": "Regolazione delle pistole, una volta sola... %d%%",
     "Guns set": "Pistole regolate",
-    "Guns not set: the game asks for it": "Pistole non regolate: lo chiede il gioco"
+    "Guns not set: the game asks for it": "Pistole non regolate: lo chiede il gioco",
+    "Joining the match": "Entri nella partita",
+    "Watching the match": "Stai guardando la partita",
+    "You are player %s now": "Ora sei il giocatore %s"
   }
 }

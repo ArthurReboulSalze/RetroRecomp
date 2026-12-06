@@ -92,6 +92,12 @@ static struct {
     Uint64 ending_until;            /* the session ended: the message stays on screen until then, then the game closes */
     uint16_t exit_reason;           /* what EXIT says then (RRHK_EXIT_*): stopped by Retro-Recomp, lost, refused */
     int32_t ppm;                    /* time sync: added to the frame period */
+    uint8_t *state_in;              /* session ABI 11: the image a late player starts from (STATE_IN), until SETUP loads it */
+    size_t state_in_total, state_in_got;
+    bool late;                      /* SETUP said RRHK_SETUP_LATE: silent RUNs catch up from the image's frame (no ring needed) */
+    bool watching;                  /* SETUP said RRHK_SETUP_WATCH: a spectator */
+    char machine_name[64];          /* HELLO's name, which a state image names */
+    size_t machine_name_length;
     uint8_t *ring;                  /* depth slots of slot_size bytes */
     size_t slot_size;
     unsigned depth;
@@ -392,6 +398,7 @@ bool rrhk_session_open(RrhkRun *run) {
         for (const wchar_t *w = m->ini_section; w && *w && name_length < sizeof name - 1; ++w)
             name[name_length++] = *w >= 32 && *w < 127 ? (char)*w : '?';
     }
+    memcpy(s.machine_name, name, name_length); s.machine_name_length = name_length;
     put16(hello, RRHK_SESSION_ABI);
     hello[2] = (uint8_t)m->players();
     hello[3] = caps;
@@ -453,19 +460,51 @@ bool rrhk_session_open(RrhkRun *run) {
     return true;
 }
 
+/* ---- a state image, for a match joined late (session ABI 11) ---- */
+
+static uint32_t fnv1a(const uint8_t *data, size_t length) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < length; ++i) { h ^= data[i]; h *= 16777619u; }
+    return h;
+}
+static uint64_t u64(const uint8_t *p) { return (uint64_t)u32(p) | (uint64_t)u32(p + 4) << 32; }
+
+/* SETUP_LATE: the image is untrusted (it came over the network): every field of the header is checked against this game's own
+ * before the machine sees a byte. Returns the frame it starts from, or -1 (the join is refused, the machine untouched). */
+static int64_t check_state(const RrhkMachine *m, uint64_t token, const uint8_t **body, size_t *body_length) {
+    const size_t bound = m->snap_bound && m->snap_save && m->snap_load ? m->snap_bound() : 0;
+    const uint8_t *image = s.state_in;
+    const size_t total = s.state_in_total;
+    if (!image || s.state_in_got != total || total < RRHK_STATE_HEADER || memcmp(image, RRHK_STATE_MAGIC, 4)) return -1;
+    const size_t head = (size_t)image[6] | (size_t)image[7] << 8;
+    const size_t name_length = image[32];
+    if ((image[4] | image[5] << 8) != RRHK_SESSION_ABI || head != RRHK_STATE_HEADER + name_length || head > total) return -1;
+    if (name_length != s.machine_name_length || memcmp(image + 33, s.machine_name, name_length)) return -1;
+    const size_t n = u32(image + 16);
+    if (!bound || u32(image + 12) != bound || n == 0 || n > bound || head + n != total) return -1;
+    if (u64(image + 20) != token || u32(image + 28) != fnv1a(image + head, n)) return -1;
+    *body = image + head; *body_length = n;
+    return (int64_t)u32(image + 8);
+}
+
 /* SETUP: the seat, the ports, the snapshot ring and the host's run-changing options, applied before frame 0. */
 static bool setup(const RrhkMachine *m, const uint8_t *payload, uint16_t length) {
     if (length < 6) { refuse(RRHK_REFUSED_COMMAND, "setup"); return false; }
     const unsigned seat = payload[0], ports = payload[1], depth = payload[2];
     const uint16_t options = (uint16_t)(payload[4] | payload[5] << 8);
-    if (seat >= RRHK_MAX_PLAYERS || ports > RRHK_MAX_PLAYERS || depth > RRHK_SESSION_MAX_RING || 6u + options != length) {
+    const bool late = (payload[3] & RRHK_SETUP_LATE) != 0, watching = (payload[3] & RRHK_SETUP_WATCH) != 0;
+    if ((seat >= RRHK_MAX_PLAYERS && !(watching && seat == 0xff)) || ports > RRHK_MAX_PLAYERS || depth > RRHK_SESSION_MAX_RING ||
+        6u + options + (late ? 8u : 0u) != length ||
+        (payload[3] & ~(RRHK_SETUP_GUEST | RRHK_SETUP_LINK | RRHK_SETUP_LATE | RRHK_SETUP_WATCH)) ||
+        (late && !s.state_in) || (!late && s.state_in) || ((late || watching) && !(payload[3] & RRHK_SETUP_GUEST))) {
         refuse(RRHK_REFUSED_COMMAND, "setup");
         return false;
     }
     s.guest = (payload[3] & RRHK_SETUP_GUEST) != 0;
-    s.seat = (int)seat;
+    s.late = late; s.watching = watching;
+    s.seat = watching ? -1 : (int)seat;
     s.link = (payload[3] & RRHK_SETUP_LINK) != 0;
-    if (s.link && (!m->link_consoles || (int)ports > m->link_consoles || ports < 2 || seat >= ports)) {
+    if (s.link && (watching || !m->link_consoles || (int)ports > m->link_consoles || ports < 2 || seat >= ports)) {
         refuse(RRHK_REFUSED_COMMAND, "link");
         return false;
     }
@@ -503,6 +542,22 @@ static bool setup(const RrhkMachine *m, const uint8_t *payload, uint16_t length)
     }
     free(s.hello_save); s.hello_save = NULL; s.hello_size = 0;
     if (m->session_begin) m->session_begin(RRHK_SESSION_CLOCK);
+    if (late) {
+        /* Joining a match that runs: the state checked first, then loaded; the frames since it come as silent RUNs. */
+        const uint8_t *body = NULL;
+        size_t body_length = 0;
+        const int64_t frame = check_state(m, u64(payload + 6 + options), &body, &body_length);
+        if (frame < 0 || !m->snap_load(body, body_length)) {
+            free(s.state_in); s.state_in = NULL; s.state_in_total = s.state_in_got = 0;
+            refuse(RRHK_REFUSED_SNAPSHOT, "late");
+            return false;
+        }
+        s.live = (uint32_t)frame;
+        s.last_run = frame ? (uint32_t)frame - 1 : 0;
+        free(s.state_in); s.state_in = NULL; s.state_in_total = s.state_in_got = 0;
+        rrhk_notice(rr_tr("Joining the match"), 2500);
+    }
+    if (watching) rrhk_notice(rr_tr("Watching the match"), 3000);
     /* The host's options as the match plays them (SETUP's applied): a change of them later is the host's (relaunch). */
     if (!s.guest && has_options(m)) {
         s.match_options_length = all_options(m, s.match_options, sizeof s.match_options);
@@ -657,6 +712,51 @@ static void chat_slow(void);
 static void chat_reset(void);
 
 /* RUN_STATE_SAVE / RUN_STATE_LOAD, before the frame runs (live, or again in a silent frame after a correction). */
+/* ---- a match that runs, joined late (session ABI 11) ---- */
+
+/* EXPORT: the state before `frame` (now, or the ring's snapshot of it), behind the kit's header, in STATE_OUT chunks. */
+static bool export_state(const RrhkMachine *m, const uint8_t *payload, uint16_t length) {
+    const size_t bound = m->snap_bound && m->snap_save && m->snap_load ? m->snap_bound() : 0;
+    if (length != 12 || s.guest || !bound) { refuse(RRHK_REFUSED_SNAPSHOT, "export"); return false; }
+    const uint32_t frame = u32(payload);
+    const size_t head = RRHK_STATE_HEADER + s.machine_name_length;
+    if (bound > RRHK_SESSION_MAX_STATE - head) { refuse(RRHK_REFUSED_SNAPSHOT, "export"); return false; }
+    uint8_t *image = (uint8_t *)malloc(head + bound);
+    if (!image) { refuse(RRHK_REFUSED_SNAPSHOT, "memory"); return false; }
+    size_t n = 0;
+    if (frame == s.live) {
+        n = m->snap_save(image + head, bound);
+    } else if (s.ring) {
+        const unsigned slot = frame % s.depth;
+        if (s.slot_used[slot] && s.slot_frame[slot] == frame && s.slot_len[slot] <= bound) {
+            memcpy(image + head, s.ring + (size_t)slot * s.slot_size, s.slot_len[slot]);
+            n = s.slot_len[slot];
+        }
+    }
+    if (!n || n > bound) { free(image); refuse(RRHK_REFUSED_SNAPSHOT, "export"); return true; }    /* the match goes on */
+    memcpy(image, RRHK_STATE_MAGIC, 4);
+    put16(image + 4, RRHK_SESSION_ABI);
+    put16(image + 6, (uint16_t)head);
+    put32(image + 8, frame);
+    put32(image + 12, (uint32_t)bound);
+    put32(image + 16, (uint32_t)n);
+    memcpy(image + 20, payload + 4, 8);                                 /* the match token, as the worker gave it */
+    put32(image + 28, fnv1a(image + head, n));
+    image[32] = (uint8_t)s.machine_name_length;
+    memcpy(image + 33, s.machine_name, s.machine_name_length);
+    const size_t total = head + n;
+    bool ok = true;
+    for (size_t at = 0; ok && at < total; at += RRHK_SESSION_SAVE_CHUNK) {
+        uint8_t chunk[8 + RRHK_SESSION_SAVE_CHUNK];
+        const size_t part = total - at < RRHK_SESSION_SAVE_CHUNK ? total - at : RRHK_SESSION_SAVE_CHUNK;
+        put32(chunk, (uint32_t)total); put32(chunk + 4, (uint32_t)at);
+        memcpy(chunk + 8, image + at, part);
+        ok = send_message(RRHK_MSG_STATE_OUT, chunk, 8 + part);
+    }
+    free(image);
+    return ok;
+}
+
 static bool match_state(const RrhkMachine *m, uint8_t flags, bool live) {
     if (flags & RRHK_RUN_STATE_SAVE) {
         const size_t n = s.state ? m->snap_save(s.state, s.state_size) : 0;
@@ -714,6 +814,22 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
             }
             if (n) memcpy(s.save_in + offset, payload + 8, n);
             s.save_got += n;
+            return 0;
+        }
+        if (type == RRHK_MSG_STATE_IN) {
+            /* The state a late player starts from, in order, before SETUP (session ABI 11). */
+            if (length < 8) return lost(run, "a STATE_IN broke the rules");
+            const uint32_t total = u32(payload), offset = u32(payload + 4), n = length - 8u;
+            if (!total || total > RRHK_SESSION_MAX_STATE || n > RRHK_SESSION_SAVE_CHUNK || offset != s.state_in_got ||
+                offset + n > total || (s.state_in && total != s.state_in_total))
+                return lost(run, "a STATE_IN broke the rules");
+            if (!s.state_in) {
+                s.state_in = (uint8_t *)malloc(total);
+                if (!s.state_in) return lost(run, "no memory for the state");
+                s.state_in_total = total;
+            }
+            memcpy(s.state_in + offset, payload + 8, n);
+            s.state_in_got += n;
             return 0;
         }
         if (type) return lost(run, "a message before the setup");
@@ -832,7 +948,7 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
                 return lost(run, "a RUN with unknown flags");
             if (payload[4] & RRHK_RUN_SILENT) {
                 /* Re-simulation after a LOAD: frames in order, up to the one before the live frame. */
-                if (!s.ring) { refuse(RRHK_REFUSED_COMMAND, "silent"); return lost(run, "a silent frame without snapshots"); }
+                if (!s.ring && !s.late) { refuse(RRHK_REFUSED_COMMAND, "silent"); return lost(run, "a silent frame without snapshots"); }
                 if (frame != s.live) return lost(run, "a silent RUN out of order");
                 s.silent = true; effects(m, false);
                 if (payload[4] & RRHK_RUN_RESET) {                 /* the host's restart, run again after a correction */
@@ -863,6 +979,7 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
                 break;
             }
             if (frame != s.live) return lost(run, "a RUN for another frame");
+            s.late = false;                                     /* caught up: from here the frames are live */
             if (payload[4] & RRHK_RUN_RESET) {
                 /* The host's restart, at the same frame on every seat: the machine restarts, then this frame runs (a driven
                  * machine unwinds after it, as Shift+F1 does alone). */
@@ -898,6 +1015,9 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
             }
             break;
         }
+        case RRHK_MSG_EXPORT:
+            if (!export_state(m, payload, length)) return lost(run, "the state could not be sent");
+            break;
         case RRHK_MSG_DIGEST: {
             uint8_t out[12];
             const uint64_t digest = m->digest ? m->digest() : 0;
@@ -920,6 +1040,12 @@ int rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
             /* The code chooses a catalogue string; only the name comes from the pipe. */
             if (code == RRHK_NOTICE_TURN || code == RRHK_NOTICE_YOUR_TURN) { chat_turn(code == RRHK_NOTICE_YOUR_TURN ? 2 : 1, name); break; }
             if (code == RRHK_NOTICE_CHAT_SLOW) { chat_slow(); break; }
+            if (code == RRHK_NOTICE_SEAT) {                  /* a spectator invited to play: the argument is its port, as text */
+                s.watching = false;
+                snprintf(text, sizeof text, rr_tr("You are player %s now"), name);
+                rrhk_notice(text, 3000);
+                break;
+            }
             if (code == RRHK_NOTICE_WAITING) snprintf(text, sizeof text, rr_tr("Waiting for %s"), name);
             else if (code == RRHK_NOTICE_LEFT) snprintf(text, sizeof text, rr_tr("%s left the game"), name);
             else snprintf(text, sizeof text, "%s", rr_tr("Resumed"));
@@ -1012,6 +1138,7 @@ void rrhk_session_close(RrhkRun *run, int reason) {
     free(s.state); s.state = NULL; s.state_size = s.state_len = 0; s.state_used = false;     /* the match's state ends here */
     free(s.save_in); s.save_in = NULL; s.save_total = s.save_got = 0;                          /* and the host's save */
     free(s.hello_save); s.hello_save = NULL; s.hello_size = 0;
+    free(s.state_in); s.state_in = NULL; s.state_in_total = s.state_in_got = 0; s.late = s.watching = false;
     chat_reset();
     rrhk_session_on = false;
 }

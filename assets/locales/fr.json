@@ -575,6 +575,9 @@
     "DirectInput programs lose the pad until it reconnects": "Les programmes DirectInput perdent la manette jusqu'à sa reconnexion",
     "Setting the guns, once only... %d%%": "Réglage des pistolets, une seule fois... %d%%",
     "Guns set": "Pistolets réglés",
-    "Guns not set: the game asks for it": "Pistolets non réglés : le jeu le demande"
+    "Guns not set: the game asks for it": "Pistolets non réglés : le jeu le demande",
+    "Joining the match": "Tu rejoins la partie",
+    "Watching the match": "Tu regardes la partie",
+    "You are player %s now": "Tu es le joueur %s"
   }
 }

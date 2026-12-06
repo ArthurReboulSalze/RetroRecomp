@@ -1992,6 +1992,9 @@
     "DirectInput programs lose the pad until it reconnects": "DirectInput-Programme verlieren den Controller bis zur Neuverbindung",
     "Setting the guns, once only... %d%%": "Pistolen werden eingestellt, nur einmal... %d%%",
     "Guns set": "Pistolen eingestellt",
-    "Guns not set: the game asks for it": "Pistolen nicht eingestellt: das Spiel fragt danach"
+    "Guns not set: the game asks for it": "Pistolen nicht eingestellt: das Spiel fragt danach",
+    "Joining the match": "Du trittst dem Spiel bei",
+    "Watching the match": "Du schaust dem Spiel zu",
+    "You are player %s now": "Du bist jetzt Spieler %s"
   }
 }

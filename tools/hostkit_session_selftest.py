@@ -551,6 +551,7 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     passed.extend(gun_scenarios(executable, out))
     passed.extend(save_scenarios(executable, out))
     passed.extend(abi9_scenarios(executable, out))
+    passed.extend(late_scenarios(executable, out))
     return passed
 
 
@@ -1366,6 +1367,158 @@ def pad_key_scenarios(executable: Path, out: Path) -> list[str]:
     for name, data in files.items():
         assert file_of(name).read_bytes() == data, name           # nobody writes it during a match
     passed.append('pad keys: an odd, long, non-hexadecimal value, a key or a control the machine has not and a console refuse the line by its name; the files are untouched')
+    return passed
+
+
+def late_scenarios(executable: Path, out: Path) -> list[str]:
+    """Joining a match that runs, and watching one (session ABI 11): the host's game exports its state (EXPORT -> STATE_OUT,
+    behind the kit's header); a late player's game takes it before SETUP (STATE_IN, RRHK_SETUP_LATE with the match token),
+    checks every field before loading, catches up with silent RUNs and ends on the host's digests. A crafted image is refused
+    with the machine untouched; a spectator (RRHK_SETUP_WATCH) runs the match and can be given a port."""
+    from retrorecomp.netplay import session_pipe as wire
+    passed = []
+    token = 0x1122334455667788
+
+    def take_image(game: Game) -> bytes:
+        image, total = b'', None
+        while total is None or len(image) < total:
+            chunk = game.expect('RRHK_MSG_STATE_OUT')
+            whole, offset, data = wire.parse_state_out(chunk)
+            assert offset == len(image) and (total is None or whole == total), (offset, len(image), whole, total)
+            total = whole
+            image += data
+        return image
+
+    def late_game(image: bytes, setup_token: int, *, truncate: int = 0) -> Game:
+        game = Game(executable, out)
+        hello = game.expect('RRHK_MSG_HELLO')
+        assert struct.unpack_from('<H', hello)[0] == ABI
+        frames = wire.state_in(image)
+        if truncate:                                     # the image's chunks stop early: its total is never reached
+            frames = frames[:-truncate]
+        for item in frames:
+            kind, size = struct.unpack_from('<HH', item)
+            game.send('RRHK_MSG_STATE_IN', item[4:4 + size])
+        text = b'speed=1'
+        flags = CONSTANTS['RRHK_SETUP_GUEST'] | CONSTANTS['RRHK_SETUP_LATE']
+        game.send('RRHK_MSG_SETUP', struct.pack('<BBBBH', 1, 4, 0, flags, len(text)) + text + struct.pack('<Q', setup_token))
+        return game
+
+    # 1. The host runs 20 frames, exports the state before frame 20, plays on to 30; the late player loads it, runs 20..29
+    # silently from the same words, and frame 30 live: both digests are the fold of the 31 frames.
+    host = Game(executable, out)
+    setup(host)
+    history = []
+    for frame in range(20):
+        live_frame(host, frame, (0, *remote(frame)), history)
+    host.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 20, token))
+    image = take_image(host)
+    header = wire.state_header(image)
+    assert header and header['frame'] == 20 and header['token'] == token and header['abi'] == ABI, header
+    for frame in range(20, 30):
+        live_frame(host, frame, (0, *remote(frame)), history)
+    late = late_game(image, token)
+    for frame in range(20, 30):
+        late.send('RRHK_MSG_RUN', run_payload(frame, history[frame], silent=True))
+    for game in (host, late):
+        game.send('RRHK_MSG_RUN', run_payload(30, (0, *remote(30))))
+        assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 30
+    history.append((0, *remote(30)))
+    for game in (host, late):
+        game.send('RRHK_MSG_DIGEST')
+        frame, low, high = struct.unpack('<III', game.expect('RRHK_MSG_DIGEST_OF'))
+        assert frame == 30 and (low | high << 32) == digest_of(history), (frame, 'digest differs from the fold')
+    for game in (host, late):
+        stop(game)
+        code, result, text = game.finish()
+        assert code == 0 and int(result['digest'], 16) == digest_of(history), (code, result, text)
+    passed.append('late join: the host exports the state before frame 20 (header: ABI, frame, token), the late player loads '
+                  'it, catches up 20..29 silently and ends on the host\'s digests at frame 30')
+
+    # 2. Crafted images: a wrong token, a changed byte, a truncated image, random bytes, another machine's name, a length
+    # beyond its bound: every one is refused at SETUP (REFUSED_SNAPSHOT « late »), no frame runs.
+    head = wire.STATE_HEADER + image[32]
+    other = bytearray(image)
+    other[33] ^= 0x20                                   # the machine's name, one letter changed
+    beyond = bytearray(image)
+    struct.pack_into('<I', beyond, 16, struct.unpack_from('<I', image, 12)[0] + 1)
+    flipped = bytearray(image)
+    flipped[head + 3] ^= 0x01
+    cases = {'wrong token': (image, token + 1, 0), 'a changed byte': (bytes(flipped), token, 0),
+             'truncated': (image, token, 1), 'random bytes': (bytes((i * 151 + 7) & 0xff for i in range(len(image))), token, 0),
+             'another machine': (bytes(other), token, 0), 'beyond its bound': (bytes(beyond), token, 0)}
+    for label, (data, setup_token, truncate) in cases.items():
+        if truncate and len(wire.state_in(data)) < 2:
+            data = data + bytes(wire.SAVE_CHUNK)        # long enough to be cut: still a broken image
+        game = late_game(data, setup_token, truncate=truncate)
+        refused = game.expect('RRHK_MSG_REFUSED')
+        assert struct.unpack_from('<H', refused)[0] == CONSTANTS['RRHK_REFUSED_SNAPSHOT'], (label, refused)
+        code, result, text = game.finish()
+        assert int(result.get('frames', 0)) == 0 and 'the setup was refused' in text, (label, code, result, text)
+    passed.append('late join: a wrong token, a changed byte, a truncated image, random bytes, another machine and a length '
+                  'beyond the bound are all refused at SETUP, the machine untouched')
+
+    # 3. A late SETUP with no image, and an image with no late SETUP: refused.
+    game = Game(executable, out)
+    game.expect('RRHK_MSG_HELLO')
+    flags = CONSTANTS['RRHK_SETUP_GUEST'] | CONSTANTS['RRHK_SETUP_LATE']
+    game.send('RRHK_MSG_SETUP', struct.pack('<BBBBH', 1, 4, 0, flags, 0) + struct.pack('<Q', token))
+    assert struct.unpack_from('<H', game.expect('RRHK_MSG_REFUSED'))[0] == CONSTANTS['RRHK_REFUSED_COMMAND']
+    game.finish()
+    game = Game(executable, out)
+    game.expect('RRHK_MSG_HELLO')
+    for item in wire.state_in(image):
+        game.send('RRHK_MSG_STATE_IN', item[4:])
+    game.send('RRHK_MSG_SETUP', struct.pack('<BBBBH', 1, 4, 0, CONSTANTS['RRHK_SETUP_GUEST'], 0))
+    assert struct.unpack_from('<H', game.expect('RRHK_MSG_REFUSED'))[0] == CONSTANTS['RRHK_REFUSED_COMMAND']
+    game.finish()
+    passed.append('late join: a late SETUP without an image, and an image without a late SETUP, are refused')
+
+    # 4. EXPORT of a frame the game holds no snapshot of: refused, the match goes on. A guest asked to export: the session ends.
+    game = Game(executable, out)
+    setup(game, depth=8)
+    history = []
+    for frame in range(12):
+        game_words = (0, *remote(frame))
+        if frame >= 4:
+            game.send('RRHK_MSG_SAVE', struct.pack('<I', frame))
+        live_frame(game, frame, game_words, history)
+    game.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 2, token))          # before the ring's first snapshot
+    assert struct.unpack_from('<H', game.expect('RRHK_MSG_REFUSED'))[0] == CONSTANTS['RRHK_REFUSED_SNAPSHOT']
+    game.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 9, token))          # the ring's snapshot of frame 9
+    ring_image = take_image(game)
+    assert wire.state_header(ring_image)['frame'] == 9
+    live_frame(game, 12, (0, *remote(12)), history)
+    stop(game)
+    code, result, _text = game.finish()
+    assert code == 0 and int(result['frames']) == 13, result
+    game = Game(executable, out)
+    setup(game, seat=1, guest=True)
+    live_frame(game, 0, (0, 0, 0, 0), [])
+    game.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 1, token))
+    assert struct.unpack_from('<H', game.expect('RRHK_MSG_REFUSED'))[0] == CONSTANTS['RRHK_REFUSED_SNAPSHOT']
+    code, result, text = game.finish()
+    assert 'the state could not be sent' in text, text
+    passed.append('export: a frame with no snapshot is refused and the match goes on; the ring\'s snapshot of frame 9 is '
+                  'sent; a guest asked to export ends its session')
+
+    # 5. A spectator: SETUP_WATCH on seat 0xff runs the match from the RUNs (its LOCALs count for nothing), and NOTICE_SEAT
+    # gives it a port: the digests follow the fold all along.
+    game = Game(executable, out)
+    game.expect('RRHK_MSG_HELLO')
+    flags = CONSTANTS['RRHK_SETUP_GUEST'] | CONSTANTS['RRHK_SETUP_WATCH']
+    game.send('RRHK_MSG_SETUP', struct.pack('<BBBBH', 0xff, 4, 0, flags, 0))
+    history = []
+    for frame in range(10):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    game.send('RRHK_MSG_NOTICE', struct.pack('<HB', CONSTANTS['RRHK_NOTICE_SEAT'], 1) + b'2')
+    for frame in range(10, 16):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    check_digest(game, history)
+    stop(game)
+    code, result, _text = game.finish()
+    assert code == 0 and int(result['digest'], 16) == digest_of(history), result
+    passed.append('watching: a spectator\'s game runs the match from the RUNs, is given port 2 by NOTICE_SEAT, digests equal')
     return passed
 
 

@@ -1992,6 +1992,9 @@
     "DirectInput programs lose the pad until it reconnects": "重新连接前，DirectInput 程序无法使用手柄",
     "Setting the guns, once only... %d%%": "正在校准光枪（仅一次）... %d%%",
     "Guns set": "光枪已校准",
-    "Guns not set: the game asks for it": "光枪未校准：游戏会要求校准"
+    "Guns not set: the game asks for it": "光枪未校准：游戏会要求校准",
+    "Joining the match": "正在加入游戏",
+    "Watching the match": "正在观看游戏",
+    "You are player %s now": "你现在是玩家 %s"
   }
 }

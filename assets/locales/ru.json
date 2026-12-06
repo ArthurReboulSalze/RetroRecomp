@@ -1992,6 +1992,9 @@
     "DirectInput programs lose the pad until it reconnects": "Программы DirectInput теряют геймпад до переподключения",
     "Setting the guns, once only... %d%%": "Настройка пистолетов, только один раз... %d%%",
     "Guns set": "Пистолеты настроены",
-    "Guns not set: the game asks for it": "Пистолеты не настроены: игра попросит"
+    "Guns not set: the game asks for it": "Пистолеты не настроены: игра попросит",
+    "Joining the match": "Вы входите в игру",
+    "Watching the match": "Вы смотрите игру",
+    "You are player %s now": "Теперь вы игрок %s"
   }
 }

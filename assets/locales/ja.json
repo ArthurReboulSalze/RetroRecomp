@@ -1992,6 +1992,9 @@
     "DirectInput programs lose the pad until it reconnects": "再接続までDirectInputのソフトはパッドを使えません",
     "Setting the guns, once only... %d%%": "ガンを調整中（初回のみ）... %d%%",
     "Guns set": "ガン調整完了",
-    "Guns not set: the game asks for it": "ガン未調整：ゲームが調整を求めます"
+    "Guns not set: the game asks for it": "ガン未調整：ゲームが調整を求めます",
+    "Joining the match": "対戦に参加します",
+    "Watching the match": "観戦中",
+    "You are player %s now": "あなたはプレイヤー %s です"
   }
 }
