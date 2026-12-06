@@ -1122,6 +1122,36 @@ proof against a physical NES; no player has played the reference mode, and no la
 `nes_runtime.py`; compared with the code before this change, for the 38 machines of the registry: no host or build stamp, no other machine). NES
 exports are rebuilt at their next conversion, and the state key moves, so a quick state of an earlier NES export is refused cleanly.
 
+## NES on Windows: a clang profile trained on each game, with a comparison against the plain build (next release)
+
+The machine core of a NES game (the PPU, the APU, the bus and the mapper; not the generated 6502 code) is built on Windows with a clang
+instrumentation profile taken on the game itself, the way the Super Nintendo and the Mega Drive are. The conversion builds the plain
+game first and keeps it; it runs an instrumented copy for 1,800 frames of a fixed generated input in a private folder (never a
+player's save), merges the counters, builds again with the profile, and exports that build **only if** it gives the plain build's
+per-frame hashes (CPU trace, memory, registers, hardware state, picture, sound) and cycle counts over 1,200 frames of the same input.
+Otherwise the plain build is exported and the reason is in the log and in the report (`profile_note` of the pass, `hardware-optimization.json`
+of the project). A failed training run, merge, build or comparison never fails a conversion; `RETRO_RECOMP_PGO=0` turns the profile
+off. The profile is a file named by its content, reused by the later passes of the conversion and recorded under the key of the staged
+machine core, the cartridge and the toolchain, so that a reconversion of the same game does not train again. Linux keeps its GCC
+profile. It chooses code layout and inlining only: no change in what the machine computes.
+([NES.md](NES.md#runtime-performance-the-linux-and-windows-builds); figures in [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md).)
+
+**Checked** on 6 December 2026 with real conversions of three cartridges: Super Mario Bros. 3 and Kirby's Adventure (MMC3), Mega Man 2
+(MMC1). For each, the executable ran 2,400 headless frames on two fixed inputs (the training's own walk and another one) next to the
+executable of the code before this change: all 2,400 per-frame hash lines are the same on both inputs, the cycle counts are the same, and
+for the first input the hash file is also the one of the earlier proof (`--exact`, same day). Reconverted, each game gives an executable
+identical to the byte: with the profile of the project, and (Super Mario Bros. 3, project folder removed) with the recorded profile, which
+trained nothing. Faults injected into a real conversion of Mega Man 2 (no profile to start from) each ended in a finished conversion
+with the plain build and the reason: a training run that stops early, a failed `llvm-profdata merge`, and a comparison that reports a
+difference (that one is also written down for the project, so the next pass does not train again). `RETRO_RECOMP_PGO=0` on a project that
+had been configured with the profile gave a plain conversion (it failed before the fix of `-DRR_NES_CLANG_PGO=OFF`, found by this very check).
+Host time on a busy PC: -30 and -23 % (Super Mario Bros. 3), -17 and -21 % (Kirby), -15 and -4.5 % (Mega Man 2), on the training's walk
+and another one: a development figure, not a published one. The conversion takes about 12 to 46 s longer per game (29 s for Super Mario Bros. 3, 46 s for Kirby with its two passes, 12 s for Mega Man 2; phase times on a busy PC). This is a compiler
+change: native code, CPU fidelity and hardware fidelity are unchanged and no gameplay or latency measure is added.
+
+**Stamps:** only the NES game stamp moves (`retrorecomp/nes_runtime.py`, `retrorecomp/nes_optimization.py`; compared with the code before this
+change for every machine of the registry: no host or build stamp, no other machine). NES exports are reconverted once.
+
 ## NES: smaller executables, same results (next release)
 
 Super Mario Bros. on Linux: 9.35 MB to 4.05 MB unpacked, 3.01 MB to 1.45 MB as published (UPX -9). The tested routes

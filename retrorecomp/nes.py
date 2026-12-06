@@ -612,6 +612,10 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
             'build_seconds': round(build_seconds, 6),
             'hardware_profile_guided': optimization['hardware_profile_guided'],
             'profile_training_seconds': round(optimization['profile_training_seconds'], 6),
+            # Windows clang profile: where the profile came from (trained, recorded, an earlier pass), the frames over which
+            # the profile-guided build gave the plain build's per-frame hashes, and why the plain build was kept when it did not.
+            **{key: optimization[key] for key in ('profile_source', 'profile_identity_frames', 'profile_identity_seconds',
+                                                  'profile_note') if key in optimization},
             'objects_rebuilt': sum(previous_objects.get(p) != stamp for p, stamp in current_objects.items()),
             'objects_reused': sum(previous_objects.get(p) == stamp for p, stamp in current_objects.items())})
         if not executable.is_file():

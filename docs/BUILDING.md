@@ -150,6 +150,11 @@ what it does (`RETRO_RECOMP_PGO=0` switches it off; Visual Studio and the other
 consoles keep the ordinary build). The Mega Drive gain is not measured yet. Measured on a Ryzen 9 3900X: 44 to 57 % less host time per frame
 in Super FX gameplay and in F-Zero, see [SNES_SUPERFX.md](SNES_SUPERFX.md#host-cost-26-october-2026).
 
+A NES game gets the same kind of build for its machine core, with a safeguard of its own: the plain build is made and kept first,
+and the profile-guided one is exported only when it gives the plain build's per-frame hashes and cycle counts over 1,200 frames of a
+fixed input, else the plain build is exported with the reason (`retrorecomp/nes_optimization.py`; [NES.md](NES.md#runtime-performance-the-linux-and-windows-builds)).
+`RETRO_RECOMP_PGO=0` switches it off there too.
+
 - Python 3.11 or newer for source usage (release built with 3.14.5).
 - Git on PATH.
 - The portable build tools above (installed by the converter on first use). A developer
