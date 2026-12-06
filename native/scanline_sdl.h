@@ -33,9 +33,6 @@ static void rr_scanlines_draw_at(SDL_Renderer *renderer, RrScanlineMask *mask,
     }
     SDL_RenderCopy(renderer, mask->texture, NULL, dst);
 }
-static void rr_scanlines_draw(SDL_Renderer *renderer, RrScanlineMask *mask, const SDL_Rect *dst, int rows) {
-    rr_scanlines_draw_at(renderer, mask, dst, rows, RR_SCANLINES_STRONG);
-}
 
 /* ---- The CRT and LCD looks (HOST_KIT D35), drawn with SDL_Renderer only: no shader, every driver ----
  * CRT: the picture with sharp lines and a soft horizontal blend, a brightness boost (what the mask and the gaps take back),
