@@ -1,6 +1,6 @@
 # Konami 68000 arcade boards
 
-**Experimental and in development** (`konami`, from 2 December 2026). All nine board types convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
+**Experimental and in development** (`konami`, from 2 December 2026). All ten board types convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
 convert, by which route, what was measured and what is not decided.
 Sources and licences: [konami-machine.md](../licenses/konami-machine.md).
 
@@ -59,7 +59,7 @@ part goes into a game. The 68000 and the Z80 run on the modules shared by the ar
 | The six boards of `tmnt2.cpp` with the K053260, the protections of Sunset Riders and Turtles in Time simulated after MAME | run (stage 4), sections 4 and 5 |
 | X-Men: the K053246/K053247 sprites, the K054539, the K054321 | runs (stage 5), sections 4 and 5 |
 | Run and Gun: the K053936 and its line RAM, the K055673, the text layer, two K054539 and the timer of the first, the K053252 kept as written | runs (stage 6), section 4 |
-| Native code and player, on the shared arcade player | all nine board types convert for development (stages 3 to 5), section 5 |
+| Native code and player, on the shared arcade player | all ten board types convert for development (stages 3 to 6), section 5 |
 | Linux, matches on one PC | sections 5.1 and 5.2 |
 | A match between two PCs, a person's play test | not done |
 
@@ -182,6 +182,16 @@ gives the earlier trace again and the text at the same frames. Its attract and p
 change. Its Linux trace was not taken again: the Linux sentence below is about the earlier long route.
 The orange sky that `mia` shows for a moment there is in its attract mode too, where the pictures are MAME's (section 4).
 
+Run and Gun, 6 December 2026, commit `44acde89`, at the extended level, `rungun` read in place from the player's archive, the same three routes; its first coin at frame 1,400 (section 4):
+
+| Set | 68000 native / interpreted, three routes | Z80 native / interpreted | Native and compressed game against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks | Last change of the picture on the long route |
+|---|---|---|---|---|---|---|
+| `rungun` | 541,933,442 / 0 | 325,639,455 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+
+`tools/release_check.py` passes its gates on it. One picture in 600 of the long route was looked at: the players choose their teams and play two quarters, with a replay, then a new match starts.
+The only other set among the player's archives, `slmdunkj` (an archive of 2020), has no contents file for its EEPROM and is refused as section 1 says; on the probe, with Test held at power-on, the
+game writes it, then shows its attract mode and a match. `runguna`, `rungunb` and `rungunuba` were not at hand.
+
 Damaged quick states, `xmen`, `tmnt2`, `tmnt` and `mia`: seventeen bad ones and a missing one are refused, the good one is taken, and no file is made.
 
 Sets with the monitor on its side: the seven of Lightning Fighters and Bells & Whistles (ROT90); `lgtnfght` and `blswhstl` were looked at and stand upright. No set is turned over (ROT180 or mirrored) and the 75 entries of the catalogue agree with MAME's.
@@ -237,7 +247,7 @@ offscreen driver, with keys pressed by a program, recorded 687 places; after the
 
 | Measure | Today |
 |---|---|
-| Native code | no interpreted instruction on the three routes of each of the nine converted sets (section 5), each processor counted apart; not a statement about a whole game |
+| Native code | no interpreted instruction on the three routes of each of the ten converted sets (section 5), each processor counted apart; not a statement about a whole game |
 | CPU fidelity | not validated here; the native code agrees with the interpreted reference (Musashi, the pinned Z80) on those routes |
 | Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards |
 | Gameplay validation | none |
