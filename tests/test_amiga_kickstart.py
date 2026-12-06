@@ -304,7 +304,7 @@ class RequireTests(InstallCase):
         self.assertEqual(K.require(str(folder / 'k1.rom'), archive).sha256, record.sha256)
 
     def test_the_amiga_500_takes_the_image_a_68000_runs_and_the_1200_keeps_the_slaves_order(self):
-        # The slave names the Amiga 1200's 3.1 first, then the Amiga 600's (Valhalla); one that names the Amiga 1200's alone gives it back, and
+        # The slave names the Amiga 1200's 3.1 first, then the one for the A500, A600 and A2000 (Valhalla); one that names the Amiga 1200's alone gives it back, and
         # the conversion refuses it (runs_on_68000).
         info = {name: {'version': version, 'os': '3.1', 'model': name, 'name': name} for name, version in (('a1200', '40.068'), ('a600', '40.063'))}
         records = [K.Kickstart(Path(name), name, 0x80000, name * 8, 0, crc, info[name], ()) for name, crc in (('a1200', 0x9FF5), ('a600', 0x970C))]

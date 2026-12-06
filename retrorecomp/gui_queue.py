@@ -64,7 +64,7 @@ class QueueMixin:
             row=self.table.insert('','end',values=(item.title,
                 get_profile(item.system).name if item.system else self.tr('unknown_console'),
                 self.video_display(item),self.tr('size',value=item.size//1024) if item.size else '-',
-                self.tr('auto'),self.tr(status)))
+                self.tr('auto'),self.tr(item.refusal or status)))
             self.items[row]=item;self.row_status[row]=status
         self.count.set(f'{len(self.items)} ROM'+('s' if len(self.items)!=1 else ''))
         self.update_empty_state();self.update_output_controls();self.apply_queue_sort()
@@ -326,7 +326,7 @@ class QueueMixin:
             get_profile(item.system).name if item.system else self.tr('unknown_console'),
             self.video_display(item, result),
             self.tr('size', value=item.size//1024) if item.size else '-',
-            self.tr('auto'), self.tr(status)),
+            self.tr('auto'), self.tr(item.refusal or status)),
             tags=('error',) if item.error else ('success',) if result else ())
         self.items[row] = item
         self.row_status[row] = status

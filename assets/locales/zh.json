@@ -431,6 +431,7 @@
     "waiting": "等待中",
     "invalid": "无效 ROM",
     "unrecognized": "未知主机 · 已跳过",
+    "amiga_several_games": "多个游戏 · 未转换",
     "skipped": "其他主机 · 已跳过",
     "created": "就绪",
     "existing": "已生成",

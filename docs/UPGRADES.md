@@ -707,16 +707,32 @@ because only the entries no game names were removed. Now the entries the copy ho
 from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
 release before, on the same folder, reads the same copy; nothing it wrote is needed.
 
-## Commodore Amiga 500: Kickstart 1.2 and the 3.1 of the Amiga 600 (next release)
+## Commodore Amiga 500 and 1200: archives with several slaves (next release)
 
-Installs that ask for Kickstart 1.2 convert (no code was needed), and six more installs that accept the Amiga 600's 3.1 are no longer refused; five of the six
+A player's report (Discord, 4 December 2026): WHDLoad archives with two slaves, among them 3DPool and Bart vs. the Space Mutants,
+showed « Unknown console · skipped ». The rule that picks the game's slave asked only the archive's first folder. It now finds the
+install's folder anywhere above the slave, with its release cut from its name (`3DPool_v1.2_0621`, `Game (2 Disk)`), and, for slaves
+at the archive's root, takes the archive's own name. An archive of several games (Bloodwych & Extended Levels) stays refused, never
+guessed, but its row names the Amiga and says « Several games · not converted » in the eight languages; the full sentence, with the
+slaves' names, is in the row's details and the log.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_whdload.py`, `amiga.py`, `amiga_conversion.py`,
+`amiga_knowledge.py`, `systems/amiga.py`); `batch.py` and `gui_queue.py` are in no stamp. No other machine.
+
+**Proof:** `tests/test_amiga_profile.py` (each packing, collections in every packing, an archive chosen before keeps its slave,
+the row of a refused archive). On the 4,788 archives of the maintainer's library: 40 with several slaves, the same 29 chosen and the
+same 11 refused as before.
+
+## Commodore Amiga 500: Kickstart 1.2 and the 3.1 for the A500, A600 and A2000 (next release)
+
+Installs that ask for Kickstart 1.2 convert (no code was needed), and six more installs that accept the Kickstart 3.1 for the A500, A600 and A2000 (40.063) are no longer refused; five of the six
 start, Legion does not. The counts, the four 1.2 installs that stop by themselves and the reason are in
-[AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-of-the-amiga-600-next-release). The abort « reason 15 » has a sentence. The liveness record of both Amigas gains
+[AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-for-the-a500-a600-and-a2000-next-release). The abort « reason 15 » has a sentence. The liveness record of both Amigas gains
 `picture_changes` and `last_picture_change_frame`, which the warning about a still game reads.
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp.
 
-**Proof:** seven native conversions through the converter (two Kickstart 1.2 installs, two on the Amiga 600's 3.1, Impact, Lotus 2, Super Stardust AGA). All are
+**Proof:** seven native conversions through the converter (two Kickstart 1.2 installs, two on the 3.1 for the A500, A600 and A2000, Impact, Lotus 2, Super Stardust AGA). All are
 ready and equal the interpreted reference on both routes, and so does the packed copy. The only interpreted instruction of each Kickstart route is the Kickstart's (AMIGA.md 2c).
 
 ## Commodore Amiga 500 and 1200: what the report says (next release)

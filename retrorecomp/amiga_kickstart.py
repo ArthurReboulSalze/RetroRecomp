@@ -53,7 +53,8 @@ KNOWN = {
 
 
 # The 3.1 images built for a 68020: on a 68000 they stop in exec before the first screen (tried on 3 December 2026 with six installs that accept
-# the Amiga 1200's only). Every other image a slave of the library names runs on a 68000: 1.2, 1.3 and the Amiga 600's 3.1.
+# the Amiga 1200's only). Every other image a slave of the library names runs on a 68000: 1.2, 1.3 and the 3.1 for the A500, A600 and A2000
+# (40.063, an upgrade: the A600 itself shipped with 2.05).
 FOR_68020 = frozenset(('40.068',))
 
 

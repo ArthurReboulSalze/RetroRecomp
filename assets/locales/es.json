@@ -431,6 +431,7 @@
     "waiting": "En espera",
     "invalid": "ROM no válida",
     "unrecognized": "Consola desconocida · omitida",
+    "amiga_several_games": "Varios juegos · no convertido",
     "skipped": "Otra consola · omitida",
     "created": "Listo",
     "existing": "Ya generado",

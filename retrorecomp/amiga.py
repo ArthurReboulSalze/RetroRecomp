@@ -45,7 +45,7 @@ def slave_member(path: Path) -> str | None:
     slave, or the one named as the install's folder beside its intro, editor or helper), or None (no slave, a collection
     of several games, not an LHA archive)."""
     from . import amiga_whdload
-    chosen = amiga_whdload.slave_choice(_slaves(path))
+    chosen = amiga_whdload.slave_choice(_slaves(path), archive_name=Path(path).name)
     return chosen[0].name if len(chosen) == 1 else None
 
 
@@ -71,7 +71,7 @@ def slave_wants_a1200(path: Path) -> bool:
     try:
         if path.stat().st_size > MAX_ARCHIVE_BYTES:
             return False
-        install = amiga_whdload.install(path.read_bytes())
+        install = amiga_whdload.install(path.read_bytes(), archive_name=path.name)
     except (OSError, ValueError):
         return False
     return bool({'Req68020', 'ReqAGA'} & set(install.slave.flag_names))
@@ -134,7 +134,7 @@ def read_input(path) -> AmigaInput:
         raise ConversionError(f'{path.name} is larger than an Amiga floppy install ({size} bytes).')
     blob = path.read_bytes()
     try:
-        install = amiga_whdload.install(blob)
+        install = amiga_whdload.install(blob, archive_name=path.name)
     except ValueError as error:
         raise ConversionError(f'{path.name}: {error}') from None
     slave = install.slave

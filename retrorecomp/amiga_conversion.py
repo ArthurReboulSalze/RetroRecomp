@@ -350,7 +350,7 @@ def extract_install(source, folder: Path, model: Model = A500) -> dict:
     """The slave and the data files, extracted from the archive into `folder` with an `install.txt` the reference player reads."""
     from . import amiga_lha, amiga_whdload
     blob = source.data()
-    install = amiga_whdload.install(blob)
+    install = amiga_whdload.install(blob, choose=source.slave_path)
     if folder.exists():
         shutil.rmtree(folder)
     (folder / 'files').mkdir(parents=True)
@@ -707,7 +707,7 @@ def install_media(source) -> bytes | None:
     then left out and the conversion goes on."""
     from . import amiga_knowledge
     try:
-        return amiga_knowledge.install_content(source.data())
+        return amiga_knowledge.install_content(source.data(), source.slave_path)
     except (OSError, ValueError, KeyError, StopIteration):
         return None
 

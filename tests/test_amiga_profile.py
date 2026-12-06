@@ -136,6 +136,56 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ConversionError):
             amiga.read_input(path)
 
+    def test_the_game_is_found_however_the_install_is_packed(self):
+        # A player's 3DPool and Bart archives (Discord, 4 December 2026) were refused: the rule asked only the archive's first
+        # folder. The same install inside another folder, with its release in the folder's name or at the archive's root is chosen.
+        for folder, archive in (('Games/Game', 'Synthetic.lha'), ('Game_v1.2_0621', 'Synthetic.lha'), ('Game (2 Disk)', 'Synthetic.lha'),
+                                ('', 'Game.lha'), ('', 'Game_v1.2_0621.lha'), ('', 'Game (AGA).lha')):
+            with self.subTest(folder=folder, archive=archive):
+                prefix = folder + '/' if folder else ''
+                path = self.write(install(prefix + 'Intro.Slave', prefix + 'Game.Slave', data=((prefix + 'data/Disk.1', b'\x01' * 64),)),
+                                  archive)
+                self.assertEqual(amiga.slave_member(path), prefix + 'Game.Slave')
+                self.assertIs(profile_for_path(path), get_profile('amiga'))
+                self.assertEqual(amiga.read_input(path).slave_path, prefix + 'Game.Slave')
+                path.unlink()
+
+    def test_a_collection_stays_refused_in_any_packing(self):
+        for names, archive in ((('Games/Pack/One.Slave', 'Games/Pack/Two.Slave'), 'Synthetic.lha'),
+                               (('One.Slave', 'Two.Slave'), 'Pack.lha'),
+                               (('Games/One/One.Slave', 'Games/Two/Two.Slave'), 'Games.lha'),   # each named after its own folder
+                               (('Vroom&DataDisk/Vroom.Slave', 'Vroom&DataDisk/DataDisk.Slave'), 'Vroom (Data Disks).lha')):
+                               # a game and its data disk: the archive's name never settles a folder that names no slave
+            with self.subTest(names):
+                path = self.write(install(*names), archive)
+                self.assertIsNone(amiga.slave_member(path))
+                with self.assertRaises(UnsupportedConsoleError):
+                    profile_for_path(path)
+                path.unlink()
+
+    def test_every_archive_chosen_before_keeps_its_slave(self):
+        # The archive's first folder is asked first: a slave named as a folder deeper down does not make it two.
+        path = self.write(install('Game/Game.Slave', 'Game/Tools/Tools.Slave'))
+        self.assertEqual(amiga.slave_member(path), 'Game/Game.Slave')
+
+    def test_an_archive_of_several_games_names_the_amiga_and_says_why_in_its_row(self):
+        from retrorecomp.batch import identify
+        path = self.write(install('Pack/Populous.Slave', 'Pack/Challenge.Slave'))
+        with self.assertRaises(UnsupportedConsoleError) as caught:
+            profile_for_path(path)
+        self.assertEqual((caught.exception.detected_system, caught.exception.refusal), ('amiga', 'amiga_several_games'))
+        item = identify(path)
+        self.assertEqual((item.system, item.refusal, item.unknown), ('amiga', 'amiga_several_games', False))
+        self.assertIn('holds several WHDLoad slaves', item.error)
+        a1200 = self.folder / 'amiga1200'
+        a1200.mkdir()
+        moved = a1200 / path.name
+        path.replace(moved)
+        self.assertEqual(identify(moved).system, 'a1200')
+        # An archive with no slave at all may be another machine's: it stays « Unknown console ».
+        other = self.write(install(data=(('Game/ReadMe', b'text'),)), 'Other.lha')
+        self.assertEqual((identify(other).system, identify(other).unknown), ('', True))
+
     def test_the_refusal_says_several_slaves_and_is_translated(self):
         # Archives that hold several games were refused with "holds no WHDLoad slave".
         from retrorecomp.i18n import STRINGS, log_text

@@ -1286,6 +1286,7 @@ STRINGS = {
     'waiting': ('Waiting', 'En attente'),
     'invalid': ('Invalid ROM', 'ROM invalide'),
     'unrecognized': ('Unknown console · skipped', 'Console inconnue · ignorée'),
+    'amiga_several_games': ('Several games · not converted', 'Plusieurs jeux · non converti'),
     'skipped': ('Different console · skipped', 'Autre console · ignorée'),
     'created': ('Ready', 'Créé'),
     'existing': ('Already generated', 'Déjà généré'),

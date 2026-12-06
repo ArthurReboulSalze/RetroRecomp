@@ -26,8 +26,11 @@ A `.lha` that holds no slave is refused with a sentence. With several slaves (40
 named as the install's folder is the game and its intro, editor or helper slaves stay aside (25 of the 40; the report names the slave used, and the others in `other_slaves`);
 when that same slave is also kept in the data folder, the copy in the install's folder is taken (4 of the 40). An archive where no single
 slave is named so, a collection such as Dizzy Collection, Populous 2 & Challenge Games or Time Runners Series (11 of the 40), is refused
-with a sentence that says it holds several slaves, never guessed. The detection and the conversion choose with the same rule
-(`amiga_whdload.slave_choice`, 1.10.0). The archive is read in place and never
+with a sentence that says it holds several slaves, never guessed; its row names the Amiga and says « Several games · not converted »
+(next release; before, « Unknown console »). The install's folder is found wherever it sits in the archive (next release): inside
+another folder, with its release in its name (`3DPool_v1.2_0621/`) or, for slaves at the archive's root, the archive's own name.
+The archive's first folder is still asked first: on the 4,788 archives the same 29 slaves are chosen and the same 11 archives refused.
+The detection and the conversion choose with the same rule (`amiga_whdload.slave_choice`, 1.10.0). The archive is read in place and never
 changed. An install that asks for a Kickstart uses the player's own image (section 2a); Retro-Recomp supplies none, fetches none
 and shares none. The player supplies the install; Retro-Recomp publishes no game, no disk and no firmware.
 
@@ -58,7 +61,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    belong to that player's image alone. What still runs on the interpreter (an instruction not reached in the observed runs, or one a
    slave patched) is counted apart in the report (`kickstart_interpreted` and `kickstart_native` per route). The image is copied only into the
    conversion's private work folder and into the player's own export (resource 298), never into the repository, the library
-   or a shared record; the report names it by numbers only. 256 KiB images (1.x), or a 512 KiB one a 68000 runs (the Amiga 600's 3.1, section 2c).
+   or a shared record; the report names it by numbers only. 256 KiB images (1.x), or a 512 KiB one a 68000 runs (the Kickstart 3.1 for the A500, A600 and A2000, section 2c).
    **Memory beyond the slow RAM** (1.7.1): an ExpMem too large for the 1.5 MiB of slow RAM at `$C00000` goes to a fast RAM board
    at `$200000` (up to 8 MiB; the slave area stays at `$C00000`), and the Kickstart copy and its ROM window follow it there; a
    BaseMem above 1 MiB gets 2 MiB of chip RAM. CUSTOM1 to 5 come from the install's icon.
@@ -112,7 +115,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    yet, and a slower PC may not hold 50 frames a second at x4 on a demanding game. A game whose logic counts pictures, or whose music or delays count CPU cycles, would run faster or
    break: the player sees it and goes back to Normal.
 
-## 2c. Kickstart 1.2 and the 3.1 of the Amiga 600 (next release)
+## 2c. Kickstart 1.2 and the 3.1 for the A500, A600 and A2000 (next release)
 
 Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (headers and calls of the slaves): 1,311 installs ask for Kickstart 1.3, 17 for
 1.2 (33.180) and 33 for a 512 KiB one. Of those 33, 21 say they need a 68020 or AGA and 12 do not.
@@ -126,13 +129,13 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
   slave keeps for a registered WHDLoad (it compares the option with the answer to an undocumented tag, then ends with reason 15). The
   layer's answer to that tag is not changed to pass the check, and the icon's option is not changed for the player; the message now says why.
 - **A 512 KiB image on the Amiga 500.** The Amiga 1200's 3.1 (40.068) is made for a 68020: six installs accept nothing else, and none shows its game on a 68000. The other
-  six accept the Amiga 600's 3.1 (40.063) too, and the conversion takes that one (`amiga_kickstart.require(plain_68000=True)`), where the slave's
+  six accept the Kickstart 3.1 for the A500, A600 and A2000 (40.063) too (sold as an upgrade: the A600 shipped with 2.05), and the conversion takes that one (`amiga_kickstart.require(plain_68000=True)`), where the slave's
   order names the Amiga 1200's first. Five start: Enemy 2 (English and German), Funturatum, Valhalla Before the War and Valhalla and the Lord of Infinity.
   **Legion (PL) does not**: it stays black and repeats one resload call (`$7C`) without end over 9,000 frames, not explained. Its Kickstart instructions are native but
   stay private: the shared rows of the Amiga 500 are those of a 256 KiB image.
 - An install that accepts the Amiga 1200's image alone is refused on the Amiga 500 with a sentence that says to convert it for the Amiga 1200.
 - **Seven native conversions** through the converter (3 December 2026, tree `b2f4105a`, the standard level, two routes of 3,600 frames each, a scratch library): Xenon and
-  World Trophy Soccer (Kickstart 1.2), Valhalla and the Lord of Infinity and Enemy 2 (the Amiga 600's 3.1), Impact, Lotus 2 and Super Stardust AGA (Amiga 1200).
+  World Trophy Soccer (Kickstart 1.2), Valhalla and the Lord of Infinity and Enemy 2 (the 3.1 for the A500, A600 and A2000), Impact, Lotus 2 and Super Stardust AGA (Amiga 1200).
   All seven are ready. Both routes of each equal the interpreted reference machine (picture, sound, RAM, registers), and so does the packed copy. None gets the warning
   about a still or black game. Impact shows a picture on 3,450 and 3,433 frames of 3,600 (it was black on 1.12.1). Lotus 2, Impact and Super Stardust run 0 instructions
   on the interpreter. The four Kickstart installs run 1 per route, the Kickstart's own (`kickstart_interpreted`). Native Kickstart instructions per route: Xenon 2.20 M

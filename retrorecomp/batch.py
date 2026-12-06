@@ -52,6 +52,7 @@ class BatchItem:
     selected_system: str = ""
     unknown: bool = False
     skipped: bool = False
+    refusal: str = ""          # why the machine's own source is refused (an interface string), shown in the row's status
 
     @property
     def key(self) -> str:
@@ -76,6 +77,11 @@ def identify(path: Path, selected_system: str | None = None) -> BatchItem:
         return BatchItem(path, title, system=exc.detected_system, error=str(exc),
                          selected_system=selected_system or "", skipped=True)
     except UnsupportedConsoleError as exc:
+        if getattr(exc, 'refusal', None):
+            # The machine's own source, refused as it is (an Amiga archive of several games): the row names the machine and says
+            # why in the words of `exc.refusal`, an interface string, instead of « Unknown console ».
+            return BatchItem(path, title, system=exc.detected_system, error=str(exc), refusal=exc.refusal,
+                             selected_system=selected_system or "")
         return BatchItem(path, title, error=str(exc), unknown=True,
                          selected_system=selected_system or "")
     except (ConversionError, OSError, ValueError) as exc:
