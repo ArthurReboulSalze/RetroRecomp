@@ -952,7 +952,7 @@ class StartupSplash:
         if self.closed:
             return
         self.draw(time.perf_counter() - self.started)
-        self.window.after(33, self.loop)
+        tk_later.later(self.window, 33, self.loop)
 
     def step(self, step, key):
         import time
