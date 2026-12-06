@@ -1561,6 +1561,8 @@
     "S / pad Start: cartridge Start": "S / パッド Start：ゲーム開始",
     "Saving fallback hints...": "フォールバック情報を保存中…",
     "Scanlines": "走査線",
+    "Light scanlines": "弱い走査線",
+    "Strong scanlines": "強い走査線",
     "CRT curved": "CRT 曲面",
     "CRT flat": "CRT フラット",
     "LCD screen": "LCD 画面",

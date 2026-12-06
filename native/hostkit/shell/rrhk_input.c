@@ -1074,6 +1074,14 @@ void rrhk_look_style_next(bool lcd, int step) {
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 
+/* G9: the style an F3 look sets (retro_menu.h), kept like the row's; F3 names the look itself. */
+void rrhk_crt_style_set(int style) {
+    if (style < 0 || style >= RR_CRT_STYLES || style == rrhk.crt_style) return;
+    rrhk.crt_style = style;
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_style", style))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+
 /* D35, a 3D machine's « CRT picture »: the next value, named and kept in [<Console>.Video] crt_picture. */
 void rrhk_crt_picture_next(int step) {
     rrhk.crt_picture = ((rrhk.crt_picture + step) % RRHK_CRT_PICTURES + RRHK_CRT_PICTURES) % RRHK_CRT_PICTURES;
@@ -1084,7 +1092,7 @@ void rrhk_crt_picture_next(int step) {
 
 /* The filters a machine offers. The LCD look is a handheld's. xBR and Scale2x are pixel-art filters: a machine with a graphics
  * page (D14: the 3D machines, whose picture is drawn at an internal resolution) does not offer them (the owner, 30 November
- * 2026: « on enlève le Scale2x et xBR de la PlayStation et de la Nintendo 64 »). The 2D machines' F3 cycle is unchanged. */
+ * 2026: « on enlève le Scale2x et xBR de la PlayStation et de la Nintendo 64 »). F3's looks skip the filters not offered. */
 bool rrhk_filter_offered(int filter) {
     const RrhkMachine *m = rrhk.machine;
     if (filter == RR_FILTER_LCD) return m && m->lcd_screen;

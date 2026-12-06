@@ -532,7 +532,7 @@ static void pages(void) {
     rr_option_row(&d,SDL_SCANCODE_F3,"F3 Filter: %s",rr_option_filter_name(3));
     rr_option_row(&d,SDL_SCANCODE_F12,"%s","F12 Record fallback hints: ON");
     rr_option_shared_rows(&d);
-    assert(d.count==6 && !strcmp(d.text[0],"F3 Filter: Scanlines") && d.keys[2]==RR_ROW_AUDIO &&
+    assert(d.count==6 && !strcmp(d.text[0],"F3 Filter: Strong scanlines") && d.keys[2]==RR_ROW_AUDIO &&
            !strncmp(d.text[2],"Audio filter: ",14));
     rr_options.row=0;memset(&e,0,sizeof e);e.type=SDL_KEYDOWN;
     e.key.keysym.scancode=SDL_SCANCODE_DOWN;assert(rr_option_page_event(&e,&d)==-1 && rr_options.row==1);

@@ -172,6 +172,8 @@
     "S / pad Start: cartridge Start": "S / Start manette : Start jeu",
     "Saving fallback hints...": "Enregistrement des recours...",
     "Scanlines": "Scanlines",
+    "Light scanlines": "Scanlines légères",
+    "Strong scanlines": "Scanlines fortes",
     "CRT curved": "CRT bombé",
     "CRT flat": "CRT plat",
     "LCD screen": "Écran LCD",

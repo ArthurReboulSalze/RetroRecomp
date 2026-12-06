@@ -1561,6 +1561,8 @@
     "S / pad Start: cartridge Start": "S / 手柄 Start：游戏开始",
     "Saving fallback hints...": "正在保存回退线索…",
     "Scanlines": "扫描线",
+    "Light scanlines": "轻度扫描线",
+    "Strong scanlines": "强扫描线",
     "CRT curved": "CRT 曲面",
     "CRT flat": "CRT 平面",
     "LCD screen": "LCD 屏幕",

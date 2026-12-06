@@ -101,7 +101,8 @@ void rrhk_graphics_draw(SDL_Renderer *ren) {
              * nothing, and the row says so (xBR is not offered on this page: rrhk_filter_offered) */
             char value[80], name[80];
             const SDL_Rect dst = rrhk_game_rect(ren);
-            const bool inert = (rrhk.filter == 3 && (dst.h < 2 * m->raster_height() || m->raster_height() > RR_CRT_FINE_LINES)) ||
+            const bool lines = rrhk.filter == RR_FILTER_SCANLINES || rrhk.filter == RR_FILTER_SCANLINES_LIGHT;
+            const bool inert = (lines && (dst.h < 2 * m->raster_height() || m->raster_height() > RR_CRT_FINE_LINES)) ||
                                (rrhk.filter == RR_FILTER_LCD && !rr_look_lcd_fits(&dst, m->visible_width(), m->visible_height()));
             if (inert) snprintf(name, sizeof name, rr_tr("%s (not at this size)"), rrhk_filter_name(rrhk.filter));
             else snprintf(name, sizeof name, "%s", rrhk_filter_name(rrhk.filter));

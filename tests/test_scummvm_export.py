@@ -1611,9 +1611,11 @@ class OptionsPage(unittest.TestCase):
         self.assertIn('rrPalette ? 79 : 255', self.patch)
 
     def test_the_scanlines_are_the_host_kits_mask_drawn_after_the_scaling(self):
-        # same arithmetic as native/scanlines.h: 85/255 on the last third of every source row, nothing under twice the rows
+        # same arithmetic as native/scanlines.h's strong scanlines: 85/255 on the last third of every source row, nothing under
+        # twice the rows (the kit's light ones, filter 7, are the same bands at RR_SCANLINES_LIGHT)
         scanlines = (scummvm_build.ROOT / 'native' / 'scanlines.h').read_text(encoding='utf-8')
-        self.assertIn('(85 * (end - begin) + step / 2) / step', scanlines)
+        self.assertIn('#define RR_SCANLINES_STRONG 85', scanlines)
+        self.assertIn('((uint64_t)top * (end - begin) + step / 2) / step', scanlines)
         self.assertIn('(85 * (end - begin) + step / 2) / step', self.patch)
         self.assertIn('(uint64)height < 2 * (uint64)sourceRows', self.patch)
         self.assertIn('rrDrawScanlines(_renderer, viewport, _videoMode.screenHeight);', self.patch)

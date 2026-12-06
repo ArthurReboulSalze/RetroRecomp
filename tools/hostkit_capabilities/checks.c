@@ -408,11 +408,11 @@ static void full_script(void) {
         break;
     case 25:
         CHECK(apply_count == 4 && applied[3].option == 1 && applied[3].value == 1 && ini(L"Test3D.Video", L"dither") == 1);
-        /* the kit's Filter row, in the order of F3 without the pixel-art filters (a 3D machine, 30 Nov 2026): sharp -> scanlines */
+        /* the kit's Filter row, F3's looks without the pixel-art filters (a 3D machine, 30 Nov 2026; G9): sharp -> light scanlines */
         key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT);
         break;
     case 26:
-        CHECK(ui->filter == 3 && ini(L"Test3D.Video", L"filter") == 3);
+        CHECK(ui->filter == RR_FILTER_SCANLINES_LIGHT && ini(L"Test3D.Video", L"filter") == RR_FILTER_SCANLINES_LIGHT);
         key(SDL_SCANCODE_LEFT);
         break;
     case 27:
@@ -446,8 +446,9 @@ static void full_script(void) {
         CHECK(frames > frames_mark);
         key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_ESCAPE);
         break;
-    case 33:    /* 30 Nov 2026: a 3D machine is offered no Scale2x: the row went from sharp pixels to scanlines; back to sharp */
-        CHECK(ui->menu == 0 && ui->filter == 3);
+    case 33:    /* 30 Nov 2026: a 3D machine is offered no Scale2x nor xBR: the row went from sharp pixels to the light scanlines
+                 * (G9); back to sharp */
+        CHECK(ui->menu == 0 && ui->filter == RR_FILTER_SCANLINES_LIGHT);
         key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_ESCAPE);
         break;
     case 34:
@@ -464,9 +465,11 @@ static void full_script(void) {
         break;
     case 40:
         CHECK(picture_checks == 3 && picture_ok && picture_scale_seen == 4);
-        /* backwards, four steps make the whole cycle: sharp -> CRT curved -> CRT flat -> scanlines -> sharp (no xBR, no Scale2x) */
+        /* backwards, eleven steps make the whole cycle (G9: the four CRT styles flat and curved, the two scanlines, sharp; no xBR,
+         * no Scale2x) */
         key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
-        key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_ESCAPE);
+        for (int turn = 0; turn < RR_MENU_LOOKS - 3; ++turn) key(SDL_SCANCODE_LEFT);
+        key(SDL_SCANCODE_ESCAPE);
         break;
     case 41:    /* 4x, sharp pixels */
         CHECK(ui->filter == 0);
@@ -672,8 +675,8 @@ static void plain_script(void) {
         plain_filter = ui->filter;
         key(SDL_SCANCODE_F3);
         break;
-    case 4:     /* F3 cycles the filters, no page */
-        CHECK(ui->menu == 0 && ui->filter == rr_menu_next_filter(plain_filter, 0));
+    case 4:     /* F3 walks the looks (G9), no page */
+        CHECK(ui->menu == 0 && ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(plain_filter, ui->crt_style), 1, 0)));
         key(SDL_SCANCODE_C);
         rrhk_rumble(0, 9000, 9001, 10000);
         break;
@@ -1623,7 +1626,7 @@ static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
 /* 1.7.7: a machine with no picture (pixels() NULL), then a 0 x 0 one, under each filter (D35: the CRT looks too; this machine has no
  * LCD screen, so six): no crash (xBR and Scale2x
  * read the picture), a black game area, then the picture again once the machine has one. `graphics_page`: the filter changed on the F3 page (a
- * machine with graphics options and a growing picture: four filters since 30 Nov 2026, no xBR nor Scale2x; it starts with a saved
+ * machine with graphics options and a growing picture: no xBR nor Scale2x since 30 Nov 2026; it starts with a saved
  * xBR, which reads as sharp pixels and stays in the file), otherwise F3 cycles it. */
 static bool graphics_page;
 static int null_filter, null_checks;
@@ -1640,13 +1643,14 @@ static void null_picture_script(void) {
         if (graphics_page) CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 1);
         return;
     }
-    /* every filter of the cycle (RR_FILTERS - 1: no LCD grid here; on the F3 page sharp, scanlines and the two CRT looks), three
-     * presents or more each: NULL, then 0 x 0 */
-    const int CYCLE = graphics_page ? 4 : RR_FILTERS - 1, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2;
+    /* every look of F3 (G9: RR_MENU_LOOKS - 1, no LCD here; on the F3 page no xBR nor Scale2x either), three presents or more each:
+     * NULL, then 0 x 0 */
+    const int CYCLE = graphics_page ? RR_MENU_LOOKS - 3 : RR_MENU_LOOKS - 1, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2;
     if ((s >= 1 && s < FIRST) || (s > FIRST && s < SECOND)) { if ((s - (s > FIRST)) % 4 == 0) next_filter(); return; }
     if (s == FIRST || s == SECOND) {
         CHECK(ui->filter == null_filter);                       /* back to the first one */
-        for (int f = 0; f < RR_FILTERS - 1; ++f) CHECK(graphics_page && (f == 1 || f == 2) ? black_seen[f] == 0 : black_seen[f] > 0);
+        for (int f = 0; f < RR_FILTERS; ++f)
+            if (f != RR_FILTER_LCD) CHECK(graphics_page && (f == 1 || f == 2) ? black_seen[f] == 0 : black_seen[f] > 0);
         CHECK(black_wrong == 0);
         memset(black_seen, 0, sizeof black_seen); black_wrong = 0;
         no_picture = false; zero_size = s == FIRST;
@@ -1798,10 +1802,12 @@ static void sync_again(void) {
 }
 
 static void smaller_script(void) {
-    switch (step++) {
-    case 0: case 1: case 2: case 3: case 4: case 5:    /* F3 to the plain upload (no Scale2x, no xBR, no scanlines, no look) */
+    if (step < RR_MENU_LOOKS) {        /* F3 to the plain upload (no Scale2x, no xBR, no scanlines, no look): up to a whole cycle (G9) */
+        ++step;
         if (rrhk_ui()->filter != 0) key(SDL_SCANCODE_F3);
-        break;
+        return;
+    }
+    switch (step++ - RR_MENU_LOOKS + 6) {
     case 6: CHECK(rrhk_ui()->filter == 0); want_picture = true; want_digest = true; break;
     case 9:
         CHECK(picture_ok);                            /* the visible corners: green at the top left, red at the bottom right */
@@ -1988,7 +1994,8 @@ static void launcher_checks(void) {
 }
 
 /* D43 (issue 7): a screenshot of a patterned picture. F10 in play writes one, nothing in a menu; then, with a pixel twice as tall as wide, the pad's
- * button writes another with its rows doubled. hostkit_capabilities_selftest.py decodes both PNG files and compares every pixel. */
+ * button writes another. G7: each is the game's area as shown, under sharp pixels; the area's size is printed, and
+ * hostkit_capabilities_selftest.py decodes both PNG files and compares the colour at every source pixel's centre. */
 static int shots_saved;
 static bool shot_pad;
 static Uint64 shot_t0;
@@ -2000,7 +2007,10 @@ static void pattern(void) {
 static void shot_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
-    case 0: pattern(); key(SDL_SCANCODE_F2); break;
+    case 0:
+        if (ui->filter != 0) { key(SDL_SCANCODE_F3); --step; break; }     /* sharp pixels: F3 walks back to it (G9) */
+        pattern(); key(SDL_SCANCODE_F2);
+        break;
     case 1: CHECK(ui->menu != 0); hold_key(SDL_SCANCODE_F10, true); shot_t0 = SDL_GetTicks64(); break;
     case 2:
         if (SDL_GetTicks64() - shot_t0 < 200) { --step; break; }
@@ -2019,6 +2029,10 @@ static void shot_script(void) {
         if (strcmp(ui->status, "Screenshot saved in Pictures") && SDL_GetTicks64() - shot_t0 < 5000) { --step; break; }
         CHECK(!strcmp(ui->status, "Screenshot saved in Pictures"));
         shots_saved += !strcmp(ui->status, "Screenshot saved in Pictures");
+        {
+            const SDL_Rect area = rrhk_game_rect(SDL_GetRenderer(rrhk_window()));
+            printf("[check] screenshot area %d %d\n", area.w, area.h);
+        }
         if (!shot_pad) hold_key(SDL_SCANCODE_F10, false);
         stop = true;
         break;
@@ -2135,7 +2149,7 @@ int main(int argc, char **argv) {
     smaller = true; draw_picture(); picture_ok = false; blue_seen = 0;
     begin(smaller_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 8);
+    CHECK(step >= RR_MENU_LOOKS + 2);
     smaller = false; draw_picture();
     /* the software fallback is said on a real screen, never under the diagnostics' dummy driver */
     CHECK(rrhk_software_fallback("software", "windows") && rrhk_software_fallback("software", "x11"));
