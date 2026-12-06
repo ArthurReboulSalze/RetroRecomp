@@ -1447,7 +1447,8 @@
     "queue_indicator": "{running}件実行中 · {done}/{total}",
     "log_pane": "変換ログ",
     "start_all_word": "すべて変換",
-    "retry_word": "再試行"
+    "retry_word": "再試行",
+    "cover_into_exe": "exeに入れる画像…"
   },
   "runtime": {
     "Internal resolution": "内部解像度",

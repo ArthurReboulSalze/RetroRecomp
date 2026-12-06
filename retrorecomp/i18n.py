@@ -700,6 +700,7 @@ STRINGS = {
     # A conversion that takes new games while it runs (live_queue.py): its counter and its log lines.
     'queue_pill': ('{count} in queue', '{count} dans la file'),
     'queue_pill_covers': ('Box art: {count}', 'Jaquettes : {count}'),
+    'cover_into_exe': ('The cover that goes into the exe…', 'La jaquette à mettre dans l’exe…'),
     'queue_indicator': ('{running} running · {done}/{total}', '{running} en cours · {done}/{total}'),
     'log_pane': ('Conversion log', 'Journal de conversion'),
     'start_all_word': ('Convert all', 'Tout convertir'),

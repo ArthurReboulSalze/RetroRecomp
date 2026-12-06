@@ -457,7 +457,7 @@ class CompiledGamesView(ttk.Frame):
         menu.add_command(label=self.tr('card_fetch_info'),command=lambda:self.card.search_games(self.chosen()),
                          state='disabled' if self.card.pending else 'normal')
         # The box-art window (gui_covers): one row per selected game, applied to the exports.
-        menu.add_command(label=self.tr('card_choose_cover'),command=lambda:self.owner.choose_compiled_covers(self.chosen()))
+        menu.add_command(label=self.tr('cover_into_exe'),command=lambda:self.owner.choose_compiled_covers(self.chosen()))
         # The covers the front-end shows (found online or chosen), into these executables (cover_apply.py, never a reconversion).
         menu.add_command(label=self.tr('compiled_apply_front_end_covers'),command=lambda:self.owner.apply_front_end_covers(
             self.chosen(),self.ask_cover_apply))

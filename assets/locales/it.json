@@ -1447,7 +1447,8 @@
     "queue_indicator": "{running} in corso · {done}/{total}",
     "log_pane": "Registro di conversione",
     "start_all_word": "Converti tutto",
-    "retry_word": "Riprova"
+    "retry_word": "Riprova",
+    "cover_into_exe": "La copertina da mettere nell’exe…"
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",

@@ -795,6 +795,8 @@ class ConversionMixin:
                     self.cover_missing(*event[1:])
                 elif kind == 'cover_drop':
                     self.cover_drop_paths(event[1])
+                elif kind == 'cover_title_done':
+                    self.cover_title_done(*event[1:])
                 elif kind == 'cover_drop_error':
                     self.messages.put(('log', self.tr('cover_ask_no_drop')))
                 elif kind == 'reconverted':

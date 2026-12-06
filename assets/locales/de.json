@@ -1447,7 +1447,8 @@
     "queue_indicator": "{running} aktiv · {done}/{total}",
     "log_pane": "Konvertierungsprotokoll",
     "start_all_word": "Alle konvertieren",
-    "retry_word": "Erneut"
+    "retry_word": "Erneut",
+    "cover_into_exe": "Das Cover für die Exe…"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

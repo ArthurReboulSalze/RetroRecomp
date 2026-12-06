@@ -1447,7 +1447,8 @@
     "queue_indicator": "{running} 个进行中 · {done}/{total}",
     "log_pane": "转换记录",
     "start_all_word": "全部转换",
-    "retry_word": "重试"
+    "retry_word": "重试",
+    "cover_into_exe": "放入 exe 的封面…"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

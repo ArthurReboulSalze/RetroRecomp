@@ -1,13 +1,20 @@
 """Conversion mode's window, as Arthur chose it on 6 December 2026 (sheet 01, version C): the left panel with its big drawn buttons,
 the one place of the window's information text, the small spinning circle (the same in Play mode), the log folded by default, and the
 « Visible » toggle beside Multiplayer. The real window is built withdrawn, its data in a temporary folder: no ROM, no game."""
+import time
 import tkinter as tk
 import unittest
+from io import BytesIO
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
+
+from PIL import Image
 
 from retrorecomp.gui_spinner import Spinner
 from retrorecomp.gui_toggle import Toggle
-from tests.test_toolbar import ToolbarWindow, all_widgets
+from retrorecomp.batch import BatchItem
+from tests.test_toolbar import GAMES, ToolbarWindow, all_widgets
 from tools.gui_patching import keep_windows_invisible
 keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
@@ -179,6 +186,144 @@ class VisibleToggle(ToolbarWindow):
         self.assertEqual(app.nearby_badge.cget('text'), '3')
         app.nearby_count_changed(0)
 
+
+
+def menu_entries(menu):
+    """(label, state) of every command of a Tk menu."""
+    last = menu.index('end')
+    return [(menu.entrycget(index, 'label'), menu.entrycget(index, 'state'))
+            for index in range(last + 1) if menu.type(index) == 'command'] if last is not None else []
+
+
+class CoverOnlyInTheRightClick(ToolbarWindow):
+    SHA = 'ab' * 32
+
+    def queue_one_game(self):
+        app = self.app
+        item = BatchItem(Path('C:/roms/Alex Kidd.sms'), 'Alex Kidd', 'sms', self.SHA, 131072, video_hint='ntsc')
+        app._insert_prepared({'item': item, 'status': 'waiting', 'result': None})
+        app._finish_adding()
+        row = next(iter(app.items))
+        app.table.selection_set(row)
+        return row
+
+    def right_click_menu(self, row):
+        app, taken = self.app, {}
+        with patch('retrorecomp.gui_queue.popup_menu', side_effect=lambda menu, x, y: taken.setdefault('menu', menu)), \
+                patch.object(app.table, 'identify_row', return_value=row):
+            app.queue_menu(SimpleNamespace(y=5, x_root=0, y_root=0))
+        return taken['menu']
+
+    def test_no_cover_button_is_left_in_conversion_mode(self):
+        app = self.app
+        names = set(app.icon_names.values())
+        for gone in ('choose_cover', 'auto_cover', 'play', 'memory', 'card_choose_cover'):
+            self.assertNotIn(gone, names, gone)
+        words = {app.tr(key) for key in ('choose_cover', 'auto_cover', 'play', 'cover_into_exe', 'memory', 'card_choose_cover')}
+        buttons = [widget for widget in all_widgets(app.queue_area) if widget.winfo_class() in ('TButton', 'Button')]
+        for button in buttons:
+            self.assertNotIn(str(button.cget('text')), words)
+        for gone in ('cover_button', 'auto_cover_button', 'play_button', 'memory_button'):
+            self.assertFalse(hasattr(app, gone), gone)
+
+    def test_the_cover_that_goes_into_the_exe_is_an_entry_of_the_right_click_menu(self):
+        app = self.app
+        row = self.queue_one_game()
+        entries = dict(menu_entries(self.right_click_menu(row)))
+        self.assertIn(app.tr('cover_into_exe'), entries)
+        self.assertEqual(entries[app.tr('cover_into_exe')], 'normal')
+        self.assertNotIn(app.tr('choose_cover'), entries)               # the old toolbar wording is gone
+        self.assertNotIn(app.tr('play'), entries)                       # Play leaves conversion mode
+        menu = self.right_click_menu(row)
+        index = next(i for i in range(menu.index('end') + 1)
+                     if menu.type(i) == 'command' and menu.entrycget(i, 'label') == app.tr('cover_into_exe'))
+        with patch.object(app, 'choose_queue_covers') as picker:
+            menu.invoke(index)
+        picker.assert_called_once_with([row])
+
+    def test_the_entry_opens_the_covers_picker_with_the_game(self):
+        app = self.app
+        row = self.queue_one_game()
+        self.root.deiconify()
+        app.choose_cover()
+        self.root.update()
+        try:
+            self.assertTrue(app.cover_window.winfo_exists())
+            self.assertIn(('row', row), app.cover_rows)
+        finally:
+            app.close_cover_window()
+
+    def test_the_picker_searches_the_box_by_a_typed_title(self):
+        """The merged covers work (R23): cover_title_entry in the picker's row, clean_typed on what is typed, Cards.online_cover."""
+        app = self.app
+        row = self.queue_one_game()
+        self.root.deiconify()
+        app.choose_cover()
+        self.root.update()
+        key = ('row', row)
+        try:
+            widgets = app.cover_rows[key]
+            self.assertEqual(str(widgets['search'].cget('state')), 'normal')
+            widgets['search'].invoke()                                     # the title field opens under the row
+            self.root.update()
+            self.assertIsNotNone(widgets['title_box'])
+            self.assertEqual(widgets['title_text'].get(), 'Alex Kidd')     # starts with the game's title
+            widgets['title_text'].set('  Alex   Kidd in\x07 Miracle World  ')
+            picture = BytesIO()
+            Image.new('RGBA', (30, 40), (20, 90, 200, 255)).save(picture, format='PNG')
+            seen = {}
+
+            def online_cover(cards, game, typed=''):
+                seen.update(system=game.system, identity=game.identity, typed=typed)
+                cards.set_cover(game, picture.getvalue(), override=True)
+                return picture.getvalue()
+            with patch('retrorecomp.game_details.Cards.online_cover', online_cover):
+                widgets['title_go'].invoke()
+                # the window's own drain (every 100 ms) hands the answer back to the row
+                for _ in range(250):
+                    self.root.update()
+                    if app.cover_requests().entries[key].state == 'chosen':
+                        break
+                    time.sleep(0.02)
+            self.assertEqual(seen, {'system': 'sms', 'identity': self.SHA, 'typed': 'Alex Kidd in Miracle World'})
+            request = app.cover_requests().entries[key]
+            self.assertEqual(request.state, 'chosen')                      # given to the row like a chosen file
+            self.assertEqual(app.items[row].cover.name, 'cover.png')
+            self.assertEqual(app.table.set(row, 'cover'), app.tr('chosen'))
+            self.assertIsNone(widgets['title_box'])
+        finally:
+            app.close_cover_window()
+
+    def test_the_compiled_games_list_names_the_same_entry(self):
+        app = self.app
+        self.with_games(GAMES)
+        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()
+        view = app.compiled_view
+        view.render()
+        row = view.table.get_children()[0]
+        taken = {}
+        with patch('retrorecomp.compiled_games_view.popup_menu', side_effect=lambda menu, x, y: taken.setdefault('menu', menu)),                 patch.object(view.table, 'identify_row', return_value=row):
+            view.context_menu(SimpleNamespace(y=5, x_root=0, y_root=0))
+        labels = [label for label, _ in menu_entries(taken['menu'])]
+        self.assertIn(app.tr('cover_into_exe'), labels)
+        self.assertNotIn(app.tr('card_choose_cover'), labels)
+
+    def test_a_search_that_finds_nothing_says_so_on_the_row(self):
+        app = self.app
+        row = self.queue_one_game()
+        self.root.deiconify()
+        app.choose_cover()
+        self.root.update()
+        key = ('row', row)
+        try:
+            app.cover_title_toggle(key)
+            asked = SimpleNamespace(system='sms', identity=self.SHA, title='Alex Kidd', report='')
+            app.cover_title_done(key, asked, 'No front cover found')
+            self.assertEqual(app.cover_requests().entries[key].state, 'failed')
+            self.assertIsNone(app.items[row].cover)
+        finally:
+            app.close_cover_window()
 
 if __name__ == '__main__':
     unittest.main()

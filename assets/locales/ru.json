@@ -1447,7 +1447,8 @@
     "queue_indicator": "{running} в работе · {done}/{total}",
     "log_pane": "Журнал конвертации",
     "start_all_word": "Конвертировать всё",
-    "retry_word": "Повторить"
+    "retry_word": "Повторить",
+    "cover_into_exe": "Обложка для exe…"
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",

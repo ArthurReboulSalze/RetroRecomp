@@ -543,7 +543,9 @@ class QueueMixin:
                          state=state(one and self.report_available()
                                      and self.row_status.get(rows[0]) not in ('waiting', 'converting', 'duplicate', None)))
         menu.add_separator()
-        menu.add_command(label=self.tr('choose_cover'), command=self.choose_cover, state=state(free))
+        # The only place of the cover (Arthur, 6 Dec 2026, U5): the box art that goes into the exe, in the picker window of the
+        # merged covers work (drop an image, choose a file, or search by a typed title).
+        menu.add_command(label=self.tr('cover_into_exe'), command=self.choose_cover, state=state(free))
         menu.add_command(label=self.tr('auto_cover'), command=self.automatic_cover, state=state(free))
         if item is not None and not item.error:
             video = tk.Menu(menu, tearoff=False, **colors)
