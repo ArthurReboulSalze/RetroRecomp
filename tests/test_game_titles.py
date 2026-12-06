@@ -5,6 +5,9 @@ import unittest
 from unittest.mock import patch
 import zlib
 
+from tools.gui_patching import keep_windows_invisible
+keep_windows_invisible()      # EntryTests maps a real window: transparent, the owner works at this PC
+
 from retrorecomp import cover_sources as api
 from retrorecomp import game_titles as gt
 
@@ -153,8 +156,6 @@ class DatTests(unittest.TestCase):
 class EntryTests(unittest.TestCase):
     def test_the_typed_title_entry_is_a_widget_for_the_cover_picker(self):
         import tkinter as tk
-        from tools.gui_patching import keep_windows_invisible
-        keep_windows_invisible()
         from retrorecomp.gui_cover_search import cover_title_entry, clean_typed
         try:
             root = tk.Tk()
