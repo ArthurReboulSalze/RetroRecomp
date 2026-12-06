@@ -31,6 +31,11 @@ class SpecialControlsTests(unittest.TestCase):
         self.assertEqual(sc.of_report(arcade('yboard', 'pdrift')), ('wheel', 'pedals'))
         self.assertEqual(sc.of_report(arcade('xboard', 'aburner2')), ('flight_stick', 'throttle'))
         self.assertEqual(sc.of_report(arcade('sys16', 'mjleague')), ('trackball', 'swing'))
+        # A flight cabinet's throttle is a spring since spec/sys24-13, as the bats are: the catalogue's MAME name tells them apart.
+        for system, name in (('xboard', 'aburner2'), ('xboard', 'thndrbld'), ('yboard', 'gforce2'), ('yboard', 'gloc'), ('yboard', 'strkfgtr')):
+            self.assertEqual(sc.of_report(arcade(system, name)), ('flight_stick', 'throttle'), name)
+        for name in ('mjleague', 'exctleag', 'suprleag'):
+            self.assertIn('swing', sc.of_report(arcade('sys16', name)), name)
         self.assertEqual(sc.of_report(arcade('sys18', 'lghost')), ('gun',))
         # A clone follows its parent; City Bomber's board starts on its joystick (the « Device Type » switch).
         self.assertEqual(sc.of_report(arcade('gx400', 'citybomb')), ())
