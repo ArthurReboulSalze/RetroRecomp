@@ -570,6 +570,20 @@ class MediaTests(unittest.TestCase):
         self.assertTrue(rom_patch.checks_nothing(ips([(0, b'X')])))
         self.assertFalse(rom_patch.checks_nothing(bps(b'ab', b'ac', [('sread', 1), ('tread', b'c')])))
 
+    def test_a_pc_engine_card_with_a_copier_header_takes_patches_made_without_it(self):
+        from tests.test_pc_engine import card
+        plain = card(32)                                       # 256 KiB, the No-Intro form patch authors use
+        headered = self.write('Card Game (Japan).pce', bytes(512) + plain)
+        # An IPS goes on the image without the header (the HuCard's own image, pce_rom.HuCard.data).
+        game = rom_patch.apply(headered, self.write('Card Game - Fix.ips', ips([(0x10, b'FIX')])), directory=self.store)
+        self.assertEqual(game.path.read_bytes(), plain[:0x10] + b'FIX' + plain[0x13:])
+        self.assertEqual((game.path.suffix, game.record['patch']['applied_form']), ('.pce', 'header'))
+        # A BPS made on the plain card fails on the headered file, then matches the image.
+        target = b'T' + plain[1:]
+        game = rom_patch.apply(headered, self.write('Card Game - T.bps', bps(plain, target, [('tread', b'T'), ('sread', len(plain) - 1)])),
+                               directory=self.store)
+        self.assertEqual((game.path.read_bytes(), game.record['patch']['checked']), (target, True))
+
     def test_media_not_patchable_yet_say_why(self):
         from retrorecomp.systems import get_profile
         sms, cps1, ng = get_profile('sms'), get_profile('cps1'), get_profile('ng')
