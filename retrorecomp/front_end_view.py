@@ -121,6 +121,7 @@ class FrontEndView(FrontEndDrawing, FrontEndActions, ActionsMenu, tk.Frame):
         self.selected, self.anchor = set(), 0
         self.searching = None      # (done, total, found) while covers are searched online
         self.search_queue = deque()    # (identity, games) of the searches asked while one runs: one worker at a time
+        self.typed_searches = {}       # identity -> the title the player typed for that search (find_covers_by_title)
         self.search_identity = None    # what the running search is for (a console, or the games asked)
         self.search_games = {}         # key -> game of the running search: its covers refresh whatever shelf is shown
         self.search_stop = threading.Event()   # set when the view is destroyed: the worker leaves between two games

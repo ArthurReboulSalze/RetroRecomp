@@ -148,6 +148,13 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Covers: readable titles, and a title typed when the search misses (next release)
+
+Two host modules change, `artwork.py` and `cover_sources.py`: the saved cover's record and the ScreenScraper answer carry the game's name
+(a text field, never used to build a game). Their stamps move with the next release, which moves every host stamp anyway;
+no game's code, runtime or data changes, and an export made before is not affected. New modules `game_titles.py`, `gui_titles.py` and
+`gui_cover_search.py` are in no stamp (interface modules). See [BOXART.md](BOXART.md#readable-titles-and-a-title-typed-when-the-search-misses).
+
 ## Every machine: a game whose every test route is still or black is said so (next release)
 
 A conversion compares the native game with the same machine interpreted, so a game that is black on both sides was delivered as validated (Impact

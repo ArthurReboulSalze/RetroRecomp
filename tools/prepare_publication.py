@@ -204,6 +204,7 @@ retrorecomp/queue_state.py tests/test_queue_state.py tests/test_console_jobs.py
 retrorecomp/live_queue.py tests/test_live_queue.py tests/test_queue_live_window.py
 retrorecomp/run_priority.py tests/test_run_priority.py
 retrorecomp/cover_apply.py retrorecomp/cover_start.py tests/test_cover_apply.py
+retrorecomp/game_titles.py retrorecomp/gui_titles.py tests/test_game_titles.py tests/test_gui_titles.py
 tools/queue_recovery_selftest.py
 tests/test_freshness.py
 tests/test_gui_shutdown.py
