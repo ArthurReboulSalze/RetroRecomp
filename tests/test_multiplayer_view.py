@@ -120,6 +120,11 @@ class MultiplayerWindowTest(unittest.TestCase):
         except tk.TclError:
             self.skipTest('no display')
         self.root.withdraw()
+        # The window tests name their own proven machines (« Keep seats open » shows on those only): a machine that passes the late-join
+        # proof and joins the real set must not change what they say about an unproven one.
+        patcher = patch('retrorecomp.netplay.late_join.PROVEN_MACHINES', frozenset())
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.started, self.closed = [], []
         Controller.made.clear()
         folder = tempfile.TemporaryDirectory()          # the window's datas/logs: never the player's real Export/datas
