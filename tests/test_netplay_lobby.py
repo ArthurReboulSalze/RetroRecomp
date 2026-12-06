@@ -52,7 +52,20 @@ MESSAGES = (control.Roster(65535, control.PHASE_PLAYING, 4, 9, (control.Player(0
             control.Roster(5, control.PHASE_LOBBY, 3, 3, (control.Player(0, 'a', False, False, control.CHECK_SAME),
                                                           control.Player(1, 'b', False, False, control.CHECK_NO_REPORT),
                                                           control.Player(2, 'c', False, False, control.CHECK_REBUILT)), 0))
-FROM_GUEST = (control.Say, control.Ready, control.Answer)
+LATE = control.Launch(7, 1, 2, 2, 60, 3, 'nes', bytes(range(32)), bytes([9]) * 32, ('Arthur', 'Zoé'), 'speed=1', 0, 4)
+MESSAGES += (                                                                       # lobby 7: a match that runs takes a member
+    control.Roster(6, control.PHASE_PLAYING, 4, 3, (control.Player(0, 'a', True, True, control.CHECK_SAME),
+                                                    control.Player(1, 'b', False, True, control.CHECK_SAME),
+                                                    control.Player(4, 'Zoé', False, False, control.CHECK_SAME, control.ROLE_WAITING,
+                                                                   control.ASK_PLAY),
+                                                    control.Player(11, 'w', False, False, control.CHECK_SAME,
+                                                                   control.ROLE_WATCHING)), 0, 2),
+    control.Ask(control.ASK_PLAY), control.Ask(control.ASK_NONE),
+    control.LaunchLate(LATE, 120, 0x5eed_1234_abcd_0042, False, (0, 0, (0, 0))),
+    control.LaunchLate(control.Launch(8, 3, 2, 1, 60, 3, 'nes', bytes(32), bytes(32), ('a', 'b'), '', 2, 0), 4000, 1, True,
+                       (2, 1, (0x10, 0))),
+    control.StateHead(5000, bytes(range(32))), control.StateData(4000, b'x' * control.STATE_CHUNK))
+FROM_GUEST = (control.Say, control.Ready, control.Answer, control.Ask)
 
 
 class WireTests(unittest.TestCase):
@@ -111,7 +124,26 @@ class WireTests(unittest.TestCase):
                               (control.ROSTER, bytes(roster[:12]) + bytes([control.CHECK_REBUILT + 1]) + bytes(roster[13:]))]:
             with self.assertRaises(control.FrameError, msg=(kind, payload)):
                 control.decode(kind, payload)
-        self.assertEqual(set(good), set(range(control.ROSTER, control.ANSWER + 1)))
+        self.assertEqual(set(good), set(range(control.ROSTER, control.ANSWER + 1)) | {
+            control.LAUNCH_LATE, control.STATE_HEAD, control.STATE_DATA, control.ASK})
+        late = control.encode(MESSAGES[-4])[1]
+        players = control.encode(MESSAGES[15])[1]
+        for kind, payload in [(control.ASK, b''), (control.ASK, b''), (control.STATE_HEAD, struct.pack('<I', 0) + bytes(32)),
+                              (control.STATE_HEAD, struct.pack('<I', control.MAX_STATE + 1) + bytes(32)),
+                              (control.STATE_DATA, struct.pack('<I', 0)), (control.STATE_DATA, struct.pack('<I', 0) + b'x' * 1001),
+                              (control.LAUNCH_LATE, late[:-1]), (control.LAUNCH_LATE, late + b'x'),
+                              (control.LAUNCH_LATE, late[:4] + b'' + late[5:]),                 # a seat beyond the seats, not watching
+                              (control.ROSTER, players[:-1] + b''),                            # more vacant seats than there are
+                              (control.ROSTER, players[:13] + b'' + players[14:])]:            # a role that is not one
+            with self.assertRaises(control.FrameError, msg=(kind, payload)):
+                control.decode(kind, payload)
+        for message in (control.LaunchLate(LATE, 0, 1, False, (0, 0, (0, 0))),                    # the image's frame is never 0
+                        control.LaunchLate(LATE, 5, 1, True, (0, 0, (0, 0))),                     # seat 1 is a seat, not a spectator's id
+                        control.LaunchLate(LATE, 5, 1, False, (0, 0, (0,))),                      # one previous control per seat
+                        control.Roster(0, 0, 0, 0, tuple(control.Player(n, 'x') for n in range(13))),
+                        control.Chat(12, 'a', 'x'), control.Welcome(1, 5)):
+            with self.assertRaises(ValueError, msg=message):
+                control.encode(message)
 
     def test_mutated_payloads_are_a_frame_error_or_the_same_message_never_another_exception(self):
         rng = random.Random(20261117)

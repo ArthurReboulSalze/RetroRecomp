@@ -322,7 +322,9 @@ class ControlTests(unittest.TestCase):
             control.FrameWriter(to_host).seal(control.Launch(1, 1, 2, 0, 60, 3, 'nes', bytes(32), bytes(32), ('a', 'b'), 'x' * 600))
 
     def test_a_payload_of_the_wrong_size_or_a_field_out_of_range_is_refused(self):
-        for kind, payload in [(control.WELCOME, b'\x01'), (control.WELCOME, b'\x00\x04'), (control.WELCOME, b'\x04\x04'),
+        # lobby 7: a guest id may pass the capacity (a spectator), never MAX_MEMBERS (12); a capacity is 2 to 4
+        for kind, payload in [(control.WELCOME, b'\x01'), (control.WELCOME, b'\x00\x04'), (control.WELCOME, b'\x0c\x04'),
+                              (control.WELCOME, b'\x01\x01'),
                               (control.WELCOME, b'\x01\x05'), (control.REJECT, b'\x09'), (control.REJECT, b''),
                               (control.HELLO, b'\x00' * 6), (control.HELLO, struct.pack('<3HB', 1, 2, 3, 2) + b'a'),
                               (control.HELLO, struct.pack('<3HB', 1, 2, 3, 0)), (control.HELLO, struct.pack('<3HB', 1, 2, 3, 1) + b'\xff'),
