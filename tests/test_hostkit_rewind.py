@@ -1,4 +1,4 @@
-"""Which machines offer Rewind (HOST_KIT D50): the five whose multiplayer rollback proves a copy loaded and run again is the same
+"""Which machines offer Rewind (HOST_KIT D53): the five whose multiplayer rollback proves a copy loaded and run again is the same
 frame, and no other, the tables derived from them included (the PC Engine CD copies the PC Engine's, the 32X patches the Mega
 Drive's). A machine joins the list with its proof, and this test with it."""
 from pathlib import Path

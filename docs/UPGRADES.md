@@ -151,7 +151,7 @@ the imports from each profile's convert hook; the per-machine branches of shared
 ## Every machine with the host kit: Rewind (next release)
 
 F2 › Options gets a **Rewind** row (off by default; 30 s or 1 min) on the machines that proved it; held **Backspace** (or a pad combination you bind on the
-gamepad page) goes back, no further than the game's own last save, never in a match (HOST_KIT D50).
+gamepad page) goes back, no further than the game's own last save, never in a match (HOST_KIT D53).
 
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_rewind.inc`, `rrhk_main.c`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_options.c`,
   `hostkit.h`, `hostkit_internal.h`, `native/game_options.h`, the runtime catalogue): every export is outdated once. The game stamps of the five

@@ -481,7 +481,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
 
 static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 
-/* D50 (rrhk_rewind.inc, below): a resumed session and the settings reload forget or read the rewind copies again. */
+/* D53 (rrhk_rewind.inc, below): a resumed session and the settings reload forget or read the rewind copies again. */
 static void rewind_forget(void);
 static void rewind_reload(void);
 #include "rrhk_resume.inc"
@@ -492,10 +492,10 @@ void rrhk_main_settings_reload(void) {
     start_help = rr_ini_int(L"Interface", L"start_help", 1, rrhk.read_file) != 0;
     turn_badge = rr_ini_int(L"Interface", L"turn_badge", 1, rrhk.read_file) != 0;
     if (resume.offered && resume.key[0]) resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
-    rewind_reload();                   /* D50: this game's own settings or the shared ones (D36) */
+    rewind_reload();                   /* D53: this game's own settings or the shared ones (D36) */
 }
 #include "rrhk_shot.inc"          /* D43: screenshots */
-#include "rrhk_rewind.inc"        /* D50: rewind */
+#include "rrhk_rewind.inc"        /* D53: rewind */
 
 /* ---- Notices over the game (1.7.4) ----
  * A notice is a dark plate at the bottom of the menu grid, drawn on the window after the picture (never in the machine's
@@ -642,7 +642,7 @@ static bool begin_frame(RrhkRun *r) {
     const int speed = rrhk.menu || rrhk.paused || rrhk_session_on ? 100 : rrhk.max_speed ? 500 : rrhk.fast_hold ? 250 : 100;
     if (speed != r->speed) {
         r->speed = speed; r->next = now_ticks();
-        rrhk_sound_hold(speed != 100 || rw.active);     /* a rewind under way stays silent (D50) */
+        rrhk_sound_hold(speed != 100 || rw.active);     /* a rewind under way stays silent (D53) */
         rrhk_audio_pause_output(r);
     }
     /* The player chose another output device, or the one in use was unplugged. */
@@ -665,7 +665,7 @@ static bool begin_frame(RrhkRun *r) {
         idle = session == 0;
     }
     const bool silent = session == 2;
-    /* D50: held, Rewind loads a copy and runs this frame from it, silent (1), or runs no frame (2: the same picture again) */
+    /* D53: held, Rewind loads a copy and runs this frame from it, silent (1), or runs no frame (2: the same picture again) */
     const int rewound = rrhk_session_on ? 0 : rewind_step(r);
     if (rewound == 2) idle = true;
     m->pause(idle || speed != 100);
@@ -691,7 +691,7 @@ static bool begin_frame(RrhkRun *r) {
         if (!silent) {
             ++r->frame;
             r->ran_frame = true;
-            if (!rewound && speed == 100 && !session) rewind_keep(r);     /* D50: a copy every few live frames */
+            if (!rewound && speed == 100 && !session) rewind_keep(r);     /* D53: a copy every few live frames */
         }
     }
     return true;
@@ -880,7 +880,7 @@ static void end_frame(RrhkRun *r) {
 static void close_run(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     rrhk_session_close(r, r->running ? RRHK_EXIT_FAILED : RRHK_EXIT_CLOSED);
-    rewind_close(r);                   /* D50: side effects back before the exit save; the ring goes; the next run decides again */
+    rewind_close(r);                   /* D53: side effects back before the exit save; the ring goes; the next run decides again */
     double elapsed = (double)(SDL_GetPerformanceCounter() - r->test_started) / r->frequency;
     if (m->finished) m->finished(elapsed);
     if (r->test_frames) {

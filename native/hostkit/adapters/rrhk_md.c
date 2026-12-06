@@ -169,7 +169,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .pointer_input = pointer_input,
             .digest = rr16_md_digest, .side_effects = rr16_md_side_effects,
-            .rewind = true,  /* D50: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
+            .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,
             .snap_load = rr16_md_snap_load,
             .session_save = rr16_md_session_save, .session_save_put = rr16_md_session_save_put,

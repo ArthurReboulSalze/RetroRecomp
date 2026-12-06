@@ -44,7 +44,7 @@ int rrhk_pad_rows_here(void) {
 int rrhk_action_row(void) { return rrhk.row - rrhk_pad_rows_here(); }
 /* 1.7.6: every control page ends with Restore defaults. */
 int rrhk_page_rows(void) {
-    /* D50: player 1's combinations, the tenth (Rewind) only where it is offered: the other rows keep their places */
+    /* D53: player 1's combinations, the tenth (Rewind) only where it is offered: the other rows keep their places */
     return rrhk_pad_rows_here() + rrhk.machine->action_count + (rrhk.player ? 0 : RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0)) +
            (rrhk.gamepad_page ? 1 : 0) +
            stick_row() + 1;

@@ -48,7 +48,7 @@ static inline bool rr_trigger_step(bool down, int value) {return down ? value >=
 enum { RR_COMBO_QUIT, RR_COMBO_RESTART, RR_COMBO_SAVE, RR_COMBO_LOAD, RR_COMBO_FAST, RR_COMBO_MAX, RR_COMBO_OPTIONS,
        RR_COMBO_SHOT,        /* Screenshot (issue 7), after Options: a press; F10 unless the player moved it, no pad button by default */
        RR_COMBO_FIRE,        /* Autofire on/off (D44): a press, F6 on the keyboard, no pad button by default */
-       RR_COMBO_REWIND };    /* Rewind (D50, 6 December 2026): held, Backspace on the keyboard, no pad button by default; shown only
+       RR_COMBO_REWIND };    /* Rewind (D53, 6 December 2026): held, Backspace on the keyboard, no pad button by default; shown only
                              * where the kit offers it (rrhk_rewind_offered) */
 /* D44: the host's own actions outside this table (Pause/Menu, Change disc, the keypad...), one set per player, take combinations too.
  * The host describes them; RR_COMBO_HOST + row names one where a row of this table is named (RR_COMBO_ROWS is the chat). */
@@ -859,7 +859,7 @@ static bool rr_options_fast_forward(int menu) {
     combo->held = rr_combo_live(combo);      /* at once: a longer combination stops it when it is complete */
     return combo->held != 0;
 }
-/* D50: Rewind lasts while its whole combination is held, as Fast forward. */
+/* D53: Rewind lasts while its whole combination is held, as Fast forward. */
 static bool rr_options_rewind(int menu) {
     (void)menu;
     RrCombo *combo = &rr_options.combo[RR_COMBO_REWIND];

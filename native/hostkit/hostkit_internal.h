@@ -14,7 +14,7 @@ bool rrhk_options_hidden(int p, int button);
 #define RRHK_COMBO_SHOT 7
 #define RRHK_COMBO_FAST 4
 #define RRHK_COMBO_MAX 5
-#define RRHK_COMBO_REWIND 9   /* D50: the tenth combination, after the nine every machine shows; only where rewind is offered */
+#define RRHK_COMBO_REWIND 9   /* D53: the tenth combination, after the nine every machine shows; only where rewind is offered */
 
 extern RrhkUi rrhk;
 
@@ -134,7 +134,7 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_LCD_STYLE (SDL_NUM_SCANCODES + 23)    /* the "LCD style" row (D35, a handheld) */
 #define RRHK_KEY_RESUME (SDL_NUM_SCANCODES + 24)       /* the "Resume last session" row (D38) */
 #define RRHK_KEY_PROFILE (SDL_NUM_SCANCODES + 25)      /* the "Settings: Shared / This game" row (D36, 3 December 2026) */
-#define RRHK_KEY_REWIND (SDL_NUM_SCANCODES + 26)       /* the "Rewind: Off / 30 s / 1 min" row (D50, 6 December 2026) */
+#define RRHK_KEY_REWIND (SDL_NUM_SCANCODES + 26)       /* the "Rewind: Off / 30 s / 1 min" row (D53, 6 December 2026) */
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
 bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */
@@ -208,8 +208,8 @@ int rrhk_stick_direction(int axis, int value);    /* input.c: the RRHK_PAD_*STIC
 const char *rrhk_pad_binding_name(int value);     /* "A", "L2", "L stick up" (English, for rr_tr), NULL for none */   /* L2/R2 as a button: game_options.h's one reading (threshold, hysteresis) */
 bool rrhk_options_fast_forward(int menu);   /* 1.7.6: player 1's pad combination held (R2 by default) */
 bool rrhk_options_max_speed(int menu);      /* 1.7.6: pressed once (L2 by default) */
-bool rrhk_options_rewind(int menu);         /* D50: player 1's Rewind combination held (no default) */
-/* main.c (rrhk_rewind.inc, D50): rewind offered on this machine in this run, its ring on, the row's value, the row's next value. */
+bool rrhk_options_rewind(int menu);         /* D53: player 1's Rewind combination held (no default) */
+/* main.c (rrhk_rewind.inc, D53): rewind offered on this machine in this run, its ring on, the row's value, the row's next value. */
 bool rrhk_rewind_offered(void);
 bool rrhk_rewind_on(void);
 const char *rrhk_rewind_value(void);

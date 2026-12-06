@@ -1245,16 +1245,6 @@ X68000 too, without asking again**.
   * Self-test: `tools/hostkit_padkeys_selftest.py` (the real loop with virtual pads, on a 1.12.1 preferences file; then each computer's adapter with stubs for its machine: every key of its table, from a
     pad, presses what typing it presses). The X68000's is in `tests/test_x68000_controls.py`.
 
-* <a id="d50"></a>**D50 — Rewind** (Arthur, 6 December 2026; GitHub issue 4). Off by default: an options row « Rewind: Off / 30 s / 1 min », kept for the
-  machine (`[<Console>.Options] rewind`). On, the kit keeps a copy of the machine every 6 frames in one ring allocated once (the rollback hooks `snap_bound`,
-  `snap_save`, `snap_load`; no file; 256 MB at most, the duration is what fits). **Backspace** held, or player 1's « Rewind » combination (the tenth row of
-  the gamepad page, no button by default), goes back: every second shown frame the newest copy is loaded and one frame runs from it, silent, the machine's
-  side effects off; let go, the game plays on from there. It never crosses **the game's own save**: when the save image (`session_save`, read-only) changed
-  since the last copy, the older copies are dropped (« The game saved here: no further back »). Never in a network session, never in the converter's runs,
-  never on F8 / F9 (no file is written). Only a machine that proved it sets `RrhkMachine.rewind` (a run, back, the same run: the same digests and pictures);
-  a machine whose guest owns its loop is not offered yet. The fallback counters stay cumulative: a frame run again counts, and teaches nothing. Shell:
-  `native/hostkit/shell/rrhk_rewind.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`rewind_script`). `RETRORECOMP_NO_REWIND`
-  keeps it off (`tools/hostkit_ab.py` sets it, so its scripts count the same rows on both sides of a comparison).
 * <a id="d49"></a>**D49 — A mouse is always a gun** (Arthur, 4 December 2026, after trying the gun games with a plain mouse). On every machine and every gun: the left
   button is the trigger, the right one the gun's second button (the shot off the screen on a trigger-only gun), the middle one its third, and **a turn of the wheel**,
   either way, is the shot off the screen: the reload of the gun games, which a plain mouse could not give in a window or a stretched picture, where nothing lies off the
@@ -1292,6 +1282,16 @@ X68000 too, without asking again**.
   (`trigger_pedal`), `rrhk_input.c` (`rrhk_trigger_bound`). Self-test: `tools/hostkit_wheel_selftest.py`, case `sticks`. No real pad
   played a race with it yet.
 
+* <a id="d53"></a>**D53 — Rewind** (Arthur, 6 December 2026; GitHub issue 4). Off by default: an options row « Rewind: Off / 30 s / 1 min », kept for the
+  machine (`[<Console>.Options] rewind`). On, the kit keeps a copy of the machine every 6 frames in one ring allocated once (the rollback hooks `snap_bound`,
+  `snap_save`, `snap_load`; no file; 256 MB at most, the duration is what fits). **Backspace** held, or player 1's « Rewind » combination (the tenth row of
+  the gamepad page, no button by default), goes back: every second shown frame the newest copy is loaded and one frame runs from it, silent, the machine's
+  side effects off; let go, the game plays on from there. It never crosses **the game's own save**: when the save image (`session_save`, read-only) changed
+  since the last copy, the older copies are dropped (« The game saved here: no further back »). Never in a network session, never in the converter's runs,
+  never on F8 / F9 (no file is written). Only a machine that proved it sets `RrhkMachine.rewind` (a run, back, the same run: the same digests and pictures);
+  a machine whose guest owns its loop is not offered yet. The fallback counters stay cumulative: a frame run again counts, and teaches nothing. Shell:
+  `native/hostkit/shell/rrhk_rewind.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`rewind_script`). `RETRORECOMP_NO_REWIND`
+  keeps it off (`tools/hostkit_ab.py` sets it, so its scripts count the same rows on both sides of a comparison).
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
 documented before the phase that moves the family), and they are tracked in

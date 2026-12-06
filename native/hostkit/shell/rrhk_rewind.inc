@@ -1,4 +1,4 @@
-/* ---- Rewind (Arthur, 6 December 2026; HOST_KIT D50) ----
+/* ---- Rewind (Arthur, 6 December 2026; HOST_KIT D53) ----
  * Off by default: an options row « Rewind: Off / 30 s / 1 min », kept for this machine ([<Console>.Options] rewind). On, the kit
  * keeps a copy of the machine every REWIND_EVERY frames in one ring allocated once (the rollback hooks of multiplayer: no file, no
  * allocation per copy, at most REWIND_MEMORY in all). Held (Backspace, or a pad combination the player binds: no default), the

@@ -1817,7 +1817,7 @@ static void smaller_script(void) {
 }
 
 
-/* D50 (6 December 2026): Rewind. The machine's state is its frame counter, its save image a counter the script changes (the game
+/* D53 (6 December 2026): Rewind. The machine's state is its frame counter, its save image a counter the script changes (the game
  * « writes its save »). Off by default (no ring); turned on, a copy every 6 frames; held, the counter goes back; let go, it goes on
  * from there, with the side effects back on; a save write is a wall the rewind does not cross; no row on a machine without the
  * flag (the other scripts' machines). */
@@ -2370,7 +2370,7 @@ int main(int argc, char **argv) {
     CHECK(step >= 3);
     set_env("RETRORECOMP_TEST_REFRESH_HZ", "");
     set_env("SDL_RENDER_VSYNC", "0");
-    /* 10c. D50: Rewind on a machine that offers it (its snap hooks, a save image). */
+    /* 10c. D53: Rewind on a machine that offers it (its snap hooks, a save image). */
     CHECK(!rrhk_rewind_offered());          /* the machine before it has no flag: no row, no control */
     set_env("RETRORECOMP_TEST_REWIND", "1");
     {   RrhkMachine back = full;

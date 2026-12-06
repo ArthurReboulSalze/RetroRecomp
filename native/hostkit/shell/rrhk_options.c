@@ -369,7 +369,7 @@ static RrhkOptionRows option_rows(void) {
     /* D38: this game's last session, written when it closes and loaded when it starts; absent where the machine does not offer
      * it, in a match and in the converter's own runs. */
     if (rrhk_resume_offered()) rrhk_option_row_icon(&d, RRHK_KEY_RESUME, RR_ICON_ROW_SAVE, "Resume last session: %s", rr_tr(rrhk_resume_on() ? "ON" : "OFF"));
-    /* D50: Rewind, where the machine proved it (never in a match, nor in the converter's runs): Off, 30 s, 1 min */
+    /* D53: Rewind, where the machine proved it (never in a match, nor in the converter's runs): Off, 30 s, 1 min */
     if (rrhk_rewind_offered()) rrhk_option_row_icon(&d, RRHK_KEY_REWIND, RR_ICON_ROW_RESTART, "Rewind: %s", rrhk_rewind_value());
     rrhk_option_row(&d, SDL_SCANCODE_F12, "%s", rr_tr(rr_feedback_label()));
     RrOptionRows shared; shared.count = 0;
@@ -504,7 +504,7 @@ bool rrhk_combo_moving(void) { return rr_options.move_to != 0; }      /* « move
 void rrhk_combo_restore(bool gamepad) {
     for (int c = 0; c < RR_COMBO_ROWS; ++c) {
         if (rr_combo_fixed(c, gamepad)) continue;
-        if (c == RR_COMBO_REWIND && !rrhk_rewind_offered()) continue;     /* D50: no rewind_pad written where it is not offered */
+        if (c == RR_COMBO_REWIND && !rrhk_rewind_offered()) continue;     /* D53: no rewind_pad written where it is not offered */
         RrCombo *combo = &rr_options.combo[c];
         if (!gamepad) {
             const wchar_t *const *entries = rr_combo_info[c].keys;
