@@ -160,10 +160,8 @@ static void resume_set_aside(const char *why) {
 static void resume_loaded(RrhkRun *r) {
     resume_trace("resumed");
     rr_remove(resume.last);            /* consumed: only this session's own close writes the next one */
-    rewind_forget();                   /* D53: no copy from before the resumed session */
     rrhk_notice(rr_tr("Last session resumed"), 2500);
-    rrhk_audio_pause_output(r);
-    r->next = now_ticks();
+    state_loaded(r);                   /* D53: no copy from before the resumed session */
 }
 
 /* The load at start: once, after the first frames, out of the menus, at the machine's safe boundary. */
@@ -179,7 +177,7 @@ static void resume_start(RrhkRun *r) {
         rrhk_notice(rr_tr("Disks changed since the last session: new start"), 4000);
         return;
     }
-    const bool ok = m->state_file(resume.last, true);
+    const bool ok = rrhk_state_file(m, resume.last, true);
     if (m->state_deferred) {
         if (ok) resume.inflight = 2;     /* refused (a Master System linked to another): the file waits for a later start */
         return;
@@ -217,13 +215,13 @@ static void resume_closing(RrhkRun *r) {
     }
     if (resume.inflight || !m->state_ready()) return;     /* a deferred save on its way, or no boundary yet: one more frame */
     if (m->state_deferred) {          /* traced when the machine reports it written (resume_report): the frame it was taken at */
-        if (m->state_file(resume.last, false)) resume.inflight = 1;
+        if (rrhk_state_file(m, resume.last, false)) resume.inflight = 1;
         else resume_stop(r);
         return;
     }
     rr_remove(resume.tmp);
     resume_trace("saving");
-    if (m->state_file(resume.tmp, false) && rr_replace(resume.tmp, resume.last)) resume.saved = true;
+    if (rrhk_state_file(m, resume.tmp, false) && rr_replace(resume.tmp, resume.last)) resume.saved = true;
     else { rr_remove(resume.tmp); fprintf(stderr, "[host] last session not saved: the machine could not write it\n"); }
     resume_stop(r);
 }

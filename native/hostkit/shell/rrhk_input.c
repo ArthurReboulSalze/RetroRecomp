@@ -866,6 +866,20 @@ static const SDL_Scancode alt_enter_keys[4] = {SDL_SCANCODE_RETURN, SDL_SCANCODE
 /* D54: the keys down when the screen-mode question ended, each hidden from the game until it is let go (rrhk_hold_input). */
 static Uint8 held_back[SDL_NUM_SCANCODES];
 static bool any_held_back;
+/* The keys held as a menu closed into the game (the Enter that loaded a save, the Esc that closed a page): the menu's, kept
+ * from the game until each is let go. Port onto wave3: the same keys as D54's question (held_back), one array. */
+void rrhk_keep_held_keys(void) {
+    int count = 0;
+    const Uint8 *state = SDL_GetKeyboardState(&count);
+    for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { held_back[k] = 1; any_held_back = true; }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
+}
+const Uint8 *rrhk_keyboard_state(void);
+/* Every frame, read or not by the game: what was let go is the game's again, so a new press after it is never kept back. */
+void rrhk_kept_update(void) {
+    (void)rrhk_keyboard_state();
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) (void)rrhk_options_hidden(p, -1);
+}
 const Uint8 *rrhk_keyboard_state(void) {
     static Uint8 without[SDL_NUM_SCANCODES];
     const Uint8 *state = SDL_GetKeyboardState(NULL);

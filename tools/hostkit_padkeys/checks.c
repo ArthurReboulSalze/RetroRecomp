@@ -170,8 +170,8 @@ static void script_old(void) {
     case 29: key(SDL_SCANCODE_M); break;
     case 30: CHECK(rrhk_pad_key(1, A_DOWN) == SDL_SCANCODE_M && !rrhk_pad_key(0, A_DOWN)); page(0, A_UP); capture_name = "padkeys-page.bmp"; break;
     /* in play */
-    case 31: ui->menu = 0; PRESS(DPAD_LEFT); break;
-    case 32: button(1, SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); break;
+    case 31: ui->menu = 0; break;      /* what is held as a menu closes stays the menu's: the presses come after */
+    case 32: PRESS(DPAD_LEFT); button(1, SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); break;
     case 33: break;
     case 34: CHECK(word[0] == 1u << A_LEFT && rest[0] == 0 && held[SDL_SCANCODE_O]);      /* the key, not the joystick */
              CHECK(word[1] == 1u << A_DOWN && rest[1] == 0 && held[SDL_SCANCODE_M]);
@@ -214,9 +214,10 @@ static void script_console(void) {
     switch (step++) {
     case 0: page(0, A_LEFT); key(SDL_SCANCODE_K); break;
     case 1: CHECK(!choosing()); PRESS(Y); break;
-    case 2: CHECK(!choosing()); LET_GO(Y); rrhk_ui()->menu = 0; PRESS(DPAD_LEFT); break;
-    case 3: break;
-    case 4: CHECK(word[0] == 1u << A_LEFT && rest[0] == word[0]); LET_GO(DPAD_LEFT); stop = true; break;
+    case 2: CHECK(!choosing()); LET_GO(Y); rrhk_ui()->menu = 0; break;
+    case 3: PRESS(DPAD_LEFT); break;   /* after the menu closed: held as it closed, it would stay the menu's */
+    case 4: break;
+    case 5: CHECK(word[0] == 1u << A_LEFT && rest[0] == word[0]); LET_GO(DPAD_LEFT); stop = true; break;
     default: break;
     }
 }
