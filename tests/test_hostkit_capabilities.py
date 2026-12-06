@@ -76,11 +76,13 @@ class DefaultsOffTests(unittest.TestCase):
         self.assertIn('if (button != RRHK_PAD_LEFT_TRIGGER && button != RRHK_PAD_RIGHT_TRIGGER) return false;', input_c)
         self.assertIn('bool rrhk_trigger_bound(int side) {', input_c)
         self.assertIn('value == RRHK_PAD_LEFT_TRIGGER || value == RRHK_PAD_RIGHT_TRIGGER || RRHK_PAD_IS_STICK(value)))', input_c)
-        # The trigger values are fixed, outside SDL's buttons; an options page of fourteen rows or fewer is handed over whole.
+        # The trigger values are fixed, outside SDL's buttons; the options list (D57) shows thirteen lines above the hint line.
         header = (KIT / 'hostkit.h').read_text(encoding='utf-8')
         self.assertIn('#define RRHK_PAD_LEFT_TRIGGER ((SDL_GameControllerButton)64)', header)
         self.assertIn('#define RRHK_PAD_RIGHT_TRIGGER ((SDL_GameControllerButton)65)', header)
-        self.assertIn('if (all.count <= RRHK_OPTION_WINDOW) {', options)
+        self.assertIn('enum { OPTION_SHOWN = 13 };', options)
+        body = int(re.search(r'#define RRHK_TITLE_BODY (\d+)', (KIT / 'hostkit_internal.h').read_text(encoding='utf-8'))[1])
+        self.assertLessEqual(body + 13 * line['LINE'], line['HINT_LINE'])
     def test_the_new_strings_are_in_every_locale_and_the_game_catalogue(self):
         import json
         keys = ('Stick dead zone: %s', 'Vibration: %s', 'Retro-Recomp - Graphics', 'Filter: %s', 'Restore defaults',

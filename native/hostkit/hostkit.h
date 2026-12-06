@@ -490,6 +490,14 @@ typedef struct RrhkMachine {
      * call, the buttons in fire / aux), false when the game holds no mouse now. Every seat's computer then moves the mouse
      * the RUN gives (rrhk_session_pointer, port 0's pointer in a computer's match). NULL: no mouse in a session. */
     bool (*session_mouse)(RrhkPointer *mouse);
+    /* G10 (Arthur, 6 December 2026): Precision mode, the machine's exact paths instead of its shortcuts (rule 13: each optimised
+     * piece keeps its exact version, selectable), never undoing an unlock (CPU multipliers, extra sprites, the speed keys, the
+     * graphics rows stay their own rows). set -1 reads it; 0 or 1 sets it, kept by the machine, and returns the value now. Only a
+     * machine whose exact paths are selectable sets it (docs/HOST_KIT.md D57); NULL: no Precision row. */
+    bool (*precision)(int set);
+    /* The coins of a control named « Coin » count now (the F1 page's « Coins: » line, G11). NULL: they do; the Neo Geo as an AES
+     * console says false (its Coin drives nothing there). */
+    bool (*coin_slot)(void);
 } RrhkMachine;
 
 /* The loop of every windowed game: returns the process exit status. */
@@ -589,6 +597,7 @@ bool rrhk_base_write_ready(void);                  /* rrhk_write_ready for the b
 void rrhk_toggle_autofire(void);                   /* F6: flip, forget held buttons, shared notice, keep in the preferences */
 void rrhk_options_observe(const SDL_Event *event); /* keys and buttons held, for the quit/restart combinations */
 bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu);
+bool rrhk_fkeys_guest(void);       /* R26: a computer whose F1-F10 the guest has (the row, or full typing): Retro-Recomp's keys are under Ctrl, F12 opens the menu */
 void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text);
 /* Row icons (1.7.5): a 9 x 9 pictogram drawn at (x, y) in menu units, at the left of a menu row: one of retro_menu.h's
  * RR_ICON_ROW_*. A page an adapter draws itself puts one before each of its rows; RR_ICON_ROW_GENERIC is the one for a row with
@@ -598,7 +607,7 @@ void rrhk_help_sound_line(const RrhkMenuCtx *ctx, int y);
 /* The key of the computers' keyboard row on the options page (rrhk_computer.inc): the kit gives it the keyboard icon. */
 #define RRHK_ROW_KEYBOARD (SDL_NUM_SCANCODES + 1)
 /* The key of the « sprite flicker reduction » row on a computer whose F5 is « fast loading » (rrhk_sprite_option.inc, the MSX family). */
-#define RRHK_ROW_SPRITES (SDL_NUM_SCANCODES + 22)
+#define RRHK_ROW_SPRITES (SDL_NUM_SCANCODES + 3)    /* not + 22: the kit's CRT style row (D35) has that key, and ran instead of this row until 6 Dec 2026 */
 void rrhk_option_row(RrhkOptionRows *rows, int key, const char *format, const char *value);
 /* 1.7.5: an options row with its own icon (RR_ICON_ROW_*); rrhk_option_row lets the kit choose by the row's key (D20). */
 void rrhk_option_row_icon(RrhkOptionRows *rows, int key, int icon, const char *format, const char *value);

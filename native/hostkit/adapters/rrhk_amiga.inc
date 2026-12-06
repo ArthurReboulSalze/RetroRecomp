@@ -69,7 +69,7 @@ static const RrhkAction a_cd32_actions[A_CD32_ACTIONS] = {
 #define RRC_PAUSE A_PAUSE
 #define RRC_BIT(action) A_BIT(action)
 #define RRC_INI_SECTION L"Amiga"
-#define RRC_KEYBOARD_ON "Full guest keyboard: ON (F8/F9 sent to Amiga)"
+#define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the Amiga)"
 #define RRC_HELP_DISKS   /* a WHDLoad install has no disk to change: the keys do nothing here, the help lists none */
 #include "hostkit/adapters/rrhk_computer.inc"
 

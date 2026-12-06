@@ -206,6 +206,8 @@ class FrontEndActions:
         if self.menu_items is not None and self.menu_heading == heading:
             self.close_menu()
             return
+        if self.menu_items is not None and self.menu_heading is not None:
+            return                      # a question is shown (Leave? Reset?): the chord does not answer it
         self.close_menu(draw=False)
         self.menu_heading = heading
         self.menu_items = [(f'shelf:{index}', lambda index=index: self.select_shelf(index), True)

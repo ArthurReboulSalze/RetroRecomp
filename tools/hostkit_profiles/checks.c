@@ -283,20 +283,27 @@ static void own_path(void) {
     rr_wide_copy(own, 32768, folder); rr_wide_append(own, 32768, RR_SLASH_W); rr_wide_append(own, 32768, name);
     rr_wide_append(own, 32768, L".ini");
 }
-/* Enter on the first row of the Options page, then Esc: the frames (and this script) stop while a menu is open. */
-static void enter_row(void) { rrhk_ui()->menu = RRHK_MENU_OPTIONS; key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_ESCAPE); }
+/* Enter on the Settings row of the Options list (D57: the first row of its Misc part), then Esc: the frames (and this script) stop
+ * while a menu is open. */
+static void enter_row(void) {
+    rrhk_ui()->menu = RRHK_MENU_OPTIONS;
+    for (int k = rrhk_option_selected(); k < rrhk_option_index(RRHK_KEY_PROFILE); ++k) key(SDL_SCANCODE_DOWN);
+    key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_ESCAPE);
+}
 static void switch_script(int frame) {
     RrhkUi *ui = rrhk_ui();
     if (frame == 0) {
         CHECK(rrhk_settings_profile() == RRHK_PROFILE_NONE && rrhk_profile_switch_offered() && !rrhk_profile_switch_on());
-        CHECK(rrhk_option_selected() == 0);         /* the row is the first one */
+        CHECK(rrhk_option_selected() == 0);
+        CHECK(rrhk_option_index(RRHK_KEY_PROFILE) > 0 && rrhk_option_part(rrhk_option_index(RRHK_KEY_PROFILE)) == RRHK_PART_MISC &&
+              rrhk_option_part(rrhk_option_index(RRHK_KEY_PROFILE) - 1) == RRHK_PART_GRAPHICS);     /* the first row of Misc (D57) */
         enter_row();
     } else if (frame == 2) {
         CHECK(rrhk_profile_switch_on() && rrhk_settings_profile() == RRHK_PROFILE_ACTIVE);
         CHECK(!wcscmp(ui->ini_file, own) && !wcscmp(ui->read_file, own) && !wcscmp(rrhk_base_file(), base));
         CHECK(ui->keys[0][A_FIRE] == SDL_SCANCODE_A && rrhk_start_help() && !ui->autofire && ui->audio_volume == 90);
         CHECK(ui->language == rr_language_from_wide(L"de") && !strcmp(ui->audio_device, "Base speakers"));
-        CHECK(rrhk_option_selected() == 0);         /* the page's row stays where it was */
+        CHECK(rrhk_option_selected() == rrhk_option_index(RRHK_KEY_PROFILE));     /* the list's row stays where it was */
         game_changes();
         enter_row();
     } else if (frame == 4) {

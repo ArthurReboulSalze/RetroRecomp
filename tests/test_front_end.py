@@ -252,6 +252,11 @@ class Gamepad(unittest.TestCase):
         self.assertEqual(pad.update([(mask('a', 'x'), 0, 0)], 1.5), ['a'])        # A does not wait for a release
         self.assertEqual(pad.update([(mask('a'), 0, 0)], 1.6), ['x'])
         self.assertEqual(pad.update([(mask('start', 'lb', 'back'), 0, 0)], 1.7), ['lb', 'back', 'start'])
+        # X let go as Y goes down in one poll: two singles, never a chord (the review's N1)
+        pad.update([(0, 0, 0)], 1.75)
+        pad.update([(mask('x'), 0, 0)], 1.76)
+        self.assertEqual(pad.update([(mask('y'), 0, 0)], 1.77), ['x'])
+        self.assertEqual(pad.update([(0, 0, 0)], 1.78), ['y'])
         # a press that disarms the pad (a window without focus) forgets a half gesture
         pad.update([(0, 0, 0)], 1.8)
         pad.update([(mask('x'), 0, 0)], 1.9)
@@ -728,6 +733,11 @@ class HiddenView(unittest.TestCase):
         self.assertIsNone(self.view.menu_items)
         self.assertEqual(self.view.shelf, len(keys) - 1)
         self.view.toggle_tv.assert_not_called()
+        # a question on the wall (the review's N4): the chord does not answer it, nor replace it
+        self.view.confirm_leave()
+        self.play_pad(('x', 'y'), ())
+        self.assertEqual(self.view.menu_heading, self.view.tr('front_end_leave_question'))
+        self.view.close_menu()
 
     def test_quit_while_converting_reaches_the_close_path_stop_question(self):
         from retrorecomp.gui import Application

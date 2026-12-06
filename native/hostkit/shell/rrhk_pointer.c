@@ -565,8 +565,7 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
         m->pointer == RRHK_POINTER_PHASER ? "Light Phaser" : m->pointer == RRHK_POINTER_GUNCON ? "GunCon" : "Menacer", RR_MENU_ACCENT);
     const int shown = rows < GUN_PAGE_ROWS ? rows : GUN_PAGE_ROWS, pitch = rows > 9 ? 11 : 12;      /* ten rows still end above the hints */
     const int first = ui->row < shown ? 0 : ui->row - shown + 1;
-    if (first > 0) rr_menu_text_plain(ren, ox, oy, unit, 245, 39, 5, "^", RR_MENU_HINT);
-    if (first + shown < rows) rr_menu_text_plain(ren, ox, oy, unit, 245, 39 + pitch * (shown - 1), 5, "v", RR_MENU_HINT);
+    rr_menu_scroll_marks(ren, ox, oy, unit, 39, 39 + pitch * (shown - 1), first > 0, first + shown < rows);
     for (int i = first; i < first + shown; ++i) {
         const int y = 38 + pitch * (i - first);
         if (ui->row == i) rr_menu_box(ren, ox, oy, unit, 12, y, 232, 11, RR_MENU_SELECT, 255);

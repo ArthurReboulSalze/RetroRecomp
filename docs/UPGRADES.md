@@ -168,9 +168,50 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
 - **Options page:** the rows after F4 Display move down by one; nothing saved changes place (`[Interface] screen_rate` is new).
 
-## The six computers: F1 to F10 are the computer's (next release)
+## Every machine with the host kit: the F1 page (next release)
 
-On the Amiga, the Atari ST, the Amstrad CPC, the MSX, the ZX Spectrum and the Sharp X68000, **F1 to F10 now go to the game**, and every Retro-Recomp
+F1 lists each key as « Function [key] », two to a line, then **In this game** where the game has a gun, a wheel or pedals, coins
+or a computer's keyboard, and ends with the build's version (« Retro-Recomp v1.15.0 ») at its foot (HOST_KIT D56).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_menu.c`, `hostkit_internal.h`, the runtime catalogue):
+  every export is outdated once. No game stamp moves. The version line reads `RR_RECOMP_VERSION`, a define every export already
+  compiles in and that no stamp hashes: no new build input.
+
+## Every machine with the host kit: the menus at 66 %, the options in one list (next release)
+
+The in-game menus are drawn at about 66 % of the window (60 to 75 % where a sharp whole scale lands there), the game visible around them; F2 › Options is one list in three parts, Graphics,
+Misc and Optimisations, each row's key at its end; a 3D machine's graphics page became the list's first part (F3 opens it there)
+(HOST_KIT D57).
+
+- **What moves:** the host stamps of every machine (`native/retro_menu.c`, `retro_menu.h`, `native/hostkit/hostkit.h`,
+  `hostkit_internal.h`, `shell/rrhk_options.c`, `rrhk_menu.c`, `rrhk_events.c`, the runtime catalogue): every export is outdated
+  once. No game stamp moves (`RrhkMachine.precision` is new and no adapter sets it).
+- **Options list:** rows changed places (the parts); nothing saved changes key or value. The MSX family's sprite row now runs
+  its own option instead of the CRT style.
+- **The F1 page** scrolls with Up/Down where it is taller than the panel (an arcade board, a computer, a gun game, a longer
+  language); the Neo Geo adapter's new `coin_slot` hook (`rrhk_ng.c`) and the Master System adapter's help line (`rrhk_sms.c`, now
+  drawn under the keys) are host files too: still no game stamp moves.
+
+## Every machine with the host kit: the F1 page in the ring (next release)
+
+Left/Right (LB/RB, the D-pad) turn from the options to the F1 page and on to player 1's controls, and from F1 to every page of
+F2 (HOST_KIT D58).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_options.c`, `rrhk_menu.c`, `rrhk_events.c`,
+  `hostkit_internal.h`): every export is outdated once. No game stamp moves.
+
+## Every machine with the host kit: a small arrow on the lists that scroll (next release)
+
+A list with more rows than it shows has a small arrow at its right edge, down while rows lie below, up while rows lie above
+(HOST_KIT D59).
+
+- **What moves:** the host stamps of every machine (`native/retro_menu.c`, `retro_menu.h`, `native/hostkit/shell/rrhk_menu.c`,
+  `rrhk_options.c`, `rrhk_pointer.c`): every export is outdated once. No game stamp moves.
+
+## The computers: F1 to F10 are the computer's (next release)
+
+On the Amiga, the Atari ST, the Amstrad CPC, the MSX and the Sharp X68000, **F1 to F10 now go to the game** (the CPC's as its f1-f9 and f0, the MSX's F6-F10
+as Shift+F1-F5; the ZX Spectrum has no function key and keeps its keys as they were), and every Retro-Recomp
 shortcut is under Ctrl (Ctrl+F1 help, Ctrl+F2 the menu, Ctrl+F8 and Ctrl+F9 the quick states...); **F12 also opens the menu** (Arthur, 6 December 2026,
 R26 choice D; HOST_KIT D55). The consoles and the arcade boards keep their keys.
 
@@ -179,8 +220,8 @@ R26 choice D; HOST_KIT D55). The consoles and the arcade boards keep their keys.
   stamp moves**: the keys are the player shell's, so a computer's export needs the upgrade path, not a reconversion (measured with
   `compilation_inputs.role_stamps` before and after: thirty-eight systems, `host` changed for each, `game` and `build` for none).
 - **For a player:** the options row « F1-F10 keys » now reads « the computer » at the first start (the X68000, the Amiga, the Atari ST and the MSX
-  offered it, off); a player who had chosen Retro-Recomp's keys keeps that choice, and the CPC, the MSX (F1-F10 and no longer F1-F5) and the
-  Spectrum offer the row too. A habit of F2 or F8/F9 on a computer needs Ctrl now, or F12 for the menu; the help and the start-up reminder say so.
+  offered it, off); a player who had chosen Retro-Recomp's keys keeps that choice, and the CPC and the MSX (F1-F10 and no longer F1-F5) offer the row too (the Spectrum does not: it has no function key, and its F keys stay Retro-Recomp's).
+  A host shortcut no longer hands its F key to the game when Ctrl is let go first, and its Ctrl is not the game's Ctrl while it is held. A habit of F2 or F8/F9 on a computer needs Ctrl now, or F12 for the menu; the help and the start-up reminder say so.
 
 ## Super Nintendo: the first picture after a state load (next release)
 

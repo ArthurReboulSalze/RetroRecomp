@@ -1330,7 +1330,7 @@ minutes each. A tick means "it looked and sounded right to you in this test"; no
 | Sound is the game's (music and effects) | | | | | | | | |
 | **F8** in play, move on, **F9** goes back to the saved moment, sound included | | | | | | | | |
 | Close the window, start again, **F9** loads the state saved before | | | | | | | | |
-| **F3** graphics page: the picture stays right at another internal resolution | | | | | | | | |
+| **F3** graphics rows of the options: the picture stays right at another internal resolution | | | | | | | | |
 | Nothing odd: a frozen picture, silence, wrong colours, a crash | | | | | | | | |
 
 Then three checks:

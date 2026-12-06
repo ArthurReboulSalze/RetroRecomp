@@ -337,13 +337,13 @@ static void help_lines(int slot, const char **lines, int *count) {
 }
 
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui; (void)y;
+    (void)ui;
     const char *line = NULL;
     if (sms_light_phaser) line = rrhk_tr("Gun: mouse/left click", "Gun : souris/clic gauche");
 #ifdef RETRO_GAME_GEAR
     line = rrhk_tr("Enter / pad Start: cartridge Start", "Entree / Start manette : Start jeu");
 #endif
-    if (line) rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, RR_MENU_HINT_LINE, line, RR_MENU_ACCENT);
+    if (line) rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y, line, RR_MENU_ACCENT);   /* under the keys (the F1 page measures it) */
 }
 
 static void window_icon(SDL_Window *window) { smsrecomp_set_window_icon(window); }

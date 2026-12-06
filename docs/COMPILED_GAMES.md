@@ -36,8 +36,9 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | LB / RB | Shift+Tab / Tab | Previous / next console (the current one stays in the middle of the top strip) |
 | D-pad, stick | Arrows, Page Up / Down, Home / End | Move in the wall |
 | A | Enter | Play the game |
-| Y | Space or the Menu key | Actions: choose or search the box art, favourite, sort, open the folder, reconvert |
-| X | F11 | Full screen / window (the **Full screen** button left of Front-end does the same) |
+| Y (when let go) | Space or the Menu key | Actions: choose or search the box art, favourite, sort, open the folder, reconvert |
+| X (when let go) | F11 | Full screen / window (the **Full screen** button left of Front-end does the same) |
+| X and Y together | | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
 | L2 / R2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
 | B | Esc or Backspace | Back; leaving the front-end asks first |
 | | Ctrl+F or F3 | Search a title |
