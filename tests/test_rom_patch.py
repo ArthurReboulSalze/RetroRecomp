@@ -531,27 +531,42 @@ class MediaTests(unittest.TestCase):
         expected = bytearray(snes_rom())
         expected[0x10:0x13] = b'FIX'
         self.assertEqual((game.path.suffix, game.path.read_bytes()), ('.sfc', bytes(expected)))
-        self.assertEqual(game.record['patch']['applied_to'], 'machine_image')
+        self.assertEqual((game.record['patch']['applied_to'], game.record['patch']['applied_form']), ('machine_image', 'header'))
         # N64: an IPS made on the big-endian image, given a byte-swapped dump.
         big = n64_image()
         swapped = self.write('Test 64 (USA).v64', as_order(big, 'v64'))
         game = rom_patch.apply(swapped, self.write('Test 64 - Fix.ips', ips([(0x1000, b'WIDE')])), directory=self.store)
         self.assertEqual(game.path.read_bytes()[0x1000:0x1004], b'WIDE')
-        self.assertEqual(game.path.suffix, '.z64')
+        self.assertEqual((game.path.suffix, game.record['patch']['applied_form']), ('.z64', 'order'))
         # A machine that declares nothing keeps the file as the player has it (the NES patches its headered file).
         from retrorecomp.systems import get_profile
         self.assertIsNone(get_profile('nes').rom_patching)
         self.assertEqual(rom_patch.target_for(get_profile('snes'), headered), ('file', ''))
 
-    def test_other_form_accepts_only_the_files_own_bytes(self):
-        body = bytes(range(256)) * 64
-        self.assertTrue(rom_patch.other_form(body, body[::-1]))                    # same length: another order
-        self.assertTrue(rom_patch.other_form(bytes(512) + body, body))             # a leading copier header
-        interleaved = bytes(512) + body[1::2] + body[0::2]
-        self.assertTrue(rom_patch.other_form(interleaved, body))                  # header + reordered (.smd)
-        self.assertFalse(rom_patch.other_form(bytes(512) + body, body[:-1] + b'X'))   # other bytes
-        self.assertFalse(rom_patch.other_form(body[:1000], body))                 # a larger image (decompressed)
-        self.assertFalse(rom_patch.other_form(bytes(100) + body, body[:-100]))    # not a 512-byte header, not a suffix
+    def test_image_form_tells_the_files_own_bytes_from_other_bytes(self):
+        import random
+        import time
+        rng = random.Random(4)
+        body = bytes(rng.randrange(256) for _ in range(64 * 1024))
+        swapped = bytearray(body)
+        swapped[0::2], swapped[1::2] = body[1::2], body[0::2]
+        self.assertEqual(rom_patch.image_form(bytes(swapped), body), 'order')            # a 16-bit byte swap
+        self.assertEqual(rom_patch.image_form(rom_patch._swap32(body), body), 'order')   # a 32-bit byte swap
+        self.assertEqual(rom_patch.image_form(bytes(512) + body, body), 'header')        # a leading copier header
+        smd = bytearray(512)
+        for offset in range(0, len(body), 16384):                                         # .smd: 8 KiB odd bytes, 8 KiB even
+            block = body[offset:offset + 16384]
+            smd += block[1::2] + block[0::2]
+        self.assertEqual(rom_patch.image_form(bytes(smd), body), 'header_order')
+        decoded = bytes(int(f'{value:08b}'[::-1], 2) for value in body)                  # same length, other bytes
+        self.assertEqual(rom_patch.image_form(decoded, body), '')
+        self.assertEqual(rom_patch.image_form(body[:1000], body), '')                    # a larger image (decompressed)
+        self.assertEqual(rom_patch.image_form(bytes(100) + body, body[:-100]), '')       # neither a header nor a reordering
+        self.assertEqual(rom_patch.image_form(body, body), '')
+        big = bytes(64 * 1024 * 1024)
+        started = time.perf_counter()
+        self.assertEqual(rom_patch.image_form(big[:-1] + b'\x01', big[:-2] + b'\x01\x00'), 'order')
+        self.assertLess(time.perf_counter() - started, 0.5)                               # sampled blocks, not the whole dump
         self.assertTrue(rom_patch.checks_nothing(ips([(0, b'X')])))
         self.assertFalse(rom_patch.checks_nothing(bps(b'ab', b'ac', [('sread', 1), ('tread', b'c')])))
 
@@ -680,6 +695,18 @@ class WindowHandlerTests(unittest.TestCase):
         self.assertEqual(added, [])
         self.assertIn('CRC-32 1234ABCD attendu', shown.call_args[0][1])
 
+
+    def test_the_log_says_which_form_got_the_patch(self):
+        from types import SimpleNamespace
+        from retrorecomp.gui_queue import QueueMixin
+        stub, _, _ = self.window()
+        game = SimpleNamespace(path=Path('Game [Fix].sfc'), title='Game [Fix]',
+                               record={'patch': {'checked': False, 'applied_to': 'machine_image', 'applied_form': 'header'},
+                                       'original': {'crc32': '1234ABCD'}})
+        QueueMixin.patch_finished(stub, {'game': game})
+        line = stub.messages.get_nowait()[1]
+        self.assertIn('sans son en-tête de copieur (CRC32 1234ABCD)', line)
+        self.assertNotIn('compare-le', line)
 
     def test_a_conversion_started_meanwhile_keeps_its_queue(self):
         from types import SimpleNamespace

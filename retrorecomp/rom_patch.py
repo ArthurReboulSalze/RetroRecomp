@@ -197,19 +197,66 @@ def _canonical_bytes(profile, path: Path) -> bytes | None:
 COPIER_HEADER = 512
 
 
-def other_form(raw: bytes, image: bytes) -> bool:
-    """True when `image` is `raw`'s own bytes in another form: the same length (another byte order), `raw` without a leading
-    header, or `raw` without a 512-byte copier header and reordered (a Mega Drive .smd, interleaved by blocks)."""
+# The reorderings a machine's image may apply to its file, each on one 16 KiB-aligned block: the 16-bit byte swap (an N64
+# .v64), the 32-bit swap (an N64 .n64) and the .smd interleave (each 16 KiB: the odd bytes, then the even ones). A
+# same-length image is « the file's own bytes reordered » only when sampled blocks match one of them exactly.
+FORM_BLOCK = 16 * 1024
+FORM_SAMPLES = 8
+
+
+def _swap16(block: bytes) -> bytes:
+    out = bytearray(block)
+    out[0::2], out[1::2] = block[1::2], block[0::2]
+    return bytes(out)
+
+
+def _swap32(block: bytes) -> bytes:
+    out = bytearray(block)
+    out[0::4], out[1::4], out[2::4], out[3::4] = block[3::4], block[2::4], block[1::4], block[0::4]
+    return bytes(out)
+
+
+def _deinterleave(block: bytes) -> bytes:
+    half = len(block) // 2
+    out = bytearray(len(block))
+    out[1::2], out[0::2] = block[:half], block[half:2 * half]
+    return bytes(out)
+
+
+REORDERINGS = {'order': (_swap16, _swap32), 'header_order': (_deinterleave,)}
+# What the command line says of each form (the window says it in the player's language: i18n keys patch_form_<form>).
+FORM_WORDS = {'header': 'the image without its copier header', 'order': "the image in the machine's own byte order",
+              'header_order': 'the image without its copier header, de-interleaved',
+              'image': "the machine's own image of the game"}
+
+
+def image_form(raw: bytes, image: bytes) -> str:
+    """How `image` is `raw`'s own bytes in another form: 'header' (the file without a leading header), 'order' (the same
+    bytes in another byte order: an N64 .v64 or .n64), 'header_order' (without a 512-byte copier header and interleaved: a
+    Mega Drive .smd), or '' (other bytes: a decoded, decrypted or decompressed image, never used for a patch that checks
+    nothing). A reordering is checked on sampled 16 KiB blocks against the known ones: well under a millisecond, whatever
+    the dump's size."""
+    if not image or image == raw:
+        return ''
+    if len(image) < len(raw) and raw[len(raw) - len(image):] == image:
+        return 'header'
     if len(image) == len(raw):
-        return True
-    if not 0 < len(image) < len(raw):
-        return False
-    if raw[len(raw) - len(image):] == image:
-        return True
-    if len(raw) - len(image) != COPIER_HEADER:
-        return False
-    body = raw[COPIER_HEADER:]
-    return all(body.count(value) == image.count(value) for value in (bytes([byte]) for byte in range(256)))
+        body, form = raw, 'order'
+    elif len(raw) - len(image) == COPIER_HEADER and len(image) % FORM_BLOCK == 0:
+        body, form = raw[COPIER_HEADER:], 'header_order'
+    else:
+        return ''
+    last = (len(image) - 1) // FORM_BLOCK * FORM_BLOCK
+    offsets = sorted({last} | {len(image) * k // FORM_SAMPLES // FORM_BLOCK * FORM_BLOCK for k in range(FORM_SAMPLES)})
+    for reorder in REORDERINGS[form]:
+        if all(reorder(body[offset:offset + FORM_BLOCK]) == image[offset:offset + FORM_BLOCK] for offset in offsets):
+            return form
+    return ''
+
+
+def other_form(raw: bytes, image: bytes) -> bool:
+    """True when `image` is `raw`'s own bytes in another form (`image_form`)."""
+    return bool(image_form(raw, image))
 
 
 def checks_nothing(patch: bytes) -> bool:
@@ -219,7 +266,8 @@ def checks_nothing(patch: bytes) -> bool:
 
 
 def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
-    """(Applied, view, CRC-32 of the bytes patched): the patch applied to the file as given (`raw`: the cartridge inside a
+    """(Applied, view, CRC-32 of the bytes patched, form of the image: `image_form`, 'image' for another one a checked
+    patch matched, '' for the file): the patch applied to the file as given (`raw`: the cartridge inside a
     ZIP), or to the machine's own image of it.
 
     A patch that checks nothing (IPS) goes first on the machine's own image when that image is the file's own bytes in
@@ -230,10 +278,11 @@ def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
     raw = Path(path).read_bytes() if raw is None else raw
     if checks_nothing(patch):
         canonical = _canonical_bytes(profile, path)
-        if canonical is not None and canonical != raw and other_form(raw, canonical):
-            return apply_patch(canonical, patch), 'machine_image', zlib.crc32(canonical) & 0xFFFFFFFF
+        form = image_form(raw, canonical) if canonical is not None else ''
+        if form:
+            return apply_patch(canonical, patch), 'machine_image', zlib.crc32(canonical) & 0xFFFFFFFF, form
     try:
-        return apply_patch(raw, patch), 'file', zlib.crc32(raw) & 0xFFFFFFFF
+        return apply_patch(raw, patch), 'file', zlib.crc32(raw) & 0xFFFFFFFF, ''
     except PatchError as first:
         if first.key not in ('patch_source_mismatch', 'patch_already_applied'):
             raise
@@ -241,7 +290,8 @@ def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
         if canonical is None or canonical == raw:
             raise
         try:
-            return apply_patch(canonical, patch), 'machine_image', zlib.crc32(canonical) & 0xFFFFFFFF
+            return (apply_patch(canonical, patch), 'machine_image', zlib.crc32(canonical) & 0xFFFFFFFF,
+                    image_form(raw, canonical) or 'image')
         except PatchError as second:
             if second.key in ('patch_source_mismatch', 'patch_already_applied'):
                 raise first from None
@@ -436,7 +486,7 @@ def apply(source: Path, patch_file, *, system: str | None = None, name: str | No
                 except Exception as exc:
                     raise PatchError('patch_game_unreadable', f'The cartridge cannot be read from its ZIP: {exc}',
                                      reason=str(exc)) from None
-            applied, view, source_crc = _apply_to_file(profile, source, patch, raw)
+            applied, view, source_crc, form = _apply_to_file(profile, source, patch, raw)
             if (view == 'machine_image' or result is not profile) and result.extensions:
                 suffix = result.extensions[0]               # the machine's own form, as its first extension names it
             out = staging / f'{stem}{suffix}'
@@ -444,7 +494,7 @@ def apply(source: Path, patch_file, *, system: str | None = None, name: str | No
             patched_sha = hashlib.sha256(applied.data).hexdigest()
             replaced = source.name
             queued = out
-            entries = [_patch_entry(patch_file.name, patch, applied, view)]
+            entries = [dict(_patch_entry(patch_file.name, patch, applied, view), applied_form=form)]
         elif target == 'disc_track':
             applied, view, out, replaced = _apply_to_disc(source, patch, staging)
             patched_sha = _sha256_file(out)

@@ -621,7 +621,9 @@ def main() -> int:
                     patched = rom_patch.apply(args.rom, args.patch, system=None if args.system == 'auto' else args.system,
                                               name=args.patch_name, result_system=args.patch_system)
                     crc = patched.record['original'].get('crc32', '?')
-                    unchecked = ('' if patched.record['patch']['checked'] else
+                    form = rom_patch.FORM_WORDS.get(patched.record['patch'].get('applied_form') or '')
+                    unchecked = (f"; applied to {form} (CRC32 {crc})" if form else
+                                 '' if patched.record['patch']['checked'] else
                                  f"; your dump's CRC32 is {crc}: compare it with the one the patch's readme names")
                     print(f"Retro-Recomp: {patched.title}: {patched.record['patch']['detail']}{unchecked}"
                           f"{' (the same copy as before)' if patched.reused else ''} -> {patched.path}", file=sys.stderr)
