@@ -15,6 +15,7 @@ import re
 
 from .paths import ROOT, ASSETS
 from .core import run
+from .dense_tables import dense_map
 from .library import atomic_json
 from .m68000 import adapt_semantics, operation_bodies, mnemonic_names, instruction_literal
 from .m68000_state_rules import adapt_state_rules
@@ -239,18 +240,18 @@ def generate_m68k(project: Path, program: bytes, ram_records=(), gfx_records=())
     write_changed(steps / 'cps1_step_index.c',
         '#include "cps1_native.h"\n#include <stddef.h>\n' + ''.join(declarations) +
         'static const RrCps1NativeStep entries[]={\n' + ',\n'.join(table) + '\n};\n' +
-        f'static const uint32_t rom_map[{words}]={{' + ','.join(str(rom_map.get(i, 0)) for i in range(words)) + '};\n' +
-        'static const uint32_t ram_map[32768]={' + ','.join(str(ram_heads.get(i, 0)) for i in range(32768)) + '};\n' +
-        'static const uint32_t ram_next[]={' + (','.join(map(str, ram_next)) or '0') + '};\n' +
-        'static const uint32_t gfx_keys[]={' + (','.join(str(key) for key in gfx_offsets) or '0') + '};\n' +
-        'static const uint32_t gfx_heads[]={' + (','.join(str(gfx_heads[key]) for key in gfx_offsets) or '0') + '};\n' +
+        dense_map('rom_map', [rom_map.get(i, 0) for i in range(words)]).text +
+        dense_map('ram_map', [ram_heads.get(i, 0) for i in range(32768)]).text +
+        dense_map('ram_next', ram_next).text +
+        dense_map('gfx_keys', gfx_offsets).text +
+        dense_map('gfx_heads', [gfx_heads[key] for key in gfx_offsets]).text +
         f'''const RrCps1NativeStep *{PREFIX}_native_lookup(uint32_t region,uint32_t offset) {{
     if(region!=RR_CPS1_CODE_ROM || (offset&1u) || offset>={words * 2}u)return NULL;
-    unsigned index=rom_map[offset>>1];return index?&entries[index-1]:NULL;
+    unsigned index=rom_map_at(offset>>1);return index?&entries[index-1]:NULL;
 }}
 const RrCps1NativeStep *{PREFIX}_ram_native_lookup(uint32_t pc,uint32_t offset,unsigned available) {{
     if(offset>=65536u || (offset&1u))return NULL;
-    for(unsigned index=ram_map[offset>>1];index;index=ram_next[index-1]) {{
+    for(unsigned index=ram_map_at(offset>>1);index;index=ram_next_at(index-1)) {{
         const RrCps1NativeStep *op=&entries[index-1];
         if(op->instruction.byte_length>available)continue;
         int match=1;
@@ -267,10 +268,10 @@ const RrCps1NativeStep *{PREFIX}_gfx_native_lookup(uint32_t pc,uint32_t offset,u
     unsigned low=0,high={len(gfx_offsets)}u;
     while(low<high) {{
         unsigned middle=low+(high-low)/2;
-        if(gfx_keys[middle]<(offset>>1))low=middle+1;else high=middle;
+        if(gfx_keys_at(middle)<(offset>>1))low=middle+1;else high=middle;
     }}
-    if(low=={len(gfx_offsets)}u || gfx_keys[low]!=(offset>>1))return NULL;
-    for(unsigned index=gfx_heads[low];index;index=ram_next[index-1]) {{
+    if(low=={len(gfx_offsets)}u || gfx_keys_at(low)!=(offset>>1))return NULL;
+    for(unsigned index=gfx_heads_at(low);index;index=ram_next_at(index-1)) {{
         const RrCps1NativeStep *op=&entries[index-1];
         if(op->instruction.byte_length>available)continue;
         int match=1;

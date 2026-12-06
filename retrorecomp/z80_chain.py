@@ -621,8 +621,10 @@ def generator_main(machine: Z80Machine, main_source: str) -> str:
 
 
 def banked_emitter(machine: Z80Machine, assets: Path) -> str:
-    """native/banked_emitter.inc for one machine (`assets` is the bundle root, retrorecomp.paths.ASSETS)."""
-    return emitter_source(machine, (assets / 'native/banked_emitter.inc').read_text(encoding='utf-8'))
+    """native/banked_emitter.inc for one machine (`assets` is the bundle root, retrorecomp.paths.ASSETS), after the dense-table rule it
+    writes its maps with (native/dense_table_emit.h, the C twin of retrorecomp/dense_tables.py)."""
+    return ((assets / 'native/dense_table_emit.h').read_text(encoding='utf-8') + '\n'
+            + emitter_source(machine, (assets / 'native/banked_emitter.inc').read_text(encoding='utf-8')))
 
 
 def banked_runtime(machine: Z80Machine, assets: Path) -> str:

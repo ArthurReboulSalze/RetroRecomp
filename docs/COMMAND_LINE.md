@@ -40,7 +40,9 @@ window's right-click « Apply a hack / translation… » does, and converts that
 comes from the patch file, or `--patch-name`). The ROM itself is only read; the copy is kept in `datas/patched`. A patch made for
 another dump is refused before anything is converted (exit code 5); IPS carries no checksum, so an IPS patch is not checked.
 `--patch-system` is for a patch that makes the game another machine's with the same processor (a Game Gear game made a
-Master System one, « GG2SMS »): the copy takes that machine's extension and converts as its game.
+Master System one, « GG2SMS »): the copy takes that machine's extension and converts as its game. For a game on several
+disks (its `.m3u`), repeat `--patch` once per disk: a checked patch (BPS, UPS, xdelta) finds its disk itself, an unchecked one
+(IPS) needs the disk number in its file name (« Disk 2 »).
 
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 

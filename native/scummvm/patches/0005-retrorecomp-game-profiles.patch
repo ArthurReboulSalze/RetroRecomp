@@ -1,5 +1,5 @@
 diff --git a/backends/fs/packed/packed-fs.cpp b/backends/fs/packed/packed-fs.cpp
-index ea822212af5c1dbc984bcab1834165a1780fce8f..f561a1797b16a83aa3e3fe293cb225248e76c656 100644
+index ea822212af5c1dbc984bcab1834165a1780fce8f..4797b3d0d8fe143ef2caad7a48283038105d251c 100644
 --- a/backends/fs/packed/packed-fs.cpp
 +++ b/backends/fs/packed/packed-fs.cpp
 @@ -35,6 +35,7 @@
@@ -10,7 +10,7 @@ index ea822212af5c1dbc984bcab1834165a1780fce8f..f561a1797b16a83aa3e3fe293cb22524
  #include "backends/platform/sdl/sdl-sys.h"
  #include "backends/graphics/surfacesdl/rr-crt/rr-crt.h"
  #include "audio/mixer.h"
-@@ -586,17 +587,190 @@ const char *languageOfGuiCode(const Common::String &code) {
+@@ -586,17 +587,289 @@ const char *languageOfGuiCode(const Common::String &code) {
  	return "en";
  }
  
@@ -140,8 +140,8 @@ index ea822212af5c1dbc984bcab1834165a1780fce8f..f561a1797b16a83aa3e3fe293cb22524
 +	remove(note.c_str());
 +}
 +
- } // namespace
- 
++} // namespace
++
 +void packedProfileApply() {
 +	if (!g_pack.present || g_profile != RRPROFILE_ACTIVE)
 +		return;
@@ -186,6 +186,105 @@ index ea822212af5c1dbc984bcab1834165a1780fce8f..f561a1797b16a83aa3e3fe293cb22524
 +	return g_profile == RRPROFILE_MISSING || g_profile == RRPROFILE_REFUSED ? 2 : 0;
 +}
 +
++// --- The switch in the game (« Settings: Shared / This game ») ---------------------------------------------------------------
++// On: the values in use now go to the base file (so the profile is made from what the player sees), the profile is made from it
++// when there is none (the kit's own copy, in rr-profile.c) and its header says enabled=1; its values then take the place of the
++// shared ones, and the game's own lines of those keys are noted as at the start of a profile run. Off: enabled=0, the profile is
++// kept, the base file's values come back (the game's own lines first, the shared ones over them). Both apply the values at once
++// (packedApplySettings); what ScummVM reads only at start stays until the next one.
++
++namespace {
++
++Common::String currentSharedValue(const char *key) {
++	const Common::String game = ConfMan.getActiveDomainName();
++	if (!game.empty() && ConfMan.hasGameDomain(game) && ConfMan.hasKey(key, game))
++		return ConfMan.get(key, game);
++	if (ConfMan.hasKey(key, Common::ConfigManager::kApplicationDomain))
++		return ConfMan.get(key, Common::ConfigManager::kApplicationDomain);
++	return Common::String();
++}
++
++// The shared value in the application domain, a copy in the game's domain removed (it would hide it): what the options page does.
++void setSharedValue(const char *key, const Common::String &value, const Common::String &game) {
++	ConfMan.set(key, value, Common::ConfigManager::kApplicationDomain);
++	if (!game.empty() && ConfMan.hasGameDomain(game) && ConfMan.hasKey(key, game))
++		ConfMan.removeKey(key, game);
++}
++
+ } // namespace
+ 
++bool packedProfileSwitchOffered() {
++	return g_pack.present && !g_commonIni.empty() && !g_gameIni.empty() && rrProfileOffered();
++}
++
++bool packedProfileSwitchIsOn() {
++	return g_profile == RRPROFILE_ACTIVE;
++}
++
++bool packedProfileSwitch(bool on) {
++	if (!packedProfileSwitchOffered())
++		return false;
++	if (on == (g_profile == RRPROFILE_ACTIVE))
++		return true;
++	const Common::String game = ConfMan.getActiveDomainName();
++	if (on) {
++		Common::String common = readTextFile(g_commonIni);
++		const Common::String before = common;
++		for (uint i = 0; i < ARRAYSIZE(kSharedKeys); i++) {
++			const Common::String value = currentSharedValue(kSharedKeys[i]);
++			if (!value.empty() && iniValue(common, "Adventure", kSharedKeys[i]) != value)
++				common = setIniValue(common, "Adventure", kSharedKeys[i], value.c_str());
++		}
++		if (common != before)
++			writeTextFile(g_commonIni, common);
++		if (!rrProfileSwitch(1, g_commonIni.c_str()))
++			return false;
++		g_profile = RRPROFILE_ACTIVE;
++		g_profileReadOnly = false;
++		if (FILE *probe = rrProfileOpen("r+b"))
++			fclose(probe);
++		else
++			g_profileReadOnly = true;
++		Common::String kept = "rr\n";
++		withoutSharedKeys(readTextFile(g_gameIni), &kept);
++		writeTextFile(g_gameIni + ".rr-profile", kept);
++		packedProfileApply();
++	} else {
++		packedProfileCapture();            // what was changed since the switch is in the profile before it is left
++		if (!rrProfileSwitch(0, nullptr))
++			return false;
++		g_profile = RRPROFILE_NONE;
++		g_profileReadOnly = false;
++		// The game's own lines of the shared keys, then the base file's values over them (as a start without a profile does).
++		const Common::String note = g_gameIni + ".rr-profile";
++		const Common::String kept = readTextFile(note);
++		if (kept.hasPrefix("rr\n")) {
++			const Common::Array<Common::String> lines = textLines(kept.substr(3));
++			for (uint i = 0; i < lines.size(); i++) {
++				const int tab = lines[i].find('\t');
++				const int equals = lines[i].find('=');
++				if (tab < 0 || equals < tab)
++					continue;
++				const Common::String section = lines[i].substr(0, tab);
++				const Common::String key = lines[i].substr(tab + 1, equals - tab - 1);
++				const Common::String value = lines[i].substr(equals + 1);
++				if (section == Common::ConfigManager::kApplicationDomain || (ConfMan.hasGameDomain(section) && section == game))
++					ConfMan.set(key, value, section);
++			}
++		}
++		remove(note.c_str());
++		const Common::String common = readTextFile(g_commonIni);
++		for (uint i = 0; i < ARRAYSIZE(kSharedKeys); i++) {
++			const Common::String value = iniValue(common, "Adventure", kSharedKeys[i]);
++			if (!value.empty())
++				setSharedValue(kSharedKeys[i], value, game);
++		}
++	}
++	packedApplySettings();
++	ConfMan.flushToDisk();
++	return true;
++}
++
  void packedSyncSettings() {
  	if (!g_pack.present || g_commonIni.empty() || g_gameIni.empty())
  		return;
@@ -202,7 +301,7 @@ index ea822212af5c1dbc984bcab1834165a1780fce8f..f561a1797b16a83aa3e3fe293cb22524
  		const Common::String value = effectiveIniValue(game, kSharedKeys[i]);
  		if (!value.empty() && iniValue(common, "Adventure", kSharedKeys[i]) != value)
  			common = setIniValue(common, "Adventure", kSharedKeys[i], value.c_str());
-@@ -697,6 +871,13 @@ int g_hintTicks = 0, g_hintBurst = 0;
+@@ -697,6 +970,13 @@ int g_hintTicks = 0, g_hintBurst = 0;
  void hintTick() {
  	if (++g_hintTicks == 1)
  		g_hintBurst = 3;
@@ -216,7 +315,7 @@ index ea822212af5c1dbc984bcab1834165a1780fce8f..f561a1797b16a83aa3e3fe293cb22524
  	if (g_hintBurst > 0) {
  		g_hintBurst--;
  		g_system->displayMessageOnOSD(retroRecompMenuHint());      // directly: some engines wait for seconds without polling events
-@@ -1078,16 +1259,33 @@ void packedLaunchArguments(int &argc, char **&argv) {
+@@ -1078,16 +1358,33 @@ void packedLaunchArguments(int &argc, char **&argv) {
  	// Screenshots stay in the game's folder of datas/ (ScummVM would use the Pictures folder of the user).
  	const Common::String shots = gameDir + kNativeSep + "screenshots";
  	makeDirectories(shots);
@@ -251,11 +350,40 @@ index ea822212af5c1dbc984bcab1834165a1780fce8f..f561a1797b16a83aa3e3fe293cb22524
  	writeTextFile(config, configText);
  	g_commonIni = ini;
  	g_gameIni = config;
+@@ -1179,6 +1476,28 @@ bool packedCrtChanged() {
+ 	return changed;
+ }
+ 
++// The shared settings read again from the configuration and applied to the running game: what the options page applies at once
++// (the graphics transaction, the picture effect, the volumes). A key the configuration lacks leaves the running value until the next start.
++void packedApplySettings() {
++	if (!g_pack.present)
++		return;
++	g_scanlines = -1;
++	g_crtKind = g_crtStyle = -1;
++	g_crtChanged = true;
++	g_system->beginGFXTransaction();
++	if (ConfMan.hasKey("stretch_mode"))
++		g_system->setStretchMode(ConfMan.get("stretch_mode").c_str());
++	if (ConfMan.hasKey("aspect_ratio"))
++		g_system->setFeatureState(OSystem::kFeatureAspectRatioCorrection, ConfMan.getBool("aspect_ratio"));
++	if (ConfMan.hasKey("fullscreen"))
++		g_system->setFeatureState(OSystem::kFeatureFullscreenMode, ConfMan.getBool("fullscreen"));
++	if (g_system->hasFeature(OSystem::kFeatureScalers) && ConfMan.hasKey("scaler"))
++		g_system->setScaler(ConfMan.get("scaler").c_str(), ConfMan.hasKey("scale_factor") ? ConfMan.getInt("scale_factor") : 2);
++	g_system->endGFXTransaction();
++	if (g_engine)
++		g_engine->syncSoundSettings();
++}
++
+ bool packedTestOptions() {
+ 	return g_pack.present && getenv("RR_TEST_OPTIONS");
+ }
 diff --git a/backends/fs/packed/packed-fs.h b/backends/fs/packed/packed-fs.h
-index 4c25e71e86edf1d548b5887b6a2add538944dc00..c6aa8c804a0fa5b3a26ad9a9ec28cf0f9c057efc 100644
+index 4c25e71e86edf1d548b5887b6a2add538944dc00..4b96f25f0bb9e15d56b3a4a190330592ca86c168 100644
 --- a/backends/fs/packed/packed-fs.h
 +++ b/backends/fs/packed/packed-fs.h
-@@ -87,6 +87,17 @@ void retroRecompTogglePixelPerfect();
+@@ -87,6 +87,29 @@ void retroRecompTogglePixelPerfect();
  void retroRecompRequestOptions(int tab);
  bool retroRecompTakeOptionsRequest(int &tab);
  
@@ -270,11 +398,23 @@ index 4c25e71e86edf1d548b5887b6a2add538944dc00..c6aa8c804a0fa5b3a26ad9a9ec28cf0f
 +int packedProfileNotice();
 +Common::U32String retroRecompProfileNotice(int notice);
 +
++/**
++ * The row of the options page, « Settings: Shared / This game » (docs/HOST_KIT.md D36, amended on 3 December 2026).
++ * packedProfileSwitchOffered(): the game has a profile to switch (the variable's, or the one of its own name) and is not in a
++ * multiplayer session. packedProfileSwitchIsOn(): the profile is in use. packedProfileSwitch(): switch it; the profile is made from
++ * the values now in use when there is none yet, and is kept when switched off. false: nothing changed (« Config unavailable »).
++ * packedApplySettings(): the shared settings read again from the configuration and applied to the running game.
++ */
++bool packedProfileSwitchOffered();
++bool packedProfileSwitchIsOn();
++bool packedProfileSwitch(bool on);
++void packedApplySettings();
++
  /** The host kit's scanline mask, drawn over the scaled picture by the SDL graphics (the fourth picture effect). */
  bool packedScanlinesOn();
  void packedSetScanlines(bool on);
 diff --git a/backends/fs/packed/packed-options.cpp b/backends/fs/packed/packed-options.cpp
-index 814a1ab49c802efc21ab8abf826b724818511da9..070554eae7bb32eeb59e5ff6256a28ccb7fb21d1 100644
+index 2c0611317bc3e4aec630def376ddd364b3b90caf..28035c737f62d44d2cb85ef6a9005637b0a01148 100644
 --- a/backends/fs/packed/packed-options.cpp
 +++ b/backends/fs/packed/packed-options.cpp
 @@ -59,7 +59,7 @@ struct Text {
@@ -342,10 +482,10 @@ index 814a1ab49c802efc21ab8abf826b724818511da9..070554eae7bb32eeb59e5ff6256a28cc
  }
 diff --git a/backends/fs/packed/rr-profile.c b/backends/fs/packed/rr-profile.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..e0de107912f6f17f50e246e963e913d9dd004c99
+index 0000000000000000000000000000000000000000..4dbe300f24db915d950fed7da14b98f4f05d7c78
 --- /dev/null
 +++ b/backends/fs/packed/rr-profile.c
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,483 @@
 +/* ScummVM - Graphic Adventure Engine
 + *
 + * ScummVM is the legal property of its developers, whose names
@@ -367,7 +507,7 @@ index 0000000000000000000000000000000000000000..e0de107912f6f17f50e246e963e913d9
 + *
 + */
 +
-+/* Retro-Recomp: see rr-profile.h. A C file, so that the host kit's name test compiles as it is written. */
++/* Retro-Recomp: see rr-profile.h. A C file, so that the host kit's name test and its first copy compile as they are written. */
 +
 +#include <stdbool.h>
 +#include <stdio.h>
@@ -378,16 +518,66 @@ index 0000000000000000000000000000000000000000..e0de107912f6f17f50e246e963e913d9
 +#ifdef _WIN32
 +#include <windows.h>
 +#else
++#include <strings.h>
 +#include <sys/stat.h>
++#include <unistd.h>
 +#endif
 +
 +#include "rr-profile.h"
 +#include "kit/rr_profile_name.inc"       /* rrhk_profile_name_ok, from the host kit's rrhk_input.c */
++#include "kit/rr_profile_copy.inc"       /* profile_bytes and its helpers, from the host kit's rrhk_profile_switch.inc */
++
++/* ---- Paths: wide on Windows, UTF-8 elsewhere ---- */
 +
 +#ifdef _WIN32
-+static wchar_t g_path[32768];
++typedef wchar_t rr_char;
++#define RR_TEXT(s) L##s
++#define RR_SLASH L"\\"
++#define rr_len wcslen
++#define rr_cpy wcscpy
++#define rr_cat wcscat
++#define RR_CAP 32768
++static FILE *rr_open(const rr_char *path, const char *mode) {
++	wchar_t wide[8];
++	size_t n = 0;
++	for (; mode[n] && n + 1 < 8; n++)
++		wide[n] = (wchar_t)mode[n];
++	wide[n] = 0;
++	return _wfopen(path, wide);
++}
++static bool rr_is_file(const rr_char *path) {
++	const DWORD attributes = GetFileAttributesW(path);
++	return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
++}
++static bool rr_is_folder(const rr_char *path) {
++	const DWORD attributes = GetFileAttributesW(path);
++	return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
++}
++static bool rr_make_folder(const rr_char *path) { return CreateDirectoryW(path, NULL) || rr_is_folder(path); }
++static bool rr_replace(const rr_char *from, const rr_char *to) {
++	return MoveFileExW(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
++}
++static void rr_remove(const rr_char *path) { DeleteFileW(path); }
 +#else
-+static char g_path[8192];
++typedef char rr_char;
++#define RR_TEXT(s) s
++#define RR_SLASH "/"
++#define rr_len strlen
++#define rr_cpy strcpy
++#define rr_cat strcat
++#define RR_CAP 8192
++static FILE *rr_open(const rr_char *path, const char *mode) { return fopen(path, mode); }
++static bool rr_is_file(const rr_char *path) {
++	struct stat info;
++	return stat(path, &info) == 0 && S_ISREG(info.st_mode);
++}
++static bool rr_is_folder(const rr_char *path) {
++	struct stat info;
++	return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
++}
++static bool rr_make_folder(const rr_char *path) { return mkdir(path, 0777) == 0 || rr_is_folder(path); }
++static bool rr_replace(const rr_char *from, const rr_char *to) { return rename(from, to) == 0; }
++static void rr_remove(const rr_char *path) { remove(path); }
 +
 +/* UTF-8 to wide characters; false for bytes that are not UTF-8 or a name too long. */
 +static bool wide_from_utf8(const char *text, wchar_t *out, size_t capacity) {
@@ -414,63 +604,377 @@ index 0000000000000000000000000000000000000000..e0de107912f6f17f50e246e963e913d9
 +}
 +#endif
 +
++static rr_char g_datas[RR_CAP];     /* the folder of datas/, as the program opens it */
++static rr_char g_path[RR_CAP];      /* the profile in use or looked for: the variable's, else the game's own */
++static rr_char g_own[RR_CAP];       /* datas/profiles/<executable name>.ini, "" when the name is refused */
++static bool g_variable_exists;      /* g_path is the profile the variable names, and it exists */
++static bool g_session;
 +static int g_state = RRPROFILE_NONE;
++
++/* ---- A profile's bytes: read, edited, written beside its place and moved over it ---- */
++
++static unsigned char *read_file(const rr_char *path, size_t *length) {
++	FILE *in = rr_open(path, "rb");
++	unsigned char *data = NULL;
++	size_t cap = 0;
++	*length = 0;
++	if (!in)
++		return NULL;
++	for (;;) {
++		if (*length == cap) {
++			unsigned char *grown = (unsigned char *)realloc(data, cap = cap ? cap * 2 : 65536);
++			if (!grown) { free(data); fclose(in); return NULL; }
++			data = grown;
++		}
++		const size_t got = fread(data + *length, 1, cap - *length, in);
++		if (!got)
++			break;
++		*length += got;
++	}
++	fclose(in);
++	if (!data)
++		data = (unsigned char *)malloc(1);
++	return data;
++}
++
++static bool write_replacing(const rr_char *target, const unsigned char *bytes, size_t size) {
++	rr_char temporary[RR_CAP];
++	if (rr_len(target) + 5 >= RR_CAP)
++		return false;
++	rr_cpy(temporary, target);
++	rr_cat(temporary, RR_TEXT(".tmp"));
++	FILE *out = rr_open(temporary, "wb");
++	if (!out)
++		return false;
++	bool ok = fwrite(bytes, 1, size, out) == size && fflush(out) == 0;
++	ok = fclose(out) == 0 && ok;
++	ok = ok && rr_replace(temporary, target);
++	if (!ok)
++		rr_remove(temporary);
++	return ok;
++}
++
++/* The text of a file as units, with the encoding it was read in (as profile_bytes reads one). */
++static unsigned *file_units(const unsigned char *data, size_t length, int *encoding, size_t *count) {
++	size_t start = 0;
++	*encoding = 0;
++	if (length >= 2 && data[0] == 0xff && data[1] == 0xfe) *encoding = 2, start = 2;
++	else if (length >= 2 && data[0] == 0xfe && data[1] == 0xff) *encoding = 3, start = 2;
++	else if (length >= 3 && data[0] == 0xef && data[1] == 0xbb && data[2] == 0xbf) *encoding = 1, start = 3;
++	const size_t width = *encoding >= 2 ? 2 : 1, n = (length - start) / width;
++	unsigned *u = (unsigned *)malloc((n + 1) * sizeof *u);
++	if (!u)
++		return NULL;
++	for (size_t i = 0; i < n; ++i) {
++		const unsigned char *p = data + start + i * width;
++		u[i] = *encoding == 2 ? (unsigned)(p[0] | p[1] << 8) : *encoding == 3 ? (unsigned)(p[0] << 8 | p[1]) : p[0];
++	}
++	*count = n;
++	return u;
++}
++
++/* units back to bytes in the encoding they came from (a UTF-16 file stays UTF-16, a mark stays). */
++static unsigned char *units_file(const unsigned *u, size_t n, int encoding, size_t *size) {
++	const size_t width = encoding >= 2 ? 2 : 1, mark = encoding >= 2 ? 2 : encoding == 1 ? 3 : 0;
++	unsigned char *out = (unsigned char *)malloc(mark + n * width + 1);
++	size_t k = 0;
++	if (!out)
++		return NULL;
++	if (encoding >= 2) { out[k++] = encoding == 2 ? 0xff : 0xfe; out[k++] = encoding == 2 ? 0xfe : 0xff; }
++	else if (encoding == 1) { out[k++] = 0xef; out[k++] = 0xbb; out[k++] = 0xbf; }
++	for (size_t i = 0; i < n; ++i) {
++		if (encoding == 3) { out[k++] = (unsigned char)(u[i] >> 8); out[k++] = (unsigned char)(u[i] & 0xff); }
++		else { out[k++] = (unsigned char)(u[i] & 0xff); if (width == 2) out[k++] = (unsigned char)(u[i] >> 8); }
++	}
++	*size = k;
++	return out;
++}
++
++/* The header of a profile: [Retro-Recomp.Profile], key `enabled`. Names are not case-sensitive. Exactly 1 is on; 0, a missing key or
++ * section, or a value that does not read as 1 is off (the kit reads it with GetPrivateProfileInt, rr_ini_int). Returns the line
++ * of the key [a, b) in `line` when it is there. */
++static bool header_find(const unsigned *u, size_t n, size_t *section_end, size_t *line_a, size_t *line_b, bool *section_found) {
++	char name[128], key[128];
++	bool inside = false;
++	*section_found = false;
++	*section_end = 0;
++	*line_a = *line_b = 0;
++	size_t at = 0;
++	while (at < n) {
++		const size_t end = line_end(u, at, n);
++		if (line_section(u, at, end, name, sizeof name)) {
++			inside = !strcmp(name, "retro-recomp.profile");
++			if (inside) {
++				*section_found = true;
++				*section_end = end;
++			}
++		} else if (inside && line_key(u, at, end, key, sizeof key) && !strcmp(key, "enabled")) {
++			*line_a = at;
++			*line_b = end;
++			return true;
++		}
++		at = end;
++	}
++	return false;
++}
++
++static bool header_enabled(const rr_char *path) {
++	size_t length = 0, n = 0, section_end, a, b;
++	bool section;
++	int encoding;
++	unsigned char *data = read_file(path, &length);
++	if (!data)
++		return false;
++	unsigned *u = file_units(data, length, &encoding, &n);
++	free(data);
++	if (!u)
++		return false;
++	bool on = false;
++	if (header_find(u, n, &section_end, &a, &b, &section)) {
++		size_t i = a;
++		while (i < b && u[i] != '=') ++i;
++		for (++i; i < b && unit_space(u[i]); ++i) {}
++		bool negative = false;
++		if (i < b && (u[i] == '-' || u[i] == '+')) negative = u[i] == '-', ++i;
++		long value = 0;
++		for (; i < b && u[i] >= '0' && u[i] <= '9'; ++i) value = value * 10 + (long)(u[i] - '0');
++		on = !negative && value == 1;
++	}
++	free(u);
++	return on;
++}
++
++/* `enabled=1|0` written into the header, only that line changing: replaced in place with its line end kept, put after the section
++ * line when the key is missing, and the section made first in the file when it is missing. */
++static bool header_set(const rr_char *path, bool on) {
++	size_t length = 0, n = 0, section_end, a, b;
++	bool section;
++	int encoding;
++	unsigned char *data = read_file(path, &length);
++	if (!data)
++		return false;
++	unsigned *u = file_units(data, length, &encoding, &n);
++	free(data);
++	if (!u)
++		return false;
++	bool crlf = false;
++	for (size_t i = 0; i + 1 < n; ++i) if (u[i] == '\r' && u[i + 1] == '\n') { crlf = true; break; }
++	const char *line = on ? "enabled=1" : "enabled=0";
++	const char *whole = "[Retro-Recomp.Profile]";
++	unsigned *out = (unsigned *)malloc((n + 64) * sizeof *out);
++	if (!out) { free(u); return false; }
++	size_t k = 0;
++#define PUT(c) (out[k++] = (unsigned)(unsigned char)(c))
++#define EOL() do { if (crlf) PUT('\r'); PUT('\n'); } while (0)
++	if (header_find(u, n, &section_end, &a, &b, &section)) {
++		/* the line without its end */
++		size_t text_end = b;
++		while (text_end > a && (u[text_end - 1] == '\n' || u[text_end - 1] == '\r')) --text_end;
++		for (size_t i = 0; i < a; ++i) out[k++] = u[i];
++		for (const char *c = line; *c; ++c) PUT(*c);
++		for (size_t i = text_end; i < n; ++i) out[k++] = u[i];
++	} else if (section) {
++		for (size_t i = 0; i < section_end; ++i) out[k++] = u[i];
++		if (section_end > 0 && u[section_end - 1] != '\n' && u[section_end - 1] != '\r') EOL();
++		for (const char *c = line; *c; ++c) PUT(*c);
++		EOL();
++		for (size_t i = section_end; i < n; ++i) out[k++] = u[i];
++	} else {
++		for (const char *c = whole; *c; ++c) PUT(*c);
++		EOL();
++		for (const char *c = line; *c; ++c) PUT(*c);
++		EOL();
++		for (size_t i = 0; i < n; ++i) out[k++] = u[i];
++	}
++#undef PUT
++#undef EOL
++	size_t size = 0;
++	unsigned char *bytes = units_file(out, k, encoding, &size);
++	free(out);
++	free(u);
++	if (!bytes)
++		return false;
++	const bool ok = write_replacing(path, bytes, size);
++	free(bytes);
++	return ok;
++}
++
++/* ---- The executable's own name ---- */
++
++/* datas/profiles/<executable name without a final .exe>.ini, as retrorecomp/game_profiles.profile_file_name gives it; "" when the
++ * name test refuses it (the converter gives such a game a hashed name, reached only through the variable). */
++static void own_profile(void) {
++	g_own[0] = 0;
++	wchar_t name[1024];
++#ifdef _WIN32
++	static wchar_t module[32768];
++	const DWORD n = GetModuleFileNameW(NULL, module, 32768);
++	if (!n || n >= 32768)
++		return;
++	const wchar_t *slash = wcsrchr(module, L'\\');
++	const wchar_t *base = slash ? slash + 1 : module;
++	if (wcslen(base) >= 1000)
++		return;
++	wcscpy(name, base);
++#else
++	static char utf8[4096];
++	const ssize_t n = readlink("/proc/self/exe", utf8, sizeof utf8 - 1);
++	if (n <= 0 || (size_t)n >= sizeof utf8 - 1)
++		return;
++	utf8[n] = 0;
++	const char *slash = strrchr(utf8, '/');
++	wchar_t wide[1024];
++	if (!wide_from_utf8(slash ? slash + 1 : utf8, wide, 1000))
++		return;
++	wcscpy(name, wide);
++#endif
++	size_t length = wcslen(name);
++	if (length >= 4 && name[length - 4] == L'.' && towlower(name[length - 3]) == L'e' && towlower(name[length - 2]) == L'x' &&
++	    towlower(name[length - 1]) == L'e')
++		name[length -= 4] = 0;
++	wcscat(name, L".ini");
++	if (!rrhk_profile_name_ok(name))
++		return;
++#ifdef _WIN32
++	if (rr_len(g_datas) + wcslen(name) + 11 >= RR_CAP)
++		return;
++	wcscpy(g_own, g_datas);
++	wcscat(g_own, L"\\profiles\\");
++	wcscat(g_own, name);
++#else
++	/* the name as the executable's own bytes (it passed the test as wide characters) */
++	const char *slash2 = strrchr(utf8, '/');
++	const char *file = slash2 ? slash2 + 1 : utf8;
++	size_t file_length = strlen(file);
++	if (file_length >= 4 && !strcasecmp(file + file_length - 4, ".exe"))
++		file_length -= 4;
++	if (strlen(g_datas) + file_length + 16 >= RR_CAP)
++		return;
++	snprintf(g_own, sizeof g_own, "%s/profiles/%.*s.ini", g_datas, (int)file_length, file);
++#endif
++}
++
++/* ---- The state of this run ---- */
 +
 +int rrProfileResolve(const char *datas) {
 +	const char *session = getenv("RETRORECOMP_NETPLAY_PIPE");
 +	g_state = RRPROFILE_NONE;
++	g_path[0] = g_own[0] = g_datas[0] = 0;
++	g_variable_exists = false;
++	g_session = session && session[0];
 +#ifdef _WIN32
++	/* the folder as the program's own narrow calls see it */
++	const int length = MultiByteToWideChar(CP_ACP, 0, datas, -1, g_datas, RR_CAP);
++	if (length <= 0)
++		g_datas[0] = 0;
 +	const wchar_t *name = _wgetenv(L"RETRO_RECOMP_SETTINGS");
-+	if (!name || !name[0])
-+		return g_state;
-+	if (session && session[0])
-+		return g_state = RRPROFILE_SESSION;
-+	if (!rrhk_profile_name_ok(name))
-+		return g_state = RRPROFILE_REFUSED;
-+	/* the folder as the program's own narrow calls see it, then the name as it is */
-+	const int length = MultiByteToWideChar(CP_ACP, 0, datas, -1, g_path, 32768);
-+	if (length <= 0 || (size_t)length + wcslen(name) + 11 >= 32768)
-+		return g_state = RRPROFILE_REFUSED;
-+	wcscat(g_path, L"\\profiles\\");
-+	wcscat(g_path, name);
-+	const DWORD attributes = GetFileAttributesW(g_path);
-+	return g_state = attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY) ? RRPROFILE_MISSING : RRPROFILE_ACTIVE;
++	const bool named = name && name[0];
++	const wchar_t *shared = _wgetenv(L"RETRO_RECOMP_SETTINGS_SHARED");
 +#else
++	if (strlen(datas) >= RR_CAP - 1)
++		datas = "";
++	strcpy(g_datas, datas);
 +	const char *value = getenv("RETRO_RECOMP_SETTINGS");
-+	if (!value || !value[0])
-+		return g_state;
-+	if (session && session[0])
-+		return g_state = RRPROFILE_SESSION;
++	const bool named = value && value[0];
++	const char *shared = getenv("RETRO_RECOMP_SETTINGS_SHARED");
 +	wchar_t name[1024];
-+	if (!wide_from_utf8(value, name, 1024) || !rrhk_profile_name_ok(name))
-+		return g_state = RRPROFILE_REFUSED;
-+	if (snprintf(g_path, sizeof g_path, "%s/profiles/%s", datas, value) >= (int)sizeof g_path)
-+		return g_state = RRPROFILE_REFUSED;
-+	struct stat info;
-+	return g_state = stat(g_path, &info) == 0 && S_ISREG(info.st_mode) ? RRPROFILE_ACTIVE : RRPROFILE_MISSING;
 +#endif
++	if (g_datas[0])
++		own_profile();
++	if (g_session)
++		return named ? g_state = RRPROFILE_SESSION : RRPROFILE_NONE;
++	if (named) {
++#ifdef _WIN32
++		if (!rrhk_profile_name_ok(name))
++			return g_state = RRPROFILE_REFUSED;
++		if (!g_datas[0] || wcslen(g_datas) + wcslen(name) + 11 >= RR_CAP)
++			return g_state = RRPROFILE_REFUSED;
++		wcscpy(g_path, g_datas);
++		wcscat(g_path, L"\\profiles\\");
++		wcscat(g_path, name);
++#else
++		if (!wide_from_utf8(value, name, 1024) || !rrhk_profile_name_ok(name))
++			return g_state = RRPROFILE_REFUSED;
++		if (snprintf(g_path, sizeof g_path, "%s/profiles/%s", g_datas, value) >= (int)sizeof g_path)
++			return g_state = RRPROFILE_REFUSED;
++#endif
++		g_variable_exists = rr_is_file(g_path);
++		return g_state = g_variable_exists ? RRPROFILE_ACTIVE : RRPROFILE_MISSING;
++	}
++	/* No variable: the console's settings when the launch asked for them, else the game's own profile when it says it is on. */
++	if (g_own[0]) {
++		rr_cpy(g_path, g_own);
++		if (!(shared && shared[0]) && rr_is_file(g_path) && header_enabled(g_path))
++			g_state = RRPROFILE_ACTIVE;
++	}
++	return g_state;
 +}
 +
 +FILE *rrProfileOpen(const char *mode) {
 +	if (g_state != RRPROFILE_ACTIVE)
 +		return NULL;
++	return rr_open(g_path, mode);
++}
++
++int rrProfileOffered(void) {
++	return !g_session && (g_variable_exists || g_own[0]);
++}
++
++int rrProfileState(void) {
++	return g_state;
++}
++
++/* The profile this switch turns: the variable's when it exists, else the game's own. */
++int rrProfileSwitch(int on, const char *base_file) {
++	if (g_session)
++		return 0;
++	const rr_char *target = g_variable_exists ? g_path : g_own;
++	if (!target[0])
++		return 0;
++	if (on) {
++		if (!rr_is_file(target)) {
++			size_t length = 0, size = 0;
 +#ifdef _WIN32
-+	wchar_t wide[8];
-+	size_t n = 0;
-+	for (; mode[n] && n + 1 < 8; n++)
-+		wide[n] = (wchar_t)mode[n];
-+	wide[n] = 0;
-+	return _wfopen(g_path, wide);
++			static wchar_t base[32768];
++			const bool have_base = base_file && base_file[0] && MultiByteToWideChar(CP_ACP, 0, base_file, -1, base, 32768) > 0;
 +#else
-+	return fopen(g_path, mode);
++			const char *base = base_file;
++			const bool have_base = base && base[0];
 +#endif
++			unsigned char *data = have_base ? read_file(base, &length) : NULL;
++			unsigned char *bytes = profile_bytes(data ? data : (const unsigned char *)"", length, &size);
++			free(data);
++			if (!bytes)
++				return 0;
++			rr_char folder[RR_CAP];
++			bool ok = rr_len(g_datas) + 10 < RR_CAP;
++			if (ok) {
++				rr_cpy(folder, g_datas);
++				rr_cat(folder, RR_SLASH RR_TEXT("profiles"));
++				ok = (rr_make_folder(g_datas)) && rr_make_folder(folder) && write_replacing(target, bytes, size);
++			}
++			free(bytes);
++			if (!ok)
++				return 0;
++		}
++		if (!header_enabled(target) && !header_set(target, true))
++			return 0;
++		if (target != g_path)
++			rr_cpy(g_path, target);
++		g_state = RRPROFILE_ACTIVE;
++		return 1;
++	}
++	if (g_state == RRPROFILE_ACTIVE && rr_is_file(g_path) && !header_set(g_path, false))
++		return 0;
++	g_state = RRPROFILE_NONE;
++	return 1;
 +}
 diff --git a/backends/fs/packed/rr-profile.h b/backends/fs/packed/rr-profile.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..0c5e710a43eb42b8f2194bedda13600ee0adcb4a
+index 0000000000000000000000000000000000000000..3171a842ff71713c32e646aea86c8bdbbab8a5db
 --- /dev/null
 +++ b/backends/fs/packed/rr-profile.h
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,63 @@
 +/* ScummVM - Graphic Adventure Engine
 + *
 + * ScummVM is the legal property of its developers, whose names
@@ -492,10 +996,12 @@ index 0000000000000000000000000000000000000000..0c5e710a43eb42b8f2194bedda13600e
 + *
 + */
 +
-+/* Retro-Recomp: custom settings per game (docs/HOST_KIT.md, decision D36). Retro-Recomp starts a game with
-+ * RETRO_RECOMP_SETTINGS=<bare file name> to give it its own settings file in datas/profiles/. This part resolves the name (with the
-+ * host kit's own test, cut from its source by Retro-Recomp's build script into kit/rr_profile_name.inc) and opens the file; a name
-+ * in any script is read from the wide environment on Windows. */
++/* Retro-Recomp: custom settings per game (docs/HOST_KIT.md, decision D36, amended on 3 December 2026). Retro-Recomp starts a game
++ * with RETRO_RECOMP_SETTINGS=<bare file name> to give it its own settings file in datas/profiles/; a game started without it looks
++ * for datas/profiles/<its executable's name>.ini and uses it when the header [Retro-Recomp.Profile] says enabled=1 (unless
++ * RETRO_RECOMP_SETTINGS_SHARED asks for the console's settings). This part resolves the name (with the host kit's own test, cut from
++ * its source by Retro-Recomp's build script into kit/rr_profile_name.inc), reads and writes that header, makes a profile from the
++ * base file with the kit's own first copy (kit/rr_profile_copy.inc) and opens the file. */
 +
 +#ifndef BACKENDS_FS_PACKED_RR_PROFILE_H
 +#define BACKENDS_FS_PACKED_RR_PROFILE_H
@@ -511,6 +1017,18 @@ index 0000000000000000000000000000000000000000..0c5e710a43eb42b8f2194bedda13600e
 +
 +/* `datas`: the folder of datas/ beside the executable, as the program opens it. Returns one of the values above. */
 +int rrProfileResolve(const char *datas);
++
++/* The row of the options page is offered: not in a multiplayer session, and the game has a profile to switch (the variable's, or the
++ * one of its own name). */
++int rrProfileOffered(void);
++
++/* The state of this run, one of the values above. */
++int rrProfileState(void);
++
++/* The switch, the files only: on makes the profile from `base_file` (the base file as it is now; when none exists yet), sets
++ * enabled=1 and makes it the profile in use; off writes enabled=0 and goes back to the base file, the profile kept. 1 done, 0 nothing
++ * changed (a session, no name, a folder that cannot be written). */
++int rrProfileSwitch(int on, const char *base_file);
 +
 +/* The profile opened with fopen's mode ("rb", "r+b" or "wb"); NULL when none is in use or it cannot be opened that way. */
 +FILE *rrProfileOpen(const char *mode);

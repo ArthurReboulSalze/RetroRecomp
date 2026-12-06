@@ -12,7 +12,10 @@ import random
 from .scan_levels import cps1_budget
 
 # The catalogue's analogue controls as the player's (arcade_board.h). A `custom` channel is the cabinet's own motor: the board gives its resting value.
-KINDS = {'ad_stick_x': 'ARCADE_STICK_X', 'ad_stick_y': 'ARCADE_STICK_Y', 'ad_stick_z': 'ARCADE_THROTTLE', 'paddle': 'ARCADE_WHEEL', 'pedal': 'ARCADE_PEDAL',
+# A flight cabinet's throttle (`ad_stick_z`) is a spring on a pad (6 December 2026): the right stick's height, or two buttons, say where it goes, and let go it
+# comes back to MAME's resting value, which is the middle speed (read on the speed gauge of After Burner II and from the progress of Galaxy Force 2:
+# docs/SEGA_XBOARD.md, section 4). Until then it stayed where it was put, moved 79 steps a frame, and nothing on the screen said where it was.
+KINDS = {'ad_stick_x': 'ARCADE_STICK_X', 'ad_stick_y': 'ARCADE_STICK_Y', 'ad_stick_z': 'ARCADE_SPRING', 'paddle': 'ARCADE_WHEEL', 'pedal': 'ARCADE_PEDAL',
          'pedal2': 'ARCADE_PEDAL'}
 
 
@@ -23,8 +26,9 @@ def rest(control: dict) -> int:
 
 def controls(game: dict) -> dict:
     """The analogue controls and the guns of a set: (kind, player, slot, reversed, accelerator, minimum, maximum, centre, sensitivity, key delta)."""
-    rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], rest(c), c['sensitivity'], c['key_delta'])
-            for c in game['analogue'] if c['kind'] in KINDS]
+    # A spring goes to its high end with the stick pulled down (arcade_core.h): turned, the stick pushed up gives the high value, the faster one on these cabinets.
+    rows = [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']) ^ (c['kind'] == 'ad_stick_z'), int(c['kind'] == 'pedal'), c['min'], c['max'], rest(c),
+             c['sensitivity'], c['key_delta']) for c in game['analogue'] if c['kind'] in KINDS]
     rows.sort(key=lambda row: not row[4])                   # the accelerator gets the first button that the game does not read, the brake the next one
     return {'analogs': rows, 'guns': sum(c['kind'] == 'lightgun_x' for c in game['analogue'])}
 

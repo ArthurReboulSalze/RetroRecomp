@@ -12,6 +12,7 @@ static uint32_t dip_bits[ARCADE_PORTS], dip_mask[ARCADE_PORTS];
 
 const ArcadeBoard *arcade_machine(void) { return board; }
 uint32_t arcade_frame_index(void) { return frame; }
+uint32_t arcade_toggles_kept(void) { return kept; }
 const char *arcade_stopped(void) { return board->stopped ? board->stopped() : NULL; }
 
 /* ------------------------------------------------------------------ switches */

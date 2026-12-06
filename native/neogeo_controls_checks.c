@@ -111,6 +111,11 @@ int main(void) {
     assert(rr_ng_host_coin_bits(512,0,1)==0);
     assert(rr_ng_host_coin_bits(0,512,1)==0);
     assert(rr_ng_status_b(rr_ng_start_bits(256,256))==0x0a);checked+=4;
+    /* The Test button: bit 10 of either pad word, MVS only; a held key or a pad button gives it through the pad word. */
+    assert(rr_ng_test_bit(1024,0,0)==1);assert(rr_ng_test_bit(0,1024,0)==1);assert(rr_ng_test_bit(1023|256|512,0,0)==0);
+    assert(rr_ng_test_bit(1024,1024,1)==0);checked+=4;
+    {assert(actions[TEST].bit==1024 && !strcmp(actions[TEST].name,"Test") && actions[TEST].key[0]==SDL_SCANCODE_0);
+     memset(mock_keys,0,sizeof mock_keys);mock_keys[SDL_SCANCODE_0]=1;assert(rrhk_pad_word(0,0)==1024);++checked;}
     RrNgBootCover cover={0};uint32_t image[1000]={0};unsigned boot_checks=0;
     assert(rr_ng_boot_cover(&cover,1,false,image,1000));++boot_checks;
     for(unsigned n=0;n<1000;++n)image[n]=0x00ff00;

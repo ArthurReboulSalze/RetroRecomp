@@ -148,6 +148,35 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Neo Geo: the Test button (next release)
+
+The cabinet's Test button, which opens the BIOS system menu (soft DIP switches, calendar, memory management), was out of reach: the game always read it as
+released. It is now the last row of each player's keyboard page of F2, **0** by default (the key of the arcade boards' Test), with no pad button until you bind
+one; held, it opens the menu. A player's saved keys keep their place (the row is added after the ten others). Arcade MVS only: a console AES has no such
+button and the row does nothing there. The menu's « clear backup RAM » erases the game's saves; the help says where the key is, not what to avoid, so
+look before you press.
+
+- **For tests:** a `--script` row takes an optional sixth column, 0 or 1, that holds the button; a script without it is read as before.
+- **What moves:** the `ng` game and host stamps only (`native/neogeo_main.c`, `native/neogeo_input.h`, `native/hostkit/adapters/rrhk_ng.c`); an existing Neo Geo
+  export is outdated at its next conversion and its quick states of the earlier build are refused cleanly. No other machine moves (checked with
+  `.build/stamp-guard/stamps.py` against lead/wave3).
+- **Also:** `tools/hostkit_shell_stubs.h` gets the no-op `rrhk_motion_load` the gyro merge left out; the controls self-test links again.
+
+## Smaller lookup tables in the generated code (next release)
+
+The maps a conversion writes from each ROM position to its native step or function are written by one shared helper, `retrorecomp/dense_tables.py`: the narrowest
+unsigned type that holds every value, and pages written once where long runs are empty or repeat (an idea from popcar2's SNES pull request). Each machine's
+generator moves to it on its own branch, with its own proof: the same native code, the same counted fallback, the same reference comparisons, a smaller
+executable. The helper is in the game stamps of the machines whose generator uses it, twenty in all: CPS-1 and CPS-2, the Game Boy and Color, and the groups
+of the Neo Geo code generator, the arcade 68000 boards and the Mega Drive Z80 generator (Neo Geo, X68000, Amiga 500 and 1200, Atari ST, Mega Drive,
+Mega-CD, 32X, System 16, 18, 24 and 32, X Board, Y Board, Konami, GX400). Their exports are upgraded. The banked Z80 chain (Master System, Game Gear,
+SG-1000, ColecoVision, MSX, CPC, ZX Spectrum) uses its C twin, `native/dense_table_emit.h`, which writes the same text. As with any move of a game stamp, a quick
+state of an earlier export of these machines is refused cleanly (the Neo Geo's state key hashes its code generator); saves are kept. The CPS-1
+generator's revision goes from 16 to 17, so the CPS-1 and CPS-2 paths learned before wait to be qualified again; the X68000's revision stays 2 (its
+translated code does not change). The Mega Drive Z80 generator's guarded variants now name their body by a number into one table: the game code
+changes for the Mega Drive, the Mega-CD and the 32X only, and the stamps of every machine that shares that generator move (the same group:
+Neo Geo, CPS-1, CPS-2, the Sega and Konami boards); the CPS-1 generator's revision goes to 18 for it.
+
 ## Every machine: a game whose every test route is still or black is said so (next release)
 
 A conversion compares the native game with the same machine interpreted, so a game that is black on both sides was delivered as validated (Impact
@@ -359,6 +388,22 @@ The F2 Options page starts with « Settings: Shared / This game »: the same cho
   A value the game reads at power-on (DIP switches) follows at the next restart, as when it is changed by hand.
 - **Multiplayer:** no row in a match, and no profile read there, as before. No change of the session's ABI. Quick states are unchanged.
 - **A game of 1.12.1 beside it:** unchanged; it reads only the variable, which the front-end sets from the header.
+
+## Adventure (ScummVM): this game's own settings, switched in the game (next release)
+
+The Retro-Recomp page of the in-game options starts with « Settings: Shared / This game » (patch `0008-retrorecomp-settings-switch-row.patch`; the work is in
+patch `0005`): the same choice as the front-end's and Compiled Games' « Custom settings », with the same header key as the other machines
+([HOST_KIT D36](HOST_KIT.md#d36), amended 3 December 2026).
+
+- **What moves:** ScummVM's own game and build stamps only (patches 0005 and 0008, and the two excerpts of the host kit that the runtime's identity now counts).
+  Every adventure executable is rebuilt at the next conversion, as with any patch change.
+- **Same state as everywhere:** `enabled` of the profile's header `[Retro-Recomp.Profile]`. A game started by double-click or by its Linux launcher, without the variable, looks for
+  `datas/profiles/<executable name without .exe>.ini` and uses it when it says `enabled=1`; the variable, when set, still wins; `RETRO_RECOMP_SETTINGS_SHARED` (a launch that asks for the
+  console's settings) keeps the base file. The name goes through the host kit's own test, the same function as before.
+- **Switched on:** the values in use go to the base file's `[Adventure]` section, the profile is made from it when there is none (the host kit's own first copy, cut from its source
+  at build time like the name test: the same bytes as the converter's copy, checked on the four base files of the kit's tests), `enabled=1` is written, the profile's values take the place of the shared
+  ones and the game's own lines of those keys are noted as at a profile start. **Switched off:** `enabled=0`, the profile kept, the base file's values back. Both apply the values at once (full screen,
+  scaling, aspect, picture effect, CRT, volumes) and close the options with a notice; a key the profile lacks stays until the next start. No row is active in a multiplayer session, or when the name is refused.
 
 ## Every machine on the kit: tools to time a game (next release)
 
@@ -584,6 +629,12 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
 - **The variable `SNESRECOMP_MSU1`** of the pinned engine, which earlier exports still read although it was never supported, has no
   effect any more.
 - A game that is up to date gets its pack too: run its conversion again with the pack beside the ROM, and only the files are placed.
+
+## PC Engine: a patch made for the dump without its copier header (next release)
+
+A HuCard dump with a 512-byte copier header now gives the patch code the cartridge as patch authors keep it: the file
+without the header, in the dump's own bit order (`pce_rom.HuCard.data`). A checked patch made for the No-Intro file then
+applies to a headered dump too. Converting a dump is unchanged; the PC Engine and PC Engine CD game stamps move, since `pce_rom.py` is in both.
 
 ## PC Engine and PC Engine CD: more of a conversion runs side by side (next release)
 
