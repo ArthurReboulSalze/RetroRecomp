@@ -218,6 +218,9 @@ class ExactSwitchTests(unittest.TestCase):
             for machine in (fast, reference):
                 self.assertIn('bool rr_nes_exact;', text(machine, 'hw_machine.c'), 'the host option needs its variable in both')
                 self.assertIn('extern bool rr_nes_exact;', text(machine, 'hw_internal.h'))
+            self.assertIn('void rr_nes_extra_sprites(bool enabled) { (void)enabled; }', text(reference, 'hw_ppu.c'),
+                          'the player shell calls it: the reference machine must still define it')
+            self.assertNotIn('void rr_nes_extra_sprites(bool enabled) { (void)', text(fast, 'hw_ppu.c'))
             self.assertIn('rr_nes_exact ||', text(fast, 'hw_mapper.c'))
             self.assertIn('rr_mix_dirty || rr_nes_exact', text(fast, 'hw_apu.c'))
             for name, token in (('hw_machine.c', 'rr_ppu_lazy'), ('hw_machine.c', 'rr_apu_pend'), ('hw_ppu.c', 'rr_ppu_steady'),

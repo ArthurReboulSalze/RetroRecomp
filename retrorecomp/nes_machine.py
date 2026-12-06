@@ -262,6 +262,10 @@ void rr_nes_ppu_aux_load(const uint8_t *b) { sm_rest = b[0] != 0; dot_kind = b[1
     if fast_ppu:
         source = source.replace('dot_kind = b[1]; }',
             'dot_kind = b[1]; rr_ppu_steady = dot_kind == DOT_GENERAL && rr_ppu_can_steady(); rr_ppu_lazy_reset(); }')
+    else:
+        # The player shell's option "extra sprites" (F5, nes_sprite_extra.inc) is a display feature of the fast machine, not engine
+        # code: the reference machine has none, and the option does nothing there (the shell still links against the call).
+        source += '\nvoid rr_nes_extra_sprites(bool enabled) { (void)enabled; }\n'
     return source
 
 
