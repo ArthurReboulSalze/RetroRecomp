@@ -55,9 +55,16 @@ class Found:
 
 def parse_dat(text: str) -> dict:
     """The names by checksum of a clrmamepro DAT: {'sha1': {sha1: name}, 'crc': {'crc32-size': name}} (lower case). The first
-    game listing a checksum keeps it."""
+    game listing a checksum keeps it; 'other' holds the further names of a checksum several games share (one ROM sold under
+    two names, a region apiece), so that the one named like the file can be chosen (`lookup`)."""
     sha1: dict[str, str] = {}
     crc: dict[str, str] = {}
+    other: dict[str, list[str]] = {}
+
+    def keep(table, key, game):
+        first = table.setdefault(key, game)
+        if first != game and game not in other.setdefault(key, []):
+            other[key].append(game)
     name = None
     inside = False
     for line in text.splitlines():
@@ -72,12 +79,12 @@ def parse_dat(text: str) -> dict:
             check = re.search(r'\bcrc ([0-9A-Fa-f]{8})\b', stripped)
             digest = re.search(r'\bsha1 ([0-9A-Fa-f]{40})\b', stripped)
             if digest:
-                sha1.setdefault(digest[1].casefold(), name)
+                keep(sha1, digest[1].casefold(), name)
             if size and check:
-                crc.setdefault(f'{check[1].casefold()}-{size[1]}', name)
+                keep(crc, f'{check[1].casefold()}-{size[1]}', name)
         elif stripped == ')':
             name, inside = None, False
-    return {'sha1': sha1, 'crc': crc}
+    return {'sha1': sha1, 'crc': crc, 'other': other}
 
 
 def dat_name(system: str) -> str | None:
@@ -133,7 +140,8 @@ def dat_index(system: str, *, download: bool = False) -> dict | None:
                 text = cover_sources.request(DAT_URL + urllib.parse.quote(name), DAT_LIMIT).decode('utf-8', 'replace')
                 record = {'format': INDEX_FORMAT, 'name': name, 'downloaded_at': time.time(), **parse_dat(text)}
                 if not (record['sha1'] or record['crc']):
-                    record = {'format': INDEX_FORMAT, 'name': name, 'downloaded_at': time.time(), 'sha1': {}, 'crc': {}}
+                    record = {'format': INDEX_FORMAT, 'name': name, 'downloaded_at': time.time(), 'sha1': {}, 'crc': {},
+                              'other': {}}
                 _write(cache, record)
             except cover_sources.CoverServiceError as error:
                 if not error.down and not error.temporary:
@@ -146,7 +154,7 @@ def dat_index(system: str, *, download: bool = False) -> dict | None:
                 pass
         if not record or not (record.get('sha1') or record.get('crc')):
             return None
-        return {'sha1': record.get('sha1') or {}, 'crc': record.get('crc') or {}}
+        return {'sha1': record.get('sha1') or {}, 'crc': record.get('crc') or {}, 'other': record.get('other') or {}}
 
 
 def variants(data: bytes):
@@ -167,11 +175,26 @@ def variants(data: bytes):
         yield data[512:]
 
 
-def lookup(index: dict, data: bytes) -> str | None:
+def _tags(name: str) -> frozenset:
+    return frozenset(tag.strip().casefold() for group in re.findall(r'\(([^)]*)\)', name) for tag in group.split(','))
+
+
+def lookup(index: dict, data: bytes, hint: str = '') -> str | None:
+    """The DAT's name for these bytes. When several games share them (a ROM sold in two regions under two names), the one whose
+    tags (USA, Europe, Rev 1...) share most with `hint`, the file's own name, wins; else the first listed."""
+    other = index.get('other') or {}
     for part in variants(data):
-        name = index['sha1'].get(hashlib.sha1(part).hexdigest()) or index['crc'].get(
-            f'{zlib.crc32(part) & 0xffffffff:08x}-{len(part)}')
-        if name:
+        for table, key in (('sha1', hashlib.sha1(part).hexdigest()),
+                           ('crc', f'{zlib.crc32(part) & 0xffffffff:08x}-{len(part)}')):
+            name = index[table].get(key)
+            if not name:
+                continue
+            names = [name, *other.get(key, [])]
+            if len(names) > 1 and hint:
+                wanted = _tags(hint)
+                best = max(names, key=lambda candidate: len(_tags(candidate) & wanted))
+                if _tags(best) & wanted:
+                    return best
             return name
     return None
 
@@ -277,7 +300,7 @@ def fingerprint_title(system: str, path: Path, *, download: bool = False) -> Fou
     _, data, _ = cover_sources._identity(Path(path), system)
     if data is None:
         return None
-    name = lookup(index, data)
+    name = lookup(index, data, Path(path).stem)
     return Found(title_of(name), name, 'dat') if name else None
 
 

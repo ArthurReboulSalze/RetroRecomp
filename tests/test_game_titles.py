@@ -60,6 +60,14 @@ class DatTests(unittest.TestCase):
         for data in (big, swapped, little):
             self.assertEqual(gt.lookup(index, data), 'Bytes (USA)')
 
+    def test_a_rom_sold_under_two_names_gets_the_one_named_like_the_file(self):
+        text = entry('Super Baseball 2020 (Japan)', self.game) + entry('2020 Super Baseball (USA)', self.game)
+        index = gt.parse_dat(text)
+        self.assertEqual(gt.lookup(index, self.game), 'Super Baseball 2020 (Japan)')               # no hint: the first listed
+        self.assertEqual(gt.lookup(index, self.game, '2020 Super Baseball (USA)'), '2020 Super Baseball (USA)')
+        self.assertEqual(gt.lookup(index, self.game, 'whatever (Japan)'), 'Super Baseball 2020 (Japan)')
+        self.assertEqual(gt.lookup(index, self.game, 'no tags'), 'Super Baseball 2020 (Japan)')
+
     def test_a_title_is_the_name_without_its_tags_and_with_its_article_in_front(self):
         self.assertEqual(gt.title_of('Legend of Zelda, The - A Link to the Past (USA)'), 'The Legend of Zelda - A Link to the Past')
         self.assertEqual(gt.title_of('Another Game (Europe) (Rev 1)'), 'Another Game')
