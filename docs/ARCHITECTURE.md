@@ -99,7 +99,9 @@ through an optional profile hook; machines without it are untouched.
   records `rom.variant` (the key) and `rom.archive_sha256` (the file's own).
 - **Its title.** The game's own name as the machine reads it (the Amiga: the
   slave's `ws_name`), made distinct within the file when two are alike; brackets
-  are kept, since they may be all that sets two games apart.
+  are kept, since they may be all that sets two games apart. The window's
+  readable-title lookup (`gui_titles.readable_title`) skips a variant: it reads
+  the whole file and would give all its games one name.
 - **The way back.** A file becomes rows through `batch.identify_all` (window,
   command line). Everything that starts from a report or a recipe finds its game
   with `identify(path, system, identity=…)`, which picks the variant whose
