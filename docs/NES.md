@@ -209,6 +209,24 @@ tile and the empty or visible sprite slots of the deferred PPU run in registers,
 (`native/nes_ppu_lazy.inc`), and the usual CPU cycle takes a short path (`nes_machine.py`). The notes and their limits
 are in [UPGRADES.md](UPGRADES.md); no speed figure is claimed here.
 
+### The reference machine: `--exact`
+
+Every fast path of the machine can be put back to the engine's own code (rule 13 of the project's standards), so that a game has an
+oracle of its own and a fast path that misleads can be set aside for one game. Two ways, the same code in the end:
+
+- **At run time**, `Game.exe --exact` (set before the machine powers on; a headless run takes it like `--interp-only`). The deferred PPU clock
+  (`rr_ppu_lazy`), the settled-dot path (`rr_ppu_can_steady`), the batched APU cycles (`rr_apu_horizon` is 0, so every cycle goes through
+  `apu_cycle()`), the cached mix level and the MMC1 A12 shortcut give way to the engine's per-cycle code. The game starts and plays the
+  same; it is slower, and no speed figure is kept for that mode.
+- **At conversion time**, the environment variable `RETRO_RECOMP_NES_EXACT=1` converts the game on a machine built without any of them
+  (`prepare_machine(..., fast_ppu=False, fast_audio=False, fast_mmc1=False, fast_apu=False)`, the oracle `tools/nes_ppu_selftest.py`
+  already used), in its own project folder (`nes_..._exact`). It is a diagnostic build, never what a player is given.
+
+What `--exact` does not switch: the sprite lane packs (`nes_sprite_shift.h`) and the cartridge's mapper number as a constant
+(`RR_NES_STATIC_MAPPER`) are build-time choices, so only the conversion option removes them. That option also leaves out the player shell's
+"extra sprites" display option (F5), which is a feature of the fast machine and not engine code: in the reference build the key does nothing. The state key moves with the native files, as
+with any edit of them: a quick state of an earlier export is refused cleanly.
+
 ### Discovery levels and incremental builds
 
 **Options → Nintendo NES → Discovery scan** offers four levels; *Standard* is

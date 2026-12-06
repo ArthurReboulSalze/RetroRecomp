@@ -907,6 +907,32 @@ Windows and on Linux (Debian 13 in WSL), on a busy PC:
 `snes_codegen.py` is a game input of the Super Nintendo: its game stamp moves and its exports are reconverted. No other
 machine's stamp moves. Quick states are not affected (the map keeps no state, and the state key does not include it).
 
+## NES: a reference machine to compare with, `--exact` (next release)
+
+A delivered NES game takes `--exact` (before the machine powers on) and a conversion takes `RETRO_RECOMP_NES_EXACT=1`: the fast paths of the
+machine then give way to the engine's own per-cycle code, so a game has an oracle of its own and a fast path can be set aside for one game.
+At run time `--exact` turns off the deferred PPU clock, the settled-dot path, the batched APU cycles, the cached mix level and the MMC1 A12
+shortcut; the conversion option builds the machine without any of them, and also without the sprite lane packs, in its own project folder
+(`nes_..._exact`), as a diagnostic build that a player is never given. The sprite lane packs and the cartridge's mapper number as a constant are
+build-time choices that `--exact` does not switch. Without the option nothing changes in what a game computes.
+([NES.md](NES.md#the-reference-machine---exact).) The reference build leaves out the player shell's "extra sprites" option (F5), which is a feature of
+the fast machine and not engine code: the key does nothing there.
+
+**Checked** on 6 December 2026 on five cartridges: Super Mario Bros. 3 and Kirby's Adventure (MMC3), Mega Man 2 and Zelda II (MMC1), Asterix (Europe,
+PAL). Each ran 2,400 headless frames on a fixed input as the fast machine, as the same executable with `--exact`, as the executable converted with
+`RETRO_RECOMP_NES_EXACT=1`, and with `--interp-only`: the per-frame hash lines (CPU trace, memory, registers, hardware state, picture, sound) and the
+cycle counts are the same in all four, with no interpreted cycle in the three native runs. For the three games benched before this change (Super Mario
+Bros. 3, Kirby, Mega Man 2) the default executable's hash file is also the one of the code before it. A quick state saved at frame 600 by the fast
+machine and by the reference one has the same bytes (264,378 or 272,570), and each loads into both with the same following 600 frames.
+`tools/nes_ppu_selftest.py` now takes each of its traces three times (the original machine, the optimized one, the optimized one with the switch set):
+all three are equal on every checkpoint, APU run and sprite run, NTSC and PAL, and no board runs the deferred clock under the switch.
+`--exact` is slower (about 1.3 to 3.5 times in single runs on a busy PC: no figure is kept). This is a comparison of the machine with itself, not a
+proof against a physical NES; no player has played the reference mode, and no latency was measured.
+
+**Stamps:** only the NES game stamp moves (`native/retro_nes.h`, `nes_ppu_lazy.inc`, `nes_ppu_fast.inc`, `nes_apu_batch.inc`, `nes_machine.py`,
+`nes_runtime.py`; compared with the code before this change, for the 38 machines of the registry: no host or build stamp, no other machine). NES
+exports are rebuilt at their next conversion, and the state key moves, so a quick state of an earlier NES export is refused cleanly.
+
 ## NES: smaller executables, same results (next release)
 
 Super Mario Bros. on Linux: 9.35 MB to 4.05 MB unpacked, 3.01 MB to 1.45 MB as published (UPX -9). The tested routes
