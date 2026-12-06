@@ -207,6 +207,7 @@ and the DIP page are right, real key events changed the Difficulty, and the valu
 
 In WSL (Debian 13), 3 December 2026, from `bb17f9ad` as on Windows: the nine sets of the table convert at the extended level with nothing interpreted on their routes. The traces of their delivered executables (processors, memories, picture and
 sound of every frame of the three routes: 3,600, 3,600 and 18,000) are equal to those of the Windows ones, 27 of 27, line ends apart: the routes of the table above, the corrected long routes included. The chips' 89 checks and the saves' 23 pass there too.
+Run and Gun the same way on 6 December 2026, from `44acde89`, `rungun` read in place from the Windows disk: converted with nothing interpreted, and the traces of its three routes equal to the Windows ones, 3 of 3.
 No window was opened: the display and the sound device are SDL's dummy drivers.
 
 ### 5.2 Matches on one PC
