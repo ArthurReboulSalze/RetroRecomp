@@ -23,6 +23,7 @@ KEEP_PHOTOS = 160            # Tk pictures kept for the tiles drawn or just scro
 FAVORITES, SEARCH = 'favorites', 'search'
 # Menu entries with a short note shown under the menu while they are chosen (the labels stay short).
 MENU_NOTES = {'front_end_find_cover': 'front_end_only_note', 'front_end_find_covers': 'front_end_only_note',
+              'front_end_find_by_title': 'front_end_only_note',
               'front_end_find_missing': 'front_end_only_note', 'front_end_refresh_cover': 'front_end_refresh_note'}
 
 

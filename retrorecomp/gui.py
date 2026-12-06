@@ -51,6 +51,7 @@ from .gui_drawing import (
 )
 from .gui_window import WindowMixin
 from .gui_queue import QueueMixin
+from .gui_titles import TitlesMixin
 from .gui_conversion import ConversionMixin
 from .gui_collection import CollectionMixin
 from .gui_updates import UpdatesMixin
@@ -84,7 +85,7 @@ def warm_modules():
 
 class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, UpdatesMixin, OptionsMixin,
                  SharingMixin, ReportsMixin, AccountMixin, LeaderboardMixin, FirmwareSearchMixin, MissingCoversMixin,
-                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin):
+                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin, TitlesMixin):
     """The window. Its methods live in the mixins above, one responsibility each; no name is
     defined twice, so the order of the bases decides nothing."""
     def __init__(self, app: tk.Tk):

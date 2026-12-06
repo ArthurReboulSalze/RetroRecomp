@@ -104,8 +104,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'live_queue',
                                # « Convert at low priority »: the window lowers its process while the line runs.
                                'run_priority',
-                               # A cover applied to an export's executable and its start check (never a reconversion).
-                               'cover_apply', 'cover_start',
+                               # A cover applied to an export's executable and its start check (never a reconversion); the readable
+                               # title of a dump (its fingerprint in a DAT, its media, a typed one).
+                               'cover_apply', 'cover_start', 'game_titles', 'gui_titles', 'gui_cover_search',
                                'credits_demo', 'credits_music', 'dialogs',
                                'compiled_games', 'compiled_games_view', 'memory_view',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).

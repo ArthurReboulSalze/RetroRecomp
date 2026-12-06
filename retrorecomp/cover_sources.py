@@ -139,6 +139,7 @@ class RemoteCover:
     source_page: str
     style: str  # box3d or front
     url: str | None = None  # Public only; never an authenticated media URL.
+    title: str = ''  # The game's name when the service identified the file by its checksums (screenscraper): R23's readable title.
 
 
 class _HTTPSRedirect(urllib.request.HTTPRedirectHandler):
@@ -292,6 +293,24 @@ def _identity(rom: Path, system: str) -> tuple[str, bytes | None, int]:
         return rom.name, None, 0
 
 
+TITLE_REGIONS = ('wor', 'eu', 'us', 'ss', 'jp')
+
+
+def game_name(names) -> str:
+    """ScreenScraper's name of a game (its `noms`: a region and a text each): the world name, else Europe's, the USA's, its own,
+    Japan's, else the first one given. '' when there is none."""
+    if isinstance(names, dict):
+        names = [{'region': key.removeprefix('nom_'), 'text': value} for key, value in names.items()
+                 if isinstance(value, str)]
+    rows = [(str(n.get('region', '')).casefold(), n['text'].strip()) for n in names
+            if isinstance(n, dict) and isinstance(n.get('text'), str) and n['text'].strip()]
+    for region in TITLE_REGIONS:
+        for found, text in rows:
+            if found == region:
+                return text[:160]
+    return rows[0][1][:160] if rows else ''
+
+
 def _screenscraper(account, rom, title, system, prefer3d, normalize):
     name, payload, size = _identity(rom, system)
     params = {'devid': account['devid'], 'devpassword': account['devpassword'],
@@ -355,7 +374,8 @@ def _screenscraper(account, rom, title, system, prefer3d, normalize):
     url = urllib.parse.urlunsplit(parts._replace(query=urllib.parse.urlencode(query)))
     data = request(url, 8 * 1024 * 1024, private=True)
     page = 'https://www.screenscraper.fr/gameinfos.php?' + urllib.parse.urlencode({'plateforme': SS_SYSTEMS[system], 'gameid': _number(game.get('id'))})
-    return RemoteCover('screenscraper', data, page, 'box3d' if chosen['type'].casefold() == 'box-3d' else 'front')
+    return RemoteCover('screenscraper', data, page, 'box3d' if chosen['type'].casefold() == 'box-3d' else 'front',
+                       title=game_name(names) if hashed else '')
 
 
 def _thegamesdb(account, rom, title, system, normalize):

@@ -157,6 +157,13 @@ The machine (`konami`, in development, for developers only) gains a tenth board 
   of its sort) and the new `konami_board4.c`. The catalogue grows from 75 entries to 87; the 75 earlier rows are unchanged. The GX400 machine's stamps do not move.
 - **What a player sees:** nothing; no installation offers the machine. A developer's earlier Konami 68000 export is converted again in full.
 
+## Covers: readable titles, and a title typed when the search misses (next release)
+
+Two host modules change, `artwork.py` and `cover_sources.py`: the saved cover's record and the ScreenScraper answer carry the game's name
+(a text field, never used to build a game). Their stamps move with the next release, which moves every host stamp anyway;
+no game's code, runtime or data changes, and an export made before is not affected. New modules `game_titles.py`, `gui_titles.py` and
+`gui_cover_search.py` are in no stamp (interface modules). See [BOXART.md](BOXART.md#readable-titles-and-a-title-typed-when-the-search-misses).
+
 ## Neo Geo: the Test button (next release)
 
 The cabinet's Test button, which opens the BIOS system menu (soft DIP switches, calendar, memory management), was out of reach: the game always read it as

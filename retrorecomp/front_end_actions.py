@@ -126,7 +126,8 @@ class FrontEndActions:
         items = [('play', self.play, True),
                  ('card_choose_cover', lambda: self.owner.choose_compiled_covers([game]), True),
                  ('front_end_refresh_cover', lambda: self.refresh_covers([game]), True),
-                 ('front_end_find_cover', lambda: self.find_covers([game]), True), find_missing,
+                 ('front_end_find_cover', lambda: self.find_covers([game]), True),
+                 ('front_end_find_by_title', lambda: self.find_covers_by_title(game), True), find_missing,
                  ('front_end_apply_cover', lambda: self.apply_covers([game]), True), apply_shelf]
         if self.owner.cover_undo_possible(game):
             items.append(('front_end_undo_cover', lambda: self.owner.undo_applied_cover(game), True))
@@ -231,7 +232,14 @@ class FrontEndActions:
         self.draw_tabs()
         self.draw_wall()
 
-    def find_covers(self, games, identity=None):
+    def find_covers_by_title(self, game):
+        """« Search box art by title… » (right-click, one game): ask for the title, then search by it alone."""
+        from .gui_cover_search import ask_cover_title
+        typed = ask_cover_title(self.owner.app, self.owner.tr, game.title, missed=False)
+        if typed:
+            self.find_covers([game], typed=typed)
+
+    def find_covers(self, games, identity=None, typed=''):
         """Search each game's box art online (game_details.Cards.online_cover: the image becomes the game card's cover).
         One worker at a time: a request made while another runs waits in a queue and starts when it ends. `identity`
         (the console, for « Search the missing box art ») makes a request already running or waiting be ignored; without
@@ -240,6 +248,9 @@ class FrontEndActions:
             return
         if identity is None:
             identity = tuple(sorted(game_key(game) for game in games))
+        if typed:
+            identity = (identity, typed)         # the same game again with another title is another search
+            self.typed_searches[identity] = typed
         if identity == self.search_identity or any(identity == waiting for waiting, _ in self.search_queue):
             return
         if self.searching:
@@ -250,6 +261,7 @@ class FrontEndActions:
         self.start_search(identity, list(games))
 
     def start_search(self, identity, games):
+        typed = self.typed_searches.pop(identity, '')
         self.searching = (0, len(games), 0)
         self.search_identity = identity
         self.search_games = {game_key(game): game for game in games}
@@ -260,7 +272,7 @@ class FrontEndActions:
                 if stop.is_set():
                     return
                 try:
-                    payload = self.cards.online_cover(game)
+                    payload = self.cards.online_cover(game, typed) if typed else self.cards.online_cover(game)
                 except Exception:
                     payload = None
                 found += bool(payload)

@@ -176,6 +176,17 @@ The executable download page must also link to that archive. No ROMs, box art,
 personal settings, compilation
 memories or generated commercial game executables accompany this release.
 
+## Game names fetched by the converter
+
+When the player allows online look-ups (the « online covers » setting), the converter reads the game names of the
+[libretro-database](https://github.com/libretro/libretro-database) No-Intro DATs (`metadat/no-intro/`, at the pinned commit
+`5be9953e8eeb`, from raw.githubusercontent.com) to give a game a readable title from its checksums. The names are those of the
+No-Intro project, and of Redump for disc machines once those are read. The repository is licensed CC BY-SA 4.0
+(<https://creativecommons.org/licenses/by-sa/4.0/>), credit: libretro-database contributors; No-Intro; Redump. No file of
+it is in this repository, the converter or its installers, and Retro-Recomp redistributes none: the player's own converter fetches
+each DAT into the player's cache, sends nothing about the player or the games (a whole DAT per machine, matched on the PC),
+and keeps only a table of names by checksum. See [BOXART.md](docs/BOXART.md#readable-titles-and-a-title-typed-when-the-search-misses).
+
 ## Linux menu bitmap font
 
 Linux drag-and-drop and protected cover accounts use tkinterdnd2/tkdnd and
