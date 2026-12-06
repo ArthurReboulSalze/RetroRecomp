@@ -420,7 +420,8 @@ class SeveralGamesTests(unittest.TestCase):
     def test_the_window_adds_one_row_per_game(self):
         from types import SimpleNamespace
         from retrorecomp.gui_queue import QueueMixin
-        prepared = QueueMixin._prepare_path(SimpleNamespace(), self.path, 'auto', self.folder / 'Games')
+        window = SimpleNamespace(readable_title=lambda item, has_export: None)
+        prepared = QueueMixin._prepare_path(window, self.path, 'auto', self.folder / 'Games')
         rows = QueueMixin._prepared_rows(prepared)
         self.assertEqual([(row['status'], row['item'].variant) for row in rows], [('waiting', slave) for slave in self.SLAVES])
 
