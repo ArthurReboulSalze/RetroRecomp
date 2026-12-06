@@ -162,6 +162,16 @@ look before you press.
   `.build/stamp-guard/stamps.py` against lead/wave3).
 - **Also:** `tools/hostkit_shell_stubs.h` gets the no-op `rrhk_motion_load` the gyro merge left out; the controls self-test links again.
 
+## Smaller lookup tables in the generated code (next release)
+
+The maps a conversion writes from each ROM position to its native step or function are written by one shared helper, `retrorecomp/dense_tables.py`: the narrowest
+unsigned type that holds every value, and pages written once where long runs are empty or repeat (an idea from popcar2's SNES pull request). Each machine's
+generator moves to it on its own branch, with its own proof: the same native code, the same counted fallback, the same reference comparisons, a smaller
+executable. The helper is in the game stamps of the machines whose generator uses it, twenty in all: CPS-1 and CPS-2, the Game Boy and Color, and the groups
+of the Neo Geo code generator, the arcade 68000 boards and the Mega Drive Z80 generator (Neo Geo, X68000, Amiga 500 and 1200, Atari ST, Mega Drive,
+Mega-CD, 32X, System 16, 18, 24 and 32, X Board, Y Board, Konami, GX400). Their exports are upgraded. The banked Z80 chain (Master System, Game Gear,
+SG-1000, ColecoVision, MSX, CPC, ZX Spectrum) uses its C twin, `native/dense_table_emit.h`, which writes the same text.
+
 ## Every machine: a game whose every test route is still or black is said so (next release)
 
 A conversion compares the native game with the same machine interpreted, so a game that is black on both sides was delivered as validated (Impact
