@@ -75,6 +75,7 @@ class MachineTests(unittest.TestCase):
             extra = machine.controls(games[name])
             mapped = arcade_game.controls(machine.MACHINE, games[name])
             self.assertEqual(len(arcade_game.toggle_numbers(machine.MACHINE, mapped, extra)), levers, name)
+            self.assertEqual(arcade_game.toggle_notices(extra), [(1, 1, 'Gear Shift')] * levers, name)     # the window says « Gear: High/Low »
 
     def test_a_gun_game_has_its_aim(self):
         for name, game in self.games.items():

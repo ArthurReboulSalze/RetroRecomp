@@ -33,8 +33,10 @@ AIM = {'init_jpark': {'x': (((0, 0x40), (118, 0x90), (319, 0xc0)), ((0, 0x40), (
        'init_alien3': {'x': (((0, 0), (319, 255)),) * 2, 'y': (((8, 1), (200, 255)),) * 2}}
 
 
-# The gear lever of two driving games keeps its place (PORT_TOGGLE in MAME's description, by the name of the set's input ports).
-LEVERS = {'slipstrm': (('P1_A', 0x01),), 'radr': (('P1_A', 0x01),)}
+# The gear lever of two driving games keeps its place (PORT_TOGGLE in MAME's description, by the name of the set's input ports). MAME names it « Gear
+# Change »; 'Gear Shift' is the shared player's name of a two-place lever, so the window says « Gear: High/Low ». Moved from its power-on place is HIGH:
+# seen on Slip Stream (docs/SYSTEM32.md, « The gear lever »); Rad Rally never runs.
+LEVERS = {'slipstrm': (('P1_A', 0x01, 'Gear Shift'),), 'radr': (('P1_A', 0x01, 'Gear Shift'),)}
 
 
 def _along(points, size: int) -> bytes:
