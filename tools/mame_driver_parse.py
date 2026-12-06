@@ -290,7 +290,7 @@ def input_ports(text: str, macros: dict, strings: dict) -> dict:
                     params, template = functions[call]
                     for param, value in zip(params, args):
                         template = re.sub(r'\b' + param + r'\b', value, template)
-                    walk(template)
+                    walk(re.sub(r'\s*##\s*', '', template))     # the preprocessor's token pasting (IPT_START##player)
                 elif call == 'PORT_INCLUDE':
                     build(args[0], ports, depth + 1)
                 elif call in ('PORT_START', 'PORT_MODIFY'):

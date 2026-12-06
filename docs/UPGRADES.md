@@ -148,6 +148,15 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Konami 68000: the board of Run and Gun (next release)
+
+The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).
+
+- **What moves:** the **game** stamp of every Konami 68000 set: `konami_board.c` (the bank of the sound ROM may start past its first bytes, the board's work RAM may be larger,
+  a board file may bring its own sound event, colours and saved state), `konami_board2.c`, `konami_board3.c`, `konami_internal.h`, `k053247.c`/`.h` (the 055673's layout, the order
+  of its sort) and the new `konami_board4.c`. The catalogue grows from 75 entries to 87; the 75 earlier rows are unchanged. The GX400 machine's stamps do not move.
+- **What a player sees:** nothing; no installation offers the machine. A developer's earlier Konami 68000 export is converted again in full.
+
 ## Neo Geo: the Test button (next release)
 
 The cabinet's Test button, which opens the BIOS system menu (soft DIP switches, calendar, memory management), was out of reach: the game always read it as

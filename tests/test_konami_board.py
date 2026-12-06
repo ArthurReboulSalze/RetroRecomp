@@ -108,9 +108,15 @@ class RouteTests(unittest.TestCase):
         self.assertEqual({game['board'] for game in games}, set(konami_machine.BOARDS))
         self.assertEqual([game['set'] for game in games if konami_machine.refusal(game)], [])
         for game in games:          # the ports of every set are ports of the player's table, and its controls and switches can be written
-            machine = konami_machine.XMEN if game['board'] == 'xmen' else konami_machine.MACHINE
+            machine = {'xmen': konami_machine.XMEN, 'rng': konami_machine.RNG}.get(game['board'], konami_machine.MACHINE)
             self.assertLessEqual({port for port, entry in game['inputs'].items() if port != 'EEPROMOUT'}, set(machine.ports))
             self.assertIn(game['set'], arcade_game.game_source(machine, game, game['title']))
+
+    def test_the_sound_bank_of_run_and_gun_starts_past_its_fixed_part(self):
+        game = konami_catalogue.by_set()['rungun']        # rungun.cpp: the bank's eight pages from 0x10000 of the sound ROM
+        _, (sound,) = konami_machine.processors(game, bytes(0x300000))
+        self.assertEqual((sound.swept, sound.observed, sound.ram), (((0, 0x8000),), ((0x10000, 0x30000),), ((0xc000, 0xe000),)))
+        self.assertEqual(konami_machine.audio_model(game)['rate'], 48000)
 
     def test_the_sound_bank_of_xmen_follows_what_a_run_saw(self):
         game = konami_catalogue.by_set()['xmen']

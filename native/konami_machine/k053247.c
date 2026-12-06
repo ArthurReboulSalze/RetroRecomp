@@ -18,8 +18,32 @@ int k053247_init(k053247 *chip, const uint8_t *rom, size_t rom_size, int dx, int
     return 1;
 }
 
+/* Run and Gun's layout (MAME's spritelayout2): a row of a cell is 8 bytes, the left half's four planes then the right half's, the highest plane in the last byte of each. */
+int k055673_init(k053247 *chip, const uint8_t *rom, size_t rom_size, int dx, int dy, k053247_wiring wiring, void *board)
+{
+    if (!k053247_init(chip, rom, rom_size, dx, dy, wiring, board)) return 0;
+    for (size_t cell = 0; cell < rom_size / 128; cell++)
+        for (int y = 0; y < 16; y++)
+            for (int x = 0; x < 16; x++) {
+                const uint8_t *b = rom + cell * 128 + (size_t)(y * 8 + (x >= 8 ? 4 : 0));
+                const int bit = 7 - (x & 7);
+                chip->pixels[cell * 256 + (size_t)(y * 16 + x)] = (uint8_t)((b[3] >> bit & 1) << 3 | (b[2] >> bit & 1) << 2 | (b[1] >> bit & 1) << 1 | (b[0] >> bit & 1));
+            }
+    return 1;
+}
+
+/* Four bits a pixel: the address the 053246's registers hold, a group of four words, then the half the offset asks for. */
+uint16_t k055673_rom_word(const k053247 *chip, unsigned offset)
+{
+    uint32_t word = ((uint32_t)chip->regs[6] << 16 | (uint32_t)chip->regs[7] << 8 | chip->regs[4]) >> 2 << 2;
+    if (!(offset & 4)) word += 2;
+    word += offset & 3;
+    const size_t at = (size_t)word * 2 & (chip->rom_size - 1);
+    return (uint16_t)(chip->rom[at] | chip->rom[at + 1] << 8);
+}
+
 void k053247_free(k053247 *chip) { free(chip->pixels); chip->pixels = NULL; }
-void k053247_reset(k053247 *chip) { memset(chip->regs, 0, sizeof chip->regs); chip->rom_reading = 0; }
+void k053247_reset(k053247 *chip) { memset(chip->regs, 0, sizeof chip->regs); chip->rom_reading = 0; chip->ascending = 0; }
 
 uint8_t k053246_read(const k053247 *chip, unsigned offset)
 {
@@ -34,12 +58,12 @@ void k053247_draw(const k053247 *chip, const sprite_target *t)
     int list[256], count = 0;
     const int flip_screen_x = chip->regs[5] & 1, flip_screen_y = chip->regs[5] & 2;
     for (int at = 0; at < 0x800; at += 8) if (chip->ram[at] & 0x8000) list[count++] = at;
-    /* The smallest depth is the closest. The exchanges are MAME's, so that equal depths end in its order. */
+    /* The smallest depth is the closest, or the largest with `ascending`. The exchanges are MAME's, so that equal depths end in its order. */
     for (int y = 0; y < count - 1; y++) {
         int at = list[y], depth = chip->ram[at] & 0xff;
         for (int x = y + 1; x < count; x++) {
             const int other = list[x], other_depth = chip->ram[other] & 0xff;
-            if (depth <= other_depth) { depth = other_depth; list[x] = at; list[y] = at = other; }
+            if (chip->ascending ? depth >= other_depth : depth <= other_depth) { depth = other_depth; list[x] = at; list[y] = at = other; }
         }
     }
     for (int n = count - 1; n >= 0; n--) {                      /* from the closest to the farthest */

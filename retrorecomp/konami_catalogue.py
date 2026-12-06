@@ -7,7 +7,7 @@ from functools import lru_cache
 from .capcom_catalogue import files as catalogue_files, load_catalogue
 
 RESOURCE = 'assets/konami-catalogue.json'
-SHA256 = '645f490e0432a4c324ce97287fb09e2427ccd9f3712195208713bda94ea9e1a4'
+SHA256 = 'f6e4ef05f3df2f3b23bc806924e6bbfe4967e9ac8c669f20c6c5c6ac7b3dfaaa'
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 1024 * 1024
 LABEL = 'Konami'
@@ -16,7 +16,8 @@ REASONS = {
     'not_working': 'This set is not working in its reference description.',
     'no_sound_cpu': 'Cue Brick, a board without a sound processor, is not supported yet.',
     'rotation_board': 'Premier Soccer, a board with a rotating layer and another sound chip, is not supported yet.',
-    'two_screens': 'The six-player X-Men, a cabinet with two screens, is not supported yet.',
+    'two_screens': 'A cabinet with two screens (the six-player X-Men, the twin Run and Gun) is not supported yet.',
+    'two_screens_demux': 'This is the two-screen setup of Run and Gun or Slam Dunk, not supported yet; the same ROMs convert as the one-screen set of the same version.',
     'incomplete_dump': 'Part of this set has never been dumped.'}
 
 
