@@ -14,6 +14,7 @@ from .report_schema import fallback_summary
 from .paths import ROOT, APP_NAME, games_root, data_directory
 from .i18n import log_text
 from .dropfiles import enable_file_drop
+from . import rom_patch
 from .systems import find_profile, get_profile
 from .systems.registry import discover_games, folder_profiles
 from .themes import PALETTE as COLORS
@@ -37,6 +38,16 @@ def rom_patterns() -> str:
         extensions.update(dict.fromkeys(getattr(profile, 'extensions', ()) or ()))
     return ' '.join('*' + extension for extension in extensions)
 
+
+
+def conversion_log(result: dict, item) -> Path | None:
+    """The conversion log of a queue row: the one its conversion in this window wrote, else the newest one of its title
+    (game_logs: datas/logs/conversions); None when there is none."""
+    from .game_logs import latest_conversion_log
+    written = result.get('conversion_log')
+    if written and Path(written).is_file():
+        return Path(written)
+    return latest_conversion_log(item.title) if item is not None and getattr(item, 'title', None) else None
 
 class QueueMixin:
     """The queue of ROMs: restoring it, dropping and importing paths, the list and its menu."""
@@ -304,6 +315,7 @@ class QueueMixin:
                                       'created_experimental' if report.get('status') == 'experimental' else 'created')
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
+        self.readable_title(item, prepared['result'] is not None)     # gui_titles: from the cache only, never a request
         return prepared
 
     def _insert_prepared(self, prepared):
@@ -329,6 +341,7 @@ class QueueMixin:
 
     def _finish_adding(self):
         self.count.set(f'{len(self.items)} ROM' + ('s' if len(self.items) != 1 else ''))
+        self.learn_titles()          # gui_titles: the DATs the new rows' machines lack, then their readable titles
         self.update_empty_state()
         self.apply_queue_sort()      # added rows take their place in a sorted list
         self.selection_changed()     # the queue's estimate follows what was added
@@ -505,18 +518,107 @@ class QueueMixin:
             for label in (self.tr('auto'), *(mode.upper() for mode in get_profile(item.system).video_modes)):
                 video.add_radiobutton(label=label, variable=self.video_name, value=label, command=self.change_video)
             menu.add_cascade(label=self.tr('video_timing'), menu=video, state=state(free))
+        patchable = one and free and not getattr(self, 'patching', False) and item is not None and rom_patch.offered(item)
+        menu.add_command(label=self.tr('apply_patch'), command=lambda: self.apply_patch_to(rows[0]), state=state(patchable))
+        # A hack that makes the game a sibling machine's (a Game Boy « DX » colour hack, GG2SMS): the same entry, as that machine.
+        for other in (rom_patch.other_machines(item.system) if patchable else []):
+            menu.add_command(label=self.tr('apply_patch_as', machine=other.name),
+                             command=lambda other=other.id: self.apply_patch_to(rows[0], result_system=other))
+        if patchable and rom_patch.has_copier_header(item.path):
+            # An old patch made on the headered dump: the IPS goes on the file as it is, not on the image without the header.
+            menu.add_command(label=self.tr('apply_patch_on_file'), command=lambda: self.apply_patch_to(rows[0], on_file=True))
         menu.add_separator()
         menu.add_command(label=self.tr('open_rom_folder'), state=state(item is not None),
                          command=lambda: item and open_local(item.path.parent))
         executable = result.get('executable')
         menu.add_command(label=self.tr('open_game_folder'), state=state(bool(executable)),
                          command=lambda: executable and open_local(Path(executable).parent))
+        # What the conversion said (datas/logs/conversions): this window's, else the newest one of the game's title.
+        log = conversion_log(result, item) if one else None
+        menu.add_command(label=self.tr('open_conversion_log'), state=state(log is not None),
+                         command=lambda: log and open_local(log))
         menu.add_separator()
         menu.add_command(label=self.tr('remove_from_list', count=len(rows)), command=self.remove_selected,
                          state=state(free))
         menu.add_command(label=self.tr('clear'), command=self.clear, state=state(free))
         menu.add_command(label=self.tr('select_all'), command=self.select_all_rows)
         popup_menu(menu, event.x_root, event.y_root)
+
+    def apply_patch_to(self, row, result_system=None, on_file=False):
+        """« Apply a hack / translation… »: the player picks a patch file they already have; a copy of the dump is patched in
+        the data folder (rom_patch.py) and joins the list as a game of its own, « Title [hack] ». The dump is only read.
+        One patch at a time (`patching` greys the entry); a conversion started meanwhile keeps its queue as it is."""
+        item = self.items.get(row)
+        if item is None or self.busy or self.updating or getattr(self, 'patching', False):
+            return
+        # Several files at once for a game on several disks (one patch per disk); one for any other game.
+        chosen = filedialog.askopenfilenames(parent=self.app, title=self.tr('pick_patch'), initialdir=item.path.parent,
+            filetypes=[('Patch', ' '.join('*' + suffix for suffix in rom_patch.PATCH_SUFFIXES)), ('All files', '*.*')])
+        if not chosen:
+            return
+        # A patch that makes the game another machine's says so in its name or its readme (« GG2SMS »): the player confirms.
+        suggested = None if result_system else rom_patch.suggested_system(Path(chosen[0]), item.system)
+        if suggested and messagebox.askyesno(APP_NAME, self.tr('patch_other_machine',
+                machine=get_profile(suggested).name, original=get_profile(item.system).name), parent=self.app):
+            result_system = suggested
+        self.patching = True
+        self.messages.put(('log', self.tr('patch_applying', title=item.title)))
+        outcome = {}
+
+        def worker():
+            try:
+                outcome['game'] = rom_patch.apply(item.path, [Path(path) for path in chosen], system=item.system, result_system=result_system,
+                                                  on_file=on_file)
+            except rom_patch.PatchError as error:
+                outcome['error'] = error
+            except OSError as error:
+                outcome['error'] = rom_patch.PatchError('patch_unreadable', str(error))
+
+        thread = threading.Thread(target=worker, daemon=True, name='retro-recomp-patch')
+        thread.start()
+
+        def poll():
+            try:
+                if not self.app.winfo_exists():
+                    return
+                if thread.is_alive():
+                    self.app.after(100, poll)
+                    return
+            except tk.TclError:
+                return                       # the window closed while the copy was being patched
+            self.patch_finished(outcome)
+        poll()
+
+    def patch_finished(self, outcome):
+        self.patching = False
+        error = outcome.get('error')
+        if error is not None:
+            values = {'expected': '', 'found': '', 'feature': '', **error.values}
+            reason = self.tr(error.key, **values) if error.key in rom_patch.WINDOW_KEYS else str(error)
+            self.messages.put(('log', self.tr('patch_refused', reason=reason)))
+            messagebox.showwarning(APP_NAME, self.tr('patch_refused', reason=reason), parent=self.app)
+            return
+        game = outcome['game']
+        if self.busy or self.updating:
+            # A conversion started while the copy was patched: its queue is left as it is. The copy stays in datas/patched,
+            # and applying the patch again later finds it (rom_patch reuses it).
+            self.messages.put(('log', self.tr('patch_kept_aside', title=game.title)))
+            return
+        check = self.tr('patch_check_done' if game.record['patch']['checked'] else 'patch_check_none')
+        crc = game.record.get('original', {}).get('crc32')
+        form = game.record['patch'].get('applied_form') or ''
+        if crc and form in rom_patch.FORM_WORDS:
+            # The patch went on the machine's own image (no copier header, its byte order): said, with those bytes' CRC32.
+            check += ' ' + self.tr('patch_form_' + form, crc=crc)
+        elif crc and not game.record['patch']['checked']:
+            check += ' ' + self.tr('patch_dump_crc', crc=crc)       # the same ROM can sit under two names (MSX row, 6 Dec)
+        self.messages.put(('log', self.tr('patch_applied', title=game.title, check=check)))
+        self.add_paths([game.path])
+        wanted = Path(game.path).resolve()
+        row = next((row for row, item in self.items.items() if Path(item.path).resolve() == wanted), None)
+        if row is not None:
+            self.table.selection_set(row)
+            self.table.see(row)
 
     def remove_selected(self):
         if self.busy:

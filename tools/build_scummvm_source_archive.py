@@ -35,7 +35,9 @@ four host kit files named in KIT_FILES of retrorecomp/scummvm_build.py (native/s
 native/hostkit/shell/rrhk_crts.inc, native/hostkit/shell/rrhk_crt_shader.inc) into
 scummvm/backends/graphics/surfacesdl/rr-crt/kit/ (copy_kit), where patch 0004's rr-crt.c includes them, and write the
 function rrhk_profile_name_ok of native/hostkit/shell/rrhk_input.c to scummvm/backends/fs/packed/kit/rr_profile_name.inc
-(kit_excerpt), which patch 0005's rr-profile.c includes. Then build
+(kit_excerpt), which patch 0005's rr-profile.c includes, and the first copy of a profile of native/hostkit/shell/rrhk_profile_switch.inc
+(from `static unsigned unit_lower(` up to the function that writes the file) to scummvm/backends/fs/packed/kit/rr_profile_copy.inc
+(kit_copy_excerpt), which it includes too. Then build
 as retrorecomp/scummvm_build.py does: FreeType static (no zlib, png, bzip2, HarfBuzz, Brotli); the audio decoders
 static into one prefix (libogg, libvorbis, libFLAC with CMake and the options of _build_codecs; libmad from its
 tarball with the two Debian patches of native/scummvm/libmad applied in the order of LIBMAD_PATCHES (patch -p1), compiled file by file with the configuration _build_libmad writes, no autotools); ScummVM's
@@ -96,7 +98,7 @@ def main(argv: list[str]) -> int:
             if path.is_file():
                 archive.add(path, arcname=f'{top}/{path.relative_to(ROOT).as_posix()}')
         archive.add(ROOT / 'retrorecomp' / 'scummvm_build.py', arcname=f'{top}/retrorecomp/scummvm_build.py')
-        for name in (*build.KIT_FILES, build.KIT_EXCERPT_SOURCE):
+        for name in (*build.KIT_FILES, build.KIT_EXCERPT_SOURCE, build.KIT_COPY_SOURCE):
             archive.add(ROOT / name, arcname=f'{top}/{name}')
         for name in ('crt-lottes.md', 'audio-decoders.md'):
             archive.add(ROOT / 'licenses' / name, arcname=f'{top}/licenses/{name}')

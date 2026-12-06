@@ -60,10 +60,12 @@ file, and a match teaches nothing. The next conversion takes the file in and giv
 
 ## Command line of a game
 
-`--headless --frames N --script FILE --trace FILE --report FILE --reference --pcm FILE --save-state FILE --save-at N --load-state FILE --ignore-load-error --checkpoint N
+`--headless --set-guns --frames N --script FILE --trace FILE --report FILE --reference --pcm FILE --save-state FILE --save-at N --load-state FILE --ignore-load-error --checkpoint N
 FILE --capture FOLDER --capture-every N --performance-report FILE --measure-from N --snapshot-check --dips PORT:VALUE,...`
 
-A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`: pad words in hexadecimal, held until the next line. A trace line is
+A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`: pad words in hexadecimal, held until the next line. `--set-guns` first plays the
+set's own gun adjustment (`ArcadeGame.gun_setting`, [HOST_KIT D49](HOST_KIT.md#d49)) unseen, then starts again from frame 0 with the memory it wrote, as the window does on a
+first start. A trace line is
 `frame,cpu,ram,image,pcm,values`.
 
 ## Limits today
@@ -80,6 +82,10 @@ A script line is `frame p1 [p2 ... p6] [aSLOT=VALUE ...] [gN=X,Y | gN=off ...]`:
 - Screen 0 only.
 - **A spring** (`ARCADE_SPRING`: a bat, a handle that comes back): the right stick's X or Y says where it goes, or two buttons the game does not read, and it moves by `key_delta` a frame at most, so a
   lever whose notches the game counts passes every one. A set with pedals cannot have one (they use the same two words of a seat): the generator refuses it. Nobody has tried one by hand.
+- **A gun off the picture keeps its place** and the board is told (`ArcadeGun.offscreen`). The place is the core's (`arcade_core.c`), in the quick states, the snapshots and, in a gun set,
+  the digest: a frame that a match runs again gives the board the place it had. A quick state of an earlier development build is refused.
+- **A gun in the window is a share of the picture** (`ArcadeGun.share`, `arcade_gun_x` and `arcade_gun_y` in a board), because the kit's units are a 4:3 picture's (299 across for 224 lines), not the
+  board's pixels: until 3 December 2026 the shots fell short of the reticle, by 21 pixels at the right edge of a 320-pixel picture. Scripts give pixels (`g0=X,Y`).
 - **A control that keeps its place** (a two-position gear lever, MAME's PORT_TOGGLE): the machine names it in `controls(game)['toggles']`, by port and mask. Each press changes it.
   Its place is in the states, the snapshots and the digest, and a restart puts it back at rest. The screen does not show where it is.
 - **A control that depends on a switch** (a coin slot, MAME's PORT_CONDITION): `controls(game)['when']`, with the switch's port, mask and value. The catalogues do not carry MAME's

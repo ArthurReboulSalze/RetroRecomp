@@ -30,7 +30,11 @@ extern "C" {
 
 /* ------------------------------------------------------------------ what a frame receives */
 
-typedef struct { int16_t x, y; uint8_t offscreen; } ArcadeGun;      /* in pixels of the board's own picture, before any rotation; the trigger is in the ports */
+/* Where a gun points in the board's own picture, before any rotation; the trigger is in the ports. `share` 0 (a script): pixels. 1 (the window): the share of the width
+ * and of the height, 0 to 32767; the board makes pixels of it with the size its own state says, so a frame run again gives the same. A board reads it with the two functions below. */
+typedef struct { int16_t x, y; uint8_t offscreen, share; } ArcadeGun;
+static inline int arcade_gun_x(const ArcadeGun *gun, int width) { return gun->share ? gun->x * width >> 15 : gun->x; }
+static inline int arcade_gun_y(const ArcadeGun *gun, int height) { return gun->share ? gun->y * height >> 15 : gun->y; }
 typedef struct {
     /* Each port as the board reads it, the switches included: MAME's value (a pressed control already cleared or set its bits). */
     uint32_t port[ARCADE_PORTS];
@@ -164,6 +168,9 @@ typedef struct {
     uint32_t condition_mask, condition_value;
 } ArcadeDip;
 
+typedef enum { ARCADE_TOGGLE_SWITCH, ARCADE_TOGGLE_GEAR } ArcadeToggleForm;
+typedef struct { uint8_t number, form; const char *name; } ArcadeToggle;      /* form: ArcadeToggleForm; name: the catalogue's, ASCII */
+
 typedef struct {
     const char *set, *title, *version;
     int players;                        /* 1 to ARCADE_SEATS */
@@ -179,6 +186,12 @@ typedef struct {
     const ArcadeControl *controls; int control_count;
     const ArcadeAnalog *analogs; int analog_count;
     const ArcadeDip *dips; int dip_count;
+    /* A gun set's own adjustment (D49: a gun game starts calibrated), as script rows (« frame p1 p2 ... gN=X,Y », arcade_main.c): what the conversion's routes play
+     * from a blank memory; NULL for a set without one. Inputs only, our own: no ROM byte. */
+    const char *gun_setting;
+    /* The controls that keep their place and say so when they change (the window's notice): `number` is ArcadeControl.toggle. A gear lever is in low gear at
+     * power-on (its first place) and says « Gear: High/Low »; another says « NAME: ON/OFF ». A toggle not listed here changes without a word. */
+    const ArcadeToggle *toggles; int toggle_count;
 } ArcadeGame;
 extern const ArcadeGame arcade_game;
 

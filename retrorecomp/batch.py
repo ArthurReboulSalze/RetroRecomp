@@ -18,6 +18,7 @@ from . import core_budget
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
+from .rom_patch import patched_title
 from .systems import (ALL_PROFILES, profile_for_path, get_profile, drop_foreign_options,
                       UnsupportedConsoleError, ConsoleMismatchError)
 
@@ -51,6 +52,9 @@ class BatchItem:
     selected_system: str = ""
     unknown: bool = False
     skipped: bool = False
+    # The title a readable one replaced (gui_titles: the file's own name) and whether a readable one was looked for already.
+    file_title: str = ""
+    title_checked: bool = False
 
     @property
     def key(self) -> str:
@@ -65,6 +69,8 @@ def identify(path: Path, selected_system: str | None = None) -> BatchItem:
         rom = system.read_rom(path)
         if system.title_from_romset:
             title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", rom.title.split(' / ',1)[0]).strip() or path.stem
+        # A copy the player patched (rom_patch.py) keeps « Title [hack] », which the bracket rule above would drop.
+        title = patched_title(path) or title
         byte_size = rom.size if hasattr(rom, 'size') else len(rom.data)
         return BatchItem(path, title, system.id, rom.sha256, byte_size,
                          video_hint=system.default_video_mode(path),
@@ -585,6 +591,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         emit(f"{item.title} : {result['message']}")
     except Exception as exc:
         result.update(status="error", message=str(exc))
+        import traceback
+        result['_trace'] = traceback.format_exc()[-6000:]       # for its conversion log only, never kept
         if _past_time_limit(exc):
             result['timed_out'] = True
         emit(f"{item.title} : {exc}")
@@ -605,6 +613,26 @@ def _past_time_limit(error: BaseException | None) -> bool:
 
 
 def _convert_in_budget(parallel_games, *args):
+    """One game of a batch (the window's queue, the command line, Reconvert in the collection), and what it said kept in
+    `datas/logs/conversions` (game_logs.write_conversion_log; 4 December 2026, a player saw only « Error »): its lines, its
+    outcome, the trace of a failure. The result names the file (`conversion_log`)."""
+    from .game_logs import write_conversion_log
+    lines, emit = [], args[8]
+
+    def recorded(message):
+        lines.append(message)
+        emit(message)
+    result = _convert_admitted(parallel_games, *args[:8], recorded, *args[9:])
+    trace = result.pop('_trace', None)
+    if result.get('status') in ('success', 'error', 'stopped'):
+        options = args[9] if len(args) > 9 and isinstance(args[9], dict) else {}
+        path = write_conversion_log(args[1].title, lines, result, options.get('language') or 'en', trace)
+        if path is not None:
+            result['conversion_log'] = str(path)
+    return result
+
+
+def _convert_admitted(parallel_games, *args):
     # Context-local caps cannot leak between simultaneous workers.
     from .platforms import compilation_budget
     from .core import stop_requested

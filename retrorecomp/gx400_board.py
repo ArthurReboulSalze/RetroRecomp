@@ -161,9 +161,15 @@ def routes(game: dict, identity: str, level: str, frames: int) -> list[tuple[str
 KINDS = {'paddle': 'ARCADE_WHEEL', 'dial': 'ARCADE_DIAL', 'pedal': 'ARCADE_PEDAL'}
 
 
+# MAME's PORT_NAME of the buttons that keep their place, by (port, mask): the window says each change (arcade_game.toggle_notices). Konami GT's lever,
+# nemesis.cpp « Gear Shift », IP_ACTIVE_HIGH: moved from its power-on place it is the high gear, read from the dials on the board model (6 December 2026:
+# about 45 km/h for a thousand turns of the engine against about 30). The catalogue keeps no name (tools/mame_driver_parse.toggles, shared with other boards).
+TOGGLE_NAMES = {('IN1', 0x10): 'Gear Shift'}
+
+
 def controls(game: dict) -> dict:
     """The gear levers that keep their place, the wheel (slot 0) and the pedal (slot 1) for the player."""
-    return {'toggles': [tuple(row) for row in game['toggles']],
+    return {'toggles': [(port, mask, TOGGLE_NAMES[port, mask]) if (port, mask) in TOGGLE_NAMES else (port, mask) for port, mask in game['toggles']],
             'analogs': [(KINDS[c['kind']], c['player'] - 1, c['channel'], int(c['reverse']), int(c['kind'] == 'pedal'), c['min'], c['max'], c['default'], c['sensitivity'], c['key_delta'])
                         for c in wheel(game)]}
 

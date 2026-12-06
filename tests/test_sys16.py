@@ -167,6 +167,23 @@ class BoardTests(unittest.TestCase):
                     if not module.convertible(game):
                         self.assertEqual(len(sys16_project.board_bytes(module.board(game), game)), 3)
 
+    def test_an_fd1089_is_undone_for_the_place_where_the_game_reads_each_rom(self):
+        """The address's bits 16 to 23 are in its rule, and Aurail reads its second ROMs at 80000 (MAME, and the map the board looks at each frame)."""
+        key, program = bytes(8192), bytes(range(256)) * 0x800
+        for name, kind, asked in (('aurail1', 'fd1089b', [(0x40000, 0), (0x40000, 0x80000)]), ('aurailj', 'fd1089a', [(0x40000, 0), (0x40000, 0x80000)]), ('wb35', 'fd1089a', [(0x80000, 0)]),
+                                  ('aliensyn3', 'fd1089a', [(0x80000, 0)])):
+            game, calls = sys16_catalogue.by_set()[name], []
+
+            def two_images(given, rom, given_key, label, address):
+                calls.append((len(rom), address))
+                self.assertEqual((given, given_key), (kind, key))
+                return rom[::-1], rom
+            built = {'maincpu': program, 'maincpu:key': key, 'soundcpu': bytes(0x8000), 'tiles': b'', 'gfx1': b'', 'sprites': b''}
+            with mock.patch('retrorecomp.arcade_regions.members', lambda *_: {}), mock.patch('retrorecomp.arcade_regions.assemble', lambda *_: built),                  mock.patch('retrorecomp.sega_decrypt.two_images', two_images):
+                images = sys16_project.regions(sys16_board.board(game), game, None)
+            self.assertEqual((calls, images['maincpu'] == program, len(images['opcodes'])), (asked, True, len(program)), name)
+            self.assertNotIn(key, images.values())
+
     def test_the_baseball_games_are_refused_and_their_controls_are_ready(self):
         """The maintainer's word is waited for: somebody has to try the bat by hand. Their board, controls and routes exist."""
         from retrorecomp import arcade_game
@@ -197,7 +214,8 @@ class BoardTests(unittest.TestCase):
         for _, frames, script in rows:
             at = [int(row.split()[0]) for row in script.splitlines()]
             self.assertEqual((at, at[-1] < frames), (sorted(at), True))
-            self.assertTrue(script.startswith('\n'.join(sys18_board.gun_setting())))
+            self.assertTrue(script.startswith('\n'.join(sys18_board.gun_setting(game))))
+        self.assertIsNone(sys18_board.gun_setting(sys18_catalogue.by_set()['shdancer']))
 
     def test_player_one_has_a_coin_whatever_the_chutes_are(self):
         from retrorecomp import arcade_game

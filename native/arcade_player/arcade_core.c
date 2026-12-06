@@ -6,11 +6,13 @@
 static const ArcadeBoard *board;
 static uint32_t frame;
 static int32_t position[ARCADE_ANALOGS];
+static ArcadeGun aimed[ARCADE_GUNS];             /* where each gun pointed last: off the picture a gun keeps its place, in the states too */
 static uint32_t kept, pressed;                  /* the toggles: their place, and which were held at the last frame */
 static uint32_t dip_bits[ARCADE_PORTS], dip_mask[ARCADE_PORTS];
 
 const ArcadeBoard *arcade_machine(void) { return board; }
 uint32_t arcade_frame_index(void) { return frame; }
+uint32_t arcade_toggles_kept(void) { return kept; }
 const char *arcade_stopped(void) { return board->stopped ? board->stopped() : NULL; }
 
 /* ------------------------------------------------------------------ switches */
@@ -77,6 +79,7 @@ size_t arcade_dips_text(char *out, size_t capacity)
 static void rest(void)
 {
     kept = pressed = 0;
+    memset(aimed, 0, sizeof aimed);
     frame = 0;
     memset(position, 0, sizeof position);
     for (int n = 0; n < arcade_game.analog_count; ++n) position[arcade_game.analogs[n].slot] = arcade_game.analogs[n].centre;
@@ -200,20 +203,41 @@ void arcade_frame(const ArcadeHeld *held)
         if (held->analog_given >> slot & 1) position[slot] = limited(slot, held->analog[slot]);
         inputs.analog[slot] = position[slot];
     }
-    memcpy(inputs.gun, held->gun, sizeof inputs.gun);
+    for (int gun = 0; gun < ARCADE_GUNS; ++gun) {
+        if (!held->gun[gun].offscreen) aimed[gun] = held->gun[gun];
+        inputs.gun[gun] = aimed[gun];
+        inputs.gun[gun].offscreen = held->gun[gun].offscreen;
+    }
     board->run_frame(&inputs);
     ++frame;
 }
 
+static int16_t part(int at, int size) { return (int16_t)(at <= 0 ? 16384 / size : at >= size ? 32767 : (2 * at + 1) * 16384 / size); }      /* the middle of that place */
+ArcadeGun arcade_gun_shown(int x, int y, int width, int height, int rotation)
+{
+    const int16_t across = part(x, width), down = part(y, height);
+    switch (rotation) {
+    case 90: return (ArcadeGun){down, (int16_t)(32767 - across), 0, 1};
+    case 180: return (ArcadeGun){(int16_t)(32767 - across), (int16_t)(32767 - down), 0, 1};
+    case 270: return (ArcadeGun){(int16_t)(32767 - down), across, 0, 1};
+    default: return (ArcadeGun){across, down, 0, 1};
+    }
+}
+
 /* ------------------------------------------------------------------ states */
-#define OWN_BYTES (20u + 4u * ARCADE_ANALOGS)
-static const uint8_t MAGIC[8] = {'R', 'R', 'A', 'R', 'C', '0', '0', '2'};
+#define OWN_GUNS (12u + 4u * ARCADE_ANALOGS)
+#define OWN_BYTES (OWN_GUNS + 4u * ARCADE_GUNS + 12u)
+static const uint8_t MAGIC[8] = {'R', 'R', 'A', 'R', 'C', '0', '0', '3'};
 static void put32(uint8_t *at, uint32_t value) { for (int n = 0; n < 4; ++n) at[n] = (uint8_t)(value >> (8 * n)); }
 static uint32_t get32(const uint8_t *at) { return (uint32_t)at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 | (uint32_t)at[3] << 24; }
 static void own_save(uint8_t *block)
 {
     memcpy(block, MAGIC, 8); put32(block + 8, frame);
     for (int n = 0; n < ARCADE_ANALOGS; ++n) put32(block + 12 + 4 * n, (uint32_t)position[n]);
+    for (int gun = 0; gun < ARCADE_GUNS; ++gun) put32(block + OWN_GUNS + 4 * gun, (uint16_t)aimed[gun].x | (uint32_t)(uint16_t)aimed[gun].y << 16);
+    uint32_t shares = 0;
+    for (int gun = 0; gun < ARCADE_GUNS; ++gun) shares |= (uint32_t)(aimed[gun].share != 0) << gun;
+    put32(block + OWN_BYTES - 12, shares);
     put32(block + OWN_BYTES - 8, kept); put32(block + OWN_BYTES - 4, pressed);
 }
 static bool own_right(const uint8_t *block)
@@ -226,6 +250,10 @@ static void own_load(const uint8_t *block)
 {
     frame = get32(block + 8);
     for (int n = 0; n < ARCADE_ANALOGS; ++n) position[n] = (int32_t)get32(block + 12 + 4 * n);
+    for (int gun = 0; gun < ARCADE_GUNS; ++gun) {
+        const uint32_t at = get32(block + OWN_GUNS + 4 * gun);
+        aimed[gun] = (ArcadeGun){(int16_t)(uint16_t)at, (int16_t)(uint16_t)(at >> 16), 0, (uint8_t)(get32(block + OWN_BYTES - 12) >> gun & 1)};
+    }
     kept = get32(block + OWN_BYTES - 8); pressed = get32(block + OWN_BYTES - 4);
 }
 size_t arcade_state_bytes(void) { return OWN_BYTES + board->state_bytes(); }
@@ -251,6 +279,7 @@ uint64_t arcade_digest(void)
     hash = (hash ^ frame) * 1099511628211ull;
     hash = ((hash ^ kept) * 1099511628211ull ^ pressed) * 1099511628211ull;
     for (int n = 0; n < ARCADE_ANALOGS; ++n) hash = (hash ^ (uint32_t)position[n]) * 1099511628211ull;
+    for (int gun = 0; gun < arcade_game.guns && gun < ARCADE_GUNS; ++gun) hash = (hash ^ ((uint16_t)aimed[gun].x | (uint32_t)(uint16_t)aimed[gun].y << 16)) * 1099511628211ull;
     for (int n = 0; n < 2; ++n) hash = (hash ^ words[n]) * 1099511628211ull;
     return hash;
 }

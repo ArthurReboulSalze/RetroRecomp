@@ -9,15 +9,16 @@ that moment, so a table read as code by mistake is a step that never runs. Candi
 """
 from __future__ import annotations
 
-import mmap
 from pathlib import Path
 import re
 import struct
 from typing import Iterable, Iterator
 
+from . import disc_pack
 from .cdi_codegen import words_of
 
 SECTOR, USER, DATA = 2352, 24, 2048
+RUN = 4096                                    # sectors looked at together
 MODULE_MAX = 1 << 20
 HEADER = 0x48
 PROGRAM, SUBROUTINE, TRAP_LIBRARY, SYSTEM, FILE_MANAGER, DRIVER = 1, 2, 11, 12, 13, 14        # the types that hold code
@@ -49,37 +50,33 @@ def modules_of(data: bytes) -> Iterator[bytes]:
         at = data.find(b'\x4a\xfc', at + (size or 2))
 
 
-def modules_of_disc(pack: Path, tracks: Iterable) -> Iterator[bytes]:
-    """The modules of a disc pack's data sectors, each read through the sectors that follow it. Sectors of a real-time record (pictures, sound) and of
-    Form 2 hold no module."""
-    with open(pack, 'rb') as stream, mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as image:
-        def user(sector: int) -> bytes:
-            return image[sector + USER:sector + USER + DATA]
-        for track in tracks:
+def modules_of_disc(pack: Path) -> Iterator[bytes]:
+    """The modules of the first disc's data sectors, each read through the sectors that follow it. Sectors of a real-time record (pictures, sound) and of Form 2 hold no
+    module. The pack may be compressed or not: it is read by `disc_pack.Reader`."""
+    with disc_pack.Reader(pack) as disc:
+        for track in disc.pack.discs[0][0]:
             if track.kind == 0 or track.sector_bytes != SECTOR:
                 continue
-            first = track.offset
-            last = first + (track.start - track.stored + track.length) * SECTOR
-            for found in re.finditer(b'\x4a\xfc\x00\x01', image):          # the sync and the only system revision
-                at = found.start()
-                within = (at - first) % SECTOR
-                if not first <= at < last or within & 1 or not USER <= within < USER + DATA:
-                    continue
-                sector = at - within
-                submode = image[sector + 18]
-                if submode & 0x64:                                          # real time, Form 2, audio
-                    continue
-                head = image[at:sector + USER + DATA] + (user(sector + SECTOR) if sector + SECTOR < last else b'')
-                size = is_module(head)
-                if not size:
-                    continue
-                parts, have, sector = [image[at:sector + USER + DATA]], sector + USER + DATA - at, sector + SECTOR
-                while have < size and sector < last:
-                    parts.append(user(sector))
-                    have += DATA
-                    sector += SECTOR
-                if have >= size:
-                    yield b''.join(parts)[:size]
+            for number in range(0, track.sectors, RUN):
+                image = disc.sectors(track, number, RUN)
+
+                def user(sector: int) -> bytes:
+                    return (image[sector * SECTOR:(sector + 1) * SECTOR] if sector * SECTOR < len(image) else disc.sectors(track, number + sector, 1))[USER:USER + DATA]
+                for found in re.finditer(b'\x4a\xfc\x00\x01', image):          # the sync and the only system revision
+                    sector, within = divmod(found.start(), SECTOR)
+                    if within & 1 or not USER <= within < USER + DATA or image[sector * SECTOR + 18] & 0x64:        # real time, Form 2, audio
+                        continue
+                    start = user(sector)[within - USER:]
+                    size = is_module(start + user(sector + 1))
+                    if not size:
+                        continue
+                    parts, have, sector = [start], len(start), sector + 1
+                    while have < size and number + sector < track.sectors:
+                        parts.append(user(sector))
+                        have += DATA
+                        sector += 1
+                    if have >= size:
+                        yield b''.join(parts)[:size]
 
 
 def instructions(module: bytes, names: list[str]) -> set[tuple[int, ...]]:
@@ -207,10 +204,10 @@ def walk(module: bytes, names: list[str]) -> tuple[set[tuple[int, ...]], set[int
     return out, entered
 
 
-def read_modules(rom: bytes, pack: Path, tracks: Iterable) -> tuple[list[bytes], dict]:
+def read_modules(rom: bytes, pack: Path) -> tuple[list[bytes], dict]:
     """(the modules of the player ROM, then of the disc, each once; how many of each)."""
     found, counts = {}, {'rom_modules': 0, 'disc_modules': 0}
-    for key, source in (('rom_modules', modules_of(rom)), ('disc_modules', modules_of_disc(pack, tracks))):
+    for key, source in (('rom_modules', modules_of(rom)), ('disc_modules', modules_of_disc(pack))):
         for module in source:
             if module not in found:
                 found[module] = key

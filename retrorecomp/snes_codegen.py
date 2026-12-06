@@ -99,11 +99,13 @@ static const RrSnesNativeOp rr_sn_unobserved_entry_{opcode:02x} = {{0x{opcode:02
             page_ids[page] = len(pages)
             pages.append(page)
         slots.append(page_ids[page])
-    tables = '\n'.join(f'static const RrSnesNativeOp *const rr_sn_page_{i}[256] = {{\n' +
-        ','.join(f'&rr_sn_entry_{opcode:02x}' for opcode in page) + '\n};'
-        for i, page in enumerate(pages))
-    mapping = 'static const RrSnesNativeOp *const *const rr_sn_pages[] = {' + \
-              ','.join(f'rr_sn_page_{index}' for index in slots) + '};\n'
+    # The opcode the conversion saw at each ROM byte, one byte each in distinct 256-byte pages; the lookup returns
+    # rr_sn_ops[opcode]. A table of pointers (8 bytes, and 24 more of PIE relocation, per ROM byte) gave the same
+    # operation and made the executable about 30 times the size of its cartridge.
+    slot_type = 'uint16_t' if len(pages) <= 0x10000 else 'uint32_t'
+    tables = (f'static const uint8_t rr_sn_code[{len(pages)}][256] = {{\n' +
+        ',\n'.join('{' + ','.join(str(opcode) for opcode in page) + '}' for page in pages) + '\n};')
+    mapping = f'static const {slot_type} rr_sn_slots[] = {{' + ','.join(str(index) for index in slots) + '};\n'
     from .supernintendo import valid_ram_variant,valid_ram_address
     from .snes_cart import layout_bytes
     memory = layout_bytes(rom, rom_mapping)
@@ -263,9 +265,9 @@ static const RrSnesNativeOp *rr_sn_lookup(uint32_t pc, int fetched) {{
     uint8_t *mapped = rr_sn_rom_ptr((uint8_t)(pc>>16), (uint16_t)pc);
     {ram_lookup}
     {offset_code}
-    const RrSnesNativeOp *operation = rr_sn_pages[offset >> 8][offset & 255u];
+    uint8_t code = rr_sn_code[rr_sn_slots[offset >> 8]][offset & 255u];
     /* A modified cartridge byte never selects another compiled operation. */
-    return *mapped == operation->opcode && (fetched<0 || fetched==operation->opcode) ? operation : NULL;
+    return *mapped == code && (fetched<0 || fetched==code) ? rr_sn_ops[code] : NULL;
 }}
 const RrSnesNativeOp *rr_snes_native_lookup(Interp816 *cpu) {{
     return rr_sn_lookup(((uint32_t)cpu->k<<16)|cpu->pc,-1);

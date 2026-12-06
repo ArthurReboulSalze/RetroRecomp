@@ -245,6 +245,41 @@ class RouteTests(unittest.TestCase):
                     self.assertTrue(0 <= code < 16 and -32768 <= value <= 32767)
 
 
+class PadTableTests(unittest.TestCase):
+    """The pad word reaches the game as the N64's own buttons (a player's report of 4 December 2026: only C-Left registered)."""
+    LIBRETRO = {'B': 0, 'Y': 1, 'SELECT': 2, 'START': 3, 'UP': 4, 'DOWN': 5, 'LEFT': 6, 'RIGHT': 7, 'A': 8, 'X': 9, 'L': 10, 'R': 11,
+                'L2': 12, 'R2': 13}
+    # The core's « Independent C-button Controls » table, its Keys field for each libretro button.
+    TABLE = {'A_BUTTON': 'B', 'B_BUTTON': 'Y', 'R_CBUTTON': 'R', 'L_CBUTTON': 'L', 'D_CBUTTON': 'A', 'U_CBUTTON': 'X', 'R_TRIG': 'R2',
+             'L_TRIG': 'SELECT'}
+    # The session's pad bits (n64_session.h) for the same N64 buttons.
+    BITS = {'A_BUTTON': 'A', 'B_BUTTON': 'B', 'R_CBUTTON': 'C_RIGHT', 'L_CBUTTON': 'C_LEFT', 'D_CBUTTON': 'C_DOWN', 'U_CBUTTON': 'C_UP',
+            'R_TRIG': 'R', 'L_TRIG': 'L'}
+
+    def test_the_session_turns_the_cores_independent_c_buttons_on(self):
+        import re
+        session = (n64_conversion.ASSETS / 'native/n64_machine/n64_session.cpp').read_text(encoding='utf-8')
+        self.assertIn('o["mupen64plus-alt-map"] = "True";', session)
+        header = (n64_conversion.ASSETS / 'native/n64_machine/n64_session.h').read_text(encoding='utf-8')
+        bits = {name: int(shift) for name, shift in re.findall(r'RR_N64_PAD_(\w+) = 1 << (\d+)', header)}
+        for field, libretro in self.TABLE.items():
+            self.assertEqual(bits[self.BITS[field]], self.LIBRETRO[libretro], field)
+
+    def test_the_pinned_cores_table_is_the_one_the_session_writes(self):
+        import re
+        checkout = n64_core.ROOT / '.deps' / 'mupen64plus-libretro-nx'
+        source = checkout / 'custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c'
+        if not source.is_file():
+            self.skipTest('the pinned Mupen64Plus-Next checkout is not in this workspace')
+        text = source.read_text(encoding='utf-8', errors='replace')
+        start = text.index('if (alternate_mapping)', text.index('Keys->Z_TRIG'))      # the reading of the keys, not the descriptors
+        branch = text[start:text.index('else', start)]
+        read = dict(re.findall(r'Keys->(\w+)\s*=\s*!!\(\(ret & \(1 <<\s*RETRO_DEVICE_ID_JOYPAD_(\w+)\)\)\)', branch))
+        self.assertEqual(read, self.TABLE)
+        options = (checkout / 'libretro/libretro.c').read_text(encoding='utf-8', errors='replace')
+        self.assertIn('CORE_NAME "-alt-map"', options)
+
+
 class AdaptationTests(unittest.TestCase):
     def test_the_digest_follows_the_replacements(self):
         digest = n64_core.adaptation_digest()
@@ -255,6 +290,22 @@ class AdaptationTests(unittest.TestCase):
         finally:
             n64_core.REPLACEMENTS[:] = saved
         self.assertEqual(n64_core.adaptation_digest(), digest)
+
+    def test_a_field_lasts_the_consoles_count(self):
+        """The VI's field in Count ticks: 46,875,000 a second over the refresh rate in every region (PAL, NTSC, MPAL), not the VI's
+        clock over it; the figures are the core's own unsigned division, for the VI_V_SYNC the games write (625 PAL, 525 NTSC)."""
+        self.assertEqual(n64_core.COUNT_RATE, 93_750_000 // 2)
+        self.assertIn('(%du / vi->expected_refresh_rate) / (vi->regs[VI_V_SYNC_REG] + 1);' % n64_core.COUNT_RATE, n64_core.VI_COUNT_KEPT)
+        self.assertNotIn('vi->clock', n64_core.VI_COUNT_KEPT.split('*/')[-1])
+        self.assertEqual(sum(old == n64_core.VI_COUNT_LINE for _, old, _ in n64_core.REPLACEMENTS), 1)
+        for clock, refresh, v_sync, before, after in ((49_656_530, 50, 625, 992_836, 937_122),      # PAL, as measured on 3 December 2026
+                                                      (48_681_812, 60, 525, 811_092, 781_110),      # NTSC
+                                                      (48_628_316, 60, 525, 810_040, 781_110)):     # MPAL
+            self.assertEqual(n64_core.field_count(clock, refresh, v_sync), before)
+            self.assertEqual(n64_core.field_count(n64_core.COUNT_RATE, refresh, v_sync), after)
+            console = n64_core.COUNT_RATE / refresh
+            self.assertLess(abs(after / console - 1), 0.001)
+            self.assertGreater(before / console - 1, 0.03)
 
     def test_nothing_of_angrylion_or_the_gliden64_renderer_is_copied(self):
         for part in n64_core.COPIED:
@@ -280,6 +331,12 @@ class AdaptationTests(unittest.TestCase):
         self.assertNotIn('ConfigGetSharedDataFilepath("mupen64plus.ini")', rom)
         libretro = (tree / 'libretro/libretro.c').read_text(encoding='utf-8')
         self.assertNotIn('copy_file(inifile, "mupen64plus.ini");', libretro)
+        vi = (tree / n64_core.VI_COUNT).read_text(encoding='utf-8')
+        self.assertIn('(46875000u / vi->expected_refresh_rate) / (vi->regs[VI_V_SYNC_REG] + 1);', vi)
+        self.assertNotIn('(vi->clock / vi->expected_refresh_rate)', vi)
+        states = (tree / n64_core.VI_COUNT_STATE).read_text(encoding='utf-8')
+        self.assertIn('((46875000u / dev->vi.expected_refresh_rate) / (dev->vi.regs[VI_V_SYNC_REG] + 1));', states)
+        self.assertNotIn('dev->vi.clock / dev->vi.expected_refresh_rate', states)
         # A cleaner that empties the folder and leaves ready.json no longer breaks the next conversion (30 November 2026).
         (tree / 'mupen64plus-core/src/device/r4300/n64_exec.h').unlink()
         self.assertTrue((target / 'ready.json').is_file())

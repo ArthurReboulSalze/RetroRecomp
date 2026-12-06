@@ -11,6 +11,7 @@ the Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the
 
 | Question | Go to |
 | --- | --- |
+| What do players ask most? | [FAQ, short answers](FAQ.md#questions) |
 | Which machines are supported? | [Table of the machines](../README.md#console-support) |
 | What does each machine take, and what are its limits? | [One page per machine](#machines) |
 | Which games fail? | [The list](KNOWN_FAILURES.md#the-list) |
@@ -85,6 +86,7 @@ sound processor in the project: its YM2151 and ADPCM are part of the reference m
 
 ## Play
 
+- [FAQ.md](FAQ.md) — the questions players ask, in short answers.
 - [INSTALLING.md](INSTALLING.md) — which file to download, Windows installers and portable downloads, your first game.
 - [CONTROLS.md](CONTROLS.md) — shortcut table for every console profile.
 - [GAME_STATES.md](GAME_STATES.md) — persistent F8/F9 game states.
@@ -121,6 +123,7 @@ upstream, how code is found and translated, what stays interpreted, semantics an
 - [CPU_6502.md](CPU_6502.md) — 6502 (Ricoh 2A03 and 2A07): NES.
 - [CPU_SM83.md](CPU_SM83.md) — SM83: the original Game Boy and the Game Boy Color.
 - [CPU_65816_SPC700.md](CPU_65816_SPC700.md) — 65816 and SPC700: Super Nintendo.
+- [CPU_SH2.md](CPU_SH2.md) — Hitachi SH-2 (SH7604): Sega 32X (in development); the Saturn uses it too.
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Machines
@@ -185,19 +188,12 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - [QUALITY_REVIEW.md](QUALITY_REVIEW.md) — final local review before a release.
 - [COMMAND_LINE.md](COMMAND_LINE.md) — the command line: `games`, `play`, `covers`, `sync`, `profile`, `doctor`, the exit codes, the `--json` schema, the packaged program, and driving Retro-Recomp with an AI agent.
 - [AGENTS_GUIDE.md](AGENTS_GUIDE.md) — entry page for coding agents and assistants: repository map, checks without ROM, the pitfalls (roles and stamps, public file list, no ROM, the five measures).
+- [AGENT_TEAM.md](AGENT_TEAM.md) — who writes Retro-Recomp: the lead session, the specialists and their sub-agents, how a change reaches a release, and the maintainer's part.
 - The [README](../README.md) is the front page of the repository.
 
 ## Local documents (not in the repository)
 
-Public documents live in this repository. Local documents stay on the development machine: they are listed by name
-only, so that a reader knows they exist, and they may cite private evidence under `.build/` that is not published.
+The maintainer keeps working notes, studies and the history of closed development stages on the development machine.
+They are not published, and no public page links to them.
 
-- `SPECIALISTS.md` — the machine specialist agents (one per machine or shared engine), their files in `.claude/agents/` and what stays with the lead session.
-- `PROJECT_STATE.md` — resume point: the current release cycle and the previous one. Older sections are archived under `history/state/`, indexed by period in its `README.md`.
-- `history/x68000/README.md` — the closed X68000 development stages (blocks 1 to 9, GPL-free plan, porting notes).
-- Studies: `AMIGA_NEOGEO_RESEARCH.md`, `AUTO_EXPLORATION.md`, `CPS1_RESEARCH.md`, `LEGACY_32BIT_STUDY.md`, `LINUX_PORT_PLAN.md`, `LLM_GAMEPLAY_FEASIBILITY.md`, `MEGADRIVE_SNES_RESEARCH.md`, `NEOGEO_PLAN.md`, `SHARP_X68000_RESEARCH.md`, `research/ONLINE_DISCUSSION_2026-09-27.txt`.
-- Qualification notes: `MEGADRIVE_STABILIZATION.md`, `NATIVE_COVERAGE.md`.
-- X68000 references still current: `X68000_GLUE_SPEC.md` (behavioural specification of the MIT glue), `X68000_REFERENCE_LICENSES.md` (licence audit read by `tools/x68000_reference.py`).
-- Interface notes from the 0.10.x releases: `DATAS_AND_BATCH.md`, `INTERFACE_AND_LANGUAGES.md`, `PLAYER2.md`, `VIDEO_AND_REGENERATION.md`.
-
-`python tools/check_doc_links.py` verifies that every relative link in the documentation points at an existing file, and its anchor at a heading of that page; `--public` restricts the check to the files of the public repository.
+`python tools/check_doc_links.py` verifies that every relative link in the documentation points at an existing file, and its anchor at a heading of that page; `--public` restricts the check to the files of the public repository, and fails on a link from a public file to a file that is not public.

@@ -245,11 +245,11 @@ static uint16_t decrypt_one(uint32_t addr, uint16_t val, const uint8_t *key, int
     return (val & ~0xfc48) | src;
 }
 
-void fd1089_decrypt(const uint8_t key[FD1089_KEY_BYTES], int variant_b, const uint8_t *rom, size_t bytes, uint8_t *opcodes, uint8_t *data)
+void fd1089_decrypt(const uint8_t key[FD1089_KEY_BYTES], int variant_b, uint32_t address, const uint8_t *rom, size_t bytes, uint8_t *opcodes, uint8_t *data)
 {
     for (size_t n = 0; n + 1 < bytes; n += 2) {
         const uint16_t word = (uint16_t)(rom[n] << 8 | rom[n + 1]);
-        const uint16_t opcode = decrypt_one((uint32_t)n, word, key, 1, variant_b), operand = decrypt_one((uint32_t)n, word, key, 0, variant_b);
+        const uint16_t opcode = decrypt_one(address + (uint32_t)n, word, key, 1, variant_b), operand = decrypt_one(address + (uint32_t)n, word, key, 0, variant_b);
         opcodes[n] = (uint8_t)(opcode >> 8); opcodes[n + 1] = (uint8_t)opcode;
         data[n] = (uint8_t)(operand >> 8); data[n + 1] = (uint8_t)operand;
     }

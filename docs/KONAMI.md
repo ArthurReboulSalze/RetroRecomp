@@ -1,12 +1,12 @@
 # Konami 68000 arcade boards
 
-**Experimental and in development** (`konami`, from 2 December 2026). All nine board types convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
+**Experimental and in development** (`konami`, from 2 December 2026). All ten board types convert through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)), **for development only**: no installation lists the machine. This page says what the machine will
 convert, by which route, what was measured and what is not decided.
 Sources and licences: [konami-machine.md](../licenses/konami-machine.md).
 
 ## 1. What is converted and what is not
 
-The boards of three MAME drivers, `tmnt.cpp`, `tmnt2.cpp` and `xmen.cpp`: a 68000 and a sound Z80 around Konami's tile, sprite, priority and sample chips.
+The boards of four MAME drivers, `tmnt.cpp`, `tmnt2.cpp`, `xmen.cpp` and `rungun.cpp`: a 68000 and a sound Z80 around Konami's tile, sprite, priority and sample chips.
 Accepted: MAME or FBNeo romset ZIPs, recognised by the CRC of their program ROMs, never by name, then checked file by file against the catalogue's
 SHA-1. A merged archive gives the set of its name, or the parent; a split clone needs its parent ZIP in the same folder.
 
@@ -21,8 +21,9 @@ SHA-1. A merged archive gives the set of its name, or the parent; a split clone 
 | `ssriders` | 13 | Sunset Riders | 16 MHz | 8 MHz | K053245 | K053260 | K053251, EEPROM, a protection |
 | `tmnt2` | 8 | Turtles in Time, Quiz Gakumon no Susume | 16 MHz | 8 MHz | K053245 | K053260 | K053251, EEPROM, K053990 |
 | `xmen` | 11 | X-Men, for two and for four players | 16 MHz | 8 MHz | K053246, K053247 | K054539 | K053251, EEPROM, K054321 |
+| `rng` | 5 | Run and Gun, Slam Dunk, on one screen | 16 MHz | 8 MHz | K055673 | two K054539 | K053936 with its line RAM, a text layer, EEPROM, K054321, K053252 |
 
-That is 63 of the 75 sets of the three drivers. All have K052109 and K051962 tilemaps and a YM2151. The others are identified and refused with their reason:
+That is 68 of the 87 sets of the four drivers. All but `rng` have K052109 and K051962 tilemaps and a YM2151; Run and Gun has neither: a zooming layer, a text layer and two K054539. The others are identified and refused with their reason:
 
 | Sets | Reason |
 |---|---|
@@ -31,6 +32,8 @@ That is 63 of the 75 sets of the three drivers. All have K052109 and K051962 til
 | `glfgreat` and its two clones | not working in MAME |
 | `tmntucbl`, `ssridersb`, `ssriders2`, `xmenabl` | bootlegs |
 | `xmen6p`, `xmen6pu` | the six-player X-Men: two screens, and more players than the host kit seats |
+| `rungund`, `rungunad`, `rungunbd`, `rungunubad`, `slmdunkjd` | Run and Gun or Slam Dunk on two screens: the same ROMs convert as the one-screen set of the same version |
+| `rungunuabd`, `rungunuaad` | US versions dumped only for the two-screen cabinet: no one-screen set of theirs |
 
 Not here: the boards of the GX400 family (Nemesis, Salamander...), which have [their own profile](KONAMI_GX400.md), Konami's other 68000 boards (Twin16, Gradius III), which are not planned, and the
 games on Konami's own 6809-type processor (Vendetta, The Simpsons, Aliens). The Japanese M.I.A. is a Twin16 game.
@@ -55,7 +58,8 @@ part goes into a game. The 68000 and the Z80 run on the modules shared by the ar
 | Board model on the reference processors: M.I.A. and Teenage Mutant Ninja Turtles | runs (stage 2), on the shared 68000 and Z80 modules and the shared uPD7759 |
 | The six boards of `tmnt2.cpp` with the K053260, the protections of Sunset Riders and Turtles in Time simulated after MAME | run (stage 4), sections 4 and 5 |
 | X-Men: the K053246/K053247 sprites, the K054539, the K054321 | runs (stage 5), sections 4 and 5 |
-| Native code and player, on the shared arcade player | all nine board types convert for development (stages 3 to 5), section 5 |
+| Run and Gun: the K053936 and its line RAM, the K055673, the text layer, two K054539 and the timer of the first, the K053252 kept as written | runs (stage 6), section 4 |
+| Native code and player, on the shared arcade player | all ten board types convert for development (stages 3 to 6), section 5 |
 | Linux, matches on one PC | sections 5.1 and 5.2 |
 | A match between two PCs, a person's play test | not done |
 
@@ -123,6 +127,17 @@ The 14 different pictures are the same on both routes: one colour on the whole s
 The K054539 makes 48,000 samples a second and the YM2151 62,500: ours joins the first ones with straight lines in integers where MAME has a resampler of its own, so the sound is compared by
 its levels and spectra, never sample for sample.
 
+Run and Gun, 6,000 frames, one picture in ten, the interpreted probe, 6 December 2026 (`rungun`, read in place from the player's archive):
+
+| Set | Route | Pictures identical | Sound windows | Level, median and worst | Spectrum cosine |
+|---|---|---|---|---|---|
+| `rungun` | attract | 596 of 600 | 67 | 0.01 and 0.85 dB | 1.000 |
+| `rungun` | play, two players | 596 of 600 | 81 | 0.02 and 0.41 dB | 0.999 |
+
+The four different pictures are the same on both routes, frames 9 to 89, the memory test before the game writes the palette: MAME shows its default colours, ours is black.
+On the play route the players choose their teams and play a match; its first coin comes at frame 1,400, after the memory test and the version screen, which take none.
+The left edge of the picture is MAME's as measured (section 6, the K053252). Over both routes the program reads the K053252 never and writes it in its third frame only.
+
 On the play route of `tmnt` a block of the flames shows another step of its
 animation from frame 4497 and stays so for the 500 frames of the continue screen; the pictures are identical before and after. The
 68000 traces first part at frame 965, in the game's waiting loop: MAME's 68000 samples its interrupt lines earlier in a branch not taken (and in SUBQ to
@@ -138,26 +153,44 @@ entries included.
 
 ## 5. The conversions
 
-One set of each board type, on 3 December 2026, commit `f9e39755`, at the extended scan level: an attract route and a scripted play route of 3,600 frames each, and a long route of 18,000. On the play
-routes every player of the cabinet puts a coin in and moves. Nine of nine converted, none dropped; `tools/release_check.py` passes the report's gates (conversion, native against the reference, fallback, delivered file, states) on the nine.
+One set of each board type, on 3 December 2026, commit `bb17f9ad`, at the extended scan level: an attract route and a scripted play route of 3,600 frames each, and a long route of 18,000. On the play
+routes every player of the cabinet puts a coin in and moves. On the long routes all the coins fall first, then the players start from the last to the first, so that every seat joins the first game
+(the attract and play routes are those of the earlier panel of `f9e39755`, whose MAME comparisons stand). Nine of nine converted, none dropped; `tools/release_check.py` passes the report's gates (conversion, native against the reference, fallback, delivered file, states) on the nine.
 
 | Set | 68000 native / interpreted, three routes | Z80 native / interpreted | Native and compressed game against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks | Last change of the picture on the long route |
 |---|---|---|---|---|---|---|
-| `tmnt` | 273,447,369 / 0 | 141,401,194 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `mia` | 304,729,221 / 0 | 145,193,613 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `punkshot` | 484,864,430 / 0 | 141,230,033 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `thndrx2` | 469,763,321 / 0 | 134,278,973 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `lgtnfght` | 424,687,603 / 0 | 151,270,312 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `blswhstl` | 554,118,731 / 0 | 167,360,606 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `ssriders` | 572,329,949 / 0 | 329,950,905 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `tmnt2` | 541,796,070 / 0 | 331,941,986 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `xmen` | 584,424,766 / 0 | 306,223,906 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `tmnt` | 271,491,825 / 0 | 141,397,399 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `mia` | 305,078,542 / 0 | 146,375,751 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `punkshot` | 483,908,117 / 0 | 141,124,279 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `thndrx2` | 470,724,699 / 0 | 133,647,111 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `lgtnfght` | 429,115,568 / 0 | 150,400,817 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `blswhstl` | 554,321,015 / 0 | 167,131,445 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `ssriders` | 572,089,064 / 0 | 329,735,622 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `tmnt2` | 541,881,760 / 0 | 332,159,712 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `xmen` | 584,386,184 / 0 | 306,377,285 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
 
 The pictures of the nine play routes were looked at: each game is played. On `mia` only the first player is seen playing (the second stays at « PRESS START »). `lgtnfght`, `thndrx2` and `mia` reach the game over before the end of their play route. One
 picture in 600 of the nine long
-routes was looked at too: each game is played to its end, with the game overs, the continues and the new games that the route asks for every 1,200 frames; none goes far (the first stages). Every seat is seen playing, the second player of `mia` included,
-except on `lgtnfght`: its second player presses Start too late there. In a script of 2,400 frames after the coins where Start 2 begins the game, both play.
+routes was looked at too: each game is played to its end, with the game overs, the continues and the new games that the route asks for every 1,200 frames; none goes far (the first stages). Every seat is seen playing, the second player of `mia` included.
+On the first panel the second player of `lgtnfght` pressed Start too late; with the players started from the last one, both play its first game, and it gets past its first stage.
+The `xmen` row is from `c80589e7` (4 December 2026), converted again alone: its long route now presses each Start of a new game alone. On the earlier long route the text of
+the game's I/O check (« I/O CHECK », « TEST SWITCH ») lay over the play from frame 4,020 to 10,860, the game going on under it. That is the game's own doing: when two players
+join in the same frame, its Start handler (0x2f2a) seats the first and queues a command for the second built from a register it has reloaded for the first; with players 1 and 3
+that command is the drawer of the I/O check's text. MAME 0.289 does the same with two Starts in one frame, and nothing with the Starts 30 frames apart. With the Starts
+apart, no picture of the 300 taken (one in 60) shows the text, the four players play, and they reach the second stage; the earlier script played on the same executable
+gives the earlier trace again and the text at the same frames. Its attract and play routes did not move (same traces); only the long routes of the four-player sets
+change. Its Linux trace was not taken again: the Linux sentence below is about the earlier long route.
 The orange sky that `mia` shows for a moment there is in its attract mode too, where the pictures are MAME's (section 4).
+
+Run and Gun, 6 December 2026, commit `44acde89`, at the extended level, `rungun` read in place from the player's archive, the same three routes; its first coin at frame 1,400 (section 4):
+
+| Set | 68000 native / interpreted, three routes | Z80 native / interpreted | Native and compressed game against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks | Last change of the picture on the long route |
+|---|---|---|---|---|---|---|
+| `rungun` | 541,933,442 / 0 | 325,639,455 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+
+`tools/release_check.py` passes its gates on it. One picture in 600 of the long route was looked at: the players choose their teams and play two quarters, with a replay, then a new match starts.
+The only other set among the player's archives, `slmdunkj` (an archive of 2020), has no contents file for its EEPROM and is refused as section 1 says; on the probe, with Test held at power-on, the
+game writes it, then shows its attract mode and a match. `runguna`, `rungunb` and `rungunuba` were not at hand.
 
 Damaged quick states, `xmen`, `tmnt2`, `tmnt` and `mia`: seventeen bad ones and a missing one are refused, the good one is taken, and no file is made.
 
@@ -172,9 +205,9 @@ and the DIP page are right, real key events changed the Difficulty, and the valu
 
 ### 5.1 Linux
 
-In WSL (Debian 13), 3 December 2026, from main `f27bca80` as on Windows: the nine sets of the table convert at the extended level with nothing interpreted on their routes. The traces of their delivered executables (processors, memories, picture and
-sound of every frame of the three routes: 3,600, 3,600 and 18,000) are equal to those of the Windows ones, 27 of 27, line ends apart. They are the routes of that commit, before the long routes were corrected: the attract and play routes of the table above
-are the same (equal traces on Windows), its nine long routes did not run there. The chips' 89 checks and the saves' 23 pass there too.
+In WSL (Debian 13), 3 December 2026, from `bb17f9ad` as on Windows: the nine sets of the table convert at the extended level with nothing interpreted on their routes. The traces of their delivered executables (processors, memories, picture and
+sound of every frame of the three routes: 3,600, 3,600 and 18,000) are equal to those of the Windows ones, 27 of 27, line ends apart: the routes of the table above, the corrected long routes included. The chips' 89 checks and the saves' 23 pass there too.
+Run and Gun the same way on 6 December 2026, from `44acde89`, `rungun` read in place from the Windows disk: converted with nothing interpreted, and the traces of its three routes equal to the Windows ones, 3 of 3.
 No window was opened: the display and the sound device are SDL's dummy drivers.
 
 ### 5.2 Matches on one PC
@@ -206,12 +239,16 @@ offscreen driver, with keys pressed by a program, recorded 687 places; after the
 * X-Men's interrupt of level 5, the end of the sprites' copy, comes at line 0 as in MAME: the moment on the board is not known here.
 * Bus waits between the 68000 and the video chips are in no model read so far.
 * Four-player cabinets have no Start button: a coin, then an attack button.
+* Run and Gun's K053252 (CCU) is not modelled: no source of it was used (MAME's is LGPL). The program writes its sixteen registers once, in its third frame, and never reads them (seen on
+  6,000 frames of attract mode and of play). What those writes do to MAME's picture was measured on MAME's pictures: its 416 columns start at 72, not at the 88 of the driver's screen, and the
+  model shows the same columns. A set that wrote other values would not move our picture.
+* Run and Gun on two screens is refused: the board shows the two monitors' pictures in turn, one field each, and the host kit has one window.
 
 ## 7. The five measures
 
 | Measure | Today |
 |---|---|
-| Native code | no interpreted instruction on the three routes of each of the nine converted sets (section 5), each processor counted apart; not a statement about a whole game |
+| Native code | no interpreted instruction on the three routes of each of the ten converted sets (section 5), each processor counted apart; not a statement about a whole game |
 | CPU fidelity | not validated here; the native code agrees with the interpreted reference (Musashi, the pinned Z80) on those routes |
 | Hardware fidelity | not measured against a board; section 4 gives the agreement with MAME, which is not a proof about the boards |
 | Gameplay validation | none |
@@ -226,6 +263,6 @@ offscreen driver, with keys pressed by a program, recorded 687 places; after the
 | Romsets | `retrorecomp/konami_sets.py`, on the arcade reader shared with the Capcom boards (`capcom_sets.py`) |
 | Machine on the shared arcade player | `retrorecomp/konami_machine.py`, `native/konami_machine/konami_arcade.c` |
 | Memory regions and board description | `retrorecomp/konami_board.py`, on the loader of the arcade machines (`arcade_regions.py`) |
-| Board model | `native/konami_machine/`: `konami_board.c` (the frame, the processors, the state, the boards of `tmnt.cpp`), `konami_board2.c` (those of `tmnt2.cpp`), `konami_board3.c` (X-Men's), one file a chip, `konami_probe.c` (headless runner) |
+| Board model | `native/konami_machine/`: `konami_board.c` (the frame, the processors, the state, the boards of `tmnt.cpp`), `konami_board2.c` (those of `tmnt2.cpp`), `konami_board3.c` (X-Men's), `konami_board4.c` (Run and Gun's), one file a chip, `konami_probe.c` (headless runner) |
 | Checks | `tools/konami_chips_selftest.py` (compiler, no ROM), `tools/konami_mame_compare.py` (MAME and ROMs of your own) |
 | Tests | `tests/test_konami.py`, `tests/test_konami_board.py`, `tests/test_konami_mame_compare.py` |

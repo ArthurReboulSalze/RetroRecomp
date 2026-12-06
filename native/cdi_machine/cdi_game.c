@@ -27,6 +27,8 @@
 #include "runtime_i18n.h"
 
 void rrhk_notice(const char *text, Uint64 milliseconds);
+const char *rrhk_tr(const char *english, const char *french);
+const char *rr_cdi_disc_fault(const disc *d);      /* cdi_disc.c */
 
 #define FNV_BASIS 14695981039346656037ull
 #define FNV_PRIME 1099511628211ull
@@ -150,8 +152,11 @@ static uint64_t picture_hash(void) {
 
 /* ------------------------------------------------------------ the pointer */
 
-/* The pad is a pointing device that only says where it is pushed. In units of the machine (768 across) and 1/256: 3 a field at first, 14 after half a
- * second, the range the pinned machine's author plays with; a stick goes as far as it is pushed. Integers only, so that every seat of a match moves the same. */
+/* The pad is a pointing device that only says where it is pushed. In units of the machine (768 across) and 1/256: a stick (its dead zone is the adapter's)
+ * goes as far as it is pushed, 14 a field at full tilt; the directions are that stick pushed to the end, 14 from their first field. A game that reads the
+ * pointer's travel (Hotel Mario's menu steps once per 50 units) then answers the directions as it answers the stick. Integers only, so that every seat of a
+ * match moves the same. */
+enum { FULL_TILT = 14 * 256 };
 static void move_by_pad(const RrCdiInput *in, int *x, int *y) {
     const int left_right = (in->pad & RR_CDI_RIGHT ? 1 : 0) - (in->pad & RR_CDI_LEFT ? 1 : 0);
     const int up_down = (in->pad & RR_CDI_DOWN ? 1 : 0) - (in->pad & RR_CDI_UP ? 1 : 0);
@@ -160,19 +165,22 @@ static void move_by_pad(const RrCdiInput *in, int *x, int *y) {
         host.fx = host.fy = 0;
         return;
     }
-    if (left_right || up_down) { if (host.held < 30) host.held++; } else host.held = 0;
-    const int32_t speed = 3 * 256 + (int32_t)host.held * 11 * 256 / 30;
-    host.fx += left_right * speed + in->stick_x * 14 * 256 / 32767;
-    host.fy += up_down * speed + in->stick_y * 14 * 256 / 32767;
+    if (left_right || up_down) { if (host.held < 5) host.held++; } else host.held = 0;     /* fields a direction is held, up to 5 (in the digest) */
+    host.fx += left_right * FULL_TILT + in->stick_x * FULL_TILT / 32767;
+    host.fy += up_down * FULL_TILT + in->stick_y * FULL_TILT / 32767;
     *x += host.fx / 256;
     *y += host.fy / 256;
     host.fx %= 256;
     host.fy %= 256;
 }
 
+static int pointed[4];                           /* where the last field's hand took the pointer from and to (rr_cdi_pointed) */
+void rr_cdi_pointed(int moved[4]) { for (int i = 0; i < 4; i++) moved[i] = pointed[i]; }
+
 static void point(const RrCdiInput *in) {
     int x, y, buttons = in->pad & (RR_CDI_BUTTON_1 | RR_CDI_BUTTON_2);
     cdi_get_pointer(machine, &x, &y);            /* the game may have moved it: what the hand does is added to where it is */
+    const int from_x = x, from_y = y;
     if (scripted) {
         for (; script_pos < script_count && script[script_pos].frame <= frame; script_pos++) {
             x = script[script_pos].x;
@@ -185,7 +193,9 @@ static void point(const RrCdiInput *in) {
         x += in->mouse_x;
         y += in->mouse_y;
     }
+    pointed[0] = from_x; pointed[1] = from_y;
     cdi_set_pointer(machine, x, y, buttons);
+    cdi_get_pointer(machine, &pointed[2], &pointed[3]);
 }
 
 /* ------------------------------------------------------------ the battery memory (cart_save.c: the rules; its first 8,184 bytes, the clock is not saved) */
@@ -276,6 +286,16 @@ int rr_cdi_host_frame(const RrCdiInput *in) {
         return 0;
     }
     frame++;
+    if (rr_cdi_disc_fault(media)) {
+        /* A part of the game's own file is damaged: a run without a window fails, a player is told once and the machine goes on as with a scratched disc. */
+        static int said;
+        if (headless) {
+            snprintf(fault, sizeof fault, "%s (field %u)", rr_cdi_disc_fault(media), frame);
+            return 0;
+        }
+        if (!said) rrhk_notice(rrhk_tr("The disc in this game file is damaged: convert it again", "Le disque de ce fichier de jeu est abime : reconvertissez-le"), 12000);
+        said = 1;
+    }
     if (!headless) {
         /* A save the game could not use never stops it: it is set aside, the game starts with a blank memory, the player is told once. */
         static int told;
@@ -491,7 +511,7 @@ static int execute(int argc, char **argv) {
 
 static int run(int argc, char **argv) {
     const int result = execute(argc, argv);
-    if (result && argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Philips CD-i", "Unable to start this Philips CD-i game.", NULL);
+    if (result && argc == 1) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Philips CD-i", fault[0] ? fault : "Unable to start this Philips CD-i game.", NULL);
     return result;
 }
 

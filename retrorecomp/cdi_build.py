@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 from typing import Callable, Iterable
 
-from . import __version__, cdi_codegen, cdi_engine, cdi_translate, hostkit
+from . import __version__, cdi_codegen, cdi_engine, cdi_translate, disc_pack, hostkit
 from .conversion_common import write_if_changed
 from .core import ASSETS, executable_name
 
@@ -16,8 +16,16 @@ BUILD_TIMEOUT = 2 * 3600
 STATE_SYSTEM = 13     # the quick-state header's machine number (1 to 6: the released machines; 7 to 12: the arcade boards, arcade_machine.py)
 MACHINE = 'machine'   # folder of the adapted engine and of our own machine files, in the project
 STEPS = 'g'           # folder of the generated files
+# Two lines of the F1 page for a disc whose controls a player cannot guess, in English and French (rrhk_tr), keyed by the disc's digest; reviewed. The
+# letters are the font's (no accent), at most 45 to a line (the page's width in its 5-unit cells).
+HELP_WIDTH = 45
+HELP = {
+    # Hotel Mario (France): button 1 jumps, button 2 shuts a door, up takes a lift; a floor is cleared when every door is shut (MobyGames, The Cutting Room Floor).
+    '2a136cb148adf1409752398a2b1ab877c076f4fe499c28d853d52ca592a6a8e1': (
+        ('Hotel Mario: 1 jumps, 2 shuts a door', 'Hotel Mario : 1 saute, 2 ferme une porte'),
+        ('Up: lift. Shut every door to clear a floor', 'Haut : ascenseur. Ferme toutes les portes'))}
 # Files of native/ a CD-i game is built from beside the host kit (hostkit.stage), the machine (cdi_engine.stage) and the recorder (feedback.stage).
-GAME_FILES = ('cdi_machine/cdi_game.c', 'cdi_machine/cdi_host.h', 'disc_pack.c', 'disc_pack.h', 'cart_save.c', 'cart_save.h', 'console16_state.c',
+GAME_FILES = ('cdi_machine/cdi_game.c', 'cdi_machine/cdi_host.h', *disc_pack.FILES, 'cart_save.c', 'cart_save.h', 'console16_state.c',
               'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h',
               'font6x10.h', 'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h',
               'game_options.h', 'audio_filter.h', 'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h')
@@ -47,12 +55,13 @@ def game_cmake() -> str:
         'cmake_minimum_required(VERSION 3.20)', 'project(RetroCdi LANGUAGES C)', 'set(CMAKE_C_STANDARD 11)',
         'if(WIN32)', '  enable_language(RC)', 'else()', '  enable_language(ASM)', 'endif()',
         'find_package(SDL2 CONFIG REQUIRED)',
+        disc_pack.DECODER_CMAKE,
         # The machine and its steps: the engine's own warnings are its author's; the steps are optimised like the interpreter they come from.
         f'file(GLOB RR_STEPS CONFIGURE_DEPENDS "${{CMAKE_CURRENT_SOURCE_DIR}}/{STEPS}/rr_cdi_*.c")',
         f'add_library(cdi_machine OBJECT {machine} ${{RR_STEPS}})',
         f'target_include_directories(cdi_machine PRIVATE {MACHINE} "${{CMAKE_CURRENT_SOURCE_DIR}}")',
         'target_compile_options(cdi_machine PRIVATE -O2 -w)',
-        f'add_executable(game cdi_game.c disc_pack.c cart_save.c {" ".join(hostkit.sources("cdi"))} console16_state.c retro_menu.c',
+        f'add_executable(game cdi_game.c {" ".join(disc_pack.SOURCES)} cart_save.c {" ".join(hostkit.sources("cdi"))} console16_state.c retro_menu.c',
         '  $<TARGET_OBJECTS:cdi_machine>)',
         f'target_include_directories(game PRIVATE "${{CMAKE_CURRENT_SOURCE_DIR}}" {MACHINE} {STEPS})',
         'if(WIN32)', '  target_sources(game PRIVATE content.rc)', '  target_link_libraries(game PRIVATE shell32 user32 gdi32)',
@@ -80,6 +89,7 @@ def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: P
     cdi_engine.stage(checkout, project / MACHINE)
     for name in GAME_FILES:
         _write(project / Path(name).name, (ASSETS / 'native' / name).read_text(encoding='utf-8'))
+    disc_pack.stage_decoder(project)
     hostkit.stage(project, 'cdi')
     _write(project / 'notices.txt', notice_text('cdi'))
     if write_if_changed(project / 'player.rom', rom.data()) and (project / 'content.rc').is_file():
@@ -101,7 +111,8 @@ def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: P
                                    '205 RCDATA "export-identity.bin"\n#include "game_resources.rc"\n')
     embed_resources(project, {103: project / 'player.rom', 203: project / 'notices.txt', 205: project / 'export-identity.bin'})
     _write(project / STEPS / 'cdi_game.h', '#pragma once\n'
-           f'#define RR_CDI_TITLE {json.dumps(title)}\n#define RR_CDI_VERSION {json.dumps(__version__)}\n#define RR_CDI_PAL {int(pal)}\n')
+           f'#define RR_CDI_TITLE {json.dumps(title)}\n#define RR_CDI_VERSION {json.dumps(__version__)}\n#define RR_CDI_PAL {int(pal)}\n'
+           + ''.join(f'#define RR_CDI_HELP_{n} {json.dumps(english)}, {json.dumps(french)}\n' for n, (english, french) in enumerate(HELP.get(item.sha256, ()))))
     _write(project / 'retro16_state_config.h', state_config(item.sha256, title, rom.sha256, pal))
     _write(project / 'CMakeLists.txt', game_cmake())
     stage(project, 'cdi', item.sha256)

@@ -396,6 +396,8 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     rrhk_load_bindings();
     rrhk_widescreen_load(title);      /* 1.7.6: this game's screen format (RrhkMachine.widescreen) */
     rrhk_options_init(m->ini_section);
+    rrhk_key_rows_settle();
+    rrhk_pad_keys_load();             /* D48 */
     {   /* D36: a game started on its custom settings says so at start; a named profile that is missing, or a name that is
          * refused, says the default settings are used */
         const int profile = rrhk_settings_profile();
@@ -448,8 +450,8 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     r->running = true;
     r->ran = true;      /* a guest that owns the loop has run its first frame when it first calls */
     const char *test_filter = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_FILTER") : NULL;
-    /* 3 scanlines; 4 to 6 the CRT and LCD looks (D35), the LCD grid on a machine with an LCD screen only */
-    const int asked = test_filter && test_filter[0] >= '3' && test_filter[0] <= '6' && !test_filter[1] ? test_filter[0] - '0' : 0;
+    /* 3 scanlines; 4 to 6 the CRT and LCD looks (D35), the LCD grid on a machine with an LCD screen only; 7 light scanlines */
+    const int asked = test_filter && test_filter[0] >= '3' && test_filter[0] <= '7' && !test_filter[1] ? test_filter[0] - '0' : 0;
     if (asked && (asked != RR_FILTER_LCD || m->lcd_screen)) rrhk.filter = asked;
     /* D35: the looks' styles of a test run, one digit each (CRT 0 soft, 1 sharp, 2 arcade; LCD 0 real screen, 1 grid) */
     const char *crt_style = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_STYLE") : NULL;
@@ -480,6 +482,14 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
 static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 
 #include "rrhk_resume.inc"
+
+/* D36's F2 switch: what the loop itself reads from the settings at start (the reminders, the turn badge, « Resume last session »),
+ * read again from the file now in use. */
+void rrhk_main_settings_reload(void) {
+    start_help = rr_ini_int(L"Interface", L"start_help", 1, rrhk.read_file) != 0;
+    turn_badge = rr_ini_int(L"Interface", L"turn_badge", 1, rrhk.read_file) != 0;
+    if (resume.offered && resume.key[0]) resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
+}
 #include "rrhk_shot.inc"          /* D43: screenshots */
 
 /* ---- Notices over the game (1.7.4) ----
@@ -656,6 +666,7 @@ static bool begin_frame(RrhkRun *r) {
     r->work_started = m->cost_enabled && m->cost_enabled() && !rrhk.menu && !rrhk.paused ? now_ticks() : 0;
     uint64_t input_frame = m->input_frame ? m->input_frame() : r->frame;
     uint16_t pad1 = rrhk_pad_word(0, input_frame);
+    rrhk_motion_sync();                                         /* D47: the gyros on or off, before the guns and the mice read them */
     if (!rrhk_gun_plugged()) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
     else if (!rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1, input_frame);
     r->ran = !idle;
@@ -961,6 +972,8 @@ static void display_mode(int wanted) {
         (wanted && !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"fullscreen_mode", wanted)))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
+/* D36's F2 switch: the mode the settings now in use give, applied as F4 applies it (the window or the full screen). */
+void rrhk_display_set(int wanted) { if (wanted >= 0 && wanted < RR_DISPLAY_MODES && wanted != rrhk.fullscreen) display_mode(wanted); }
 void rrhk_cycle_display(void) { display_mode((rrhk.fullscreen + 1) % RR_DISPLAY_MODES); }      /* window, pixel-perfect, fit, stretched (1.7.4) */
 void rrhk_toggle_fullscreen(void) { display_mode(rrhk.fullscreen ? 0 : rrhk.fullscreen_last); }      /* Alt+Enter (D45) */
 

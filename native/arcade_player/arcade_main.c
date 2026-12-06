@@ -8,6 +8,7 @@
 #include <shellapi.h>
 #endif
 #include <SDL.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +18,7 @@
 #include "arcade_window.h"
 #include "console16_state.h"
 #include "arcade_hints.h"
+#include "arcade_saves.h"
 #include "runtime_feedback.h"
 
 #define FNV_BASIS 14695981039346656037ull
@@ -137,6 +139,62 @@ static const ArcadeHeld *scripted_held(void)
     script_held.analog_given = 0;
     while (script_position < script_count && script[script_position].frame <= arcade_frame_index()) script_held = script[script_position++].held;
     return &script_held;
+}
+
+/* ------------------------------------------------------------------ a gun set's first start (D49) */
+/* The adjustment is played a few frames at a time (the window shows its progress between them) or at once (--set-guns). */
+static Row *setting_rows;
+static unsigned setting_count, setting_last, setting_settle, setting_frame, setting_next;
+static ArcadeHeld setting_held;
+static void setting_end(void) { free(setting_rows); setting_rows = NULL; setting_count = 0; }
+
+bool arcade_set_guns_begin(const char *text, unsigned settle)
+{
+    setting_end();
+    if (!text || !*text || !arcade_saves_session(NULL, 0) || !(setting_rows = calloc(SCRIPT_ROWS, sizeof *setting_rows))) return false;
+    unsigned last = 0;
+    for (const char *at = text; *at;) {
+        char line[512];
+        const size_t length = strcspn(at, "\n");
+        if (length >= sizeof line) { setting_end(); return false; }
+        memcpy(line, at, length); line[length] = 0;
+        at += length + (at[length] == '\n');
+        if (!line[0] || line[0] == '#') continue;
+        if (setting_count == SCRIPT_ROWS || !parse_row(line, &setting_rows[setting_count]) || setting_rows[setting_count].frame < last) { setting_end(); return false; }
+        last = setting_rows[setting_count++].frame;
+    }
+    if (!setting_count) { setting_end(); return false; }
+    setting_last = last; setting_settle = settle; setting_frame = setting_next = 0;
+    memset(&setting_held, 0, sizeof setting_held);
+    return true;
+}
+
+int arcade_set_guns_step(unsigned frames)
+{
+    if (!setting_rows) return -1;
+    const unsigned total = setting_last + setting_settle + 1;
+    for (unsigned n = 0; n < frames && setting_frame < total; ++n, ++setting_frame) {
+        setting_held.analog_given = 0;
+        while (setting_next < setting_count && setting_rows[setting_next].frame <= setting_frame) setting_held = setting_rows[setting_next++].held;
+        arcade_frame(&setting_held);
+        size_t sound;
+        arcade_machine()->audio(&sound);                                  /* this frame's sound: never played */
+    }
+    if (setting_frame < total) return (int)((uint64_t)setting_frame * 100 / total);
+    /* done: frame 0 again, from the memory the adjustment wrote */
+    const size_t size = arcade_saves_session(NULL, 0);
+    uint8_t *image = malloc(size);
+    const bool ok = image && arcade_saves_session(image, size) == size;
+    arcade_restart();
+    const bool put = ok && arcade_saves_session_put(image, size);
+    free(image);
+    setting_end();
+    return put ? 100 : -1;
+}
+
+bool arcade_set_guns(const char *text, unsigned settle)
+{
+    return arcade_set_guns_begin(text, settle) && arcade_set_guns_step(UINT_MAX) == 100;
 }
 
 /* ------------------------------------------------------------------ one frame, with what the run keeps of it */
@@ -338,13 +396,14 @@ static int unpack(uint8_t **content, ArcadeRegion *regions, int *count)
 static int execute(int argc, char **argv)
 {
     const char *dips = NULL;
-    int reference = 0;
+    int reference = 0, set_guns = 0;
     for (int n = 1; n < argc; ++n) {
         const char *option = argv[n], *value = n + 1 < argc ? argv[n + 1] : NULL;
         if (!strcmp(option, "--headless")) headless = 1;
         else if (!strcmp(option, "--snapshot-check")) { snapshot_check = headless = 1; frames = 1; }
         else if (!strcmp(option, "--reference")) reference = 1;
         else if (!strcmp(option, "--ignore-load-error")) ignore_load_error = 1;
+        else if (!strcmp(option, "--set-guns")) set_guns = 1;      /* D49: start as a first start of the window does, the guns set by the set's own adjustment */
         else if (!value) return 2;
         else if (!strcmp(option, "--frames")) { frames = atol(value); ++n; }
         else if (!strcmp(option, "--report")) { report_path = value; ++n; }
@@ -389,6 +448,7 @@ static int execute(int argc, char **argv)
         if (!(trace_file = file_open(trace_path, L"wb"))) return 3;
         fprintf(trace_file, "frame,cpu,ram,image,pcm,samples\n");
     }
+    if (set_guns && (!arcade_game.gun_setting || !arcade_set_guns(arcade_game.gun_setting, GUN_SETTING_SETTLE))) return 4;
     if (load_path) {
         state_loaded = state_file(load_path, 1);
         load_rejected = !state_loaded;

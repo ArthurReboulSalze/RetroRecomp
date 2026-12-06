@@ -44,6 +44,7 @@ Four things are particular to these boards:
 The catalogue takes the controls of the cabinet that the switches' defaults choose: on Hyper Crash the WEC Le Mans 24 one. The two Konami GT cabinets, which the same switches name, have a dial and a button instead: with them the wheel here
 is wrong, and no one tried. City Bomber has joysticks too, and its « Device Type » switch is on Joystick by default: there the player has the joystick and three buttons, and no wheel. With that switch on « Handle » nothing turns the
 wheel here. The other three sets' routes are those of the Sega cabinets (`sega_cabinets.py`).
+Konami GT's gear lever keeps its place: off at power-on it is the low gear, on the high one (read from the dials on the model, 6 December 2026: about 45 km/h for a thousand turns of the engine against about 30), and the window says « Gear: High » or « Gear: Low » when it moves.
 
 **YM3812 and K051649.** The YM3812 is ymfm's, behind a wrapper of its own (`native/ym_opl`); it makes 49,716 samples a second and straight lines join them. The K051649 is a neutral module after MAME (`native/k051649`): the MSX's SCC
 is a part of its cartridges and stays as it is.
@@ -96,27 +97,29 @@ The chips' own checks, on authored data: `tools/gx400_chips_selftest.py` (51 che
 
 ## 4. The conversions
 
-Scan level Extended, Windows x64, 3 December 2026, commit `f9e39755` for the eight stick games and main `f27bca80` for the three with a wheel (`konamigt`, `rf2`, `hcrash`), whose routes did not change between the two: an attract route and a scripted play
-route of 3,600 frames each, and a long route of 18,000. One set of each board type and more, eleven of eleven converted, none dropped.
+Scan level Extended, Windows x64, 3 December 2026, commit `bb17f9ad` for the eight stick games and main `f27bca80` for the three with a wheel (`konamigt`, `rf2`, `hcrash`), whose routes did not change since: an attract route and a scripted play
+route of 3,600 frames each, and a long route of 18,000. On the long routes of the stick games all the coins fall first, then the players start from the last to the first, so that both seats join the first game
+(the attract and play routes are those of the earlier panel of `f9e39755`, whose MAME comparisons stand). One set of each board type and more, eleven of eleven converted, none dropped.
 The reference is our own board model with every instruction interpreted. `tools/release_check.py` passes the report's gates (conversion, native against the reference, fallback, delivered file, states) on the eleven.
 
 | Set | 68000 native / interpreted, three routes | Z80 native / interpreted | Native and compressed game against the fresh reference | Quick state in a fresh process | Multiplayer snapshot checks | Last change of the picture on the long route |
 |---|---|---|---|---|---|---|
-| `nemesis` | 314,379,944 / 0 | 76,318,204 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `gradius` | 300,594,887 / 0 | 77,644,512 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,988 |
-| `twinbee` | 316,644,956 / 0 | 76,420,458 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `gwarrior` | 328,677,385 / 0 | 70,800,860 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `salamand` | 310,965,536 / 0 | 135,940,908 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `blkpnthr` | 362,304,932 / 0 | 145,020,889 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `nemesis` | 313,224,379 / 0 | 76,659,666 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `gradius` | 301,686,269 / 0 | 78,100,302 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,873 |
+| `twinbee` | 316,898,854 / 0 | 76,767,622 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `gwarrior` | 328,445,941 / 0 | 71,151,450 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `salamand` | 310,279,972 / 0 | 136,081,853 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `blkpnthr` | 362,653,105 / 0 | 145,227,870 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
 | `konamigt` | 333,098,959 / 0 | 68,700,334 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,998 |
 | `rf2` | 326,790,053 / 0 | 71,092,766 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 17,996 |
 | `hcrash` | 206,342,592 / 0 | 137,780,216 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `citybomb` | 320,243,551 / 0 | 145,205,161 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
-| `kittenk` | 330,345,180 / 0 | 146,183,790 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `citybomb` | 320,287,107 / 0 | 145,224,193 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
+| `kittenk` | 329,810,522 / 0 | 146,128,598 / 0 | identical | identical, the cut state refused | 36 of 36 | frame 18,000 |
 
 Looked at: the pictures of the eleven play routes, and one picture in 600 of the eleven long routes: every one is played to its end, with the game overs, the continues and the new games that the route asks for every 1,200 frames. None goes far: the first
-stage or two of each game, and the cars of `konamigt` and `rf2` drive slowly. The second player is seen on `salamand`, `kittenk` and `gwarrior`; on `nemesis`, `gradius`, `twinbee` and `blkpnthr` the route begins games for one, and a script of 2,400 frames
-after the coins where Start 2 begins the game shows the second player play too. On `citybomb` that script stays in the first player's turn: its second seat was not seen. The first panel (`f27bca80`) had two faults of the scripted routes, corrected since: the
+stage or two of each game, and the cars of `konamigt` and `rf2` drive slowly. The second player is seen on the eight stick games: with the players started from the last one, `nemesis`, `twinbee`, `blkpnthr`, `salamand`, `kittenk` and `gwarrior`
+show both playing, the second player's score of `gradius` rises in each game (the players take turns), and on `citybomb` the second player drives its own turn to « PLAYER TWO GAME OVER » (its score stays at 0, as the first player's does).
+On the panel before (`f9e39755`) the long routes of `nemesis`, `gradius`, `twinbee` and `blkpnthr` began games for one, and City Bomber's second seat was not seen. The first panel (`f27bca80`) had two faults of the scripted routes, corrected since: the
 long routes of `twinbee` and `kittenk` sat on the title after the game over, and City Bomber
 was driven by a wheel its switches do not choose, so its car stood still.
 
@@ -126,9 +129,9 @@ Sets with the monitor on its side: `twinbee` (ROT90), `citybomb` and `citybombj`
 
 ### 4.1 Linux
 
-In WSL (Debian 13), 3 December 2026, from main `f27bca80` as on Windows: the eleven sets of the table convert at the extended level with nothing interpreted on their routes, and the traces of the three routes of each one (registers, memories, picture
-and sound of every frame: 3,600, 3,600 and 18,000) are equal to those of Windows, 33 of 33, line ends apart. They are the routes of that commit, before the long routes and City Bomber's controls were corrected: of the table above, the attract and play routes
-are the same (equal traces on Windows), City Bomber's apart, and so are the long routes of the three sets with a wheel; the eight other long routes and City Bomber's three routes did not run there.
+In WSL (Debian 13), 3 December 2026: the eleven sets of the table convert at the extended level with nothing interpreted on their routes, and the traces of the three routes of each one (registers, memories, picture
+and sound of every frame: 3,600, 3,600 and 18,000) are equal to those of Windows, line ends apart. The eight stick games ran from `bb17f9ad` as on Windows, 24 of 24, the corrected long routes and City Bomber's controls included; the three with a wheel
+ran from main `f27bca80`, 9 of 9, whose routes are those of the table.
 The chips' 52 checks and the 23 of the save files pass there too. No real Linux window was opened and the WSL has no display of its own.
 
 ### 4.2 Matches on one PC

@@ -66,6 +66,33 @@ void rrhk_options_init(const wchar_t *console) {
     rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
     host_actions_start();
 }
+/* D36, 3 December 2026: the F2 settings switch reads every option again from the file now in use (rrhk.ini_file), as a start on it
+ * would; what game_options.h holds that is not a setting (the menu row, a capture under way, the keys and pads held, focus, the
+ * machine's F keys, the host's actions, the renderer) is kept, so the page stays where it was. */
+void rrhk_options_reload(const wchar_t *console) {
+    static __typeof__(rr_options) kept;
+    kept = rr_options;
+    rr_options_init_in(console, rrhk.ini_file, rrhk_base_file(), rrhk_write_ready, rrhk_base_write_ready);
+    SDL_AtomicSet(&rr_options.audio_epoch, SDL_AtomicGet(&kept.audio_epoch) + 1);
+    SDL_AtomicSet(&rr_options.speed_held, SDL_AtomicGet(&kept.speed_held));
+    SDL_AtomicSet(&rr_options.device_serial, SDL_AtomicGet(&kept.device_serial));
+    memcpy(rr_options.device, kept.device, sizeof rr_options.device);
+    rr_options.row = kept.row; rr_options.capture = kept.capture; rr_options.armed = kept.armed;
+    memcpy(rr_options.pending_key, kept.pending_key, sizeof rr_options.pending_key);
+    rr_options.count = kept.count; rr_options.pending_pad = kept.pending_pad; rr_options.trigger_press = kept.trigger_press;
+    rr_options.capture_pad = kept.capture_pad; rr_options.capture_guard = kept.capture_guard; rr_options.capture_from = kept.capture_from;
+    memcpy(rr_options.down, kept.down, sizeof rr_options.down);
+    memcpy(rr_options.pads, kept.pads, sizeof rr_options.pads);
+    rr_options.suppressed = kept.suppressed; rr_options.focused = kept.focused;
+    rr_options.fkeys = kept.fkeys; rr_options.fkeys_machine = kept.fkeys_machine;
+    memcpy(rr_options.machine, kept.machine, sizeof rr_options.machine);
+    rr_options.menu_request = kept.menu_request; rr_options.menu_hold = kept.menu_hold;
+    rr_options.menu_wait = kept.menu_wait; rr_options.menu_from = kept.menu_from;
+    rr_options.host = kept.host; rr_options.host_player = kept.host_player; rr_options.chat = kept.chat;
+    rr_options.move_to = kept.move_to; rr_options.move_gamepad = kept.move_gamepad; rr_options.let_go = kept.let_go;
+    rr_options.renderer = kept.renderer;
+    rr_sound_load(rrhk.audio_volume, rrhk.audio_muted, rrhk.audio_device);
+}
 void rrhk_options_keyboard(const char *machine, int count) { rr_options_keyboard(machine, count); }
 void rrhk_options_observe(const SDL_Event *event) { rr_options_observe(event); }
 bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu) { return rr_options_host_fkey(key, mod, menu); }
@@ -222,17 +249,67 @@ static RrPages settings_pages(void) {
     return (RrPages){2 * rrhk.machine->players(), pages};
 }
 int rrhk_page_at;
+/* After the machine's own pages, a mouse game's « Pointer » page (D47) when player 1's pad has a gyro or a touchpad: at most two pages
+ * in all (the F2 tiles have two places), so it comes only where the machine has one page at most. */
 const RrhkPage *rrhk_machine_page(int index) {
-    const RrhkPage *const own[2] = {rrhk.machine->page, rrhk.machine->page2};
-    for (int i = 0; i < 2; ++i)
+    const RrhkPage *const own[3] = {rrhk.machine->page, rrhk.machine->page2, rrhk.machine->page2 ? NULL : &rrhk_motion_page};
+    for (int i = 0; i < 3; ++i)
         if (own[i] && (!own[i]->available || own[i]->available()) && index-- == 0) return own[i];
     return NULL;
 }
-int rrhk_pages_count(void) { return rr_pages_count(settings_pages()); }
-int rrhk_pages_index(void) {
-    return rr_pages_index(settings_pages(), rrhk.menu, rrhk.menu == RRHK_MENU_PAGE ? rrhk_page_at : rrhk.player * 2 + (rrhk.gamepad_page ? 1 : 0));
+/* The F2 tiles number their pages as game_options.h does: each player's keyboard and gamepad, the machine's own pages, the options. */
+int rrhk_hub_pages_count(void) { return rr_pages_count(settings_pages()); }
+int rrhk_hub_pages_goto(int page, int *control) { return rr_pages_goto(settings_pages(), page, control); }
+
+/* The ring that Left/Right, Tab and LB/RB turn, and the dots of the pages' headers (Arthur, 3 December 2026: « Gauche/Droite
+ * devrait aussi atteindre ces pages »): every page the machine has, in one order. Each player's keyboard and gamepad, the wheel
+ * and pedals (D40) where offered, the machine's own pages (a gun's, DIP switches), the graphics page (D14), then the options. */
+enum { RING_CONTROL, RING_WHEEL, RING_MACHINE, RING_GRAPHICS, RING_OPTIONS, RING_MAX = 2 * RRHK_MAX_PLAYERS + 5 };
+static int ring(int kind[RING_MAX], int sub[RING_MAX]) {
+    int n = 0;
+    for (int c = 0; c < 2 * rrhk.machine->players() && n < RING_MAX - 5; ++c) { kind[n] = RING_CONTROL; sub[n++] = c; }
+    if (rrhk_wheel_offered()) { kind[n] = RING_WHEEL; sub[n++] = 0; }
+    for (int p = 0; rrhk_machine_page(p); ++p) { kind[n] = RING_MACHINE; sub[n++] = p; }
+    if (rrhk.machine->gfx_option_count > 0) { kind[n] = RING_GRAPHICS; sub[n++] = 0; }
+    kind[n] = RING_OPTIONS; sub[n++] = 0;
+    return n;
 }
-int rrhk_pages_goto(int page, int *control) { return rr_pages_goto(settings_pages(), page, control); }
+int rrhk_pages_count(void) { int kind[RING_MAX], sub[RING_MAX]; return ring(kind, sub); }
+int rrhk_pages_index(void) {
+    int kind[RING_MAX], sub[RING_MAX];
+    const int n = ring(kind, sub);
+    const int want = rrhk.menu == RRHK_MENU_CONTROLS ? RING_CONTROL : rrhk.menu == RRHK_MENU_WHEEL ? RING_WHEEL :
+                     rrhk.menu == RRHK_MENU_PAGE ? RING_MACHINE : rrhk.menu == RRHK_MENU_GRAPHICS ? RING_GRAPHICS : RING_OPTIONS;
+    const int at = want == RING_CONTROL ? rrhk.player * 2 + (rrhk.gamepad_page ? 1 : 0) : want == RING_MACHINE ? rrhk_page_at : 0;
+    for (int i = 0; i < n; ++i) if (kind[i] == want && sub[i] == at) return i;
+    for (int i = 0; i < n; ++i) if (kind[i] == want) return i;
+    return n - 1;
+}
+/* The menu of `page` (wrapping both ways), its control page or machine page in `control`; each page opens on its first row. */
+int rrhk_pages_goto(int page, int *control) {
+    int kind[RING_MAX], sub[RING_MAX];
+    const int n = ring(kind, sub);
+    page = (page % n + n) % n;
+    *control = sub[page];
+    rr_options.row = 0; rr_options.status[0] = 0;
+    switch (kind[page]) {
+    case RING_CONTROL: return RRHK_MENU_CONTROLS;
+    case RING_WHEEL: return RRHK_MENU_WHEEL;
+    case RING_MACHINE: return RRHK_MENU_PAGE;
+    case RING_GRAPHICS: return RRHK_MENU_GRAPHICS;
+    default: return RRHK_MENU_OPTIONS;
+    }
+}
+/* Tab / Shift+Tab and LB / RB: the turns of the ring on the pages whose Left and Right change a value (graphics, wheel). */
+int rrhk_pages_step_shoulders(const SDL_Event *event) {
+    if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_TAB)
+        return (event->key.keysym.mod & KMOD_SHIFT) ? -1 : 1;
+    if (event->type == SDL_CONTROLLERBUTTONDOWN) {
+        if (event->cbutton.button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) return -1;
+        if (event->cbutton.button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) return 1;
+    }
+    return 0;
+}
 bool rrhk_pages_open(int menu) { return rr_pages_open(menu); }
 int rrhk_pages_step(const SDL_Event *event) { return rr_pages_step(event); }
 
@@ -249,6 +326,7 @@ int rrhk_option_icon(int key) {
     case RRHK_KEY_RUMBLE: return RR_ICON_ROW_RUMBLE;
     case RRHK_KEY_SYNC: return RR_ICON_ROW_SYNC;
     case RRHK_KEY_START_HELP: return RR_ICON_ROW_REMINDER;
+    case RRHK_KEY_PROFILE: return RR_ICON_ROW_SLIDERS;
     case RRHK_KEY_TURN_BADGE: return RR_ICON_ROW_GAMEPAD;
     case RR_ROW_AUDIO: return RR_ICON_ROW_WAVE;
     case RR_ROW_FKEYS: return RR_ICON_ROW_FKEY;
@@ -263,6 +341,9 @@ int rrhk_option_icon(int key) {
 static RrhkOptionRows option_rows(void) {
     const RrhkMachine *m = rrhk.machine;
     RrhkOptionRows d; d.count = 0;
+    /* D36, 3 December 2026 (Arthur): first, which settings this game uses; not in a session, which never reads a profile */
+    if (rrhk_profile_switch_offered())
+        rrhk_option_row_icon(&d, RRHK_KEY_PROFILE, RR_ICON_ROW_SLIDERS, "Settings: %s", rr_tr(rrhk_profile_switch_on() ? "This game" : "Shared"));
     /* 1.7.6: on a machine with a graphics page (D14), F3 opens that page (the filter is one of its rows): the row says so */
     if (m->gfx_option_count > 0) rrhk_option_row_icon(&d, SDL_SCANCODE_F3, RR_ICON_ROW_GRAPHICS, "%s", rr_tr("F3 Graphics"));
     else rrhk_option_row(&d, SDL_SCANCODE_F3, "F3 Filter: %s", rr_option_filter_name(rrhk.filter));
@@ -395,6 +476,11 @@ void rrhk_combo_start(int index, bool gamepad) {
     rr_options.capture_from = pad ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) : -1;
 }
 void rrhk_action_combo_start(int action) { rrhk_combo_start(RR_COMBO_HOST + action, true); }
+unsigned rrhk_combo_buttons(void) {
+    unsigned used = 0;
+    for (int c = 0; c < RR_COMBO_ROWS; ++c) used |= (unsigned)rr_options.combo[c].pad;
+    return used;
+}
 bool rrhk_action_combo_here(int action) { return rrhk_combo_capturing(RR_COMBO_HOST + action, true); }
 bool rrhk_combo_capturing_pad(void) { return rr_options.capture && rr_options.capture % 2 == 0; }
 bool rrhk_combo_capturing(int index, bool gamepad) { return rr_options.capture == rr_combo_id(index, gamepad); }
@@ -429,9 +515,9 @@ void rrhk_combo_value(char *out, size_t size, int index, bool gamepad) { rr_comb
 const char *rrhk_combo_label(int index) { return rr_combo_label(index); }
 const char *rrhk_combo_hint(int index, bool gamepad) { return rr_combo_hint(index, gamepad); }
 const char *rrhk_filter_name(int filter) { return rr_option_filter_name(filter); }
-/* D35: the stored ids (scanlines.h): CRT 0 soft, 1 sharp, 2 arcade; LCD 0 real screen, 1 grid */
+/* D35: the stored ids (scanlines.h): CRT 0 soft, 1 sharp, 2 arcade, 3 light; LCD 0 real screen, 1 grid */
 const char *rrhk_crt_style_name(int style) {
-    static const char *const names[RR_CRT_STYLES] = {"Soft", "Sharp", "Arcade"};
+    static const char *const names[RR_CRT_STYLES] = {"Soft", "Sharp", "Arcade", "Light"};
     return rr_tr(names[style >= 0 && style < RR_CRT_STYLES ? style : 0]);
 }
 const char *rrhk_crt_picture_name(int picture) {

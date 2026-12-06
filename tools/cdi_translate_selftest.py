@@ -95,18 +95,19 @@ def regions(handlers: list[str], variants: int, every: int, only=None, turn: int
 
 def prepare(project: Path) -> None:
     """The adapted engine and the checks, in a project of their own."""
-    from retrorecomp import cdi_codegen, cdi_engine
+    from retrorecomp import cdi_codegen, cdi_engine, disc_pack
     from retrorecomp.conversion_common import write_if_changed
     machine = project / 'machine'
     cdi_engine.stage(cdi_engine.source(), machine)
-    for name in ('native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc', 'native/disc_pack.c', 'native/disc_pack.h'):
+    for name in ('native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc', *(f'native/{name}' for name in disc_pack.FILES)):
         write_if_changed(machine / Path(name).name, (ROOT / name).read_bytes())
+    disc_pack.stage_decoder(machine)
     text = (machine / 'cdi.c').read_text(encoding='utf-8')
     write_if_changed(machine / 'cdi_checked.c', (text + '\n#include "cdi_translate_checks.inc"\n').encode('utf-8'))
     (project / 'g').mkdir(exist_ok=True)
     cdi_codegen.write_steps(project / 'g', (), [''] * 65536)
     write_if_changed(project / 'main.c', MAIN.encode('ascii'))
-    sources = ' '.join(f'machine/{name}' for name in (*(n for n in cdi_engine.SOURCES if n != 'cdi.c'), *cdi_engine.OWN_SOURCES)) + ' machine/cdi_checked.c machine/disc_pack.c'
+    sources = ' '.join(f'machine/{name}' for name in (*(n for n in cdi_engine.SOURCES if n != 'cdi.c'), *cdi_engine.OWN_SOURCES)) + ' machine/cdi_checked.c ' + ' '.join(f'machine/{name}' for name in disc_pack.SOURCES)
     write_if_changed(project / 'CMakeLists.txt', f'''cmake_minimum_required(VERSION 3.16)
 project(cdi_translate_checks C)
 set(CMAKE_C_STANDARD 11)

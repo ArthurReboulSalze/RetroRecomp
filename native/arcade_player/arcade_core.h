@@ -38,9 +38,12 @@ void arcade_stop(void);
 void arcade_restart(void);              /* Shift+F1: frame 0 again, the positions at rest, the switches kept */
 void arcade_frame(const ArcadeHeld *held);
 uint32_t arcade_frame_index(void);
+uint32_t arcade_toggles_kept(void);     /* the places of the controls that keep theirs: bit (ArcadeControl.toggle - 1) set when moved from its power-on place */
 const ArcadeBoard *arcade_machine(void);
 const char *arcade_stopped(void);        /* ArcadeBoard.stopped, NULL without the function */
 
+/* A place of the shown picture (`width` x `height` in the window's units, turned by `rotation` degrees) as a gun's place in the board's. */
+ArcadeGun arcade_gun_shown(int x, int y, int width, int height, int rotation);
 /* A state is the player's block (frame, positions), then the board's. Refused whole, nothing changed: false. */
 size_t arcade_state_bytes(void);
 void arcade_state_save(uint8_t *block);

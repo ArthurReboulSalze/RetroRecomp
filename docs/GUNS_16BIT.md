@@ -44,6 +44,12 @@ multiplayer wiring of the two guns belongs to the multiplayer work.
 (World, Japan, a prototype) and Body Count (Europe, Brazil, five prototypes), from MAME 0.289's list. Before, the dumps other than the one tried were known by their file name only.
 Only the one that was tried is tried: the sensor's offsets of the others are taken to be the same. Gunfight 3 in 1 (Taiwan), Death Caliber and Deer Hunter (Russia) read a gun or a mouse nobody has described: no gun.
 
+**The Menacer's scale and offset, measured** (3 December 2026, Menacer 6-Game Cartridge, CRC32 936B85F7, a real conversion with scripted aims, headless). In « Pest Control » a round light follows the gun. With
+no scale at all (320 of 320) its centre was read for aims 2 dots apart across the picture, which gives the light's place for 120 places of the H counter; then every scale from 280 to 300 and every offset
+from 70 to 95 was tried on aims from 40 to 280. The best pair is **289 of 320 and an offset of 82 (`$52`)**: mean error 0.0, 1.2 dots on the average (root mean square), 3 at worst, where the light moves by steps of one to
+four dots. 288 cannot be told from it (1.2, worst 3, mean -0.5); 290, the notes' number, is a little worse (1.4, worst 4, mean +0.6). Down the picture the light is one line above the aim. So the code keeps 289,
+now as our measure. The same sensor's answer was not compared with a console, and T2 and Body Count were not measured.
+
 **Mega-CD**: the same model, by the disc's header number ([MEGACD.md](MEGACD.md)).
 
 ## Super Nintendo Konami Justifier (one or two guns)
@@ -179,14 +185,14 @@ facts; no external emulator gun implementation was copied:
 
 - [Eke-Eke's Mega Drive lightgun hardware notes](https://gendev.spritesmind.net/mirrors/eke/gen_lightgun.pdf):
   Menacer/Justifier pins, supported games, counters and game offsets. **The Mega Drive catalogue's offsets are the ones these notes give** (H counter `$52` for the Menacer
-  cartridge, `$84` for T2, `$44` for Body Count, `$18` for Lethal Enforcers II; 8 lines for T2, 16 for Body Count); we did not measure them. Looked up on 3 December 2026 in the
-  history of release 0.20.0.
+  cartridge, `$84` for T2, `$44` for Body Count, `$18` for Lethal Enforcers II; 8 lines for T2, 16 for Body Count), looked up on 3 December 2026 in the history of release 0.20.0.
+  The Menacer cartridge's is also measured by us (below); the other three are not.
 - [fullsnes, SNES controllers: Konami Justifier](https://problemkaputt.de/fullsnes.htm) and the
   [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers): the Super Nintendo Justifier's serial
   word, gun selection and latch line; [bsnes](https://github.com/bsnes-emu/bsnes) consulted for its behaviour only.
 - [Genesis Plus GX lightgun implementation](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/input_hw/lightgun.c):
-  comparison of documented Menacer counter conversion, for facts only: its terms are noncommercial and no code was copied. One number is its own: the Menacer's 289 dots of 320 on the Mega Drive (the
-  notes above say 290). The Mega-CD's numbers are measured by us ([MEGACD.md](MEGACD.md)).
+  comparison of documented Menacer counter conversion, for facts only: its terms are noncommercial and no code was copied. One number was its own, the Menacer's 289 dots of 320 on the Mega Drive (the
+  notes above say 290): **it is now our measure** (below). The Mega-CD's numbers are measured by us ([MEGACD.md](MEGACD.md)).
 - [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers):
   Scope serial data, auto-read, one-shot buttons and latch line.
 - [Super Famicom register documentation](https://wiki.superfamicom.org/registers):

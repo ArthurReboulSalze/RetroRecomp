@@ -36,6 +36,19 @@ static void scanline_checks(void) {
             for (int y = 0; y < height; ++y) lit += rr_scanline_alpha(y, height, fine[i]) != 0;
             CHECK(lit == 0);
         }
+    /* G8: the light scanlines are the same bands, RR_SCANLINES_LIGHT deep instead of RR_SCANLINES_STRONG: lit on the same rows,
+     * never darker, and the strong ones are the function of before (85) */
+    CHECK(RR_SCANLINES_STRONG == 85 && RR_SCANLINES_LIGHT > 0 && RR_SCANLINES_LIGHT < RR_SCANLINES_STRONG);
+    for (size_t i = 0; i < sizeof before / sizeof before[0]; ++i) {
+        int same_rows = 1, lighter = 1, strong_same = 1;
+        for (int y = 0; y < before[i].height; ++y) {
+            const unsigned strong = rr_scanline_alpha(y, before[i].height, before[i].lines);
+            const unsigned light = rr_scanline_alpha_at(y, before[i].height, before[i].lines, RR_SCANLINES_LIGHT);
+            same_rows &= (strong != 0) == (light != 0) || strong <= 1; lighter &= light <= strong;
+            strong_same &= strong == rr_scanline_alpha_at(y, before[i].height, before[i].lines, RR_SCANLINES_STRONG);
+        }
+        CHECK(same_rows && lighter && strong_same);
+    }
 }
 
 static void overlay_checks(void) {
@@ -81,7 +94,8 @@ static void overlay_checks(void) {
 }
 
 /* The styles (27 Nov 2026): soft is the look as merged; sharp blends less across; arcade has deeper gaps, a stronger mask
- * (coarser on tall screens), more saturation and a slighter curve. The LCD's real screens and their slow response. */
+ * (coarser on tall screens), more saturation and a slighter curve; light (3 Dec 2026) has the shallowest gaps
+ * and the faintest mask. The LCD's real screens and their slow response. */
 static void style_checks(void) {
     const RrCrtStyle *soft = rr_crt_style(RR_CRT_SOFT), *sharp = rr_crt_style(RR_CRT_SHARP), *arcade = rr_crt_style(RR_CRT_ARCADE);
     CHECK(soft->sigma == 0.24 && soft->depth == 0.80 && soft->boost == 115 && soft->glow == 56 && soft->mask_lo == 179);
@@ -93,6 +107,18 @@ static void style_checks(void) {
     CHECK(sharp->blur < soft->blur && sharp->sharp_rows && sharp->mask_lo > soft->mask_lo && sharp->glow < soft->glow);
     CHECK(arcade->mask_lo < soft->mask_lo && arcade->mask < soft->mask && arcade->saturation > 1.0f && arcade->thin > soft->thin);
     CHECK(arcade->warp_x < soft->warp_x && arcade->warp_y < soft->warp_y && arcade->mask_flat == 1 && arcade->glow > soft->glow);
+    /* light: the fourth number, shallower gaps and a fainter mask than any other, hardly any darkening at the edges */
+    const RrCrtStyle *light = rr_crt_style(RR_CRT_LIGHT);
+    CHECK(RR_CRT_SOFT == 0 && RR_CRT_SHARP == 1 && RR_CRT_ARCADE == 2 && RR_CRT_LIGHT == 3 && RR_CRT_STYLES == 4 && light == &rr_crt_styles[3]);
+    for (int style = RR_CRT_SOFT; style <= RR_CRT_ARCADE; ++style) {
+        const RrCrtStyle *other = rr_crt_style(style);
+        CHECK(light->depth < other->depth && light->thin < other->thin && light->thin > 0.5f && light->vignette < other->vignette);
+        CHECK(light->mask_lo > other->mask_lo && light->mask > other->mask && other->vignette >= 0.25 && other->corner >= 0.0105);
+        /* (the flat frame's own 0.25 and 0.0105 stay those of the three first styles: scanline_sdl.h rr_look_frame_texel) */
+    }
+    int light_hi = 0;
+    for (int y = 0; y < 1080; ++y) light_hi = SDL_max(light_hi, rr_crt_beam_alpha_style(y, 1080, 224, light->sigma, light->depth));
+    CHECK(light_hi > 25 && light_hi <= 77);
     /* the soft overlays are the merged ones */
     for (int y = 0; y < 1080; y += 7) CHECK(rr_crt_beam_alpha(y, 1080, 224) == rr_crt_beam_alpha_style(y, 1080, 224, soft->sigma, soft->depth));
     for (int x = 0; x < 12; ++x) CHECK(rr_crt_mask_texel(x, x / 2, 1) == rr_crt_mask_texel_style(x, x / 2, 1, 179, 1));
@@ -138,17 +164,31 @@ static void style_checks(void) {
     CHECK(shown == 0xff000000u && steps < 16);
 }
 
+/* G9 (Arthur, 6 December 2026): F3's looks, in his order */
 static void cycle_checks(void) {
+    static const int order[][2] = {{0, -1}, {2, -1}, {1, -1}, {RR_FILTER_SCANLINES_LIGHT, -1}, {RR_FILTER_SCANLINES, -1},
+        {RR_FILTER_CRT_FLAT, RR_CRT_LIGHT}, {RR_FILTER_CRT_CURVED, RR_CRT_LIGHT}, {RR_FILTER_CRT_FLAT, RR_CRT_SHARP},
+        {RR_FILTER_CRT_CURVED, RR_CRT_SHARP}, {RR_FILTER_CRT_FLAT, RR_CRT_SOFT}, {RR_FILTER_CRT_CURVED, RR_CRT_SOFT},
+        {RR_FILTER_CRT_FLAT, RR_CRT_ARCADE}, {RR_FILTER_CRT_CURVED, RR_CRT_ARCADE}, {RR_FILTER_LCD, -1}};
+    CHECK(sizeof order / sizeof order[0] == RR_MENU_LOOKS);
+    for (int look = 0; look < RR_MENU_LOOKS; ++look)
+        CHECK(rr_menu_look_filter(look) == order[look][0] && rr_menu_look_style(look) == order[look][1]);
     for (int lcd = 0; lcd < 2; ++lcd) {
-        int f = 0, seen = 0, length = 0;
-        do { seen |= 1 << f; CHECK(rr_menu_previous_filter(rr_menu_next_filter(f, lcd), lcd) == f); f = rr_menu_next_filter(f, lcd); ++length; }
-        while (f != 0 && length < 20);
-        CHECK(length == (lcd ? RR_FILTERS : RR_FILTERS - 1));
-        CHECK(seen == (lcd ? 0x7f : 0x3f));
+        int look = 0, filters = 0, crt = 0, length = 0;
+        do {
+            const int filter = rr_menu_look_filter(look), style = rr_menu_look_style(look);
+            filters |= 1 << filter; if (style >= 0) crt |= 1 << (style * 2 + (filter == RR_FILTER_CRT_CURVED));
+            CHECK(rr_menu_look_step(rr_menu_look_step(look, 1, lcd), -1, lcd) == look);
+            CHECK(rr_menu_look_at(filter, style >= 0 ? style : RR_CRT_ARCADE) == look);       /* a look found again from what it set */
+            look = rr_menu_look_step(look, 1, lcd); ++length;
+        } while (look != 0 && length < 40);
+        CHECK(length == (lcd ? RR_MENU_LOOKS : RR_MENU_LOOKS - 1));
+        CHECK(filters == (lcd ? (1 << RR_FILTERS) - 1 : ((1 << RR_FILTERS) - 1) & ~(1 << RR_FILTER_LCD)));   /* every filter */
+        CHECK(crt == (1 << 2 * RR_CRT_STYLES) - 1);                                              /* every style, flat and curved */
     }
-    CHECK(rr_menu_next_filter(0, 0) == 2 && rr_menu_next_filter(2, 0) == 3 && rr_menu_next_filter(3, 0) == 1);   /* the old order kept */
-    CHECK(rr_menu_next_filter(1, 0) == RR_FILTER_CRT_FLAT && rr_menu_next_filter(RR_FILTER_CRT_CURVED, 0) == 0);
-    CHECK(rr_menu_next_filter(RR_FILTER_CRT_CURVED, 1) == RR_FILTER_LCD && rr_menu_next_filter(99, 1) == 0);
+    CHECK(rr_menu_look_step(0, -1, 0) == RR_MENU_LOOKS - 2 && rr_menu_look_step(0, -1, 1) == RR_MENU_LOOKS - 1);
+    CHECK(rr_menu_look_at(99, 0) == 0 && rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT) == RR_MENU_LOOKS - 1);
+    CHECK(rr_menu_look_filter(-1) == 0 && rr_menu_look_filter(RR_MENU_LOOKS) == 0);
 }
 
 /* A test picture: 256 x 192, bars, a white line every 8 rows, alpha 0 like some machines' pictures (the looks must not care). */
@@ -209,8 +249,8 @@ static void draw_checks(void) {
             if (!software || rr_crt_style(style)->mask_flat != rr_crt_style(style)->mask_curved) CHECK(curved != flat);
         }
         /* each style its own picture, flat and curved; back to soft: the soft picture again (the overlays made anew) */
-        CHECK(flats[0] != flats[1] && flats[0] != flats[2] && flats[1] != flats[2]);
-        CHECK(curveds[0] != curveds[1] && curveds[0] != curveds[2] && curveds[1] != curveds[2]);
+        for (int a = 0; a < RR_CRT_STYLES; ++a)
+            for (int b = a + 1; b < RR_CRT_STYLES; ++b) CHECK(flats[a] != flats[b] && curveds[a] != curveds[b]);
         CHECK(flats[0] == draw(canvas, ren, &look, t, RR_LOOK_CRT_FLAT, software, RR_CRT_SOFT, &lit, &corner));
     }
     /* LCD: 2x does not fit (false: the caller draws the picture plain); 3x does */

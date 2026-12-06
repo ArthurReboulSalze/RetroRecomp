@@ -19,13 +19,20 @@ static uint64_t rr_scanline_coverage(uint64_t position, uint64_t height) {
     return position / (3 * height) * height +
         (remainder > 2 * height ? remainder - 2 * height : 0);
 }
-static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
+/* The darkest a gap gets, of 255: the strong scanlines (filter 3) and the light ones (filter 7, G8: Arthur asked for half the
+ * strength on 6 December 2026, then chose the lighter of two from pictures, a third: docs/HOST_KIT.md D35). */
+#define RR_SCANLINES_STRONG 85
+#define RR_SCANLINES_LIGHT 28
+static uint8_t rr_scanline_alpha_at(int y, int height, int source_rows, int top) {
     if (source_rows <= 0 || source_rows > RR_CRT_FINE_LINES || height <= 0 || y < 0 || y >= height ||
         (uint64_t)height < 2 * (uint64_t)source_rows) return 0;
     uint64_t step = 3 * (uint64_t)source_rows;
     uint64_t begin = rr_scanline_coverage((uint64_t)y * step, (uint64_t)height);
     uint64_t end = rr_scanline_coverage((uint64_t)(y + 1) * step, (uint64_t)height);
-    return (uint8_t)((85 * (end - begin) + step / 2) / step);
+    return (uint8_t)(((uint64_t)top * (end - begin) + step / 2) / step);
+}
+static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
+    return rr_scanline_alpha_at(y, height, source_rows, RR_SCANLINES_STRONG);
 }
 
 /* ---- The CRT and LCD looks (HOST_KIT D35): presentation only, original code ----
@@ -33,19 +40,21 @@ static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
  * (scanline_sdl.h draws them). Nothing here reads or changes the machine's picture, state or timing. */
 
 /* The CRT styles (D35, after the players' first shots, 27 Nov 2026): one set of numbers per style, for both stages. Stored
- * ids never change ([<Console>.Video] crt_style): 0 soft, 1 sharp, 2 arcade; an unknown value is the machine's default.
+ * ids never change ([<Console>.Video] crt_style): 0 soft, 1 sharp, 2 arcade, 3 light; an unknown value is the machine's default.
  *   Soft: the look as merged (stage 2 is crt-lottes-fast's defaults).
  *   Sharp: a narrow horizontal blend (stage 1: whole-pixel steps, then linear: "sharp bilinear"), a lighter mask and glow.
  *   Arcade: a cabinet monitor: thinner beams with deeper gaps, a strong slot mask (coarser on tall screens), more saturation
- *   and glow, brighter, and a slighter curve. */
-#define RR_CRT_STYLES 3
-enum { RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE };
+ *   and glow, brighter, and a slighter curve.
+ *   Light (3 December 2026, a player asked for something subtler): shallow gaps, a faint mask, the light they take given back
+ *   (gain, boost), almost no darkening toward the edges; the soft style's curve. */
+#define RR_CRT_STYLES 4
+enum { RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_LIGHT };
 typedef struct RrCrtStyle {
     double sigma, depth;              /* stage 1: the beam's Gaussian (of a line) and how dark its gaps go */
     int boost, glow;                  /* stage 1: the added copies' colour mod (of 255): brightness, glow */
     int mask_lo, mask_flat, mask_curved;   /* stage 1: the unlit stripes' level (of 255); the mask flat and curved: 0 grille, 1 slot */
     bool sharp_rows;                  /* stage 1: whole-pixel steps across before the linear stretch */
-    double corner, vignette;          /* the curved frame: corner radius (of the shorter side), edge darkening */
+    double corner, vignette;          /* the curved frame: corner radius (of the shorter side), edge darkening; the flat one never has more */
     double warp_x, warp_y;            /* the curve, both stages */
     float thin, blur, mask, kind_flat, kind_curved, saturation;   /* stage 2 (CRTS): thin with gaps, blur, mask level, masks, ratio exponent */
     float gain;                       /* stage 2: the light after the mask, before the tone map (what a brighter tube gives back) */
@@ -55,6 +64,7 @@ static const RrCrtStyle rr_crt_styles[RR_CRT_STYLES] = {
     {0.24, 0.80, 115, 56, 179, 0, 1, false, 0.06, 0.45, 0.031, 0.041, 0.75f, -2.5f, 0.50f, 1.0f, 3.0f, 1.00f, 1.00f, false},
     {0.24, 0.80, 115, 24, 204, 0, 1, true,  0.06, 0.45, 0.031, 0.041, 0.75f, -6.0f, 0.65f, 1.0f, 3.0f, 1.00f, 1.00f, false},
     {0.20, 0.85, 230, 96, 150, 1, 1, false, 0.04, 0.35, 0.018, 0.024, 0.90f, -3.0f, 0.40f, 3.0f, 3.0f, 1.15f, 1.30f, true},
+    {0.30, 0.30, 40,  16, 236, 0, 1, false, 0.04, 0.12, 0.031, 0.041, 0.58f, -3.5f, 0.88f, 1.0f, 3.0f, 1.00f, 1.08f, false},
 };
 static const RrCrtStyle *rr_crt_style(int style) { return &rr_crt_styles[style >= 0 && style < RR_CRT_STYLES ? style : RR_CRT_SOFT]; }
 /* The mask's cell size in output pixels: 1, or with coarse_mask one more per 1,000 rows of the picture's rectangle. */

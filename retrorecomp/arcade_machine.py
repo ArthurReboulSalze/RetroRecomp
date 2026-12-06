@@ -53,7 +53,8 @@ class ArcadeMachine:
     routes: Callable[..., list] | None = None
     probe_memory_mb: int = 256                         # the peak of one headless run, measured: core_budget divides the memory by it
     # game -> the rows of arcade_game.c the catalogue does not hold as such: {'analogs': [...], 'guns': n, 'start_is_button1': bool,
-    # 'toggles': [(port name, mask), ...] of the controls that keep their place (MAME's PORT_TOGGLE),
+    # 'toggles': [(port name, mask[, name]), ...] of the controls that keep their place (MAME's PORT_TOGGLE); a named one says so in the window when it changes
+    # (« Gear: High/Low » for a name of arcade_game.GEAR_NAMES, else « NAME: ON/OFF »),
     # 'when': [(port name, player from 0, action name, mask, switch port name, switch mask, value), ...] of the controls that exist only with that switch; one that the
     # catalogue does not have is added}
     controls: Callable[[dict], dict] = field(default=lambda game: {})
@@ -62,3 +63,6 @@ class ArcadeMachine:
     # The set's identity -> the document `merge` takes, from the player's own recorded hints (F12): `arcade_hints.document` for the boards that keep the common rows.
     # It needs ArcadeBoard.each_observed. None: a play teaches nothing yet.
     hints: Callable[[str], dict] | None = None
+    # game -> the script rows of the set's own gun adjustment from a blank memory, or None (D49: a gun game starts calibrated). The window plays them unseen on a
+    # first start (no saved memory yet), so that a player alone with a mouse is not stopped by an adjustment that wants two players or a test menu. Inputs only.
+    gun_setting: Callable[[dict], list[str] | None] | None = None

@@ -17,6 +17,17 @@ import arcade_player_selftest as selftest
 
 
 class TableTests(unittest.TestCase):
+    def test_a_gun_set_carries_its_own_adjustment_and_no_other_set_does(self):
+        """D49: Laser Ghost's rows (sys18_board.gun_setting) go into arcade_game.c as one C string, played unseen on a first start; a set without
+        guns has NULL. Inputs only: no ROM byte."""
+        from retrorecomp import sys18_board, sys18_catalogue
+        sets = sys18_catalogue.by_set()
+        source = arcade_game.game_source(sys18_board.MACHINE, sets['lghost'], 'Laser Ghost')
+        rows = sys18_board.gun_setting(sets['lghost'])
+        self.assertIn('"' + '\\n'.join(rows) + '\\n"', source)
+        other = next(game for name, game in sets.items() if game['init'] not in sys18_board.SYSTEM_18.guns)
+        self.assertTrue(arcade_game.game_source(sys18_board.MACHINE, other, 'Other').rstrip().endswith('NULL, toggles, 0};'))
+
     def test_the_players_and_buttons_come_from_the_controls(self):
         self.assertEqual(arcade_game.controls(selftest.machine(), selftest.GAME), [(0, 0, 8, 0x10), (0, 0, 0, 0x20), (1, 1, 6, 0x80), (1, 0, 14, 0x40), (1, 0, 15, 0x10), (1, 1, 2, 1)])
 
@@ -27,6 +38,21 @@ class TableTests(unittest.TestCase):
         self.assertEqual(arcade_game.toggle_numbers(machine, mapped, {}), {})
         with self.assertRaises(ValueError):
             arcade_game.toggle_numbers(machine, mapped, {'toggles': [('SYSTEM', 2)]})
+
+    def test_a_named_toggle_says_its_place_and_a_gear_lever_says_its_gear(self):
+        """The window's notice of a control that keeps its place: a name the catalogue gives (MAME's PORT_NAME) reaches arcade_game.c, a gear lever by
+        its name (GEAR_NAMES, any case) and every other as a switch; an unnamed toggle has no row and changes without a word."""
+        extra = {'toggles': [('SYSTEM', 1, 'Gear Shift'), ('P1', 0x20), ('P1', 0x10, 'Turbo')]}
+        self.assertEqual(arcade_game.toggle_notices(extra), [(1, 1, 'Gear Shift'), (3, 0, 'Turbo')])
+        self.assertEqual(arcade_game.toggle_notices({'toggles': [('SYSTEM', 1)]}), [])
+        with self.assertRaises(ValueError):
+            arcade_game.toggle_notices({'toggles': [('SYSTEM', 1, 'Vitesse \xe9')]})
+        source = arcade_game.game_source(selftest.machine(controls=lambda game: {'toggles': [('SYSTEM', 1, 'GEAR')]}), selftest.GAME, 'Title')
+        self.assertIn('    {1, 1, "GEAR"},', source)
+        self.assertTrue(source.rstrip().endswith('toggles, 1};'))
+        plain = arcade_game.game_source(selftest.machine(), selftest.GAME, 'Title')
+        self.assertIn('static const ArcadeToggle toggles[] = {\n    {0, 0, ""},\n};', plain)
+        self.assertTrue(plain.rstrip().endswith('toggles, 0};'))
 
     def test_a_control_can_depend_on_a_switch(self):
         machine = selftest.machine()

@@ -21,6 +21,33 @@ KEY = 'RR2-7H3QK-M9XPA-2ZD4R-V8N1C-QF6TW-K0BHS-E5MJY-4RXGT-9C'      # a stand-in
 CODE = '7H3QK-M9XPA-2ZD4R-V8N1C-QF6TWK-0'
 
 
+def patch_handheld(fake):
+    """`handheld` faked where the window reads it: multiplayer_view's parts (docs/STANDARDS.md rule 12)."""
+    return Patches(*(patch(f'retrorecomp.{module}.handheld', fake)
+                     for module in ('multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby')))
+
+
+class Patches:
+    """Several patchers started and stopped together, as one."""
+    def __init__(self, *patchers):
+        self.patchers = patchers
+
+    def start(self):
+        for patcher in self.patchers:
+            patcher.start()
+
+    def stop(self):
+        for patcher in reversed(self.patchers):
+            patcher.stop()
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, *details):
+        self.stop()
+
+
 class Controller:
     """What the window calls on a `LobbyController`, recorded; the model is the real one."""
     made = []
@@ -394,7 +421,11 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertTrue(all(button.instate(['disabled']) for button in view.choice_buttons))
         view.confirm_internet()
         self.assertFalse(view.warn_card.winfo_manager())
-        self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons))
+        self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons if button is not view.nearby_button))
+        self.assertTrue(view.nearby_button.instate(['disabled']))       # the PCs nearby are on the local network only
+        view.mode.set('local')
+        self.root.update()
+        self.assertFalse(view.nearby_button.instate(['disabled']))
         view.close()
         again = self.window(internet=True)
         self.assertEqual((again.mode.get(), again.internet_confirmed), ('local', False))
@@ -641,7 +672,7 @@ class MultiplayerWindowTest(unittest.TestCase):
     def test_a_handheld_greys_one_controller_per_player_with_why(self):
         # Arthur, 19 Nov 2026: visible, greyed, « arrive avec le câble link, dans la prochaine version » (a handheld whose link is not proven)
         from retrorecomp import multiplayer_view
-        unproven = patch.object(multiplayer_view, 'handheld', lambda machine: (machine == 'gb', False))
+        unproven = patch_handheld(lambda machine: (machine == 'gb', False))
         unproven.start()
         self.addCleanup(unproven.stop)
         view = self.window(games=(('Tetris', 'gb'), ('Contra', 'nes')))
@@ -794,7 +825,7 @@ class MultiplayerWindowTest(unittest.TestCase):
         view = self.window(games=(('Tetris', 'gb'), ('Contra', 'nes')))
         view.show('host')
         view.console_choice.set(view.console_name('gb'))
-        with patch.object(multiplayer_view, 'handheld', lambda machine: (machine == 'gb', machine == 'gb')):
+        with patch_handheld(lambda machine: (machine == 'gb', machine == 'gb')):
             view.console_box.event_generate('<<ComboboxSelected>>')
             per_player = view.sharing_buttons['per_player']
             self.assertFalse(per_player.instate(['disabled']))
@@ -816,7 +847,7 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertEqual(view.sharing.get(), 'per_player')                        # another console: one pad per player
         self.assertFalse(view.sharing_note.link_help.winfo_manager())
         # without the flag: greyed with why, as before
-        with patch.object(multiplayer_view, 'handheld', lambda machine: (machine == 'gb', False)):
+        with patch_handheld(lambda machine: (machine == 'gb', False)):
             view.console_choice.set(view.console_name('gb'))
             view.console_box.event_generate('<<ComboboxSelected>>')
             self.assertTrue(view.sharing_buttons['per_player'].instate(['disabled']))

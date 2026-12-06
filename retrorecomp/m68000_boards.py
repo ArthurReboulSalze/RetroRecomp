@@ -20,6 +20,7 @@ from pathlib import Path
 import re
 
 from .conversion_common import replace_counted
+from .dense_tables import dense_map
 from .core import run
 from .m68000 import adapt_semantics, instruction_literal, mnemonic_names, operation_bodies
 from .m68000_state_rules import adapt_state_rules
@@ -307,14 +308,14 @@ def _observed_lookup(naming: Naming, region: CodeRegion, count: int) -> str:
     head = (f'const {step} *{prefix}_{region.name}_native_lookup(uint32_t pc,uint32_t offset,unsigned available) {{\n'
             f'    if(offset>={region.size}u || (offset&1u))return NULL;\n')
     if region.dense:
-        return head + f'    for(unsigned index={region.name}_map[offset>>1];index;index=ram_next[index-1]) {{\n' + match
+        return head + f'    for(unsigned index={region.name}_map_at(offset>>1);index;index=ram_next_at(index-1)) {{\n' + match
     return head + f'''    unsigned low=0,high={count}u;
     while(low<high) {{
         unsigned middle=low+(high-low)/2;
-        if({region.name}_keys[middle]<(offset>>1))low=middle+1;else high=middle;
+        if({region.name}_keys_at(middle)<(offset>>1))low=middle+1;else high=middle;
     }}
-    if(low=={count}u || {region.name}_keys[low]!=(offset>>1))return NULL;
-    for(unsigned index={region.name}_heads[low];index;index=ram_next[index-1]) {{
+    if(low=={count}u || {region.name}_keys_at(low)!=(offset>>1))return NULL;
+    for(unsigned index={region.name}_heads_at(low);index;index=ram_next_at(index-1)) {{
 ''' + match
 
 
@@ -329,8 +330,8 @@ def _index_text(naming: Naming, regions, images: dict, instructions, positions, 
             following[index] = chain.get(records[index]['offset'] >> 1, 0)
             chain[records[index]['offset'] >> 1] = index + 1
 
-    def array(name: str, length, values) -> str:
-        return f'static const uint32_t {name}[{length}]={{' + (','.join(map(str, values)) or '0') + '};\n'
+    def array(name: str, length, values) -> str:          # `length` stays for the callers; the table is as long as its values
+        return dense_map(name, list(values)).text
 
     text = (f'#include "{naming.header}"\n#include <stddef.h>\n' + ''.join(declarations) +
             f'static const {naming.step_type} entries[]={{\n' + (',\n'.join(table) or '{{0}}') + '\n};\n')
@@ -357,7 +358,7 @@ def _index_text(naming: Naming, regions, images: dict, instructions, positions, 
             infix = '' if naming.swept_constant else region.name + '_'
             text += f'''const {naming.step_type} *{prefix}_{infix}native_lookup(uint32_t region,uint32_t offset) {{
     if(region!={naming.swept_constant or f'{region.number}u'} || (offset&1u) || offset>={len(images[region.name])}u)return NULL;
-    unsigned index={region.name}_map[offset>>1];return index?&entries[index-1]:NULL;
+    unsigned index={region.name}_map_at(offset>>1);return index?&entries[index-1]:NULL;
 }}
 '''
             cases.append(f'    case {region.number}:return {prefix}_{infix}native_lookup(region,offset);\n')

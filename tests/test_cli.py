@@ -87,6 +87,14 @@ class Envelope(unittest.TestCase):
             code, out, _ = run(*argv, inventory=fixture.inventory)
             self.assertEqual((code, json.loads(out)['command']), (0, 'games'))
 
+    def test_an_empty_path_is_a_usage_error_never_the_current_folder(self):
+        # A quoting mistake once left an empty word, which Path('') turns into the current folder (6 Dec 2026).
+        with patch('RetroRecomp.discover_games', side_effect=AssertionError('scanned a folder')),                 patch('RetroRecomp.identify', side_effect=AssertionError('identified a path')):
+            for argv in (('batch', ''), ('batch', '--rom-dir', ' '), ('inspect', ''), ('convert', '')):
+                code, _, err = run(*argv)
+                self.assertEqual(code, cli.USAGE, argv)
+                self.assertIn('empty path', err)
+
     def test_a_refused_input_prints_the_envelope_under_json_and_one_line_otherwise(self):
         code, out, err = run('inspect', Path(tempfile.gettempdir()) / 'no-such-rom.sms', '--json')
         self.assertEqual(code, cli.REFUSED)
@@ -160,6 +168,7 @@ class Play(Fixture):
         self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Alex Kidd.ini')
         _, popen, _ = self.started('Alex Kidd', ('profile', False))
         self.assertNotIn(game_profiles.ENV, popen.call_args.kwargs['env'])
+        self.assertEqual(popen.call_args.kwargs['env'][game_profiles.SHARED_ENV], '1')     # not the game's own switch either
         self.inventory.set_custom_settings(game, False)
         _, popen, _ = self.started('Alex Kidd', ('profile', True))
         self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Alex Kidd.ini')
@@ -390,6 +399,10 @@ class Doctor(unittest.TestCase):
                 f'[host] opened C:\\Users\\{user}\\Documents\\roms\\Tetris.gb\n[host] mail {user}@example.org\n'
                 '[session] token rr1_AbCdEf123456789 peer 203.0.113.7 and 2001:db8:85a3:0:0:8a2e:370:7334 local 192.168.1.5\n'
                 '[host] ok 12:34:56 version 1.10.0\n', encoding='utf-8')
+            conversions = root / 'datas' / 'logs' / 'conversions'
+            conversions.mkdir(parents=True)
+            (conversions / 'Tetris-20261204-100000.log').write_text(
+                f'ROM: C:\\Users\\{user}\\roms\\Tetris.gb\nResult: error: no room left\n', encoding='utf-8')
             output = root / 'bundle.zip'
             with patch('retrorecomp.game_logs.logs_folder', return_value=root / 'datas' / 'logs'), \
                     patch('retrorecomp.cli_doctor.dependencies', return_value={
@@ -402,6 +415,7 @@ class Doctor(unittest.TestCase):
             names = zipfile.ZipFile(output).namelist()
             self.assertIn('doctor.json', names)
             self.assertIn('logs/games/Tetris-20261128-100000.log', names)
+            self.assertIn('logs/conversions/Tetris-20261204-100000.log', names)      # what a conversion said, too
             everything = ''.join(zipfile.ZipFile(output).read(name).decode('utf-8') for name in names)
             for secret in (user, 'rr1_AbCdEf123456789', '203.0.113.7', '192.168.1.5', '2001:db8', '@example.org'):
                 self.assertNotIn(secret, everything, secret)

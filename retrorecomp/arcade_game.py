@@ -45,12 +45,29 @@ def controls(machine: ArcadeMachine, game: dict) -> list[tuple[int, int, int, in
 
 
 def toggle_numbers(machine: ArcadeMachine, mapped: list, extra: dict) -> dict:
-    """The controls that keep their place (`toggles`: (port name, mask) of the machine's `controls`), numbered from 1. One that names no control is an error."""
-    wanted = [(machine.ports.index(port), mask) for port, mask in extra.get('toggles', ())]
+    """The controls that keep their place (`toggles`: (port name, mask[, name]) of the machine's `controls`), numbered from 1. One that names no control is an error."""
+    wanted = [(machine.ports.index(row[0]), row[1]) for row in extra.get('toggles', ())]
     rows = [next((row for row in mapped if (row[0], row[3]) == one), None) for one in wanted]
     if None in rows or len(rows) > 32:
         raise ValueError(f'{machine.label}: a control that keeps its place is no control of the set, or there are more than 32.')
     return {row: number for number, row in enumerate(rows, 1)}
+
+
+GEAR_NAMES = frozenset(('gear shift', 'gear'))              # MAME's PORT_NAME of a two-place gear lever
+
+
+def toggle_notices(extra: dict) -> list[tuple[int, int, str]]:
+    """(number, form, name) of the toggles that say when they change in the window: those the machine names (the third element of a `toggles` row, MAME's
+    PORT_NAME). form 1 (ARCADE_TOGGLE_GEAR): a gear lever, « Gear: High/Low »; 0: another switch, « NAME: ON/OFF ». Data only: no set is named in the code."""
+    rows = []
+    for number, row in enumerate(extra.get('toggles', ()), 1):
+        name = row[2] if len(row) > 2 else ''
+        if not name:
+            continue
+        if not name.isascii() or not name.isprintable() or len(name) > 40:
+            raise ValueError(f'The name of a control that keeps its place is not a short ASCII text: {name!r}.')
+        rows.append((number, int(name.strip().lower() in GEAR_NAMES), name))
+    return rows
 
 
 def conditions(machine: ArcadeMachine, mapped: list, extra: dict) -> dict:
@@ -117,12 +134,20 @@ def game_source(machine: ArcadeMachine, game: dict, title: str) -> str:
         else '-1, 0, 0, 0') for dip in switches)
     analog_text = ''.join('    {%s, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d, %d},\n' % tuple(row) for row in analogs)
     title_bytes = ''.join('\\%03o' % byte if byte < 32 or byte > 126 or byte in b'"\\' else chr(byte) for byte in title.encode('utf-8'))
+    setting = machine.gun_setting(game) if machine.gun_setting and int(extra.get('guns', 0)) else None
+    if setting and any(not row.isascii() or '\n' in row for row in setting):
+        raise ValueError(f'{machine.label}: a row of the gun adjustment of {game["set"]} is not one ASCII line.')
+    setting_text = text('\n'.join(setting) + '\n') if setting else 'NULL'
+    notices = toggle_notices(extra)
+    toggle_rows = ''.join('    {%d, %d, %s},\n' % (number, form, text(name)) for number, form, name in notices)
     return f'''/* The controls and switches of one set, from the catalogue (retrorecomp/arcade_game.py). No ROM data. */
 #include "arcade_board.h"
 static const ArcadeControl controls[] = {{
 {''.join('    {%d, %d, %d, 0x%xu, %d, %d, 0x%xu, 0x%xu},' % (*row, toggles.get(row, 0), *when.get(row, (0, 0, 0))) + chr(10) for row in mapped)}}};
 static const ArcadeAnalog analogs[] = {{
 {analog_text or '    {ARCADE_DIAL, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, -1},' + chr(10)}}};
+static const ArcadeToggle toggles[] = {{
+{toggle_rows or '    {0, 0, ""},' + chr(10)}}};
 static const ArcadeDip dips[] = {{
 {dip_text or '    {0, 0, 0, 0, "", {0}, {""}, -1, 0, 0, 0},' + chr(10)}}};
 const ArcadeGame arcade_game = {{
@@ -130,7 +155,8 @@ const ArcadeGame arcade_game = {{
     {'true' if extra.get('start_is_button1') else 'false'},
     {{{', '.join(text(port) for port in machine.ports)}}},
     {{{', '.join('0x%xu' % game['inputs'].get(port, {}).get('default', 0) for port in machine.ports)}}}, {len(machine.ports)},
-    controls, {len(mapped)}, analogs, {len(analogs)}, dips, {len(switches)}}};
+    controls, {len(mapped)}, analogs, {len(analogs)}, dips, {len(switches)},
+    {setting_text}, toggles, {len(notices)}}};
 '''
 
 

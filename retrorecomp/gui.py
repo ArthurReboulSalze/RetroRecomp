@@ -51,6 +51,7 @@ from .gui_drawing import (
 )
 from .gui_window import WindowMixin
 from .gui_queue import QueueMixin
+from .gui_titles import TitlesMixin
 from .gui_conversion import ConversionMixin
 from .gui_collection import CollectionMixin
 from .gui_updates import UpdatesMixin
@@ -84,7 +85,7 @@ def warm_modules():
 
 class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, UpdatesMixin, OptionsMixin,
                  SharingMixin, ReportsMixin, AccountMixin, LeaderboardMixin, FirmwareSearchMixin, MissingCoversMixin,
-                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin):
+                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin, TitlesMixin):
     """The window. Its methods live in the mixins above, one responsibility each; no name is
     defined twice, so the order of the bases decides nothing."""
     def __init__(self, app: tk.Tk):
@@ -132,6 +133,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         preferences = load_preferences()
         self.language = language_code(preferences.get('language'))
         self.multiplayer_auto_ready = preferences.get('multiplayer_auto_ready') is True
+        friends = preferences.get('nearby_friends')
+        self.nearby_friends = tuple(str(item) for item in friends[:16]) if isinstance(friends, list) else ()
         app.title(APP_NAME)
         # Sizes are written for 96 dpi and follow the screen's scaling (1.0 on Windows), never beyond the room of the screen it opens
         # on (the work area, taskbar excluded): centred there, title bar and bottom on the screen (dialogs.place_window). Every window
@@ -466,6 +469,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.front_end_button_create(self.toolbar_centre, toolbar).pack(side='left')
         # Multiplayer: host or join a room (gui_multiplayer), right of the front-end.
         self.multiplayer_button_create(self.toolbar_centre).pack(side='left', padx=(8, 0))
+        # « Visible » (M1), right of Multiplayer: this PC can be found and called on the local network; off at every start.
+        self.visible_switch_create(self.toolbar_centre).pack(side='left', padx=(6, 0))
 
         table_frame = ttk.Frame(body)
         table_frame.grid(row=1, column=0, sticky='nsew', padx=EDGE)
@@ -539,9 +544,14 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         actions = ttk.Frame(body)
         actions.grid(row=4, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
         # Pictures only (the text stays set on each button, its hint starts with it): every row of the queue against
-        # the selected rows, gold for the main one.
+        # the selected rows, gold for the main one. Convert alone also says its word (a player's remark, 3 December 2026: the
+        # one button everybody needs on this page), under a larger picture (Arthur's form B, the same evening); its hint keeps
+        # the full name.
         self.start_button = self.icon_button(actions, 'start', 'tip_start', self.start, HERO_CONVERT, managed=False,
                                              hero=True)
+        self.start_button.configure(text=self.tr('start_word'))
+        self.name_picture(self.start_button, 'start_word')
+        self.convert_face_update()
         self.start_button.pack(side='left')
         self.selected_button = self.icon_button(actions, 'start_selected', 'tip_start_selected',
                                                 lambda: self.start(selected=True), 'convert_selected', managed=False)

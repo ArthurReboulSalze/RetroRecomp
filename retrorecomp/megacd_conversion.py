@@ -259,9 +259,12 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         pack = checks / 'disc.pack'
         disc = megacd_disc.open_disc(item.path)
         try:
-            disc_pack.write([disc], pack)
+            held = disc_pack.write_for_game([disc], pack, emit)
+        except disc_pack.PackError as error:
+            raise ConversionError(f'The Mega-CD disc cannot be held by the game: {error}') from None
         finally:
             disc.close()
+        emit(f'Mega-CD: {held.describe()}')
         timings['reference_build'] = round(time.perf_counter() - phase, 3)
 
         def probe(exe: Path, folder: str, row, *more) -> dict:
@@ -361,7 +364,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit(f'Mega-CD {text}: the game may not have started on this route.')
     covered = all(not row['interpreted_opcodes'] and not row['sub_interpreted_opcodes'] and not row['audio_interpreted_opcodes'] for row in rows)
     report = {**base_report(item, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'game_states': quick_state,
-              'disc': {'container': item.identity.container, 'zone': item.zone, 'carried': 'appended to the executable and read in place (disc_pack)'},
+              'disc': {'container': item.identity.container, 'zone': item.zone, 'carried': 'appended to the executable and read in place (disc_pack)', 'pack': held.metadata()},
               'bios': {**bios.metadata(), 'kind': 'player'},
               'firmware': {'mega_cd_bios': {**bios.metadata(), 'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},
               'compiler': {'engine': megacd_engine.SEGACD_REPO, 'engine_revision': megacd_engine.SEGACD_REV, 'genesis_revision': megacd_engine.GENESIS_REV,
@@ -374,7 +377,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'video_model': {'standard': video, 'lines': 313 if video == 'pal' else 262, 'display_aspect': '4:3'},
               'audio_model': {'kind': 'YM2612 (ymfm) and PSG as in the Mega Drive games, RF5C164 and CD audio; levels not compared with a console', 'rate': 44100, 'channels': 2},
               'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': {**feedback, 'used': len(seen) > played or bool(offered_z80['ram'])},
-              'backup_ram': backup,
+              'backup_ram': backup, 'input_players': 2,
               'peripheral': {'pad': 'six_button' if item.identity.six_buttons else 'three_button', 'gun_device': gun.device if gun else None,
                              'header_names_a_gun': 'G' in item.identity.devices, **({'gun_notice': gun_notice} if gun_notice else {}),
                              **({'device': gun.device, 'port': 2, 'host_input': 'mouse', 'guns': gun.guns,

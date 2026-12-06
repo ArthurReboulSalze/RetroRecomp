@@ -12,7 +12,7 @@ static const RrCartSaveFormat format = {{'R', 'R', 'A', 'R', 'C', 'S', 'V', '1'}
 static RrCartSave file = {&format, NULL, NULL};
 static uint8_t *image;
 static uint64_t looked, same;                   /* the last look; the last one that found the memory as the file has it */
-static bool effects = true, refused;
+static bool effects = true, refused, fresh;
 
 static void put32(uint8_t *at, uint32_t value) { for (int n = 0; n < 4; ++n) at[n] = (uint8_t)(value >> (8 * n)); }
 
@@ -64,6 +64,7 @@ static const uint8_t *install(void *context, const uint8_t *payload)
 {
     (void)context;
     if (payload && !give(payload)) { refused = true; return NULL; }         /* a whole file with other pieces: left alone, nothing is saved over it */
+    fresh = payload == NULL;
     take(image);
     return image;
 }
@@ -79,7 +80,7 @@ bool arcade_saves_begin(const wchar_t *path)
     const size_t size = image_bytes();
     static wchar_t chosen[32768];
     rr_cart_save_reset(&file);
-    looked = same = 0; effects = true; refused = false;
+    looked = same = 0; effects = true; refused = false; fresh = false;
     release();
     if (!arcade_machine()->save_count) return true;
     if (!size) { refused = true; return false; }
@@ -137,3 +138,4 @@ bool arcade_saves_close(void)
 }
 
 unsigned arcade_saves_notice(void) { return refused ? 2 : file.notice; }
+bool arcade_saves_fresh(void) { return fresh && rr_cart_save_active(&file); }

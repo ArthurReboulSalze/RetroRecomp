@@ -3,7 +3,8 @@
 The load operations are `arcade_regions`'. Two boards store their graphics another way round than the chips receive them: the M.I.A. and
 Teenage Mutant Ninja Turtles boards swap the data lines (packed pixels to planes) and the address lines of the sprite ROMs, after MAME's
 src/mame/konami/tmnt.cpp (BSD-3-Clause, copyright-holders: Nicola Salmoria; see licenses/konami-machine.md). The regions written here are
-what the chips see. Nothing is written beside the ROMs.
+what the chips see. Nothing is written beside the ROMs. Run and Gun names its regions after MAME's rungun.cpp: `soundcpu`, `gfx1` (the
+053936's tiles), `k055673` (its sprites) and `gfx3` (the text layer).
 """
 from __future__ import annotations
 from array import array
@@ -17,7 +18,8 @@ from . import arcade_regions, konami_catalogue
 # The files of a board folder and the catalogue region each one holds.
 TILES, SPRITES = 'tiles', 'sprites'
 RUNTIME_REGIONS = {'maincpu': 'maincpu', 'audiocpu': 'audiocpu', 'k052109': TILES, 'k051960': SPRITES, 'k053245': SPRITES, 'k053246': SPRITES,
-                   'k007232': 'k007232', 'k053260': 'k053260', 'k054539': 'k054539', 'upd': 'upd', 'title': 'title'}
+                   'k007232': 'k007232', 'k053260': 'k053260', 'k054539': 'k054539', 'upd': 'upd', 'title': 'title',
+                   'soundcpu': 'audiocpu', 'gfx1': 'roz', 'k055673': SPRITES, 'gfx3': 'text'}
 
 
 def member_bytes(game_set) -> dict:

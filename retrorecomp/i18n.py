@@ -38,22 +38,35 @@ STRINGS = {
     'mp_gun_turns': ('Light gun: {name}, turn by turn', 'Pistolet : {name}, tour par tour'),
     'mp_gun_and_pad': ('Light gun: {gun} · pad: {pad}, at the same time', 'Pistolet : {gun} · manette : {pad}, en même temps'),
     'mp_gun_two': ('2 light guns, at the same time', '2 pistolets, en même temps'),
+    # The special controls of a game (special_controls.py): the lists' column and the front-end's gun category.
+    'special_gun': ('Light gun', 'Pistolet'),
+    'special_wheel': ('Wheel', 'Volant'),
+    'special_pedals': ('Pedals', 'Pédales'),
+    'special_flight_stick': ('Flight stick', 'Manche'),
+    'special_throttle': ('Throttle', 'Manette des gaz'),
+    'special_dial': ('Dial', 'Molette'),
+    'special_trackball': ('Trackball', 'Trackball'),
+    'special_swing': ('Swing lever', 'Levier de swing'),
+    'special_controls': ('Special controls', 'Commandes spéciales'),
+    'special_category_gun': ('Light Gun', 'Light Gun'),
     'mp_gun_mode': ('Light gun', 'Pistolet'),
     'mp_gun_mode_turns': ('One gun, turn by turn', 'Un pistolet, tour par tour'),
     'mp_gun_mode_gun_and_pad': ('A gun and a pad', 'Un pistolet et une manette'),
     'mp_gun_mode_two_guns': ('Two guns', 'Deux pistolets'),
     'mp_gun_note_two_guns': ("This game reads two guns: each of the first two players aims one.",
                             "Ce jeu lit deux pistolets : chacun des deux premiers joueurs vise avec le sien."),
+    'mp_gun_note_third': ("In multiplayer the first two players aim; player 3 shoots without aiming.",
+                         "En multijoueur les deux premiers joueurs visent ; le joueur 3 tire sans viser."),
     'mp_gun_note_one_gun': ("This game reads one gun: « Two guns » is not offered.",
                            "Ce jeu lit un seul pistolet : « Deux pistolets » n'est pas proposé."),
-    'mp_gun_note_no_pad': ("This game reads one gun, and this console reads no pad beside it: turn by turn only.",
-                          "Ce jeu lit un seul pistolet et cette console ne lit aucune manette à côté : tour par tour seulement."),
+    'mp_gun_note_no_pad': ("This game reads one gun and no pad for a second player: turn by turn only.",
+                          "Ce jeu lit un seul pistolet et aucune manette pour un second joueur : tour par tour seulement."),
     'mp_gun_refused_two_guns': ("This game reads two guns: it is played with two guns, one controller per player.",
                                "Ce jeu lit deux pistolets : il se joue à deux pistolets, une manette par joueur."),
     'mp_gun_refused_one_gun': ("This game reads one gun: it cannot be played with two guns.",
                               "Ce jeu lit un seul pistolet : il ne se joue pas à deux pistolets."),
-    'mp_gun_refused_no_pad': ("This console reads no pad beside the gun in this game: it is played turn by turn.",
-                             "Cette console ne lit aucune manette à côté du pistolet dans ce jeu : il se joue tour par tour."),
+    'mp_gun_refused_no_pad': ("This game reads no pad for a second player beside the gun: it is played turn by turn.",
+                             "Ce jeu ne lit aucune manette pour un second joueur à côté du pistolet : il se joue tour par tour."),
     'mp_turn_holder': ('Holding the controller: {name}', 'À la manette : {name}'),
     'mp_turn_you': ('Your turn: you hold the controller', "C'est ton tour : tu as la manette"),
     'mp_turn_give': ('Give it to:', 'La donner à :'),
@@ -79,6 +92,32 @@ STRINGS = {
     'mp_name': ('Your name', 'Ton nom'),
     'mp_no_address': ('No local network address was found on this PC.', "Aucune adresse de réseau local n'a été trouvée sur ce PC."),
     'mp_open_room': ('Open the room', 'Ouvrir le salon'),
+    'mp_visible': ('Visible', 'Visible'),
+    'tip_visible': ('Visible: the PCs on your local network can see this PC and call it to join your room. Off at every start.', "Visible : les PC de ton réseau local voient ce PC et peuvent l'appeler pour rejoindre ton salon. Éteint à chaque démarrage."),
+    'mp_visible_failed': ('« Visible » could not start: this PC is on no local network.', "« Visible » n'a pas pu démarrer : ce PC n'est sur aucun réseau local."),
+    'mp_nearby_card': ('Nearby', 'À proximité'),
+    'mp_nearby_card_short': ('The PCs on your network with « Visible » on.', 'Les PC de ton réseau qui ont « Visible » allumé.'),
+    'mp_nearby_card_note': ('The PCs on your network with « Visible » on. Call one that has a room: its player sees your name, your PC and your address, and lets you in.', 'Les PC de ton réseau qui ont « Visible » allumé. Appelle celui qui a un salon : son joueur voit ton nom, ton PC et ton adresse, et te fait entrer.'),
+    'mp_nearby_open': ('Look nearby', 'Chercher'),
+    'mp_nearby_search': ('Search again', 'Chercher encore'),
+    'mp_nearby_searching': ('Looking for the PCs nearby…', 'Recherche des PC à proximité…'),
+    'mp_nearby_none': ('No PC answered. The other PC must turn « Visible » on, on the same network.', "Aucun PC n'a répondu. L'autre PC doit allumer « Visible », sur le même réseau."),
+    'mp_nearby_call': ('Call', 'Appeler'),
+    'mp_nearby_free': ('no room yet', 'pas encore de salon'),
+    'mp_nearby_room': ('room open: {machine}, {taken}/{seats}', 'salon ouvert : {machine}, {taken}/{seats}'),
+    'mp_nearby_match': ('in a match: {machine}', 'en match : {machine}'),
+    'mp_nearby_friend': ("A friend's address (Tailscale):", "Adresse d'un ami (Tailscale) :"),
+    'mp_nearby_add': ('Add', 'Ajouter'),
+    'mp_nearby_friend_bad': ('This is not an address of a local network or a VPN.', "Ce n'est pas une adresse de réseau local ou de VPN."),
+    'mp_call_title': ('A PC calls you', "Un PC t'appelle"),
+    'mp_call_ask': ('{name} wants to join you.\n\nPC: {pc}\nAddress: {address}\n\nAnyone nearby can give this name: accept only if you know this PC.', "{name} veut te rejoindre.\n\nPC : {pc}\nAdresse : {address}\n\nN'importe qui à proximité peut donner ce nom : accepte seulement si tu connais ce PC."),
+    'mp_call_other_network': ('Your room is on another network than this PC: open it on the network the call came from.', "Ton salon est sur un autre réseau que ce PC : ouvre-le sur le réseau d'où vient l'appel."),
+    'mp_call_open_room': ('Choose the game and open the room: {name} joins it as soon as it is open.', "Choisis le jeu et ouvre le salon : {name} y entre dès qu'il est ouvert."),
+    'mp_call_ringing': ('Calling {name}…', 'Appel de {name}…'),
+    'mp_call_preparing': ('{name} said yes and is opening a room…', '{name} a dit oui et ouvre un salon…'),
+    'mp_call_refused': ('{name} said no.', '{name} a dit non.'),
+    'mp_call_busy': ('{name} is answering another call. Try again in a moment.', '{name} répond à un autre appel. Réessaie dans un instant.'),
+    'mp_call_none': ('No answer.', 'Pas de réponse.'),
     'mp_back': ('Back', 'Retour'),
     'mp_bad_port': ('The port is a number from 1024 to 65535.', 'Le port est un nombre de 1024 à 65535.'),
     'mp_room_failed': ('The room could not open: {detail}', "Le salon n'a pas pu s'ouvrir : {detail}"),
@@ -403,6 +442,13 @@ STRINGS = {
     'card_saved': ('Game info saved locally.', 'Informations conservées localement.'),
     'card_cover_saved': ('Cover saved. Reconvert to update the executable’s icon.', 'Jaquette conservée. Reconvertis le jeu pour actualiser son icône.'),
     'card_failed': ('Search or file unavailable. Check your connection, firewall or file access.', 'Recherche ou fichier indisponible. Vérifie la connexion, le pare-feu ou l’accès au fichier.'),
+    'cover_title_window': ('Search box art by title', 'Chercher la jaquette par titre'),
+    'cover_title_missed': ('No box art found for « {title} ». Type the game’s title to search again:', 'Aucune jaquette trouvée pour « {title} ». Tape le titre du jeu pour chercher de nouveau :'),
+    'cover_title_ask': ('Type the game’s title to search its box art:', 'Tape le titre du jeu pour chercher sa jaquette :'),
+    'cover_title_search': ('Search', 'Chercher'),
+    'card_cover_missed': ('No box art found for this game.', 'Aucune jaquette trouvée pour ce jeu.'),
+    'front_end_find_by_title': ('Search the box art by title…', 'Chercher la jaquette par titre…'),
+    'titles_readable': ('{count} game(s) now have a readable title from their dump.', '{count} jeu(x) ont maintenant un titre lisible, trouvé à partir de leur dump.'),
     'compiled_games': ('Compiled Games', 'Jeux recompilés'),
     'compiled_intro': ('Your generated games, saved between sessions.', 'Tes jeux générés, conservés entre les sessions.'),
     'compiled_summary': ('{count} games  ·  {attention} to review  ·  {hints} saved hints', '{count} jeux  ·  {attention} à examiner  ·  {hints} observations enregistrées'),
@@ -597,11 +643,11 @@ STRINGS = {
     'help_step2': ('Convert', 'Convertis'),
     'help_step2_text': ('Each game’s code is translated into native code, then checked against a reference CPU on scripted play routes. Several games at once, as many as your PC can run.', 'Le code de chaque jeu est traduit en code natif, puis vérifié face à un processeur de référence sur des parcours de jeu scriptés. Plusieurs jeux à la fois, autant que ton PC peut en faire tourner.'),
     'help_step3': ('Play', 'Joue'),
-    'help_step3_text': ('Start the game from Compiled Games or its folder: one executable, no separate ROM. F2 opens the same menu on every console.', 'Lance le jeu depuis Jeux recompilés ou son dossier : un seul exécutable, sans ROM à côté. F2 ouvre le même menu sur toutes les consoles.'),
+    'help_step3_text': ('Start the game from Compiled Games or its folder, or in the front-end: click its cover, with the mouse or the pad. One executable, no separate ROM. F2 opens the same menu on every console.', 'Lance le jeu depuis Jeux recompilés ou son dossier, ou dans le front-end : clique sur sa jaquette, à la souris ou à la manette. Un seul exécutable, sans ROM à côté. F2 ouvre le même menu sur toutes les consoles.'),
     'help_step4': ('Learn while you play', 'Apprends en jouant'),
     'help_step4_text': ('If a game reaches code the checks did not cover, the interpreter takes over, the spot is noted and saved when you close the game. New paths then recompiles it with that code made native.', 'Si un jeu atteint du code que les vérifications n’ont pas couvert, l’interpréteur prend le relais, l’endroit est noté et enregistré à la fermeture. Nouveaux chemins le recompile alors avec ce code devenu natif.'),
     'help_step5': ('Share', 'Partage'),
-    'help_step5_text': ('Knowledge exports your discoveries as one ROM-free file, or sends them to the shared base: other players can use them right away, and they earn points on the leaderboard.', 'Connaissances exporte tes découvertes en un seul fichier sans ROM, ou les envoie à la base commune : les autres joueurs peuvent s’en servir tout de suite, et elles rapportent des points au classement.'),
+    'help_step5_text': ('Signed in, Retro-Recomp sends your discoveries to the shared base by itself after your conversions: nothing to manage. Knowledge sends them at once if you want, or exports them as one ROM-free file. Other players can use them right away, and they earn points on the leaderboard.', 'Une fois connecté, Retro-Recomp envoie tout seul tes découvertes à la base commune après tes conversions : tu n’as rien à gérer. Connaissances les envoie tout de suite si tu veux, ou les exporte en un seul fichier sans ROM. Les autres joueurs peuvent s’en servir tout de suite, et elles rapportent des points au classement.'),
     'help_keys': ('In every game', 'Dans chaque jeu'),
     'help_key_help': ('Help', 'Aide'),
     'help_key_menu': ('Menu', 'Menu'),
@@ -609,6 +655,10 @@ STRINGS = {
     'help_key_fullscreen': ('Fullscreen', 'Plein écran'),
     'help_key_states': ('Save / load', 'Sauver / charger'),
     'help_key_learning': ('Learning', 'Apprentissage'),
+    'help_key_keyboard': ('Keyboard', 'Clavier'),
+    'help_key_pad': ('Pad', 'Manette'),
+    'help_faq': ('Frequently asked questions', 'Questions fréquentes'),
+    'help_keys_note': ('Home on the pad opens the menu as F2 does. Ctrl+Alt+K hands the whole keyboard to the computer, and back: Amiga, Atari ST, MSX, ZX Spectrum, Amstrad CPC, X68000.', 'Le bouton Home de la manette ouvre le menu comme F2. Ctrl+Alt+K donne tout le clavier à l’ordinateur, puis le rend : Amiga, Atari ST, MSX, ZX Spectrum, Amstrad CPC, X68000.'),
     'help_private': ('Your ROMs never leave your computer.', 'Tes ROMs ne quittent jamais ton ordinateur.'),
     'help_guides': ('Full guides', 'Guides complets'),
     'help_mp_title': ('Multiplayer', 'Multijoueur'),
@@ -1069,6 +1119,9 @@ STRINGS = {
     'credits_native_core': ('Shared native Z80 core', 'Cœur Z80 natif partagé'),
     'credits_reference_cpu': ('Reference fallback CPU', 'CPU de secours de référence'),
     'credits_own_title': ("MADE BY RETRO-RECOMP", "APPORTÉ PAR RETRO-RECOMP"),
+    'credits_contributors_title': ("CONTRIBUTORS", "CONTRIBUTEURS"),
+    'credits_contributor_snes_rom_map': ("Super Nintendo ROM map: executables 3 to 6 times smaller · the project’s first pull request",
+                                         "Carte ROM de la Super Nintendo : exécutables 3 à 6 fois plus petits · la première pull request du projet"),
     'credits_own_ai': ("Designed and directed by Arthur Reboul Salze, with the help of many AIs and different agents.", "Conçu et dirigé par Arthur Reboul Salze, avec l’aide de nombreuses IA et de différents agents."),
     'credits_own_all': ("For every console: the converter and its interface, the learning cycle that finds native paths, paths per processor (schema 3) in one shared base, one common report format (v2), the measured fallback interpreter and the comparisons with reference CPUs, the common release check and verification campaign, one CPU budget shared by the conversions running at once, the common host kit of exported games (every console, with analog sticks, rumble and the 3D graphics page), the installers and updates.", "Pour toutes les consoles : le convertisseur et son interface, le cycle d’apprentissage qui trouve les chemins natifs, les chemins par processeur (schéma 3) dans une base partagée unique, un format de rapport commun (v2), l’interpréteur de secours mesuré et les comparaisons avec les processeurs de référence, le contrôle de release et la campagne de vérification communs, un budget de processeur partagé par les conversions en cours, le kit hôte commun des jeux exportés (toutes les consoles, avec les sticks analogiques, les vibrations et la page graphique 3D), les installateurs et les mises à jour."),
     'credits_own_multiplayer': ("Multiplayer on every machine: rooms on the local network or over the Internet with an encrypted invitation key, up to four players, light guns and the computers' mouse, advanced (rollback) or standard (synchronised) mode, the handhelds' link cable (Game Boy, Game Boy Color, Game Gear, every Game Boy Advance game), the host's restart, saves and settings for everyone, an in-game chat and a state check every second.", "Le multijoueur sur toutes les machines : salons en réseau local ou par Internet avec une clé d’invitation chiffrée, jusqu’à quatre joueurs, les pistolets et la souris des ordinateurs, mode avancé (rollback) ou standard (synchronisé), le câble link des portables (Game Boy, Game Boy Color, Game Gear, chaque jeu Game Boy Advance), le redémarrage, les sauvegardes et les réglages de l’hôte pour tous, une discussion en jeu et une vérification de l’état chaque seconde."),
@@ -1081,6 +1134,7 @@ STRINGS = {
     'credits_own_cores': ("Atari ST, Nintendo 64 and PlayStation: native steps for the main CPU, written from what each game was seen to run, calling the instruction code of the cores credited above (on the Atari ST, Hatari's code specialised per opcode and chained), with their glue code, the comparison with each core's interpreter and their checks.", "Atari ST, Nintendo 64 et PlayStation : des étapes natives pour le processeur principal, écrites d’après ce que chaque jeu a exécuté et appelant le code d’instruction des cœurs crédités plus haut (sur l’Atari ST, le code de Hatari spécialisé par opcode et chaîné), avec leur code d’assemblage, la comparaison avec l’interpréteur de chaque cœur et leurs vérifications."),
     'credits_own_new_machines': ("SG-1000, ColecoVision, Amstrad CPC, ZX Spectrum, Game Boy Color and PC Engine CD: our own SN76489A, AY-3-8910, the Spectrum's ULA with its memory contention, the CPC's Gate Array, CRTC and uPD765 disk controller, on the Z80 chain shared with the Master System and the MSX; the Color's hardware fixes on the Game Boy's engine, found with public test ROMs; our own disc reading for the PC Engine CD; with their multiplayer and their checks.", "SG-1000, ColecoVision, Amstrad CPC, ZX Spectrum, Game Boy Color et PC Engine CD : nos propres SN76489A, AY-3-8910, ULA du Spectrum avec sa contention mémoire, Gate Array, CRTC et contrôleur de disquette uPD765 du CPC, sur la chaîne Z80 partagée avec la Master System et le MSX ; les corrections du matériel de la Color sur le moteur de la Game Boy, trouvées avec des ROM de test publiques ; notre propre lecture des disques pour la PC Engine CD ; avec leur multijoueur et leurs vérifications."),
     'credits_license': ('Some upstream components have noncommercial terms. Read their notices before reuse.', 'Certains composants tiers imposent un usage non commercial. Consulte leurs notices avant réutilisation.'),
+    'credits_game_names': ('Game names: libretro-database, from No-Intro and Redump · CC BY-SA 4.0 · fetched by your converter, never redistributed', 'Noms des jeux : libretro-database, d’après No-Intro et Redump · CC BY-SA 4.0 · récupérés par ton convertisseur, jamais redistribués'),
     'credits_notices': ('Bundled licenses and notices', 'Licences et notices intégrées'),
     'upx_source_link': ('UPX source code ↗', 'Sources UPX ↗'),
     'close': ('Close', 'Fermer'),
@@ -1205,6 +1259,7 @@ STRINGS = {
     'tip_nes_advanced_scan': ('Off by default. Adds menu, dialogue and varied movement replays, including player 2 input. Every configured frame is compared with the reference CPU, image and audio before learning. Takes longer and does not explore every level. NES only.', 'Désactivé par défaut. Ajoute des parcours de menus, dialogues et déplacements variés, avec des entrées du joueur 2. Chaque image configurée est comparée à la référence CPU, image et audio avant apprentissage. Prend plus longtemps et ne parcourt pas tous les niveaux. NES uniquement.'),
     'jobs': ('Concurrent games', 'Jeux simultanés'),
     'start': ('Convert / regenerate', 'Convertir / régénérer'),
+    'start_word': ('Convert', 'Convertir'),
     'start_selected': ('Convert selected', 'Convertir la sélection'),
     'current': ('Up to date', 'À jour'),
     'force': ('Force regeneration of up-to-date games', 'Forcer la régénération des jeux à jour'),
@@ -1223,6 +1278,7 @@ STRINGS = {
     'sending_discoveries': ('Sending your discoveries to the shared base…', 'Envoi de tes découvertes à la base commune…'),
     'tip_portrait': ('Open your account page on the site.', 'Ouvre ta page de compte sur le site.'),
     'report_problem': ('Report this problem…', 'Signaler ce problème…'),
+    'open_conversion_log': ('Open the conversion log', 'Ouvrir le journal de conversion'),
     'report_title': ('Report a problem', 'Signaler un problème'),
     'report_intro': ('This sends the maintainer what is needed to understand the problem: the game, the error and the end of the conversion log. You see everything before it leaves.', 'Cela envoie au mainteneur ce qu’il faut pour comprendre : le jeu, l’erreur et la fin du journal de conversion. Tu vois tout avant l’envoi.'),
     'report_intro_manual': ('Describe the problem in your own words. The maintainer reads every report.', 'Décris le problème avec tes mots. Le mainteneur lit chaque signalement.'),
@@ -1479,6 +1535,36 @@ STRINGS = {
     'theme_psyka': ('Psychedelic', 'Psychédélique'),
     'theme_phosphor': ('Green phosphor', 'Phosphore vert'),
     'theme_neon': ('Neon night', 'Nuit néon'),
+    # Applying a player's own patch, a ROM hack or a translation, to a copy of their dump (rom_patch.py, 4 December 2026).
+    'apply_patch': ('Apply a hack / translation…', 'Appliquer un hack / une traduction…'),
+    'apply_patch_as': ('Apply a hack as a {machine} game…', 'Appliquer un hack comme jeu {machine}…'),
+    'apply_patch_on_file': ('Apply a hack to the file with its header (old patches)…', 'Appliquer un hack au fichier avec son en-tête (anciens patchs)…'),
+    'pick_patch': ('Choose the patch file (IPS, UPS, BPS, PPF, xdelta)', 'Choisis le fichier de patch (IPS, UPS, BPS, PPF, xdelta)'),
+    'patch_applied': ('{title}: patch applied to a copy of your dump, added to the list as a game of its own. {check}', '{title} : patch appliqué à une copie de ton dump, ajoutée à la liste comme un jeu à part. {check}'),
+    'patch_check_done': ('The patch checked that it was made for this exact dump.', 'Le patch a vérifié qu’il a été fait pour ce dump exact.'),
+    'patch_check_none': ('This patch format carries no check: if the game misbehaves, the patch was made for another version of it.', 'Ce format de patch ne vérifie rien : si le jeu se comporte mal, le patch a été fait pour une autre version.'),
+    'patch_dump_crc': ('Your dump’s CRC32 is {crc}: compare it with the one the patch’s readme names.', 'Le CRC32 de ton dump est {crc} : compare-le avec celui qu’indique le readme du patch.'),
+    'patch_form_header': ('The patch went on the image without its copier header (CRC32 {crc}), the form patch authors use.', 'Le patch a été appliqué à l’image sans son en-tête de copieur (CRC32 {crc}), la forme qu’utilisent les auteurs de patchs.'),
+    'patch_form_order': ('The patch went on the image in the machine’s own byte order (CRC32 {crc}), the form patch authors use.', 'Le patch a été appliqué à l’image dans l’ordre d’octets de la machine (CRC32 {crc}), la forme qu’utilisent les auteurs de patchs.'),
+    'patch_form_header_order': ('The patch went on the image without its copier header and de-interleaved (CRC32 {crc}), the form patch authors use.', 'Le patch a été appliqué à l’image sans son en-tête de copieur et désentrelacée (CRC32 {crc}), la forme qu’utilisent les auteurs de patchs.'),
+    'patch_form_image': ('The patch matched the machine’s own image of the game (CRC32 {crc}), not the file as you keep it.', 'Le patch correspondait à l’image du jeu propre à la machine (CRC32 {crc}), pas au fichier tel que tu le gardes.'),
+    'patch_refused': ('The patch was not applied: {reason}', 'Le patch n’a pas été appliqué : {reason}'),
+    'patch_unknown_format': ('this file is not a patch Retro-Recomp reads (IPS, UPS, BPS, PPF or xdelta).', 'ce fichier n’est pas un patch que Retro-Recomp lit (IPS, UPS, BPS, PPF ou xdelta).'),
+    'patch_damaged': ('the patch file is damaged.', 'le fichier de patch est endommagé.'),
+    'patch_source_mismatch': ('it was made for another dump ({expected} expected, {found} here). Use the exact version the patch names (region, revision, header).', 'il a été fait pour un autre dump ({expected} attendu, {found} ici). Utilise la version exacte que le patch indique (région, révision, en-tête).'),
+    'patch_already_applied': ('this dump already has this patch.', 'ce dump a déjà ce patch.'),
+    'patch_target_mismatch': ('the result is not the one the patch records.', 'le résultat n’est pas celui que le patch annonce.'),
+    'patch_unsupported': ('it uses {feature}, which Retro-Recomp does not read yet.', 'il utilise {feature}, que Retro-Recomp ne lit pas encore.'),
+    'patch_game_unreadable': ('the game itself is not recognised.', 'le jeu lui-même n’est pas reconnu.'),
+    'patch_media_later': ('this kind of game file cannot take a patch yet.', 'ce genre de fichier de jeu ne peut pas encore recevoir de patch.'),
+    'patch_unreadable': ('the patch file cannot be read.', 'le fichier de patch ne peut pas être lu.'),
+    'patch_result_unreadable': ('the patched game is not valid: the patch was probably made for another version of the game.', 'le jeu patché n’est pas valide : le patch a sans doute été fait pour une autre version du jeu.'),
+    'patch_one_file': ('choose one patch file for this game: several go only to a game on several disks.', 'choisis un seul fichier de patch pour ce jeu : plusieurs, c’est seulement pour un jeu sur plusieurs disquettes.'),
+    'patch_set_ambiguous': ('the patch « {file} » checks nothing and its name does not say which disk it is for: add the disk number to its name (« Disk 2 »).', 'le patch « {file} » ne vérifie rien et son nom ne dit pas pour quelle disquette il est : ajoute le numéro de la disquette à son nom (« Disk 2 »).'),
+    'patch_member_ambiguous': ('the patch « {file} » checks nothing and its name does not name the file of the set it is for: name it after that file (« {example} »).', 'le patch « {file} » ne vérifie rien et son nom ne nomme pas le fichier du set auquel il s’applique : nomme-le d’après ce fichier (« {example} »).'),
+    'patch_applying': ('Applying the patch to a copy of {title}…', 'Application du patch à une copie de {title}…'),
+    'patch_kept_aside': ('{title}: the patched copy is ready, but a conversion started meanwhile: add it again from the right-click once it ends.', '{title} : la copie patchée est prête, mais une conversion a démarré entre-temps : réapplique-la par le clic droit une fois finie.'),
+    'patch_other_machine': ('This patch says it makes the game a {machine} game (instead of {original}). Convert the patched copy as a {machine} game?', 'Ce patch indique qu’il fait du jeu un jeu {machine} (au lieu de {original}). Convertir la copie patchée comme un jeu {machine} ?'),
 }
 
 
@@ -1529,6 +1615,14 @@ LOG_TRANSLATIONS = {
     'Compilation du traducteur Z80 → C…': 'Compiling the Z80 → C translator…',
     'Aucune cover locale correspondante ; téléchargement désactivé.': 'No matching local box art; download turned off.',
     'Réponse du serveur trop volumineuse.': 'The server answer is too large.',
+    'Plusieurs covers portent le même nom ; choisis une image explicitement.': 'Several box art files have the same name; choose an image yourself.',
+    'Plusieurs éditions de la cover correspondent ; choisis une image explicitement.': 'Several editions of the box art match; choose an image yourself.',
+    'Image vide ou supérieure à 8 Mio.': 'The image is empty or larger than 8 MiB.',
+    'Image supérieure à 16 millions de pixels.': 'The image is larger than 16 million pixels.',
+    "L'image est entièrement transparente.": 'The image is fully transparent.',
+    'Image supérieure à 8 Mio.': 'The image is larger than 8 MiB.',
+    'Catalogue Libretro indisponible.': 'The Libretro catalogue is unavailable.',
+    'Catalogue de covers invalide.': 'The box art catalogue is not valid.',
     'La console de cette ROM a changé depuis son ajout au lot.': 'The console of this ROM changed since it was added; add it again.',
     "Impossible d'enregistrer le profil vidéo.": 'The video profile could not be saved.',
 }
@@ -1548,6 +1642,8 @@ LOG_PATTERNS = [
     (r'^Icône : (.*)$', r'Icon: \1'),
     (r'^Cover locale inutilisable : (.*)$', r'Local box art unusable: \1'),
     (r'^Icône de cover indisponible : (.*). La conversion continue.$', r'Box art icon unavailable: \1. Conversion continues.'),
+    (r'^Image de cover illisible : (.*)$', r'Unreadable box art image: \1'),
+    (r'^Téléchargement HTTPS impossible \(client Windows, code (.*), HTTP (.*)\)\.?$', r'HTTPS download failed (Windows client, code \1, HTTP \2).'),
     (r"^Tags de l'icône : (.*)$", r'Icon tags: \1'),
     (r"^Tag d'icône indisponible : (.*). La cover reste utilisée.$", r'Icon tag unavailable: \1. Box art is still used.'),
     (r'^Boucle arrêtée \((.*)\) : du secours reste présent sur les parcours testés.$', r'Loop stopped (\1): fallback remains on the tested scenarios.'),
@@ -1594,6 +1690,8 @@ LOG_SENTENCES = ('scummvm_download_failed', 'scummvm_build_failed', 'amiga_sever
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.
+# The line a batch conversion says for one of its games: « [2/5 - Title] message » (batch.convert_emit).
+BATCH_LINE = re.compile(r'\[\d+/\d+ - ')
 STEP_TIMEOUT = re.compile(r"Command '(.*)' timed out after ([0-9.]+) seconds")
 _STEP_ARGUMENTS = 8
 
@@ -1636,6 +1734,17 @@ def log_text(text: str, language: str = 'en') -> str:
         before, found, rest = text.partition(start)
         if found and rest.endswith(end):
             return before + tr(key, language, log=rest[:len(rest) - len(end)] if end else rest)
+    batch = BATCH_LINE.match(text)
+    if batch:
+        # « [2/5 - Title] message » (batch.convert_emit): the message is translated, never the title, which may hold « ] ».
+        at = batch.end()
+        while (at := text.find('] ', at)) >= 0:
+            message = text[at + 2:]
+            translated = log_text(message, language)
+            if translated != message:
+                return text[:at + 2] + translated
+            at += 1
+        return text
     if language == 'fr':
         return text
     if language != 'en' and text in LOG_STEP_KEYS:
@@ -1643,6 +1752,22 @@ def log_text(text: str, language: str = 'en') -> str:
     if text in LOG_TRANSLATIONS:
         return LOG_TRANSLATIONS[text]
     for pattern, replacement in LOG_PATTERNS:
-        if re.match(pattern, text):
-            return re.sub(pattern, replacement, text)
+        match = re.match(pattern, text)
+        if match:
+            # A value that is itself a French sentence (the reason a cover is unavailable) is translated too; a path,
+            # a title or a number matches nothing and stays as it is.
+            parts = [_log_part(part) for part in match.groups()]
+            return re.sub(r'\\(\d+)', lambda number: parts[int(number.group(1)) - 1], replacement) + text[match.end():]
     return text
+
+
+def _log_part(part: str | None) -> str:
+    """A value of a LOG_PATTERNS line in English: a whole sentence of the tables (with or without its full stop, which
+    the line may carry itself), else the value unchanged."""
+    if not part:
+        return part or ''
+    for candidate in (part, part + '.'):
+        translated = log_text(candidate, 'en')
+        if translated != candidate:
+            return translated if part.endswith('.') or not translated.endswith('.') else translated[:-1]
+    return part

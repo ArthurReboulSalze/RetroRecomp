@@ -142,6 +142,9 @@ static bool session_keys(uint8_t *bits) {
     rrhk_keys_pack(state_keys, bits);
     return true;
 }
+size_t rrhk_pad_keys_options(char *out, size_t capacity);      /* hostkit_internal.h */
+static uint64_t pad_keys_frame(uint16_t p1, uint16_t p2);
+static wchar_t pad_keys_file[1024];
 static int last_holder = -9, last_link = -1, last_seat = -9;
 static bool step(uint16_t p1, uint16_t p2) {
     last_holder = rrhk_session_holder();
@@ -173,6 +176,7 @@ static bool step(uint16_t p1, uint16_t p2) {
         state.acc = mix(state.acc ^ low ^ (on ? 1u : 0u));
         state.acc = mix(state.acc ^ high);
     }
+    if (pad_keys_file[0]) state.acc = mix(state.acc ^ pad_keys_frame(p1, p2));
     if (option_at && state.frames + 1 == option_at && !rrhk_session_silent()) speed = 2;
     if (pass_at && state.frames + 1 == pass_at && !rrhk_session_silent()) {
         if (pass_tile) tile_step = 1;
@@ -268,6 +272,22 @@ static size_t session_options(char *out, size_t capacity) {
     return n > 0 && (size_t)n < capacity ? (size_t)n : 0;
 }
 
+/* SESSION_FAKE_PADKEYS=<file>: a computer whose pad keys (HOST_KIT D48) are that file's, without any option of its own, as the ST, the MSX, the Spectrum, the
+ * CPC and the X68000. The keys a frame holds are in its state, so in the digest; the map in force is in the RESULT. */
+static const RrhkGuestKey guest_keys[] = {{"A", NULL, 4}, {"B", NULL, 5}, {"SYM", "SYMBOL SHIFT", 224}};
+static char pad_keys_map[256] = "-";
+static bool pad_keys_path(wchar_t *path, size_t capacity) { return swprintf(path, capacity, L"%ls", pad_keys_file) > 0; }
+static uint64_t pad_keys_frame(uint16_t p1, uint16_t p2) {
+    static Uint8 held[SDL_NUM_SCANCODES];
+    if (!pad_keys_file[0]) return 0;
+    memset(held, 0, sizeof held);
+    const uint64_t rest = rrhk_pad_keys(0, p1, held) | (uint64_t)rrhk_pad_keys(1, p2, held) << 16;
+    const size_t n = rrhk_pad_keys_options(pad_keys_map, sizeof pad_keys_map - 1);
+    pad_keys_map[n < sizeof pad_keys_map ? n : 0] = 0;
+    for (char *c = pad_keys_map; *c; ++c) if (*c == '\n' || *c == '=') *c = *c == '=' ? ':' : ',';
+    return rest | (uint64_t)held[4] << 40 | (uint64_t)held[5] << 41 | (uint64_t)held[224] << 42;
+}
+
 static RrhkMachine machine = {
     .ini_section = L"SessionFake", .console_name = "Session fake", .table_players = 4, .players = players,
     .actions = actions, .action_count = ACTIONS, .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
@@ -281,7 +301,7 @@ static RrhkMachine machine = {
 const RrhkMachine *rrhk_adapter(void) { return &machine; }
 
 /* SESSION_FAKE_FILTER=n: this copy shows its picture with filter n (HOST_KIT D35: 5 is the curved CRT look), in the CRT style
- * SESSION_FAKE_CRT_STYLE (0 soft, 1 sharp, 2 arcade). Presentation only: the digests of a match must not change with it, nor
+ * SESSION_FAKE_CRT_STYLE (0 soft, 1 sharp, 2 arcade, 3 light). Presentation only: the digests of a match must not change with it, nor
  * differ between two seats that chose different filters. */
 static int look_filter, look_style;
 static void look_settings(RrhkUi *ui) { ui->filter = look_filter; ui->crt_style = look_style; }
@@ -336,18 +356,35 @@ int main(int argc, char **argv) {
     sticks = stick && *stick == '1';
     if (sticks) machine.analog_sticks = 2;
     const char *gun = getenv("SESSION_FAKE_GUNS");
-    gun_count = gun && (*gun == '1' || *gun == '2') ? *gun - '0' : 0;
+    gun_count = gun && *gun >= '1' && *gun <= '3' ? *gun - '0' : 0;
     if (gun_count) { machine.pointer = RRHK_POINTER_MENACER; machine.pointer_input = gun_input; machine.pointer_players = gun_count; }
     /* SESSION_FAKE_GUN_PAD=1: the gun game still reads port 2's pad (pointer_keeps_player2, as the Zapper): HELLO's
      * RRHK_CAP_GUN_PAD (with one gun: the shell never says it for two). */
     const char *gun_pad = getenv("SESSION_FAKE_GUN_PAD");
     if (gun_count && gun_pad && *gun_pad == '1') machine.pointer_keeps_player2 = true;
+    /* SESSION_FAKE_PAD_HELD=1: this PC's gamepad, a virtual one, holds A and its stick to the right: a gun's, or its own pad's when the seat has none. */
+    const char *pad_held = getenv("SESSION_FAKE_PAD_HELD");
+    if (pad_held && *pad_held == '1') {
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER);
+        const int index = SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0);
+        SDL_Joystick *held_pad = index < 0 ? NULL : SDL_JoystickOpen(index);
+        if (!held_pad) return 3;
+        SDL_JoystickSetVirtualAxis(held_pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); SDL_JoystickSetVirtualAxis(held_pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+        SDL_JoystickSetVirtualAxis(held_pad, SDL_CONTROLLER_AXIS_LEFTX, 32767); SDL_JoystickSetVirtualButton(held_pad, SDL_CONTROLLER_BUTTON_A, 1);
+    }
     const char *gun_menu = getenv("SESSION_FAKE_GUN_MENU");
     gun_menu_always = gun_menu && *gun_menu == '1';
     const char *look = getenv("SESSION_FAKE_FILTER");
     if (look && atoi(look) > 0 && atoi(look) < RR_FILTERS) { look_filter = atoi(look); machine.settings_loaded = look_settings; }
     const char *style = getenv("SESSION_FAKE_CRT_STYLE");
     if (style && atoi(style) >= 0 && atoi(style) <= RRHK_CRT_ARCADE) look_style = atoi(style);
+    const char *pad_keys = getenv("SESSION_FAKE_PADKEYS");
+    if (pad_keys && *pad_keys && rr_from_utf8(pad_keys, pad_keys_file, 1024)) {
+        machine.guest_keys = guest_keys; machine.guest_key_count = 3; machine.guest_key_columns = 3; machine.pad_keys_path = pad_keys_path;
+        const char *both = getenv("SESSION_FAKE_PADKEYS_OPTION");      /* an option of its own too, as the Amiga's */
+        if (!both || *both != '1') { machine.session_option = NULL; machine.session_options = NULL; }
+    }
     const char *own_loop = getenv("SESSION_FAKE_DRIVEN");
     driven = own_loop && *own_loop == '1';
     int status = 0;
@@ -360,9 +397,9 @@ int main(int argc, char **argv) {
             rrhk_close();
         } while (reopen);
     } else status = rrhk_main(&machine, "Session fake", 1);
-    printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d\n",
+    printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d keys=%s\n",
            state.frames, live_runs, silent_runs, quick_calls, effects_off_runs, option_calls, resets,
-           (unsigned long long)digest(), last_holder, last_link, last_seat);
+           (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map);
     fflush(stdout);
     SDL_Quit();
     return status;

@@ -39,6 +39,7 @@ void disc_close(disc *d) {
 }
 
 int disc_tracks(const disc *d) { return d->count; }
+const char *rr_cdi_disc_fault(const disc *d) { return rr_disc_pack_fault(d->pack); }
 const disc_track *disc_track_info(const disc *d, int n) { return &d->track[n - 1]; }
 int32_t disc_leadout(const disc *d) { return rr_disc_pack_leadout(d->pack, 0); }
 const char *disc_format(const disc *d) { (void)d; return "raw 2352"; }

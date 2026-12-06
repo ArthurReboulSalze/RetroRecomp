@@ -75,6 +75,7 @@ class MachineTests(unittest.TestCase):
             extra = machine.controls(games[name])
             mapped = arcade_game.controls(machine.MACHINE, games[name])
             self.assertEqual(len(arcade_game.toggle_numbers(machine.MACHINE, mapped, extra)), levers, name)
+            self.assertEqual(arcade_game.toggle_notices(extra), [(1, 1, 'Gear Shift')] * levers, name)     # the window says « Gear: High/Low »
 
     def test_a_gun_game_has_its_aim(self):
         for name, game in self.games.items():
@@ -86,6 +87,19 @@ class MachineTests(unittest.TestCase):
                         self.assertEqual(list(table[first:last]), sorted(table[first:last]))
         park = sys32_board.aim(self.games['jpark'])
         self.assertEqual((park[0], park[118], park[319], park[320], park[543]), (0x40, 0x90, 0xc0, 0x40, 0xc0))
+
+    def test_only_alien3_runs_its_gun_adjustment_and_leaves_the_test_menu(self):
+        for name, game in self.games.items():
+            if machine.guns(game) and game['init'] != 'init_alien3':
+                self.assertEqual(machine.gun_setting(game), [], name)
+        rows = [line.split() for line in machine.gun_setting(self.games['alien3'])]
+        frames = [int(row[0]) for row in rows]
+        self.assertEqual(frames, sorted(set(frames)))
+        self.assertTrue(all(row[3].startswith('g0=') and row[4].startswith('g1=') for row in rows))     # a row without a gun puts it at (0, 0)
+        test, service = 1 << arcade_game.ACTIONS['service'], 1 << arcade_game.ACTIONS['service1']
+        presses = [int(row[1], 16) for row in rows if int(row[1], 16)]
+        self.assertEqual((presses.count(test), presses.count(service), presses[-1]), (5, 13, test))
+        self.assertEqual({row[3] for row in rows[15:20]}, {'g0=0,0', 'g0=319,0', 'g0=0,223', 'g0=319,223', 'g0=160,112'})
 
     def test_the_ports_are_in_the_order_of_the_board(self):
         text = (ASSETS / 'native/sys32_machine/sys32_arcade.cpp').read_text(encoding='utf-8')

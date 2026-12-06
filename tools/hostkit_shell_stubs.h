@@ -24,6 +24,7 @@ void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)millise
 void rrhk_pad_unhide(int p) {(void)p;}
 bool rrhk_options_hidden(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_combo_restore(bool gamepad) {(void)gamepad;}
+unsigned rrhk_combo_buttons(void) {return 0;}
 static int rrhk_stub_fullscreens;      /* Alt+Enter (D45) */
 void rrhk_toggle_fullscreen(void) {++rrhk_stub_fullscreens;}
 int rrhk_action_row(void) {return -1;}
@@ -32,6 +33,8 @@ void rrhk_option_row_run(RrhkOptionRows *rows,int key,int icon,const char *forma
     {(void)rows;(void)key;(void)icon;(void)format;(void)value;}
 /* guns and a restarted process: none here */
 void rrhk_border_load(void) {}
+void rrhk_motion_load(void) {}      /* the gyro and touchpad rows (D47): no sensor in a check */
+void rrhk_title_marks(const RrhkMenuCtx *c) {(void)c;}   /* a page reached by the ring (rrhk_menu.c): no menu drawn in a check */
 bool rrhk_gun_pad(int p) {(void)p;return false;}
 bool rrhk_gun_button(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_resume_fresh_child(void) {}
@@ -43,6 +46,7 @@ const char *rrhk_lcd_style_name(int style) {(void)style;return "";}
 bool rrhk_session_on;
 bool rrhk_session_active(void) {return false;}
 int rrhk_session_own_port(void) {return 0;}
+bool rrhk_session_no_gun(void) {return false;}
 uint16_t rrhk_session_port(int port) {(void)port;return 0;}
 void rrhk_session_axes(int port,int16_t axes[RRHK_AXES]) {(void)port;for(int i=0;i<RRHK_AXES;++i)axes[i]=0;}
 /* a test run's script (rrhk_script.inc) */

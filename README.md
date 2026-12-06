@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="https://github.com/ArthurReboulSalze/RetroRecomp/releases">Download</a> ·
+  <a href="docs/FAQ.md#questions"><b>FAQ</b></a> ·
   <a href="docs/BUILDING.md">Build from source</a> ·
   <a href="docs/COMPATIBILITY.md#current-scope">Compatibility</a> ·
   <a href="docs/RELEASE_NOTES.md">What's new</a> ·
@@ -25,7 +26,9 @@
   <a href="https://retro-recomp.com">Website</a>
 </p>
 
-AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) (repository map, checks that need no ROM, pitfalls); to drive the converter, [docs/COMMAND_LINE.md](docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent). [AGENTS.md](AGENTS.md) is the short version.
+<p align="center">Contributions are welcome! See <a href="CONTRIBUTING.md#what-happens-to-your-pull-request">CONTRIBUTING</a>.</p>
+
+<p align="center">AI agents and coding assistants: start with <a href="docs/AGENTS_GUIDE.md">docs/AGENTS_GUIDE.md</a> and <a href="docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent">docs/COMMAND_LINE.md</a>.</p>
 
 <p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
 
@@ -33,6 +36,18 @@ AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_G
   <a href="https://retro-recomp.com/#video-explainer"><img src="MEDIAS/RetroRecomp_Video_Explainer.jpg" alt="Play the video: RetroRecomp in under two minutes, on the website" width="640"></a>
 </p>
 <p align="center"><sub><em>RetroRecomp in under two minutes: how your own game dumps become native Windows and Linux programs.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-explainer">English</a> · <a href="https://retro-recomp.com/fr/#video-explainer">Français</a> · <a href="https://retro-recomp.com/de/#video-explainer">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-explainer">Español</a> · <a href="https://retro-recomp.com/it/#video-explainer">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-explainer">日本語</a> · <a href="https://retro-recomp.com/zh/#video-explainer">中文</a> · <a href="https://retro-recomp.com/ru/#video-explainer">Русский</a></sub></p>
+
+## How it started
+
+It started with a bit of curiosity. I came across [smsggrecomp](https://github.com/mstan/smsggrecomp), mstan's Master System
+recompiler, and tried it on Alex Kidd in Miracle World. That one was my childhood game: I spent hours on it on the original
+console and knew it by heart. The result was so good that I couldn't stop there: if it worked this well on the Master System, why not the Game Gear? Then the NES, then the Mega Drive… One machine at a time, it grew
+into what you see here: a single tool that turns your own dumps into native games, for more than twenty machines.
+
+It's still a passion project, built step by step, and it owes a lot to the people whose work it stands on.
+
+**How it's built:** one human and a team of specialised AI agents, with written rules, reviews and tests at every step
+([the agent team](docs/AGENT_TEAM.md)).
 
 <p align="center">
   <img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card" width="860">
@@ -58,6 +73,7 @@ AI agents and coding assistants: start with [docs/AGENTS_GUIDE.md](docs/AGENTS_G
 
 | Question | Go to |
 | --- | --- |
+| What do players ask most? | [FAQ, short answers](docs/FAQ.md#questions) |
 | Which machines are supported? | [Table of the machines](#console-support) |
 | What does each machine take, and what are its limits? | [One page per machine](docs/INDEX.md#machines) |
 | Which games fail? | [The list](docs/KNOWN_FAILURES.md#the-list) |
@@ -123,7 +139,7 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 ## Console support
 
 The 26 supported machines are in 1.12.1, the current release ([what each version brought](docs/RELEASE_NOTES.md)), with Adventure (ScummVM) beside them: point-and-click games,
-emulated, [a category of its own](docs/SCUMMVM.md). The experimental ones are still being built and no installation offers them. The next
+emulated, [a category of its own](docs/SCUMMVM.md). Only the lines marked « supported » can be converted: the others are still to come, and no installation offers them. The next
 version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
@@ -158,19 +174,18 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | [Konami 68000](docs/KONAMI.md) | experimental (developer-only) | `████░` 72 % | Advanced rollback | not measured |
 | [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `████░` 73 % | Advanced rollback | not measured |
-| [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 59 % | not offered | not measured |
+| [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 59 % | Standard synchronised | not measured |
 | [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `███░░` 56 % | Advanced rollback | not measured |
-| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | not offered | not measured |
-| [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `███░░` 69 % | Advanced rollback | not measured |
-| [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `███░░` 69 % | Advanced rollback | not measured |
+| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | Standard synchronised | not measured |
+| [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `████░` 72 % | Advanced rollback | not measured |
+| [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `████░` 72 % | Advanced rollback | not measured |
 | [Sega System 24](docs/SEGA_SYSTEM24.md) | experimental (developer-only) | `██░░░` 47 % | Advanced rollback | not measured |
 | [Sega System 32](docs/SYSTEM32.md) | experimental (developer-only) | `███░░` 63 % | Advanced rollback | not measured |
 | [Sega X Board](docs/SEGA_XBOARD.md) | experimental (developer-only) | `███░░` 50 % | Advanced rollback | not measured |
 | [Sega Y Board](docs/SEGA_YBOARD.md) | experimental (developer-only) | `███░░` 50 % | Advanced rollback | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-| [Sega Multi 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | not started | — | — |
 | [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | waiting | not started | — | — |
-| [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | not started | — | — |
+| [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | first tests | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 
@@ -178,7 +193,7 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 
 **In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the
 converter yet and nothing of it can be converted; no date is promised. **Waiting**: on the list, with no work under way.
-**Studied**: the feasibility study is done and nothing is built yet.
+**Studied**: the feasibility study is done, and the machine is not in the converter yet.
 
 **Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five

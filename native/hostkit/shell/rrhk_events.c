@@ -165,10 +165,58 @@ static void save_filter(void) {
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"filter", rrhk.filter))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
+/* D36, 3 December 2026: « Settings: Shared / This game ». The switch makes, enables or disables the game's profile, then every
+ * setting is read again from the file now in use, as a start on it would read it, and what the picture shows follows at once (the
+ * filter, the display mode, the graphics options, the sync mode). What is not a setting stays: the pace, the menu where it was, a
+ * computer's typing mode. A value the game reads at power-on (DIP switches) takes effect at the next restart, as when changed by
+ * hand. Never in a session (the row is not offered there). */
+static void settings_switch(RrhkRun *run) {
+    const RrhkMachine *m = run->machine;
+    const bool on = !rrhk_profile_switch_on();
+    if (!rrhk_profile_switch(on)) {
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+        rrhk.status_until = SDL_GetTicks64() + 2200;
+        return;
+    }
+    const int filter = rrhk.filter, fullscreen = rrhk.fullscreen, max_speed = rrhk.max_speed, fast_hold = rrhk.fast_hold, gfx_row = rrhk.gfx_row;
+    int gfx[RRHK_MAX_GFX_OPTIONS];
+    memcpy(gfx, rrhk.gfx, sizeof gfx);
+    rrhk.settings_reload = true;
+    rrhk_bind(m);
+    rrhk.autofire = 0;                /* as a start: a key the file lacks is the default, never the value of the file left */
+    rrhk_load_bindings();
+    rrhk_widescreen_load(run->title);
+    rrhk_options_reload(m->ini_section);
+    rrhk_key_rows_settle();
+    rrhk_main_settings_reload();
+    rrhk.settings_reload = false;
+    rrhk.max_speed = max_speed; rrhk.fast_hold = fast_hold; rrhk.gfx_row = gfx_row;
+    rrhk_sync_reload();
+    const int wanted_filter = rrhk.filter, wanted_mode = rrhk.fullscreen;
+    rrhk.filter = filter; rrhk.fullscreen = fullscreen;
+    if (wanted_filter != filter && !filter_texture(run, wanted_filter)) { run->running = false; return; }
+    rrhk_display_set(wanted_mode);
+    for (int i = 0; i < m->gfx_option_count && i < RRHK_MAX_GFX_OPTIONS; ++i)
+        if (m->gfx_apply && rrhk.gfx[i] != gfx[i]) m->gfx_apply(i, rrhk.gfx[i]);
+    rrhk_notice(rr_tr(on ? "This game now keeps its own settings" : "Shared settings again"), 2600);
+}
+
 bool rrhk_set_filter(RrhkRun *run, int filter) {
     if (!filter_texture(run, filter)) return false;
     save_filter();
     return true;
+}
+/* G9 (Arthur, 6 December 2026): F3, and the filter row of a 3D machine's graphics page, walk F3's looks (retro_menu.h): the
+ * next (step 1) or previous (-1) one this machine offers, a CRT look with its style. False when the picture's texture fails. */
+bool rrhk_step_look(RrhkRun *run, int step) {
+    const RrhkMachine *m = run->machine;
+    int look = rr_menu_look_at(rrhk.filter, rrhk.crt_style);
+    for (int turn = 0; turn < RR_MENU_LOOKS; ++turn) {
+        look = rr_menu_look_step(look, step, m->lcd_screen);
+        if (rrhk_filter_offered(rr_menu_look_filter(look))) break;
+    }
+    rrhk_crt_style_set(rr_menu_look_style(look));
+    return rrhk_set_filter(run, rr_menu_look_filter(look));
 }
 
 /* F3 on a machine with graphics options (D14): open the graphics page, or close it. Opened from the Pause menu, the options page
@@ -178,7 +226,7 @@ static void toggle_graphics(void) {
     if (rrhk.menu == RRHK_MENU_GRAPHICS) { rrhk_close_menu(); return; }
     rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_OPTIONS || rrhk.menu == RRHK_MENU_HUB ? rrhk.menu : 0;
     rrhk.menu = RRHK_MENU_GRAPHICS;
-    rrhk.gfx_row = 0;
+    rrhk.gfx_row = 0; rrhk.on_title = false;
     rrhk.status[0] = 0;
 }
 
@@ -200,14 +248,8 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
         const RrhkGfxOption *option = &m->gfx_options[*row];
         if (option->count > 0) rrhk_gfx_set(*row, (rrhk.gfx[*row] + (back ? option->count - 1 : 1)) % option->count);
     } else if (*row == options) {
-        /* the next filter this machine offers (rrhk_filter_offered: no xBR nor Scale2x on a 3D machine) */
-        int filter = rrhk.filter >= 0 && rrhk.filter < RR_FILTERS ? rrhk.filter : 0;
-        const int lcd = m->lcd_screen;
-        for (int turn = 0; turn < RR_FILTERS; ++turn) {
-            filter = back ? rr_menu_previous_filter(filter, lcd) : rr_menu_next_filter(filter, lcd);
-            if (rrhk_filter_offered(filter)) break;
-        }
-        if (!rrhk_set_filter(run, filter)) run->running = false;
+        /* F3's looks this machine offers (rrhk_filter_offered: no xBR nor Scale2x on a 3D machine), a CRT look with its style */
+        if (!rrhk_step_look(run, back ? -1 : 1)) run->running = false;
     } else if (*row == options + 1) {
         rrhk_look_style_next(false, back ? -1 : 1);       /* D35: the CRT style */
     } else if (*row == options + 2) {
@@ -291,6 +333,8 @@ void rrhk_poll_events(RrhkRun *run) {
     SDL_Event event;
     for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event); host_press_step()) {
         speed_event(&event);
+        rrhk_pointer_event(&event);                    /* D49: the mouse's wheel, a gun's shot off the screen; the event goes on */
+        if (rrhk_motion_event(&event)) continue;        /* D47: a pad's gyro and touchpad, read by the guns and the mice only */
         /* The output device the sound plays on went away: the loop opens the one asked for again (or the default). */
         if (event.type == SDL_AUDIODEVICEREMOVED && !event.adevice.iscapture && event.adevice.which &&
             event.adevice.which == rrhk_audio_device_id(run)) run->device_lost = true;
@@ -299,6 +343,8 @@ void rrhk_poll_events(RrhkRun *run) {
         if (rrhk_chat_event(&event)) continue;
         /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */
         if (rrhk_wheel_event(&event)) continue;
+        /* D48: the chooser of a machine's key, while it is open, takes the keys and the buttons. */
+        if (rrhk_pad_key_event(&event)) continue;
         /* A computer's own shortcuts and the guest keyboard come first (X68000). */
         if (m->event && m->event(&event, &run->running)) {
             /* a pad's button the machine took (the keypad's D-pad) is still seen held, or let go, by the combinations */
@@ -369,7 +415,7 @@ void rrhk_poll_events(RrhkRun *run) {
                 if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
                 key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
                     b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : b == SDL_CONTROLLER_BUTTON_X ? SDL_SCANCODE_DELETE :
-                    SDL_SCANCODE_UNKNOWN;
+                    b == SDL_CONTROLLER_BUTTON_Y && m->guest_keys ? SDL_SCANCODE_K : SDL_SCANCODE_UNKNOWN;
             }
         }
         /* The F2 tiles and "Quit?" with a gamepad: the D-pad chooses, A opens or answers, B goes back. */
@@ -385,6 +431,27 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (rrhk.menu == RRHK_MENU_GIVE) rrhk_give_key(key);
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
+        }
+        /* One rule for the pages whose Left and Right change a value (graphics, wheel): reached by turning the ring, the page opens
+         * on its title, no row (Arthur, 4 December 2026: the next Left/Right changed the first row's value, and a player turning
+         * the ring with Left/Right was stuck there). On the title, Left/Right (and Tab, LB/RB, the D-pad) keep turning the ring;
+         * Down, Enter or A go to the first row, where Left/Right change values and Tab, LB/RB turn, as the page's hints say;
+         * Up keeps wrapping to the last row. Esc and B close as on a row. */
+        if (rrhk.on_title && !rrhk.capturing && (rrhk.menu == RRHK_MENU_GRAPHICS ||
+                                                 (rrhk.menu == RRHK_MENU_WHEEL && rrhk_wheel_offered() && !rrhk_wheel_learning()))) {
+            const int step = rrhk_pages_step(&event);
+            if (step) { rrhk_turn_page(step); continue; }
+            const int button = event.type == SDL_CONTROLLERBUTTONDOWN ? event.cbutton.button : -1;
+            if (key == SDL_SCANCODE_DOWN || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER ||
+                button == SDL_CONTROLLER_BUTTON_DPAD_DOWN || button == SDL_CONTROLLER_BUTTON_A) { rrhk.on_title = false; continue; }
+            if (key == SDL_SCANCODE_UP || button == SDL_CONTROLLER_BUTTON_DPAD_UP) continue;
+        }
+        /* The graphics and the wheel pages are pages of the ring too (Arthur, 3 December 2026), but their Left and Right change a
+         * value: Tab / Shift+Tab and LB / RB turn them. */
+        if ((rrhk.menu == RRHK_MENU_GRAPHICS || (rrhk.menu == RRHK_MENU_WHEEL && rrhk_wheel_offered() && !rrhk_wheel_learning())) &&
+            !rrhk.capturing) {
+            const int step = rrhk_pages_step_shoulders(&event);
+            if (step) { rrhk_turn_page(step); continue; }
         }
         /* The graphics page with a gamepad: the D-pad chooses and changes, A changes or restores, B closes. */
         if (rrhk.menu == RRHK_MENU_GRAPHICS && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
@@ -472,7 +539,7 @@ void rrhk_poll_events(RrhkRun *run) {
         }
         else if (key == SDL_SCANCODE_F3 && m->gfx_option_count > 0) toggle_graphics();
         else if (key == SDL_SCANCODE_F3) {
-            if (!filter_texture(run, rr_menu_next_filter(rrhk.filter, m->lcd_screen))) { run->running = false; break; }
+            if (!rrhk_step_look(run, 1)) { run->running = false; break; }
             /* the filter's name in the five game languages; a CRT or LCD look with its style (D35) */
             char named[96];
             const bool crt = rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED;
@@ -481,9 +548,10 @@ void rrhk_poll_events(RrhkRun *run) {
                          crt ? rrhk_crt_style_name(rrhk.crt_style) : rrhk_lcd_style_name(rrhk.lcd_style));
             else snprintf(named, sizeof named, "%s", rrhk_filter_name(rrhk.filter));
             rrhk_notice(named, 1800);
-            save_filter();
         } else if (key == RRHK_KEY_RUMBLE && from_row) {
             rrhk_toggle_rumble();
+        } else if (key == RRHK_KEY_PROFILE && from_row) {
+            settings_switch(run);
         } else if (key == RRHK_KEY_RESUME && from_row) {
             rrhk_toggle_resume();
         } else if (key == RRHK_KEY_WIDESCREEN && from_row) {
@@ -529,7 +597,7 @@ void rrhk_poll_events(RrhkRun *run) {
             if (key == SDL_SCANCODE_UP) rrhk.row = (rrhk.row + rrhk_page_rows() - 1) % rrhk_page_rows();
             else if (key == SDL_SCANCODE_DOWN) rrhk.row = (rrhk.row + 1) % rrhk_page_rows();
             else if (rrhk_restore_row()) {
-                if (enter) rrhk_restore_page();
+                if (enter) { rrhk_restore_page(); rrhk_pad_keys_restore(rrhk.player); }
             } else if (rrhk_pad_row_at(rrhk.row)) {
                 /* 1.7.5: a machine row (RrhkMachine.pad_rows): Enter the next value, - the previous one */
                 const RrhkPadRow *own = rrhk_pad_row_at(rrhk.row);
@@ -548,6 +616,7 @@ void rrhk_poll_events(RrhkRun *run) {
                 if (enter) rrhk_combo_start(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
                 else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_combo_clear(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
             } else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_clear_binding();   /* 1.7.6: every machine */
+            else if (key == SDL_SCANCODE_K && m->guest_keys) rrhk_pad_key_open();     /* D48 */
             else if (enter && rrhk.gamepad_page && rrhk_action_combines(rrhk_action_row())) rrhk_action_combo_start(rrhk_action_row());     /* D44 */
             else if (enter) rrhk.capturing = 1;
         }

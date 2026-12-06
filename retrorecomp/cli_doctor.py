@@ -183,6 +183,7 @@ def gather(keep: int = KEEP_LOGS) -> tuple[dict, dict[str, str]]:
               'redacted': list(REDACTS), 'files': []}
     files: dict[str, str] = {}
     sources = [('logs/converter', logs_folder(), '*.log'), ('logs/games', logs_folder() / 'games', '*.log'),
+               ('logs/conversions', logs_folder() / 'conversions', '*.log'),
                ('logs/deps', ROOT / '.deps', 'setup.log')]
     for label, folder, pattern in sources:
         for path in newest(folder, pattern, keep):

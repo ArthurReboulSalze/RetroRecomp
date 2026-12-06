@@ -34,6 +34,12 @@ PULSE_MAXIMUM = 100         # the moving bar's own range: 200 ticks of PULSE_MS 
 PULSE_MS = 15
 
 
+
+def short_error(message: str, limit: int = 90) -> str:
+    """The first line of a conversion's error, cut to `limit` characters: what the queue row shows after « Error »."""
+    line = next((part.strip() for part in message.splitlines() if part.strip()), '')
+    return line if len(line) <= limit else line[:limit - 1].rstrip() + '…'
+
 class ConversionMixin:
     """Running a conversion batch: preferences, start, stop, the progress drain, play and the results."""
 
@@ -76,6 +82,7 @@ class ConversionMixin:
             start_front_end_fullscreen=self.start_front_end_fullscreen.get(),
             front_end_menu=self.front_end_menu.get(),
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
+            nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
             discoveries_waiting=self.discoveries_waiting,
             overwrite=self.overwrite.get(), force=self.force.get(),
             **{key.name: getattr(self, key.name).get() for _, key in console_options('path', 'choice')},
@@ -173,7 +180,7 @@ class ConversionMixin:
             for row in chosen_rows:
                 system = self.items[row].system
                 if system in ('amiga', 'a1200') and not self.items[row].error:
-                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language)
+                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language, plain_68000=system == 'amiga')
         for row in chosen_rows:
             if self.items[row].system == 'x68' and not self.items[row].error:
                 from .x68000 import machine
@@ -693,6 +700,10 @@ class ConversionMixin:
                     text = (self.same_rom_text(row, result)
                             if result['status'] == 'duplicate' and result.get('duplicate_of')
                             else self.tr(status_key))
+                    if result['status'] == 'error' and str(result.get('message') or '').strip():
+                        # the short reason after « Error » (4 December 2026: a player saw only « Error »); the whole of it
+                        # is in the row's conversion log (right-click)
+                        text = f"{text}: {short_error(log_text(str(result['message']), self.language))}"
                     self.row_status[row] = status_key
                     if result.get('pending_install'):
                         self.row_status[row] = 'pending_install'

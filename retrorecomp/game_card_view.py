@@ -176,10 +176,20 @@ class GameCardView(ttk.Frame):
         if not self.game or self.pending:return
         self.owner.choose_card_cover(self.game,getattr(self,'payload',None))
 
-    def search_cover(self):
+    def search_cover(self, typed=''):
         if self.game and not self.pending:
             game=self.game
-            self.run('cover',game,lambda:self.cards.online_cover(game))
+            def find():
+                try:return self.cards.online_cover(game,typed)
+                except Exception:return None        # a miss: the player may type the game's title (drain)
+            self.run('cover',game,find)
+
+    def ask_title(self, game):
+        """The automatic search missed: ask for the game's title and search again by it (gui_cover_search)."""
+        from .gui_cover_search import ask_cover_title
+        if not self.game or self.pending or (game.system,game.identity)!=(self.game.system,self.game.identity):return
+        typed=ask_cover_title(self.owner.app,self.tr,game.title,missed=True)
+        if typed:self.search_cover(typed)
 
     def search_info(self):
         if not self.game or self.pending:return
@@ -272,8 +282,12 @@ class GameCardView(ttk.Frame):
                         self.message.set(self.tr('card_saved'))
                     self.next_info()
                 elif kind=='cover' and current:
-                    self.payload=value;self.draw_cover()
-                    self.message.set(self.tr('card_cover_saved'))
+                    if value is None:
+                        self.message.set(self.tr('card_cover_missed'))
+                        tk_later.later(self,50,lambda game=game:self.ask_title(game))
+                    else:
+                        self.payload=value;self.draw_cover()
+                        self.message.set(self.tr('card_cover_saved'))
                 elif kind=='error':
                     if current:self.message.set(self.tr('card_failed'))
                     if busy and self.info_active and self.info_current is game:self.next_info()

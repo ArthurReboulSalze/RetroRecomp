@@ -136,6 +136,7 @@ static void describe_abort(RrResload *r) {
     case 12: snprintf(r->message, sizeof r->message, "the install needs the AGA chipset (resload_Abort reason 12)"); return;
     case 13: snprintf(r->message, sizeof r->message, "the install runs on NTSC only (resload_Abort reason 13)"); return;
     case 14: snprintf(r->message, sizeof r->message, "the install runs on PAL only (resload_Abort reason 14)"); return;
+    case 15: snprintf(r->message, sizeof r->message, "the slave asks for a registered WHDLoad, often for an option its icon sets (CUSTOM1 to CUSTOM5; resload_Abort reason 15)"); return;
     case 43:
         guest_name(r, primary, name, sizeof name);
         snprintf(r->message, sizeof r->message, "the slave stopped: \"%s\" (resload_Abort reason 43)", name);

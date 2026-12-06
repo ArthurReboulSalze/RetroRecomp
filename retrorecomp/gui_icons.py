@@ -226,6 +226,7 @@ class _Canvas:
 
     def __init__(self, width, colour, scale=1.0, height=None):
         self.width, self.height, self.scale = width, height or width, scale
+        self.stroke_scale = scale            # a stroke's width: the drawing's scale, or 1 to keep its design width (convert_face)
         self.rgb = _rgb(colour)
         self.colours = set()
         self.ink = self.rgb                  # a second colour some drawings use (the pad letters)
@@ -249,7 +250,9 @@ class _Canvas:
 
     def thick(self, width):
         """A stroke width: whole design pixels give whole real pixels (at least one); a fraction stays as it is."""
-        return max(1, self.u(width)) if float(width).is_integer() else width * self.scale
+        if float(width).is_integer():
+            return max(1, math.floor(width * self.stroke_scale + 0.5))
+        return width * self.stroke_scale
 
     def round_box(self, cx, cy, rx, ry):
         """The real centre and radii of a circle or an ellipse whose extremes fall on the grid: each diameter a whole number of
@@ -392,6 +395,8 @@ CORNER = 2.5
 # Convert / regenerate: 32 px at 100 % (CONVERT_BASE; 25 % more than its neighbours' 24 px picture, so the button is about 25 %
 # larger), a cartridge in outline with its label window and three contacts, one gear over its bottom right corner in a clear ring.
 CONVERT_BASE = 32
+# The size it is shown at, 100 %: 40 px since Arthur's choice of 3 December 2026 (form B: a larger picture, the word under it).
+CONVERT_SIZE = 40
 
 
 def _gear(p, cx, cy, body, tip, half, hole, teeth=8):
@@ -983,18 +988,46 @@ def switch_picture(master, variant, greyed=False):
 
 
 @functools.lru_cache(maxsize=128)
-def _hero_image(name, colour, size):
+def _hero_image(name, colour, size, design_strokes=False):
     drawer, base = HERO_DRAWERS[name]
     p = _Canvas(size, colour, size / base)
+    if design_strokes:
+        p.stroke_scale = 1.0
     drawer(p)
     return p.image()
 
 
-def draw_picture(name, colour, size=GLYPH_BASE):
-    """The hero picture or pictogram `name` as a Pillow RGBA image of `size` px, drawn at `size` itself."""
+def draw_picture(name, colour, size=GLYPH_BASE, design_strokes=False):
+    """The hero picture or pictogram `name` as a Pillow RGBA image of `size` px, drawn at `size` itself; `design_strokes`
+    keeps a hero picture's outlines at their design width (2 px) however large it is drawn."""
     if name in HERO_DRAWERS:
-        return _hero_image(name, colour, size).copy()
+        return _hero_image(name, colour, size, design_strokes).copy()
     return draw_glyph(name, colour, size)
+
+
+def convert_face(word, icon_colour, text_colour, font_path, font_pixels, size):
+    """Convert's picture with its word under it, as one Pillow RGBA image (Arthur's form B, 3 December 2026, and « rapproche le
+    mot »): the `size` px picture, then the word, its ink CONVERT_WORD_GAP px under the picture's, centred. Tk puts some 9 px
+    between a picture and its text and has no setting for it, so the word is drawn here, in the interface's face
+    (ui_fonts.font_file) at `font_pixels`. Without a font file the picture alone."""
+    from PIL import Image, ImageDraw, ImageFont
+    # Arthur, 3 December 2026: the picture keeps the weight it had at 32 px, its outlines 2 px, only its shapes grow
+    icon = draw_picture(HERO_CONVERT, icon_colour, size, design_strokes=True)
+    if not word or font_path is None:
+        return icon
+    font = ImageFont.truetype(str(font_path), font_pixels)
+    left, top, right, bottom = font.getbbox(word)
+    icon_bottom = icon.getchannel('A').getbbox()[3]
+    width = max(size, right - left + 2)
+    height = icon_bottom + CONVERT_WORD_GAP + (bottom - top) + 1
+    face = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    face.alpha_composite(icon, ((width - size) // 2, 0))
+    ImageDraw.Draw(face).text(((width - (right - left)) // 2 - left, icon_bottom + CONVERT_WORD_GAP - top), word,
+                              font=font, fill=text_colour)
+    return face
+
+
+CONVERT_WORD_GAP = 3
 
 
 def hero_picture(master, symbol, colour):
@@ -1010,7 +1043,7 @@ def hero_picture(master, symbol, colour):
     size = HERO_SIZE
     if symbol == HERO_CONVERT:
         from .ui_fonts import toolbar_scale
-        size = round(CONVERT_BASE * toolbar_scale(master))
+        size = round(CONVERT_SIZE * toolbar_scale(master))
     return ImageTk.PhotoImage(draw_picture(symbol, colour, size), master=master)
 
 

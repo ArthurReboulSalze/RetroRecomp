@@ -43,7 +43,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [hissorii/px68k](https://github.com/hissorii/px68k) | x68 | `74ddbb3` | `74ddbb37b4e12b77362a4e12f28ceb5aaa593684` | `tools/x68000_reference.HISSORII_REV` (also `tools/x68000_base74.COMMIT`) |
 | [libretro/px68k-libretro](https://github.com/libretro/px68k-libretro) | x68 | `0ad84d7` | `0ad84d7058a12b7db4f7f7a906e87fad4e2f26f6` | `tools/x68000_reference.PX68K_REV` (also `native/x68000_machine/provenance.json`) |
 | [rages4calm/pcenginerecomp](https://github.com/rages4calm/pcenginerecomp) | pce, pcecd | `14098c9` | `14098c985384279071380d918e88fa304d33ee62` | `pce_conversion.ENGINE_REV` |
-| [rtissera/libchdr](https://github.com/rtissera/libchdr) | pcecd | `47d7941` | `47d794151b2b64f6aba60304e6480f4f5a2bc24b` | `pcecd_build.LIBCHDR_REV` |
+| [rtissera/libchdr](https://github.com/rtissera/libchdr) | pcecd; cdi and megacd (the zstd and FLAC decoders it bundles) | `47d7941` | `47d794151b2b64f6aba60304e6480f4f5a2bc24b` | `pcecd_build.LIBCHDR_REV` |
 | [vs-sr-dev/cdipc](https://github.com/vs-sr-dev/cdipc) | cdi | `e1f57c9` | `e1f57c9d40fa52ea97e05ef66d17086137ae92fa` | `cdi_engine.ENGINE_REV` |
 | [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) | s32x | `2b2c7f9` | `2b2c7f9e3fe54989bad02cefe4d2115bb7b59df9` | `sh2_core.REVISION` |
 | [ares-emulator/ares](https://github.com/ares-emulator/ares) | s32x | `1875ec6` | `1875ec6ec4942e162b1ac84ed482dc8d960ed69f` | `s32x_board.ARES_REVISION` |
@@ -76,7 +76,7 @@ Console ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [freetype/freetype](https://github.com/freetype/freetype) | scummvm | `42608f7` (tag VER-2-13-3) | `42608f77f20749dd6ddc9e0536788eaad70ea4b5` | `scummvm_build.FREETYPE_REV` |
 | [xiph/ogg](https://github.com/xiph/ogg) | scummvm | `e1774cd` (tag v1.3.5) | `e1774cd77f471443541596e09078e78fdc342e4f` | `scummvm_build.OGG_REV` |
 | [xiph/vorbis](https://github.com/xiph/vorbis) | scummvm | `0657aee` (tag v1.3.7) | `0657aee69dec8508a0011f47f3b69d7538e9d262` | `scummvm_build.VORBIS_REV` |
-| [xiph/flac](https://github.com/xiph/flac) | scummvm | `28e4f05` (tag 1.4.3) | `28e4f0528c76b296c561e922ba67d43751990599` | `scummvm_build.FLAC_REV` |
+| [xiph/flac](https://github.com/xiph/flac) | scummvm | `28e4f05` (tag 1.4.3) | `28e4f0528c76b296c561e922ba67d43751990599` | `scummvm_build.FLAC_REV` (also `disc_encoder.FLAC_REV`, the encoder of a CD-i or Mega-CD disc, in no game) |
 | [mad/libmad](https://sourceforge.net/projects/mad/) (SourceForge) | scummvm | `0.15.1b` (release 0.15.1b) | `0.15.1b` | `scummvm_build.LIBMAD_VERSION` (also the tarball's SHA-256 in `scummvm_build.LIBMAD_SHA256`) |
 
 The three submodule pins are not in our code: they are recorded by the pinned tree of their parent. The tool reads
@@ -299,9 +299,12 @@ on the panel ([UPGRADES.md](UPGRADES.md)).
 - **What the engine now does that we carried.** A native-mode `BRK` takes 8 cycles in the engine itself; the correction we carried since 1.6.3 is
   retired (the adapter now requires the engine's line and refuses a text that lost it), so no stamp-visible cycle changes.
 - **What the range offers behind a build selection and we do not enable.** The fused read of immutable ROM bytes
-  (`SNESRECOMP_INTERP_FUSED_ROM_READ`), the fused dry and echo mixing of the DSP, the selectable native APU spans, the batched legacy Mode 7
+  (`SNESRECOMP_INTERP_FUSED_ROM_READ`), the fused dry and echo mixing of the DSP, the batched legacy Mode 7
   line images and the HD Mode 7 and render-worker machinery. Each one is a speed or presentation choice with its own proof; none is on
   here. They are the candidates of the next performance pass, which needs a timing on a quiet PC.
+- **What the engine chose for us without our saying so.** The native APU spans (`SNESRECOMP_APU_TIME_IMPL`) are the engine's default on
+  Windows x64 only: the games of 1.6.8 to 1.12.1 had them on Windows and not on Linux (an earlier text of this page said none was on).
+  `snes_timing.build_choices` gives both systems the spans now; the proof is in [UPGRADES.md](UPGRADES.md).
 
 ## Fixes carried as our own patches in 1.6.3
 
@@ -521,7 +524,7 @@ sources, and `GENESIS_Z80_RECOMP` is never defined. Nothing to patch; `tests/tes
 
 The engine is staged per conversion and patched by anchored text replacements (`retrorecomp/gba_patches.py`, applied by
 `gba_engine.stage`; an anchor that is not found exactly once refuses the pinned engine instead of patching blindly). The pins
-do not move. The 76 patches (47 in 1.7.2; eight take a pending interrupt at the return of an exception, the last row, since 1.11.1; three route the interpreter bridge through the runtime; six carry upstream fixes since 1.11.0, the last rows of the table; five are new in 1.7.3, the last two rows before the player's seam, and the probe's RAM sampler was rewritten as a helper; four are new in 1.9.0: the counted interpreter fallback of a cable match; three are new in 1.7.5: the hash of the mixed samples) are general: none names a game. They were found by the gate of 5 November 2026 (public vectors,
+do not move. The 77 patches (47 in 1.7.2; one reads the strict switch once, the last row, next release; eight take a pending interrupt at the return of an exception, the row before it, since 1.11.1; three route the interpreter bridge through the runtime; six carry upstream fixes since 1.11.0, the last rows of the table; five are new in 1.7.3, the last two rows before the player's seam, and the probe's RAM sampler was rewritten as a helper; four are new in 1.9.0: the counted interpreter fallback of a cable match; three are new in 1.7.5: the hash of the mixed samples) are general: none names a game. They were found by the gate of 5 November 2026 (public vectors,
 authored hardware tests and four commercial cartridges; the guest-timed clock and the common end of a bounded run, by the panel of the same week with Pokémon Emerald), kept as small as the defect, and checked after the fact: the eight
 authored ROMs that can pass (ARM, Thumb, BIOS, memory and the four save variants) pass with them, and the call-stack fix
 changes nothing on three of the four cartridges (same return code, coverage, picture hash and cycle count over 3,600 frames).
@@ -555,6 +558,7 @@ changes nothing on three of the four cartridges (same return code, coverage, pic
 | Carried from upstream: a HALT ends when `IE & IF` overlap even with the interrupt not taken (IME clear or CPSR.I set); the pin only woke a HALT through the vectored entry. The cable session already woke on `IE & IF` | hardware fidelity | `src/gba/gba_io.h`, `src/runtime/runtime_bus_bridge.cpp` | 2 |
 | The interpreter bridge made its data accesses on the raw bus (`Interpreter::step(cpu, *bus, ...)` in `runtime_bridge_interpret`), while generated code and the force-interpreter go through `bus_read_*` / `bus_write_*`, which catch the devices up on an I/O access: a DMA started by a bridged store stole its cycles at a later instruction, so memory and sound differed from the interpreter. The force-interpreter's data adapter now stands before the bridge, which uses it (fetches unchanged). Found on an unused walk of Alien Hominid; checked without a ROM by `tools/gba_bridge_selftest.py`. To offer upstream | CPU fidelity (timing of interpreted code) | `src/runtime/runtime_arm_default_aborts.cpp` | 3 |
 | Interrupts at the return of an exception. The generated return (`subs pc, lr, #4` of the BIOS IRQ handler, `movs pc, lr` of its BIOS-call epilogue) charged its cycles while IRQs were still masked and then restored the CPSR, so an interrupt already pending (a second source raised in the handler, or one a BIOS call left pending) was taken one instruction of the interrupted code later than on the ARM7TDMI and in the engine's interpreter, which take it before that instruction. The native run then stayed a cycle off the interpreter and the conversion's final check failed on games with several interrupt sources (five player reports of 30 November 2026). Now: after an IRQ handler returns, `runtime_irq` takes a pending interrupt in a loop at the same host depth (`runtime_irq_once`), never a nested call, so a source that stays raised does not grow the host stack; the interpreter's own IRQ return defers to that loop instead of nesting in its tick (it nested before, one host level a return); the return of a BIOS call takes it by one call. The BIOS call's return runs as the same generated code in the reference replay, so that part changes both runs alike. Checked without a ROM by `tools/gba_irq_return_selftest.py` (authored handlers: a second source, a source raised for 4096 returns with one host level, a BIOS call's return; without the fix all three fail). To offer upstream | CPU fidelity (interrupt timing of generated code) | `src/armv4t/runtime_arm.cpp`, `src/runtime/runtime_bus_bridge.cpp`, `src/runtime/runtime_arm_default_aborts.cpp` | 8 |
+| The refusal of interpreted code (`GBARECOMP_STRICT_STATIC`) asked the environment at every instruction of the interpreter replay; the switch is now read once. The runner already refuses the switch together with the forced interpreter, so there it was never true. Zapper, boot, 600 frames: 38,536,608 `getenv` calls before, 88 after, for the same 38,536,521 interpreted instructions and the same final state. Not to offer: upstream made the refusal a build switch on 2 December 2026 (`bb559d9`); this patch goes at the next bump of the pin | host cost of the reference replay; no fidelity change | `src/runtime/runtime_arm_default_aborts.cpp` | 1 |
 
 To propose upstream (the maintainer posts): the call-stack fix, the save-bus
 fixes and the VRAM mirror, each as a small pull request to `mstan/gbarecomp` with the authored test ROM that shows it. The
@@ -589,7 +593,7 @@ fixes we offered upstream. Both are in v5.1 (pull requests #1036 and #1039, merg
   (Pinball Illusions' title was black).
 
 Our two other pull requests of the same day (#1037, the A1200 scheme choosing its bank map, and #1038, a manual page) are in v5.1 too; the A1200's
-bank map is still set explicitly by `amiga_session.cpp`, now redundant and harmless.
+bank map is no longer set by `amiga_session.cpp` as well.
 
 ## NES: a PAL NES 2.0 header carried on nesrecomp (1.7.9)
 

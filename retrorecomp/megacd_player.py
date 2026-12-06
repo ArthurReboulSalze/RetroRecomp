@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import Callable
 
-from . import __version__, guns16, hostkit, megacd_build, megacd_engine, z80_boards
+from . import __version__, disc_pack, guns16, hostkit, megacd_build, megacd_engine, z80_boards
 from .conversion_common import export_identity_marker, write_if_changed
 from .core import ASSETS, ConversionError, executable_name, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args, target_id
@@ -34,7 +34,8 @@ def cmake(pal: bool, steps: list[str]) -> str:
              'if(MSVC)', '  add_compile_options(/utf-8 /wd4996 /wd4244 /wd4267)', 'endif()',
              'if(WIN32)', '  enable_language(RC)', 'else()', '  enable_language(ASM)', 'endif()', 'find_package(SDL2 CONFIG REQUIRED)',
              z80_boards.cmake(megacd_build.Z80S).rstrip(),
-             'add_executable(game ' + '\n  '.join([*(name for name in (*megacd_build.MACHINE, *PLAYER) if not name.endswith('.h')), 'gun16.c', 'disc_pack.c', 'cart_save.c',
+             disc_pack.DECODER_CMAKE,
+             'add_executable(game ' + '\n  '.join([*(name for name in (*megacd_build.MACHINE, *PLAYER) if not name.endswith('.h')), 'gun16.c', *disc_pack.SOURCES, 'cart_save.c',
                                                    'console16_state.c', 'retro_menu.c', *kit, *(steps or ['megacd_no_steps.c']), *engine]) + ')',
              'target_include_directories(game PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" ' + ' '.join(f'engine/{name}' for name in (*megacd_engine.INCLUDES, megacd_engine.YMFM)) + ')',
              f'target_compile_definitions(game PRIVATE SDL_MAIN_HANDLED RR_MEGACD_PAL={int(pal)} [[RR_RECOMP_VERSION="{__version__}"]])']
@@ -70,6 +71,7 @@ def prepare(engine: Path, project: Path, item, bios, *, title: str, steps: Path 
     for folder, names in (('native/megacd_machine', machine), ('native', (*megacd_build.PACK, *GAME_FILES))):
         for name in names:
             write_if_changed(project / name, (ASSETS / folder / name).read_bytes().replace(b'\r\n', b'\n'))
+    disc_pack.stage_decoder(project)
     gun = guns16.disc_gun(item.identity.serial)
     megacd_build.stage_gun(project, gun)
     body = megacd_build.step_body((project / 'engine/runner/cd/m68k_floor.c').read_text(encoding='utf-8'))
@@ -134,6 +136,5 @@ def build(project: Path, emit: Callable[[str], None] = print) -> Path:
 
 def with_disc(program: Path, pack: Path, output: Path) -> Path:
     """The delivered file: the program, then the disc's pack (already written for the conversion's runs: nothing is decoded again)."""
-    from . import disc_pack
     disc_pack.attach(program, pack, output)
     return output

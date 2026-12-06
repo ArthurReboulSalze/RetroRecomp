@@ -338,6 +338,14 @@ class BatchTests(unittest.TestCase):
             result = convert_batch([first, second], self.games_root, emit=lambda text: None)
         self.assertEqual((result["failed"], result["succeeded"]), (1, 1))
         self.assertEqual(old.read_bytes(), b"previous good executable")
+        # Each game's log (datas/logs/conversions, 4 December 2026): the failed one keeps its message and its trace,
+        # and the record names the file; the trace never stays in the record.
+        failed, made = (next(row for row in result["games"] if row["rom"] == str(item.path)) for item in (first, second))
+        text = Path(failed["conversion_log"]).read_text(encoding="utf-8")
+        self.assertIn("Result: error: Invalid encoding", text)
+        self.assertIn("Traceback (most recent call last):", text)
+        self.assertNotIn("_trace", failed)
+        self.assertIn("Result: success", Path(made["conversion_log"]).read_text(encoding="utf-8"))
 
     def test_a_game_the_bundled_knowledge_holds_gets_the_quick_check(self):
         item = self.item('known', 1)
@@ -345,14 +353,14 @@ class BatchTests(unittest.TestCase):
         def compile(path, **options):
             seen.append(options.get('scan_level'))
             return self.compiler(path, **options)
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), patch('retrorecomp.knowledge_document._bundled', return_value={'rom_entries': [[512]]}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compile):
             record = convert_batch([item], self.games_root, emit=lambda text: None)
         self.assertEqual((record['succeeded'], seen), (1, ['quick']))
         # Not qualified in the base, or a deeper level asked: a real discovery.
         seen.clear()
         other = self.item('unknown', 2)
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}), patch('retrorecomp.knowledge_document._bundled', return_value={}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compile):
             convert_batch([other], self.games_root, emit=lambda text: None)
         self.assertEqual(seen, [None])
@@ -365,7 +373,7 @@ class BatchTests(unittest.TestCase):
             if options.get('scan_level') == 'quick':
                 raise ConversionError('quick routes failed')
             return self.compiler(path, **options)
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), patch('retrorecomp.knowledge_document._bundled', return_value={'rom_entries': [[512]]}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compile):
             record = convert_batch([item], self.games_root, emit=lambda text: None)
         self.assertEqual((record['succeeded'], seen), (1, ['quick', None]))

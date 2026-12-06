@@ -8,7 +8,8 @@
  *   - the right stick's axes no longer reach the core (0 and 0), and past the kit's stick threshold each of its four directions
  *     presses its C button in the pad word (the default bindings RRHK_PAD_RSTICK_*), and nothing under the threshold;
  *   - Y and B, the former C-Up and C-Down, press nothing now; the four Stick rows show "Left stick" on the gamepad page;
- *   - the machine declares the 16:9 screen format (widescreen) and one stick.
+ *   - the machine declares the 16:9 screen format (widescreen) and one stick;
+ *   - the « CPU speed » row of F2 cycles Normal, x2, x4, is kept in cpu.cfg, reads a damaged file as Normal, and a session sets the host's.
  * No ROM, no visible window, no sound device; a few seconds of run time. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -30,8 +31,10 @@ static unsigned frame_limit, frame_number;
 static bool quit_requested, restart_requested;
 static unsigned event_count;
 static FILE *frame_log;
-static char state_slot[PATH_CAP], pak_config[PATH_CAP];
+static char state_slot[PATH_CAP], pak_config[PATH_CAP], cpu_config[PATH_CAP];
 static const char *pak_option;
+static int cpu_option;
+static int recorded_factor = -1;       /* what the adapter set as the CPU's speed */
 static unsigned recorded_bits;
 static int16_t recorded[4];
 static int recorded_calls;
@@ -67,6 +70,7 @@ int rr_n64_rumble(const RrN64Session *s, int player, uint16_t *strong, uint16_t 
     (void)s; (void)player; *strong = *weak = 0; return 0;
 }
 int rr_n64_option(RrN64Session *s, const char *key, const char *value) { (void)s; (void)key; (void)value; return 1; }
+void rr_n64_cpu_factor(RrN64Session *s, int factor) { (void)s; recorded_factor = factor; }
 uint64_t rr_n64_interpreted_count(const RrN64Session *s) { (void)s; return 0; }
 uint64_t rr_n64_digest(RrN64Session *s) { (void)s; return 0; }
 static uint8_t save_memory[16];
@@ -131,6 +135,41 @@ static bool player_frame(void) {
     return true;
 }
 
+/* The CPU's speed (HOST_KIT D14): the row, its file, --cpu-factor and a session's value. */
+static void write_cpu(const char *text) { FILE *f = fopen(cpu_config, "wb"); CHECK(f); if (f) { fputs(text, f); fclose(f); } }
+static void cpu_speed_checks(const RrhkMachine *machine) {
+    bool running = true;
+    char text[128];
+    snprintf(cpu_config, sizeof cpu_config, "%s", "n64-checks-cpu.cfg");
+    remove(cpu_config);
+    n64_cpu_load();
+    CHECK(n64_cpu_choice == 1 && recorded_factor == 1 && !strcmp(n64_cpu_value(), "Normal"));   /* no saved choice: Normal */
+    CHECK(machine->key_event(rrhk_ui(), (SDL_Scancode)N64_ROW_CPU, &running) && n64_cpu_choice == 2 && recorded_factor == 2);
+    machine->key_event(rrhk_ui(), (SDL_Scancode)N64_ROW_CPU, &running);
+    CHECK(n64_cpu_choice == 4 && recorded_factor == 4 && !strcmp(n64_cpu_value(), "x4"));
+    n64_cpu_choice = 1; recorded_factor = -1;
+    n64_cpu_load();
+    CHECK(n64_cpu_choice == 4 && recorded_factor == 4);   /* kept for the game */
+    machine->key_event(rrhk_ui(), (SDL_Scancode)N64_ROW_CPU, &running);
+    CHECK(n64_cpu_choice == 1 && recorded_factor == 1);
+    cpu_option = 2; n64_cpu_load(); CHECK(n64_cpu_choice == 2 && recorded_factor == 2);   /* --cpu-factor: this run */
+    cpu_option = 0; n64_cpu_load(); CHECK(n64_cpu_choice == 1);                            /* and not kept */
+    write_cpu("cpu=3\n"); n64_cpu_load(); CHECK(n64_cpu_choice == 1 && recorded_factor == 1);
+    write_cpu("cpu=4 extra\n"); n64_cpu_load(); CHECK(n64_cpu_choice == 1);
+    /* A session: the host's value, refused when unknown, never written to this PC's cpu.cfg; the options of this PC carry its own. */
+    write_cpu("cpu=1\n"); n64_cpu_load();
+    CHECK(machine->session_option("cpu", "4") && n64_cpu_choice == 4 && recorded_factor == 4);
+    CHECK(!machine->session_option("cpu", "3") && !machine->session_option("cpu", "") && n64_cpu_choice == 4);
+    CHECK(machine->session_option("pak2", "rumble") && !machine->session_option("pak5", "rumble"));
+    CHECK(machine->session_options(text, sizeof text) == strlen(text) && !strncmp(text, "cpu=4\npak1=memory\npak2=rumble\n", 30));
+    n64_cpu_load();
+    CHECK(n64_cpu_choice == 1);
+    CHECK(!machine->key_event(rrhk_ui(), SDL_SCANCODE_F5, &running) && running);   /* any other key is the kit's */
+    n64_pak_apply(1, 0);
+    remove(cpu_config);
+    cpu_config[0] = 0;
+}
+
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
     SDL_SetMainReady();
@@ -147,6 +186,7 @@ int main(int argc, char **argv) {
     for (int a = N_SUP; a <= N_SRIGHT; ++a) CHECK(n64_actions[a].pad_label && !strcmp(n64_actions[a].pad_label, "Left stick"));
     static const SDL_GameControllerButton c_rows[4] = {RRHK_PAD_RSTICK_UP, RRHK_PAD_RSTICK_DOWN, RRHK_PAD_RSTICK_LEFT, RRHK_PAD_RSTICK_RIGHT};
     for (int a = 0; a < 4; ++a) CHECK(n64_actions[N_CUP + a].pad[0] == c_rows[a]);
+    cpu_speed_checks(machine);
     const int status = player_run_windowed("N64 sticks");
     CHECK(status == 0);
     CHECK(step == sizeof steps / sizeof steps[0]);

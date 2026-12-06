@@ -41,8 +41,29 @@ static bool sound_waits;                        /* the last frame's sound was no
 static uint32_t *turned;
 static int turned_side;
 
+/* A control that keeps its place (a gear lever) shows nothing of it on most screens: a notice says each change. Only in frames the player sees: a frame a session
+ * runs again silently leaves `said` alone, so a change it makes is said at the next frame seen, once; a loaded state or a restart is no change. */
+static uint32_t said;
+static bool said_known;
+static void toggle_notices(void)
+{
+    const uint32_t now = arcade_toggles_kept();
+    for (int n = 0; said_known && n < arcade_game.toggle_count; ++n) {
+        const ArcadeToggle *toggle = &arcade_game.toggles[n];
+        const uint32_t own = 1u << (toggle->number - 1);
+        if (!((now ^ said) & own)) continue;
+        char text[96];
+        if (toggle->form == ARCADE_TOGGLE_GEAR) snprintf(text, sizeof text, "%s", rr_tr(now & own ? "Gear: High" : "Gear: Low"));
+        else snprintf(text, sizeof text, "%s: %s", toggle->name, rr_tr(now & own ? "ON" : "OFF"));
+        rrhk_notice(text, 1500);
+    }
+    said = now;
+    said_known = true;
+}
+
 void arcade_window_discontinuity(void)
 {
+    said_known = false;
     sound_waits = false;
     if (resampler) SDL_AudioStreamClear(resampler);
     if (rrhk_window()) rrhk_autofire_reset();
@@ -51,30 +72,45 @@ void arcade_window_discontinuity(void)
 /* ------------------------------------------------------------------ the frame */
 static int players(void) { return arcade_game.players < RRHK_MAX_PLAYERS ? arcade_game.players : RRHK_MAX_PLAYERS; }
 
-/* Light guns: the kit's reticle in the shown picture, turned back to the board's own pixels. The trigger is Button 1, the gun's other buttons 2 and 3. */
+/* Light guns: the kit's reticle in the shown picture (display_width() across, not the board's pixels), turned back to a place of the board's.
+ * display_width() follows the picture's height, the same on every seat. A TURNED gun set on a board whose width changes (System 32) would follow the last picture's
+ * width instead, which no state holds: there is none today. The trigger is Button 1, the gun's other buttons 2 and 3. */
 static ArcadeGun aim[ARCADE_GUNS];
 static uint16_t trigger[ARCADE_GUNS];
 static int guns(void) { return arcade_game.guns < RRHK_GUNS ? arcade_game.guns : RRHK_GUNS; }
+static int visible_height(void), display_width(void);
 static void pointer_input(int player, RrhkPointer p)
 {
     if (player < 0 || player >= guns()) return;
-    ArcadePicture picture;
-    arcade_machine()->picture(0, &picture);
-    int x = p.x, y = p.y;
-    switch (arcade_game.rotation) {
-    case 90: x = p.y; y = picture.height - 1 - p.x; break;
-    case 180: x = picture.width - 1 - p.x; y = picture.height - 1 - p.y; break;
-    case 270: x = picture.width - 1 - p.y; y = p.x; break;
-    default: break;
-    }
-    /* Off the screen the board keeps the last position and is told. */
-    if (p.offscreen) aim[player].offscreen = 1;
-    else aim[player] = (ArcadeGun){(int16_t)x, (int16_t)y, 0};
+    /* Off the screen the core keeps the last position (arcade_core.c: it is in the states, so a frame that runs again has the same) and the board is told. */
+    aim[player] = p.offscreen ? (ArcadeGun){0, 0, 1, 0} : arcade_gun_shown(p.x, p.y, display_width(), visible_height(), arcade_game.rotation);
     trigger[player] = (uint16_t)((p.fire ? 1 << ARCADE_B1 : 0) | (p.aux ? 1 << ARCADE_B2 : 0) | (p.secondary ? 1 << ARCADE_B3 : 0) | (p.start ? 1 << ARCADE_START : 0));
+}
+/* D49: a gun set's first start plays its own adjustment, a few frames at a time, before the game: the picture stays dark, nothing is heard, a notice says it.
+ * Each window frame spends about SETTING_MS on it. In a match it is left for the next start alone (the host's saved memory is the match's anyway). */
+#define SETTING_MS 14
+static bool setting;
+static bool setting_frame(void)
+{
+    if (rrhk_session_active()) { setting = false; return false; }
+    const Uint64 begun = SDL_GetPerformanceCounter(), budget = SDL_GetPerformanceFrequency() * SETTING_MS / 1000;
+    int done;
+    do done = arcade_set_guns_step(20); while (done >= 0 && done < 100 && SDL_GetPerformanceCounter() - begun < budget);
+    if (done < 0 || done >= 100) {
+        setting = false;
+        fprintf(stderr, done < 0 ? "[host] the guns' adjustment failed; the game starts as it is\n" : "[host] guns set by the game's own adjustment (a first start)\n");
+        rrhk_notice(rr_tr(done < 0 ? "Guns not set: the game asks for it" : "Guns set"), 2000);
+        return true;
+    }
+    char text[96];
+    snprintf(text, sizeof text, rr_tr("Setting the guns, once only... %d%%"), done);
+    rrhk_notice(text, 500);
+    return true;
 }
 /* The words of players 3 and 4 are read here and not in a hook before the frame: a frame a session runs again calls run_frame only (hostkit_session.h). */
 static bool run_frame(uint16_t p1, uint16_t p2)
 {
+    if (setting) return setting_frame();
     ArcadeHeld held;
     memset(&held, 0, sizeof held);
     const uint64_t frame = arcade_frame_index();
@@ -91,7 +127,7 @@ static bool run_frame(uint16_t p1, uint16_t p2)
     }
     arcade_hints_frame();
     arcade_step(&held);
-    if (!rrhk_session_silent()) arcade_saves_frame(SDL_GetTicks64());
+    if (!rrhk_session_silent()) { arcade_saves_frame(SDL_GetTicks64()); toggle_notices(); }
     sound_waits = true;
     static const char *told;
     const char *reason = arcade_stopped();
@@ -113,6 +149,10 @@ static int display_width(void) { return sideways() ? visible_height() * 3 / 4 : 
 static const uint32_t *pixels(void)
 {
     const ArcadePicture p = shown();
+    if (setting) {                                                        /* D49: the adjustment is not the player's to see */
+        for (size_t at = 0; at < (size_t)turned_side * turned_side; ++at) turned[at] = 0xff000000u;
+        return turned;
+    }
     for (int y = 0; y < p.height; ++y) {
         const uint32_t *line = p.pixels + (size_t)y * p.pitch;
         for (int x = 0; x < p.width; ++x) {
@@ -270,8 +310,9 @@ const RrhkMachine *rrhk_adapter(void)
             .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_controls = help_controls,
             .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
             /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
-            .analog_sticks = arcade_game.analog_count ? 2 : 0, .pedals = arcade_has_pedals(),
+            .analog_sticks = arcade_game.analog_count ? 2 : 0, .stick_deadzone = arcade_game.analog_count ? 15 : 0, .pedals = arcade_has_pedals(),
             .pointer = arcade_game.guns ? RRHK_POINTER_GUNCON : RRHK_POINTER_NONE, .pointer_input = arcade_game.guns ? pointer_input : NULL, .pointer_players = guns(),
+            .pointer_keeps_player2 = arcade_game.guns > 0,          /* a coin, the joystick and the buttons a gun does not have */
             .session_option = session_option, .session_options = session_options, /* a gun set has the reticle's page, then its switches' */
             .page = arcade_game.guns ? &rrhk_pointer_page : NULL, .page2 = arcade_game.dip_count ? &arcade_dip_page : NULL,
             .pointer_name = "Light gun", .wheel = driven(),
@@ -287,6 +328,10 @@ const RrhkMachine *rrhk_adapter(void)
 int arcade_window(void)
 {
     arcade_saves_begin(NULL);                                             /* false: the game plays on without saving, and says it */
+    /* D49: a gun set on its first start (no saved memory yet) plays its own adjustment, a few frames a window frame with a notice (setting_frame), so that a
+     * player alone with a mouse is not stopped by it (Laser Ghost asks for two players' buttons together, Alien3 its test menu for the gun limits a blank
+     * EEPROM lacks). The saved memory keeps it from then on. */
+    setting = arcade_saves_fresh() && arcade_game.gun_setting && arcade_set_guns_begin(arcade_game.gun_setting, GUN_SETTING_SETTLE);
     int result = rrhk_main(rrhk_adapter(), arcade_game.title, sideways() ? 2 : 3);
     if (!arcade_saves_close()) { fprintf(stderr, "The cabinet's saved memory could not be written.\n"); result = result ? result : 3; }
     if (resampler) SDL_FreeAudioStream(resampler);

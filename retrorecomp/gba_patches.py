@@ -410,4 +410,12 @@ PATCHES: tuple[tuple[str, str, str, str], ...] = (
      '            if (old_mode == 0x12u && g_irq_nest_depth) g_irq_return_defer = 1;   // Retro-Recomp: the loop of runtime_irq takes it, not a nested tick\n'
      '        }\n        g_tick_ctx = "finterp"; runtime_tick(cyc); g_tick_ctx = "gen";\n        g_irq_return_defer = 0;\n',
      'IRQ at return: the interpreter\'s IRQ return defers to the loop'),
+    # The strict check asked the environment at every interpreted instruction (a Windows getenv scans it each time), which was nearly all the
+    # host time of the sampled interpreter replay. It is read once; nothing changes it during a run. Upstream made it a build switch on 2 December 2026 (bb559d9).
+    ('src/runtime/runtime_arm_default_aborts.cpp',
+     '    const char* value=std::getenv("GBARECOMP_STRICT_STATIC");\n    if (!value || !value[0] || value[0]==\'0\') return;\n',
+     '    static const bool strict=[] {          // Retro-Recomp: read once, not at every interpreted instruction\n'
+     '        const char* value=std::getenv("GBARECOMP_STRICT_STATIC");\n        return value && value[0] && value[0]!=\'0\';\n    }();\n'
+     '    if (!strict) return;\n',
+     'strict interpreter check: the environment is read once'),
 )

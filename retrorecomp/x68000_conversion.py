@@ -351,7 +351,7 @@ def valid_qualification_events(events, count):
 
 # The report keys of a route's liveness, from the common record of delivery_evidence (the names the X68000 report has always
 # written; the picture changes and audible frames of the common record are not reported here: `nonzero_samples` comes from
-# the replay's own report).
+# the replay's own report, `last_picture_change_frame` from last_picture_change).
 LIVENESS_FIELDS={'frames':'frames','distinct_pictures':'distinct_pictures','distinct_audio_blocks':'distinct_sound_blocks',
                  'distinct_ram_states':'distinct_ram_states','distinct_program_counters':'distinct_program_counters'}
 
@@ -364,6 +364,19 @@ def trace_rows(path):
         for line in stream:
             values=line.rstrip('\r\n').split('\t')
             yield FrameRow(int(values[0]),values[1],sound=values[2],ram=values[3],pc=values[7])
+
+
+def last_picture_change(pictures):
+    """The last frame (from 0) whose picture is neither the previous frame's nor the one before it: 0 when there was none.
+
+    The trace hashes the picture the machine drew, with nothing added to it: a stuck game keeps one hash to the end. A still
+    picture shown one field at a time gives two hashes in turn, which is no change. A slower alternation is one: the blinking
+    cursor of Human68k's prompt, where a game that stopped may leave the machine, keeps a route moving."""
+    last,previous,before=0,None,None
+    for frame,picture in enumerate(pictures):
+        if frame and picture not in (previous,before):last=frame
+        previous,before=picture,previous
+    return last
 
 
 def trace_digests(path):
@@ -384,7 +397,9 @@ def route_liveness(folder, frames, result):
     the picture and the sound change on this route; it does not say how deep into the game the route goes."""
     from tools.x68000_reference_check import validate_trace
     validate_trace(folder/'trace.tsv',frames)
-    return {**report_fields(liveness_summary(trace_rows(folder/'trace.tsv')),LIVENESS_FIELDS),
+    rows=list(trace_rows(folder/'trace.tsv'))
+    return {**report_fields(liveness_summary(rows),LIVENESS_FIELDS),
+            'last_picture_change_frame':last_picture_change(row.picture for row in rows),
             'nonblack_frames':result['nonblack_frames'],'nonzero_samples':result['nonzero_samples']}
 
 

@@ -58,8 +58,8 @@ static void sample(int32_t pcm[2])
     for (int side = 0; side < 2; side++) pcm[side] = M.pcm_sides[0][side] + (M.pcm_sides[1][side] - M.pcm_sides[0][side]) * M.pcm_phase / PCM_SPAN;
 }
 
-/* The 054321 and the mute line, on the mixed sound (16.16). */
-static void master(int64_t mixed[2])
+/* The 054321 and the mute line, on the mixed sound (16.16). Run and Gun's too. */
+void konami_k054321_master(int64_t mixed[2])
 {
     const uint32_t gain = M.muted ? 0 : k054321_volume[M.volume];
     for (int side = 0; side < 2; side++) mixed[side] = M.speakers & (2 >> side) ? (mixed[side] >> 8) * gain >> 8 : 0;
@@ -86,7 +86,7 @@ static void z80_write(uint16_t address, uint8_t value, uint64_t now)
 /* The sound made up to the 68000's instruction, before something of it changes from this side. */
 static void sound_until_now(void) { konami_catch_up_sound(); konami_sound_until(konami_sound_time(konami_now())); }
 
-static void volume_write(unsigned reg, uint8_t value)
+void konami_k054321_write(unsigned reg, uint8_t value)
 {
     switch (reg) {
     case 0x0: sound_until_now(); M.speakers = value; break;
@@ -153,7 +153,7 @@ static void bus_write(uint32_t address, uint16_t value, uint16_t mask)
     else if (address >= 0x108020 && address < 0x108028) {
         if (mask & 0xff00) M.sprites247.regs[address & 6] = (uint8_t)(value >> 8);
         if (mask & 0x00ff) M.sprites247.regs[(address & 6) + 1] = (uint8_t)value;
-    } else if (address >= 0x108040 && address < 0x108060) { if (mask & 0x00ff) volume_write(address >> 1 & 15, (uint8_t)value); }
+    } else if (address >= 0x108040 && address < 0x108060) { if (mask & 0x00ff) konami_k054321_write(address >> 1 & 15, (uint8_t)value); }
     else if (address >= 0x108060 && address < 0x108080) { if (mask & 0x00ff) M.mixer[address >> 1 & 15] = value & 0x3f; }
     /* 10a000: the watchdog, which never bites here */
 }
@@ -170,4 +170,5 @@ static void draw_to(int last)
     k053247_draw(&M.sprites247, &target);
 }
 
-const board_family konami3_family = {init, reset, bus_read, bus_write, z80_read, z80_write, sample, master, line, draw_to, update_irq};
+const board_family konami3_family = {init, reset, bus_read, bus_write, z80_read, z80_write, sample, konami_k054321_master, line, draw_to, update_irq,
+                                     NULL, NULL, 0, 0, NULL, NULL, NULL};

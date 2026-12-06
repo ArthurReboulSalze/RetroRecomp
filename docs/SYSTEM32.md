@@ -20,7 +20,7 @@ The board is a NEC V60 main CPU, a sound Z80, two YM3438 and an RF5C68, tilemaps
 |---|---|
 | Air Rescue and F1 Exhaust Note (`arescue`, `f1en`: 6 sets) | F1 Exhaust Note runs on two linked System 32 boards, and Air Rescue on two boards with a uPD77P25 DSP that MAME answers by a simulation: a game that needs two machines, or a chip, is out of the first scope |
 | Soreike Kokology and its second volume (3 sets), the AS-1 controller (4 sets) | The CD-ROM and printer boards, two of them not working in MAME; the AS-1 (laserdisc) is not working in MAME either. The converter has no model of those peripherals |
-| The Multi 32 (11 sets: Title Fight, OutRunners, Stadium Cross, Hard Dunk) | Another main CPU (V70), another sound chip (MultiPCM) and two screens: a machine of its own, to come later on its own profile and its own qualification |
+| The Multi 32 (11 sets: Title Fight, OutRunners, Stadium Cross, Hard Dunk) | Another main CPU (V70), another sound chip (MultiPCM) and two screens: a machine of its own, to come later on its own profile and its own qualification. Taken off the list on 3 December 2026: no work on it; maybe later, through multiplayer, each player seeing their own screen on their own PC as on the cabinet |
 
 Also outside this profile: the link between two cabinets, the motors and lamps of a cabinet.
 
@@ -116,7 +116,16 @@ do not hold the EEPROM of the factory that MAME 0.289 wants for `radmu` and `ali
 |---|---|---|---|---|
 | `radmu` | a wheel and two pedals; it says « Motor trouble » in both, no motor being there | all equal | 2,999 equal | 100,674,688 / 0 |
 | `f1lapj` | the FD1149 module, the cabinet link board | all equal | 2,760 equal, 239 differ (above) | 100,674,688 / 0 |
-| `alien3` | two guns | all equal | 2,999 equal | 100,674,688 / 0 |
+| `alien3` | two guns | all equal | 2,999 equal, but on the « PULL TRIGGER » screen: the route's coin went to player 2 and only player 1's trigger was pulled (found 4 December 2026, below) | 100,674,688 / 0 |
+
+**Alien3: The Gun played, and its flickering HUD** (4 December 2026, lead/wave3 33bcdff6). The maintainer saw the life bar « shake » in the delivered game. Run again
+with both coins and both triggers, 3,600 frames, a blank EEPROM on both sides: memory all equal, **3,599 pictures equal** to MAME 0.289's, both players in play;
+V60 120,809,625 native, 0 interpreted. The bar is drawn on one frame out of two in MAME as on our board, and it is the program's doing: its main loop
+runs at 30 Hz and writes two sprite lists each time, the positions of the second a step further (60 Hz motion), and some sprites, the HUD's among them,
+in one list only; every frame a jump at the head of the list (word `0x400010`) picks the next of four lists. On a monitor this is a 30 Hz flicker; the
+8-pixel jumps are the picture shaking when the player is hit. Nothing was changed in the board. The LCD looks of F3 keep part of the last picture and
+soften it; no real board was compared, so whether a cabinet shows the same is not known. The routes of `radmu` and `f1lapj` in the table above were not
+checked for play in the same way.
 
 Five more sets, 3,000 frames each of a credited route (3 December 2026), read out of the maintainer's family ZIPs:
 
@@ -259,7 +268,8 @@ keeps it, as a cabinet switched off and on. None of these was tried by a person 
 The guns: a game puts its own cursor where the value of the gun's potentiometer says, and no game uses the whole range the same way. The board turns the pixel
 a player aims at into the value that brings the cursor there, from points measured on the board (`sys32_board.AIM`). On the pixels its cursor can reach, the cursor
 of `jpark` was within about 2 pixels of the aim for both guns, and that of `alien3` within about 2 pixels across and down for the first gun (the second was
-not measured). `alien3` without the EEPROM of the factory has no gun adjustment at all and cannot be aimed until it is made in the test menu; the figures above are
+not measured). `alien3` without the EEPROM of the factory has no gun adjustment at all and cannot be aimed until it is made in the test menu (`sys32_machine.gun_setting` gives the
+script that makes it, for the conversion to keep the EEPROM it writes as the first-start save: proven 4 December 2026, the EEPROM then holds X 00 to FF and Y 01 to FF for both guns); the figures above are
 after it. A pad, a mouse or a light gun in a real window was not tried.
 
 **What a play teaches (F12, [ARCADE_PLAYER.md](ARCADE_PLAYER.md#what-a-play-teaches-f12)).** The sound Z80 gives its places: an offset in a sample bank, without any byte of the

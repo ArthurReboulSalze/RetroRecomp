@@ -63,6 +63,7 @@ docs/*
 !docs/ARCHITECTURE.md
 !docs/STANDARDS.md
 !docs/AGENTS_GUIDE.md
+!docs/AGENT_TEAM.md
 !docs/COMMAND_LINE.md
 !docs/HOST_KIT.md
 !docs/QUALIFICATION.md
@@ -82,6 +83,7 @@ docs/*
 !docs/LANGUAGES.md
 !docs/COMPATIBILITY.md
 !docs/KNOWN_FAILURES.md
+!docs/FAQ.md
 !docs/BOXART.md
 !docs/AUDIO.md
 !docs/CONTROLS.md
@@ -144,6 +146,7 @@ docs/*
 !docs/CPU_Z80.md
 !docs/CPU_6502.md
 !docs/CPU_SM83.md
+!docs/CPU_SH2.md
 !docs/CPU_65816_SPC700.md
 !docs/NES_LOG.md
 !docs/GAME_BOY_LOG.md

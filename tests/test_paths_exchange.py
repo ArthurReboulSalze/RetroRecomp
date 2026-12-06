@@ -141,7 +141,7 @@ class ExchangeFileTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as temp:
                 bank = Path(temp) / 'knowledge' / 'imported.json.gz'
                 with patch('retrorecomp.knowledge.imported_path', return_value=bank), \
-                        patch('retrorecomp.knowledge_exchange.imported_path', return_value=bank), \
+                        patch('retrorecomp.knowledge_document.imported_path', return_value=bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=bank), \
                         patch('retrorecomp.paths.data_directory', return_value=Path(temp)):
                     path = Path(temp) / f'v{version}.rrknowledge'
                     kx.write_knowledge(gathered, path, channel=None, version=version)
@@ -299,8 +299,8 @@ class ArchiveFormatTests(unittest.TestCase):
         bank = self.folder / 'datas' / 'knowledge' / 'imported.json.gz'
         path = self.folder / 'base.zip'
         with patch('retrorecomp.knowledge.imported_path', return_value=bank), \
-                patch('retrorecomp.knowledge_exchange.imported_path', return_value=bank), \
-                patch('retrorecomp.knowledge_exchange.installer_base_path', return_value=self.folder / 'none.zip'):
+                patch('retrorecomp.knowledge_document.imported_path', return_value=bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=bank), \
+                patch('retrorecomp.knowledge_base_archive.installer_base_path', return_value=self.folder / 'none.zip'):
             path.write_bytes(base_archive(5, {KEY: (built[0], [1])}, {built[0]: built[1]}, format=2))
             with self.assertRaises(kx.BaseArchiveError):
                 kx.apply_base_archive(path, version=5)
@@ -443,7 +443,7 @@ class UploadVersionTests(BaseHarness):
             self.server.calls.clear()
             self.server.hits.clear()
             self.server.knowledge_versions = listed
-            with patch('retrorecomp.knowledge_exchange.mark_shared'):
+            with patch('retrorecomp.knowledge_document.mark_shared'):
                 online._send_one(gathered, online.account())
             body = [call for call in self.server.calls if call[1].endswith('/contributions')][0][3]
             document = json.loads(gzip.decompress(body))

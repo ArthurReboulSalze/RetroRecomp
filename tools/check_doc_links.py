@@ -9,8 +9,8 @@ names it) or an ``id`` written in it. Upstream licence texts under ``licenses/``
 skipped: their links refer to files of the original projects.
 
 In ``--public`` mode a link from a public file to a file outside the public
-allowlist is reported separately: it is not an error here, but such a link is
-broken for readers of the public repository.
+allowlist is an error too: such a link is broken for readers of the public
+repository. Name a local document as plain text instead.
 """
 from __future__ import annotations
 
@@ -131,10 +131,10 @@ def main() -> int:
     for source, target in report.broken:
         print(f"  broken: {source}: {target}")
     if report.private:
-        print(f"{len(report.private)} links from public files to local-only files:")
+        print(f"{len(report.private)} links from public files to files that are not public (name them as plain text):")
         for source, target in report.private:
-            print(f"  local-only: {source}: {target}")
-    return 1 if report.broken else 0
+            print(f"  not public: {source}: {target}")
+    return 1 if report.broken or report.private else 0
 
 
 if __name__ == "__main__":
