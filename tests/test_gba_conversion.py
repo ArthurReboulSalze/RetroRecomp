@@ -365,7 +365,9 @@ class RecompilerLockTests(unittest.TestCase):
                 time.sleep(0.2)
                 order.append(('out', number))
 
-        with tempfile.TemporaryDirectory() as folder:
+        # exclusive() closes its handles before it returns (the lock deletes at once after the joins), but under load another process
+        # (an antivirus scan of the new file) can still hold it open for a moment: the cleanup is not what this test checks.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             threads = [threading.Thread(target=work, args=(number,)) for number in range(3)]
             for thread in threads:
                 thread.start()
