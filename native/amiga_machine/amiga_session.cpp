@@ -715,6 +715,12 @@ static bool joystick_actions(Joystick &joy, unsigned was, unsigned bits) {
     axis(RR_AMIGA_JOY_UP, RR_AMIGA_JOY_DOWN, GamePadAction::PULL_UP, GamePadAction::PULL_DOWN, GamePadAction::RELEASE_Y);
     if ((bits ^ was) & RR_AMIGA_JOY_FIRE) joy.trigger(bits & RR_AMIGA_JOY_FIRE ? GamePadAction::PRESS_FIRE : GamePadAction::RELEASE_FIRE);
     if ((bits ^ was) & RR_AMIGA_JOY_FIRE2) joy.trigger(bits & RR_AMIGA_JOY_FIRE2 ? GamePadAction::PRESS_FIRE2 : GamePadAction::RELEASE_FIRE2);
+    // A CD32 pad's five other buttons: held as given (no vAmiga action: they plug nothing, and a joystick never reads them).
+    if ((bits ^ was) & RR_AMIGA_JOY_CD32) {
+        const bool held[5] = {(bits & RR_AMIGA_JOY_YELLOW) != 0, (bits & RR_AMIGA_JOY_GREEN) != 0, (bits & RR_AMIGA_JOY_FORWARD) != 0,
+                              (bits & RR_AMIGA_JOY_REVERSE) != 0, (bits & RR_AMIGA_JOY_PLAY) != 0};
+        joy.rrSetCd32Held(held);
+    }
     return acted || ((bits ^ was) & (RR_AMIGA_JOY_FIRE | RR_AMIGA_JOY_FIRE2));
 }
 
@@ -764,6 +770,11 @@ extern "C" void rr_amiga_cpu_factor(RrAmigaSession *s, int factor) {
 
 extern "C" int rr_amiga_port1_device(RrAmigaSession *s) {
     return s->port1_joystick;
+}
+
+extern "C" void rr_amiga_cd32_pad(RrAmigaSession *s, int on) {
+    s->amiga->controlPort1.joystick.rrCd32 = on != 0;
+    s->amiga->controlPort2.joystick.rrCd32 = on != 0;
 }
 
 extern "C" void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]) {
@@ -1086,7 +1097,7 @@ extern "C" int rr_amiga_write_resload_log(const RrAmigaSession *s, const char *p
 // magic, ABI string, the install's identity, frame, inputs held, sizes, a checksum (FNV-1a 64 of the whole file with this field
 // zero), then the resload state (its host callbacks are this process's), the keys held, vAmiga's snapshot and the sound path's
 // memory. A state of another build or install, or one whose bytes changed, is refused before the machine is touched.
-// `port1`: the device port 1 holds (bit 0: the joystick; vAmiga's snapshot does not keep it) and the second joystick's held bits (8-15).
+// `port1`: the device port 1 holds (bit 0: the joystick; vAmiga's snapshot does not keep it) and the second joystick's held bits (8-18).
 struct StateHead { char magic[16]; char abi[72]; char identity[72]; uint64_t frame; uint32_t joy, mouse_left, mouse_right, snapshot_size, audio_size, port1; uint64_t checksum; };
 static_assert(sizeof(StateHead) == 200, "the Amiga state header is 200 bytes (retrorecomp/amiga_conversion.py, damaged_states)");
 
@@ -1163,7 +1174,7 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         snprintf(head.abi, sizeof head.abi, "%s", abi ? abi : "");
         snprintf(head.identity, sizeof head.identity, "%s", identity ? identity : "");
         head.frame = s->frame; head.joy = s->joy; head.mouse_left = (uint32_t)s->mouse_left; head.mouse_right = (uint32_t)s->mouse_right;
-        head.port1 = (uint32_t)rr_amiga_port1_device(s) | (s->joy2 & 0xFFu) << 8;
+        head.port1 = (uint32_t)rr_amiga_port1_device(s) | (s->joy2 & 0x7FFu) << 8;
         head.snapshot_size = (uint32_t)snap->data.size;
         // The sound path's own memory (samplers, filters, volume ramps), which the snapshot leaves out.
         std::vector<uint8_t> audio;
@@ -1213,7 +1224,7 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     bool ok = fread(&head, sizeof head, 1, f) == 1;
     if (ok && (memcmp(head.magic, STATE_MAGIC, sizeof head.magic) || strncmp(head.abi, abi ? abi : "", sizeof head.abi) ||
                strncmp(head.identity, identity ? identity : "", sizeof head.identity))) { fclose(f); return 2; }
-    ok = ok && !(head.port1 & ~0xFF01u);       // only the device bit and the joystick's bits
+    ok = ok && !(head.port1 & ~0x7FF01u);      // only the device bit and the joystick's bits
     ok = ok && fread(&rl, sizeof rl, 1, f) == 1 && fread(keys, sizeof keys, 1, f) == 1 && head.snapshot_size && head.snapshot_size < (256u << 20) && head.audio_size < (64u << 20);
     std::vector<uint8_t> audio;
     if (ok) { data.resize(head.snapshot_size); ok = fread(data.data(), 1, data.size(), f) == data.size(); }
@@ -1244,7 +1255,7 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     }
     if (!ok) return 3;
     if (!machine_load(s, data.data(), data.size(), false, audio.data(), audio.size())) return 3;
-    after_load(s, rl, head.frame, head.joy, head.port1 >> 8 & 0xFFu, (int)head.mouse_left, (int)head.mouse_right, (int)(head.port1 & 1u), keys);
+    after_load(s, rl, head.frame, head.joy, head.port1 >> 8 & 0x7FFu, (int)head.mouse_left, (int)head.mouse_right, (int)(head.port1 & 1u), keys);
     // The field the saved frame ended with, for the next frame's weave (none held: the next interlaced frame starts alone).
     s->held = std::move(held);
     s->held_lof = held_info ? (int)(held_info >> 1 & 1u) : -1;

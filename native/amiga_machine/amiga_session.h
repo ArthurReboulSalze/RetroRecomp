@@ -25,9 +25,12 @@ extern "C" {
 #define RR_AMIGA_PICTURE_MAX_ROWS (2 * RR_AMIGA_PICTURE_MAX_HEIGHT)
 #define RR_AMIGA_AUDIO_RATE 48000u
 
-/* Joystick bits of port 2 (the game port). */
+/* Joystick bits of port 2 (the game port). Fire is the CD32 pad's red button, Fire 2 its blue one; the five after them exist only
+ * on a CD32 pad (rr_amiga_cd32_pad). */
 enum { RR_AMIGA_JOY_UP = 1, RR_AMIGA_JOY_DOWN = 2, RR_AMIGA_JOY_LEFT = 4, RR_AMIGA_JOY_RIGHT = 8, RR_AMIGA_JOY_FIRE = 16,
-       RR_AMIGA_JOY_FIRE2 = 32 };
+       RR_AMIGA_JOY_FIRE2 = 32, RR_AMIGA_JOY_YELLOW = 64, RR_AMIGA_JOY_GREEN = 128, RR_AMIGA_JOY_FORWARD = 256,
+       RR_AMIGA_JOY_REVERSE = 512, RR_AMIGA_JOY_PLAY = 1024 };
+#define RR_AMIGA_JOY_CD32 (RR_AMIGA_JOY_YELLOW | RR_AMIGA_JOY_GREEN | RR_AMIGA_JOY_FORWARD | RR_AMIGA_JOY_REVERSE | RR_AMIGA_JOY_PLAY)
 
 typedef struct RrAmigaFile { const char *name; const uint8_t *data; uint32_t size; } RrAmigaFile;
 
@@ -69,6 +72,10 @@ enum { RR_AMIGA_PORT1_FOLLOW = 0, RR_AMIGA_PORT1_MOUSE = 1, RR_AMIGA_PORT1_JOYST
 void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits);
 void rr_amiga_port1_mode(RrAmigaSession *s, int mode);
 int rr_amiga_port1_device(RrAmigaSession *s);
+/* 1: both joysticks are CD32 pads (seven buttons, read one by one through pin 5, 6 and 9 as lowlevel.library does: vAmiga's
+ * joystick with the changes of retrorecomp/amiga_vamiga_ports.py); 0, the default: two-button joysticks, as before. Set once,
+ * before the first frame; a quick state does not carry it (the game's build decides it). */
+void rr_amiga_cd32_pad(RrAmigaSession *s, int on);
 void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]);
 /* The CPU's speed, the player's option (as an accelerator card would give): 1, the model's own clock (the default, and what every
  * check, route and state proof of a conversion runs at), 2 or 4 times it. vAmiga runs the CPU's own cycles that much faster;

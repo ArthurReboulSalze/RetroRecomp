@@ -115,6 +115,21 @@ def ntsc_install(source) -> bool:
     return 'ntsc' in source.path.stem.casefold()
 
 
+# The CD32 pad (seven buttons, retrorecomp/amiga_vamiga_ports.py): what tells a CD32 install. Its slave names lowlevel.library (the
+# game reads the pad through ReadJoyPort: 91 of the 211 CD32 installs of the maintainer's library, 27 Amiga 1200 and 6 Amiga 500 ones)
+# or carries the word CD32 (its options, or the CD32 pad support a slave adds to a floppy game); or the install sits in a CD32 folder
+# (the 86 CD32 installs left). In normal mode the pad is a two-button joystick, so a game that never reads it plays as before; the
+# player then gets the CD32 table of controls (rrhk_amiga.inc), with four key rows instead of six.
+CD32_WORDS = (b'lowlevel.library', b'cd32')
+
+
+def cd32_pad(source, slave: bytes) -> bool:
+    """Whether the install gets CD32 pads instead of joysticks (RR_AMIGA_CD32_PAD, --cd32-pad for the reference runs)."""
+    from .systems.amiga import CD32_FOLDERS
+    lowered = slave.lower()
+    return source.path.parent.name.lower() in CD32_FOLDERS or any(word in lowered for word in CD32_WORDS)
+
+
 # ------------------------------------------------------------------------------------------------------------- the routes
 def main_route(frames: int, key_exit: int) -> list[tuple[int, int, str, int, int]]:
     """A bounded script for every install: it waits, then presses the joystick's fire, moves it, clicks and moves the mouse and
@@ -419,6 +434,7 @@ def payload(project: Path, source, extracted: dict, folder: Path, title: str, mo
               f'#define RR_AMIGA_NTSC {int(ntsc_install(source))}', f'#define RR_AMIGA_MOUSE_GAME {int(mouse_game)}',
               *(['#define RR_AMIGA_MODEL RR_AMIGA_MODEL_A1200'] if model.number == 1200 else []),
               *(['#define RR_AMIGA_CPU_STOCK_ONLY 1'] if source.sha256 in CPU_STOCK_ONLY else []),
+              *(['#define RR_AMIGA_CD32_PAD 1'] if cd32_pad(source, extracted['slave']) else []),
               '#define RR_AMIGA_CUSTOM {' + ','.join(f'{value}u' for value in extracted['custom']) + '}',
               *(f'#define RR_AMIGA_VIEW_{axis} {value}' for axis, value in zip('XYWH', view or (0, 0, 0, 0))),
               '#define RR_AMIGA_SLAVE_RESOURCE 300',
@@ -931,6 +947,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         if kick is not None:
             place_kickstart(work / 'install', kick)
         slave: amiga_whdload.Slave = extracted['install'].slave
+        pad = cd32_pad(source, extracted['slave'])      # the reference runs hold the same pads as the exported game
         count = max(1000, min(int(frames or 3000), 36000))
         answer = ROUTE_ANSWERS.get(source.sha256) if qualification_events is None else None
         short = max(count, answer['frames']) if answer else count
@@ -949,7 +966,8 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         def reference_run(route):
             name, frames_, _ = route
             return replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], install=work / 'install',
-                          reference=True, observe=True, game_may_quit=True, extra=['--memory-image', checks / f'reference-{name}' / 'memory.bin'])
+                          reference=True, observe=True, game_may_quit=True,
+                          extra=['--memory-image', checks / f'reference-{name}' / 'memory.bin', *(['--cd32-pad'] if pad else [])])
         with timings.phase('reference_runs'):
             expected = dict(zip((name for name, _, _ in routes),
                                 replay_routes(routes, reference_run, workers=route_workers(len(routes)))))
@@ -1141,7 +1159,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             'whdload': {'slave': source.slave_path, 'other_slaves': list(extracted['install'].other_slaves), 'slave_version': slave.version, 'flags': list(slave.flag_names), 'base_mem': slave.base_mem,
                         'exp_mem': slave.exp_mem, 'kickstart_required': kick is not None, 'whdload_used': False,
                         'resload': 'Retro-Recomp MIT resload layer (native/amiga_whdload)', 'video': 'NTSC' if ntsc_install(source) else 'PAL',
-                        'data_files': len(extracted['files']), 'key_exit': slave.key_exit,
+                        'data_files': len(extracted['files']), 'key_exit': slave.key_exit, 'pad': 'CD32 pad' if pad else 'joystick',
                         'custom_tooltypes': {f'CUSTOM{k + 1}': value for k, value in enumerate(extracted['custom']) if value}},
             'machine': {'model': f'{model.description}, memory laid out as WHDLoad lays it out', 'reference': 'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time',
                         'boot_rom': 'authored boot ROM (no Kickstart)' if kick is None else

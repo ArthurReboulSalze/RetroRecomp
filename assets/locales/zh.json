@@ -2043,6 +2043,10 @@
     "No key pressed: back to the desktop's rate": "未按键：恢复桌面刷新率",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "保持 %d Hz？按任意键保持，否则 %d 秒后恢复桌面",
     "Screen refresh kept": "已保持屏幕刷新率",
-    "Not with Variable refresh": "可变刷新率下不可用"
+    "Not with Variable refresh": "可变刷新率下不可用",
+    "Yellow": "黄",
+    "Forward": "快进",
+    "Reverse": "快退",
+    "Play": "播放"
   }
 }

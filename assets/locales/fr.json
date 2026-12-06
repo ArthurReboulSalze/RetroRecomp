@@ -596,6 +596,10 @@
     "No key pressed: back to the desktop's rate": "Aucune touche : retour à la fréquence du bureau",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "Garder %d Hz ? Une touche le garde, sinon le bureau dans %d s",
     "Screen refresh kept": "Fréquence de l'écran gardée",
-    "Not with Variable refresh": "Pas avec la fréquence variable"
+    "Not with Variable refresh": "Pas avec la fréquence variable",
+    "Yellow": "Jaune",
+    "Forward": "Avance",
+    "Reverse": "Retour",
+    "Play": "Lecture"
   }
 }

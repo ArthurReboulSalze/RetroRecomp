@@ -119,14 +119,24 @@ static int port1_option = -1, cpu_option = -1, cpu_default = 1, cpu_mhz = 7;
 static bool cpu_stock_only, restart_requested, quit_requested, interpreter_only;
 static uint64_t frame_number, frame_limit;
 static void fail(const char *text) { (void)text; }
-void rr_amiga_joystick(RrAmigaSession *s, unsigned bits) { (void)s; given[200] = (uint8_t)bits; }
-void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) { (void)s; given[201] = (uint8_t)bits; }
+/* A CD32 install (-DPADKEYS_CD32): the CD32 table; its buttons past the eighth bit kept at 205 and 206. */
+#ifdef PADKEYS_CD32
+static bool cd32_pad = true;
+#else
+static bool cd32_pad;
+#endif
+void rr_amiga_joystick(RrAmigaSession *s, unsigned bits) { (void)s; given[200] = (uint8_t)bits; given[205] = (uint8_t)(bits >> 8); }
+void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) { (void)s; given[201] = (uint8_t)bits; given[206] = (uint8_t)(bits >> 8); }
 void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) { (void)s; given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)(left | right << 1); }
 void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]) { (void)s; memcpy(given, held, 128); }
 #include "hostkit/adapters/rrhk_amiga.inc"
 static void inputs(void) { a_inputs(); }
 static void variant(int n) { (void)n; }
 static const int old_controls = A_PAUSE, up = A_UP;
+#ifdef PADKEYS_CD32
+#define KEY_FIRST A_CD32_KEY1
+#define KEY_COUNT 4
+#endif
 #elif defined(PADKEYS_ATARIST)
 #include <libretro.h>
 #include "atarist_session.h"
@@ -196,6 +206,10 @@ static int trace(Uint8 *held) {
 }
 
 #ifdef RRHK_KEY_ROWS
+#ifndef KEY_FIRST
+#define KEY_FIRST (old_controls + 1)
+#define KEY_COUNT RRHK_KEY_ROWS
+#endif
 void rrhk_pad_keys_load(void);
 static int failures;
 static bool map_one(int player, int action, int scan) {
@@ -214,7 +228,7 @@ static int check(Uint8 *held) {
     variant(1);
     map_one(0, up, 0);
     if (m->guest_key_columns > 13 || (m->guest_key_count + m->guest_key_columns - 1) / m->guest_key_columns > 9) { fprintf(stderr, "FAIL the grid is too large\n"); ++failures; }
-    if (m->key_rows != old_controls + 2 || m->action_count != old_controls + 1 + RRHK_KEY_ROWS) { fprintf(stderr, "FAIL the « Key » rows\n"); ++failures; }
+    if (m->key_rows != KEY_FIRST + 1 || m->action_count != KEY_FIRST + KEY_COUNT) { fprintf(stderr, "FAIL the « Key » rows\n"); ++failures; }
     if (m->action_count > 16) { fprintf(stderr, "FAIL a match carries sixteen controls\n"); ++failures; }
     for (int a = 0; a < m->action_count; ++a) if (m->actions[a].bit != 1u << a) { fprintf(stderr, "FAIL action %d: its bit\n", a); ++failures; }
     frame(0, 0); memcpy(rest, given, sizeof given);
@@ -254,6 +268,22 @@ static int check(Uint8 *held) {
     if (!x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL without a key the click is Button A\n"); ++failures; }
     harness_buttons = 0; mouse_game = mouse_grab = false;
     frame(0, 0);
+#endif
+#if defined(PADKEYS_CD32)
+    /* a CD32 install: each of its buttons reaches the pad of its player, and play (Start) types no Return */
+    {
+        static const struct { int action; unsigned bit; } cd32[] = {{A_FIRE, RR_AMIGA_JOY_FIRE}, {A_FIRE2, RR_AMIGA_JOY_FIRE2},
+            {A_YELLOW, RR_AMIGA_JOY_YELLOW}, {A_GREEN, RR_AMIGA_JOY_GREEN}, {A_FORWARD, RR_AMIGA_JOY_FORWARD},
+            {A_REVERSE, RR_AMIGA_JOY_REVERSE}, {A_START, RR_AMIGA_JOY_PLAY}};
+        map_one(0, up, 0);
+        for (size_t i = 0; i < sizeof cd32 / sizeof cd32[0]; ++i) for (int player = 0; player < 2; ++player) {
+            frame(player ? 0 : (uint16_t)(1u << cd32[i].action), player ? (uint16_t)(1u << cd32[i].action) : 0);
+            const unsigned got = player ? (unsigned)(given[201] | given[206] << 8) : (unsigned)(given[200] | given[205] << 8);
+            if (got != cd32[i].bit) { fprintf(stderr, "FAIL CD32 action %d of player %d gives %#x\n", cd32[i].action, player + 1, got); ++failures; }
+            if (given[0x44]) { fprintf(stderr, "FAIL CD32 action %d types Return\n", cd32[i].action); ++failures; }
+        }
+        frame(0, 0);
+    }
 #endif
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);
