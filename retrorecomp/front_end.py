@@ -385,19 +385,19 @@ class GridPad:
         for name in ('a', 'b', 'lb', 'rb', 'l2', 'r2', 'back', 'start'):
             if pressed & 1 << BUTTONS[name]:
                 events.append(name)
-        for name in ('x', 'y'):
-            if pressed & 1 << BUTTONS[name]:
-                self.faces.add(name)
-                if len(self.faces) == 2:
-                    self.chorded = True
-                    events.append('consoles')
-        for name in ('x', 'y'):
+        for name in ('x', 'y'):         # the releases first: X let go as Y goes down in one poll was never a chord
             if released & 1 << BUTTONS[name] and name in self.faces:
                 self.faces.discard(name)
                 if not self.chorded:
                     events.append(name)
         if not self.faces:
             self.chorded = False
+        for name in ('x', 'y'):
+            if pressed & 1 << BUTTONS[name]:
+                self.faces.add(name)
+                if len(self.faces) == 2:
+                    self.chorded = True
+                    events.append('consoles')
         return events
 
 
