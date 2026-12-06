@@ -1386,7 +1386,17 @@
     "patch_result_unreadable": "пропатченная игра некорректна: патч, вероятно, сделан для другой версии игры.",
     "patch_applying": "Применяю патч к копии {title}…",
     "patch_kept_aside": "{title}: пропатченная копия готова, но тем временем началась конвертация: примени патч снова через правый клик, когда она закончится.",
-    "patch_other_machine": "Этот патч, по его описанию, делает игру игрой для {machine} (вместо {original}). Конвертировать пропатченную копию как игру для {machine}?"
+    "patch_other_machine": "Этот патч, по его описанию, делает игру игрой для {machine} (вместо {original}). Конвертировать пропатченную копию как игру для {machine}?",
+    "special_gun": "Световой пистолет",
+    "special_wheel": "Руль",
+    "special_pedals": "Педали",
+    "special_flight_stick": "Штурвал",
+    "special_throttle": "Рычаг газа",
+    "special_dial": "Вращающийся регулятор",
+    "special_trackball": "Трекбол",
+    "special_swing": "Рычаг удара",
+    "special_controls": "Особые контроллеры",
+    "special_category_gun": "Световой пистолет"
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",

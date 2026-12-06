@@ -1386,7 +1386,17 @@
     "patch_result_unreadable": "パッチ後のゲームが正しくありません。パッチはおそらく別のバージョン用です。",
     "patch_applying": "{title} のコピーにパッチを当てています…",
     "patch_kept_aside": "{title}: パッチ済みのコピーは準備できましたが、その間に変換が始まりました。終わったら右クリックからもう一度当ててください。",
-    "patch_other_machine": "このパッチはゲームを {original} ではなく {machine} のゲームにするとしています。パッチ済みのコピーを {machine} のゲームとして変換しますか？"
+    "patch_other_machine": "このパッチはゲームを {original} ではなく {machine} のゲームにするとしています。パッチ済みのコピーを {machine} のゲームとして変換しますか？",
+    "special_gun": "光線銃",
+    "special_wheel": "ハンドル",
+    "special_pedals": "ペダル",
+    "special_flight_stick": "フライトスティック",
+    "special_throttle": "スロットル",
+    "special_dial": "ダイヤル",
+    "special_trackball": "トラックボール",
+    "special_swing": "スイングレバー",
+    "special_controls": "専用コントローラー",
+    "special_category_gun": "ガンシューティング"
   },
   "runtime": {
     "Internal resolution": "内部解像度",

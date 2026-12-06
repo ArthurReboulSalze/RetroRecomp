@@ -1386,7 +1386,17 @@
     "patch_result_unreadable": "el juego parcheado no es válido: el parche probablemente es para otra versión del juego.",
     "patch_applying": "Aplicando el parche a una copia de {title}…",
     "patch_kept_aside": "{title}: la copia parcheada está lista, pero mientras tanto empezó una conversión: vuelve a aplicarla con el clic derecho cuando termine.",
-    "patch_other_machine": "Este parche dice que convierte el juego en un juego de {machine} (en lugar de {original}). ¿Convertir la copia parcheada como juego de {machine}?"
+    "patch_other_machine": "Este parche dice que convierte el juego en un juego de {machine} (en lugar de {original}). ¿Convertir la copia parcheada como juego de {machine}?",
+    "special_gun": "Pistola",
+    "special_wheel": "Volante",
+    "special_pedals": "Pedales",
+    "special_flight_stick": "Palanca de vuelo",
+    "special_throttle": "Acelerador",
+    "special_dial": "Rueda giratoria",
+    "special_trackball": "Trackball",
+    "special_swing": "Palanca de swing",
+    "special_controls": "Mandos especiales",
+    "special_category_gun": "Light Gun"
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

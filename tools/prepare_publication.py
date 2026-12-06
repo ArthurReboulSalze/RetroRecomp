@@ -291,7 +291,7 @@ retrorecomp/report_schema.py tests/test_report_schema.py tests/test_report_write
 retrorecomp/timings.py tests/test_timings.py
 retrorecomp/core_budget.py tests/test_core_budget.py retrorecomp/route_verdict.py tests/test_route_verdict.py
 retrorecomp/object_store.py retrorecomp/gui_object_store.py tests/test_object_store.py
-retrorecomp/simulation_identity.py tests/test_simulation_identity.py tools/simulation_identity_selftest.py
+retrorecomp/simulation_identity.py tests/test_simulation_identity.py tools/simulation_identity_selftest.py retrorecomp/special_controls.py tests/test_special_controls.py
 retrorecomp/netplay_recipe.py tests/test_netplay_recipe.py tools/netplay_recipe_selftest.py
 retrorecomp/netplay/__init__.py retrorecomp/netplay/session_pipe.py retrorecomp/netplay/session_game.py
 retrorecomp/netplay/input_records.py retrorecomp/netplay/session_transport.py retrorecomp/netplay/link_simulator.py

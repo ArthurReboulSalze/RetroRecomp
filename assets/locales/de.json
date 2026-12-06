@@ -1386,7 +1386,17 @@
     "patch_result_unreadable": "das gepatchte Spiel ist ungültig: Der Patch ist wohl für eine andere Version des Spiels.",
     "patch_applying": "Patch wird auf eine Kopie von {title} angewendet…",
     "patch_kept_aside": "{title}: Die gepatchte Kopie ist fertig, aber inzwischen hat eine Konvertierung begonnen: wende sie nach deren Ende per Rechtsklick erneut an.",
-    "patch_other_machine": "Dieser Patch macht laut eigener Angabe ein {machine}-Spiel daraus (statt {original}). Die gepatchte Kopie als {machine}-Spiel konvertieren?"
+    "patch_other_machine": "Dieser Patch macht laut eigener Angabe ein {machine}-Spiel daraus (statt {original}). Die gepatchte Kopie als {machine}-Spiel konvertieren?",
+    "special_gun": "Lichtpistole",
+    "special_wheel": "Lenkrad",
+    "special_pedals": "Pedale",
+    "special_flight_stick": "Steuerknüppel",
+    "special_throttle": "Schubhebel",
+    "special_dial": "Drehregler",
+    "special_trackball": "Trackball",
+    "special_swing": "Schlaghebel",
+    "special_controls": "Spezielle Steuerung",
+    "special_category_gun": "Light Gun"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

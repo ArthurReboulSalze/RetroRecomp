@@ -226,6 +226,11 @@ static int wheel_pedal(int p, int role) {
     const int64_t value = (share - edge) * 32767 / (32767 - 2 * edge);
     return (int)(value > 32767 ? 32767 : value);
 }
+/* G11: player's wheel and pedals set up and plugged now (a pad's triggers learned as pedals count as pedals). */
+void rrhk_wheel_now(int player, bool *wheel, bool *pedals) {
+    *wheel = wheel_live(player, WHEEL_STEER);
+    *pedals = wheel_live(player, WHEEL_ACCELERATOR) || wheel_live(player, WHEEL_BRAKE);
+}
 /* A pad's trigger that this player uses as a pedal: 0 right, 1 left. */
 static bool wheel_trigger(int p, int side) {
     if (p < 0 || p >= RRHK_MAX_PLAYERS || !wheels[p].on || !rrhk.pads[p]) return false;

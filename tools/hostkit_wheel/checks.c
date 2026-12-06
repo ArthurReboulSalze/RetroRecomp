@@ -132,6 +132,12 @@ static bool learn(const Move moves[3], int press_device) {
     if (inside == slot - 1) button(press_device, 0, false);
     return false;
 }
+/* G11: player 1's wheel and pedals as the F1 page sees them. */
+static bool in_use(bool wheel, bool pedals) {
+    RrhkSpecialNow now;
+    rrhk_special_now(&now);
+    return now.wheel_in_use == wheel && now.pedals_in_use == pedals;
+}
 static bool held_for(int pictures) { if (++pause_steps < pictures) return false; pause_steps = 0; return true; }
 /* Pictures run one machine frame each while no menu is open: `run_frame` counts the directions. */
 static void count_from_here(void) { counted = left = right = 0; }
@@ -240,12 +246,12 @@ static void combined_script(void) {
     case 3: if (held_for(4)) { CHECK(word == B_ONE); axis(WHEEL, 3, -20000); ++step; } break;
     case 4: if (held_for(4)) { CHECK(word == B_TWO); axis(WHEEL, 3, 0); ++step; } break;
     case 5: if (learn(own, WHEEL)) ++step; break;
-    case 6: if (held_for(4)) { CHECK(word == 0); axis(PEDALS, 0, 32767); ++step; } break;
+    case 6: if (held_for(4)) { CHECK(word == 0); CHECK(in_use(true, true)); axis(PEDALS, 0, 32767); ++step; } break;   /* G11 */
     case 7: if (held_for(4)) { CHECK(word == B_ONE); axis(PEDALS, 1, 32767); ++step; } break;
     case 8: if (held_for(4)) { CHECK(word == (B_ONE | B_TWO)); axis(WHEEL, 3, 32767); ++step; } break;
     case 9: if (held_for(4)) { CHECK(word == (B_ONE | B_TWO)); axis(PEDALS, 0, -32768); axis(PEDALS, 1, -32768); ++step; } break;
     case 10: if (held_for(4)) { CHECK(word == 0); unplug(PEDALS); ++step; } break;
-    case 11: if (held_for(4)) { CHECK(word == 0); plug(PEDALS); ++step; } break;      /* pedals of their own, plugged in again: found again */
+    case 11: if (held_for(4)) { CHECK(word == 0); CHECK(in_use(true, false)); plug(PEDALS); ++step; } break;   /* G11 before; pedals of their own, plugged in again: found again */
     case 12: if (held_for(4)) { CHECK(word == 0); axis(PEDALS, 0, 32767); ++step; } break;
     case 13: if (held_for(4)) { CHECK(word == B_ONE); axis(PEDALS, 0, -32768); ++step; } break;
     case 14: if (held_for(4)) { CHECK(word == 0); ++step; } break;

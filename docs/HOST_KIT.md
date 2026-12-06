@@ -1259,6 +1259,14 @@ X68000 too, without asking again**.
     saved memory keeps it from then on. A conversion's runs never do it (they have no saved memory to begin with and play their own routes); `--set-guns` does it
     in a headless run (ARCADE_PLAYER.md). It is done at the first start rather than at the conversion: nothing is added to the executable, and it is the machine's
     own path. About 1,550 unseen frames for Laser Ghost before the window opens; not timed on a quiet PC yet.
+* <a id="d50"></a>**D50 — What the F1 page says of the special controls** (Arthur's G11 and U15, 6 December 2026). `rrhk_special_now`
+  (`rrhk_pointer.c`, with `rrhk_wheel_now` from `rrhk_wheel.inc`) fills an `RrhkSpecialNow`: the guns the game reads now, what aimed each one
+  last (`RRHK_AIM_NONE`, `_MOUSE`, `_PAD`, `_DEVICE`: its own mouse or a real gun), whether that pad's gyro and touchpad rows are on and the
+  pad has them, whether the cabinet is driven with a wheel or pedals (`RrhkMachine.wheel`), and whether a wheel or pedals set up in F2 ›
+  Wheel and pedals drive player 1 now. It reads settings and the last aim, so it is valid with a menu open; the words are the interface's.
+  Self-tests: `tools/hostkit_guns_selftest.py` (case `gyro`: the pad aims with its gyro, then its row off) and
+  `tools/hostkit_wheel_selftest.py` (case `combined`: wheel and pedals, then the pedals unplugged). The converter's side, which game
+  reads which special control (a column of the lists, the front-end's « Light Gun » category), is `retrorecomp/special_controls.py`.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
