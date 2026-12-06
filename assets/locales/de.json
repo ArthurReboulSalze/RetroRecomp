@@ -2060,13 +2060,13 @@
     "Coins:": "Münzen:",
     "or": "oder",
     "Whole keyboard to the game:": "Ganze Tastatur für das Spiel:",
-    "Esc: close": "Esc: schließen",
     "Graphics": "Grafik",
     "Misc": "Sonstiges",
     "Optimisations": "Optimierungen",
     "Precision mode: %s": "Präzisionsmodus: %s",
     "Precision mode ON": "Präzisionsmodus AN",
     "Precision mode OFF": "Präzisionsmodus AUS",
-    "Everything exact, without the shortcuts.": "Alles exakt, ohne Abkürzungen."
+    "Everything exact, without the shortcuts.": "Alles exakt, ohne Abkürzungen.",
+    "Left/Right: page": "Links/Rechts: Seite"
   }
 }

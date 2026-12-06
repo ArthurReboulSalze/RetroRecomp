@@ -614,13 +614,13 @@
     "Coins:": "Pièces :",
     "or": "ou",
     "Whole keyboard to the game:": "Tout le clavier au jeu :",
-    "Esc: close": "Échap : fermer",
     "Graphics": "Graphismes",
     "Misc": "Divers",
     "Optimisations": "Optimisations",
     "Precision mode: %s": "Mode précision : %s",
     "Precision mode ON": "Mode précision OUI",
     "Precision mode OFF": "Mode précision NON",
-    "Everything exact, without the shortcuts.": "Tout en exact, sans les raccourcis."
+    "Everything exact, without the shortcuts.": "Tout en exact, sans les raccourcis.",
+    "Left/Right: page": "Gauche/Droite : page"
   }
 }

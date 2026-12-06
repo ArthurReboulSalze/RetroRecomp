@@ -640,7 +640,9 @@ static void help_foot(const RrhkMenuCtx *c) {
     const char *version = rr_menu_build_label();
     const int width = rr_menu_text_width(version);
     rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, 242 - width, RR_MENU_LAST_LINE, width, version, RR_MENU_HINT);
-    rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, 14, RR_MENU_LAST_LINE, 222 - width, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
+    /* the ring's hint only (G5): with the version beside it, « | Esc: close » would no longer fit in key caps, and the keys above
+     * already say that Esc closes the menus */
+    rr_menu_hints(c->renderer, c->ox, c->oy, c->unit, 14, RR_MENU_LAST_LINE, 222 - width, rr_tr("Left/Right: page"), RR_MENU_HINT);
 }
 
 void rrhk_menu_draw(SDL_Renderer *ren) {

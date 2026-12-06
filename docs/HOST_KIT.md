@@ -1406,7 +1406,7 @@ X68000 too, without asking again**.
   the machine's own pages (the gun page where the game takes one, D46; DIP switches), the options, then the F1 page, and around again.
   F1 opens that page wherever the player is, and it turns from there both ways; reached from the F2 tiles, Esc on it comes back to
   them and F2 closes it with them. Tab does not turn it there: a computer's Tab shows its own shortcuts on that page
-  (`rrhk_computer.inc`). Its foot says « Left/Right: page | Esc: close ». `rrhk_pages_ring` (`rrhk_options.c`) is the ring's pages, the
+  (`rrhk_computer.inc`). Its foot says « Left/Right: page » beside the version (the keys above already say Esc closes). `rrhk_pages_ring` (`rrhk_options.c`) is the ring's pages, the
   F1 page included. Self-test: `tools/hostkit_capabilities_selftest.py` (`ring_help_script`: from F1 in play both ways, Tab, the
   D-pad, from the tiles and back to them).
 * <a id="d59"></a>**D59 — A list that scrolls shows a small arrow** (Arthur, 6 December 2026, relayed by the interface lead: « une

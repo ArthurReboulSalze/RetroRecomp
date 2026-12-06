@@ -2060,13 +2060,13 @@
     "Coins:": "Монеты:",
     "or": "или",
     "Whole keyboard to the game:": "Вся клавиатура игре:",
-    "Esc: close": "Esc: закрыть",
     "Graphics": "Графика",
     "Misc": "Разное",
     "Optimisations": "Оптимизации",
     "Precision mode: %s": "Режим точности: %s",
     "Precision mode ON": "Режим точности ВКЛ",
     "Precision mode OFF": "Режим точности ВЫКЛ",
-    "Everything exact, without the shortcuts.": "Всё точно, без упрощений."
+    "Everything exact, without the shortcuts.": "Всё точно, без упрощений.",
+    "Left/Right: page": "Влево/вправо: страница"
   }
 }
