@@ -119,6 +119,8 @@ def main() -> int:
         return 2
     out = (args.output or ROOT / '.build/late-proof' / game.stem).resolve()
     sharing = seat_map.effective(args.machine, seat_map.PER_PLAYER)
+    if sharing == seat_map.LINK:        # a handheld's link cable takes nobody while it runs: its input sharing does
+        sharing = seat_map.SHARED_ALL
     link = LinkSimulator(3, seed=7)
     events: queue.Queue = queue.Queue()
     common = dict(seats=2, delay=args.delay, digest_every=30, keep_history=True, last_frame=args.frames, rollback=args.rollback,

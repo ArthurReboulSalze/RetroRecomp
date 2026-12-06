@@ -30,6 +30,7 @@ from . import session_pipe as pipe
 HOST = seat_map.HOST                # the host's seat
 JOIN_WITHIN = 30.0           # a player let in whose first own record has not come by then is dropped (the lead's condition 2)
 EXPORT_WITHIN = 10.0         # the host's game hands over its state within this
+EXPORT_RETRIES = 30          # frames an export the game refused is asked again at, before the join is dropped
 EXPORTS_PER_MINUTE = 4       # states a room's host exports in a minute, at most (one in flight at a time)
 JOIN_NEAR = 8                # frames: the host names the newcomer's first record once its game is this close (plus the delay)
 JOIN_MARGIN = 6              # frames of the seat's neutral records the host writes after naming it (the newcomer's last catch-up)
@@ -244,8 +245,33 @@ class LateJoin:
             floors.append(self._joined_floor)
         return not floors or (self._last_save is not None and self._last_save >= max(floors))
 
+    def _export_refused(self) -> None:
+        """The host's game could not hand over its state at that frame (a machine whose portable state is not ready at every
+        frame end): asked again at the next frame it can vouch for, up to EXPORT_RETRIES times; then the join is dropped."""
+        export = self._export
+        export['tries'] = export.get('tries', 0) + 1
+        if export['tries'] > EXPORT_RETRIES:
+            self._drop_join(export['seat'], 'the game could not hand over its state')
+        else:
+            export['retry'] = True
+
+    def _export_again(self) -> None:
+        export = self._export
+        point = self._export_point()
+        if point is None or point[0] <= export['frame']:
+            return                              # not a new frame yet
+        first, state = point
+        seat = export['seat']
+        export.update(frame=first, parts=bytearray(), total=0, retry=False,
+                      seat_state=(state.sharing, state.token, list(state.previous)))
+        self._holds[seat] = [first - 2] * self.seats
+        self._joining[seat]['first'] = first
+        self._tell(pipe.export(first, export['token']))
+
     def _joins(self, now: float) -> None:
-        """The host: the JOIN said again, and the limits of a join (`EXPORT_WITHIN`, `JOIN_WITHIN`)."""
+        """The host: the JOIN said again, an export asked again, and the limits of a join (`EXPORT_WITHIN`, `JOIN_WITHIN`)."""
+        if self._export is not None and self._export.get('retry'):
+            self._export_again()
         for seat, info in list(self._joining.items()):
             export = self._export
             if export is not None and export['seat'] == seat and now - export['since'] >= EXPORT_WITHIN:

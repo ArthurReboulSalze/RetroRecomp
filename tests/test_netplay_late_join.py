@@ -32,8 +32,10 @@ class LateGame:
 
     NAME = b'LATEFAKE'
 
-    def __init__(self, hz=500, refuse_export=False, never_export=False):
+    def __init__(self, hz=500, refuse_export=False, never_export=False, refuse_first=0):
         self.hz, self.refuse_export, self.never_export = hz, refuse_export, never_export
+        self.refuse_first = refuse_first        # exports refused before one is taken (a state not ready at every frame end)
+        self.exports_asked = []
         self.broken = None
         self.state, self.live = 0x9e3779b97f4a7c15, 0
         self.depth, self.ring = 0, {}
@@ -117,9 +119,10 @@ class LateGame:
             self.ready = True
         elif kind == pipe.MSG_EXPORT:
             frame, token = struct.unpack('<IQ', payload)
+            self.exports_asked.append(frame)
             if self.never_export:
                 return True
-            if self.refuse_export:
+            if self.refuse_export or len(self.exports_asked) <= self.refuse_first:
                 text = b'export'
                 self._say(pipe.MSG_REFUSED, struct.pack('<HB', pipe.REFUSED_SNAPSHOT, len(text)) + text)
                 return True
@@ -383,6 +386,18 @@ class JoinLimitTests(unittest.TestCase):
         self.assertEqual(len(room.host.history), 300)
         self.assertEqual(set(port_words(room.host.history, 1)), {0})
         self.assertEqual(room.host.snapshot()['vacant'], [1])
+
+    def test_an_export_refused_at_one_frame_is_asked_again_at_the_next_and_the_join_goes_through(self):
+        with Room(self, last_frame=500, game={'refuse_first': 3}) as room:
+            self.assertTrue(room.host.reached(60, 30))
+            room.host.let_in(1, TOKEN)
+            self.assertTrue(room.joined.wait(30), room.host.snapshot())
+        self.assertEqual([event for event, _ in room.events[1]], ['exported', 'joined'])
+        asked = room.games[0].exports_asked
+        self.assertEqual(len(asked), 4)                                     # three refused, the fourth taken
+        self.assertEqual(asked, sorted(set(asked)))                         # each at a later frame
+        self.assertEqual(room.events[1][0][1]['frame'], asked[-1])
+        self.assertEqual(room.drivers[1].history, room.drivers[0].history[asked[-1]:])
 
     def test_a_player_that_never_plays_is_dropped_and_the_seat_is_vacant_again(self):
         with mock.patch.object(late_join, 'JOIN_WITHIN', 0.5):

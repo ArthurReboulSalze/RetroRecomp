@@ -579,7 +579,7 @@ class LockstepDriver(LateJoin):
         elif kind == pipe.MSG_REFUSED:
             code, text = pipe.parse_refused(payload)
             if self._export is not None and code == pipe.REFUSED_SNAPSHOT and text == 'export':
-                self._drop_join(self._export['seat'], 'the game could not hand over its state')    # the match goes on
+                self._export_refused()          # asked again at the next frames, then dropped; the match goes on
                 return
             self.detail = f'the game refused ({code}): {text}'
             self._end('refused', None, *self._self_leaving())
