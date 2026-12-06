@@ -625,18 +625,34 @@ class MediaTests(unittest.TestCase):
         staging = self.folder / 'staging'
         staging.mkdir()
 
-        class Profile:                      # a machine whose catalogue names the clone's members otherwise
+        seen = []
+
+        class Profile:                      # a machine whose reader picks the set inside a ZIP by the ZIP's name
             @staticmethod
-            def name_patched_members(found):
-                return {name: name.replace('br_', 'brae_') for name, crc, data in found if data[:1] != bytes([0x33])}
+            def patched_set_name(path, found):
+                seen.append((path, found))
+                return 'brawlae'
         done, copy = rom_patch._apply_to_romset(archive, [(path, path.read_bytes()) for path in patches], staging, 'Brawl [AE]', Profile())
         self.assertEqual([(name, member, applied.check) for name, applied, member, _ in done],
                          [('br_36.11f.ips', 'br_36.11f', 'none'), ('anniversary.bps', 'br_42.11h', 'crc32')])
+        self.assertEqual(copy.name, 'brawlae.zip')
+        self.assertEqual(seen[0][0], archive)
+        self.assertEqual([(name, size) for name, crc, size in seen[0][1]], [(name, 4096) for name in members])
         with zipfile.ZipFile(copy) as made:
-            self.assertEqual(made.namelist(), ['brae_36.11f', 'brae_42.11h', 'br-5m.7a'])
-            self.assertEqual(made.read('brae_36.11f')[:3], b'AE\x11')
-            self.assertEqual(made.read('brae_42.11h')[:3], b'NEW')
+            self.assertEqual(made.namelist(), ['br_36.11f', 'br_42.11h', 'br-5m.7a'])
+            self.assertEqual(made.read('br_36.11f')[:3], b'AE\x11')
+            self.assertEqual(made.read('br_42.11h')[:3], b'NEW')
             self.assertEqual(made.read('br-5m.7a'), members['br-5m.7a'])
+
+        class Unknown:                      # no catalogued set: refused, never guessed
+            @staticmethod
+            def patched_set_name(path, found):
+                return None
+        staging2 = self.folder / 'staging2'
+        staging2.mkdir()
+        with self.assertRaises(PatchError) as caught:
+            rom_patch._apply_to_romset(archive, [(patches[0], patches[0].read_bytes())], staging2, 'Brawl [x]', Unknown())
+        self.assertEqual(caught.exception.key, 'patch_result_unreadable')
         self.assertEqual(archive.read_bytes(), before)
         unnamed = self.write('fix.ips', ips([(0, b'X')]))
         with self.assertRaises(PatchError) as caught:

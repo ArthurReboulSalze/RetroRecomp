@@ -15,8 +15,8 @@ What is patched comes from the kind of file the player gave, the same rule for e
   checked patch finds it by its own check, an unchecked one by the disk number in its name, « Disk 2 »); the other disks are
   linked or copied, and a new playlist keeps the original's order and marker line;
 * an arcade ZIP set (a machine whose media include romsets): each patch on the member it is for (by its check, else by the
-  member its file name names), the others copied into a new ZIP the machine's reader identifies (a machine may rename
-  members to its catalogue's names: ``profile.name_patched_members``); a result no catalogue knows is refused by the reader;
+  member its file name names), the others copied into a new ZIP the machine's reader identifies; a machine whose reader
+  picks the set by the ZIP's name names the copy after the set it now is (``profile.patched_set_name``), or refuses it;
 * a WHDLoad archive, a CHD or PBP image, a flux disk image, a game folder: not yet (``target_for`` says why).
 
 A machine whose games need another rule declares ``SystemProfile.rom_patching`` (``specs.RomPatching``); none does yet.
@@ -627,9 +627,10 @@ def member_named(patch_name: str, names: list) -> int | None:
 def _apply_to_romset(archive: Path, patches: list, staging: Path, stem: str, profile):
     """Each patch on the member of the ZIP set it is for: a checked patch finds it by its own check (the member its name says
     first), an unchecked one goes on the member its file name names. The other members are copied unchanged into a new ZIP
-    in the same order. A machine whose reader finds members by its catalogue's names may rename them
-    (``profile.name_patched_members``: [(name, CRC-32, bytes)] → {old name: new name}), so a patched parent becomes the clone
-    it is. Returns (the applied patches as (file name, Applied, member, CRC-32 of the bytes patched), the new ZIP)."""
+    in the same order. A machine whose reader chooses the set inside a ZIP by the ZIP's name (a merged set holds every clone)
+    names the copy through ``profile.patched_set_name(path, members)`` — members as [(name, CRC-32, size)] after patching —
+    which returns the one catalogued set the patched members form, or None: the copy is then refused, never guessed. Returns
+    (the applied patches as (file name, Applied, member, CRC-32 of the bytes patched), the new ZIP)."""
     from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
     try:
         with ZipFile(archive) as source:
@@ -667,15 +668,18 @@ def _apply_to_romset(archive: Path, patches: list, staging: Path, stem: str, pro
         index, applied, crc = chosen
         current[index] = applied.data
         done.append((patch_path.name, applied, entries[index][0], crc))
-    renamed = {}
-    rename = getattr(profile, 'name_patched_members', None)
-    if callable(rename):
-        renamed = rename([(name, zlib.crc32(current[index]) & 0xFFFFFFFF, current[index])
-                          for index, (name, _) in enumerate(entries)]) or {}
-    out = staging / f'{stem}.zip'
+    name_set = getattr(profile, 'patched_set_name', None)
+    zip_stem = stem
+    if callable(name_set):
+        members = [(name, zlib.crc32(current[index]) & 0xFFFFFFFF, len(current[index])) for index, (name, _) in enumerate(entries)]
+        zip_stem = name_set(archive, members)
+        if not zip_stem or Path(zip_stem).name != zip_stem or zip_stem.startswith('.'):
+            raise PatchError('patch_result_unreadable',
+                             'The patched set matches no set the catalogue knows (or several): it is not converted.', reason='')
+    out = staging / f'{zip_stem}.zip'
     with ZipFile(out, 'w', compression=ZIP_DEFLATED) as target:
         for index, (name, _) in enumerate(entries):
-            target.writestr(renamed.get(name, name), current[index])
+            target.writestr(name, current[index])
     return done, out
 
 
