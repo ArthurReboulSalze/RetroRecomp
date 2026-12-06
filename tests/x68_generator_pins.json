@@ -6,7 +6,7 @@
   "retrorecomp/m68k_observed.py": "fea2669cae49f6a42d81742b70b32b722cbbfd3f38c34cd6865600108c23becc",
   "retrorecomp/megadrive_rules.py": "aaa2c97248d9ae1a588ccde1ce896dcba31a8ab5f5e1096c6936426b7f6880de",
   "retrorecomp/musashi_fixes.py": "9d1047a843253bf8d3407420b4472584bbd6e28f0b371c97c3d9def807bdf21d",
-  "retrorecomp/neogeo_codegen.py": "293ff493510149e3b54b02689175f713133c1da1ebf1244f4343f1ec76b3d566",
+  "retrorecomp/neogeo_codegen.py": "3747d0e299b4bd423df485499327d2ff7ebb69e6ab760fad8325d74cc305189f",
   "tools/x68000_base74.py": "301a3e5712dfb67b297f1ee15641ba6975dda8f0f40f6b2bcba8c4c96851a630",
   "tools/x68000_native.py": "0c892adadb734d57cdaea4488cdb67b9571e5085cc01ba3eb35c267dee79f235"
  },

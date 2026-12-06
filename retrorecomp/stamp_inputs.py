@@ -129,6 +129,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'scripted_inputs', 'launch',
                                # How a light-gun game is played in a match (the lobby's modes and the reviewed table by dump).
                                'gun_modes',
+                               # Which special controls a converted game reads (guns, wheels, pedals...): the lists' column and the
+                               # front-end's « Light Gun » category read it from the report and the catalogues; it builds nothing.
+                               'special_controls',
                                # The rollback tier of the driver (a subclass of `lockstep`): it only commands a game through the same pipe.
                                'rollback',
                                # Stage 2, the local-network room (lan_transport is the only module of the package that imports
@@ -402,8 +405,7 @@ RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.js
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
                        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch',
-                       'native/scummvm/LICENSE',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/LICENSE',
                        # Debian's libmad security patches, pinned by their SHA-256 in scummvm_build.LIBMAD_PATCHES.
                        'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch'))
 
@@ -1475,6 +1477,7 @@ INPUTS = _resolve({
         'native/konami_machine/konami_board.h',
         'native/konami_machine/konami_board2.c',
         'native/konami_machine/konami_board3.c',
+        'native/konami_machine/konami_board4.c',
         'native/konami_machine/konami_internal.h',
         'native/konami_machine/konami_volumes.h',
         'native/konami_machine/konami_zoom.h',
@@ -1525,8 +1528,7 @@ INPUTS = _resolve({
         'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
         'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
         'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch',
-        'native/scummvm/patches/0007-retrorecomp-crt-light.patch',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch',
         'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch',
         # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
         # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
@@ -1713,6 +1715,12 @@ INPUTS = _resolve({
         'native/md_prefetch.h',      # md_prefetch.inc includes it
         'native/md_prefetch.inc',
     ),
+    # Dense lookup tables in generated C (table slimming, 1.15.0): the narrowest type, pages where they pay. Owned by every machine
+    # whose generator writes its maps with it: CPS-1/2 (cps1_codegen), the Neo Geo code generator's group, the arcade 68000 boards,
+    # the Game Boy and Color (gameboy_build) and the Mega Drive Z80 generator's group. Game role.
+    ('cps1', 'cps2', 'gb', 'gbc', 'shares:neogeo_codegen', 'shares:m68000_boards', 'shares:megadrive_z80'): (
+        'retrorecomp.dense_tables',
+    ),
     'shares:megadrive_z80': (
         'retrorecomp.megadrive_z80_timing',
         'retrorecomp.megadrive_z80',
@@ -1885,6 +1893,7 @@ INPUTS = _resolve({
         # Game role.
         'native/banked_emitter.inc',
         'native/banked_runtime.inc',
+        'native/dense_table_emit.h',   # the dense-table rule the emitter writes its maps with (z80_chain.banked_emitter stages it first)
         'native/stereo_fir.h',
         'native/z80_learned_set.h',
         'retrorecomp.cpu',

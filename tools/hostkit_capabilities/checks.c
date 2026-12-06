@@ -255,6 +255,7 @@ static void hold_key(SDL_Scancode code, bool down) {      /* a real press lasts 
     event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code);
     SDL_PushEvent(&event);
 }
+static RrhkMachine full;           /* the 3D machine, defined below */
 static int ini(const wchar_t *section, const wchar_t *name) { return rr_ini_int(section, name, -1000, rrhk_ui()->ini_file); }
 
 /* ---- the scripts, one step per loop iteration (frame_start runs even while a menu is open) ---- */
@@ -383,6 +384,10 @@ static void full_script(void) {
         break;
     case 21:
         CHECK(ui->deadzone[0] == 0 && ini(L"Test3D.Gamepad.Player1", L"deadzone") == 0);
+        /* D51: a machine's own default (an arcade cabinet's 15 %) is what Delete and Restore defaults give back; out of range, 0 */
+        full.stick_deadzone = 15; rrhk_deadzone_step(0, true); CHECK(ui->deadzone[0] == 15 && ini(L"Test3D.Gamepad.Player1", L"deadzone") == 15);
+        full.stick_deadzone = 99; rrhk_deadzone_step(0, true); CHECK(ui->deadzone[0] == 0);
+        full.stick_deadzone = 0; rrhk_deadzone_step(0, true); CHECK(ui->deadzone[0] == 0 && ini(L"Test3D.Gamepad.Player1", L"deadzone") == 0);
         /* the window moves only when the selected row would leave it */
         ui->row = ACTIONS + RRHK_COMBO_ROWS + 3 - 14; CHECK(rrhk_page_scroll() == ACTIONS + RRHK_COMBO_ROWS + 3 - 15);
         ui->row = 0; CHECK(rrhk_page_scroll() == 0);

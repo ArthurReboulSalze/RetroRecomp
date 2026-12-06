@@ -39,13 +39,13 @@ static void native_banks(void) {
     for(unsigned i=0;i<3;++i) {
         g_cpu.PC=pcs[i];g_cpu.D[0]=2;uint32_t next=0;
         const RrMdNativeStep *op=rr_md_native_lookup(pcs[i]);CHECK(op && op->instruction.addr==0x400400+i*16);
-        CHECK(op->execute(&next)==M68KI_OK);
+        CHECK(rr_md_native_execute(op,&next)==M68KI_OK);
         CHECK(i==0?next==0x8040a:i==1?g_cpu.A[0]==0x8041a:next==0x8042a && g_cpu.D[0]==1);
     }
     for(unsigned page=1;page<=9;page+=page==1?7:1) {
         gbus_write8(b,0xa130f3,(uint8_t)page);g_cpu.PC=0x80430;uint32_t next;
         const RrMdNativeStep *op=rr_md_native_lookup(g_cpu.PC);CHECK(op);
-        CHECK(op->execute(&next)==M68KI_OK && next==0x80432);
+        CHECK(rr_md_native_execute(op,&next)==M68KI_OK && next==0x80432);
         CHECK(g_cpu.D[0]==(page==1?1:page==8?0xffffffffu:2));
     }
     /* Keep the old fetched opcode while selecting another physical page. */
@@ -70,7 +70,7 @@ static void native_banks(void) {
     gbus_write8(b,0xa130f3,8);g_cpu.PC=0x80440;uint32_t next;
     const RrMdNativeStep *self=rr_md_native_lookup(g_cpu.PC);CHECK(self);
     uint32_t physical=rr_md_cart_code_offset(g_cpu.PC,self->instruction.words,self->instruction.word_count);
-    CHECK(self->execute(&next)==M68KI_OK && next==0x80448);
+    CHECK(rr_md_native_execute(self,&next)==M68KI_OK && next==0x80448);
     CHECK(physical==0x400440 && rr_md_cart_rom_offset(next)==0x480448);
     /* DMA reads the same live mapped shadow as both processors. */
     GVDP *v=&g_machine.vdp;gvdp_reset(v);gbus_write8(b,0xa130fd,8);

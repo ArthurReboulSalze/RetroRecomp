@@ -38,6 +38,7 @@ void arcade_stop(void);
 void arcade_restart(void);              /* Shift+F1: frame 0 again, the positions at rest, the switches kept */
 void arcade_frame(const ArcadeHeld *held);
 uint32_t arcade_frame_index(void);
+uint32_t arcade_toggles_kept(void);     /* the places of the controls that keep theirs: bit (ArcadeControl.toggle - 1) set when moved from its power-on place */
 const ArcadeBoard *arcade_machine(void);
 const char *arcade_stopped(void);        /* ArcadeBoard.stopped, NULL without the function */
 

@@ -306,6 +306,19 @@ bool rrhk_motion_event(const SDL_Event *event);
 void rrhk_pointer_event(const SDL_Event *event);
 int rrhk_pointer_wheel_shot(void);
 void rrhk_motion_sync(void);
+/* G11 (Arthur, 6 December 2026): what the F1 page says of the special controls now (D50). rrhk_pointer.c fills the guns, rrhk_wheel.inc
+ * (rrhk_wheel_now) the wheel. `gun_aim[g]`: what aimed gun g last; `gun_gyro` / `gun_touchpad`: its pad's gyro or touchpad rows are on and the
+ * pad has one. `wheel_game`: a cabinet driven with a wheel or pedals (RrhkMachine.wheel). `wheel_in_use` / `pedals_in_use`: a wheel or pedals
+ * set up in F2 > Wheel and pedals drive player 1. Valid with a menu open (the F1 page): it reads the settings and the last aim, not this frame. */
+enum { RRHK_AIM_NONE, RRHK_AIM_MOUSE, RRHK_AIM_PAD, RRHK_AIM_DEVICE };
+typedef struct {
+    int guns;                          /* the guns the game reads now, 0 none (rrhk_gun_plugged) */
+    int gun_aim[RRHK_GUNS];
+    bool gun_gyro[RRHK_GUNS], gun_touchpad[RRHK_GUNS];
+    bool wheel_game, wheel_in_use, pedals_in_use;
+} RrhkSpecialNow;
+void rrhk_special_now(RrhkSpecialNow *out);
+void rrhk_wheel_now(int player, bool *wheel, bool *pedals);
 void rrhk_motion_load(void);
 extern const RrhkPage rrhk_motion_page;
 /* What the kit asks of a pad's gyro and touchpad, in one place so that a self-test can stand in for a pad SDL cannot fake

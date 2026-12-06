@@ -771,7 +771,9 @@ HW_ALWAYS_INLINE void rr_slot_step(RrSlotRegs *t, unsigned step, unsigned slot, 
     half_dot_status();
 }
 
-HW_ALWAYS_INLINE void rr_ppu_slot_run(unsigned slot)
+/* One copy for the eight slots: one per slot number cost 12.7 KB each in the
+ * executable and measured no faster (Super Mario Bros., 3,600 frames). */
+static void rr_ppu_slot_run(unsigned slot)
 {
     const unsigned d0 = ppu.dot;
     const bool watch = hw_cart.watch_ppu_addr != 0;
@@ -798,11 +800,6 @@ HW_ALWAYS_INLINE void rr_ppu_slot_run(unsigned slot)
     ppu.wr = 0;
 }
 
-#define RR_PPU_SLOT(slot) static void rr_ppu_sprite_slot_##slot(void) { rr_ppu_slot_run(slot); }
-RR_PPU_SLOT(0) RR_PPU_SLOT(1) RR_PPU_SLOT(2) RR_PPU_SLOT(3)
-RR_PPU_SLOT(4) RR_PPU_SLOT(5) RR_PPU_SLOT(6) RR_PPU_SLOT(7)
-#undef RR_PPU_SLOT
-
 /* Eight steady pairs from a tile boundary of a visible scanline (dot 0-328
  * before them), when nothing pending needs the general paths. */
 static bool rr_ppu_block(void)
@@ -811,14 +808,14 @@ static bool rr_ppu_block(void)
     if (ppu.scanline >= 240 || (dot & 7) || dot > 328 || !rr_ppu_plain || ppu.commit ||
         (ppu.oamc_disabled | ppu.oamc_disabled_now | ppu.oamc_pending) || hw_cart.chr_ciram) return false;
     switch (dot >> 3) {
-    case 32: rr_ppu_sprite_slot_0(); break;
-    case 33: rr_ppu_sprite_slot_1(); break;
-    case 34: rr_ppu_sprite_slot_2(); break;
-    case 35: rr_ppu_sprite_slot_3(); break;
-    case 36: rr_ppu_sprite_slot_4(); break;
-    case 37: rr_ppu_sprite_slot_5(); break;
-    case 38: rr_ppu_sprite_slot_6(); break;
-    case 39: rr_ppu_sprite_slot_7(); rr_xs_prepare(); break;
+    case 32: rr_ppu_slot_run(0); break;
+    case 33: rr_ppu_slot_run(1); break;
+    case 34: rr_ppu_slot_run(2); break;
+    case 35: rr_ppu_slot_run(3); break;
+    case 36: rr_ppu_slot_run(4); break;
+    case 37: rr_ppu_slot_run(5); break;
+    case 38: rr_ppu_slot_run(6); break;
+    case 39: rr_ppu_slot_run(7); rr_xs_prepare(); break;
     case 40: case 41: rr_ppu_prefetch_tile(); break;
     default: rr_ppu_visible_tile(); break;
     }

@@ -32,7 +32,7 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(data['source']['sha256'], builder.SOURCES)
         self.assertEqual(hashlib.sha256((ROOT / 'assets/konami-catalogue.json').read_bytes()).hexdigest(), konami_catalogue.SHA256)
         games = konami_catalogue.games()
-        self.assertEqual(len(games), 75)
+        self.assertEqual(len(games), 87)
         boards, reasons = {}, {}
         for game in games:
             if konami_catalogue.supported(game):
@@ -43,19 +43,27 @@ class CatalogueTests(unittest.TestCase):
                 self.assertIn(game['reason'], konami_catalogue.REASONS)
                 self.assertTrue(konami_catalogue.unsupported_reason(game))
         self.assertEqual(boards, {'tmnt': 14, 'mia': 2, 'punkshot': 5, 'thndrx2': 3, 'lgtnfght': 4, 'blswhstl': 3, 'ssriders': 13, 'tmnt2': 8,
-                                  'xmen': 11})
+                                  'xmen': 11, 'rng': 5})
         self.assertEqual(set(boards), set(builder.BOARDS))
-        self.assertEqual(reasons, {'bootleg_or_hack': 4, 'not_working': 3, 'rotation_board': 2, 'no_sound_cpu': 1, 'two_screens': 2})
+        self.assertEqual(reasons, {'bootleg_or_hack': 4, 'not_working': 3, 'rotation_board': 2, 'no_sound_cpu': 1, 'two_screens': 4,
+                                   'two_screens_demux': 5})
+        # Run and Gun: the twin-only sets are refused by name, the other two-screen sets point to the one-screen set of their version
+        refused = {game['set']: game['reason'] for game in games if game['board'] == 'rng_dual'}
+        self.assertEqual(refused['rungunuabd'], 'two_screens')
+        self.assertEqual(refused['rungunuaad'], 'two_screens')
+        self.assertEqual(sorted(name for name, reason in refused.items() if reason == 'two_screens_demux'),
+                         ['rungunad', 'rungunbd', 'rungund', 'rungunubad', 'slmdunkjd'])
 
     def test_every_set_in_scope_has_its_program_its_sound_program_and_its_tiles(self):
         for game in filter(konami_catalogue.supported, konami_catalogue.games()):
             with self.subTest(game['set']):
                 self.assertGreaterEqual(len(konami_catalogue.program_files(game)), 2)
                 regions = {item['region'] for item in konami_catalogue.files(game)}
-                self.assertLessEqual({'maincpu', 'audiocpu', 'k052109'}, regions)
+                # Run and Gun: its sound program is 'soundcpu', its zoomed layer 'gfx1' and its text layer 'gfx3' (no K052109)
+                self.assertLessEqual({'maincpu', 'soundcpu', 'gfx1', 'gfx3'} if game['board'] == 'rng' else {'maincpu', 'audiocpu', 'k052109'}, regions)
                 self.assertNotIn('eeprom', regions)
                 self.assertEqual(konami_catalogue.eeprom_file(game) is not None,
-                                 game['board'] in ('thndrx2', 'blswhstl', 'ssriders', 'tmnt2', 'xmen'))
+                                 game['board'] in ('thndrx2', 'blswhstl', 'ssriders', 'tmnt2', 'xmen', 'rng'))
 
     def test_players_start_buttons_and_rotation(self):
         sets = konami_catalogue.by_set()

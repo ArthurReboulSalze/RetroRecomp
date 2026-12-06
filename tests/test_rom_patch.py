@@ -343,9 +343,13 @@ class MediaTests(unittest.TestCase):
         self.assertTrue(game.path.is_relative_to(self.store / 'sms'))
         item = identify(game.path)
         self.assertEqual((item.title, item.system, item.sha256), ('Test Game [T-Fr]', 'sms', game.sha256))
+        # The original's « (Europe) » stays in the copy's name: the machine reads its region from it.
+        self.assertEqual(game.path.name, 'Test Game [T-Fr] (Europe).sms')
+        self.assertEqual(item.video_hint, identify(rom).video_hint)
         self.assertNotEqual(item.key, identify(rom).key)
         record = json.loads((game.path.parent / 'patch.json').read_text(encoding='utf-8'))
         self.assertEqual(record['original']['sha256'], hashlib.sha256(before).hexdigest())
+        self.assertEqual(record['original']['crc32'], f'{zlib.crc32(before) & 0xFFFFFFFF:08X}')
         self.assertEqual((record['patch']['format'], record['patch']['check'], record['patch']['checked']),
                          ('bps', 'crc32', True))
         again = rom_patch.apply(rom, patch, directory=self.store)
@@ -451,17 +455,170 @@ class MediaTests(unittest.TestCase):
                     mock('retrorecomp.online_sharing._with_conversions', side_effect=lambda kept, collected: kept):
                 self.assertEqual(online.pending({}), {f'sms:{original.sha256}'})
 
+    def disk_set(self, count=3, size=4096, marker=None, absolute=True):
+        folder = self.folder / 'disks'
+        folder.mkdir(exist_ok=True)
+        disks = []
+        for number in range(1, count + 1):
+            disk = folder / f'Saga (Japan)(Disk {number} of {count}).dim'
+            disk.write_bytes(bytes([number]) * size)
+            disks.append(disk)
+        playlist = self.folder / 'Saga (Japan).m3u'
+        lines = ['# generated'] + ([marker] if marker else []) + [str(disk) if absolute else f'disks/{disk.name}' for disk in disks]
+        playlist.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        return playlist, disks
+
+    def test_each_patch_of_a_set_goes_on_the_disk_it_is_for(self):
+        playlist, disks = self.disk_set(marker='# Retro-Recomp system: msx2plus', absolute=False)
+        two = disks[1].read_bytes()
+        three = disks[2].read_bytes()
+        patches = [self.write('Saga EN (Disk 3).ips', ips([(0, b'THREE')])),
+                   self.write('Saga EN disk2.bps', bps(two, b'TWO' + two[3:], [('tread', b'TWO'), ('sread', len(two) - 3)]))]
+        staging = self.folder / 'staging'
+        staging.mkdir()
+        done, copy = rom_patch._apply_to_set(playlist, [(path, path.read_bytes()) for path in patches], staging, 'Saga [EN]')
+        self.assertEqual([(name, disk, applied.check) for name, applied, disk, _ in done],
+                         [('Saga EN (Disk 3).ips', disks[2].name, 'none'), ('Saga EN disk2.bps', disks[1].name, 'crc32')])
+        self.assertEqual((staging / disks[2].name).read_bytes(), b'THREE' + three[5:])
+        self.assertEqual((staging / disks[1].name).read_bytes()[:3], b'TWO')
+        self.assertEqual((staging / disks[0].name).read_bytes(), disks[0].read_bytes())
+        self.assertEqual(copy.read_text(encoding='utf-8').splitlines()[1:],
+                         ['# Retro-Recomp system: msx2plus', *(disk.name for disk in disks)])
+        self.assertEqual(rom_patch.playlist_entries(copy)[0], [staging / disk.name for disk in disks])
+        self.assertEqual([disk.read_bytes()[:1] for disk in disks], [b'\x01', b'\x02', b'\x03'])   # originals untouched
+
+    def test_a_checked_patch_finds_its_disk_whatever_its_name(self):
+        playlist, disks = self.disk_set()
+        one = disks[0].read_bytes()
+        patch = self.write('fix.bps', bps(one, b'X' + one[1:], [('tread', b'X'), ('sread', len(one) - 1)]))
+        staging = self.folder / 'staging'
+        staging.mkdir()
+        done, _ = rom_patch._apply_to_set(playlist, [(patch, patch.read_bytes())], staging, 'Saga [fix]')
+        self.assertEqual(done[0][2], disks[0].name)
+
+    def test_an_unchecked_patch_without_a_disk_number_is_refused(self):
+        playlist, _ = self.disk_set()
+        patch = self.write('translation.ips', ips([(0, b'X')]))
+        staging = self.folder / 'staging'
+        staging.mkdir()
+        with self.assertRaises(PatchError) as caught:
+            rom_patch._apply_to_set(playlist, [(patch, patch.read_bytes())], staging, 'Saga [x]')
+        self.assertEqual(caught.exception.key, 'patch_set_ambiguous')
+
+    def test_a_set_patched_through_apply_is_a_game_of_its_own(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch as mock
+        playlist, disks = self.disk_set()
+        patches = [self.write(f'Saga (Japan) [T-En] (Disk {n}).ips', ips([(0, b'EN%d' % n)])) for n in (1, 2)]
+
+        def identify(path, system=None):
+            return SimpleNamespace(error='', system='x68', title='Saga', sha256=hashlib.sha256(Path(path).read_bytes()).hexdigest())
+        with mock('retrorecomp.rom_patch._identify', side_effect=identify):
+            game = rom_patch.apply(playlist, patches, directory=self.store)
+            again = rom_patch.apply(playlist, list(reversed(patches)), directory=self.store)
+        self.assertEqual((game.title, game.path.suffix), ('Saga [T-En]', '.m3u'))
+        self.assertEqual([entry['disk'] for entry in game.record['patches']], [disks[0].name, disks[1].name])
+        self.assertFalse(game.record['patch']['checked'])
+        self.assertEqual(rom_patch.playlist_entries(game.path)[0][0].read_bytes()[:3], b'EN1')
+        self.assertEqual(again.path, game.path)                 # the same disks: the same copy, whatever the order given
+        with self.assertRaises(PatchError) as caught:
+            rom_patch.apply(self.sms(), patches)
+        self.assertEqual(caught.exception.key, 'patch_one_file')
+
+    def test_an_ips_goes_on_the_machine_image_where_the_machine_says_so(self):
+        from tests.test_registration_surface import snes_rom
+        # SNES: the IPS's offsets are those of the image without the copier header.
+        headered = self.write('Synth (USA).smc', snes_rom(copier=True))
+        patch_file = self.write('Synth - Fix.ips', ips([(0x10, b'FIX')]))
+        game = rom_patch.apply(headered, patch_file, directory=self.store)
+        expected = bytearray(snes_rom())
+        expected[0x10:0x13] = b'FIX'
+        self.assertEqual((game.path.suffix, game.path.read_bytes()), ('.sfc', bytes(expected)))
+        self.assertEqual((game.record['patch']['applied_to'], game.record['patch']['applied_form']), ('machine_image', 'header'))
+        # N64: an IPS made on the big-endian image, given a byte-swapped dump.
+        big = n64_image()
+        swapped = self.write('Test 64 (USA).v64', as_order(big, 'v64'))
+        game = rom_patch.apply(swapped, self.write('Test 64 - Fix.ips', ips([(0x1000, b'WIDE')])), directory=self.store)
+        self.assertEqual(game.path.read_bytes()[0x1000:0x1004], b'WIDE')
+        self.assertEqual((game.path.suffix, game.record['patch']['applied_form']), ('.z64', 'order'))
+        # A machine that declares nothing keeps the file as the player has it (the NES patches its headered file).
+        from retrorecomp.systems import get_profile
+        self.assertIsNone(get_profile('nes').rom_patching)
+        self.assertEqual(rom_patch.target_for(get_profile('snes'), headered), ('file', ''))
+
+    def test_image_form_tells_the_files_own_bytes_from_other_bytes(self):
+        import random
+        import time
+        rng = random.Random(4)
+        body = bytes(rng.randrange(256) for _ in range(64 * 1024))
+        swapped = bytearray(body)
+        swapped[0::2], swapped[1::2] = body[1::2], body[0::2]
+        self.assertEqual(rom_patch.image_form(bytes(swapped), body), 'order')            # a 16-bit byte swap
+        self.assertEqual(rom_patch.image_form(rom_patch._swap32(body), body), 'order')   # a 32-bit byte swap
+        self.assertEqual(rom_patch.image_form(bytes(512) + body, body), 'header')        # a leading copier header
+        smd = bytearray(512)
+        for offset in range(0, len(body), 16384):                                         # .smd: 8 KiB odd bytes, 8 KiB even
+            block = body[offset:offset + 16384]
+            smd += block[1::2] + block[0::2]
+        self.assertEqual(rom_patch.image_form(bytes(smd), body), 'header_order')
+        decoded = bytes(int(f'{value:08b}'[::-1], 2) for value in body)                  # same length, other bytes
+        self.assertEqual(rom_patch.image_form(decoded, body), '')
+        self.assertEqual(rom_patch.image_form(body[:1000], body), '')                    # a larger image (decompressed)
+        self.assertEqual(rom_patch.image_form(bytes(100) + body, body[:-100]), '')       # neither a header nor a reordering
+        self.assertEqual(rom_patch.image_form(body, body), '')
+        big = bytes(64 * 1024 * 1024)
+        started = time.perf_counter()
+        self.assertEqual(rom_patch.image_form(big[:-1] + b'\x01', big[:-2] + b'\x01\x00'), 'order')
+        self.assertLess(time.perf_counter() - started, 0.5)                               # sampled blocks, not the whole dump
+        self.assertTrue(rom_patch.checks_nothing(ips([(0, b'X')])))
+        self.assertFalse(rom_patch.checks_nothing(bps(b'ab', b'ac', [('sread', 1), ('tread', b'c')])))
+
+    def test_a_pc_engine_card_with_a_copier_header_takes_patches_made_without_it(self):
+        from tests.test_pc_engine import card
+        plain = card(32)                                       # 256 KiB, the No-Intro form patch authors use
+        headered = self.write('Card Game (Japan).pce', bytes(512) + plain)
+        # An IPS goes on the image without the header (the HuCard's own image, pce_rom.HuCard.data).
+        game = rom_patch.apply(headered, self.write('Card Game - Fix.ips', ips([(0x10, b'FIX')])), directory=self.store)
+        self.assertEqual(game.path.read_bytes(), plain[:0x10] + b'FIX' + plain[0x13:])
+        self.assertEqual((game.path.suffix, game.record['patch']['applied_form']), ('.pce', 'header'))
+        # A BPS made on the plain card fails on the headered file, then matches the image.
+        target = b'T' + plain[1:]
+        game = rom_patch.apply(headered, self.write('Card Game - T.bps', bps(plain, target, [('tread', b'T'), ('sread', len(plain) - 1)])),
+                               directory=self.store)
+        self.assertEqual((game.path.read_bytes(), game.record['patch']['checked']), (target, True))
+
+    def test_an_old_ips_made_on_the_headered_file_can_go_on_the_file(self):
+        import zipfile
+        from tests.test_registration_surface import snes_rom
+        headered = self.write('Synth (USA).smc', snes_rom(copier=True))
+        plain = self.write('Plain (USA).sfc', snes_rom())
+        self.assertTrue(rom_patch.has_copier_header(headered))
+        self.assertFalse(rom_patch.has_copier_header(plain))
+        archive = self.folder / 'Zipped (USA).zip'
+        with zipfile.ZipFile(archive, 'w') as out:
+            out.writestr('Zipped (USA).smc', snes_rom(copier=True))
+        self.assertTrue(rom_patch.has_copier_header(archive))
+        # The same IPS, made on the headered file: offset 0x210 is 0x10 of the image.
+        patch_file = self.write('Synth - Old fix.ips', ips([(0x210, b'OLD')]))
+        game = rom_patch.apply(headered, patch_file, on_file=True, directory=self.store)
+        expected = bytearray(snes_rom(copier=True))
+        expected[0x210:0x213] = b'OLD'
+        self.assertEqual((game.path.read_bytes(), game.path.suffix), (bytes(expected), '.smc'))
+        self.assertEqual(game.record['patch']['applied_to'], 'file')
+
     def test_media_not_patchable_yet_say_why(self):
         from retrorecomp.systems import get_profile
         sms, cps1, ng = get_profile('sms'), get_profile('cps1'), get_profile('ng')
         for profile, name, words in ((cps1, 'set.zip', 'romset'), (ng, 'set.zip', 'romset'), (sms, 'game.lha', 'WHDLoad'),
-                                     (sms, 'disc.chd', 'CHD'), (sms, 'disks.m3u', 'playlist')):
+                                     (sms, 'disc.chd', 'CHD'),
+                                     (sms, 'disk.ipf', 'flux'), (sms, 'disk.STX', 'flux'), (sms, 'disk.msa', '.st')):
             with self.subTest(name=name, machine=profile.id):
                 target, reason = rom_patch.target_for(profile, self.folder / name)
                 self.assertEqual(target, '')
                 self.assertIn(words, reason)
         self.assertEqual(rom_patch.target_for(sms, self.folder / 'game.zip'), ('archived_file', ''))
         self.assertEqual(rom_patch.target_for(sms, self.folder / 'game.cue'), ('disc_track', ''))
+        self.assertEqual(rom_patch.target_for(sms, self.folder / 'disks.m3u'), ('disk_set', ''))
         self.assertEqual(rom_patch.target_for(sms, self.folder)[0], '')
 
     def test_a_cartridge_in_a_zip_is_patched_and_the_copy_is_unzipped(self):
@@ -522,12 +679,17 @@ class MediaTests(unittest.TestCase):
         self.assertIsNone(rom_patch.suggested_system(plain, 'nes'))     # an NES game never becomes a Master System one
         self.assertIn('gbc', [profile.id for profile in rom_patch.other_machines('gb')])
         self.assertNotIn('nes', [profile.id for profile in rom_patch.other_machines('gg')])
+        # A family is the same main CPU and the same host-kit adapter: not every Z80 or 68000 machine.
+        self.assertEqual([profile.id for profile in rom_patch.other_machines('gg')], ['sms'])
+        self.assertEqual([profile.id for profile in rom_patch.other_machines('gb')], ['gbc'])
+        self.assertNotIn('atarist', [profile.id for profile in rom_patch.other_machines('md')])
 
     def test_hack_names_from_patch_file_names(self):
         for stem, title, expected in (('Super Game (USA) [T-Fr]', 'Super Game', 'T-Fr'),
                                       ('Super Game - Widescreen', 'Super Game', 'Widescreen'),
                                       ('widescreen_v1.2', 'Super Game', 'widescreen_v1.2'),
-                                      ('Super Game (USA)', 'Super Game', 'Super Game (USA)')):
+                                      ('Super Game (USA)', 'Super Game', 'Super Game (USA)'),
+                                      ('Ristar the Shooting Star 1.5 GG2SMS', 'Ristar - The Shooting Star', '1.5 GG2SMS')):
             with self.subTest(stem=stem):
                 self.assertEqual(rom_patch.hack_name(Path(stem + '.bps'), title), expected)
 
@@ -570,6 +732,18 @@ class WindowHandlerTests(unittest.TestCase):
         self.assertIn('CRC-32 1234ABCD attendu', shown.call_args[0][1])
 
 
+    def test_the_log_says_which_form_got_the_patch(self):
+        from types import SimpleNamespace
+        from retrorecomp.gui_queue import QueueMixin
+        stub, _, _ = self.window()
+        game = SimpleNamespace(path=Path('Game [Fix].sfc'), title='Game [Fix]',
+                               record={'patch': {'checked': False, 'applied_to': 'machine_image', 'applied_form': 'header'},
+                                       'original': {'crc32': '1234ABCD'}})
+        QueueMixin.patch_finished(stub, {'game': game})
+        line = stub.messages.get_nowait()[1]
+        self.assertIn('sans son en-tête de copieur (CRC32 1234ABCD)', line)
+        self.assertNotIn('compare-le', line)
+
     def test_a_conversion_started_meanwhile_keeps_its_queue(self):
         from types import SimpleNamespace
         from retrorecomp.gui_queue import QueueMixin
@@ -586,7 +760,7 @@ class WindowHandlerTests(unittest.TestCase):
         from retrorecomp.gui_queue import QueueMixin
         stub, _, _ = self.window()
         stub.items['row1'] = SimpleNamespace(path=Path('Game.sms'), system='sms', title='Game')
-        with patch('retrorecomp.gui_queue.filedialog.askopenfilename') as asked:
+        with patch('retrorecomp.gui_queue.filedialog.askopenfilenames') as asked:
             QueueMixin.apply_patch_to(stub, 'row1')          # the first patch is still running (patching)
             stub.patching, stub.busy = False, True
             QueueMixin.apply_patch_to(stub, 'row1')          # a conversion is running
@@ -605,12 +779,44 @@ class WindowHandlerTests(unittest.TestCase):
                 stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: (time.sleep(0.01), call()))
                 stub.patch_finished = lambda outcome: None
                 stub.items['row1'] = SimpleNamespace(path=Path('Pocket Game.gg'), system='gg', title='Pocket Game')
-                with patch('retrorecomp.gui_queue.filedialog.askopenfilename', return_value='Pocket-GG2SMS-1.5.ips'), \
+                with patch('retrorecomp.gui_queue.filedialog.askopenfilenames', return_value=('Pocket-GG2SMS-1.5.ips',)), \
                         patch('retrorecomp.gui_queue.messagebox.askyesno', return_value=answer) as asked, \
                         patch('retrorecomp.gui_queue.rom_patch.apply') as applied:
                     QueueMixin.apply_patch_to(stub, 'row1')
                 self.assertIn('Master System', asked.call_args[0][1])
                 self.assertEqual(applied.call_args.kwargs['result_system'], expected)
+
+
+    def test_the_explicit_entry_asks_nothing_and_keeps_its_machine(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from retrorecomp.gui_queue import QueueMixin
+        stub, _, _ = self.window()
+        stub.patching = False
+        stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: call())
+        stub.patch_finished = lambda outcome: None
+        stub.items['row1'] = SimpleNamespace(path=Path('Pocket Game.gb'), system='gb', title='Pocket Game')
+        with patch('retrorecomp.gui_queue.filedialog.askopenfilenames', return_value=('Pocket Game DX.bps',)), \
+                patch('retrorecomp.gui_queue.messagebox.askyesno') as asked, \
+                patch('retrorecomp.gui_queue.rom_patch.apply') as applied:
+            QueueMixin.apply_patch_to(stub, 'row1', result_system='gbc')
+        asked.assert_not_called()
+        self.assertEqual(applied.call_args.kwargs['result_system'], 'gbc')
+
+
+    def test_the_file_entry_reaches_apply(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from retrorecomp.gui_queue import QueueMixin
+        stub, _, _ = self.window()
+        stub.patching = False
+        stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: call())
+        stub.patch_finished = lambda outcome: None
+        stub.items['row1'] = SimpleNamespace(path=Path('Synth (USA).smc'), system='snes', title='Synth')
+        with patch('retrorecomp.gui_queue.filedialog.askopenfilenames', return_value=('old.ips',)), \
+                patch('retrorecomp.gui_queue.rom_patch.apply') as applied:
+            QueueMixin.apply_patch_to(stub, 'row1', on_file=True)
+        self.assertTrue(applied.call_args.kwargs['on_file'])
 
 
 class CommandLineTests(unittest.TestCase):
@@ -646,6 +852,7 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(seen[0].path.read_bytes()[0x100:0x107], b'PATCHED')
         self.assertEqual(self.rom.read_bytes(), before)
         self.assertIn('IPS carries no checksum', err)
+        self.assertIn(f"your dump's CRC32 is {zlib.crc32(before) & 0xFFFFFFFF:08X}", err)
         code, err, seen = self.run_convert('--patch', patch_file, '--patch-name', 'FR')
         self.assertEqual([item.title for item in seen], ['Test Game [FR]'])
 

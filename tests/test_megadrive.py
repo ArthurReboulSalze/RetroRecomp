@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -289,6 +290,33 @@ class ShiftTimingAdaptationTests(unittest.TestCase):
     def test_a_changed_upstream_fails_loudly(self):
         with self.assertRaises(ConversionError):
             megadrive_codegen.adapt_shift_timing(self.source.replace(ANCHOR, ANCHOR.replace('>= 0', '> 0'), 1))
+
+
+@unittest.skipUnless(PINNED.is_file(), 'pinned segagenesisrecomp sources are not cached')
+class InlineExtensionReaderTests(unittest.TestCase):
+    def test_the_steps_reader_is_always_inlined_and_nothing_else_changes(self):
+        source = m68000.adapt_semantics(PINNED.read_text(encoding='utf-8'))
+        adapted = megadrive_codegen.inline_extension_reader(source)
+        for signature in megadrive_codegen.EXTENSION_READER:
+            self.assertEqual(adapted.count('RR_MD_ER_INLINE ' + signature), 1)
+            self.assertNotIn('static ' + signature, adapted)
+        start = adapted.index('#if defined(_MSC_VER) && !defined(__clang__)\n#define RR_MD_ER_INLINE')
+        macro = adapted[start:adapted.index('#endif\n', start) + len('#endif\n')]
+        # Nothing else changes: without the macro block and with `static` back, it is the source it was given.
+        self.assertEqual(adapted.replace(macro, '', 1).replace('RR_MD_ER_INLINE ', 'static '), source)
+
+    def test_a_missing_reader_stops_the_conversion(self):
+        with self.assertRaises(ConversionError):
+            megadrive_codegen.inline_extension_reader('static uint16_t er_next(ExtR *e) { return 0; }')
+
+
+class ExecuteDispatchTests(unittest.TestCase):
+    def test_entries_reach_their_bodies_in_order_without_pointers_on_elf(self):
+        names = ['rr_md_op_000200', 'rr_md_op_000206', 'rr_md_op_e01234_4e75']
+        code = megadrive_codegen.execute_dispatch(names)
+        elf, other = code.split('#else\n', 1)
+        self.assertEqual(re.findall(r'"\.long (\w+)-\.\\n"', elf), names)
+        self.assertEqual(re.findall(r'^(rr_md_op_\w+)', other, re.M), names)
 
 
 class ShiftFixtureClockTests(unittest.TestCase):

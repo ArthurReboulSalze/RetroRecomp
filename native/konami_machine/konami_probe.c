@@ -92,7 +92,7 @@ int main(int argc, char **argv)
     regions.maindata = load_file(directory, "maindata.bin", &regions.maindata_size, 0);
     regions.k005289 = load_file(directory, "k005289.bin", &regions.k005289_size, 0);
 #else
-    regions.tiles = load_file(directory, "tiles.bin", &regions.tiles_size, 1);
+    regions.tiles = load_file(directory, "tiles.bin", &regions.tiles_size, 0);
     regions.sprites = load_file(directory, "sprites.bin", &regions.sprites_size, 1);
     regions.k007232 = load_file(directory, "k007232.bin", &regions.k007232_size, 0);
     regions.upd = load_file(directory, "upd.bin", &regions.upd_size, 0);
@@ -100,6 +100,8 @@ int main(int argc, char **argv)
     regions.k053260 = load_file(directory, "k053260.bin", &regions.k053260_size, 0);
     regions.k054539 = load_file(directory, "k054539.bin", &regions.k054539_size, 0);
     regions.eeprom = load_file(directory, "eeprom.bin", &regions.eeprom_size, 0);
+    regions.roz = load_file(directory, "roz.bin", &regions.roz_size, 0);
+    regions.text = load_file(directory, "text.bin", &regions.text_size, 0);
 #endif
     if (!K(init)(&config, &regions)) { fprintf(stderr, "cannot start the board %s\n", config.board); return 4; }
 
