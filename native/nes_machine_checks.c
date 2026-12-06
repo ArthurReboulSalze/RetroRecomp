@@ -12,6 +12,8 @@ size_t rr_nes_snap_bound(void);
 size_t rr_nes_snap_save(void *buffer, size_t capacity);
 bool rr_nes_snap_load(const void *buffer, size_t size);
 uint64_t rr_nes_digest(void);
+size_t rr_nes_apu_size(void);
+size_t rr_nes_mapper_audio_size(void);
 
 bool cyc_native_has(uint16_t pc) { (void)pc; return false; }
 void cyc_native_run(void) { abort(); }
@@ -136,6 +138,74 @@ static void frame_pads(int f) {
     cyc_set_controller(0,(uint8_t)(f*37)); cyc_set_controller(1,(uint8_t)(f*11));
     if(RR_NES_FOUR_SCORE) { cyc_set_controller(2,(uint8_t)(f*5+1)); cyc_set_controller(3,(uint8_t)(f*13+2)); }
 }
+/* A snapshot goes to another process (a player who joins a match that runs, session ABI 11): it holds no address of this process,
+ * an image from another process loads (the machine keeps this process's own cartridge memories) and plays the same frames, and an
+ * image with a number out of range is refused with the machine untouched. `raw` is the snapshot state_checks took before its eight
+ * frames, `digests` those frames' digests; the machine is at their end. */
+static bool contains(const uint8_t *data,size_t size,const void *needle,size_t n) {
+    for(size_t i=0;i+n<=size;i++) if(!memcmp(data+i,needle,n)) return true;
+    return false;
+}
+static void snapshot_travel_checks(const uint8_t *raw,size_t raw_size,const uint64_t *digests) {
+    uint8_t *prg=hw_cart.prg, *chr=hw_cart.chr;
+    CHECK(!contains(raw,raw_size,&prg,sizeof prg) && !contains(raw,raw_size,&chr,sizeof chr));
+    const size_t machine_at=sizeof(cpu), cart_at=machine_at+sizeof(hw), video_at=cart_at+sizeof(hw_cart);
+    const size_t aux_at=raw_size-rr_nes_mapper_audio_size()-rr_nes_apu_size()-hw_cart.chr_ram_len-256*240*2-2;
+    uint8_t *image=malloc(raw_size); CHECK(image);
+    /* The pointers of another process in the image (made up here): loaded, they change nothing of this process's own. */
+    uintptr_t foreign=(uintptr_t)0x1122334455667788ull;
+    memcpy(image,raw,raw_size);
+    memcpy(image+cart_at+offsetof(HwCart,prg),&foreign,sizeof foreign); memcpy(image+cart_at+offsetof(HwCart,chr),&foreign,sizeof foreign);
+    CHECK(rr_nes_snap_load(image,raw_size)); CHECK(hw_cart.prg==prg && hw_cart.chr==chr);
+    for(int f=0;f<8;f++) { frame_pads(f); cyc_run_frame(); CHECK(rr_nes_digest()==digests[f]); }
+    uint64_t hw_hash=cyc_hw_state_hash(), mem_hash=cyc_mem_state_hash();
+#define REFUSED(at,type,value) do { memcpy(image,raw,raw_size); type v_=(type)(value); memcpy(image+(at),&v_,sizeof v_); \
+        CHECK(!rr_nes_snap_load(image,raw_size)); \
+        CHECK(cyc_hw_state_hash()==hw_hash && cyc_mem_state_hash()==mem_hash && hw_cart.prg==prg && hw_cart.chr==chr); } while(0)
+    REFUSED(cart_at+offsetof(HwCart,prg_off)+3*sizeof(uint32_t),uint32_t,hw_cart.prg_slots*4096u);   /* past the PRG */
+    REFUSED(cart_at+offsetof(HwCart,prg_off),uint32_t,1u);                                           /* not a whole page */
+    REFUSED(cart_at+offsetof(HwCart,chr_off)+2*sizeof(uint32_t),uint32_t,0x40000000u);               /* past the CHR */
+    REFUSED(cart_at+offsetof(HwCart,mapper),uint16_t,hw_cart.mapper^1);                              /* another board */
+    REFUSED(cart_at+offsetof(HwCart,chr_ram_len),uint32_t,hw_cart.chr_ram_len+1);                    /* another CHR RAM */
+    REFUSED(machine_at+offsetof(HwMachine,align),uint8_t,4);
+    REFUSED(machine_at+offsetof(HwMachine,tick),uint8_t,200);
+    REFUSED(video_at+offsetof(HwPpu,scanline),uint16_t,600);
+    REFUSED(video_at+offsetof(HwPpu,dot),uint16_t,341);
+    REFUSED(video_at+offsetof(HwPpu,fine_x),uint8_t,8);
+    REFUSED(aux_at+1,uint8_t,3);                                                                     /* the PPU's dot kind */
+    REFUSED(aux_at+2+2*12345,uint16_t,512);                                                          /* a colour past the 512 */
+#undef REFUSED
+    free(image);
+}
+/* Two processes: `snap-save FILE` plays frames, writes the raw snapshot and plays eight more; `snap-load FILE` (a fresh process, its
+ * heap disturbed first so that its cartridge memories are elsewhere) boots, loads the file and plays the same eight. Each prints
+ * what the driver compares (tools/nes_machine_selftest.py): the digests, the machine's hashes, the sound, its cartridge pointers. */
+static void travel_setup(void) {
+    boot(); cyc_audio_enable(48000);
+    cpu_write(0x2001,0x18,0);                                   /* the PPU renders: its steady path is the one a game uses */
+    cpu_write(0x4015,1,0); cpu_write(0x4000,0xBF,0); cpu_write(0x4002,0x40,0); cpu_write(0x4003,0x08,0);
+}
+static int travel_process(bool saving,const char *file) {
+    uint8_t *prg=hw_cart.prg, *chr=hw_cart.chr;
+    size_t size=rr_nes_snap_bound(); uint8_t *raw=malloc(size); CHECK(raw);
+    travel_setup();
+    if(saving) {
+        for(int f=0;f<30;f++) { frame_pads(f); cyc_run_frame(); }
+        drain(); CHECK(rr_nes_snap_save(raw,size)==size);
+        FILE *out=fopen(file,"wb"); CHECK(out && fwrite(raw,1,size,out)==size); fclose(out);
+    } else {
+        FILE *in=fopen(file,"rb"); CHECK(in && fread(raw,1,size,in)==size); fclose(in);
+        CHECK(rr_nes_snap_load(raw,size)); CHECK(hw_cart.prg==prg && hw_cart.chr==chr);
+        drain();                                                    /* the power-on's sound is not the saved timeline's */
+    }
+    printf("{\"role\":\"%s\",\"prg\":\"%llx\",\"chr\":\"%llx\",\"digests\":[",saving ? "save" : "load",
+           (unsigned long long)(uintptr_t)prg,(unsigned long long)(uintptr_t)chr);
+    for(int f=0;f<8;f++) { frame_pads(30+f); cyc_run_frame(); printf("%s\"%016llx\"",f ? "," : "",(unsigned long long)rr_nes_digest()); }
+    printf("],\"hw\":\"%016llx\",\"mem\":\"%016llx\",\"audio\":\"%016llx\"}\n",(unsigned long long)cyc_hw_state_hash(),
+           (unsigned long long)cyc_mem_state_hash(),(unsigned long long)audio_hash());
+    free(raw);
+    return 0;
+}
 static void state_checks(void) {
     boot(); cyc_audio_enable(48000);
     cpu_write(0x4015,1,0); cpu_write(0x4000,0xBF,0);
@@ -200,6 +270,7 @@ static void state_checks(void) {
     CHECK(rr_nes_snap_load(raw,raw_size));
     for(int f=0;f<8;f++) { frame_pads(f); cyc_run_frame(); }
     CHECK(cyc_hw_state_hash()==end_hw && cyc_mem_state_hash()==end_mem && rr_nes_digest()==digests[7]);
+    snapshot_travel_checks(raw,raw_size,digests);
     free(raw);
 }
 static void pending_state_checks(void) {
@@ -280,6 +351,10 @@ static void session_save_checks(void) {
 }
 int main(int argc,char **argv) {
     int mapper=argc>1 ? atoi(argv[1]) : 0;
+    const bool travel=argc>3 && (!strcmp(argv[2],"snap-save") || !strcmp(argv[2],"snap-load"));
+    if(travel && !strcmp(argv[2],"snap-load")) {      /* another process: its heap is not the saving one's, so its memories are elsewhere */
+        for(unsigned i=0;i<37;i++) { void *decoy=malloc(1024*(size_t)(i*131+17)); CHECK(decoy); memset(decoy,(int)i,1024); }
+    }
     size_t prg=mapper==0 ? 32768 : mapper==153 ? 524288 : 65536, size=16+prg;
     uint8_t *rom=calloc(1,size); memcpy(rom,"NES\032",4);
     rom[4]=(uint8_t)(prg/16384); rom[6]=(uint8_t)(mapper<<4); rom[7]=(uint8_t)(mapper&0xF0);
@@ -290,6 +365,7 @@ int main(int argc,char **argv) {
         rom[pos+4091]=rom[pos+4093]=rom[pos+4095]=0x80;
     }
     CHECK(cyc_load_ines(rom,size)); free(rom); cyc_run_native=false;
+    if(travel) return travel_process(!strcmp(argv[2],"snap-save"),argv[3]);
     frame_clock(); if(RR_NES_ZAPPER) gun_checks(); four_score_checks(); state_checks(); pending_state_checks(); session_save_checks();
     printf("{\"mapper\":%d,\"pal\":%d,\"four_score\":%d,\"checks\":%u,\"state_bytes\":%zu}\n",mapper,RR_NES_PAL,RR_NES_FOUR_SCORE,checks,rr_nes_state_size());
     return 0;
