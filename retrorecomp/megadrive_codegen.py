@@ -327,8 +327,22 @@ def adapt_reset(source: str) -> str:
         '        return M68KI_OK;\n')
 
 
+MACHINE_CMAKE = '''# The Mega Drive's own build settings (megadrive_codegen.MACHINE_CMAKE), included by the 16-bit CMakeLists.txt.
+# The cartridge translation (one small C function per ROM instruction) needs no unwind tables: nothing in the game catches a
+# C++ exception, and these functions are only called from C. On ELF they were about 1.2 MB (.eh_frame and its index) of a
+# 16.8 MB Sonic The Hedgehog 2. The machine code is the same bytes. Windows x64 keeps them (SEH and longjmp unwind with them).
+# Nor 16-byte alignment: the 32,000 steps' entries were padded with 0.34 MB of filler on Sonic 2, for no measurable speed
+# (3,000 frames, median of nine: 8.89 s aligned, 8.91 s packed).
+if(UNIX AND NOT APPLE AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  set_property(SOURCE ${GENERATED} APPEND PROPERTY COMPILE_OPTIONS -fno-asynchronous-unwind-tables -fno-unwind-tables
+    -falign-functions=1)
+endif()
+'''
+
+
 def generate_steps(engine: Path, project: Path, rom, addresses: set[int], ram_variants=(),
                    *, follow_flow=True) -> dict:
+    write_changed(project / 'machine.cmake', MACHINE_CMAKE)   # read by console16's CMakeLists.txt (include ... OPTIONAL)
     write_changed(project / 'm68000_state_helpers.h',
                   (ASSETS / 'native/m68000_state_helpers.h').read_text(encoding='utf-8'))
     from .megadrive_hardware import bank_mapper

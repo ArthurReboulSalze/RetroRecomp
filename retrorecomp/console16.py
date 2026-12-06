@@ -455,16 +455,10 @@ else()
   set_source_files_properties(native/glue.c native/genesis_bus.c
     native/genesis_machine.c PROPERTIES COMPILE_OPTIONS "-Werror=implicit-function-declaration;-Werror=incompatible-pointer-types")
 endif()
-# The cartridge translation (one small C function per ROM instruction) needs no unwind tables: nothing in the game catches a
-# C++ exception, and these functions are only called from C. On ELF they were about 1.2 MB (.eh_frame and its index) of a
-# 16.8 MB Sonic The Hedgehog 2. The machine code is the same bytes. Windows x64 keeps them (SEH and longjmp unwind with them).
-# Nor 16-byte alignment: the 32,000 steps' entries were padded with 0.34 MB of filler on Sonic 2, for no measurable speed
-# (3,000 frames, median of nine: 8.89 s aligned, 8.91 s packed).
-if(UNIX AND NOT APPLE AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-  set_property(SOURCE ${GENERATED} APPEND PROPERTY COMPILE_OPTIONS -fno-asynchronous-unwind-tables -fno-unwind-tables
-    -falign-functions=1)
-endif()
 '''
+    # A machine's own build settings: only that machine's generator writes machine.cmake (the Mega Drive's step generator,
+    # megadrive_codegen.MACHINE_CMAKE), so they stay in its stamp. Without the file the build is the same as before the line.
+    common += 'include(${CMAKE_CURRENT_LIST_DIR}/machine.cmake OPTIONAL)\n'
     (project / 'CMakeLists.txt').write_text(common, encoding='utf-8')
     from .feedback import stage
     stage(project, system_id, rom.sha256)
@@ -705,7 +699,7 @@ def reference_identity(project: Path, system_id: str) -> dict:
         for name in names:
             path = Path(folder) / name
             relative = path.relative_to(project).as_posix()
-            if name != 'CMakeLists.txt' and path.suffix.lower() not in BUILD_INPUT_SUFFIXES:
+            if name not in ('CMakeLists.txt', 'machine.cmake') and path.suffix.lower() not in BUILD_INPUT_SUFFIXES:
                 continue
             if relative in TRANSLATIONS[system_id]:
                 continue

@@ -913,6 +913,9 @@ run with 0 interpreted opcodes on both CPUs, the internal reference comparison p
 3,000-frame run are equal to the previous build's. Each change was timed alone on that run (CPU time, median of seven or
 nine runs, the profile trained again by a full conversion when an engine file changed): none moved it beyond noise.
 The conversion's compile time is unchanged (41 to 42 s).
+On Windows, where the offset table and the unwind and alignment settings do not apply, the published executables are
+0.3 to 1.2 % smaller (Sonic The Hedgehog 2 3,705,637 to 3,660,581 bytes, Super Street Fighter II 6,755,621 to 6,735,653,
+Phantasy Star IV 7,482,149 to 7,399,717), with every frame hash of the conversion checks equal to the previous build's.
 
 - **A table of relative offsets instead of a function pointer in each step** (`megadrive_codegen.execute_dispatch`,
   `native/md_native_steps.h`). `RrMdNativeStep` loses its `execute` pointer; `rr_md_native_execute(op, next_pc)` calls
@@ -927,11 +930,15 @@ The conversion's compile time is unchanged (41 to 42 s).
   `decoded` descriptor in `.rodata`. Inlined, the words and the address are constants of the step; the same reads happen
   in the same order. 0.7 MB less code and 0.8 MB less data on Sonic 2. Only the steps' header (`md_step_semantics.h`)
   changes, the interpreter keeps its own reader.
-- **No unwind tables and no function alignment for the cartridge translation** (`console16.py`). The step functions
+- **No unwind tables and no function alignment for the cartridge translation** (`megadrive_codegen.MACHINE_CMAKE`). The step functions
   (`steps/*.c`, and `generated/*.c` on the older function build) are compiled with `-fno-asynchronous-unwind-tables
   -fno-unwind-tables -falign-functions=1` on ELF systems with GCC or Clang. Nothing in the game catches a C++ exception
   and these functions are only called from C, so the tables were never read (1.2 MB); the 16-byte alignment padded the
   32,000 entries with 0.23 MB. Windows builds are unchanged (x64 SEH and `longjmp` need the unwind data).
+  The Mega Drive's step generator writes these settings to `machine.cmake` in the project; the 16-bit `CMakeLists.txt`
+  ends, for every machine, with `include(${CMAKE_CURRENT_LIST_DIR}/machine.cmake OPTIONAL)`. A machine whose generator
+  writes no such file builds as before; later Mega Drive build settings go in that file and move only the stamps of the
+  machines that own `megadrive_codegen.py`. The file is part of the reference identity (`console16.reference_identity`).
 - **16-bit step slots** (`megadrive_codegen.py`). The ROM lookup's slots hold entry numbers in `unsigned short` when the
   translation has at most 65,535 instructions (`unsigned` otherwise): 164 KB on Sonic 2, same lookup.
 - **The battery save record is zero-initialised** (`native/md_battery.c`). Its pointer initialiser put the whole record,
