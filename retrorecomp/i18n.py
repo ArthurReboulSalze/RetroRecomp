@@ -1458,7 +1458,7 @@ STRINGS = {
     'conversions_wait_day': ('about 1 day', 'environ 1 jour'),
     # Front-end (gui_front_end, front_end_view): the compiled games as a wall of box art.
     'front_end': ('Front-end', 'Front-end'),
-    'tip_front_end': ('Front-end: your compiled games as a wall of box art, one console at a time. Mouse, keyboard or gamepad: LB/RB, Ctrl+Left/Right or the wheel over the console strip change console, L2/R2 set the covers per row, A plays, B goes back.', 'Front-end : tes jeux compilés en mur de jaquettes, une console à la fois. Souris, clavier ou manette : LB/RB, Ctrl+Gauche/Droite ou la molette sur la bande des consoles changent de console, L2/R2 règlent les jaquettes par ligne, A lance, B revient.'),
+    'tip_front_end': ('Front-end: your compiled games as a wall of box art, one console at a time. Mouse, keyboard or gamepad: LB/RB, Ctrl+Left/Right or the wheel over the console strip change console, L2/R2 set the covers per row, A plays, B goes back. X and Y together open the list of consoles.', 'Front-end : tes jeux compilés en mur de jaquettes, une console à la fois. Souris, clavier ou manette : LB/RB, Ctrl+Gauche/Droite ou la molette sur la bande des consoles changent de console, L2/R2 règlent les jaquettes par ligne, A lance, B revient. X et Y ensemble ouvrent la liste des consoles.'),
     'front_end_empty': ('No compiled game yet. Convert a game, or scan your folders in Compiled Games.', 'Aucun jeu compilé pour l’instant. Convertis un jeu, ou analyse tes dossiers dans Jeux recompilés.'),
     'front_end_add_cover': ('Add a cover', 'Ajouter une jaquette'),
     'front_end_back': ('Back', 'Retour'),
@@ -1492,6 +1492,7 @@ STRINGS = {
     'front_end_fullscreen': ('Full screen', 'Plein écran'),
     'front_end_window': ('Back to the window', 'Retour à la fenêtre'),
     'tip_front_end_fullscreen': ('The front-end in full screen, without the window’s bars. X on the gamepad or F11 do the same and bring the window back.', 'Le front-end en plein écran, sans les barres de la fenêtre. X à la manette ou F11 font de même et ramènent la fenêtre.'),
+    'front_end_consoles': ('Consoles', 'Consoles'),
     'front_end_leave_question': ('Leave the front-end?', 'Quitter le front-end ?'),
     'front_end_favorites': ('Favorites', 'Favoris'),
     'front_end_search': ('Search', 'Recherche'),

@@ -677,10 +677,12 @@ class FrontEndView(FrontEndDrawing, FrontEndActions, ActionsMenu, tk.Frame):
         elif event in ('l2', 'r2'):
             # L2: more covers per row; R2: fewer, larger covers (this console only, remembered; Arthur, 16 Nov 2026).
             self.change_columns(1 if event == 'l2' else -1)
+        elif event == 'consoles':
+            self.open_consoles_menu()       # X and Y together (Arthur, 6 Dec 2026, Q9), like Square + Triangle
         elif event in ('start', 'y'):
-            self.open_menu()
+            self.open_menu()                # Y acts when it is let go, and not when X was pressed with it
         elif event == 'x' and self.menu_items is None:
-            # X: full screen and back (Arthur: on one of the four main buttons, like the actions on Y).
+            # X: full screen and back (Arthur: on one of the four main buttons, like the actions on Y), when it is let go.
             self.toggle_tv()
         elif event in ('lb', 'rb') and self.menu_items is not None:
             self.menu_page(-1 if event == 'lb' else 1)      # LB / RB: a page of the menu's rows
