@@ -38,11 +38,13 @@ MAX_WATCHERS = wire.MAX_WATCHERS     # spectators of a match, at most (peer ids 
 # The machines whose late-join proof passed (step 4: tools/session_late_join_selftest.py, a state exported in one process and
 # loaded in another ends on equal digests, and damaged images are refused). Only they offer « Keep seats open »; empty until
 # then. A test names its own (`test_settings`).
-PROVEN_MACHINES: frozenset = frozenset()
+# Measured 6 Dec 2026 (.build/next-version/ABI11-late-join.md, « Step 4 results »): every one passed both tiers with a newcomer and a
+# spectator, and refused the six damaged images. The NES and the Mega Drive join on their own branches (their loaders' fixes).
+PROVEN_MACHINES: frozenset = frozenset({'sms', 'gg', 'gb', 'pce', 'snes', 'msx', 'msx2', 'msx2plus', 'ng', 'cps1', 'cps2', 'amiga'})
 # The largest state image a room hands over (with the kit's header): the largest measured on a proven machine plus a quarter,
 # rounded up to a MiB, never above the kit's own bound (step 4 writes the table in .build/next-version/ABI11-late-join.md).
 # Until then the kit's bound. A game whose snapshot bound passes it never starts a join (`_join_refusal`).
-MAX_IMAGE = pipe.MAX_STATE
+MAX_IMAGE = 9 * 1024 * 1024     # the Amiga's bound (7 127 030 B, the largest proven) plus a quarter, rounded up to a MiB
 JOIN_REPEAT = 0.05           # the JOIN is said again this often until the newcomer's first record comes
 
 
