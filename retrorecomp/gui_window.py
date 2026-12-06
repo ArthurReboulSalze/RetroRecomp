@@ -415,6 +415,23 @@ class WindowMixin:
         normal, disabled = self.button_images[key]
         button.configure(image=(normal, 'disabled', disabled), compound='left')
 
+    def plain_picture(self, button, symbol):
+        """A button that is only its pictogram, with no frame (Report a problem, Arthur 6 Dec 2026): the discreet grey of the
+        window's small texts at rest, the text colour under the pointer, never the accent."""
+        button.configure(style='Plain.Toolbar.TButton')
+        if skin_of(button):
+            skin_of(button).restyle(button)       # a style set after the widget was built is skinned here
+        key = (symbol, 'plain')
+        if key not in self.button_images:
+            self.button_images[key] = (glyph_picture(self.app, symbol, COLORS['muted']),
+                                       glyph_picture(self.app, symbol, COLORS['disabled']))
+            self.button_images[(symbol, 'plain-lit')] = (glyph_picture(self.app, symbol, COLORS['text']),
+                                                         self.button_images[key][1])
+        (rest, disabled), (lit, _) = self.button_images[key], self.button_images[(symbol, 'plain-lit')]
+        button.configure(image=(rest, 'disabled', disabled), compound='image')
+        button.bind('<Enter>', lambda event: button.configure(image=(lit, 'disabled', disabled)), add='+')
+        button.bind('<Leave>', lambda event: button.configure(image=(rest, 'disabled', disabled)), add='+')
+
     def button(self, parent, text, command, tip, primary=False):
         """A text button with its picture and its hover hint `tip` (a key of
         the strings: the hint follows the interface language)."""

@@ -188,6 +188,11 @@ class VisibleToggle(ToolbarWindow):
 
 
 
+def inks(picture):
+    """The colours of the opaque pixels of a Pillow picture."""
+    return {picture.getpixel((x, y))[:3] for x in range(picture.width) for y in range(picture.height) if picture.getpixel((x, y))[3]}
+
+
 def menu_entries(menu):
     """(label, state) of every command of a Tk menu."""
     last = menu.index('end')
@@ -324,6 +329,105 @@ class CoverOnlyInTheRightClick(ToolbarWindow):
             self.assertIsNone(app.items[row].cover)
         finally:
             app.close_cover_window()
+
+
+class KnowledgeBook(ToolbarWindow):
+    """Sheet 02 (6 December 2026): one white book with an arrow going in (drawing B), no Knowledge window, the four choices in a
+    small menu; Report a problem a plain light pictogram with no frame and no yellow."""
+
+    def open_menu(self):
+        app, taken = self.app, {}
+        with patch('retrorecomp.gui_sharing.popup_menu', side_effect=lambda menu, x, y: taken.setdefault('menu', menu)):
+            app.knowledge_button.invoke()
+        return taken['menu']
+
+    def test_knowledge_is_one_white_book_with_an_arrow_like_the_other_pictograms(self):
+        from retrorecomp import gui_icons
+        from retrorecomp.themes import PALETTE as COLORS
+        app = self.app
+        self.assertIn('book_in', gui_icons.GLYPHS)
+        button = app.knowledge_button
+        self.assertEqual(str(button.cget('compound')), 'image')
+        normal, disabled = app.button_images[('book_in', False)]
+        self.assertEqual(tuple(str(part) for part in button.cget('image')[:3:2]), (str(normal), str(disabled)))
+        # drawn in the text colour of the toolbar's other pictograms, never the accent
+        seen = []
+        real = gui_icons.glyph_picture
+        with patch('retrorecomp.gui_window.glyph_picture', side_effect=lambda master, symbol, colour, **k: seen.append((symbol, colour)) or real(master, symbol, colour, **k)):
+            app.button_images.pop(('book_in', False))
+            app.decorate_button(button, 'book_in')
+        self.assertEqual(seen[:2], [('book_in', COLORS['text']), ('book_in', COLORS['disabled'])])
+        picture = gui_icons.draw_glyph('book_in', COLORS['text'])
+        self.assertEqual(inks(picture), {tuple(int(COLORS['text'][i:i + 2], 16) for i in (1, 3, 5))})
+        self.assertNotEqual(COLORS['text'], COLORS['gold'])
+        self.assertEqual(picture.size, (24, 24))
+        hint = next(h for h in app.tooltips if h.widget is button)
+        self.assertEqual(hint.text(), app.tr('knowledge') + '\n' + app.tr('tip_knowledge'))
+
+    def test_a_click_shows_the_four_choices_directly_and_opens_no_window(self):
+        app = self.app
+        toplevels = lambda: [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)]
+        before = toplevels()
+        with patch('retrorecomp.gui_sharing.SENDING_AVAILABLE', True), \
+                patch.object(app, 'import_knowledge') as imported, patch.object(app, 'export_knowledge') as exported, \
+                patch.object(app, 'sync_shared_base') as synced, patch.object(app, 'show_library') as memory:
+            menu = self.open_menu()
+            self.assertEqual(toplevels(), before)                          # no Knowledge window
+            entries = menu_entries(menu)
+            # the update first, in gold and bold (the owner's request of 28 November 2026), then the other three
+            self.assertEqual([label for label, _ in entries], [app.tr('knowledge_sync'), app.tr('knowledge_import'),
+                                                              app.tr('knowledge_export'), app.tr('memory')])
+            self.assertEqual({state for _, state in entries}, {'normal'})
+            for index, action in enumerate((synced, imported, exported, memory)):
+                menu.invoke(index)
+                action.assert_called_once_with()                           # the action that was already there
+        self.assertEqual(menu.type('end'), 'command')
+
+    def test_the_update_entry_waits_for_the_service(self):
+        app = self.app
+        with patch('retrorecomp.gui_sharing.SENDING_AVAILABLE', False):
+            entries = dict(menu_entries(self.open_menu()))
+        self.assertEqual(entries[app.tr('knowledge_sync')], 'disabled')
+        self.assertEqual(entries[app.tr('knowledge_import')], 'normal')
+
+    def test_the_menu_follows_the_language(self):
+        app = self.app
+        app.language = 'fr'
+        app.refresh_language()
+        labels = [label for label, _ in menu_entries(self.open_menu())]
+        self.assertEqual(labels[1], 'Importer des découvertes…')
+        self.assertEqual(labels[-1], 'Mémoire des jeux')
+
+    def test_report_a_problem_is_a_plain_light_pictogram_with_no_frame_and_no_yellow(self):
+        from retrorecomp import gui_icons
+        from retrorecomp.themes import PALETTE as COLORS
+        app = self.app
+        button = app.report_button
+        self.assertEqual(str(button.cget('style')), 'Plain.Toolbar.TButton')
+        self.assertEqual(str(button.cget('compound')), 'image')
+        self.assertTrue(button.cget('text'))                                # kept for the screen reader
+        style = app.style
+        for option in ('bordercolor', 'lightcolor', 'darkcolor', 'background'):
+            self.assertEqual(style.lookup('Plain.Toolbar.TButton', option), COLORS['background'], option)   # no frame at rest
+        for option in ('background', 'bordercolor', 'lightcolor', 'darkcolor'):
+            for state in (['active'], ['pressed'], ['active', 'focus']):
+                self.assertNotEqual(style.lookup('Plain.Toolbar.TButton', option, state), COLORS['gold'], (option, state))
+                self.assertNotEqual(style.lookup('Plain.Toolbar.TButton', option, state), COLORS['gold_hover'], (option, state))
+        self.assertEqual(style.lookup('Plain.Toolbar.TButton', 'bordercolor', ['active']), COLORS['hover'])   # a light highlight
+        rest, disabled = app.button_images[('report', 'plain')]
+        lit = app.button_images[('report', 'plain-lit')][0]
+        self.assertEqual(tuple(str(part) for part in button.cget('image')[:3:2]), (str(rest), str(disabled)))
+        button.event_generate('<Enter>')                                     # under the pointer: the text colour, not the accent
+        self.assertEqual(str(button.cget('image')[0]), str(lit))
+        button.event_generate('<Leave>')
+        self.assertEqual(str(button.cget('image')[0]), str(rest))
+        seen = set()
+        for colour in (COLORS['muted'], COLORS['text']):
+            seen |= inks(gui_icons.draw_glyph('report', colour))
+        gold = tuple(int(COLORS['gold'][i:i + 2], 16) for i in (1, 3, 5))
+        self.assertNotIn(gold, seen)
+        hint = next(h for h in app.tooltips if h.widget is button)
+        self.assertEqual(hint.text(), app.tr('report_title') + '\n' + app.tr('tip_report_problem'))
 
 if __name__ == '__main__':
     unittest.main()

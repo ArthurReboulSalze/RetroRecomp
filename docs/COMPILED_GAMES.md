@@ -78,11 +78,15 @@ and width. It reads **Compiled Games** in the conversion queue and
 it: **Add ROMs…**, then pictures for Add games ROM folder (a folder with a
 cartridge), Remove and Clear list in the queue; **Play game**, then pictures
 for Scan games, Add games exe folder (a folder with a play sign) and Stop in
-the collection. A picture's hover hint names it first. **New paths (N)**
-comes next in both views. **Multiplayer** and **Front-end**, in gold, stand apart in the middle of the bar. The
-**Knowledge** menu (a brain), Options, updates, credits and **Report a problem** stay on the right. Every language fits at the default window
-width. While games are being reconverted, the last two converter lines appear
-quietly under the progress bar.
+the collection. A picture's hover hint names it first. **Open folder** and **New paths (N)**
+come next in both views. **Multiplayer** (with its small **Visible** toggle) and **Front-end**, in gold, stand apart in the middle of the bar. The
+**Knowledge** book (a book with an arrow going in; a click shows four choices: import the base, export the base, update the base,
+Game memory), Options, updates, credits and **Report a problem** (a plain pictogram, no frame) stay on the right. Every language fits at the default window
+width. In the conversion queue the big drawn buttons (Convert all, Convert, Stop, Retry) stand in a panel at the left of the list; under
+them a small spinning circle and « 3 running · 7/11 » count the conversions, the window's one information text is just below, and the
+log is folded to its caption (a click or a drag pulls it open). The cover that goes into an exe is chosen from the right-click menu
+of a row. While games are being reconverted, the last two converter lines appear
+quietly under the status line, beside the same small spinning circle.
 
 When the ROMs you add (files, a folder or a mixed drop) include games that
 already have an export in the output folder, the queue asks once whether to

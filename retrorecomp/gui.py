@@ -437,6 +437,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # ROM count moved to the middle of the status line, 20 Nov 2026.)
         self.report_button = self.icon_button(toolbar, 'report_title', 'tip_report_problem',
                                               lambda: self.report_problem('manual'), 'report', managed=False)
+        self.plain_picture(self.report_button, 'report')       # a plain pictogram with no frame, never the accent (U2)
         if SENDING_AVAILABLE:
             self.report_button.pack(side='right', padx=(0, 12))
         self.credits_button = self.button(toolbar, self.tr('credits'), self.show_credits, 'tip_credits')
