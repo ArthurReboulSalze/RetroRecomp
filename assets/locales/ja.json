@@ -2060,6 +2060,13 @@
     "Coins:": "コイン：",
     "or": "または",
     "Whole keyboard to the game:": "キーボード全体をゲームへ：",
-    "Esc: close": "Esc：閉じる"
+    "Esc: close": "Esc：閉じる",
+    "Graphics": "グラフィック",
+    "Misc": "その他",
+    "Optimisations": "最適化",
+    "Precision mode: %s": "精密モード：%s",
+    "Precision mode ON": "精密モード オン",
+    "Precision mode OFF": "精密モード オフ",
+    "Everything exact, without the shortcuts.": "すべて正確に、近道なし。"
   }
 }

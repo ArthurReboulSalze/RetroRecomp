@@ -260,6 +260,13 @@ static void key(SDL_Scancode code) {
     event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
     SDL_PushEvent(&event);
 }
+/* D57: Up or Down from the selected row of the options list to the row whose key is `which` (the parts move rows, not keys). */
+static void option_to(int which) {
+    const int target = rrhk_option_index(which);
+    CHECK(target >= 0);
+    for (int k = rrhk_option_selected(); k > target; --k) key(SDL_SCANCODE_UP);
+    for (int k = rrhk_option_selected(); k < target; ++k) key(SDL_SCANCODE_DOWN);
+}
 static void hold_key(SDL_Scancode code, bool down) {      /* a real press lasts more than one iteration */
     SDL_Event event;
     memset(&event, 0, sizeof event);
@@ -408,40 +415,45 @@ static void full_script(void) {
         ui->row = 0; CHECK(rrhk_page_scroll() == 0);
         key(SDL_SCANCODE_F2);          /* F2 closes its page and its tiles at once */
         break;
-    case 22:    /* the graphics page: F3 opens it; the machine waits */
+    case 22:    /* the graphics rows (D57: the first part of the options list): F3 opens the list on them; the machine waits */
         CHECK(ui->menu == 0);
         key(SDL_SCANCODE_F3);
         break;
     case 23:
-        CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->gfx_row == 0);
+        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0 && rrhk_option_index(RRHK_KEY_GFX_ROW) == 0);
         CHECK(rrhk_graphics_rows() == 6);      /* two options, Filter, CRT style and CRT picture (D35), Restore defaults */
+        for (int r = 0; r < 5; ++r) CHECK(rrhk_option_index(RRHK_KEY_GFX_ROW + r) == r && rrhk_option_part(r) == RRHK_PART_GRAPHICS);
+        /* Restore defaults closes the Graphics part, after F4 Display, Screen refresh (D54) and Sync to display */
+        CHECK(rrhk_option_index(RRHK_KEY_GFX_ROW + 5) == rrhk_option_index(RRHK_KEY_SYNC) + 1);
+        CHECK(rrhk_option_part(rrhk_option_index(RRHK_KEY_GFX_ROW + 5) + 1) == RRHK_PART_MISC);
+        CHECK(rrhk_option_index(SDL_SCANCODE_F3) < 0);       /* no « F3 Graphics » row: the rows are here */
         frames_mark = frames;
-        key(SDL_SCANCODE_RIGHT);
+        key(SDL_SCANCODE_RETURN);
         break;
     case 24:    /* applied at once, kept */
         CHECK(apply_count == 3 && applied[2].option == 0 && applied[2].value == 1);
         CHECK(ui->gfx[0] == 1 && rrhk_gfx_value(0) == 1 && ini(L"Test3D.Video", L"resolution") == 1);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_LEFT);    /* backwards wraps: Dithering 0 -> 1 */
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_MINUS);    /* backwards wraps: Dithering 0 -> 1 */
         break;
     case 25:
         CHECK(apply_count == 4 && applied[3].option == 1 && applied[3].value == 1 && ini(L"Test3D.Video", L"dither") == 1);
         /* the kit's Filter row, F3's looks without the pixel-art filters (a 3D machine, 30 Nov 2026; G9): sharp -> light scanlines */
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
         break;
     case 26:
         CHECK(ui->filter == RR_FILTER_SCANLINES_LIGHT && ini(L"Test3D.Video", L"filter") == RR_FILTER_SCANLINES_LIGHT);
-        key(SDL_SCANCODE_LEFT);
+        key(SDL_SCANCODE_MINUS);
         break;
     case 27:
         CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 0);
         /* scanlines; the CRT style row: soft back to light, the last one (D35); the CRT picture row: Console resolution (D35, 30 Nov 2026) */
-        key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT);
+        key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
         break;
     case 28:
         CHECK(ui->crt_style == 3 && ini(L"Test3D.Video", L"crt_style") == 3);
         CHECK(!strcmp(rrhk_crt_style_name(ui->crt_style), "Light"));
         CHECK(ui->crt_picture == 1 && ini(L"Test3D.Video", L"crt_picture") == 1);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);     /* Restore defaults: the machine's style, the internal resolution */
+        option_to(RRHK_KEY_GFX_ROW + 5); key(SDL_SCANCODE_RETURN);     /* Restore defaults: the machine's style, the internal resolution */
         break;
     case 29:
         CHECK(ui->gfx[0] == 0 && ui->gfx[1] == 0 && ui->filter == 0);
@@ -449,9 +461,9 @@ static void full_script(void) {
         CHECK(ui->crt_picture == 0 && ini(L"Test3D.Video", L"crt_picture") == 0);
         CHECK(ini(L"Test3D.Video", L"resolution") == 0 && ini(L"Test3D.Video", L"dither") == 0 && ini(L"Test3D.Video", L"filter") == 0);
         CHECK(apply_count == 6 && applied[4].option == 0 && applied[4].value == 0 && applied[5].option == 1 && applied[5].value == 0);
-        CHECK(frames == frames_mark);      /* the machine did not run while the page was open */
-        key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP);
-        key(SDL_SCANCODE_RIGHT);           /* back to row 0: 2x */
+        CHECK(frames == frames_mark);      /* the machine did not run while the list was open */
+        option_to(RRHK_KEY_GFX_ROW);
+        key(SDL_SCANCODE_RETURN);          /* back to row 0: 2x */
         key(SDL_SCANCODE_F3);              /* F3 closes it */
         break;
     case 30:
@@ -461,12 +473,12 @@ static void full_script(void) {
     case 32:    /* the 640 x 480 picture reached the window whole: the texture grew */
         CHECK(picture_checks == 1 && picture_ok && picture_scale_seen == 2);
         CHECK(frames > frames_mark);
-        key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_ESCAPE);
+        key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_ESCAPE);
         break;
     case 33:    /* 30 Nov 2026: a 3D machine is offered no Scale2x nor xBR: the row went from sharp pixels to the light scanlines
                  * (G9); back to sharp */
         CHECK(ui->menu == 0 && ui->filter == RR_FILTER_SCANLINES_LIGHT);
-        key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_ESCAPE);
+        key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_ESCAPE);
         break;
     case 34:
         CHECK(ui->menu == 0 && ui->filter == 0);
@@ -474,7 +486,7 @@ static void full_script(void) {
         break;
     case 36:    /* the grown store again, sharp pixels */
         CHECK(picture_checks == 2 && picture_ok && picture_scale_seen == 2);
-        key(SDL_SCANCODE_F3); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_ESCAPE);    /* 4x */
+        key(SDL_SCANCODE_F3); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_ESCAPE);    /* 4x */
         break;
     case 37:
         CHECK(ui->gfx[0] == 2 && scale == 4);
@@ -485,7 +497,7 @@ static void full_script(void) {
         /* backwards, eleven steps make the whole cycle (G9: the four CRT styles flat and curved, the two scanlines, sharp; no xBR,
          * no Scale2x) */
         key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
-        for (int turn = 0; turn < RR_MENU_LOOKS - 3; ++turn) key(SDL_SCANCODE_LEFT);
+        for (int turn = 0; turn < RR_MENU_LOOKS - 3; ++turn) key(SDL_SCANCODE_MINUS);
         key(SDL_SCANCODE_ESCAPE);
         break;
     case 41:    /* 4x, sharp pixels */
@@ -499,11 +511,10 @@ static void full_script(void) {
         CHECK(rumble_calls == 1 && rumble_low == 1000 && rumble_high == 2000);
         rrhk_rumble(1, 3000, 4000, 10000);
         CHECK(rumble_calls == 1);
-        /* the Vibration row of the options page: Settings (D36, 3 December 2026), F3, F4, Screen refresh (D54), Sync to display
-         * (1.7.7), F6, F7, then Vibration */
+        /* the Vibration row of the options list (Misc, D57) */
         ui->menu = RRHK_MENU_OPTIONS;
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
+        CHECK(rrhk_option_part(rrhk_option_index(RRHK_KEY_RUMBLE)) == RRHK_PART_MISC);
+        option_to(RRHK_KEY_RUMBLE);
         key(SDL_SCANCODE_RETURN);
         break;
     case 45:    /* off: the vibration stops, none starts, kept */
@@ -602,50 +613,62 @@ static void full_script(void) {
         CHECK(!strcmp(ui->status, "Fast forward uses it: move it here?"));
         key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_F2);     /* cancel the binding, close F2 */
         break;
-    case 66:    /* the options page with more rows than it shows at once: the machine adds six */
+    case 66:    /* the options list with more lines than it shows at once: the machine adds six rows */
         CHECK(ui->menu == 0 && !ui->capturing);
         extra_rows = true;
         ui->menu = RRHK_MENU_OPTIONS;
-        option_rows_total = 21;      /* 1.7.4: the Start-up reminders row, before the last one; 1.7.7: Sync to display; D36: Settings first;
-                                      * D54: Screen refresh */
+        option_rows_total = rrhk_option_count();
+        /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Screen refresh, Sync, Restore), Misc (Settings, F7, F6,
+         * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Start-up reminders), Optimisations
+         * (the machine's two CPU-speed rows, ` Max speed, F12): 26 rows and three titles, 29 lines */
+        CHECK(option_rows_total == 26);
+        CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY)) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 3)) == RRHK_PART_OPTIMISATIONS);
+        CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY + 1)) == RRHK_PART_MISC && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 5)) == RRHK_PART_MISC);
+        CHECK(rrhk_option_index(SDL_SCANCODE_F12) == option_rows_total - 1 && rrhk_option_index(SDL_SCANCODE_GRAVE) == option_rows_total - 2);
+        CHECK(rrhk_option_index(RRHK_KEY_PRECISION) < 0);      /* G10: no exact paths to select on this machine: no row */
         for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 67:    /* the last row (` Max speed) is reached, the window scrolled; Enter runs it */
-        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == option_rows_total - 14);
-        key(SDL_SCANCODE_RETURN);
+    case 67:    /* the last row (F12) is reached, the list scrolled to its end; ` Max speed, just above, runs with Enter */
+        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 29 - 13);
+        key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);
         break;
     case 68:
         CHECK(ui->max_speed == 1);
         key(SDL_SCANCODE_RETURN);
-        for (int k = 0; k < option_rows_total - 1; ++k) key(SDL_SCANCODE_UP);    /* back to the first row */
+        for (int k = 0; k < option_rows_total - 2; ++k) key(SDL_SCANCODE_UP);    /* back to the first row */
         break;
-    case 69:
+    case 69:    /* the first row with its part's title above it: the list from its top */
         CHECK(ui->max_speed == 0 && rrhk_option_selected() == 0 && rrhk_option_scroll() == 0);
-        for (int k = 0; k < 12; ++k) key(SDL_SCANCODE_DOWN);    /* the machine's third row of slot 1 (D54: one row more above) */
+        option_to(EXTRA_KEY + 5);                  /* the machine's third row of slot 1, a plain one: Misc */
         key(SDL_SCANCODE_RETURN);
         break;
-    case 70:
-        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 12 && rrhk_option_scroll() == 0);
+    case 70:    /* row 15, line 17: the list moved down by five lines */
+        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 5);
         for (int k = 0; k < 5; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 71:
-        CHECK(rrhk_option_selected() == 17 && rrhk_option_scroll() == 4);
-        key(SDL_SCANCODE_UP);       /* Volume: still inside the window, which does not move */
+    case 71:    /* Output device, row 20, line 22 */
+        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 10);
+        key(SDL_SCANCODE_UP);       /* Audio filter: still inside the window, which does not move */
         break;
-    case 72:    /* 1.7.4: the Start-up reminders row, three rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 16 && rrhk_option_scroll() == 4);
+    case 72:    /* 1.7.4: the Start-up reminders row, two rows down, is kept in [Interface] start_help */
+        CHECK(rrhk_option_selected() == 19 && rrhk_option_scroll() == 10);
         CHECK(ini(L"Interface", L"start_help") == -1000);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
+        option_to(RRHK_KEY_START_HELP); key(SDL_SCANCODE_RETURN);
         break;
     case 73:
-        CHECK(rrhk_option_selected() == 19 && ini(L"Interface", L"start_help") == 0);
+        CHECK(rrhk_option_selected() == 21 && ini(L"Interface", L"start_help") == 0);
         key(SDL_SCANCODE_RETURN);
         break;
     case 74:
         CHECK(ini(L"Interface", L"start_help") == 1);
-        key(SDL_SCANCODE_ESCAPE);
+        /* Up from Settings, the first row of Misc: its title comes into the window with it */
+        option_to(RRHK_KEY_PROFILE);
         break;
     case 75:
+        CHECK(rrhk_option_selected() == 9 && rrhk_option_scroll() == 10);     /* MISC's title, line 10, at the top */
+        key(SDL_SCANCODE_ESCAPE);
+        break;
+    case 76:
         CHECK(ui->menu == 0);
         extra_rows = false;
         stop = true;
@@ -1407,12 +1430,12 @@ static void relaunch_confirm_script(void) {
     }
 }
 
-/* 1.7.6: on a machine with a graphics page, the F2 tile before Restart and Quit (1.9.0) opens it (and comes back to the tiles), and the options page's
- * F3 row, "F3 Graphics", opens it too (and comes back to the options). */
-/* 4 December 2026 (Arthur): a page whose Left and Right change a value (graphics, wheel), reached by turning the ring, opens on
+/* D57 (6 December 2026): on a machine with graphics options, F3 and the Options tile open the one options list, whose first part
+ * holds the graphics rows (1.7.6 to 1.14: a page of their own, a tile and a place in the ring). */
+/* 4 December 2026 (Arthur): a page whose Left and Right change a value (the wheel's), reached by turning the ring, opens on
  * its title: Left/Right go on turning, Down / Enter / A enter its rows, where Tab and LB/RB turn. Through the
  * whole ring of a gun machine with a wheel game and a page of DIP switches: the players' pages, the wheel, the gun page, the DIP
- * switches, the graphics, the options, both ways, by the keyboard and the pad. The gun page has its tile in Controls only. */
+ * switches, the options, both ways, by the keyboard and the pad. The gun page has its tile in Controls only. */
 static int ring_value;
 static void ring_pointer_input(int player, RrhkPointer in) { (void)player; (void)in; }
 static void ring_title_script(void) {
@@ -1432,23 +1455,22 @@ static void ring_title_script(void) {
     case 4: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); key(SDL_SCANCODE_LEFT); break;            /* the wheel's title */
     case 5: CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_pages_index() == 3); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
     case 6: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
-    case 7: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->on_title && ui->gfx[0] == ring_value); key(SDL_SCANCODE_RIGHT); break;
-    case 8: CHECK(ui->menu == RRHK_MENU_OPTIONS && ui->gfx[0] == ring_value); key(SDL_SCANCODE_LEFT); break;
-    case 9: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->on_title); key(SDL_SCANCODE_DOWN); break;         /* into its rows */
-    case 10: CHECK(ui->menu == RRHK_MENU_GRAPHICS && !ui->on_title && ui->gfx_row == 0); key(SDL_SCANCODE_RIGHT); break;
-    case 11: CHECK(ui->menu == RRHK_MENU_GRAPHICS && ui->gfx[0] != ring_value); button(HC_L1, true); break;   /* a row: a value; L1 turns */
-    case 12: break;                                                                                     /* the pad's event arrives */
-    case 13: button(HC_L1, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;
-    case 14: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); break;   /* the D-pad */
-    case 15: break;
-    case 16: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_LEFT); break;
-    case 17: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_A, true); break;     /* the pad's A */
+    /* D57: no graphics page in the ring: its rows are the options list's first part; Left/Right turn the ring there */
+    case 7: CHECK(ui->menu == RRHK_MENU_OPTIONS && ui->gfx[0] == ring_value); key(SDL_SCANCODE_LEFT); break;
+    case 8: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+    case 9: CHECK(ui->menu == RRHK_MENU_OPTIONS && ui->gfx[0] != ring_value); button(HC_L1, true); break;   /* a row: a value; L1 turns */
+    case 10: break;                                                                                     /* the pad's event arrives */
+    case 11: button(HC_L1, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;
+    case 12: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); break;   /* the D-pad */
+    case 13: break;
+    case 14: button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_LEFT); break;
+    case 15: CHECK(ui->menu == RRHK_MENU_WHEEL && ui->on_title); button(SDL_CONTROLLER_BUTTON_A, true); break;     /* the pad's A */
+    case 16: break;
+    case 17: button(SDL_CONTROLLER_BUTTON_A, false); CHECK(ui->menu == RRHK_MENU_WHEEL && !ui->on_title); button(HC_R1, true); break;
     case 18: break;
-    case 19: button(SDL_CONTROLLER_BUTTON_A, false); CHECK(ui->menu == RRHK_MENU_WHEEL && !ui->on_title); button(HC_R1, true); break;
-    case 20: break;
-    case 21: button(HC_R1, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_ESCAPE); break;   /* R1 turns from a row */
-    case 22: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 5); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
-    case 23: CHECK(ui->menu == 0); stop = true; break;
+    case 19: button(HC_R1, false); CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_ESCAPE); break;   /* R1 turns from a row */
+    case 20: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 5); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 21: CHECK(ui->menu == 0); stop = true; break;
     default: break;
     }
 }
@@ -1493,23 +1515,83 @@ static void help_page_script(void) {
 static void graphics_entry_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
-    case 0: key(SDL_SCANCODE_F2); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RETURN); break;   /* Quit is last, Restart before it (1.9.0) */
-    case 1: CHECK(ui->menu == RRHK_MENU_GRAPHICS); key(SDL_SCANCODE_ESCAPE); break;
-    case 2: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RETURN); break;   /* Options: before Display mode (1.9.0), before it */
-    case 3: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN); break;   /* past Settings (D36) */
-    case 4: CHECK(ui->menu == RRHK_MENU_GRAPHICS); key(SDL_SCANCODE_ESCAPE); break;
-    /* 3 December 2026 (Arthur): the ring of Left/Right, Tab and LB/RB holds every page, the graphics one included, just
-     * before the options; on the graphics page Left/Right change a value, so Tab and the shoulders turn it. */
-    case 5: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_pages_index() == rrhk_pages_count() - 1); key(SDL_SCANCODE_LEFT); break;
-    case 6: CHECK(ui->menu == RRHK_MENU_GRAPHICS && rrhk_pages_index() == rrhk_pages_count() - 2 && ui->on_title);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_LEFT); break;                       /* its rows: Left changes a value */
-    case 7: CHECK(ui->menu == RRHK_MENU_GRAPHICS && !ui->on_title); key(SDL_SCANCODE_TAB); break;      /* Tab turns */
-    case 8: CHECK(ui->menu == RRHK_MENU_OPTIONS); key(SDL_SCANCODE_RIGHT); break;
-    case 9: CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_pages_index() == 0); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;
-    case 10: CHECK(ui->menu == RRHK_MENU_GRAPHICS); button(HC_L1, true); break;
-    case 11: CHECK(ui->menu != RRHK_MENU_GRAPHICS && rrhk_pages_index() == rrhk_pages_count() - 3); button(HC_L1, false); break;
-    case 12: key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
-    case 13: CHECK(ui->menu == 0); stop = true; break;
+    case 0: key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;   /* Controls, then Options */
+    case 1:     /* D57: the graphics rows open the list; no Graphics tile, no graphics page in the ring (four control pages, Options) */
+        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0 && rrhk_option_part(0) == RRHK_PART_GRAPHICS);
+        CHECK(rrhk_pages_count() == 5 && rrhk_pages_index() == 4);
+        key(SDL_SCANCODE_LEFT);
+        break;
+    case 2: CHECK(ui->menu == RRHK_MENU_CONTROLS && rrhk_pages_index() == 3); key(SDL_SCANCODE_RIGHT); break;
+    case 3: CHECK(ui->menu == RRHK_MENU_OPTIONS); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 4: CHECK(ui->menu == 0); key(SDL_SCANCODE_F3); break;                                /* F3: the list, from the game */
+    case 5: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_F3); break;
+    case 6:     /* F3 closes it, back to the game; from the tiles it comes back to them */
+        CHECK(ui->menu == 0);
+        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_F3);
+        break;
+    case 7: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_ESCAPE); break;
+    case 8: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
+/* G10 and G1 (Arthur, 6 December 2026): the Precision row of a machine whose exact paths are selectable, first of Optimisations, its
+ * note under it, never undoing an unlock; the panel at 66 % of a large window (rr_menu_panel_layout), the game visible around. */
+static int precise;
+static bool precision(int set) { if (set >= 0) precise = set; return precise != 0; }
+static Uint32 surface_pixel(SDL_Surface *surface, int x, int y) {
+    return ((const Uint32 *)((const Uint8 *)surface->pixels + (size_t)y * surface->pitch))[x] & 0xffffffu;
+}
+static void precision_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: {
+        ui->menu = RRHK_MENU_OPTIONS;
+        const int row = rrhk_option_index(RRHK_KEY_PRECISION);
+        CHECK(row > 0 && rrhk_option_part(row) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(row - 1) == RRHK_PART_MISC);
+        CHECK(rrhk_option_index(SDL_SCANCODE_GRAVE) > row);       /* Max speed, an unlock: a row of its own after it */
+        option_to(RRHK_KEY_PRECISION);
+        key(SDL_SCANCODE_RETURN);
+        break; }
+    case 1:
+        CHECK(precise == 1 && !strcmp(ui->status, "Precision mode ON") && ui->max_speed == 0);
+        CHECK(rrhk_option_key_run(RRHK_KEY_PRECISION));           /* it changes the run: the host's in a match */
+        key(SDL_SCANCODE_MINUS);
+        break;
+    case 2: {
+        CHECK(precise == 0 && !strcmp(ui->status, "Precision mode OFF"));
+        /* G1: 66 % of a 1536 x 1152 window is a unit of 4 (100 %: 6); a window of 640 x 480 keeps its unit of 2 */
+        SDL_Surface *big = SDL_CreateRGBSurfaceWithFormat(0, 1536, 1152, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Renderer *soft = big ? SDL_CreateSoftwareRenderer(big) : NULL;
+        CHECK(soft != NULL);
+        if (soft) {
+            int x, y, unit;
+            rr_menu_layout(soft, &x, &y, &unit); CHECK(unit == 6);
+            rr_menu_panel_layout(soft, RRHK_PANEL_PERCENT, &x, &y, &unit);
+            CHECK(unit == 4 && x == (1536 - 1024) / 2 && y == (1152 - 768) / 2);
+            rr_menu_panel_layout(soft, 100, &x, &y, &unit); CHECK(unit == 6);
+            /* the options list drawn there: the panel inside the 66 % canvas, the white « game » untouched around it */
+            SDL_SetRenderDrawColor(soft, 255, 255, 255, 255); SDL_RenderClear(soft);
+            rrhk_menu_draw(soft);
+            SDL_RenderFlush(soft);
+            rr_menu_panel_layout(soft, RRHK_PANEL_PERCENT, &x, &y, &unit);
+            CHECK(surface_pixel(big, x + 8 * unit, y + 100 * unit) == 0x121212u);       /* the panel's colour (18, 18, 18) */
+            CHECK(surface_pixel(big, x + 249 * unit, y + 185 * unit) == 0x121212u);
+            CHECK(surface_pixel(big, x - 1, 576) == 0xffffffu && surface_pixel(big, x + 1024, 576) == 0xffffffu);   /* the game */
+            CHECK(surface_pixel(big, 20, 20) == 0xffffffu && surface_pixel(big, 1515, 1131) == 0xffffffu);
+            CHECK(surface_pixel(big, x + 2 * unit, y + 100 * unit) != 0xffffffu);      /* the canvas's dark edge, as before */
+            SDL_DestroyRenderer(soft);
+        }
+        if (big) SDL_FreeSurface(big);
+        SDL_Renderer *window = SDL_GetRenderer(rrhk_window());
+        int x, y, unit, w = 0, h = 0;
+        SDL_GetRendererOutputSize(window, &w, &h);
+        rr_menu_panel_layout(window, RRHK_PANEL_PERCENT, &x, &y, &unit);
+        CHECK(w < 768 || h < 576 || unit < 3);          /* this window is small: its unit stays rr_menu_layout's */
+        { int fx, fy, fu; rr_menu_layout(window, &fx, &fy, &fu); CHECK(fu > 2 || (fu == unit && fx == x && fy == y)); }
+        key(SDL_SCANCODE_ESCAPE);
+        break; }
+    case 3: CHECK(ui->menu == 0); stop = true; break;
     default: break;
     }
 }
@@ -1638,10 +1720,10 @@ static void widescreen_script(void) {
         key(SDL_SCANCODE_RETURN);   /* the options tile: before Display mode (1.9.0), Restart and Quit */
         break;
     }
-    case 1:     /* Settings (D36), F3 Filter, CRT style (D35: this run has no graphics page), F4 Display, Screen refresh (D54),
+    case 1:     /* Graphics (D57): F3 Filter, CRT style (D35: this machine has no graphics options), F4 Display, Screen refresh (D54),
                  * then Screen format */
-        CHECK(ui->menu == RRHK_MENU_OPTIONS);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
+        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_index(RRHK_KEY_WIDESCREEN) == 4);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 2: {
@@ -1689,7 +1771,7 @@ static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
 static bool graphics_page;
 static int null_filter, null_checks;
 static void next_filter(void) {
-    if (graphics_page) { key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_ESCAPE); }
+    if (graphics_page) { key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_ESCAPE); }
     else key(SDL_SCANCODE_F3);
 }
 static void null_picture_script(void) {
@@ -1818,8 +1900,7 @@ static void refresh_row_script(void) {
     case 0:
         CHECK(!rrhk_refresh_game() && !strcmp(rrhk_refresh_value(), rr_tr("The desktop's")));
         ui->menu = RRHK_MENU_OPTIONS;
-        for (int k = rrhk_option_selected(); k > 3; --k) key(SDL_SCANCODE_UP);     /* Settings (D36), F3 page, F4, then Screen refresh */
-        for (int k = rrhk_option_selected(); k < 3; ++k) key(SDL_SCANCODE_DOWN);
+        option_to(RRHK_KEY_SCREEN_RATE);
         key(SDL_SCANCODE_RETURN);
         break;
     case 1: {   /* the game's, kept for every game of this PC; a hidden-window run keeps the desktop's mode */
@@ -1895,8 +1976,7 @@ static void sync_script(void) {
     case 15:
         CHECK(!rrhk_sync.lock);
         ui->menu = RRHK_MENU_OPTIONS;
-        for (int k = rrhk_option_selected(); k > 4; --k) key(SDL_SCANCODE_UP);     /* Settings (D36), F3 page, F4, Screen refresh (D54), then Sync */
-        for (int k = rrhk_option_selected(); k < 4; ++k) key(SDL_SCANCODE_DOWN);
+        option_to(RRHK_KEY_SYNC);
         key(SDL_SCANCODE_RETURN);
         break;
     case 18: {  /* Locked, kept; named once measured */
@@ -2313,7 +2393,7 @@ int main(int argc, char **argv) {
     /* 1. The 3D machine, from fresh preferences. */
     begin(full_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
-    CHECK(step >= 76);
+    CHECK(step >= 77);
     /* 2. Its next start. */
     begin(reload_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
@@ -2573,10 +2653,16 @@ int main(int argc, char **argv) {
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
         CHECK(step >= 4); }
     set_env("RETRORECOMP_TEST_REWIND", "");
+    /* 10e. G10 and G1: the Precision row, the panel at 66 %. */
+    {   RrhkMachine exact = full;
+        exact.precision = precision;
+        begin(precision_script);
+        CHECK(rrhk_main(&exact, "Capabilities", 2) == 0);
+        CHECK(step >= 4); }
     /* 10. 1.7.6: the graphics page from F2 and from the options page, on the machine that has one. */
     begin(graphics_entry_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
-    CHECK(step >= 7);
+    CHECK(step >= 9);
     /* 10b. 4 December 2026: the ring of a gun machine with a wheel game and DIP switches, each page that changes values
      * opened on its title. */
     {   RrhkMachine *ring = &ring_machine;
@@ -2585,7 +2671,7 @@ int main(int argc, char **argv) {
         ring->page2 = &second_page; ring->wheel = RRHK_WHEEL_GAME;
         begin(ring_title_script);
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
-        CHECK(step >= 24);
+        CHECK(step >= 22);
         /* 10d. G11: the F1 page's « In this game » and its version line; the Select row named Coin, as an arcade set's */
         memcpy(coin_actions, actions, sizeof coin_actions);
         coin_actions[A_SELECT].name = "Coin";

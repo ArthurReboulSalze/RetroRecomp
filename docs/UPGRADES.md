@@ -177,6 +177,18 @@ or a computer's keyboard, and ends with the build's version (« Retro-Recomp v1.
   every export is outdated once. No game stamp moves. The version line reads `RR_RECOMP_VERSION`, a define every export already
   compiles in and that no stamp hashes: no new build input.
 
+## Every machine with the host kit: the menus at 66 %, the options in one list (next release)
+
+The in-game menus are drawn at 66 % of the window, the game visible around them; F2 › Options is one list in three parts, Graphics,
+Misc and Optimisations, each row's key at its end; a 3D machine's graphics page became the list's first part (F3 opens it there)
+(HOST_KIT D57).
+
+- **What moves:** the host stamps of every machine (`native/retro_menu.c`, `retro_menu.h`, `native/hostkit/hostkit.h`,
+  `hostkit_internal.h`, `shell/rrhk_options.c`, `rrhk_menu.c`, `rrhk_events.c`, the runtime catalogue): every export is outdated
+  once. No game stamp moves (`RrhkMachine.precision` is new and no adapter sets it).
+- **Options list:** rows changed places (the parts); nothing saved changes key or value. The MSX family's sprite row now runs
+  its own option instead of the CRT style.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made

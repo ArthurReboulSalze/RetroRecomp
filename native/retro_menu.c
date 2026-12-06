@@ -15,6 +15,10 @@ static int cell_width(int unit) { return unit < 2 ? 6 : GW * unit; }
 static SDL_Renderer *font_renderer;
 static SDL_Texture *font;
 static int font_unit;
+/* The font of the unit used before (G1, 6 December 2026: the host kit's panel and its notices draw at two units in one frame):
+ * kept, so that going back to it swaps two textures instead of building one each time. */
+static SDL_Texture *spare_font;
+static int spare_unit;
 static int language_id;
 
 int rr_language_from_code(const char *code) {
@@ -147,9 +151,14 @@ static SDL_Texture *build_font(SDL_Renderer *renderer, int unit) {
 static bool use_font_unit(int unit) {
     unit=SDL_clamp(unit,1,FONT_MAX_UNIT);
     if(font && font_unit==unit) return true;
+    if(spare_font && spare_unit==unit) {
+        SDL_Texture *texture=spare_font; spare_font=font; spare_unit=font_unit; font=texture; font_unit=unit;
+        return true;
+    }
     SDL_Texture *texture=font_renderer?build_font(font_renderer,unit):NULL;
     if(!texture) return font!=NULL;
-    if(font) SDL_DestroyTexture(font);
+    if(spare_font) SDL_DestroyTexture(spare_font);
+    spare_font=font; spare_unit=font_unit;
     font=texture; font_unit=unit;
     return true;
 }
@@ -165,12 +174,22 @@ bool rr_menu_init(SDL_Renderer *renderer) {
 
 void rr_menu_shutdown(void) {
     if (font) SDL_DestroyTexture(font);
-    font = NULL; font_unit = 0; font_renderer = NULL;
+    if (spare_font) SDL_DestroyTexture(spare_font);
+    font = spare_font = NULL; font_unit = spare_unit = 0; font_renderer = NULL;
 }
 
 void rr_menu_layout(SDL_Renderer *renderer, int *x, int *y, int *scale) {
     int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
     int k = SDL_min(w / 256, h / 192); if (k < 1) k = 1;
+    *x = (w - 256 * k) / 2; *y = (h - 192 * k) / 2; *scale = k;
+}
+/* G1 (Arthur, 6 December 2026, choice B): the same canvas at `percent` of the size rr_menu_layout gives it, centred, the game
+ * visible around it. The unit stays whole (the font and the pixel art keep their sharp edges): the nearest to `percent` of
+ * rr_menu_layout's, never under 2 where that one is 2 or more (a small window keeps its text readable). */
+void rr_menu_panel_layout(SDL_Renderer *renderer, int percent, int *x, int *y, int *scale) {
+    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
+    int k = SDL_min(w / 256, h / 192); if (k < 1) k = 1;
+    if (percent > 0 && percent < 100 && k > 2) { k = (k * percent + 50) / 100; if (k < 2) k = 2; }
     *x = (w - 256 * k) / 2; *y = (h - 192 * k) / 2; *scale = k;
 }
 
@@ -212,6 +231,15 @@ void rr_menu_text_plain(SDL_Renderer *r, int ox, int oy, int unit, int x, int y,
 void rr_menu_begin(SDL_Renderer *r, int ox, int oy, int unit) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(r, 0, 0, 0, 180); SDL_RenderFillRect(r, NULL);
+    rr_menu_box(r, ox, oy, unit, 6, 6, 244, 180, RR_MENU_PANEL_RGB, 255);
+    rr_menu_box(r, ox, oy, unit, 6, 6, 244, 2, RR_MENU_GOLD, 255);
+}
+
+/* G1: the panel of rr_menu_panel_layout. The veil covers its canvas only (the panel's dark edge), so the game stays as it is
+ * around it, as Arthur's sheet en-jeu/01 B shows. */
+void rr_menu_begin_panel(SDL_Renderer *r, int ox, int oy, int unit) {
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    rr_menu_box(r, ox, oy, unit, 0, 0, 256, 192, 0, 0, 0, 180);
     rr_menu_box(r, ox, oy, unit, 6, 6, 244, 180, RR_MENU_PANEL_RGB, 255);
     rr_menu_box(r, ox, oy, unit, 6, 6, 244, 2, RR_MENU_GOLD, 255);
 }

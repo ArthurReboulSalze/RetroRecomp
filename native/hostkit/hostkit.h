@@ -490,6 +490,11 @@ typedef struct RrhkMachine {
      * call, the buttons in fire / aux), false when the game holds no mouse now. Every seat's computer then moves the mouse
      * the RUN gives (rrhk_session_pointer, port 0's pointer in a computer's match). NULL: no mouse in a session. */
     bool (*session_mouse)(RrhkPointer *mouse);
+    /* G10 (Arthur, 6 December 2026): Precision mode, the machine's exact paths instead of its shortcuts (rule 13: each optimised
+     * piece keeps its exact version, selectable), never undoing an unlock (CPU multipliers, extra sprites, the speed keys, the
+     * graphics rows stay their own rows). set -1 reads it; 0 or 1 sets it, kept by the machine, and returns the value now. Only a
+     * machine whose exact paths are selectable sets it (docs/HOST_KIT.md D57); NULL: no Precision row. */
+    bool (*precision)(int set);
 } RrhkMachine;
 
 /* The loop of every windowed game: returns the process exit status. */
@@ -598,7 +603,7 @@ void rrhk_help_sound_line(const RrhkMenuCtx *ctx, int y);
 /* The key of the computers' keyboard row on the options page (rrhk_computer.inc): the kit gives it the keyboard icon. */
 #define RRHK_ROW_KEYBOARD (SDL_NUM_SCANCODES + 1)
 /* The key of the « sprite flicker reduction » row on a computer whose F5 is « fast loading » (rrhk_sprite_option.inc, the MSX family). */
-#define RRHK_ROW_SPRITES (SDL_NUM_SCANCODES + 22)
+#define RRHK_ROW_SPRITES (SDL_NUM_SCANCODES + 3)    /* not + 22: the kit's CRT style row (D35) has that key, and ran instead of this row until 6 Dec 2026 */
 void rrhk_option_row(RrhkOptionRows *rows, int key, const char *format, const char *value);
 /* 1.7.5: an options row with its own icon (RR_ICON_ROW_*); rrhk_option_row lets the kit choose by the row's key (D20). */
 void rrhk_option_row_icon(RrhkOptionRows *rows, int key, int icon, const char *format, const char *value);

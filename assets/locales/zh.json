@@ -2060,6 +2060,13 @@
     "Coins:": "投币：",
     "or": "或",
     "Whole keyboard to the game:": "整个键盘交给游戏：",
-    "Esc: close": "Esc：关闭"
+    "Esc: close": "Esc：关闭",
+    "Graphics": "图形",
+    "Misc": "其他",
+    "Optimisations": "优化",
+    "Precision mode: %s": "精确模式：%s",
+    "Precision mode ON": "精确模式 开",
+    "Precision mode OFF": "精确模式 关",
+    "Everything exact, without the shortcuts.": "全部精确，不走捷径。"
   }
 }
