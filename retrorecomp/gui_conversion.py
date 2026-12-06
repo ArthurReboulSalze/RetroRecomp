@@ -82,6 +82,7 @@ class ConversionMixin:
             start_front_end_fullscreen=self.start_front_end_fullscreen.get(),
             front_end_menu=self.front_end_menu.get(),
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
+            nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
             discoveries_waiting=self.discoveries_waiting,
             overwrite=self.overwrite.get(), force=self.force.get(),
             **{key.name: getattr(self, key.name).get() for _, key in console_options('path', 'choice')},

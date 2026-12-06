@@ -60,22 +60,24 @@ class MultiplayerSetup:
         self.warn_ok.pack(side='left')
         ttk.Button(actions, text=self.tr('mp_warn_stay'), style='MpGhostWarn.TButton',
                    command=lambda: self.mode.set('local')).pack(side='left', padx=(8, 0))
-        # host or join
+        # host, join, or the PCs nearby with « Visible » on (M1, Arthur, 6 Dec 2026: a page beside Host and Join)
         cards = self.choice_cards = tk.Frame(page, bg=BG)
         cards.pack(fill='x', pady=(16, 0))
         self.choice_buttons = []
-        for column, (title, note, button, icon, command) in enumerate((
-                ('mp_host_card', 'mp_host_card_note', 'mp_host', 'home', lambda: self.show('host')),
-                ('mp_join_card', 'mp_join_card_note', 'mp_join', 'globe', lambda: self.show('join')))):
+        choices = (('mp_host_card', 'mp_host_card_note', 'mp_host', 'home', lambda: self.show('host')),
+                   ('mp_join_card', 'mp_join_card_note', 'mp_join', 'globe', lambda: self.show('join')),
+                   ('mp_nearby_card', 'mp_nearby_card_short', 'mp_nearby_open', 'network', self.nearby_open))
+        for column, (title, note, button, icon, command) in enumerate(choices):
             cards.columnconfigure(column, weight=1, uniform='choice')
             card = self.card(cards, padding=20)
-            card.grid(row=0, column=column, sticky='nsew', padx=(0, 10) if column == 0 else 0)
+            card.grid(row=0, column=column, sticky='nsew', padx=(0, 10) if column < len(choices) - 1 else 0)
             tk.Label(card, image=self.picture('icon', icon, COLORS['gold_hover'], CARD, 34), bg=CARD).pack(anchor='w')
             self.label(card, title, size=14, bold=True, bg=CARD).pack(anchor='w', pady=(10, 4))
-            self.label(card, note, muted=True, bg=CARD, wrap=370).pack(anchor='w')
+            self.label(card, note, muted=True, bg=CARD, wrap=240).pack(anchor='w')
             action = ttk.Button(card, text=self.tr(button), style='MpGold.TButton', command=command)
             action.pack(anchor='w', pady=(14, 0))
             self.choice_buttons.append(action)
+        self.nearby_button = self.choice_buttons[-1]
         row = self.bottom(page)
         ttk.Button(row, text=self.tr('mp_close'), style='MpGhostBg.TButton', command=self.ask_close).pack(side='right')
         self.mode_changed()
@@ -93,6 +95,8 @@ class MultiplayerSetup:
             self.warn_card.pack_forget()
         for button in self.choice_buttons:
             button.state(['disabled'] if asking else ['!disabled'])
+        if internet:                            # the PCs nearby are on the local network only
+            self.nearby_button.state(['disabled'])
         self.intro.configure(text=self.tr(INTROS['internet' if internet else 'local']))
         icons = {'local': 'home', 'internet': 'globe'}
         for mode, button in self.mode_buttons.items():

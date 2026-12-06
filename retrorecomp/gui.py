@@ -133,6 +133,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         preferences = load_preferences()
         self.language = language_code(preferences.get('language'))
         self.multiplayer_auto_ready = preferences.get('multiplayer_auto_ready') is True
+        friends = preferences.get('nearby_friends')
+        self.nearby_friends = tuple(str(item) for item in friends[:16]) if isinstance(friends, list) else ()
         app.title(APP_NAME)
         # Sizes are written for 96 dpi and follow the screen's scaling (1.0 on Windows), never beyond the room of the screen it opens
         # on (the work area, taskbar excluded): centred there, title bar and bottom on the screen (dialogs.place_window). Every window
@@ -467,6 +469,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.front_end_button_create(self.toolbar_centre, toolbar).pack(side='left')
         # Multiplayer: host or join a room (gui_multiplayer), right of the front-end.
         self.multiplayer_button_create(self.toolbar_centre).pack(side='left', padx=(8, 0))
+        # « Visible » (M1), right of Multiplayer: this PC can be found and called on the local network; off at every start.
+        self.visible_switch_create(self.toolbar_centre).pack(side='left', padx=(6, 0))
 
         table_frame = ttk.Frame(body)
         table_frame.grid(row=1, column=0, sticky='nsew', padx=EDGE)
