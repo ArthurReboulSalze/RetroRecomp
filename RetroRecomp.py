@@ -270,10 +270,10 @@ def main() -> int:
              "the games keep the language they already use).")
     build.add_argument("--title")
     build.add_argument("--output", type=Path)
-    build.add_argument("--patch", type=Path, metavar="FILE",
+    build.add_argument("--patch", type=Path, metavar="FILE", action="append",
         help="Apply your own patch (a ROM hack or a translation: IPS, UPS, BPS, PPF or xdelta) to a copy of the ROM and "
              "convert that copy as a game of its own, « Title [hack] ». The ROM itself is never changed; the copy is kept "
-             "in datas/patched.")
+             "in datas/patched. Repeat it for a game on several disks (an .m3u): each patch goes on the disk it is for.")
     build.add_argument("--patch-name", metavar="NAME", help="The hack's name in the title (default: from the patch file's name).")
     build.add_argument("--patch-system", metavar="ID", choices=[p.id for p in PROFILES],
         help="The patch makes the game another machine's with the same processor (a Game Gear game made a Master System one, "

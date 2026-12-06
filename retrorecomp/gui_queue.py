@@ -546,12 +546,13 @@ class QueueMixin:
         item = self.items.get(row)
         if item is None or self.busy or self.updating or getattr(self, 'patching', False):
             return
-        chosen = filedialog.askopenfilename(parent=self.app, title=self.tr('pick_patch'), initialdir=item.path.parent,
+        # Several files at once for a game on several disks (one patch per disk); one for any other game.
+        chosen = filedialog.askopenfilenames(parent=self.app, title=self.tr('pick_patch'), initialdir=item.path.parent,
             filetypes=[('Patch', ' '.join('*' + suffix for suffix in rom_patch.PATCH_SUFFIXES)), ('All files', '*.*')])
         if not chosen:
             return
         # A patch that makes the game another machine's says so in its name or its readme (« GG2SMS »): the player confirms.
-        suggested = None if result_system else rom_patch.suggested_system(Path(chosen), item.system)
+        suggested = None if result_system else rom_patch.suggested_system(Path(chosen[0]), item.system)
         if suggested and messagebox.askyesno(APP_NAME, self.tr('patch_other_machine',
                 machine=get_profile(suggested).name, original=get_profile(item.system).name), parent=self.app):
             result_system = suggested
@@ -561,7 +562,7 @@ class QueueMixin:
 
         def worker():
             try:
-                outcome['game'] = rom_patch.apply(item.path, Path(chosen), system=item.system, result_system=result_system)
+                outcome['game'] = rom_patch.apply(item.path, [Path(path) for path in chosen], system=item.system, result_system=result_system)
             except rom_patch.PatchError as error:
                 outcome['error'] = error
             except OSError as error:

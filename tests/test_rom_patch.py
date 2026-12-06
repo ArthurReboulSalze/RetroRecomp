@@ -452,11 +452,81 @@ class MediaTests(unittest.TestCase):
                     mock('retrorecomp.online_sharing._with_conversions', side_effect=lambda kept, collected: kept):
                 self.assertEqual(online.pending({}), {f'sms:{original.sha256}'})
 
+    def disk_set(self, count=3, size=4096, marker=None, absolute=True):
+        folder = self.folder / 'disks'
+        folder.mkdir(exist_ok=True)
+        disks = []
+        for number in range(1, count + 1):
+            disk = folder / f'Saga (Japan)(Disk {number} of {count}).dim'
+            disk.write_bytes(bytes([number]) * size)
+            disks.append(disk)
+        playlist = self.folder / 'Saga (Japan).m3u'
+        lines = ['# generated'] + ([marker] if marker else []) + [str(disk) if absolute else f'disks/{disk.name}' for disk in disks]
+        playlist.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+        return playlist, disks
+
+    def test_each_patch_of_a_set_goes_on_the_disk_it_is_for(self):
+        playlist, disks = self.disk_set(marker='# Retro-Recomp system: msx2plus', absolute=False)
+        two = disks[1].read_bytes()
+        three = disks[2].read_bytes()
+        patches = [self.write('Saga EN (Disk 3).ips', ips([(0, b'THREE')])),
+                   self.write('Saga EN disk2.bps', bps(two, b'TWO' + two[3:], [('tread', b'TWO'), ('sread', len(two) - 3)]))]
+        staging = self.folder / 'staging'
+        staging.mkdir()
+        done, copy = rom_patch._apply_to_set(playlist, [(path, path.read_bytes()) for path in patches], staging, 'Saga [EN]')
+        self.assertEqual([(name, disk, applied.check) for name, applied, disk, _ in done],
+                         [('Saga EN (Disk 3).ips', disks[2].name, 'none'), ('Saga EN disk2.bps', disks[1].name, 'crc32')])
+        self.assertEqual((staging / disks[2].name).read_bytes(), b'THREE' + three[5:])
+        self.assertEqual((staging / disks[1].name).read_bytes()[:3], b'TWO')
+        self.assertEqual((staging / disks[0].name).read_bytes(), disks[0].read_bytes())
+        self.assertEqual(copy.read_text(encoding='utf-8').splitlines()[1:],
+                         ['# Retro-Recomp system: msx2plus', *(disk.name for disk in disks)])
+        self.assertEqual(rom_patch.playlist_entries(copy)[0], [staging / disk.name for disk in disks])
+        self.assertEqual([disk.read_bytes()[:1] for disk in disks], [b'\x01', b'\x02', b'\x03'])   # originals untouched
+
+    def test_a_checked_patch_finds_its_disk_whatever_its_name(self):
+        playlist, disks = self.disk_set()
+        one = disks[0].read_bytes()
+        patch = self.write('fix.bps', bps(one, b'X' + one[1:], [('tread', b'X'), ('sread', len(one) - 1)]))
+        staging = self.folder / 'staging'
+        staging.mkdir()
+        done, _ = rom_patch._apply_to_set(playlist, [(patch, patch.read_bytes())], staging, 'Saga [fix]')
+        self.assertEqual(done[0][2], disks[0].name)
+
+    def test_an_unchecked_patch_without_a_disk_number_is_refused(self):
+        playlist, _ = self.disk_set()
+        patch = self.write('translation.ips', ips([(0, b'X')]))
+        staging = self.folder / 'staging'
+        staging.mkdir()
+        with self.assertRaises(PatchError) as caught:
+            rom_patch._apply_to_set(playlist, [(patch, patch.read_bytes())], staging, 'Saga [x]')
+        self.assertEqual(caught.exception.key, 'patch_set_ambiguous')
+
+    def test_a_set_patched_through_apply_is_a_game_of_its_own(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch as mock
+        playlist, disks = self.disk_set()
+        patches = [self.write(f'Saga (Japan) [T-En] (Disk {n}).ips', ips([(0, b'EN%d' % n)])) for n in (1, 2)]
+
+        def identify(path, system=None):
+            return SimpleNamespace(error='', system='x68', title='Saga', sha256=hashlib.sha256(Path(path).read_bytes()).hexdigest())
+        with mock('retrorecomp.rom_patch._identify', side_effect=identify):
+            game = rom_patch.apply(playlist, patches, directory=self.store)
+            again = rom_patch.apply(playlist, list(reversed(patches)), directory=self.store)
+        self.assertEqual((game.title, game.path.suffix), ('Saga [T-En]', '.m3u'))
+        self.assertEqual([entry['disk'] for entry in game.record['patches']], [disks[0].name, disks[1].name])
+        self.assertFalse(game.record['patch']['checked'])
+        self.assertEqual(rom_patch.playlist_entries(game.path)[0][0].read_bytes()[:3], b'EN1')
+        self.assertEqual(again.path, game.path)                 # the same disks: the same copy, whatever the order given
+        with self.assertRaises(PatchError) as caught:
+            rom_patch.apply(self.sms(), patches)
+        self.assertEqual(caught.exception.key, 'patch_one_file')
+
     def test_media_not_patchable_yet_say_why(self):
         from retrorecomp.systems import get_profile
         sms, cps1, ng = get_profile('sms'), get_profile('cps1'), get_profile('ng')
         for profile, name, words in ((cps1, 'set.zip', 'romset'), (ng, 'set.zip', 'romset'), (sms, 'game.lha', 'WHDLoad'),
-                                     (sms, 'disc.chd', 'CHD'), (sms, 'disks.m3u', 'playlist'),
+                                     (sms, 'disc.chd', 'CHD'),
                                      (sms, 'disk.ipf', 'flux'), (sms, 'disk.STX', 'flux'), (sms, 'disk.msa', '.st')):
             with self.subTest(name=name, machine=profile.id):
                 target, reason = rom_patch.target_for(profile, self.folder / name)
@@ -464,6 +534,7 @@ class MediaTests(unittest.TestCase):
                 self.assertIn(words, reason)
         self.assertEqual(rom_patch.target_for(sms, self.folder / 'game.zip'), ('archived_file', ''))
         self.assertEqual(rom_patch.target_for(sms, self.folder / 'game.cue'), ('disc_track', ''))
+        self.assertEqual(rom_patch.target_for(sms, self.folder / 'disks.m3u'), ('disk_set', ''))
         self.assertEqual(rom_patch.target_for(sms, self.folder)[0], '')
 
     def test_a_cartridge_in_a_zip_is_patched_and_the_copy_is_unzipped(self):
@@ -593,7 +664,7 @@ class WindowHandlerTests(unittest.TestCase):
         from retrorecomp.gui_queue import QueueMixin
         stub, _, _ = self.window()
         stub.items['row1'] = SimpleNamespace(path=Path('Game.sms'), system='sms', title='Game')
-        with patch('retrorecomp.gui_queue.filedialog.askopenfilename') as asked:
+        with patch('retrorecomp.gui_queue.filedialog.askopenfilenames') as asked:
             QueueMixin.apply_patch_to(stub, 'row1')          # the first patch is still running (patching)
             stub.patching, stub.busy = False, True
             QueueMixin.apply_patch_to(stub, 'row1')          # a conversion is running
@@ -612,7 +683,7 @@ class WindowHandlerTests(unittest.TestCase):
                 stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: (time.sleep(0.01), call()))
                 stub.patch_finished = lambda outcome: None
                 stub.items['row1'] = SimpleNamespace(path=Path('Pocket Game.gg'), system='gg', title='Pocket Game')
-                with patch('retrorecomp.gui_queue.filedialog.askopenfilename', return_value='Pocket-GG2SMS-1.5.ips'), \
+                with patch('retrorecomp.gui_queue.filedialog.askopenfilenames', return_value=('Pocket-GG2SMS-1.5.ips',)), \
                         patch('retrorecomp.gui_queue.messagebox.askyesno', return_value=answer) as asked, \
                         patch('retrorecomp.gui_queue.rom_patch.apply') as applied:
                     QueueMixin.apply_patch_to(stub, 'row1')
@@ -629,7 +700,7 @@ class WindowHandlerTests(unittest.TestCase):
         stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: call())
         stub.patch_finished = lambda outcome: None
         stub.items['row1'] = SimpleNamespace(path=Path('Pocket Game.gb'), system='gb', title='Pocket Game')
-        with patch('retrorecomp.gui_queue.filedialog.askopenfilename', return_value='Pocket Game DX.bps'), \
+        with patch('retrorecomp.gui_queue.filedialog.askopenfilenames', return_value=('Pocket Game DX.bps',)), \
                 patch('retrorecomp.gui_queue.messagebox.askyesno') as asked, \
                 patch('retrorecomp.gui_queue.rom_patch.apply') as applied:
             QueueMixin.apply_patch_to(stub, 'row1', result_system='gbc')
