@@ -413,6 +413,9 @@ def payload(project: Path, source, extracted: dict, folder: Path, title: str, mo
     header = ['#ifndef RR_AMIGA_PAYLOAD_H', '#define RR_AMIGA_PAYLOAD_H',
               '#define RR_AMIGA_GAME_TITLE ' + json.dumps(title, ensure_ascii=True),
               '#define RR_AMIGA_SOURCE_IDENTITY ' + json.dumps(source.sha256),
+              # The folder of the files the install saves: the archive's, shared by the games of an archive of several as by the
+              # slaves of one WHDLoad folder (Bloodwych's Extended Levels transfer a Bloodwych position); quick states stay per game.
+              '#define RR_AMIGA_SAVES_IDENTITY ' + json.dumps(source.archive_sha256 or source.sha256),
               f'#define RR_AMIGA_NTSC {int(ntsc_install(source))}', f'#define RR_AMIGA_MOUSE_GAME {int(mouse_game)}',
               *(['#define RR_AMIGA_MODEL RR_AMIGA_MODEL_A1200'] if model.number == 1200 else []),
               *(['#define RR_AMIGA_CPU_STOCK_ONLY 1'] if source.sha256 in CPU_STOCK_ONLY else []),
@@ -1186,7 +1189,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                                                                                  'damaged_states_refused', 'missing_state_creates_nothing', 'state_bytes')},
                                            'compared': 'CPU registers, RAM, picture and sound samples of every frame'}},
             'ordinary_saves': {'supported': True, 'scope': 'files the install writes through resload_SaveFile, kept beside the game',
-                               'path': 'datas/games/amiga-' + source.sha256 + '/saves',
+                               'path': 'datas/games/amiga-' + (source.archive_sha256 or source.sha256) + '/saves',
                                'validation': {'checked_in_this_conversion': False, 'evidence': 'tests/test_amiga_resload.py (SaveFile, the save callback)'}},
             'display': {'shown': 'the display window the game opens (union of DIWSTRT/DIWSTOP)', 'window': list(view) if view else None,
                         'unit': 'picture columns (hires) and lines; the standard window when none was opened',

@@ -722,7 +722,10 @@ the identity its report recorded. Read as one game, such an archive's row names 
 in the eight languages. `RetroRecomp.py convert` of such an archive converts each game; with `--json` it prints the list of their
 results (one game: its result, as before). An interrupted queue saved by an earlier version is still restored.
 `resload_GetCustom` now answers TRUE when the (empty) Custom string fits, as WHDLoad does: it always answered FALSE, and Bloodwych's
-slaves (both games of the archive, and `Bloodwych.lha`) stopped at once with « CUSTOM parameter value is invalid ».
+slaves (both games of the archive, and `Bloodwych.lha`) stopped at once with « CUSTOM parameter value is invalid ». The games of one
+archive share the folder of the files the install saves (`datas/games/amiga-<archive SHA-256>/saves`), as the slaves of one WHDLoad
+folder do: Bloodwych - Extended Levels transfers a Bloodwych position. Quick states and settings stay per game; an archive of one
+game keeps its folder.
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_whdload.py`, `amiga.py`, `amiga_conversion.py`,
 `amiga_kickstart.py`, `amiga_knowledge.py`, `systems/amiga.py`, `native/amiga_whdload/rr_resload.c`); `batch.py`, `gui_queue.py`, `gui_collection.py`, `rom_sources.py`,
