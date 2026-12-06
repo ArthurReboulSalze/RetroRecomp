@@ -421,7 +421,11 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertTrue(all(button.instate(['disabled']) for button in view.choice_buttons))
         view.confirm_internet()
         self.assertFalse(view.warn_card.winfo_manager())
-        self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons))
+        self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons if button is not view.nearby_button))
+        self.assertTrue(view.nearby_button.instate(['disabled']))       # the PCs nearby are on the local network only
+        view.mode.set('local')
+        self.root.update()
+        self.assertFalse(view.nearby_button.instate(['disabled']))
         view.close()
         again = self.window(internet=True)
         self.assertEqual((again.mode.get(), again.internet_confirmed), ('local', False))
