@@ -1390,7 +1390,11 @@
     "apply_patch_as": "Hack als {machine}-Spiel anwenden…",
     "patch_dump_crc": "Der CRC32 deines Dumps ist {crc}: vergleiche ihn mit dem, den das Readme des Patches nennt.",
     "patch_one_file": "wähle für dieses Spiel nur eine Patch-Datei: mehrere nur für ein Spiel auf mehreren Disketten.",
-    "patch_set_ambiguous": "der Patch « {file} » prüft nichts und sein Name sagt nicht, für welche Diskette er ist: füge die Diskettennummer an (« Disk 2 »)."
+    "patch_set_ambiguous": "der Patch « {file} » prüft nichts und sein Name sagt nicht, für welche Diskette er ist: füge die Diskettennummer an (« Disk 2 »).",
+    "patch_form_header": "Der Patch wurde auf das Image ohne Kopierer-Header angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
+    "patch_form_order": "Der Patch wurde auf das Image in der Bytereihenfolge der Maschine angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
+    "patch_form_header_order": "Der Patch wurde auf das Image ohne Kopierer-Header und entschachtelt angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
+    "patch_form_image": "Der Patch passte zum maschineneigenen Image des Spiels (CRC32 {crc}), nicht zur Datei, wie du sie hast."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",
