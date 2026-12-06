@@ -752,7 +752,9 @@ SPLASH_SIZE = 200       # the start-up square (Arthur's 04 quater A, 6 December 
 SPLASH_GOLD = (224, 177, 63)
 SPLASH_BACK = (27, 27, 27)
 # Where things sit on the square (pixels from its top): the cartridge at rest, the wordmark, the circle, the step's text.
-SPLASH_CART_TOP, SPLASH_WORD_TOP, SPLASH_RING_TOP, SPLASH_TEXT_TOP, SPLASH_RING = 22, 104, 130, 151, 16
+# The block is centred on the square, the cartridge's whole bounce included (Arthur, 6 December 2026: the two lines of text a
+# third smaller).
+SPLASH_CART_TOP, SPLASH_WORD_TOP, SPLASH_RING_TOP, SPLASH_TEXT_TOP, SPLASH_RING = 31, 113, 139, 160, 16
 SPLASH_RAIN_CELL = 11
 SPLASH_RAIN_SPEEDS = (18, 30, 46)        # pixels a second of the three layers of falling 0 and 1
 SPLASH_BOUNCE = 1.3                      # seconds of one bounce
@@ -839,12 +841,12 @@ def _splash_front(text, version, language):
     for (x0, y0, x1, y1), colour in rectangles:
         draw.rectangle((x + x0, SPLASH_WORD_TOP + y0, x + x1 - 1, SPLASH_WORD_TOP + y1 - 1), fill=colour)
     face = 'SC' if language_code(language) == 'zh' else 'JP'
-    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 12)
+    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 8)
     if text:
-        draw.text((size // 2, SPLASH_TEXT_TOP + 8), text, font=font, fill=(235, 235, 235, 255), anchor='mm',
+        draw.text((size // 2, SPLASH_TEXT_TOP + 6), text, font=font, fill=(235, 235, 235, 255), anchor='mm',
                   stroke_width=1, stroke_fill=outline)
-    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 11)
-    draw.text((size // 2, SPLASH_TEXT_TOP + 25), 'v' + version, font=small, fill=(196, 158, 62, 255), anchor='mm',
+    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 7)
+    draw.text((size // 2, SPLASH_TEXT_TOP + 17), 'v' + version, font=small, fill=(196, 158, 62, 255), anchor='mm',
               stroke_width=1, stroke_fill=outline)
     box = ((size - SPLASH_RING) // 2, SPLASH_RING_TOP, (size + SPLASH_RING) // 2, SPLASH_RING_TOP + SPLASH_RING)
     draw.ellipse(box, outline=(58, 58, 58, 255), width=3)
