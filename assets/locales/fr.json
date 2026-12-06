@@ -621,6 +621,7 @@
     "Precision mode ON": "Mode précision OUI",
     "Precision mode OFF": "Mode précision NON",
     "Everything exact, without the shortcuts.": "Tout en exact, sans les raccourcis.",
-    "Left/Right: page": "Gauche/Droite : page"
+    "Left/Right: page": "Gauche/Droite : page",
+    "Restore graphics defaults": "Graphismes par défaut"
   }
 }

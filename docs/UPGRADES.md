@@ -179,7 +179,7 @@ or a computer's keyboard, and ends with the build's version (« Retro-Recomp v1.
 
 ## Every machine with the host kit: the menus at 66 %, the options in one list (next release)
 
-The in-game menus are drawn at 66 % of the window, the game visible around them; F2 › Options is one list in three parts, Graphics,
+The in-game menus are drawn at about 66 % of the window (60 to 75 % where a sharp whole scale lands there), the game visible around them; F2 › Options is one list in three parts, Graphics,
 Misc and Optimisations, each row's key at its end; a 3D machine's graphics page became the list's first part (F3 opens it there)
 (HOST_KIT D57).
 
@@ -188,6 +188,9 @@ Misc and Optimisations, each row's key at its end; a 3D machine's graphics page 
   once. No game stamp moves (`RrhkMachine.precision` is new and no adapter sets it).
 - **Options list:** rows changed places (the parts); nothing saved changes key or value. The MSX family's sprite row now runs
   its own option instead of the CRT style.
+- **The F1 page** scrolls with Up/Down where it is taller than the panel (an arcade board, a computer, a gun game, a longer
+  language); the Neo Geo adapter's new `coin_slot` hook (`rrhk_ng.c`) and the Master System adapter's help line (`rrhk_sms.c`, now
+  drawn under the keys) are host files too: still no game stamp moves.
 
 ## Every machine with the host kit: the F1 page in the ring (next release)
 

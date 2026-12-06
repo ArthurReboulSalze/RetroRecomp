@@ -462,6 +462,7 @@ static const char *const rr_translations[][5] = {
     {"Restart: keyboard","Redemarrer : clavier","Riavvio: tastiera","Reiniciar: teclado","Neustart: Tastatur"},
     {"Restarted by the host","Redemarre par l'hote","Riavviato dall'host","Reiniciado por el anfitrion","Vom Host neu gestartet"},
     {"Restore defaults","Valeurs par defaut","Ripristina predefiniti","Restablecer valores","Standardwerte"},
+    {"Restore graphics defaults","Graphismes par defaut","Grafica predefinita","Graficos por defecto","Grafik-Standardwerte"},
     {"Resume last session: %s","Reprendre la derniere session : %s","Riprendi l'ultima sessione: %s","Reanudar la ultima sesion: %s","Letzte Sitzung fortsetzen: %s"},
     {"Resumed","Reprise","Ripresa","Reanudado","Fortgesetzt"},
     {"Retro-Recomp - Controls","Retro-Recomp - Commandes","Retro-Recomp - Comandi","Retro-Recomp - Controles","Retro-Recomp - Steuerung"},

@@ -495,6 +495,9 @@ typedef struct RrhkMachine {
      * graphics rows stay their own rows). set -1 reads it; 0 or 1 sets it, kept by the machine, and returns the value now. Only a
      * machine whose exact paths are selectable sets it (docs/HOST_KIT.md D57); NULL: no Precision row. */
     bool (*precision)(int set);
+    /* The coins of a control named « Coin » count now (the F1 page's « Coins: » line, G11). NULL: they do; the Neo Geo as an AES
+     * console says false (its Coin drives nothing there). */
+    bool (*coin_slot)(void);
 } RrhkMachine;
 
 /* The loop of every windowed game: returns the process exit status. */

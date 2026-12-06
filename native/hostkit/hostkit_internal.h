@@ -345,7 +345,15 @@ void rrhk_special_now(RrhkSpecialNow *out);
 /* G11 (rrhk_menu.c): the F1 page's « In this game » lines, from rrhk_special_now and the machine: each gun the game reads and what
  * aims it, the wheel and the pedals, where the coins go (player 1's key `cap`, `between` « or », his button `cap2`), a computer's
  * Ctrl+Alt+K. Translated; `accent`: drawn in the emphasis colour. Returns how many (at most `max`). */
-typedef struct { int icon; bool accent; char text[120], cap[24], cap2[24], between[16]; } RrhkHelpLine;
+/* The longest key cap the help and the options draw, in characters (« Ctrl+Umschalt+F1 », a computer's in German, R26): every
+ * buffer of a cap is RRHK_KEY_CAP_MAX + 1, and a longer key is drawn as plain text, never cut nor copied past its buffer. */
+#define RRHK_KEY_CAP_MAX 16
+typedef struct { int icon; bool accent; char text[120], cap[RRHK_KEY_CAP_MAX + 1], cap2[RRHK_KEY_CAP_MAX + 1], between[16]; } RrhkHelpLine;
+/* The key cap a help line or an options row starts with, in `cap` (RRHK_KEY_CAP_MAX + 1 bytes; empty: none); returns its text
+ * after the key. A help line's key is a function key, a key followed by two spaces or a combination with '+'; a row's, a function
+ * key, M or `, after modifiers (« Ctrl+F3 »). For the self-test too. */
+const char *rrhk_help_key_of(const char *line, char cap[RRHK_KEY_CAP_MAX + 1]);
+const char *rrhk_row_key(const char *text, char cap[RRHK_KEY_CAP_MAX + 1]);
 int rrhk_help_special(RrhkHelpLine *out, int max);
 void rrhk_wheel_now(int player, bool *wheel, bool *pedals);
 void rrhk_motion_load(void);
@@ -390,6 +398,11 @@ void rrhk_title_marks(const RrhkMenuCtx *c);
  * page's name (translated, or NULL) under it; their body starts at RRHK_TITLE_BODY. */
 #define RRHK_TITLE_BODY 31
 void rrhk_menu_title(const RrhkMenuCtx *c, const char *page);
+void rrhk_menu_part_title(const RrhkMenuCtx *c, int y, const char *translated);   /* « GRAPHICS ──── », « IN THIS GAME ──── » */
+/* Review B1: the F1 page's body scrolls when it is taller than the panel: Up / Down move it a line; its height, the first unit
+ * shown and the room it has (units), for the self-test. */
+void rrhk_help_scroll(int lines);
+void rrhk_help_layout(int *height, int *first, int *room);
 void rrhk_toggle_settings(void);
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */

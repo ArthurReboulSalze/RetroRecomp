@@ -600,6 +600,8 @@ void rrhk_poll_events(RrhkRun *run) {
             run->pending_state = key == SDL_SCANCODE_F9 ? 2 : 1;
         } else if ((key == SDL_SCANCODE_M || key == SDL_SCANCODE_GRAVE) && (from_row || (sound_keys_open() && !key_bound(key) && !rrhk_options_component(key, -1)))) {
             if (key == SDL_SCANCODE_M) toggle_mute(); else toggle_max_speed();
+        } else if (rrhk.menu == RRHK_MENU_HELP && (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN)) {
+            rrhk_help_scroll(key == SDL_SCANCODE_DOWN ? 1 : -1);      /* review B1: a page taller than the panel */
         } else if (rrhk.menu == RRHK_MENU_GRAPHICS) {
             graphics_key(run, key);
         } else if (rrhk.menu == RRHK_MENU_HUB) {

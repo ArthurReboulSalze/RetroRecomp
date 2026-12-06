@@ -2067,6 +2067,7 @@
     "Precision mode ON": "Режим точности ВКЛ",
     "Precision mode OFF": "Режим точности ВЫКЛ",
     "Everything exact, without the shortcuts.": "Всё точно, без упрощений.",
-    "Left/Right: page": "Влево/вправо: страница"
+    "Left/Right: page": "Влево/вправо: страница",
+    "Restore graphics defaults": "Графика по умолчанию"
   }
 }

@@ -297,21 +297,23 @@ first). No console of this release declares any of them, so nothing below appear
   still does). Each player's gamepad page of F2 ends with a **Stick dead zone** row: Enter steps it by 5% up to 30%, Delete
   sets it back to 0% (the default: the raw stick). Kept as `deadzone` in `[<Console>.Gamepad.PlayerN]`.
 - **More controls**: a pad of up to twenty controls (seventeen on a PlayStation). A control page of F2 then shows fourteen rows at
-  a time and scrolls with Up/Down (`^` and `v` at the right edge say more rows lie above or below). Where the machine's pad has
+  a time and scrolls with Up/Down (small arrows at the right edge say more rows lie above or below). Where the machine's pad has
   L2 and R2, the triggers of the controller can be those buttons (bindable in F2 by pulling them; the machine's defaults may put
   them there). Only a trigger that is **bound** to a control of player 1 stops being the fast-forward or maximum-speed control;
   an unbound trigger keeps it, and Tab and the backquote key always do.
-- **More options**: the options page of F2 shows fourteen rows at a time and scrolls the same way when a machine adds more.
-- **Filter on the graphics page**: sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth are pixel-art
+- **More options**: F2's options are one list in three parts, Graphics, Misc and Optimisations (HOST_KIT D57); it shows thirteen
+  lines at a time and scrolls the same way.
+- **Filter in the Graphics part**: sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth are pixel-art
   filters and are not offered on a 3D machine (since 1.11.1; a saved one reads as sharp pixels). Scanlines need a window at
   least twice as tall as the picture's rows and a picture of 300 lines or fewer (since 1.11.1, every machine: a 480-line
   picture has no dark lines); otherwise the Filter row says "(not at this size)" and the picture is shown without the filter.
 - **Vibration**: a row **Vibration: ON/OFF** of the options page, on by default, the same setting for every such machine
   (`[Manettes] rumble`).
-- **F3, the graphics page**: one row per option of the machine's renderer (internal resolution and the like; Left/Right or
-  Enter/A change it at once), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row,
+- **F3, the Graphics part of the options**: F3 opens the options list on it (since the next release; before, a page of its own).
+  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row,
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
-  the CRT look; **Console resolution** reduces it to the console's lines first, a television picture), and **Restore defaults**.
+  the CRT look; **Console resolution** reduces it to the console's lines first, a television picture), and **Restore graphics
+  defaults**.
   Esc, B or F3 closes it; the game waits meanwhile. Kept under `[<Console>.Video]`.
 - **Change disc**: a control of the F2 pages like the others (its default key is the machine's); in play it takes the next
   disc, after the last the first, and shows "Disc 2/3".

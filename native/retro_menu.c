@@ -183,18 +183,34 @@ void rr_menu_layout(SDL_Renderer *renderer, int *x, int *y, int *scale) {
     int k = SDL_min(w / 256, h / 192); if (k < 1) k = 1;
     *x = (w - 256 * k) / 2; *y = (h - 192 * k) / 2; *scale = k;
 }
-/* G1 (Arthur, 6 December 2026, choice B): the same canvas at `percent` of the size rr_menu_layout gives it, centred, the game
- * visible around it. The unit stays whole (the font and the pixel art keep their sharp edges): the nearest to `percent` of
- * rr_menu_layout's, never under 2 where that one is 2 or more (a small window keeps its text readable). */
+/* G1 (Arthur, 6 December 2026, choice B): the same canvas at `percent` of the window, centred, the game visible around it. The
+ * window's own fit is s = min(w / 256, h / 192) (not floored); the unit stays whole (the font and the pixel art keep their sharp
+ * edges): the whole unit whose share k / s lies between percent - 6 and percent + 9 (60 to 75 % for 66) and is the nearest to
+ * `percent`; where no whole unit lands there (1280 x 720: 2 is 53 %, 3 is 80 %), the nearest to `percent`, the smaller on a tie.
+ * Never under 2 where the window fits 2 or more (a small window keeps its text readable), never past rr_menu_layout's. */
+int rr_menu_panel_unit(int w, int h, int percent) {
+    const double fit = SDL_min(w / 256.0, h / 192.0);
+    int full = SDL_min(w / 256, h / 192); if (full < 1) full = 1;
+    if (percent <= 0 || percent >= 100 || full <= 2) return full;
+    const double want = fit * percent / 100.0, low = fit * (percent - 6) / 100.0, high = fit * (percent + 9) / 100.0;
+    int best = 0;
+    for (int k = 2; k <= full; ++k)
+        if (k >= low - 1e-9 && k <= high + 1e-9 && (!best || SDL_fabs(k - want) < SDL_fabs(best - want))) best = k;
+    if (!best) {
+        best = 2;
+        for (int k = 2; k <= full; ++k) if (SDL_fabs(k - want) < SDL_fabs(best - want) - 1e-9) best = k;
+    }
+    return best;
+}
 void rr_menu_panel_layout(SDL_Renderer *renderer, int percent, int *x, int *y, int *scale) {
     int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
-    int k = SDL_min(w / 256, h / 192); if (k < 1) k = 1;
-    if (percent > 0 && percent < 100 && k > 2) { k = (k * percent + 50) / 100; if (k < 2) k = 2; }
+    const int k = rr_menu_panel_unit(w, h, percent);
     *x = (w - 256 * k) / 2; *y = (h - 192 * k) / 2; *scale = k;
 }
 
 void rr_menu_box(SDL_Renderer *r, int ox, int oy, int unit,
                  int x, int y, int w, int h, int red, int green, int blue, int alpha) {
+    if (!r) return;      /* a page measuring itself (rr_menu_extent) */
     SDL_Rect rect = {ox + x * unit, oy + y * unit, w * unit, h * unit};
     SDL_SetRenderDrawColor(r, red, green, blue, alpha); SDL_RenderFillRect(r, &rect);
 }
@@ -210,8 +226,24 @@ void rr_menu_text_fit(SDL_Renderer *r, int ox, int oy, int unit, int x, int y,
 }
 /* The same without a look-up in the catalogue: for text that is already translated (a part of a translated line, a key's
  * name), which must not be translated a second time ("Enter" is itself an entry). */
+static int text_bottom, text_tops[64], text_lines;
+void rr_menu_extent_reset(void) { text_bottom = 0; text_lines = 0; }
+int rr_menu_extent(void) { return text_bottom; }
+int rr_menu_extent_lines(int *tops, int max) {
+    const int n = text_lines < max ? text_lines : max;
+    for (int i = 0; i < n; ++i) tops[i] = text_tops[i];
+    return n;
+}
+static void extent_line(int y) {      /* the distinct tops of the text drawn, in order */
+    int i = 0;
+    while (i < text_lines && text_tops[i] < y) ++i;
+    if ((i < text_lines && text_tops[i] == y) || text_lines >= (int)(sizeof text_tops / sizeof text_tops[0])) return;
+    memmove(text_tops + i + 1, text_tops + i, (size_t)(text_lines - i) * sizeof text_tops[0]);
+    text_tops[i] = y; ++text_lines;
+}
 void rr_menu_text_plain(SDL_Renderer *r, int ox, int oy, int unit, int x, int y,
                         int available, const char *s, int red, int green, int blue) {
+    if (s && *s) { if (y + GH > text_bottom) text_bottom = y + GH; extent_line(y); }   /* counted even with no renderer: a page measuring itself */
     if (!s || r != font_renderer || !use_font_unit(unit)) return;
     SDL_SetTextureColorMod(font, red, green, blue);
     int width=rr_menu_text_width(s), offset=0;
@@ -547,6 +579,7 @@ int rr_menu_block(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, int k
 
 /* A key cap: the key's name on a lighter plate, one text line tall. Returns its width. */
 static int keycap_width(const char *label, size_t length) { (void)label; return (int)length * GW + 4; }
+int rr_menu_keycap_width(const char *label) { return label && *label ? keycap_width(label, strlen(label)) : 0; }
 static int keycap(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, const char *label, size_t length) {
     char text[40];
     if (length >= sizeof text) length = sizeof text - 1;

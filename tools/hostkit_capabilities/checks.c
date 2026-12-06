@@ -145,7 +145,16 @@ static void reset(void) { ++resets; }
 static void pause_machine(bool paused) { (void)paused; }
 static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; return 0; }
 static uint64_t zero(void) { return 0; }
-static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) { (void)ui; (void)ctx; (void)y; }
+/* Review B1: a machine page as long as the tallest ones (an arcade board's three lines, a computer's, and more), when asked. */
+static int help_extra, help_end;
+static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
+    (void)ui;
+    char line[48];
+    for (int i = 0; i < help_extra; ++i, y += RR_MENU_LINE) {
+        snprintf(line, sizeof line, "Machine control line %d of %d", i + 1, help_extra);
+        rrhk_menu_line(ctx, y, line);
+    }
+}
 static bool script_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]) {
     (void)frame;
     if (!scripted || player) return false;
@@ -191,6 +200,16 @@ static Uint32 frame_digest;
 static int blue_seen;
 static bool want_version;            /* G11: count the version line's pixels on the F1 page */
 static bool want_arrows;             /* the scroll arrows of the list drawn, counted in the next picture */
+static void save_window(const char *name) {      /* the window as presented last (RR_HELP_SHOTS only) */
+    SDL_Renderer *renderer = SDL_GetRenderer(rrhk_window());
+    int w = 0, h = 0;
+    SDL_GetRendererOutputSize(renderer, &w, &h);
+    SDL_Surface *shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (shot && SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0) SDL_SaveBMP(shot, name);
+    if (shot) SDL_FreeSurface(shot);
+}
+static bool want_help_bands;         /* review B1: the F1 page's text below its body, below the panel, and its arrows */
+static int band_gap, band_below, band_up, band_down;
 static int arrows_up, arrows_down, arrows_all;
 static int version_pixels = -1;
 static Uint32 digest_frame(SDL_Renderer *renderer) {
@@ -235,6 +254,22 @@ static void before_present(SDL_Renderer *renderer) {
                 if (y >= 151 * unit && y < 161 * unit) ++arrows_down;
             }
         want_arrows = false;
+    }
+    if (want_help_bands && rrhk_ui()->menu == RRHK_MENU_HELP) {
+        int ox, oy, unit;
+        rr_menu_panel_layout(renderer, RRHK_PANEL_PERCENT, &ox, &oy, &unit);
+        band_gap = band_below = band_up = band_down = 0;
+        for (int y = 0; y < 192 * unit; ++y)
+            for (int x = 6 * unit; x < 250 * unit; ++x) {
+                const Uint32 v = read_pixel(renderer, ox + x, oy + y);
+                const bool text = v == 0xefc64fu || v == 0xffde80u || v == 0xc4a048u;     /* gold, accent, hint */
+                if (!text) continue;
+                if (y >= 173 * unit && y < 175 * unit) ++band_gap;          /* between the body and the foot */
+                if (y >= 186 * unit) ++band_below;                         /* below the panel */
+                if (x >= 244 * unit && y >= 31 * unit && y < 41 * unit) ++band_up;
+                if (x >= 244 * unit && y >= 163 * unit && y < 173 * unit) ++band_down;
+            }
+        want_help_bands = false;
     }
     if (want_version && rrhk_ui()->menu == RRHK_MENU_HELP) {      /* G11: the version line at the foot of the F1 page, drawn */
         int ox, oy, unit;
@@ -1495,6 +1530,9 @@ static void ring_title_script(void) {
 static RrhkMachine ring_machine;
 static RrhkAction coin_actions[ACTIONS];
 static bool always(void) { return true; }
+static bool never(void) { return false; }
+/* A computer's longest key cap in German after R26, sixteen characters, among the machine's own help lines. */
+static void long_cap_lines(int slot, const char **lines, int *count) { if (slot == 0) lines[(*count)++] = "Ctrl+Umschalt+F1  Neustart"; }
 static void help_page_script(void) {
     RrhkUi *ui = rrhk_ui();
     RrhkHelpLine lines[8];
@@ -1519,10 +1557,105 @@ static void help_page_script(void) {
         CHECK(n == 3 && !strncmp(lines[0].text, "Pistolet actif : joueur 1 (", 27) && !strcmp(lines[2].text, "Pieces :"));
         rr_language_set(0);
         CHECK(!strcmp(rr_menu_build_label(), "Retro-Recomp vdev"));      /* no RR_RECOMP_VERSION in this build */
+        {   /* the key caps: one size, RRHK_KEY_CAP_MAX + 1, the longest (« Ctrl+Umschalt+F1 », 16) a cap, a longer key plain text */
+            char cap[RRHK_KEY_CAP_MAX + 1];
+            CHECK(!strcmp(rrhk_help_key_of("Ctrl+Umschalt+F1  Neustart", cap), "Neustart") && !strcmp(cap, "Ctrl+Umschalt+F1"));
+            CHECK(!strcmp(rrhk_help_key_of("Ctrl+Umschalt+F12  Neustart", cap), "Ctrl+Umschalt+F12  Neustart") && !cap[0]);
+            CHECK(!strcmp(rrhk_help_key_of("F5  Reduce sprite flicker", cap), "Reduce sprite flicker") && !strcmp(cap, "F5"));
+            CHECK(!strcmp(rrhk_row_key("Ctrl+F3 Filter: Sharp pixels", cap), "Filter: Sharp pixels") && !strcmp(cap, "Ctrl+F3"));
+            CHECK(!strcmp(rrhk_row_key("Ctrl+Umschalt+F1 Neustart", cap), "Neustart") && !strcmp(cap, "Ctrl+Umschalt+F1"));
+            CHECK(!strcmp(rrhk_row_key("Ctrl+Umschalt+F12 Neustart", cap), "Ctrl+Umschalt+F12 Neustart") && !cap[0]);
+            CHECK(!strcmp(rrhk_row_key("M Sound: ON", cap), "Sound: ON") && !strcmp(cap, "M"));
+            CHECK(!strcmp(rrhk_row_key("F1-F12 keys: Retro-Recomp", cap), "F1-F12 keys: Retro-Recomp") && !cap[0]);
+            CHECK(sizeof ((RrhkHelpLine *)0)->cap == RRHK_KEY_CAP_MAX + 1 && RRHK_KEY_CAP_MAX == 16);
+        }
         want_version = true;
         break; }
-    case 4: CHECK(!want_version && version_pixels > 20); key(SDL_SCANCODE_ESCAPE); break;
-    case 5: CHECK(ui->menu == 0); stop = true; break;
+    case 4: {
+        CHECK(!want_version && version_pixels > 20);
+        int height, first, room;
+        rrhk_help_layout(&height, &first, &room);
+        CHECK(height > 0 && first == 0);      /* opened at its top */
+        /* review S5: where the machine's coins count nothing (the Neo Geo as an AES), no « Coins: » line */
+        ring_machine.coin_slot = never;
+        RrhkHelpLine lines[8];
+        CHECK(rrhk_help_special(lines, 8) == 2);
+        ring_machine.coin_slot = NULL;
+        /* review B1: twelve lines of the machine's own under the keys and « In this game »: the page scrolls, nothing is drawn
+         * between its body and its foot nor below the panel */
+        help_extra = 12;
+        want_help_bands = true;
+        break; }
+    case 5: break;      /* measured at the frame drawn */
+    case 6: {
+        int height, first, room;
+        rrhk_help_layout(&height, &first, &room);
+        CHECK(height > room && first == 0);
+        CHECK(!want_help_bands && band_gap == 0 && band_below == 0 && band_up == 0 && band_down > 0);
+        for (int k = 0; k < 40; ++k) key(SDL_SCANCODE_DOWN);       /* to its end, and past it */
+        break; }
+    case 7: {
+        int height, first, room;
+        rrhk_help_layout(&height, &first, &room);
+        CHECK(ui->menu == RRHK_MENU_HELP && first > 0 && height - first <= room && height - first > room - 2 * RR_MENU_LINE);
+        help_end = first;      /* its end: the rest fits, a whole line at the top */
+        want_help_bands = true;
+        break; }
+    case 8: break;
+    case 9:
+        CHECK(!want_help_bands && band_gap == 0 && band_below == 0 && band_up > 0 && band_down == 0);
+        key(SDL_SCANCODE_UP);
+        break;
+    case 10: {
+        int height, first, room;
+        rrhk_help_layout(&height, &first, &room);
+        CHECK(first < help_end && first >= help_end - 2 * RR_MENU_LINE);     /* a line back */
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_F1);       /* opened again: from its top */
+        break; }
+    case 11: break;
+    case 12: {
+        int height, first, room;
+        rrhk_help_layout(&height, &first, &room);
+        CHECK(ui->menu == RRHK_MENU_HELP && first == 0);
+        help_extra = 0;
+        key(SDL_SCANCODE_ESCAPE);
+        break; }
+    case 13: CHECK(ui->menu == 0); stop = true; break;
+    default: break;
+    }
+}
+
+/* Review B1's pictures (only with RR_HELP_SHOTS set: help-<name>.bmp beside the executable, nothing checked by them): the F1
+ * page of machines with the same lines as an arcade board (a Coin control, three lines of its own: CPS-1, the Sega boards) and a
+ * computer (F5 and F11 lines of its own, two control lines, its keyboard: the Amiga), in English and in German, at 1920 x 1080. */
+static const char *shot_name;
+static void arcade_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
+    (void)ui;
+    rrhk_menu_line(ctx, y, rr_tr("Arrows; S/D/F + E/R/T: buttons 1-6"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rr_tr("Enter: Start; Shift/Back: coin"));
+    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rr_tr("Sound CPU: native code"));
+}
+static void computer_lines(int slot, const char **lines, int *count) {
+    lines[(*count)++] = rr_tr(slot == 0 ? "F5  Fast loading (hold)" : "F11 Pause");
+}
+static void computer_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
+    (void)ui;
+    rrhk_menu_line(ctx, y, rr_tr("Tab: game / computer shortcuts"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Ctrl+Alt+K: keyboard only (F1-F10 in game)", "Ctrl+Alt+K : clavier seul (F1-F10 au jeu)"));
+}
+static void help_shot_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    char name[96];
+    switch (step++) {
+    case 0: SDL_SetWindowSize(rrhk_window(), 1920, 1080); key(SDL_SCANCODE_F1); break;
+    case 4: case 9:
+        snprintf(name, sizeof name, "help-%s-%s.bmp", shot_name, step == 5 ? "en" : "de");
+        save_window(name);
+        if (step == 5) { rr_language_set(4); ui->language = 4; }        /* German */
+        break;
+    case 10: rr_language_set(0); ui->language = 0; key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); break;
+    case 13: snprintf(name, sizeof name, "help-%s-en-end.bmp", shot_name); save_window(name); key(SDL_SCANCODE_ESCAPE); break;
+    case 15: stop = true; break;
     default: break;
     }
 }
@@ -1575,6 +1708,25 @@ static void precision_script(void) {
         break;
     case 2: {
         CHECK(precise == 0 && !strcmp(ui->status, "Precision mode OFF"));
+        {   /* review S4: in a match no seat changes it alone (a guest: the host's; the host: not yet, until a machine sets it) */
+            rrhk_session_on = true;
+            rrhk_option_select(rrhk_option_index(RRHK_KEY_PRECISION));
+            SDL_Event enter; SDL_zero(enter);
+            enter.type = SDL_KEYDOWN; enter.key.state = SDL_PRESSED; enter.key.keysym.scancode = SDL_SCANCODE_RETURN;
+            CHECK(rrhk_option_page_event(NULL, &enter) == -1);
+            rrhk_session_on = false;
+            CHECK(precise == 0 && !strcmp(ui->status, "Not during a multiplayer game"));
+        }
+        /* review S1: 60 to 75 % of the window where a whole unit lands there (1080p 71 %, 1440p 67 %, 2160p 62 %, 1366 x 768
+         * 75 %); 1280 x 720 has none (2 is 53 %, 3 is 80 %): the nearest, 2; a window of 2 or less keeps its own */
+        CHECK(rr_menu_panel_unit(1920, 1080, 66) == 4 && rr_menu_panel_unit(2560, 1440, 66) == 5 && rr_menu_panel_unit(3840, 2160, 66) == 7);
+        CHECK(rr_menu_panel_unit(1366, 768, 66) == 3 && rr_menu_panel_unit(1536, 1152, 66) == 4 && rr_menu_panel_unit(768, 672, 66) == 2);
+        CHECK(rr_menu_panel_unit(1280, 720, 66) == 2 && rr_menu_panel_unit(640, 480, 66) == 2 && rr_menu_panel_unit(300, 200, 66) == 1);
+        {   const int sizes[][2] = {{1920, 1080}, {2560, 1440}, {3840, 2160}, {1366, 768}, {1680, 1050}, {1536, 1152}};
+            for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; ++i) {
+                const double fit = SDL_min(sizes[i][0] / 256.0, sizes[i][1] / 192.0), share = rr_menu_panel_unit(sizes[i][0], sizes[i][1], 66) / fit;
+                CHECK(share >= 0.60 - 1e-9 && share <= 0.75 + 1e-9);
+            } }
         /* G1: 66 % of a 1536 x 1152 window is a unit of 4 (100 %: 6); a window of 640 x 480 keeps its unit of 2 */
         SDL_Surface *big = SDL_CreateRGBSurfaceWithFormat(0, 1536, 1152, 32, SDL_PIXELFORMAT_ARGB8888);
         SDL_Renderer *soft = big ? SDL_CreateSoftwareRenderer(big) : NULL;
@@ -2739,10 +2891,22 @@ int main(int argc, char **argv) {
         memcpy(coin_actions, actions, sizeof coin_actions);
         coin_actions[A_SELECT].name = "Coin";
         ring->actions = coin_actions;
+        ring->help_lines = long_cap_lines;          /* a sixteen-character cap drawn on the page */
         begin(help_page_script);
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
-        CHECK(step >= 6); }
+        CHECK(step >= 14); }
 
+    /* last: review B1's pictures, on request only (the window grows: nothing after them) */
+    if (getenv("RR_HELP_SHOTS")) {
+        RrhkMachine arcade = full, computer = full;
+        memcpy(coin_actions, actions, sizeof coin_actions);
+        coin_actions[A_SELECT].name = "Coin";
+        arcade.actions = coin_actions; arcade.help_controls = arcade_controls; arcade.gfx_options = NULL; arcade.gfx_option_count = 0;
+        shot_name = "arcade"; begin(help_shot_script); CHECK(rrhk_main(&arcade, "Capabilities", 2) == 0);
+        computer.keyboard_pad = always; computer.help_lines = computer_lines; computer.help_controls = computer_controls;
+        computer.gfx_options = NULL; computer.gfx_option_count = 0;
+        shot_name = "computer"; begin(help_shot_script); CHECK(rrhk_main(&computer, "Capabilities", 2) == 0);
+    }
     if (stick) SDL_JoystickClose(stick);
     SDL_Quit();
     free(picture);

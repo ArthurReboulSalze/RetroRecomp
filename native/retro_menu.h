@@ -54,6 +54,12 @@ void rr_menu_shutdown(void);
 void rr_menu_layout(SDL_Renderer *renderer, int *x, int *y, int *scale);
 /* The canvas at `percent` of rr_menu_layout's size, centred, with a whole unit (G1: the host kit's menus at 66 %). */
 void rr_menu_panel_layout(SDL_Renderer *renderer, int percent, int *x, int *y, int *scale);
+int rr_menu_panel_unit(int w, int h, int percent);     /* its unit for a w x h output */
+/* The bottom (in units) of the lowest text drawn since rr_menu_extent_reset, counted even with a NULL renderer: a page drawn once
+ * with no renderer measures its own height. */
+void rr_menu_extent_reset(void);
+int rr_menu_extent(void);
+int rr_menu_extent_lines(int *tops, int max);    /* the distinct tops of that text, in order; how many (at most 64) */
 void rr_menu_box(SDL_Renderer *renderer, int ox, int oy, int unit,
                  int x, int y, int w, int h, int red, int green, int blue, int alpha);
 void rr_menu_text(SDL_Renderer *renderer, int ox, int oy, int unit,
@@ -115,6 +121,7 @@ int rr_menu_block(SDL_Renderer *renderer, int ox, int oy, int unit, int x, int y
                   int red, int green, int blue);
 /* A key cap around `label` as it is (already translated); returns its width. */
 int rr_menu_keycap(SDL_Renderer *renderer, int ox, int oy, int unit, int x, int y, const char *label);
+int rr_menu_keycap_width(const char *label);    /* the width rr_menu_keycap would draw, 0 for none */
 /* A hint line such as "Enter: remap | Left/Right: page": the keys become key caps. Wider than `available`, it is drawn as
  * plain narrowed text. */
 int rr_menu_hints_width(const char *text);

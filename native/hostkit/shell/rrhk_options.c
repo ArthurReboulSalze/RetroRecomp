@@ -428,7 +428,7 @@ static RrhkOptionRows option_rows(void) {
     }
     machine_rows(&d, &own, RRHK_PART_GRAPHICS);
     if (m->gfx_option_count > 0)
-        rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + rrhk_graphics_rows() - 1, RR_ICON_ROW_RESTORE, "%s", rr_tr("Restore defaults"));
+        rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + rrhk_graphics_rows() - 1, RR_ICON_ROW_RESTORE, "%s", rr_tr("Restore graphics defaults"));
     /* ---- Misc ---- */
     d.part_now = RRHK_PART_MISC;
     /* D36, 3 December 2026 (Arthur): which settings this game uses; not in a session, which never reads a profile */
@@ -446,6 +446,9 @@ static RrhkOptionRows option_rows(void) {
     shared_row(&d, &shared, RR_ROW_AUDIO);
     shared_row(&d, &shared, RR_ROW_DEVICE);
     shared_row(&d, &shared, RR_ROW_FKEYS);
+    for (int i = 0; i < shared.count; ++i)      /* review N7: a shared row added later, not placed above, is never lost */
+        if (shared.keys[i] != SDL_SCANCODE_M && shared.keys[i] != RR_ROW_VOLUME && shared.keys[i] != RR_ROW_AUDIO &&
+            shared.keys[i] != RR_ROW_DEVICE && shared.keys[i] != RR_ROW_FKEYS) add_row(&d, shared.keys[i], shared.text[i]);
     /* 1.7.4: the plates of the first seconds (F1, F2, Esc, the gamepad's combinations, a computer's keyboard) may be turned off. */
     rrhk_option_row(&d, RRHK_KEY_START_HELP, "Start-up reminders: %s", rr_tr(rrhk_start_help() ? "ON" : "OFF"));
     /* 1.9.0: in a session, the plate that names who holds the controls in turns may be hidden ([Interface] turn_badge). */
@@ -560,14 +563,16 @@ int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
                       key == SDL_SCANCODE_KP_PLUS || button == SDL_CONTROLLER_BUTTON_A;
     if (!back && !next) return 0;
     const int row = rr_options.row, own = all.keys[row];
-    rr_options.status[0] = 0;
+    rr_options.status[0] = 0; rrhk.status[0] = 0;
     if (own >= RRHK_KEY_GFX_ROW && own < RRHK_KEY_GFX_ROW + RRHK_MAX_GFX_OPTIONS + 4) {
         rrhk_graphics_row(run, own - RRHK_KEY_GFX_ROW, back);
         return -1;
     }
     if (own == RRHK_KEY_PRECISION) {
         const RrhkMachine *m = rrhk.machine;
-        if (m->precision) rrhk_notice(rr_tr(m->precision(!m->precision(-1)) ? "Precision mode ON" : "Precision mode OFF"), 1800);
+        /* review S4: it changes the run, so never by one seat in a match (the host's relaunch is to come with the first machine) */
+        if (rrhk_session_on) rrhk_notice(rr_tr(rrhk_session_guest() ? "Set by the host in multiplayer" : "Not during a multiplayer game"), 1800);
+        else if (m->precision) rrhk_notice(rr_tr(m->precision(!m->precision(-1)) ? "Precision mode ON" : "Precision mode OFF"), 1800);
         return -1;
     }
     /* the shared rows and the function keys, as game_options.h runs them: that row alone, pressed with Enter or - */
@@ -585,14 +590,19 @@ int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
 }
 
 /* G4: a row's text says the function first, its shortcut key at the end in a key cap: « Filter: Sharp pixels [F3] ». The rows keep
- * their catalogue form, « F3 Filter: %s », « M Sound: %s », « ` Max speed: %s »: a first word that is a function key, M or ` becomes
- * the cap. */
-static const char *row_key(const char *text, char cap[8]) {
-    size_t n = 0;
+ * their catalogue form, « F3 Filter: %s », « M Sound: %s », « ` Max speed: %s », and on a computer « Ctrl+F3 Filter: %s » (R26): a
+ * first word that is a function key, M or `, after any modifiers (« Ctrl+ », « Ctrl+Umschalt+ »), becomes the cap, if it is no
+ * longer than RRHK_KEY_CAP_MAX. */
+const char *rrhk_row_key(const char *text, char cap[RRHK_KEY_CAP_MAX + 1]) {
+    size_t n = 0, key = 0;
     while (text[n] && text[n] != ' ') ++n;
-    bool function = n >= 2 && n <= 3 && text[0] == 'F';
-    for (size_t i = 1; function && i < n; ++i) if (text[i] < '0' || text[i] > '9') function = false;
-    if (!text[n] || !(function || (n == 1 && (text[0] == 'M' || text[0] == '`')))) { cap[0] = 0; return text; }
+    for (size_t i = 0; i < n; ++i) if (text[i] == '+') key = i + 1;       /* the key after the last modifier */
+    const size_t k = n - key;
+    bool function = k >= 2 && k <= 3 && text[key] == 'F';
+    for (size_t i = key + 1; function && i < n; ++i) if (text[i] < '0' || text[i] > '9') function = false;
+    const bool single = k == 1 && (text[key] == 'M' || text[key] == '`');
+    cap[0] = 0;
+    if (!text[n] || n > RRHK_KEY_CAP_MAX || !(function || single)) return text;
     memcpy(cap, text, n); cap[n] = 0;
     return text + n + 1;
 }
@@ -616,12 +626,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         const int y = RRHK_TITLE_BODY + (i - first) * RR_MENU_LINE;
         const OptionLine *line = &lines[i];
         if (line->kind == LINE_TITLE) {      /* GRAPHICS, MISC, OPTIMISATIONS: the part's name and a rule after it */
-            char name[48];
-            rr_menu_ascii_text(rr_tr(part_names[line->part]), name, sizeof name);
-            for (char *p = name; *p; ++p) if (*p >= 'a' && *p <= 'z') *p = (char)(*p - 'a' + 'A');
-            const int width = rr_menu_text_width(name);
-            rr_menu_text_plain(renderer, c.ox, c.oy, c.unit, 14, y, 150, name, RR_MENU_ACCENT);
-            rr_menu_box(renderer, c.ox, c.oy, c.unit, 18 + width, y + 5, 224 - width, 1, RR_MENU_SHADE, 255);
+            rrhk_menu_part_title(&c, y, rr_tr(part_names[line->part]));
             continue;
         }
         if (line->kind == LINE_NOTE) {
@@ -635,9 +640,9 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
             rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, y, ">", RR_MENU_ACCENT);
         }
         rrhk_draw_icon(renderer, c.ox, c.oy, c.unit, 20, y, all.icons[row] >= 0 ? all.icons[row] : rrhk_option_icon(all.keys[row]), NULL);
-        char cap[8];
-        const char *text = row_key(all.text[row], cap);
-        const int cap_w = cap[0] ? (int)strlen(cap) * 5 + 4 : 0, room = 210 - (cap_w ? cap_w + 3 : 0);
+        char cap[RRHK_KEY_CAP_MAX + 1];
+        const char *text = rrhk_row_key(all.text[row], cap);
+        const int cap_w = rr_menu_keycap_width(cap), room = 210 - (cap_w ? cap_w + 3 : 0);
         int width = rr_menu_text_width(text); if (width > room) width = room;
         rr_menu_text_plain(renderer, c.ox, c.oy, c.unit, 32, y, room, text, RR_MENU_GOLD);
         if (cap_w) rr_menu_keycap(renderer, c.ox, c.oy, c.unit, 35 + width, y, cap);
@@ -651,6 +656,9 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
                          first + OPTION_SHOWN < n);
     const bool computer = all.keys[rr_options.row] == RR_ROW_FKEYS;
     if (rr_options.status[0]) rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, rr_options.status, RR_MENU_GOLD);
+    /* review S3: what a row said (a 3D machine's graphics note, « Config unavailable », Precision's notice): the notices are not drawn
+     * over a menu, so the list shows it, until the next change (as the former graphics page did) */
+    else if (rrhk.status[0]) rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, rrhk.status, RR_MENU_GOLD);
     else rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228,
                        rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change"), RR_MENU_HINT);
     rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);

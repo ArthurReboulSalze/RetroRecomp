@@ -2067,6 +2067,7 @@
     "Precision mode ON": "精确模式 开",
     "Precision mode OFF": "精确模式 关",
     "Everything exact, without the shortcuts.": "全部精确，不走捷径。",
-    "Left/Right: page": "左/右：翻页"
+    "Left/Right: page": "左/右：翻页",
+    "Restore graphics defaults": "恢复默认图形设置"
   }
 }

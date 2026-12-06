@@ -1362,17 +1362,29 @@ X68000 too, without asking again**.
   `help_lines` and their translations are read as before. Under the keys, **IN THIS GAME** (only when there is something to say):
   each gun the game reads and what aims it now, the wheel and the pedals of a cabinet (D50, `rrhk_special_now`), where the coins go
   (player 1's key and button of the control named « Coin ») and, on a computer, « Whole keyboard to the game: Ctrl+Alt+K »
-  (`rrhk_help_special` composes them, translated). Then the console's own controls, as before. At the foot, right, one discreet
+  (`rrhk_help_special` composes them, translated; the coins only where they count now, `RrhkMachine.coin_slot`: the Neo Geo as
+  an AES says no). Then the console's own controls, as before. The body is measured before it is drawn (drawn once with no
+  renderer, `rr_menu_extent`: its height and the top of each line of text) and drawn clipped to the whole lines between the head
+  and the foot, never past them nor half a line; taller than that (an arcade board or a computer in German, a gun game with its
+  lines), it scrolls a line at a time with Up / Down (the D-pad), with D59's arrows, and opens again at its top. Every key cap
+  is at most `RRHK_KEY_CAP_MAX` (16) characters, one size for every buffer of a cap (« Ctrl+Umschalt+F1 », R26); a longer key is
+  plain text. At the foot, right, one discreet
   ASCII line: `rr_menu_build_label()`, « Retro-Recomp v1.15.0 », from `RR_RECOMP_VERSION`, which every export already compiles in
   and the stamps leave out (`compatibility.py`); the help's former « v1.x » at the right of its title is gone. A computer's own
   page (Tab) is unchanged. Self-test: `tools/hostkit_capabilities_selftest.py` (`help_page_script`: the lines on a gun machine with
-  a wheel game and a Coin control, then with pedals and a computer's keyboard, in English and French; the version line's pixels).
+  a wheel game and a Coin control, then with pedals and a computer's keyboard, in English and French, no coins where the slot
+  counts none; the version line's pixels; a 16-character cap; twelve lines of the machine's own: the page scrolls, nothing is
+  drawn between its body and its foot nor below the panel). With `RR_HELP_SHOTS` set it also saves the page of an arcade board
+  (a Coin control, three lines of its own) and of a computer, in English and German, at 1920 x 1080.
 * <a id="d57"></a>**D57 — The menus at 66 %, the options in one list** (Arthur's choices of 6 December 2026: sheet en-jeu/01 **B**,
   sheet en-jeu/02 **A**; RECAP « En jeu » A, B and G10).
-  * **66 % (G1).** Every menu of the kit (F1, the F2 tiles and pages, the options, Pause, « Quit? ») is the same drawing at 66 % of the
-    size it had, centred (`rr_menu_panel_layout`, `RRHK_PANEL_PERCENT`): the unit stays whole, the nearest to 66 % of the former one
-    (60 to 75 %), never under 2 where the former was 2 or more, so a small window keeps a readable text and every edge stays sharp.
-    The veil covers the panel's canvas only (`rr_menu_begin_panel`): the game stays visible, undimmed, around it. The start-up
+  * **66 % (G1).** Every menu of the kit (F1, the F2 tiles and pages, the options, Pause, « Quit? », « Give the controller ») is
+    the same drawing at 66 % of the window, centred (`rr_menu_panel_layout`, `RRHK_PANEL_PERCENT`). The unit stays whole, so every
+    edge and letter stays sharp: of the window's own fit s = min(w / 256, h / 192), the whole unit whose share lies in 60 to 75 %,
+    the nearest to 66 % (1920 x 1080: 4, 71 %; 2560 x 1440: 5, 67 %; 3840 x 2160: 7, 62 %; 1366 x 768: 3, 75 %). **1280 x 720
+    has none** (2 is 53 %, 3 is 80 %): the nearest, 2. Never under 2 where the window fits 2 or more (a small window keeps a
+    readable text). The veil covers the panel's canvas only (`rr_menu_begin_panel`, and the two questions' boxes): the game stays
+    visible, undimmed, around it. The start-up
     plates, notices, the chat and a computer's keypad keep their size. `retro_menu.c` keeps the font of the unit used before, so
     a frame that draws at both sizes swaps two textures instead of building one.
   * **One list (G2, G3, G4).** The options are one list in three titled parts, GRAPHICS, MISC, OPTIMISATIONS, with RETRO-RECOMP
@@ -1387,10 +1399,13 @@ X68000 too, without asking again**.
     cap (« Filter: Sharp pixels [F3] »): the rows keep their catalogue form and the first word, a function key, M or `, becomes the
     cap. The parts' titles and a row's note are lines of the list: it shows thirteen, scrolls with the selected row (its part's title
     comes into view with a part's first row), Up and Down go over the whole list, Enter / A / + the next value, - the one before, a
-    click Enter; Left/Right turn the ring as before.
+    click Enter; Left/Right turn the ring as before. What a row says (a 3D machine's graphics note, « Config unavailable »,
+    Precision's notice: notices are not drawn over a menu) shows on the list's hint line until the next change, as the graphics
+    page had it. A shared row the list does not place by name still comes, at the end of Misc.
   * **Precision (G10).** `RrhkMachine.precision`: a machine whose exact paths are selectable (rule 13) sets it; the row « Precision
-    mode », first of Optimisations, with « Everything exact, without the shortcuts. » under it, changes the run (the host's in a
-    match). It never undoes an unlock: those stay rows of their own. **No machine sets it yet**: the precision inventory
+    mode », first of Optimisations, with « Everything exact, without the shortcuts. » under it, changes the run: in a match no
+    seat changes it (a guest: « Set by the host in multiplayer »; the host: « Not during a multiplayer game », until the first
+    machine that sets it brings the host's relaunch). It never undoes an unlock: those stay rows of their own. **No machine sets it yet**: the precision inventory
     (6 December 2026) finds no exact path a player could select today but the Atari ST's timer D row, which stays its machine's own;
     each machine joins with its specialist when its exact path is behind a runtime option.
   * **A key fixed on the way.** The MSX family's « Sprite flicker reduction » row (`RRHK_ROW_SPRITES`) had the key of the kit's CRT

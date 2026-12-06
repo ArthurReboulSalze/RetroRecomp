@@ -88,7 +88,7 @@ C buttons are the kit's stick-direction bindings, rebindable in F2 like any butt
 and Y and B are free. F2 shows every binding (the four Stick rows read "Left stick" on the gamepad page) and the stick's dead zone,
 which comes on top of the core's own (a round 15 %). The options page offers **Screen format: 4:3 / 16:9**, kept per game, for a game
 that squeezes a widescreen picture with its own option (GoldenEye 007's Ratio 16:9): at 16:9 the picture is shown 16 wide for 9 high;
-the game and its picture are not changed. F3 opens the graphics page, six rows since 1.7.6: internal resolution (1x, 2x, 4x, 8x),
+the game and its picture are not changed. F3 opens the graphics rows (the first part of the options list since the next release, HOST_KIT D57; a page of their own before), six rows since 1.7.6: internal resolution (1x, 2x, 4x, 8x),
 supersampling (off by default: the renderer draws at twice the internal resolution and reduces the picture by two after the
 console's video interface, so each pixel shown is the mean of four drawn ones, at the size the resolution row gives; at 8x, the
 renderer's largest, it has nothing larger to draw and does nothing; the cost is below), edge smoothing (the console's anti-aliasing, with its divot filter), smooth scaling (the console's horizontal
@@ -96,7 +96,7 @@ filter), dither smoothing, and overscan crop. The overscan crop is **Picture are
 renderer's other settings are fixed at those defaults: no super-sampled read-back, native texture LOD off, Bob deinterlacing (an N64 has no progressive mode
 for an interlaced picture; Bob never combs, and ParaLLEl keeps Weave for 1x with CRT shaders), the gamma dither and native texture
 rectangles on, as the console. A value saved for a removed row is no longer read. The Vibration row
-of the options page turns rumble off. Since 1.11.1 the graphics page's Filter row offers sharp pixels, scanlines, CRT flat and
+of the options page turns rumble off. Since 1.11.1 the graphics rows' Filter row offers sharp pixels, scanlines, CRT flat and
 CRT curved (no Scale2x or xBR, pixel-art filters; a saved one reads as sharp pixels), scanlines draw no dark lines on a 480-line
 picture, the CRT looks keep the internal resolution, and a **CRT picture** row chooses Internal resolution (the default) or
 Console resolution ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)).
