@@ -14,8 +14,9 @@ from . import __version__, hostkit
 
 def prepare_host(project: Path, engine: Path, rom_sha256: str, title: str,
                  *, standard: str = 'ntsc', zapper: bool = False, mapper: int | None = None, four_score: bool = False,
-                 zapper_optional: bool = False) -> None:
-    machine = prepare_machine(project, engine)
+                 zapper_optional: bool = False, exact: bool = False) -> None:
+    # exact: the reference machine, built without any of the fast paths (the conversion option RETRO_RECOMP_NES_EXACT=1).
+    machine = prepare_machine(project, engine, fast_ppu=not exact, fast_audio=not exact, fast_mmc1=not exact, fast_apu=not exact)
     native = stage_native(project, ASSETS / 'native')
     kit = ' '.join(hostkit.stage(project, 'nes'))   # the player shell, below the project (docs/HOST_KIT.md)
     (project / 'retro_nes_config.h').write_text(
@@ -132,6 +133,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--quick-load") && i + 1 < argc) quick_load = argv[++i], headless = true;
         else if (!strcmp(argv[i], "--quick-save") && i + 1 < argc) quick_save = argv[++i], headless = true;
         else if (!strcmp(argv[i], "--quick-save-frame") && i + 1 < argc) quick_frame = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--exact")) rr_nes_exact = true;   /* the reference machine: no deferred clock, no batching (retro_nes.h) */
         else if (!strcmp(argv[i], "--headless")) headless = true;''')
     host = '#define SDL_MAIN_HANDLED\n#include "runtime_feedback.h"\n' + host
     # The hash trace of a headless run also carries, for each frame, the hash of the rendered picture, the hash of the

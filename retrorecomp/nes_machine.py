@@ -137,7 +137,8 @@ def _machine(source: str, *, fast_ppu: bool = True, fast_apu: bool = True) -> st
             '    hw.cpu_addr = addr;\n    hw.cpu_reading = kind == HW_READ;\n    hw_dma_stalls = 0;\n    for (;;) {\n'
             '        if (ticks_done) ticks_done = false;\n'
             '        else if (RR_NES_PAL ? (hw.tick == 1 && rr_ppu_lazy) : hw.tick == 1) {')
-    return source + '\n#include "nes_machine_state.inc"\n'
+    # The run-time switch of the reference machine (host option --exact, native/retro_nes.h): defined once, here.
+    return source + '\nbool rr_nes_exact;\n#include "nes_machine_state.inc"\n'
 
 
 def _ppu(source: str, *, fast_ppu: bool = True) -> str:
@@ -403,7 +404,7 @@ void apu_audio_enable(bool on, int sample_rate)''')
         source = replace_once(source,
             '    uint8_t out[5];\n    apu_channel_levels(out);\n'
             '    double level = audio.pulse_mix[out[0] + out[1]] + audio.tnd_mix[3 * out[2] + 2 * out[3] + out[4]];',
-            '''    if (rr_mix_dirty) {
+            '''    if (rr_mix_dirty || rr_nes_exact) {
         uint8_t out[5];
         apu_channel_levels(out);
         /* Preserve the original float sum before conversion to double. */
@@ -473,7 +474,7 @@ def _mmc1_a12(source: str) -> str:
         '        if (hw_cart.m.a12!=a12) { hw_cart.m.a12=(uint8_t)a12; mmc1_apply(); }',
         '        if (hw_cart.m.a12!=a12) {\n'
         '            hw_cart.m.a12=(uint8_t)a12;\n'
-        '            if ((hw_cart.m.ctrl & MMC1_CTRL_CHR_4K) && ((hw_cart.m.chr0 ^ hw_cart.m.chr1) & 0x1C)) mmc1_apply();\n'
+        '            if (rr_nes_exact || ((hw_cart.m.ctrl & MMC1_CTRL_CHR_4K) && ((hw_cart.m.chr0 ^ hw_cart.m.chr1) & 0x1C))) mmc1_apply();\n'
         '        }')
 
 
@@ -553,6 +554,7 @@ def prepare_machine(project: Path, engine: Path, *, fast_ppu: bool = True,
                 text = replace_once(data.decode('utf-8'), '    uint8_t  tick;',
                     '    uint8_t  pal_bus_pending; /* New bus cycle before cycle-count commit. */\n    uint8_t  tick;')
                 data = text.encode('utf-8')
+                data += b'\n/* Host option --exact: the reference machine (see retro_nes.h). */\nextern bool rr_nes_exact;\n'
                 if fast_ppu:
                     data += b'''
 void rr_ppu_dot_half(void);

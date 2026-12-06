@@ -20,6 +20,12 @@
 #define RR_FRAME_SECONDS ((RR_NES_PAL ? 106392.0 : 89341.5) * RR_PPU_DIV / RR_MASTER_HZ)
 #define RR_READ_TICKS (RR_NES_PAL ? 9 : 7)
 
+/* Host option --exact (rule 13: every fast path can be put back to its reference). Set before the machine powers on: the
+ * deferred PPU clock, the settled-dot path, the batched APU cycles, the cached mix level and the MMC1 A12 shortcut then give
+ * way to the engine's own per-cycle code. What is fixed at build time (the sprite lane packs, the static mapper) stays; the
+ * conversion option RETRO_RECOMP_NES_EXACT=1 builds the machine without any of them. */
+extern bool rr_nes_exact;
+
 void rr_nes_zapper_aim(int x, int y, bool trigger, bool offscreen);
 uint8_t rr_nes_zapper_read(int port);
 void rr_nes_zapper_pixel(int x, int y, uint16_t color);
