@@ -719,10 +719,10 @@ class MultiplayerLobby:
                 actions.pack(side='right', padx=(0, 10))
                 if self.late_view['free'] > 0:
                     ttk.Button(actions, text=self.tr('mp_let_in' if role == 'waiting' else 'mp_invite_play'),
-                               style='MpGold.TButton', command=lambda g=guest: self.let_in(g)).pack(side='left', padx=(0, 6))
+                               style='MpGold.TButton', command=lambda g=guest: self.let_in(g)).pack(side='left')
                 if role == 'waiting' and self.late_view['watchers'] < late_join.MAX_WATCHERS:
                     ttk.Button(actions, text=self.tr('mp_let_watch'), style='MpSoft.TButton',
-                               command=lambda g=guest: self.let_watch(g)).pack(side='left')
+                               command=lambda g=guest: self.let_watch(g)).pack(side='left', padx=(8, 0))   # two pills, read as two
             if host and seat and phase == 'lobby' and len(guests) > 1:     # the host's moves, once two guests can swap
                 moves = tk.Frame(row, bg=CARD2)
                 moves.pack(side='right', padx=(0, 10))
