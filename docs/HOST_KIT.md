@@ -1253,7 +1253,8 @@ X68000 too, without asking again**.
   since the last copy, the older copies are dropped (« The game saved here: no further back »). Never in a network session, never in the converter's runs,
   never on F8 / F9 (no file is written). Only a machine that proved it sets `RrhkMachine.rewind` (a run, back, the same run: the same digests and pictures);
   a machine whose guest owns its loop is not offered yet. The fallback counters stay cumulative: a frame run again counts, and teaches nothing. Shell:
-  `native/hostkit/shell/rrhk_rewind.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`rewind_script`).
+  `native/hostkit/shell/rrhk_rewind.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`rewind_script`). `RETRORECOMP_NO_REWIND`
+  keeps it off (`tools/hostkit_ab.py` sets it, so its scripts count the same rows on both sides of a comparison).
 * <a id="d49"></a>**D49 — A mouse is always a gun** (Arthur, 4 December 2026, after trying the gun games with a plain mouse). On every machine and every gun: the left
   button is the trigger, the right one the gun's second button (the shot off the screen on a trigger-only gun), the middle one its third, and **a turn of the wheel**,
   either way, is the shot off the screen: the reload of the gun games, which a plain mouse could not give in a window or a stretched picture, where nothing lies off the

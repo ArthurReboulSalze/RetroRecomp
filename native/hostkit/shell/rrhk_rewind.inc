@@ -60,10 +60,11 @@ static void rewind_options_section(const RrhkMachine *m, wchar_t *out, size_t ca
 /* Once, at the first frame: whether this run offers it, and the player's choice. */
 static void rewind_setup(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
-    const char *testing = getenv("RETRORECOMP_TEST_REWIND");
+    const char *testing = getenv("RETRORECOMP_TEST_REWIND"), *refused = getenv("RETRORECOMP_NO_REWIND");
     rw.ready = true;
+    /* RETRORECOMP_NO_REWIND: a tool comparing builds (tools/hostkit_ab.py) keeps the pages as they were before D50 */
     rw.offered = m->rewind && m->snap_bound && m->snap_save && m->snap_load && !r->driven && !rrhk_session_on &&
-                 (!r->test_frames || (testing && *testing)) && !(m->unattended && m->unattended());
+                 (!r->test_frames || (testing && *testing)) && !(refused && *refused) && !(m->unattended && m->unattended());
     if (!rw.offered) return;
     wchar_t section[64];
     rewind_options_section(m, section, 64);
