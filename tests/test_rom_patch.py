@@ -522,6 +522,39 @@ class MediaTests(unittest.TestCase):
             rom_patch.apply(self.sms(), patches)
         self.assertEqual(caught.exception.key, 'patch_one_file')
 
+    def test_an_ips_goes_on_the_machine_image_where_the_machine_says_so(self):
+        from tests.test_registration_surface import snes_rom
+        # SNES: the IPS's offsets are those of the image without the copier header.
+        headered = self.write('Synth (USA).smc', snes_rom(copier=True))
+        patch_file = self.write('Synth - Fix.ips', ips([(0x10, b'FIX')]))
+        game = rom_patch.apply(headered, patch_file, directory=self.store)
+        expected = bytearray(snes_rom())
+        expected[0x10:0x13] = b'FIX'
+        self.assertEqual((game.path.suffix, game.path.read_bytes()), ('.sfc', bytes(expected)))
+        self.assertEqual(game.record['patch']['applied_to'], 'machine_image')
+        # N64: an IPS made on the big-endian image, given a byte-swapped dump.
+        big = n64_image()
+        swapped = self.write('Test 64 (USA).v64', as_order(big, 'v64'))
+        game = rom_patch.apply(swapped, self.write('Test 64 - Fix.ips', ips([(0x1000, b'WIDE')])), directory=self.store)
+        self.assertEqual(game.path.read_bytes()[0x1000:0x1004], b'WIDE')
+        self.assertEqual(game.path.suffix, '.z64')
+        # A machine that declares nothing keeps the file as the player has it (the NES patches its headered file).
+        from retrorecomp.systems import get_profile
+        self.assertIsNone(get_profile('nes').rom_patching)
+        self.assertEqual(rom_patch.target_for(get_profile('snes'), headered), ('file', ''))
+
+    def test_other_form_accepts_only_the_files_own_bytes(self):
+        body = bytes(range(256)) * 64
+        self.assertTrue(rom_patch.other_form(body, body[::-1]))                    # same length: another order
+        self.assertTrue(rom_patch.other_form(bytes(512) + body, body))             # a leading copier header
+        interleaved = bytes(512) + body[1::2] + body[0::2]
+        self.assertTrue(rom_patch.other_form(interleaved, body))                  # header + reordered (.smd)
+        self.assertFalse(rom_patch.other_form(bytes(512) + body, body[:-1] + b'X'))   # other bytes
+        self.assertFalse(rom_patch.other_form(body[:1000], body))                 # a larger image (decompressed)
+        self.assertFalse(rom_patch.other_form(bytes(100) + body, body[:-100]))    # not a 512-byte header, not a suffix
+        self.assertTrue(rom_patch.checks_nothing(ips([(0, b'X')])))
+        self.assertFalse(rom_patch.checks_nothing(bps(b'ab', b'ac', [('sread', 1), ('tread', b'c')])))
+
     def test_media_not_patchable_yet_say_why(self):
         from retrorecomp.systems import get_profile
         sms, cps1, ng = get_profile('sms'), get_profile('cps1'), get_profile('ng')

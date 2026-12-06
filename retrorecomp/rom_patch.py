@@ -194,10 +194,44 @@ def _canonical_bytes(profile, path: Path) -> bytes | None:
     return bytes(data) if isinstance(data, (bytes, bytearray)) else None
 
 
+COPIER_HEADER = 512
+
+
+def other_form(raw: bytes, image: bytes) -> bool:
+    """True when `image` is `raw`'s own bytes in another form: the same length (another byte order), `raw` without a leading
+    header, or `raw` without a 512-byte copier header and reordered (a Mega Drive .smd, interleaved by blocks)."""
+    if len(image) == len(raw):
+        return True
+    if not 0 < len(image) < len(raw):
+        return False
+    if raw[len(raw) - len(image):] == image:
+        return True
+    if len(raw) - len(image) != COPIER_HEADER:
+        return False
+    body = raw[COPIER_HEADER:]
+    return all(body.count(value) == image.count(value) for value in (bytes([byte]) for byte in range(256)))
+
+
+def checks_nothing(patch: bytes) -> bool:
+    """A patch that cannot tell a wrong dump before it is applied: IPS, and PPF without its image block."""
+    kind = detect(patch)
+    return kind == 'ips' or (kind == 'ppf' and ppf_facts(patch)['block'] is None)
+
+
 def _apply_to_file(profile, path: Path, patch: bytes, raw: bytes | None = None):
     """(Applied, view, CRC-32 of the bytes patched): the patch applied to the file as given (`raw`: the cartridge inside a
-    ZIP), or to the machine's own image of it."""
+    ZIP), or to the machine's own image of it.
+
+    A patch that checks nothing (IPS) goes first on the machine's own image when that image is the file's own bytes in
+    another form: the same length in another order (an N64 dump byte-swapped, a Mega Drive .smd interleaved) or the file
+    without a leading header (an SNES copier header) — the form patch authors work from (machine rows, 6 Dec). An image that
+    is something else (a decompressed snapshot) is never used for it; a machine whose image is its whole file (the NES, with
+    its iNES header) keeps the file. No machine declares anything: the rule is the same for all."""
     raw = Path(path).read_bytes() if raw is None else raw
+    if checks_nothing(patch):
+        canonical = _canonical_bytes(profile, path)
+        if canonical is not None and canonical != raw and other_form(raw, canonical):
+            return apply_patch(canonical, patch), 'machine_image', zlib.crc32(canonical) & 0xFFFFFFFF
     try:
         return apply_patch(raw, patch), 'file', zlib.crc32(raw) & 0xFFFFFFFF
     except PatchError as first:
