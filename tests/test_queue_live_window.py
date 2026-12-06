@@ -187,10 +187,10 @@ class LiveQueueWindow(unittest.TestCase):
         self.assertEqual(self.status('D'), 'waiting')
         self.assertEqual(len(app.active_rows), 4)
         self.assertEqual(app.status_values['total'], 4)
-        # The bar still pulses (no game ended yet) on its own fixed range; the four games wait for the counted bar
-        # (progress_pulse, f7ef5b50).
+        # The circle turns (no game ended yet); the four games wait in progress_total for the indicator's count.
+        self.assertTrue(app.progress.running)
         self.assertEqual(app.progress_total, 4)
-        self.assertEqual(self.pill(), '4 in queue')
+        self.assertRegex(self.pill(), r'^\d running · \d/4$')         # the indicator: running, finished / all of the line
         # The recovery file holds the added row too.
         journals = [path for path in (self.folder / 'datas' / 'pending-batches').glob('*.json')
                     if not path.name.endswith('.progress.json')]
@@ -199,7 +199,7 @@ class LiveQueueWindow(unittest.TestCase):
         self.assertEqual([Path(row['path']).stem for row in definition['items']], ['A', 'B', 'C', 'D'])
         self.converter.release('A')
         self.pump(self.started('C'))
-        self.pump(lambda: self.pill() == '3 in queue')
+        self.pump(lambda: self.pill().endswith(' · 1/4'))      # A finished: one of four, the others running or waiting
         self.assertNotIn('D', self.converter.started)           # two run: D waits for a free place
         self.converter.release('B')
         self.pump(self.started('D'))
@@ -251,7 +251,7 @@ class LiveQueueWindow(unittest.TestCase):
         app.start()
         self.pump(self.started('A'))
         self.add('B')
-        self.assertEqual(self.pill(), '2 in queue')
+        self.assertRegex(self.pill(), r'^\d running · \d/2$')
         with patch.object(Application, 'stop_dialog', return_value='wait'):
             self.assertTrue(app.stop())
         # After Stop nothing joins: the buttons close, a drop is refused, a new ROM stays a plain waiting row.
@@ -264,7 +264,7 @@ class LiveQueueWindow(unittest.TestCase):
         self.assertIn(('drop_blocked', [self.rom('C')]), posted)
         for event in posted:
             app.messages.put(event)
-        self.assertEqual(self.pill(), '1 in queue')
+        self.assertRegex(self.pill(), r'^\d running · \d/1$')
         self.converter.release('A')
         self.pump(self.finished)
         self.assertEqual(self.converter.started, ['A'])
@@ -407,7 +407,7 @@ class LiveQueueWindow(unittest.TestCase):
             app.begin_reconvert([(game, source)])
             self.assertTrue(began.wait(WAIT))       # beside A: the second place of the same line
             self.assertIn('A', self.converter.running)
-            self.pump(lambda: self.pill() == '2 in queue')
+            self.pump(lambda: self.pill().endswith(' · 0/2'))      # the line holds the row and the reconversion
             gate.set()
             self.converter.release('A')
             self.pump(self.finished)
@@ -535,12 +535,13 @@ class LiveQueueWindow(unittest.TestCase):
         self.add('A')
         app.start()
         self.pump(self.started('A'))
-        self.assertEqual(self.pill(), '1 in queue · Box art: 6')
+        self.assertRegex(self.pill(), r'^\d running · \d/1 · Box art: 6$')
         app.front_end_view = None
         self.converter.release('A')
         self.pump(self.finished)
         self.assertEqual(self.pill(), '')
-        self.assertFalse(app.queue_pill.winfo_manager())
+        self.assertFalse(app.queue_pill.winfo_ismapped())
+        self.assertFalse(app.progress.running)                    # the circle stops with the line
 
     # --- sorting by a column (Arthur, 30 November 2026): what the list shows at Convert is what converts -------------
 

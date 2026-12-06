@@ -1443,7 +1443,11 @@
     "mp_call_preparing": "{name} 已同意，正在创建会话…",
     "mp_call_refused": "{name} 拒绝了。",
     "mp_call_busy": "{name} 正在回应另一个请求。请稍后再试。",
-    "mp_call_none": "没有回应。"
+    "mp_call_none": "没有回应。",
+    "queue_indicator": "{running} 个进行中 · {done}/{total}",
+    "log_pane": "转换记录",
+    "start_all_word": "全部转换",
+    "retry_word": "重试"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

@@ -1443,7 +1443,11 @@
     "mp_call_preparing": "{name} dijo que sí y está abriendo una sala…",
     "mp_call_refused": "{name} dijo que no.",
     "mp_call_busy": "{name} está respondiendo otra llamada. Inténtalo en un momento.",
-    "mp_call_none": "Sin respuesta."
+    "mp_call_none": "Sin respuesta.",
+    "queue_indicator": "{running} en curso · {done}/{total}",
+    "log_pane": "Registro de conversión",
+    "start_all_word": "Convertir todo",
+    "retry_word": "Reintentar"
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

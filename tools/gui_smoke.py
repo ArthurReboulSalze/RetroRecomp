@@ -83,8 +83,8 @@ def smoke(window):
     application.add_paths(Path(fixtures.name).glob('*.sms'))
     assert len(application.items) == len(list(application.table.get_children())) >= 5
     assert 'system' in application.table['columns'] and 'video' in application.table['columns']
-    assert application.body.grid_rowconfigure(1)['weight'] == 4
-    assert application.body.grid_rowconfigure(7)['weight'] == 2
+    assert application.body.grid_rowconfigure(1)['weight'] == 1        # the queue area: left panel, list over the folded log
+    assert application.side_panel.master is application.queue_area and application.queue_split.master is application.queue_area
     assert not hasattr(application, 'banner')      # no picture of the banner: the header, the help and the credits draw the wordmark
     # The console menu: short unique labels, a field wide enough for them, a drop-down as wide as its longest entry.
     labels = application.system_field.cget('values')
@@ -103,7 +103,7 @@ def smoke(window):
     assert min(application.header.coords(item)[0] for item in wordmark_items) == float(EDGE)
     assert application.header.coords(application.brand_tagline)[0] == float(EDGE)
     rows = {int(widget.grid_info()['row']): widget for widget in application.body.grid_slaves()}
-    assert all(int(str(rows[row].grid_info()['padx'])) == EDGE for row in range(9)), \
+    assert all(int(str(rows[row].grid_info()['padx'])) == EDGE for row in (0, 1, 8)), \
         [(row, rows[row].grid_info()['padx']) for row in sorted(rows)]
     footer = application.status_dot.master
     assert footer.pack_slaves()[0] is application.status_dot
@@ -693,7 +693,7 @@ def smoke(window):
         application.knowledge_done(('preview', (Path('shared.rrknowledge'),
                                                 dict(games=0, discoveries=0, consoles={}))), None)
         assert info.called and not card.called
-    application.memory_button.invoke()
+    application.show_library()                  # Game memory: the Knowledge menu's fourth entry
     panel = next(widget for widget in window.winfo_children() if isinstance(widget, tk.Toplevel))
     panel.withdraw()
     table = next(widget for widget in descendants(panel) if widget.winfo_class() == "Treeview")
@@ -749,8 +749,8 @@ def smoke(window):
     for language in (*LANGUAGES[1:], 'en'):
         application.language = language
         application.refresh_language()
-        assert application.start_button.cget('text') == application.tr('start_word')
-        assert application.selected_button.cget('text') == application.tr('start_selected')
+        assert application.start_button.cget('text') == application.tr('start_all_word')
+        assert application.selected_button.cget('text') == application.tr('start_word')
         assert len(application.items) == before
         assert application.options_button.cget('text') == application.tr('options')
         assert application.options_console_picker.get() == application.tr(
@@ -788,10 +788,6 @@ def smoke(window):
                                   (application.multiplayer_button, 'mp_title', 'tip_multiplayer'),
                                   (application.report_button, 'report_title', 'tip_report_problem'),
                                   (application.add_roms_button, 'add_roms', 'tip_add_roms'),
-                                  (application.cover_button, 'choose_cover', 'tip_choose_cover'),
-                                  (application.auto_cover_button, 'auto_cover', 'tip_auto_cover'),
-                                  (application.play_button, 'play', 'tip_play'),
-                                  (application.memory_button, 'memory', 'tip_memory'),
                                   (application.start_button, 'start', 'tip_start'),
                                   (application.selected_button, 'start_selected', 'tip_start_selected'),
                                   (application.stop_button, 'stop', 'tip_stop'),
@@ -799,12 +795,13 @@ def smoke(window):
                                   (application.video_label, 'video_timing', 'tip_video_timing'),
                                   (application.compiled_button, 'compiled_games', 'tip_compiled_games')):
             assert hints.get(id(widget)) == application.tr(name).rstrip('…') + '\n' + application.tr(key), (language, key)
-            word = widget is application.start_button            # the one that also shows a word, drawn under its picture (form B)
-            assert widget.cget('text').removesuffix(' ▾') == application.tr('start_word' if word else name), (language, name, widget.cget('text'))     # the accessible name follows the language
+            # the four big buttons of the left panel also show a word, drawn under their picture (sheet 01 C)
+            panel_word = {application.start_button: ('start_all_word', 'convert_fan'), application.selected_button: ('start_word', 'convert_one'),
+                          application.stop_button: ('stop', 'stop'), application.retry_button: ('retry_word', 'retry_failed')}.get(widget)
+            assert widget.cget('text').removesuffix(' ▾') == application.tr(panel_word[0] if panel_word else name), (language, name, widget.cget('text'))     # the accessible name follows the language
             assert str(widget.cget('compound')) == 'image', (language, name)
-            if word:      # its picture was drawn again with the word of this language
-                from retrorecomp.gui_icons import HERO_CONVERT
-                assert widget.cget('image')[0] == str(application.button_images[(HERO_CONVERT, 'hero')][0]), language
+            if panel_word:      # its picture was drawn again with the word of this language
+                assert widget.cget('image')[0] == str(application.button_images[(panel_word[1], 'panel')][0]), language
         new_paths = application.new_paths_buttons[0]
         assert hints[id(new_paths)] == application.tr('recompile_new_paths', count=application.new_paths_count) + '\n' \
             + application.tr('tip_recompile_new_paths'), language

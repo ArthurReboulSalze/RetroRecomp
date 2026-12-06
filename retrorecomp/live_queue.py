@@ -132,6 +132,12 @@ class LiveLine:
             stopped = self.cancel.is_set()
             return sum(entry.state == 'running' or (entry.state == 'waiting' and not stopped) for entry in self.tasks)
 
+    def task_counts(self):
+        """(running, finished, all) of the line's tasks (the reconversions), for the window's indicator."""
+        with self.condition:
+            return (sum(entry.state == 'running' for entry in self.tasks),
+                    sum(entry.state in ('done', 'stopped') for entry in self.tasks), len(self.tasks))
+
     def pending_rows(self):
         """The global numbers of the rows not finished yet: reserved or running, and waiting unless Stop was chosen."""
         with self.condition:

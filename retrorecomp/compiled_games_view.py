@@ -14,6 +14,8 @@ from .dialogs import center_dialog, popup_menu
 from . import themes
 from .themes import PALETTE as COLORS
 from .gui_common import EDGE
+from .gui_spinner import Spinner
+from .ui_fonts import scaled
 from .compiled_games import LEVEL_STARS, Game, default_roots, scan, refresh
 from .path_profiles import STABLE_SHARED
 from .paths import APP_NAME
@@ -193,9 +195,10 @@ class CompiledGamesView(ttk.Frame):
         bottom = ttk.Frame(self)
         bottom.pack(fill='x',pady=(10,0))
         self.status = tk.StringVar()
+        # The window's small spinning circle (gui_spinner), as conversion mode's indicator has it: it replaces the yellow bar.
+        self.progress = Spinner(bottom,size=scaled(self,14))
+        self.progress.pack(side='left',padx=(0,8))
         ttk.Label(bottom,textvariable=self.status,style='Muted.TLabel',wraplength=820).pack(side='left')
-        self.progress = ttk.Progressbar(self,mode='indeterminate')
-        self.progress.pack(fill='x',pady=(7,4))
         # The last one or two converter lines, quiet and unframed.
         self.log_lines = deque(maxlen=2)
         self.log_text = tk.StringVar()

@@ -33,16 +33,18 @@ class MultiplayerMixin:
         return button
 
     def visible_switch_create(self, toolbar):
-        """« Visible », right of the Multiplayer button (M1; the place agreed with the interface specialist, 6 Dec 2026), and
+        """« Visible », a toggle right of the Multiplayer button (M1; the place agreed with the interface specialist, 6 Dec 2026), and
         the gold count of the PCs nearby on that button while it is on."""
         import tkinter as tk
-        from tkinter import ttk
+        from .gui_toggle import Toggle
         from .multiplayer_nearby import NearbyService
         from .tooltips import Tooltip
         self.nearby = NearbyService(self)
         self.nearby.on_count = self.nearby_count_changed
         self.visible_var = tk.BooleanVar(value=False)
-        switch = ttk.Checkbutton(toolbar, text=self.tr('mp_visible'), variable=self.visible_var, command=self.visible_toggled)
+        # A small toggle in the window's own look (Arthur, 6 Dec 2026, sheet 01 C), where the plain check box stood.
+        switch = Toggle(toolbar, self.tr('mp_visible'), self.visible_var, command=self.visible_toggled,
+                        font=(self.ui_font, 9))
         self.visible_switch = switch
         self.tooltips.append(Tooltip(switch, lambda: self.tr('tip_visible')))
         return switch

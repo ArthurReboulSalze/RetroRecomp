@@ -1443,7 +1443,11 @@
     "mp_call_preparing": "{name} が許可し、ルームを開いています…",
     "mp_call_refused": "{name} に断られました。",
     "mp_call_busy": "{name} は別のコールの最中です。少し待ってからもう一度コールしてください。",
-    "mp_call_none": "相手が出ません。"
+    "mp_call_none": "相手が出ません。",
+    "queue_indicator": "{running}件実行中 · {done}/{total}",
+    "log_pane": "変換ログ",
+    "start_all_word": "すべて変換",
+    "retry_word": "再試行"
   },
   "runtime": {
     "Internal resolution": "内部解像度",
