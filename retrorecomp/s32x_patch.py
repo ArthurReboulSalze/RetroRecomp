@@ -120,6 +120,7 @@ def adapter(text: str) -> str:
     text = replace_once(text, '.ini_section = RR16_SECTION, .console_name = RR16_CONSOLE,', '.ini_section = L"Sega32X", .console_name = "Sega 32X",')
     text = replace_once(text, '.interpreted = rr16_interpreted,', '.interpreted = rr_s32x_interpreted,')
     text = replace_once(text, '.digest = rr16_md_digest,', '.digest = rr_s32x_digest,')
+    text = replace_once(text, '.rewind = true,', '.rewind = false,')     # HOST_KIT D50: not offered on the 32X yet
     return '#include "s32x_md.h"\n' + replace_once(
         text, '.snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,\n            .snap_load = rr16_md_snap_load,',
         '.snap_bound = rr_s32x_snap_bound, .snap_save = rr_s32x_snap_save,\n            .snap_load = rr_s32x_snap_load,')

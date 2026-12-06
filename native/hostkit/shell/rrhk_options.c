@@ -504,6 +504,7 @@ bool rrhk_combo_moving(void) { return rr_options.move_to != 0; }      /* « move
 void rrhk_combo_restore(bool gamepad) {
     for (int c = 0; c < RR_COMBO_ROWS; ++c) {
         if (rr_combo_fixed(c, gamepad)) continue;
+        if (c == RR_COMBO_REWIND && !rrhk_rewind_offered()) continue;     /* D50: no rewind_pad written where it is not offered */
         RrCombo *combo = &rr_options.combo[c];
         if (!gamepad) {
             const wchar_t *const *entries = rr_combo_info[c].keys;

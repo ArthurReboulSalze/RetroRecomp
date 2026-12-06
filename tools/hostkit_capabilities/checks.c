@@ -1861,9 +1861,31 @@ static void rewind_script(void) {
         CHECK(rewind_low + 12 < rewind_mark + 40 && rewind_low >= rewind_mark);   /* back, but never before the save */
         ui->rewind_hold = 0;
         rrhk_rewind_cycle(); CHECK(!strcmp(rrhk_rewind_value(), "1 min"));
+    } else if (s == 240) {
+        ui->max_speed = 1;                                               /* no copy is taken at 500 % */
+    } else if (s == 250) {
+        ++rewind_save_image; rewind_mark = frames;                       /* the game saves during max speed */
+    } else if (s == 260) {
+        ui->max_speed = 0; ui->rewind_hold = 1; rewind_low = frames;    /* and the hold begins before the next copy */
+    } else if (s > 260 && s < 300) {
+        if (frames < rewind_low) rewind_low = frames;
+        CHECK(!rewind_effects || s == 261);
+    } else if (s == 300) {
+        CHECK(rewind_low >= rewind_mark);                                /* the wall holds: read when the hold began */
+        ui->rewind_hold = 0;
+    } else if (s == 310) {
         rrhk_rewind_cycle(); CHECK(!rrhk_rewind_on() && ini(L"Test3D.Options", L"rewind") == 0);
+        rrhk_rewind_cycle(); CHECK(rrhk_rewind_on());
+    } else if (s == 360) {
+        ui->rewind_hold = 1;                                             /* held, then the window closes */
+    } else if (s == 366) {
+        CHECK(!rewind_effects);
         stop = true;
     }
+}
+static size_t rewind_no_bound(void) { return 0; }
+static void rewind_nothing_script(void) {      /* a build without a copy (a bound of 0): no row, no control */
+    if (step++ == 1) { CHECK(!rrhk_rewind_offered() && !rrhk_rewind_on()); stop = true; }
 }
 static void (*script)(void);
 static void frame_start(void *window, void *renderer) { (void)window; (void)renderer; if (script) script(); }
@@ -2340,7 +2362,12 @@ int main(int argc, char **argv) {
         back.session_save = rewind_session_save; back.side_effects = rewind_side_effects;
         begin(rewind_script);
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
-        CHECK(step >= 231); }
+        CHECK(step >= 367);
+        CHECK(rewind_effects);                  /* closed while held: the side effects came back for the exit save */
+        back.snap_bound = rewind_no_bound;
+        begin(rewind_nothing_script);
+        CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
+        CHECK(step >= 2); }
     set_env("RETRORECOMP_TEST_REWIND", "");
     /* 10. 1.7.6: the graphics page from F2 and from the options page, on the machine that has one. */
     begin(graphics_entry_script);

@@ -3,23 +3,26 @@
  * keeps a copy of the machine every REWIND_EVERY frames in one ring allocated once (the rollback hooks of multiplayer: no file, no
  * allocation per copy, at most REWIND_MEMORY in all). Held (Backspace, or a pad combination the player binds: no default), the
  * picture goes back: every REWIND_STEP shown frames the newest copy is loaded and one frame is run from it, silent, without side
- * effects; let go, the game plays on from there. It never crosses the game's own save: when the save image (session_save) changed
- * since the last copy, every older copy is dropped. Never in a session, never in the converter's runs, only on a machine that
- * proved it (RrhkMachine.rewind: a run, back, the same run gives the same digests). The fallback counters stay cumulative. */
-enum { REWIND_EVERY = 6, REWIND_STEP = 2 };
+ * effects; let go, the game plays on from there. It never crosses the game's own save: the save image (session_save, read-only) is
+ * read at each copy and again when a hold begins, and a change drops every older copy (the wall); a machine whose save image cannot
+ * be read offers no rewind. Never in a session, never in the converter's runs, only on a machine that proved it (RrhkMachine.rewind:
+ * a run, back, the same run gives the same digests) and has a copy (a bound above 0). A reset, a quick load and a resumed session
+ * forget the copies. The fallback counters stay cumulative. RETRORECOMP_NO_REWIND keeps it off (tools/hostkit_ab.py). */
+enum { REWIND_EVERY = 6, REWIND_STEP = 2, REWIND_TOLD = 3 };
 #define REWIND_MEMORY ((size_t)256 << 20)
 
 static struct {
     bool ready, offered, active, barrier;
-    int seconds;                     /* 0 (off), 30, 60 */
+    int seconds;                     /* 0 (off), 30, 60: the row's choice */
     uint8_t *ring;                   /* depth slots of slot_size bytes */
     size_t slot_size, *len;
     uint64_t *frame;                 /* r->frame when the copy was taken */
-    int depth, newest, count, pace;
-    uint8_t *save;                   /* the save image, read at each copy to see whether the game wrote it */
+    int depth, newest, count, pace, walls;
+    uint8_t *save;                   /* the save image, read at each copy and at each hold to see whether the game wrote it */
     size_t save_cap;
     uint64_t save_hash;
     bool save_known;
+    char value[16];
 } rw;
 
 static uint64_t rewind_hash(const uint8_t *data, size_t size) {
@@ -32,9 +35,20 @@ static void rewind_free(void) {
     rw.ring = NULL; rw.len = NULL; rw.frame = NULL; rw.save = NULL;
     rw.depth = rw.count = rw.newest = 0; rw.save_cap = 0; rw.save_known = false; rw.barrier = false;
 }
-/* The run closes: nothing kept for the next one, which reads the choice again at its first frame. */
-static void rewind_close(void) { rewind_free(); memset(&rw, 0, sizeof rw); }
-/* The ring for rw.seconds, or none (off, no memory): false when it could not be made. */
+/* What the ring holds goes: a reset, a quick load (F9), a resumed session; the save image is read again at the next copy. */
+static void rewind_forget(void) { rw.count = rw.newest = 0; rw.barrier = false; rw.save_known = false; }
+/* The run closes (the window's close box included, a hold still down): the side effects come back first, so that the machine's exit
+ * save is written (the NES writes its battery file only then), then the ring goes and the choice is forgotten. */
+static void rewind_close(RrhkRun *r) {
+    const RrhkMachine *m = r->machine;
+    if (rw.active) {
+        if (m && m->side_effects) m->side_effects(true);
+        rrhk_sound_hold(r->speed != 100);
+    }
+    if (rw.seconds && rw.walls) fprintf(stderr, "[host] rewind: the game wrote its save %d time(s); no copy from before those was kept\n", rw.walls);
+    rewind_free(); memset(&rw, 0, sizeof rw);
+}
+/* The ring for rw.seconds, or none (off): false when it could not be made, the save image's buffer included (no wall, no rewind). */
 static bool rewind_alloc(const RrhkMachine *m) {
     rewind_free();
     if (!rw.seconds || !rw.offered) return true;
@@ -44,37 +58,58 @@ static bool rewind_alloc(const RrhkMachine *m) {
     if (bound == 0 || depth < 1) return false;
     if ((size_t)depth * bound > REWIND_MEMORY) depth = (int)(REWIND_MEMORY / bound);
     if (depth < 1) return false;
+    if (m->session_save) {
+        const size_t cap = m->session_save(NULL, 0);
+        if (cap && !(rw.save = (uint8_t *)malloc(cap))) return false;
+        rw.save_cap = cap;
+    }
     rw.ring = (uint8_t *)malloc((size_t)depth * bound);
     rw.len = (size_t *)calloc((size_t)depth, sizeof *rw.len);
     rw.frame = (uint64_t *)calloc((size_t)depth, sizeof *rw.frame);
-    if (m->session_save) {
-        rw.save_cap = m->session_save(NULL, 0);
-        rw.save = rw.save_cap ? (uint8_t *)malloc(rw.save_cap) : NULL;
-        if (rw.save_cap && !rw.save) rw.save_cap = 0;
-    }
     if (!rw.ring || !rw.len || !rw.frame) { rewind_free(); return false; }
     rw.slot_size = bound; rw.depth = depth;
     return true;
 }
 static void rewind_options_section(const RrhkMachine *m, wchar_t *out, size_t cap) { swprintf(out, cap, L"%ls.Options", m->ini_section); }
+static int rewind_read_seconds(const RrhkMachine *m) {
+    wchar_t section[64];
+    rewind_options_section(m, section, 64);
+    const int seconds = rr_ini_int(section, L"rewind", 0, rrhk.read_file);
+    return seconds == 30 || seconds == 60 ? seconds : 0;
+}
 /* Once, at the first frame: whether this run offers it, and the player's choice. */
 static void rewind_setup(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     const char *testing = getenv("RETRORECOMP_TEST_REWIND"), *refused = getenv("RETRORECOMP_NO_REWIND");
     rw.ready = true;
-    /* RETRORECOMP_NO_REWIND: a tool comparing builds (tools/hostkit_ab.py) keeps the pages as they were before D50 */
     rw.offered = m->rewind && m->snap_bound && m->snap_save && m->snap_load && !r->driven && !rrhk_session_on &&
-                 (!r->test_frames || (testing && *testing)) && !(refused && *refused) && !(m->unattended && m->unattended());
+                 (!r->test_frames || (testing && *testing)) && !(refused && *refused) && !(m->unattended && m->unattended()) &&
+                 m->snap_bound() > 0;                    /* a build without a copy (a Mega Drive without step code): no row */
     if (!rw.offered) return;
-    wchar_t section[64];
-    rewind_options_section(m, section, 64);
-    const int seconds = rr_ini_int(section, L"rewind", 0, rrhk.read_file);
-    rw.seconds = seconds == 30 || seconds == 60 ? seconds : 0;
+    rw.seconds = rewind_read_seconds(m);
     if (!rewind_alloc(m)) { rw.seconds = 0; fprintf(stderr, "[host] rewind: no memory for its copies, off\n"); }
+}
+/* « Settings: Shared / This game » (D36): the other file's choice, now. */
+static void rewind_reload(void) {
+    const RrhkMachine *m = rrhk.machine;
+    if (!rw.ready || !rw.offered || !m) return;
+    const int seconds = rewind_read_seconds(m);
+    if (seconds == rw.seconds) return;
+    rw.seconds = seconds;
+    if (!rewind_alloc(m)) rw.seconds = 0;
 }
 bool rrhk_rewind_offered(void) { return rw.offered && !rrhk_session_on; }
 bool rrhk_rewind_on(void) { return rrhk_rewind_offered() && rw.ring != NULL; }
-const char *rrhk_rewind_value(void) { return rw.seconds == 60 ? "1 min" : rw.seconds == 30 ? "30 s" : rr_tr("OFF"); }
+/* The row's value: Off, 30 s, 1 min, or the seconds the memory holds when a copy is too large for the choice. */
+const char *rrhk_rewind_value(void) {
+    if (!rw.seconds || !rw.ring) return rr_tr("OFF");
+    const RrhkMachine *m = rrhk.machine;
+    const double fps = m && m->frame_seconds > 0.0 ? 1.0 / m->frame_seconds : 60.0;
+    const int held = (int)((double)rw.depth * REWIND_EVERY / fps + 0.5);
+    if (held + 1 < rw.seconds) snprintf(rw.value, sizeof rw.value, "%d s", held);
+    else snprintf(rw.value, sizeof rw.value, "%s", rw.seconds == 60 ? "1 min" : "30 s");
+    return rw.value;
+}
 /* The options row: Off, 30 s, 1 min, Off… kept for this machine; the ring is made or freed at once. */
 void rrhk_rewind_cycle(void) {
     const RrhkMachine *m = rrhk.machine;
@@ -92,23 +127,31 @@ void rrhk_rewind_cycle(void) {
     if (!rewind_alloc(m)) { rw.seconds = 0; snprintf(rrhk.status, sizeof(rrhk.status), "%s", rr_tr("Not enough memory to rewind")); }
 }
 
-/* After a live frame (not silent, not idle, at the usual speed, not rewinding): every REWIND_EVERY frames, a copy. The save image
- * read first: a change since the last copy means the game wrote its save, and the copies before it go. */
+/* The wall: the save image now against the one the copies were taken after. A change means the game wrote its save: the copies
+ * before it go. Read at each copy and when a hold begins (a save made during fast forward, or in the frames since the last copy). */
+static void rewind_wall(const RrhkMachine *m) {
+    if (!rw.save) return;
+    const size_t size = m->session_save(rw.save, rw.save_cap);
+    const uint64_t hash = rewind_hash(rw.save, size);
+    if (rw.save_known && hash != rw.save_hash) {
+        rw.count = 0; rw.barrier = true;
+        if (rw.walls++ < REWIND_TOLD) fprintf(stderr, "[host] rewind: the game wrote its save; no copy before it is kept\n");
+    }
+    rw.save_hash = hash; rw.save_known = true;
+}
+/* After a live frame (not silent, not idle, at the usual speed, not rewinding): every REWIND_EVERY frames, a copy. A full ring has
+ * copies older than any wall: its end is the duration's, not the game's save. */
 static void rewind_keep(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     if (!rw.ring || rw.active || r->frame % REWIND_EVERY) return;
-    if (rw.save) {
-        const size_t size = m->session_save(rw.save, rw.save_cap);
-        const uint64_t hash = rewind_hash(rw.save, size);
-        if (rw.save_known && hash != rw.save_hash) { rw.count = 0; rw.barrier = true; }
-        rw.save_hash = hash; rw.save_known = true;
-    }
+    rewind_wall(m);
     const int slot = rw.count ? (rw.newest + 1) % rw.depth : 0;
     const size_t n = m->snap_save(rw.ring + (size_t)slot * rw.slot_size, rw.slot_size);
     if (!n) return;
     rw.len[slot] = n; rw.frame[slot] = r->frame;
     rw.newest = slot;
     if (rw.count < rw.depth) ++rw.count;
+    if (rw.count == rw.depth) rw.barrier = false;
 }
 
 /* Held: whether this iteration rewinds. 0: play as usual; 1: a copy was loaded, run this frame from it (silent, no side effects);
@@ -121,13 +164,14 @@ static int rewind_step(RrhkRun *r) {
         if (rw.active) {                                   /* let go: the game plays on from the loaded point */
             rw.active = false;
             if (m->side_effects) m->side_effects(true);
-            rrhk_sound_hold(false);
+            rrhk_sound_hold(r->speed != 100);              /* the speed controls keep theirs (max speed stays silent) */
             rrhk_audio_pause_output(r);
             r->next = now_ticks();
         }
         return 0;
     }
     if (!rw.active) {
+        rewind_wall(m);                                    /* a save since the last copy: nothing older is loaded */
         rw.active = true; rw.pace = 0;
         if (m->side_effects) m->side_effects(false);
         rrhk_sound_hold(true);

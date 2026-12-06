@@ -481,6 +481,9 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
 
 static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 
+/* D50 (rrhk_rewind.inc, below): a resumed session and the settings reload forget or read the rewind copies again. */
+static void rewind_forget(void);
+static void rewind_reload(void);
 #include "rrhk_resume.inc"
 
 /* D36's F2 switch: what the loop itself reads from the settings at start (the reminders, the turn badge, « Resume last session »),
@@ -489,6 +492,7 @@ void rrhk_main_settings_reload(void) {
     start_help = rr_ini_int(L"Interface", L"start_help", 1, rrhk.read_file) != 0;
     turn_badge = rr_ini_int(L"Interface", L"turn_badge", 1, rrhk.read_file) != 0;
     if (resume.offered && resume.key[0]) resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
+    rewind_reload();                   /* D50: this game's own settings or the shared ones (D36) */
 }
 #include "rrhk_shot.inc"          /* D43: screenshots */
 #include "rrhk_rewind.inc"        /* D50: rewind */
@@ -587,7 +591,7 @@ static bool begin_frame(RrhkRun *r) {
         if (rrhk_options_restart(rrhk.menu) || rrhk_hub_take_restart()) {
             /* In multiplayer the host's restart goes to everyone at the same frame (a guest is told only the host can). The
              * F2 Restart tile (1.9.0) comes this way too. */
-            if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; }
+            if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }
             else if (rrhk_session_restart()) rrhk.menu = 0;
         }
     }
@@ -626,7 +630,7 @@ static bool begin_frame(RrhkRun *r) {
                  m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"));
             rrhk_notice(message, 1800);
             if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
-            if (ok && load) { rrhk_audio_pause_output(r); r->next = now_ticks(); }
+            if (ok && load) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
         }
     }
     resume_closing(r);
@@ -638,7 +642,7 @@ static bool begin_frame(RrhkRun *r) {
     const int speed = rrhk.menu || rrhk.paused || rrhk_session_on ? 100 : rrhk.max_speed ? 500 : rrhk.fast_hold ? 250 : 100;
     if (speed != r->speed) {
         r->speed = speed; r->next = now_ticks();
-        rrhk_sound_hold(speed != 100);
+        rrhk_sound_hold(speed != 100 || rw.active);     /* a rewind under way stays silent (D50) */
         rrhk_audio_pause_output(r);
     }
     /* The player chose another output device, or the one in use was unplugged. */
@@ -876,7 +880,7 @@ static void end_frame(RrhkRun *r) {
 static void close_run(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     rrhk_session_close(r, r->running ? RRHK_EXIT_FAILED : RRHK_EXIT_CLOSED);
-    rewind_close();                    /* D50: the ring goes; the next run (a restart, the self-tests' next machine) decides again */
+    rewind_close(r);                   /* D50: side effects back before the exit save; the ring goes; the next run decides again */
     double elapsed = (double)(SDL_GetPerformanceCounter() - r->test_started) / r->frequency;
     if (m->finished) m->finished(elapsed);
     if (r->test_frames) {
@@ -994,7 +998,7 @@ void rrhk_state_done(bool load, int result) {
     if (resume_report(load, result)) return;     /* this game's .last: rrhk_resume.inc */
     if (result == 0) {
         rrhk_notice(load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee"), 1800);
-        if (load) { rrhk_audio_pause_output(&run); run.next = now_ticks(); }
+        if (load) { rrhk_audio_pause_output(&run); run.next = now_ticks(); rewind_forget(); }
     } else if (load) rrhk_notice(rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible"), 1800);
     else rrhk_notice(m && m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"), 1800);
 }
