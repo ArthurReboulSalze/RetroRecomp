@@ -906,6 +906,53 @@ Windows and on Linux (Debian 13 in WSL), on a busy PC:
 
 `snes_codegen.py` is a game input of the Super Nintendo: its game stamp moves and its exports are reconverted. No other
 machine's stamp moves. Quick states are not affected (the map keeps no state, and the state key does not include it).
+## Mega Drive: smaller executables, same results (next release)
+
+Sonic The Hedgehog 2 on Linux: 16.8 MB to 12.4 MB unpacked, 4.92 MB to 4.05 MB as published (UPX -9). The same routes
+run with 0 interpreted opcodes on both CPUs, the internal reference comparison passes and the 16 state hashes of a
+3,000-frame run are equal to the previous build's. Each change was timed alone on that run (CPU time, median of seven or
+nine runs, the profile trained again by a full conversion when an engine file changed): none moved it beyond noise.
+The conversion's compile time is unchanged (41 to 42 s).
+On Windows, where the offset table and the unwind and alignment settings do not apply, the published executables are
+0.3 to 1.2 % smaller (Sonic The Hedgehog 2 3,705,637 to 3,660,581 bytes, Super Street Fighter II 6,755,621 to 6,735,653,
+Phantasy Star IV 7,482,149 to 7,399,717), with every frame hash of the conversion checks equal to the previous build's.
+
+- **A table of relative offsets instead of a function pointer in each step** (`megadrive_codegen.execute_dispatch`,
+  `native/md_native_steps.h`). `RrMdNativeStep` loses its `execute` pointer; `rr_md_native_execute(op, next_pc)` calls
+  the body. On a position-independent ELF executable each pointer cost 8 bytes and a 24-byte relocation; with GCC or
+  Clang on ELF the table holds 32-bit offsets from each slot to its body, which the static linker resolves (an assembler
+  table: C cannot write that initialiser). Other toolchains keep a table of plain pointers. 0.9 MB on Sonic 2, and the
+  entries move from relocated data to read-only data. A switch on the entry number gave the same size but cost 1.8 %
+  of speed and, as one switch, ten times the compile time of the index file: not kept.
+- **The steps' extension-word reader is always inlined** (`megadrive_codegen.inline_extension_reader`). Left to the
+  compiler, `er_next` stayed out of line in about 12,000 of the 32,000 steps: each of those kept its reader on the stack
+  (its address escaped, which also gave it a stack-protector canary on toolchains that enable one by default) and its
+  `decoded` descriptor in `.rodata`. Inlined, the words and the address are constants of the step; the same reads happen
+  in the same order. 0.7 MB less code and 0.8 MB less data on Sonic 2. Only the steps' header (`md_step_semantics.h`)
+  changes, the interpreter keeps its own reader.
+- **No unwind tables and no function alignment for the cartridge translation** (`megadrive_codegen.MACHINE_CMAKE`). The step functions
+  (`steps/*.c`, and `generated/*.c` on the older function build) are compiled with `-fno-asynchronous-unwind-tables
+  -fno-unwind-tables -falign-functions=1` on ELF systems with GCC or Clang. Nothing in the game catches a C++ exception
+  and these functions are only called from C, so the tables were never read (1.2 MB); the 16-byte alignment padded the
+  32,000 entries with 0.23 MB. Windows builds are unchanged (x64 SEH and `longjmp` need the unwind data).
+  The Mega Drive's step generator writes these settings to `machine.cmake` in the project; the 16-bit `CMakeLists.txt`
+  ends, for every machine, with `include(${CMAKE_CURRENT_LIST_DIR}/machine.cmake OPTIONAL)`. A machine whose generator
+  writes no such file builds as before; later Mega Drive build settings go in that file and move only the stamps of the
+  machines that own `megadrive_codegen.py`. The file is part of the reference identity (`console16.reference_identity`).
+- **16-bit step slots** (`megadrive_codegen.py`). The ROM lookup's slots hold entry numbers in `unsigned short` when the
+  translation has at most 65,535 instructions (`unsigned` otherwise): 164 KB on Sonic 2, same lookup.
+- **The battery save record is zero-initialised** (`native/md_battery.c`). Its pointer initialiser put the whole record,
+  a 128 KiB path buffer included, in `.data`; the pointers are now set when the save is opened, and every other entry
+  point does nothing until then. 131 KB.
+
+Stamps: `console16.py` gains one line for every 16-bit machine (the optional include) and is a game input of the 16-bit
+family and of the Amiga, Atari ST and X68000 (it gives their setup and pins); `megadrive_codegen.py` is shared with the
+machines that call its helpers (their `stamp_groups`); `md_battery.c`, `md_native_steps.h` and `md_mapper_checks.c` are the
+Mega Drive's own. The game stamps that move: a1200, amiga, atarist, cdi, cps1, cps2, gx400, konami, md, megacd, ng, pce,
+pcecd, psx, s32x, snes, sys16, sys18, sys24, sys32, x68, xboard and yboard; those exports are reconverted, although only the
+Mega Drive's (and the 32X's Mega Drive side's) generated sources change. The include line moves the others once; later
+Mega Drive build settings go in `machine.cmake` and move only the owners of `megadrive_codegen.py`. No pinned generator
+source changes (`tests/cps1_generator_pins.json`, `tests/x68_generator_pins.json`).
 
 ## NES: smaller executables, same results (next release)
 
