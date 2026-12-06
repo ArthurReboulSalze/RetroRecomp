@@ -1394,7 +1394,17 @@
     "patch_form_header": "El parche se aplicó a la imagen sin su cabecera de copiadora (CRC32 {crc}), la forma que usan los autores de parches.",
     "patch_form_order": "El parche se aplicó a la imagen en el orden de bytes de la máquina (CRC32 {crc}), la forma que usan los autores de parches.",
     "patch_form_header_order": "El parche se aplicó a la imagen sin su cabecera de copiadora y desentrelazada (CRC32 {crc}), la forma que usan los autores de parches.",
-    "patch_form_image": "El parche correspondía a la imagen del juego propia de la máquina (CRC32 {crc}), no al archivo tal como lo guardas."
+    "patch_form_image": "El parche correspondía a la imagen del juego propia de la máquina (CRC32 {crc}), no al archivo tal como lo guardas.",
+    "special_gun": "Pistola",
+    "special_wheel": "Volante",
+    "special_pedals": "Pedales",
+    "special_flight_stick": "Palanca de vuelo",
+    "special_throttle": "Acelerador",
+    "special_dial": "Rueda giratoria",
+    "special_trackball": "Trackball",
+    "special_swing": "Palanca de swing",
+    "special_controls": "Mandos especiales",
+    "special_category_gun": "Light Gun"
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

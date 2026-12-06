@@ -129,6 +129,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'scripted_inputs', 'launch',
                                # How a light-gun game is played in a match (the lobby's modes and the reviewed table by dump).
                                'gun_modes',
+                               # Which special controls a converted game reads (guns, wheels, pedals...): the lists' column and the
+                               # front-end's « Light Gun » category read it from the report and the catalogues; it builds nothing.
+                               'special_controls',
                                # The rollback tier of the driver (a subclass of `lockstep`): it only commands a game through the same pipe.
                                'rollback',
                                # Stage 2, the local-network room (lan_transport is the only module of the package that imports

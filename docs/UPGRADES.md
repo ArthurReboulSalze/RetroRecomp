@@ -260,6 +260,17 @@ Arthur's first games (3 December 2026): the pointer crept up by itself, and the 
 
 **What moves:** the CD-i's game and host stamps (`cdi_game.c` is also in its quick states' key: a state made before is refused cleanly).
 
+## Every machine: which games read a gun, a wheel or pedals (next release)
+
+The converter knows which special controls each converted game reads (gun, wheel, pedals, flight stick, throttle, dial, trackball, swing
+lever) from its report and its machine's catalogue: `retrorecomp/special_controls.py`, an interface module in no stamp, so existing
+exports are recognised without a conversion. The F1 page can say which gun is aimed with what and whether a wheel or pedals are in use
+([HOST_KIT D50](HOST_KIT.md#d50)): `rrhk_pointer.c`, `rrhk_wheel.inc` and `hostkit_internal.h`, **host stamps only** (one big release: allowed).
+An arcade cabinet with analogue controls starts with a 15 % stick dead zone, MAME's default ([HOST_KIT D51](HOST_KIT.md#d51)); the consoles
+keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone the player saved is kept.
+In a racing cabinet, a pad's R2 accelerates and L2 brakes, in proportion, and are no speed keys there ([HOST_KIT D52](HOST_KIT.md#d52));
+`rrhk_wheel.inc`, `rrhk_input.c`: host stamps. A trigger the player bound to a control keeps it.
+
 ## Arcade boards: a gun game starts calibrated (next release)
 
 On its first start, with no saved memory yet, a gun set whose own adjustment would stop a player alone plays it unseen ([HOST_KIT D49](HOST_KIT.md#d49)): Laser Ghost

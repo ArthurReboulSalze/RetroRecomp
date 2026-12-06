@@ -1394,7 +1394,17 @@
     "patch_form_header": "Der Patch wurde auf das Image ohne Kopierer-Header angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
     "patch_form_order": "Der Patch wurde auf das Image in der Bytereihenfolge der Maschine angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
     "patch_form_header_order": "Der Patch wurde auf das Image ohne Kopierer-Header und entschachtelt angewendet (CRC32 {crc}), die Form, die Patch-Autoren nutzen.",
-    "patch_form_image": "Der Patch passte zum maschineneigenen Image des Spiels (CRC32 {crc}), nicht zur Datei, wie du sie hast."
+    "patch_form_image": "Der Patch passte zum maschineneigenen Image des Spiels (CRC32 {crc}), nicht zur Datei, wie du sie hast.",
+    "special_gun": "Lichtpistole",
+    "special_wheel": "Lenkrad",
+    "special_pedals": "Pedale",
+    "special_flight_stick": "Steuerknüppel",
+    "special_throttle": "Schubhebel",
+    "special_dial": "Drehregler",
+    "special_trackball": "Trackball",
+    "special_swing": "Schlaghebel",
+    "special_controls": "Spezielle Steuerung",
+    "special_category_gun": "Light Gun"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

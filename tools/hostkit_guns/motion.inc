@@ -110,6 +110,12 @@ static void gyro_script(void) {
     case 5:
         if (!wait_frames(2)) break;
         CHECK(g.x - sx >= 60 && g.x - sx <= 69); CHECK(abs(g.y - sy) <= 1);
+        if (!mouse_case && !bluetooth) {        /* G11: the F1 page's words, pad 1 aiming gun 1 with its gyro on */
+            RrhkSpecialNow now;
+            rrhk_special_now(&now);
+            CHECK(now.guns >= 1 && now.gun_aim[0] == RRHK_AIM_PAD && now.gun_gyro[0] && now.gun_touchpad[0]);
+            CHECK(!now.wheel_game && !now.wheel_in_use && !now.pedals_in_use);
+        }
         sx = g.x; sy = g.y; tilt_up(0); ++step; break;
     case 6:   /* tilted up: up the picture */
         if (!wait_frames(2)) break;
@@ -176,6 +182,7 @@ static void gyro_script(void) {
     case 25:  /* its row off: off */
         if (!wait_frames(2)) break;
         CHECK(enabled_on[0] == 0);
+        if (!mouse_case && !bluetooth) { RrhkSpecialNow now; rrhk_special_now(&now); CHECK(!now.gun_gyro[0]); }   /* G11: its row off */
         sx = g.x; turn_right(0); ++step; break;
     case 26:
         if (!wait_frames(2)) break;

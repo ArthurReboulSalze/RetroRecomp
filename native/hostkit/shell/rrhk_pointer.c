@@ -177,6 +177,21 @@ void rrhk_pointer_event(const SDL_Event *event) {
 }
 int rrhk_pointer_wheel_shot(void) { return wheel_shot; }
 
+/* G11: the F1 page's words on the special controls (hostkit_internal.h). */
+void rrhk_special_now(RrhkSpecialNow *out) {
+    static const int aims[] = {[SOURCE_NONE] = RRHK_AIM_NONE, [SOURCE_MOUSE] = RRHK_AIM_MOUSE, [SOURCE_PAD] = RRHK_AIM_PAD, [SOURCE_DEVICE] = RRHK_AIM_DEVICE};
+    *out = (RrhkSpecialNow){0};
+    out->guns = guns();
+    for (int g = 0; g < out->guns; ++g) {
+        out->gun_aim[g] = aims[aim[g].source];
+        SDL_GameController *pad = aim[g].source == SOURCE_PAD ? rrhk.pads[g] : NULL;
+        out->gun_gyro[g] = pad && rrhk.gyro > 0 && rrhk_motion_device.has_gyro(pad);
+        out->gun_touchpad[g] = pad && rrhk.touchpad > 0 && rrhk_motion_device.has_touchpad(pad);
+    }
+    out->wheel_game = rrhk.machine && rrhk.machine->wheel == RRHK_WHEEL_GAME;
+    rrhk_wheel_now(0, &out->wheel_in_use, &out->pedals_in_use);
+}
+
 /* The mouse, as before the pad (1.6.x): its position in the picture, the buttons, Start from the pad word. */
 static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, bool *used) {
     const RrhkMachine *m = rrhk.machine;
