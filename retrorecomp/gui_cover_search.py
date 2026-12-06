@@ -20,6 +20,15 @@ def clean_typed(text: str) -> str:
     return ' '.join(text.split())[:TITLE_LIMIT]
 
 
+def cover_title_entry(frame, tr, title: str = '') -> tk.StringVar:
+    """The typed-title field as a widget, for a window that has its own layout (the cover picker): a label and an entry packed in
+    `frame`. Returns the variable; `clean_typed(variable.get())` is the text, '' meaning nothing was typed."""
+    value = tk.StringVar(value=clean_typed(title))
+    ttk.Label(frame, text=tr('cover_title_ask', title=''), wraplength=420, justify='left').pack(anchor='w')
+    ttk.Entry(frame, textvariable=value).pack(fill='x', pady=(2, 0))
+    return value
+
+
 def ask_cover_title(parent, tr, initial: str = '', *, missed: bool = True) -> str | None:
     """Ask for a game's title. `missed`: the automatic search found nothing (the first line says so); False for a search the
     player asked for by title. The text, cleaned, or None when cancelled or empty."""

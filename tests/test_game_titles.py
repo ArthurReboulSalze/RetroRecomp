@@ -91,7 +91,11 @@ class DatTests(unittest.TestCase):
             self.assertEqual(gt.lookup(index, self.game), 'Legend of Zelda, The - A Link to the Past (USA)')
             gt.dat_index('snes', download=True)                      # fresh: not asked again
         self.assertEqual(len(calls), 1)
-        self.assertTrue(calls[0].startswith('https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/'))
+        # Pinned to a commit of libretro-database, from raw.githubusercontent.com only, with nothing about the player in it.
+        self.assertEqual(calls[0].split('/metadat/')[0],
+                         'https://raw.githubusercontent.com/libretro/libretro-database/' + gt.DAT_COMMIT)
+        self.assertRegex(gt.DAT_COMMIT, r'^[0-9a-f]{40}$')
+        self.assertNotIn('?', calls[0])
         self.assertIn('Nintendo%20-%20Super%20Nintendo%20Entertainment%20System.dat', calls[0])
         self.assertIsNotNone(gt.dat_index('snes'))                   # offline, from the cache
         cache = gt._cache_file('snes')
@@ -101,6 +105,34 @@ class DatTests(unittest.TestCase):
         with patch.object(api, 'request', side_effect=api.CoverServiceError('down', down=True)):
             self.assertIsNotNone(gt.dat_index('snes', download=True))        # stale but kept when the host is down
             self.assertIsNotNone(gt.dat_index('snes'))
+
+    def test_a_cache_read_at_another_commit_is_used_offline_and_fetched_again_when_allowed(self):
+        import json
+        with patch.object(api, 'request', return_value=self.text.encode()):
+            gt.dat_index('snes', download=True)
+        cache = gt._cache_file('snes')
+        record = json.loads(cache.read_text(encoding='utf-8'))
+        self.assertEqual(record['commit'], gt.DAT_COMMIT)
+        record['commit'] = '0' * 40
+        cache.write_text(json.dumps(record), encoding='utf-8')
+        with patch.object(api, 'request', side_effect=AssertionError('asked')):
+            self.assertIsNotNone(gt.dat_index('snes'))                 # offline: the older revision's names still serve
+        with patch.object(api, 'request', return_value=self.text.encode()) as asked:
+            gt.dat_index('snes', download=True)
+        self.assertEqual(asked.call_count, 1)
+        self.assertEqual(json.loads(cache.read_text(encoding='utf-8'))['commit'], gt.DAT_COMMIT)
+
+    def test_the_licence_credit_is_in_the_notices_and_the_credits_window(self):
+        from retrorecomp.i18n import STRINGS as TEXTS
+        root = Path(__file__).resolve().parent.parent
+        notices = (root / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8')
+        self.assertIn('libretro-database', notices)
+        self.assertIn('CC BY-SA 4.0', notices)
+        self.assertIn(gt.DAT_COMMIT[:12], notices)
+        self.assertIn('redistributes none', notices)
+        self.assertIn('credits_game_names', TEXTS)
+        self.assertIn('CC BY-SA 4.0', TEXTS['credits_game_names'][0])
+        self.assertIn('self.tr(\'credits_game_names\')', (root / 'retrorecomp' / 'credits_demo.py').read_text(encoding='utf-8'))
 
     def test_a_dat_the_server_does_not_have_is_remembered_as_absent_but_a_host_that_is_down_is_not(self):
         with patch.object(api, 'request', side_effect=api.CoverServiceError('none', down=False)) as asked:
@@ -116,6 +148,24 @@ class DatTests(unittest.TestCase):
         with patch.object(api, 'request', side_effect=AssertionError('asked')):
             for system in ('psx', 'cps1', 'amiga', 'neogeo', 'sys16'):
                 self.assertIsNone(gt.dat_index(system, download=True))
+
+
+class EntryTests(unittest.TestCase):
+    def test_the_typed_title_entry_is_a_widget_for_the_cover_picker(self):
+        import tkinter as tk
+        from tools.gui_patching import keep_windows_invisible
+        keep_windows_invisible()
+        from retrorecomp.gui_cover_search import cover_title_entry, clean_typed
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest('no display')
+        self.addCleanup(root.destroy)
+        frame = tk.Frame(root)
+        frame.pack()
+        value = cover_title_entry(frame, lambda key, **values: key, '  Kick  Off 2 ')
+        self.assertEqual(clean_typed(value.get()), 'Kick Off 2')
+        self.assertEqual(len(frame.winfo_children()), 2)
 
 
 class TitleTests(unittest.TestCase):

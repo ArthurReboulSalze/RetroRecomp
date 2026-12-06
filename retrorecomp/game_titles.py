@@ -9,10 +9,12 @@ A file named `SMW_final2.sfc` or `Kickoff2_v1.3_0034.lha` is still one known gam
 and the file's own name stays the last resort, which the caller already has.
 
 The DATs are read at run time into the player's cache (`BoxArt/<machine>/Downloaded/dat-index.json`, 7 days, a bounded
-download through the hosts' health of `cover_sources.request`); they are never shipped in the repository or the executable.
-The libretro-database repository is CC BY-SA 4.0, and the names it carries are those of the libretro thumbnails: a title found
-here is also the exact name of the box. Nothing here asks a server unless `download` is True, and never for a disc image
-(bytes of a disc are not what a disc DAT lists)."""
+download through the hosts' health of `cover_sources.request`) from raw.githubusercontent.com at a pinned commit
+(`DAT_COMMIT`); they are never shipped in the repository, the executable or our base. The request carries nothing about the
+player or the file: a whole DAT per machine is fetched and matched locally. The libretro-database repository is CC BY-SA 4.0
+(credited in THIRD_PARTY_NOTICES.md and the credits window), and the names it carries are those of the libretro thumbnails: a
+title found here is also the exact name of the box. Nothing here asks a server unless `download` is True, and never for a disc
+image (bytes of a disc are not what a disc DAT lists)."""
 from __future__ import annotations
 
 import hashlib
@@ -30,7 +32,10 @@ from pathlib import Path
 from . import cover_sources
 from .cover_titles import clean_title
 
-DAT_URL = 'https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/'
+# The libretro-database revision the DATs are read at (6 December 2026): a commit, never the moving branch, so what a player's
+# converter reads is what was reviewed. raw.githubusercontent.com only; raising the pin refreshes every cached index.
+DAT_COMMIT = '5be9953e8eeb78db39ae269e8db40aadb03843f0'
+DAT_URL = f'https://raw.githubusercontent.com/libretro/libretro-database/{DAT_COMMIT}/metadat/no-intro/'
 DAT_LIMIT = 8 * 1024 * 1024
 DAT_DAYS = 7
 INDEX_FORMAT = 1
@@ -132,20 +137,24 @@ def dat_index(system: str, *, download: bool = False) -> dict | None:
             record = json.loads(cache.read_text(encoding='utf-8'))
             if record.get('format') != INDEX_FORMAT or record.get('name') != name:
                 record = None
+            elif record.get('commit') != DAT_COMMIT:
+                record['downloaded_at'] = 0          # read at another revision: usable offline, fetched again when allowed
         except (OSError, ValueError, AttributeError):
             record = None
         fresh = bool(record) and time.time() - float(record.get('downloaded_at', 0)) < DAT_DAYS * 86400
         if download and not fresh:
             try:
                 text = cover_sources.request(DAT_URL + urllib.parse.quote(name), DAT_LIMIT).decode('utf-8', 'replace')
-                record = {'format': INDEX_FORMAT, 'name': name, 'downloaded_at': time.time(), **parse_dat(text)}
+                record = {'format': INDEX_FORMAT, 'name': name, 'commit': DAT_COMMIT, 'downloaded_at': time.time(),
+                          **parse_dat(text)}
                 if not (record['sha1'] or record['crc']):
-                    record = {'format': INDEX_FORMAT, 'name': name, 'downloaded_at': time.time(), 'sha1': {}, 'crc': {},
-                              'other': {}}
+                    record = {'format': INDEX_FORMAT, 'name': name, 'commit': DAT_COMMIT, 'downloaded_at': time.time(),
+                              'sha1': {}, 'crc': {}, 'other': {}}
                 _write(cache, record)
             except cover_sources.CoverServiceError as error:
                 if not error.down and not error.temporary:
-                    record = {'format': INDEX_FORMAT, 'name': name, 'downloaded_at': time.time(), 'sha1': {}, 'crc': {}}
+                    record = {'format': INDEX_FORMAT, 'name': name, 'commit': DAT_COMMIT, 'downloaded_at': time.time(),
+                              'sha1': {}, 'crc': {}, 'other': {}}
                     try:
                         _write(cache, record)
                     except OSError:

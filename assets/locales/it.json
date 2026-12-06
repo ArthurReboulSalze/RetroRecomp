@@ -320,6 +320,7 @@
     "credits_own_cores": "Atari ST, Nintendo 64 e PlayStation: passi nativi per la CPU principale, scritti in base a ciò che ogni gioco ha eseguito e che chiamano il codice di istruzione dei core citati sopra (sull’Atari ST, il codice di Hatari specializzato per opcode e concatenato), con il loro codice di raccordo, il confronto con l'interprete di ogni core e le loro verifiche.",
     "credits_own_new_machines": "SG-1000, ColecoVision, Amstrad CPC, ZX Spectrum, Game Boy Color e PC Engine CD: i nostri SN76489A, AY-3-8910, la ULA dello Spectrum con la sua contesa della memoria, il Gate Array, il CRTC e il controller dei dischi uPD765 del CPC, sulla catena Z80 condivisa con Master System e MSX; le correzioni dell’hardware del Color sul motore del Game Boy, trovate con ROM di test pubbliche; la nostra lettura dei dischi per il PC Engine CD; con il loro multigiocatore e le loro verifiche.",
     "credits_license": "Alcuni componenti hanno condizioni non commerciali. Leggi le loro licenze prima del riutilizzo.",
+    "credits_game_names": "Nomi dei giochi: libretro-database, da No-Intro e Redump · CC BY-SA 4.0 · scaricati dal tuo convertitore, mai ridistribuiti",
     "credits_notices": "Licenze e avvisi inclusi",
     "upx_source_link": "Codice sorgente UPX ↗",
     "close": "Chiudi",
