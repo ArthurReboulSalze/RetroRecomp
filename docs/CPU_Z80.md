@@ -269,8 +269,8 @@ flat 64 KiB RAM:
 - z80full, z80doc, z80flags, z80docflags, z80ccf and z80memptr each pass 156, with 0 failures; 4 cases are skipped by the test
   itself (the NEC and ST variants of `SCF` and `CCF`).
 
-The unmodified pinned core (smsggrecomp `224d5bb2`) fails 12 tests of z80full and of z80flags, 10 of z80memptr and 67 of z80ccf: the
-converter's corrections (Q latch, WZ, I and R) close them. This measures the CPU alone, not a game's native bodies, the hardware,
+The unmodified pinned core (smsggrecomp `224d5bb2`) fails 12 tests of z80full and of z80flags, 10 of z80memptr and 67 of z80ccf; the
+converter's corrected copy passes them (it adds a Q latch and fixes of WZ, I and R; no correction was tested alone). This measures the CPU alone, not a game's native bodies, the hardware,
 gameplay or latency. ZEXDOC and ZEXALL cannot run on a Master System: they need RAM at `$0102`.
 
 **Differential checks in every conversion.** Each conversion also runs its routes twice and compares the native run with a
