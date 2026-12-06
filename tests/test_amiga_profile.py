@@ -408,6 +408,15 @@ class SeveralGamesTests(unittest.TestCase):
         self.assertEqual([(item.system, item.error) for item in identify_all(moved)], [('a1200', '')] * 2)
         self.assertEqual([item.system for item in identify_all(moved, 'amiga')], ['amiga', 'amiga'])
 
+    def test_the_readable_title_lookup_leaves_each_game_its_own_name(self):
+        # Review L5: the skip lives in readable_title itself, so every caller has it (the queue's, apply_titles).
+        from retrorecomp.batch import identify_all
+        from retrorecomp.gui_titles import TitlesMixin
+        with patch('retrorecomp.game_titles.readable_title', side_effect=AssertionError('looked up')):
+            for item in identify_all(self.path):
+                TitlesMixin.readable_title(None, item, False)
+                self.assertFalse(item.file_title)
+
     def test_the_window_adds_one_row_per_game(self):
         from types import SimpleNamespace
         from retrorecomp.gui_queue import QueueMixin
@@ -457,6 +466,45 @@ class SeveralGamesTests(unittest.TestCase):
         window.add_paths.side_effect = add_paths
         QueueMixin.reload_queue(window)
         self.assertEqual([(item.variant, item.cover) for item in window.items.values()], [(self.SLAVES[1], None)])
+
+    def test_a_refused_archive_of_several_slaves_says_so_in_its_row(self):
+        # Review L1: when no slave of several can be read as a game, the row named « Unknown console »; it names the Amiga.
+        from retrorecomp.batch import identify_all
+        with patch('retrorecomp.amiga.variants', return_value=[]):
+            (row,) = identify_all(self.path)
+        self.assertEqual((row.system, row.refusal, row.unknown), ('amiga', 'amiga_several_games', False))
+
+    def test_deleting_a_game_takes_the_shared_saves_only_with_the_last_game_of_its_archive(self):
+        # Review L2: the files an install saves are the archive's, shared by its games (datas/games/amiga-<archive SHA>/saves).
+        import json
+        from types import SimpleNamespace
+        from retrorecomp.game_removal import save_entries
+        out = self.folder / 'Amiga'
+        games = []
+        for name, slave in zip(('A', 'B'), self.SLAVES):
+            identity = self.identity(slave)
+            (out / 'datas/reports' / name).mkdir(parents=True)
+            report = out / 'datas/reports' / name / 'conversion-report.json'
+            report.write_text(json.dumps({'executable': name + '.exe', 'rom': {'sha256': identity, 'variant': slave,
+                                                                              'archive_sha256': self.archive}}), encoding='utf-8')
+            (out / (name + '.exe')).write_bytes(b'MZ')
+            (out / 'datas/games' / ('amiga-' + identity)).mkdir(parents=True)
+            games.append(SimpleNamespace(executable=str(out / (name + '.exe')), identity=identity, report=str(report)))
+        shared = out / 'datas/games' / ('amiga-' + self.archive)
+        (shared / 'saves').mkdir(parents=True)
+        self.assertEqual(save_entries(games[0]), [out / 'datas/games' / ('amiga-' + games[0].identity)])
+        (out / 'B.exe').unlink()                                       # the other game is gone: its saves go with this one
+        self.assertEqual(sorted(save_entries(games[0])), sorted([out / 'datas/games' / ('amiga-' + games[0].identity), shared]))
+
+    def test_inspect_lists_each_game_of_the_archive(self):
+        # Review L4: `inspect` answered with the refusal sentence « one install per archive is expected ».
+        import json
+        from tests.test_cli import run
+        code, out, err = run('inspect', self.path, '--json')
+        self.assertEqual(code, 0, err)
+        games = json.loads(out)['result']['games']
+        self.assertEqual([(game['variant'], game['sha256'], game['title']) for game in games],
+                         [(slave, self.identity(slave), title) for slave, title in amiga.variants(self.path)])
 
     def test_a_queue_saved_before_the_variant_field_is_still_restored(self):
         import json

@@ -86,11 +86,37 @@ def _receipt_proves(game, executable: Path) -> bool:
     return digest.hexdigest() == receipt['sha256']
 
 
+def _shared_identity(game) -> str:
+    """The identity of the file `game` is one game of, when that file holds several (its report's `rom.archive_sha256`: docs/
+    ARCHITECTURE.md, « Variants »), and no other export beside it still comes from that file; else ''. The files its install saves
+    live under that identity, shared by the file's games: they go with the last of them only."""
+    try:
+        rom = json.loads(Path(game.report).read_text(encoding='utf-8')).get('rom') if game.report else None
+    except (OSError, ValueError):
+        return ''
+    archive = rom.get('archive_sha256') if isinstance(rom, dict) else None
+    if not isinstance(archive, str) or not archive:
+        return ''
+    executable = Path(game.executable)
+    for report in (executable.parent / 'datas' / 'reports').glob('*/conversion-report.json'):
+        if report == Path(game.report):
+            continue
+        try:
+            other = json.loads(report.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if (isinstance(other.get('rom'), dict) and other['rom'].get('archive_sha256') == archive
+                and isinstance(other.get('executable'), str) and (executable.parent / other['executable']).is_file()):
+            return ''                     # another game of the same file still uses them
+    return archive
+
+
 def save_entries(game) -> list:
     """The saves and quick states of `game` beside its executable: entries of `datas/games` named after its ROM identity
-    (`<name>-<first 12 hex>` or `<console>-<full identity>`, a folder or a `.sav`)."""
+    (`<name>-<first 12 hex>` or `<console>-<full identity>`, a folder or a `.sav`); for one game of a file that holds several,
+    also the files its install saves, shared by the file's games, when no other of them is left (`_shared_identity`)."""
     folder = Path(game.executable).parent / 'datas' / 'games'
-    short, full = '-' + game.identity[:12], '-' + game.identity
+    names = [game.identity] + [shared for shared in (_shared_identity(game),) if shared]
     found = []
     try:
         entries = list(folder.iterdir())
@@ -98,7 +124,7 @@ def save_entries(game) -> list:
         return found
     for entry in entries:
         stem = entry.name if entry.is_dir() else entry.stem
-        if stem.endswith(short) or stem.endswith(full):
+        if any(stem.endswith('-' + name[:12]) or stem.endswith('-' + name) for name in names):
             found.append(entry)
     return sorted(found)
 

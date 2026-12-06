@@ -20,7 +20,7 @@ from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
 from retrorecomp.i18n import log_text
 from retrorecomp.batch import identify_all, convert_batch, system_output
-from retrorecomp.systems import MASTER_SYSTEM, available_profiles, profile_for_path
+from retrorecomp.systems import MASTER_SYSTEM, UnsupportedConsoleError, available_profiles, profile_for_path
 from retrorecomp.systems.registry import discover_games
 PROFILES = available_profiles()
 
@@ -432,7 +432,18 @@ def main() -> int:
                 return 0 if answer['same'] else cli.CONVERSION_FAILED
         elif args.command == "inspect":
             system = profile_for_path(args.rom)
-            rom = system.read_rom(args.rom)
+            try:
+                rom = system.read_rom(args.rom)
+            except UnsupportedConsoleError as refused:
+                # A file of several games (docs/ARCHITECTURE.md, « Variants »): each game, as the batch reads it.
+                from retrorecomp.batch import read_source, source_variants
+                games = source_variants(system, Path(args.rom).resolve()) if getattr(refused, 'refusal', None) else []
+                if not games:
+                    raise
+                emit_json(json.dumps({"system": system.id, "games": [
+                    {**read_source(system, Path(args.rom).resolve(), key).metadata(), "title": title} for key, title in games]},
+                    indent=2, ensure_ascii=False))
+                return 0
             emit_json(json.dumps({**rom.metadata(), "system": system.id,
                 "video_default": system.default_video_mode(args.rom),
                 "video_default_source": "cartridge_header" if system.id in ('md', 'snes') else
@@ -670,12 +681,16 @@ def main() -> int:
                     if result['status'] == 'error' and result.get('conversion_log'):
                         print(f"Retro-Recomp: the conversion log: {result['conversion_log']}", file=sys.stderr)
                 for result in results:
-                    if result['status'] not in ('success', 'current'):
-                        raise (ValueError if result['status'] == 'unrecognized' else ConversionError)(result['message'])
-                for result in results:
-                    game_output = Path(result['executable']).parent.resolve()
-                    if game_output not in kept:
-                        save_game_language(game_output, args.language)
+                    if result['status'] in ('success', 'current'):
+                        game_output = Path(result['executable']).parent.resolve()
+                        if game_output not in kept:
+                            save_game_language(game_output, args.language)
+                failed = [result for result in results if result['status'] not in ('success', 'current')]
+                if failed:
+                    made = [Path(result['executable']).name for result in results if result['status'] in ('success', 'current')]
+                    # A file of several games: the games that were made are named beside the failure (review L4).
+                    raise (ValueError if failed[0]['status'] == 'unrecognized' else ConversionError)(
+                        failed[0]['message'] + (f" (made from the same file: {', '.join(made)})" if made else ''))
                 if args.json:
                     # One game: its result, as always; a file of several games: the list of their results.
                     emit_json(json.dumps(results[0] if len(results) == 1 else results, indent=2, ensure_ascii=False, default=str))

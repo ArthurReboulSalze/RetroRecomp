@@ -338,9 +338,8 @@ class QueueMixin:
         if len(items) > 1:
             prepared['also'] = [_prepare_item(item, set_aside, output) for item in items[1:]]
         for row in [prepared, *prepared.get('also', ())]:
-            # gui_titles: from the cache only, never a request (a row in error is left as it is). One game of a file of several
-            # already has its own name from its media (`variants`), which the archive-wide lookup would replace by one for all.
-            if not row['item'].error and not row['item'].variant:
+            # gui_titles: from the cache only, never a request (a row in error is left as it is; one game of several too).
+            if not row['item'].error:
                 self.readable_title(row['item'], row['result'] is not None)
         return prepared
 

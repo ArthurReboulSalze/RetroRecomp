@@ -92,9 +92,16 @@ class AmigaProfile(SystemProfile):
             return None
         if not self.available():
             raise UnsupportedConsoleError('The Commodore Amiga profile is unavailable in this installation.')
-        from ..amiga import no_install_reason, slave_member, variants
+        from ..amiga import no_install_reason, slave_member, slave_members, variants
         # An archive of several games (`variants`) is the machine's too: each game becomes its own row (batch.identify_all).
         if slave_member(path) is None and not variants(path):
+            if len(slave_members(path)) > 1:
+                # Several slaves none of which can be read as a game (over 64 MiB, a header that cannot be read): still the
+                # Amiga's, refused with its reason in the row (« Several games · not converted »), never « Unknown console ».
+                refused = UnsupportedConsoleError(no_install_reason(path))
+                refused.detected_system = 'a1200' if selected_system == 'a1200' or path.parent.name.lower() in A1200_FOLDERS else self.id
+                refused.refusal = 'amiga_several_games'      # read by batch.identify
+                raise refused
             raise UnsupportedConsoleError(no_install_reason(path))
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Commodore Amiga; choose Automatic or Commodore Amiga.', self.id)
