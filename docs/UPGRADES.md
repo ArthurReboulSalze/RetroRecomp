@@ -721,9 +721,11 @@ only the Amiga declares it. The collection's reconversion and upgrade, the recip
 the identity its report recorded. Read as one game, such an archive's row names the Amiga and says « Several games · not converted »
 in the eight languages. `RetroRecomp.py convert` of such an archive converts each game; with `--json` it prints the list of their
 results (one game: its result, as before). An interrupted queue saved by an earlier version is still restored.
+`resload_GetCustom` now answers TRUE when the (empty) Custom string fits, as WHDLoad does: it always answered FALSE, and Bloodwych's
+slaves (both games of the archive, and `Bloodwych.lha`) stopped at once with « CUSTOM parameter value is invalid ».
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_whdload.py`, `amiga.py`, `amiga_conversion.py`,
-`amiga_kickstart.py`, `amiga_knowledge.py`, `systems/amiga.py`); `batch.py`, `gui_queue.py`, `gui_collection.py`, `rom_sources.py`,
+`amiga_kickstart.py`, `amiga_knowledge.py`, `systems/amiga.py`, `native/amiga_whdload/rr_resload.c`); `batch.py`, `gui_queue.py`, `gui_collection.py`, `rom_sources.py`,
 `queue_state.py`, `netplay_recipe.py` and `RetroRecomp.py` are in no stamp. No other machine.
 
 **Proof:** `tests/test_amiga_profile.py` (each packing, collections in every packing, an archive chosen before keeps its slave,

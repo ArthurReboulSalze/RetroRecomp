@@ -144,6 +144,11 @@ static void crc_and_control(void) {
     put32(0x6200, 0x88000003u); put32(0x6208, 0);         /* a private tag: FALSE and noted, as WHDLoad */
     regs[8] = 0x6200;
     CHECK(rr_resload_call(&r, 0x34, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && r.unknown_tags == 1 && strstr(r.message, "0x88000003"));
+    /* GetCustom(buflen, reserved, buffer): no Custom/S string, so an empty one; TRUE when it fits (Bloodwych's slave tests it) */
+    mem[0x6400] = 'x'; regs[0] = 127; regs[1] = 0; regs[8] = 0x6400;
+    CHECK(rr_resload_call(&r, 0x80, regs) == RR_RESLOAD_RETURN && regs[0] == 0xFFFFFFFFu && mem[0x6400] == 0);
+    mem[0x6400] = 'x'; regs[0] = 0;                         /* no room even for the zero: FALSE, nothing written */
+    CHECK(rr_resload_call(&r, 0x80, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && mem[0x6400] == 'x');
 }
 
 static void refusals(void) {

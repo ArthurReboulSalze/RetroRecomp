@@ -1021,8 +1021,11 @@ int rr_resload_call(RrResload *r, uint32_t offset, uint32_t regs[16]) {
     case RL_PATCHSEG: { PatchTarget t = {0, regs[A1] << 2}; return patch_list(r, regs[A0], &t); }
     case RL_RELOCATE: return relocate(r, regs);
     case RL_GETCUSTOM:
-        if (regs[D0]) wr8(r, regs[A0], 0);      /* no Custom/S string is given */
-        regs[D0] = 0;
+        /* No Custom/S string is given: WHDLoad copies an empty one and returns TRUE when it fits (a buffer of at least one
+           byte), FALSE when the buffer is too small. Bloodwych's slave (2.51) tests it and stops with « CUSTOM parameter value
+           is invalid » on FALSE, which this call always answered before 1.15.0. */
+        if (regs[D0]) wr8(r, regs[A0], 0);
+        regs[D0] = regs[D0] ? 0xFFFFFFFFu : 0;
         return RR_RESLOAD_RETURN;
     case RL_LOG: return RR_RESLOAD_RETURN;
     default:
