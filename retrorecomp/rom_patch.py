@@ -146,8 +146,16 @@ def hack_name(patch: Path, title: str = '') -> str:
     stem = Path(patch).stem.strip()
     inner = re.findall(r'[\[(]([^\])]+)[\])]', stem)
     bare = re.sub(r'\s*[\[(][^\])]*[\])]', '', stem).strip(' -_.')
-    if title and bare.casefold().startswith(title.casefold()):
-        bare = bare[len(title):].strip(' -_.')
+    wanted = _squashed(title) if title else ''
+    if wanted and _squashed(bare).startswith(wanted):
+        # The game's title starts the name, whatever its punctuation (« Ristar - The… » / « Ristar the… »): cut it off.
+        seen = 0
+        for index, char in enumerate(bare):
+            if _squashed(char):              # counted as _squashed counts
+                seen += 1
+                if seen == len(wanted):
+                    bare = bare[index + 1:].strip(' -_.')
+                    break
     if not bare:
         regions = re.compile(r'^(usa|europe|japan|world|en|fr|de|es|it|ja|rev ?\w+|v[\d.]+|[a-z]{1,2}(,[a-z]{1,2})*)$', re.I)
         named = [part for part in inner if not regions.match(part.strip())]

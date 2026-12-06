@@ -527,7 +527,8 @@ class MediaTests(unittest.TestCase):
         for stem, title, expected in (('Super Game (USA) [T-Fr]', 'Super Game', 'T-Fr'),
                                       ('Super Game - Widescreen', 'Super Game', 'Widescreen'),
                                       ('widescreen_v1.2', 'Super Game', 'widescreen_v1.2'),
-                                      ('Super Game (USA)', 'Super Game', 'Super Game (USA)')):
+                                      ('Super Game (USA)', 'Super Game', 'Super Game (USA)'),
+                                      ('Ristar the Shooting Star 1.5 GG2SMS', 'Ristar - The Shooting Star', '1.5 GG2SMS')):
             with self.subTest(stem=stem):
                 self.assertEqual(rom_patch.hack_name(Path(stem + '.bps'), title), expected)
 
