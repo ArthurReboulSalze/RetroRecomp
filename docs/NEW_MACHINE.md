@@ -205,7 +205,7 @@ Gate: every gate proved and none relaxed, then the maintainer's G14 and his word
 
 ## Step 3: multiplayer
 
-The session contract is [HOST_KIT.md](HOST_KIT.md#25-multiplayer-sessions-session-abi-10); the player's page is
+The session contract is [HOST_KIT.md](HOST_KIT.md#25-multiplayer-sessions-session-abi-11); the player's page is
 [MULTIPLAYER.md](MULTIPLAYER.md). The three modes (one controller per player, everyone, turns), the lobby, the chat and the
 encryption come from the converter and the kit: the machine brings its state and its ports.
 

@@ -266,7 +266,7 @@ variables below, and the script needs a hidden-window test run besides. Host CPU
 
 ROM-free check: `tools/hostkit_capabilities_selftest.py` (a scene on the fake machine, thirteen scripts refused, the thread's CPU with and without waits, the percentiles).
 
-### 2.5 Multiplayer sessions (session ABI 10)
+### 2.5 Multiplayer sessions (session ABI 11)
 
 A game is in a session only when the converter's worker starts it with its two pipes (`RETRORECOMP_NETPLAY_PIPE`,
 `hostkit_session.h`); alone, none of this runs and the only cost is one flag test a frame. In a session the game decides
@@ -291,6 +291,15 @@ of `RrhkMachine` that carry them:
 A light gun's aim and a computer's mouse are carried since session ABI 10 (each seat's pointer, with its buttons). A computer's keyboard bindings
 feed the pad words like a pad's; the computer adapter gives its guest no key of this PC in a session. The public page is
 [MULTIPLAYER.md](MULTIPLAYER.md).
+
+Since session ABI 11 a match that runs takes a player or a spectator. The host's game hands over its state (EXPORT: now, or its
+ring's snapshot of a confirmed frame, behind the kit's header: magic, ABI, machine, frame, bound, length, token, checksum); a late
+player's game gets it before SETUP (STATE_IN), and SETUP_LATE checks every field before `snap_load`, then catches up with silent
+RUNs. During that catch-up each silent frame re-arms its LOCAL, so the last one reports the frame it will run live. A spectator
+(SETUP_WATCH) plays no port and its LOCALs count for nothing. So a machine needs nothing more than `snap_bound`, `snap_save` and
+`snap_load`, valid on another PC's state; whether that holds is the per-machine late-join proof. `RRHK_NOTICE_SEAT` (a spectator
+promoted in place) is reserved and **unused**: a spectator invited to play is let in again as that seat (a fresh export and
+catch-up, shown as a short « joining »), so a peer is always one seat.
 
 ### 2.6 The on-screen keypad (adapter side)
 
