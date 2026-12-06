@@ -34,10 +34,28 @@ EXPORTS_PER_MINUTE = 4       # states a room's host exports in a minute, at most
 JOIN_NEAR = 8                # frames: the host names the newcomer's first record once its game is this close (plus the delay)
 JOIN_MARGIN = 6              # frames of the seat's neutral records the host writes after naming it (the newcomer's last catch-up)
 MAX_WATCHERS = wire.MAX_WATCHERS     # spectators of a match, at most (peer ids from the seats on)
+# The machines whose late-join proof passed (step 4: tools/session_late_join_selftest.py, a state exported in one process and
+# loaded in another ends on equal digests, and damaged images are refused). Only they offer « Keep seats open »; empty until
+# then. A test names its own (`test_settings`).
+PROVEN_MACHINES: frozenset = frozenset()
 JOIN_REPEAT = 0.05           # the JOIN is said again this often until the newcomer's first record comes
 
 
+def offers_late_join(machine: str | None, sharing: int, proven=None) -> bool:
+    """Whether a match of `machine` in this input mode may keep seats open: a proven machine, never a link-cable match."""
+    return bool(machine) and machine in (PROVEN_MACHINES if proven is None else proven) and sharing != seat_map.LINK
+
+
 class LateJoin:
+    def cancel_join(self, seat: int, why: str) -> None:
+        """The host: a join or a spectator the room cannot carry on (the member's game did not start): dropped, the match goes on."""
+        def cancel():
+            if seat in self._joining:
+                self._drop_join(seat, why)
+            elif seat in self._watchers:
+                self._watcher_gone(seat, why)
+        self._events.put(('call', cancel))
+
     def let_in(self, seat: int, token: int) -> None:
         """The host: a player takes vacant `seat` while the match runs. `on_join` hears what follows: 'exported' with the image
         to carry to that player's worker, then 'joined' or 'dropped'; or 'refused' with the reason."""

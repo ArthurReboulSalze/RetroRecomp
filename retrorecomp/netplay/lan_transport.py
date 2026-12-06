@@ -226,6 +226,7 @@ class LaunchInfo:
     names: tuple
     sharing: int = 0
     rollback: int = 0               # the tier byte the guests were sent (0 the delay tier, else the prediction cap)
+    vacant: int = 0                 # the last seats, kept open for a member let in while the match runs (lobby 7)
 
 
 class _HostMatch:
@@ -644,8 +645,9 @@ class RoomHost(HostLate):
                 raise RoomError(f'a prediction cap of 1 to {control.MAX_ROLLBACK} frames, or the delay tier')
             if save is not None and len(save) > control.MAX_SAVE:
                 raise RoomError('the host game\'s save is larger than a room carries')
-            if not (isinstance(vacant, int) and 0 <= vacant and len(ready) + 1 + vacant <= control.MAX_SEATS):
-                raise RoomError('more seats than a match has')
+            if not (isinstance(vacant, int) and not isinstance(vacant, bool) and vacant >= 0):
+                raise RoomError('a number of seats kept open')
+            vacant = min(vacant, control.MAX_SEATS - 1 - len(ready))       # what the seated guests leave of a match's seats
             self._match_counter += 1
             match_id, now = self._match_counter, self._clock()
             names = (self.name,) + tuple(peer.name for peer in ready)
@@ -673,7 +675,7 @@ class RoomHost(HostLate):
                                          rom_sha, names, options, sharing, rollback))
         self.log.launch(match_id, machine, stamp, len(names), delay)
         self._flush()
-        return LaunchInfo(match_id, len(names), names, sharing, rollback)
+        return LaunchInfo(match_id, len(names), names, sharing, rollback, vacant)
 
     def link(self) -> _HostLink:
         """The `SeatLink` of the host's seat for the running match."""

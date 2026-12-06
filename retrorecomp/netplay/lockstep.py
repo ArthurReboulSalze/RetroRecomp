@@ -626,6 +626,10 @@ class LockstepDriver(LateJoin):
         if self.settings.start_frame is not None:
             # A player let in while the match runs: the state image, then SETUP with its token; no boot digest (the kit checks
             # the image whole before loading it, and the digests of the frames it catches up are compared with the host's).
+            # The host's save first, as any guest gets it (a machine that reads its save at boot gets the same bytes).
+            if self.settings.save is not None:
+                for message in pipe.save_in(self.settings.save):
+                    self._tell(message)
             for message in pipe.state_in(self.settings.state):
                 self._tell(message)
             self._tell(pipe.setup(self.seat, seat_map.ports(self.settings.sharing, self.seats), self._ring_depth(hello),
