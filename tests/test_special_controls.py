@@ -40,6 +40,8 @@ class SpecialControlsTests(unittest.TestCase):
         self.assertEqual(sc.of_report(arcade('gx400', 'rf2')), ('wheel',))          # a clone of Konami GT
         self.assertEqual(sc.of_report(arcade('sys24', 'hotrod')), ('wheel', 'pedals'))
         self.assertEqual(sc.of_report(arcade('sys24', 'sgmast')), ('swing',))
+        # The Japanese golf sets have a dial of their own beside the swing (their own input rows in the catalogue).
+        self.assertEqual(sc.of_report(arcade('sys24', 'sgmastj')), ('dial', 'swing'))
         for (system, name), changes in sc.REVIEWED.items():
             self.assertIn(system, sc.ARCADE_BOARDS)
             self.assertTrue(set(changes.values()) <= set(sc.KINDS))
@@ -59,7 +61,9 @@ class SpecialControlsTests(unittest.TestCase):
         self.assertFalse(sc.is_gun_game({'system': {'id': 'sms'}, 'peripheral': {'type': 'joypad'}}))
 
     def test_unreadable_reports_show_nothing(self):
-        for report in (None, [], {}, {'system': 5}, arcade('xboard', 'no such set'), arcade('nothing', 'x'), {'rom': {'set': 3}}):
+        for report in (None, [], {}, {'system': 5}, arcade('xboard', 'no such set'), arcade('nothing', 'x'), {'rom': {'set': 3}},
+                       {'system': {'id': []}, 'rom': {'set': 'x'}}, {'system': {'id': {}}, 'rom': {'set': 'sf2'}},
+                       {'peripheral': {'type': []}}, {'peripheral': {'device': {}}}, {'light_guns': {'port1': []}}):
             self.assertEqual(sc.of_report(report), ())
 
     def test_every_kind_has_a_label(self):

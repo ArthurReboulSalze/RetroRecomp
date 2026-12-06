@@ -68,7 +68,8 @@ def label_key(kind: str) -> str:
 
 def _system(report: dict) -> str:
     system = report.get('system')
-    return system.get('id', '') if isinstance(system, dict) else system if isinstance(system, str) else ''
+    value = system.get('id') if isinstance(system, dict) else system
+    return value if isinstance(value, str) else ''
 
 
 def _set(report: dict) -> str:
@@ -99,7 +100,7 @@ def _parent(system: str, name: str) -> str:
     return row.get('parent') or name
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=4096)
 def of_set(system: str, name: str) -> tuple[str, ...]:
     """The kinds of an arcade set, from its machine's own controls; () for a set or machine it does not know."""
     found: set[str] = set()
@@ -136,8 +137,11 @@ def of_report(report) -> tuple[str, ...]:
         return ()
     from .netplay.gun_modes import guns_of_report
     kinds = set(of_set(_system(report), _set(report))) if _set(report) else set()
-    if guns_of_report(report):
-        kinds.add(GUN)
+    try:
+        if guns_of_report(report):
+            kinds.add(GUN)
+    except (TypeError, ValueError):     # a malformed field (a list where a name is expected): no gun, never a stopped list
+        pass
     return _ordered(kinds)
 
 
