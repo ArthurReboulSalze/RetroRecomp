@@ -5,7 +5,8 @@
  *             pad; its buttons play; pulses in proportion, held past the lock, the threshold, the pedals as buttons, an unplug.
  *   combined  both pedals on one axis, and pedals on a device of their own, unplugged and plugged again.
  *   sticks    a machine that reads two sticks: the wheel is the left X in proportion, all or nothing while the pad is digital; the
- *             pedals on the right stick; then a cabinet with pedals: a word each, both at once, and the right stick without any.
+ *             pedals on the right stick; then a cabinet with pedals: a word each, both at once, and the right stick without any,
+ *             with the free trigger in proportion and no speed key (D52), a trigger bound to a control staying that control.
  *   trigger   a gamepad's triggers as pedals: the stick stays, the trigger leaves its binding and its speed shortcut.
  *   again     a second start after « digital »: the wheel is known, nothing is learned again; which buttons it has.
  *   damaged   the same, its file naming an axis the wheel does not have.
@@ -285,8 +286,17 @@ static void sticks_script(void) {
     case 2:   /* a cabinet with pedals and no learned ones: the right stick up is the accelerator */
         if (!held_for(4)) break;
         CHECK(axes[0] == 12345 && axes[2] == 20000 && axes[3] == 0); axis(PAD, 3, 10000); ++step; break;
-    case 3: if (held_for(4)) { CHECK(axes[2] == 0 && axes[3] == 10000); machine.pedals = false;
-                               axis(PAD, 0, 0); axis(PAD, 2, 0); axis(PAD, 3, 0); ++step; } break;
+    case 3: if (held_for(4)) { CHECK(axes[2] == 0 && axes[3] == 10000);
+                               /* D52: the free trigger (L2) is the brake, in proportion, and no speed key; R2 is bound to Button 3 and stays it */
+                               axis(PAD, 3, 0); axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 0); axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767);
+                               step = 40; } break;
+    case 40: if (held_for(4)) { CHECK(axes[3] > 15000 && axes[3] < 18000 && axes[2] == 0 && word == B_THREE);
+                                CHECK(rrhk_trigger_bound(1) && rrhk_trigger_bound(0) && !rrhk_ui()->max_speed && !rrhk_ui()->fast_hold);
+                                axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); axis(PAD, 3, 20000); step = 41; } break;
+    case 41: if (held_for(4)) { CHECK(axes[3] == 32767);   /* the stronger of the trigger and the stick */
+                                axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); machine.pedals = false; step = 42; } break;
+    case 42: if (held_for(4)) { CHECK(axes[3] == 20000 && !rrhk_trigger_bound(1));   /* no pedals: the stick as it is, L2 a speed key again */
+                                axis(PAD, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768); axis(PAD, 0, 0); axis(PAD, 2, 0); axis(PAD, 3, 0); step = 4; } break;
     case 4: if (learn(moves, WHEEL)) ++step; break;
     case 5: if (held_for(4)) { CHECK(!axes[0] && !axes[1] && !axes[2] && !axes[3] && word == 0); axis(WHEEL, 0, 8192); ++step; } break;
     case 6: if (held_for(4)) { CHECK(axes[0] > 15500 && axes[0] < 16500 && word == 0); axis(WHEEL, 0, -32768); ++step; } break;

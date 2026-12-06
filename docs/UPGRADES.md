@@ -244,6 +244,8 @@ exports are recognised without a conversion. The F1 page can say which gun is ai
 ([HOST_KIT D50](HOST_KIT.md#d50)): `rrhk_pointer.c`, `rrhk_wheel.inc` and `hostkit_internal.h`, **host stamps only** (one big release: allowed).
 An arcade cabinet with analogue controls starts with a 15 % stick dead zone, MAME's default ([HOST_KIT D51](HOST_KIT.md#d51)); the consoles
 keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone the player saved is kept.
+In a racing cabinet, a pad's R2 accelerates and L2 brakes, in proportion, and are no speed keys there ([HOST_KIT D52](HOST_KIT.md#d52));
+`rrhk_wheel.inc`, `rrhk_input.c`: host stamps. A trigger the player bound to a control keeps it.
 
 ## Arcade boards: a gun game starts calibrated (next release)
 

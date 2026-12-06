@@ -848,7 +848,7 @@ bool rrhk_trigger_bound(int side) {
     if (!m) return false;
     const SDL_GameControllerButton trigger = side ? RRHK_PAD_LEFT_TRIGGER : RRHK_PAD_RIGHT_TRIGGER;
     for (int a = 0; a < m->action_count; ++a) if (rrhk.buttons[0][a] == trigger) return true;
-    return wheel_trigger(0, side);       /* a pedal (D40) */
+    return wheel_trigger(0, side) || trigger_pedal(0, side);       /* a pedal (D40), or the cabinet's by default (D52) */
 }
 
 /* In a multiplayer session every port's word comes from the session (hostkit_session.h), whichever adapter asks and however

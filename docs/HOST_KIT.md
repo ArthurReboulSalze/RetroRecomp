@@ -1072,7 +1072,7 @@ X68000 too, without asking again**.
     past 10 % of the lock). Pulses are the default by reasoning, not by a test: in most of these games the car moves while the
     direction is held. A wheel owner must compare the two.
   * **Where the pedals go.** `RrhkMachine.pedals` (a cabinet): two analogue words, `RRHK_AXIS_RX` the accelerator and `RRHK_AXIS_RY` the
-    brake, 0 released to 32767 pressed, both at once; without learned pedals the right stick up and down. Otherwise two buttons of the
+    brake, 0 released to 32767 pressed, both at once; without learned pedals the right stick up and down, and the triggers (D52). Otherwise two buttons of the
     game (the first two face buttons until the rows say otherwise, past 30 %, held and never pulsed), or the right stick when the player
     chose it on a two-stick machine. A test run's script (`rrhk_script.inc`) plays a cabinet with the right stick, by the same rule.
   * **In a session** the port whose pad says digital or analogue is the seat's (`rrhk_session_own_port`), port 1 when the controls are shared or in turns.
@@ -1273,6 +1273,14 @@ X68000 too, without asking again**.
   dead zone. The arcade player declares MAME 0.289's default, 15 %, for a set with analogue controls (`rrhk_arcade.c`): a cabinet has no
   dead zone of its own, so a pad's stick that drifts would steer a wheel or a yoke, and while it is not 0 the arcade core ignores the
   d-pad. Self-test: `tools/hostkit_capabilities_selftest.py`. Not tried with a real drifting stick.
+* <a id="d52"></a>**D52 — The pad's triggers are a cabinet's pedals** (Arthur's choice B for P1, 6 December 2026: « R2 accélère, L2 freine »).
+  On a machine with pedals (`RrhkMachine.pedals`: the arcade sets with an accelerator or a brake), a player who learned no pedals in F2 ›
+  Wheel and pedals drives them with the triggers too, R2 the accelerator and L2 the brake, in proportion; the right stick still works and
+  the stronger of the two wins. Such a trigger is no speed key (Fast forward, Max speed), as a learned one (D40). A trigger the player bound
+  to a control of the game stays that control; learned pedals take over from the triggers. A test run's script and a match's replayed
+  sticks are as before (the script plays the right stick), so no conversion's routes and no other machine change. `rrhk_wheel.inc`
+  (`trigger_pedal`), `rrhk_input.c` (`rrhk_trigger_bound`). Self-test: `tools/hostkit_wheel_selftest.py`, case `sticks`. No real pad
+  played a race with it yet.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
