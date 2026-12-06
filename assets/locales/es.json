@@ -1388,7 +1388,9 @@
     "patch_kept_aside": "{title}: la copia parcheada está lista, pero mientras tanto empezó una conversión: vuelve a aplicarla con el clic derecho cuando termine.",
     "patch_other_machine": "Este parche dice que convierte el juego en un juego de {machine} (en lugar de {original}). ¿Convertir la copia parcheada como juego de {machine}?",
     "apply_patch_as": "Aplicar un hack como juego de {machine}…",
-    "patch_dump_crc": "El CRC32 de tu dump es {crc}: compáralo con el que indica el readme del parche."
+    "patch_dump_crc": "El CRC32 de tu dump es {crc}: compáralo con el que indica el readme del parche.",
+    "patch_one_file": "elige un solo archivo de parche para este juego: varios solo para un juego en varios discos.",
+    "patch_set_ambiguous": "el parche « {file} » no comprueba nada y su nombre no dice para qué disco es: añade el número del disco a su nombre (« Disk 2 »)."
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

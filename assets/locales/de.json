@@ -1388,7 +1388,9 @@
     "patch_kept_aside": "{title}: Die gepatchte Kopie ist fertig, aber inzwischen hat eine Konvertierung begonnen: wende sie nach deren Ende per Rechtsklick erneut an.",
     "patch_other_machine": "Dieser Patch macht laut eigener Angabe ein {machine}-Spiel daraus (statt {original}). Die gepatchte Kopie als {machine}-Spiel konvertieren?",
     "apply_patch_as": "Hack als {machine}-Spiel anwenden…",
-    "patch_dump_crc": "Der CRC32 deines Dumps ist {crc}: vergleiche ihn mit dem, den das Readme des Patches nennt."
+    "patch_dump_crc": "Der CRC32 deines Dumps ist {crc}: vergleiche ihn mit dem, den das Readme des Patches nennt.",
+    "patch_one_file": "wähle für dieses Spiel nur eine Patch-Datei: mehrere nur für ein Spiel auf mehreren Disketten.",
+    "patch_set_ambiguous": "der Patch « {file} » prüft nichts und sein Name sagt nicht, für welche Diskette er ist: füge die Diskettennummer an (« Disk 2 »)."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

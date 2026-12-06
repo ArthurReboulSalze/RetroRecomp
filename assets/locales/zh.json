@@ -1388,7 +1388,9 @@
     "patch_kept_aside": "{title}：已应用 patch 的复制已准备好；其间开始了转换：转换结束后请通过右键再次应用。",
     "patch_other_machine": "此 patch 表示会把游戏变成 {machine} 游戏（而不是 {original}）。要把已应用 patch 的复制作为 {machine} 游戏转换吗？",
     "apply_patch_as": "应用 hack，作为 {machine} 游戏…",
-    "patch_dump_crc": "你的转储的 CRC32 是 {crc}：请与 patch 的 readme 中写的值比较。"
+    "patch_dump_crc": "你的转储的 CRC32 是 {crc}：请与 patch 的 readme 中写的值比较。",
+    "patch_one_file": "请为这个游戏只选择一个 patch 文件：多个文件只用于有多个磁盘的游戏。",
+    "patch_set_ambiguous": "patch « {file} » 不能检查，名称也没有表示是哪个磁盘的：请在名称中加上磁盘编号 (« Disk 2 »)。"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

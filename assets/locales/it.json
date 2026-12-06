@@ -1388,7 +1388,9 @@
     "patch_kept_aside": "{title}: la copia con la patch è pronta, ma nel frattempo è partita una conversione: riapplicala dal clic destro quando finisce.",
     "patch_other_machine": "Questa patch dice di trasformare il gioco in un gioco {machine} (invece di {original}). Convertire la copia con la patch come gioco {machine}?",
     "apply_patch_as": "Applica un hack come gioco {machine}…",
-    "patch_dump_crc": "Il CRC32 del tuo dump è {crc}: confrontalo con quello indicato nel readme della patch."
+    "patch_dump_crc": "Il CRC32 del tuo dump è {crc}: confrontalo con quello indicato nel readme della patch.",
+    "patch_one_file": "scegli un solo file di patch per questo gioco: più file solo per un gioco su più dischi.",
+    "patch_set_ambiguous": "la patch « {file} » non verifica nulla e il suo nome non dice a quale disco va: aggiungi il numero del disco al nome (« Disk 2 »)."
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",

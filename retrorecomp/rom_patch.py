@@ -11,7 +11,10 @@ What is patched comes from the kind of file the player gave, the same rule for e
   reads its cartridges from a ZIP (``archived_rom_limits``): that cartridge, and the copy is the cartridge unzipped;
 * a CD sheet (``.cue``): the one ``.bin`` the patch was made for (found by the patch's own check; an unchecked patch goes
   on the first data track); the other tracks are linked or copied unchanged beside a copy of the sheet;
-* a romset or WHDLoad archive, a playlist, a CHD or PBP image, a game folder: not yet (``target_for`` says why).
+* a game on several disks (an ``.m3u``, the player's own or the one the queue writes): each patch on the disk it is for (a
+  checked patch finds it by its own check, an unchecked one by the disk number in its name, « Disk 2 »); the other disks are
+  linked or copied, and a new playlist keeps the original's order and marker line;
+* a romset or WHDLoad archive, a CHD or PBP image, a flux disk image, a game folder: not yet (``target_for`` says why).
 
 A machine whose games need another rule declares ``SystemProfile.rom_patching`` (``specs.RomPatching``); none does yet.
 When a checked patch (UPS, BPS, PPF with its block, xdelta with checksums) does not match the file as given, it is tried
@@ -41,14 +44,13 @@ PATCH_SUFFIXES = ('.ips', '.ups', '.bps', '.ppf', '.xdelta', '.vcdiff', '.delta'
 # A patch larger than this is not a hack of a file the converter reads (the biggest are whole-disc xdelta files).
 MOST_PATCH_BYTES = 1 << 30
 # Files that hold several of a game's files: patching one member is a later step.
-CONTAINERS = {'.zip': 'romset', '.7z': 'romset', '.lha': 'whdload', '.lzh': 'whdload', '.m3u': 'playlist',
+CONTAINERS = {'.zip': 'romset', '.7z': 'romset', '.lha': 'whdload', '.lzh': 'whdload',
               '.chd': 'chd', '.pbp': 'pbp', '.ccd': 'clone_cd',
               # Flux-level disk images: patches are made on plain sector images, never on these (Atari ST row, 6 Dec).
               '.ipf': 'flux', '.stx': 'flux', '.msa': 'msa'}
 LATER_REASONS = {
     'romset': 'a ZIP romset: patching one file of a set comes later',
     'whdload': 'a WHDLoad archive: patching a file inside it comes later',
-    'playlist': 'a playlist of disks: patch the one disk image instead',
     'chd': 'a CHD image: patching it needs unpacking it to .cue/.bin first, which comes later',
     'pbp': 'a PBP image: patching it comes later',
     'clone_cd': 'a CloneCD image: patching it comes later',
@@ -57,10 +59,12 @@ LATER_REASONS = {
     'msa': 'a compressed .msa disk image: patches are made on the plain .st image; unpacking it first comes later',
 }
 CHECKED = ('crc32', 'adler32', 'block')
+# How a patch of a set names its disk: « (Disk 2 of 4) », « Disk2 », « disc_3 », « (Disk B) ».
+DISK_WORDS = re.compile(r'[\s_\-]*\(?\s*(?<![a-z0-9])dis[kc][\s_\-]*(\d{1,2}|[a-j])(?![a-z0-9])(?:\s*of\s*\d{1,2})?\s*\)?', re.I)
 # The refusals the window says in the player's language (i18n keys; the others print their English sentence).
 WINDOW_KEYS = ('patch_unknown_format', 'patch_damaged', 'patch_source_mismatch', 'patch_already_applied',
                'patch_target_mismatch', 'patch_unsupported', 'patch_game_unreadable', 'patch_media_later',
-               'patch_unreadable', 'patch_result_unreadable')
+               'patch_unreadable', 'patch_result_unreadable', 'patch_one_file', 'patch_set_ambiguous')
 
 
 @dataclass
@@ -95,6 +99,8 @@ def target_for(profile, path: Path) -> tuple[str, str]:
         return '', LATER_REASONS[kind]
     if path.suffix.casefold() == '.cue':
         return 'disc_track', ''
+    if path.suffix.casefold() == '.m3u':
+        return 'disk_set', ''           # a game on several disks: each patch goes on the disk it names
     return 'file', ''
 
 
@@ -148,7 +154,7 @@ def patched_title(path: Path) -> str | None:
 
 def hack_name(patch: Path, title: str = '') -> str:
     """The name a patch gives its game: the patch's file name without the game's own title, region and version marks."""
-    stem = Path(patch).stem.strip()
+    stem = DISK_WORDS.sub('', Path(patch).stem).strip(' -_.')
     inner = re.findall(r'[\[(]([^\])]+)[\])]', stem)
     bare = re.sub(r'\s*[\[(][^\])]*[\])]', '', stem).strip(' -_.')
     wanted = _squashed(title) if title else ''
@@ -318,16 +324,39 @@ def suggested_system(patch_file: Path, system: str) -> str | None:
     return None
 
 
-def apply(source: Path, patch_file: Path, *, system: str | None = None, name: str | None = None,
+def _read_patch(path: Path) -> bytes:
+    try:
+        if path.stat().st_size > MOST_PATCH_BYTES:
+            raise PatchError('patch_unknown_format', 'This file is too large to be a patch.')
+        patch = path.read_bytes()
+    except OSError as exc:
+        raise PatchError('patch_unreadable', f'The patch cannot be read: {exc.strerror or exc}', reason=str(exc)) from None
+    if detect(patch) is None:
+        apply_patch(b'', patch)                             # raises the unknown-format refusal
+    return patch
+
+
+def _patch_entry(file_name: str, patch: bytes, applied, view: str) -> dict:
+    return {'file': file_name, 'sha256': hashlib.sha256(patch).hexdigest(), 'format': applied.format,
+            'format_name': FORMAT_NAMES[applied.format], 'check': applied.check, 'checked': applied.check in CHECKED,
+            'detail': applied.detail, 'applied_to': view, 'description': applied.description[:500]}
+
+
+def apply(source: Path, patch_file, *, system: str | None = None, name: str | None = None,
           directory: Path | None = None, result_system: str | None = None) -> PatchedGame:
-    """Apply `patch_file` to a copy of the game `source` (its dump, or its .cue) and return the copy to convert.
+    """Apply `patch_file` (one path, or several for a game on several disks) to a copy of the game `source` (its dump, its
+    .cue or its .m3u) and return the copy to convert.
 
     `result_system`: the patch makes the game another machine's (one of `other_machines`): the copy takes that machine's
     own extension and converts as its game; patch.json keeps the original's machine and dump.
 
     Raises PatchError with a translatable key on any refusal: the game unrecognised, its media not patchable yet, the
     patch unknown, damaged or made for another dump, or a result the machine's reader refuses."""
-    source, patch_file = Path(source).resolve(), Path(patch_file).resolve()
+    patch_files = [patch_file] if isinstance(patch_file, (str, os.PathLike)) else list(patch_file)
+    if not patch_files:
+        raise PatchError('patch_unreadable', 'No patch file was given.', reason='')
+    source = Path(source).resolve()
+    patch_files = [Path(path).resolve() for path in patch_files]
     original = _identify(source, system)
     if original.error or not original.system:
         raise PatchError('patch_game_unreadable', f'The game itself is not recognised: {original.error or "unknown file"}',
@@ -337,23 +366,19 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
     target, reason = target_for(profile, source)
     if not target:
         raise PatchError('patch_media_later', f'This game cannot take a patch yet: it is {reason}.', reason=reason)
+    if len(patch_files) > 1 and target != 'disk_set':
+        raise PatchError('patch_one_file', 'Choose one patch file for this game: several go only to a game on several disks.')
     result = profile
     if result_system and result_system != original.system:
         allowed = {other.id: other for other in other_machines(original.system)}
-        if result_system not in allowed or target == 'disc_track':
+        if result_system not in allowed or target in ('disc_track', 'disk_set'):
             names = ', '.join(sorted(allowed)) or 'none'
             raise PatchError('patch_machine_refused',
                              f'A patch cannot make a {profile.name} game a {result_system} one here '
                              f'(machines with the same processor: {names}).', reason=result_system)
         result = allowed[result_system]
-    try:
-        if patch_file.stat().st_size > MOST_PATCH_BYTES:
-            raise PatchError('patch_unknown_format', 'This file is too large to be a patch.')
-        patch = patch_file.read_bytes()
-    except OSError as exc:
-        raise PatchError('patch_unreadable', f'The patch cannot be read: {exc.strerror or exc}', reason=str(exc)) from None
-    if detect(patch) is None:
-        apply_patch(b'', patch)                             # raises the unknown-format refusal
+    patches = [(path, _read_patch(path)) for path in patch_files]
+    patch_file, patch = patches[0]
     base_title = original.title
     previous = patched_record(source)
     if previous:                                            # a hack applied on top of a hack keeps the original's title
@@ -385,12 +410,27 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
             patched_sha = hashlib.sha256(applied.data).hexdigest()
             replaced = source.name
             queued = out
-        else:
+            entries = [_patch_entry(patch_file.name, patch, applied, view)]
+        elif target == 'disc_track':
             applied, view, out, replaced = _apply_to_disc(source, patch, staging)
             patched_sha = _sha256_file(out)
             source_crc = _crc32_file(source.parent / replaced)
             queued = staging / f'{stem}.cue'
             shutil.copyfile(source, queued)
+            entries = [_patch_entry(patch_file.name, patch, applied, view)]
+        else:
+            done, queued = _apply_to_set(source, patches, staging, stem)
+            by_name = dict((path.name, data) for path, data in patches)
+            entries = [dict(_patch_entry(file_name, by_name[file_name], applied, 'disk'), disk=disk, crc32=f'{crc:08X}')
+                       for file_name, applied, disk, crc in done]
+            applied = done[0][1]
+            replaced = ', '.join(entry['disk'] for entry in entries)
+            source_crc = done[0][3]
+            # The copy's key: the set's disks in order, by content.
+            digest = hashlib.sha256()
+            for disk_name in playlist_entries(queued)[0]:
+                digest.update(_sha256_file(disk_name).encode('ascii'))
+            patched_sha = digest.hexdigest()
         record = {
             'schema': SCHEMA, 'title': title, 'hack': hack, 'system': result.id,
             'created_utc': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
@@ -398,11 +438,11 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
                          'system': original.system, 'replaced': replaced,
                          # What the player compares with the CRC a readme names: IPS and PPF without a block check nothing.
                          'crc32': f'{source_crc:08X}'},
-            'patch': {'file': patch_file.name, 'sha256': hashlib.sha256(patch).hexdigest(), 'format': applied.format,
-                      'format_name': FORMAT_NAMES[applied.format], 'check': applied.check, 'checked': applied.check in CHECKED,
-                      'detail': applied.detail, 'applied_to': view, 'description': applied.description[:500]},
+            'patch': dict(entries[0], checked=all(entry['checked'] for entry in entries)),
             'patched': {'file': queued.name, 'sha256': patched_sha},
         }
+        if target == 'disk_set':
+            record['patches'] = entries                 # one per disk patched, with that disk's name and CRC-32
         final = root / result.id / f"{re.sub(r'[^A-Za-z0-9]+', '_', stem).strip('_')[:60] or 'Game'}-{patched_sha[:12]}"
         reused = (final / queued.name).is_file() and patched_record(final / queued.name) is not None
         if not reused:
@@ -422,6 +462,89 @@ def apply(source: Path, patch_file: Path, *, system: str | None = None, name: st
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     return PatchedGame(final / queued.name, title, hack, result.id, patched_sha, record, reused)
+
+
+def disk_number(name: str) -> int | None:
+    """The disk a file name says it is for (« Disk 2 », « (Disk B of 4) »), or None."""
+    match = DISK_WORDS.search(Path(name).stem)
+    if not match:
+        return None
+    value = match.group(1)
+    return int(value) if value.isdigit() else ord(value.casefold()) - ord('a') + 1
+
+
+def playlist_entries(m3u: Path) -> tuple[list, list]:
+    """(the disks of a playlist in order, its marker lines), resolved like the machines' readers."""
+    from .rom_sources import PLAYLIST_MARKER
+    disks, markers = [], []
+    for line in Path(m3u).read_text(encoding='utf-8-sig').splitlines():
+        line = line.strip()
+        if line.startswith(PLAYLIST_MARKER):
+            markers.append(line)
+        if not line or line.startswith('#') or '\x00' in line or '://' in line:
+            continue
+        value = Path(line)
+        disks.append(value if value.is_absolute() else Path(m3u).parent / value)
+    return disks, markers
+
+
+def _apply_to_set(m3u: Path, patches: list, staging: Path, stem: str):
+    """Each patch on the disk it is for: a checked patch finds its disk by its own check (the disk its name says first);
+    an unchecked one goes on the disk its name says, or on the only disk. The other disks are linked or copied under their
+    own names, and a playlist with the original's order and marker lines names them. Returns (the applied patches as
+    (file name, Applied, disk name, CRC-32 of the bytes patched), the playlist)."""
+    disks, markers = playlist_entries(m3u)
+    if not disks or not all(disk.is_file() for disk in disks):
+        raise PatchError('patch_game_unreadable', 'The playlist names a disk that does not exist.', reason='')
+    names = [disk.name for disk in disks]
+    if len(set(name.casefold() for name in names)) != len(names):
+        raise PatchError('patch_game_unreadable', 'Two disks of the set have the same file name.', reason='')
+    numbers = [disk_number(name) or index + 1 for index, name in enumerate(names)]
+    current = {}
+    done = []
+
+    def data(index):
+        if index not in current:
+            current[index] = disks[index].read_bytes()
+        return current[index]
+
+    for patch_path, patch in patches:
+        said = disk_number(patch_path.name)
+        named = [index for index, number in enumerate(numbers) if said is not None and number == said]
+        order = named + [index for index in range(len(disks)) if index not in named]
+        first_error, chosen = None, None
+        for index in order:
+            before = data(index)
+            try:
+                applied = apply_patch(before, patch)
+            except PatchError as exc:
+                if exc.key not in ('patch_source_mismatch', 'patch_already_applied'):
+                    raise
+                first_error = first_error or exc
+                continue
+            if applied.check not in CHECKED and not (named and index == named[0]) and len(disks) > 1:
+                raise PatchError('patch_set_ambiguous',
+                                 f'The patch « {patch_path.name} » checks nothing and its name does not say which disk it is '
+                                 'for (« Disk 2 »…): add the disk number to its name.', file=patch_path.name)
+            chosen = (index, applied, zlib.crc32(before) & 0xFFFFFFFF)
+            break
+        if chosen is None:
+            raise first_error or PatchError('patch_source_mismatch', f'« {patch_path.name} » matches none of the disks.',
+                                            format='', expected='', found='')
+        index, applied, crc = chosen
+        current[index] = applied.data
+        done.append((patch_path.name, applied, names[index], crc))
+    patched = {names.index(disk) for _, _, disk, _ in done}
+    for index, disk in enumerate(disks):
+        if index in patched:
+            (staging / disk.name).write_bytes(current[index])
+        else:
+            _link_or_copy(disk, staging / disk.name)
+    playlist = staging / f'{stem}.m3u'
+    playlist.write_text('# Retro-Recomp: a patched copy of a disk set; the original disks are unchanged.\n'
+                        + ''.join(line + '\n' for line in markers) + ''.join(name + '\n' for name in names),
+                        encoding='utf-8', newline='\n')
+    return done, playlist
 
 
 def _apply_to_disc(cue: Path, patch: bytes, staging: Path):
