@@ -148,6 +148,20 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Neo Geo: the Test button (next release)
+
+The cabinet's Test button, which opens the BIOS system menu (soft DIP switches, calendar, memory management), was out of reach: the game always read it as
+released. It is now the last row of each player's keyboard page of F2, **0** by default (the key of the arcade boards' Test), with no pad button until you bind
+one; held, it opens the menu. A player's saved keys keep their place (the row is added after the ten others). Arcade MVS only: a console AES has no such
+button and the row does nothing there. The menu's « clear backup RAM » erases the game's saves; the help says where the key is, not what to avoid, so
+look before you press.
+
+- **For tests:** a `--script` row takes an optional sixth column, 0 or 1, that holds the button; a script without it is read as before.
+- **What moves:** the `ng` game and host stamps only (`native/neogeo_main.c`, `native/neogeo_input.h`, `native/hostkit/adapters/rrhk_ng.c`); an existing Neo Geo
+  export is outdated at its next conversion and its quick states of the earlier build are refused cleanly. No other machine moves (checked with
+  `.build/stamp-guard/stamps.py` against lead/wave3).
+- **Also:** `tools/hostkit_shell_stubs.h` gets the no-op `rrhk_motion_load` the gyro merge left out; the controls self-test links again.
+
 ## Every machine: a game whose every test route is still or black is said so (next release)
 
 A conversion compares the native game with the same machine interpreted, so a game that is black on both sides was delivered as validated (Impact

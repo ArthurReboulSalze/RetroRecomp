@@ -33,6 +33,7 @@ void rrhk_option_row_run(RrhkOptionRows *rows,int key,int icon,const char *forma
     {(void)rows;(void)key;(void)icon;(void)format;(void)value;}
 /* guns and a restarted process: none here */
 void rrhk_border_load(void) {}
+void rrhk_motion_load(void) {}      /* the gyro and touchpad rows (D47): no sensor in a check */
 bool rrhk_gun_pad(int p) {(void)p;return false;}
 bool rrhk_gun_button(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_resume_fresh_child(void) {}
