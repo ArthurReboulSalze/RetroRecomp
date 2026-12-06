@@ -148,6 +148,16 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine with the host kit: Rewind (next release)
+
+F2 › Options gets a **Rewind** row (off by default; 30 s or 1 min) on the machines that proved it; held **Backspace** (or a pad combination you bind on the
+gamepad page) goes back, no further than the game's own last save, never in a match (HOST_KIT D50).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_rewind.inc`, `rrhk_main.c`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_options.c`,
+  `hostkit.h`, `hostkit_internal.h`, `native/game_options.h`, the runtime catalogue): every export is outdated once. A machine's game stamp moves only when its
+  adapter sets `rewind`.
+- **Gamepad page:** player 1's page has one more row, last of the combinations, only where rewind is offered; the other rows keep their places.
+
 ## Neo Geo: the Test button (next release)
 
 The cabinet's Test button, which opens the BIOS system menu (soft DIP switches, calendar, memory management), was out of reach: the game always read it as

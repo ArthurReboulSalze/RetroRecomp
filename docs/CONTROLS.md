@@ -272,6 +272,9 @@ the Game Boy's own):
 - **` (the backquote key, left of 1 on a US keyboard, below Esc on many others)**, or the **left trigger** of player 1's controller: toggles the maximum
   speed, 500%, until pressed again (shown in the options page and by a short notice). If both are active the maximum speed wins.
 - **M**: mutes and unmutes the sound (a short notice); the choice is kept for this console.
+- **Backspace, held**: rewinds, on a console where F2 › Options › **Rewind** is on (off by default; 30 s or 1 min). A pad combination can do it too
+  (the « Rewind » row of player 1's gamepad page, no button by default). It goes back no further than the game's own last save, and never in a
+  multiplayer match.
 - Options page of F2: **Volume** (0 to 200%, steps of 10, 100% leaves the sound as the machine made it), **M Sound** (ON, OFF
   when muted), **Output device** (the system default, then each output device SDL lists; the sound moves to the new device at
   once) and **` Max speed**.
