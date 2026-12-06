@@ -836,6 +836,19 @@ def convert(path, **options):
         return _convert_once(path, use_remembered=False, dropped_reason=reason, **options)
 
 
+def cover_source(source, work: Path, title: str) -> Path:
+    """The file the box search reads (artwork.resolve_cover keys its saved box by the file's SHA-256 and looks local images up by
+    its name): the archive for an install of one game; for one game of an archive of several, a stand-in named after the game
+    whose bytes are its identity, so that each game keeps a box of its own (review M1, 6 Dec 2026)."""
+    if not source.variant:
+        return source.path
+    from .core import executable_name
+    stand_in = work / 'cover-source' / (Path(executable_name(title)).stem + '.lha')
+    stand_in.parent.mkdir(parents=True, exist_ok=True)
+    stand_in.write_text(source.sha256, encoding='ascii')
+    return stand_in
+
+
 def load_remembered(memory: Path, kick, emit) -> tuple[set, set, list]:
     """The (instructions, Kickstart addresses, what was ignored) the library remembers of this install; a file that cannot be read
     (damaged, or past the bounds of an observation) is ignored, never a reason to stop."""
@@ -984,7 +997,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         from .artwork import prepare_icon
         payload_dir = work / 'payload'
         payload_dir.mkdir(parents=True, exist_ok=True)
-        artwork = prepare_icon(payload_dir, source.path, title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
+        artwork = prepare_icon(payload_dir, cover_source(source, work, title), title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
                                enabled=use_cover, system_id=model.system, cache_directory=boxart_cache_directory(model.system), emit=emit)
         view = display_window(expected.values())
         metadata = payload(payload_dir, source, extracted, work / 'install', title, mouse_game, artwork, view,

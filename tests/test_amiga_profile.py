@@ -292,6 +292,28 @@ class SeveralGamesTests(unittest.TestCase):
                     if most is not None:
                         self.assertLessEqual(reads.count(path.resolve()), most)
 
+    def test_each_game_of_an_archive_has_a_box_of_its_own(self):
+        # Review M1: the saved box is keyed by the SHA-256 of the file the search reads; the games of one archive shared it.
+        import json
+        from types import SimpleNamespace
+        from retrorecomp.amiga_conversion import cover_source
+        from retrorecomp.artwork import _rom_key
+        from retrorecomp.game_details import cover_input
+        work = self.folder / 'work'
+        stand_ins = [cover_source(amiga.read_input(self.path, slave), work / slave.split('/')[-1], title)
+                     for slave, title in amiga.variants(self.path)]
+        self.assertEqual([p.stem for p in stand_ins], [title for _, title in amiga.variants(self.path)])
+        self.assertEqual(len({_rom_key(p) for p in stand_ins}), 2)
+        self.assertNotIn(_rom_key(self.path), {_rom_key(p) for p in stand_ins})
+        one = self.folder / 'One.lha'
+        one.write_bytes(install('Game/Game.Slave'))
+        self.assertEqual(cover_source(amiga.read_input(one), work, 'Game'), one)        # one game: the archive, as before
+        report = self.folder / 'conversion-report.json'
+        report.write_text(json.dumps({'source_rom': str(self.path), 'rom': {'variant': self.SLAVES[1], 'path': str(self.path)}}),
+                          encoding='utf-8')
+        found = cover_input(SimpleNamespace(source=str(self.path), report=str(report), title='Challenge Games'), self.folder)
+        self.assertEqual((found.name, found.exists()), ('Challenge Games.rom', False))     # searched by its own title
+
     def test_an_archive_of_one_game_keeps_the_archive_identity(self):
         from retrorecomp.batch import identify_all
         one = self.folder / 'One.lha'
