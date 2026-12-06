@@ -40,7 +40,7 @@ MAX_WATCHERS = wire.MAX_WATCHERS     # spectators of a match, at most (peer ids 
 # then. A test names its own (`test_settings`).
 # Measured 6 Dec 2026 (.build/next-version/ABI11-late-join.md, « Step 4 results »): every one passed both tiers with a newcomer and a
 # spectator, and refused the six damaged images. The NES and the Mega Drive join on their own branches (their loaders' fixes).
-PROVEN_MACHINES: frozenset = frozenset({'sms', 'gg', 'gb', 'pce', 'snes', 'msx', 'msx2', 'msx2plus', 'ng', 'cps1', 'cps2', 'amiga'})
+PROVEN_MACHINES: frozenset = frozenset({'sms', 'gg', 'gb', 'pce', 'snes', 'msx', 'msx2', 'msx2plus', 'ng', 'cps1', 'cps2', 'amiga', 'atarist'})
 # The largest state image a room hands over (with the kit's header): the largest measured on a proven machine plus a quarter,
 # rounded up to a MiB, never above the kit's own bound (step 4 writes the table in .build/next-version/ABI11-late-join.md).
 # Until then the kit's bound. A game whose snapshot bound passes it never starts a join (`_join_refusal`).
