@@ -523,6 +523,10 @@ class MediaTests(unittest.TestCase):
         self.assertIsNone(rom_patch.suggested_system(plain, 'nes'))     # an NES game never becomes a Master System one
         self.assertIn('gbc', [profile.id for profile in rom_patch.other_machines('gb')])
         self.assertNotIn('nes', [profile.id for profile in rom_patch.other_machines('gg')])
+        # A family is the same main CPU and the same host-kit adapter: not every Z80 or 68000 machine.
+        self.assertEqual([profile.id for profile in rom_patch.other_machines('gg')], ['sms'])
+        self.assertEqual([profile.id for profile in rom_patch.other_machines('gb')], ['gbc'])
+        self.assertNotIn('atarist', [profile.id for profile in rom_patch.other_machines('md')])
 
     def test_hack_names_from_patch_file_names(self):
         for stem, title, expected in (('Super Game (USA) [T-Fr]', 'Super Game', 'T-Fr'),
@@ -613,6 +617,23 @@ class WindowHandlerTests(unittest.TestCase):
                     QueueMixin.apply_patch_to(stub, 'row1')
                 self.assertIn('Master System', asked.call_args[0][1])
                 self.assertEqual(applied.call_args.kwargs['result_system'], expected)
+
+
+    def test_the_explicit_entry_asks_nothing_and_keeps_its_machine(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from retrorecomp.gui_queue import QueueMixin
+        stub, _, _ = self.window()
+        stub.patching = False
+        stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: call())
+        stub.patch_finished = lambda outcome: None
+        stub.items['row1'] = SimpleNamespace(path=Path('Pocket Game.gb'), system='gb', title='Pocket Game')
+        with patch('retrorecomp.gui_queue.filedialog.askopenfilename', return_value='Pocket Game DX.bps'), \
+                patch('retrorecomp.gui_queue.messagebox.askyesno') as asked, \
+                patch('retrorecomp.gui_queue.rom_patch.apply') as applied:
+            QueueMixin.apply_patch_to(stub, 'row1', result_system='gbc')
+        asked.assert_not_called()
+        self.assertEqual(applied.call_args.kwargs['result_system'], 'gbc')
 
 
 class CommandLineTests(unittest.TestCase):

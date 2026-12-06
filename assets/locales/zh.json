@@ -1386,7 +1386,8 @@
     "patch_result_unreadable": "应用 patch 后的游戏无效：patch 可能是为该游戏的其他版本制作的。",
     "patch_applying": "正在对 {title} 的一份复制应用 patch…",
     "patch_kept_aside": "{title}：已应用 patch 的复制已准备好；其间开始了转换：转换结束后请通过右键再次应用。",
-    "patch_other_machine": "此 patch 表示会把游戏变成 {machine} 游戏（而不是 {original}）。要把已应用 patch 的复制作为 {machine} 游戏转换吗？"
+    "patch_other_machine": "此 patch 表示会把游戏变成 {machine} 游戏（而不是 {original}）。要把已应用 patch 的复制作为 {machine} 游戏转换吗？",
+    "apply_patch_as": "应用 hack，作为 {machine} 游戏…"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

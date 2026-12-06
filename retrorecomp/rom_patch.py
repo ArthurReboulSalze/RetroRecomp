@@ -273,11 +273,15 @@ def main_cpus(profile) -> frozenset:
 
 def other_machines(system: str) -> list:
     """The machines a patch may turn a game of `system` into (a Game Gear game made a Master System one, a Game Boy game
-    coloured for the Game Boy Color): the other convertible machines with the same main CPU, whose games are one file."""
+    coloured for the Game Boy Color): the other convertible machines of its family — the same main CPU and the same host-kit
+    adapter (Master System and Game Gear, Game Boy and Color, the MSX generations, Mega Drive and 32X) — whose games are
+    one file."""
     from .systems import convertible_profiles, get_profile
-    own = main_cpus(get_profile(system))
+    origin = get_profile(system)
+    own = main_cpus(origin)
     return [profile for profile in convertible_profiles()
             if profile.id != system and own and main_cpus(profile) & own and profile.extensions
+            and origin.host_adapter and profile.host_adapter == origin.host_adapter
             and not {'romset', 'disc', 'folder', 'whdload'} & set(profile.media_kinds)]
 
 

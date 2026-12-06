@@ -516,9 +516,12 @@ class QueueMixin:
             for label in (self.tr('auto'), *(mode.upper() for mode in get_profile(item.system).video_modes)):
                 video.add_radiobutton(label=label, variable=self.video_name, value=label, command=self.change_video)
             menu.add_cascade(label=self.tr('video_timing'), menu=video, state=state(free))
-        menu.add_command(label=self.tr('apply_patch'), command=lambda: self.apply_patch_to(rows[0]),
-                         state=state(one and free and not getattr(self, 'patching', False)
-                                     and item is not None and rom_patch.offered(item)))
+        patchable = one and free and not getattr(self, 'patching', False) and item is not None and rom_patch.offered(item)
+        menu.add_command(label=self.tr('apply_patch'), command=lambda: self.apply_patch_to(rows[0]), state=state(patchable))
+        # A hack that makes the game a sibling machine's (a Game Boy « DX » colour hack, GG2SMS): the same entry, as that machine.
+        for other in (rom_patch.other_machines(item.system) if patchable else []):
+            menu.add_command(label=self.tr('apply_patch_as', machine=other.name),
+                             command=lambda other=other.id: self.apply_patch_to(rows[0], result_system=other))
         menu.add_separator()
         menu.add_command(label=self.tr('open_rom_folder'), state=state(item is not None),
                          command=lambda: item and open_local(item.path.parent))
@@ -536,7 +539,7 @@ class QueueMixin:
         menu.add_command(label=self.tr('select_all'), command=self.select_all_rows)
         popup_menu(menu, event.x_root, event.y_root)
 
-    def apply_patch_to(self, row):
+    def apply_patch_to(self, row, result_system=None):
         """« Apply a hack / translation… »: the player picks a patch file they already have; a copy of the dump is patched in
         the data folder (rom_patch.py) and joins the list as a game of its own, « Title [hack] ». The dump is only read.
         One patch at a time (`patching` greys the entry); a conversion started meanwhile keeps its queue as it is."""
@@ -548,10 +551,10 @@ class QueueMixin:
         if not chosen:
             return
         # A patch that makes the game another machine's says so in its name or its readme (« GG2SMS »): the player confirms.
-        result_system = rom_patch.suggested_system(Path(chosen), item.system)
-        if result_system and not messagebox.askyesno(APP_NAME, self.tr('patch_other_machine',
-                machine=get_profile(result_system).name, original=get_profile(item.system).name), parent=self.app):
-            result_system = None
+        suggested = None if result_system else rom_patch.suggested_system(Path(chosen), item.system)
+        if suggested and messagebox.askyesno(APP_NAME, self.tr('patch_other_machine',
+                machine=get_profile(suggested).name, original=get_profile(item.system).name), parent=self.app):
+            result_system = suggested
         self.patching = True
         self.messages.put(('log', self.tr('patch_applying', title=item.title)))
         outcome = {}
