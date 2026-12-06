@@ -65,6 +65,7 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_BIT(action) C_BIT(action)
 #define RRC_INI_SECTION L"CPC"
 #define RRC_KEYBOARD_ON "Full CPC keyboard: ON (ESC sent to the CPC)"
+#define RRC_HELP_FKEYS rrhk_tr("F1-F9, F10: the CPC's f1-f9, f0", "F1-F9, F10 : f1-f9, f0 du CPC")
 #define RRC_HELP_DISKS                                /* one disk a game for now: no disk key to list */
 #include "hostkit/adapters/rrhk_computer.inc"
 
@@ -107,6 +108,8 @@ static void c_all_keys(uint8_t held[CPC_KEY_ROWS], const Uint8 *state) {
       if (state[k] && c_keymap[k] != 0xFF) c_press(held, c_keymap[k]);
 }
 
+static const uint8_t c_fkey_keys[10] = {CPC_KEY_F1, CPC_KEY_F2, CPC_KEY_F3, CPC_KEY_F4, CPC_KEY_F5, CPC_KEY_F6, CPC_KEY_F7, CPC_KEY_F8, CPC_KEY_F9, CPC_KEY_F0};
+
 /* The inputs of the frame to come, written on the board's PPI lines. */
 static void c_inputs(CpcMachine *m) {
    static Uint8 boot_state[SDL_NUM_SCANCODES];
@@ -128,6 +131,9 @@ static void c_inputs(CpcMachine *m) {
        * keys only, the same on every seat (session ABI 9). */
       for (int k = 0; k < SDL_NUM_SCANCODES; k++)
          if (rrc_guest_key(k, mod) && c_keymap[k] != 0xFF) c_press(held, c_keymap[k]);
+      /* F1-F9 and F10 are the CPC's f1-f9 and f0 (R26: a function key the guest has goes to it; the keypad's are the same keys) */
+      for (int f = 0; f < 10; f++)
+         if (rrc_guest_key(SDL_SCANCODE_F1 + f, mod)) c_press(held, c_fkey_keys[f]);
       if (!guest_keyboard) c_pad_keys(held, ca.pad[0]);
    }
    memcpy(m->ppi.keys, held, sizeof held);

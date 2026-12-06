@@ -91,6 +91,16 @@ int main(int argc,char **argv){
         check(press(SDL_SCANCODE_F2,KMOD_NONE)&&press(SDL_SCANCODE_F8,KMOD_NONE)&&press(SDL_SCANCODE_F1,KMOD_NONE)&&press(SDL_SCANCODE_F10,KMOD_NONE),"F1 to F10 go to the X68000 by default");
         check(!ui->menu&&!ui->paused,"and open nothing");
         check(!press(SDL_SCANCODE_F2,KMOD_LCTRL)&&!press(SDL_SCANCODE_F8,KMOD_LCTRL)&&!press(SDL_SCANCODE_F1,KMOD_LCTRL),"Ctrl+F1, Ctrl+F2 and Ctrl+F8 stay Retro-Recomp's");
+        {   /* the words that name the keys (the review's S4): the options rows, the notices and the help say Ctrl+ while the computer has F1-F10 */
+            char text[160];
+            check(!strcmp(rrhk_ctrl_keys("F6 Autofire: ON",text,sizeof text),"Ctrl+F6 Autofire: ON"),"an options row names Ctrl+F6");
+            check(!strcmp(rrhk_ctrl_keys("F12 Record fallback hints: ON",text,sizeof text),"Ctrl+F12 Record fallback hints: ON"),"the fallback hints are Ctrl+F12");
+            check(!strcmp(rrhk_ctrl_keys("F1  Help | Shift+F1 Restart",text,sizeof text),"Ctrl+F1  Help | Ctrl+Shift+F1 Restart"),"the restart is Ctrl+Shift+F1");
+            check(!strcmp(rrhk_ctrl_keys("F8  Save game state | F9  Load game state",text,sizeof text),"Ctrl+F8/F9  Save game state | Load game state"),"two following keys share one cap");
+            check(!strcmp(rrhk_ctrl_keys("F7  Next language | F10  Screenshot",text,sizeof text),"Ctrl+F7  Next language | Ctrl+F10  Screenshot"),"keys that do not follow each other keep their own");
+            check(!strcmp(rrhk_ctrl_keys("F11 Pause",text,sizeof text),"F11 Pause")&&!strcmp(rrhk_ctrl_keys("F1-F10 keys: X68000",text,sizeof text),"F1-F10 keys: X68000"),"F11 and the row's own name stay");
+            check(!strcmp(rrhk_ctrl_keys("Ctrl+F2 menu",text,sizeof text),"Ctrl+F2 menu"),"a key already under Ctrl is not doubled");
+        }
         check(rrhk_fkeys_guest()&&!press(SDL_SCANCODE_F12,KMOD_NONE),"F12 passes on to the kit, which opens the menu with it (the kit's loop is proved in hostkit_padkeys_selftest)");
         check(!press(SDL_SCANCODE_F12,KMOD_LCTRL),"Ctrl+F12 stays the kit's");
         check(press(SDL_SCANCODE_F11,KMOD_NONE)&&ui->paused,"F11 still pauses");ui->paused=0;
@@ -99,12 +109,25 @@ int main(int argc,char **argv){
         rrhk_options_keyboard("X68000",10);
         check(!press(SDL_SCANCODE_F2,KMOD_NONE)&&!press(SDL_SCANCODE_F8,KMOD_NONE),"with the row on Retro-Recomp, the function keys are Retro-Recomp's again");
         check(!rrhk_fkeys_guest(),"and F12 is no longer the menu's second key");
+        {   char text[160];
+            check(!strcmp(rrhk_ctrl_keys("F6 Autofire: ON",text,sizeof text),"F6 Autofire: ON"),"with the row on Retro-Recomp the rows keep the plain keys");
+            guest_keyboard=true;       /* full typing: F1-F10 are the guest's whatever the row says, and the keys are named under Ctrl */
+            check(rrhk_fkeys_guest()&&!strcmp(rrhk_ctrl_keys("F8 Save",text,sizeof text),"Ctrl+F8 Save"),"full typing names Ctrl+F8 too");
+            guest_keyboard=false;
+        }
         {wchar_t on[2]=L"1";rr_ini_set(L"X68000.Options",L"fkeys_machine",on,ui->ini_file);}
         rrhk_options_keyboard("X68000",10);
         /* Every shared page renders in every game language, on the real renderer. */
         for(int lang=0;lang<RR_LANGUAGE_COUNT;lang++){
             rr_language_set(lang);ui->language=lang;
             ui->menu=RRHK_MENU_HELP;ca.help_page=0;SDL_RenderClear(renderer);rrhk_menu_draw(renderer);
+            {   /* the first help page in each game language, saved for the check of the Ctrl+ lines (R26 review, S5) */
+                int w,h;SDL_GetRendererOutputSize(renderer,&w,&h);
+                SDL_Surface *shot=SDL_CreateRGBSurfaceWithFormat(0,w,h,32,SDL_PIXELFORMAT_ARGB8888);
+                char *base=SDL_GetBasePath(),name[4096];snprintf(name,sizeof(name),"%smenu-help-%d.bmp",base?base:"",lang);
+                check(shot&&SDL_RenderReadPixels(renderer,NULL,shot->format->format,shot->pixels,shot->pitch)==0&&SDL_SaveBMP(shot,name)==0,"the help page captured in each game language");
+                if(shot)SDL_FreeSurface(shot);SDL_free(base);
+            }
             ca.help_page=1;rrhk_menu_draw(renderer);ca.help_page=0;
             ui->menu=RRHK_MENU_CONTROLS;rrhk_menu_draw(renderer);
             ui->menu=RRHK_MENU_OPTIONS;rrhk_menu_draw(renderer);

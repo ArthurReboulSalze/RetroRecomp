@@ -8,6 +8,7 @@
 #include <SDL.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "platform_io.h"
 #include "retro_menu.h"
@@ -532,7 +533,7 @@ static void quit_draw(SDL_Renderer *ren, int ox, int oy, int unit) {
 static bool help_key(const char *part, size_t length, size_t *key) {
     size_t n = 0;
     while (n < length && part[n] != ' ') ++n;
-    if (!n || n >= length || n > 13) return false;       /* "Ctrl+Shift+F1" is the longest key (a computer's restart) */
+    if (!n || n >= length || n > 16) return false;       /* "Ctrl+Umschalt+F1" is the longest key (a computer's restart, in German) */
     const bool function = part[0] == 'F' && n >= 2 && part[1] >= '0' && part[1] <= '9';
     const bool spaced = n + 1 < length && part[n + 1] == ' ';
     if (!function && !spaced && !memchr(part, '+', n)) return false;
@@ -551,16 +552,40 @@ static size_t help_fkey_length(const char *part) {
     for (++q; isdigit((unsigned char)*q); ++q) number = number * 10 + (*q - '0');
     return ((number >= 1 && number <= 10) || number == 12) && (*q == ' ' || *q == ':' || !*q) ? (size_t)(q - part) : 0;
 }
-static const char *help_ctrl_keys(const char *text, char *out, size_t size) {
+static void ctrl_put(char *out, size_t size, size_t *used, const char *text, size_t length) {
+    const size_t room = size - 1 - *used, copy = length < room ? length : room;
+    memcpy(out + *used, text, copy);
+    *used += copy;
+}
+/* The text itself when the host's function keys are the plain ones; else a copy in `out` with Ctrl+ before each of them. Used by the help
+ * page, the options rows and the notice of the fallback hints, so the same words name the same keys everywhere. Two keys in a row that follow
+ * each other ("F8  Save | F9  Load") share one cap: "Ctrl+F8/F9  Save | Load" (a line holds one cap less, and the German text still fits). */
+const char *rrhk_ctrl_keys(const char *text, char *out, size_t size) {
+    if (!rrhk_fkeys_guest() || !size) return text;
     size_t used = 0;
     for (const char *part = text; *part && used + 1 < size;) {
         const char *end = strstr(part, " | ");
-        const size_t length = end ? (size_t)(end - part) : strlen(part);
-        if (help_fkey_length(part) && strncmp(part, "Ctrl+", 5)) used += (size_t)snprintf(out + used, size - used, "Ctrl+");
-        const size_t copy = length < size - 1 - used ? length : size - 1 - used;
-        memcpy(out + used, part, copy); used += copy;
+        const size_t length = end ? (size_t)(end - part) : strlen(part), key = help_fkey_length(part);
+        const char *next = end ? end + 3 : NULL;
+        const size_t second = next ? help_fkey_length(next) : 0;
+        const bool pair = key && second && part[0] == 'F' && next[0] == 'F' && strncmp(part, "Ctrl+", 5) && atoi(next + 1) == atoi(part + 1) + 1;
+        if (key && strncmp(part, "Ctrl+", 5)) ctrl_put(out, size, &used, "Ctrl+", 5);
+        ctrl_put(out, size, &used, part, pair ? key : length);
+        if (pair) {
+            const char *rest = next + second;
+            const char *next_end = strstr(next, " | ");
+            ctrl_put(out, size, &used, "/", 1);
+            ctrl_put(out, size, &used, next, second);
+            ctrl_put(out, size, &used, part + key, length - key);
+            ctrl_put(out, size, &used, " | ", 3);
+            while (*rest == ' ') ++rest;
+            ctrl_put(out, size, &used, rest, next_end ? (size_t)(next_end - rest) : strlen(rest));
+            part = next_end ? next_end + 3 : next + strlen(next);
+            if (next_end) ctrl_put(out, size, &used, " | ", 3);
+            continue;
+        }
         part += length;
-        if (end) { const size_t gap = size - 1 - used < 3 ? size - 1 - used : 3; memcpy(out + used, " | ", gap); used += gap; part += 3; }
+        if (end) { ctrl_put(out, size, &used, " | ", 3); part += 3; }
     }
     out[used < size ? used : size - 1] = 0;
     return out;
@@ -672,10 +697,9 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         lines[count++] = rr_feedback_label();
         lines[count++] = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");
         int y = 36;
-        const bool ctrl_keys = rrhk_fkeys_guest();      /* a computer: Ctrl+ before each Retro-Recomp function key */
         for (int i = 0; i < count; ++i, y += RR_MENU_LINE) {
-            char under_ctrl[160];
-            help_line(&ctx, y, ctrl_keys ? help_ctrl_keys(rr_tr(lines[i]), under_ctrl, sizeof under_ctrl) : rr_tr(lines[i]));
+            char under_ctrl[160];      /* a computer: Ctrl+ before each Retro-Recomp function key */
+            help_line(&ctx, y, rrhk_ctrl_keys(rr_tr(lines[i]), under_ctrl, sizeof under_ctrl));
         }
         rr_menu_box(ren, ox, oy, unit, 14, y + 1, 228, 1, RR_MENU_SHADE, 255);
         y += 4;

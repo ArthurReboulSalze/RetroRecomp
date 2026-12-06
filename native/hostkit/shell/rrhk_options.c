@@ -34,7 +34,8 @@ static void add_row(RrhkOptionRows *rows, int key, const char *text) {
         told = true;
         return;
     }
-    snprintf(rows->text[rows->count], sizeof rows->text[0], "%s", text);
+    char under_ctrl[80];
+    snprintf(rows->text[rows->count], sizeof rows->text[0], "%s", rrhk_ctrl_keys(text, under_ctrl, sizeof under_ctrl));      /* R26: a computer's F6 is Ctrl+F6 */
     rows->icons[rows->count] = -1;
     rows->run[rows->count] = false;
     rows->keys[rows->count++] = key;
@@ -418,6 +419,10 @@ int rrhk_option_scroll(void) {
     return option_first;
 }
 int rrhk_option_selected(void) { return rr_options.row; }
+int rrhk_option_selected_key(void) {        /* the key the selected row stands for (a self-test finds a row by it) */
+    const RrhkOptionRows all = option_rows();
+    return rr_options.row >= 0 && rr_options.row < all.count ? all.keys[rr_options.row] : 0;
+}
 int rrhk_option_page_event(const SDL_Event *event) {
     RrhkOptionRows all = option_rows();
     if (all.count <= RRHK_OPTION_WINDOW) {

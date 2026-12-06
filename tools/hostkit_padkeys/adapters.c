@@ -159,6 +159,8 @@ void rr_feedback_finish(void) {}
 const void *rr_resource(unsigned id, size_t *size) { (void)id; *size = 0; return NULL; }
 #endif
 void rrhk_bind(const RrhkMachine *machine);
+void rrhk_options_init(const wchar_t *console);
+void rrhk_options_keyboard(const char *machine, int count);
 
 static void frame(uint16_t p1, uint16_t p2) {
 #if defined(PADKEYS_AMIGA) || defined(PADKEYS_ATARIST)
@@ -206,6 +208,55 @@ static bool map_one(int player, int action, int scan) {
     fclose(f);
     rrhk_pad_keys_load();
     return rrhk_pad_key(player, action) == scan;
+}
+/* R26 (Arthur, 6 December 2026), and the review of it: a function key goes to the guest when the machine has it and to the host when it does not,
+ * never to both and never to neither; an F key the host took at its press stays the host's after Ctrl is let go first; the Ctrl of a host
+ * shortcut is not the guest's while it is held. */
+static bool key_event(SDL_EventType type, SDL_Scancode scan, SDL_Keymod mod) {
+    SDL_Event e;
+    bool running = true;
+    memset(&e, 0, sizeof e);
+    e.type = type; e.key.state = type == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
+    e.key.keysym.scancode = scan; e.key.keysym.sym = SDL_GetKeyFromScancode(scan); e.key.keysym.mod = (Uint16)mod;
+    return rrhk_adapter()->event(&e, &running);
+}
+#if defined(PADKEYS_ZXS)
+#define GUEST_FKEYS 0
+#else
+#define GUEST_FKEYS 10
+#endif
+static void fkeys(Uint8 *held, const uint8_t *unused) {
+    static uint8_t base[sizeof given];
+    int guest = 0;
+    (void)unused;
+    map_one(0, up, 0);
+    rrhk_ui()->menu = 0; input_focus = true; guest_keyboard = false;
+    memset(held, 0, SDL_NUM_SCANCODES); SDL_SetModState(KMOD_NONE);
+    rrhk_options_init(L"Padkeys"); if (rrhk_adapter()->machine_fkeys) rrhk_options_keyboard(rrhk_adapter()->console_name, rrhk_adapter()->machine_fkeys);
+    frame(0, 0); memcpy(base, given, sizeof given);
+    for (int f = 0; f < 10; ++f) {
+        const SDL_Scancode scan = (SDL_Scancode)(SDL_SCANCODE_F1 + f);
+        const bool host = player_host_fkey(scan, KMOD_NONE);
+        held[scan] = 1; frame(0, 0);
+        const bool got = memcmp(given, base, sizeof given) != 0;
+        held[scan] = 0;
+        if (got == host) { fprintf(stderr, "FAIL F%d: the guest %s it and the host %s it\n", f + 1, got ? "has" : "lacks", host ? "has" : "lacks"); ++failures; }
+        guest += got;
+    }
+    if (guest != GUEST_FKEYS) { fprintf(stderr, "FAIL the guest has %d of F1-F10, expected %d\n", guest, GUEST_FKEYS); ++failures; }
+    if (!GUEST_FKEYS) return;
+    /* F12 is never the guest's; Ctrl with F3 is the host's; Ctrl let go first, F3 still down: still the host's; the guest's Ctrl is not pressed */
+    held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0);
+    if (key_event(SDL_KEYDOWN, SDL_SCANCODE_F3, KMOD_LCTRL)) { fprintf(stderr, "FAIL Ctrl+F3 does not reach the host\n"); ++failures; }
+    held[SDL_SCANCODE_F3] = 1; frame(0, 0);
+    if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL a host shortcut presses the guest's Ctrl or F3\n"); ++failures; }
+    held[SDL_SCANCODE_LCTRL] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
+    if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL Ctrl let go first hands F3 to the guest\n"); ++failures; }
+    held[SDL_SCANCODE_F3] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F3, KMOD_NONE); frame(0, 0);
+    held[SDL_SCANCODE_F3] = 1; if (!key_event(SDL_KEYDOWN, SDL_SCANCODE_F3, KMOD_NONE)) { fprintf(stderr, "FAIL plain F3 is the guest's again\n"); ++failures; }
+    frame(0, 0);
+    if (!memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL F3 pressed again does not reach the guest\n"); ++failures; }
+    held[SDL_SCANCODE_F3] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F3, KMOD_NONE); frame(0, 0);
 }
 static int check(Uint8 *held) {
     const RrhkMachine *m = rrhk_adapter();
@@ -255,6 +306,7 @@ static int check(Uint8 *held) {
     harness_buttons = 0; mouse_game = mouse_grab = false;
     frame(0, 0);
 #endif
+    fkeys(held, rest);
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);
     input_focus = false; frame(1u << up, 0);

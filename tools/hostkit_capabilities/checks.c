@@ -49,7 +49,8 @@ static int failures, checks;
 #define CHECK(condition) do { ++checks; if (!(condition)) { fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); ++failures; } } while (0)
 
 /* The fallback recording of an export is not part of the kit. */
-int rr_feedback_toggle(void) { return 0; }
+static int feedback_toggles;
+int rr_feedback_toggle(void) { ++feedback_toggles; return 0; }
 const char *rr_feedback_label(void) { return "F12 Record fallback hints: OFF"; }
 int rr_feedback_pending(void) { return 0; }
 void rr_feedback_finish(void) {}
@@ -1374,6 +1375,25 @@ static void computer_fkeys_script(void) {
     default: break;
     }
 }
+/* B1 of the review: on a computer the options row « F12 Record fallback hints » toggles (Enter, pad A) and never closes the menu. */
+static void feedback_row_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    static int mark;
+    switch (step++) {
+    case 0: CHECK(rrhk_fkeys_guest()); mark = feedback_toggles; ui->menu = RRHK_MENU_OPTIONS; break;
+    case 1: case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
+        if (rrhk_option_selected_key() == SDL_SCANCODE_F12) { key(SDL_SCANCODE_RETURN); step = 20; }
+        else key(SDL_SCANCODE_DOWN);
+        break;
+    case 19: CHECK(0); stop = true; break;                          /* the row was never reached */
+    case 20: break;
+    case 21: CHECK(ui->menu == RRHK_MENU_OPTIONS && feedback_toggles == mark + 1); button(SDL_CONTROLLER_BUTTON_A, true); break;
+    case 22: button(SDL_CONTROLLER_BUTTON_A, false); break;
+    case 23: break;
+    case 24: CHECK(ui->menu == RRHK_MENU_OPTIONS && feedback_toggles == mark + 2); ui->menu = 0; stop = true; break;     /* the game runs again, and the run ends */
+    default: break;
+    }
+}
 static void console_fkeys_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
@@ -2487,6 +2507,9 @@ int main(int argc, char **argv) {
     begin(computer_fkeys_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 7);
+    begin(feedback_row_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 24);
     plain.machine_fkeys = 0;
     begin(console_fkeys_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);

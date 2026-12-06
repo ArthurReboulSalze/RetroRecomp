@@ -8,6 +8,7 @@
  *   the actions of its pad table and their bit:      RRC_UP RRC_DOWN RRC_LEFT RRC_RIGHT RRC_BUTTON_A RRC_BUTTON_B RRC_START RRC_PAUSE   RRC_BIT(action)
  *   its section of the settings file:                RRC_INI_SECTION
  *   the notice of the full guest keyboard (a translated text, it names the machine): RRC_KEYBOARD_ON
+ *   optionally RRC_HELP_FKEYS, the line of its help's second page about its function keys (a translated text)
  *   the disk keys its help page lists, each followed by a comma: RRC_HELP_DISKS (only those the computer answers)
  * and its frontend (the file that includes the adapter) defines these variables, which the libretro callbacks and the kit's loop share:
  *   guest_keyboard mouse_grab mouse_game input_focus fast_forward loading_holdoff want_swap swap_drive swap_direction want_eject
@@ -22,8 +23,15 @@
  * a player's "fkeys_machine=0"): they reach the guest, and every Retro-Recomp shortcut is under Ctrl (Ctrl+F1 help, Ctrl+F2 menu,
  * Ctrl+F3 filter, Ctrl+F4 display, Ctrl+F5 fast loading, Ctrl+F6 autofire, Ctrl+F7 language, Ctrl+F8/F9 quick states, Ctrl+Shift+F1
  * restart, Ctrl+F12 the fallback hints). F11 (Pause) and F12 (the menu, as Ctrl+F2) are on no computer's keyboard and stay as they are.
- * With full typing (Ctrl+Alt+K) the rule is unchanged. */
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F10
+ * With full typing (Ctrl+Alt+K) the rule is unchanged. Only the function keys the guest HAS go to it (RrhkMachine.machine_fkeys: the CPC's f1-f9
+ * and f0, the MSX's F1-F5 and Shift+F1-F5 as F6-F10, ten on the others; the Spectrum has none and keeps every F key for Retro-Recomp): a key must
+ * never reach neither side.
+ * A function key the host took at its press stays the host's until it is let go, and the Ctrl of that shortcut is not the guest's while it is held,
+ * so that letting Ctrl go first does not hand the F key to the guest, and a host shortcut does not press the guest's own Ctrl (SYMBOL SHIFT, CTRL). The
+ * few frames between Ctrl and the F key cannot be taken back. */
+static int rrc_fkeys(void) { const RrhkMachine *m = rrhk_ui()->machine; return m ? m->machine_fkeys : 10; }    /* a headless run: ten */
+static Uint8 fkey_host[SDL_SCANCODE_F12 - SDL_SCANCODE_F1 + 1];       /* a function key the host took when it went down */
+static bool ctrl_taken;                                               /* the Ctrl of a host shortcut, until Ctrl is let go */
 
 /* The state of the windowed player that the computer's functions keep. */
 static struct {
@@ -70,7 +78,7 @@ static int player_host_fkey(int key, SDL_Keymod mod) {
    if (key < SDL_SCANCODE_F1 || key > SDL_SCANCODE_F12) return 0;
    if (rrc_session()) return 1;                    /* no function key reaches the guest in a session */
    if ((ca.windowed && rrhk_ui()->menu) || ((mod & KMOD_CTRL) && !(mod & KMOD_ALT))) return 1;
-   if (guest_keyboard && key <= RRC_GUEST_FKEY_LAST) return 0;
+   if (guest_keyboard && key < SDL_SCANCODE_F1 + rrc_fkeys()) return 0;
    return rrhk_options_host_fkey(key, mod, false);
 }
 
@@ -238,10 +246,12 @@ static int rrc_bound(int k) {
  * The caller asks in a session always, and alone with the focus and no menu only: in a match nothing of this PC may decide. */
 static int rrc_guest_key(int k, SDL_Keymod mod) {
    if (ca.pad_key[k]) return 1;
+   if (ctrl_taken && !(mod & KMOD_CTRL)) ctrl_taken = false;
    if (!keys || !keys[k]) return 0;
    if (rrc_session()) return guest_keyboard;
    if ((mod & KMOD_CTRL) && (mod & KMOD_ALT)) return 0;
-   if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && player_host_fkey(k, mod)) return 0;
+   if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && (fkey_host[k - SDL_SCANCODE_F1] || player_host_fkey(k, mod))) return 0;
+   if ((k == SDL_SCANCODE_LCTRL || k == SDL_SCANCODE_RCTRL) && ctrl_taken) return 0;
    return guest_keyboard || !(rrc_bound(k) || k == SDL_SCANCODE_ESCAPE);
 }
 
@@ -357,7 +367,8 @@ static void x_toggle_keyboard(void) {
    guest_keyboard = !guest_keyboard;
    if (guest_keyboard && !rrhk_ui()->pads[0])
       player_notice(rrhk_tr("Computer keyboard: no gamepad connected", "Clavier de l'ordinateur : aucune manette connectee"));
-   else player_notice(guest_keyboard ? RRC_KEYBOARD_ON : rrhk_tr("Game shortcuts: ON (Ctrl+F8/F9 save and load)", "Raccourcis du jeu : OUI (Ctrl+F8/F9 sauvegarde et charge)"));
+   else player_notice(guest_keyboard ? RRC_KEYBOARD_ON : (rrhk_fkeys_guest() ? rrhk_tr("Game shortcuts: ON (Ctrl+F8/F9 save and load)", "Raccourcis du jeu : OUI (Ctrl+F8/F9 sauvegarde et charge)")
+                                                                  : rrhk_tr("Game shortcuts: ON (F8/F9 save and load)", "Raccourcis du jeu : OUI (F8/F9 sauvegarde et charge)")));
    player_save();
 }
 static void x_option_rows(int slot, RrhkOptionRows *rows) {
@@ -408,6 +419,13 @@ static bool x_event(const SDL_Event *e, bool *running) {
    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) input_focus = false;
    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_GAINED) input_focus = true;
    if (e->type == SDL_QUIT) return false;
+   if (e->type == SDL_KEYUP && e->key.keysym.scancode >= SDL_SCANCODE_F1 && e->key.keysym.scancode <= SDL_SCANCODE_F12)
+      fkey_host[e->key.keysym.scancode - SDL_SCANCODE_F1] = 0;
+   if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) { memset(fkey_host, 0, sizeof fkey_host); ctrl_taken = false; }
+   if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 && player_host_fkey(key, mod)) {
+      fkey_host[key - SDL_SCANCODE_F1] = 1;                         /* the host's until it is let go */
+      if ((mod & KMOD_CTRL) && !(mod & KMOD_ALT)) ctrl_taken = true;
+   }
    /* A function key handed to the guest never reaches the frontend. */
    if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 && !player_host_fkey(key, mod)) { rrhk_options_observe(e); return true; }
    /* A menu's Escape belongs entirely to the frontend until key release: it must not pause the guest or quit twice. */
@@ -464,12 +482,13 @@ static void x_help_lines(int slot, const char **lines, int *count) {
 static void x_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    (void)ui;
    rrhk_menu_line(ctx, y, rr_tr("Tab: game / computer shortcuts"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Ctrl+Alt+K: keyboard only | F12: menu", "Ctrl+Alt+K : clavier seul | F12 : menu"));
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_fkeys_guest() ? rrhk_tr("Ctrl+Alt+K: keyboard only | F12: menu", "Ctrl+Alt+K : clavier seul | F12 : menu")
+                                                           : rrhk_tr("Ctrl+Alt+K: keyboard only (F1-F10 in game)", "Ctrl+Alt+K : clavier seul (F1-F10 au jeu)"));
 }
 static bool x_help_page(RrhkUi *ui, const RrhkMenuCtx *ctx) {
    const char *const lines[] = {"Ctrl+Alt+K: full guest keyboard", rrhk_tr("Ctrl+Alt+M / middle click: mouse", "Ctrl+Alt+M / clic milieu : souris"), "Ctrl+Alt+F: rapid fire",
       RRC_HELP_DISKS "Ctrl+Alt+H: help", "Ctrl+Alt+O: options",
-      "Ctrl+Alt+Enter: display mode", "Ctrl+Alt+Q: quit", "Ctrl+F1-F12 / F12: Retro-Recomp"};
+      "Ctrl+Alt+Enter: display mode", "Ctrl+Alt+Q: quit", "Ctrl+F1-F12: Retro-Recomp shortcuts"};
    /* 1.7.6: each line has its icon; the computer's disk lines (RRC_HELP_DISKS, between the first three and the last five) the
     * floppy */
    static const int first_icons[3] = {RR_ICON_ROW_KEYBOARD, RR_ICON_ROW_MOUSE, RR_ICON_ROW_AUTOFIRE};
@@ -483,6 +502,13 @@ static bool x_help_page(RrhkUi *ui, const RrhkMenuCtx *ctx) {
       rrhk_menu_icon(ctx, 20, y, n < 3 ? first_icons[n] : n >= count - 5 ? last_icons[n - (count - 5)] : RR_ICON_ROW_DISK);
       rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 32, y, rr_tr(lines[n]), RR_MENU_GOLD);
    }
+#ifdef RRC_HELP_FKEYS      /* what the computer's function keys press, where they are not simply its own (the CPC, the MSX) */
+   if (rrhk_fkeys_guest()) {
+      const int y = RR_MENU_FIRST_LINE + (int)count * RR_MENU_LINE;
+      rrhk_menu_icon(ctx, 20, y, RR_ICON_ROW_FKEY);
+      rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 32, y, RRC_HELP_FKEYS, RR_MENU_GOLD);
+   }
+#endif
    rrhk_menu_line(ctx, RR_MENU_LAST_LINE, rr_tr("Tab: game / computer shortcuts"));
    return true;
 }

@@ -100,7 +100,7 @@ F1 in a game lists the keys of that game, as you set them. The machines in devel
 | MSX, MSX2, MSX2+ | [here](#msx-and-msx2) | [MSX.md](MSX.md#4-controls) |
 | SG-1000 | [here](#sg-1000) | [SG1000.md](SG1000.md#4-controls) |
 | ColecoVision | [here](#colecovision) |  |
-| Sharp X68000 | [function keys](#computer-function-keys-the-six-computers), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
+| Sharp X68000 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
 | Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
 | Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer) |  |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
@@ -232,7 +232,7 @@ The MSX1 and MSX2 profiles share these controls. The MSX2 picture is 544 x 228.
 Joystick 1 is on the **arrow keys**, which also press the MSX cursor keys. Trigger A is **D** (it also presses the SPACE key) and trigger B is **S**.
 **Start** (Enter, pad Start) presses the MSX SPACE key and **Select** (right Shift, pad Back) presses the MSX **F1**; on a controller, the D-pad moves and A and
 B are the triggers. **Ctrl+Alt+K** hands the whole keyboard to the MSX (the same switch as on the other computers). F1 to F5 are the MSX's own keys, and the host's
-shortcuts are under Ctrl (Ctrl+F1 help, and so on; [Computer function keys](#computer-function-keys-the-six-computers)). The F2 pages (also on F12), autofire (Ctrl+F6) and the
+shortcuts are under Ctrl (Ctrl+F1 help, and so on; [Computer function keys](#computer-function-keys-the-computers)). The F2 pages (also on F12), autofire (Ctrl+F6) and the
 speed and sound controls are the common ones. **Sprite flicker reduction** (off by default, picture only) is a row of
 the F2 options page, not F5: Ctrl+F5 held stays fast loading, as on the other computers. Ctrl+F8 saves a quick state and Ctrl+F9 loads it, refused when the cartridge, the BIOS, the options or the build differ. See
 [MSX.md](MSX.md#4-controls).
@@ -469,15 +469,18 @@ game with a mouse ([HOST_KIT D47](HOST_KIT.md#d47)). Nobody has tried a real pad
   DS4Windows looks like an Xbox pad: no gyro, no touchpad, no row.
 - **Pads tried by a hand:** none yet.
 
-### Computer function keys (the six computers)
+### Computer function keys (the computers)
 
-On the computers (the Amiga, the Atari ST, the Amstrad CPC, the MSX, the ZX Spectrum and the X68000) **F1 to F10 are the computer's own**
+On the computers (the Amiga, the Atari ST, the Amstrad CPC, the MSX and the X68000) **F1 to F10 are the computer's own**
 (Arthur, 6 December 2026, after a request on Discord: many computer games use them, Pinball Dreams picks its table with F1 to F4), and every
 Retro-Recomp shortcut is under **Ctrl**: Ctrl+F1 help, Ctrl+F2 the controls and options, Ctrl+F3 the filter or the graphics page, Ctrl+F4 the
 display mode, Ctrl+F5 fast loading (held), Ctrl+F6 autofire, Ctrl+F7 the language, Ctrl+F8 and Ctrl+F9 quick save and load, Ctrl+Shift+F1 restart,
 Ctrl+F12 the fallback hints. **F12 also opens the menu** (and closes it), as Ctrl+F2 does; **F11 pauses**, and a function key does what it does
 for Retro-Recomp while a menu is open. The consoles and the arcade boards are unchanged (F1, F2, F8...). **Ctrl+Alt+K** still gives the whole
-keyboard to the computer; the Amiga's HELP key stays on Insert.
+keyboard to the computer; the Amiga's HELP key stays on Insert. Only the keys a computer really has go to it: the CPC's F1 to F9 and F10 press its
+f1 to f9 and f0, the MSX's F1 to F5 its own and F6 to F10 its Shift+F1 to Shift+F5, and **the ZX Spectrum, which has none, keeps every function
+key for Retro-Recomp** (F1 help, F2 menu, F8/F9 states...). A shortcut under Ctrl keeps its Ctrl: the computer's own Ctrl key (SYMBOL SHIFT on the
+Spectrum, CTRL on the MSX) is not pressed while a Retro-Recomp shortcut is held, and an F key taken by the host stays the host's until you let it go.
 
 The options page has a row **F1-F10 keys: X68000 / Retro-Recomp** (the computer's name), on the computer by default and saved as
 `fkeys_machine` in the machine's `[<Machine>.Options]` section of `datas/Retro-Recomp.ini`; set to Retro-Recomp, the keys are the former ones
