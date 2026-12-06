@@ -271,7 +271,8 @@ class RouteScriptTests(unittest.TestCase):
                 unittest.mock.patch('retrorecomp.resources.embed_resources'), unittest.mock.patch.object(conversion.shutil, 'copy2'):
             for identity, expected in ((listed, True), (other, False)):
                 (project / 'game_resources.rc').write_text('', encoding='utf-8')
-                source = unittest.mock.Mock(sha256=identity, path=Path('Game.lha'))
+                # The fields an AmigaInput always has (a Mock would invent a truthy archive_sha256 that json cannot write).
+                source = unittest.mock.Mock(sha256=identity, archive_sha256='', variant='', path=Path('Game.lha'))
                 conversion.payload(project, source, extracted, project, 'T', False, None, model=conversion.MODELS['a1200'])
                 header = (project / 'amiga_payload.h').read_text(encoding='utf-8')
                 self.assertEqual('#define RR_AMIGA_CPU_STOCK_ONLY 1' in header, expected, identity)
