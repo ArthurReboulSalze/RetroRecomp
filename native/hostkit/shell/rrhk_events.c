@@ -309,6 +309,9 @@ static void speed_event(const SDL_Event *event) {
              !rrhk.menu && !rrhk_session_on && sound_keys_open() && !key_bound(SDL_SCANCODE_TAB) && !rrhk_options_component(SDL_SCANCODE_TAB, -1))
         rrhk.fast_hold |= HOLD_KEY;
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) rrhk.fast_hold = 0;
+    /* D54: back from Alt+Tab, the changed mode is set again by SDL; Sync to display measures it */
+    else if (event->type == SDL_WINDOWEVENT && (event->window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+                                                event->window.event == SDL_WINDOWEVENT_RESTORED)) rrhk_refresh_focus();
     /* 1.7.7 (D30): another display, another refresh: measured again, the decision said again */
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && rrhk_sync.active) {
         rrhk_sync.remeasure = true; rrhk_sync.announce = true;

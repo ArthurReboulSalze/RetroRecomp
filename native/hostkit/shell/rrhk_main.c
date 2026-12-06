@@ -39,7 +39,7 @@ static bool turn_badge = true;   /* [Interface] turn_badge: the plate naming who
 static int screen_rate = 0;      /* [Interface] screen_rate (D54): desktop (0) or game (1), the screen's rate in full screen */
 static int read_screen_rate(void) {
     wchar_t value[16];
-    rr_ini_get(L"Interface", L"screen_rate", L"desktop", value, 16, rrhk.read_file);
+    rr_ini_get(L"Interface", L"screen_rate", L"desktop", value, 16, rrhk_base_read_file());   /* this PC's, never a game's own */
     return !wcscmp(value, L"game");
 }
 static bool quit_asked;          /* the Quit combination asked its question and is still held */

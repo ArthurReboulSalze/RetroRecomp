@@ -1733,23 +1733,25 @@ static void refresh_pure_checks(void) {
                                    mode_of(2560, 1440, 50) };
     const SDL_DisplayMode none[] = { mode_of(1920, 1080, 60), mode_of(1920, 1080, 75), mode_of(1280, 720, 50) };
     SDL_DisplayMode out;
-    /* the desktop already fits: nothing changes (59.94 and 60 are one mode for SDL 2; twice the rate fits too) */
+    /* the desktop already fits: nothing changes (59.94 and 60 are one mode for SDL 2) */
     CHECK(rrhk_refresh_pick(tv, 5, &desk60, 60.0988, &out) == 0);          /* NES, Super Nintendo */
     CHECK(rrhk_refresh_pick(tv, 5, &desk60, 59.9228, &out) == 0);          /* Mega Drive, Master System */
-    CHECK(rrhk_refresh_pick(pc, 5, &desk120, 59.9228, &out) == 0);         /* 120 Hz: twice the game's */
+    /* never twice the rate (Sync to display locks one frame per refresh): a 120 Hz desktop gets the game's 60 */
+    out = mode_of(0, 0, 0);
+    CHECK(rrhk_refresh_pick(pc, 5, &desk120, 59.9228, &out) == 1 && out.refresh_rate == 60);
     /* a PAL game on a 60 Hz television: its 50 Hz mode at the desktop's resolution, never the 720p one */
     out = mode_of(0, 0, 0);
     CHECK(rrhk_refresh_pick(tv, 5, &desk60, 50.0070, &out) == 1 && out.w == 1920 && out.h == 1080 && out.refresh_rate == 50);
     out = mode_of(0, 0, 0);
     CHECK(rrhk_refresh_pick(tv, 5, &desk60, 49.7015, &out) == 1 && out.refresh_rate == 50);     /* Mega Drive PAL: 0.6 % */
-    /* a 144 Hz monitor: a 60 Hz game gets 60 first (its own rate before twice it), a PAL game 100 */
+    /* a 144 Hz monitor: a 60 Hz game gets 60; a PAL game finds no 50 Hz at 1920x1080 (100 is not offered: twice its rate) */
     out = mode_of(0, 0, 0);
     CHECK(rrhk_refresh_pick(pc, 5, &desk144, 60.0988, &out) == 1 && out.refresh_rate == 60);
-    out = mode_of(0, 0, 0);
-    CHECK(rrhk_refresh_pick(pc, 5, &desk144, 50.0070, &out) == 1 && out.refresh_rate == 100 && out.w == 1920);
+    CHECK(rrhk_refresh_pick(pc, 5, &desk144, 50.0070, &out) == -1);
     /* no such mode at the desktop's resolution: -1, the desktop's kept (the 50 Hz mode is 720p only) */
     CHECK(rrhk_refresh_pick(none, 3, &desk60, 50.0070, &out) == -1);
-    CHECK(rrhk_refresh_pick(none, 3, &desk60, 59.1856, &out) == 0);        /* Neo Geo: 1.4 % from 60, within the gap */
+    CHECK(rrhk_refresh_pick(none, 3, &desk60, 59.7275, &out) == 0);        /* Game Boy: 0.5 % from 60, within Auto's gap */
+    CHECK(rrhk_refresh_pick(none, 3, &desk60, 59.1856, &out) == -1);       /* Neo Geo: 1.4 %, beyond Auto: no 59 Hz mode here */
     CHECK(rrhk_refresh_pick(none, 3, &desk60, 57.5, &out) == -1);          /* 4 %: no mode */
     /* nothing to decide: no rate, no list */
     CHECK(rrhk_refresh_pick(tv, 5, &desk60, 0.0, &out) == 0 && rrhk_refresh_pick(NULL, 0, &desk60, 50.0, &out) == -1);
@@ -1766,7 +1768,7 @@ static void refresh_row_script(void) {
         break;
     case 1: {   /* the game's, kept for every game of this PC; a hidden-window run keeps the desktop's mode */
         wchar_t value[16];
-        rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, ui->ini_file);
+        rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, rrhk_base_file());     /* this PC's base file */
         CHECK(rrhk_refresh_game() && !wcscmp(value, L"game") && !strcmp(rrhk_refresh_value(), rr_tr("The game's")));
         CHECK(!(SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN) || (SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP);
         key(SDL_SCANCODE_RETURN);
@@ -1774,7 +1776,7 @@ static void refresh_row_script(void) {
     }
     case 2: {
         wchar_t value[16];
-        rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, ui->ini_file);
+        rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, rrhk_base_file());
         CHECK(!rrhk_refresh_game() && !wcscmp(value, L"desktop"));
         key(SDL_SCANCODE_RETURN);                       /* the game's again, read back by the next run */
         break;
@@ -2346,14 +2348,14 @@ int main(int argc, char **argv) {
     graphics_page = false;
     /* 14 bis. D54: Screen refresh, the desktop's or the game's */
     refresh_pure_checks();
-    CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_ui()->ini_file));   /* whatever an earlier run left */
+    CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file()));   /* whatever an earlier run left */
     begin(refresh_row_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step >= 5);
     begin(refresh_row_again);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step >= 1);
-    CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_ui()->ini_file));
+    CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file()));
     /* 15. 1.7.7 (HOST_KIT D30): Sync to display (the checks set SDL_RENDER_VSYNC=0, which keeps the kit's vsync as the
      * conversion's runs have it; this run lifts it and stands in for the measured refresh). */
     sync_pure_checks();

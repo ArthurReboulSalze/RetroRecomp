@@ -1284,13 +1284,17 @@ X68000 too, without asking again**.
 
 * <a id="d54"></a>**D54 — Screen refresh: the desktop's or the game's** (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
   row name B). An options row after F4, « Screen refresh: The desktop's / The game's », one choice for every game of this PC
-  (`[Interface] screen_rate`, `desktop` by default). With « the game's », full screen (F4, Alt+Enter, a saved mode) sets the screen to the
-  desktop's resolution at the game's rate, or twice it (50 or 100 Hz for a PAL game, 60 or 120 for an NTSC one; `rrhk_refresh_pick`,
-  within 1.5 %, SDL 2 listing whole hertz): `SDL_WINDOW_FULLSCREEN` with that display mode. Sync to display (D30) then measures the
+  (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, never in a game's own settings). With « the
+  game's », full screen (F4, Alt+Enter, a saved mode) sets the screen to the desktop's resolution at the game's rate (50 Hz for a PAL
+  game; `rrhk_refresh_pick`, within Auto's 1 %, SDL 2 listing whole hertz): `SDL_WINDOW_FULLSCREEN` with that display mode. Never twice
+  the rate: Sync to display locks one frame per refresh. The rate is the machine's held for 60 frames, never one frame's (a Game Boy
+  recomputes it every frame); back from Alt+Tab, Sync to display measures again; no mode change in a network session (it would stall
+  one seat). Sync to display (D30) then measures the
   screen again and locks a 50 Hz game it could not lock on a 60 Hz desktop. Named by what it gives rather than « exclusive »: on Windows
   SDL changes the monitor's mode and keeps the flip presents of the borderless window, so no latency is promised and none was measured.
   Nothing changes in a window, when the desktop already runs at the game's rate or twice it, when the screen offers no such mode at the
-  desktop's resolution (a notice says so once), under Wayland (SDL only imitates a mode there: the row reads « Not on this system »), and
+  desktop's resolution (a notice says so once per rate), under Wayland and XWayland (SDL only imitates a mode there: the row reads « Not
+  on this system »), and
   in a hidden-window test run. The desktop's mode comes back with the window, with « the desktop's », when the game closes, and when it
   loses the keyboard (SDL minimizes it). `native/hostkit/shell/rrhk_refresh.inc`. Self-test: `tools/hostkit_capabilities_selftest.py`
   (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back).
