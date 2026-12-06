@@ -136,7 +136,23 @@ names, sizes, hashes, layouts, switches and the description of the controls.
 
 In development. The cabinets have a flight stick and a throttle, a wheel with pedals, or light guns. One player plays most games, two Line of Fire and
 Last Survivor. With the shared arcade player, the left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet); the right stick's
-height moves the throttle, which stays where it is put, and so do the first two buttons of the pad that the game does not read. Last Survivor's eight-position knob is not there yet, so that set is refused.
+height moves the throttle, and so do the first two buttons of the pad that the game does not read (the second one pushes it up); let go, it comes back to the middle.
+Last Survivor's eight-position knob is not there yet, so that set is refused.
+
+**The throttle comes back to the middle speed** (6 December 2026, `sega_cabinets.KINDS`: the arcade core's spring). Until then it stayed where it was put, the
+right stick moved it up to 79 steps a frame (MAME's keyboard step), and nothing on the screen said where it was: a pad player could not find the middle again. The
+middle is MAME's resting value, 128, and it is the middle speed: with the value held by a script from the start of a game, After Burner II's speed gauge shows
+the slow end at 0, the middle at 128 and the fast end at 255, and Galaxy Force 2 (whose fast end is the low value) reaches the same places of its first mission
+first at 1, then at 128, last at 255. So at rest the plane cruises, the stick pushed up boosts while it is held, pulled down slows. Through the window's own
+rules (a played scene of the host kit on SDL's offscreen driver: the right stick pushed up for 750 frames, then let go), After Burner II's gauge reached the
+afterburner mark and came back to the level of a run where nothing was touched, and Galaxy Force 2 met its first battleship 300 frames earlier than that run. MAME does the same when a gamepad's
+axis drives the throttle. Nobody has played it, and a real throttle lever has no place yet.
+
+**What a pad gets by default on these boards**, and what is still the player's to set (6 December 2026, for Arthur's request that driving and flight games play
+well with a stick): the steering is linear, the stick's place is the wheel's; there is no dead zone unless the player sets one on F2's gamepad page, and while the
+stick is not exactly at rest it wins over the directions; the gamepad's triggers are fast forward and maximum speed until they are learned as pedals on F2 ›
+Wheel and pedals. The list of the special controls of every set, with these three points as proposals to the host kit's owners, went to the peripherals
+specialist.
 
 ## 5. What a player finds, on the three boards
 
