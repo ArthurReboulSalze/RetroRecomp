@@ -60,6 +60,17 @@ class ProfileTests(unittest.TestCase):
         self.assertIs(profile_for_path(path, 'amiga'), get_profile('amiga'))
         self.assertEqual(amiga.slave_member(path), 'Game/Game.Slave')
 
+    def test_a_cd32_install_runs_on_the_amiga_1200(self):
+        # R22 (Arthur, 6 December 2026): WHDLoad installs of CD32 games, kept in a CD32 folder, are the A1200's, flag or not.
+        for name in ('amigacd32', 'CD32', 'Amiga CD32'):
+            with self.subTest(name):
+                folder = self.folder / name
+                folder.mkdir()
+                path = folder / 'Game (CD32).lha'
+                path.write_bytes(install('GameCD32/GameCD32.Slave'))
+                self.assertIs(profile_for_path(path), get_profile('a1200'))
+                self.assertIs(profile_for_path(path, 'amiga'), get_profile('amiga'))      # the console menu still decides
+
     def test_another_header_level_and_the_extension_case_do_not_matter(self):
         for name, blob in (('level0.LHA', level0('Game.Slave', hunk_file(slave_code())) + b'\x00'),
                            ('level2.lha', level2('Game.Slave', hunk_file(slave_code()), 'Game') + b'\x00')):
