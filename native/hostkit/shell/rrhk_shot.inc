@@ -270,8 +270,16 @@ static void shot_step(RrhkRun *r) {
 #ifndef RRHK_SHOT_RAW
     if (!shot.grabbed && !shot.read_failed && ++shot.waits < SHOT_WAITS) return;      /* G7: the next frame shown */
 #endif
-    const bool grabbed = shot.grabbed;
+    const bool grabbed = shot.grabbed, failed = shot.read_failed;
     shot.wanted = shot.grabbed = shot.read_failed = false; shot.waits = 0;
+#ifndef RRHK_SHOT_RAW
+    if (!grabbed)      /* the exact way instead of the picture as seen (G7): said in the log */
+        fprintf(stderr, "[host] screenshot: %s; the machine's own picture is saved instead
+",
+                failed ? "the frame could not be read back" : "no frame was shown");
+#else
+    (void)failed;
+#endif
     if (!grabbed && !shot_copy_raw(r)) {
         rrhk_notice(rr_tr("Screenshot not saved"), 2200);
         return;

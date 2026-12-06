@@ -325,7 +325,9 @@ the lightest to the strongest (Light, Sharp, Soft, Arcade), then the LCD screen 
   move the **host** stamp of every machine on the kit, and the **game** and **build** stamps of Adventure (ScummVM), whose runtime takes
   the kit's `scanlines.h` and `scanline_sdl.h` (measured against the previous branch point: 38 host, 1 game, 1 build).
 - **Adventure (ScummVM)** follows with a ninth patch (`0009-retrorecomp-f3-looks.patch`): the same effects and Ctrl+F3 order, the light
-  scanlines kept as `rr_scanlines_light`; its runtimes are built again.
+  scanlines kept as `rr_scanlines_light`; its runtimes are built again. An adventure exported by an earlier release, sharing the same
+  `datas/Retro-Recomp.ini`, shows the light scanlines as strong ones (it does not know the key). Leaving « This game », a shared setting
+  that neither the shared file nor the game's own file holds goes back to ScummVM's default, instead of keeping the custom value.
 
 ## Every machine on the kit: a lighter CRT style (next release)
 

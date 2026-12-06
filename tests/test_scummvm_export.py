@@ -1758,6 +1758,10 @@ class F3Looks(unittest.TestCase):
         # shared through datas/Retro-Recomp.ini and custom settings like the other keys, read again when the settings switch
         self.assertIn('"rr_scanlines", "rr_scanlines_light", "rr_crt", "rr_crt_style"};', self.added)
         self.assertIn('g_scanlines = g_scanlinesLight = -1;', self.added)
+        # leaving « This game »: a shared key in neither the shared file nor the game's own lines goes back to ScummVM's default
+        # (the review of 6 December 2026: a light-scanlines choice made in a profile no longer leaks into the shared settings)
+        self.assertIn('restored.push_back(key);', self.added)
+        self.assertIn('ConfMan.removeKey(kSharedKeys[i], Common::ConfigManager::kApplicationDomain);', self.added)
 
 
 class PatchLineEndings(unittest.TestCase):
