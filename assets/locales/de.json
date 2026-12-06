@@ -1449,7 +1449,12 @@
     "log_pane": "Konvertierungsprotokoll",
     "start_all_word": "Alle konvertieren",
     "retry_word": "Erneut",
-    "cover_into_exe": "Das Cover für die Exe…"
+    "cover_into_exe": "Das Cover für die Exe…",
+    "options_saturn": "Sega Saturn",
+    "options_saturn_note": "Sega-Saturn-Profil (in Entwicklung, nur für Entwickler): Discs als CUE/BIN, CHD oder ISO mit deinem eigenen BIOS (zuerst MPR-17933, Nordamerika), per Hash geprüft und nie mitgeliefert. Noch wird nichts konvertiert.",
+    "saturn_bios": "Sega-Saturn-BIOS (Datei oder Ordner)",
+    "scan_note_saturn": "Noch nicht konvertiert: Die Sega Saturn ist in Entwicklung, daher gilt keine Analysestufe.",
+    "saturn_bios_needed": "Dieses BIOS kann noch keine Saturn-Spiele starten. Verwende MPR-17933, das nordamerikanische BIOS 1.01 (eine Datei mit 512 KiB)."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

@@ -1449,7 +1449,12 @@
     "log_pane": "変換ログ",
     "start_all_word": "すべて変換",
     "retry_word": "再試行",
-    "cover_into_exe": "exeに入れる画像…"
+    "cover_into_exe": "exeに入れる画像…",
+    "options_saturn": "セガサターン",
+    "options_saturn_note": "セガサターンのプロファイル（開発中、開発者専用）：CUE/BIN、CHD、ISO のディスクと、あなた自身の BIOS（まずアメリカ版 MPR-17933）が必要です。BIOS はハッシュで確認され、配布されません。まだ何も変換しません。",
+    "saturn_bios": "セガサターン BIOS（ファイルまたはフォルダー）",
+    "scan_note_saturn": "まだ変換できません：セガサターンは開発中のため、解析レベルはありません。",
+    "saturn_bios_needed": "この BIOS ではまだサターンのゲームを起動できません。アメリカ版 BIOS 1.01 の MPR-17933（512 KiB のファイル）を使ってください。"
   },
   "runtime": {
     "Internal resolution": "内部解像度",

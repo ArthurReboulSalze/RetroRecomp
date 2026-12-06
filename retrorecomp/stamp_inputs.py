@@ -1610,6 +1610,13 @@ INPUTS = _resolve({
         'native/cdi_machine/cdi_steps.c',
         'native/cdi_machine/cdi_steps.h',
     ),
+    # The Sega Saturn (private branch, in development): its own modules, all private (tools/prepare_publication.py, PRIVATE_FILES).
+    ('saturn',): (
+        'retrorecomp.saturn_bios',
+        'retrorecomp.saturn_conversion',
+        'retrorecomp.saturn_engine',
+        'retrorecomp.saturn_guns',
+    ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
     ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd'): (
         'retrorecomp.pcecd_build',

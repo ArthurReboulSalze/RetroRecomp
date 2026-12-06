@@ -649,6 +649,18 @@ tools/package_linux.py docs/LINUX.md licenses/Linux-desktop.md
 retrorecomp/systems/sg1000.py retrorecomp/sg1000_rom.py retrorecomp/sg1000_conversion.py native/hostkit/adapters/rrhk_sg1000.inc docs/SG1000.md retrorecomp/systems/coleco.py retrorecomp/coleco_rom.py retrorecomp/coleco_bios.py retrorecomp/coleco_conversion.py docs/COLECOVISION.md tests/test_coleco_profile.py retrorecomp/coleco_build.py retrorecomp/coleco_routes.py native/hostkit/adapters/rrhk_coleco.inc native/coleco_machine/coleco_glue.inc native/coleco_machine/coleco_headless.inc native/coleco_machine/coleco_machine.c native/coleco_machine/coleco_machine.h native/coleco_machine/coleco_native_main.c native/coleco_machine/coleco_player.c native/coleco_machine/coleco_reference_main.c native/coleco_machine/coleco_state_file.inc tests/test_coleco_build.py tests/test_coleco_conversion.py tests/test_coleco_routes.py tools/coleco_authored.py tools/coleco_player_selftest.py tests/test_sg1000_profile.py retrorecomp/sg1000_build.py retrorecomp/sg1000_routes.py tests/test_sg1000_build.py tests/test_sg1000_routes.py tests/test_sg1000_conversion.py
 """.split())
 PUBLIC_SET = frozenset(PUBLIC_FILES)
+# Tracked on a private branch and never published: the Sega Saturn's own files (`spec/saturn`, never merged, never pushed; its engine
+# is a private project shared with us, and nothing that names or contains it is public). A private file is never staged, packaged or
+# audited as public; tests/test_saturn_private.py checks that no public file names the private engine.
+PRIVATE_FILES = tuple("""
+retrorecomp/systems/sega_saturn.py retrorecomp/saturn_conversion.py retrorecomp/saturn_bios.py retrorecomp/saturn_engine.py retrorecomp/saturn_guns.py tests/test_saturn_private.py tests/test_saturn_bios.py licenses/saturn-engine.md
+""".split())
+PRIVATE_SET = frozenset(PRIVATE_FILES)
+# The private converter modules: stamp inputs of their machine on the private branch, never frozen into an executable.
+PRIVATE_MODULES = tuple(sorted(name[:-3].replace("/", ".") for name in PRIVATE_FILES
+                               if name.startswith("retrorecomp/") and name.endswith(".py")))
+if PRIVATE_SET & PUBLIC_SET:
+    raise ValueError(f"Both public and private: {sorted(PRIVATE_SET & PUBLIC_SET)}")
 # Every public converter module is frozen into the executable, including ones
 # no application path imports yet (profiles in development): packaging passes
 # these as hidden imports and audit_executable checks each against its source.
@@ -774,7 +786,7 @@ def stage_sources(root: Path, target: Path) -> dict:
 def audit_staged(root: Path) -> dict:
     names = subprocess.check_output(["git", "diff", "--cached", "--name-only",
                                      "--diff-filter=ACMR", "-z"], cwd=root)
-    paths = [p.decode("utf-8") for p in names.split(b"\0") if p]
+    paths = [p.decode("utf-8") for p in names.split(b"\0") if p and p.decode("utf-8") not in PRIVATE_SET]
     for name in paths:
         data = subprocess.check_output(["git", "show", f":{name}"], cwd=root)
         check_public_file(name, data)
@@ -784,11 +796,14 @@ def audit_staged(root: Path) -> dict:
 def audit_tracked(root: Path) -> dict:
     names = subprocess.check_output(["git", "ls-files", "-z"], cwd=root)
     paths = [p.decode("utf-8") for p in names.split(b"\0") if p]
+    private = [name for name in paths if name in PRIVATE_SET]
     for name in paths:
+        if name in PRIVATE_SET:
+            continue              # tracked on the private branch, never published
         if name not in PUBLIC_SET:
             raise ValueError(f"Not on the public allowlist: {name}")
         check_public_file(name, (root / name).read_bytes())
-    return {"tracked_count": len(paths), "tracked_files": paths}
+    return {"tracked_count": len(paths), "tracked_files": paths, "private_files": private}
 
 
 def audit_executable(executable: Path, source: Path) -> dict:

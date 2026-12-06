@@ -1041,6 +1041,10 @@ STRINGS = {
     'options_cdi_note': ('Philips CD-i profile (in development, developer only): discs as CHD or CUE/BIN in raw sectors. Your own player ROM, checked by its hash, will be needed and is never supplied. It only recognises discs and player ROMs for now and converts nothing.',
                          'Profil Philips CD-i (en développement, réservé au développeur) : disques en CHD ou CUE/BIN, en secteurs bruts. Ta propre ROM de lecteur, vérifiée par son empreinte, sera nécessaire et n’est jamais fournie. Pour l’instant il reconnaît seulement les disques et les ROM de lecteur, et ne convertit rien.'),
     'cdi_player_rom': ('Philips CD-i player ROM (file, ZIP or folder)', 'ROM de lecteur Philips CD-i (fichier, ZIP ou dossier)'),
+    'options_saturn': ('Sega Saturn', 'Sega Saturn'),
+    'options_saturn_note': ('Sega Saturn profile (in development, developer only): discs as CUE/BIN, CHD or ISO with your own BIOS (MPR-17933, North America, first), checked by its hash and never supplied. It converts nothing yet.', 'Profil Sega Saturn (en développement, réservé au développeur) : disques en CUE/BIN, CHD ou ISO, avec ton propre BIOS (MPR-17933, Amérique du Nord, pour commencer), vérifié par son empreinte et jamais fourni. Pour l’instant il ne convertit rien.'),
+    'saturn_bios': ('Sega Saturn BIOS (file or folder)', 'BIOS Sega Saturn (fichier ou dossier)'),
+    'saturn_bios_needed': ('This BIOS cannot start Saturn games yet. Use MPR-17933, the North American BIOS 1.01 (a 512 KiB file).', 'Ce BIOS ne peut pas encore lancer les jeux Saturn. Utilise MPR-17933, le BIOS nord-américain 1.01 (un fichier de 512 Kio).'),
     'options_megacd': ('Mega-CD', 'Mega-CD'),
     'options_megacd_note': ("Experimental profile in development: Mega-CD / Sega CD discs (CHD, CUE/BIN, ISO) of every zone are identified by their boot sector, nothing is converted yet. Your own BIOS of the disc's zone will be needed, checked by its hash. Nothing is downloaded or shipped.", "Profil expérimental en développement : les disques Mega-CD / Sega CD (CHD, CUE/BIN, ISO) de toutes les zones sont reconnus à leur secteur de démarrage, rien n'est encore converti. Ton propre BIOS de la zone du disque sera nécessaire, vérifié par son empreinte. Rien n'est téléchargé ni fourni."),
     'megacd_bios': ("Mega-CD BIOS of the disc's zone (file or folder)", 'BIOS Mega-CD de la zone du disque (fichier ou dossier)'),
@@ -1261,6 +1265,7 @@ STRINGS = {
     'scan_note_psx': ('Recommended: Standard: the boot plus a play route, each compared with a fresh interpreted run. Code the routes do not reach stays interpreted and counted.', 'Recommandé : Standard : le démarrage plus un parcours de jeu, chacun comparé à une exécution interprétée neuve. Le code que les parcours n’atteignent pas reste interprété et compté.'),
     'scan_note_cdi': ('Not converted yet: the Philips CD-i is in development, so no scan level applies. Its discs are recognised and refused.',
                       'Pas encore converti : le Philips CD-i est en développement, aucun niveau d’analyse ne s’applique. Ses disques sont reconnus puis refusés.'),
+    'scan_note_saturn': ('Not converted yet: the Sega Saturn is in development, so no scan level applies.', 'Pas encore converti : la Sega Saturn est en développement, aucun niveau d’analyse ne s’applique.'),
     'scan_note_megacd': ('Recommended: Standard. Profile in development: the scan levels are accepted, but nothing is converted yet.',
                          'Conseillé : Standard. Profil en développement : les niveaux d’analyse sont acceptés, mais rien n’est encore converti.'),
     'scan_note_pcecd': ('Recommended: Standard: the boot plus a short play route, each compared with a fresh interpreted run; on a disc it often stops at the first screens. Extended adds a long route that tries to get past menus and takes much longer. Code the routes do not reach stays interpreted and counted.', 'Recommandé : Standard : le démarrage plus un court parcours de jeu, chacun comparé à une exécution interprétée neuve ; sur un disque, il s’arrête souvent aux premiers écrans. Étendu ajoute un long parcours qui tente de passer les menus et prend beaucoup plus de temps. Le code que les parcours n’atteignent pas reste interprété et compté.'),
@@ -1694,7 +1699,7 @@ LOG_PATTERNS = [
 ]
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
-LOG_SENTENCES = ('scummvm_download_failed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
+LOG_SENTENCES = ('scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header', 'route_verdict_black',
                  'route_verdict_still')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line

@@ -45,6 +45,8 @@ _PATH_HELP = {
     'pcecd_system_card': 'PC Engine CD: your own System Card (a 256 KiB file or a folder; checked by its hash, never shipped).',
     'cdi_player_rom': 'Philips CD-i (in development): your own player ROM, a 512 KiB file, a ZIP such as cdimono1.zip or a folder; '
                       'checked by its hash, never shipped.',
+    'saturn_bios': 'Sega Saturn (in development): your own BIOS, MPR-17933 (North America, 1.01, a 512 KiB file) or a folder that holds it; '
+                   'checked by its hash, never shipped.',
     'msx_bios': 'MSX: your own MSX1 BIOS (a 32 KiB main ROM); without it C-BIOS 0.29a is used.',
     'msx2_bios': 'MSX2: your own MSX2 BIOS main ROM (with --msx2-subrom); without both C-BIOS 0.29a is used.',
     'msx2_subrom': 'MSX2: your own MSX2 sub-ROM (16 KiB, with --msx2-bios).',

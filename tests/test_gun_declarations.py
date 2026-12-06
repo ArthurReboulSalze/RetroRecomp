@@ -16,6 +16,7 @@ GUNS = {
     'xboard': ('retrorecomp/sega_cabinets.py', 'lightgun_x'), 'yboard': ('retrorecomp/sega_cabinets.py', 'lightgun_x'),
     'sys32': ('retrorecomp/sys32_machine.py', 'ad_stick'), 'sys18': ('retrorecomp/sys18_board.py', 'guns'),       # Laser Ghost
     'megacd': ('retrorecomp/guns16.py', 'MEGACD'),      # the serial of the disc's header
+    'saturn': ('retrorecomp/saturn_guns.py', 'GAMES'),  # the product code of the disc's header (private branch)
 }
 NO_GUN = {
     'gg', 'gb', 'gbc', 'gba', 'ng', 'cps1', 'cps2', 'pce', 'pcecd', 'n64', 'sg1000', 'coleco', 'msx', 'msx2', 'msx2plus', 'zxs', 'cpc', 'amiga',
