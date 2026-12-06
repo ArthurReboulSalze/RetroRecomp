@@ -884,6 +884,27 @@ a strip of the symbol table after the link.
   MSVC, whose symbols are in a separate PDB already). Nothing reads it at run time: 4.41 MB to 4.05 MB unpacked, 1.55 MB
   to 1.45 MB published, the same code (state hash and speed unchanged).
 
+Checked again on Windows (portable llvm-mingw), on four cartridges of three mappers converted by the code before and after,
+at the standard scan level, on a busy PC:
+
+| Cartridge | Unpacked | Published | Compile step | Generated C files |
+|---|---:|---:|---:|---:|
+| Super Mario Bros. (NROM) | 8.37 → 2.82 MB | 2.31 → 1.08 MB | 18.9 → 11.4 s | 30 → 6 |
+| Super Mario Bros. 3 (MMC3) | 27.65 → 3.30 MB | 6.67 → 1.54 MB | 47.9 → 16.6 s | 109 → 4 |
+| Mega Man 2 (MMC1) | 22.39 → 3.24 MB | 5.46 → 1.39 MB | 26.9 → 11.3 s | 96 → 16 |
+| Kirby's Adventure (MMC3) | 43.67 → 3.90 MB | 10.43 → 2.11 MB | 57.2 → 10.9 s | 170 → 4 |
+
+- **The same game.** 2,400 frames of one fixed input (Start twice, then a fixed walk through the buttons) give, for each
+  cartridge, the same record before and after, frame by frame: the trace of executed instructions, the memory, the CPU's
+  registers, the cycle count, the hardware state, the picture and the sound. The share of CPU cycles run as native code is
+  the same (all of them but the 7 of the power-on sequence), and the interpreted ROM and RAM cycles are 0 on both sides.
+  The new executable run interpreter-only gives the same record as its native run. The conversion's own boot and route
+  checks (native, reference, packed) leave the same hash files, and every field of the conversion report is the same apart
+  from what the generation itself counts (source files, objects rebuilt, sizes, program hash).
+- **Speed.** Five interleaved pairs per game on one CPU: the same executable varies by up to two times from run to run on
+  that PC (Super Mario Bros. 3: 6.0 to 14.6 ms per frame), so no difference can be read, in either direction. Not timed on a
+  quiet PC; the Linux figures above are the contributor's.
+
 `tools/nes_native_selftest.py` links `native/platform_io.c` again (the machine's `runtime_feedback.c` needs it; the
 self-test no longer linked) and clears each fixture's `generated/` before the conversion (it linked the previous run's files). `nes_dense_codegen.inc`, `nes_live_codegen.inc`, `nes_ppu_lazy.inc`, `nes_codegen.py` and `nes_runtime.py` are
 game inputs of the NES only: its game stamp moves and its exports are reconverted. No other machine's stamp moves.
