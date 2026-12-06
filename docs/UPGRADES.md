@@ -309,6 +309,8 @@ the lightest to the strongest (Light, Sharp, Soft, Arcade), then the LCD screen 
   `rrhk_input.c`, `rrhk_main.c`, `rrhk_menu.c`, `rrhk_video.c`, `hostkit_internal.h`) and the game catalogue (`runtime_catalog.inc`)
   move the **host** stamp of every machine on the kit, and the **game** and **build** stamps of Adventure (ScummVM), whose runtime takes
   the kit's `scanlines.h` and `scanline_sdl.h` (measured against the previous branch point: 38 host, 1 game, 1 build).
+- **Adventure (ScummVM)** follows with an eighth patch (`0008-retrorecomp-f3-looks.patch`): the same effects and Ctrl+F3 order, the light
+  scanlines kept as `rr_scanlines_light`; its runtimes are built again.
 
 ## Every machine on the kit: a lighter CRT style (next release)
 

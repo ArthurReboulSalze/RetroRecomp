@@ -1504,6 +1504,35 @@ class CrtLight(unittest.TestCase):
             self.assertEqual(catalogue['runtime']['Light'], text if language != 'fr' else 'L\u00e9ger')
 
 
+class F3Looks(unittest.TestCase):
+    """Patch 0008: the kit's F3 order (G8 and G9): the effects, the light scanlines drawn by the kit, Ctrl+F3 walking the kit's looks."""
+
+    def setUp(self):
+        patch = (scummvm_build.PATCH_DIRECTORY / '0008-retrorecomp-f3-looks.patch').read_text(encoding='utf-8')
+        self.added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+
+    def test_the_effects_are_in_the_kits_order(self):
+        import re
+        scalers = re.findall(r'^\t\{"(\w+)",\s+\{"([^"]+)"', self.added, re.M)
+        self.assertEqual(scalers, [('normal', 'Sharp pixels'), ('advmame', 'Scale2x'), ('hq', 'HQ2x'), ('normal', 'Light scanlines'),
+                                   ('normal', 'Strong scanlines'), ('normal', 'CRT flat'), ('normal', 'CRT curved')])
+
+    def test_ctrl_f3_walks_the_kits_looks(self):
+        import re
+        from retrorecomp.paths import ASSETS
+        menu = (ASSETS / 'native' / 'retro_menu.h').read_text(encoding='utf-8')
+        kit = re.findall(r'\{(\d), (-?\d)\}', menu[menu.index('looks[RR_MENU_LOOKS][2]'):menu.index('return looks')])
+        effects = {'kEffectSharp': '0', 'kEffectScale2x': '2', 'kEffectHq2x': '1', 'kEffectLightScanlines': '7',
+                   'kEffectStrongScanlines': '3', 'kEffectCrtFlat': '4', 'kEffectCrtCurved': '5'}   # the kit's filter numbers
+        table = self.added[self.added.index('kLooks[] = {'):]
+        looks = [(effects[e], s) for e, s in re.findall(r'\{(kEffect\w+), (-?\d)\}', table[:table.index('};')])]
+        self.assertEqual(looks, [look for look in kit if look[0] != '6'])         # the same looks, without the LCD
+        self.assertIn('rr_scanlines_draw_at(renderer, &g_scanlines, dst, rows, light ? RR_SCANLINES_LIGHT : RR_SCANLINES_STRONG);', self.added)
+        self.assertIn('rrCrtScanlines(_renderer, &viewport, _videoMode.screenHeight, packedScanlinesLight());', self.added)
+        self.assertIn('rememberKey("rr_scanlines_light", effect.scanlines == 2 ? "true" : "false");', self.added)
+        self.assertIn('rememberKey("rr_crt_style", Common::String::format("%d", next));', self.added)
+
+
 class PatchLineEndings(unittest.TestCase):
     """The series is applied with `git apply` to ScummVM's own sources, whose files hold LF only (on Linux as they are cloned, on
     Windows after git's conversion of a CRLF checkout). A patch written from a Windows checkout kept CR in some context lines
@@ -1551,7 +1580,7 @@ class OptionsPage(unittest.TestCase):
         self.assertEqual(names, ['0001-retrorecomp-pack-launch-nodialog.patch', '0002-retrorecomp-options-page.patch',
                                  '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch',
                                  '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch',
-                                 '0007-retrorecomp-crt-light.patch'])
+                                 '0007-retrorecomp-crt-light.patch', '0008-retrorecomp-f3-looks.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)
