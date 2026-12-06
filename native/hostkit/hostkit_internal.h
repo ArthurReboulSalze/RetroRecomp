@@ -88,6 +88,11 @@ typedef struct RrhkRun {
     Uint64 presented;              /* 1.7.7: when the last present returned */
     bool software_notice;          /* 1.9.0: SDL's software renderer on a real screen: said once, when no other notice shows */
 } RrhkRun;
+/* G7 (rrhk_shot.inc): the game's area of the frame just drawn, read back when a screenshot was asked for (rrhk_present_picture). */
+void rrhk_shot_grab(const RrhkRun *run, SDL_Renderer *ren, const SDL_Rect *dst);
+/* G9 (rrhk_events.c): F3's next (step 1) or previous (-1) look this machine offers, a CRT look with its style; false when the
+ * picture's texture fails. For F3, the 3D machines' Filter row, and any row that changes the look. */
+bool rrhk_step_look(RrhkRun *run, int step);
 
 /* 1.7.7 (HOST_KIT D30): Sync to display, the row of the options page kept per machine ([<Console>.Video] sync).
  * Auto: locked when the screen's measured refresh is within 1 % of the machine's rate, otherwise as before 1.7.7 (Windows
@@ -341,6 +346,7 @@ enum { RRHK_CRT_PICTURE_INTERNAL, RRHK_CRT_PICTURE_CONSOLE, RRHK_CRT_PICTURES };
 const char *rrhk_crt_picture_name(int picture);
 void rrhk_crt_picture_next(int step);
 void rrhk_look_style_next(bool lcd, int step);
+void rrhk_crt_style_set(int style);   /* G9: the CRT style an F3 look sets, kept without a notice of its own */
 int rrhk_look_style(void);           /* the style of the look the filter shows: the CRT style, the LCD panel, or -1 for the LCD grid */
 bool rrhk_filter_offered(int filter);
 void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */

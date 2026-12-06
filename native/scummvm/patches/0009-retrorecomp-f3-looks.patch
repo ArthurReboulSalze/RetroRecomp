@@ -1,0 +1,269 @@
+diff --git a/backends/fs/packed/packed-fs.cpp b/backends/fs/packed/packed-fs.cpp
+index 95ce6bf..6fe1cec 100644
+--- a/backends/fs/packed/packed-fs.cpp
++++ b/backends/fs/packed/packed-fs.cpp
+@@ -540,7 +540,7 @@ Common::String setIniValue(const Common::String &text, const char *section, cons
+ namespace {
+ 
+ const char *const kSharedKeys[] = {"fullscreen", "stretch_mode", "aspect_ratio", "music_volume", "sfx_volume", "speech_volume", "mute",
+-                                   "scaler", "scale_factor", "rr_scanlines", "rr_crt", "rr_crt_style"};
++                                   "scaler", "scale_factor", "rr_scanlines", "rr_scanlines_light", "rr_crt", "rr_crt_style"};
+ 
+ Common::String g_commonIni, g_gameIni;
+ 
+@@ -831,6 +831,7 @@ bool packedProfileSwitch(bool on) {
+ 		// The game's own lines of the shared keys, then the base file's values over them (as a start without a profile does).
+ 		const Common::String note = g_gameIni + ".rr-profile";
+ 		const Common::String kept = readTextFile(note);
++		Common::Array<Common::String> restored;    // the shared keys the game's own lines gave back
+ 		if (kept.hasPrefix("rr\n")) {
+ 			const Common::Array<Common::String> lines = textLines(kept.substr(3));
+ 			for (uint i = 0; i < lines.size(); i++) {
+@@ -841,16 +842,31 @@ bool packedProfileSwitch(bool on) {
+ 				const Common::String section = lines[i].substr(0, tab);
+ 				const Common::String key = lines[i].substr(tab + 1, equals - tab - 1);
+ 				const Common::String value = lines[i].substr(equals + 1);
+-				if (section == Common::ConfigManager::kApplicationDomain || (ConfMan.hasGameDomain(section) && section == game))
++				if (section == Common::ConfigManager::kApplicationDomain || (ConfMan.hasGameDomain(section) && section == game)) {
+ 					ConfMan.set(key, value, section);
++					restored.push_back(key);
++				}
+ 			}
+ 		}
+ 		remove(note.c_str());
+ 		const Common::String common = readTextFile(g_commonIni);
+ 		for (uint i = 0; i < ARRAYSIZE(kSharedKeys); i++) {
+ 			const Common::String value = iniValue(common, "Adventure", kSharedKeys[i]);
+-			if (!value.empty())
++			if (!value.empty()) {
+ 				setSharedValue(kSharedKeys[i], value, game);
++				continue;
++			}
++			// In neither file (a key the shared file has never held, such as one a newer runtime added): ScummVM's own default, as
++			// packedProfileApply does; the profile's value would otherwise stay, and go into the shared file at exit.
++			bool own = false;
++			for (uint j = 0; j < restored.size() && !own; j++)
++				own = restored[j] == kSharedKeys[i];
++			if (own)
++				continue;
++			if (ConfMan.hasKey(kSharedKeys[i], Common::ConfigManager::kApplicationDomain))
++				ConfMan.removeKey(kSharedKeys[i], Common::ConfigManager::kApplicationDomain);
++			if (!game.empty() && ConfMan.hasGameDomain(game) && ConfMan.hasKey(kSharedKeys[i], game))
++				ConfMan.removeKey(kSharedKeys[i], game);
+ 		}
+ 	}
+ 	packedApplySettings();
+@@ -1428,6 +1444,18 @@ void packedSetScanlines(bool on) {
+ 	g_scanlines = on ? 1 : 0;
+ }
+ 
++static int g_scanlinesLight = -1;
++
++bool packedScanlinesLight() {
++	if (g_scanlinesLight < 0)
++		g_scanlinesLight = ConfMan.hasKey("rr_scanlines_light") && ConfMan.getBool("rr_scanlines_light") ? 1 : 0;
++	return g_scanlinesLight == 1;
++}
++
++void packedSetScanlinesLight(bool on) {
++	g_scanlinesLight = on ? 1 : 0;
++}
++
+ // The CRT looks: "rr_crt" off / flat / curved, "rr_crt_style" 0 soft, 1 sharp, 2 arcade, 3 light (the ids of native/scanlines.h). An unknown
+ // value is off, and soft.
+ static int g_crtKind = -1, g_crtStyle = -1;
+@@ -1481,7 +1509,7 @@ bool packedCrtChanged() {
+ void packedApplySettings() {
+ 	if (!g_pack.present)
+ 		return;
+-	g_scanlines = -1;
++	g_scanlines = g_scanlinesLight = -1;
+ 	g_crtKind = g_crtStyle = -1;
+ 	g_crtChanged = true;
+ 	g_system->beginGFXTransaction();
+diff --git a/backends/fs/packed/packed-fs.h b/backends/fs/packed/packed-fs.h
+index 48ce6e0..7dac0c3 100644
+--- a/backends/fs/packed/packed-fs.h
++++ b/backends/fs/packed/packed-fs.h
+@@ -115,6 +115,9 @@ Common::U32String retroRecompSwitchNotice(int notice);
+ /** The host kit's scanline mask, drawn over the scaled picture by the SDL graphics (the fourth picture effect). */
+ bool packedScanlinesOn();
+ void packedSetScanlines(bool on);
++// The light scanlines (the kit's filter 7, "rr_scanlines_light"): the same bands, lighter (native/scanlines.h RR_SCANLINES_LIGHT).
++bool packedScanlinesLight();
++void packedSetScanlinesLight(bool on);
+ 
+ /**
+  * The host kit's CRT looks (CRT flat, CRT curved: the fifth and sixth picture effect) and their style (0 soft, 1 sharp, 2 arcade, 3 light),
+diff --git a/backends/fs/packed/packed-options.cpp b/backends/fs/packed/packed-options.cpp
+index d52da39..837810e 100644
+--- a/backends/fs/packed/packed-options.cpp
++++ b/backends/fs/packed/packed-options.cpp
+@@ -102,9 +102,9 @@ const Text kTexts[kTextCount] = {
+ 	/* kHelp6 */        {"Ctrl+F4: pixel-perfect full screen on / off", "Ctrl+F4 : plein écran pixel perfect oui / non",
+ 	                     "Strg+F4: Pixel-Perfect-Vollbild ein / aus", "Ctrl+F4: pantalla completa pixel perfect sí / no",
+ 	                     "Ctrl+F4: schermo intero pixel perfect sì / no"},
+-	/* kHelp7 */        {"Ctrl+F3: effect: sharp / HQ2x / Scale2x / scanlines / CRT", "Ctrl+F3 : effet : net / HQ2x / Scale2x / lignes / CRT",
+-	                     "Strg+F3: Effekt: scharf / HQ2x / Scale2x / Scanlines / CRT", "Ctrl+F3: efecto: nítido / HQ2x / Scale2x / líneas / CRT",
+-	                     "Ctrl+F3: effetto: nitido / HQ2x / Scale2x / scanline / CRT"},
++	/* kHelp7 */        {"Ctrl+F3: effect: sharp / Scale2x / HQ2x / scanlines / CRT", "Ctrl+F3 : effet : net / Scale2x / HQ2x / lignes / CRT",
++	                     "Strg+F3: Effekt: scharf / Scale2x / HQ2x / Scanlines / CRT", "Ctrl+F3: efecto: nítido / Scale2x / HQ2x / líneas / CRT",
++	                     "Ctrl+F3: effetto: nitido / Scale2x / HQ2x / scanline / CRT"},
+ 	/* kHelp8 */        {"Ctrl+U: mute on / off", "Ctrl+U : son coupé / rétabli", "Strg+U: Ton aus / ein", "Ctrl+U: silenciar / restablecer",
+ 	                     "Ctrl+U: audio off / on"},
+ #ifdef WIN32
+@@ -160,22 +160,33 @@ const LanguageChoice kLanguages[] = {
+ 	{"C", "English"}, {"fr_FR", "Fran\xC3\xA7" "ais"}, {"de_DE", "Deutsch"}, {"es_ES", "Espa\xC3\xB1ol"}, {"it_IT", "Italiano"}
+ };
+ 
+-// The picture effects of the host kit's F3 (sharp pixels, a smoothing filter, Scale2x, scanlines) with ScummVM's software scalers
+-// (normal, HQ2x, AdvMAME / Scale2x) and, for the scanlines, the host kit's mask drawn over the scaled picture. All at factor 2.
++// The picture effects of the host kit's F3, in its order (Arthur, 6 December 2026): sharp pixels, Scale2x, a smoothing filter, light
++// and strong scanlines, the CRT looks; with ScummVM's software scalers (normal, AdvMAME / Scale2x, HQ2x) and, for the scanlines, the
++// host kit's mask drawn over the scaled picture. All at factor 2.
+ struct Effect {
+ 	const char *scaler;
+ 	Text name;
+-	bool scanlines;       // the host kit's scanline mask is drawn over the scaled picture (backends/graphics/surfacesdl)
++	int scanlines;        // the host kit's scanline mask over the scaled picture (backends/graphics/surfacesdl): 0 none, 1 strong, 2 light
+ 	int crt;              // the host kit's CRT look: 0 none, 1 flat, 2 curved (backends/graphics/surfacesdl/rr-crt); the scaler is "normal"
+ };
+ 
+ const Effect kPictureEffects[] = {
+-	{"normal",  {"Sharp pixels", "Pixels nets", "Scharfe Pixel", "P\xC3\xADxeles n\xC3\xADtidos", "Pixel nitidi"}, false, 0},
+-	{"hq",      {"HQ2x", "HQ2x", "HQ2x", "HQ2x", "HQ2x"}, false, 0},
+-	{"advmame", {"Scale2x", "Scale2x", "Scale2x", "Scale2x", "Scale2x"}, false, 0},
+-	{"normal",  {"Scanlines", "Lignes de balayage", "Scanlines", "L\xC3\xADneas de barrido", "Scanline"}, true, 0},
+-	{"normal",  {"CRT flat", "CRT plat", "CRT flach", "CRT plano", "CRT piatto"}, false, 1},
+-	{"normal",  {"CRT curved", "CRT bomb\xC3\xA9", "CRT gew\xC3\xB6lbt", "CRT curvo", "CRT curvo"}, false, 2}
++	{"normal",  {"Sharp pixels", "Pixels nets", "Scharfe Pixel", "P\xC3\xADxeles n\xC3\xADtidos", "Pixel nitidi"}, 0, 0},
++	{"advmame", {"Scale2x", "Scale2x", "Scale2x", "Scale2x", "Scale2x"}, 0, 0},
++	{"hq",      {"HQ2x", "HQ2x", "HQ2x", "HQ2x", "HQ2x"}, 0, 0},
++	{"normal",  {"Light scanlines", "Scanlines l\xC3\xA9" "g\xC3\xA8" "res", "Leichte Scanlines", "L\xC3\xADneas de barrido suaves", "Scanline leggere"}, 2, 0},
++	{"normal",  {"Strong scanlines", "Scanlines fortes", "Starke Scanlines", "L\xC3\xADneas de barrido fuertes", "Scanline forti"}, 1, 0},
++	{"normal",  {"CRT flat", "CRT plat", "CRT flach", "CRT plano", "CRT piatto"}, 0, 1},
++	{"normal",  {"CRT curved", "CRT bomb\xC3\xA9", "CRT gew\xC3\xB6lbt", "CRT curvo", "CRT curvo"}, 0, 2}
++};
++enum { kEffectSharp, kEffectScale2x, kEffectHq2x, kEffectLightScanlines, kEffectStrongScanlines, kEffectCrtFlat, kEffectCrtCurved };
++
++// Ctrl+F3's looks, the kit's F3 (native/retro_menu.h rr_menu_look_*): an effect and, for a CRT look, the style it sets (the ids of
++// native/scanlines.h: 0 soft, 1 sharp, 2 arcade, 3 light), from the lightest to the strongest, each flat then curved; -1 keeps the style.
++const struct { int effect, style; } kLooks[] = {
++	{kEffectSharp, -1}, {kEffectScale2x, -1}, {kEffectHq2x, -1}, {kEffectLightScanlines, -1}, {kEffectStrongScanlines, -1},
++	{kEffectCrtFlat, 3}, {kEffectCrtCurved, 3}, {kEffectCrtFlat, 1}, {kEffectCrtCurved, 1}, {kEffectCrtFlat, 0}, {kEffectCrtCurved, 0},
++	{kEffectCrtFlat, 2}, {kEffectCrtCurved, 2}
+ };
+ 
+ Common::U32String pick(const Text &t) {
+@@ -203,9 +214,9 @@ void rememberKey(const char *key, const Common::String &value) {
+ // The effect in use: what the page shows and what Ctrl+F3 steps from.
+ int currentEffect() {
+ 	if (packedCrtKind() > 0)
+-		return 3 + packedCrtKind();
++		return packedCrtKind() == 1 ? kEffectCrtFlat : kEffectCrtCurved;
+ 	if (ConfMan.hasKey("rr_scanlines") && ConfMan.getBool("rr_scanlines"))
+-		return 3;
++		return ConfMan.hasKey("rr_scanlines_light") && ConfMan.getBool("rr_scanlines_light") ? kEffectLightScanlines : kEffectStrongScanlines;
+ 	const Common::String current = ConfMan.get("scaler");
+ 	for (int i = 0; i < 3; i++) {
+ 		if (current.equalsIgnoreCase(kPictureEffects[i].scaler))
+@@ -220,12 +231,14 @@ void applyEffect(int index) {
+ 	g_system->beginGFXTransaction();
+ 	g_system->setScaler(effect.scaler, 2);
+ 	g_system->endGFXTransaction();
+-	packedSetScanlines(effect.scanlines);
++	packedSetScanlines(effect.scanlines != 0);
++	packedSetScanlinesLight(effect.scanlines == 2);
+ 	packedSetCrt(effect.crt, packedCrtStyle());
+ 	rememberKey("rr_crt", effect.crt == 1 ? "flat" : effect.crt == 2 ? "curved" : "off");
+ 	rememberKey("scaler", effect.scaler);
+ 	rememberKey("scale_factor", "2");
+ 	rememberKey("rr_scanlines", effect.scanlines ? "true" : "false");
++	rememberKey("rr_scanlines_light", effect.scanlines == 2 ? "true" : "false");
+ }
+ 
+ // The texts of the switch « Settings: Shared / This game » (3 December 2026), the five languages of the game menus, the words of the
+@@ -379,6 +392,9 @@ void RetroRecompOptionsWidget::showEffect(int index) {
+ 	_lookAtLoad = index;
+ 	_lookPopUp->setSelectedTag(index);
+ 	_lookPopUp->markAsDirty();
++	_crtStyleAtLoad = packedCrtStyle();          // Ctrl+F3 on a CRT look sets its style too
++	_crtStylePopUp->setSelectedTag(_crtStyleAtLoad);
++	_crtStylePopUp->markAsDirty();
+ 	updateCrtStyle();
+ }
+ 
+@@ -633,13 +649,27 @@ Common::String stretchName(int id) {
+ void retroRecompNextEffect() {
+ 	if (!g_system->hasFeature(OSystem::kFeatureScalers))
+ 		return;
+-	const int index = (currentEffect() + 1) % (int)ARRAYSIZE(kPictureEffects);
++	// the look shown now (a CRT look by its style too), then the next one; a CRT look sets its style first, which applyEffect draws
++	const int effect = currentEffect(), style = packedCrtStyle(), count = (int)ARRAYSIZE(kLooks);
++	int look = 0;
++	while (look < count && !(kLooks[look].effect == effect && (kLooks[look].style < 0 || kLooks[look].style == style)))
++		look++;
++	look = look < count ? (look + 1) % count : 0;
++	const int index = kLooks[look].effect, next = kLooks[look].style;
++	if (next >= 0) {
++		rememberKey("rr_crt_style", Common::String::format("%d", next));
++		packedSetCrt(packedCrtKind(), next);
++	}
+ 	applyEffect(index);
+ 	if (g_openPage)
+ 		g_openPage->showEffect(index);
+ 	packedProfileCapture();
+ 	ConfMan.flushToDisk();                       // ScummVM writes its settings only when a dialog is confirmed
+-	g_system->displayMessageOnOSD(text(kEffect) + Common::U32String(" ") + pick(kPictureEffects[index].name));
++	static const TextId kStyleNames[] = {kStyleSoft, kStyleSharp, kStyleArcade, kStyleLight};
++	Common::U32String named = text(kEffect) + Common::U32String(" ") + pick(kPictureEffects[index].name);
++	if (next >= 0)
++		named += Common::U32String(" - ") + text(kStyleNames[next]);
++	g_system->displayMessageOnOSD(named);
+ }
+ 
+ void retroRecompTogglePixelPerfect() {
+diff --git a/backends/graphics/surfacesdl/rr-crt/rr-crt.c b/backends/graphics/surfacesdl/rr-crt/rr-crt.c
+index da927ea..72989da 100644
+--- a/backends/graphics/surfacesdl/rr-crt/rr-crt.c
++++ b/backends/graphics/surfacesdl/rr-crt/rr-crt.c
+@@ -100,8 +100,8 @@ int rrCrtDraw(SDL_Renderer *renderer, SDL_Texture *texture, const void *rows, in
+ 	                    style) ? 1 : 0;
+ }
+ 
+-void rrCrtScanlines(SDL_Renderer *renderer, const SDL_Rect *dst, int rows) {
+-	rr_scanlines_draw(renderer, &g_scanlines, dst, rows);
++void rrCrtScanlines(SDL_Renderer *renderer, const SDL_Rect *dst, int rows, int light) {
++	rr_scanlines_draw_at(renderer, &g_scanlines, dst, rows, light ? RR_SCANLINES_LIGHT : RR_SCANLINES_STRONG);
+ }
+ 
+ const char *rrCrtBackend(void) {
+diff --git a/backends/graphics/surfacesdl/rr-crt/rr-crt.h b/backends/graphics/surfacesdl/rr-crt/rr-crt.h
+index 45df7e8..8c15a34 100644
+--- a/backends/graphics/surfacesdl/rr-crt/rr-crt.h
++++ b/backends/graphics/surfacesdl/rr-crt/rr-crt.h
+@@ -44,8 +44,9 @@ enum { RRCRT_STYLES = 4 };
+ int rrCrtDraw(SDL_Renderer *renderer, SDL_Texture *texture, const void *rows, int pitch, int width, int height,
+               const SDL_Rect *dst, int lines, int look, int style);
+ 
+-/* The kit's scanlines (the fourth picture effect): one dark band per line of the game, over the picture already drawn in dst. */
+-void rrCrtScanlines(SDL_Renderer *renderer, const SDL_Rect *dst, int rows);
++/* The kit's scanlines: one dark band per line of the game, over the picture already drawn in dst; light: the light ones (the kit's
++ * filter 7, RR_SCANLINES_LIGHT), else the strong ones (filter 3). */
++void rrCrtScanlines(SDL_Renderer *renderer, const SDL_Rect *dst, int rows, int light);
+ 
+ /* What drew the last frame: "direct3d11", "opengl" (the graphics card's pass) or "stage 1" (SDL's renderer only). */
+ const char *rrCrtBackend(void);
+diff --git a/backends/graphics/surfacesdl/surfacesdl-graphics.cpp b/backends/graphics/surfacesdl/surfacesdl-graphics.cpp
+index a52f857..a6b02b6 100644
+--- a/backends/graphics/surfacesdl/surfacesdl-graphics.cpp
++++ b/backends/graphics/surfacesdl/surfacesdl-graphics.cpp
+@@ -3287,7 +3287,7 @@ void SurfaceSdlGraphicsManager::SDL_UpdateRects(SDL_Surface *screen, int numrect
+ 		if (_overlayVisible || !rrDrawCrt(screen, viewport)) {
+ 			SDL_RenderCopy(_renderer, _screenTexture, nullptr, &viewport);
+ 			if (packedScanlinesOn() && !_overlayVisible)
+-				rrCrtScanlines(_renderer, &viewport, _videoMode.screenHeight);
++				rrCrtScanlines(_renderer, &viewport, _videoMode.screenHeight, packedScanlinesLight());
+ 		}
+ #endif
+ 	}

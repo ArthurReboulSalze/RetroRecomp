@@ -19,13 +19,20 @@ static uint64_t rr_scanline_coverage(uint64_t position, uint64_t height) {
     return position / (3 * height) * height +
         (remainder > 2 * height ? remainder - 2 * height : 0);
 }
-static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
+/* The darkest a gap gets, of 255: the strong scanlines (filter 3) and the light ones (filter 7, G8: Arthur asked for half the
+ * strength on 6 December 2026, then chose the lighter of two from pictures, a third: docs/HOST_KIT.md D35). */
+#define RR_SCANLINES_STRONG 85
+#define RR_SCANLINES_LIGHT 28
+static uint8_t rr_scanline_alpha_at(int y, int height, int source_rows, int top) {
     if (source_rows <= 0 || source_rows > RR_CRT_FINE_LINES || height <= 0 || y < 0 || y >= height ||
         (uint64_t)height < 2 * (uint64_t)source_rows) return 0;
     uint64_t step = 3 * (uint64_t)source_rows;
     uint64_t begin = rr_scanline_coverage((uint64_t)y * step, (uint64_t)height);
     uint64_t end = rr_scanline_coverage((uint64_t)(y + 1) * step, (uint64_t)height);
-    return (uint8_t)((85 * (end - begin) + step / 2) / step);
+    return (uint8_t)(((uint64_t)top * (end - begin) + step / 2) / step);
+}
+static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
+    return rr_scanline_alpha_at(y, height, source_rows, RR_SCANLINES_STRONG);
 }
 
 /* ---- The CRT and LCD looks (HOST_KIT D35): presentation only, original code ----

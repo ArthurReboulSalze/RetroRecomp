@@ -1,4 +1,4 @@
-/* Picture presentation: texture, filters (sharp, xBR, Scale2x, scanlines),
+/* Picture presentation: texture, filters (sharp, xBR, Scale2x, strong and light scanlines),
  * the placement of the picture in the window and the reticle. */
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED
@@ -185,6 +185,7 @@ void rrhk_present_picture(RrhkRun *run) {
         const int rows = m->pixel_pitch ? m->pixel_pitch() : m->max_width;     /* the picture's row pitch, in pixels */
         rrhk_crt_pass_detail(!raised ? 0 : halvings ? -halvings : 1);
         if (rrhk_crt_pass_draw(ren, pixels, width, height, rows, &dst, m->raster_height(), rrhk.filter == RR_FILTER_CRT_CURVED, style)) {
+            rrhk_shot_grab(run, ren, &dst);       /* G7: a screenshot is this, before the reticle */
             rrhk_pointer_draw(ren, &dst);
             return;
         }
@@ -230,7 +231,10 @@ void rrhk_present_picture(RrhkRun *run) {
         SDL_RenderCopy(ren, run->tex, &source, &dst);
     /* 1.7.6: one scanline per line of the console (raster_height), not per row of a raised internal resolution (visible_height):
      * a 240-line game drawn at 2x or 4x keeps its 240 dark lines, which show on any screen of 480 rows or more */
-    if (rrhk.filter == 3) rr_scanlines_draw(ren, &run->scanlines, &dst, m->raster_height());
+    if (rrhk.filter == RR_FILTER_SCANLINES || rrhk.filter == RR_FILTER_SCANLINES_LIGHT)
+        rr_scanlines_draw_at(ren, &run->scanlines, &dst, m->raster_height(),
+                             rrhk.filter == RR_FILTER_SCANLINES ? RR_SCANLINES_STRONG : RR_SCANLINES_LIGHT);
+    rrhk_shot_grab(run, ren, &dst);               /* G7: a screenshot is this, before the reticle */
     rrhk_pointer_draw(ren, &dst);
 }
 

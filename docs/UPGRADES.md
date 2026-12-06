@@ -331,6 +331,31 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
 
+## Every machine on the kit: the screenshot as you see it (next release)
+
+F10 now writes the picture the player sees: the game's area of the window, at its size on the screen, with the F3 look (Arthur, G7;
+[HOST_KIT D43](HOST_KIT.md#d43)). No menu, notice or reticle is in it. The machine's raw picture, as before, is the fallback when a driver cannot
+read its frame back, and the only way in a build with `RRHK_SHOT_RAW`. `rrhk_shot.inc`, `rrhk_video.c` and `hostkit_internal.h` move the **host**
+stamp of every machine on the kit.
+
+## Every machine on the kit: light scanlines, and F3 in a new order (next release)
+
+F3 gains **Light scanlines**, the scanlines at a third of their darkness (filter 7); the scanlines of before are named **Strong
+scanlines**. F3 now goes: sharp, Scale2x, xBR, light scanlines, strong scanlines, then CRT flat and CRT curved in each style from
+the lightest to the strongest (Light, Sharp, Soft, Arcade), then the LCD screen on a handheld (Arthur's order; [VIDEO.md](VIDEO.md#shared-f3-filters),
+[HOST_KIT D35](HOST_KIT.md#d35)). Presentation only.
+
+- **Saved settings keep their meaning:** `[<Console>.Video] filter` keeps its numbers; 7 is new, and an earlier export reads it as sharp
+  pixels. A CRT look reached with F3 also writes `crt_style`, as the style row does.
+- **Stamps:** `scanlines.h`, `scanline_sdl.h`, `display_settings.h`, `retro_menu.h`, `game_options.h`, the shell (`rrhk_events.c`,
+  `rrhk_input.c`, `rrhk_main.c`, `rrhk_menu.c`, `rrhk_video.c`, `hostkit_internal.h`) and the game catalogue (`runtime_catalog.inc`)
+  move the **host** stamp of every machine on the kit, and the **game** and **build** stamps of Adventure (ScummVM), whose runtime takes
+  the kit's `scanlines.h` and `scanline_sdl.h` (measured against the previous branch point: 38 host, 1 game, 1 build).
+- **Adventure (ScummVM)** follows with a ninth patch (`0009-retrorecomp-f3-looks.patch`): the same effects and Ctrl+F3 order, the light
+  scanlines kept as `rr_scanlines_light`; its runtimes are built again. An adventure exported by an earlier release, sharing the same
+  `datas/Retro-Recomp.ini`, shows the light scanlines as strong ones (it does not know the key). Leaving « This game », a shared setting
+  that neither the shared file nor the game's own file holds goes back to ScummVM's default, instead of keeping the custom value.
+
 ## Every machine on the kit: a lighter CRT style (next release)
 
 The CRT style row gains **Light**, beside Soft, Sharp and Arcade, for CRT flat and CRT curved: shallow gaps between the lines, a faint mask,

@@ -206,6 +206,18 @@ bool rrhk_set_filter(RrhkRun *run, int filter) {
     save_filter();
     return true;
 }
+/* G9 (Arthur, 6 December 2026): F3, and the filter row of a 3D machine's graphics page, walk F3's looks (retro_menu.h): the
+ * next (step 1) or previous (-1) one this machine offers, a CRT look with its style. False when the picture's texture fails. */
+bool rrhk_step_look(RrhkRun *run, int step) {
+    const RrhkMachine *m = run->machine;
+    int look = rr_menu_look_at(rrhk.filter, rrhk.crt_style);
+    for (int turn = 0; turn < RR_MENU_LOOKS; ++turn) {
+        look = rr_menu_look_step(look, step, m->lcd_screen);
+        if (rrhk_filter_offered(rr_menu_look_filter(look))) break;
+    }
+    rrhk_crt_style_set(rr_menu_look_style(look));
+    return rrhk_set_filter(run, rr_menu_look_filter(look));
+}
 
 /* F3 on a machine with graphics options (D14): open the graphics page, or close it. Opened from the Pause menu, the options page
  * or (1.7.6) the F2 tiles, it returns there. */
@@ -236,14 +248,8 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
         const RrhkGfxOption *option = &m->gfx_options[*row];
         if (option->count > 0) rrhk_gfx_set(*row, (rrhk.gfx[*row] + (back ? option->count - 1 : 1)) % option->count);
     } else if (*row == options) {
-        /* the next filter this machine offers (rrhk_filter_offered: no xBR nor Scale2x on a 3D machine) */
-        int filter = rrhk.filter >= 0 && rrhk.filter < RR_FILTERS ? rrhk.filter : 0;
-        const int lcd = m->lcd_screen;
-        for (int turn = 0; turn < RR_FILTERS; ++turn) {
-            filter = back ? rr_menu_previous_filter(filter, lcd) : rr_menu_next_filter(filter, lcd);
-            if (rrhk_filter_offered(filter)) break;
-        }
-        if (!rrhk_set_filter(run, filter)) run->running = false;
+        /* F3's looks this machine offers (rrhk_filter_offered: no xBR nor Scale2x on a 3D machine), a CRT look with its style */
+        if (!rrhk_step_look(run, back ? -1 : 1)) run->running = false;
     } else if (*row == options + 1) {
         rrhk_look_style_next(false, back ? -1 : 1);       /* D35: the CRT style */
     } else if (*row == options + 2) {
@@ -533,7 +539,7 @@ void rrhk_poll_events(RrhkRun *run) {
         }
         else if (key == SDL_SCANCODE_F3 && m->gfx_option_count > 0) toggle_graphics();
         else if (key == SDL_SCANCODE_F3) {
-            if (!filter_texture(run, rr_menu_next_filter(rrhk.filter, m->lcd_screen))) { run->running = false; break; }
+            if (!rrhk_step_look(run, 1)) { run->running = false; break; }
             /* the filter's name in the five game languages; a CRT or LCD look with its style (D35) */
             char named[96];
             const bool crt = rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED;
@@ -542,7 +548,6 @@ void rrhk_poll_events(RrhkRun *run) {
                          crt ? rrhk_crt_style_name(rrhk.crt_style) : rrhk_lcd_style_name(rrhk.lcd_style));
             else snprintf(named, sizeof named, "%s", rrhk_filter_name(rrhk.filter));
             rrhk_notice(named, 1800);
-            save_filter();
         } else if (key == RRHK_KEY_RUMBLE && from_row) {
             rrhk_toggle_rumble();
         } else if (key == RRHK_KEY_PROFILE && from_row) {
