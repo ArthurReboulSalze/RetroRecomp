@@ -7,7 +7,7 @@ Every 2D machine on the host kit cycles through **Sharp pixels**, **Scale2x**, *
 (Light, Sharp, Soft, Arcade), flat then curved, then the LCD screen on a handheld (the order Arthur chose for the next
 release; before it: sharp, Scale2x, scanlines, xBR, CRT flat, CRT curved, LCD). The 3D machines (PlayStation, Nintendo 64)
 offer the same looks without Scale2x and xBR on their graphics page (since 1.11.1: Scale2x and xBR are pixel-art filters).
-The light scanlines are the strong ones at half the darkness. On every machine, the scanlines draw no dark lines on a picture of more than 300 lines (interlaced and high-resolution modes),
+The light scanlines are the strong ones at a third of the darkness. On every machine, the scanlines draw no dark lines on a picture of more than 300 lines (interlaced and high-resolution modes),
 as the CRT looks' beams. On the 3D machines the CRT looks keep the internal resolution (since 1.11.1): the beams, the mask
 and the curve are laid over the picture as drawn at 2x, 4x or 8x, instead of a picture rebuilt at the console's size. Their
 graphics page's **CRT picture** row chooses: **Internal resolution** (the default) or **Console resolution**, the picture first

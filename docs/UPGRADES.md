@@ -298,7 +298,7 @@ stamp of every machine on the kit.
 
 ## Every machine on the kit: light scanlines, and F3 in a new order (next release)
 
-F3 gains **Light scanlines**, the scanlines at half their darkness (filter 7); the scanlines of before are named **Strong
+F3 gains **Light scanlines**, the scanlines at a third of their darkness (filter 7); the scanlines of before are named **Strong
 scanlines**. F3 now goes: sharp, Scale2x, xBR, light scanlines, strong scanlines, then CRT flat and CRT curved in each style from
 the lightest to the strongest (Light, Sharp, Soft, Arcade), then the LCD screen on a handheld (Arthur's order; [VIDEO.md](VIDEO.md#shared-f3-filters),
 [HOST_KIT D35](HOST_KIT.md#d35)). Presentation only.

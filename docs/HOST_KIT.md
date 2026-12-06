@@ -786,7 +786,8 @@ X68000 too, without asking again**.
       level, the same two pictures with either build. Number 3 is unknown to a 1.12.1 export, which shows its machine's default.
     * **Light scanlines and F3's looks** (Arthur, 6 December 2026, G8 and G9; next release). Filter 7, **Light scanlines**: the
       bands of filter 3 (now named **Strong scanlines**) on the same rows, at most `RR_SCANLINES_LIGHT` dark of 255 instead of
-      `RR_SCANLINES_STRONG` (85), chosen by Arthur from pictures (`rr_scanline_alpha_at`; the same formula at 85 gives the
+      `RR_SCANLINES_STRONG` (85): 28, a third, the lighter of the two Arthur saw (43, half, and 28: three games, 1080p and 4K;
+      his pick of 6 December 2026) (`rr_scanline_alpha_at`; the same formula at 85 gives the
       shell's strong scanlines exactly, 6 pictures of three games at 1080p and 4K, 0 pixel apart). F3 walks **looks**
       (`retro_menu.h` `rr_menu_look_*`), each a filter and, for a CRT look, the style it sets, in Arthur's order: sharp,
       Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles from the lightest to the strongest, each flat then

@@ -20,9 +20,9 @@ static uint64_t rr_scanline_coverage(uint64_t position, uint64_t height) {
         (remainder > 2 * height ? remainder - 2 * height : 0);
 }
 /* The darkest a gap gets, of 255: the strong scanlines (filter 3) and the light ones (filter 7, G8: Arthur asked for half the
- * strength on 6 December 2026 and chose it from pictures, docs/HOST_KIT.md D35). */
+ * strength on 6 December 2026, then chose the lighter of two from pictures, a third: docs/HOST_KIT.md D35). */
 #define RR_SCANLINES_STRONG 85
-#define RR_SCANLINES_LIGHT 43
+#define RR_SCANLINES_LIGHT 28
 static uint8_t rr_scanline_alpha_at(int y, int height, int source_rows, int top) {
     if (source_rows <= 0 || source_rows > RR_CRT_FINE_LINES || height <= 0 || y < 0 || y >= height ||
         (uint64_t)height < 2 * (uint64_t)source_rows) return 0;
