@@ -1970,6 +1970,8 @@
     "Rewinding: %d s": "倒带中：%d 秒",
     "Rewind: nothing further back": "倒带：无法再往前",
     "The game saved here: no further back": "游戏在此存档：无法再往前",
-    "Not enough memory to rewind": "内存不足，无法倒带"
+    "Not enough memory to rewind": "内存不足，无法倒带",
+    "Not with this game": "此游戏不可用",
+    "This game writes its save all the time: no rewind": "此游戏一直在写入存档：无法倒带"
   }
 }

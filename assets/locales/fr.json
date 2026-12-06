@@ -581,6 +581,8 @@
     "Rewinding: %d s": "Rembobinage : %d s",
     "Rewind: nothing further back": "Rembobiner : rien de plus ancien",
     "The game saved here: no further back": "Le jeu a sauvegardé ici : pas plus loin",
-    "Not enough memory to rewind": "Pas assez de mémoire pour rembobiner"
+    "Not enough memory to rewind": "Pas assez de mémoire pour rembobiner",
+    "Not with this game": "Pas avec ce jeu",
+    "This game writes its save all the time: no rewind": "Ce jeu écrit sa sauvegarde sans arrêt : pas de rembobinage"
   }
 }

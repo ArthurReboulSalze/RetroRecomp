@@ -1970,6 +1970,8 @@
     "Rewinding: %d s": "Rebobinando: %d s",
     "Rewind: nothing further back": "Rebobinar: nada más atrás",
     "The game saved here: no further back": "El juego guardó aquí: no más atrás",
-    "Not enough memory to rewind": "No hay memoria suficiente para rebobinar"
+    "Not enough memory to rewind": "No hay memoria suficiente para rebobinar",
+    "Not with this game": "No con este juego",
+    "This game writes its save all the time: no rewind": "Este juego escribe su partida sin parar: no hay rebobinado"
   }
 }

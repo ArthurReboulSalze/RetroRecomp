@@ -1970,6 +1970,8 @@
     "Rewinding: %d s": "巻き戻し中: %d 秒",
     "Rewind: nothing further back": "巻き戻し: これ以上戻れません",
     "The game saved here: no further back": "ゲームがここで保存しました: これ以上戻れません",
-    "Not enough memory to rewind": "巻き戻しに必要なメモリが足りません"
+    "Not enough memory to rewind": "巻き戻しに必要なメモリが足りません",
+    "Not with this game": "このゲームでは不可",
+    "This game writes its save all the time: no rewind": "このゲームは常にセーブを書き込むため巻き戻しできません"
   }
 }

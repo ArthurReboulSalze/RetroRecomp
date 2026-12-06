@@ -1883,6 +1883,17 @@ static void rewind_script(void) {
         stop = true;
     }
 }
+/* M1: a game whose save memory changes at every copy (battery RAM as work memory): rewind goes off by itself, never crossing a wall. */
+static void rewind_work_memory_script(void) {
+    const int s = step++;
+    if (s == 1) { rrhk_rewind_cycle(); CHECK(rrhk_rewind_on()); }
+    else if (s > 1 && s < 200) ++rewind_save_image;
+    else if (s == 200) {
+        CHECK(!rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "Not with this game"));
+        rrhk_rewind_cycle(); CHECK(!rrhk_rewind_on());               /* the row cannot turn it back on in this run */
+        stop = true;
+    }
+}
 static size_t rewind_no_bound(void) { return 0; }
 static void rewind_nothing_script(void) {      /* a build without a copy (a bound of 0): no row, no control */
     if (step++ == 1) { CHECK(!rrhk_rewind_offered() && !rrhk_rewind_on()); stop = true; }
@@ -2364,6 +2375,10 @@ int main(int argc, char **argv) {
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
         CHECK(step >= 367);
         CHECK(rewind_effects);                  /* closed while held: the side effects came back for the exit save */
+        CHECK(rr_ini_set(L"Test3D.Options", L"rewind", L"0", rrhk_ui()->ini_file));
+        begin(rewind_work_memory_script);
+        CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
+        CHECK(step >= 201);
         back.snap_bound = rewind_no_bound;
         begin(rewind_nothing_script);
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);

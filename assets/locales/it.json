@@ -1970,6 +1970,8 @@
     "Rewinding: %d s": "Riavvolgimento: %d s",
     "Rewind: nothing further back": "Riavvolgi: niente di più vecchio",
     "The game saved here: no further back": "Il gioco ha salvato qui: non oltre",
-    "Not enough memory to rewind": "Memoria insufficiente per riavvolgere"
+    "Not enough memory to rewind": "Memoria insufficiente per riavvolgere",
+    "Not with this game": "Non con questo gioco",
+    "This game writes its save all the time: no rewind": "Questo gioco scrive di continuo il salvataggio: niente riavvolgimento"
   }
 }

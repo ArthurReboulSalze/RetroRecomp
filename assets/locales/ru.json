@@ -1970,6 +1970,8 @@
     "Rewinding: %d s": "Перемотка: %d с",
     "Rewind: nothing further back": "Перемотка: дальше назад нельзя",
     "The game saved here: no further back": "Игра сохранилась здесь: дальше нельзя",
-    "Not enough memory to rewind": "Недостаточно памяти для перемотки"
+    "Not enough memory to rewind": "Недостаточно памяти для перемотки",
+    "Not with this game": "Не в этой игре",
+    "This game writes its save all the time: no rewind": "Эта игра постоянно пишет сохранение: перемотки нет"
   }
 }
