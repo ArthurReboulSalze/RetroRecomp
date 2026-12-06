@@ -89,7 +89,7 @@ class Envelope(unittest.TestCase):
 
     def test_an_empty_path_is_a_usage_error_never_the_current_folder(self):
         # A quoting mistake once left an empty word, which Path('') turns into the current folder (6 Dec 2026).
-        with patch('RetroRecomp.discover_games', side_effect=AssertionError('scanned a folder')),                 patch('RetroRecomp.identify', side_effect=AssertionError('identified a path')):
+        with patch('RetroRecomp.discover_games', side_effect=AssertionError('scanned a folder')),                 patch('RetroRecomp.identify_all', side_effect=AssertionError('identified a path')):
             for argv in (('batch', ''), ('batch', '--rom-dir', ' '), ('inspect', ''), ('convert', '')):
                 code, _, err = run(*argv)
                 self.assertEqual(code, cli.USAGE, argv)

@@ -239,8 +239,13 @@ def read_recipe(path: Path) -> dict:
     return parse_recipe(data)
 
 
-def _read_dump(profile, rom_path: Path):
+def _read_dump(profile, rom_path: Path, identity: str = ''):
+    """The dump as the machine reads it; with `identity`, the game of that identity in a file that holds several (docs/
+    ARCHITECTURE.md, « Variants »), found as the batch finds it."""
     try:
+        if identity and getattr(profile, 'variants', None) is not None:      # only a machine with files of several games
+            from .batch import _variant_with, read_source
+            return read_source(profile, Path(rom_path).resolve(), _variant_with(Path(rom_path).resolve(), profile.id, identity))
         return profile.read_rom(Path(rom_path))
     except Exception as error:   # the machine's reader says why in its own words
         raise RecipeError('rom', f'The dump cannot be read: {error}') from None
@@ -298,7 +303,7 @@ def make_recipe(report_path: Path, rom_path: Path | None = None) -> dict:
           'This conversion has no simulation identity'
           + (f' ({simulation["reason"]})' if isinstance(simulation, dict) and simulation.get('reason') else '')
           + ': convert the game again, then make the recipe.', 'record')
-    rom = _read_dump(profile, source)
+    rom = _read_dump(profile, source, identity)
     _need(rom.sha256 == identity, f'{source.name} is not the dump this game was converted from (SHA-256 {identity}).', 'rom')
     _need(_file_name(name), 'The name of this dump cannot be carried by a recipe.', 'record')
     title = str((report.get('windows_metadata') or {}).get('ProductName') or name)
@@ -320,7 +325,7 @@ def check_recipe(recipe, rom_path: Path):
     """The checks before any conversion: the document validates, the converter version is the host's, the dump
     given has the recipe's SHA-256. Returns (the validated recipe, the dump as the machine reads it)."""
     recipe = validate_recipe(recipe)
-    rom = _read_dump(_profile(recipe['system']), rom_path)
+    rom = _read_dump(_profile(recipe['system']), rom_path, recipe['rom_sha256'])
     _need(rom.sha256 == recipe['rom_sha256'],
           f'This game needs {recipe["name"]} (SHA-256 {recipe["rom_sha256"]}); the file given is another dump '
           f'(SHA-256 {rom.sha256}).', 'rom')
@@ -423,7 +428,7 @@ def run_job(job_path: Path) -> int:
         recipe = validate_recipe(job['recipe'])
         # The ordinary import, into the recipe's own banks (knowledge.imported_path in recipe mode).
         result['imported'] = import_document(copy.deepcopy(recipe['paths']))
-        item = identify(Path(job['rom']), recipe['system'])
+        item = identify(Path(job['rom']), recipe['system'], identity=recipe['rom_sha256'])
         if item.error or item.sha256 != recipe['rom_sha256']:
             raise RecipeError('rom', item.error or 'The dump is not the one the recipe names.')
         item.title = recipe['title']

@@ -85,11 +85,15 @@ def png_pixels(data: bytes) -> tuple[int, int, list[bytes]]:
     return width, height, rows
 
 
-def check_pictures(folder: Path) -> list[str]:
-    """The two screenshots of checks.c (shot_script): their names, and every pixel of the machine's picture."""
+def check_pictures(folder: Path, output: str) -> list[str]:
+    """The two screenshots of checks.c (shot_script): their names, their size (the game's area on the screen, printed by checks.c),
+    and the machine's picture as shown under sharp pixels: the colour at the centre of every source pixel (G7)."""
     wrong, found = [], sorted(folder.glob('Retro-Recomp/*'))
     stamp = r' \d{4}-\d\d-\d\d \d\d-\d\d-\d\d\.png'
-    for title, repeat in (('Capabilities', 1), ('Capabilities_ _A_B_', 2)):
+    areas = [tuple(map(int, m)) for m in re.findall(r'\[check\] screenshot area (\d+) (\d+)', output)]
+    if len(areas) != 2:
+        return [f'screenshot areas printed: {areas}']
+    for (title, repeat), area in zip((('Capabilities', 1), ('Capabilities_ _A_B_', 2)), areas):
         files = [path for path in found if re.fullmatch(title + stamp, path.name)]
         if len(files) != 1:
             wrong.append(f'screenshot {title!r}: {[path.name for path in found]}')
@@ -97,8 +101,13 @@ def check_pictures(folder: Path) -> list[str]:
         width, height, rows = png_pixels(files[0].read_bytes())
         picture = [b''.join(b'\x20\x30\x40' if y < 40 else bytes(((x * x + y * 3) & 255, (x ^ y) & 255, x * y >> 3 & 255))
                             for x in range(320)) for y in range(240)]
-        if (width, height) != (320, 240 * repeat) or rows != [row for row in picture for _ in range(repeat)]:
-            wrong.append(f'screenshot {title!r}: {width} x {height}, the pixels differ')
+        if (width, height) != area or width < 320 or height < 240:
+            wrong.append(f'screenshot {title!r}: {width} x {height}, the area shown {area}')
+            continue
+        apart = sum(rows[(2 * y + 1) * height // 480][(2 * x + 1) * width // 640 * 3:(2 * x + 1) * width // 640 * 3 + 3] != picture[y][x * 3:x * 3 + 3]
+                    for y in range(240) for x in range(320))
+        if apart:
+            wrong.append(f'screenshot {title!r}: {width} x {height}, {apart} source pixels differ')
     if len(found) != 2:
         wrong.append(f'screenshots: {len(found)} files instead of 2')
     return wrong
@@ -132,7 +141,7 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     seconds = time.perf_counter() - started
     shutil.rmtree(executable.parent / 'datas', ignore_errors=True)
-    wrong = check_pictures(pictures)
+    wrong = check_pictures(pictures, result.stdout + result.stderr)
     return result.returncode or len(wrong), result.stdout + result.stderr + ''.join(f'FAIL {line}\n' for line in wrong), seconds
 
 

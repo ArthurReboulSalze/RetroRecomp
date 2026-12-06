@@ -350,7 +350,7 @@ def extract_install(source, folder: Path, model: Model = A500) -> dict:
     """The slave and the data files, extracted from the archive into `folder` with an `install.txt` the reference player reads."""
     from . import amiga_lha, amiga_whdload
     blob = source.data()
-    install = amiga_whdload.install(blob)
+    install = amiga_whdload.install(blob, choose=source.slave_path)
     if folder.exists():
         shutil.rmtree(folder)
     (folder / 'files').mkdir(parents=True)
@@ -413,6 +413,9 @@ def payload(project: Path, source, extracted: dict, folder: Path, title: str, mo
     header = ['#ifndef RR_AMIGA_PAYLOAD_H', '#define RR_AMIGA_PAYLOAD_H',
               '#define RR_AMIGA_GAME_TITLE ' + json.dumps(title, ensure_ascii=True),
               '#define RR_AMIGA_SOURCE_IDENTITY ' + json.dumps(source.sha256),
+              # The folder of the files the install saves: the archive's, shared by the games of an archive of several as by the
+              # slaves of one WHDLoad folder (Bloodwych's Extended Levels transfer a Bloodwych position); quick states stay per game.
+              '#define RR_AMIGA_SAVES_IDENTITY ' + json.dumps(source.archive_sha256 or source.sha256),
               f'#define RR_AMIGA_NTSC {int(ntsc_install(source))}', f'#define RR_AMIGA_MOUSE_GAME {int(mouse_game)}',
               *(['#define RR_AMIGA_MODEL RR_AMIGA_MODEL_A1200'] if model.number == 1200 else []),
               *(['#define RR_AMIGA_CPU_STOCK_ONLY 1'] if source.sha256 in CPU_STOCK_ONLY else []),
@@ -707,7 +710,7 @@ def install_media(source) -> bytes | None:
     then left out and the conversion goes on."""
     from . import amiga_knowledge
     try:
-        return amiga_knowledge.install_content(source.data())
+        return amiga_knowledge.install_content(source.data(), source.slave_path)
     except (OSError, ValueError, KeyError, StopIteration):
         return None
 
@@ -833,6 +836,19 @@ def convert(path, **options):
         return _convert_once(path, use_remembered=False, dropped_reason=reason, **options)
 
 
+def cover_source(source, work: Path, title: str) -> Path:
+    """The file the box search reads (artwork.resolve_cover keys its saved box by the file's SHA-256 and looks local images up by
+    its name): the archive for an install of one game; for one game of an archive of several, a stand-in named after the game
+    whose bytes are its identity, so that each game keeps a box of its own (review M1, 6 Dec 2026)."""
+    if not source.variant:
+        return source.path
+    from .core import executable_name
+    stand_in = work / 'cover-source' / (Path(executable_name(title)).stem + '.lha')
+    stand_in.parent.mkdir(parents=True, exist_ok=True)
+    stand_in.write_text(source.sha256, encoding='ascii')
+    return stand_in
+
+
 def load_remembered(memory: Path, kick, emit) -> tuple[set, set, list]:
     """The (instructions, Kickstart addresses, what was ignored) the library remembers of this install; a file that cannot be read
     (damaged, or past the bounds of an observation) is ignored, never a reason to stop."""
@@ -863,7 +879,7 @@ def remembered_report(added_instructions: int, added_kick_addresses: int, droppe
 
 
 def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, passes=3, frames=3000, scan_level=None,
-                  emit=print, qualification_events=None, use_remembered=True, dropped_reason=None, trace=None, system='amiga', **unused):
+                  emit=print, qualification_events=None, use_remembered=True, dropped_reason=None, trace=None, system='amiga', variant='', **unused):
     from .amiga import converter_available, read_input
     from . import amiga_whdload
     if not converter_available():
@@ -873,12 +889,13 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     model = MODELS[system]
     started = time.perf_counter()
     level = resolve_scan_level(scan_level)
-    source = read_input(path)
+    source = read_input(path, variant)      # `variant`: one game of an archive of several (amiga.variants)
     # The player's own Kickstart, for an install that asks for one (slave header or resload_LoadKick): chosen from the
     # Options path by content, checked against the request, copied only into this conversion's work folder and the export.
     from . import amiga_kickstart
     try:
-        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path, plain_68000=model is A500)
+        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path, plain_68000=model is A500,
+                                       slave=source.slave_path)
     except ValueError as exc:
         raise ConversionError(str(exc)) from None
     if kick is not None and model is A500 and not amiga_kickstart.runs_on_68000(kick):
@@ -980,7 +997,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         from .artwork import prepare_icon
         payload_dir = work / 'payload'
         payload_dir.mkdir(parents=True, exist_ok=True)
-        artwork = prepare_icon(payload_dir, source.path, title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
+        artwork = prepare_icon(payload_dir, cover_source(source, work, title), title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
                                enabled=use_cover, system_id=model.system, cache_directory=boxart_cache_directory(model.system), emit=emit)
         view = display_window(expected.values())
         metadata = payload(payload_dir, source, extracted, work / 'install', title, mouse_game, artwork, view,
@@ -1185,7 +1202,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                                                                                  'damaged_states_refused', 'missing_state_creates_nothing', 'state_bytes')},
                                            'compared': 'CPU registers, RAM, picture and sound samples of every frame'}},
             'ordinary_saves': {'supported': True, 'scope': 'files the install writes through resload_SaveFile, kept beside the game',
-                               'path': 'datas/games/amiga-' + source.sha256 + '/saves',
+                               'path': 'datas/games/amiga-' + (source.archive_sha256 or source.sha256) + '/saves',
                                'validation': {'checked_in_this_conversion': False, 'evidence': 'tests/test_amiga_resload.py (SaveFile, the save callback)'}},
             'display': {'shown': 'the display window the game opens (union of DIWSTRT/DIWSTOP)', 'window': list(view) if view else None,
                         'unit': 'picture columns (hires) and lines; the standard window when none was opened',

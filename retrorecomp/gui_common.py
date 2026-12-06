@@ -178,6 +178,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'console_jobs',
                          # A guest's « Ready automatically » in the Multiplayer window, never read by a converter.
                          'multiplayer_auto_ready',
+                         # The addresses added by hand on the Multiplayer window's Nearby page, never read by a converter.
+                         'nearby_friends',
                          # Rounded corners of the window (Options), applied live by the window, never read by a converter.
                          'rounded_corners',
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.

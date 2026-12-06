@@ -171,7 +171,9 @@ class WindowFolderImport(unittest.TestCase):
     def prepare(self, path, mode):
         from types import SimpleNamespace
         from retrorecomp.gui_queue import QueueMixin
-        return QueueMixin._prepare_path(SimpleNamespace(), path, mode, Path('Games'))
+        # The window's title lookup (gui_titles) is not this test's subject: the fake window has it, doing nothing.
+        window = SimpleNamespace(readable_title=lambda item, has_export: None)
+        return QueueMixin._prepare_path(window, path, mode, Path('Games'))
 
     def test_the_data_files_of_a_game_folder_are_not_queued_as_cartridges(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -211,7 +213,7 @@ class WindowFolderImport(unittest.TestCase):
         from unittest import mock
         with tempfile.TemporaryDirectory() as tmp:
             root, game = self.games(tmp)
-            with mock.patch('retrorecomp.gui_queue.identify', side_effect=RuntimeError('boom')):
+            with mock.patch('retrorecomp.gui_queue.identify_all', side_effect=RuntimeError('boom')):
                 row = self.prepare(game, 'auto')
             self.assertEqual(row['status'], 'invalid')
             self.assertIn('boom', row['item'].error)
@@ -1728,6 +1730,42 @@ class CrtLight(unittest.TestCase):
             self.assertEqual(catalogue['runtime']['Light'], text if language != 'fr' else 'L\u00e9ger')
 
 
+class F3Looks(unittest.TestCase):
+    """Patch 0009: the kit's F3 order (G8 and G9): the effects, the light scanlines drawn by the kit, Ctrl+F3 walking the kit's looks."""
+
+    def setUp(self):
+        patch = (scummvm_build.PATCH_DIRECTORY / '0009-retrorecomp-f3-looks.patch').read_text(encoding='utf-8')
+        self.added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+
+    def test_the_effects_are_in_the_kits_order(self):
+        import re
+        scalers = re.findall(r'^\t\{"(\w+)",\s+\{"([^"]+)"', self.added, re.M)
+        self.assertEqual(scalers, [('normal', 'Sharp pixels'), ('advmame', 'Scale2x'), ('hq', 'HQ2x'), ('normal', 'Light scanlines'),
+                                   ('normal', 'Strong scanlines'), ('normal', 'CRT flat'), ('normal', 'CRT curved')])
+
+    def test_ctrl_f3_walks_the_kits_looks(self):
+        import re
+        from retrorecomp.paths import ASSETS
+        menu = (ASSETS / 'native' / 'retro_menu.h').read_text(encoding='utf-8')
+        kit = re.findall(r'\{(\d), (-?\d)\}', menu[menu.index('looks[RR_MENU_LOOKS][2]'):menu.index('return looks')])
+        effects = {'kEffectSharp': '0', 'kEffectScale2x': '2', 'kEffectHq2x': '1', 'kEffectLightScanlines': '7',
+                   'kEffectStrongScanlines': '3', 'kEffectCrtFlat': '4', 'kEffectCrtCurved': '5'}   # the kit's filter numbers
+        table = self.added[self.added.index('kLooks[] = {'):]
+        looks = [(effects[e], s) for e, s in re.findall(r'\{(kEffect\w+), (-?\d)\}', table[:table.index('};')])]
+        self.assertEqual(looks, [look for look in kit if look[0] != '6'])         # the same looks, without the LCD
+        self.assertIn('rr_scanlines_draw_at(renderer, &g_scanlines, dst, rows, light ? RR_SCANLINES_LIGHT : RR_SCANLINES_STRONG);', self.added)
+        self.assertIn('rrCrtScanlines(_renderer, &viewport, _videoMode.screenHeight, packedScanlinesLight());', self.added)
+        self.assertIn('rememberKey("rr_scanlines_light", effect.scanlines == 2 ? "true" : "false");', self.added)
+        self.assertIn('rememberKey("rr_crt_style", Common::String::format("%d", next));', self.added)
+        # shared through datas/Retro-Recomp.ini and custom settings like the other keys, read again when the settings switch
+        self.assertIn('"rr_scanlines", "rr_scanlines_light", "rr_crt", "rr_crt_style"};', self.added)
+        self.assertIn('g_scanlines = g_scanlinesLight = -1;', self.added)
+        # leaving « This game »: a shared key in neither the shared file nor the game's own lines goes back to ScummVM's default
+        # (the review of 6 December 2026: a light-scanlines choice made in a profile no longer leaks into the shared settings)
+        self.assertIn('restored.push_back(key);', self.added)
+        self.assertIn('ConfMan.removeKey(kSharedKeys[i], Common::ConfigManager::kApplicationDomain);', self.added)
+
+
 class PatchLineEndings(unittest.TestCase):
     """The series is applied with `git apply` to ScummVM's own sources, whose files hold LF only (on Linux as they are cloned, on
     Windows after git's conversion of a CRLF checkout). A patch written from a Windows checkout kept CR in some context lines
@@ -1776,7 +1814,7 @@ class OptionsPage(unittest.TestCase):
                                  '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch',
                                  '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch',
                                  '0007-retrorecomp-crt-light.patch',
-                                 '0008-retrorecomp-settings-switch-row.patch'])
+                                 '0008-retrorecomp-settings-switch-row.patch', '0009-retrorecomp-f3-looks.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)
@@ -1836,9 +1874,11 @@ class OptionsPage(unittest.TestCase):
         self.assertIn('rrPalette ? 79 : 255', self.patch)
 
     def test_the_scanlines_are_the_host_kits_mask_drawn_after_the_scaling(self):
-        # same arithmetic as native/scanlines.h: 85/255 on the last third of every source row, nothing under twice the rows
+        # same arithmetic as native/scanlines.h's strong scanlines: 85/255 on the last third of every source row, nothing under
+        # twice the rows (the kit's light ones, filter 7, are the same bands at RR_SCANLINES_LIGHT)
         scanlines = (scummvm_build.ROOT / 'native' / 'scanlines.h').read_text(encoding='utf-8')
-        self.assertIn('(85 * (end - begin) + step / 2) / step', scanlines)
+        self.assertIn('#define RR_SCANLINES_STRONG 85', scanlines)
+        self.assertIn('((uint64_t)top * (end - begin) + step / 2) / step', scanlines)
         self.assertIn('(85 * (end - begin) + step / 2) / step', self.patch)
         self.assertIn('(uint64)height < 2 * (uint64)sourceRows', self.patch)
         self.assertIn('rrDrawScanlines(_renderer, viewport, _videoMode.screenHeight);', self.patch)

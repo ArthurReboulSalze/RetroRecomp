@@ -284,7 +284,7 @@ class GameCardView(ttk.Frame):
                 elif kind=='cover' and current:
                     if value is None:
                         self.message.set(self.tr('card_cover_missed'))
-                        self.after(50,lambda game=game:self.ask_title(game))
+                        tk_later.later(self,50,lambda game=game:self.ask_title(game))
                     else:
                         self.payload=value;self.draw_cover()
                         self.message.set(self.tr('card_cover_saved'))

@@ -554,7 +554,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     if (exp_base) poke32(slave_area + 32, exp_base);          // ws_ExpMem now holds the address, as WHDLoad does
     // A v16+ slave that names a Kickstart in its header gets it at the start of ExpMem before ws_GameLoader, as WHDLoad does
     // (resload_LoadKick serves the older slaves at run time). A 512 KiB image (3.x) goes to the Amiga 1200, or to the Amiga 500 when it
-    // is one for a 68000 (the Amiga 600's 3.1): the conversion chooses it (amiga_kickstart.py).
+    // is one for a 68000 (the 3.1 for the A500, A600 and A2000, 40.063): the conversion chooses it (amiga_kickstart.py).
     S->rl.exp_mem = exp_base;
     if (rr_resload_load_slave_kickstart(&S->rl) != RR_RESLOAD_RETURN)
         return fail(error, error_size, std::string("Kickstart: ") + S->rl.message);

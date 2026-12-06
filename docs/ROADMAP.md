@@ -218,9 +218,8 @@ This list states intentions, not dates or compatibility promises. Earlier delive
 
 The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same
 playbook ([NEW_MACHINE.md](NEW_MACHINE.md)): its study approved first, then an experimental profile, the qualification
-list, multiplayer and an optimisation pass. **Seven lines are in progress since 2 December 2026**, side by side; the Sega
-Saturn waits and no work is under way on it. Several of them already convert games for development, but no installation
-offers any of them, and no date is promised.
+list, multiplayer and an optimisation pass. **Eight lines are in progress since December 2026**, side by side. Several of
+them already convert games for development, but no installation offers any of them, and no date is promised.
 The difficulty runs from 2 (known processors, only the hardware around them is new) to 5 (a new processor and very heavy
 hardware).
 
@@ -230,17 +229,19 @@ hardware).
 | 2 | Mega-CD | in progress | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS; engine gate passed, experimental profile begun ([MEGACD.md](MEGACD.md)) |
 | 3 | Konami arcade boards (68000 + Z80) | in progress | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family, X-Men and the GX400 boards convert for development ([KONAMI.md](KONAMI.md), [KONAMI_GX400.md](KONAMI_GX400.md)) |
 | 4 | Sega X Board, System 24 and Y Board | in progress | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes; the three experimental profiles begun ([SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md), [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)) |
-| 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory; the chain serves the Saturn later |
+| 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory |
 | 6 | Sega System 32 | in progress | NEC V60 + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
-| 7 | Sega Saturn | waiting | two SH-2 + 68000 + DSP + CD | 5 | the PlayStation's route: a pinned emulator core for the hardware, native code for what the conversion saw run | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block; the core is chosen after a short comparison on two games |
+| 7 | Sega Saturn | in progress | two SH-2 + 68000 + DSP + CD | 5 | a native route; mstan shared his private Saturn work with us | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block |
 | 8 | Philips CD-i | in progress | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 | 9 | Commodore 64 | studied | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |
 
 The Multi 32 was taken off the list on 3 December 2026: another processor (V70), another sound chip and two screens at once, for 11 sets.
 Maybe later, in multiplayer: each player would see their own screen on their own PC, as on the cabinet.
 The Commodore 64 joined the list on 3 December 2026, after players asked for it. Its feasibility study is done and the first tests have started;
-it comes after the machines in progress. The Saturn is back on the list (it had been set aside in November 2026), and waiting. Every engine taken in keeps a licence that our
-rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
+it comes after the machines in progress.
+Work on the Sega Saturn started in December 2026, on a native route: mstan shared his private Saturn work with us. A first game
+runs in private tests. The Saturn is in no installation, and no date is promised.
+Every engine taken in keeps a licence that our rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
 ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
 ## Improvement loop

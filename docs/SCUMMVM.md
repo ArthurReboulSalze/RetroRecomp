@@ -121,9 +121,10 @@ saves). Nothing is written anywhere else.
   F2 and F1 do on the other machines; Ctrl+F5, or Start on a pad, opens ScummVM's own menu (save, load, options, quit) as in every
   ScummVM. A message "Help: Ctrl+F1 · Menu: Ctrl+F2" (menu language, Retro-Recomp's dark and gold colours) is shown over the game for
   three seconds as soon as the game is running. Alt+Enter switches to full screen, Ctrl+U mutes, Ctrl+Z or Alt+F4 quits on Windows (Ctrl+Q on Linux). **Ctrl+F4** switches
-  full screen with integer (pixel-perfect) scaling on and off, and **Ctrl+F3** cycles the picture effect in the order of the host
-  kit's F3: sharp pixels, HQ2x, Scale2x, scanlines, CRT flat and CRT curved. The first three are ScummVM's own software scalers (no OpenGL); the scanlines and
-  the two CRT looks are the host kit's (see "The CRT looks" below), drawn from the finished picture, never over the menus. Both are remembered. The plain host shortcuts of the other machines (F1 to F4, F8, F9, Tab, backquote)
+  full screen with integer (pixel-perfect) scaling on and off, and **Ctrl+F3** walks the looks of the host kit's F3, in its order
+  (patch 0009, Arthur's of 6 December 2026): sharp pixels, Scale2x, HQ2x, light scanlines, strong scanlines, then CRT flat and CRT
+  curved in each style from the lightest to the strongest (light, sharp, soft, arcade), a CRT look setting its style. The first three are ScummVM's own software scalers (no OpenGL); the scanlines and
+  the CRT looks are the host kit's (see "The CRT looks" below), drawn from the finished picture, never over the menus. Both are remembered. The plain host shortcuts of the other machines (F1 to F4, F8, F9, Tab, backquote)
   do not exist here (the Ctrl+ keys above stand in for them): F1 to F12, Esc and Tab belong to the games, and typing reaches text parsers.
 * **Languages**: the five game-menu languages (English, French, Italian, Spanish, German). The interface language of
   `datas/Retro-Recomp.ini` sets ScummVM's menu language at every start; another value gives English. The game's own language
@@ -131,7 +132,7 @@ saves). Nothing is written anywhere else.
 * **Retro-Recomp page**: the in-game options (Ctrl+F5, then Options) have a "Retro-Recomp" tab in place of ScummVM's empty
   "Backend" tab: the menu language (the five languages, from the next start), full screen, scaling, keep the aspect ratio,
   the screen effect and the CRT style, the music, effects and speech volumes, "mute all", and a "Keys and pad..." button that opens
-  ScummVM's keymaps tab. The **screen effect** row (patch 0006) offers what Ctrl+F3 cycles, with the same names and order, applied
+  ScummVM's keymaps tab. The **screen effect** row (patch 0006) offers the effects Ctrl+F3 goes through (the CRT looks once each, their style on the next row), with the same names and order, applied
   when the page is confirmed and kept the same way (custom settings included); Ctrl+F3 pressed while the page is open moves the row.
   The CRT style is greyed unless a CRT effect is chosen. The scaling list is in the menus' language (ScummVM's own translations). A "Help" tab
   ("Aide", "Hilfe", "Ayuda", "Aiuto") lists the shortcuts. The values are ScummVM's own keys (`fullscreen`, `stretch_mode`,

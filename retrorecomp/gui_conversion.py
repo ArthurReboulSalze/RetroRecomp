@@ -82,6 +82,7 @@ class ConversionMixin:
             start_front_end_fullscreen=self.start_front_end_fullscreen.get(),
             front_end_menu=self.front_end_menu.get(),
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
+            nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
             discoveries_waiting=self.discoveries_waiting,
             overwrite=self.overwrite.get(), force=self.force.get(),
             **{key.name: getattr(self, key.name).get() for _, key in console_options('path', 'choice')},
@@ -179,7 +180,8 @@ class ConversionMixin:
             for row in chosen_rows:
                 system = self.items[row].system
                 if system in ('amiga', 'a1200') and not self.items[row].error:
-                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language, plain_68000=system == 'amiga')
+                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language, plain_68000=system == 'amiga',
+                                            slave=self.items[row].variant or None)     # one game of several: its own slave
         for row in chosen_rows:
             if self.items[row].system == 'x68' and not self.items[row].error:
                 from .x68000 import machine
@@ -912,7 +914,8 @@ class BatchSide:
         if recovered is not None:
             for index, row in enumerate(recovered.definition['items']):
                 if str(index) not in recovered.done:
-                    self.recovered_indices.setdefault(row['path'], []).append(index)
+                    # By file and game: two games of one archive share a path (docs/ARCHITECTURE.md, « Variants »).
+                    self.recovered_indices.setdefault((row['path'], row.get('variant', '')), []).append(index)
 
     def add(self, rows):
         with self.lock:
@@ -956,7 +959,8 @@ class BatchSide:
                         if self.journal is not None and index < len(self.journal.definition['items']):
                             self.journal.result(index, value)
                     if self.recovered is not None:
-                        for saved_index in self.recovered_indices.get(str(self.items[index].path), []):
+                        item = self.items[index]
+                        for saved_index in self.recovered_indices.get((str(item.path), item.variant), []):
                             self.recovered.result(saved_index, value)
                 except (OSError, ValueError):
                     self.checkpoint_failed = True

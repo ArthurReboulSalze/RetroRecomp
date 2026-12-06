@@ -118,6 +118,10 @@ class BatchJournal:
         return result
 
 
+# The fields every saved queue row has had; the others have a default (`BatchItem`).
+REQUIRED_FIELDS = frozenset(('path', 'title', 'system', 'sha256', 'size', 'error', 'cover'))
+
+
 def recover(directory):
     """Reserve the newest interrupted queue; never open or identify a ROM."""
     try:
@@ -148,13 +152,15 @@ def _recover_path(path):
         fields=set(BatchItem.__dataclass_fields__)
         consoles=('',)+system_ids()
         for row in definition['items']:
-            if (not isinstance(row,dict) or set(row)!=fields or not isinstance(row['path'],str)
+            # A queue saved before a field was added (`refusal`, `variant`: 1.15.0) is still read; that field takes its default.
+            if (not isinstance(row,dict) or not set(row)<=fields or not REQUIRED_FIELDS<=set(row) or not isinstance(row['path'],str)
                     or not Path(row['path']).is_absolute()
                     or not isinstance(row['title'],str) or not isinstance(row['system'],str)
                     or row['system'] not in consoles
                     or not isinstance(row['sha256'],str)
                     or row['sha256'] and not re.fullmatch('[0-9a-f]{64}',row['sha256'])
-                    or row['cover'] is not None and not isinstance(row['cover'],str)):
+                    or row['cover'] is not None and not isinstance(row['cover'],str)
+                    or not isinstance(row.get('variant',''),str) or not isinstance(row.get('refusal',''),str)):
                 raise ValueError('Invalid batch recovery item.')
         for index,status in checkpoint['done'].items():
             if (not isinstance(index,str) or not index.isdecimal() or not 0<=int(index)<len(definition['items'])

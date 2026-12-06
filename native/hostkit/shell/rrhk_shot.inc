@@ -2,21 +2,28 @@
  * rrhk_main.c: a key (F10 unless the player moved it) or a pad button writes the picture the machine shows to a PNG file, in the
  * « Retro-Recomp » folder of the system's Pictures folder, named after the game and the time.
  *
- * The picture is the machine's own: no menu, no notice, no reticle, no filter or CRT look, no border. A picture whose pixels are half as wide
- * as tall (an Amiga's, a 640-dot PlayStation mode) has its rows repeated, a whole number of times, and one whose lines are half as tall its columns:
- * it would look squashed elsewhere; nothing is ever interpolated. Past SHOT_REPEATED_MAX pixels (a high internal resolution) nothing is
- * repeated: the copy is made in the frame loop. The frame loop only copies it; a thread of its own compresses and writes
+ * G7 (Arthur, 6 December 2026): the picture is the one the player sees: the game's area of the window, at its size on the screen, with the
+ * filter or look of F3 and its style, read back from the frame (rrhk_shot_grab, called by rrhk_present_picture) before the reticle, the
+ * menus, the notices and a gun's border are drawn over it; the black bands beside it are left out.
+ * The exact way stays (the owner's rule 13): the machine's own picture (shot_copy_raw), with no filter or look; a picture whose pixels are
+ * half as wide as tall (an Amiga's, a 640-dot PlayStation mode) has its rows repeated, a whole number of times, and one whose lines are half
+ * as tall its columns; nothing is interpolated; past SHOT_REPEATED_MAX pixels nothing is repeated. It is taken when the frame cannot be
+ * read back, or always in a build with RRHK_SHOT_RAW defined. Either copy is made in the frame loop. The frame loop only copies it; a thread of its own compresses and writes
  * it, one at a time. RETRORECOMP_HOST_PICTURES names another folder (the self-tests); without it nothing is taken in a hidden-window test run. The PNG and its deflate (fixed codes) are
  * written here, so that no library joins the games. Original RetroRecomp code: MIT. */
 #include <time.h>
 
 #define SHOT_REPEATED_MAX (3840 * 2160)
+#define SHOT_READ_MAX (7680 * 4320)     /* the largest game area read back (8K) */
+#define SHOT_WAITS 30                   /* iterations without a frame shown (fast forward shows one in eight) before the exact copy */
 enum { SHOT_IDLE, SHOT_WRITING, SHOT_SAVED, SHOT_FAILED };
 static struct {
     bool wanted;
     SDL_atomic_t state;
     SDL_Thread *thread;
     uint8_t *rgb;                    /* the copied picture, 3 bytes a pixel, one spare byte at each row's start for its PNG filter */
+    bool grabbed, read_failed;       /* G7: the frame's game area is in rgb; the read-back failed (the exact copy then) */
+    int waits;                       /* iterations since the press with no frame shown */
     int w, h;
     wchar_t folder[1024], name[200];
 } shot;
@@ -198,6 +205,56 @@ static int SDLCALL shot_write(void *unused) {
     return 0;
 }
 
+/* Whether a shot may be taken now: none in a hidden-window test run without RETRORECOMP_HOST_PICTURES, one written at a time. */
+static bool shot_allowed(const RrhkRun *r) {
+    const char *test_folder = getenv("RETRORECOMP_HOST_PICTURES");
+    if (test_folder && !test_folder[0]) test_folder = NULL;
+    return !(r->test_frames && !test_folder) && SDL_AtomicGet(&shot.state) == SHOT_IDLE;
+}
+
+/* G7: the game's area of the frame just drawn, as the player sees it (rrhk_present_picture, before the reticle and the menus). */
+void rrhk_shot_grab(const RrhkRun *r, SDL_Renderer *ren, const SDL_Rect *dst) {
+#ifdef RRHK_SHOT_RAW
+    (void)r; (void)ren; (void)dst;
+#else
+    if (!shot.wanted || shot.grabbed || shot.read_failed || shot.rgb || !shot_allowed(r)) return;
+    int ow = 0, oh = 0;
+    SDL_Rect area;
+    if (SDL_GetRendererOutputSize(ren, &ow, &oh) != 0) { shot.read_failed = true; return; }
+    const SDL_Rect whole = {0, 0, ow, oh};
+    if (!SDL_IntersectRect(dst, &whole, &area) || (int64_t)area.w * area.h > SHOT_READ_MAX) { shot.read_failed = true; return; }
+    const size_t line = (size_t)area.w * 3 + 1;
+    uint8_t *rgb = (uint8_t *)calloc(line, (size_t)area.h);
+    if (!rgb || SDL_RenderReadPixels(ren, &area, SDL_PIXELFORMAT_RGB24, rgb + 1, (int)line) != 0) {
+        free(rgb); shot.read_failed = true;
+        return;
+    }
+    shot.rgb = rgb; shot.w = area.w; shot.h = area.h; shot.grabbed = true;
+#endif
+}
+
+/* The exact way: the machine's own picture, its rows or columns repeated when its pixels are far from square. */
+static bool shot_copy_raw(RrhkRun *r) {
+    const RrhkMachine *m = r->machine;
+    const uint32_t *pixels = m->pixels();
+    const int w = m->visible_width(), h = m->visible_height(), pitch = m->pixel_pitch ? m->pixel_pitch() : m->max_width;
+    const double squash = w > 0 && h > 0 && rrhk_picture_shape() > 0.0 ? (double)w / h / rrhk_picture_shape() : 1.0;
+    int rows = squash >= 1.5 ? SDL_min((int)(squash + 0.5), 4) : 1, columns = squash <= 1.0 / 1.5 ? SDL_min((int)(1.0 / squash + 0.5), 4) : 1;
+    if ((int64_t)w * columns * h * rows > SHOT_REPEATED_MAX) rows = columns = 1;
+    const size_t line = (size_t)w * columns * 3 + 1;
+    if (!pixels || w <= 0 || h <= 0 || !(shot.rgb = (uint8_t *)malloc(line * h * rows))) return false;
+    for (int y = 0; y < h; ++y) {
+        const uint32_t *in = pixels + (size_t)y * pitch;
+        uint8_t *first = shot.rgb + (size_t)y * rows * line, *out = first + 1;
+        for (int x = 0; x < w; ++x) for (int c = 0; c < columns; ++c, out += 3) {
+            out[0] = (uint8_t)(in[x] >> 16); out[1] = (uint8_t)(in[x] >> 8); out[2] = (uint8_t)in[x];
+        }
+        for (int c = 1; c < rows; ++c) memcpy(first + line * c, first, line);
+    }
+    shot.w = w * columns; shot.h = h * rows;
+    return true;
+}
+
 /* At the end of an iteration: the copy of the picture when one was asked for, and the outcome of the one being written. */
 static void shot_step(RrhkRun *r) {
     const int state = SDL_AtomicGet(&shot.state);
@@ -209,30 +266,25 @@ static void shot_step(RrhkRun *r) {
         rrhk_notice(rr_tr(state == SHOT_SAVED ? "Screenshot saved in Pictures" : "Screenshot not saved"), 2200);
     }
     if (!shot.wanted) return;
-    shot.wanted = false;
-    const char *test_folder = getenv("RETRORECOMP_HOST_PICTURES");
-    if (test_folder && !test_folder[0]) test_folder = NULL;
-    if ((r->test_frames && !test_folder) || SDL_AtomicGet(&shot.state) != SHOT_IDLE) return;
-    const RrhkMachine *m = r->machine;
-    const uint32_t *pixels = m->pixels();
-    const int w = m->visible_width(), h = m->visible_height(), pitch = m->pixel_pitch ? m->pixel_pitch() : m->max_width;
-    const double squash = w > 0 && h > 0 && rrhk_picture_shape() > 0.0 ? (double)w / h / rrhk_picture_shape() : 1.0;
-    int rows = squash >= 1.5 ? SDL_min((int)(squash + 0.5), 4) : 1, columns = squash <= 1.0 / 1.5 ? SDL_min((int)(1.0 / squash + 0.5), 4) : 1;
-    if ((int64_t)w * columns * h * rows > SHOT_REPEATED_MAX) rows = columns = 1;
-    const size_t line = (size_t)w * columns * 3 + 1;
-    if (!pixels || w <= 0 || h <= 0 || !(shot.rgb = (uint8_t *)malloc(line * h * rows))) {
+    if (!shot_allowed(r)) { shot.wanted = shot.grabbed = shot.read_failed = false; shot.waits = 0; return; }
+#ifndef RRHK_SHOT_RAW
+    if (!shot.grabbed && !shot.read_failed && ++shot.waits < SHOT_WAITS) return;      /* G7: the next frame shown */
+#endif
+    const bool grabbed = shot.grabbed, failed = shot.read_failed;
+    shot.wanted = shot.grabbed = shot.read_failed = false; shot.waits = 0;
+#ifndef RRHK_SHOT_RAW
+    if (!grabbed)      /* the exact way instead of the picture as seen (G7): said in the log */
+        fprintf(stderr, "[host] screenshot: %s; the machine's own picture is saved instead\n",
+                failed ? "the frame could not be read back" : "no frame was shown");
+#else
+    (void)failed;
+#endif
+    if (!grabbed && !shot_copy_raw(r)) {
         rrhk_notice(rr_tr("Screenshot not saved"), 2200);
         return;
     }
-    for (int y = 0; y < h; ++y) {
-        const uint32_t *in = pixels + (size_t)y * pitch;
-        uint8_t *first = shot.rgb + (size_t)y * rows * line, *out = first + 1;
-        for (int x = 0; x < w; ++x) for (int c = 0; c < columns; ++c, out += 3) {
-            out[0] = (uint8_t)(in[x] >> 16); out[1] = (uint8_t)(in[x] >> 8); out[2] = (uint8_t)in[x];
-        }
-        for (int c = 1; c < rows; ++c) memcpy(first + line * c, first, line);
-    }
-    shot.w = w * columns; shot.h = h * rows;
+    const char *test_folder = getenv("RETRORECOMP_HOST_PICTURES");
+    if (test_folder && !test_folder[0]) test_folder = NULL;
     shot_name(r->title, shot.name, 200);
     const bool folder = test_folder ? rr_from_utf8(test_folder, shot.folder, 1024) != 0 : pictures_folder(shot.folder, 1000);
     if (folder && !rr_wide_append(shot.folder, 1024, RR_SLASH_W L"Retro-Recomp")) {

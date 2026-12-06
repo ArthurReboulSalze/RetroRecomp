@@ -456,8 +456,8 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     r->running = true;
     r->ran = true;      /* a guest that owns the loop has run its first frame when it first calls */
     const char *test_filter = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_FILTER") : NULL;
-    /* 3 scanlines; 4 to 6 the CRT and LCD looks (D35), the LCD grid on a machine with an LCD screen only */
-    const int asked = test_filter && test_filter[0] >= '3' && test_filter[0] <= '6' && !test_filter[1] ? test_filter[0] - '0' : 0;
+    /* 3 scanlines; 4 to 6 the CRT and LCD looks (D35), the LCD grid on a machine with an LCD screen only; 7 light scanlines */
+    const int asked = test_filter && test_filter[0] >= '3' && test_filter[0] <= '7' && !test_filter[1] ? test_filter[0] - '0' : 0;
     if (asked && (asked != RR_FILTER_LCD || m->lcd_screen)) rrhk.filter = asked;
     /* D35: the looks' styles of a test run, one digit each (CRT 0 soft, 1 sharp, 2 arcade; LCD 0 real screen, 1 grid) */
     const char *crt_style = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_STYLE") : NULL;

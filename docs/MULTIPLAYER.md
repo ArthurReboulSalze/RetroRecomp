@@ -105,6 +105,26 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 - **Internet:** the host's public address, with a port its box opens or that you open. A relay of our own is not offered:
   when the host cannot be reached, the window says so.
 
+## Finding the PCs nearby
+
+- **Visible**, the switch right of the Multiplayer button, lets the PCs on your local network or VPN see this PC. It is off
+  every time the converter starts. While it is on, a gold number on the Multiplayer button counts the PCs nearby; click it
+  to see them.
+- **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
+  whether a room is open there, with its console and free seats. A PC answers only PCs on a local network or a VPN. Its
+  answer never holds its PC's name, an account, the game's title or the room's invitation.
+- **Call** asks to join. The other PC shows the name you gave, your PC's name and your address, and its player accepts or
+  refuses. A PC with no room that accepts opens one: you enter as soon as it is open. Accepted, your converter receives the
+  room's invitation, encrypted for this call only, and joins as if you had pasted it.
+- **The risk.** Acceptance is by name, a choice made on purpose: anyone on the same network can give the name « Lucas ».
+  Check the PC's name and its address before you accept, and accept only a PC you know. Someone let in this way gets
+  what any guest gets: a seat in the room, the chat and the match, nothing else of your PC. The host can still remove
+  them. An invitation you send yourself is still the safest way in.
+- Tailscale carries no broadcast: add a friend's Tailscale address on the Nearby page and the search asks it directly.
+  ZeroTier networks carry the search as a home network does.
+- The search and the calls use **UDP port 24612**, beside the rooms' 24611. The installer's optional firewall rule is a
+  rule for the converter itself, so it covers both. Without that rule Windows may keep the other PCs from finding yours.
+
 ## Playing over the Internet
 
 The owner played over the Internet between two PCs on 19 November 2026, one of them on a phone's connection. That is a play

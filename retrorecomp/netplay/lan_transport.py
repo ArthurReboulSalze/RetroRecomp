@@ -1,12 +1,14 @@
-"""The "local network" room of multiplayer stage 2: the only module of the package that imports `socket`.
+"""The "local network" room of multiplayer stage 2: the room's sockets (`reach` asks the box, `nearby_transport`
+finds the PCs nearby).
 
 One host (`RoomHost`) and up to three guests (`RoomGuest`) on one LAN. TCP carries the control stream (the handshake,
 the roster, the launch, the end), UDP carries the match, both on one port number and both bound to the **one local IPv4
 address** the room was given: a private range, or 100.64.0.0/10 (the VPNs between friends). Never `''`, `0.0.0.0` or
 `::`; 127.0.0.1 only when the constructor is told `tests=True`, which the product never does. A host name is never
-resolved, no router port is asked for, nothing is broadcast, nothing is discovered, and no firewall or system setting is
-touched. The specification is `SECURITY_REVIEW.md` section 2; the pure parts it is made of are `invitation`,
-`handshake`, `control`, `datagram`, `limits` and `room_log`, tested without a socket.
+resolved, no router port is asked for, nothing is broadcast, nothing is discovered here (that is `nearby_transport`, on
+its own port), and no firewall or system setting is touched. The specification is `SECURITY_REVIEW.md` section 2; the
+pure parts it is made of are `invitation`, `handshake`, `control`, `datagram`, `limits` and `room_log`, tested without a
+socket.
 
 What a stranger gets: nothing. A TCP connection that does not show a valid tag within five seconds is closed without a
 byte (three failures a minute from one address and it is refused for five minutes); a datagram from an address that

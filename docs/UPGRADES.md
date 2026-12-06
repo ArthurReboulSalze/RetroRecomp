@@ -170,6 +170,19 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
 - **Options page:** the rows after F4 Display move down by one; nothing saved changes place (`[Interface] screen_rate` is new).
 
+## Super Nintendo: the first picture after a state load (next release)
+
+Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made
+during it. A state load (a quick state, a multiplayer rollback, Rewind) put the PPU back but not that journal, so the field being recorded
+kept the start of the timeline the load left, and the first picture drawn after the load came from it. Later pictures were exact.
+On A Link to the Past, a Rewind hold drew 6 of its pictures this way. The field being recorded now starts from the loaded PPU
+(`rr_sn_raster_rebase`, called from `state_loaded`). The same Rewind hold now draws 0 pictures the plain run did not, and the run with Rewind
+off or armed is the same frame for frame, picture and sound. The sprite-overflow flags the render walk writes ($213E) come from the right
+field again.
+
+- **What moves:** the `snes` game stamp and the quick-state key (`native/snes_backend.c`, `retrorecomp/snes_dma.py`); a Super Nintendo
+  quick state of the earlier build is refused cleanly.
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).
@@ -352,6 +365,31 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
 - **Settings:** new sections `[Wheel.<device>]`, `[<Console>.Wheel]` and `[LightGun]`. `shape=2` is new in the gun sections: an earlier
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
+
+## Every machine on the kit: the screenshot as you see it (next release)
+
+F10 now writes the picture the player sees: the game's area of the window, at its size on the screen, with the F3 look (Arthur, G7;
+[HOST_KIT D43](HOST_KIT.md#d43)). No menu, notice or reticle is in it. The machine's raw picture, as before, is the fallback when a driver cannot
+read its frame back, and the only way in a build with `RRHK_SHOT_RAW`. `rrhk_shot.inc`, `rrhk_video.c` and `hostkit_internal.h` move the **host**
+stamp of every machine on the kit.
+
+## Every machine on the kit: light scanlines, and F3 in a new order (next release)
+
+F3 gains **Light scanlines**, the scanlines at a third of their darkness (filter 7); the scanlines of before are named **Strong
+scanlines**. F3 now goes: sharp, Scale2x, xBR, light scanlines, strong scanlines, then CRT flat and CRT curved in each style from
+the lightest to the strongest (Light, Sharp, Soft, Arcade), then the LCD screen on a handheld (Arthur's order; [VIDEO.md](VIDEO.md#shared-f3-filters),
+[HOST_KIT D35](HOST_KIT.md#d35)). Presentation only.
+
+- **Saved settings keep their meaning:** `[<Console>.Video] filter` keeps its numbers; 7 is new, and an earlier export reads it as sharp
+  pixels. A CRT look reached with F3 also writes `crt_style`, as the style row does.
+- **Stamps:** `scanlines.h`, `scanline_sdl.h`, `display_settings.h`, `retro_menu.h`, `game_options.h`, the shell (`rrhk_events.c`,
+  `rrhk_input.c`, `rrhk_main.c`, `rrhk_menu.c`, `rrhk_video.c`, `hostkit_internal.h`) and the game catalogue (`runtime_catalog.inc`)
+  move the **host** stamp of every machine on the kit, and the **game** and **build** stamps of Adventure (ScummVM), whose runtime takes
+  the kit's `scanlines.h` and `scanline_sdl.h` (measured against the previous branch point: 38 host, 1 game, 1 build).
+- **Adventure (ScummVM)** follows with a ninth patch (`0009-retrorecomp-f3-looks.patch`): the same effects and Ctrl+F3 order, the light
+  scanlines kept as `rr_scanlines_light`; its runtimes are built again. An adventure exported by an earlier release, sharing the same
+  `datas/Retro-Recomp.ini`, shows the light scanlines as strong ones (it does not know the key). Leaving « This game », a shared setting
+  that neither the shared file nor the game's own file holds goes back to ScummVM's default, instead of keeping the custom value.
 
 ## Every machine on the kit: a lighter CRT style (next release)
 
@@ -807,16 +845,56 @@ because only the entries no game names were removed. Now the entries the copy ho
 from the copy and checked against its hash first. A copy with the downloaded base's own version and index takes over as well. The paths a game gets are the same. The
 release before, on the same folder, reads the same copy; nothing it wrote is needed.
 
-## Commodore Amiga 500: Kickstart 1.2 and the 3.1 of the Amiga 600 (next release)
+## Commodore Amiga 500 and 1200: archives with several slaves (next release)
 
-Installs that ask for Kickstart 1.2 convert (no code was needed), and six more installs that accept the Amiga 600's 3.1 are no longer refused; five of the six
+A player's report (Discord, 4 December 2026): WHDLoad archives with two slaves, among them 3DPool and Bart vs. the Space Mutants,
+showed « Unknown console · skipped ». The rule that picks the game's slave asked only the archive's first folder. It now finds the
+install's folder anywhere above the slave, with its release cut from its name (`3DPool_v1.2_0621`, `Game (2 Disk)`). The archive's
+file name never decides: slaves at the archive's root, with no folder to be named after, are several games, so a renamed copy is
+the same install with the same identity. An archive of several games (Bloodwych & Extended Levels) is never guessed:
+each of its slaves becomes a game of its own, one row each in the window and on the command line, with its own identity (the
+SHA-256 of « archive SHA-256:slave »), title (the slave's name), report, library folder, box and export. An archive of one game keeps
+the archive's SHA-256, so no existing export, report or shared path changes identity. The mechanism is generic: an optional
+`variants(path)` hook on a machine's profile, whose contract is in [ARCHITECTURE.md](ARCHITECTURE.md#variants-one-file-several-games);
+only the Amiga declares it, and a file is still recognised once (an archive of one game is read as often as before). The
+collection's reconversion and upgrade, the recipe mode and the ROM lookup find each game again from the identity its report
+recorded. An archive of several slaves none of which reads as a game names the Amiga and says « Several games · not converted » in
+the eight languages. `RetroRecomp.py convert` of such an archive converts each game; with `--json` it prints the list of their
+results (one game: its result, as before), and a failure names the games made beside it; `inspect` lists each game. The window
+keeps each game's own choices (box, PAL/NTSC) and its place in an interrupted queue; a queue saved by an earlier version is still
+restored. The window's Kickstart check reads the game's own slave.
+`resload_GetCustom` now answers TRUE when the (empty) Custom string fits, as WHDLoad does: it always answered FALSE, and Bloodwych's
+slaves (both games of the archive, and `Bloodwych.lha`) stopped at once with « CUSTOM parameter value is invalid ». An icon's
+`Custom=` text is not read: the string stays empty (CUSTOM1 to CUSTOM5 are). The games of one archive share the folder of the files
+the install saves (`datas/games/amiga-<archive SHA-256>/saves`), as the slaves of one WHDLoad folder do: Bloodwych - Extended Levels
+transfers a Bloodwych position. Quick states and settings stay per game; an archive of one game keeps its folder. « Delete game… »
+with its saves takes that shared folder only with the last game of the archive still exported.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_whdload.py`, `amiga.py`, `amiga_conversion.py`,
+`amiga_kickstart.py`, `amiga_knowledge.py`, `systems/amiga.py`, `native/amiga_whdload/rr_resload.c`,
+`native/amiga_machine/amiga_player.c`, and a comment in `native/amiga_machine/amiga_session.cpp`); `batch.py`, `gui_queue.py`,
+`gui_conversion.py`, `gui_collection.py`, `gui_titles.py`, `game_details.py`, `game_removal.py`, `rom_sources.py`, `queue_state.py`,
+`netplay_recipe.py` and `RetroRecomp.py` are in no stamp. No other machine.
+
+**Proof:** `tests/test_amiga_profile.py` (each packing, collections in every packing, an archive chosen before keeps its slave,
+root slaves several games under any name; `SeveralGamesTests`: rows and identities, one recognition per file and no more reads
+than before, a box per game, an archive of one game unchanged, reconversion and the ROM lookup from a report, the lobby, the
+conversion given its game, the Kickstart of the chosen game (also the window's check), the Amiga 1200 per archive, the window's
+rows, a restored queue and a reload per game, an older saved queue, the refused row, Delete game and the shared saves, `inspect`,
+the readable-title lookup); `tests/amiga_resload_harness.c` (GetCustom). An independent review (6 December 2026) found the
+recognition run twice, the box, queue and Kickstart-check keys and the archive-name rule; each is fixed with its test. On the 4,788 archives of the maintainer's library: 40 with several slaves, the same 29 chosen as
+before, with or without the archive-name rule, none with several slaves at its root; the 11 others now give one game per slave.
+
+## Commodore Amiga 500: Kickstart 1.2 and the 3.1 for the A500, A600 and A2000 (next release)
+
+Installs that ask for Kickstart 1.2 convert (no code was needed), and six more installs that accept the Kickstart 3.1 for the A500, A600 and A2000 (40.063) are no longer refused; five of the six
 start, Legion does not. The counts, the four 1.2 installs that stop by themselves and the reason are in
-[AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-of-the-amiga-600-next-release). The abort « reason 15 » has a sentence. The liveness record of both Amigas gains
+[AMIGA.md](AMIGA.md#2c-kickstart-12-and-the-31-for-the-a500-a600-and-a2000-next-release). The abort « reason 15 » has a sentence. The liveness record of both Amigas gains
 `picture_changes` and `last_picture_change_frame`, which the warning about a still game reads.
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200; no host or build stamp.
 
-**Proof:** seven native conversions through the converter (two Kickstart 1.2 installs, two on the Amiga 600's 3.1, Impact, Lotus 2, Super Stardust AGA). All are
+**Proof:** seven native conversions through the converter (two Kickstart 1.2 installs, two on the 3.1 for the A500, A600 and A2000, Impact, Lotus 2, Super Stardust AGA). All are
 ready and equal the interpreted reference on both routes, and so does the packed copy. The only interpreted instruction of each Kickstart route is the Kickstart's (AMIGA.md 2c).
 
 ## Commodore Amiga 500 and 1200: what the report says (next release)
@@ -1002,6 +1080,32 @@ pcecd, psx, s32x, snes, sys16, sys18, sys24, sys32, x68, xboard and yboard; thos
 Mega Drive's (and the 32X's Mega Drive side's) generated sources change. The include line moves the others once; later
 Mega Drive build settings go in `machine.cmake` and move only the owners of `megadrive_codegen.py`. No pinned generator
 source changes (`tests/cps1_generator_pins.json`, `tests/x68_generator_pins.json`).
+
+## NES: a reference machine to compare with, `--exact` (next release)
+
+A delivered NES game takes `--exact` (before the machine powers on) and a conversion takes `RETRO_RECOMP_NES_EXACT=1`: the fast paths of the
+machine then give way to the engine's own per-cycle code, so a game has an oracle of its own and a fast path can be set aside for one game.
+At run time `--exact` turns off the deferred PPU clock, the settled-dot path, the batched APU cycles, the cached mix level and the MMC1 A12
+shortcut; the conversion option builds the machine without any of them, and also without the sprite lane packs, in its own project folder
+(`nes_..._exact`), as a diagnostic build that a player is never given. The sprite lane packs and the cartridge's mapper number as a constant are
+build-time choices that `--exact` does not switch. Without the option nothing changes in what a game computes.
+([NES.md](NES.md#the-reference-machine---exact).) The reference build leaves out the player shell's "extra sprites" option (F5), which is a feature of
+the fast machine and not engine code: the key does nothing there.
+
+**Checked** on 6 December 2026 on five cartridges: Super Mario Bros. 3 and Kirby's Adventure (MMC3), Mega Man 2 and Zelda II (MMC1), Asterix (Europe,
+PAL). Each ran 2,400 headless frames on a fixed input as the fast machine, as the same executable with `--exact`, as the executable converted with
+`RETRO_RECOMP_NES_EXACT=1`, and with `--interp-only`: the per-frame hash lines (CPU trace, memory, registers, hardware state, picture, sound) and the
+cycle counts are the same in all four, with no interpreted cycle in the three native runs. For the three games benched before this change (Super Mario
+Bros. 3, Kirby, Mega Man 2) the default executable's hash file is also the one of the code before it. A quick state saved at frame 600 by the fast
+machine and by the reference one has the same bytes (264,378 or 272,570), and each loads into both with the same following 600 frames.
+`tools/nes_ppu_selftest.py` now takes each of its traces three times (the original machine, the optimized one, the optimized one with the switch set):
+all three are equal on every checkpoint, APU run and sprite run, NTSC and PAL, and no board runs the deferred clock under the switch.
+`--exact` is slower (about 1.3 to 3.5 times in single runs on a busy PC: no figure is kept). This is a comparison of the machine with itself, not a
+proof against a physical NES; no player has played the reference mode, and no latency was measured.
+
+**Stamps:** only the NES game stamp moves (`native/retro_nes.h`, `nes_ppu_lazy.inc`, `nes_ppu_fast.inc`, `nes_apu_batch.inc`, `nes_machine.py`,
+`nes_runtime.py`; compared with the code before this change, for the 38 machines of the registry: no host or build stamp, no other machine). NES
+exports are rebuilt at their next conversion, and the state key moves, so a quick state of an earlier NES export is refused cleanly.
 
 ## NES: smaller executables, same results (next release)
 
