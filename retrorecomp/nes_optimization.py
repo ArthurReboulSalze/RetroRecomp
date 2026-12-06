@@ -259,6 +259,9 @@ def build_game(project: Path, cmake: Path, generator: str, sdl: Path,
     tool = clang_profile()
     if tool is not None:
         return _build_game_clang(project, cmake, generator, sdl, tool, emit)
+    # This build writes no record of its own: the one a conversion with the clang profile left in a kept project folder would
+    # say "profile-guided" of an executable that is not.
+    (project / 'hardware-optimization.json').unlink(missing_ok=True)
     configure_seconds = build_seconds = 0.0
     with tempfile.TemporaryDirectory(prefix='hardware-profile-', dir=project) as temporary:
         profile = Path(temporary)

@@ -248,6 +248,7 @@ class GatingTests(unittest.TestCase):
         project = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, project, True)
         configured = []
+        (project / 'hardware-optimization.json').write_text('{"profile_guided": true}', encoding='utf-8')   # a clang conversion's
 
         def command(args, **kwargs):
             configured.append([str(a) for a in args])
@@ -257,6 +258,7 @@ class GatingTests(unittest.TestCase):
                 module.build_game(project, Path('cmake'), 'Ninja', project / 'sdl', None, print)
         # A project folder that an earlier conversion configured for the clang profile keeps the option ON in its CMake cache:
         # the ordinary build names it OFF, or it would ask for a training target that does not exist on Windows.
+        self.assertFalse((project / 'hardware-optimization.json').exists())     # no stale claim about an ordinary build
         self.assertIn('-DRR_NES_CLANG_PGO=OFF', configured[0])
         self.assertNotIn('-DRR_NES_CLANG_PGO=ON', configured[0])
         with patch.object(module, 'clang_profile', return_value=TOOL),                 patch.object(module, '_build_game_clang', return_value={'hardware_profile_guided': False}) as clang:
