@@ -38,6 +38,10 @@ MAX_WATCHERS = wire.MAX_WATCHERS     # spectators of a match, at most (peer ids 
 # loaded in another ends on equal digests, and damaged images are refused). Only they offer « Keep seats open »; empty until
 # then. A test names its own (`test_settings`).
 PROVEN_MACHINES: frozenset = frozenset()
+# The largest state image a room hands over (with the kit's header): the largest measured on a proven machine plus a quarter,
+# rounded up to a MiB, never above the kit's own bound (step 4 writes the table in .build/next-version/ABI11-late-join.md).
+# Until then the kit's bound. A game whose snapshot bound passes it never starts a join (`_join_refusal`).
+MAX_IMAGE = pipe.MAX_STATE
 JOIN_REPEAT = 0.05           # the JOIN is said again this often until the newcomer's first record comes
 
 
@@ -105,6 +109,8 @@ class LateJoin:
             return 'this machine does not take a player in a match that runs'
         if hello is None or not (hello.caps & pipe.CAP_SNAPSHOT and hello.snap_bound > 0):
             return 'this game keeps no state to hand over'
+        if hello.snap_bound + pipe.STATE_HEADER + 255 > MAX_IMAGE:      # the header and the longest machine name
+            return 'this game's state is too large to hand over'
         if self.settings.sharing == seat_map.LINK:
             return 'a link cable match takes no player while it runs'
         if self._phase != 'play' or self._holding or self.outcome is not None or self.next_run < 1:

@@ -350,6 +350,15 @@ class JoinLimitTests(unittest.TestCase):
         self.assertEqual(room.events[1][0][1]['reason'], 'this machine does not take a player in a match that runs')
         self.assertEqual(room.host.outcome, 'ended')
 
+    def test_a_game_whose_state_passes_the_cap_never_starts_a_join(self):
+        with mock.patch.object(late_join, 'MAX_IMAGE', 64):          # the fake game's bound is 64: with the header, above it
+            with Room(self, last_frame=200) as room:
+                self.assertTrue(room.host.reached(40, 30))
+                room.host.let_in(1, TOKEN)
+                self.assertTrue(room.joined.wait(10))
+        self.assertEqual(room.events[1], [('refused', {'reason': "this game's state is too large to hand over"})])
+        self.assertEqual(room.host.outcome, 'ended')
+
     def test_one_export_at_a_time_and_at_most_four_a_minute(self):
         with Room(self, seats=3, vacant=(1, 2), last_frame=300, game={'never_export': True}) as room:
             self.assertTrue(room.host.reached(40, 30))
