@@ -263,6 +263,35 @@ class SeveralGamesTests(unittest.TestCase):
         with self.assertRaisesRegex(ConversionError, 'no game'):
             amiga.read_input(self.path, 'Pack/Other.Slave')
 
+    def test_a_file_is_recognised_once_and_read_no_more_than_before(self):
+        # Review H1 (6 Dec 2026): identify_all recognised every file twice. One recognition per file, for every machine; an
+        # archive of one game is read 4 times, as by lead/wave3 3f9cffac (the two Amiga detections, then the reader).
+        import pathlib
+        from retrorecomp import batch
+        cartridge = self.folder / 'Game.sms'
+        cartridge.write_bytes(b'\0' * 0x7ff0 + b'TMR SEGA' + b'\0' * 8)
+        one = self.folder / 'One.lha'
+        one.write_bytes(install('Game/Intro.Slave', 'Game/Game.Slave'))
+        reads, detections = [], []
+        read_bytes, recognise = pathlib.Path.read_bytes, batch.profile_for_path
+
+        def counted(self_path):
+            reads.append(self_path.resolve())
+            return read_bytes(self_path)
+
+        def detect(*args, **kwargs):
+            detections.append(args[0])
+            return recognise(*args, **kwargs)
+        with patch.object(pathlib.Path, 'read_bytes', counted), patch.object(batch, 'profile_for_path', detect):
+            for path, rows, most in ((cartridge, 1, 1), (one, 1, 4), (self.path, 2, None)):
+                with self.subTest(path.name):
+                    reads.clear()
+                    detections.clear()
+                    self.assertEqual(len(batch.identify_all(path)), rows)
+                    self.assertEqual(len(detections), 1)
+                    if most is not None:
+                        self.assertLessEqual(reads.count(path.resolve()), most)
+
     def test_an_archive_of_one_game_keeps_the_archive_identity(self):
         from retrorecomp.batch import identify_all
         one = self.folder / 'One.lha'

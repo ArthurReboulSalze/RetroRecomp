@@ -89,30 +89,36 @@ def _variant_with(path: Path, selected_system: str | None, identity: str) -> str
 
 def identify_all(path: Path, selected_system: str | None = None) -> list[BatchItem]:
     """Every game of `path`: one item, or one per game of a file that holds several (`source_variants`), each with its own
-    identity, title and export. Use it wherever a file becomes rows; `identify` with `identity` finds one of them again."""
+    identity, title and export. Use it wherever a file becomes rows; `identify` with `identity` finds one of them again.
+    The file is recognised once: its games are asked for only when the machine's reader refused it as several (`refusal`)."""
     path = path.resolve()
-    try:
-        found = source_variants(profile_for_path(path, selected_system), path)
-    except (UnsupportedConsoleError, ConversionError, OSError, ValueError):
-        found = []
-    if not found:
-        return [identify(path, selected_system)]
-    return [identify(path, selected_system, variant=key) for key, _ in found]
+    first, system = _identified(path, selected_system)
+    if not first.refusal or system is None:
+        return [first]
+    games = source_variants(system, path)
+    if not games:
+        return [first]
+    return [_identified(path, selected_system, system, key, title)[0] for key, title in games]
 
 
 def identify(path: Path, selected_system: str | None = None, *, variant: str = '', identity: str = '') -> BatchItem:
     """The batch item of `path`. `variant` names one game of a file that holds several; `identity` (what a report or a recipe
     recorded) finds that game again. A file of several games read without either is refused with its reason (`refusal`)."""
     path = path.resolve()
-    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", path.stem).strip() or path.stem
     if identity and not variant:
         variant = _variant_with(path, selected_system, identity)
+    return _identified(path, selected_system, variant=variant)[0]
+
+
+def _identified(path: Path, selected_system: str | None, system=None, variant: str = '', variant_title: str = ''):
+    """(the item, the profile that recognised the file or None): `system` given, the file is not recognised again."""
+    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", path.stem).strip() or path.stem
     try:
-        system = profile_for_path(path, selected_system)
+        system = system or profile_for_path(path, selected_system)
         rom = read_source(system, path, variant)
         if variant:
             # The game's own name (its brackets kept: they may be all that sets two games of one file apart).
-            title = dict(source_variants(system, path)).get(variant) or title
+            title = variant_title or dict(source_variants(system, path)).get(variant) or title
         if system.title_from_romset:
             title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", rom.title.split(' / ',1)[0]).strip() or path.stem
         # A copy the player patched (rom_patch.py) keeps « Title [hack] », which the bracket rule above would drop.
@@ -120,20 +126,20 @@ def identify(path: Path, selected_system: str | None = None, *, variant: str = '
         byte_size = rom.size if hasattr(rom, 'size') else len(rom.data)
         return BatchItem(path, title, system.id, rom.sha256, byte_size,
                          video_hint=system.default_video_mode(path),
-                         selected_system=selected_system or "", variant=variant)
+                         selected_system=selected_system or "", variant=variant), system
     except ConsoleMismatchError as exc:
         return BatchItem(path, title, system=exc.detected_system, error=str(exc),
-                         selected_system=selected_system or "", skipped=True)
+                         selected_system=selected_system or "", skipped=True), None
     except UnsupportedConsoleError as exc:
         if getattr(exc, 'refusal', None):
             # The machine's own source, refused as it is (an Amiga archive of several games): the row names the machine and says
             # why in the words of `exc.refusal`, an interface string, instead of « Unknown console ».
             return BatchItem(path, title, system=exc.detected_system, error=str(exc), refusal=exc.refusal,
-                             selected_system=selected_system or "")
+                             selected_system=selected_system or ""), system
         return BatchItem(path, title, error=str(exc), unknown=True,
-                         selected_system=selected_system or "")
+                         selected_system=selected_system or ""), None
     except (ConversionError, OSError, ValueError) as exc:
-        return BatchItem(path, title, error=str(exc), selected_system=selected_system or "")
+        return BatchItem(path, title, error=str(exc), selected_system=selected_system or ""), None
 
 
 def _edition_hint(item: BatchItem) -> str:

@@ -61,16 +61,15 @@ def variants(path: Path) -> list[tuple[str, str]]:
     in the archive's order; empty when the archive is one install (`slave_member` chooses its slave) or holds fewer than two slaves.
     Each slave of such an archive is one game: its own identity (`variant_identity`), report, library entry and export. Titles
     are the slaves' own names (ws_name), made distinct by the slave's file name when two are alike."""
-    from . import amiga_whdload
+    from . import amiga_lha, amiga_whdload
     path = Path(path)
-    slaves = _slaves(path)
-    if len(slaves) < 2 or len(amiga_whdload.slave_choice(slaves, archive_name=path.name)) == 1:
-        return []
     try:
         if path.stat().st_size > MAX_ARCHIVE_BYTES:
             return []
-        blob = path.read_bytes()
-        from . import amiga_lha
+        blob = path.read_bytes()             # read once: the listing and the slaves' names come from these bytes
+        slaves = _game_slaves(blob, path.name)
+        if not slaves:
+            return []
         names = []
         for member in slaves:
             slave = amiga_whdload.slave_header(amiga_whdload.hunks(amiga_lha.extract(blob, member)))
@@ -78,6 +77,15 @@ def variants(path: Path) -> list[tuple[str, str]]:
     except (OSError, ValueError):
         return []
     return list(zip((member.name for member in slaves), _distinct_titles(names, [member.name for member in slaves])))
+
+
+def _game_slaves(blob: bytes, archive_name: str) -> list:
+    """The slaves of an archive of several games, each one game (`variants`); empty when the archive is one install or not one."""
+    from . import amiga_lha, amiga_whdload
+    slaves = [m for m in amiga_lha.members(blob) if m.name.lower().endswith('.slave')]
+    if len(slaves) < 2 or len(amiga_whdload.slave_choice(slaves, archive_name=archive_name)) == 1:
+        return []
+    return slaves
 
 
 def _distinct_titles(names: list[str], members: list[str]) -> list[str]:
@@ -189,7 +197,7 @@ def read_input(path, variant: str = '') -> AmigaInput:
     if size > MAX_ARCHIVE_BYTES:
         raise ConversionError(f'{path.name} is larger than an Amiga floppy install ({size} bytes).')
     blob = path.read_bytes()
-    if variant and variant not in {name for name, _ in variants(path)}:
+    if variant and variant not in {m.name for m in _game_slaves(blob, path.name)}:
         raise ConversionError(f'{path.name} holds no game {variant!r} among several.')
     try:
         install = amiga_whdload.install(blob, choose=variant or None, archive_name=path.name)

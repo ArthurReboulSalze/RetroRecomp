@@ -116,13 +116,17 @@ class AmigaProfile(SystemProfile):
     def read_rom(self, path: Path, variant: str = ''):
         """The install; `variant` names one game of an archive of several (`variants`). Without it such an archive is refused
         with its reason, which the row shows (`refusal`, batch.identify)."""
-        from ..amiga import no_install_reason, read_input, slave_member, variants
-        if not variant and slave_member(path) is None and variants(path):
-            refused = UnsupportedConsoleError(no_install_reason(path))
-            refused.detected_system = self.id
-            refused.refusal = 'amiga_several_games'      # read by batch.identify
-            raise refused
-        return read_input(path, variant)
+        from ..amiga import no_install_reason, read_input, variants
+        from ..core import ConversionError
+        try:
+            return read_input(path, variant)
+        except ConversionError:
+            if variant or not variants(path):     # asked only when the archive was refused: one read more, never on a game of one
+                raise
+        refused = UnsupportedConsoleError(no_install_reason(path))
+        refused.detected_system = self.id
+        refused.refusal = 'amiga_several_games'      # read by batch.identify: batch.identify_all then asks for the games
+        raise refused
 
     def variants(self, path: Path) -> list[tuple[str, str]]:
         """The games of an archive of several, as (key, title): the generic hook of docs/ARCHITECTURE.md (« Variants »)."""
