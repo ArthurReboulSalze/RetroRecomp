@@ -1365,7 +1365,7 @@ X68000 too, without asking again**.
   Amiga's HELP stays on Insert. The consoles and the arcade boards are unchanged.
   * **How.** The rule already existed as an options row, « F1-F10 keys: Retro-Recomp / <the computer> » (`rr_options_keyboard`,
     `fkeys_machine`): it was off by default and only the X68000, the Amiga, the Atari ST and the MSX (F1-F5) offered it. It is now **on by
-    default** on all six (`native/game_options.h`: absent means the computer's; a player's own `fkeys_machine=0` is kept), the CPC, the
+    default** on the five computers that have function keys (`native/game_options.h`: absent means the computer's; a player's own `fkeys_machine=0` is kept), the CPC, the
     MSX set `machine_fkeys = 10` like the others, and the last guest function key is read from `machine_fkeys` in `rrhk_computer.inc`.
     **A key must never reach neither side** (the review of this decision): only the keys the guest HAS go to it. The CPC maps F1-F9 and F10
     to its f1-f9 and f0 (the keypad's keys press them as before), the MSX maps F1-F5 and sends F6-F10 as Shift+F1-F5, the Amiga, the Atari ST
@@ -1374,14 +1374,15 @@ X68000 too, without asking again**.
   * **A host shortcut stays whole.** A function key the host took when it went down stays the host's until it is let go (so letting Ctrl go
     first does not hand the F key to the guest), and the Ctrl of that shortcut is not the guest's while it is held (it would press SYMBOL SHIFT on
     the Spectrum, CTRL at an MSX boot, a fire key elsewhere). The few frames between the Ctrl press and the F key cannot be taken back: Ctrl is the
-    guest's own key and a game may read it in that time.
+    guest's own key and a game may read it in that time. Ctrl is taken only when it is what made the key the host's: on the Spectrum (whose F keys are the host's with or without Ctrl) a
+    SYMBOL SHIFT held while F8 is tapped stays held.
   * **The same words everywhere.** `rrhk_ctrl_keys` puts `Ctrl+` before the function keys a text names (help page, options rows, the notice of the
     fallback hints) while `rrhk_fkeys_guest()` holds; it holds with the row on the computer's keys and also with full typing (Ctrl+Alt+K), where
     F1-F10 are the guest's whatever the row says. F12 acts as the menu only from a real key press, never from an options row: the row « F12 Record
     fallback hints » toggles the hints, on a gamepad too. The row remains, to give the keys back to Retro-Recomp; with it set so, F12 is the fallback hints again (the kit's
     own F12). `rrhk_fkeys_guest()` (`rrhk_events.c`) says which of the two rules holds.
   * **What says the keys.** The F1 help page puts `Ctrl+` before each Retro-Recomp function key it names while `rrhk_fkeys_guest()` is true
-    (`help_ctrl_keys` in `rrhk_menu.c`: F1 to F10 and F12, with a modifier before ("Shift+F1" is Ctrl+Shift+F1); not F11), so no machine has a
+    (`rrhk_ctrl_keys` in `rrhk_menu.c`: F1 to F10 and F12, with a modifier before ("Shift+F1" is Ctrl+Shift+F1); not F11), so no machine has a
     text of its own to keep in step and the translations stay the catalogue's; the machine's own lines (« F5 Fast loading », the MSX's
     sprite row) follow. The second page of the computers, the start-up reminder (`rrhk_main.c`, and `rrc_start_notice` for the CPC, the MSX
     and the Spectrum) and the notice of Ctrl+Alt+K say the same. The five-language catalogue is left alone, as it was for the other computer
