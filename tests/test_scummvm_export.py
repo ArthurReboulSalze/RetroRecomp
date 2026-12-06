@@ -211,7 +211,7 @@ class WindowFolderImport(unittest.TestCase):
         from unittest import mock
         with tempfile.TemporaryDirectory() as tmp:
             root, game = self.games(tmp)
-            with mock.patch('retrorecomp.gui_queue.identify', side_effect=RuntimeError('boom')):
+            with mock.patch('retrorecomp.gui_queue.identify_all', side_effect=RuntimeError('boom')):
                 row = self.prepare(game, 'auto')
             self.assertEqual(row['status'], 'invalid')
             self.assertIn('boom', row['item'].error)

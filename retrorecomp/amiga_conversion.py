@@ -863,7 +863,7 @@ def remembered_report(added_instructions: int, added_kick_addresses: int, droppe
 
 
 def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, passes=3, frames=3000, scan_level=None,
-                  emit=print, qualification_events=None, use_remembered=True, dropped_reason=None, trace=None, system='amiga', **unused):
+                  emit=print, qualification_events=None, use_remembered=True, dropped_reason=None, trace=None, system='amiga', variant='', **unused):
     from .amiga import converter_available, read_input
     from . import amiga_whdload
     if not converter_available():
@@ -873,12 +873,13 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     model = MODELS[system]
     started = time.perf_counter()
     level = resolve_scan_level(scan_level)
-    source = read_input(path)
+    source = read_input(path, variant)      # `variant`: one game of an archive of several (amiga.variants)
     # The player's own Kickstart, for an install that asks for one (slave header or resload_LoadKick): chosen from the
     # Options path by content, checked against the request, copied only into this conversion's work folder and the export.
     from . import amiga_kickstart
     try:
-        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path, plain_68000=model is A500)
+        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path, plain_68000=model is A500,
+                                       slave=source.slave_path)
     except ValueError as exc:
         raise ConversionError(str(exc)) from None
     if kick is not None and model is A500 and not amiga_kickstart.runs_on_68000(kick):

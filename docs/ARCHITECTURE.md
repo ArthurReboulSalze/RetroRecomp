@@ -74,6 +74,45 @@ physical ROM banks. Guest PC and mapper state select the appropriate native
 body, reducing dependence on discovering every indirect destination. The
 classic function backend remains available via `--backend functions`.
 
+## Variants: one file, several games
+
+A file the player gives is one game, with one identity: the SHA-256 the
+machine's reader gives it (`read_rom(path).sha256`). A few files hold several
+games: an Amiga WHDLoad archive with two installs (« Bloodwych &amp; Extended
+Levels », one slave each). The batch turns such a file into one item per game
+through an optional profile hook; machines without it are untouched.
+
+- **The hook.** `variants(path)` on the `SystemProfile` returns the games of
+  the file as `(key, title)` pairs, in a stable order. Absent, or fewer than two
+  pairs, means one game: the file is read as before. The batch never names a
+  machine (`batch.source_variants`).
+- **What a variant is.** One game the file holds, named by its `key`: a string
+  the machine chooses that stays the same for the same bytes (the Amiga uses the
+  slave's member name in the archive). `read_rom(path, variant=key)` reads that
+  game; `read_rom(path)` of a file of several games is refused with its reason
+  (an `UnsupportedConsoleError` carrying `refusal`, shown in the row).
+- **Its identity.** The SHA-256 of the text `<file SHA-256>:<key>`, computed by
+  the machine and returned as the read game's `sha256`. A file of one game keeps
+  the file's own SHA-256, exactly as before. The identity is what every record
+  keys on: `BatchItem.sha256`, the report's `rom.sha256`, the export's marker,
+  the library folder, the shared paths and the lobby's dump. The report also
+  records `rom.variant` (the key) and `rom.archive_sha256` (the file's own).
+- **Its title.** The game's own name as the machine reads it (the Amiga: the
+  slave's `ws_name`), made distinct within the file when two are alike; brackets
+  are kept, since they may be all that sets two games apart.
+- **The way back.** A file becomes rows through `batch.identify_all` (window,
+  command line). Everything that starts from a report or a recipe finds its game
+  with `identify(path, system, identity=…)`, which picks the variant whose
+  identity equals the one recorded: the collection's reconversion and upgrade,
+  the recipe mode, the ROM lookup (`RomSources.identities` accepts the file for
+  each of its games). A file none of whose games has that identity is refused,
+  never another game. A queue saved before the `variant` field existed is
+  restored with it empty.
+
+A variant is one game read out of one source file. It is not an edition (two
+dumps of one title, labelled « version A / B » by `batch._variant_titles`), nor
+a bundle (several finished exports packed into one executable afterwards).
+
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Runtime and fallback
 

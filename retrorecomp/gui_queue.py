@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 
 from .dialogs import popup_menu
-from .batch import BatchItem, identify, system_output
+from .batch import BatchItem, identify_all, system_output
 from .publishing import is_pending
 from .report_schema import fallback_summary
 from .paths import ROOT, APP_NAME, games_root, data_directory
@@ -48,6 +48,42 @@ def conversion_log(result: dict, item) -> Path | None:
     if written and Path(written).is_file():
         return Path(written)
     return latest_conversion_log(item.title) if item is not None and getattr(item, 'title', None) else None
+
+
+def _prepare_item(item, set_aside, output):
+    """One identified game and its existing export, without Tk calls."""
+    status = ('skipped' if item.skipped else 'unrecognized' if item.unknown
+              else 'invalid' if item.error else 'waiting')
+    prepared = {'item': item, 'status': status, 'result': None}
+    if set_aside and item.system and not item.error:
+        prepared['set_aside'] = set_aside   # the window says in one line why the menu's choice was set aside
+    if item.error:
+        return prepared
+    folder = system_output(output, item.system)
+    report_path = folder / 'datas/reports' / item.key / 'conversion-report.json'
+    try:
+        report = json.loads(report_path.read_text(encoding='utf-8'))
+        filename = report['executable']
+        if Path(filename).name != filename:
+            raise ValueError('Invalid executable filename in report')
+        if report.get('rebuilt'):
+            raise ValueError('Rebuilt from the executable: no conversion result to show')
+        target = folder / filename
+        if target.is_file() and report.get('rom', {}).get('sha256') == item.sha256:
+            pending = is_pending(target)
+            summary = fallback_summary(report, lenient=True)
+            summary['video_standard'] = summary['video_standard'] or item.video_hint
+            prepared['result'] = dict(status='success', executable=str(target.resolve()), report=str(report_path),
+                pending_install=pending, **summary)
+            if isinstance(report.get('route_verdict'), dict):
+                prepared['result']['route_verdict'] = report['route_verdict']
+            prepared['status'] = ('pending_install' if pending else
+                                  'created_look' if 'route_verdict' in prepared['result'] else
+                                  'created_experimental' if report.get('status') == 'experimental' else 'created')
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return prepared
+
 
 class QueueMixin:
     """The queue of ROMs: restoring it, dropping and importing paths, the list and its menu."""
@@ -273,49 +309,28 @@ class QueueMixin:
         return files, logs
 
     def _prepare_path(self, path, mode, output):
-        """Identify one ROM and read its existing export, without Tk calls."""
+        """Identify one ROM and read its existing export, without Tk calls. A file that holds several games (an Amiga archive
+        of two installs: `batch.identify_all`) gives one row per game: the first here, the others in `also` (`_prepared_rows`)."""
         set_aside = None
         try:
-            item = identify(path, None if mode == 'auto' else mode)
-            if item.skipped:
+            items = identify_all(path, None if mode == 'auto' else mode)
+            if len(items) == 1 and items[0].skipped:
                 # The console menu settles only a file nothing recognises (a dump without a header): a cartridge
                 # recognised as another machine's is converted for that machine, never refused for the menu (Arthur,
                 # 13 Nov 2026). The item keeps no choice, so the check before conversion reads it as Automatic.
-                set_aside, item = mode, identify(path, None)
+                set_aside, items = mode, identify_all(path, None)
         except Exception as exc:        # a reader that fails is one row in error, never a scan that stops in silence
-            item = BatchItem(Path(path), Path(path).stem, error=f'{type(exc).__name__}: {exc}',
-                             selected_system='' if mode == 'auto' else mode)
-        status = ('skipped' if item.skipped else 'unrecognized' if item.unknown
-                  else 'invalid' if item.error else 'waiting')
-        prepared = {'item': item, 'status': status, 'result': None}
-        if set_aside and item.system and not item.error:
-            prepared['set_aside'] = set_aside   # the window says in one line why the menu's choice was set aside
-        if item.error:
-            return prepared
-        folder = system_output(output, item.system)
-        report_path = folder / 'datas/reports' / item.key / 'conversion-report.json'
-        try:
-            report = json.loads(report_path.read_text(encoding='utf-8'))
-            filename = report['executable']
-            if Path(filename).name != filename:
-                raise ValueError('Invalid executable filename in report')
-            if report.get('rebuilt'):
-                raise ValueError('Rebuilt from the executable: no conversion result to show')
-            target = folder / filename
-            if target.is_file() and report.get('rom', {}).get('sha256') == item.sha256:
-                pending = is_pending(target)
-                summary = fallback_summary(report, lenient=True)
-                summary['video_standard'] = summary['video_standard'] or item.video_hint
-                prepared['result'] = dict(status='success', executable=str(target.resolve()), report=str(report_path),
-                    pending_install=pending, **summary)
-                if isinstance(report.get('route_verdict'), dict):
-                    prepared['result']['route_verdict'] = report['route_verdict']
-                prepared['status'] = ('pending_install' if pending else
-                                      'created_look' if 'route_verdict' in prepared['result'] else
-                                      'created_experimental' if report.get('status') == 'experimental' else 'created')
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
-            pass
+            items = [BatchItem(Path(path), Path(path).stem, error=f'{type(exc).__name__}: {exc}',
+                               selected_system='' if mode == 'auto' else mode)]
+        prepared = _prepare_item(items[0], set_aside, output)
+        if len(items) > 1:
+            prepared['also'] = [_prepare_item(item, set_aside, output) for item in items[1:]]
         return prepared
+
+    @staticmethod
+    def _prepared_rows(prepared) -> list:
+        """The rows one prepared file gives: itself, then the other games it holds (`_prepare_path`)."""
+        return [prepared, *prepared.get('also', ())]
 
     def _insert_prepared(self, prepared):
         item, status, result = prepared['item'], prepared['status'], prepared['result']
@@ -355,8 +370,8 @@ class QueueMixin:
             if path.resolve() in existing:
                 self.already_queued(existing[path.resolve()])
                 continue
-            prepared = self._prepare_path(path, self.system_mode, output)
-            existing[prepared['item'].path] = self._insert_prepared(prepared)
+            for prepared in self._prepared_rows(self._prepare_path(path, self.system_mode, output)):
+                existing[prepared['item'].path] = self._insert_prepared(prepared)
         self._finish_adding()
 
     def import_paths(self, paths):
@@ -411,7 +426,7 @@ class QueueMixin:
                             if prepared['status'] in ('unrecognized', 'invalid'):
                                 refused.add(path)
                             existing.add(prepared['item'].path)
-                            state['ready'].append(prepared)
+                            state['ready'].extend(self._prepared_rows(prepared))
                         else:
                             state['again'].append(path.resolve())     # already in the queue (already_queued)
                     except OSError:

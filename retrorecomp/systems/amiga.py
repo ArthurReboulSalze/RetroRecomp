@@ -92,14 +92,9 @@ class AmigaProfile(SystemProfile):
             return None
         if not self.available():
             raise UnsupportedConsoleError('The Commodore Amiga profile is unavailable in this installation.')
-        from ..amiga import no_install_reason, slave_member, slave_members
-        if slave_member(path) is None:
-            if len(slave_members(path)) > 1:
-                # An Amiga archive all the same: the row names the machine and says why, not « Unknown console ».
-                refused = UnsupportedConsoleError(no_install_reason(path))
-                refused.detected_system = 'a1200' if selected_system == 'a1200' or path.parent.name.lower() in A1200_FOLDERS else self.id
-                refused.refusal = 'amiga_several_games'      # read by batch.identify
-                raise refused
+        from ..amiga import no_install_reason, slave_member, variants
+        # An archive of several games (`variants`) is the machine's too: each game becomes its own row (batch.identify_all).
+        if slave_member(path) is None and not variants(path):
             raise UnsupportedConsoleError(no_install_reason(path))
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Commodore Amiga; choose Automatic or Commodore Amiga.', self.id)
@@ -118,9 +113,21 @@ class AmigaProfile(SystemProfile):
         names.append(archive_title(Path(path).stem))
         return tuple(dict.fromkeys(name for name in names if name))
 
-    def read_rom(self, path: Path):
-        from ..amiga import read_input
-        return read_input(path)
+    def read_rom(self, path: Path, variant: str = ''):
+        """The install; `variant` names one game of an archive of several (`variants`). Without it such an archive is refused
+        with its reason, which the row shows (`refusal`, batch.identify)."""
+        from ..amiga import no_install_reason, read_input, slave_member, variants
+        if not variant and slave_member(path) is None and variants(path):
+            refused = UnsupportedConsoleError(no_install_reason(path))
+            refused.detected_system = self.id
+            refused.refusal = 'amiga_several_games'      # read by batch.identify
+            raise refused
+        return read_input(path, variant)
+
+    def variants(self, path: Path) -> list[tuple[str, str]]:
+        """The games of an archive of several, as (key, title): the generic hook of docs/ARCHITECTURE.md (« Variants »)."""
+        from ..amiga import variants
+        return variants(path)
 
     def default_video_mode(self, path): return 'native'
 
@@ -175,12 +182,14 @@ class Amiga1200Profile(AmigaProfile):
             return None
         if not self.available():
             raise UnsupportedConsoleError('The Commodore Amiga 1200 profile is unavailable in this installation.')
-        from ..amiga import no_install_reason, slave_member, slave_wants_a1200
-        if slave_member(path) is None:
+        from ..amiga import no_install_reason, slave_member, slave_wants_a1200, variants
+        games = [key for key, _ in variants(path)] if slave_member(path) is None else [None]
+        if not games:
             if selected_system == self.id:
                 raise UnsupportedConsoleError(no_install_reason(path))
             return None
-        if selected_system == self.id or path.parent.name.lower() in A1200_FOLDERS or slave_wants_a1200(path):
+        # An archive of several games is the Amiga 1200's when any of its games asks for a 68020 or AGA: one machine per archive.
+        if selected_system == self.id or path.parent.name.lower() in A1200_FOLDERS or any(slave_wants_a1200(path, key) for key in games):
             return self
         return None
 

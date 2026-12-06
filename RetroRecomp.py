@@ -19,7 +19,7 @@ from retrorecomp.core import ConversionError, convert, dependencies, read_rom
 from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
 from retrorecomp.i18n import log_text
-from retrorecomp.batch import identify, convert_batch, system_output
+from retrorecomp.batch import identify_all, convert_batch, system_output
 from retrorecomp.systems import MASTER_SYSTEM, available_profiles, profile_for_path
 from retrorecomp.systems.registry import discover_games
 PROFILES = available_profiles()
@@ -560,7 +560,8 @@ def main() -> int:
                     parser.error(sentences[0] if sentences else "Add ROMs or a folder with --rom-dir.")
                 for sentence in sentences:
                     print(sentence, file=sys.stderr)
-                items = [identify(p, None if args.system == 'auto' else args.system) for p in paths]
+                # A file that holds several games (an Amiga archive of two installs) gives one item per game.
+                items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
                 machine = machine_keywords(args)
                 # The only firmware the shared base's keys depend on: the Neo Geo BIOS (shared_batch.rom_keys).
                 ng_bios = machine.get('ng_bios')
@@ -625,14 +626,16 @@ def main() -> int:
                     args.rom = patched.path
                 elif args.patch_name or args.patch_system:
                     raise ValueError('--patch-name and --patch-system go with --patch.')
-                item = identify(args.rom, None if args.system == 'auto' else args.system)
-                if args.title:
-                    item.title = args.title
-                item.cover = args.cover
-                kept = {} if explicit_language or not item.system else game_languages(
-                    [system_output(args.output or games_root(), item.system)])
+                # A file that holds several games (an Amiga archive of two installs) converts each of them; --title names a lone game.
+                items = identify_all(args.rom, None if args.system == 'auto' else args.system)
+                for item in items:
+                    if args.title and len(items) == 1:
+                        item.title = args.title
+                    item.cover = args.cover
+                kept = {} if explicit_language or not items[0].system else game_languages(
+                    [system_output(args.output or games_root(), items[0].system)])
                 try:
-                    record = convert_batch([item], args.output or games_root(), profile=args.profile,
+                    record = convert_batch(items, args.output or games_root(), profile=args.profile,
                         emit=lambda text: log_to(log_text(text, args.language)),
                         prepare_shared=True,
                         passes=args.passes, frames=args.frames, backend=args.backend, language=args.language,
@@ -645,16 +648,20 @@ def main() -> int:
                 finally:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
-                result = record['games'][0]
-                if result['status'] == 'error' and result.get('conversion_log'):
-                    print(f"Retro-Recomp: the conversion log: {result['conversion_log']}", file=sys.stderr)
-                if result['status'] not in ('success', 'current'):
-                    raise (ValueError if result['status'] == 'unrecognized' else ConversionError)(result['message'])
-                game_output = Path(result['executable']).parent.resolve()
-                if game_output not in kept:
-                    save_game_language(game_output, args.language)
+                results = record['games']
+                for result in results:
+                    if result['status'] == 'error' and result.get('conversion_log'):
+                        print(f"Retro-Recomp: the conversion log: {result['conversion_log']}", file=sys.stderr)
+                for result in results:
+                    if result['status'] not in ('success', 'current'):
+                        raise (ValueError if result['status'] == 'unrecognized' else ConversionError)(result['message'])
+                for result in results:
+                    game_output = Path(result['executable']).parent.resolve()
+                    if game_output not in kept:
+                        save_game_language(game_output, args.language)
                 if args.json:
-                    emit_json(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+                    # One game: its result, as always; a file of several games: the list of their results.
+                    emit_json(json.dumps(results[0] if len(results) == 1 else results, indent=2, ensure_ascii=False, default=str))
         return 0
     except (ConversionError, OSError, TimeoutError, ValueError) as exc:
         message = log_text(str(exc), getattr(args, "language", None) or "en")

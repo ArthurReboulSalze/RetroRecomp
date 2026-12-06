@@ -33,6 +33,17 @@ class ProfileTests(unittest.TestCase):
         path.write_bytes(blob)
         return path
 
+    def assert_several_games(self, path, slaves):
+        """An archive of several games: no slave is guessed for it. It is the Amiga's, each slave one game (`amiga.variants`); read
+        without naming one, it is refused with its reason."""
+        self.assertIsNone(amiga.slave_member(path))
+        self.assertIs(profile_for_path(path), get_profile('amiga'))
+        self.assertEqual([key for key, _ in amiga.variants(path)], list(slaves))
+        with self.assertRaisesRegex(UnsupportedConsoleError, 'holds several WHDLoad slaves'):
+            get_profile('amiga').read_rom(path)
+        with self.assertRaises(ConversionError):
+            amiga.read_input(path)
+
     def test_the_profile_says_what_it_is(self):
         profile = get_profile('amiga')
         self.assertEqual((profile.name, profile.status, profile.linux, profile.developer_only),
@@ -90,14 +101,10 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsupportedConsoleError, 'no WHDLoad slave'):
             profile_for_path(path)
 
-    def test_two_slaves_are_refused_not_guessed(self):
+    def test_two_slaves_are_two_games_never_one_guessed(self):
         path = self.write(install('Game/One.Slave', 'Game/Two.Slave'))
-        self.assertIsNone(amiga.slave_member(path))
         self.assertEqual(amiga.slave_members(path), ['Game/One.Slave', 'Game/Two.Slave'])
-        with self.assertRaises(UnsupportedConsoleError):
-            profile_for_path(path)
-        with self.assertRaises(ConversionError):
-            amiga.read_input(path)
+        self.assert_several_games(path, ('Game/One.Slave', 'Game/Two.Slave'))
 
     def test_the_game_slave_beside_its_intro_editor_or_helper_is_chosen_as_the_conversion_chooses(self):
         # The detection used to refuse every archive with two slaves while the install itself chose the game's: 25 archives of
@@ -121,20 +128,15 @@ class ProfileTests(unittest.TestCase):
                 blob = (level1(names[0], hunk_file(slave_code())) + level1(names[1], hunk_file(slave_code(kick=None, version=16)))
                         + level1('Game/data/Disk.1', b'\x01' * 64) + b'\x00')
                 path = self.write(blob)
-                self.assertIsNone(amiga.slave_member(path))
-                with self.assertRaisesRegex(UnsupportedConsoleError, 'holds several WHDLoad slaves'):
-                    profile_for_path(path)
-                with self.assertRaises(ConversionError):
-                    amiga.read_input(path)
+                self.assert_several_games(path, names)
+                # Two slaves of one name: their folders set the two games apart.
+                self.assertEqual([title for _, title in amiga.variants(path)],
+                                 ['Synthetic Game (' + names[0].split('/')[-2] + ')', 'Synthetic Game (' + names[1].split('/')[-2] + ')'])
 
     def test_a_collection_of_games_is_refused_not_guessed(self):
         # A game and its data disk, or a series in one archive: no slave is named as the install's folder.
         path = self.write(install('Pack/Populous.Slave', 'Pack/Challenge.Slave'))
-        self.assertIsNone(amiga.slave_member(path))
-        with self.assertRaisesRegex(UnsupportedConsoleError, 'holds several WHDLoad slaves'):
-            profile_for_path(path)
-        with self.assertRaises(ConversionError):
-            amiga.read_input(path)
+        self.assert_several_games(path, ('Pack/Populous.Slave', 'Pack/Challenge.Slave'))
 
     def test_the_game_is_found_however_the_install_is_packed(self):
         # A player's 3DPool and Bart archives (Discord, 4 December 2026) were refused: the rule asked only the archive's first
@@ -158,9 +160,7 @@ class ProfileTests(unittest.TestCase):
                                # a game and its data disk: the archive's name never settles a folder that names no slave
             with self.subTest(names):
                 path = self.write(install(*names), archive)
-                self.assertIsNone(amiga.slave_member(path))
-                with self.assertRaises(UnsupportedConsoleError):
-                    profile_for_path(path)
+                self.assert_several_games(path, names)
                 path.unlink()
 
     def test_every_archive_chosen_before_keeps_its_slave(self):
@@ -172,9 +172,9 @@ class ProfileTests(unittest.TestCase):
         from retrorecomp.batch import identify
         path = self.write(install('Pack/Populous.Slave', 'Pack/Challenge.Slave'))
         with self.assertRaises(UnsupportedConsoleError) as caught:
-            profile_for_path(path)
+            get_profile('amiga').read_rom(path)
         self.assertEqual((caught.exception.detected_system, caught.exception.refusal), ('amiga', 'amiga_several_games'))
-        item = identify(path)
+        item = identify(path)        # read as one game (a caller that does not ask for its games): refused, with its reason
         self.assertEqual((item.system, item.refusal, item.unknown), ('amiga', 'amiga_several_games', False))
         self.assertIn('holds several WHDLoad slaves', item.error)
         a1200 = self.folder / 'amiga1200'
@@ -192,7 +192,7 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(amiga.SEVERAL_SLAVES, STRINGS['amiga_several_slaves'][0])
         path = self.write(install('Game/One.Slave', 'Game/Two.Slave'))
         with self.assertRaises(UnsupportedConsoleError) as caught:
-            profile_for_path(path)
+            get_profile('amiga').read_rom(path)
         message = str(caught.exception)
         self.assertIn('holds several WHDLoad slaves (One.Slave, Two.Slave): one install per archive is expected.', message)
         self.assertNotIn('no WHDLoad slave', message)
@@ -208,7 +208,7 @@ class ProfileTests(unittest.TestCase):
     def test_a_long_list_of_slaves_is_shortened(self):
         path = self.write(install(*(f'Game/S{n}.Slave' for n in range(5))))
         with self.assertRaises(UnsupportedConsoleError) as caught:
-            profile_for_path(path)
+            get_profile('amiga').read_rom(path)
         self.assertIn('(S0.Slave, S1.Slave, S2.Slave, …)', str(caught.exception))
 
     def test_a_file_that_is_not_an_archive_is_refused(self):
@@ -223,6 +223,154 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaisesRegex(UnsupportedConsoleError, 'unavailable'):
                 profile_for_path(path)
 
+
+
+class SeveralGamesTests(unittest.TestCase):
+    """An archive of several games (« Bloodwych&ExtendedLevels.lha », B22 of the feedback register) gives one game per slave, each
+    with its own identity, row, report and export; every way back to a game (reconversion, upgrade, the ROM lookup, multiplayer)
+    finds it again from the identity its report recorded (docs/ARCHITECTURE.md, « Variants »)."""
+    SLAVES = ('Pack/Populous.Slave', 'Pack/Challenge.Slave')
+
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        available = patch('retrorecomp.amiga.converter_available', return_value=True)
+        available.start()
+        self.addCleanup(available.stop)
+        self.path = self.folder / 'Pack.lha'
+        self.path.write_bytes(install(*self.SLAVES))
+        self.archive = hashlib.sha256(self.path.read_bytes()).hexdigest()
+
+    def identity(self, slave):
+        return hashlib.sha256(f'{self.archive}:{slave}'.encode()).hexdigest()
+
+    def test_each_game_is_its_own_row_with_its_own_identity_and_title(self):
+        from retrorecomp.batch import identify_all
+        items = identify_all(self.path)
+        self.assertEqual([(i.system, i.variant, i.sha256, i.error) for i in items],
+                         [('amiga', slave, self.identity(slave), '') for slave in self.SLAVES])
+        self.assertEqual([i.title for i in items], ['Synthetic Game (Populous)', 'Synthetic Game (Challenge)'])
+        self.assertEqual(len({i.key for i in items}), 2)          # two report folders, two exports
+        source = amiga.read_input(self.path, self.SLAVES[1])
+        self.assertEqual((source.sha256, source.game_key, source.slave_path), (self.identity(self.SLAVES[1]),) * 2 + (self.SLAVES[1],))
+        self.assertEqual({key: source.metadata()[key] for key in ('sha256', 'variant', 'archive_sha256')},
+                         {'sha256': self.identity(self.SLAVES[1]), 'variant': self.SLAVES[1], 'archive_sha256': self.archive})
+        self.assertEqual(source.data(), self.path.read_bytes())    # the archive is checked by its own SHA-256
+        self.path.write_bytes(self.path.read_bytes() + b'\0')
+        with self.assertRaisesRegex(ConversionError, 'changed during the conversion'):
+            source.data()
+        with self.assertRaisesRegex(ConversionError, 'no game'):
+            amiga.read_input(self.path, 'Pack/Other.Slave')
+
+    def test_an_archive_of_one_game_keeps_the_archive_identity(self):
+        from retrorecomp.batch import identify_all
+        one = self.folder / 'One.lha'
+        one.write_bytes(install('Game/Intro.Slave', 'Game/Game.Slave'))
+        (item,) = identify_all(one)
+        self.assertEqual((item.variant, item.sha256), ('', hashlib.sha256(one.read_bytes()).hexdigest()))
+        self.assertEqual(amiga.variants(one), [])
+        self.assertNotIn('variant', amiga.read_input(one).metadata())
+
+    def test_a_report_finds_its_game_again_reconversion_upgrade_and_rom_lookup(self):
+        # What a report records: rom.sha256 (the game's identity) and source_rom. The collection's reconversion and upgrade
+        # (gui_collection: identify with identity=game.identity) and the recipe mode (netplay_recipe.run_job: identity=the
+        # recipe's rom_sha256) find the game by it; the ROM lookup (rom_sources) accepts the archive for each of its games.
+        import json
+        from types import SimpleNamespace
+        from retrorecomp.batch import identify
+        from retrorecomp.rom_sources import RomSources
+        for slave in self.SLAVES:
+            with self.subTest(slave):
+                found = identify(self.path, 'amiga', identity=self.identity(slave))
+                self.assertEqual((found.variant, found.sha256, found.error), (slave, self.identity(slave), ''))
+                report = self.folder / 'conversion-report.json'
+                report.write_text(json.dumps({'source_rom': str(self.path), 'rom': {'sha256': self.identity(slave)}}), encoding='utf-8')
+                game = SimpleNamespace(system='amiga', identity=self.identity(slave), source='', report=str(report), title='Game')
+                sources = RomSources(self.folder / 'index')
+                self.assertTrue(sources.matches(self.path, game))
+                self.assertEqual(sources.resolve([game], {})[0][1], self.path)
+                self.assertTrue(RomSources(self.folder / 'index').matches(self.path, game))     # from the saved index
+        stranger = identify(self.path, 'amiga', identity='0' * 64)       # no game of this archive: refused, never another game
+        self.assertEqual((stranger.variant, stranger.refusal), ('', 'amiga_several_games'))
+        self.assertTrue(stranger.error)
+
+    def test_multiplayer_tells_the_games_of_one_archive_apart(self):
+        # The lobby finds the guest's export by the machine and the dump the report recorded (rom.sha256, the game's identity).
+        from retrorecomp.netplay import control, lobby_check
+        from tests.test_netplay_lobby import Scratch, report
+        first, second = (self.identity(slave) for slave in self.SLAVES)
+        mine = Scratch(self)
+        mine.add(report(machine='amiga', rom=second), machine='amiga', rom=second)
+        picks = [lobby_check.game_from_report(report(machine='amiga', rom=rom), 'Game').game for rom in (first, second)]
+        self.assertEqual([pick.rom for pick in picks], [bytes.fromhex(first), bytes.fromhex(second)])
+        self.assertEqual(mine.library().check(picks[0]).status, control.CHECK_MISSING)      # the other game of the archive
+        self.assertNotEqual(mine.library().check(picks[1]).status, control.CHECK_MISSING)
+
+    def test_the_conversion_is_given_its_game(self):
+        from retrorecomp.batch import convert_batch, identify_all
+        seen = []
+
+        def compiler(path, *, output, title, variant='', **options):
+            seen.append((variant, title))
+            output.mkdir(parents=True, exist_ok=True)
+            exe = output / 'Game.exe'
+            exe.write_bytes(b'MZ authored')
+            (output / 'conversion-report.json').write_text('{"executable": "Game.exe", "rom": {"name": "Pack.lha"}, '
+                                                            '"final_checks": [{"interpreter_percent": 0}]}', encoding='utf-8')
+            return exe
+        with patch('retrorecomp.systems.amiga.AmigaProfile.convert', side_effect=compiler):
+            record = convert_batch(identify_all(self.path), self.folder / 'Games', emit=lambda _: None)
+        self.assertEqual(sorted(seen), sorted((slave, title) for slave, title in amiga.variants(self.path)))
+        self.assertEqual([game['sha256'] for game in record['games']], [self.identity(slave) for slave in self.SLAVES])
+        self.assertEqual(record['succeeded'], 2)
+
+    def test_the_kickstart_asked_for_is_the_chosen_games(self):
+        from retrorecomp import amiga_kickstart
+        both = self.folder / 'Kick.lha'
+        both.write_bytes(level1('Pack/Plain.Slave', hunk_file(slave_code())) + level1('Pack/Kick.Slave', hunk_file(slave_code(kick=['34005.a500'])))
+                         + level1('Pack/data/Disk.1', b'\x01' * 64) + b'\x00')
+        self.assertIsNone(amiga_kickstart.kickstart_request(both))
+        self.assertIsNone(amiga_kickstart.kickstart_request(both, 'Pack/Plain.Slave'))
+        self.assertIsNotNone(amiga_kickstart.kickstart_request(both, 'Pack/Kick.Slave'))
+
+    def test_one_machine_per_archive_the_amiga_1200_when_a_game_asks_for_it(self):
+        from retrorecomp.batch import identify_all
+        aga = self.folder / 'Aga.lha'
+        aga.write_bytes(level1('Pack/Plain.Slave', hunk_file(slave_code())) + level1('Pack/Aga.Slave', hunk_file(slave_code(flags=0x1002 | 1 << 5)))
+                        + level1('Pack/data/Disk.1', b'\x01' * 64) + b'\x00')
+        self.assertEqual([item.system for item in identify_all(aga)], ['a1200', 'a1200'])
+        folder = self.folder / 'amiga1200'
+        folder.mkdir()
+        moved = folder / self.path.name
+        self.path.replace(moved)
+        self.assertEqual([(item.system, item.error) for item in identify_all(moved)], [('a1200', '')] * 2)
+        self.assertEqual([item.system for item in identify_all(moved, 'amiga')], ['amiga', 'amiga'])
+
+    def test_the_window_adds_one_row_per_game(self):
+        from types import SimpleNamespace
+        from retrorecomp.gui_queue import QueueMixin
+        prepared = QueueMixin._prepare_path(SimpleNamespace(), self.path, 'auto', self.folder / 'Games')
+        rows = QueueMixin._prepared_rows(prepared)
+        self.assertEqual([(row['status'], row['item'].variant) for row in rows], [('waiting', slave) for slave in self.SLAVES])
+
+    def test_a_queue_saved_before_the_variant_field_is_still_restored(self):
+        import json
+        from retrorecomp.batch import BatchItem, identify_all
+        from retrorecomp.queue_state import BatchJournal, recover
+        items = identify_all(self.path)
+        journal = BatchJournal.create(self.folder / 'queue', items, self.folder / 'Games')
+        journal.close()
+        restored = recover(self.folder / 'queue')
+        self.assertEqual([item.variant for item in restored.pending_items()], list(self.SLAVES))
+        restored.close()
+        definition = json.loads(journal.path.read_text())
+        for row in definition['items']:
+            del row['variant'], row['refusal']                          # as 1.14 wrote it
+        journal.path.write_text(json.dumps(definition))
+        restored = recover(self.folder / 'queue')
+        self.assertEqual([item.variant for item in restored.pending_items()], ['', ''])
+        restored.close()
 
 class AvailabilityTests(unittest.TestCase):
     def test_the_profile_is_offered_only_when_its_converter_files_are_installed(self):

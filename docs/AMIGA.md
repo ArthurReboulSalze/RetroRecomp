@@ -25,9 +25,11 @@ core's interpreter; it cannot be compared with the figures of a machine whose ga
 A `.lha` that holds no slave is refused with a sentence. With several slaves (40 of the 4,788 archives of the maintainer's library), the one
 named as the install's folder is the game and its intro, editor or helper slaves stay aside (25 of the 40; the report names the slave used, and the others in `other_slaves`);
 when that same slave is also kept in the data folder, the copy in the install's folder is taken (4 of the 40). An archive where no single
-slave is named so, a collection such as Dizzy Collection, Populous 2 & Challenge Games or Time Runners Series (11 of the 40), is refused
-with a sentence that says it holds several slaves, never guessed; its row names the Amiga and says « Several games · not converted »
-(next release; before, « Unknown console »). The install's folder is found wherever it sits in the archive (next release): inside
+slave is named so, a collection such as Dizzy Collection, Populous 2 & Challenge Games or Time Runners Series (11 of the 40), is never
+guessed: from the next release each of its slaves is a game of its own, one row each, with its own identity (the SHA-256 of
+« archive SHA-256:slave member name »), report, library folder and export, titled with the slave's own name
+([variants](ARCHITECTURE.md#variants-one-file-several-games)); before, it was refused (« Unknown console »). A machine is chosen per
+archive: the Amiga 1200 when it sits in an Amiga 1200 folder or one of its games asks for a 68020 or AGA. The install's folder is found wherever it sits in the archive (next release): inside
 another folder, with its release in its name (`3DPool_v1.2_0621/`) or, for slaves at the archive's root, the archive's own name.
 The archive's first folder is still asked first: on the 4,788 archives the same 29 slaves are chosen and the same 11 archives refused.
 The detection and the conversion choose with the same rule (`amiga_whdload.slave_choice`, 1.10.0). The archive is read in place and never

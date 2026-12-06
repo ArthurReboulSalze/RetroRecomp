@@ -181,6 +181,10 @@ failure; scripts that test for 1 should test for non-zero.
 | `doctor` | the content of `doctor.json` (`converter system resources dependencies shared_base redacted files`) and `bundle` |
 | `inspect`, `memory`, `recipe`, `convert`, `batch`, `setup` | what they print without `--json` (the ROM's metadata, the record of the batch...), inside `result` |
 
+A file that holds several games (an Amiga archive of two WHDLoad installs: [variants](ARCHITECTURE.md#variants-one-file-several-games))
+gives one game per install: `batch` lists each in its record, and `convert` converts each, its `result` being then the list of their
+results (one game: its result, as before).
+
 ## Where things are
 
 | What | Where |

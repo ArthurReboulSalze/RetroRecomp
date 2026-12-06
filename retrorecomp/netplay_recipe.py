@@ -423,7 +423,7 @@ def run_job(job_path: Path) -> int:
         recipe = validate_recipe(job['recipe'])
         # The ordinary import, into the recipe's own banks (knowledge.imported_path in recipe mode).
         result['imported'] = import_document(copy.deepcopy(recipe['paths']))
-        item = identify(Path(job['rom']), recipe['system'])
+        item = identify(Path(job['rom']), recipe['system'], identity=recipe['rom_sha256'])
         if item.error or item.sha256 != recipe['rom_sha256']:
             raise RecipeError('rom', item.error or 'The dump is not the one the recipe names.')
         item.title = recipe['title']
