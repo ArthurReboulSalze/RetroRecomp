@@ -70,6 +70,7 @@ struct Gate {
         i64 frame = 0, runFrame = -1, loadSeen = 0, readyFor = 0, jams = 0;
         u64 picture = 0xcbf29ce484222325ull, sound = 0xcbf29ce484222325ull;
         i64 samples = 0;
+        u8 stick[2] = { 0, 0 };     // what the player holds on ports 1 and 2: fire 1, up 2, down 4, left 8, right 16
     } host;
 
     /* What the last frame's hook saw, printed at the end: the machine as the original loop leaves it, whatever the loop. */
@@ -212,6 +213,11 @@ struct Gate {
         auto move = what.size() > 1 ? stick.find(what.substr(0, what.size() - 1)) : stick.end();
         if (move != stick.end() && (what.back() == '1' || what.back() == '2')) {
             (what.back() == '1' ? c64.port1 : c64.port2).joystick.trigger(down ? move->second.first : move->second.second);
+            static const std::map<string, std::pair<u8, u8>> bits = { { "fire", { 1, 1 } }, { "up", { 2, 6 } }, { "down", { 4, 6 } },
+                                                                      { "left", { 8, 24 } }, { "right", { 16, 24 } } };
+            auto &held = host.stick[what.back() - '1'];
+            auto [bit, axis] = bits.at(what.substr(0, what.size() - 1));
+            held = down ? u8((held & ~axis) | bit) : u8(held & ~axis);
         } else if (named.count(what)) {
             down ? c64.keyboard.press(named.at(what)) : c64.keyboard.release(named.at(what));
         } else {
@@ -372,7 +378,19 @@ struct Gate {
         c64.save(state.data());
         return state;
     }
-    void load(const Bytes &state) { c64.load(state.data()); }
+    /* A snapshot load releases the joysticks (JoystickBase.cpp: the port's state is the host's, not the machine's), so the host
+       holds again what the player holds. Without it a load while fire is held lets go of fire (found by T3 on Mayhem, frame 5673). */
+    void load(const Bytes &state)
+    {
+        c64.load(state.data());
+        for (int p = 0; p < 2; p++) {
+            auto &stick = (p == 0 ? c64.port1 : c64.port2).joystick;
+            u8 held = host.stick[p];
+            if (held & 1) stick.trigger(GamePadAction::PRESS_FIRE);
+            if (held & 6) stick.trigger(held & 2 ? GamePadAction::PULL_UP : GamePadAction::PULL_DOWN);
+            if (held & 24) stick.trigger(held & 8 ? GamePadAction::PULL_LEFT : GamePadAction::PULL_RIGHT);
+        }
+    }
 
     static u64 hashOf(const Bytes &state) { return mix(0xcbf29ce484222325ull, state.data(), state.size()); }
 
