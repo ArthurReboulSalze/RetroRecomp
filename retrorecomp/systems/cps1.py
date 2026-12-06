@@ -102,6 +102,12 @@ class Cps1Profile(SystemProfile):
         from ..cover_sources import catalogue_sets
         return catalogue_sets(FAMILY.catalogue.games(), path)
 
+    def patched_set_name(self, path: Path, members) -> str | None:
+        # A patched ZIP is named after the one set the patches completed (rom_patch's romset route), or refused (capcom_sets).
+        from ..cps1 import FAMILY
+        from ..capcom_sets import patched_set_name
+        return patched_set_name(FAMILY, path, members)
+
     def convert(self, path: Path, **options) -> Path:
         from ..cps1_conversion import convert
         return convert(path, **options)

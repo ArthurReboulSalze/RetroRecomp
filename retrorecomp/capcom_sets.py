@@ -112,6 +112,32 @@ def _parent_path(path: Path, game: dict) -> Path | None:
     return parent if parent.is_file() and parent.resolve() != path.resolve() else None
 
 
+def patched_set_name(family: Family, source: Path, members, games: list[dict] | None = None) -> str | None:
+    """The set a player's patch turned a ZIP into (rom_patch's romset route, profile.patched_set_name), or None.
+
+    `members` is the patched ZIP as [(name, CRC-32, size)]. The answer is the one catalogued set that is complete in the patched
+    ZIP and was not complete in `source`: the set the patches made. A merged ZIP keeps its other complete clones, so it is the change
+    that names the hack (ffight + the 30th Anniversary patches = ffightae), never the ZIP's old name. None when no set or several
+    sets were made: the copy is refused rather than guessed (identify would choose by name). A doubled member left unchanged still
+    counts as its half (Family.doubled); a patched one does not. Sets are completed by the ZIP alone, never by a parent beside it."""
+    try:
+        before = archive_members(source, family)
+    except (OSError, ValueError):
+        return None
+    after = {(crc, size) for _, crc, size in members}
+    full = {item['archive_path']: (item['crc32'], item['bytes']) for item in before if not item.get('half')}
+    for item in before:
+        if item.get('half') and full.get(item['archive_path']) in {(crc, size) for name, crc, size in members if name == item['archive_path']}:
+            after.add((item['crc32'], item['bytes']))
+    before = _keys(before)
+    made = []
+    for game in family.catalogue.games() if games is None else games:
+        needed = {(item['crc32'], item['bytes']) for item in family.catalogue.files(game)}
+        if needed and needed <= after and not needed <= before:
+            made.append(game['set'])
+    return made[0] if len(made) == 1 else None
+
+
 def looks_like_zip(family: Family, path: Path, games: list[dict] | None = None) -> bool:
     """At least two program ROMs of one catalogued set must be present."""
     games = family.catalogue.games() if games is None else games

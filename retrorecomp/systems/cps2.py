@@ -106,6 +106,13 @@ class Cps2Profile(SystemProfile):
         from ..cover_sources import catalogue_sets
         return catalogue_sets(FAMILY.catalogue.games(), path)
 
+    def patched_set_name(self, path: Path, members) -> str | None:
+        # A patched ZIP is named after the one set the patches completed, or refused (capcom_sets.patched_set_name). CPS-2 hacks
+        # are made on decrypted Phoenix sets; a patched encrypted program forms no catalogued set, so it is refused.
+        from ..cps2 import FAMILY
+        from ..capcom_sets import patched_set_name
+        return patched_set_name(FAMILY, path, members)
+
     def convert(self, path: Path, **options) -> Path:
         from ..cps1_conversion import convert
         return convert(path, family='cps2', **options)

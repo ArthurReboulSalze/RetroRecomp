@@ -157,6 +157,15 @@ The machine (`konami`, in development, for developers only) gains a tenth board 
   of its sort) and the new `konami_board4.c`. The catalogue grows from 75 entries to 87; the 75 earlier rows are unchanged. The GX400 machine's stamps do not move.
 - **What a player sees:** nothing; no installation offers the machine. A developer's earlier Konami 68000 export is converted again in full.
 
+## CPS-1 and CPS-2: a patched set is named after the set it now is (next release)
+
+When a player applies a hack to a CPS-1 or CPS-2 ZIP set (the romset route of ROM patches), the profile names the patched copy after the one catalogued set the
+patches completed (`capcom_sets.patched_set_name`): Final Fight with the 30th Anniversary patches becomes `ffightae.zip`, even inside a merged ZIP that holds every
+clone. A result that completes no set, or several, is refused, never guessed.
+
+- **What moves:** the **game** stamps of `cps1` and `cps2` (`capcom_sets.py`, `systems/cps1.py`, `systems/cps2.py`); they move in this release anyway. No other machine's stamp.
+- **What a player sees:** nothing for an ordinary set; a hack set is still refused until it is reviewed and opened one by one (Arthur, 6 December 2026).
+
 ## Neo Geo: the Test button (next release)
 
 The cabinet's Test button, which opens the BIOS system menu (soft DIP switches, calendar, memory management), was out of reach: the game always read it as
