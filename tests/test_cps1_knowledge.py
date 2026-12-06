@@ -262,7 +262,7 @@ class EngineTests(unittest.TestCase):
         'retrorecomp/cps1_codegen.py': None, 'retrorecomp/cps1_build.py': None, 'retrorecomp/cps1_kabuki.py': None,
         'retrorecomp/m68000.py': None,
         'retrorecomp/neogeo_codegen.py': None, 'retrorecomp/neogeo_z80.py': None, 'retrorecomp/megadrive_z80.py': None,
-        'retrorecomp/m68000_state_rules.py': None, 'retrorecomp/megadrive_rules.py': None}
+        'retrorecomp/m68000_state_rules.py': None, 'retrorecomp/megadrive_rules.py': None, 'retrorecomp/dense_tables.py': None}
     PINNED_REVISION = 1
 
     def test_the_generator_sources_are_pinned_to_their_revision(self):
@@ -294,7 +294,7 @@ class Library:
                      patch('retrorecomp.library.library_root', side_effect=lambda system='sms': test.root / 'library' / system),
                      patch('retrorecomp.paths.data_directory', return_value=test.root / 'datas'),
                      patch('retrorecomp.knowledge.imported_path', return_value=test.imported),
-                     patch('retrorecomp.knowledge_exchange.imported_path', return_value=test.imported)):
+                     patch('retrorecomp.knowledge_document.imported_path', return_value=test.imported), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=test.imported)):
             item.start()
             test.addCleanup(item.stop)
         for name in ('_qualified_bank', '_side_games'):
@@ -334,7 +334,7 @@ class SideBankTests(unittest.TestCase):
         from tests.test_paths_schema import FIXTURES
         system, identity, record = FIXTURES['md']
         qualified = self.folder / 'qualified.json.gz'
-        with patch('retrorecomp.knowledge_exchange.qualified_bank_path', return_value=qualified):
+        with patch('retrorecomp.knowledge_base_archive.qualified_bank_path', return_value=qualified):
             kx.write_qualified_bank({system: {identity: record}})
             before = qualified.read_bytes()
             kx.write_qualified_bank({system: {identity: record}, 'cps1': {IDENTITY: a_record()}})
@@ -483,7 +483,7 @@ class SideBankKeepsWhatItDoesNotReadTests(unittest.TestCase):
         from tests.test_paths_schema import FIXTURES
         system, identity, record = FIXTURES['md']
         legacy = self.folder / 'qualified.json.gz'
-        with patch('retrorecomp.knowledge_exchange.qualified_bank_path', return_value=legacy):
+        with patch('retrorecomp.knowledge_base_archive.qualified_bank_path', return_value=legacy):
             # The bank as a reader sees it: the readable games only.
             consoles = kx.read_qualified_bank()
             consoles.setdefault(system, {})[identity] = record
@@ -538,7 +538,7 @@ class SideBankKeepsWhatItDoesNotReadTests(unittest.TestCase):
         stable = pp.STABLE_SHARED
         with patch.object(pp, 'SHARED_SYSTEMS', stable), patch.object(pp, 'SCHEMA3_ONLY', ()), \
                 patch.object(kx, 'SYSTEMS', stable), \
-                patch('retrorecomp.knowledge_exchange.qualified_bank_path', return_value=legacy):
+                patch('retrorecomp.knowledge_base_archive.qualified_bank_path', return_value=legacy):
             # Any import of another console's file ...
             self.assertEqual(kx.import_knowledge(shared)['new'], 1)
             # ... any update of another console's qualified bank ...
@@ -580,7 +580,7 @@ class ExchangeTests(unittest.TestCase):
     def setUp(self):
         Library().start(self)
         self.path = self.root / 'report.json'
-        patcher = patch('retrorecomp.knowledge_exchange.engines', side_effect=lambda: {})
+        patcher = patch('retrorecomp.knowledge_document.engines', side_effect=lambda: {})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -590,7 +590,7 @@ class ExchangeTests(unittest.TestCase):
                                watch='', status='current')
 
     def collect(self, game=None):
-        with patch('retrorecomp.knowledge_exchange._current_engines', return_value={'cps1': cps1_knowledge.engine()}):
+        with patch('retrorecomp.knowledge_document._current_engines', return_value={'cps1': cps1_knowledge.engine()}), patch('retrorecomp.knowledge_base_archive._current_engines', return_value={'cps1': cps1_knowledge.engine()}):
             return kx.collect_knowledge([game or self.game()])
 
     def test_the_library_record_of_a_verified_conversion_is_collected_as_numbers(self):

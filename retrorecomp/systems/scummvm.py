@@ -14,6 +14,20 @@ from . import OptionKey, SystemProfile
 from .specs import Catalogues, Identify, ReportShape
 
 
+def folder_may_hold_a_game(folder) -> bool:
+    """Whether the file names directly in `folder` may be game data: the look `scummvm_export.find_game_folders` makes on each folder
+    (one function for both, `_may_hold_a_game`), before the detection runtime is built or run."""
+    import os
+    from ..scummvm_export import _may_hold_a_game
+    from .registry import rom_candidate_extensions
+    try:
+        with os.scandir(folder) as entries:
+            names = [entry.name for entry in entries if entry.is_file()]
+    except OSError:
+        return False
+    return _may_hold_a_game(names, rom_candidate_extensions())
+
+
 class ScummvmProfile(SystemProfile):
     id = 'scummvm'
     netplay_seats = 1
@@ -65,6 +79,8 @@ class ScummvmProfile(SystemProfile):
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         if Path(path).is_dir():
+            if selected_system and selected_system != self.id:
+                return None         # another console was chosen: no detection runtime is built for a folder that is not an adventure's
             return self if self.claims_folder(path) else None
         if suffix == '.zip' and self.claims_archive(Path(path)):
             return self
@@ -212,6 +228,8 @@ class ScummvmProfile(SystemProfile):
         from ..core import ConversionError
         from ..scummvm_build import ScummvmBuildError
         from ..scummvm_export import candidates_of
+        if not folder_may_hold_a_game(folder):
+            return False            # the cheap look of find_game_folders first: console ROMs, archives and pictures start no detection
         try:
             return bool(candidates_of(Path(folder)))
         except ScummvmBuildError as exc:                   # tools missing, or the detection runtime failed to build

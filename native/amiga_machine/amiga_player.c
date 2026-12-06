@@ -511,6 +511,16 @@ int main(int argc, char **argv) {
 #endif
    if (!make_dirs(game_dir)) { fail("Cannot prepare the game's data folder"); return 1; }
    snprintf(saves, sizeof saves, "%s/saves", save_dir_arg ? save_dir_arg : game_dir);
+#if defined(RR_AMIGA_LINKED) && defined(RR_AMIGA_SAVES_IDENTITY)
+   /* The install's saved files live in the archive's folder, shared by the games of an archive of several (the slaves of one WHDLoad
+      folder see the same files); quick states and settings stay in the game's own folder. One game: the same folder as before. */
+   if (!save_dir_arg) {
+      char archive_dir[PATH_CAP];
+      snprintf(archive_dir, sizeof archive_dir, "%sdatas/games/amiga-%s", base_path, RR_AMIGA_SAVES_IDENTITY);
+      if (!make_dirs(archive_dir)) { fail("Cannot prepare the game's data folder"); return 1; }
+      snprintf(saves, sizeof saves, "%s/saves", archive_dir);
+   }
+#endif
    if (save_dir_arg) snprintf(saves, sizeof saves, "%s", save_dir_arg);
    snprintf(state_slot, sizeof state_slot, "%s", slot ? slot : "");
    if (!slot) snprintf(state_slot, sizeof state_slot, "%s/quick.rrstate", game_dir);

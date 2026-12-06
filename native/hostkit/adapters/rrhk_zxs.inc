@@ -32,7 +32,7 @@
 
 /* The actions, in menu order; the bit of an action is 1 << its index. A Spectrum joystick has one fire button: Fire 2 is the
  * same button (a second pad button, its own autofire). Start is the Spectrum's ENTER, Select its SPACE. */
-enum { Z_UP, Z_DOWN, Z_LEFT, Z_RIGHT, Z_FIRE, Z_FIRE2, Z_START, Z_SELECT, Z_PAUSE, Z_ACTIONS };
+enum { Z_UP, Z_DOWN, Z_LEFT, Z_RIGHT, Z_FIRE, Z_FIRE2, Z_START, Z_SELECT, Z_PAUSE, Z_KEY1, Z_ACTIONS = Z_KEY1 + RRHK_KEY_ROWS };
 #define Z_NO_PAD ((SDL_GameControllerButton)SDL_CONTROLLER_BUTTON_INVALID)
 static const RrhkAction z_actions[Z_ACTIONS] = {
    {"Up", L"Up", 1u << Z_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_UP}},
@@ -43,7 +43,8 @@ static const RrhkAction z_actions[Z_ACTIONS] = {
    {"Fire 2", L"Fire 2", 1u << Z_FIRE2, RRHK_FACE, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_B}, NULL, SDLK_w},
    {"Start (ENTER)", L"Start", 1u << Z_START, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_START}},
    {"Select (SPACE)", L"Select", 1u << Z_SELECT, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_BACK}},
-   {"Pause", L"Pause", 1u << Z_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {Z_NO_PAD, Z_NO_PAD}}};
+   {"Pause", L"Pause", 1u << Z_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {Z_NO_PAD, Z_NO_PAD}},
+   RRHK_KEY_ACTIONS(Z_KEY1)};
 #define Z_BIT(action) (1u << (action))
 
 #define RRC_UP Z_UP
@@ -139,13 +140,6 @@ static void z_pad_system(uint8_t held[8], uint16_t pad) {
    if (pad & Z_BIT(Z_SELECT)) z_press(held, Z_SPACE);
 }
 
-/* A scancode bound to an action of a player, which the guest does not see while the pad has the keyboard. */
-static int z_bound(SDL_Scancode k) {
-   const RrhkUi *ui = rrhk_ui();
-   for (int p = 0; p < 2; p++) for (int a = 0; a < Z_ACTIONS; a++) if (ui->keys[p][a] == k && k != SDL_SCANCODE_UNKNOWN) return 1;
-   return 0;
-}
-
 /* The inputs of the frame to come: the pads from the kit's pad words, the keyboard (every key with full typing, else the keys
  * no binding takes; never a Ctrl+Alt chord, never a function key, never Escape). */
 static void z_inputs(ZxsMachine *m) {
@@ -162,14 +156,11 @@ static void z_inputs(ZxsMachine *m) {
       z_pad_on_keys(held, z_pad2, pad2);
       z_pad_system(held, pad1);
       z_pad_system(held, pad2);
-      if (keys && (session ? guest_keyboard : !((mod & KMOD_CTRL) && (mod & KMOD_ALT)))) {
-         for (int k = 0; k < SDL_NUM_SCANCODES; k++) {
-            uint8_t spectrum[2];
-            if (!keys[k] || !z_keys_of((SDL_Scancode)k, spectrum)) continue;
-            if (!session && !guest_keyboard && z_bound((SDL_Scancode)k)) continue;
-            z_press(held, spectrum[0]);
-            z_press(held, spectrum[1]);
-         }
+      for (int k = 0; k < SDL_NUM_SCANCODES; k++) {
+         uint8_t spectrum[2];
+         if (!rrc_guest_key(k, mod) || !z_keys_of((SDL_Scancode)k, spectrum)) continue;
+         z_press(held, spectrum[0]);
+         z_press(held, spectrum[1]);
       }
    }
    for (int row = 0; row < 8; row++) m->keys[row] = (uint8_t)(0xFF & ~held[row]);
@@ -216,7 +207,7 @@ static void z_sound(ZxsMachine *m) {
 static struct { bool reset; uint64_t frame; } zh;
 
 static int z_players(void) { return 2; }
-static bool z_run_frame(uint16_t p1, uint16_t p2) { ca.pad[0] = p1; ca.pad[1] = p2; fast_forward = x_fast_forward(); return true; }
+static bool z_run_frame(uint16_t p1, uint16_t p2) { rrc_pads(p1, p2); fast_forward = x_fast_forward(); return true; }
 /* The shell calls this at every frame start: only a change empties the ring (the sound held before a pause is not played after
  * it). */
 static void z_pause(bool paused) {
@@ -252,6 +243,27 @@ static void z_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
                                                  "Entree : ENTER ; Maj : CAPS SHIFT ; Ctrl : SYMBOL SHIFT ; Ctrl+Alt+K : le clavier"));
 }
 
+/* The Spectrum's forty keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
+#define Z_KEY_COLUMNS 10
+static const RrhkGuestKey z_guest_keys[] = {
+   {"1", NULL, SDL_SCANCODE_1}, {"2", NULL, SDL_SCANCODE_2}, {"3", NULL, SDL_SCANCODE_3}, {"4", NULL, SDL_SCANCODE_4}, {"5", NULL, SDL_SCANCODE_5},
+   {"6", NULL, SDL_SCANCODE_6}, {"7", NULL, SDL_SCANCODE_7}, {"8", NULL, SDL_SCANCODE_8}, {"9", NULL, SDL_SCANCODE_9}, {"0", NULL, SDL_SCANCODE_0},
+   {"Q", NULL, SDL_SCANCODE_Q}, {"W", NULL, SDL_SCANCODE_W}, {"E", NULL, SDL_SCANCODE_E}, {"R", NULL, SDL_SCANCODE_R}, {"T", NULL, SDL_SCANCODE_T},
+   {"Y", NULL, SDL_SCANCODE_Y}, {"U", NULL, SDL_SCANCODE_U}, {"I", NULL, SDL_SCANCODE_I}, {"O", NULL, SDL_SCANCODE_O}, {"P", NULL, SDL_SCANCODE_P},
+   {"A", NULL, SDL_SCANCODE_A}, {"S", NULL, SDL_SCANCODE_S}, {"D", NULL, SDL_SCANCODE_D}, {"F", NULL, SDL_SCANCODE_F}, {"G", NULL, SDL_SCANCODE_G},
+   {"H", NULL, SDL_SCANCODE_H}, {"J", NULL, SDL_SCANCODE_J}, {"K", NULL, SDL_SCANCODE_K}, {"L", NULL, SDL_SCANCODE_L}, {"ENT", "ENTER", SDL_SCANCODE_RETURN},
+   {"CAP", "CAPS SHIFT", SDL_SCANCODE_LSHIFT}, {"Z", NULL, SDL_SCANCODE_Z}, {"X", NULL, SDL_SCANCODE_X}, {"C", NULL, SDL_SCANCODE_C}, {"V", NULL, SDL_SCANCODE_V},
+   {"B", NULL, SDL_SCANCODE_B}, {"N", NULL, SDL_SCANCODE_N}, {"M", NULL, SDL_SCANCODE_M}, {"SYM", "SYMBOL SHIFT", SDL_SCANCODE_LCTRL},
+   {"SPC", "SPACE", SDL_SCANCODE_SPACE}};
+/* What each control presses on the snapshot's interface: three of the four are keys. */
+static const char *z_pad_default(int player, int action) {
+   static const char *const pressed[4][5] = {[Z_PAD_CURSOR] = {"7", "6", "5", "8", "0"}, [Z_PAD_KEMPSTON] = {"Kempston", "Kempston", "Kempston", "Kempston", "Kempston"},
+      [Z_PAD_SINCLAIR_LEFT] = {"4", "3", "1", "2", "5"}, [Z_PAD_SINCLAIR_RIGHT] = {"9", "8", "6", "7", "0"}};      /* up, down, left, right, fire */
+   if (action == Z_START) return "ENTER";
+   if (action == Z_SELECT) return "SPACE";
+   return action <= Z_FIRE2 ? pressed[player ? z_pad2 : z_pad1][action == Z_FIRE2 ? Z_FIRE : action] : NULL;
+}
+
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine;
    if (!machine.actions) {
@@ -264,7 +276,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.frame_seconds = 69888.0 / 3500000.0;            /* the 48K's frame; zxs_host_open sets the model's */
       machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
       machine.video_section = L"ZXSpectrum"; machine.autofire_section = L"ZXSpectrum"; machine.indexed_bindings = true;
-      machine.bindings_clearable = true;
+     
       machine.machine_fkeys = 0;
       machine.reset = z_reset; machine.run_frame = z_run_frame; machine.pause = z_pause;
       machine.pixels = z_pixels; machine.visible_width = z_width; machine.visible_height = z_height; machine.raster_height = z_height;
@@ -284,7 +296,8 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.option_rows = x_option_rows; machine.key_event = x_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
-      machine.help_page = x_help_page; machine.action_held = x_action_held;
+      machine.help_page = x_help_page; machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
+      rrc_pad_key_table(&machine, z_guest_keys, sizeof z_guest_keys / sizeof z_guest_keys[0], Z_KEY_COLUMNS, Z_KEY1, z_pad_default);
    }
    return &machine;
 }

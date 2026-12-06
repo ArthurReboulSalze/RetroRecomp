@@ -333,6 +333,24 @@ static const uint64_t icon_display_stretch[18] = {
     0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x1fffffffffff40ull,
     0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x15555555555540ull, 0x555000000ull, 0x55555550000ull,
     0x0ull, 0x0ull};
+/* D40: the F2 Controls tile of the wheel and the pedals, a steering wheel (a ring around the point between cells 14/15 and rows
+ * 8/9, its hub and three spokes). */
+static const uint64_t icon_wheel[18] = {
+    0x555000000ull, 0x5aaa500000ull, 0x1a956a40000ull, 0x69401690000ull, 0x1a40001a4000ull, 0x190000064000ull,
+    0x6900f0069000ull, 0x6403fc019000ull, 0x655fff559000ull, 0x655fff559000ull, 0x6403fc019000ull, 0x6900f0069000ull,
+    0x190050064000ull, 0x1a40501a4000ull, 0x69451690000ull, 0x1a956a40000ull, 0x5aaa500000ull, 0x555000000ull};
+/* D47: the F2 tile of a mouse game's Pointer page, a mouse: its body, the two buttons with the left one lit, the cable. */
+static const uint64_t icon_mouse[18] = {
+    0x1400000000ull, 0x500000000ull, 0x140000000ull, 0x50000000ull, 0x5555500000ull, 0x16a5a940000ull, 0x1aa5fe40000ull,
+    0x1aa5fe40000ull, 0x1aa5fe40000ull, 0x15555540000ull, 0x1aaaaa40000ull, 0x1aaaaa40000ull, 0x1aaaaa40000ull,
+    0x1aaaaa40000ull, 0x1aaaaa40000ull, 0x1aaaaa40000ull, 0x16aaa940000ull, 0x5555500000ull};
+/* 4 December 2026 (Arthur: a drawn pistol, not the crosshair): the F2 Controls tile of a gun's page, a pistol seen from the side,
+ * its barrel to the right: the slide and its two sights, the grip, the trigger guard; the muzzle and the trigger lit. Drawn by
+ * hand; the drawing and its packing script are kept with the interface notes. */
+static const uint64_t icon_pistol[18] = {
+    0x0ull, 0x0ull, 0x4000000001000ull, 0x55555555555500ull, 0x6aaaaaaaaaa900ull, 0xeaaaaaaaaaa900ull, 0x6aaaaaaaaaa900ull,
+    0x55555555555500ull, 0x401aaa400ull, 0x431aaa400ull, 0x4c06aa900ull, 0x5555aa900ull, 0x1aaa40ull, 0x1aaa40ull,
+    0x6aa90ull, 0x155550ull, 0x0ull, 0x0ull};
 /* <row icons> */
 /* Row icons (1.7.5): 9 x 9, at the left of the rows of the control, options and graphics pages. Drawn by hand (the drawing
  * and its packing script are kept with the interface notes); a face button is the ring with its letters drawn inside. */
@@ -381,6 +399,8 @@ static const uint64_t icon_row_graphics[9] = {0x15555ull, 0x1aaa9ull, 0x1aba9ull
 static const uint64_t icon_row_widescreen[9] = {0x0ull, 0x15555ull, 0x1aaa9ull, 0x1bab9ull, 0x1fffdull, 0x1bab9ull, 0x1aaa9ull, 0x15555ull, 0x0ull};
 /* 1.7.7 (HOST_KIT D30): Sync to display, a screen and its refresh wave */
 static const uint64_t icon_row_sync[9] = {0x15555ull, 0x1aaa9ull, 0x1eae9ull, 0x1bbb9ull, 0x1aeadull, 0x15555ull, 0x540ull, 0x5554ull, 0x0ull};
+/* D43: Screenshot, a camera */
+static const uint64_t icon_row_camera[9] = {0x150ull, 0x15555ull, 0x1aaa9ull, 0x1afe9ull, 0x1ade9ull, 0x1afe9ull, 0x1aaa9ull, 0x15555ull, 0x0ull};
 static const uint64_t icon_row_generic[9] = {0x0ull, 0x540ull, 0x1fd0ull, 0x7ef4ull, 0x1fabdull, 0x7ef4ull, 0x1fd0ull, 0x540ull, 0x0ull};
 /* 3 x 5 letters of the face buttons, bit (row * 3 + x): i the narrow I of II to IV, ^ o [ x the PlayStation shapes. */
 static const char row_letter_chars[] = "ABCXYZLRI123456DKPSFGHMEVi^o[x";
@@ -393,7 +413,7 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     {icon_graphics, 30, 18}, {icon_chat, 30, 18}, {icon_exit, 30, 18}, {icon_restart, 30, 18},
     {icon_pass, 30, 18}, {icon_give, 30, 18}, {icon_sharing, 30, 18},
     {icon_controls, 30, 18}, {icon_display_window, 30, 18}, {icon_display_pixel, 30, 18}, {icon_display_fit, 30, 18},
-    {icon_display_stretch, 30, 18},
+    {icon_display_stretch, 30, 18}, {icon_wheel, 30, 18}, {icon_mouse, 30, 18}, {icon_pistol, 30, 18},
     /* <row table> */
     {icon_row_up, 9, 9}, {icon_row_down, 9, 9}, {icon_row_left, 9, 9}, {icon_row_right, 9, 9}, {icon_row_button, 9, 9},
     {icon_row_start, 9, 9}, {icon_row_select, 9, 9}, {icon_row_coin, 9, 9}, {icon_row_pause, 9, 9}, {icon_row_quit, 9, 9},
@@ -404,7 +424,7 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     {icon_row_speed, 9, 9}, {icon_row_rumble, 9, 9}, {icon_row_restore, 9, 9}, {icon_row_port_mouse, 9, 9},
     {icon_row_port_joystick, 9, 9}, {icon_row_exit, 9, 9}, {icon_row_palette, 9, 9}, {icon_row_sprite, 9, 9},
     {icon_row_dip, 9, 9}, {icon_row_disk, 9, 9}, {icon_row_mouse, 9, 9}, {icon_row_help, 9, 9}, {icon_row_sliders, 9, 9},
-    {icon_row_maxspeed, 9, 9}, {icon_row_graphics, 9, 9}, {icon_row_widescreen, 9, 9}, {icon_row_sync, 9, 9},
+    {icon_row_maxspeed, 9, 9}, {icon_row_graphics, 9, 9}, {icon_row_widescreen, 9, 9}, {icon_row_sync, 9, 9}, {icon_row_camera, 9, 9},
     {icon_row_generic, 9, 9}
     /* </row table> */};
 int rr_menu_icon_width(int icon) { return icon >= 0 && icon < RR_ICON_COUNT ? icons[icon].w : 0; }

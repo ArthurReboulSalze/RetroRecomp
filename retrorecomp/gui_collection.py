@@ -495,7 +495,7 @@ class ReconvertSide:
             game,source = pair
             if window.cancel.is_set():return None
             shared = shared_paths()
-            item = identify(source,game.system)
+            item = identify(source,game.system,identity=game.identity)
             if item.error or item.sha256 != game.identity:
                 raise ValueError(window.tr('source_mismatch',title=game.title))
             game.source=str(source.resolve())

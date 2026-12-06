@@ -316,6 +316,15 @@ writes on its disk keeps a copy of it beside the game. Not converted: tapes and 
 GX4000; a game on several disks plays its first disk only (no disk swap yet). Hardware was compared with MAME 0.289 only, gameplay validation
 is the owner's play of three games, and physical latency is not measured.
 
+The **Mega-CD** profile (`megacd`) is experimental and in development ([status](MEGACD.md)): it identifies Mega-CD / Sega CD discs of every zone by
+their boot sector and the BIOS files by their hash; only a developer can convert a disc, and no installation lists it.
+
+The **Konami 68000** profile (`konami`) is experimental and in development ([status](KONAMI.md)): it identifies the MAME and FBNeo romsets of the
+Teenage Mutant Ninja Turtles family of boards and of X-Men (63 sets in scope); only a developer can convert them, and no installation lists it.
+
+The **Konami GX400** profile (`gx400`) is experimental and in development ([status](KONAMI_GX400.md)): it identifies the MAME and FBNeo romsets of Konami's GX400
+family of boards (19 sets in scope) the same way. They convert for a developer only, and no installation lists it.
+
 The **Game Boy Color** profile (`gbc`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](GAME_BOY_COLOR.md)).
 It converts `.gbc` cartridges, and Color-only cartridges in a `.gb` or a single-ROM ZIP, on the engine of the monochrome console in the
 colour hardware's model (MBC1, MBC3 with its clock, MBC5; no boot ROM). A Color-enhanced cartridge kept as a `.gb` keeps its monochrome
@@ -326,6 +335,40 @@ frames on two of the seven). Four of the seven were also converted on Debian 13 
 of 116 public Mooneye and blargg test ROMs pass and `cgb-acid2` differs on 40 of 23,040 pixels. Its paths are shared, in the base's
 experimental tier. Hardware fidelity, full games (the owner accepted three games on a short play test) and physical latency are not
 established.
+
+The **Philips CD-i** profile (`cdi`) is in development (experimental and developer-only, offered in no installation; [status](CDI.md)): it recognises
+CD-i discs (a CHD or a CUE sheet with its BIN files, in raw sectors) by their volume label and the player's own player ROM by its hash, and refuses
+others with their reason. Eight discs were converted and compared field by field with the same machine fully interpreted: on the routes they were made from, code translated to C and
+native steps ran everything, and on another route 0.00 % to 1.39 % was interpreted. Three of them also gave the same traces on Debian 13. No game was played by a person, and CPU fidelity, hardware fidelity, gameplay validation and physical latency are not established.
+
+The **Sega System 16** (`sys16`) and **Sega System 18** (`sys18`) profiles are experimental, for developers only, and in development
+([status](SEGA_SYSTEM16.md)). They recognise MAME and FBNeo romsets by the CRC of their program ROMs and convert nothing yet: a conversion is
+refused with a sentence before anything is written. No game has been converted, so native code, CPU fidelity, hardware fidelity, gameplay validation and
+physical latency are all unknown, and none is claimed. Encrypted sets need the key file of the player's own romset, never supplied. Trackball and
+light-gun sets, bootlegs and sets whose microcontroller was never dumped are out of scope.
+
+The **Sega System 32** profile (`sys32`) is in development (experimental and developer-only, offered in no installation; [status](SYSTEM32.md)): it
+recognises the romsets (MAME ZIPs) of the single-board System 32 arcade games by the CRC of their program ROMs, and the interface refuses them with
+that reason. Nine sets were converted for development; none is delivered. The games on two linked boards, the CD-ROM and printer boards and
+the Multi 32 are outside it. Hardware fidelity, gameplay validation and physical latency are unmeasured.
+
+The **Sega 32X** profile (`s32x`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_32X.md)): it
+recognises a cartridge (`.32x`) by its Mega Drive header and its module header, and refuses it with that reason; nothing is converted yet. 32X discs are
+outside it. No game is claimed to run; native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
+
+The **Sega System 24** profile (`sys24`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_SYSTEM24.md)): it
+recognises the MAME romsets of the System 24 games and refuses them with that reason; only development conversions exist. An encrypted set needs the key file of the
+player's own romset, never supplied. No game is claimed to run.
+
+The **Sega X Board** profile (`xboard`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_XBOARD.md)): it
+recognises the MAME and FBNeo romsets of the single-board X Board games by the CRC of their program ROMs and refuses them with that reason; only development
+runs convert a few plain sets, without a window. Encrypted sets need the key file of the player's own romset, never supplied. Twin cabinets, bootlegs and link play are outside it. No game is claimed to run;
+native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
+
+The **Sega Y Board** profile (`yboard`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_YBOARD.md)): it
+recognises the MAME and FBNeo romsets of the Y Board games by the CRC of their program ROMs and refuses them with that reason; only development
+conversions exist. The link version of Power Drift is outside it. No game is claimed to run well; hardware fidelity, gameplay validation and physical
+latency are unmeasured.
 
 ## Local game regression set
 

@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 
 from .core import ConversionError
+from .dense_tables import dense_map
 from .library import atomic_json, entry_lock, library_root
 from .knowledge import ram_variants as shared_ram_variants
 from .megadrive_z80_timing import adapt as adapt_timing
@@ -246,21 +247,26 @@ def generate(project: Path, engine: Path, variants):
         if 'exec_opcode' in body:
             raise ConversionError('Z80 AOT body would call the opcode interpreter.')
         code += f'static void op_{index}(z80 *const z) {{\n{body}\n}}\n'
-    code += '\nstatic const RrMdZ80Body bodies[] = {\n'
+    # Table slimming (1.15.0): a variant names its body by a number into `runs` (each body once), not by a pointer of its own, and the
+    # offsets are written by retrorecomp/dense_tables.py (the narrowest type, pages where they pay).
+    code += f'\nstatic void (*const runs[{max(len(keys), 1)}])(z80 *) = {{\n'
+    code += ',\n'.join(f'op_{index}' for index in range(len(keys))) if keys else '0'
+    code += '\n};\nstatic const RrMdZ80Body bodies[] = {\n'
     code += ',\n'.join(f'{{{mask},{{' + ','.join(str(b) for b in bytes.fromhex(raw)) +
-                      f'}},op_{ids[mask, raw]}}}' for _, mask, raw in entries)
+                      f'}},{ids[mask, raw]}}}' for _, mask, raw in entries)
     if not entries:
-        code += '{0,{0},NULL}'
-    code += '\n};\nstatic const uint16_t offsets[65537] = {\n'
+        code += '{0,{0},0}'
+    code += '\n};\n'
     offsets, cursor = [], 0
     for pc in range(65537):
         while cursor < len(entries) and entries[cursor][0] < pc:
             cursor += 1
-        offsets.append(str(cursor))
-    code += ',\n'.join(','.join(offsets[i:i + 32]) for i in range(0, len(offsets), 32))
-    code += '\n};\nconst RrMdZ80Body *rr_md_z80_bodies(uint16_t pc, unsigned *count) {\n'
+        offsets.append(cursor)
+    code += dense_map('offsets', offsets).text
+    code += 'const RrMdZ80Body *rr_md_z80_bodies(uint16_t pc, unsigned *count) {\n'
     code += ' if (pc < 0x4000) pc &= 0x1fff;\n'
-    code += ' *count = offsets[(unsigned)pc + 1] - offsets[pc]; return bodies + offsets[pc];\n}\n'
+    code += ' *count = offsets_at((unsigned)pc + 1) - offsets_at(pc); return bodies + offsets_at(pc);\n}\n'
+    code += 'void rr_md_z80_run(const RrMdZ80Body *body, z80 *z) { runs[body->op](z); }\n'
     (project / 'md_z80_generated.c').write_text(code, encoding='utf-8')
     stats = {'guarded_positions': len(entries), 'shared_native_bodies': len(keys),
              'runtime_opcode_decoder': False, 'mutable_operands': True,

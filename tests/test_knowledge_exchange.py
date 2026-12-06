@@ -26,8 +26,8 @@ class KnowledgeExchangeTests(unittest.TestCase):
         self.bank = self.root / 'datas/knowledge/imported.json.gz'
         self.engine = {'md': ENGINE}
         self.patches = [patch('retrorecomp.knowledge.imported_path', return_value=self.bank),
-                        patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.bank),
-                        patch('retrorecomp.knowledge_exchange.engines', side_effect=lambda: self.engine)]
+                        patch('retrorecomp.knowledge_document.imported_path', return_value=self.bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=self.bank),
+                        patch('retrorecomp.knowledge_document.engines', side_effect=lambda: self.engine)]
         for item in self.patches:
             item.start()
 
@@ -215,10 +215,10 @@ class KnowledgeExchangeTests(unittest.TestCase):
 
         def export(record):
             with patch('retrorecomp.knowledge.qualified_bank', return_value=bundled['consoles']), \
-                    patch('retrorecomp.knowledge_exchange.profile_for_path', return_value=profile), \
-                    patch('retrorecomp.knowledge_exchange.qualified_reports', return_value=qualified), \
-                    patch('retrorecomp.knowledge_exchange.engines', return_value={'md': ENGINE}), \
-                    patch('retrorecomp.knowledge_exchange.build_record', return_value=record):
+                    patch('retrorecomp.knowledge_document.profile_for_path', return_value=profile), \
+                    patch('retrorecomp.knowledge_document.qualified_reports', return_value=qualified), \
+                    patch('retrorecomp.knowledge_document.engines', return_value={'md': ENGINE}), \
+                    patch('retrorecomp.knowledge_document.build_record', return_value=record):
                 return knowledge_exchange.export_knowledge(games, destination, locate)
 
         summary = export(md([0x200]))
@@ -230,10 +230,10 @@ class KnowledgeExchangeTests(unittest.TestCase):
         # its level is the deepest discovery the report completed.
         qualified[('md', rom.sha256)] = {'scan_level': 'quick', 'upgrade': {'discovery': {'scan_level': 'extended'}}}
         with patch('retrorecomp.knowledge.qualified_bank', return_value=bundled['consoles']), \
-                patch('retrorecomp.knowledge_exchange.profile_for_path', return_value=profile), \
-                patch('retrorecomp.knowledge_exchange.qualified_reports', return_value=qualified), \
-                patch('retrorecomp.knowledge_exchange.engines', return_value={'md': ENGINE}), \
-                patch('retrorecomp.knowledge_exchange.build_record', return_value=md([0x200])):
+                patch('retrorecomp.knowledge_document.profile_for_path', return_value=profile), \
+                patch('retrorecomp.knowledge_document.qualified_reports', return_value=qualified), \
+                patch('retrorecomp.knowledge_document.engines', return_value={'md': ENGINE}), \
+                patch('retrorecomp.knowledge_document.build_record', return_value=md([0x200])):
             found = knowledge_exchange.collect_knowledge(games, locate)
         self.assertEqual(found['converted'], {'md': {rom.sha256: {
             'engine': ENGINE, 'rom_bytes': 0x10000, 'level': 'extended', 'title': 'Fixture'}}})
@@ -259,7 +259,7 @@ class SchemaOneWritersTests(unittest.TestCase):
         self.imported = self.root / 'datas/knowledge/imported.json.gz'
         self.qualified = self.imported.with_name('qualified.json.gz')
         for item in (patch('retrorecomp.knowledge.imported_path', return_value=self.imported),
-                     patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.imported)):
+                     patch('retrorecomp.knowledge_document.imported_path', return_value=self.imported), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=self.imported)):
             item.start()
             self.addCleanup(item.stop)
         self.addCleanup(imported_store._checked.cache_clear)
@@ -306,9 +306,9 @@ class RawObservationTests(unittest.TestCase):
         self.bank = self.root / 'datas/knowledge/imported.json.gz'
         self.library = self.root / 'library'
         self.patches = [patch('retrorecomp.knowledge.imported_path', return_value=self.bank),
-                        patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.bank),
+                        patch('retrorecomp.knowledge_document.imported_path', return_value=self.bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=self.bank),
                         patch('retrorecomp.library.library_root', side_effect=lambda system: self.library / system),
-                        patch('retrorecomp.knowledge_exchange.engines', return_value={'md': ENGINE})]
+                        patch('retrorecomp.knowledge_document.engines', return_value={'md': ENGINE})]
         for item in self.patches:
             item.start()
         data = b''.join(hashlib.sha256(n.to_bytes(4, 'little')).digest() for n in range(2048))
@@ -335,7 +335,7 @@ class RawObservationTests(unittest.TestCase):
 
     def export(self, name='mine.rrknowledge'):
         profile = SimpleNamespace(read_rom=lambda path: self.rom)
-        with patch('retrorecomp.knowledge_exchange.profile_for_path', return_value=profile), \
+        with patch('retrorecomp.knowledge_document.profile_for_path', return_value=profile), \
                 patch('retrorecomp.knowledge.qualified_bank', return_value={}):
             return knowledge_exchange.export_knowledge([self.game()], self.root / name)
 
@@ -398,13 +398,13 @@ class RawObservationTests(unittest.TestCase):
     def test_reconverted_games_share_hints_not_raw_observations(self):
         game = self.game(status='covered')                    # feedback consumed by a conversion
         profile = SimpleNamespace(read_rom=lambda path: self.rom)
-        with patch('retrorecomp.knowledge_exchange.profile_for_path', return_value=profile):
+        with patch('retrorecomp.knowledge_document.profile_for_path', return_value=profile):
             summary = knowledge_exchange.collect_knowledge([game])
         self.assertEqual((summary['observation_count'], summary['omitted']['unqualified']), (0, 1))
 
     def test_unchanged_games_come_from_the_cache_and_sharing_is_tracked(self):
         profile = SimpleNamespace(read_rom=lambda path: self.rom)
-        with patch('retrorecomp.knowledge_exchange.profile_for_path', return_value=profile) as reader:
+        with patch('retrorecomp.knowledge_document.profile_for_path', return_value=profile) as reader:
             first = knowledge_exchange.collect_knowledge([self.game(watch='files-v1')])
             again = knowledge_exchange.collect_knowledge([self.game(watch='files-v1')])
             self.assertEqual(reader.call_count, 1)
@@ -414,8 +414,8 @@ class RawObservationTests(unittest.TestCase):
         key = f'md:{self.rom.sha256}'
         # A new converter version that changes no engine keeps the cache (1.5.5);
         # emptying it (Options › Disk space) makes the next count read the game again.
-        with patch('retrorecomp.knowledge_exchange.profile_for_path', return_value=profile) as reader, \
-                patch('retrorecomp.knowledge_exchange.__version__', '9.9.9'):
+        with patch('retrorecomp.knowledge_document.profile_for_path', return_value=profile) as reader, \
+                patch('retrorecomp.knowledge_document.__version__', '9.9.9'):
             steps = []
             knowledge_exchange.collect_knowledge([self.game(watch='files-v2')],
                                                  progress=lambda *step: steps.append(step))
@@ -454,12 +454,12 @@ class DiscoveryCountCacheTests(unittest.TestCase):
             self.qualified[('md', rom.sha256)] = {}
             self.games.append(self.game(rom, source, f'v1-{number}'))
         self.patches = [patch('retrorecomp.knowledge.imported_path', return_value=self.bank),
-                        patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.bank),
-                        patch('retrorecomp.knowledge_exchange.engines', return_value={'md': ENGINE}),
-                        patch('retrorecomp.knowledge_exchange._bundled', return_value={}),
-                        patch('retrorecomp.knowledge_exchange.profile_for_path', side_effect=self.profile),
-                        patch('retrorecomp.knowledge_exchange.qualified_reports', side_effect=lambda reports: self.qualified),
-                        patch('retrorecomp.knowledge_exchange.build_record', side_effect=self.record)]
+                        patch('retrorecomp.knowledge_document.imported_path', return_value=self.bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=self.bank),
+                        patch('retrorecomp.knowledge_document.engines', return_value={'md': ENGINE}),
+                        patch('retrorecomp.knowledge_exchange._bundled', return_value={}), patch('retrorecomp.knowledge_document._bundled', return_value={}),
+                        patch('retrorecomp.knowledge_document.profile_for_path', side_effect=self.profile),
+                        patch('retrorecomp.knowledge_document.qualified_reports', side_effect=lambda reports: self.qualified),
+                        patch('retrorecomp.knowledge_document.build_record', side_effect=self.record)]
         for item in self.patches:
             item.start()
 
@@ -562,7 +562,7 @@ class DiscoveryCountCacheTests(unittest.TestCase):
             if Path(path).name == 'Game 4.md':
                 return SimpleNamespace(read_rom=lambda path: (_ for _ in ()).throw(KeyError('a broken record')))
             return reader
-        with patch('retrorecomp.knowledge_exchange.profile_for_path', side_effect=failing):
+        with patch('retrorecomp.knowledge_document.profile_for_path', side_effect=failing):
             with self.assertRaises(KeyError):
                 self.count()
         self.assertEqual(len(knowledge_exchange._load_cache()), 4, 'the four games counted before it are kept')
@@ -599,7 +599,7 @@ class DiscoveryCountCacheTests(unittest.TestCase):
         self.assertEqual(recount['reasons'], {'watch:report': 1, 'watch:executable': 1, 'status': 1, 'no_entry': 1})
         self.assertEqual((recount['kept'], recount['samples']['watch:report']), (2, ['Game 0']))
         self.assertEqual(self.count(context='folders-2')['recount']['reasons'], {'context': self.COUNT})
-        with patch('retrorecomp.knowledge_exchange.engines', return_value={'md': OTHER}):
+        with patch('retrorecomp.knowledge_document.engines', return_value={'md': OTHER}):
             self.assertEqual(self.count(context='folders-2')['recount']['reasons'], {'engine': self.COUNT})
         self.games[5].watch = ''
         self.assertEqual(self.count(context='folders-2')['recount']['reasons'], {'engine': self.COUNT - 1, 'no_watch': 1})
@@ -610,7 +610,7 @@ class DiscoveryCountCacheTests(unittest.TestCase):
 
     def test_a_cache_of_another_schema_is_named(self):
         self.count()
-        with patch('retrorecomp.knowledge_exchange.CACHE_SCHEMA', 99):
+        with patch('retrorecomp.knowledge_document.CACHE_SCHEMA', 99):
             self.assertEqual(self.count()['recount']['reasons'], {'cache_schema': self.COUNT})
 
     def test_the_collector_of_the_interface_and_the_command_line_logs_the_line(self):
@@ -646,7 +646,7 @@ class DiscoveryPathTests(unittest.TestCase):
 
     def test_new_hints_and_observations_become_keys(self):
         bundled = md([0x200, 0x300])
-        with patch('retrorecomp.knowledge_exchange._bundled', side_effect=lambda s, i: bundled if s == 'md' else {}):
+        with patch('retrorecomp.knowledge_exchange._bundled', side_effect=lambda s, i: bundled if s == 'md' else {}), patch('retrorecomp.knowledge_document._bundled', side_effect=lambda s, i: bundled if s == 'md' else {}):
             paths = knowledge_exchange.discovery_paths(self.document(md([0x200, 0x300, 0x400]),
                                                                      [(2, 0x4000, 1, 3, 9), (2, 0x4000, 1, 3, 77)]))
         game = paths[('md', 'a' * 64)]
@@ -657,7 +657,7 @@ class DiscoveryPathTests(unittest.TestCase):
         self.assertFalse(played['known'])
         self.assertEqual(len(played['observations']), 1, 'the ROM offset is not part of the path')
         # Same path, same key, whoever sends it.
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}):
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}), patch('retrorecomp.knowledge_document._bundled', return_value={}):
             again = knowledge_exchange.discovery_paths(self.document(md([0x400])))
         self.assertEqual(again[('md', 'a' * 64)]['hints'], game['hints'])
 
@@ -665,7 +665,7 @@ class DiscoveryPathTests(unittest.TestCase):
         # A Game Boy Advance root is one number, not a tuple: 1.9.0 raised « 'int' object is not iterable » here and
         # held every automatic send of a player with new GBA roots.
         document = {'knowledge': {'schema': 1, 'consoles': {'gba': {'b' * 64: {}}}}, 'observations': {}}
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}),                 patch('retrorecomp.knowledge_exchange._entries',
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}), patch('retrorecomp.knowledge_document._bundled', return_value={}),                 patch('retrorecomp.knowledge_document._entries',
                       return_value={('gba_root', 330549), ('gba_span', (4, 8))}):
             paths = knowledge_exchange.discovery_paths(document)
         hints = paths[('gba', 'b' * 64)]['hints']
@@ -674,7 +674,7 @@ class DiscoveryPathTests(unittest.TestCase):
         self.assertIn(knowledge_exchange._path_key(['gba_span', [4, 8]]), hints)
 
     def test_a_new_game_cannot_flood_the_board(self):
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}):
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}), patch('retrorecomp.knowledge_document._bundled', return_value={}):
             paths = knowledge_exchange.discovery_paths(self.document(md(range(0x200, 0x200 + 2 * 5000, 2))))
         game = paths[('md', 'a' * 64)]
         self.assertFalse(game['known'])
@@ -708,10 +708,10 @@ class DroppedCountTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.bank = self.root / 'datas/knowledge/imported.json.gz'
         self.patches = [patch('retrorecomp.knowledge.imported_path', return_value=self.bank),
-                        patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.bank),
+                        patch('retrorecomp.knowledge_document.imported_path', return_value=self.bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=self.bank),
                         patch('retrorecomp.library.library_root', side_effect=lambda system: self.root / 'library' / system),
-                        patch('retrorecomp.knowledge_exchange._bundled', return_value={}),
-                        patch('retrorecomp.knowledge_exchange.engines', return_value={'md': ENGINE})]
+                        patch('retrorecomp.knowledge_exchange._bundled', return_value={}), patch('retrorecomp.knowledge_document._bundled', return_value={}),
+                        patch('retrorecomp.knowledge_document.engines', return_value={'md': ENGINE})]
         for item in self.patches:
             item.start()
 
@@ -740,7 +740,7 @@ class DroppedCountTests(unittest.TestCase):
         # The record fails as a whole (one malformed row), so its good rows are salvaged one by one;
         # the field's bound is lowered to 5 so the test needs no 65,000 rows.
         record = {**big(0x200, 8), 'rom_entries': [*big(0x200, 8)['rom_entries'], ['not a row']]}
-        with patch('retrorecomp.knowledge_exchange.FIELDS', {'md': {'rom_entries': (1, 5)}}):
+        with patch('retrorecomp.knowledge_document.FIELDS', {'md': {'rom_entries': (1, 5)}}):
             outcome = self.fetched([record])
         self.assertEqual(outcome['accepted'][f'md:{ROM_ID}']['records'], 1)
         self.counted(outcome, record_rows_over_limit=3, record_rows_invalid=1)
@@ -759,7 +759,7 @@ class DroppedCountTests(unittest.TestCase):
         self.assertEqual(len(imported_store.whole_bank()['consoles']['md'][ROM_ID]['rom_entries']), 40000)
 
     def test_observations_invalid_duplicate_and_over_the_limit_are_counted(self):
-        limit = knowledge_exchange.OBSERVATION_LIMIT
+        limit = knowledge.OBSERVATION_LIMIT
         rows = [watch_row(n) for n in range(limit + 3)]
         rows += [watch_row(0, offset=9), watch_row(1, offset=9)]   # the same observation, another ROM offset
         rows += [[999, 1, 0, 4, 0], 'a row', [6, 1, 0, 99, 0]]      # unknown kind, not a list, too long
@@ -773,16 +773,16 @@ class DroppedCountTests(unittest.TestCase):
 
     def test_the_bank_bound_on_games_is_counted(self):
         records = {'1' * 64: md([0x200]), '2' * 64: md([0x300]), '3' * 64: md([0x300])}
-        with patch('retrorecomp.knowledge_exchange.CONSOLE_LIMIT', 1):
+        with patch('retrorecomp.knowledge_exchange.CONSOLE_LIMIT', 1), patch('retrorecomp.knowledge_document.CONSOLE_LIMIT', 1):
             outcome = knowledge_exchange._import_document(document(records))
         self.assertEqual((outcome['new'], outcome['unchanged']), (1, 2))
         self.counted(outcome, games_over_limit=2)
 
     def test_a_full_bank_is_not_a_loss_when_the_game_brings_nothing_new(self):
-        with patch('retrorecomp.knowledge_exchange.CONSOLE_LIMIT', 1):
+        with patch('retrorecomp.knowledge_exchange.CONSOLE_LIMIT', 1), patch('retrorecomp.knowledge_document.CONSOLE_LIMIT', 1):
             knowledge_exchange._import_document(document({'1' * 64: md([0x200])}))
             bundled = {'engine': ENGINE, 'rom_bytes': 0x10000, 'rom_entries': [[0x300]]}
-            with patch('retrorecomp.knowledge_exchange._bundled', return_value=bundled):
+            with patch('retrorecomp.knowledge_exchange._bundled', return_value=bundled), patch('retrorecomp.knowledge_document._bundled', return_value=bundled):
                 outcome = knowledge_exchange._import_document(document({'2' * 64: md([0x300])}))
         self.assertEqual(outcome['unchanged'], 1)
         self.counted(outcome)
@@ -795,7 +795,7 @@ class DroppedCountTests(unittest.TestCase):
         self.assertEqual(len(imported_store.whole_bank()['consoles']['md'][ROM_ID]['rom_entries']), 40000)
 
     def test_observations_past_the_banks_bound_for_a_game_are_counted(self):
-        limit = knowledge_exchange.OBSERVATION_LIMIT
+        limit = knowledge.OBSERVATION_LIMIT
         first = [watch_row(n) for n in range(limit - 100)]
         self.counted(knowledge_exchange._import_document(document(observations={ROM_ID: first})))
         more = [watch_row(n) for n in range(limit - 100, limit + 50)]
@@ -805,7 +805,7 @@ class DroppedCountTests(unittest.TestCase):
         self.assertEqual(len(imported_store.whole_observations()['md'][ROM_ID]), limit)
 
     def test_the_document_stage_drops_join_the_fetched_ones(self):
-        limit = knowledge_exchange.OBSERVATION_LIMIT
+        limit = knowledge.OBSERVATION_LIMIT
         self.fetched(observations=[watch_row(n) for n in range(limit - 10)])
         # Second call: 40 rows already in the bank (not new, so not lost), 40 new ones of which 10 fit,
         # one malformed row. The call's own bound keeps all 80; the bank's bound cuts the 30 beyond it.
@@ -813,15 +813,15 @@ class DroppedCountTests(unittest.TestCase):
         self.counted(outcome, observations_invalid=1, observations_over_limit=30)
 
     def test_the_sync_summary_carries_the_counts(self):
-        from retrorecomp import online
+        from retrorecomp import online, online_base
         answer = {'roms': {f'md:{ROM_ID}': {'cursor': 1, 'level': 'standard', 'records': [],
                                             'observations': [watch_row(1), 'a row']}}}
-        with patch.object(online, 'account', return_value={'service': 'x', 'email': 'a'}), \
-                patch.object(online, 'fetch_knowledge',      # each call's answer is handed over as it comes
+        with patch.object(online_base, 'account', return_value={'service': 'x', 'email': 'a'}), \
+                patch.object(online_base, 'fetch_knowledge',      # each call's answer is handed over as it comes
                              side_effect=lambda *args, on_served=None, **kwargs:
                              (on_served(answer['roms']), {'roms': {}, 'unasked': []})[1]), \
-                patch.object(online, '_shared_state', return_value={}), \
-                patch.object(online, '_save_shared_state'):
+                patch.object(online_base, '_shared_state', return_value={}), \
+                patch.object(online_base, '_save_shared_state'):
             summary = online.sync_shared([f'md:{ROM_ID}'])
         self.assertEqual((summary['observations'], summary['dropped']['observations_invalid']), (1, 1))
 

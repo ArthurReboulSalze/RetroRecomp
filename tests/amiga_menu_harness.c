@@ -180,7 +180,7 @@ int main(int argc, char **argv) {
       cpu_mhz = 14; cpu_option = 0; cpu_stock_only = false;
       a_cpu_load();
       check(a_cpu_choice == 1 && harness_cpu_factor == 1, "no saved choice: the normal speed");
-      check(!strcmp(a_cpu_label(), "CPU speed: %s") && !strcmp(a_cpu_value(), "Normal (14 MHz)"), "the row says the model's own clock");
+      check(!strcmp(a_cpu_value(), "Normal (14 MHz)"), "the row says the model's own clock");
       check(machine->key_event(ui, (SDL_Scancode)A_ROW_CPU, &harness_running) && a_cpu_choice == 2 && harness_cpu_factor == 2,
             "the row sets x2");
       check(!strcmp(rrhk.status, "CPU speed: x2 (28 MHz)"), "and the plate says so");

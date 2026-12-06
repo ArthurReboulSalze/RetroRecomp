@@ -379,6 +379,14 @@ player and stays outside the repository (hashes and counts only are written here
   the generated code are the same two classes (7 and 4). So nothing in the tail is a defect in the transfers of real registers; the Thumb empty list is a
   known hardware behaviour that is not modelled (hardware fidelity), not seen in the games of the panel, and not worth an engine patch before a game needs it.
 
+### jsmolka's gba-tests (4 December 2026)
+
+jsmolka's gba-tests (commit `a7113b67`) were converted like a player's game on tree `4b717435` (1.12.1) and run headless. Eight of the nine self-checking ROMs pass, with native
+code and with the game forced onto the interpreter alike, and with no interpreted instruction in the native runs. `nes.gba` fails its check 001 on both: it overwrites two
+instructions the processor has already fetched, and the engine's interpreter does not model that prefetch. That code runs from VRAM, so even the native game runs it on the
+counted interpreter fallback (15.4 million instructions in 600 frames). The nine hold 345 checks; 343 are reached and pass. Engine `c1a5fda3` with our 76 patches (`13c0fa17`), 600 frames,
+the final picture read.
+
 ## The player (stage 4)
 
 The exported game is a Windows executable that links the engine's runtime, the cartridge's generated code, the code generated

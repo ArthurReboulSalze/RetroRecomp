@@ -2298,13 +2298,30 @@ day beside the executable (`Retro-Recomp-base.zip`); it is only ever read, and
 the built-in update replaces it with the file attached to the same release.
 The converter keeps what is newer in `datas/knowledge/base/`: `state.json`
 (version, hash of the index, whether the index is the copy's or a download's),
-the newer `index.json` and, in `entries/`, only the entries the copy lacks. An
-entry is looked up in that folder first, then in the copy, and each is verified
+the newer `index.json` and, in `entries/`, only the entries the copy lacks. **A
+complete base that is downloaded is kept as its archive** (1.15.0,
+`retrorecomp/kept_base.py`) and read in place, in a folder of its own that an
+earlier release neither reads nor cleans: `v2/store.json` (the commit point,
+written last), `v2/base-<hash>.zip`, `v2/index-<hash>.json` and, in
+`v2/entries/`, what differences brought since. The base in use is the one of
+the highest version among this archive, an unpacked base an earlier release left
+(it goes when the next complete base is in use) and the program's copy. The room
+is asked before the download (the archive's size, the difference that follows it
+and 256 MB). An entry that is not what its name says leaves a mark: the next
+start hashes the archive and, when it is damaged, forgets it, so a complete base
+is downloaded again. A release before 1.15.0 on the same folder uses the
+program's copy or downloads a base again. An entry is looked up in the local
+folder first, then in the kept archive, then in the copy, and each is verified
 by the hash that names it and by its shape. An entry holds the qualified paths
 per engine revision and, per upload, the pending record and its ROM-free
 observation rows, so that a revocation or a rejection targets one upload and
-not the whole game. Entries no index names any more are deleted. Removing the
-`datas/knowledge` folder starts the local state over.
+not the whole game. Entries no index names any more are deleted. When the copy
+itself is the base in use (a program update brought a newer one, or the very
+same one), the entries it holds are deleted too, each after the copy's was read
+and its hash checked: what a complete base had left unpacked goes. A base that
+came later by differences keeps its entries, so that a program put back to an
+older copy finds them. Removing the `datas/knowledge` folder starts the local
+state over.
 
 **When it is updated.** Never when the program opens, apart from an optional,
 read-only check (below). The base is brought up to date **before a batch, at
@@ -2313,9 +2330,18 @@ and only with the option *Use the shared base*. The converter reads the
 service's small manifest; when the local version has a difference file, only
 that file is downloaded (a few entries); otherwise it downloads the latest
 complete base attached to a release, then the difference that leads on from
-it. Sizes and SHA-256 are verified, every entry is verified, an archive that is
+it. A
+complete base, which comes from GitHub's release files, goes on where a lost
+connection stopped it (HTTP Range and the file's ETag, a few tries with a
+pause; `retrorecomp/base_download.py`), and what came waits a week for the next
+update when the line fails or the window closes. The message then names the host
+that failed, the service or the file's, and how much came.
+Sizes and SHA-256 are verified, every entry is verified, an archive that is
 not what the manifest announces is refused, and the new base is applied as a
-whole or not at all. No account is needed. An offline service, a format this
+whole or not at all. The window's status line says each step with its figures
+(asking the service, downloading, checking and unpacking, installing, done);
+the log gets one line at the start (from which version to which, the size) and
+one for each step that took a second or more. No account is needed. An offline service, a format this
 version cannot read or a failed download keep the base already here and never
 stop the batch; the log says which. With no local base and no connection the
 log, and a notice when the batch starts, say that every game is discovered in

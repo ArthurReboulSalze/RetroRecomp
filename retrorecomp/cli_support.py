@@ -20,7 +20,7 @@ REFUSED = 5           # the input is refused: not a game of this converter, no s
 NETWORK_UNAVAILABLE = 6  # the service or the host could not be reached
 EXIT_CODES = {OK: 'ok', FAILED: 'failed', USAGE: 'usage', MISSING_DEPENDENCY: 'missing_dependency',
               CONVERSION_FAILED: 'conversion_failed', REFUSED: 'refused', NETWORK_UNAVAILABLE: 'network_unavailable'}
-SCHEMA = 1
+SCHEMA = 2
 
 
 def envelope(command: str, code: int, result=None, error: str | None = None, status: str | None = None) -> dict:

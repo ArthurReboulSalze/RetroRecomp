@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 from .conversion_common import preserve_unchanged
+from .dense_tables import dense_map
 
 
 @contextmanager
@@ -42,6 +43,10 @@ def compact_dispatch(source: str) -> tuple[str, int]:
 
     Leave unusual/inlined pages untouched. Parse the complete page grammar
     before rewriting so a future emitter cannot silently lose native entries.
+
+    Each page (the high byte of the address) holds the functions its entries call once each (`_fn`, 0 first for none), and for
+    every bank it compiles a row of 256 numbers into that list, written with retrorecomp/dense_tables.py (the narrowest type,
+    and pages where they pay; table slimming, 1.15.0). A row held 256 function pointers before, mostly null.
     """
     converted = 0
 
@@ -77,22 +82,26 @@ def compact_dispatch(source: str) -> tuple[str, int]:
         if ''.join(_ADDRESS.sub('', body).split()) != ''.join(expected.split()) or not rows:
             return match.group()
         converted += 1
-        lines = []
-        for bank, entries in sorted(rows.items()):
-            lines.append(f'static void (*const {name}_bank_{bank}[256])(GBContext*) = {{')
-            for start in range(0, 256, 8):
-                lines.append('    ' + ', '.join(entries.get(i, '0') for i in range(start, start + 8)) + ',')
-            lines.append('};')
-        lines.append(f'static const uint16_t {name}_counts[256] = {{' + ','.join(map(str, counts)) + '};')
+        functions = sorted({function for entries in rows.values() for function in entries.values()})
+        number = {function: index + 1 for index, function in enumerate(functions)}
+        banks = sorted(rows)
+        cells = [number.get(rows[bank].get(offset), 0) for bank in banks for offset in range(256)]
+        lines = [f'static void (*const {name}_fn[{len(functions) + 1}])(GBContext*) = {{0,']
+        for start in range(0, len(functions), 8):
+            lines.append('    ' + ', '.join(functions[start:start + 8]) + ',')
+        lines.append('};')
+        lines.append(dense_map(f'{name}_cells', cells).text.rstrip('\n'))
+        lines.append(dense_map(f'{name}_counts', counts).text.rstrip('\n'))
         lines.append(f'void {name}(GBContext* ctx, uint16_t addr, uint16_t bank) {{')
-        lines.append('    void (*const* row)(GBContext*) = 0;')
+        lines.append('    unsigned row = 0;')
         lines.append('    switch (bank) {')
-        for bank in sorted(rows):
-            lines.append(f'        case {bank}: row = {name}_bank_{bank}; break;')
+        for index, bank in enumerate(banks):
+            lines.append(f'        case {bank}: row = {index + 1}u; break;')
         lines.append('        default: break;\n    }')
         lines.append('    const unsigned offset = addr & 255u;')
-        lines.append('    if (row && row[offset]) { row[offset](ctx); return; }')
-        lines.append(f'    const unsigned count = {name}_counts[offset];')
+        lines.append(f'    const unsigned cell = row ? {name}_cells_at((row - 1u) * 256u + offset) : 0u;')
+        lines.append(f'    if (cell) {{ {name}_fn[cell](ctx); return; }}')
+        lines.append(f'    const unsigned count = {name}_counts_at(offset);')
         lines.append('    gbrt_execute_dispatch_fallback(ctx, bank, addr, count ? '
                      'GB_DISPATCH_FALLBACK_BANK_NOT_COMPILED : '
                      'GB_DISPATCH_FALLBACK_ADDRESS_NOT_COMPILED, count);\n}')

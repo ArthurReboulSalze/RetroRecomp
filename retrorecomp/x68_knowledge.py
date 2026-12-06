@@ -68,6 +68,9 @@ PATH_CAPS = {'x68_span': SPAN_LIMIT, 'x68_ipl': IPL_LIMIT}
 # instructions; V follows Moira too (the five flags). Valid decimal operands give the same result as before.
 # 28 November 2026, revision unchanged: tools/x68000_base74.py changed a sound device of the machine only (adapt_adpcm, the ADPCM
 # chip's ready line). The translated CPU code is unchanged, so no RAM path can notice: the pin follows.
+# 4 December 2026, revision unchanged: retrorecomp/neogeo_codegen.py writes the Neo Geo's step maps with retrorecomp/dense_tables.py (table
+# slimming). The X68000 takes only the decoder, the structural bodies and their keys from that file, which did not change, so its translated code
+# is the same and no RAM path can notice: the pin follows.
 GENERATOR_REVISION = 2
 NATIVE_INPUTS = ('native/x68000_native/CMakeLists.txt', 'native/x68000_native/decode.c', 'native/x68000_native/guard_checks.c',
                  'native/x68000_native/observe.c', 'native/x68000_native/observe.h')

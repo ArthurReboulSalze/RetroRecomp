@@ -18,8 +18,8 @@
  *      the saves it wrote are never rolled back; a start with the row off removes a waiting one (Fable's review B1);
  *  11. a restart starts fresh and saves nothing: the kit's own reopen (rrhk_stop, the Master System's reset) and a process that
  *      starts itself again (rrhk_resume_fresh_child, RETRORECOMP_RESUME_FRESH for that process only) (review B2);
- *  12. the F8 file around a last-session request of a one-file runtime (rrhk_hold_*): a kill at every step gives it back, or
- *      no file when there was none (never a phantom quick state), and a hold that cannot be recovered refuses the request;
+ *  12. an F8 file a 1.12.1 game left aside when it was killed (rrhk_hold_recover): given back, or no file when there was none (never a
+ *      phantom quick state), and a hold that cannot be given back stays;
  *  13. a rename that fails at the close (.last is a folder): nothing saved, nothing left, the game closes;
  *  14. a close while a deferred load is on its way: no save, the waiting session kept.
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
@@ -356,30 +356,24 @@ int main(int argc, char **argv) {
         CHECK(run(&machine, "20") == 0 && loads == 1); }                /* the one after resumes again */
 
     fprintf(stderr, "== scenario 12\n"); fflush(stderr);
-    /* 12. The F8 file around a last-session request (rrhk_hold_*), a kill at every step. */
-    {   static const wchar_t *const HOLD_Q = L"hold-test.state", *const HOLD_H = L"hold-test.state.hold", *const HOLD_L = L"hold-test.state.last";
-        rr_remove(HOLD_Q); rr_remove(HOLD_H); rr_remove(HOLD_L);
-        CHECK(write_state(HOLD_Q, 808));                                     /* the player's F8 state */
-        CHECK(rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false) && !rr_exists(HOLD_Q) && file_value(HOLD_H) == 808);
-        CHECK(write_state(HOLD_Q, 909));                                     /* the runtime wrote the session... then a kill */
-        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && file_value(HOLD_Q) == 808 && !rr_exists(HOLD_H));   /* the F8 state back */
-        CHECK(rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false) && write_state(HOLD_Q, 910));
-        CHECK(rrhk_hold_finish(HOLD_Q, HOLD_H, HOLD_L, true) && file_value(HOLD_L) == 910 && file_value(HOLD_Q) == 808 && !rr_exists(HOLD_H));
-        CHECK(rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, true) && file_value(HOLD_Q) == 910);  /* a load: the session copied in its place */
-        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && file_value(HOLD_Q) == 808 && file_value(HOLD_L) == 910);   /* a kill: F8 back, .last kept */
-        rr_remove(HOLD_Q);                                                   /* no F8 state */
-        CHECK(rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false) && rr_exists(HOLD_H) && !rr_exists(HOLD_Q));
-        CHECK(write_state(HOLD_Q, 911));                                     /* written, then a kill: never a phantom F8 state */
-        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && !rr_exists(HOLD_Q) && !rr_exists(HOLD_H));
-        CHECK(write_state(HOLD_Q, 808) && rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false));  /* a hold that cannot be recovered */
+    /* 12. An F8 file left aside by a 1.12.1 game killed around its last-session request. */
+    {   static const wchar_t *const HOLD_Q = L"hold-test.state", *const HOLD_H = L"hold-test.state.hold";
+        rr_remove(HOLD_Q); rr_remove(HOLD_H);
+        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && !rr_exists(HOLD_Q));      /* nothing held: nothing done */
+        CHECK(write_state(HOLD_Q, 808) && rrhk_hold_recover(HOLD_Q, HOLD_H) && file_value(HOLD_Q) == 808);
+        CHECK(write_state(HOLD_H, 808) && write_state(HOLD_Q, 909));         /* the F8 state held, the session in its place */
+        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && file_value(HOLD_Q) == 808 && !rr_exists(HOLD_H));
         rr_remove(HOLD_Q);
-        CHECK(rr_mkdir(HOLD_Q));                                             /* (a folder in the F8 file's place, never replaced) */
-        {   wchar_t inner[64]; swprintf(inner, 64, L"%ls" RR_SLASH_W L"x", HOLD_Q); write_state(inner, 1); }
-        CHECK(!rrhk_hold_begin(HOLD_Q, HOLD_H, HOLD_L, false) && file_value(HOLD_H) == 808);   /* refused, the held F8 state untouched */
-        {   wchar_t inner[64]; swprintf(inner, 64, L"%ls" RR_SLASH_W L"x", HOLD_Q); rr_remove(inner); }
+        {   FILE *marker = rr_fopen(HOLD_H, L"wb"); CHECK(marker && fclose(marker) == 0); }       /* there was no F8 state */
+        CHECK(write_state(HOLD_Q, 911));
+        CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && !rr_exists(HOLD_Q) && !rr_exists(HOLD_H));     /* never a phantom one */
+        CHECK(write_state(HOLD_H, 808) && rr_mkdir(HOLD_Q));                 /* (a folder in the F8 file's place, never replaced) */
+        {   wchar_t inner[64]; swprintf(inner, 64, L"%ls" RR_SLASH_W L"x", HOLD_Q); write_state(inner, 1);
+            CHECK(!rrhk_hold_recover(HOLD_Q, HOLD_H) && file_value(HOLD_H) == 808);
+            rr_remove(inner); }
         remove_folder(HOLD_Q);
         CHECK(rrhk_hold_recover(HOLD_Q, HOLD_H) && file_value(HOLD_Q) == 808);
-        rr_remove(HOLD_Q); rr_remove(HOLD_H); rr_remove(HOLD_L); }
+        rr_remove(HOLD_Q); rr_remove(HOLD_H); }
 
     fprintf(stderr, "== scenario 13\n"); fflush(stderr);
     /* 13. A rename that fails at the close: nothing saved, nothing left, the game closes. */

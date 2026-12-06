@@ -6,6 +6,29 @@ Describe the exact path, frame count and conditions behind a measurement.
 Do not infer full-game fidelity or zero latency from a native-cycle count.
 Interpreter fallback is always counted, per CPU and per device, never hidden.
 
+## What happens to your pull request
+
+Thank you for helping! Here is what happens once you open a pull request:
+
+1. **We read it and test it** on real games, on Windows and on Linux. If something needs to change, we tell you in the
+   pull request.
+2. **We port it to our release line.** The public `main` only moves at releases, so your commit is not merged on GitHub
+   directly: we bring it onto the branch the next version is built from, with you kept as its author.
+3. **It ships in the next version**, and the release notes name you. Then we close the pull request, with thanks.
+
+**What helps most:**
+
+- a small test program written for the purpose, rather than a commercial game, when a reproducer is needed;
+- the checks that need no ROM, run before you send ([Checks](#checks) below, and the fuller list in
+  [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md#checks-that-need-no-rom));
+- one machine per pull request;
+- numbers that were measured, each with its method: the path, the number of frames and the PC.
+
+**What never goes in:** ROMs, BIOS files, keys of any kind (decryption keys included), box art and converted games. Numbers
+about a ROM (addresses, positions, masks) are fine.
+
+**Written with an AI?** That's fine, as long as you tested it and say so in the pull request.
+
 ## Reports and ROMs
 
 Questions and help: the [RetroRecomp Discord server](https://discord.gg/VZeJYfNZgz). Bug reports: a GitHub issue, the Discord

@@ -7,6 +7,10 @@ operator act on an opaque high-priority plane pixel, and shaded sprite colours 1
 transparent; an operator pixel is a sprite pixel (the first sprite wins, it collides, it hides lower sprites); a
 low-priority operator does nothing over an opaque high-priority plane pixel; sprite colours $0E, $1E and $2E are always
 at normal intensity. Outside shadow/highlight mode nothing changes (operators exist only in that mode).
+
+Table bases: in 40 columns the window's table lies on 4 KiB and the sprite table on 1 KiB, in 32 columns the window's on
+2 KiB: the chip ignores the lower bits of registers 3 and 5 (MAME's 315-5313 and Genesis Plus GX agree). The pinned VDP
+kept one more bit of each: Rolling Thunder 2 writes $36 in register 3, so its status bar was read $800 too high.
 """
 from .gun16_runtime import replace
 
@@ -118,6 +122,14 @@ def spans(source):
     return source
 
 
+def table_bases(source):
+    """The address bits of registers 3 (window) and 5 (sprites) the chip uses in each width."""
+    source = replace(source, '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3C) << 10)')
+    source = replace(source, '(uint16_t)((REG_WINDOW_NT(v) & 0x3F) << 10)', '(uint16_t)((REG_WINDOW_NT(v) & 0x3E) << 10)')
+    return replace(source, '(uint16_t)((REG_SPRITE_NT(v) & 0x7F) << 9)',
+                   '(uint16_t)((REG_SPRITE_NT(v) & (MODE4_H40(v) ? 0x7E : 0x7F)) << 9)')
+
+
 def optimize(source):
     source = '#include "md_vdp_pixels.inc"\n' + source
     old = '''        for (int i = 0; i < n; ++i) {
@@ -141,6 +153,7 @@ def optimize(source):
     for old, new in SPRITE_OPERATOR.items():
         source = replace(source, old, new)
     source = replace(source, SHADE_OLD, SHADE_NEW)
+    source = table_bases(source)
     source = spans(source)
     # The helper uses the VDP palette constants, already declared by this include.
     source = source.replace('#include "md_vdp_pixels.inc"\n', '', 1)

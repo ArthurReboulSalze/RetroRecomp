@@ -10,7 +10,7 @@ import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
-from retrorecomp import online
+from retrorecomp import online, online_board
 from retrorecomp.gui import Application
 from retrorecomp.gui_leaderboard import board_messages, next_place, podium_paths
 from tests.tk_cleanup import release_tk
@@ -56,7 +56,9 @@ class BoardPortraits(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         for patcher in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://retro-recomp.com'}),
-                        patch('retrorecomp.online._account_path', return_value=self.folder / 'account.json')):
+                        patch('retrorecomp.online._account_path', return_value=self.folder / 'account.json'),
+                        patch('retrorecomp.online_account._account_path', return_value=self.folder / 'account.json'),
+                        patch('retrorecomp.online_board._account_path', return_value=self.folder / 'account.json')):
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -162,6 +164,89 @@ class LoadingTheBoard(unittest.TestCase):
             messages = list(board_messages('all', lambda exc: 'offline'))
         self.assertEqual(messages, [('board', (None, 'offline', {}), {})])
         portrait.assert_not_called()
+
+
+class KeptBoard(unittest.TestCase):
+    """The last board shows at once, with its date, while the fresh one loads (2 December 2026: a line that loses packets)."""
+
+    def setUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for item in (patch('retrorecomp.paths.data_directory', return_value=folder),
+                     patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'http://127.0.0.1:9'})):     # nothing answers there
+            self.enterContext(item)
+
+    def fetch(self, period='all', **fields):
+        answer = {'entries': [entry for entry, _ in rows(900, 800, 700)], 'you': {'rank': 4, 'total': 12}, **fields}
+        with patch.object(online_board, '_call', return_value=(200, answer)), patch.object(online_board.time, 'time', return_value=1764700000.9):
+            return online.board(period)
+
+    def test_the_public_part_is_kept_by_period_and_by_service_never_the_players_own(self):
+        self.assertIsNone(online.kept_board())
+        board = self.fetch()
+        self.assertEqual(online.kept_board(), ({'entries': board['entries']}, 1764700000))
+        self.assertIsNone(online.kept_board('month'))
+        self.fetch('month')
+        self.assertIsNotNone(online.kept_board('month'))
+        with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://elsewhere.example'}):
+            self.assertIsNone(online.kept_board())
+        online._board_path('all').write_text('{damaged', encoding='utf-8')
+        self.assertIsNone(online.kept_board())
+
+    def test_a_preview_or_an_empty_board_is_not_kept(self):
+        self.fetch(demo=True)
+        self.fetch(entries=[])
+        self.assertIsNone(online.kept_board())
+
+    def test_the_kept_board_comes_before_any_request_then_the_fresh_one_or_one_calm_word(self):
+        kept = {'entries': self.fetch()['entries']}
+        with patch('retrorecomp.online.board', return_value={'entries': []}) as fresh, \
+                patch('retrorecomp.online.shop', return_value={}):
+            messages = board_messages('all', str)
+            self.assertEqual(next(messages), ('kept', (kept, 1764700000, {}), {}))
+            fresh.assert_not_called()
+            self.assertEqual(next(messages)[0], 'board')
+        with patch('retrorecomp.online.board', side_effect=online.ServiceConnectionError()):
+            self.assertEqual([message[0] for message in board_messages('all', str)], ['kept', 'stale'])
+
+    def test_the_window_keeps_the_last_board_and_says_its_date(self):
+        import threading
+        import time
+        from retrorecomp.gui_leaderboard import board_date
+        from tools.gui_patching import keep_window_data_in, patch_gui
+        release_tk(self)
+        keep_window_data_in(self, online._account_path().parent)
+        self.fetch()
+        for name in ('fetch_announcement', 'refresh_player', 'quiet_refresh_collection', 'refresh_first_use', 'enable_drops'):
+            self.enterContext(patch.object(Application, name))
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(str(error))
+        self.addCleanup(root.destroy)
+        with patch_gui('load_preferences', return_value={'language': 'en', 'startup_update_check': False}):
+            app = Application(root)
+        gate = threading.Event()
+
+        def board(period):
+            gate.wait(10)
+            raise online.ServiceConnectionError()
+        date = board_date(1764700000)
+        with patch('retrorecomp.online.board', side_effect=board), patch('retrorecomp.gui_leaderboard.SENDING_AVAILABLE', True):
+            app.show_leaderboard()
+            window = app.board_window
+            self.addCleanup(gate.set)
+
+            def wait(text):
+                until = time.monotonic() + 10
+                while window.board_note.cget('text') != text and time.monotonic() < until:
+                    root.update()
+                    time.sleep(0.01)
+                self.assertEqual(window.board_note.cget('text'), text)
+                self.assertEqual(len(window.board_table.rows), 3)
+            wait(f'Board of {date}. Loading the latest one…')
+            gate.set()
+            wait(f'The latest board could not be loaded: this is the one of {date}.')
+        window.destroy()
 
 
 class PodiumFrames(unittest.TestCase):

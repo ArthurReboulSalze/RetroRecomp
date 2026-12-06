@@ -21,6 +21,8 @@ EDGE = 12
 # The status bar's marks: the dot and the squares' outer edges sit EDGE from the window's side and bottom.
 STATUS_MARK = 12
 HELP_URL = 'https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/INDEX.md'
+# The FAQ when the site's own page does not answer (3 December 2026: the site's page comes later).
+FAQ_FALLBACK_URL = 'https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/FAQ.md'
 # The Retro-Recomp community's Discord server (Arthur, 21 Nov 2026), opened by the toolbar's Discord button.
 DISCORD_URL = 'https://discord.gg/VZeJYfNZgz'
 MULTIPLAYER_URL = 'https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/MULTIPLAYER.md'
@@ -115,6 +117,12 @@ UPSTREAM_CREDITS = (
         ('freetype/freetype', 'https://github.com/freetype/freetype', 'credits_scummvm_font'),
     )),
 )
+# People outside the project whose work is in it, oldest first: the name, the address of the contribution (it opens on a
+# click), the key of the line that says what it brought. Shown in the credits after « Made by Retro-Recomp » (Arthur,
+# 4 December 2026); a new contributor is one row here and one line in the eight languages.
+CONTRIBUTORS = (
+    ('popcar2', 'https://github.com/ArthurReboulSalze/RetroRecomp/pull/11', 'credits_contributor_snes_rom_map'),
+)
 # A line under a machine's name in the credits: its terms, or where it stands.
 UPSTREAM_CREDIT_NOTES = {
     'Sharp X68000': 'credits_x68_status',
@@ -170,6 +178,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'console_jobs',
                          # A guest's « Ready automatically » in the Multiplayer window, never read by a converter.
                          'multiplayer_auto_ready',
+                         # The addresses added by hand on the Multiplayer window's Nearby page, never read by a converter.
+                         'nearby_friends',
                          # Rounded corners of the window (Options), applied live by the window, never read by a converter.
                          'rounded_corners',
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.

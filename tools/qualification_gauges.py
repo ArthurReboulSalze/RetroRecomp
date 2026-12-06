@@ -58,20 +58,21 @@ MULTIPLAYER_NOTE = (
     "**Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
     "Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a "
     "far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.")
-# The machines in progress, not yet machines of the converter (no profile, no column in the matrix), in the owner's order of
-# 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with the status « in progress »:
-# no gauge, no multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn
-# waits (Arthur, 2 and 3 December 2026): no work is under way on it, and its line says so. The Commodore 64 is studied (players asked for it on 3 December).
-COMING_MACHINES = {'Konami 68000': 'in progress', 'Konami GX400': 'in progress', 'Mega-CD': 'in progress', 'Philips CD-i': 'in progress',
-                   'Sega 32X': 'in progress', 'Sega System 16': 'in progress', 'Sega System 18': 'in progress', 'Sega System 24': 'in progress',
-                   'Sega System 32': 'in progress', 'Sega X Board': 'in progress', 'Sega Y Board': 'in progress',
-                   'Sega Saturn': 'waiting', 'Commodore 64': 'studied'}
-# Their qualification, read on 3 December 2026 from the matrix of the next version, which is not published yet (Arthur: show it now). The
-# same computation as the rows above; it is replaced by the machines' own rows when their code is published. No entry: nothing measured.
-COMING_NOTES = {'Commodore 64': 'first tests'}       # a cell without a gauge that is not « not started »
-COMING_GAUGES = {'Konami 68000': 72, 'Konami GX400': 73, 'Mega-CD': 59, 'Philips CD-i': 56, 'Sega 32X': 28, 'Sega System 16': 69,
-                 'Sega System 18': 69, 'Sega System 24': 47, 'Sega System 32': 63, 'Sega X Board': 50, 'Sega Y Board': 50}
+# The machines on the list that are not yet machines of the converter (no profile, no column in the matrix), in the owner's order
+# of 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with their status: no gauge, no
+# multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn is in
+# development (Arthur, 6 December 2026: work started in December, a first game runs in private tests, it is in no installation).
+# The Commodore 64 is studied (players asked for it on 3 December; its first tests run and it waits behind the machines in progress).
+COMING_MACHINES = {'Sega Saturn': 'in development', 'Commodore 64': 'studied'}
+COMING_NOTES = {'Sega Saturn': 'first tests', 'Commodore 64': 'first tests'}   # a cell that is not « not started »: no gate is passed
 COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
+# What each status of COMING_MACHINES means, under the table; only the statuses a row uses are explained.
+COMING_LEGEND = {
+    'in development': (f'**In development**: a machine being worked on, in the order of the [roadmap]({COMING_ANCHOR}). It is not a '
+                       'machine of the converter yet: nothing of it can be converted, no installation offers it, and no date is promised.'),
+    'waiting': '**Waiting**: on the list, with no work under way.',
+    'studied': '**Studied**: the feasibility study is done, and the machine is not in the converter yet.',
+}
 
 
 def _rows(text: str, header_start: str):
@@ -280,19 +281,13 @@ def short(text: str) -> str:
         lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
                      f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
     for name, status in COMING_MACHINES.items():
-        percent = COMING_GAUGES.get(name)
-        filled = int((percent or 0) / 100 * README_CELLS + 0.5)
-        gauge = f"`{'█' * filled + '░' * (README_CELLS - filled)}` {percent} % †" if percent is not None else COMING_NOTES.get(name, 'not started')
-        lines.append(f"| [{name}]({COMING_ANCHOR}) | {status} | {gauge} | — | — |")
+        lines.append(f"| [{name}]({COMING_ANCHOR}) | {status} | {COMING_NOTES.get(name, 'not started')} | — | — |")
     lines += ['',
               EMULATOR_CORE_NOTE,
               '',
               MULTIPLAYER_NOTE,
               '',
-              f'**In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap]({COMING_ANCHOR}). It is not a machine of the',
-              'converter yet and nothing of it can be converted; no date is promised. **Waiting**: on the list, with no work under way.',
-              '**Studied**: the feasibility study is done, and the machine is not in the converter yet.',
-              '† Measured on the code of the next version (1.15.0), which is not published yet: the same gates, read from its own matrix on 3 December 2026.',
+              *(legend for status, legend in COMING_LEGEND.items() if status in COMING_MACHINES.values()),
               '',
               '**Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a',
               f'partial one), drawn from the matrix of [QUALIFICATION.md]({ANCHOR}). It is not a quality score, it mixes none of the five',

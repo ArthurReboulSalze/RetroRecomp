@@ -33,9 +33,10 @@ The algorithm (the study's section 2; `research/netcode-network-security.md` 1.3
   the one just before the live frame the game is asked at once; otherwise the batch goes back to the snapshot taken after
   it, asks, and returns to the present (`SAVE N; LOAD F+1; DIGEST; LOAD N`), with no frame run again. The parent compares.
 * **The room's tier** (`choose_tier`): in a LAN room the host decides the tier and the LAUNCH carries it as one byte (0 the delay
-  tier, 1 to 8 the rollback tier with that prediction cap). Automatic: rollback when the games' HELLOs report a snapshot, else
-  the delay tier; `delay` and `rollback` are the host's overrides (`_netplay-room host --tier`). A guest whose own game reports
-  no snapshot while the launch says rollback refuses the match with a reason (`Settings.rollback_required`, `_tier_refusal`).
+  tier, 1 to 8 the rollback tier with that prediction cap). Automatic: rollback when the games' HELLOs report a snapshot and the
+  machine's profile does not say the delay tier (`netplay_rollback`), else the delay tier; `delay` and `rollback` are the host's
+  overrides (`_netplay-room host --tier`). A guest whose own game reports no snapshot while the launch says rollback refuses the
+  match with a reason (`Settings.rollback_required`, `_tier_refusal`).
 * **The end** (`last_frame`, tests): the last frames are corrected and the last digest asked once every record is known.
 
 Counts only (`stats`: rollbacks, frames run again, the deepest correction, frames run on a prediction, waits at the cap;
@@ -105,11 +106,13 @@ def check_tier(mode, cap) -> Refusal | None:
     return None
 
 
-def choose_tier(mode, hellos, cap: int = DEFAULT_PREDICTION) -> int | Refusal:
+def choose_tier(mode, hellos, cap: int = DEFAULT_PREDICTION, *, rolls: bool = True) -> int | Refusal:
     """The host's decision for a launch: the tier byte of the LAUNCH (0 the delay tier, else the prediction cap, 1 to
     `control.MAX_ROLLBACK`), or the `Refusal` that says why this launch cannot be made. `hellos` is what the games of this
     launch reported (`pipe.Hello`, None for one that did not): the match is on the rollback tier only when **every** one of them
-    keeps a snapshot the driver may command (`can_roll_back`). `mode`: `auto` (that rule), `delay` (never rollback) or `rollback`
+    keeps a snapshot the driver may command (`can_roll_back`). `rolls` is the machine's own word (its profile's `netplay_rollback`,
+    `seat_map.rolls_back`): False keeps « automatic » on the delay tier for a machine whose frames are too heavy to run again, and the
+    match keeps the host's F8 / F9, which need the snapshot alone. `mode`: `auto` (these rules), `delay` (never rollback) or `rollback`
     (a test or a check between two PCs: refused, with the reason, when a game cannot)."""
     bad = check_tier(mode, cap)
     if bad is not None:
@@ -117,7 +120,7 @@ def choose_tier(mode, hellos, cap: int = DEFAULT_PREDICTION) -> int | Refusal:
     if mode == TIER_DELAY:
         return 0
     able = bool(hellos) and all(hello is not None and can_roll_back(hello) for hello in hellos)
-    if able:
+    if able and (rolls or mode == TIER_ROLLBACK):
         return cap
     if mode == TIER_ROLLBACK:
         return Refusal('the rollback tier needs a game that keeps snapshots, and this one does not')

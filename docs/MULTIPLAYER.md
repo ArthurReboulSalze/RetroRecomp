@@ -24,8 +24,15 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 - When your game matches, press the big **I'm ready** button. The host clicks **Launch**, and the game opens on every PC.
 - The lobby has a chat, and the room shows each player's link while a match runs.
 - The host must let the room's port (24611, TCP and UDP) in through its firewall. A guest only needs to connect out. The
-  installer offers an optional rule for it (unticked by default); when Windows' firewall would block the guests anyway, the
-  host's room says so plainly.
+  installer offers an optional rule for it (unticked by default), for private networks only. When Windows' firewall would
+  block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
+  covers another kind of network than the room's (a hotspot may count as public). It only reads the firewall; it never
+  changes it.
+- **This PC's address** lists each address with its adapter's name and says which one is a hotspot this PC makes, a VPN or a
+  virtual machine's network. The network with a gateway comes first, then a hotspot this PC makes. Choose the network your
+  friends are on. A local room needs neither a box nor the Internet, so a hotspot should do; this has not been tried on a
+  real hotspot yet. On Linux with firewalld, the PC that makes the hotspot usually refuses the room's port there: let the
+  other PC host.
 
 ## How a match plays
 
@@ -35,16 +42,16 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 | **Turns** | The player who has the controller passes it with F2's **Pass the controller** tile; the host gives it to anyone (**Give the controller to…**) and switches between Everyone and Turns, in the game or in the Multiplayer window. A badge shows who has it (it can be hidden in F2's options). |
 | **Link cable** | On the Game Boy, the Game Boy Color, the Game Gear and the Game Boy Advance, **One controller per player** plays over the link cable: each player plays their own console, linked as by a real cable. Every PC runs every console, so only the controllers travel, and each PC shows and plays the sound of its own player's console (F2 says « You are P2 »). Two consoles. Every console starts from the host's save, and only the host's console's save is written back at the end. On the Game Boy Advance every game links: the code only the cable runs is interpreted when the game's cable code has not been reviewed (counted and written in the game's log, never a stop of the match). Single-Pak (multiboot) link modes, where one cartridge sends its game to consoles that have none (Bomberman Tournament's Group mode, Mario Kart's one-cartridge race), are not supported yet. |
 | **Smooth mode (rollback)** | The game does not wait for the other players' buttons. It guesses them and corrects itself at once when the true ones arrive, so a far player does not slow the game down. Up to five frames are guessed; a slower link adds input delay instead. |
-| **Delay mode** | Every PC waits for every player's buttons, one or two frames on a local network. It is used for the PlayStation, the Nintendo 64 and the Game Boy Advance, and for any game that cannot rewind. |
+| **Delay mode** | Every PC waits for every player's buttons, one or two frames on a local network. It is used for the PlayStation, the Nintendo 64, the Game Boy Advance, the Sega 32X and the Mega-CD (both in development), and for any game that cannot rewind. |
 | **Pause** | The pause and the menus (F1, F2) pause the match for everyone. The player who paused, or the host, resumes it. |
 | **Restart** | Shift+F1, the pad's Restart combination or F2's **Restart the game** tile restarts the game for everyone, from the host only. |
 | **Quick save and load** | F8 and F9 (or the pad's combinations) save and load the match for everyone, from the host only. That save lives in memory for the current match: your own quick states are never read or written. |
 | **The game's own saves** | Battery saves, memory cards, EEPROMs and save files are the host's for the match: the guests play on a copy in memory and never write their own. |
-| **The host's settings** | Settings that change how the game runs (PGXP and the CPU resolution on the PlayStation, the CPU speed of the Amiga, the Neo Geo's clock and system, the sprite limit of the NES and Master System, the DIP switches of the CPS boards, the controller paks of the Nintendo 64…) are the host's for everyone: the guests see them greyed. The host can change one during the match: a question asks first, then the game starts again for everyone with the new setting. Settings that only change the picture stay your own. |
+| **The host's settings** | Settings that change how the game runs (PGXP, the CPU resolution and, in a game with the choice, the device of port 1 on the PlayStation, the CPU speed of the Amiga and the Nintendo 64, the Neo Geo's clock and system, the sprite limit of the NES and Master System, the DIP switches of the CPS boards, the controller paks of the Nintendo 64…) are the host's for everyone: the guests see them greyed. The host can change one during the match: a question asks first, then the game starts again for everyone with the new setting. Settings that only change the picture stay your own. |
 | **The computer's keyboard** | On the Amiga, Atari ST, X68000 and MSX, the host types for everyone: Ctrl+Alt+K hands the host's keyboard to the computer, and every PC's computer gets the same keys at the same frame. The guests stay on their controllers. The function keys stay the converter's in a match. |
 | **Chat** | Y on the keyboard, or R3 + Select on the gamepad, opens the in-game chat, with ready-made phrases or free text. |
 | **Clock** | Machines with a real-time clock start on the same date on every PC. |
-| **Light guns** | The Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier and the PlayStation's guns are aimed with each player's own mouse or pad stick, the same on every PC. A one-gun game is played turn by turn: whoever has the turn aims. A gun-and-pad game (Duck Hunt) gives player 1 the gun and player 2 a pad, on the machines that read a pad beside the gun (Master System, NES, PlayStation; not the Mega Drive or the Super Nintendo, where the gun takes the second port). A two-gun game (Lethal Enforcers, Point Blank) gives each of the first two players a gun, and is played no other way. The lobby offers only the modes the game can play and says why the others are missing; for a one-gun game the host can still choose between turns and a gun and a pad. |
+| **Light guns** | The Light Phaser, the Zapper, the Super Scope, the Menacer, the Justifier and the PlayStation's guns are aimed with each player's own mouse or pad stick, the same on every PC. A one-gun game is played turn by turn: whoever has the turn aims. A gun-and-pad game (Duck Hunt) gives player 1 the gun and player 2 a pad, on the machines that read a pad beside the gun (Master System, NES, PlayStation; not the Mega Drive or the Super Nintendo, where the gun takes the second port, nor a PlayStation game that wants a pad in the first port and the gun in the second: one player holds both). A two-gun game (Lethal Enforcers, Point Blank) gives each of the first two players a gun, and is played no other way. The lobby offers only the modes the game can play and says why the others are missing; for a one-gun game the host can still choose between turns and a gun and a pad. |
 | **The computer's mouse** | On the Amiga, the Atari ST and the X68000, the host's mouse moves the computer's mouse for everyone (click in the game window to capture it, as alone). |
 | **Spinner and paddle** | On the CPS-2 dial boards (Eco Fighters, Puzz Loop 2), each of the first two players turns the dial with their own mouse, the same on every PC (checked with scripted inputs; not yet tried on two PCs). |
 
@@ -65,6 +72,11 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | PC Engine CD | smooth | the game's own count: up to 4 for Dungeon Explorer II (a reviewed table keyed by the disc), 2 for every other disc | the System Card, the drive and the backup memory travel with the snapshot; the backup memory is the session's save; the room refuses another System Card (« firmware »); automatic runs on one PC and on two (Dungeon Explorer II, four seats), not yet played on two PCs |
 | Neo Geo | smooth | 2 | |
 | CPS-1, CPS-1.5, CPS-2 | smooth | up to 4 | |
+| Sega System 24 | smooth | the set's own number, up to 4 | in development, offered in no installation; automatic runs on one PC only |
+| Sega Y Board | smooth | up to 2, one-player games in turns or shared | in development, offered in no installation; automatic runs on one PC only |
+| Sega X Board | smooth | up to 2, one-player games in turns or shared | in development, offered in no installation; automatic runs on one PC only |
+| Sega System 16, Sega System 18 | smooth | the set's own number, up to 4 | in development, offered in no installation; automatic runs on one PC only |
+| Sega System 32 | smooth | up to 4 | in development, offered in no installation; automatic runs on one PC only |
 | MSX, MSX2, MSX2+ | smooth | 2 | the host types on the keyboard |
 | SG-1000 | smooth | 2 | Pause is a bit of each seat's word |
 | ColecoVision | smooth | 2 | the keypad's keys travel in the word, both PCs need the same BIOS |
@@ -78,6 +90,9 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | X68000 | smooth | 2 | the host types on the keyboard |
 | PlayStation | delay | 2 | PGXP kept and set by the host |
 | Nintendo 64 | delay | up to 4 | analogue sticks carried |
+| Sega 32X (in development) | delay | 2, up to 4 for a cartridge that declares the Team Player | the host's battery memory is the match's save; F8 and F9 work; no BIOS is used, so none is compared; automatic runs on one PC and on two, not yet played by a person on two PCs |
+| Mega-CD (in development) | delay | 2 | the host's backup memory is the match's save; both players need the same BIOS and their own disc; a light-gun game is played in turns; offered in no installation; automatic runs on one PC and on two (Final Fight CD and Sonic CD on a home network), not yet played by a person |
+| Philips CD-i (in development) | smooth | shared | one pointer for everyone, together or in turns; the host's mouse moves it; the player's battery memory is the match's save; automatic runs on one PC, not yet played on two PCs |
 | Adventure (ScummVM) | not offered | | one player |
 
 ## Networks
@@ -89,6 +104,26 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
   own: each player installs it and joins the same network, and the host uses its VPN address in the room.
 - **Internet:** the host's public address, with a port its box opens or that you open. A relay of our own is not offered:
   when the host cannot be reached, the window says so.
+
+## Finding the PCs nearby
+
+- **Visible**, the switch right of the Multiplayer button, lets the PCs on your local network or VPN see this PC. It is off
+  every time the converter starts. While it is on, a gold number on the Multiplayer button counts the PCs nearby; click it
+  to see them.
+- **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
+  whether a room is open there, with its console and free seats. A PC answers only PCs on a local network or a VPN. Its
+  answer never holds its PC's name, an account, the game's title or the room's invitation.
+- **Call** asks to join. The other PC shows the name you gave, your PC's name and your address, and its player accepts or
+  refuses. A PC with no room that accepts opens one: you enter as soon as it is open. Accepted, your converter receives the
+  room's invitation, encrypted for this call only, and joins as if you had pasted it.
+- **The risk.** Acceptance is by name, a choice made on purpose: anyone on the same network can give the name « Lucas ».
+  Check the PC's name and its address before you accept, and accept only a PC you know. Someone let in this way gets
+  what any guest gets: a seat in the room, the chat and the match, nothing else of your PC. The host can still remove
+  them. An invitation you send yourself is still the safest way in.
+- Tailscale carries no broadcast: add a friend's Tailscale address on the Nearby page and the search asks it directly.
+  ZeroTier networks carry the search as a home network does.
+- The search and the calls use **UDP port 24612**, beside the rooms' 24611. The installer's optional firewall rule is a
+  rule for the converter itself, so it covers both. Without that rule Windows may keep the other PCs from finding yours.
 
 ## Playing over the Internet
 

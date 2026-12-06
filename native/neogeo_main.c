@@ -46,7 +46,7 @@ static unsigned peak, audio_count, frame, nonuniform_frames;
 static unsigned audio_device_rate,audio_device_period,audio_queue_peak;
 static double loop_wall_seconds;
 static uint8_t pad[2]={0xff,0xff};
-static unsigned coin, start;
+static unsigned coin, start, test;   /* test: the cabinet's Test button (REG_SYSTYPE bit 7), MVS only */
 static RrNgBootCover boot_cover;
 static FILE *pcm;
 static const char *report_path, *capture_dir, *pcm_path;
@@ -70,7 +70,7 @@ static int save_failed,load_rejected,persistent_memory,persistent_load_failed;
 static FILE *trace_file;
 static uint64_t pcm_frame_hash;
 static size_t pcm_frame_samples;
-typedef struct { unsigned frame,p1,p2,coin,start; } Input;
+typedef struct { unsigned frame,p1,p2,coin,start,test; } Input;
 static Input inputs[8192];
 static unsigned input_count, input_pos;
 
@@ -90,7 +90,7 @@ static void log_message(int level,const char *format,...) {
 static unsigned input_pad(unsigned port) { return port<2?pad[port]:0xff; }
 static unsigned status_a(void) { return (0x07u&~coin)|0x18u; }
 static unsigned status_b(void) { return rr_ng_status_b(start | (aes_mode?((coin&1)<<1)|((coin&2)<<2):0)); }
-static unsigned system_type(void) { return 0xc0; }
+static unsigned system_type(void) { return test?0x40u:0xc0u; }   /* active low: bit 7 cleared while Test is held */
 static unsigned dips(void) { return 0xff; }
 static unsigned unused(void) { return 0xff; }
 static void audio_ready(size_t count) {
@@ -117,8 +117,10 @@ static int load_script(const char *path) {
         if(line[0]=='#' || line[0]=='\n' || line[0]=='\r')continue;
         if(input_count>=8192) { fclose(f);return 0; }
         Input *row=&inputs[input_count];
-        if(sscanf(line,"%u %x %x %x %x",&row->frame,&row->p1,&row->p2,&row->coin,&row->start)!=5 ||
-            row->frame<last || row->p1>255 || row->p2>255 || row->coin>3 || row->start>15) { fclose(f);return 0; }
+        row->test=0;   /* an optional sixth column: 1 holds the Test button */
+        const int fields=sscanf(line,"%u %x %x %x %x %x",&row->frame,&row->p1,&row->p2,&row->coin,&row->start,&row->test);
+        if((fields!=5 && fields!=6) ||
+            row->frame<last || row->p1>255 || row->p2>255 || row->coin>3 || row->start>15 || row->test>1) { fclose(f);return 0; }
         last=row->frame;++input_count;
     }
     fclose(f);scripted=1;return input_count!=0;
@@ -127,7 +129,7 @@ static void update_input(void) {
     if(scripted) {
         while(input_pos<input_count && inputs[input_pos].frame<=frame) {
             Input *row=&inputs[input_pos++];pad[0]=(uint8_t)~row->p1;pad[1]=(uint8_t)~row->p2;
-            coin=row->coin;start=row->start;
+            coin=row->coin;start=row->start;test=aes_mode?0:row->test;
         }
         return;
     }
@@ -178,7 +180,7 @@ static int state_file(const char *path,int load) {
 }
 static void step_frame(void) {
     uint64_t begun=performance_only?SDL_GetPerformanceCounter():0;
-    rr_ng_persist_activity(pad[0]!=0xff || pad[1]!=0xff || coin || start);
+    rr_ng_persist_activity(pad[0]!=0xff || pad[1]!=0xff || coin || start || test);
     pcm_frame_hash=14695981039346656037ull;pcm_frame_samples=0;audio_count=0;
     geo_exec();++frame;
     /* Display only: which edge columns hold a coloured overscan mask (neogeo_fixmask.h). The picture is not touched. */
@@ -226,7 +228,7 @@ void rr_ng_host_frame(uint16_t p1,uint16_t p2) {
     if(scripted)update_input();
     else {
         pad[0]=(uint8_t)~p1;pad[1]=(uint8_t)~p2;
-        coin=rr_ng_host_coin_bits(p1,p2,aes_mode);start=rr_ng_start_bits(p1,p2);
+        coin=rr_ng_host_coin_bits(p1,p2,aes_mode);start=rr_ng_start_bits(p1,p2);test=rr_ng_test_bit(p1,p2,aes_mode);
     }
     step_frame();
 }
@@ -234,7 +236,7 @@ uint32_t rr_ng_frame_index(void) {return frame;}
 void rr_ng_restore_frame(uint32_t value) {
     rr_ng_fixmask_reset(&rr_ng_fix_mask);
     frame=value;input_pos=0;audio_count=0;
-    pad[0]=pad[1]=0xff;coin=start=0;
+    pad[0]=pad[1]=0xff;coin=start=test=0;
     /* A loaded game is already visible; don't re-cover it because its scene
      * is green or colorful. Reset rearms the cover for the next real boot. */
     memset(&boot_cover,0,sizeof boot_cover);boot_cover.released=value!=0;

@@ -1,0 +1,342 @@
+/* The host-kit adapter of every machine on the arcade player (native/arcade_player): the kit's contract over arcade_core.h. It names no machine: the board's table and the
+ * set's generated tables say everything. MIT, Retro-Recomp. */
+#ifndef SDL_MAIN_HANDLED
+#define SDL_MAIN_HANDLED
+#endif
+#include <SDL.h>
+#include <stdlib.h>
+#include <string.h>
+#include "arcade_window.h"
+#include "arcade_dip_page.h"
+#include "arcade_hints.h"
+#include "arcade_saves.h"
+#include "console16_state.h"
+#include "retro_menu.h"
+#include "platform_io.h"
+#include "hostkit/hostkit.h"
+
+/* The first twelve are the CPS boards' rows, keys and pad buttons included, so that a player's habits hold. The last two are the buttons inside the cabinet, under the names written there
+ * and in the games' own menus (not translated, as the DIP switches): keys 0 and 9, no pad button until the player binds one. Buttons 7 and 8 have no row yet. */
+#define NO_PAD PADS(SDL_CONTROLLER_BUTTON_INVALID)
+#define PADS(button) {button, button, button, button}
+enum { ROW_UP = 8, ROW_DOWN, ROW_LEFT, ROW_RIGHT, ROWS = 14 };
+static const RrhkAction actions[ROWS] = {
+    {"Button 1", L"B1", 1 << ARCADE_B1, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_7}, PADS(SDL_CONTROLLER_BUTTON_A), NULL, SDLK_w},
+    {"Button 2", L"B2", 1 << ARCADE_B2, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_B), NULL, SDLK_x},
+    {"Button 3", L"B3", 1 << ARCADE_B3, RRHK_FACE, 0, {SDL_SCANCODE_F, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_X), NULL, SDLK_c},
+    {"Button 4", L"B4", 1 << ARCADE_B4, RRHK_FACE, 0, {SDL_SCANCODE_E, SDL_SCANCODE_KP_4}, PADS(SDL_CONTROLLER_BUTTON_Y), NULL, SDLK_a},
+    {"Button 5", L"B5", 1 << ARCADE_B5, RRHK_FACE, 0, {SDL_SCANCODE_R, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), NULL, SDLK_s},
+    {"Button 6", L"B6", 1 << ARCADE_B6, RRHK_FACE, 0, {SDL_SCANCODE_T, SDL_SCANCODE_KP_PLUS}, PADS(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), NULL, SDLK_d},
+    {"Start", L"Start", 1 << ARCADE_START, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PADS(SDL_CONTROLLER_BUTTON_START), NULL, 0},
+    {"Coin", L"Coin", 1 << ARCADE_COIN, RRHK_SYSTEM, 0, {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_KP_0}, PADS(SDL_CONTROLLER_BUTTON_BACK), NULL, 0},
+    {"Up", L"Up", 1 << ARCADE_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, PADS(SDL_CONTROLLER_BUTTON_DPAD_UP), NULL, 0},
+    {"Down", L"Down", 1 << ARCADE_DOWN, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2}, PADS(SDL_CONTROLLER_BUTTON_DPAD_DOWN), NULL, 0},
+    {"Left", L"Left", 1 << ARCADE_LEFT, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT), NULL, 0},
+    {"Right", L"Right", 1 << ARCADE_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT), NULL, 0},
+    {"Test", L"Test", 1 << ARCADE_TEST, RRHK_SYSTEM, 0, {SDL_SCANCODE_0, 0}, NO_PAD, NULL, 0},
+    {"Service", L"Service", 1 << ARCADE_SERVICE, RRHK_SYSTEM, 0, {SDL_SCANCODE_9, 0}, NO_PAD, NULL, 0}};
+
+static SDL_AudioStream *resampler;
+static bool sound_waits;                        /* the last frame's sound was not given to the kit yet */
+static uint32_t *turned;
+static int turned_side;
+
+/* A control that keeps its place (a gear lever) shows nothing of it on most screens: a notice says each change. Only in frames the player sees: a frame a session
+ * runs again silently leaves `said` alone, so a change it makes is said at the next frame seen, once; a loaded state or a restart is no change. */
+static uint32_t said;
+static bool said_known;
+static void toggle_notices(void)
+{
+    const uint32_t now = arcade_toggles_kept();
+    for (int n = 0; said_known && n < arcade_game.toggle_count; ++n) {
+        const ArcadeToggle *toggle = &arcade_game.toggles[n];
+        const uint32_t own = 1u << (toggle->number - 1);
+        if (!((now ^ said) & own)) continue;
+        char text[96];
+        if (toggle->form == ARCADE_TOGGLE_GEAR) snprintf(text, sizeof text, "%s", rr_tr(now & own ? "Gear: High" : "Gear: Low"));
+        else snprintf(text, sizeof text, "%s: %s", toggle->name, rr_tr(now & own ? "ON" : "OFF"));
+        rrhk_notice(text, 1500);
+    }
+    said = now;
+    said_known = true;
+}
+
+void arcade_window_discontinuity(void)
+{
+    said_known = false;
+    sound_waits = false;
+    if (resampler) SDL_AudioStreamClear(resampler);
+    if (rrhk_window()) rrhk_autofire_reset();
+}
+
+/* ------------------------------------------------------------------ the frame */
+static int players(void) { return arcade_game.players < RRHK_MAX_PLAYERS ? arcade_game.players : RRHK_MAX_PLAYERS; }
+
+/* Light guns: the kit's reticle in the shown picture (display_width() across, not the board's pixels), turned back to a place of the board's.
+ * display_width() follows the picture's height, the same on every seat. A TURNED gun set on a board whose width changes (System 32) would follow the last picture's
+ * width instead, which no state holds: there is none today. The trigger is Button 1, the gun's other buttons 2 and 3. */
+static ArcadeGun aim[ARCADE_GUNS];
+static uint16_t trigger[ARCADE_GUNS];
+static int guns(void) { return arcade_game.guns < RRHK_GUNS ? arcade_game.guns : RRHK_GUNS; }
+static int visible_height(void), display_width(void);
+static void pointer_input(int player, RrhkPointer p)
+{
+    if (player < 0 || player >= guns()) return;
+    /* Off the screen the core keeps the last position (arcade_core.c: it is in the states, so a frame that runs again has the same) and the board is told. */
+    aim[player] = p.offscreen ? (ArcadeGun){0, 0, 1, 0} : arcade_gun_shown(p.x, p.y, display_width(), visible_height(), arcade_game.rotation);
+    trigger[player] = (uint16_t)((p.fire ? 1 << ARCADE_B1 : 0) | (p.aux ? 1 << ARCADE_B2 : 0) | (p.secondary ? 1 << ARCADE_B3 : 0) | (p.start ? 1 << ARCADE_START : 0));
+}
+/* D49: a gun set's first start plays its own adjustment, a few frames at a time, before the game: the picture stays dark, nothing is heard, a notice says it.
+ * Each window frame spends about SETTING_MS on it. In a match it is left for the next start alone (the host's saved memory is the match's anyway). */
+#define SETTING_MS 14
+static bool setting;
+static bool setting_frame(void)
+{
+    if (rrhk_session_active()) { setting = false; return false; }
+    const Uint64 begun = SDL_GetPerformanceCounter(), budget = SDL_GetPerformanceFrequency() * SETTING_MS / 1000;
+    int done;
+    do done = arcade_set_guns_step(20); while (done >= 0 && done < 100 && SDL_GetPerformanceCounter() - begun < budget);
+    if (done < 0 || done >= 100) {
+        setting = false;
+        fprintf(stderr, done < 0 ? "[host] the guns' adjustment failed; the game starts as it is\n" : "[host] guns set by the game's own adjustment (a first start)\n");
+        rrhk_notice(rr_tr(done < 0 ? "Guns not set: the game asks for it" : "Guns set"), 2000);
+        return true;
+    }
+    char text[96];
+    snprintf(text, sizeof text, rr_tr("Setting the guns, once only... %d%%"), done);
+    rrhk_notice(text, 500);
+    return true;
+}
+/* The words of players 3 and 4 are read here and not in a hook before the frame: a frame a session runs again calls run_frame only (hostkit_session.h). */
+static bool run_frame(uint16_t p1, uint16_t p2)
+{
+    if (setting) return setting_frame();
+    ArcadeHeld held;
+    memset(&held, 0, sizeof held);
+    const uint64_t frame = arcade_frame_index();
+    held.pad[0] = p1; held.pad[1] = p2;
+    for (int seat = 2; seat < players(); ++seat) held.pad[seat] = rrhk_pad_word(seat, frame);
+    if (arcade_game.start_is_button1)
+        for (int seat = 0; seat < players(); ++seat) if (held.pad[seat] >> ARCADE_START & 1) held.pad[seat] |= 1 << ARCADE_B1;
+    held.live = true;
+    /* In a session the kit gives every seat the same sticks, so the positions stay equal on every PC. */
+    if (arcade_game.analog_count) for (int seat = 0; seat < players(); ++seat) rrhk_pad_axes(seat, frame, held.axis[seat]);
+    for (int gun = 0; gun < guns(); ++gun) {
+        held.gun[gun] = aim[gun];
+        held.pad[gun] |= trigger[gun];
+    }
+    arcade_hints_frame();
+    arcade_step(&held);
+    if (!rrhk_session_silent()) { arcade_saves_frame(SDL_GetTicks64()); toggle_notices(); }
+    sound_waits = true;
+    static const char *told;
+    const char *reason = arcade_stopped();
+    if (reason && !told) rrhk_notice(reason, 15000);                     /* once, until a state or a restart takes it away */
+    told = reason;
+    return true;
+}
+static uint64_t input_frame(void) { return arcade_frame_index(); }
+static void reset(void) { arcade_restart(); arcade_window_discontinuity(); }
+
+/* ------------------------------------------------------------------ picture */
+static ArcadePicture shown(void) { ArcadePicture picture; arcade_machine()->picture(0, &picture); return picture; }
+static bool sideways(void) { return arcade_game.rotation == 90 || arcade_game.rotation == 270; }
+static int visible_width(void) { const ArcadePicture p = shown(); return sideways() ? p.height : p.width; }
+static int visible_height(void) { const ArcadePicture p = shown(); return sideways() ? p.width : p.height; }
+/* An arcade monitor is 4:3, or 3:4 on its side, whatever the board's pixels. */
+static int display_width(void) { return sideways() ? visible_height() * 3 / 4 : (visible_height() * 4 + 1) / 3; }
+/* The store is square so that both orientations fit. ROT270: the monitor is turned a quarter counter-clockwise. */
+static const uint32_t *pixels(void)
+{
+    const ArcadePicture p = shown();
+    if (setting) {                                                        /* D49: the adjustment is not the player's to see */
+        for (size_t at = 0; at < (size_t)turned_side * turned_side; ++at) turned[at] = 0xff000000u;
+        return turned;
+    }
+    for (int y = 0; y < p.height; ++y) {
+        const uint32_t *line = p.pixels + (size_t)y * p.pitch;
+        for (int x = 0; x < p.width; ++x) {
+            size_t at;
+            switch (arcade_game.rotation) {
+            case 90: at = (size_t)x * turned_side + (p.height - 1 - y); break;
+            case 180: at = (size_t)(p.height - 1 - y) * turned_side + (p.width - 1 - x); break;
+            case 270: at = (size_t)(p.width - 1 - x) * turned_side + y; break;
+            default: at = (size_t)y * turned_side + x; break;
+            }
+            turned[at] = line[x] | 0xff000000u;
+        }
+    }
+    return turned;
+}
+
+/* ------------------------------------------------------------------ sound: the board's rate to 48 kHz stereo */
+static size_t audio(int16_t *out, size_t capacity)
+{
+    const ArcadeBoard *board = arcade_machine();
+    if (!resampler) resampler = SDL_NewAudioStream(AUDIO_S16SYS, 2, (int)((board->audio_numerator + board->audio_denominator / 2) / board->audio_denominator), AUDIO_S16SYS, 2, 48000);
+    if (!resampler) return 0;
+    if (sound_waits) {
+        size_t count = 0;
+        const int16_t *made = board->audio(&count);
+        int16_t stereo[1024];
+        sound_waits = false;
+        for (size_t done = 0; done < count;) {
+            const size_t n = count - done > 512 ? 512 : count - done;
+            for (size_t k = 0; k < n; ++k) {
+                stereo[2 * k] = made[(done + k) * board->audio_channels];
+                stereo[2 * k + 1] = made[(done + k) * board->audio_channels + board->audio_channels - 1];
+            }
+            if (SDL_AudioStreamPut(resampler, stereo, (int)(n * 4))) return 0;
+            done += n;
+        }
+    }
+    const int bytes = SDL_AudioStreamGet(resampler, out, (int)(capacity * 2));
+    return bytes > 0 ? (size_t)bytes / 2 : 0;
+}
+static void pause_sound(bool paused) { if (paused && resampler) SDL_AudioStreamClear(resampler); }
+
+/* ------------------------------------------------------------------ the counters the window shows: one processor apart from the others */
+static uint64_t count_of(bool sound)
+{
+    ArcadeCpu cpus[ARCADE_CPUS];
+    uint64_t total = 0;
+    for (int n = arcade_machine()->cpus(cpus); n-- > 0;)
+        if (cpus[n].role != ARCADE_DEVICE && (cpus[n].role == ARCADE_SOUND || cpus[n].role == ARCADE_SOUND2) == sound) total += cpus[n].interpreted;
+    return total;
+}
+static uint64_t interpreted(void) { return count_of(false); }
+static uint64_t sound_interpreted(void) { return count_of(true); }
+static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y)
+{
+    (void)ui;
+    rrhk_menu_line(ctx, y, rr_tr("Arrows; S/D/F + E/R/T: buttons 1-6"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rr_tr("Enter: Start; Shift/Back: coin"));
+    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, sound_interpreted() ? rr_tr("Sound CPU: interpreter fallback") : rr_tr("Sound CPU: native code"));
+}
+
+/* ------------------------------------------------------------------ switches kept in the preferences, and sent in a session */
+static void dip_section(wchar_t *out, size_t size)
+{
+    size_t n = 0;
+    for (const wchar_t *p = arcade_machine()->ini_section; *p && n + 1 < size; ++p) out[n++] = *p;
+    for (const wchar_t *p = L".Dips."; *p && n + 1 < size; ++p) out[n++] = *p;
+    for (const char *p = arcade_game.set; *p && n + 1 < size; ++p) out[n++] = (wchar_t)(unsigned char)*p;
+    out[n] = 0;
+}
+/* A switch is kept as « <port>.<mask> = <value> »: a catalogue that gains or moves a row never moves a player's choice. */
+static void dip_key(const ArcadeDip *dip, wchar_t *out, size_t size)
+{
+    size_t n = 0;
+    for (const char *p = arcade_game.port_names[dip->port]; *p && n + 12 < size; ++p) out[n++] = (wchar_t)(unsigned char)*p;
+    swprintf(out + n, size - n, L".%x", (unsigned)dip->mask);
+}
+static void settings_loaded(RrhkUi *ui)
+{
+    wchar_t section[96], key[48];
+    if (!ui->ini_file[0]) return;
+    dip_section(section, 96);
+    for (int n = 0; n < arcade_game.dip_count; ++n) {
+        const ArcadeDip *dip = &arcade_game.dips[n];
+        dip_key(dip, key, 48);
+        const int stored = rr_ini_int(section, key, -1, ui->ini_file);
+        for (int k = 0; stored >= 0 && k < dip->count; ++k) if ((uint32_t)stored == dip->values[k]) arcade_dip_set(n, k);     /* an unknown value keeps the default */
+    }
+}
+/* arcade_dip_page.h: the page calls it after a change. Nothing in a session, or without a preferences file. */
+void arcade_dips_store(void)
+{
+    wchar_t section[96], key[48], value[16];
+    if (rrhk_session_active() || !rrhk_ui()->ini_file[0]) return;
+    dip_section(section, 96);
+    if (!rrhk_write_ready()) return;
+    for (int n = 0; n < arcade_game.dip_count; ++n) {
+        const int setting = arcade_dip_setting(n);
+        if (setting < 0) continue;
+        dip_key(&arcade_game.dips[n], key, 48);
+        swprintf(value, 16, L"%u", (unsigned)arcade_game.dips[n].values[setting]);
+        rr_ini_set(section, key, value, rrhk_ui()->ini_file);
+    }
+}
+static size_t session_options(char *out, size_t capacity)
+{
+    const int n = arcade_game.dip_count ? snprintf(out, capacity, "dips=") : 0;
+    if (n <= 0 || (size_t)n >= capacity) return 0;
+    const size_t rest = arcade_dips_text(out + n, capacity - (size_t)n);
+    return rest ? (size_t)n + rest : 0;
+}
+static bool session_option(const char *key, const char *value) { return !strcmp(key, "dips") && arcade_dips_parse(value); }
+
+/* ------------------------------------------------------------------ multiplayer */
+static size_t snap_save(void *buffer, size_t capacity)
+{
+    const size_t bytes = arcade_snap_bytes();
+    if (!buffer || capacity < bytes) return 0;
+    arcade_snap_save(buffer);
+    return bytes;
+}
+static bool snap_load(const void *buffer, size_t size)
+{
+    if (!arcade_snap_load(buffer, size)) return false;
+    sound_waits = false;
+    return true;
+}
+
+/* A cabinet driven with a wheel or with pedals: its catalogue's controls (D46). */
+static int driven(void)
+{
+    for (int n = 0; n < arcade_game.analog_count; ++n)
+        if (arcade_game.analogs[n].kind == ARCADE_WHEEL || arcade_game.analogs[n].kind == ARCADE_PEDAL) return RRHK_WHEEL_GAME;
+    return RRHK_WHEEL_NONE;
+}
+static void side_effects(bool allowed) { arcade_saves_side_effects(allowed); arcade_hints_side_effects(allowed); }
+static void finished(double elapsed) { (void)elapsed; arcade_hints_keep(); }
+
+const RrhkMachine *rrhk_adapter(void)
+{
+    static RrhkMachine machine;
+    static double seconds;
+    if (!machine.actions) {
+        const ArcadeBoard *board = arcade_machine();
+        turned_side = board->max_width > board->max_height ? board->max_width : board->max_height;
+        turned = calloc((size_t)turned_side * turned_side, sizeof *turned);
+        if (!turned) { fprintf(stderr, "Not enough memory for the picture.\n"); exit(3); }
+        seconds = (double)board->frames_denominator / board->frames_numerator;
+        machine = (RrhkMachine){
+            .ini_section = board->ini_section, .console_name = board->name, .crt_style = RRHK_CRT_ARCADE, .table_players = RRHK_MAX_PLAYERS, .players = players,
+            .actions = actions, .action_count = ROWS, .up = ROW_UP, .down = ROW_DOWN, .left = ROW_LEFT, .right = ROW_RIGHT, .start = ARCADE_START,
+            .max_width = turned_side, .max_height = turned_side, .frame_seconds = seconds, .reset = reset, .run_frame = run_frame, .pause = pause_sound,
+            .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height, .raster_height = visible_height, .display_width = display_width,
+            .audio = audio, .interpreted = interpreted, .audio_interpreted = sound_interpreted, .state_path = rr16_state_path, .state_ready = rr16_state_ready,
+            .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_controls = help_controls,
+            .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
+            /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
+            .analog_sticks = arcade_game.analog_count ? 2 : 0, .stick_deadzone = arcade_game.analog_count ? 15 : 0, .pedals = arcade_has_pedals(),
+            .pointer = arcade_game.guns ? RRHK_POINTER_GUNCON : RRHK_POINTER_NONE, .pointer_input = arcade_game.guns ? pointer_input : NULL, .pointer_players = guns(),
+            .pointer_keeps_player2 = arcade_game.guns > 0,          /* a coin, the joystick and the buttons a gun does not have */
+            .session_option = session_option, .session_options = session_options, /* a gun set has the reticle's page, then its switches' */
+            .page = arcade_game.guns ? &rrhk_pointer_page : NULL, .page2 = arcade_game.dip_count ? &arcade_dip_page : NULL,
+            .pointer_name = "Light gun", .wheel = driven(),
+            .side_effects = side_effects, .finished = finished,
+            /* a cabinet that keeps nothing has no save to send or to write back: the kit then does what it does for a machine without the hooks */
+            .session_save = board->save_count ? arcade_saves_session : NULL, .session_save_put = board->save_count ? arcade_saves_session_put : NULL,
+            .session_save_commit = board->save_count ? arcade_saves_commit : NULL,
+        };
+    }
+    return &machine;
+}
+
+int arcade_window(void)
+{
+    arcade_saves_begin(NULL);                                             /* false: the game plays on without saving, and says it */
+    /* D49: a gun set on its first start (no saved memory yet) plays its own adjustment, a few frames a window frame with a notice (setting_frame), so that a
+     * player alone with a mouse is not stopped by it (Laser Ghost asks for two players' buttons together, Alien3 its test menu for the gun limits a blank
+     * EEPROM lacks). The saved memory keeps it from then on. */
+    setting = arcade_saves_fresh() && arcade_game.gun_setting && arcade_set_guns_begin(arcade_game.gun_setting, GUN_SETTING_SETTLE);
+    int result = rrhk_main(rrhk_adapter(), arcade_game.title, sideways() ? 2 : 3);
+    if (!arcade_saves_close()) { fprintf(stderr, "The cabinet's saved memory could not be written.\n"); result = result ? result : 3; }
+    if (resampler) SDL_FreeAudioStream(resampler);
+    resampler = NULL;
+    free(turned);
+    turned = NULL;
+    return result;
+}

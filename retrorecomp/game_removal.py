@@ -32,6 +32,7 @@ class Plan:
     game: object
     files: list = field(default_factory=list)      # the executable, the report folder and the custom settings
     saves: list = field(default_factory=list)      # saves and quick states, deleted only when asked
+    kept: list = field(default_factory=list)       # saves shared with another game of the same file, kept (said in the dialog)
     trash: bool = True                             # False: no Recycle Bin or trash for these files, the deletion is final
 
 
@@ -86,25 +87,73 @@ def _receipt_proves(game, executable: Path) -> bool:
     return digest.hexdigest() == receipt['sha256']
 
 
-def save_entries(game) -> list:
-    """The saves and quick states of `game` beside its executable: entries of `datas/games` named after its ROM identity
-    (`<name>-<first 12 hex>` or `<console>-<full identity>`, a folder or a `.sav`)."""
+def _shared_saves(game, leaving=()) -> tuple[str, bool]:
+    """(the identity of the file `game` is one game of, whether the files its install saves go with this game). One game of a file
+    that holds several (its report's `rom.archive_sha256`: docs/ARCHITECTURE.md, « Variants ») shares those files with the other
+    games of the file: they go with the last of them only. `leaving`: the identities deleted in the same selection, which do not
+    count. When in doubt (a report beside it that cannot be read, or one rebuilt by the scan, which does not say its file), they
+    stay. ('', False) for a game of one file."""
+    try:
+        rom = json.loads(Path(game.report).read_text(encoding='utf-8')).get('rom') if game.report else None
+    except (OSError, ValueError):
+        return '', False
+    archive = rom.get('archive_sha256') if isinstance(rom, dict) else None
+    if not isinstance(archive, str) or not archive:
+        return '', False
+    executable = Path(game.executable)
+    for report in (executable.parent / 'datas' / 'reports').glob('*/conversion-report.json'):
+        if report == Path(game.report):
+            continue
+        try:
+            other = json.loads(report.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return archive, False                   # a report that cannot be read may be another game of the same file
+        if not isinstance(other, dict) or other.get('rebuilt'):
+            return archive, False                   # a rebuilt report does not say which file its game came from
+        sibling = other.get('rom') if isinstance(other.get('rom'), dict) else {}
+        if sibling.get('archive_sha256') == archive and sibling.get('sha256') not in leaving:
+            return archive, False                   # another game of the same file still has its report (exe renamed or not)
+    return archive, True
+
+
+def _entries(game, names) -> list:
+    """The entries of `datas/games` beside the executable named after one of `names` (`<name>-<first 12 hex>` or
+    `<console>-<full identity>`, a folder or a `.sav`)."""
     folder = Path(game.executable).parent / 'datas' / 'games'
-    short, full = '-' + game.identity[:12], '-' + game.identity
-    found = []
     try:
         entries = list(folder.iterdir())
     except OSError:
-        return found
-    for entry in entries:
-        stem = entry.name if entry.is_dir() else entry.stem
-        if stem.endswith(short) or stem.endswith(full):
-            found.append(entry)
-    return sorted(found)
+        return []
+    return sorted(entry for entry in entries
+                  if any((entry.name if entry.is_dir() else entry.stem).endswith(('-' + name[:12], '-' + name)) for name in names))
 
 
-def plan(game, roots) -> Plan:
-    """What deleting `game` removes, or Refused when its files cannot be shown to be the converter's own."""
+def save_entries(game, leaving=()) -> list:
+    """The saves and quick states of `game` beside its executable: entries of `datas/games` named after its ROM identity; for one
+    game of a file that holds several, also the files its install saves, shared by the file's games, when they go with this one
+    (`_shared_saves`)."""
+    archive, goes = _shared_saves(game, leaving)
+    return _entries(game, [game.identity] + ([archive] if goes else []))
+
+
+def kept_saves(game, leaving=()) -> list:
+    """The shared saves of a file of several games that stay when `game` is deleted with its saves (another game of the file, or
+    a doubt): the dialog says so."""
+    archive, goes = _shared_saves(game, leaving)
+    return _entries(game, [archive]) if archive and not goes else []
+
+
+def share_out(plans) -> list:
+    """Plans of one selection: an entry two games of one file would both delete (their shared saves) is deleted once."""
+    seen = set()
+    for item in plans:
+        item.saves = [entry for entry in item.saves if not (entry in seen or seen.add(entry))]
+    return plans
+
+
+def plan(game, roots, leaving=()) -> Plan:
+    """What deleting `game` removes, or Refused when its files cannot be shown to be the converter's own. `leaving`: the
+    identities of the other games deleted in the same selection (`_shared_saves`)."""
     roots = [Path(root).resolve() for root in roots if root]
     executable = Path(game.executable)
     if not _inside(executable.parent, roots):
@@ -135,7 +184,8 @@ def plan(game, roots) -> Plan:
     profile = profile_path(executable)             # its custom settings go with it (never alone: the game must be shown first)
     if profile.is_file() and _inside(profile, roots):
         result.files.append(profile)
-    result.saves = [entry for entry in save_entries(game) if _inside(entry, roots)]
+    result.saves = [entry for entry in save_entries(game, leaving) if _inside(entry, roots)]
+    result.kept = [entry for entry in kept_saves(game, leaving) if _inside(entry, roots)]
     result.trash = all(trash_available(path) for path in result.files + result.saves)
     return result
 

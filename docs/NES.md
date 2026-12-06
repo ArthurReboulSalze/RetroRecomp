@@ -65,11 +65,11 @@ cases listed in [Qualification](#7-qualification) and in [NES_LOG.md](NES_LOG.md
 ### Native coverage and fallback
 
 The compiler prepares a native entry for **every physical PRG ROM byte**,
-including cartridges with bank switching. Identical instruction/operand
-combinations share compiled bodies. Dispatch uses the cartridge's current
-4 KiB bank mapping. Known operands become constants; operands crossing a
-bank boundary or wrapping from `$FFFF` to RAM are read from the live bus.
-Observed hot blocks remain available alongside these smaller native bodies.
+including cartridges with bank switching. Each position runs the compiled
+body of its opcode (one body per opcode the cartridge holds, 256 at most); the
+operands are read from the live bus with their own cycles. Dispatch uses the
+cartridge's current 4 KiB bank mapping. Observed hot blocks, with their
+operands as constants, remain available alongside these smaller native bodies.
 This is ahead-of-time generated code, with no opcode interpreter inside the
 new dispatch path.
 
@@ -208,6 +208,24 @@ authored activity before it was kept: the APU's quiet cycles run together (`nati
 tile and the empty or visible sprite slots of the deferred PPU run in registers, the sprite evaluation of a tile does too
 (`native/nes_ppu_lazy.inc`), and the usual CPU cycle takes a short path (`nes_machine.py`). The notes and their limits
 are in [UPGRADES.md](UPGRADES.md); no speed figure is claimed here.
+
+### The reference machine: `--exact`
+
+Every fast path of the machine can be put back to the engine's own code (rule 13 of the project's standards), so that a game has an
+oracle of its own and a fast path that misleads can be set aside for one game. Two ways, the same code in the end:
+
+- **At run time**, `Game.exe --exact` (set before the machine powers on; a headless run takes it like `--interp-only`). The deferred PPU clock
+  (`rr_ppu_lazy`), the settled-dot path (`rr_ppu_can_steady`), the batched APU cycles (`rr_apu_horizon` is 0, so every cycle goes through
+  `apu_cycle()`), the cached mix level and the MMC1 A12 shortcut give way to the engine's per-cycle code. The game starts and plays the
+  same; it is slower, and no speed figure is kept for that mode.
+- **At conversion time**, the environment variable `RETRO_RECOMP_NES_EXACT=1` converts the game on a machine built without any of them
+  (`prepare_machine(..., fast_ppu=False, fast_audio=False, fast_mmc1=False, fast_apu=False)`, the oracle `tools/nes_ppu_selftest.py`
+  already used), in its own project folder (`nes_..._exact`). It is a diagnostic build, never what a player is given.
+
+What `--exact` does not switch: the sprite lane packs (`nes_sprite_shift.h`) and the cartridge's mapper number as a constant
+(`RR_NES_STATIC_MAPPER`) are build-time choices, so only the conversion option removes them. That option also leaves out the player shell's
+"extra sprites" display option (F5), which is a feature of the fast machine and not engine code: in the reference build the key does nothing. The state key moves with the native files, as
+with any edit of them: a quick state of an earlier export is refused cleanly.
 
 ### Discovery levels and incremental builds
 
@@ -557,6 +575,70 @@ counts but not a strict CPU-work counter: that check is **not qualified** and pr
 timing is unchanged ([NES_LOG.md](NES_LOG.md#discovery-levels-evidence-and-cross-checks)). Neither
 establishes exact PAL CPU/video/audio fidelity, gameplay or physical latency.
 
+### AccuracyCoin (3 December 2026)
+
+[AccuracyCoin](https://github.com/100thCoin/AccuracyCoin) (MIT, by 100thCoin) is a test ROM for NES emulators: it runs
+its tests on the machine and keeps a PASS or FAIL byte for each. It was converted like a player's game (`batch`, standard
+scan level, an empty private library and data folder, sharing off) and run headless, with no window, using the engine's
+driver: it waits for the menu, presses Start on « run every test » and reads the ROM's own result table. The driver and the
+cycle-accurate core it tests are mstan's [nesrecomp](https://github.com/mstan/nesrecomp) (pinned `1b0c621a`, PolyForm
+Noncommercial, [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)); Retro-Recomp's part is the conversion around it. Whoever repeats the
+run downloads the ROM from the AccuracyCoin project; it is not in this repository. The recipe is in [To repeat it](#to-repeat-it-without-the-rom-in-the-repository).
+
+| | |
+|---|---|
+| ROM | commit `fa5e1346` of the project above, 40,976 bytes, NROM, SHA-256 `76081aeafa8e0df857eb7cace90a826cb562282aabed3b42123d5b8bd9a9d622` |
+| Tests of this version | 147 scored, plus 5 draw-only tests (page « Power On State ») that the driver does not score. The 144 of the pinned upstream's README is for an earlier date of the ROM |
+| Timing | NTSC only. Nothing here covers PAL |
+
+| CPU/PPU alignment | Converted game, native code | Converted game, interpreter only | Pinned upstream's cycle mode, native and interpreter | Failing tests |
+|---|---|---|---|---|
+| 0 (the game's own) | **147 / 147** | 147 / 147 | 147 / 147 | none |
+| 1 | 146 / 147 | 146 / 147 | 146 / 147 | Frozen OAM2 Increment |
+| 2 | 144 / 147 | 144 / 147 | 144 / 147 | `$2002` flag timing, OAM Corruption, Frozen OAM2 Increment |
+| 3 | 146 / 147 | 146 / 147 | 146 / 147 | `$2002` flag timing |
+
+- **Same result everywhere.** At every alignment the converted game on native code, the converted game on the interpreter, and
+  the unpatched pinned upstream (nesrecomp `1b0c621a`, built from a copy of its checkout) pass and fail the same tests. At
+  alignment 0 the per-frame hashes of the CPU trace, CPU memory and PPU/APU registers, and the CPU registers and cycle count, are
+  identical over all 4,297 frames in the four runs. What this project adds to the engine (dense bodies, guarded RAM entries,
+  paired PPU edges, sampling ticks) is not seen by this ROM. The failures at alignments 1 to 3 are the engine's model's, not ours; the
+  upstream's README records the same failures for its own TriCNES oracle on the earlier date of the ROM. That oracle was not run for
+  this version.
+- **Fallback is counted, not zero.** In the 4,297 frames (127,964,928 CPU cycles) 1,709 cycles ran on the interpreter, all of them
+  in `$2000-$7FFF` (code a test runs from the register area); none in ROM, none in RAM. 99.9987 % of the cycles were native. All 32,768
+  PRG positions have a native body and 347 guarded RAM entries are compiled. The unpatched upstream shows the same 1,709 cycles in
+  `$2000-$7FFF` (and, with its own seed file, 18,163 ROM and 26,026 RAM cycles more).
+- **What it measures.** The CPU and hardware model of our NES on one test ROM at one power-on state. It is not gameplay validation and not
+  physical latency, it is not hardware fidelity (the ROM is a test written from the author's knowledge of the console; no console was
+  used here), nothing is said for PAL, and a good score is not a claim of an exact machine. The five measures stay separate: this
+  page speaks of the CPU model and the chips on one test ROM only, and says nothing about other emulators.
+
+#### To repeat it, without the ROM in the repository
+
+1. Download `AccuracyCoin.nes` from the [AccuracyCoin project](https://github.com/100thCoin/AccuracyCoin) at commit `fa5e1346` (a later
+   version has other tests and other counts) and check its SHA-256 against the table above. Keep it outside the repository.
+2. Convert it like any game, with no window and nothing shared:
+
+```powershell
+python -B RetroRecomp.py batch AccuracyCoin.nes --output out --scan-level standard --no-online-cover --no-shared-base
+```
+
+3. Run the delivered file headless. `--acccoin` drives the ROM's menu and prints the score (`AccuracyCoin: 147/147 passed`) together with
+   the counted native and interpreted cycles; `--align 0..3` sets the CPU/PPU alignment, `--interp-only` never runs the recompiled code, and
+   `--hash-out file` writes the per-frame hashes (CPU trace, memory, registers, picture, sound) used for the comparison with the upstream:
+
+```powershell
+$env:SDL_VIDEODRIVER = 'dummy'; $env:SDL_AUDIODRIVER = 'dummy'
+.\AccuracyCoin.exe --acccoin --align 0 --hash-out native.txt
+.\AccuracyCoin.exe --acccoin --align 0 --interp-only --hash-out interp.txt
+```
+
+4. For the upstream's own cycle mode, build `runner/cyc/tests/accuracycoin` from a checkout of nesrecomp at the pinned revision (its
+   TriCNES oracle target does not build with clang here and is not needed) and run it with the same options.
+
+The two hash files must be equal line for line for the CPU trace, memory and register fields. A run that differs is a result to report, not to hide.
+
 ### Reference games and risk cases
 
 The risk cases that campaigns should always include (`tools/campaign-risk-cases.json`):
@@ -572,10 +654,14 @@ The risk cases that campaigns should always include (`tools/campaign-risk-cases.
 ## 8. Known limits
 
 - Dendy timing is not supported; select NTSC or PAL.
+- iNES mapper 6 (dumps made by a Front Fareast « Magic Card » copier, with a 512-byte trainer) is refused: « unsupported mapper 6 ». It is a
+  copier's image, not the cartridge's board; a dump of the cartridge itself is the one to use.
 - Only one Zapper is implemented, as an approximate optical response; dual guns, the Famicom's four-player adapter and
   other special controllers are not (the Four Score is).
 - Fine 2C07 register races, complete OAM-refresh circuitry, analogue PAL colour reproduction and
   the palette are not independently validated; the palette is an approximation.
+- AccuracyCoin ([above](#accuracycoin-3-december-2026)) passes 147 of 147 at CPU/PPU alignment 0 and 146, 144 and 146 at
+  alignments 1 to 3 (Frozen OAM2 Increment, `$2002` flag timing, OAM Corruption fail); NTSC only, nothing measured for PAL.
 - The strict CPU-work counter against the exploratory FCEUmm test is not qualified (different
   startup and frame phases); the tolerance is not widened.
 - Open bus, unobserved RAM opcodes and unsupported memory windows retain counted interpreter

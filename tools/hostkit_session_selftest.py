@@ -159,10 +159,13 @@ class Game:
     def __init__(self, executable: Path, out: Path, session: bool = True, frames: int | None = None, menu_at: int = 0,
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
-                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False):
+                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
-        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0')
+        # The PC's own pads stay out of every scenario (the sticks one reads « centred: no pad here »): a pad switched on
+        # beside the suite gave scenario 21 its sticks (4 December 2026).
+        from tools.hostkit_capabilities_selftest import REAL_PADS_OFF
+        env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
         for name in (ENV, 'RETRORECOMP_TIMING_REPORT', 'RETRORECOMP_HOST_TEST_NO_AUDIO', 'RETRORECOMP_HOST_TEST_FILTER',
                      'RETRORECOMP_HOST_TEST_FRAMES'):
             env.pop(name, None)
@@ -180,7 +183,16 @@ class Game:
             env['SESSION_FAKE_GUNS'] = str(guns)
         if gun_menu:
             env['SESSION_FAKE_GUN_MENU'] = '1'
+        env.pop('SESSION_FAKE_PAD_HELD', None)
+        if pad_held:
+            env['SESSION_FAKE_PAD_HELD'] = '1'
         env.pop('SESSION_FAKE_GUN_PAD', None)
+        env.pop('SESSION_FAKE_PADKEYS', None)
+        env.pop('SESSION_FAKE_PADKEYS_OPTION', None)
+        if own_option:
+            env['SESSION_FAKE_PADKEYS_OPTION'] = '1'
+        if pad_keys:
+            env['SESSION_FAKE_PADKEYS'] = str(pad_keys)
         if gun_pad:
             env['SESSION_FAKE_GUN_PAD'] = '1'
         env.pop('SESSION_FAKE_SAVE', None)
@@ -1062,6 +1074,24 @@ def gun_scenarios(executable: Path, out: Path) -> list[str]:
     passed.append('guns: CAP_POINTER and the guns in HELLO, LOCALs of 13 bytes, gun 1 from port 0 (one gun in turns) and gun 2 '
                   'from port 1 (two guns), a forged pointer cleaned, the word of port 2 never given, again after a correction, digests equal')
 
+    # One controller per player: the pad of a seat that has a gun is that gun's (its stick and A never reach the word, A is the trigger); the pad
+    # of a seat that has none plays (the second player of « a gun and a pad », the third of a game with three guns, two of which a match carries).
+    for guns, seat, own in ((1, 0, True), (1, 1, False), (2, 1, True), (3, 1, True), (3, 2, False)):
+        game = Game(executable, out, guns=guns, gun_pad=guns == 1, pad_held=True)
+        hello = game.expect('RRHK_MSG_HELLO')
+        assert hello[-1] == min(guns, 2), ('the HELLO says more guns than a match carries', hello[-1], guns)
+        game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
+        setup(game, seat=seat, guest=seat > 0, ports=3)
+        game.send('RRHK_MSG_TURNS', bytes([CONSTANTS['RRHK_SHARING_PER_PLAYER'], 0xff, 3]) + b''.join(bytes([1]) + name for name in (b'A', b'B', b'C')))
+        for frame in range(12):
+            _frame, word, _system, _x, _y, bits = struct.unpack('<IHHhhB', game.expect('RRHK_MSG_LOCAL'))
+            game.send('RRHK_MSG_RUN', run_payload(frame, (0, 0, 0), pointers=((-1, -1, CONSTANTS['RRHK_PTR_OFFSCREEN']),) * 3))
+            game.expect('RRHK_MSG_DONE')
+        assert (word == 0) == own and bool(bits & CONSTANTS['RRHK_PTR_FIRE']) == own, ('the pad of a seat', guns, seat, word, bits)
+        stop(game)
+        assert game.finish()[0] == 0
+    passed.append("guns: the pad of a seat without a gun plays, a seat's gun takes its own; three guns are two in a match")
+
     # This PC's menu is local state: open, the seat sends its gun at rest (what it sends is blanked, not what it applies), and a
     # correction run while it is open still gives the machine every frame's pointer. The positive control (the adapters' rule
     # before ABI 10: the menu always wins) keeps the old pointer through the correction and its digest differs.
@@ -1236,11 +1266,114 @@ def chat_scenarios(executable: Path, out: Path) -> list[str]:
     return passed
 
 
+def pad_key_scenarios(executable: Path, out: Path) -> list[str]:
+    """A key of the machine on a control of the pad (HOST_KIT D48) in a session: the host's map, port by port, on every seat."""
+    passed = []
+    head = b'Retro-Recomp pad keys 1\n'
+    files = {'host': head + b'p1_0=4\np2_6=224\n', 'guest': head + b'p1_0=5\np1_1=4\n', 'none': head}
+    for name, data in files.items():
+        (out / f'pad-keys-{name}.cfg').write_bytes(data)
+    file_of = lambda name: out / f'pad-keys-{name}.cfg'
+    host_lines = 'padkeys1=04\npadkeys2=000000000000e0\npadkeys3=\npadkeys4='
+
+    def hello_options(game: Game) -> str:
+        hello = game.expect('RRHK_MSG_HELLO')
+        at = 13 + hello[12]
+        length = struct.unpack_from('<H', hello, at)[0]
+        game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
+        return hello[at + 2:at + 2 + length].decode('ascii')
+
+    def match(name: str, guest: bool, options: str, restart: bool = False, driven: bool = False) -> tuple[str, str, str]:
+        game = Game(executable, out, pad_keys=file_of(name), driven=driven)
+        said = hello_options(game)
+        setup(game, seat=1 if guest else 0, guest=guest, options=options, depth=8)
+        history: list = []
+        for frame in range(60):
+            # frame 40 is run again from the snapshot before it, as a correction does: a key held across it is the word's
+            if frame == 40:
+                game.send('RRHK_MSG_LOAD', struct.pack('<I', 38))
+                for again in (38, 39):
+                    game.send('RRHK_MSG_RUN', run_payload(again, history[again], silent=True))
+            live_frame(game, frame, (0x80 if frame % 9 < 6 else 0, 0x42 if frame % 7 < 4 else 0, 0, 0), history, save=frame >= 30,
+                       reset=restart and frame == 25)
+        game.send('RRHK_MSG_DIGEST')
+        digest = game.expect('RRHK_MSG_DIGEST_OF')
+        assert game.quiet(0.1), 'the match did not go on'          # no RELAUNCH: the lines never differ from the baseline
+        stop(game)
+        code, result, text = game.finish()
+        assert code == 0 and 'RELAUNCH' not in text, (code, text)
+        return said, result['keys'], digest.hex()
+
+    in_force = host_lines.replace('\n', ',').replace('=', ':')
+    host = match('host', False, host_lines)
+    assert host[0] == host_lines and host[1] == in_force, host
+    guest = match('guest', True, host_lines)
+    assert guest[0] == 'padkeys1=0504\npadkeys2=\npadkeys3=\npadkeys4=' and guest[1:] == host[1:], (guest, host)
+    passed.append('pad keys: HELLO says this game\'s, the guest with other keys plays the host\'s, equal digests over a correction')
+    for options in ('', 'padkeys1=\npadkeys2=\npadkeys3=\npadkeys4='):
+        bare = match('guest', True, options)
+        empty = match('none', False, options)
+        assert bare[1] == 'padkeys1:,padkeys2:,padkeys3:,padkeys4:' and bare[1:] == empty[1:] and bare[2] != host[2], (bare, empty, host)
+    passed.append('pad keys: no line or empty lines, a guest holds no key (never its own file\'s), as a host without any')
+    lost = match('host', False, '')
+    assert lost[1:] == empty[1:], (lost, empty)
+    passed.append('pad keys: a host whose lines do not come back holds no key either, as its guests')
+    for driven in (False, True):
+        pair = [match('host', False, host_lines, True, driven), match('guest', True, host_lines, True, driven)]
+        assert pair[0][1:] == pair[1][1:] and pair[0][1] == in_force, pair
+    passed.append('pad keys: the same map after a restart for everyone, a driven machine\'s included')
+    for value in ('4', '0g', '04' * 17, 'FF', '07', '0000000000000004'+'04'):
+        game = Game(executable, out, pad_keys=file_of('none'))
+        setup(game, seat=1, guest=True, options=f'padkeys1={value}')
+        refused = game.expect('RRHK_MSG_REFUSED')
+        code_refused, length = struct.unpack_from('<HB', refused)
+        assert code_refused == CONSTANTS['RRHK_REFUSED_OPTION'] and refused[3:3 + length] == b'padkeys1', (value, refused)
+        code, result, _text = game.finish()
+        assert int(result['frames']) == 0, (code, result)
+    game = Game(executable, out)      # a console: it knows no such line
+    setup(game, options='padkeys1=')
+    assert game.expect('RRHK_MSG_REFUSED')[3:] == b'padkeys1'
+    game.finish()
+    # A computer with an option of its own too (the Amiga's « cpu »): one text, each reader its lines; the match's map is not the host's file's.
+    mine, room = 'padkeys1=0504\npadkeys2=\npadkeys3=\npadkeys4=', 'padkeys1=e0\npadkeys2=04\npadkeys3=\npadkeys4='
+    room_result = room.replace('\n', ',').replace('=', ':')
+    game = Game(executable, out, pad_keys=file_of('guest'), own_option=True, option_at=12)
+    said = hello_options(game)
+    assert said == mine + '\nspeed=1', said
+    setup(game, options=room + '\nspeed=1')
+    history = []
+    for frame in range(12):
+        live_frame(game, frame, (0x80, 0x80, 0, 0), history)
+    payload = game.expect('RRHK_MSG_RELAUNCH')
+    length = struct.unpack_from('<H', payload)[0]
+    assert payload[2:2 + length].decode('ascii') == room + '\nspeed=2', payload
+    assert game.quiet(0.3), 'a second RELAUNCH, or a frame after it'
+    game.send('RRHK_MSG_STOP', struct.pack('<H', CONSTANTS['RRHK_STOP_RELAUNCH']))
+    game.expect('RRHK_MSG_EXIT')
+    code, result, text = game.finish()
+    assert code == 0 and int(result['options']) == 1 and result['keys'] == room_result, (code, result, text)
+    # The next launch: SETUP has the relaunch's text, whatever the order of its lines; the host plays it and asks nothing more.
+    game = Game(executable, out, pad_keys=file_of('guest'), own_option=True)
+    setup(game, options='speed=2\n' + room)
+    history = []
+    for frame in range(20):
+        live_frame(game, frame, (0x80, 0x80, 0, 0), history)
+    stop(game)                                                        # expects the EXIT next: a RELAUNCH before it fails here
+    code, result, text = game.finish()
+    assert code == 0 and 'RELAUNCH' not in text and result['keys'] == room_result, (code, result, text)
+    passed.append("pad keys beside a machine's own option: one text in HELLO, each reader its lines, the host's change sends one RELAUNCH with the new "
+                  "option and the match's map, the next launch asks nothing")
+    for name, data in files.items():
+        assert file_of(name).read_bytes() == data, name           # nobody writes it during a match
+    passed.append('pad keys: an odd, long, non-hexadecimal value, a key or a control the machine has not and a console refuse the line by its name; the files are untouched')
+    return passed
+
+
 def run_checks(out: Path) -> tuple[int, str, float]:
     started = time.perf_counter()
     try:
         executable = build(out)
-        lines = scenarios(executable, out)
+        lines = scenarios(executable, out) + pad_key_scenarios(executable, out)
     except Exception as error:   # report, do not hide
         import traceback
         return 1, f'FAIL: {error}\n{traceback.format_exc()}', time.perf_counter() - started

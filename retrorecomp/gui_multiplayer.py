@@ -8,6 +8,9 @@ class MultiplayerMixin:
 
     multiplayer_window = None
     multiplayer_auto_ready = False      # a guest's « Ready automatically » (Retro-Recomp.json, multiplayer_auto_ready)
+    nearby = None                       # « Visible » (multiplayer_nearby.NearbyService), off at every start
+    nearby_friends: tuple = ()          # addresses added by hand on the Nearby page (Retro-Recomp.json, nearby_friends)
+    nearby_badge = None
 
     def remember_multiplayer(self, auto_ready):
         """The window's « Ready automatically », saved at once with the other preferences."""
@@ -28,6 +31,62 @@ class MultiplayerMixin:
         button.configure(compound='image')
         self.multiplayer_button = button
         return button
+
+    def visible_switch_create(self, toolbar):
+        """« Visible », right of the Multiplayer button (M1; the place agreed with the interface specialist, 6 Dec 2026), and
+        the gold count of the PCs nearby on that button while it is on."""
+        import tkinter as tk
+        from tkinter import ttk
+        from .multiplayer_nearby import NearbyService
+        from .tooltips import Tooltip
+        self.nearby = NearbyService(self)
+        self.nearby.on_count = self.nearby_count_changed
+        self.visible_var = tk.BooleanVar(value=False)
+        switch = ttk.Checkbutton(toolbar, text=self.tr('mp_visible'), variable=self.visible_var, command=self.visible_toggled)
+        self.visible_switch = switch
+        self.tooltips.append(Tooltip(switch, lambda: self.tr('tip_visible')))
+        return switch
+
+    def visible_toggled(self):
+        from tkinter import messagebox
+        if self.visible_var.get():
+            if not self.nearby.start():
+                self.visible_var.set(False)
+                messagebox.showinfo(self.tr('mp_visible'), self.tr('mp_visible_failed'), parent=self.app)
+        else:
+            self.nearby.stop()
+
+    def nearby_count_changed(self, count):
+        """The badge on the Multiplayer button: the number of PCs nearby, gone at 0; a click opens the Nearby page."""
+        import tkinter as tk
+        from .themes import PALETTE
+        badge = self.nearby_badge
+        if count <= 0:
+            if badge is not None:
+                badge.place_forget()
+            return
+        if badge is None:
+            badge = self.nearby_badge = tk.Label(self.multiplayer_button, bg=PALETTE['gold'], fg=PALETTE['gold_text'],
+                                                 font=(self.ui_font, 8, 'bold'), padx=3, pady=0, cursor='hand2')
+            badge.bind('<Button-1>', lambda event: self.show_nearby())
+        badge.configure(text=str(min(count, 99)))
+        badge.place(relx=1.0, rely=0.0, x=-2, y=2, anchor='ne')      # inside the rounded corner (interface specialist)
+
+    def show_nearby(self):
+        window = self.show_multiplayer()
+        if window.role is None:
+            window.mode.set('local')
+            window.nearby_open()
+
+    def remember_nearby_friends(self, friends):
+        """The addresses added by hand on the Nearby page (Tailscale carries no broadcast), saved at once."""
+        import tkinter as tk
+        from .paths import save_preferences
+        self.nearby_friends = tuple(friends)
+        try:
+            save_preferences(self.preferences())
+        except (OSError, ValueError, tk.TclError):
+            pass
 
     def multiplayer_name(self):
         """The nickname a room starts with: the retro-recomp.com pseudonym when signed in, else empty."""
@@ -51,7 +110,14 @@ class MultiplayerMixin:
         return self.multiplayer_window
 
     def multiplayer_may_close(self):
-        """The converter is closing: a room open asks first (leaving ends a match for this player). False: stay open."""
+        """The converter is closing: a room open asks first (leaving ends a match for this player). False: stay open.
+        « Visible » stops with the converter."""
+        closing = self.multiplayer_room_may_close()
+        if closing and self.nearby is not None:
+            self.nearby.stop()
+        return closing
+
+    def multiplayer_room_may_close(self):
         window = self.multiplayer_window
         if window is None or window.closing:
             return True

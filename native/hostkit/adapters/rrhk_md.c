@@ -169,12 +169,13 @@ const RrhkMachine *rrhk_adapter(void) {
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .pointer_input = pointer_input,
             .digest = rr16_md_digest, .side_effects = rr16_md_side_effects,
+            .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,
             .snap_load = rr16_md_snap_load,
             .session_save = rr16_md_session_save, .session_save_put = rr16_md_session_save_put,
             .session_save_commit = rr16_md_session_save_commit,
             .session_begin = session_begin,
-            .page = RR16_GUN ? &rrhk_pointer_page : NULL,
+            .wheel = RRHK_WHEEL_PLUGGED, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .help_controls = help_controls, .timing_report = timing_report,

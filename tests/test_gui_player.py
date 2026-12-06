@@ -175,9 +175,11 @@ class ReportFlow(unittest.TestCase):
         context = app.queue_report_context('row')
         with patch_gui('SENDING_AVAILABLE', True), \
                 patch('retrorecomp.online.account', return_value={'token': 'rr1_x'}), \
-                patch('retrorecomp.online.send_report', return_value=7) as send:
+                patch('retrorecomp.online.build_report', return_value={'kind': 'conversion'}) as send, \
+                patch('retrorecomp.online.post_report', return_value=7) as post:
             app.report_problem('conversion', context)
             event = app.messages.get(timeout=5)
+        post.assert_called_once_with({'kind': 'conversion'})
         app.sending_started.assert_called_once_with('sending_report')
         self.assertTrue(app.reporting)
         self.assertEqual(event, ('report_sent', 7, None))

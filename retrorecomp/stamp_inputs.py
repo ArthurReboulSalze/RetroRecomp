@@ -71,11 +71,15 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_covers',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'gui_front_end', 'front_end', 'front_end_view', 'front_end_menu',
+                               # front_end_view.py's parts (rule 12): what they share, the drawing, the actions.
+                               'front_end_common', 'front_end_drawing', 'front_end_actions',
                                # The toolbar's and the queue's own pictures (polylines registered in ICON_PATHS).
                                'gui_icons',
                                # Multiplayer: host or join a room, local or Internet (the lobby of retrorecomp/netplay); its
                                # rounded cards and round button (rounded_ui, Pillow pictures, proposal A of 19 Nov 2026).
                                'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
+                               # multiplayer_view.py's parts (rule 12): what they share, the first pages, the lobby.
+                               'multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby', 'multiplayer_nearby',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
                                # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
@@ -83,6 +87,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'cli_support', 'cli_commands', 'cli_doctor', 'base_sync',
                                # Custom settings per game (HOST_KIT.md D36): the profile file and the launch variable, converter side.
                                'game_profiles',
+                               # This PC's wheels and camera gun, copied between the consoles' settings files before a game starts.
+                               'device_settings',
                                # The converter's rounded look (8 px): one skin for every ttk button, field, check box, frame and
                                # scroll thumb, built with Pillow; rounded_ui's pill buttons ask it (Arthur's pick of 19 Nov 2026).
                                'rounded_skin',
@@ -98,8 +104,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'live_queue',
                                # « Convert at low priority »: the window lowers its process while the line runs.
                                'run_priority',
-                               # A cover applied to an export's executable and its start check (never a reconversion).
-                               'cover_apply', 'cover_start',
+                               # A cover applied to an export's executable and its start check (never a reconversion); the readable
+                               # title of a dump (its fingerprint in a DAT, its media, a typed one).
+                               'cover_apply', 'cover_start', 'game_titles', 'gui_titles', 'gui_cover_search',
                                'credits_demo', 'credits_music', 'dialogs',
                                'compiled_games', 'compiled_games_view', 'memory_view',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
@@ -123,13 +130,18 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'scripted_inputs', 'launch',
                                # How a light-gun game is played in a match (the lobby's modes and the reviewed table by dump).
                                'gun_modes',
+                               # Which special controls a converted game reads (guns, wheels, pedals...): the lists' column and the
+                               # front-end's « Light Gun » category read it from the report and the catalogues; it builds nothing.
+                               'special_controls',
                                # The rollback tier of the driver (a subclass of `lockstep`): it only commands a game through the same pipe.
                                'rollback',
                                # Stage 2, the local-network room (lan_transport is the only module of the package that imports
                                # socket): the invitation, the keys and handshake, the control and datagram codecs, the limits,
                                # the host's log, the room's worker and the command line of the two-PC test.
-                               'invitation', 'internet_key', 'reach', 'firewall_check', 'handshake', 'sealing', 'control', 'datagram', 'limits', 'room_log', 'lan_transport',
+                               'invitation', 'internet_key', 'reach', 'adapters', 'firewall_check', 'handshake', 'sealing', 'control', 'datagram', 'limits', 'room_log', 'lan_transport',
                                'room_worker', 'room_cli', 'lag_link',
+                               # Finding the PCs nearby and calling one (M1): the pure packets and answers, and their sockets.
+                               'nearby', 'nearby_transport',
                                # The lobby: its rules (a pure state machine for the host and one for each guest), the check of
                                # the host's game against the player's own compiled games, and the converter's side of it (the model
                                # the window draws and the controller that answers from the library). They read the inventory
@@ -145,12 +157,26 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'timings',
                                'game_details','game_metadata','game_card_view','rom_sources',
                                # Sharing discoveries never runs during a conversion.
-                               'knowledge_build','knowledge_exchange','online','shared_batch',
+                               'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
+                               # knowledge_exchange.py's parts (rule 12): the .rrknowledge document and the base's archive.
+                               'knowledge_document', 'knowledge_base_archive',
+                               # online.py's parts (rule 12): the service plumbing, the account, the leaderboard, the
+                               # uploads, the paths received and the problem reports.
+                               'online_link', 'online_account', 'online_board', 'online_sharing', 'online_base', 'online_reports',
+                               # How the converter's own requests to the service are opened and tried again.
+                               'service_link', 'report_queue',
                                # Finds the system CA bundle for the frozen Linux converter's own HTTPS requests; no game reads it.
                                'tls_roots',
                                # Removes build folders once a game is published;
                                # it never changes what a game is or does.
                                'build_cleanup',
+                               # Places the player's own MSU-1 pack beside a published Super Nintendo game (a link or a copy):
+                               # files the game looks for when it starts, never read by a conversion or put into a game.
+                               'msu1_pack',
+                               # Applies the player's own patch (a ROM hack, a translation) to a copy of their dump before it is
+                               # queued: the copy is a game of its own, known by its SHA-256 like any dump; how a given dump
+                               # converts never depends on these modules (4 December 2026).
+                               'rom_patch', 'rom_patch_formats',
                                # The registration list of the machines: a new machine adds one line there and
                                # no other console's stamp moves (docs/NEW_MACHINE.md).
                                'registry',
@@ -186,6 +212,9 @@ JUDGE_MODULES = frozenset((
     # Reproducible pseudo-random controller routes for the long discovery scans (extended, thorough): which routes are
     # tried. Host inputs only; no guest memory or game code is patched.
     'random_routes',
+    # Reads a finished report and says in words that every test route of the game is still or black (3 December 2026): it
+    # changes no check and no game.
+    'route_verdict',
     # Where the application, its data, preferences, caches and games live (never what a file holds): every input a
     # conversion reads through these paths is hashed by its content (listed files, ROM and firmware digests, knowledge).
     'paths',
@@ -348,14 +377,14 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_audio.c', 'hostkit/shell/rrhk_events.c', 'hostkit/shell/rrhk_input.c',
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
-    'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc',
-    'hostkit/shell/rrhk_resume.inc',
+    'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
     'hostkit/adapters/rrhk_x68k.inc', 'hostkit/adapters/rrhk_computer.inc', 'hostkit/adapters/rrhk_amiga.inc',
     'hostkit/adapters/rrhk_atarist.inc', 'hostkit/adapters/rrhk_n64.inc', 'hostkit/adapters/rrhk_keypad.inc',
-    'hostkit/adapters/rrhk_text.h', 'hostkit/adapters/rrhk_sprite_option.inc',
+    'hostkit/adapters/rrhk_sprite_option.inc',
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
     'hostkit/adapters/rrhk_boot_keys.h', 'hostkit/adapters/rrhk_cpc_keys.h')) | frozenset('hostkit/' + profile.host_adapter for profile in ALL_PROFILES
                                                     if profile.host_adapter)
@@ -373,12 +402,13 @@ HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.
 TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc', '.json', '.md', '.py', '.rc', '.toml', '.txt'))
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
-RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json',
+RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json',
+                       'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
                        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/LICENSE',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch', 'native/scummvm/LICENSE',
                        # Debian's libmad security patches, pinned by their SHA-256 in scummvm_build.LIBMAD_PATCHES.
                        'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch'))
 
@@ -478,10 +508,18 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_ring.c',
         'native/hostkit/shell/rrhk_session.inc',
         'native/hostkit/shell/rrhk_resume.inc',
+        'native/hostkit/shell/rrhk_script.inc',
+        'native/hostkit/shell/rrhk_wheel.inc',
+        'native/hostkit/shell/rrhk_padkeys.inc',
+        'native/hostkit/shell/rrhk_profile_switch.inc',
+        'native/hostkit/shell/rrhk_refresh.inc',
+        'native/hostkit/shell/rrhk_rewind.inc',
+        'native/hostkit/shell/rrhk_shot.inc',
         'native/hostkit/shell/rrhk_chat.inc',
         'native/hostkit/shell/rrhk_crt_shader.inc',
         'native/hostkit/shell/rrhk_crts.inc',
         'native/hostkit/shell/rrhk_mice.inc',
+        'native/hostkit/shell/rrhk_motion.inc',
         'native/hostkit/shell/rrhk_timing.c',
         'native/hostkit/shell/rrhk_video.c',
         'native/audio_checks.c',
@@ -562,7 +600,7 @@ INPUTS = _resolve({
     ),
     # The planar row helpers of the Master System's mode 4 (video_mode4.inc) and of the 16-bit build (console16 copies it for
     # the Mega Drive and the Super Nintendo; snes_ppu_cache.inc includes it). Game role.
-    ('md', 'snes', 'sms', 'gg'): (
+    ('md', 'snes', 'sms', 'gg', 's32x'): (
         'native/planar_rows.h',
     ),
     # The engine, the runtime parts and the tools of the two Game Boy machines (the Color is a variant of the same modules).
@@ -635,11 +673,12 @@ INPUTS = _resolve({
     ),
     # The cartridge save file the machines with a battery or a backup unit share (the format of each is in its own *_battery.c /
     # pce_backup.c / msx_sram.c). Game role.
-    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg'): (
+    ('md', 'snes', 'pce', 'pcecd', 'msx', 'msx2', 'msx2plus', 'sms', 'gg', 'megacd', 's32x', 'cdi', 'shares:arcade_player'): (
         'native/cart_save.c',
         'native/cart_save.h',
     ),
-    ('md',): (
+    # The Mega Drive, and the Sega 32X whose Mega Drive half is staged by the same modules (s32x_build.py). Game role.
+    ('md', 's32x'): (
         'native/md_audio_bridge_checks.c',
         'native/md_audio_loop.inc',
         'native/md_audio_mix.h',
@@ -670,7 +709,6 @@ INPUTS = _resolve({
         'native/md_read_checks.c',
         'native/md_sram_checks.c',
         'native/md_step_dispatch.c',
-        'native/md_timing.h',
         'native/md_timing_checks.c',
         'native/md_vdp_batch_checks.c',
         'native/md_vdp_dma.h',
@@ -709,8 +747,30 @@ INPUTS = _resolve({
     ),
     # What the two cartridge readers of the 16-bit family share (the identity record, reading a file or a ZIP); each one's header
     # rules are its own (`megadrive_rom`, `snes_rom`). Game role.
-    ('md', 'snes'): (
+    ('md', 'snes', 's32x'): (
         'retrorecomp.cartridge16',
+    ),
+    # The Sega 32X (in development, developer only, docs/SEGA_32X.md): its cartridge reader and the
+    # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine, the adapter's board and its join
+    # to the staged Mega Drive. Nothing is offered yet.
+    ('s32x',): (
+        'native/s32x_machine/s32x_board.c',
+        'native/s32x_machine/s32x_board.h',
+        'native/s32x_machine/s32x_md.c',
+        'native/s32x_machine/s32x_md.h',
+        'native/sh2_chain/sh2_native_ops.h',
+        'native/sh2_chain/sh2_onchip.c',
+        'native/sh2_chain/sh2_runtime.c',
+        'native/sh2_chain/sh2_runtime.h',
+        'retrorecomp.s32x',
+        'retrorecomp.s32x_board',
+        'retrorecomp.s32x_build',
+        'retrorecomp.s32x_conversion',
+        'retrorecomp.s32x_patch',
+        'retrorecomp.s32x_sh2',
+        'retrorecomp.sh2_chain',
+        'retrorecomp.sh2_core',
+        'retrorecomp.sh2_decode',
     ),
     ('snes',): (
         'native/snes_backend.c',
@@ -729,7 +789,10 @@ INPUTS = _resolve({
         'native/snes_dsp1_projection.inc',
         'native/snes_dsp1_vectors.h',
         'native/snes_hdma.inc',
+        'native/snes_msu1.c',
+        'native/snes_msu1.h',
         'native/snes_cpu/machine_checks.c',
+        'native/snes_cpu/msu1_checks.c',
         'native/snes_native_checks.c',
         'native/snes_native_steps.h',
         'native/snes_ppu_bus.inc',
@@ -746,6 +809,7 @@ INPUTS = _resolve({
         'retrorecomp.snes_bus',
         'retrorecomp.snes_cart',
         'retrorecomp.snes_chips',
+        'retrorecomp.snes_msu1',
         'retrorecomp.snes_multitap',
         'retrorecomp.snes_codegen',
         'retrorecomp.snes_dma',
@@ -794,6 +858,7 @@ INPUTS = _resolve({
         'retrorecomp.neogeo',
         'retrorecomp.neogeo_catalogue',
         'retrorecomp.neogeo_conversion',
+        'retrorecomp.neogeo_enhanced_sound',
         'retrorecomp.neogeo_knowledge',
         'retrorecomp.neogeo_optimization',
         'retrorecomp.neogeo_persistence_checks',
@@ -817,6 +882,7 @@ INPUTS = _resolve({
         'native/amiga_whdload/rr_resload.c',
         'native/amiga_whdload/rr_resload.h',
         'native/hostkit/adapters/rrhk_amiga.inc',
+        'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
         'retrorecomp.amiga_translate',
@@ -1145,8 +1211,6 @@ INPUTS = _resolve({
         'retrorecomp.cps2_tables',
         'assets/cps1-catalogue.json',
         'native/cps1_cps2_board.inc',
-        'native/cps1_eeprom.c',
-        'native/cps1_eeprom.h',
         'native/cps1_host.c',
         'native/cps1_host.h',
         'native/cps1_m68kconf.h',
@@ -1157,30 +1221,307 @@ INPUTS = _resolve({
         'native/cps1_native.h',
         'native/cps1_oki.c',
         'native/cps1_oki.h',
-        'native/cps1_opm.cpp',
-        'native/cps1_opm.h',
         'native/cps1_persistence.c',
         'native/cps1_persistence.h',
         'native/cps1_probe.c',
         'native/cps1_qsound.c',
         'native/cps1_qsound.h',
         'native/cps1_z80_native.h',
-        'retrorecomp.capcom_catalogue',
-        'retrorecomp.capcom_sets',
         'retrorecomp.cps1',
+        'retrorecomp.cps1_catalogue',
         'retrorecomp.cps1_board',
         'retrorecomp.cps1_build',
-        'retrorecomp.cps1_catalogue',
         'retrorecomp.cps1_codegen',
         'retrorecomp.cps1_conversion',
         'retrorecomp.cps1_kabuki',
         'retrorecomp.cps1_knowledge',
         'retrorecomp.cps1_qsound',
     ),
+    # The YM2151 (ymfm) wrapper of the Capcom boards, read by the Konami ones, the Sega System 16 and 18 and the X Board too.
+    ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'): (
+        'native/cps1_opm.cpp',
+        'native/cps1_opm.h',
+    ),
+    # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones, the Sega System 16, 18 and 32 and the X Board.
+    ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+        'retrorecomp.capcom_catalogue',
+        'retrorecomp.capcom_sets',
+    ),
+    # The 93C46 serial EEPROM: the Capcom boards' and the System 32's.
+    ('cps1', 'cps2', 'sys32'): (
+        'native/cps1_eeprom.c',
+        'native/cps1_eeprom.h',
+    ),
+    # The Sega System 32 (in development, developer only): its catalogue and romset reader, the
+    # staged V60 core of MAME with its stand-in for emu.h, the board with its picture and its sound, the V60 decoder and the generator of the
+    # native steps. No game is delivered yet: these move only its own stamp.
+    # Its bounded ZIP reading and its sound Z80 come from the shared groups its profile names (`stamp_groups`), its sound and I/O chips from the
+    # neutral chips below.
+    ('sys32',): (
+        'assets/sys32-catalogue.json',
+        'native/sys32_machine/mame/corefloat.h',
+        'native/sys32_machine/mame/emu.h',
+        'native/sys32_machine/mame_v25/emu.h',
+        'native/sys32_machine/mame_v25/endianness.h',
+        'native/sys32_machine/mame_v25/logmacro.h',
+        'native/sys32_machine/mame_v25/necdasm.h',
+        'native/sys32_machine/sys32_arcade.cpp',
+        'native/sys32_machine/sys32_board.c',
+        'native/sys32_machine/sys32_board.h',
+        'native/sys32_machine/sys32_eeprom.c',
+        'native/sys32_machine/sys32_extra.c',
+        'native/sys32_machine/sys32_extra.h',
+        'native/sys32_machine/sys32_native.cpp',
+        'native/sys32_machine/sys32_native.h',
+        'native/sys32_machine/sys32_sched.c',
+        'native/sys32_machine/sys32_sched.h',
+        'native/sys32_machine/sys32_sound.c',
+        'native/sys32_machine/sys32_sound.h',
+        'native/sys32_machine/sys32_state.c',
+        'native/sys32_machine/sys32_state.h',
+        'native/sys32_machine/sys32_v25.cpp',
+        'native/sys32_machine/sys32_v25.h',
+        'native/sys32_machine/sys32_v60.cpp',
+        'native/sys32_machine/sys32_v60.h',
+        'native/sys32_machine/sys32_video.c',
+        'native/sys32_machine/sys32_video.h',
+        'native/sys32_machine/sys32_walk.c',
+        'retrorecomp.sys32',
+        'retrorecomp.sys32_board',
+        'retrorecomp.sys32_catalogue',
+        'retrorecomp.sys32_codegen',
+        'retrorecomp.sys32_machine',
+        'retrorecomp.sys32_mame',
+        'retrorecomp.sys32_v60',
+    ),
+    # The encrypted processors of Sega's boards (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
+    ('sys16', 'sys18', 'sys24', 'xboard'): (
+        'native/sega_arcade/decrypt_tool.c',
+        'native/sega_arcade/fd1089.c',
+        'native/sega_arcade/fd1089.h',
+        'native/sega_arcade/fd1094.c',
+        'native/sega_arcade/fd1094.h',
+        'native/sega_arcade/mc8123.c',
+        'native/sega_arcade/mc8123.h',
+        'retrorecomp.sega_decrypt',
+        'native/sega_arcade/sega_encrypted_68000.h',
+    ),
+    # The Sega System 16 and System 18 (experimental, docs/SEGA_SYSTEM16.md): the catalogues and the romset reader. The profiles of both
+    # machines and the reader share one module, so both own the two catalogues.
+    ('sys16', 'sys18'): (
+        'assets/sys16-catalogue.json',
+        'assets/sys18-catalogue.json',
+        'retrorecomp.sys16',
+        'retrorecomp.sys16_catalogue',
+        'retrorecomp.sys18_catalogue',
+        'native/sega_arcade/sega_315_5195.c',
+        'native/sega_arcade/sega_315_5195.h',
+        # The i8751 (docs/SEGA_SYSTEM16.md): neutral, a board that takes it adds its id.
+        'native/mcs51/mcs51.c',
+        'native/mcs51/mcs51.h',
+        'retrorecomp.sys16_project',
+        'native/sys16_board.c',
+        'native/sys16_core.inc',
+        'native/sys16_machine.h',
+        'native/sys16_bat.h',
+        'native/sys18_guns.h',
+    ),
+    # Each machine's own boards: sys16_project is what they share.
+    ('sys16',): (
+        'native/mcs48/mcs48.c',
+        'native/mcs48/mcs48.h',
+        'native/sys16a_machine.c',
+        'native/sys16b_machine.c',
+        'retrorecomp.sys16_board',
+    ),
+    ('sys18',): (
+        'native/sega_arcade/sega_vdp18.c',
+        'native/sega_arcade/sega_vdp18.h',
+        'native/sys18_machine.c',
+        'retrorecomp.sys18_board',
+    ),
+    # The neutral chips of the arcade boards (docs/SEGA_SYSTEM16.md, « The shared chips »). A machine that takes one adds its id here.
+    ('konami', 'sys16'): (
+        'native/upd7759/upd7759.c',
+        'native/upd7759/upd7759.h',
+    ),
+    # The YM2151's sources, and the corrections of ymfm's text its sister module of the YM3438 (ym_opn) takes: the System 32 has no YM2151.
+    ('gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+        'retrorecomp.ym_opm',
+    ),
+    # The Sega 315-5296: the System 18's, the System 32's and the Y Board's.
+    ('sys18', 'sys24', 'sys32', 'yboard'): (
+        'native/sega_arcade/sega_io_5296.c',
+        'native/sega_arcade/sega_io_5296.h',
+    ),
+    ('sys18', 'sys32'): (
+        'native/rf5c68/rf5c68.c',
+        'native/rf5c68/rf5c68.h',
+        'native/ym_opn/ym_opn.cpp',
+        'native/ym_opn/ym_opn.h',
+        'retrorecomp.ym_opn',
+    ),
+    # The maths chips of the 171-5797 ROM board, of the X Board and of the Y Board.
+    ('sys16', 'xboard', 'yboard'): (
+        'native/sega_arcade/sega_math.c',
+        'native/sega_arcade/sega_math.h',
+    ),
+    # The tilemaps, the sprites and the palette of the 16-bit boards: the System 16 and 18's; the X Board reads its layers and its palette. With the merge of what a run saw.
+    ('sys16', 'sys18', 'xboard', 'yboard'): (
+        'native/sega_arcade/sega16_video.c',
+        'native/sega_arcade/sega16_video.h',
+    ),
+    # Neutral: a board that calls one of them adds its id.
+    ('gx400', 'konami', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'): (
+        'retrorecomp.board_places',
+    ),
+    # The Sega X Board (in development, docs/SEGA_XBOARD.md): its catalogue, its romset reader and the chips no other
+    # machine has yet (a machine that takes one adds its id). Its 68000 instances come from the shared group
+    # 'm68000_boards' (the profile's `stamp_groups`).
+    ('xboard', 'yboard'): (
+        'native/segapcm/segapcm.c',
+        'native/segapcm/segapcm.h',
+    ),
+    # The scripted routes of the cabinets with a wheel, a stick or pedals.
+    ('gx400', 'sys24', 'xboard', 'yboard'): (
+        'retrorecomp.sega_cabinets',
+    ),
+    # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).
+    ('sys24',): (
+        'assets/sys24-catalogue.json',
+        'native/sega_arcade/sega24_video.c',
+        'native/sega_arcade/sega24_video.h',
+        'native/sys24_board.c',
+        'native/sys24_loader.c',
+        'native/sys24_machine.c',
+        'native/sys24_machine.h',
+        'retrorecomp.sys24_board',
+        'retrorecomp.sys24',
+        'retrorecomp.sys24_catalogue',
+    ),
+    # The Sega Y Board (in development, docs/SEGA_YBOARD.md).
+    ('yboard',): (
+        'assets/yboard-catalogue.json',
+        'native/sega_arcade/sega_ysprite.c',
+        'native/sega_arcade/sega_ysprite.h',
+        'native/yboard_board.c',
+        'native/yboard_machine.c',
+        'native/yboard_machine.h',
+        'retrorecomp.yboard',
+        'retrorecomp.yboard_board',
+        'retrorecomp.yboard_catalogue',
+    ),
+    ('xboard',): (
+        'assets/xboard-catalogue.json',
+        'native/sega_arcade/sega_road.c',
+        'native/sega_arcade/sega_road.h',
+        'native/sega_arcade/sega_xsprite.c',
+        'native/sega_arcade/sega_xsprite.h',
+        'native/xboard_board.c',
+        'native/xboard_machine.c',
+        'native/xboard_machine.h',
+        'retrorecomp.xboard',
+        'retrorecomp.xboard_board',
+        'retrorecomp.xboard_catalogue',
+    ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.
     ('cps2',): (
         'assets/cps2-catalogue.json',
         'retrorecomp.cps2_knowledge',
+    ),
+    # Konami's GX400 family (experimental, in development, docs/KONAMI_GX400.md), and what it shares with the Konami 68000 boards.
+    ('gx400',): (
+        'assets/gx400-catalogue.json',
+        'native/gx400_machine/gx400_arcade.c',
+        'native/gx400_machine/gx400_board.c',
+        'native/gx400_machine/gx400_board.h',
+        'native/gx400_machine/gx400_psg.c',
+        'native/gx400_machine/gx400_psg.h',
+        'native/gx400_machine/gx400_video.c',
+        'native/gx400_machine/gx400_video.h',
+        'native/k051649/k051649.c',       # neutral: a machine that takes one adds its id
+        'native/k051649/k051649.h',
+        'native/ym_opl/ym_opl.cpp',
+        'native/ym_opl/ym_opl.h',
+        'retrorecomp.ym_opl',
+        'native/gx400_machine/vlm5030.c',
+        'native/gx400_machine/vlm5030.h',
+        'native/gx400_machine/vlm5030_tables.h',
+        'retrorecomp.gx400',
+        'retrorecomp.gx400_board',
+        'retrorecomp.gx400_catalogue',
+    ),
+    ('gx400', 'konami'): (
+        'native/konami_machine/k007232.c',
+        'native/konami_machine/k007232.h',
+        'native/konami_machine/konami_walk.h',
+        'retrorecomp.konami_routes',
+    ),
+    # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
+    ('konami',): (
+        'assets/konami-catalogue.json',
+        'native/konami_machine/er5911.c',
+        'native/konami_machine/er5911.h',
+        'native/konami_machine/k051960.c',
+        'native/konami_machine/k051960.h',
+        'native/konami_machine/k052109.c',
+        'native/konami_machine/k052109.h',
+        'native/konami_machine/k053245.c',
+        'native/konami_machine/k053245.h',
+        'native/konami_machine/k053247.c',
+        'native/konami_machine/k053247.h',
+        'native/konami_machine/k053260.c',
+        'native/konami_machine/k053260.h',
+        'native/konami_machine/k054000.c',
+        'native/konami_machine/k054000.h',
+        'native/konami_machine/k054539.c',
+        'native/konami_machine/k054539.h',
+        'native/konami_machine/konami_arcade.c',
+        'native/konami_machine/konami_board.c',
+        'native/konami_machine/konami_board.h',
+        'native/konami_machine/konami_board2.c',
+        'native/konami_machine/konami_board3.c',
+        'native/konami_machine/konami_board4.c',
+        'native/konami_machine/konami_internal.h',
+        'native/konami_machine/konami_volumes.h',
+        'native/konami_machine/konami_zoom.h',
+        'native/konami_machine/sprite_cell.h',
+        'retrorecomp.konami_board',
+        'retrorecomp.konami_catalogue',
+        'retrorecomp.konami_machine',
+        'retrorecomp.konami_sets',
+    ),
+    # The Mega-CD (experimental, in development, docs/MEGACD.md): its own files. The disc containers are read by the common readers below.
+    ('megacd',): (
+        'retrorecomp.megacd',
+        'retrorecomp.megacd_bios',
+        'retrorecomp.megacd_conversion',
+        'retrorecomp.megacd_disc',
+        'retrorecomp.megacd_build',
+        'retrorecomp.megacd_engine',
+        'retrorecomp.megacd_patches',
+        'retrorecomp.megacd_player',
+        'retrorecomp.megacd_routes',
+        'native/hostkit/adapters/rrhk_megacd.c',
+        'native/megacd_machine/megacd_backup.c',
+        'native/megacd_machine/megacd_backup.h',
+        'native/megacd_machine/megacd_format.c',
+        'native/megacd_machine/megacd_main.c',
+        'native/megacd_machine/megacd_sound.cpp',
+        'native/megacd_machine/megacd_sound.h',
+        'native/megacd_machine/megacd_disc.c',
+        'native/megacd_machine/megacd_disc.h',
+        'native/megacd_machine/megacd_gun.c',
+        'native/megacd_machine/megacd_gun.h',
+        'native/megacd_machine/megacd_machine.c',
+        'native/megacd_machine/megacd_machine.h',
+        'native/megacd_machine/megacd_no_steps.c',
+        'native/megacd_machine/megacd_probe.c',
+        'native/megacd_machine/megacd_state.c',
+        'native/megacd_machine/megacd_steps.c',
+        'native/megacd_machine/megacd_z80.c',
+        'native/megacd_machine/megacd_z80.h',
+        'native/megacd_machine/retro_console16.h',
     ),
     # The PC Engine (experimental, docs/PC_ENGINE.md): its reader, its report writer and the engine's notices.
     # Adventure (ScummVM): the GPL patch of the runtime and its notices are the game side of its exes (the runtime is the
@@ -1191,7 +1532,7 @@ INPUTS = _resolve({
         'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
         'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
         'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch',
         'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch',
         # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
         # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
@@ -1240,8 +1581,32 @@ INPUTS = _resolve({
         'retrorecomp.pcecd_disc',
         'retrorecomp.pcecd_routes',
     ),
-    # The CUE and ISO reader of the PlayStation, which the PC Engine CD and the CD images of adventure games use too.
-    ('psx', 'pcecd', 'scummvm'): (
+    # The Philips CD-i (experimental, in development, docs/CDI.md): its disc and player ROM readers and its input module. The containers
+    # are read by the common readers just below.
+    ('cdi',): (
+        'retrorecomp.cdi',
+        'retrorecomp.cdi_build',
+        'retrorecomp.cdi_codegen',
+        'retrorecomp.cdi_conversion',
+        'retrorecomp.cdi_disc',
+        'retrorecomp.cdi_engine',
+        'retrorecomp.cdi_rom',
+        'retrorecomp.cdi_static',
+        'retrorecomp.cdi_translate',
+        'native/cdi_machine/cdi_access.inc',
+        'native/cdi_machine/cdi_disc.c',
+        'native/cdi_machine/cdi_dvc_absent.c',
+        'native/cdi_machine/cdi_game.c',
+        'native/cdi_machine/cdi_host.h',
+        'native/cdi_machine/cdi_machine.c',
+        'native/cdi_machine/cdi_machine.h',
+        'native/cdi_machine/cdi_regions.h',
+        'native/cdi_machine/cdi_regions.inc',
+        'native/cdi_machine/cdi_steps.c',
+        'native/cdi_machine/cdi_steps.h',
+    ),
+    # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
+    ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd'): (
         'retrorecomp.pcecd_build',
         'retrorecomp.cd_chd',
         'retrorecomp.chd_native',
@@ -1299,7 +1664,7 @@ INPUTS = _resolve({
     ),
     # The Light Phaser catalogue of the Master System (`light_phaser_game`, `game_tags`); the 16-bit guns (`guns16`) reuse its
     # title normaliser. Game role.
-    ('sms', 'gg', 'md', 'snes'): (
+    ('sms', 'gg', 'md', 'snes', 's32x', 'megacd'): (
         'retrorecomp.peripherals',
     ),
     ('sms', 'gg'): (
@@ -1354,6 +1719,12 @@ INPUTS = _resolve({
         'native/md_prefetch.h',      # md_prefetch.inc includes it
         'native/md_prefetch.inc',
     ),
+    # Dense lookup tables in generated C (table slimming, 1.15.0): the narrowest type, pages where they pay. Owned by every machine
+    # whose generator writes its maps with it: CPS-1/2 (cps1_codegen), the Neo Geo code generator's group, the arcade 68000 boards,
+    # the Game Boy and Color (gameboy_build) and the Mega Drive Z80 generator's group. Game role.
+    ('cps1', 'cps2', 'gb', 'gbc', 'shares:neogeo_codegen', 'shares:m68000_boards', 'shares:megadrive_z80'): (
+        'retrorecomp.dense_tables',
+    ),
     'shares:megadrive_z80': (
         'retrorecomp.megadrive_z80_timing',
         'retrorecomp.megadrive_z80',
@@ -1362,6 +1733,12 @@ INPUTS = _resolve({
         'native/neogeo_reference.h',      # neogeo_native.c includes it
         'native/neogeo_native.c',
         'native/neogeo_native.h',
+    ),
+    # The sound Z80 of the arcade boards that joined after 1.12.1 (docs/CPU_Z80.md): generator and instances. Game role.
+    'shares:z80_boards': (
+        'native/z80_board_cpu.c',
+        'native/z80_board_cpu.h',
+        'retrorecomp.z80_boards',
     ),
     'shares:neogeo_build': (
         'retrorecomp.neogeo_z80',
@@ -1386,6 +1763,39 @@ INPUTS = _resolve({
     'shares:m68000_state_rules': (
         'retrorecomp.m68000_state_rules',
     ),
+    # One or several 68000 of an arcade board on the Musashi chain (retrorecomp/m68000_boards.py): the machines added from December
+    # 2026. The machines before them keep their own files. Game role.
+    # The arcade player of the machines that joined after 1.12.1 (docs/ARCADE_PLAYER.md): the program around the board, its tables and its conversion loop.
+    'shares:arcade_player': (
+        'native/arcade_player/arcade_board.h',
+        'native/arcade_player/arcade_core.c',
+        'native/arcade_player/arcade_core.h',
+        'native/arcade_player/arcade_dip_page.c',
+        'native/arcade_player/arcade_dip_page.h',
+        'native/arcade_player/arcade_hints.c',
+        'native/arcade_player/arcade_hints.h',
+        'native/arcade_player/arcade_main.c',
+        'native/arcade_player/arcade_saves.c',
+        'native/arcade_player/arcade_saves.h',
+        'native/arcade_player/arcade_window.h',
+        'retrorecomp.arcade_conversion',
+        'retrorecomp.arcade_game',
+        'retrorecomp.arcade_hints',
+        'retrorecomp.arcade_machine',
+        'retrorecomp.arcade_regions',
+    ),
+    'shares:m68000_boards': (
+        'native/m68000_board_conf.h',
+        'native/m68000_board_cpu.c',
+        'native/m68000_board_cpu.h',
+        'native/m68000_board_instance.h',
+        'native/m68000_board_names.h',
+        'native/m68000_board_observe.c',
+        'native/m68000_board_observe.h',
+        'native/m68000_board_sched.c',
+        'native/m68000_board_sched.h',
+        'retrorecomp.m68000_boards',
+    ),
     'shares:neogeo_codegen': (
         'retrorecomp.neogeo_codegen',
     ),
@@ -1404,11 +1814,16 @@ INPUTS = _resolve({
     'shares:hostkit_sprite_option': (
         'native/hostkit/adapters/rrhk_sprite_option.inc',
     ),
-    # One adapter text in the five game languages, read for the current game language (docs/HOST_KIT.md 2.6): header only, included by
-    # the adapters whose own words are not in the catalogue yet; hashed by the machines that include it (the ColecoVision, through the
-    # on-screen keypad; the Amstrad CPC; the MSX family, its sprite option's row). Host role (in HOST_NATIVE above).
-    'shares:hostkit_text': (
-        'native/hostkit/adapters/rrhk_text.h',
+    # The discs a game holds, one format for the machines that join it (retrorecomp/disc_pack.py): the profile lists the group. Its
+    # Python side reads through `psx_disc`, so a machine that joins is in that module's owners too.
+    'shares:disc_pack': (
+        'native/disc_pack.c',
+        'native/disc_pack.h',
+        'native/disc_pack_sector.c',
+        'native/disc_pack_sound.c',
+        'native/disc_pack_encoder/disc_pack_encoder.c',
+        'retrorecomp.disc_encoder',
+        'retrorecomp.disc_pack',
     ),
     # The generator of guarded native code for the instructions a computer runs from RAM (the X68000 now, the Amiga when it joins). Game role.
     'shares:m68k_observed': (
@@ -1482,6 +1897,7 @@ INPUTS = _resolve({
         # Game role.
         'native/banked_emitter.inc',
         'native/banked_runtime.inc',
+        'native/dense_table_emit.h',   # the dense-table rule the emitter writes its maps with (z80_chain.banked_emitter stages it first)
         'native/stereo_fir.h',
         'native/z80_learned_set.h',
         'retrorecomp.cpu',
@@ -1493,7 +1909,7 @@ INPUTS = _resolve({
     ),
     # The Mega Drive's rules text the shared state-rule module reads (m68000_state_rules), for the Mega Drive and every
     # machine whose steps apply it. Game role.
-    ('shares:m68000_state_rules', 'md'): (
+    ('shares:m68000_state_rules', 'md', 's32x'): (
         'retrorecomp.megadrive_rules',
     ),
     # The 68000's instruction semantics and the decoder's exception table: the 68000 family and the Amiga 1200, whose
@@ -1501,6 +1917,15 @@ INPUTS = _resolve({
     ('family:m68000', 'a1200'): (
         'retrorecomp.m68000',
         'native/md_exception_decode.h',
+    ),
+    # The beam's counters, taken as they are by the Mega-CD. Game role.
+    ('md', 's32x', 'megacd'): (
+        'native/md_timing.h',
+    ),
+    # The guns of the 16-bit consoles: the Mega-CD compiles the Mega Drive's model as it is. Game role.
+    ('family:rr16', 'megacd'): (
+        'native/gun16.c',
+        'native/gun16.h',
     ),
     # The guns' runtime helpers of the 16-bit host (the 68000 core's adaptation reuses its `replace`). Game role.
     ('family:rr16', 'family:m68000', 'a1200'): (
@@ -1545,8 +1970,6 @@ INPUTS = _resolve({
         'native/console16_main.c',
         'native/console16_state.c',
         'native/console16_state.h',
-        'native/gun16.c',
-        'native/gun16.h',
         'native/gun16_checks.c',
         'native/retro_console16.h',
         'retrorecomp.console16_optimization',

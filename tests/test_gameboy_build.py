@@ -60,6 +60,32 @@ class GameBoyBuildTests(unittest.TestCase):
         source = 'void game_dispatch_00(GBContext* ctx, uint16_t addr, uint16_t bank) {\n    custom(ctx);\n}'
         self.assertEqual(compact_dispatch(source), (source, 0))
 
+    def test_a_regular_dispatch_page_becomes_unique_functions_and_narrow_cells(self):
+        """Each function once, then one number per bank and offset (table slimming, 1.15.0): no row of 256 pointers."""
+        page = ('void game_dispatch_40(GBContext* ctx, uint16_t addr, uint16_t bank) {\n    switch (addr) {\n'
+                '        case 0x4000:\n            switch (bank) {\n                case 1: func_01_4000(ctx); break;\n'
+                '                case 2: func_02_4000(ctx); break;\n'
+                '                default: gbrt_execute_dispatch_fallback(ctx, bank, addr, GB_DISPATCH_FALLBACK_BANK_NOT_COMPILED, 2); break;\n'
+                '            }\n            break;\n'
+                '        case 0x4010:\n            switch (bank) {\n                case 2: func_02_4010(ctx); break;\n'
+                '                default: gbrt_execute_dispatch_fallback(ctx, bank, addr, GB_DISPATCH_FALLBACK_BANK_NOT_COMPILED, 1); break;\n'
+                '            }\n            break;\n\n'
+                '        default: gbrt_execute_dispatch_fallback(ctx, bank, addr, GB_DISPATCH_FALLBACK_ADDRESS_NOT_COMPILED, 0); break;\n    }\n}')
+        out, count = compact_dispatch(page)
+        self.assertEqual(count, 1)
+        self.assertIn('game_dispatch_40_fn[4])(GBContext*) = {0,\n    func_01_4000, func_02_4000, func_02_4010,\n};', out)
+        self.assertNotIn('[256])(GBContext*)', out)
+        self.assertIn('static const uint8_t game_dispatch_40_cells', out)
+        self.assertIn('case 1: row = 1u; break;', out)
+        self.assertIn('case 2: row = 2u; break;', out)
+        from retrorecomp.dense_tables import dense_map
+        cells = [0] * 512
+        cells[0x00], cells[256 + 0x00], cells[256 + 0x10] = 1, 2, 3     # bank 1 at 0x4000; bank 2 at 0x4000 and 0x4010
+        self.assertIn(dense_map('game_dispatch_40_cells', cells).text, out)
+        counts = [0] * 256
+        counts[0x00], counts[0x10] = 2, 1
+        self.assertIn(dense_map('game_dispatch_40_counts', counts).text, out)
+
     def test_only_pure_wrappers_are_shared(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

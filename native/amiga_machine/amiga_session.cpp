@@ -16,6 +16,7 @@ extern "C" {
 }
 #include "amiga_savefile.h"
 #include "amiga_session.h"
+#include "../wide_digest.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -31,6 +32,9 @@ namespace fs = std::filesystem;
 using namespace vamiga;
 
 namespace vamiga::moira { extern bool (*rr_moira_native)(Moira &, u32 pc, u16 opcode); extern u32 rr_moira_trap_base, rr_moira_trap_size; }
+
+// The ROM overlay is over for good (amiga_vamiga.py, Memory.cpp): set once our boot ROM has cleared it, before the slave starts.
+namespace vamiga { extern bool rr_overlay_over; }
 
 static constexpr uint32_t SLOW_BASE = 0xC00000;
 static constexpr uint32_t SLOW_SIZE = 0x180000;     // 1.5 MiB of slow RAM: ExpMem, then the slave area
@@ -313,7 +317,7 @@ static void native_kick_window() {
 // The player's Kickstart into ExpMem, when the slave's request matches it. The image keeps the addresses it was built for (no
 // relocation table): vAmiga's WOM (the A1000's writable ROM, left unlocked) is pointed at the copy, so the window
 // $FC0000-$FFFFFF reads and writes the same bytes as ExpMem, and what the slave patches or writes into the image through either
-// address is what runs. A 256 KiB image (Kickstart 1.x) takes $FC0000-$FFFFFF and stays writable there; a 512 KiB one (3.x, the A1200's)
+// address is what runs. A 256 KiB image (Kickstart 1.x) takes $FC0000-$FFFFFF and stays writable there; a 512 KiB one (3.x)
 // takes the whole $F80000 window, read-only there as an A1200's ROM is (the slave patches it through ExpMem).
 // The window over the copy in ExpMem (on), or vAmiga's own ROM mapping (off, around a snapshot).
 static void kick_window(bool on) {
@@ -327,7 +331,7 @@ static void kick_window(bool on) {
 }
 
 static int kick_cb(void *, uint32_t size, uint16_t crc16, const char *, uint32_t destination) {
-    if (S->kick.size() != size || !(size == 0x40000 || (size == 0x80000 && S->model == RR_AMIGA_MODEL_A1200))) return 0;
+    if (S->kick.size() != size || !(size == 0x40000 || size == 0x80000)) return 0;
     if (!host_ram(destination, size) || (destination & (size - 1)) != 0) return 0;
     for (uint32_t i = 0; i < size; i++) poke(nullptr, destination + i, S->kick[i]);
     if (rr_resload_crc16(&S->rl, destination, size) != crc16) {
@@ -549,10 +553,9 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     uint32_t loader = slave_area + peek16(slave_area + 24);   // ws_GameLoader
     if (exp_base) poke32(slave_area + 32, exp_base);          // ws_ExpMem now holds the address, as WHDLoad does
     // A v16+ slave that names a Kickstart in its header gets it at the start of ExpMem before ws_GameLoader, as WHDLoad does
-    // (resload_LoadKick serves the older slaves at run time). Kickstart 1.x only for now.
+    // (resload_LoadKick serves the older slaves at run time). A 512 KiB image (3.x) goes to the Amiga 1200, or to the Amiga 500 when it
+    // is one for a 68000 (the 3.1 for the A500, A600 and A2000, 40.063): the conversion chooses it (amiga_kickstart.py).
     S->rl.exp_mem = exp_base;
-    if (version >= 16 && peek32(slave_area + 44) == 0x80000 && S->model != RR_AMIGA_MODEL_A1200)
-        return fail(error, error_size, "This install needs a 512 KiB Kickstart (3.x); only 256 KiB Kickstarts (1.x) are supported yet.");
     if (rr_resload_load_slave_kickstart(&S->rl) != RR_RESLOAD_RETURN)
         return fail(error, error_size, std::string("Kickstart: ") + S->rl.message);
 
@@ -631,10 +634,9 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         S->emu = new Emulator;
         S->emu->initialize();
         if (S->model == RR_AMIGA_MODEL_A1200) {
-            // vAmiga's A1200 scheme sets the CPU, the chips, the 32-bit bus and the chip RAM, not the A1200 bank map (its own
-            // window sets that separately). An A1200 always has 2 MiB of chip RAM.
+            // vAmiga's A1200 scheme sets the CPU, the chips, the 32-bit bus, the bank map (since v5.1) and the chip RAM. An A1200 always
+            // has 2 MiB of chip RAM.
             S->emu->set(ConfigScheme::A1200_2MB);
-            S->emu->set(Opt::MEM_BANKMAP, (i64)BankMap::A1200);
             chip_kb = 2048;
         } else {
             S->emu->set(ConfigScheme::A500_ECS_1MB);
@@ -673,12 +675,14 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         S->amiga->audioPort.setSampleRate((double)RR_AMIGA_AUDIO_RATE);
         auto rom = boot_rom();
         S->amiga->mem.loadRom(rom.data(), (isize)rom.size());
+        rr_overlay_over = false;
         S->amiga->powerOn();
         S->amiga->run();
         S->amiga->keyboard.rrHandshakeOver();   // as on a machine long up: its power-up codes do not reach the game (amiga_vamiga.py)
         S->amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
         S->amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
         try { S->amiga->computeFrame(); } catch (StateChangeException &) {}   // the boot ROM quiets the machine
+        rr_overlay_over = true;
         S->amiga->audioPort.stream.clear(SamplePair{0, 0});
         if (!enter_slave(game, error, error_size)) return nullptr;
     } catch (std::exception &e) {
@@ -966,11 +970,11 @@ extern "C" void rr_amiga_frame_info(const RrAmigaSession *s, RrAmigaFrameInfo *i
     // The picture the player shows (every row of it is drawn each frame), not vAmiga's whole texture: the texture's
     // blanking lines are not redrawn every frame, so after a quick state is loaded they still hold what the new process
     // drew before (North And South showed it on the first frame after a load), which is no part of the game's picture.
-    info->video = fnv(basis, s->picture.data(), (size_t)RR_AMIGA_PICTURE_WIDTH * s->rows * sizeof(uint32_t));
-    info->pcm = fnv(basis, s->pcm.data(), s->pcm.size() * sizeof(int16_t));
-    uint64_t ram = fnv(basis, amiga.mem.chip, (size_t)amiga.mem.chipRamSize());
-    if (amiga.mem.slow) ram = fnv(ram, amiga.mem.slow, (size_t)amiga.mem.slowRamSize());
-    if (amiga.mem.fast && amiga.mem.fastRamSize()) ram = fnv(ram, amiga.mem.fast, (size_t)amiga.mem.fastRamSize());
+    info->video = rr_wide_digest(basis, s->picture.data(), (size_t)RR_AMIGA_PICTURE_WIDTH * s->rows * sizeof(uint32_t));
+    info->pcm = rr_wide_digest(basis, s->pcm.data(), s->pcm.size() * sizeof(int16_t));
+    uint64_t ram = rr_wide_digest(basis, amiga.mem.chip, (size_t)amiga.mem.chipRamSize());
+    if (amiga.mem.slow) ram = rr_wide_digest(ram, amiga.mem.slow, (size_t)amiga.mem.slowRamSize());
+    if (amiga.mem.fast && amiga.mem.fastRamSize()) ram = rr_wide_digest(ram, amiga.mem.fast, (size_t)amiga.mem.fastRamSize());
     info->ram = ram;
 }
 
@@ -1348,7 +1352,7 @@ extern "C" uint64_t rr_amiga_digest(RrAmigaSession *s) {
         try { s->amiga->agnus.rrBeforeSave(); n = s->amiga->rrSave(scratch.data(), (isize)scratch.size()); } catch (...) { kick_window(true); throw; }
         kick_window(true);
         put_le(h, (uint64_t)n, 8);
-        h = fnv(h, scratch.data(), (size_t)std::max<isize>(n, 0));
+        h = rr_wide_digest(h, scratch.data(), (size_t)std::max<isize>(n, 0));
     } catch (std::exception &) {
         put_le(h, 0, 8);
     }

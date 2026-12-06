@@ -10,12 +10,13 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import time
 import unittest
 import zipfile
 from unittest.mock import patch
 
-from retrorecomp import knowledge, knowledge_exchange, online, shared_batch
+from retrorecomp import knowledge, knowledge_base_archive, knowledge_document, knowledge_exchange, online, online_base, shared_batch
 from retrorecomp import imported_store
 from tests.test_shared_base import (ENGINE, IDENTITY, KEY, OTHER_ENGINE, OTHER_KEY, BaseHarness, base_archive, entry,
                                     part, qualified)
@@ -30,8 +31,7 @@ def bank_record(system, identity):
 
 class StoreTests(BaseHarness):
     def entries_on_disk(self):
-        folder = self.store / 'entries'
-        return sorted(path.name for path in folder.iterdir()) if folder.exists() else []
+        return sorted(path.name for folder in (self.store / 'entries', self.store / 'v2/entries') if folder.exists() for path in folder.iterdir())
 
     # --- The installer's copy ---------------------------------------------------
 
@@ -110,7 +110,7 @@ class StoreTests(BaseHarness):
     def test_a_newer_copy_replaces_the_download_and_the_entries_nothing_names_are_removed(self):
         old = entry(part(1, 'standard', (0x100,)))
         self.publish(3, {KEY: (old[0], [1])}, entries=[old])
-        online.update_base()
+        self.unpack(3)
         self.assertEqual(self.entries_on_disk(), [f'{old[0]}.json'])
         # A program update lays a newer copy: it takes over, the download is dropped.
         newer = entry(part(1, 'standard', (0x100,)), part(2, 'standard', (0x200,)))
@@ -127,6 +127,60 @@ class StoreTests(BaseHarness):
         online.update_base()
         self.assertEqual((knowledge_exchange.local_base()['version'], knowledge_exchange.local_base()['origin']),
                          (9, 'download'))
+
+    def test_the_entries_the_copy_holds_go_when_the_copy_is_the_base_in_use(self):
+        first, second = entry(part(1, 'standard', (0x100,))), entry(part(2, 'standard', (0x200,)), identity='cd' * 32)
+        games = {KEY: (first[0], [1]), OTHER_KEY: (second[0], [2])}
+        self.publish(3, games, entries=[first, second])
+        self.unpack(3)
+        self.assertEqual(len(self.entries_on_disk()), 2, 'what a converter before 1.15.0 left')
+        # A program update lays the same games in a newer copy: the unpacked entries are named, and held by the copy.
+        self.install(4, games, [first, second])
+        knowledge_exchange.settle_local_base(self.url)
+        self.assertEqual(self.entries_on_disk(), [])
+        self.assertEqual(online.sync_base([KEY, OTHER_KEY], now=self.later())['games'], 2, 'read from the copy')
+
+    def test_a_copy_that_is_the_downloaded_base_takes_over_and_keeps_its_cursor(self):
+        first = entry(part(1, 'standard', (0x100,)))
+        games = {KEY: (first[0], [1])}
+        self.publish(3, games, entries=[first], cursor=77)
+        self.unpack(3, cursor=77)
+        self.assertEqual(self.entries_on_disk(), [f'{first[0]}.json'])
+        self.installer.parent.mkdir(parents=True, exist_ok=True)
+        self.installer.write_bytes(self.server.base['downloads']['retro-recomp-base3-3.zip'])      # the release's own copy
+        base = knowledge_exchange.settle_local_base(self.url)
+        self.assertEqual((base['version'], base['origin'], base['cursor'], self.entries_on_disk()), (3, 'installer', 77, []))
+        state = knowledge_exchange.read_base_state()
+        self.assertEqual((state['origin'], state['cursor']), ('installer', 77))
+        self.assertEqual(online.update_base(now=self.later())['source'], None, 'up to date')
+
+    def test_entries_left_by_an_earlier_version_go_at_the_next_start_and_a_damaged_copy_keeps_them(self):
+        first, second = entry(part(1, 'standard', (0x100,))), entry(part(2, 'standard', (0x200,)), identity='cd' * 32)
+        games = {KEY: (first[0], [1]), OTHER_KEY: (second[0], [2])}
+        self.install(4, games, [first, second])
+        knowledge_exchange.settle_local_base(self.url)
+        state = knowledge_exchange.read_base_state()
+        (self.store / 'entries').mkdir(parents=True, exist_ok=True)
+        for sha, value in (first, second):
+            (self.store / 'entries' / f'{sha}.json').write_bytes(knowledge_exchange.canonical_bytes(value))
+        # The copy's second entry is not the one its name says: the local one stays and is the one read.
+        self.install(4, games, [first, (second[0], first[1])])
+        knowledge_exchange.settle_local_base(self.url)
+        self.assertEqual(knowledge_exchange.read_base_state(), state, 'the store already said the copy')
+        self.assertEqual(self.entries_on_disk(), [f'{second[0]}.json'])
+        with knowledge_exchange.BaseEntries() as entries:
+            self.assertEqual(entries.text(second[0]), knowledge_exchange.canonical_bytes(second[1]))
+
+    def test_a_base_that_came_by_differences_keeps_the_entries_the_copy_holds_too(self):
+        first, second = entry(part(1, 'standard', (0x100,))), entry(part(2, 'standard', (0x200,)), identity='cd' * 32)
+        self.publish(3, {KEY: (first[0], [1])}, entries=[first])
+        self.unpack(3)
+        games = {KEY: (first[0], [1]), OTHER_KEY: (second[0], [2])}
+        self.publish(4, games, entries=[second])
+        online.update_base(now=self.later())
+        self.install(3, {KEY: (first[0], [1])}, [first])
+        self.assertEqual(knowledge_exchange.settle_local_base(self.url)['origin'], 'download')
+        self.assertEqual(len(self.entries_on_disk()), 2)
 
     def test_a_damaged_download_falls_back_on_the_copy(self):
         built = entry(part(1, 'standard', (0x100,)))
@@ -180,11 +234,231 @@ class StoreTests(BaseHarness):
         self.assertEqual(self.gets(), ['base3', 'dl/retro-recomp-base3-2.zip', 'base3/files/retro-recomp-base3-2-3.zip'])
         self.assertEqual(knowledge_exchange.local_base()['cursor'], 77)
         self.assertEqual(knowledge_exchange.local_base()['version'], 3)
-        self.assertTrue(seen and seen[0][0] == 'full' and seen[-1][1] == seen[-1][2], seen)
-        self.assertEqual({stage for stage, _, _ in seen}, {'full', 'delta'})
+        full, follow = (self.server.base['manifest']['full'], self.server.base['manifest']['deltas']['2'])
+        self.assertEqual(seen[:2], [('base_ask', 0, 0), ('base_plan', None, {'version': 3, 'bytes': full['bytes'] + follow['bytes']})])
+        stages = [stage for at, (stage, _, _) in enumerate(seen) if not at or seen[at - 1][0] != stage]
+        self.assertEqual(stages, ['base_ask', 'base_plan', 'base_full', 'base_check', 'base_install',
+                                  'base_follow', 'base_check', 'base_install', 'base_done'])
+        self.assertIn(('base_full', full['bytes'], full['bytes']), seen)
+        self.assertIn(('base_follow', follow['bytes'], follow['bytes']), seen)
+        self.assertEqual([item for item in seen if item[0] == 'base_install'][-1], ('base_install', 1, 1))
+        self.assertEqual(seen[-1], ('base_done', 3, full['bytes'] + follow['bytes']))
         self.assertEqual(self.entries_on_disk(), [f'{three[0]}.json'], 'the entries version 3 does not name are gone')
         # An older client with a difference for its version takes that one.
         self.assertEqual(online.update_base()['source'], None)
+
+    # --- What the window says of an update (2 December 2026: 30 silent seconds) ---------------------------------
+
+    def window(self, language='en'):
+        """(the interface's progress methods over real messages, the statuses shown, the log)."""
+        from queue import Queue
+        import threading
+        from retrorecomp import gui
+        owner = gui.Application.__new__(gui.Application)
+        owner.language, owner.messages, owner.compiled_view = language, Queue(), None
+        owner.cancel, owner.converting, owner.syncing = threading.Event(), False, False
+        owner.status_key, owner.status_values = 'updating_base', {}
+        shown, log = [], []
+
+        def set_status(key, **values):
+            owner.status_key, owner.status_values = key, values
+            shown.append(owner.tr(key, **values))
+        owner.set_status, owner.write_log = set_status, log.extend
+        return owner, shown, log
+
+    def drain(self, owner):
+        while not owner.messages.empty():
+            kind, *rest = owner.messages.get_nowait()
+            self.assertEqual(kind, 'prep_progress')
+            owner.show_preparation(*rest)
+
+    def two_bases(self):
+        one, two = entry(part(1, 'standard', (0x100,))), entry(part(1, 'standard', (0x100,)), part(2, 'standard', (0x200,)))
+        self.publish(1, {KEY: (one[0], [1])}, entries=[one])
+        self.assertEqual(online.update_base()['version'], 1)
+        self.publish(2, {KEY: (two[0], [1, 2])}, entries=[two])
+
+    def test_the_window_shows_each_step_of_a_difference_and_one_line_at_its_start(self):
+        self.two_bases()
+        owner, shown, log = self.window()
+        size = shared_batch.byte_size(self.server.base['manifest']['deltas']['1']['bytes'])
+        with patch.object(type(owner), 'PREP_EVERY', 0.0):
+            self.assertEqual(owner.update_base_told()['version'], 2)
+        self.drain(owner)
+        self.assertEqual([text for at, text in enumerate(shown) if text not in shown[:at]], [
+            'Shared base: asking the service for its version…',
+            f'Shared base: downloading the difference 0 / {size}', f'Shared base: downloading the difference {size} / {size}',
+            'Shared base: checking and unpacking 0 / 1 games', 'Shared base: checking and unpacking 1 / 1 games',
+            'Shared base: installing 0 / 1 games', 'Shared base: installing 1 / 1 games',
+            f'Shared base updated to no. 2 ({size} downloaded).'])
+        self.assertEqual(log, [f'Shared base: updating from no. 1 to no. 2 ({size} to download).'], 'no step took a second')
+        self.assertEqual(owner.status_key, 'base_updated')
+
+    def test_the_unfinished_files_of_a_killed_update_go_after_an_hour_and_nothing_else(self):
+        import os, time
+        from retrorecomp.knowledge_exchange import base_directory, clean_leftovers, local_base
+        self.two_bases()
+        entries = base_directory() / 'entries'
+        entries.mkdir(parents=True, exist_ok=True)
+        files = [base_directory() / 'download-abc.part', entries / ('a' * 64 + '.x1.tmp'), base_directory() / 'download-new.part']
+        for path in files:
+            path.write_bytes(b'half')
+        for path in files[:2]:
+            os.utime(path, (time.time() - 7200,) * 2)
+        kept = sorted(path.name for path in entries.glob('*.json'))
+        self.assertEqual(clean_leftovers(), 2)
+        self.assertEqual([path.exists() for path in files], [False, False, True])
+        self.assertEqual(sorted(path.name for path in entries.glob('*.json')), kept)
+        self.assertEqual(local_base()['version'], 1)
+
+    def test_closing_stops_the_update_at_any_step_and_the_base_in_use_stays_whole(self):
+        from retrorecomp.knowledge_exchange import base_directory, local_base
+        import threading
+        self.two_bases()
+        for step in ('base_ask', 'base_plan', 'base_delta', 'base_check', 'base_install'):
+            with self.subTest(step=step):
+                owner, _, _ = self.window()
+                owner.stop_update = threading.Event()
+                plain = owner.preparation_progress
+
+                def closing_at(step=step):
+                    inner = plain()
+
+                    def progress(stage, done, total):
+                        if stage == step:
+                            owner.stop_update.set()
+                        inner(stage, done, total)
+                    progress.told = False
+                    return progress
+                owner.preparation_progress = closing_at
+                self.assertEqual(owner.update_base_told()['error'], 'stopped')
+                self.assertEqual(local_base()['version'], 1)
+                self.assertEqual([path.name for path in base_directory().rglob('*') if path.suffix in ('.part', '.tmp')], [])
+        self.assertEqual(online.update_base()['version'], 2, 'the next update goes through')
+
+    def test_a_flag_left_by_a_stopped_batch_hides_nothing_and_a_batch_being_stopped_keeps_its_status(self):
+        self.two_bases()
+        owner, shown, _ = self.window()
+        owner.cancel.set()
+        owner.update_base_told()
+        self.drain(owner)
+        self.assertTrue(shown)
+        owner, shown, _ = self.window()
+        owner.cancel.set()
+        owner.converting = True
+        owner.show_preparation('base_install', 3, 9)
+        owner.show_preparation('base_done', 2, 100)
+        self.assertEqual(shown, [])
+
+    def test_a_failure_during_the_install_keeps_the_base_and_clears_the_status(self):
+        self.two_bases()
+        owner, shown, log = self.window()
+        real = os.replace
+
+        def refuse_entries(source, target):
+            if os.path.basename(os.path.dirname(target)) == 'entries':
+                raise OSError('the disk refuses')
+            real(source, target)
+        with patch('retrorecomp.knowledge_base_archive.os.replace', side_effect=refuse_entries), \
+                patch.object(type(owner), 'PREP_LOGGED', 0.0):
+            result = owner.update_base_told()
+            self.drain(owner)
+        self.assertEqual((result['error'], result['version']), ('disk', 1))
+        self.assertEqual(knowledge_exchange.local_base()['version'], 1, 'the earlier base stays')
+        self.assertIn('Shared base: installing 0 / 1 games', shown)
+        self.assertEqual(owner.status_key, 'updating_base', 'the step is gone: base_update_done then says ready')
+        # The step that failed says how far it went, never its total.
+        self.assertEqual(log[-1], 'Shared base: installing 0 / 1 games (0 s)')
+
+    def many(self, version, count=40):
+        """Publish `count` games, each with an entry of its own for this version."""
+        built = {f'sms:{number:064x}': entry(part(version, 'standard', (0x100 + 0x10 * number,)), identity=f'{number:064x}')
+                 for number in range(count)}
+        self.publish(version, {key: (value[0], [version]) for key, value in built.items()}, entries=built.values())
+        return sorted(f'{value[0]}.json' for value in built.values())
+
+    def test_the_entries_are_written_by_several_threads_and_the_figures_stay_exact_and_in_order(self):
+        import threading
+        from retrorecomp import core_budget
+        self.many(0)
+        online.update_base()                 # a complete base is not unpacked: a difference is
+        names, real, writers, told_on, seen = self.many(1), knowledge_exchange._write_flushed, set(), set(), []
+        together, most, lock = [0], [0], threading.Lock()
+
+        def write(fd, raw):
+            with lock:
+                writers.add(threading.current_thread().name)
+                together[0] += 1
+                most[0] = max(most[0], together[0])
+            time.sleep(0.002 * (raw[-9] % 5))                    # the writes end out of order
+            real(fd, raw)
+            with lock:
+                together[0] -= 1
+
+        def progress(stage, done, total):
+            told_on.add(threading.current_thread())
+            seen.append((stage, done, total))
+        with patch.object(knowledge_base_archive, '_write_flushed', write), \
+                patch.object(core_budget, 'share', return_value=3):
+            self.assertIsNone(online.update_base(progress)['error'])
+        self.assertEqual(self.entries_on_disk(), names)
+        for name in names:
+            raw = (self.store / 'v2/entries' / name).read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest() + '.json', name)
+        for stage in ('base_check', 'base_install'):
+            self.assertEqual([item for item in seen if item[0] == stage], [(stage, done, 40) for done in range(41)])
+        self.assertEqual(told_on, {threading.current_thread()})
+        self.assertGreater(len(writers), 1)
+        self.assertLessEqual(most[0], 3, "within the conversions' share of the PC")
+
+    def test_at_most_eight_writers_whatever_the_pc(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from retrorecomp import core_budget
+        self.many(0)
+        online.update_base()
+        for share, expected in ((1, 1), (64, 8)):
+            with self.subTest(share), patch.object(core_budget, 'share', return_value=share), \
+                    patch('concurrent.futures.ThreadPoolExecutor', wraps=ThreadPoolExecutor) as pool:
+                self.many(share, count=2)
+                self.assertIsNone(online.update_base()['error'])
+                self.assertEqual(pool.call_args.args, (expected,))
+
+    def test_one_write_that_fails_in_the_middle_of_the_pool_keeps_the_earlier_base(self):
+        import threading
+        self.many(1)
+        self.unpack(1)
+        before = self.entries_on_disk()
+        self.many(2)
+        real, calls, lock, replaced = os.fsync, [], threading.Lock(), []
+
+        def fsync(fd):
+            if threading.current_thread().name.startswith('base-write'):
+                with lock:
+                    calls.append(fd)
+                    number = len(calls)
+                if number == 20:
+                    raise OSError('the disk refuses')
+            real(fd)
+        real_replace = os.replace
+
+        def replace(source, target):
+            replaced.append(os.path.basename(os.path.dirname(target)))
+            real_replace(source, target)
+        with patch('retrorecomp.knowledge_base_archive.os.fsync', fsync), patch('retrorecomp.knowledge_base_archive.os.replace', replace):
+            result = online.update_base()
+        self.assertEqual((result['error'], result['version']), ('disk', 1))
+        self.assertNotIn('entries', replaced, 'no entry takes its name before all are on the disk')
+        self.assertEqual(knowledge_exchange.local_base()['version'], 1)
+        self.assertEqual(self.entries_on_disk(), before, 'the earlier entries, and no temporary file left')
+        self.assertFalse([thread for thread in threading.enumerate() if thread.name.startswith('base-write')])
+        self.assertEqual(online.update_base()['version'], 2, 'the next update goes through')
+
+    def test_the_steps_of_a_batchs_daily_update_are_told_too(self):
+        self.two_bases()
+        seen = []
+        online.prepare_batch([KEY], now=self.later(), progress=lambda stage, done, total: seen.append(stage))
+        self.assertEqual(list(dict.fromkeys(seen))[:7], ['base_ask', 'base_plan', 'base_delta', 'base_check', 'base_install',
+                                                         'base_done', 'base'])
 
     def test_the_full_download_follows_a_redirect_to_a_safe_place_only(self):
         built = entry(part(1, 'standard', (0x100,)))
@@ -193,9 +467,7 @@ class StoreTests(BaseHarness):
         self.assertEqual(online.update_base()['error'], None)
         self.assertEqual(self.gets(), ['base3', 'redirect/retro-recomp-base3-1.zip', 'dl/retro-recomp-base3-1.zip'])
         # A redirect to another host is refused.
-        for path in list(self.store.glob('*')):
-            if path.is_file():
-                path.unlink()
+        shutil.rmtree(self.store)
         self.server.base['redirect_to'] = 'https://elsewhere.example/base.zip'
         result = online.update_base()
         self.assertEqual((result['error'], result['source']), ('service', None))
@@ -243,7 +515,7 @@ class StoreTests(BaseHarness):
             result = online.update_base()
             self.assertEqual((result['error'], result['version'], result['source']), ('verify', 1, None), label)
             self.assertEqual(knowledge_exchange.local_base()['version'], 1, label)
-            self.assertEqual(self.entries_on_disk(), [f'{one[0]}.json'], label)
+            self.assertEqual(self.entries_on_disk(), [], label)
             self.assertFalse(list(self.store.glob('download-*')), label)
         attempt('a wrong hash', lambda item: item.update(sha256='f' * 64))
         attempt('a wrong size', lambda item: item.update(bytes=item['bytes'] + 1))
@@ -288,11 +560,11 @@ class StoreTests(BaseHarness):
     def test_an_archive_beyond_the_bounds_is_refused(self):
         one = entry(part(1, 'standard', (0x100,)))
         self.publish(1, {KEY: (one[0], [1])}, entries=[one])
-        with patch.object(knowledge_exchange, 'BASE_ENTRY_LIMIT', 16):
+        with patch.object(knowledge_exchange, 'BASE_ENTRY_LIMIT', 16), patch.object(knowledge_base_archive, 'BASE_ENTRY_LIMIT', 16):
             self.assertEqual(online.update_base()['error'], 'too_large')
-        with patch.object(knowledge_exchange, 'BASE_ZIP_MEMBERS', 2):
+        with patch.object(knowledge_base_archive, 'BASE_ZIP_MEMBERS', 2):
             self.assertEqual(online.update_base()['error'], 'too_large')
-        with patch.object(knowledge_exchange, 'BASE_UNPACKED_LIMIT', 10):
+        with patch.object(knowledge_base_archive, 'BASE_UNPACKED_LIMIT', 10):
             self.assertEqual(online.update_base()['error'], 'too_large')
         # The manifest's own sizes are bounded too: a huge difference is not even asked for.
         manifest = self.server.base['manifest']
@@ -306,7 +578,7 @@ class StoreTests(BaseHarness):
         self.publish(1, {KEY: (one[0], [1])}, entries=[one])
         online.update_base()
         self.publish(2, {KEY: (two[0], [1, 2])}, entries=[two])
-        with patch.object(knowledge_exchange, 'write_base_state', side_effect=OSError('disk full')):
+        with patch('retrorecomp.kept_base._write_state', side_effect=OSError('disk full')):
             result = online.update_base()
         self.assertEqual((result['error'], result['version']), ('disk', 1))
         self.assertEqual(knowledge_exchange.local_base()['version'], 1)
@@ -344,7 +616,7 @@ class StoreTests(BaseHarness):
     def test_a_batch_updates_at_most_once_a_day_and_only_with_the_option(self):
         built = entry(part(1, 'standard', (0x100,)))
         self.publish(1, {KEY: (built[0], [1])}, entries=[built])
-        with patch.object(online, '_run_update', wraps=online._run_update) as run:
+        with patch.object(online_base, '_run_update', wraps=online._run_update) as run:
             online.prepare_batch([KEY], enabled=False)
             self.assertEqual(run.call_count, 0)
             online.prepare_batch([KEY])
@@ -499,7 +771,7 @@ class SplitTests(BaseHarness):
         # A full bank (per console) takes no new game; that game's paths are imported to be checked.
         full = entry(qualified=[qualified((0x700,))], identity='ee' * 32)
         self.publish(3, {KEY: (built[0], []), 'sms:' + 'ee' * 32: (full[0], [])}, entries=[full])
-        with patch.object(knowledge_exchange, 'CONSOLE_LIMIT', 1):
+        with patch.object(knowledge_exchange, 'CONSOLE_LIMIT', 1), patch.object(knowledge_document, 'CONSOLE_LIMIT', 1):
             online.prepare_batch([KEY, 'sms:' + 'ee' * 32], now=self.later(2))
         self.assertEqual(bank_record('sms', 'ee' * 32), {})
         self.assertEqual(knowledge.imported_record('sms', 'ee' * 32)['rom_entries'], [[0x700, 0, 0, 0, 1]])
@@ -697,7 +969,7 @@ class BaseSizeBoundsTests(unittest.TestCase):
         self.assertEqual(ceiling('2.0.0'), knowledge_exchange.BASE_UNPACKED_LIMIT)
         self.assertEqual(ceiling('garbage'), 1024 ** 3)
 
-    def test_a_disk_without_room_is_a_disk_error_and_changes_nothing(self):
+    def test_a_disk_without_room_is_its_own_error_and_changes_nothing(self):
         import collections
         import tempfile
         usage = collections.namedtuple('usage', 'total used free')
@@ -707,13 +979,15 @@ class BaseSizeBoundsTests(unittest.TestCase):
             with patch('shutil.disk_usage', return_value=usage(10, 0, 1000)):
                 with self.assertRaises(OSError) as caught:
                     knowledge_exchange.require_room_for(target, 5)
-            self.assertEqual(online._error_code(caught.exception), 'disk')
+            self.assertEqual(online._error_code(caught.exception), 'room')
+            self.assertEqual((caught.exception.needed, caught.exception.free), (5 + knowledge_exchange.BASE_DISK_MARGIN, 1000))
+            self.assertEqual(online._error_code(OSError('the disk refuses')), 'disk')
             with patch('shutil.disk_usage', return_value=usage(10, 0, 5 + knowledge_exchange.BASE_DISK_MARGIN)):
                 knowledge_exchange.require_room_for(target, 5)
             self.assertFalse(target.exists())
 
     def test_too_many_members_are_refused_for_the_same_reason(self):
-        with patch.object(knowledge_exchange, 'BASE_ZIP_MEMBERS', 2):
+        with patch.object(knowledge_base_archive, 'BASE_ZIP_MEMBERS', 2):
             with self.assertRaises(knowledge_exchange.BaseArchiveError) as caught:
                 knowledge_exchange.read_archive_head(self.archive(0))
         self.assertEqual(caught.exception.reason, 'too_large')

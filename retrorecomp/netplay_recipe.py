@@ -77,17 +77,28 @@ LEFT_OUT = {
     'gb': _CARTRIDGE, 'gbc': _CARTRIDGE, 'nes': _CARTRIDGE, 'md': _CARTRIDGE, 'snes': _CARTRIDGE,
     'ng': ('its paths are keyed by cartridge and BIOS together and read by neogeo_knowledge, which tests '
            'RETRO_RECOMP_LIBRARY_DIR itself; recipe mode is not established for it'),
+    'sys16': 'in development (stage 1): nothing is converted yet, so there is no conversion to run in recipe mode',
+    'sys18': 'in development (stage 1): nothing is converted yet, so there is no conversion to run in recipe mode',
     'cps1': _OWN_RECORD, 'cps2': _OWN_RECORD, 'x68': _OWN_RECORD, 'pce': _OWN_RECORD, 'msx': _OWN_RECORD,
     'msx2': _OWN_RECORD, 'msx2plus': _OWN_RECORD, 'amiga': _OWN_RECORD, 'a1200': _OWN_RECORD,
     'atarist': _OWN_RECORD, 'gba': _OWN_RECORD, 'psx': _OWN_RECORD,
     'pcecd': 'it shares no path (declined on its measure, docs/PC_ENGINE_CD.md) and its disc has no ROM hash a recipe could carry; recipe mode is not established for it',
+    'cdi': 'in development: the Philips CD-i shares no path, so a recipe has nothing to carry; recipe mode is not established for it',
     'n64': 'its conversion keeps its own files in the library folder of the game; recipe mode is not established for it',
     'sg1000': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
     'coleco': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
     'scummvm': 'emulated: it translates no code and has no path to carry; recipe mode is not wired for it',
+    'megacd': 'in development: it has a multiplayer session (delay tier) and shares no path, so a recipe has nothing to carry; recipe mode is not established for it',
+    'konami': 'in development: they convert for developers only and their paths are not shared; recipe mode is not established for them',
+    'gx400': 'in development: it converts for development only and its paths are not shared; recipe mode is not established for it',
     'zxs': 'it has a multiplayer session (rollback) but no path record, so recipe mode is not established for it',
     'cpc': ('it has a multiplayer session (rollback, the host disk A as the save) but no path record (what a game teaches lives '
             'in its build folder, and its paths are not shared), so recipe mode is not established for it'),
+    'sys32': 'in development: it has no path record (its whole program is translated at once); recipe mode is not established for it',
+    's32x': 'in development: what a game teaches lives in its build folder and its paths are not shared, so a recipe has nothing to carry; recipe mode is not established for it',
+    'xboard': 'in development: it converts for development only and keeps no path record; recipe mode is not established for it',
+    'sys24': 'in development: it converts for development only and keeps no path record; recipe mode is not established for it',
+    'yboard': 'in development: it converts for development only and keeps no path record; recipe mode is not established for it',
 }
 
 
@@ -228,8 +239,13 @@ def read_recipe(path: Path) -> dict:
     return parse_recipe(data)
 
 
-def _read_dump(profile, rom_path: Path):
+def _read_dump(profile, rom_path: Path, identity: str = ''):
+    """The dump as the machine reads it; with `identity`, the game of that identity in a file that holds several (docs/
+    ARCHITECTURE.md, « Variants »), found as the batch finds it."""
     try:
+        if identity and getattr(profile, 'variants', None) is not None:      # only a machine with files of several games
+            from .batch import _variant_with, read_source
+            return read_source(profile, Path(rom_path).resolve(), _variant_with(Path(rom_path).resolve(), profile.id, identity))
         return profile.read_rom(Path(rom_path))
     except Exception as error:   # the machine's reader says why in its own words
         raise RecipeError('rom', f'The dump cannot be read: {error}') from None
@@ -287,7 +303,7 @@ def make_recipe(report_path: Path, rom_path: Path | None = None) -> dict:
           'This conversion has no simulation identity'
           + (f' ({simulation["reason"]})' if isinstance(simulation, dict) and simulation.get('reason') else '')
           + ': convert the game again, then make the recipe.', 'record')
-    rom = _read_dump(profile, source)
+    rom = _read_dump(profile, source, identity)
     _need(rom.sha256 == identity, f'{source.name} is not the dump this game was converted from (SHA-256 {identity}).', 'rom')
     _need(_file_name(name), 'The name of this dump cannot be carried by a recipe.', 'record')
     title = str((report.get('windows_metadata') or {}).get('ProductName') or name)
@@ -309,7 +325,7 @@ def check_recipe(recipe, rom_path: Path):
     """The checks before any conversion: the document validates, the converter version is the host's, the dump
     given has the recipe's SHA-256. Returns (the validated recipe, the dump as the machine reads it)."""
     recipe = validate_recipe(recipe)
-    rom = _read_dump(_profile(recipe['system']), rom_path)
+    rom = _read_dump(_profile(recipe['system']), rom_path, recipe['rom_sha256'])
     _need(rom.sha256 == recipe['rom_sha256'],
           f'This game needs {recipe["name"]} (SHA-256 {recipe["rom_sha256"]}); the file given is another dump '
           f'(SHA-256 {rom.sha256}).', 'rom')
@@ -412,7 +428,7 @@ def run_job(job_path: Path) -> int:
         recipe = validate_recipe(job['recipe'])
         # The ordinary import, into the recipe's own banks (knowledge.imported_path in recipe mode).
         result['imported'] = import_document(copy.deepcopy(recipe['paths']))
-        item = identify(Path(job['rom']), recipe['system'])
+        item = identify(Path(job['rom']), recipe['system'], identity=recipe['rom_sha256'])
         if item.error or item.sha256 != recipe['rom_sha256']:
             raise RecipeError('rom', item.error or 'The dump is not the one the recipe names.')
         item.title = recipe['title']

@@ -22,7 +22,15 @@ SHELL = tuple(f'shell/rrhk_{name}.c' for name in
 SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_session.inc includes the chat
                   'shell/rrhk_crt_shader.inc', 'shell/rrhk_crts.inc',   # rrhk_video.c: the CRT looks' GPU pass (D35)
                   'shell/rrhk_mice.inc',   # rrhk_pointer.c: two mice, one gun each (28 November 2026)
-                  'shell/rrhk_resume.inc')   # rrhk_main.c: « Resume last session » (D38, 29 November 2026)
+                  'shell/rrhk_motion.inc',   # rrhk_pointer.c: a pad's gyro and touchpad as a gun's aim or a mouse (D47, 3 December 2026)
+                  'shell/rrhk_wheel.inc',   # rrhk_input.c: wheels and pedals (D40, 2 December 2026)
+                  'shell/rrhk_rewind.inc',   # rrhk_main.c: rewind, held in play, off by default (D53, 6 December 2026)
+                  'shell/rrhk_profile_switch.inc',   # rrhk_input.c: this game's own settings, switched on F2 (D36, 3 December 2026)
+                  'shell/rrhk_padkeys.inc',   # rrhk_menu.c: a machine's key on a control of the pad (D48, 3 December 2026)
+                  'shell/rrhk_refresh.inc',   # rrhk_main.c: the screen's rate in full screen (D54, 6 December 2026)
+                  'shell/rrhk_shot.inc',   # rrhk_main.c: screenshots (D43, 3 December 2026)
+                  'shell/rrhk_resume.inc',   # rrhk_main.c: « Resume last session » (D38, 29 November 2026)
+                  'shell/rrhk_script.inc')   # rrhk_main.c: a test run's controls from a script (3 December 2026)
 # The adapter file of each machine on the kit, below native/hostkit: the profile's `host_adapter` (the Master
 # System and the Game Gear share one; an adapter an engine's own platform file includes, `.inc`, is staged but
 # not compiled by itself). A new machine adds no line here.

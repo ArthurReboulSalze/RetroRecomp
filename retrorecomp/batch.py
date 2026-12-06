@@ -18,6 +18,7 @@ from . import core_budget
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
+from .rom_patch import patched_title
 from .systems import (ALL_PROFILES, profile_for_path, get_profile, drop_foreign_options,
                       UnsupportedConsoleError, ConsoleMismatchError)
 
@@ -51,32 +52,94 @@ class BatchItem:
     selected_system: str = ""
     unknown: bool = False
     skipped: bool = False
+    refusal: str = ""          # why the machine's own source is refused (an interface string), shown in the row's status
+    variant: str = ""          # one game of a file that holds several (the profile's `variants`): docs/ARCHITECTURE.md
+    # The title a readable one replaced (gui_titles: the file's own name) and whether a readable one was looked for already.
+    file_title: str = ""
+    title_checked: bool = False
 
     @property
     def key(self) -> str:
         return f"{slug(self.title)}-{self.sha256[:12]}"
 
 
-def identify(path: Path, selected_system: str | None = None) -> BatchItem:
-    path = path.resolve()
-    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", path.stem).strip() or path.stem
+def source_variants(system, path: Path) -> list[tuple[str, str]]:
+    """The games of a file that holds several, as (key, title), from the profile's optional `variants(path)` hook
+    (docs/ARCHITECTURE.md, « Variants »); empty for a file of one game, and for every machine without the hook."""
+    hook = getattr(system, 'variants', None)
+    found = list(hook(path)) if hook is not None else []
+    return found if len(found) >= 2 else []
+
+
+def read_source(system, path: Path, variant: str = ''):
+    """The machine's reading of `path`, or of one game in it (`variant`); its `sha256` is the item's identity."""
+    return system.read_rom(path, variant=variant) if variant else system.read_rom(path)
+
+
+def _variant_with(path: Path, selected_system: str | None, identity: str) -> str:
+    """The key of the game of `path` whose identity is `identity` (a report's rom.sha256, a recipe's), '' when the file holds one
+    game or none of its games has it."""
     try:
         system = profile_for_path(path, selected_system)
-        rom = system.read_rom(path)
+        return next((key for key, _ in source_variants(system, path)
+                     if read_source(system, path, key).sha256 == identity), '')
+    except (UnsupportedConsoleError, ConversionError, OSError, ValueError):
+        return ''
+
+
+def identify_all(path: Path, selected_system: str | None = None) -> list[BatchItem]:
+    """Every game of `path`: one item, or one per game of a file that holds several (`source_variants`), each with its own
+    identity, title and export. Use it wherever a file becomes rows; `identify` with `identity` finds one of them again.
+    The file is recognised once: its games are asked for only when the machine's reader refused it as several (`refusal`)."""
+    path = path.resolve()
+    first, system = _identified(path, selected_system)
+    if not first.refusal or system is None:
+        return [first]
+    games = source_variants(system, path)
+    if not games:
+        return [first]
+    return [_identified(path, selected_system, system, key, title)[0] for key, title in games]
+
+
+def identify(path: Path, selected_system: str | None = None, *, variant: str = '', identity: str = '') -> BatchItem:
+    """The batch item of `path`. `variant` names one game of a file that holds several; `identity` (what a report or a recipe
+    recorded) finds that game again. A file of several games read without either is refused with its reason (`refusal`)."""
+    path = path.resolve()
+    if identity and not variant:
+        variant = _variant_with(path, selected_system, identity)
+    return _identified(path, selected_system, variant=variant)[0]
+
+
+def _identified(path: Path, selected_system: str | None, system=None, variant: str = '', variant_title: str = ''):
+    """(the item, the profile that recognised the file or None): `system` given, the file is not recognised again."""
+    title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", path.stem).strip() or path.stem
+    try:
+        system = system or profile_for_path(path, selected_system)
+        rom = read_source(system, path, variant)
+        if variant:
+            # The game's own name (its brackets kept: they may be all that sets two games of one file apart).
+            title = variant_title or dict(source_variants(system, path)).get(variant) or title
         if system.title_from_romset:
             title = re.sub(r"\s*[\(\[][^\)\]]*[\)\]]", "", rom.title.split(' / ',1)[0]).strip() or path.stem
+        # A copy the player patched (rom_patch.py) keeps « Title [hack] », which the bracket rule above would drop.
+        title = patched_title(path) or title
         byte_size = rom.size if hasattr(rom, 'size') else len(rom.data)
         return BatchItem(path, title, system.id, rom.sha256, byte_size,
                          video_hint=system.default_video_mode(path),
-                         selected_system=selected_system or "")
+                         selected_system=selected_system or "", variant=variant), system
     except ConsoleMismatchError as exc:
         return BatchItem(path, title, system=exc.detected_system, error=str(exc),
-                         selected_system=selected_system or "", skipped=True)
+                         selected_system=selected_system or "", skipped=True), None
     except UnsupportedConsoleError as exc:
+        if getattr(exc, 'refusal', None):
+            # The machine's own source, refused as it is (an Amiga archive of several games): the row names the machine and says
+            # why in the words of `exc.refusal`, an interface string, instead of « Unknown console ».
+            return BatchItem(path, title, system=exc.detected_system, error=str(exc), refusal=exc.refusal,
+                             selected_system=selected_system or ""), system
         return BatchItem(path, title, error=str(exc), unknown=True,
-                         selected_system=selected_system or "")
+                         selected_system=selected_system or ""), None
     except (ConversionError, OSError, ValueError) as exc:
-        return BatchItem(path, title, error=str(exc), selected_system=selected_system or "")
+        return BatchItem(path, title, error=str(exc), selected_system=selected_system or ""), None
 
 
 def _edition_hint(item: BatchItem) -> str:
@@ -402,6 +465,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
             from .linux_desktop import publish_launcher
             publish_launcher(target, report_path, json.loads(report_path.read_text(encoding='utf-8')))
             emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
+            from .msu1_pack import place_for
+            place_for(system.id, item.path, target, item.title, item.sha256, emit)
             result.update(status='current', executable=str(target), report=str(report_path))
             return result
         # Only the player shell changed and no new paths were found: rebuild
@@ -465,7 +530,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
 
         def convert_with(arguments):
             return system.convert(item.path, title=item.title, output=reports, cover=item.cover,
-                emit=convert_emit, **arguments)
+                emit=convert_emit, **({'variant': item.variant} if item.variant else {}), **arguments)
         try:
             executable = convert_with(run_settings)
         except Exception as exc:
@@ -487,6 +552,15 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         from .languages import GAME_LANGUAGES
         report.update(ui_languages=list(GAME_LANGUAGES),language_switch_key='F7',
                       language_scope='Retro-Recomp host menus; cartridge text unchanged')
+        # A game whose every test route is still or black is delivered, and said so: the report's words, the log, the window.
+        from . import route_verdict
+        found = route_verdict.verdict(report, fallback_summary(report, lenient=True)['interpreter_percent'])
+        report.pop('route_verdict', None)
+        if found:
+            report['route_verdict'] = found
+            sentence = route_verdict.words(found)
+            report['route_warnings'] = [*(line for line in report.get('route_warnings') or [] if line != sentence), sentence]
+            publish_emit(sentence)
         if inherited:
             report['upgrade'] = upgrade_record(inherited)
         if shared_used:
@@ -552,12 +626,17 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
                 executable.unlink()
         except OSError:
             pass
+        # Files the game reads beside it (an MSU-1 pack of the player's own): placed after the game, whatever happens to them.
+        from .msu1_pack import place_for
+        place_for(system.id, item.path, target, item.title, item.sha256, emit)
         # Published: nothing reads the game's build project again.
         release_build(item, report, emit)
         summary = fallback_summary(report, lenient=True)
         summary['video_standard'] = summary['video_standard'] or item.video_hint
         result.update(status="success", executable=str(target), report=str(report_path),
             upgraded=bool(inherited), pending_install=pending, **summary)
+        if found:
+            result['route_verdict'] = found
         if shared_used:
             result['shared_paths'] = shared_used
         line = timings.describe(report.get('timings'))
@@ -569,6 +648,8 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         emit(f"{item.title} : {result['message']}")
     except Exception as exc:
         result.update(status="error", message=str(exc))
+        import traceback
+        result['_trace'] = traceback.format_exc()[-6000:]       # for its conversion log only, never kept
         if _past_time_limit(exc):
             result['timed_out'] = True
         emit(f"{item.title} : {exc}")
@@ -589,6 +670,26 @@ def _past_time_limit(error: BaseException | None) -> bool:
 
 
 def _convert_in_budget(parallel_games, *args):
+    """One game of a batch (the window's queue, the command line, Reconvert in the collection), and what it said kept in
+    `datas/logs/conversions` (game_logs.write_conversion_log; 4 December 2026, a player saw only « Error »): its lines, its
+    outcome, the trace of a failure. The result names the file (`conversion_log`)."""
+    from .game_logs import write_conversion_log
+    lines, emit = [], args[8]
+
+    def recorded(message):
+        lines.append(message)
+        emit(message)
+    result = _convert_admitted(parallel_games, *args[:8], recorded, *args[9:])
+    trace = result.pop('_trace', None)
+    if result.get('status') in ('success', 'error', 'stopped'):
+        options = args[9] if len(args) > 9 and isinstance(args[9], dict) else {}
+        path = write_conversion_log(args[1].title, lines, result, options.get('language') or 'en', trace)
+        if path is not None:
+            result['conversion_log'] = str(path)
+    return result
+
+
+def _convert_admitted(parallel_games, *args):
     # Context-local caps cannot leak between simultaneous workers.
     from .platforms import compilation_budget
     from .core import stop_requested
@@ -711,7 +812,7 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                         system = get_profile(item.system)
                         if profile_for_path(item.path, item.selected_system or None).id != system.id:
                             raise ConversionError("La console de cette ROM a changé depuis son ajout au lot.")
-                        if system.read_rom(item.path).sha256 != item.sha256:
+                        if read_source(system, item.path, item.variant).sha256 != item.sha256:
                             raise ConversionError("La ROM a changé depuis son ajout au lot ; ajoute-la à nouveau.")
                         if identity in seen:
                             result.update(status="duplicate", duplicate_of=seen[identity],

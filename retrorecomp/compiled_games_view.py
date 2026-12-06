@@ -530,12 +530,14 @@ class CompiledGamesView(ttk.Frame):
         playing = self.game_process is not None and self.game_process.poll() is None
         if playing and any(g.executable == getattr(self.played,'executable',None) for g in games):
             messagebox.showinfo(APP_NAME,self.tr('delete_game_running'),parent=parent);return 'break'
-        from .game_removal import Refused, plan
+        from .game_removal import Refused, plan, share_out
         roots = [*default_roots(self.owner.preferences()),*map(Path,self.inventory.roots)]
         plans, refused = [], []
+        leaving = {game.identity for game in games}       # games of one file deleted together take their shared saves once
         for game in games:
-            try:plans.append(plan(game,roots))
+            try:plans.append(plan(game,roots,leaving))
             except Refused:refused.append(game.title)
+        share_out(plans)
         if refused:
             messagebox.showwarning(APP_NAME,self.tr('delete_game_refused',titles=', '.join(refused)),parent=parent)
         if not plans:return 'break'
@@ -591,6 +593,10 @@ class CompiledGamesView(ttk.Frame):
         if not saves:box.state(['disabled'])
         tk.Label(body,text=self.tr('delete_game_kept'),bg=background,fg=COLORS['muted'],font=(owner.ui_font,9),
                  wraplength=560,justify='left').pack(anchor='w',pady=(6,0))
+        if any(getattr(item,'kept',None) for item in plans):
+            # one game of a file of several: the saves it shares with another game of that file stay (game_removal.kept_saves)
+            tk.Label(body,text=self.tr('delete_game_shared_kept'),bg=background,fg=COLORS['muted'],font=(owner.ui_font,9),
+                     wraplength=560,justify='left').pack(anchor='w',pady=(6,0))
         answer = [None]
         def confirm():
             answer[0] = bool(with_saves.get())

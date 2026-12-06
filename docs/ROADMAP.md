@@ -44,6 +44,7 @@ ScummVM adventures stay a category of their own). The next version is 1.15.0, wi
 | ColecoVision | supported (since 1.10.0) | an optimisation pass, independent hardware evidence, the unexplained parting from MAME after a key press |
 | ZX Spectrum | supported (since 1.10.0) | tapes, the +2A and +3; a two-player game on two PCs; an optimisation pass |
 | Amstrad CPC | supported (since 1.10.0) | disk timing for the protections that measure it, a game on several disks, the optimisations left out of 1.10.0 |
+| Sega System 16 and System 18 | experimental, developer only (stage 1: recognises romsets, converts nothing yet) | the System 16B board model and a first game ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md)) |
 | Adventure games (ScummVM) | supported (since 1.7.1), emulated and 0 % native | Ogg Vorbis, FLAC and MP3 decoders; more engine families witnessed on Linux |
 
 Each machine's progress through the qualification list, with its bar and percentage, is in the [README](../README.md#console-support) and in
@@ -217,29 +218,30 @@ This list states intentions, not dates or compatibility promises. Earlier delive
 
 The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same
 playbook ([NEW_MACHINE.md](NEW_MACHINE.md)): its study approved first, then an experimental profile, the qualification
-list, multiplayer and an optimisation pass. **Seven lines are in progress since 2 December 2026**, side by side; the Sega
-Saturn waits and no work is under way on it. Several of them already convert games for development, but no installation
-offers any of them, and no date is promised.
+list, multiplayer and an optimisation pass. **Eight lines are in progress since December 2026**, side by side. Several of
+them already convert games for development, but no installation offers any of them, and no date is promised.
 The difficulty runs from 2 (known processors, only the hardware around them is new) to 5 (a new processor and very heavy
 hardware).
 
 | Order | Machine | Status | Processors | Difficulty | What is reused | What is new |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Sega System 16 A/B and System 18 | in progress | 68000 + Z80 | 2 | the 68000 and Z80 pair of the CPS-1; the System 18 has the Mega Drive's video chip | the boards; the encrypted FD1094 / FD1089 CPUs (one key per game) |
-| 2 | Mega-CD | in progress | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS |
-| 3 | Konami arcade boards (68000 + Z80) | in progress | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family first, then GX400 and X-Men |
-| 4 | Sega System 24, then X Board and Y Board | in progress | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes |
-| 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory; the chain serves the Saturn later |
+| 2 | Mega-CD | in progress | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS; engine gate passed, experimental profile begun ([MEGACD.md](MEGACD.md)) |
+| 3 | Konami arcade boards (68000 + Z80) | in progress | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family, X-Men and the GX400 boards convert for development ([KONAMI.md](KONAMI.md), [KONAMI_GX400.md](KONAMI_GX400.md)) |
+| 4 | Sega X Board, System 24 and Y Board | in progress | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes; the three experimental profiles begun ([SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md), [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)) |
+| 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory |
 | 6 | Sega System 32 | in progress | NEC V60 + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
-| 7 | Sega Saturn | waiting | two SH-2 + 68000 + DSP + CD | 5 | the PlayStation's route: a pinned emulator core for the hardware, native code for what the conversion saw run | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block; the core is chosen after a short comparison on two games |
+| 7 | Sega Saturn | in progress | two SH-2 + 68000 + DSP + CD | 5 | a native route; mstan shared his private Saturn work with us | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block |
 | 8 | Philips CD-i | in progress | SCC68070 (68000 family) | 3 | the 68000 | the player and its discs |
 | 9 | Commodore 64 | studied | 6510, and the 1541 drive's own 6502 | 4 | the Amiga's route: a pinned emulator core for the hardware, native code for what the conversion saw run | games that unpack and rewrite themselves from the disk, a cycle-exact machine, the player's own system ROMs |
 
 The Multi 32 was taken off the list on 3 December 2026: another processor (V70), another sound chip and two screens at once, for 11 sets.
 Maybe later, in multiplayer: each player would see their own screen on their own PC, as on the cabinet.
 The Commodore 64 joined the list on 3 December 2026, after players asked for it. Its feasibility study is done and the first tests have started;
-it comes after the machines in progress. The Saturn is back on the list (it had been set aside in November 2026), and waiting. Every engine taken in keeps a licence that our
-rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
+it comes after the machines in progress.
+Work on the Sega Saturn started in December 2026, on a native route: mstan shared his private Saturn work with us. A first game
+runs in private tests. The Saturn is in no installation, and no date is promised.
+Every engine taken in keeps a licence that our rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
 ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
 ## Improvement loop

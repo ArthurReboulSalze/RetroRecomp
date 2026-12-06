@@ -35,7 +35,9 @@ TO_REVIEW = {
     # The 68000 family (`family:m68000`, every machine whose profile declares a 68000) owns the Neo Geo build's 68000 backend;
     # the scan sees it compiled by the Neo Geo build only (Neo Geo, CPS-1, CPS-2, and the X68000 which runs that module), and by
     # the family's own check harness.
-    **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md')},
+    **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md', 's32x')},
+    # console16 copies `{system_id}_backend.c`, a name the scan cannot read; the Sega 32X, its other owner, edits that copy by its name.
+    ('native/md_backend.c', 'md'): 'staged by a computed name',
     # emu2413's pin record (upstreams.py reads it; the build compiles the two sources beside it).
     **{('native/msx_machine/emu2413/revision.json', system): 'upstream pin' for system in ('msx', 'msx2', 'msx2plus')},
 }
@@ -58,15 +60,19 @@ BRANCH_FILES.update({
     ('retrorecomp.sega8_conversion', 'native/gg_link.inc'): {'sms'},            # the Game Gear's link cable only
     ('retrorecomp.z80_chain', 'native/banked_reference_state.inc'): {'sms', 'gg'},   # machines with reference_state only
     # The Mega Drive profile's simulation sources name its build project's copy (a glob), not a read of native/.
-    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes'},
+    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi', 'sys32'},
+    # The System 32 has no YM2151: its YM3438 module takes ymfm_text only.
+    **{('retrorecomp.ym_opm', name): {'sys32'} for name in ('native/cps1_opm.cpp', 'native/cps1_opm.h')},
     # Cut into ng_arithmetic.c for the Neo Geo build; the computers take only neogeo_codegen's decoder tool and keys.
     ('retrorecomp.neogeo_codegen', 'native/md_prefetch.inc'): {'amiga', 'a1200', 'atarist'},
-    # The PlayStation and ScummVM take only the libchdr pin and its CMake lines (chd_native), not the CD build.
-    **{('retrorecomp.pcecd_build', name): {'psx', 'scummvm'} for name in (
+    # The PlayStation, ScummVM, the CD-i and the Mega-CD take only the libchdr pin and its CMake lines (chd_native), not the CD build.
+    **{('retrorecomp.pcecd_build', name): {'psx', 'scummvm', 'cdi', 'megacd'} for name in (
         'native/pcecd_disc.cpp', 'native/pcecd_disc.h', 'native/pcecd_pack.c', 'native/pcecd_pack.h')},
 })
 # Import edges a machine's conversion follows into a module it does not own, each on another machine's branch (reviewed).
 ALLOWED_IMPORTS = {
+    ('retrorecomp.systems.sega_system16', 'retrorecomp.sys16_board'): 'the module of the two profiles: each convert() takes its own machine',
+    ('retrorecomp.systems.sega_system16', 'retrorecomp.sys18_board'): 'the module of the two profiles: each convert() takes its own machine',
     ('retrorecomp.core', 'retrorecomp.console16'): 'core.convert dispatches each machine to its own converter',
     ('retrorecomp.core', 'retrorecomp.gameboy'): 'core.convert dispatch',
     ('retrorecomp.core', 'retrorecomp.nes'): 'core.convert dispatch',
@@ -97,6 +103,13 @@ NAMED_BUT_NOT_BUILT = {('retrorecomp.amiga_knowledge', 'native/amiga_machine/ami
                        ('retrorecomp.amiga_knowledge', 'native/amiga_machine/amiga_bus.h'),
                        # The converter's own CHD reader, built with the converter's toolchain for the converter (NOT_INPUTS says why).
                        ('retrorecomp.chd_native', 'native/chd_sectors/chd_sectors.c')}
+
+
+# A machine in its first stage (docs/NEW_MACHINE.md, step 1): registered and identified, with no build yet (developer-only, no
+# host-kit adapter). It owns the families its profile declares before any build of its own uses them; the two scans that read
+# the builds leave it out until it has an adapter, and then apply to it like to any other.
+NO_BUILD_YET = {profile.id for profile in ALL_PROFILES
+                if profile.status == 'experimental' and profile.developer_only and not profile.host_adapter}
 
 
 def owners_of(name) -> set:
@@ -312,7 +325,7 @@ class NativeOwnershipTests(unittest.TestCase):
             owners = self.owners[name]
             if inputs.role(name) != 'game' or len(owners) < 2 or '_checks.' in name:
                 continue
-            unused += [(name, system) for system in sorted(owners)
+            unused += [(name, system) for system in sorted(owners - NO_BUILD_YET)
                        if name not in reach[system] and (name, system) not in TO_REVIEW]
         self.assertEqual(unused, [], 'a shared native file is owned by a machine whose build never uses it')
         stale = sorted(pair for pair in TO_REVIEW if pair[1] in self.owners.get(pair[0], ()) and pair[0] in reach[pair[1]])
@@ -330,14 +343,14 @@ class NativeOwnershipTests(unittest.TestCase):
         # The shell family (profiles: every machine but a `standalone_player`) is the set of machines whose build compiles the
         # player shell, derived from the builds (compiles_the_shell), not from a profile flag.
         shell = {profile.id for profile in ALL_PROFILES if compiles_the_shell(profile.id, reached(profile.id, self.listed))}
-        self.assertEqual(set(stamp_inputs.SHELL_FAMILY), shell)
-        self.assertEqual(self.owners['native/platform_io.c'], shell)
+        self.assertEqual(set(stamp_inputs.SHELL_FAMILY) - NO_BUILD_YET, shell)
+        self.assertEqual(self.owners['native/platform_io.c'] - NO_BUILD_YET, shell)
         self.assertNotIn('scummvm', shell)
         self.assertEqual(self.owners['native/banked_runtime.inc'], set(stamp_inputs.sharing('z80_main')))
         for name in ('native/CMakeLists.txt', 'native/launcher.c', 'native/lightphaser.c', 'native/learning.c'):
             self.assertEqual(self.owners[name], {'sms', 'gg'}, name)
         self.assertEqual(self.owners['native/banked_reference_state.inc'], set(stamp_inputs.sharing('z80_chain_glue')))
-        self.assertEqual(self.owners['retrorecomp.cartridge16'], {'md', 'snes'})
+        self.assertEqual(self.owners['retrorecomp.cartridge16'], {'md', 'snes', 's32x'})
         self.assertEqual(self.owners['retrorecomp.sega8_conversion'], {'sms', 'gg'})
 
 
@@ -607,8 +620,9 @@ class JudgeModuleTests(unittest.TestCase):
     def test_the_judges_are_the_reviewed_ones(self):
         # imported_store (1 December 2026): where other players' paths are kept, one file per game; the readers it binds
         # in knowledge.py's place give the same records (tests/test_imported_store.py).
+        # route_verdict (3 December 2026): words about a game whose routes are still or black, read from its report.
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
-                                                     'imported_store'})
+                                                     'imported_store', 'route_verdict'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
         for system in inputs.SYSTEMS:

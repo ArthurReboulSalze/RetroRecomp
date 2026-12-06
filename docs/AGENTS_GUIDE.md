@@ -14,7 +14,8 @@ Retro-Recomp converts a player's own game dumps into standalone Windows or
 Linux executables, with as much native code as possible and a counted
 interpreter fallback for the rest. Twenty-six machines are supported (the table of
 the [README](../README.md#console-support)), plus Adventure (ScummVM), a category of its own
-(supported, emulated, 0 % native). The registry is `retrorecomp/systems/`. Original code is MIT; some third-party engines
+(supported, emulated, 0 % native). The registry (`retrorecomp/systems/`) also holds machines in
+development: `status = 'experimental'` and `developer_only = True`, offered in no installation. Original code is MIT; some third-party engines
 keep other terms ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->

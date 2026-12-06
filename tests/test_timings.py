@@ -448,7 +448,7 @@ class BatchPipelineTests(unittest.TestCase):
             return converter(path, **options)
 
         log = []
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), patch('retrorecomp.knowledge_document._bundled', return_value={'rom_entries': [[512]]}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=convert), \
                 patch('retrorecomp.publishing.compact_executable', return_value=None), \
                 patch('retrorecomp.publishing.publish_executable', side_effect=self.publisher()):

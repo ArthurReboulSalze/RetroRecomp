@@ -25,7 +25,7 @@
 
 /* The actions, in menu order; the bit of an action is 1 << its index. The directions are joystick 1's and press the MSX cursor
  * keys too; trigger A also presses SPACE (the fire key of most keyboard games); Start is the MSX SPACE key, Select its F1. */
-enum { M_UP, M_DOWN, M_LEFT, M_RIGHT, M_A, M_B, M_START, M_SELECT, M_PAUSE, M_ACTIONS };
+enum { M_UP, M_DOWN, M_LEFT, M_RIGHT, M_A, M_B, M_START, M_SELECT, M_PAUSE, M_KEY1, M_ACTIONS = M_KEY1 + RRHK_KEY_ROWS };
 #define M_NO_PAD ((SDL_GameControllerButton)SDL_CONTROLLER_BUTTON_INVALID)
 static const RrhkAction m_actions[M_ACTIONS] = {
    {"Up", L"Up", 1u << M_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_UP}},
@@ -36,7 +36,8 @@ static const RrhkAction m_actions[M_ACTIONS] = {
    {"Trigger B", L"Trigger B", 1u << M_B, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_B}, NULL, SDLK_w},
    {"Start (SPACE)", L"Start", 1u << M_START, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_START}},
    {"Select (F1)", L"Select", 1u << M_SELECT, RRHK_SYSTEM, 0, {SDL_SCANCODE_RSHIFT, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_BACK}},
-   {"Pause", L"Pause", 1u << M_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {M_NO_PAD, M_NO_PAD}}};
+   {"Pause", L"Pause", 1u << M_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {M_NO_PAD, M_NO_PAD}},
+   RRHK_KEY_ACTIONS(M_KEY1)};
 #define M_BIT(action) (1u << (action))
 
 #define RRC_UP M_UP
@@ -75,13 +76,6 @@ static int m_matrix(SDL_Scancode k, int *row, int *bit) {
    return 0;
 }
 
-/* A scancode bound to an action of a player, which the guest does not see while the pad has the keyboard. */
-static int m_bound(SDL_Scancode k) {
-   const RrhkUi *ui = rrhk_ui();
-   for (int p = 0; p < 2; p++) for (int a = 0; a < M_ACTIONS; a++) if (ui->keys[p][a] == k && k != SDL_SCANCODE_UNKNOWN) return 1;
-   return 0;
-}
-
 /* The joystick bits of a pad word, active low (0 up, 1 down, 2 left, 3 right, 4 trigger A, 5 trigger B). */
 static uint8_t m_joystick(uint16_t pad) {
    uint8_t pressed = (uint8_t)(((pad & M_BIT(M_UP)) ? 0x01 : 0) | ((pad & M_BIT(M_DOWN)) ? 0x02 : 0) | ((pad & M_BIT(M_LEFT)) ? 0x04 : 0) |
@@ -98,36 +92,13 @@ static void m_inputs(MsxMachine *m) {
    memset(held, 0, sizeof held);
    uint8_t joy1 = 0x3F, joy2 = 0x3F;
    player_poll();
-   if (rrc_session()) {
-      /* A match: the frame's words and the host's keys only, the same on every seat, whatever this window's focus or menus
-       * (session ABI 9): the two joysticks, the keys the host types, else the pad on the cursor keys as alone. */
+   /* In a match (session ABI 9) the frame's words and the host's keys decide, the same on every seat, whatever this window's focus or menus. */
+   if (rrc_session() || (!player_blocked() && input_focus)) {
       joy1 = m_joystick(ca.pad[0]);
       joy2 = m_joystick(ca.pad[1]);
-      if (guest_keyboard) {
-         for (int k = 0; k < SDL_NUM_SCANCODES; k++) {
-            int row, bit;
-            if (keys[k] && m_matrix((SDL_Scancode)k, &row, &bit)) held[row] |= (uint8_t)(1u << bit);
-         }
-      } else {
-         const uint16_t pad = ca.pad[0];
-         if (pad & M_BIT(M_UP)) held[8] |= 0x20;
-         if (pad & M_BIT(M_DOWN)) held[8] |= 0x40;
-         if (pad & M_BIT(M_LEFT)) held[8] |= 0x10;
-         if (pad & M_BIT(M_RIGHT)) held[8] |= 0x80;
-         if (pad & (M_BIT(M_A) | M_BIT(M_START))) held[8] |= 0x01;
-         if (pad & M_BIT(M_SELECT)) held[6] |= 0x20;
-      }
-   } else if (!player_blocked() && input_focus) {
-      joy1 = m_joystick(ca.pad[0]);
-      joy2 = m_joystick(ca.pad[1]);
-      if (keys && !((mod & KMOD_CTRL) && (mod & KMOD_ALT))) {
-         for (int k = 0; k < SDL_NUM_SCANCODES; k++) {
-            int row, bit;
-            if (!keys[k] || !m_matrix((SDL_Scancode)k, &row, &bit)) continue;
-            if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && player_host_fkey(k, mod)) continue;
-            if (!guest_keyboard && (m_bound((SDL_Scancode)k) || k == SDL_SCANCODE_ESCAPE)) continue;
-            held[row] |= (uint8_t)(1u << bit);
-         }
+      for (int k = 0; k < SDL_NUM_SCANCODES; k++) {
+         int row, bit;
+         if (rrc_guest_key(k, mod) && m_matrix((SDL_Scancode)k, &row, &bit)) held[row] |= (uint8_t)(1u << bit);
       }
       if (!guest_keyboard) {
          const uint16_t pad = ca.pad[0];
@@ -240,7 +211,7 @@ static void m_sound(MsxMachine *m) {
 static struct { bool reset; bool quit; uint64_t frame; } mh;
 
 static int m_players(void) { return 2; }
-static bool m_run_frame(uint16_t p1, uint16_t p2) { ca.pad[0] = p1; ca.pad[1] = p2; fast_forward = x_fast_forward(); return true; }
+static bool m_run_frame(uint16_t p1, uint16_t p2) { rrc_pads(p1, p2); fast_forward = x_fast_forward(); return true; }
 /* The shell calls this at every frame start: only a change empties the ring (the sound held before a pause is not played
  * after it). */
 static void m_pause(bool paused) {
@@ -269,15 +240,9 @@ static bool m_state_path(wchar_t *path, size_t capacity) { return msx_game_state
 /* ---- sprite flicker reduction (rrhk_sprite_option.inc), on the F2 options row only: F5 is the computers' « fast loading » (lead,
  * 27 Nov 2026). A picture-only switch of both video chips (the TMS9918A's 4 sprites a line, the V9938's 4 in sprite mode 1 and 8 in sprite
  * mode 2), so each player of a match chooses their own and nothing the program reads, no quick state and no digest changes ---- */
-#include "hostkit/adapters/rrhk_text.h"
-static const RrhkText m_sprite_row = {"Sprite flicker reduction: %s", "Reduction scintillement : %s", "Riduci sfarfallio: %s",
-                                      "Reducir parpadeo: %s", "Weniger Sprite-Flackern: %s"};
-static const RrhkText m_sprite_help = {"F2  Reduce sprite flicker (options)", "F2  Reduire le scintillement (options)",
-                                       "F2  Riduci sfarfallio (opzioni)", "F2  Reducir parpadeo (opciones)",
-                                       "F2  Sprite-Flackern verringern (Optionen)"};
 #define RR_SPRITE_OPTION_KEY RRHK_ROW_SPRITES
-#define RR_SPRITE_OPTION_ROW rrhk_text(&m_sprite_row)
-#define RR_SPRITE_OPTION_HELP rrhk_text(&m_sprite_help)
+#define RR_SPRITE_OPTION_ROW "Sprite flicker reduction: %s"
+#define RR_SPRITE_OPTION_HELP rr_tr("F2  Reduce sprite flicker (options)")
 #define RR_SPRITE_OPTION_APPLY(on) (tms9918_set_all_sprites(on), msx_v9938_set_all_sprites(on))
 #include "hostkit/adapters/rrhk_sprite_option.inc"
 static void m_settings_loaded(RrhkUi *ui) { x_settings_loaded(ui); rr_sprite_option_load(ui, ui->read_file); }
@@ -293,6 +258,29 @@ static void m_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
                                                  "Entree : ESPACE ; Maj droite : F1 ; Ctrl+Alt+K : le clavier MSX"));
 }
 
+/* The MSX's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
+#define M_KEY_COLUMNS 12
+static const RrhkGuestKey m_guest_keys[] = {
+   {"F1", NULL, SDL_SCANCODE_F1}, {"F2", NULL, SDL_SCANCODE_F2}, {"F3", NULL, SDL_SCANCODE_F3}, {"F4", NULL, SDL_SCANCODE_F4}, {"F5", NULL, SDL_SCANCODE_F5},
+   {"STP", "STOP", SDL_SCANCODE_PAUSE}, {"SEL", "SELECT", SDL_SCANCODE_END}, {"HOM", "CLS HOME", SDL_SCANCODE_HOME}, {"INS", "INSERT", SDL_SCANCODE_INSERT},
+   {"DEL", "DELETE", SDL_SCANCODE_DELETE}, {"ESC", NULL, SDL_SCANCODE_ESCAPE}, {"TAB", NULL, SDL_SCANCODE_TAB},
+   {"1", NULL, SDL_SCANCODE_1}, {"2", NULL, SDL_SCANCODE_2}, {"3", NULL, SDL_SCANCODE_3}, {"4", NULL, SDL_SCANCODE_4}, {"5", NULL, SDL_SCANCODE_5},
+   {"6", NULL, SDL_SCANCODE_6}, {"7", NULL, SDL_SCANCODE_7}, {"8", NULL, SDL_SCANCODE_8}, {"9", NULL, SDL_SCANCODE_9}, {"0", NULL, SDL_SCANCODE_0},
+   {"-", NULL, SDL_SCANCODE_MINUS}, {"=", NULL, SDL_SCANCODE_EQUALS},
+   {"Q", NULL, SDL_SCANCODE_Q}, {"W", NULL, SDL_SCANCODE_W}, {"E", NULL, SDL_SCANCODE_E}, {"R", NULL, SDL_SCANCODE_R}, {"T", NULL, SDL_SCANCODE_T},
+   {"Y", NULL, SDL_SCANCODE_Y}, {"U", NULL, SDL_SCANCODE_U}, {"I", NULL, SDL_SCANCODE_I}, {"O", NULL, SDL_SCANCODE_O}, {"P", NULL, SDL_SCANCODE_P},
+   {"[", NULL, SDL_SCANCODE_LEFTBRACKET}, {"]", NULL, SDL_SCANCODE_RIGHTBRACKET},
+   {"A", NULL, SDL_SCANCODE_A}, {"S", NULL, SDL_SCANCODE_S}, {"D", NULL, SDL_SCANCODE_D}, {"F", NULL, SDL_SCANCODE_F}, {"G", NULL, SDL_SCANCODE_G},
+   {"H", NULL, SDL_SCANCODE_H}, {"J", NULL, SDL_SCANCODE_J}, {"K", NULL, SDL_SCANCODE_K}, {"L", NULL, SDL_SCANCODE_L}, {";", NULL, SDL_SCANCODE_SEMICOLON},
+   {"'", NULL, SDL_SCANCODE_APOSTROPHE}, {"`", NULL, SDL_SCANCODE_GRAVE},
+   {"Z", NULL, SDL_SCANCODE_Z}, {"X", NULL, SDL_SCANCODE_X}, {"C", NULL, SDL_SCANCODE_C}, {"V", NULL, SDL_SCANCODE_V}, {"B", NULL, SDL_SCANCODE_B},
+   {"N", NULL, SDL_SCANCODE_N}, {"M", NULL, SDL_SCANCODE_M}, {",", NULL, SDL_SCANCODE_COMMA}, {".", NULL, SDL_SCANCODE_PERIOD}, {"/", NULL, SDL_SCANCODE_SLASH},
+   {"\\", NULL, SDL_SCANCODE_BACKSLASH}, {"RET", "RETURN", SDL_SCANCODE_RETURN},
+   {"SH", "SHIFT", SDL_SCANCODE_LSHIFT}, {"CTL", "CTRL", SDL_SCANCODE_LCTRL}, {"GRP", "GRAPH", SDL_SCANCODE_LALT}, {"CAP", "CAPS", SDL_SCANCODE_CAPSLOCK},
+   {"COD", "CODE", SDL_SCANCODE_RALT}, {"SPC", "SPACE", SDL_SCANCODE_SPACE}, {"BS", "BACKSPACE", SDL_SCANCODE_BACKSPACE}, {"^", "CURSOR UP", SDL_SCANCODE_UP},
+   {"v", "CURSOR DOWN", SDL_SCANCODE_DOWN}, {"<", "CURSOR LEFT", SDL_SCANCODE_LEFT}, {">", "CURSOR RIGHT", SDL_SCANCODE_RIGHT}, {0}};
+static const char *m_pad_default(int player, int action) { (void)player; return action == M_START ? "SPACE" : action == M_SELECT ? "F1" : NULL; }
+
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine;
    if (!machine.actions) {
@@ -304,7 +292,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.max_width = m_view_w; machine.max_height = m_view_h;
       machine.frame_seconds = (double)MSX_CYCLES_PER_LINE * MSX_LINES_NTSC / MSX_CPU_CLOCK;
       machine.own_audio = true; machine.driven = true; machine.state_deferred = false;
-      machine.video_section = L"MSX"; machine.autofire_section = L"MSX"; machine.indexed_bindings = true; machine.bindings_clearable = true;
+      machine.video_section = L"MSX"; machine.autofire_section = L"MSX"; machine.indexed_bindings = true;
       machine.machine_fkeys = 5;
       machine.reset = m_reset; machine.run_frame = m_run_frame; machine.pause = m_pause;
       machine.pixels = m_pixels; machine.visible_width = m_width; machine.visible_height = m_height; machine.raster_height = m_height;
@@ -328,7 +316,8 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.option_rows = m_option_rows; machine.key_event = m_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
-      machine.help_page = x_help_page; machine.action_held = x_action_held;
+      machine.help_page = x_help_page; machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
+      rrc_pad_key_table(&machine, m_guest_keys, sizeof m_guest_keys / sizeof m_guest_keys[0], M_KEY_COLUMNS, M_KEY1, m_pad_default);
    }
    return &machine;
 }

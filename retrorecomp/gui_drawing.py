@@ -503,7 +503,7 @@ BADGE_COLOR = '#e5484d'
 
 # Play game of Compiled Games is the main button of its row: gold, as large as the gold Add ROMs of the queue (Arthur, 29 Nov 2026:
 # back to the size of the other toolbar buttons, it had grown to 46 x 44), with a larger picture than its neighbours' 18 px:
-# 24 px in the 40 x 34 button, its padding cut by the 6 px the picture gained (Hero.Toolbar.Primary.TButton). Fixed like the
+# 24 px, the size of the toolbar's pictograms (Add ROMs and Play game are plain Toolbar buttons since 3 Dec 2026). Fixed like the
 # neighbours' pictures, so it stays their size at any scaling. Convert / regenerate has its own wide picture (gui_icons).
 HERO_SIZE = 24
 # Front-end and Multiplayer, the two buttons in the middle of the bar: a bit larger than their neighbours, not as large as
@@ -586,15 +586,6 @@ def _toolbar_styles(style):
     # The header's small controls: selectors and the account's two buttons.
     style.configure('Header.TButton', width=-1, padding=(7, 2))
     style.configure('Header.TCombobox', padding=(4, 1))
-    # The main button of a row (Play game of Compiled Games): the size of Toolbar.Primary (8 5 around 18 px), the padding
-    # cut by 3 px a side for its 24 px picture (HERO_SIZE), and a brighter border on the gold (the colours of Primary.TButton,
-    # which it inherits, for the normal, hover and greyed looks).
-    style.configure('Hero.Toolbar.Primary.TButton', padding=(5, 2), borderwidth=2, bordercolor=c['gold_hover'],
-                    lightcolor=c['gold_hover'], darkcolor=c['gold_hover'])
-    style.map('Hero.Toolbar.Primary.TButton',
-              bordercolor=[('disabled', c['border']), ('!disabled', c['gold_hover'])],
-              lightcolor=[('disabled', c['panel']), ('!disabled', c['gold_hover'])],
-              darkcolor=[('disabled', c['panel']), ('!disabled', c['gold_hover'])])
     # The tick boxes of the New paths list, on the list's own dark field.
     style.configure('NewPaths.TCheckbutton', background=c['field'])
     style.map('NewPaths.TCheckbutton', background=[('active', c['field'])])
@@ -606,8 +597,8 @@ def _toolbar_styles(style):
     # at 100 % against their 36 x 34: its 32 px pixel picture, gui_icons.CONVERT_BASE, with the padding cut by 3 px a side), set
     # apart by its solid accent outline, two pixels thick where the rounded skin draws `rrline` (one pixel, the theme's border
     # width, with square corners). Brighter under the pointer, the theme's border when greyed. A light focus ring: the accent one
-    # would not show on it.
-    style.configure('Convert.Toolbar.TButton', bordercolor=c['gold'], focuscolor=c['text'], rrline=2, padding=(3, 2))
+    # would not show on it. Its word stands at the right of the picture: more room on that side, so that it does not touch the outline.
+    style.configure('Convert.Toolbar.TButton', bordercolor=c['gold'], focuscolor=c['text'], rrline=2, padding=(3, 2, 8, 2))
     style.map('Convert.Toolbar.TButton',
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
                            ('!disabled', c['gold'])])

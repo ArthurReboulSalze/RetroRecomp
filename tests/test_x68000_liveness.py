@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from retrorecomp.x68000_conversion import route_liveness
+from retrorecomp.route_verdict import verdict
+from retrorecomp.x68000_conversion import last_picture_change, route_liveness
 from tools.x68000_reference_check import TRACE_COLUMNS
 
 
@@ -28,7 +29,26 @@ class RouteLivenessTests(unittest.TestCase):
             result = route_liveness(Path(folder), 3, {'nonblack_frames': 2, 'nonzero_samples': 99})
         self.assertEqual(result, {'frames': 3, 'distinct_pictures': 2, 'distinct_audio_blocks': 1,
                                   'distinct_ram_states': 3, 'distinct_program_counters': 2,
-                                  'nonblack_frames': 2, 'nonzero_samples': 99})
+                                  'last_picture_change_frame': 1, 'nonblack_frames': 2, 'nonzero_samples': 99})
+
+    def test_the_last_change_is_the_last_picture_that_is_not_one_of_the_two_before(self):
+        self.assertEqual(last_picture_change(''), 0)
+        self.assertEqual(last_picture_change('aaaa'), 0)
+        self.assertEqual(last_picture_change('abcde'), 4)
+        self.assertEqual(last_picture_change('aabbbb'), 2)
+        # A still picture shown one field at a time: two hashes in turn, to the end.
+        self.assertEqual(last_picture_change('aab' + 'cdcdcdcdcdcd'), 4)
+        # A slower alternation (a blinking cursor) is a change: the limit the function states.
+        self.assertEqual(last_picture_change('aabbaabb'), 6)
+
+    def test_a_stuck_route_is_still_and_a_playing_one_is_not(self):
+        def report(pictures, route='main'):
+            return {'route': route, 'frames': len(pictures), 'nonblack_frames': len(pictures),
+                    'last_picture_change_frame': last_picture_change(pictures)}
+        stuck, interlaced, playing = [*range(30), *[30] * 970], [*range(30), *[30, 31] * 485], list(range(1000))
+        for pictures in (stuck, interlaced):
+            self.assertEqual(verdict({'liveness': [report(pictures), report(pictures, 'keyboard')]})['kind'], 'still')
+            self.assertIsNone(verdict({'liveness': [report(pictures), report(playing, 'keyboard')]}))
 
 
 if __name__ == '__main__':

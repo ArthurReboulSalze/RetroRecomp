@@ -42,6 +42,12 @@ PATCH_ADDED_FOLDERS = ('backends/fs/packed', 'backends/graphics/surfacesdl/rr-cr
 KIT_EXCERPT_SOURCE = 'native/hostkit/shell/rrhk_input.c'
 KIT_EXCERPT_START = 'bool rrhk_profile_name_ok('
 KIT_EXCERPT_TARGET = 'backends/fs/packed/kit/rr_profile_name.inc'
+# The same patch makes a profile from the base file when the player switches to the game's own settings (3 December 2026): the
+# kit's first copy (the helpers and profile_bytes of rrhk_profile_switch.inc), cut out the same way, one copy for every machine.
+KIT_COPY_SOURCE = 'native/hostkit/shell/rrhk_profile_switch.inc'
+KIT_COPY_START = 'static unsigned unit_lower('
+KIT_COPY_END = '/* Make `target` from the base file'
+KIT_COPY_TARGET = 'backends/fs/packed/kit/rr_profile_copy.inc'
 
 SCUMMVM_URL = 'https://github.com/scummvm/scummvm.git'
 SCUMMVM_TAG = 'v2026.4.0'
@@ -235,6 +241,7 @@ def kit_digest() -> str:
     for name in KIT_FILES:
         digest.update(name.encode('utf-8') + b'\0' + (ASSETS / name).read_bytes())
     digest.update(KIT_EXCERPT_TARGET.encode('utf-8') + b'\0' + kit_excerpt())
+    digest.update(KIT_COPY_TARGET.encode('utf-8') + b'\0' + kit_copy_excerpt())
     return digest.hexdigest()
 
 
@@ -248,11 +255,22 @@ def kit_excerpt() -> bytes:
     return b'/* Cut from the host kit (MIT) by scummvm_build; do not edit. */\n' + text[start:end + 3]
 
 
+def kit_copy_excerpt() -> bytes:
+    """The kit's first copy of a profile (profile_bytes and the helpers it reads with), up to the function that writes the file."""
+    text = (ASSETS / KIT_COPY_SOURCE).read_bytes().replace(b'\r\n', b'\n')
+    start = text.find(KIT_COPY_START.encode('ascii'))
+    end = text.find(KIT_COPY_END.encode('ascii'), start)
+    if start < 0 or end < 0:
+        raise ScummvmBuildError(f'{KIT_COPY_SOURCE} no longer holds the first copy of a profile')
+    return b'/* Cut from the host kit (MIT) by scummvm_build; do not edit. */\n' + text[start:end].rstrip(b'\n') + b'\n'
+
+
 def copy_kit(tree: Path) -> None:
     """The host kit's CRT sources into the patched tree (the bytes as they are in native/; a file already the same is left alone)."""
     target = tree / KIT_FOLDER
     wanted_files = [(target / Path(name).name, (ASSETS / name).read_bytes()) for name in KIT_FILES]
     wanted_files.append((tree / KIT_EXCERPT_TARGET, kit_excerpt()))
+    wanted_files.append((tree / KIT_COPY_TARGET, kit_copy_excerpt()))
     for path, wanted in wanted_files:
         path.parent.mkdir(parents=True, exist_ok=True)
         try:

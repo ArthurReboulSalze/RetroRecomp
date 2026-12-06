@@ -23,6 +23,7 @@ static inline unsigned rr_apu_before_get(unsigned s)
 /* How many of the next cycles are certain to be quiet (see above), at most 0xFFFF. */
 static unsigned rr_apu_horizon(void)
 {
+    if (rr_nes_exact) return 0;                    /* --exact: every cycle goes through apu_cycle() */
     if (apu.strobe | apu.shift_delay[0] | apu.shift_delay[1] | apu.dmc_dma | apu.oam_dma | apu.dmc_dma_cooldown |
         apu.frame_irq_clear | apu.dmc_start_delay | apu.dmc_enable_delay | (uint8_t)!(apu.reset_delay & 0x80) |
         apu.len[0].reload | apu.len[1].reload | apu.len[2].reload | apu.len[3].reload | apu.quarter | apu.half)

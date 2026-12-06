@@ -4,15 +4,17 @@ Every HuCard image is built here from synthetic bytes (a reset vector and zeros)
 ROM is read and nothing is written elsewhere. Nothing here reaches the user's preferences.
 """
 import hashlib
+import importlib
 import json
 import os
 import re
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
-from retrorecomp import (compilation_inputs, hostkit, path_profiles, pce_build, pce_conversion, psx_build, report_schema,
+from retrorecomp import (compilation_inputs, hostkit, path_profiles, pce_build, pce_conversion, report_schema,
                          upstreams)
 from retrorecomp.core import ConversionError
 from retrorecomp.pce_rom import (BANK, HEADER, SF2_BYTES, HuCard, PcEngineRomError, board_for, decode,
@@ -137,6 +139,22 @@ class ReaderTests(TempFiles):
         found = read_hucard(self.write(bytes(HEADER) + reverse_bits(linear)))
         self.assertEqual(('copier512', 'bit-reversed'), (found.header, found.encoding))
         self.assertEqual(hashlib.sha256(linear).hexdigest(), found.decoded_sha256)
+
+    def test_the_patch_image_drops_only_the_header(self):
+        # What a patch is made for: the file without its copier header, in the bit order it was dumped in.
+        vector = vector_plausible_only_linearly()
+        stored = reverse_bits(card(8, vector))
+        headed = read_hucard(self.write(bytes(range(256)) * 2 + stored, 'headed.pce'))
+        plain = read_hucard(self.write(stored, 'plain.pce'))
+        self.assertEqual(('copier512', 'bit-reversed'), (headed.header, headed.encoding))
+        self.assertEqual(stored, headed.data)
+        self.assertEqual(stored, plain.data)
+        linear = card(16)
+        self.assertEqual(linear, read_hucard(self.write(linear, 'linear.pce')).data)
+        zipped = Path(self.write(b'', 'boxed.zip'))
+        with zipfile.ZipFile(zipped, 'w') as archive:
+            archive.writestr('boxed.pce', bytes(HEADER) + linear)
+        self.assertEqual(linear, read_hucard(zipped).data)
 
     def test_the_helper_finds_the_three_kinds_of_vector(self):
         self.assertTrue(plausible(vector_plausible_both_ways()))
@@ -730,6 +748,7 @@ class BackupRamCheckTests(TempFiles):
     """pce_conversion.check_backup on a fake game that behaves as native/pce_backup.c says, unless a test breaks one thing."""
 
     SHA = 'ab' * 32
+    workers = 1
 
     def fake_run(self, *, uses_damaged=False, keeps_nothing_aside=False, loses_write=False, reference_differs=False,
                  writes_without_change=False, writes_on_route=True, unformatted=False):
@@ -766,7 +785,7 @@ class BackupRamCheckTests(TempFiles):
 
     def check(self, **broken):
         with mock.patch.object(pce_conversion, 'run', self.fake_run(**broken)):
-            return pce_conversion.check_backup(Path('game.exe'), self.root / 'backup', 3600, Path('play.inputs'), self.SHA)
+            return pce_conversion.check_backup(Path('game.exe'), self.root / 'backup', 3600, Path('play.inputs'), self.SHA, workers=self.workers)
 
     def test_the_file_format_is_the_one_the_game_reads(self):
         self.assertEqual(14695981039346656037, pce_conversion.fnv64(b''))
@@ -820,6 +839,11 @@ class BackupRamCheckTests(TempFiles):
                 self.root = Path(folder)
                 with self.assertRaises(ConversionError):
                     self.check(**broken)
+
+
+class BackupRamSideBySideTests(BackupRamCheckTests):
+    """The same rules with the runs side by side."""
+    workers = 8
 
 
 class QuickStateCheckTests(TempFiles):
@@ -941,14 +965,20 @@ class StateConfigTests(TempFiles):
             for line in path.read_text(encoding='utf-8').splitlines():
                 if 'RR16_STATE_SYSTEM' not in line:
                     continue
+                if '{machine.state_number}' in line:   # the shared arcade player: each board's own ArcadeMachine, read below
+                    continue
                 found = re.findall(r'RR16_STATE_SYSTEM (\d+)', line)
-                if '{STATE_SYSTEM}' in line:   # pce_build.py and psx_build.py name their constant
-                    found = [pce_build.STATE_SYSTEM if path.name == 'pce_build.py' else psx_build.STATE_SYSTEM]
+                if '{STATE_SYSTEM}' in line:   # a build module that names its constant
+                    found = [importlib.import_module('retrorecomp.' + path.stem).STATE_SYSTEM]
                 elif not found:                # console16_state.py picks it from the machine: '1' if md else '2'
                     found = re.findall(r"'(\d+)'", line)
                 numbers.setdefault(path.name, set()).update(int(number) for number in found)
-        self.assertEqual({'console16_state.py': {1, 2}, 'neogeo_build.py': {3}, 'cps1_build.py': {4},
-                          'pce_build.py': {5}, 'psx_build.py': {6}}, numbers)
+            for number in re.findall(r'state_number=(\d+)', path.read_text(encoding='utf-8')):
+                numbers.setdefault(path.name, set()).add(int(number))
+        released = {'console16_state.py': {1, 2}, 'neogeo_build.py': {3}, 'cps1_build.py': {4}, 'pce_build.py': {5}, 'psx_build.py': {6}}
+        self.assertEqual({name: numbers.get(name) for name in released}, released)
+        # The machines in development: 7 to 12 are the arcade boards' (11 the X Board, 12 the System 24), 13 the CD-i, 14 the Mega-CD, 15 the Y Board, 16 the GX400, 17 the 32X.
+        self.assertLessEqual({number for name, found in numbers.items() if name not in released for number in found}, set(range(7, 18)))
         everything = [number for found in numbers.values() for number in sorted(found)]
         self.assertEqual(len(everything), len(set(everything)))     # one number per machine
 
@@ -1228,6 +1258,78 @@ class IdentityBoundTests(unittest.TestCase):
     def test_a_route_with_no_complete_start_stays_interpreted(self):
         with tempfile.TemporaryDirectory() as folder:
             self.assertEqual(pce_conversion.complete_prefix(Path('x'), Path(folder), 'long-1', Path('s'), {'capture_first_drop_frame': 30, 'frames': 18000}, lambda text: None), (None, 0))
+
+
+class SideBySideTests(unittest.TestCase):
+    """The routes of one phase side by side give what one after the other gives: results, files' names, what is said and its order."""
+
+    PLAN = [('attract', 600, ''), ('play', 1800, ''), ('long-1', 18000, '')]
+
+    def native(self, workers, dropping, extended=False):
+        import threading
+        said, calls, lock = [], [], threading.Lock()
+
+        def played(executable, folder, name, frames, script, *options):
+            larger = '--capture-limit' in options
+            with lock:
+                calls.append(name)
+            return {'frames': frames, 'capture_identities': 10 if larger else 5, 'capture_dropped': 0 if larger else 7 * (name in dropping),
+                    'capture_first_drop_frame': None, 'trace': folder / (name + '.csv')}
+        with mock.patch.object(pce_conversion, 'run', played), mock.patch('retrorecomp.core_budget.workers', return_value=workers), \
+                tempfile.TemporaryDirectory() as folder:
+            results, counts, larger = pce_conversion.native_routes(Path('x'), Path(folder), self.PLAN, dict.fromkeys(('attract', 'play', 'long-1'), Path('s')),
+                                                                   extended, said.append, 512)
+            seen = {name: (result['capture'].name, result['capture_frames'], result['trace'].name, result['capture_identities']) for name, result in results.items()}
+        return seen, counts, larger, said, sorted(calls)
+
+    def test_native_routes_do_not_depend_on_how_many_run_at_once(self):
+        for dropping in ((), ('attract',), ('play',), ('long-1',), ('play', 'long-1')):
+            with self.subTest(dropping):
+                self.assertEqual(self.native(1, dropping), self.native(3, dropping))
+
+    def test_the_routes_after_the_first_that_drops_use_the_larger_format(self):
+        seen, counts, larger, said, calls = self.native(3, ('play',))
+        self.assertTrue(larger)
+        self.assertEqual(seen, {'attract': ('attract-capture.json', 600, 'attract.csv', 5), 'play': ('play-capture.jsonl', 1800, 'play.csv', 10),
+                                'long-1': ('long-1-capture.jsonl', 18000, 'long-1.csv', 10)})
+        self.assertEqual([counts[name]['format'] for name in seen], ['ordinary', 'extended', 'extended'])
+        self.assertEqual((len(said), calls), (1, ['attract', 'long-1', 'long-1', 'play', 'play-extended']))
+
+    def test_the_larger_format_from_the_start_plays_each_route_once(self):
+        seen, _, larger, said, calls = self.native(3, ('play',), extended=True)
+        self.assertEqual((larger, said, calls), (True, [], ['attract', 'long-1', 'play']))
+        self.assertTrue(all(row[0].endswith('.jsonl') for row in seen.values()))
+
+    def references(self, workers):
+        import time as clock
+        said = []
+
+        def played(executable, folder, name, frames, script, *options):
+            return {'name': name}
+
+        def repair(name, count, seed, presses, inputs, result, play, emit, confirm):
+            clock.sleep(0.05 if name == 'play' else 0)          # the later route ends first when they go side by side
+            emit(f'{name} repaired')
+            return ([700], play(name + '-repair1', count, None)) if name == 'long-1' else ([], result)
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(pce_conversion, 'run', played), \
+                mock.patch.object(pce_conversion, 'repair_route', repair), mock.patch('retrorecomp.core_budget.workers', return_value=workers):
+            folder = Path(folder)
+            scripts = {name: folder / name for name in ('attract', 'play', 'long-1', 'long-2')}
+            for path in scripts.values():
+                path.write_text('written', encoding='ascii')
+            baseline = folder / 'baseline'
+            baseline.write_text('written', encoding='ascii')
+            plan = [('attract', 1800, ''), ('play', 1800, ''), ('long-1', 3600, ''), ('long-2', 3600, '')]
+            reference, repairs = pce_conversion.reference_routes(Path('x'), folder, plan, scripts, 'ab' * 32, {0: {'name': 'start0'}, 2: {'name': 'start2'}}, 2, baseline,
+                                                                 said.append, 32, composed=('long-2',))
+            rewritten = [name for name, path in scripts.items() if path.read_text(encoding='ascii') != 'written']
+        return {name: result['name'] for name, result in reference.items()}, repairs, said, rewritten
+
+    def test_reference_routes_keep_the_plan_order_of_what_they_say(self):
+        for workers in (1, 4):
+            with self.subTest(workers):
+                self.assertEqual(self.references(workers), ({'attract': 'start0', 'play': 'start2', 'long-1': 'long-1-repair1', 'long-2': 'long-2'}, {'long-1': [700]},
+                                                            ['play repaired', 'long-1 repaired'], ['long-1']))
 
 
 class ConfirmStartTests(unittest.TestCase):

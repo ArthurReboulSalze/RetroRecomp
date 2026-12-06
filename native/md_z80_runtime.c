@@ -120,7 +120,7 @@ void rr_md_z80_step(z80 *z) {
                 /* Fixed bodies perform ordered fetch cycles, including
                  * prefixes crossing the bank boundary, without decoding. */
                 uint64_t previous_fallback = fallback_cycles;
-                ops[i].run(z); rr_md_z80_finish(z);
+                rr_md_z80_run(&ops[i], z); rr_md_z80_finish(z);
                 if (changed_fetch) {
                     /* A partial native prefix is not a retired operation.
                      * The whole instruction is counted as the visible escape. */

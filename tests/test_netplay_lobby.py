@@ -524,7 +524,9 @@ class CheckTests(unittest.TestCase):
         # The per-machine facts are the profiles' (`SystemProfile.netplay_*`, 17 Nov 2026), read through lobby_check.
         portable = {profile.id for profile in ALL_PROFILES if lobby_check.portable(profile.id)}
         self.assertEqual(portable, {'nes', 'md', 'sms'})                       # the machines whose mixed-build gate passed
-        self.assertEqual({profile.id for profile in ALL_PROFILES if lobby_check.session_capable(profile.id)},
+        # The machines published in 1.12.0: one in development declares its sessions when they are proven on one PC, and joins when it is offered.
+        from retrorecomp import compatibility
+        self.assertEqual({machine for machine in compatibility.load()['1.12.0'] if lobby_check.session_capable(machine)},
                          {'nes', 'md', 'sms', 'gg', 'gb', 'snes', 'cps1', 'cps2', 'msx', 'msx2', 'msx2plus', 'pce', 'pcecd', 'atarist', 'psx',
                           'ng', 'n64', 'gba', 'amiga', 'a1200', 'x68', 'sg1000', 'coleco', 'cpc', 'zxs', 'gbc'})
         self.assertTrue(all(1 <= lobby_check.machine_seats(profile.id) <= control.MAX_SEATS for profile in ALL_PROFILES))

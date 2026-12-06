@@ -57,7 +57,7 @@ int main(void) {
     for(int device=0;device<2;++device) {
         clear_fire();autofire=1;
         for(int p=0;p<PLAYERS;++p)for(int a=0;a<ACTIONS;++a) {
-            if(device)assert(SDL_JoystickSetVirtualButton(stick[p],binding(p,a),1)==0);
+            if(device){if(binding(p,a)>=0)assert(SDL_JoystickSetVirtualButton(stick[p],binding(p,a),1)==0);}   /* -1: no button by default */
             else keyboard(p,a,1);
         }
         SDL_GameControllerUpdate();
@@ -72,7 +72,7 @@ int main(void) {
         autofire=0;
         for(int p=0;p<PLAYERS;++p)assert((sample(p,151)&FIRE_MASK)==FIRE_MASK);
         for(int p=0;p<PLAYERS;++p)for(int a=0;a<ACTIONS;++a) {
-            if(device)assert(SDL_JoystickSetVirtualButton(stick[p],binding(p,a),0)==0);
+            if(device){if(binding(p,a)>=0)assert(SDL_JoystickSetVirtualButton(stick[p],binding(p,a),0)==0);}
             else keyboard(p,a,0);
         }
         SDL_GameControllerUpdate();

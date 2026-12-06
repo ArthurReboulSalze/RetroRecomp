@@ -189,21 +189,36 @@ class Cards:
             except (OSError, ValueError):pass
         return None, cached, stamp
 
-    def online_cover(self, game):
+    def online_cover(self, game, typed=''):
         """The game's box from the conversion's own cover search (artwork.resolve_cover), as the game it was converted
-        from (cover_input), boxes only: a title screen or a game image is never asked for here."""
+        from (cover_input), boxes only: a title screen or a game image is never asked for here. With `typed` (the player's
+        own words for the game, when the automatic search missed) the search is for that title alone: the file's name and its
+        checksums are not used. A title that found a box is kept for the game (game_titles.remember, shown by the library)."""
         from .artwork import resolve_cover
         from .cover_settings import load_settings
+        from .gui_cover_search import clean_typed
+        from . import game_titles
         cache = boxart_cache_directory(game.system)
         settings = load_settings()
         settings['box_3d'] = False
-        cover = resolve_cover(cover_input(game, cache),game.title,cache,online=True,system_id=game.system,
+        typed = clean_typed(typed)
+        source, title = (typed_input(typed, cache), typed) if typed else (cover_input(game, cache), game.title)
+        cover = resolve_cover(source,title,cache,online=True,system_id=game.system,
                               settings=settings,emit=lambda _:None,boxes_only=True)
         if cover.get('style') in ('title','snapshot','box3d'):
             raise ValueError('No front cover found')
         self.set_cover(game,cover['data'],override=True,source=cover.get('source_page',''))
+        if typed:
+            game_titles.remember(game.system, game.identity, typed, typed=True)
         return cover['data']
 
+
+
+def typed_input(title: str, cache: Path) -> Path:
+    """A search by a title the player typed: a file of that name under a folder that does not exist, so the search has the name
+    and reads nothing (a cartridge's checksums already missed, or the automatic search would not have been asked again)."""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', ' ', title).strip(' .') or 'game'
+    return Path(cache) / '.source-gone' / (name + '.rom')
 
 
 def cover_input(game, cache: Path) -> Path:
@@ -217,6 +232,10 @@ def cover_input(game, cache: Path) -> Path:
     except (OSError, ValueError):
         pass
     rom = report.get('rom') if isinstance(report.get('rom'), dict) else {}
+    if isinstance(rom.get('variant'), str) and rom['variant']:
+        # One game of a file that holds several (docs/ARCHITECTURE.md, « Variants »): the file's hashes and name are those of every
+        # game in it, so the search is by this game's own title, under a folder that does not exist (review M1, 6 Dec 2026).
+        return typed_input(game.title, cache)
     named = [value for value in (game.source, report.get('source_rom'), rom.get('path'))
              if isinstance(value, str) and value.strip()]
     for value in named:

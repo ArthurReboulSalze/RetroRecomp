@@ -5,7 +5,7 @@
  * Register accesses invalidate dot_kind before they can change these inputs. */
 static bool rr_ppu_steady;
 static bool rr_ppu_can_steady(void) {
-    return sm_rest && rendering() && ppu.render_count >= 5 &&
+    return !rr_nes_exact && sm_rest && rendering() && ppu.render_count >= 5 &&
         ppu.eval_bg == ppu.show_bg && ppu.eval_spr == ppu.show_spr &&
         !(ppu.w2005_delay | ppu.w2006_delay | ppu.w2001_delay |
           ppu.w2001_oam_delay | ppu.w2001_emph_delay);

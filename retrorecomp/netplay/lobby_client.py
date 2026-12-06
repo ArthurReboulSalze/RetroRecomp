@@ -107,10 +107,11 @@ class LobbyModel:
         self.public: str | None = None
         self.reach: str | None = None
         self.link: dict | None = None       # {tier, prediction, delay, slow, path} of the match being launched or played
-        # A host's room: whether Windows' firewall lets guests in (`firewall_check`: open, blocked, unknown; None before it
-        # was read), and why not in words for a log. A blocked room also leaves the notice `firewall_blocked`.
+        # A host's room: whether this PC's firewall lets guests in (`firewall_check`: open, blocked, doubt, unknown; None
+        # before it was read), why not in words for a log, and in a word for the window with the kind of network (`Verdict`).
+        # A blocked room also leaves the notice `firewall_blocked`.
         self.firewall: str | None = None
-        self.firewall_detail: str = ''
+        self.firewall_detail = self.firewall_cause = self.firewall_network = ''
         self.address: tuple | None = None   # a host's address and port, for its invitation text
         self.phase = 'lobby'
         self.revision: int | None = None
@@ -188,11 +189,12 @@ class LobbyModel:
             if self.secret is not None and self.address is not None:
                 self.key = self.invitation = _key(self.public, self.address[1], self.secret, self.tests)
 
-    def set_firewall(self, state: str, detail: str = '') -> None:
+    def set_firewall(self, state: str, detail: str = '', cause: str = '', network: str = '') -> None:
         """What `firewall_check` read for this host's room; a blocked one is said once in the notices."""
         with self.lock:
             self.version += 1
             self.firewall, self.firewall_detail = state, detail
+            self.firewall_cause, self.firewall_network = cause, network
             if state == firewall_check.BLOCKED:
                 self.notices.append({'code': 'firewall_blocked', 'detail': detail})
 
@@ -350,13 +352,13 @@ class LobbyController:
             self.model.set_public(found.ipv4 or found.ipv6, found.state)
 
     def _firewall(self, address: str, port: int) -> None:
-        """A host's room: can guests get through Windows' firewall to the worker that holds the port? Never raises."""
+        """A host's room: can guests get through this PC's firewall to the worker that holds the port? Never raises."""
         try:
-            state, detail = self.firewall(worker_command()[0], address or '', int(port or 0), self.model.internet)
+            verdict = self.firewall(worker_command()[0], address or '', int(port or 0), self.model.internet)
         except Exception as error:
-            state, detail = firewall_check.UNKNOWN, type(error).__name__
+            verdict = firewall_check.Verdict(firewall_check.UNKNOWN, type(error).__name__)
         if not getattr(self, '_closed', False):
-            self.model.set_firewall(state, detail)
+            self.model.set_firewall(*verdict)
 
     def _check(self, event: dict) -> None:
         """A guest: look for the host's pick in this PC's library and answer it. Never raises: a pick this PC cannot read is

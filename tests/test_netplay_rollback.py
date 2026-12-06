@@ -17,6 +17,8 @@ import unittest
 from retrorecomp.netplay import LockstepDriver, RollbackDriver, Settings, driver_for, input_records as wire
 from retrorecomp.netplay import control, lockstep, rollback, scripted_inputs, seat_map, session_pipe as pipe
 from retrorecomp.netplay.launch import Refusal, launch_settings
+from retrorecomp.netplay.room_worker import RoomWorker
+from retrorecomp.systems import ALL_PROFILES
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / 'retrorecomp' / 'netplay'
@@ -839,6 +841,27 @@ class LaunchTierTests(unittest.TestCase):
         # a driven machine with snapshots rolls back since session ABI 5
         self.assertEqual(rollback.choose_tier('auto', [hello_of(pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT | pipe.CAP_DRIVEN)]),
                          rollback.DEFAULT_PREDICTION)
+
+    def test_automatic_follows_a_profile_that_says_the_delay_tier_and_the_host_can_still_force_rollback(self):
+        self.assertEqual(rollback.choose_tier('auto', [SNAP, SNAP], rolls=False), 0)
+        self.assertEqual(rollback.choose_tier('auto', [SNAP, SNAP], rolls=True), rollback.DEFAULT_PREDICTION)
+        self.assertEqual(rollback.choose_tier('rollback', [SNAP], 3, rolls=False), 3)       # a check between two PCs
+        self.assertEqual(rollback.choose_tier('delay', [SNAP], rolls=False), 0)
+        self.assertIsInstance(rollback.choose_tier('rollback', [PLAIN], rolls=False), Refusal)
+        for profile in ALL_PROFILES:
+            self.assertIs(seat_map.rolls_back(profile.id), profile.netplay_rollback, profile.id)
+        self.assertFalse(seat_map.rolls_back('psx') or seat_map.rolls_back('n64') or seat_map.rolls_back('gba'))
+        self.assertTrue(seat_map.rolls_back('nes') and seat_map.rolls_back(None) and seat_map.rolls_back('no such machine'))
+
+    def test_the_room_asks_the_profile_of_the_machine_it_launches(self):
+        class Game:
+            def hold(self): pass
+            def wait_hello(self, timeout): return SNAP
+        room = RoomWorker.__new__(RoomWorker)
+        room._open_game = lambda game: Game()
+        self.assertEqual(room._decide_tier({}, {}, 'nes')[1], rollback.DEFAULT_PREDICTION)
+        self.assertEqual(room._decide_tier({}, {}, 'psx')[1], 0)                            # the same HELLO, another machine's word
+        self.assertEqual(room._decide_tier({}, {'tier': 'rollback', 'rollback': 2}, 'psx')[1], 2)
 
     def test_the_host_can_override_the_decision_and_a_forced_rollback_is_refused_with_a_reason_when_a_game_cannot(self):
         self.assertEqual(rollback.choose_tier('delay', [SNAP, SNAP]), 0)

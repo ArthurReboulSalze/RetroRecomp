@@ -126,8 +126,34 @@ static void manual_joypad(void) {
     cpu_write8(&g_cpu,0,0x4017,1);cpu_write8(&g_cpu,0,0x4017,0);
     CHECK((cpu_read8(&g_cpu,0,0x4016)&1u)==1u);
 }
+// From line 225 to the next line 225, walked by the beam in steps of 2 clocks, against what its queries foretold: 262 lines of 1,364
+// clocks, 4 fewer in the odd field of an NTSC console (line 240), except in interlace (263 lines in the even field, 313 in PAL).
+extern uint32_t rr_sn_field_clocks(void);
+uint32_t snes_master_clocks_until_line(const Snes *snes,uint32_t line);
+bool snes_next_irq_master(const Snes *snes,uint64_t now,uint64_t *out);
+static void field_lengths(void) {
+    for(unsigned interlace=0;interlace<2;interlace++)for(unsigned line=225;line<250;line+=20) {
+        setup(20);g_ppu->setini=(uint8_t)interlace;g_ppu->frameInterlace=interlace;
+        g_snes->hPos=0;g_snes->vPos=(uint16_t)line;g_snes->beamMasterLast=g_cpu.master_cycles;
+        g_snes->vIrqEnabled=true;g_snes->hIrqEnabled=false;g_snes->vTimer=(uint16_t)line;
+        for(unsigned field=0;field<6;field++) {
+            const bool first=g_ppu->evenFrame,odd=line<=240?first:!first;
+            const uint32_t lines=RR_SN_LINES+(interlace && !first);
+            const uint32_t want=lines*1364u-(!RR_SN_PAL && !interlace && odd?4u:0u);
+            CHECK(rr_sn_field_clocks()==want);
+            uint64_t start=g_snes->beamMasterLast,irq=0;g_snes->inIrq=false;
+            snes_advance_master_cycles(g_snes,2);g_snes->inIrq=false;
+            CHECK(snes_next_irq_master(g_snes,g_snes->beamMasterLast,&irq));
+            CHECK(interlace || irq-start==want);
+            CHECK(interlace || g_snes->beamMasterLast-start+snes_master_clocks_until_line(g_snes,line)==want);
+            while(g_snes->vPos!=line || g_snes->hPos!=0)snes_advance_master_cycles(g_snes,1);
+            CHECK(g_snes->beamMasterLast-start==want);
+        }
+    }
+    rr16_reset();
+}
 int main(void) {
-    CHECK(rr16_init(true));phases();interrupt_entry();cpu_register_latches();cartridge_bus_holes();manual_joypad();rr16_reset();
+    CHECK(rr16_init(true));phases();interrupt_entry();cpu_register_latches();cartridge_bus_holes();manual_joypad();field_lengths();rr16_reset();
     for(unsigned n=0;n<4;n++)CHECK(rr16_frame(0,0));
     printf("{\"checks\":%u,\"passed\":true,\"main_fallback\":%llu,\"guest\":\"",checks,
         (unsigned long long)rr16_interpreted());

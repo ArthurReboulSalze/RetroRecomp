@@ -85,6 +85,106 @@ static int page_key(const RrOptionRows *d, int code) {
     int result=rr_option_page_event(&e,d);
     e.type=SDL_KEYUP;rr_options_event(&e,&menu,false);return result;
 }
+/* D44: combinations inside one another, on one pad. A host action is outside the table; Pause of player 1 is on Start. */
+static Uint32 host_pads[2][2];
+static Uint32 host_pad(int player,int row) {return player<2?host_pads[player][row]:0;}
+static const char *host_label(int row) {return row?"Change disc":"Pause";}
+static bool host_set(int player,int row,Uint32 pad) {host_pads[player][row]=pad;return true;}
+static const RrComboHost host_rows={2,host_pad,host_label,host_set};
+static void bind_pad(int index,int a,int b) {     /* as the F2 page does: a start, the buttons, all let go */
+    button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(index,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    button(8,a,1);if(b>=0)button(8,b,1);button(8,a,0);if(b>=0)button(8,b,0);
+    rr_options_fired(RR_COMBO_SHOT);rr_options_fired(RR_COMBO_MAX);     /* as a frame between */
+}
+static void nested(void) {
+    enum {SEL=SDL_CONTROLLER_BUTTON_BACK,R1=SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,L1=SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+          GUIDE=SDL_CONTROLLER_BUTTON_GUIDE,START=SDL_CONTROLLER_BUTTON_START,R3=SDL_CONTROLLER_BUTTON_RIGHTSTICK};
+    rr_options_init(L"Fixture");rr_remove(rr_options.file);rr_options_init(L"Fixture");
+    now_ms=100000;
+    /* Screenshot on Select, Quick save on Select + R1, Quick load on Select + R1 + L1: all taken, none refused. */
+    bind_pad(RR_COMBO_SHOT,SEL,-1);bind_pad(RR_COMBO_SAVE,SEL,R1);
+    button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_LOAD,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    button(8,SEL,1);button(8,R1,1);button(8,L1,1);button(8,SEL,0);button(8,R1,0);button(8,L1,0);
+    assert(rr_options.combo[RR_COMBO_SHOT].pad==(1<<SEL) && rr_options.combo[RR_COMBO_SAVE].pad==((1<<SEL)|(1<<R1)) &&
+           rr_options.combo[RR_COMBO_LOAD].pad==((1<<SEL)|(1<<R1)|(1<<L1)) && !rr_options.move_to);
+    assert(!rr_options_screenshot(0));
+    /* a tap of Select is the screenshot, at the release, once */
+    button(8,SEL,1);now_ms+=3000;assert(!rr_options_screenshot(0));button(8,SEL,0);assert(rr_options_screenshot(0) && !rr_options_screenshot(0));
+    /* Select + R1 saves and takes no screenshot, whichever is let go first */
+    button(8,SEL,1);assert(!rr_options_screenshot(0) && !rr_options_quick_save(0));
+    button(8,R1,1);assert(!rr_options_screenshot(0) && !rr_options_quick_save(0));
+    now_ms+=500;assert(rr_options_quick_save(0) && !rr_options_screenshot(0));
+    button(8,R1,0);assert(!rr_options_quick_save(0) && !rr_options_screenshot(0));
+    button(8,SEL,0);assert(!rr_options_quick_save(0) && !rr_options_screenshot(0));
+    /* the three buttons: only the load, and the save is not told « hold longer » when it gives way, nor begun when L1 is let go */
+    button(8,SEL,1);button(8,R1,1);assert(!rr_options_quick_save(0));now_ms+=200;assert(!rr_options_quick_save(0));
+    button(8,L1,1);assert(!rr_options_quick_save(0) && !rr_options_quick_load(0));
+    now_ms+=600;assert(!rr_options_quick_save(0) && !rr_options_quick_load(0));
+    now_ms+=400;assert(!rr_options_quick_save(0) && rr_options_quick_load(0));
+    button(8,L1,0);now_ms+=2000;assert(!rr_options_quick_save(0) && !rr_options_quick_load(0) && !rr_options_screenshot(0) && !rr_options.let_go);
+    button(8,R1,0);button(8,SEL,0);assert(!rr_options_quick_save(0) && !rr_options_quick_load(0) && !rr_options_screenshot(0) && !rr_options.let_go);
+    /* a window that loses the focus while a press waits takes no screenshot */
+    button(8,SEL,1);assert(!rr_options_screenshot(0));
+    SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_LOST;rr_options_event(&e,&menu,false);
+    assert(!rr_options_screenshot(0));
+    e.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;rr_options_event(&e,&menu,false);assert(!rr_options_screenshot(0));
+    /* a pad unplugged while a press waits: the same */
+    button(8,SEL,1);assert(!rr_options_screenshot(0));
+    memset(&e,0,sizeof e);e.type=SDL_CONTROLLERDEVICEREMOVED;e.cdevice.which=8;rr_options_event(&e,&menu,false);assert(!rr_options_screenshot(0));
+    /* Fast forward on R2 starts at once and stops for Max speed on R2 + L2, which is a press at once; R2 alone afterwards starts nothing */
+    trigger(8,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,0);trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,0);
+    button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_MAX,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    trigger(8,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,32767);
+    trigger(8,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,0);trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,0);
+    assert(rr_options.combo[RR_COMBO_MAX].pad==(int)(RR_PAD_L2|RR_PAD_R2) && !rr_options_max_speed(0) && !rr_options_fast_forward(0));
+    trigger(8,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);assert(rr_options_fast_forward(0) && !rr_options_max_speed(0));
+    trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,32767);assert(!rr_options_fast_forward(0) && rr_options_max_speed(0) && !rr_options_max_speed(0));
+    trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,0);assert(!rr_options_fast_forward(0) && !rr_options_max_speed(0));
+    trigger(8,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,0);assert(!rr_options_fast_forward(0));
+    trigger(8,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,32767);assert(rr_options_fast_forward(0));
+    trigger(8,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,0);assert(!rr_options_fast_forward(0));
+    /* Options (Guide) alone opens at the press; once Autofire is on Guide + R1, at the release, and not after Guide + R1 */
+    button(8,GUIDE,1);assert(rr_options.menu_request);rr_options.menu_request=0;button(8,GUIDE,0);
+    rr_options_fired(RR_COMBO_FIRE);bind_pad(RR_COMBO_FIRE,GUIDE,R1);
+    assert(rr_options.combo[RR_COMBO_FIRE].pad==((1<<GUIDE)|(1<<R1)) && !rr_options_autofire(0));
+    assert(!strcmp(rr_combo_label(RR_COMBO_FIRE),"Autofire"));
+    button(8,GUIDE,1);assert(!rr_options.menu_request);button(8,GUIDE,0);assert(rr_options.menu_request && rr_options.menu_hold);
+    rr_options.menu_request=0;rr_options_autofire(0);
+    /* the release seen by an event that is not its own (the machine took the button's): Options acts, the event stays the host's */
+    button(8,GUIDE,1);assert(!rr_options.menu_request);
+    memset(&e,0,sizeof e);e.type=SDL_CONTROLLERBUTTONUP;e.cbutton.which=8;e.cbutton.button=GUIDE;rr_options_observe(&e);
+    memset(&e,0,sizeof e);e.type=SDL_CONTROLLERDEVICEADDED;assert(!rr_options_event(&e,&menu,false) && rr_options.menu_request);
+    rr_options.menu_request=0;rr_options_autofire(0);
+    button(8,GUIDE,1);button(8,R1,1);assert(rr_options_autofire(0) && !rr_options_autofire(0));
+    button(8,R1,0);button(8,GUIDE,0);assert(!rr_options.menu_request && !rr_options_autofire(0));
+    button(8,R1,1);button(8,GUIDE,1);assert(rr_options_autofire(0) && !rr_options.menu_request);button(8,R1,0);button(8,GUIDE,0);
+    assert(!rr_options.menu_request && !rr_options_autofire(0));
+    /* R3 + Select is the chat's: no press takes it; in a session it contains Select, whose screenshot then waits and gives way. */
+    button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_FIRE,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    button(8,R3,1);button(8,SEL,1);button(8,R3,0);button(8,SEL,0);
+    assert(rr_options.combo[RR_COMBO_FIRE].pad==((1<<GUIDE)|(1<<R1)) && strstr(rr_options.status,"R3 + Select"));
+    rr_options_screenshot(0);rr_options.suppressed=0;rr_combo_clear(RR_COMBO_SAVE,true);rr_combo_clear(RR_COMBO_LOAD,true);rr_combo_clear(RR_COMBO_RESTART,true);
+    button(8,SEL,1);assert(rr_options_screenshot(0));button(8,SEL,0);assert(!rr_options_screenshot(0));
+    rr_options.chat=true;
+    button(8,SEL,1);assert(!rr_options_screenshot(0));button(8,R3,1);assert(!rr_options_screenshot(0));
+    button(8,R3,0);button(8,SEL,0);assert(!rr_options_screenshot(0));rr_options.chat=false;
+    /* The host's own actions: equal to a row of the table, both ways, and to one another; player 2's know nothing of the table. */
+    rr_options.host=&host_rows;host_pads[0][0]=1u<<START;
+    assert(rr_pad_longer(0,1u<<START,0,false)==false && rr_pad_longer(0,1u<<R1,0,false) && !rr_pad_longer(1,1u<<R1,0,false));
+    bind_pad(RR_COMBO_FIRE,START,-1);
+    assert(rr_options.move_to==RR_COMBO_FIRE+1 && !strcmp(rr_options.status,"Pause uses it: move it here?"));
+    button(8,SDL_CONTROLLER_BUTTON_A,1);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    assert(!rr_options.move_to && !host_pads[0][0] && rr_options.combo[RR_COMBO_FIRE].pad==(1<<START));
+    bind_pad(RR_COMBO_HOST+1,SEL,-1);assert(!strcmp(rr_options.status,"Screenshot uses it: move it here?"));
+    button(8,SDL_CONTROLLER_BUTTON_A,1);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    assert(host_pads[0][1]==1u<<SEL && !rr_options.combo[RR_COMBO_SHOT].pad && !strcmp(rr_combo_hint(RR_COMBO_HOST+1,true),""));
+    char value[80];rr_options.host_player=1;
+    bind_pad(RR_COMBO_HOST,SEL,R1);assert(host_pads[1][0]==((1u<<SEL)|(1u<<R1)) && !rr_options.move_to);
+    rr_combo_value(value,sizeof value,RR_COMBO_HOST,true);assert(!strcmp(value,"Select + R1"));
+    bind_pad(RR_COMBO_HOST,START,-1);assert(!rr_options.move_to && host_pads[1][0]==1u<<START);
+    rr_options.host_player=0;rr_options.host=NULL;
+    rr_remove(rr_options.file);
+}
 static void chords(void) {
     rr_options_init(L"Fixture");rr_mkdir(rr_options.dir);rr_remove(rr_options.file);
     rr_options_init(L"Fixture");
@@ -219,11 +319,37 @@ static void chords(void) {
     rr_combo_start(RR_COMBO_SAVE,false);assert(!rr_options.capture && !strcmp(rr_options.status,"F8 and F9: fixed keys"));
     rr_combo_clear(RR_COMBO_LOAD,false);assert(rr_combo_set(RR_COMBO_LOAD,false));
     now_ms=40000;assert(!rr_options_quick_save(menu) && !rr_options_quick_load(menu));
-    /* A gamepad combination equal to another one is refused and says which (Quit is on Back alone here). */
+    /* A gamepad combination equal to another one names that row and asks « move it here? » (Quit is on Back alone here): B, and any other
+     * button or key, keeps both as they were. */
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_SAVE,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
     assert(rr_options.capture==6);
     button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_BACK,0);
-    assert(!rr_options.capture && !rr_options.combo[RR_COMBO_SAVE].pad && !strcmp(rr_options.status,"Already used by Quit"));
+    assert(!rr_options.capture && !rr_options.combo[RR_COMBO_SAVE].pad && !strcmp(rr_options.status,"Quit uses it: move it here?"));
+    assert(rr_options.move_to==RR_COMBO_SAVE+1 && !strcmp(rr_combo_hint(RR_COMBO_SAVE,true),"Enter / A: move it here | Esc / B: keep"));
+    button(8,SDL_CONTROLLER_BUTTON_B,1);button(8,SDL_CONTROLLER_BUTTON_B,0);
+    assert(!rr_options.move_to && !rr_options.combo[RR_COMBO_SAVE].pad && rr_options.combo[0].pad==(1<<SDL_CONTROLLER_BUTTON_BACK) &&
+           !strcmp(rr_options.status,"Nothing changed"));
+    /* A moves it: Quit is freed, kept as such; the same with the keyboard (Quit on End asks Restart's Home) and back again. */
+    button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_SAVE,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_BACK,0);assert(rr_options.move_to);
+    button(8,SDL_CONTROLLER_BUTTON_A,1);button(8,SDL_CONTROLLER_BUTTON_A,0);
+    assert(!rr_options.move_to && rr_options.combo[RR_COMBO_SAVE].pad==(1<<SDL_CONTROLLER_BUTTON_BACK) && !rr_options.combo[0].pad);
+    assert(rr_ini_int(L"Fixture.Options",L"quit_pad",-1,rr_options.file)==0 &&
+           rr_ini_int(L"Fixture.Options",L"quick_save_pad",-1,rr_options.file)==(1<<SDL_CONTROLLER_BUTTON_BACK));
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(0,false);key(SDL_SCANCODE_RETURN,0);
+    key(SDL_SCANCODE_HOME,1);key(SDL_SCANCODE_HOME,0);assert(rr_options.move_to==1 && !strcmp(rr_options.status,"Restart uses it: move it here?"));
+    key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);
+    assert(!rr_options.move_to && rr_options.combo[0].key[0]==SDL_SCANCODE_HOME && !rr_options.combo[1].key[0]);
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(1,false);key(SDL_SCANCODE_RETURN,0);
+    key(SDL_SCANCODE_HOME,1);key(SDL_SCANCODE_HOME,0);key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);
+    assert(!rr_options.combo[0].key[0] && rr_options.combo[1].key[0]==SDL_SCANCODE_HOME);
+    /* The focus lost while the question waits: nothing moves. */
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(0,false);key(SDL_SCANCODE_RETURN,0);
+    key(SDL_SCANCODE_HOME,1);key(SDL_SCANCODE_HOME,0);assert(rr_options.move_to==1);
+    memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_LOST;rr_options_event(&e,&menu,false);
+    assert(!rr_options.move_to && !rr_options.combo[0].key[0] && rr_options.combo[1].key[0]==SDL_SCANCODE_HOME);
+    memset(&e,0,sizeof e);e.type=SDL_WINDOWEVENT;e.window.event=SDL_WINDOWEVENT_FOCUS_GAINED;rr_options_event(&e,&menu,false);
+    rr_combo_clear(RR_COMBO_SAVE,true);assert(!rr_options_quick_save(menu));
     /* Back+LB saves after half a second, once per hold; Back+RB loads after one second. */
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_SAVE,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
     button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_LEFTSHOULDER,1);
@@ -243,6 +369,30 @@ static void chords(void) {
     now_ms=53998;assert(!rr_options_quick_load(menu));now_ms=53999;assert(rr_options_quick_load(menu));
     now_ms=56000;assert(!rr_options_quick_load(menu));
     button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);button(8,SDL_CONTROLLER_BUTTON_BACK,0);
+    /* Issue 7, Screenshot: F10 without an entry, a press and once per press; not a key the kit uses alone; cleared it stays cleared; a pad
+     * button. */
+    assert(rr_options.combo[RR_COMBO_SHOT].key[0]==SDL_SCANCODE_F10 && !rr_options.combo[RR_COMBO_SHOT].pad);
+    key(SDL_SCANCODE_F10,1);assert(rr_options_screenshot(0) && !rr_options_screenshot(0));
+    key(SDL_SCANCODE_F10,0);assert(!rr_options_screenshot(0));
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(RR_COMBO_SHOT,false);key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_F5,1);key(SDL_SCANCODE_F5,0);
+    assert(!rr_options.capture && !rr_options.move_to && rr_options.combo[RR_COMBO_SHOT].key[0]==SDL_SCANCODE_F10 &&
+           !strcmp(rr_options.status,"Reserved key or config unavailable"));
+    key(SDL_SCANCODE_RETURN,1);rr_combo_start(RR_COMBO_SHOT,false);key(SDL_SCANCODE_RETURN,0);key(SDL_SCANCODE_P,1);key(SDL_SCANCODE_P,0);
+    assert(rr_options.combo[RR_COMBO_SHOT].key[0]==SDL_SCANCODE_P && rr_options_component(SDL_SCANCODE_P,-1));
+    rr_combo_clear(RR_COMBO_SHOT,false);assert(!rr_options.combo[RR_COMBO_SHOT].key[0] && rr_ini_int(L"Fixture.Options",L"screenshot_key0",-1,rr_options.file)==0);
+    button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_SHOT,true);button(8,SDL_CONTROLLER_BUTTON_A,0);button(8,SDL_CONTROLLER_BUTTON_LEFTSTICK,1);button(8,SDL_CONTROLLER_BUTTON_LEFTSTICK,0);
+    assert(rr_options.combo[RR_COMBO_SHOT].pad==(1<<SDL_CONTROLLER_BUTTON_LEFTSTICK) && !rr_options_screenshot(0));
+    button(8,SDL_CONTROLLER_BUTTON_LEFTSTICK,1);assert(rr_options_screenshot(0) && !rr_options_screenshot(0));
+    button(8,SDL_CONTROLLER_BUTTON_LEFTSTICK,0);rr_combo_clear(RR_COMBO_SHOT,true);assert(!rr_options_screenshot(0));
+    /* Issue 8: a hold that was over says nothing more when it is let go; one let go too soon is told once, a brush is not. */
+    assert(!rr_options_quick_load(menu) && !rr_options.let_go);
+    button(8,SDL_CONTROLLER_BUTTON_BACK,1);button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1);assert(!rr_options_quick_load(menu));
+    now_ms=56040;button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);assert(!rr_options_quick_load(menu) && !rr_options.let_go);
+    button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,1);assert(!rr_options_quick_load(menu));
+    now_ms=56340;button(8,SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,0);assert(!rr_options_quick_load(menu) && rr_options.let_go==RR_COMBO_LOAD+1);
+    button(8,SDL_CONTROLLER_BUTTON_BACK,0);rr_options.let_go=0;assert(!rr_options_quick_load(menu) && !rr_options.let_go);
+    assert(!strcmp(rr_combo_info[RR_COMBO_SAVE].hint,"Hold 0.5 s: quick save") && RR_COMBO_SAVE_MS==500 &&
+           !strcmp(rr_combo_info[RR_COMBO_LOAD].hint,"Hold 1 s: quick load") && RR_COMBO_LOAD_MS==1000);      /* the hints say the real times */
     /* 1.7.5: L2 and R2 are axes in SDL: pulled past the threshold they are buttons, alone or in a combination, with a
      * hysteresis (released only under half the threshold). L2 alone loads; R2 + A saves. */
     /* 1.7.6: Fast forward and Max speed are on R2 and L2 by default; held R2 is fast forward at once, a press of L2 toggles the
@@ -255,11 +405,12 @@ static void chords(void) {
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERRIGHT,0);assert(!rr_options_fast_forward(menu));
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,30000);assert(rr_options_max_speed(menu));now_ms=57000;assert(!rr_options_max_speed(menu));
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,0);assert(!rr_options_max_speed(menu));
-    /* L2 for Quick load is refused while Max speed has it; cleared, Max speed leaves it free */
+    /* L2 for Quick load: Max speed has it, the question says so, Esc keeps it; cleared, Max speed leaves it free */
     const int load_before=rr_options.combo[RR_COMBO_LOAD].pad;
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_LOAD,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,30000);trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,0);
-    assert(!rr_options.capture && rr_options.combo[RR_COMBO_LOAD].pad==load_before && !strcmp(rr_options.status,"Already used by Max speed"));
+    assert(!rr_options.capture && rr_options.combo[RR_COMBO_LOAD].pad==load_before && !strcmp(rr_options.status,"Max speed uses it: move it here?"));
+    key(SDL_SCANCODE_ESCAPE,1);key(SDL_SCANCODE_ESCAPE,0);assert(!rr_options.move_to && rr_options.combo[RR_COMBO_MAX].pad==(int)RR_PAD_L2);
     rr_combo_clear(RR_COMBO_MAX,true);assert(!rr_options.combo[RR_COMBO_MAX].pad);
     button(8,SDL_CONTROLLER_BUTTON_A,1);rr_combo_start(RR_COMBO_LOAD,true);button(8,SDL_CONTROLLER_BUTTON_A,0);
     trigger(8,SDL_CONTROLLER_AXIS_TRIGGERLEFT,12000);assert(rr_options.capture==8 && !rr_options.pending_pad);   /* not yet */
@@ -363,6 +514,9 @@ static void pages(void) {
     assert(rr_pages_goto(gun,2,&control)==RR_CONTROLS_MENU && control==2);
     assert(rr_pages_goto(gun,4,&control)==RR_GUN_MENU && !control);
     assert(rr_pages_goto(gun,6,&control)==RR_CONTROLS_MENU && !control);
+    RrPages two={2,2};      /* D46: a gun's page, then the DIP switches */
+    assert(rr_pages_count(two)==5 && rr_pages_goto(two,2,&control)==RR_GUN_MENU && control==0 && rr_pages_goto(two,3,&control)==RR_GUN_MENU && control==1);
+    assert(rr_pages_index(two,RR_GUN_MENU,1)==3 && rr_pages_index(two,RR_OPTIONS_MENU,0)==4 && rr_pages_goto(two,4,&control)==RR_OPTIONS_MENU);
     assert(rr_pages_goto(gun,-1,&control)==RR_OPTIONS_MENU && rr_pages_goto(plain,-1,&control)==RR_OPTIONS_MENU);
     assert(rr_pages_goto(plain,2,&control)==RR_OPTIONS_MENU && rr_pages_goto(plain,1,&control)==RR_CONTROLS_MENU && control==1);
     SDL_Event e;memset(&e,0,sizeof e);e.type=SDL_KEYDOWN;
@@ -378,7 +532,7 @@ static void pages(void) {
     rr_option_row(&d,SDL_SCANCODE_F3,"F3 Filter: %s",rr_option_filter_name(3));
     rr_option_row(&d,SDL_SCANCODE_F12,"%s","F12 Record fallback hints: ON");
     rr_option_shared_rows(&d);
-    assert(d.count==6 && !strcmp(d.text[0],"F3 Filter: Scanlines") && d.keys[2]==RR_ROW_AUDIO &&
+    assert(d.count==6 && !strcmp(d.text[0],"F3 Filter: Strong scanlines") && d.keys[2]==RR_ROW_AUDIO &&
            !strncmp(d.text[2],"Audio filter: ",14));
     rr_options.row=0;memset(&e,0,sizeof e);e.type=SDL_KEYDOWN;
     e.key.keysym.scancode=SDL_SCANCODE_DOWN;assert(rr_option_page_event(&e,&d)==-1 && rr_options.row==1);
@@ -446,6 +600,11 @@ static void profiles(void) {
     static char before[65536],after[65536];
     const size_t size=file_bytes(base,before,sizeof before);assert(size>0);
     rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
+    assert(rr_options.combo[RR_COMBO_SHOT].key[0]==SDL_SCANCODE_F10);      /* no entry: the default; not where Quit already has that key */
+    rr_ini_set(L"Fixture.Options",L"quit_key0",L"67",profile);assert(SDL_SCANCODE_F10==67);
+    rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
+    assert(rr_options.combo[0].key[0]==SDL_SCANCODE_F10 && !rr_options.combo[RR_COMBO_SHOT].key[0]);
+    rr_ini_set(L"Fixture.Options",L"quit_key0",L"0",profile);rr_options_init_in(L"Fixture",profile,base,NULL,NULL);
     assert(!wcscmp(rr_options.file,profile) && !wcscmp(rr_options.base,base));
     assert(rr_options.combo[RR_COMBO_QUIT].pad==2 && SDL_AtomicGet(&rr_options.audio_mode)==2);
     /* an older profile: a key it lacks takes the default, not the base file's value */
@@ -481,7 +640,7 @@ int main(void) {
     SDL_SetMainReady();assert(SDL_Init(0)==0);
     pads(); /* Tk has no SDL video window: exercise exactly that lifetime. */
     assert(SDL_InitSubSystem(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)==0);
-    sound();sound_controls();chords();pages();rows_survive_copy();computer_keys();profiles();
+    sound();sound_controls();chords();nested();pages();rows_survive_copy();computer_keys();profiles();
     SDL_Window *win=SDL_CreateWindow("Options fixture",0,0,768,576,SDL_WINDOW_HIDDEN);assert(win);
     SDL_Renderer *ren=SDL_CreateRenderer(win,-1,SDL_RENDERER_SOFTWARE);assert(ren);assert(rr_menu_init(ren));
     SDL_Surface *image=SDL_CreateRGBSurfaceWithFormat(0,768,576,32,SDL_PIXELFORMAT_ARGB8888);assert(image);

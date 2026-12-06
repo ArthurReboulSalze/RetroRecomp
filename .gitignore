@@ -99,6 +99,9 @@ docs/*
 !docs/NEOGEO.md
 !docs/CPS1.md
 !docs/CPS2.md
+!docs/KONAMI.md
+!docs/KONAMI_GX400.md
+!docs/MEGACD.md
 !docs/SCUMMVM.md
 !docs/SNES.md
 !docs/SNES_SUPERFX.md
@@ -128,6 +131,14 @@ docs/*
 !docs/SG1000.md
 !docs/COLECOVISION.md
 !docs/AMSTRAD_CPC.md
+!docs/CDI.md
+!docs/SEGA_SYSTEM16.md
+!docs/ARCADE_PLAYER.md
+!docs/SYSTEM32.md
+!docs/SEGA_32X.md
+!docs/SEGA_SYSTEM24.md
+!docs/SEGA_XBOARD.md
+!docs/SEGA_YBOARD.md
 !docs/INDEX.md
 !docs/MASTER_SYSTEM.md
 !docs/MEGADRIVE.md
@@ -135,6 +146,7 @@ docs/*
 !docs/CPU_Z80.md
 !docs/CPU_6502.md
 !docs/CPU_SM83.md
+!docs/CPU_SH2.md
 !docs/CPU_65816_SPC700.md
 !docs/NES_LOG.md
 !docs/GAME_BOY_LOG.md
@@ -199,5 +211,6 @@ profiles/*
 !assets/board-gem-platinum.png
 !assets/board-gem-diamond.png
 !assets/discord-symbol-white.png
+!assets/Retro-Recomp-splash.png
 !assets/Retro-Recomp.ico
 !assets/Retro-Recomp-icon-*.png

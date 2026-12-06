@@ -369,7 +369,7 @@ class Library:
                      patch('retrorecomp.library.library_root', side_effect=lambda system='sms': test.root / 'library' / system),
                      patch('retrorecomp.paths.data_directory', return_value=test.root / 'datas'),
                      patch('retrorecomp.knowledge.imported_path', return_value=test.imported),
-                     patch('retrorecomp.knowledge_exchange.imported_path', return_value=test.imported)):
+                     patch('retrorecomp.knowledge_document.imported_path', return_value=test.imported), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=test.imported)):
             item.start()
             test.addCleanup(item.stop)
         for name in ('_qualified_bank', '_side_games'):
@@ -474,7 +474,7 @@ class ExchangeTests(unittest.TestCase):
     def setUp(self):
         Library().start(self)
         self.path = self.root / 'report.json'
-        patcher = patch('retrorecomp.knowledge_exchange.engines', side_effect=lambda: {})
+        patcher = patch('retrorecomp.knowledge_document.engines', side_effect=lambda: {})
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -484,7 +484,7 @@ class ExchangeTests(unittest.TestCase):
                                watch='', status='current')
 
     def collect(self, game=None):
-        with patch('retrorecomp.knowledge_exchange._current_engines', return_value={'x68': x68_knowledge.engine()}):
+        with patch('retrorecomp.knowledge_document._current_engines', return_value={'x68': x68_knowledge.engine()}), patch('retrorecomp.knowledge_base_archive._current_engines', return_value={'x68': x68_knowledge.engine()}):
             return kx.collect_knowledge([game or self.game()])
 
     def test_the_library_record_of_a_verified_conversion_is_collected_as_numbers_and_travels_in_a_version_3_file(self):

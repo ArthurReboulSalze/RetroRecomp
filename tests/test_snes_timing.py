@@ -24,6 +24,19 @@ def authored(region, hirom=False):
     return bytes(data)
 
 
+class BuildChoiceTests(unittest.TestCase):
+    """The sound's time advances the same way on Windows and Linux (a match between the two)."""
+    def test_the_default_of_the_other_systems_becomes_the_one_of_windows(self):
+        source = 'set(_SNESRECOMP_APU_DEFAULT "LLE")\nif(X)\n    set(_SNESRECOMP_APU_DEFAULT "NATIVE")\nendif()\n'
+        text = snes_timing.build_choices(source)
+        self.assertNotIn('LLE', text)
+        self.assertEqual(text.count('set(_SNESRECOMP_APU_DEFAULT "NATIVE")'), 2)
+
+    def test_an_engine_whose_choice_changed_is_refused(self):
+        with self.assertRaises(ConversionError):
+            snes_timing.build_choices('set(SNESRECOMP_APU_TIME_IMPL NATIVE)\n')
+
+
 class SnesTimingTests(unittest.TestCase):
     def test_exact_region_controls_profile_and_generated_timing(self):
         with tempfile.TemporaryDirectory() as temp:

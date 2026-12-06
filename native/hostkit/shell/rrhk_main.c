@@ -36,6 +36,12 @@ static Uint64 start_until;
 static bool start_shown;
 static bool start_help = true;   /* [Interface] start_help: the player may turn the opening plates off (the options page) */
 static bool turn_badge = true;   /* [Interface] turn_badge: the plate naming who holds the controls in turns (multiplayer) */
+static int screen_rate = 0;      /* [Interface] screen_rate (D54): desktop (0) or game (1), the screen's rate in full screen */
+static int read_screen_rate(void) {
+    wchar_t value[16];
+    rr_ini_get(L"Interface", L"screen_rate", L"desktop", value, 16, rrhk_base_read_file());   /* this PC's, never a game's own */
+    return !wcscmp(value, L"game");
+}
 static bool quit_asked;          /* the Quit combination asked its question and is still held */
 
 static void remember_window(void) {
@@ -361,6 +367,8 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
     return false;
 }
 
+#include "rrhk_script.inc"
+
 static void resume_open(RrhkRun *r);      /* rrhk_resume.inc: « Resume last session » */
 
 static bool open_run(const RrhkMachine *m, const char *title, int scale) {
@@ -394,6 +402,8 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     rrhk_load_bindings();
     rrhk_widescreen_load(title);      /* 1.7.6: this game's screen format (RrhkMachine.widescreen) */
     rrhk_options_init(m->ini_section);
+    rrhk_key_rows_settle();
+    rrhk_pad_keys_load();             /* D48 */
     {   /* D36: a game started on its custom settings says so at start; a named profile that is missing, or a name that is
          * refused, says the default settings are used */
         const int profile = rrhk_settings_profile();
@@ -410,6 +420,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     const char *test_limit = getenv("RETRORECOMP_HOST_TEST_FRAMES");
     r->test_frames = test_limit ? (unsigned)atoi(test_limit) : 0;
     if (!r->test_frames && m->frame_limit) r->test_frames = m->frame_limit();
+    if (r->test_frames && !rrhk_script_open(m)) return false;
     const char *test_no_audio = getenv("RETRORECOMP_HOST_TEST_NO_AUDIO");
     r->video_clock_test = r->test_frames && test_no_audio && test_no_audio[0] == '1';
     if (m->state_path) m->state_path(r->state_path, 32768);
@@ -440,12 +451,13 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     r->test_started = r->next;
     r->timing_path = getenv("RETRORECOMP_TIMING_REPORT");
     r->timing_enabled = r->timing_path && *r->timing_path;
+    if (r->timing_enabled) rrhk_timing_open(&r->timing, r->test_frames != 0);
     r->title_state = -1;
     r->running = true;
     r->ran = true;      /* a guest that owns the loop has run its first frame when it first calls */
     const char *test_filter = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_FILTER") : NULL;
-    /* 3 scanlines; 4 to 6 the CRT and LCD looks (D35), the LCD grid on a machine with an LCD screen only */
-    const int asked = test_filter && test_filter[0] >= '3' && test_filter[0] <= '6' && !test_filter[1] ? test_filter[0] - '0' : 0;
+    /* 3 scanlines; 4 to 6 the CRT and LCD looks (D35), the LCD grid on a machine with an LCD screen only; 7 light scanlines */
+    const int asked = test_filter && test_filter[0] >= '3' && test_filter[0] <= '7' && !test_filter[1] ? test_filter[0] - '0' : 0;
     if (asked && (asked != RR_FILTER_LCD || m->lcd_screen)) rrhk.filter = asked;
     /* D35: the looks' styles of a test run, one digit each (CRT 0 soft, 1 sharp, 2 arcade; LCD 0 real screen, 1 grid) */
     const char *crt_style = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_STYLE") : NULL;
@@ -466,6 +478,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     quit_asked = false;
     start_help = rr_ini_int(L"Interface", L"start_help", 1, rrhk.read_file) != 0;
     turn_badge = rr_ini_int(L"Interface", L"turn_badge", 1, rrhk.read_file) != 0;
+    screen_rate = read_screen_rate();
     if (!r->test_frames && !start_shown) { start_shown = true; start_until = start_help ? SDL_GetTicks64() + 4500 : 0; }
     /* Multiplayer: only when the converter started this game in a session (hostkit_session.h); alone, nothing happens. */
     if (!rrhk_session_open(r)) { close_run(r); return false; }
@@ -475,7 +488,23 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
 
 static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 
+/* D53 (rrhk_rewind.inc, below): a resumed session and the settings reload forget or read the rewind copies again. */
+static void rewind_forget(void);
+static void rewind_reload(void);
 #include "rrhk_resume.inc"
+
+/* D36's F2 switch: what the loop itself reads from the settings at start (the reminders, the turn badge, « Resume last session »),
+ * read again from the file now in use. */
+void rrhk_main_settings_reload(void) {
+    start_help = rr_ini_int(L"Interface", L"start_help", 1, rrhk.read_file) != 0;
+    turn_badge = rr_ini_int(L"Interface", L"turn_badge", 1, rrhk.read_file) != 0;
+    screen_rate = read_screen_rate();
+    if (resume.offered && resume.key[0]) resume.on = rr_ini_int(L"Resume", resume.key, 0, rrhk.read_file) == 1;
+    rewind_reload();                   /* D53: this game's own settings or the shared ones (D36) */
+}
+#include "rrhk_shot.inc"          /* D43: screenshots */
+#include "rrhk_rewind.inc"        /* D53: rewind */
+#include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
 
 /* ---- Notices over the game (1.7.4) ----
  * A notice is a dark plate at the bottom of the menu grid, drawn on the window after the picture (never in the machine's
@@ -547,7 +576,7 @@ static void draw_notices(RrhkRun *r) {
 /* Whether a frame reads port 2's word: not in a pointer game that does not keep player 2 (its gun is plugged there). One
  * rule for a live frame and for a frame run again after a correction (rrhk_session.inc): a machine keeps that word in its
  * state even when the game never reads it, so two rules make two seats differ. */
-static bool reads_port2(const RrhkMachine *m) { return !m->pointer || m->pointer_keeps_player2; }
+static bool reads_port2(const RrhkMachine *m) { return m->pointer_keeps_player2 || !rrhk_gun_plugged(); }
 
 /* The first half of an iteration: events, quit and restart, the state requests, the pads, and the machine's frame (or,
  * for a guest that owns the loop, the hand-over of the pad words: the guest runs when the caller returns). false: stop. */
@@ -561,6 +590,7 @@ static bool begin_frame(RrhkRun *r) {
     if (!rrhk_session_on) rrhk_audio_wait_room(r);
     if (m->frame_start) m->frame_start(r->win, r->ren);
     rrhk_poll_events(r);
+    refresh_follow(r);        /* D54: after F4 or the row, before the frame */
     /* 1.7.4: the Quit combination asks "Quit?" like Esc, once per hold (a hidden-window test run stops as before). */
     const bool quit_held = rrhk_options_quit(rrhk.menu);
     if (quit_held && !quit_asked) {
@@ -571,7 +601,7 @@ static bool begin_frame(RrhkRun *r) {
         if (rrhk_options_restart(rrhk.menu) || rrhk_hub_take_restart()) {
             /* In multiplayer the host's restart goes to everyone at the same frame (a guest is told only the host can). The
              * F2 Restart tile (1.9.0) comes this way too. */
-            if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; }
+            if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }
             else if (rrhk_session_restart()) rrhk.menu = 0;
         }
     }
@@ -580,6 +610,9 @@ static bool begin_frame(RrhkRun *r) {
     if (!rrhk_session_on) rrhk_speed_combos();      /* 1.7.6: Fast forward and Max speed, player 1's pad combinations */
     const bool quick_save = rrhk_options_quick_save(rrhk.menu), quick_load = rrhk_options_quick_load(rrhk.menu);
     if (!rrhk.menu && !r->pending_state && !resume.closing && (quick_save || quick_load)) r->pending_state = quick_load ? 2 : 1;
+    rrhk_options_let_go(!rrhk.menu && !rrhk.paused);
+    if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !resume.closing) shot.wanted = true;
+    if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu) rrhk_toggle_autofire();      /* D44: as F6 */
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_test_quit(r);
     if (!r->running && !resume_hold_stop(r)) return false;
@@ -607,7 +640,7 @@ static bool begin_frame(RrhkRun *r) {
                  m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"));
             rrhk_notice(message, 1800);
             if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
-            if (ok && load) { rrhk_audio_pause_output(r); r->next = now_ticks(); }
+            if (ok && load) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
         }
     }
     resume_closing(r);
@@ -619,7 +652,7 @@ static bool begin_frame(RrhkRun *r) {
     const int speed = rrhk.menu || rrhk.paused || rrhk_session_on ? 100 : rrhk.max_speed ? 500 : rrhk.fast_hold ? 250 : 100;
     if (speed != r->speed) {
         r->speed = speed; r->next = now_ticks();
-        rrhk_sound_hold(speed != 100);
+        rrhk_sound_hold(speed != 100 || rw.active);     /* a rewind under way stays silent (D53) */
         rrhk_audio_pause_output(r);
     }
     /* The player chose another output device, or the one in use was unplugged. */
@@ -642,13 +675,17 @@ static bool begin_frame(RrhkRun *r) {
         idle = session == 0;
     }
     const bool silent = session == 2;
+    /* D53: held, Rewind loads a copy and runs this frame from it, silent (1), or runs no frame (2: the same picture again) */
+    const int rewound = rrhk_session_on ? 0 : rewind_step(r);
+    if (rewound == 2) idle = true;
     m->pause(idle || speed != 100);
     /* Explicit performance reports only; include CPU, audio preparation,
      * drawing and Present, but exclude intentional pacing/menu waits. */
     r->work_started = m->cost_enabled && m->cost_enabled() && !rrhk.menu && !rrhk.paused ? now_ticks() : 0;
     uint64_t input_frame = m->input_frame ? m->input_frame() : r->frame;
-    uint16_t pad1 = rrhk_pad_word(0, input_frame);
-    if (!m->pointer) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
+    uint16_t pad1 = rewound ? 0 : rrhk_pad_word(0, input_frame);
+    rrhk_motion_sync();                                         /* D47: the gyros on or off, before the guns and the mice read them */
+    if (!rrhk_gun_plugged()) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
     else if (!rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1, input_frame);
     r->ran = !idle;
     if (r->ran) {
@@ -659,11 +696,12 @@ static bool begin_frame(RrhkRun *r) {
             m->before_frame(&probe, input_frame);
         }
         const Uint64 session_started = session ? now_ticks() : 0;
-        if (!m->run_frame(pad1, reads_port2(m) ? rrhk_pad_word(1, input_frame) : 0)) { r->running = false; return false; }
+        if (!m->run_frame(pad1, reads_port2(m) && !rewound ? rrhk_pad_word(1, input_frame) : 0)) { r->running = false; return false; }
         if (session == 1) rrhk_session_frame_done(r, now_ticks() - session_started);
         if (!silent) {
             ++r->frame;
             r->ran_frame = true;
+            if (!rewound && speed == 100 && !session) rewind_keep(r);     /* D53: a copy every few live frames */
         }
     }
     return true;
@@ -806,12 +844,15 @@ static void end_frame(RrhkRun *r) {
     rrhk_chat_draw(r->ren);          /* multiplayer: the chat's lines and entry; the notices stay readable over them */
     if (rrhk.menu) start_until = 0;
     else draw_notices(r);
+    rrhk_border_draw(r->ren);         /* a camera gun's border, over the menus too: the gun keeps finding the screen */
     if (m->before_present) m->before_present(r->ren);
     Uint64 present_started = r->work_started ? now_ticks() : 0;
     if (r->timing_enabled) r->ticks[4] = now_ticks();
     if (shown) SDL_RenderPresent(r->ren);
+    shot_step(r);
     Uint64 now = now_ticks();
     r->ticks[5] = now;
+    if (r->timing_enabled) r->cpu_worked = rrhk_thread_cpu();
     if (r->work_started && m->cost) m->cost(1000.0 * (now - r->work_started) / r->frequency,
                                            1000.0 * (now - present_started) / r->frequency);
     /* In a session a menu does not stop the frames (everyone pauses only when the session says so). */
@@ -824,12 +865,7 @@ static void end_frame(RrhkRun *r) {
         sync_paced(r, now);
         if (r->timing_enabled && r->ran_frame) {
             r->ticks[6] = now_ticks();
-            ++r->timing.frames; r->timing.thread_cpu += rrhk_thread_cpu() - r->cpu_started;
-            for (unsigned n = 0; n < 6; ++n) {
-                double seconds = (double)(r->ticks[n + 1] - r->ticks[n]) / r->frequency;
-                r->timing.total[n] += seconds;
-                if (seconds > r->timing.maximum[n]) r->timing.maximum[n] = seconds;
-            }
+            rrhk_timing_frame(r);
         }
         return;
     }
@@ -847,18 +883,14 @@ static void end_frame(RrhkRun *r) {
     } else if (now - r->next > r->frequency / 4) r->next = now;
     if (r->timing_enabled && r->ran_frame) {
         r->ticks[6] = now_ticks();
-        ++r->timing.frames; r->timing.thread_cpu += rrhk_thread_cpu() - r->cpu_started;
-        for (unsigned n = 0; n < 6; ++n) {
-            double seconds = (double)(r->ticks[n + 1] - r->ticks[n]) / r->frequency;
-            r->timing.total[n] += seconds;
-            if (seconds > r->timing.maximum[n]) r->timing.maximum[n] = seconds;
-        }
+        rrhk_timing_frame(r);
     }
 }
 
 static void close_run(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     rrhk_session_close(r, r->running ? RRHK_EXIT_FAILED : RRHK_EXIT_CLOSED);
+    rewind_close(r);                   /* D53: side effects back before the exit save; the ring goes; the next run decides again */
     double elapsed = (double)(SDL_GetPerformanceCounter() - r->test_started) / r->frequency;
     if (m->finished) m->finished(elapsed);
     if (r->test_frames) {
@@ -871,6 +903,8 @@ static void close_run(RrhkRun *r) {
         rrhk_numeric_end(&numeric);
     }
     rrhk_timing_write(m, r->timing_path, &r->timing, r->ren, r->frequency);
+    free(r->timing.work_ms); r->timing.work_ms = NULL;
+    if (r->test_frames) rrhk_script_close();
     if (rrhk_sync.held[0] + rrhk_sync.held[1] + rrhk_sync.held[2] + rrhk_sync.held[3])
         fprintf(stderr, "[host] sync to display: locked frames held 1 refresh %llu, 2 %llu, 3 %llu, 4+ %llu (the cadence, not a latency)\n",
                 (unsigned long long)rrhk_sync.held[0], (unsigned long long)rrhk_sync.held[1],
@@ -878,6 +912,7 @@ static void close_run(RrhkRun *r) {
     rrhk_audio_set_base(r, 1.0);
     rr_feedback_close_screen(r->ren);
     remember_window();
+    shot_close();
     rrhk_audio_close(r);
     rrhk_rumble_stop();
     rrhk_close_pads();
@@ -888,6 +923,7 @@ static void close_run(RrhkRun *r) {
     SDL_free(r->ghost); r->ghost = NULL; r->ghost_size = 0; r->ghost_valid = false;
     rrhk_crt_pass_release();
     SDL_ShowCursor(SDL_ENABLE);
+    refresh_close();          /* D54: SDL_DestroyWindow gives the desktop's mode back */
     SDL_DestroyRenderer(r->ren); SDL_DestroyWindow(r->win);
     r->ren = NULL; r->win = NULL; r->tex = NULL; r->upscaled = NULL;
 }
@@ -924,7 +960,7 @@ void rrhk_stop(void) { resume_restart_in_process(); run.running = false; }     /
 
 void rrhk_pointer_poll(uint16_t pad1) {
     /* In a session the frame's guns came with its RUN (rrhk_session.inc aim): a read in the middle of a frame changes nothing. */
-    if (run.win && run.machine->pointer && !rrhk_session_on)
+    if (run.win && rrhk_gun_plugged() && !rrhk_session_on)
         rrhk_pointer_sample(run.win, run.ren, pad1, run.machine->input_frame ? run.machine->input_frame() : run.frame);
 }
 
@@ -944,18 +980,23 @@ bool rrhk_picture_limit(int *width, int *height) {
 
 /* F4 and the computers' own display shortcut. Window, then integer-scale fullscreen, then fit fullscreen, then the window
  * again at the position and size it had (divergence 8). Going from one fullscreen mode to the other keeps the window as it is. */
-void rrhk_cycle_display(void) {
-    int wanted = (rrhk.fullscreen + 1) % RR_DISPLAY_MODES;      /* window, pixel-perfect, fit, stretched (1.7.4) */
+static void display_mode(int wanted) {
     bool leaving_window = rrhk.fullscreen == 0, entering_window = wanted == 0;
     if (leaving_window) remember_window();
     if ((leaving_window || entering_window) &&
         SDL_SetWindowFullscreen(run.win, wanted ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) return;
     rrhk.fullscreen = wanted;
+    if (wanted) rrhk.fullscreen_last = wanted;
     if (entering_window) restore_window();
     rrhk_notice(rrhk_display_name(wanted), 1800);       /* 1.7.4: the mode is named, as F3 names the filter */
-    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"display_mode", wanted))
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"display_mode", wanted) ||
+        (wanted && !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"fullscreen_mode", wanted)))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
+/* D36's F2 switch: the mode the settings now in use give, applied as F4 applies it (the window or the full screen). */
+void rrhk_display_set(int wanted) { if (wanted >= 0 && wanted < RR_DISPLAY_MODES && wanted != rrhk.fullscreen) display_mode(wanted); }
+void rrhk_cycle_display(void) { display_mode((rrhk.fullscreen + 1) % RR_DISPLAY_MODES); }      /* window, pixel-perfect, fit, stretched (1.7.4) */
+void rrhk_toggle_fullscreen(void) { display_mode(rrhk.fullscreen ? 0 : rrhk.fullscreen_last); }      /* Alt+Enter (D45) */
 
 void rrhk_notice(const char *text, Uint64 milliseconds) {
     snprintf(rrhk.status, sizeof rrhk.status, "%s", text);
@@ -968,7 +1009,7 @@ void rrhk_state_done(bool load, int result) {
     if (resume_report(load, result)) return;     /* this game's .last: rrhk_resume.inc */
     if (result == 0) {
         rrhk_notice(load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee"), 1800);
-        if (load) { rrhk_audio_pause_output(&run); run.next = now_ticks(); }
+        if (load) { rrhk_audio_pause_output(&run); run.next = now_ticks(); rewind_forget(); }
     } else if (load) rrhk_notice(rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible"), 1800);
     else rrhk_notice(m && m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"), 1800);
 }

@@ -23,7 +23,7 @@ static void drain(void){
     }
 }
 static void sample(void){
-    ca.pad[0]=input_focus?rrhk_pad_word(0,input_frame):0;ca.pad[1]=input_focus?rrhk_pad_word(1,input_frame):0;
+    rrc_pads(input_focus?rrhk_pad_word(0,input_frame):0,input_focus?rrhk_pad_word(1,input_frame):0);
     fast_forward=rrhk_adapter()->fast_forward();
     frame_number++;input_poll();
 }
@@ -47,7 +47,7 @@ int main(void){
     rrhk_bind(rrhk_adapter());rrhk_load_bindings();rrhk_options_init(L"X68000");rrhk_options_keyboard("X68000",10);
     ca.windowed=true;input_focus=true;release_all();
     check(rrhk_ui()->keys[0][X_A]==SDL_SCANCODE_S&&rrhk_ui()->keys[0][X_B]==SDL_SCANCODE_D,"unsaved defaults are S and D by position (1.7.6)");
-    check(rrhk_ui()->buttons[0][X_PAUSE]==X_NO_PAD&&rrhk_ui()->keys[0][X_PAUSE]==SDL_SCANCODE_UNKNOWN&&X_ACTIONS==X_PAUSE+1,"no pause binding by default and no restart row");
+    check(rrhk_ui()->buttons[0][X_PAUSE]==X_NO_PAD&&rrhk_ui()->keys[0][X_PAUSE]==SDL_SCANCODE_UNKNOWN&&X_ACTIONS==X_PAUSE+1+RRHK_KEY_ROWS,"no pause binding by default, no restart row, the six key rows last");
     first=SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER,SDL_CONTROLLER_AXIS_MAX,SDL_CONTROLLER_BUTTON_MAX,0);
     check(first>=0,"SDL virtual first controller attached");if(first<0)return 2;
     virtual_pad[0]=SDL_JoystickOpen(first);ids[0]=SDL_JoystickInstanceID(virtual_pad[0]);
@@ -189,6 +189,32 @@ int main(void){
     mouse_grab=false;SDL_GetRelativeMouseState(NULL,NULL);next();
     check(!mouse_dx&&!mouse_dy&&!mouse_buttons,"uncaptured mouse motion and buttons are not forwarded");
     check(!joy(2,RETRO_DEVICE_ID_JOYPAD_MASK),"unconfigured third controller port cannot leak inputs");
+    /* D48: every key of the pad's table, held by a control, is the machine's: exactly the one libretro key it stands for, and neither the joystick nor the
+     * Return of a Start that holds another key. A key typed on the PC keyboard where the control is bound stays the control's. */
+    {
+        const RrhkMachine*m=rrhk_adapter();int k,seen=0,wrong=0,joystick=0;unsigned id,which=0,first_id=0;static unsigned char taken[512];
+        snprintf(player_config,sizeof player_config,"pad-keys-harness.cfg");
+        for(k=0;k<m->guest_key_count;k++){
+            FILE*f;unsigned held_ids=0;
+            if(!m->guest_keys[k].label)continue;
+            f=fopen("pad-keys.cfg","wb");fprintf(f,"Retro-Recomp pad keys 1\np1_%d=%d\n",X_LEFT,m->guest_keys[k].scan);fclose(f);
+            rrhk_pad_keys_load();rrc_pads(X_BIT(X_LEFT),0);
+            for(id=1;id<320;id++)if(guest_key(id)){held_ids++;which=id;}
+            /* RSHIFT and RCTRL are no key of the table; a key is one libretro key, never one another already is. */
+            if(held_ids!=1||which>=512||taken[which]){wrong++;fprintf(stderr,"key %s: %u libretro keys, the last %u\n",m->guest_keys[k].label,held_ids,which);}
+            else taken[which]=1;
+            joystick|=joy(0,RETRO_DEVICE_ID_JOYPAD_LEFT);seen++;if(!first_id)first_id=which;
+        }
+        check(seen>70&&!wrong,"every key of the pad's table is one libretro key of its own");
+        check(!joystick,"a control that holds a key is no joystick direction");
+        {FILE*f=fopen("pad-keys.cfg","wb");fprintf(f,"Retro-Recomp pad keys 1\np1_%d=%d\n",X_ENTER,SDL_SCANCODE_SPACE);fclose(f);}
+        rrhk_pad_keys_load();SDL_JoystickSetVirtualButton(virtual_pad[0],SDL_CONTROLLER_BUTTON_START,1);SDL_JoystickUpdate();next();
+        check(guest_key(RETROK_SPACE)&&!guest_key(RETROK_RETURN),"Start with a key presses that key alone");
+        rrhk_ui()->menu=RRHK_MENU_OPTIONS;check(!guest_key(RETROK_SPACE),"no key of the pad in a menu");rrhk_ui()->menu=0;
+        SDL_JoystickSetVirtualButton(virtual_pad[0],SDL_CONTROLLER_BUTTON_START,0);SDL_JoystickUpdate();
+        remove("pad-keys.cfg");rrhk_pad_keys_load();next();
+        check(!guest_key(RETROK_SPACE)&&!rrhk_pad_key(0,X_ENTER),"no file, no key");
+    }
     /* Actual removal is processed with the kit's hot-plug, while the host still owns its gamecontroller handle. */
     check(SDL_JoystickDetachVirtual(second)==0,"SDL virtual second device detached while host handle is open");next();
     check(instance(0)==ids[0]&&instance(1)==-1,"device-removed event releases only the corresponding controller slot");

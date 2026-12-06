@@ -167,7 +167,7 @@ class CommandLineTests(unittest.TestCase):
         argv = ['RetroRecomp.py', command, str(rom), '--output', str(self.root / 'out')] + ([flag] if flag else [])
         outcome = {'paths': {}, 'summary': None, 'error': None, 'base': None}
         with patch('sys.argv', argv), patch('RetroRecomp.load_preferences', return_value=preference), \
-                patch('RetroRecomp.identify', return_value=item), patch('RetroRecomp.convert_batch', side_effect=convert), \
+                patch('RetroRecomp.identify_all', return_value=[item]), patch('RetroRecomp.convert_batch', side_effect=convert), \
                 patch('RetroRecomp.save_game_language'), patch('retrorecomp.shared_batch.prepare', return_value=outcome), \
                 patch('retrorecomp.online.forget_shared'), patch('sys.stdout'), patch('sys.stderr'):
             self.assertEqual(RetroRecomp.main(), 0)

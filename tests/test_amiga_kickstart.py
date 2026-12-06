@@ -303,6 +303,20 @@ class RequireTests(InstallCase):
                          ('k1.rom', hashlib.sha256(PLAIN).hexdigest(), (K.SWAPPED,)))
         self.assertEqual(K.require(str(folder / 'k1.rom'), archive).sha256, record.sha256)
 
+    def test_the_amiga_500_takes_the_image_a_68000_runs_and_the_1200_keeps_the_slaves_order(self):
+        # The slave names the Amiga 1200's 3.1 first, then the one for the A500, A600 and A2000 (Valhalla); one that names the Amiga 1200's alone gives it back, and
+        # the conversion refuses it (runs_on_68000).
+        info = {name: {'version': version, 'os': '3.1', 'model': name, 'name': name} for name, version in (('a1200', '40.068'), ('a600', '40.063'))}
+        records = [K.Kickstart(Path(name), name, 0x80000, name * 8, 0, crc, info[name], ()) for name, crc in (('a1200', 0x9FF5), ('a600', 0x970C))]
+        entry = {name: {'name': '4006' + name, 'size': 0x80000, 'crc16': crc} for name, crc in (('a1200', 0x9FF5), ('a600', 0x970C))}
+        both = K.Request('Game', 'header', (entry['a1200'], entry['a600']), 17)
+        alone = K.Request('Game', 'header', (entry['a1200'],), 16)
+        with patch.object(K, 'identify', return_value=records), patch('retrorecomp.paths.selected_bios_path', return_value=self.folder):
+            for request, plain, expected in ((both, True, 'a600'), (both, False, 'a1200'), (alone, True, 'a1200'), (alone, False, 'a1200')):
+                with patch.object(K, 'kickstart_request', return_value=request):
+                    self.assertEqual(K.require('x', 'game.lha', plain_68000=plain).file_name, expected, (request.accepted, plain))
+        self.assertEqual([K.runs_on_68000(record) for record in records], [False, True])
+
     def test_a_loadkick_install_wants_a_recognised_kickstart(self):
         archive = self.archive(patched_slave(call=0x4EAD), 'call.lha')
         with self.assertRaises(ValueError) as caught:

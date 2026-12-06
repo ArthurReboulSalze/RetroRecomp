@@ -1,0 +1,134 @@
+# SH-2 (Hitachi SH7604)
+
+The SH-2 is a 32-bit RISC processor with 16-bit instructions, a delay slot after its branches, a 4 KiB cache and a set of on-chip
+modules: interrupt controller, DMA controller, timers and a divider. This page holds what the project knows about it across the
+machines that use it, each point with the file, test or commit that shows it. What one machine does with it stays on that machine's page.
+
+## Contents
+
+1. [Used by](#1-used-by)
+2. [Core and upstream](#2-core-and-upstream)
+3. [How code is found and translated](#3-how-code-is-found-and-translated)
+4. [What stays interpreted, and why](#4-what-stays-interpreted-and-why)
+5. [Semantics and timing](#5-semantics-and-timing)
+6. [Tests and what they show](#6-tests-and-what-they-show)
+
+## 1. Used by
+
+| Machine | SH-2 | Status | Page |
+|---|---|---|---|
+| Sega 32X | two SH7604 (master and slave) sharing memory | experimental, offered in no installation | [SEGA_32X.md](SEGA_32X.md) |
+| Sega Saturn | two SH7604 | in development, not in the converter | [README](../README.md#console-support) |
+
+The chain knows no machine: a board gives it its memory and a device function.
+
+## 2. Core and upstream
+
+- **The core** is [mstan/sh2-recomp-core](https://github.com/mstan/sh2-recomp-core) (MIT), fetched file by file at a pinned
+  revision, each file checked by size and SHA-256, then staged with our anchored edits (`retrorecomp/sh2_core.py`,
+  [licenses/sh2-recomp-core.md](../licenses/sh2-recomp-core.md)). It gives the decoder, the operations of each instruction, the
+  interpreter and the models of the cache and the on-chip registers. An edit whose text has moved upstream refuses the source.
+- **Not taken from it:** its DMA transfers (ours are in `native/sh2_chain/sh2_onchip.c`, with the 16-byte units) and its two code
+  generators. The native runs are written by our chain, `retrorecomp/sh2_chain.py`, with its runtime in
+  `native/sh2_chain/sh2_runtime.c`. All of it entered the repository on 2 December 2026 (`e2298b34`).
+
+## 3. How code is found and translated
+
+- **A native run** is a straight sequence of instructions that can be entered at any of them.
+- **Fetch check:** the bytes the CPU really fetches through the cache model are compared, a cache line at a time, with the words the run
+  was made from.
+- **Where runs live:** code run from the cartridge or the SDRAM, through the cache or around it, and from the cache's data array can
+  have native runs, one set for each view. Around the cache, a run takes one instruction at a time.
+- **Code that changes:** an address may hold several runs. When the words in place are not those of the run that was entered, the run
+  whose words fill the line is taken, else the interpreter.
+- **Waits:** a device may ask the CPU to wait, so that two processors are ordered without a thread. The instruction keeps its word and
+  what it has already read.
+
+## 4. What stays interpreted, and why
+
+- **Changed words:** an instruction whose fetched words differ from every run made for its address goes to the interpreter, and is
+  counted.
+- **A branch in a delay slot** is left to the interpreter
+  (`tests/test_sh2_chain.py`, `test_a_branch_in_a_slot_is_left_to_the_interpreter`).
+
+How much a machine interprets, per game, is on its own page.
+
+## 5. Semantics and timing
+
+**Our edits to the core** follow the Hitachi SH-1/SH-2 Programming Manual (3 September 1996) and the SH7604 Hardware Manual (revision
+4.0), as written in `retrorecomp/sh2_core.py`:
+
+- the five instructions the pinned core does not decode (`CMP/STR`, `ADDV`, `SUBV`, `NEGC`, `TRAPA`) and the entry of an exception;
+- `MAC.W` with the S bit: an overflow also sets the lowest bit of `MACH` (Programming Manual, 6.31). This one is our reading of the
+  manual: no other model and no console have checked it;
+- `MAC.L` with the S bit is left as the core has it, which keeps the lower 48 bits of the accumulator, as the manual says;
+- `RTE` keeps its first long when the second one has to wait, as `MAC` does;
+- `TAS.B` reads around the cache and refuses what is not memory (Hardware Manual, 8.4.4 and table 4.6): a semaphore shared by two CPUs
+  needs it.
+
+**On the chip** (`native/sh2_chain/sh2_onchip.c`, from the hardware manual, `30b99cc7`):
+
+- **Modelled:**
+  - the interrupt controller with its priorities and vectors;
+  - the DMA controller: two channels, every unit size, both bus modes, requests by level or by edge;
+  - the free-running timer, the watchdog and interval timer, the refresh timer and the divider, with their interrupts;
+  - the address errors of a wrong access size;
+  - the user break controller's registers, which keep their words as storage, as the manual says (`785c13e6`). No break is made.
+  - An access to a register that nothing models is counted.
+  - During a DMA burst the CPU waits, where a real one may go on from its cache.
+- **Not modelled:** NMI, user breaks, external interrupt vectors, receiving or interrupting through the serial interface, and
+  single-address DMA.
+
+**Timing:** the wait states and the cache refill times are placeholders. No SH-2 timing has been measured.
+
+## 6. Tests and what they show
+
+**`tools/sh2_chain_selftest.py`** runs random programs side by side: in the interpreter, in the native runs, in both with a device that
+answers WAIT at random, and once more with the state saved and loaded at each stop. After every slice it compares registers, states,
+the cache with its replacement order, memory, the device accesses with their times, and the counts.
+- **What the programs do:** rewrite their own code through both views of the cache, run code from the data array and around the cache,
+  sleep, trap, take interrupts and address errors, and drive the DMA controller, the timers and the divider.
+- **Two CPUs** that only talk through registers: the trace must not depend on how they are interleaved.
+- **Needs a C compiler**, so the public CI does not run it. `tests/test_sh2_chain.py` checks the instruction table, the planner and the
+  generated runs, and runs the short level when a toolchain is present. It does not run `--defects`.
+
+**Known defects, kept as checks.** `--defects` puts each defect of the `DEFECTS` table back on a copy of the sources, and fails if
+the checks miss one.
+
+| # | Defect | Fixed in |
+|---|---|---|
+| 1 | an interrupt held over a retried (waiting) instruction is forgotten | `e2298b34` (the prototype was fixed before its first commit) |
+| 2 | a held interrupt survives the jump to the next run | `e2298b34` |
+| 3 | an instruction the interpreter began is finished by the native code of the old word | `e2298b34` |
+| 4 | an entry no run knows is taken for a fault | `e2298b34` |
+| 5 | `RTE` reads its first long twice | `e2298b34` |
+| 6 | the slot of a rewritten branch leaves to the old target | `e2298b34` |
+| 7 | a divider interrupt that was withdrawn is taken | between `30b99cc7` and `b11e0760` |
+| 8 | `TAS.B` reads its byte in the cache | between `30b99cc7` and `b11e0760` |
+| 9 | a version of the data array is taken without looking at its words | between `30b99cc7` and `b11e0760` |
+| 10 | a version that waited is finished by another | between `30b99cc7` and `b11e0760` |
+| 11 | a DMA unit that waited begins again | between `30b99cc7` and `b11e0760` |
+
+Defects 1 to 6 were found by the SH-2 gate on 2 December 2026, the others with the on-chip modules and the cache. A local run saw 11
+of 11 at `b11e0760`; its log is not in the repository.
+
+**The on-chip modules** have directed checks whose answers come from the hardware manual (`native/sh2_chain/sh2_onchip_checks.c`,
+`30b99cc7`, extended in `785c13e6`). They cover:
+- the interrupt priorities and vectors;
+- the DMA controller;
+- the free-running, watchdog, interval and refresh timers;
+- the divider;
+- the address errors;
+- the user break registers kept as storage.
+
+**What this shows, and what it does not.** The random programs show that the native code does what the interpreter does, not that
+either is a real SH-2: both expand the same pinned operations. The directed checks follow the manual. Two independent sources were
+planned and have **not run**, so no case count exists: another model's instruction bodies, and the SingleStepTests vectors. These cases
+have been read and never run, so they stay open:
+- `MAC.W` and `MAC.L` with the S bit;
+- `BT/S` and `BF/S` not taken;
+- `DIV1` with the same register as source and destination;
+- the PC saved by `TRAPA` and by an illegal slot.
+
+What a machine has run on real code (for the 32X, a replay of seven cartridges and the conversions' comparisons with their reference)
+is on that machine's page.

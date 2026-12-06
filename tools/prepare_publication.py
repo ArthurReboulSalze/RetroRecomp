@@ -29,15 +29,22 @@ tools/fetch_psx_vectors.py tools/psx_vector_selftest.py tests/test_psx_vector_se
 native/gba_vector_checks/ss_common.h native/gba_vector_checks/ss_gen.cpp native/gba_vector_checks/ss_run.cpp
 native/gba_vector_checks/ss_interp.cpp
 retrorecomp/pce_rom.py retrorecomp/pce_conversion.py retrorecomp/route_start.py retrorecomp/pce_knowledge.py retrorecomp/systems/pc_engine.py
+retrorecomp/disc_pack.py retrorecomp/disc_encoder.py native/disc_pack_sector.c native/disc_pack_sound.c native/disc_pack_encoder/disc_pack_encoder.c tests/test_disc_encoder.py native/disc_pack.c native/disc_pack.h native/disc_pack_checks.c tests/test_disc_pack.py tools/disc_pack_selftest.py
+retrorecomp/cdi.py retrorecomp/cdi_conversion.py retrorecomp/cdi_disc.py retrorecomp/cdi_rom.py retrorecomp/systems/philips_cdi.py tests/test_cdi_disc.py docs/CDI.md
+retrorecomp/cdi_engine.py tests/test_cdi_engine.py licenses/cdipc.md native/cdi_machine/cdi_access.inc native/cdi_machine/cdi_disc.c native/cdi_machine/cdi_dvc_absent.c native/cdi_machine/cdi_machine.c native/cdi_machine/cdi_machine.h
+retrorecomp/cdi_translate.py tools/cdi_translate_selftest.py tests/test_cdi_translate.py native/cdi_machine/cdi_regions.h native/cdi_machine/cdi_regions.inc
+native/cdi_machine/cdi_regions_check.inc native/cdi_translate_checks.inc licenses/m68k-recomp-core-scc68070.md
+retrorecomp/cdi_codegen.py tests/test_cdi_codegen.py native/cdi_machine/cdi_steps.c native/cdi_machine/cdi_steps.h retrorecomp/cdi_build.py retrorecomp/cdi_static.py
+native/cdi_machine/cdi_game.c native/cdi_machine/cdi_host.h native/hostkit/adapters/rrhk_cdi.c tests/test_cdi_conversion.py
 retrorecomp/pcecd.py retrorecomp/pcecd_build.py retrorecomp/pcecd_card.py retrorecomp/cd_chd.py retrorecomp/pcecd_conversion.py retrorecomp/pcecd_disc.py retrorecomp/systems/pc_engine_cd.py
 tests/test_pcecd_disc.py tests/test_pcecd_build.py tests/test_pcecd_routes.py retrorecomp/pcecd_routes.py tools/pcecd_fallback_cost.py docs/PC_ENGINE_CD.md native/hostkit/adapters/rrhk_pcecd.c native/pcecd_disc.cpp native/pcecd_disc.h native/pcecd_pack.c native/pcecd_pack.h native/pcecd_disc_checks.cpp tools/pcecd_disc_selftest.py tools/pcecd_snapshot_selftest.py tools/pcecd_multitap_probe.py native/pcecd_mame_probe.cpp tools/pcecd_mame_compare.py
-licenses/pcenginerecomp.md licenses/libchdr.md tests/test_pc_engine.py docs/PC_ENGINE.md
+licenses/pcenginerecomp.md licenses/libchdr.md licenses/disc-decoders.md tests/test_pc_engine.py docs/PC_ENGINE.md
 native/pce_engine/adpcm.cpp native/pce_engine/block.cpp native/pce_engine/pcm.cpp native/pce_engine/raster.cpp native/pce_engine/runtime.cpp native/pce_engine/scanline.cpp native/pce_engine/scsi.cpp native/pce_engine/video.cpp retrorecomp/pce_build.py native/pce_main.c native/pce_machine.cpp native/pce_machine.h native/pce_machine_internal.hpp native/pce_snapshot.cpp native/pce_snapshot.h
 native/pce_backup.c native/pce_backup.h
 native/cart_save.c native/cart_save.h native/cart_save_checks.c tools/cart_save_selftest.py native/save_set_aside.c native/save_set_aside.h
 native/hostkit/adapters/rrhk_pce.c
 retrorecomp/systems/scummvm.py retrorecomp/scummvm_build.py retrorecomp/scummvm_disc.py retrorecomp/scummvm_export.py docs/SCUMMVM.md
-native/scummvm/LICENSE native/scummvm/README.md native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch native/scummvm/patches/0002-retrorecomp-options-page.patch native/scummvm/patches/0003-retrorecomp-theme-colours.patch native/scummvm/patches/0004-retrorecomp-crt-looks.patch native/scummvm/patches/0005-retrorecomp-game-profiles.patch native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch native/scummvm/libmad/md_size.diff native/scummvm/libmad/length-check.patch
+native/scummvm/LICENSE native/scummvm/README.md native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch native/scummvm/patches/0002-retrorecomp-options-page.patch native/scummvm/patches/0003-retrorecomp-theme-colours.patch native/scummvm/patches/0004-retrorecomp-crt-looks.patch native/scummvm/patches/0005-retrorecomp-game-profiles.patch native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch native/scummvm/patches/0007-retrorecomp-crt-light.patch native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch native/scummvm/patches/0009-retrorecomp-f3-looks.patch native/scummvm/libmad/md_size.diff native/scummvm/libmad/length-check.patch
 licenses/scummvm.md licenses/freetype.md licenses/audio-decoders.md tools/build_scummvm_source_archive.py tests/test_scummvm_export.py
 retrorecomp/psx.py retrorecomp/psx_bios.py retrorecomp/psx_disc.py retrorecomp/systems/psx.py
 retrorecomp/chd_native.py native/chd_sectors/chd_sectors.c tests/test_psx_chd.py
@@ -138,7 +145,7 @@ native/n64_machine/n64_session.cpp native/n64_machine/n64_session.h native/libre
 native/n64_machine/glue/parallel_glue.cpp native/n64_machine/glue/parallel.h native/n64_machine/glue/libretro_private.h
 native/n64_machine/glue/libretro_memory.h native/n64_machine/glue/osal_export.h native/n64_machine/glue/GLideN64_libretro.h
 native/hostkit/adapters/rrhk_n64.inc licenses/mupen64plus-next.md tests/test_n64_profile.py tests/test_n64_native.py tools/n64_saves_check.py tools/n64_cpu_tests.py
-tools/n64_sticks_selftest.py tools/n64_sticks/checks.c tests/test_n64_sticks.py
+tools/n64_sticks_selftest.py tools/n64_sticks/checks.c tests/test_n64_sticks.py tests/test_vulkan_picture.py
 tools/x68000_fixtures.py tools/x68000_fixture_disk.py tools/x68000_programs.py
 tools/x68000_hardware_check.py tools/x68000_native_check.py tools/x68000_session_check.py
 tests/test_x68000_conversion.py tests/test_x68000_fixture_disk.py tests/test_x68000_fixtures.py
@@ -146,7 +153,7 @@ tests/test_x68000_media.py tests/test_x68000_media_formats.py tests/test_x68000_
 tests/test_x68000_program.py tests/test_x68000_programs.py tests/test_x68000_reference.py
 tests/test_x68000_reference_check.py tests/test_x68000_state.py tests/test_x68000_controls.py
 tests/x68000_controls_harness.c tests/x68000_menu_harness.c tests/test_x68000_liveness.py tests/test_x68000_payload.py tests/x68000_payload_harness.c
-tests/test_x68000_picture_line.py tests/test_x68000_play_routes.py tests/x68000_picture_line_harness.c tests/test_x68000_dmac.py tests/test_x68000_sprite_dirty.py tests/x68000_base_harness.py tests/x68000_dmac_harness.c tests/x68000_sprite_dirty_harness.c tests/test_x68000_redraw_marks.py tests/x68000_redraw_marks_harness.c tests/test_x68000_text_line.py tests/x68000_text_line_harness.c tests/test_x68000_adpcm.py tests/x68000_adpcm_harness.c
+tests/test_x68000_picture_line.py tests/test_x68000_play_routes.py tests/x68000_picture_line_harness.c tests/test_x68000_dmac.py tests/test_x68000_sprite_dirty.py tests/x68000_base_harness.py tests/x68000_dmac_harness.c tests/x68000_sprite_dirty_harness.c tests/test_x68000_redraw_marks.py tests/x68000_redraw_marks_harness.c tests/test_x68000_text_line.py tests/x68000_text_line_harness.c tests/test_x68000_adpcm.py tests/x68000_adpcm_harness.c tests/test_x68000_keyboard.py tests/x68000_keyboard_harness.c
 native/autofire.h tools/autofire_selftest.py tests/test_autofire.py tools/start_select_selftest.py
 native/game_options.h native/audio_filter.h native/audio_cushion.h
 native/player_gamepad.c retrorecomp/player_gamepad.py tools/build_player_gamepad.py tools/build_splash.py
@@ -158,10 +165,11 @@ tests/test_installers.py docs/INSTALLING.md
 retrorecomp/compiled_games.py retrorecomp/compiled_games_view.py retrorecomp/memory_view.py retrorecomp/game_removal.py tests/test_game_removal.py tests/test_reportless_games.py
 retrorecomp/compatibility.py assets/release-stamps.json tools/release_stamps.py tests/test_compatibility.py
 retrorecomp/game_details.py retrorecomp/game_metadata.py retrorecomp/game_card_view.py retrorecomp/rom_sources.py
-tests/test_game_cards.py tests/test_disk_sets.py tests/test_auto_detection.py tests/test_x68000_identification.py tests/test_firmware_not_games.py
+tests/test_game_cards.py tests/test_disk_sets.py tests/test_auto_detection.py tests/test_bulk_detection.py tests/test_x68000_identification.py tests/test_firmware_not_games.py
 docs/COMPILED_GAMES.md docs/UPGRADES.md docs/UPGRADES_HISTORY.md docs/UPGRADES_HISTORY_OLDER.md
 docs/AGENT_TEAM.md
 tools/qualification_gauges.py tests/test_qualification_gauges.py
+tools/test_rom_results.py tests/test_test_rom_results.py
 MEDIAS/RetroRecomp_UI_1.1.5.jpg
 tests/test_compiled_games.py
 retrorecomp/credits_demo.py retrorecomp/credits_music.py retrorecomp/dialogs.py
@@ -183,7 +191,7 @@ native/runtime_i18n.h native/runtime_catalog.inc
 assets/locales/fr.json assets/locales/it.json assets/locales/es.json assets/locales/de.json
 assets/locales/zh.json assets/locales/ja.json assets/locales/ru.json
 assets/board-trophy.png assets/board-gem-gold.png assets/board-gem-platinum.png assets/board-gem-diamond.png
-assets/discord-symbol-white.png
+assets/discord-symbol-white.png assets/Retro-Recomp-splash.png
 assets/RetroRecomp-UI-JP.otf assets/RetroRecomp-UI-SC.otf assets/font-coverage.json licenses/Noto.md
 assets/RetroRecomp-Mono.ttf licenses/ShareTechMono.md
 native/paths_posix.inc native/learning_posix.c native/font6x10.h native/font10x20.h
@@ -196,6 +204,7 @@ retrorecomp/queue_state.py tests/test_queue_state.py tests/test_console_jobs.py
 retrorecomp/live_queue.py tests/test_live_queue.py tests/test_queue_live_window.py
 retrorecomp/run_priority.py tests/test_run_priority.py
 retrorecomp/cover_apply.py retrorecomp/cover_start.py tests/test_cover_apply.py
+retrorecomp/game_titles.py retrorecomp/gui_titles.py retrorecomp/gui_cover_search.py tests/test_game_titles.py tests/test_gui_titles.py
 tools/queue_recovery_selftest.py
 tests/test_freshness.py
 tests/test_gui_shutdown.py
@@ -215,7 +224,7 @@ docs/RUNTIME_FEEDBACK.md
 docs/INDEX.md tools/check_doc_links.py tools/status_lint.py tests/test_doc_links.py tests/test_status_lint.py
 docs/UPSTREAMS.md retrorecomp/upstreams.py tools/check_upstreams.py tests/test_upstreams.py
 docs/CONTROLS.md docs/MULTIPLAYER.md docs/ROADMAP.md docs/RELEASE_NOTES.md docs/SYSTEM_PROFILES.md docs/GAME_GEAR.md docs/GAME_BOY.md docs/NES.md
-docs/MASTER_SYSTEM.md docs/MEGADRIVE.md docs/CPU_68000.md docs/CPU_Z80.md docs/CPU_6502.md docs/CPU_SM83.md docs/CPU_65816_SPC700.md
+docs/MASTER_SYSTEM.md docs/MEGADRIVE.md docs/CPU_68000.md docs/CPU_Z80.md docs/CPU_6502.md docs/CPU_SM83.md docs/CPU_65816_SPC700.md docs/CPU_SH2.md
 docs/NES_LOG.md docs/GAME_BOY_LOG.md docs/NEOGEO_LOG.md docs/SNES_LOG.md docs/MEGADRIVE_LOG.md docs/CPS1_LOG.md docs/SCREENSHOTS.md
 MEDIAS/RetroRecomp_logo.png MEDIAS/RetroRecomp_ban.png
 MEDIAS/RetroRecomp_logo_outlined.png MEDIAS/RetroRecomp_cartridge_rr.png MEDIAS/RetroRecomp_header_dark.png MEDIAS/RetroRecomp_header_light.png MEDIAS/RetroRecomp_consoles.png
@@ -263,9 +272,9 @@ tests/test_leaderboard.py
 retrorecomp/gui_estimates.py retrorecomp/time_estimates.py assets/conversion-times.json tools/conversion_times.py tests/test_time_estimates.py
 retrorecomp/gui_firmware.py retrorecomp/firmware_search.py tests/test_firmware_search.py
 retrorecomp/gui_covers.py tests/test_gui_covers.py
-retrorecomp/gui_front_end.py retrorecomp/front_end.py retrorecomp/front_end_view.py retrorecomp/front_end_menu.py tests/test_front_end.py retrorecomp/gui_icons.py
-retrorecomp/gui_multiplayer.py retrorecomp/multiplayer_view.py tests/test_multiplayer_view.py tests/test_toolbar.py retrorecomp/rounded_ui.py retrorecomp/rounded_skin.py tests/test_rounded_skin.py tests/test_window_scale.py tests/test_window_fit.py tests/tk_cleanup.py tests/pinned_sources.py tests/test_data_directory_guard.py
-retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py tests/test_game_profiles.py
+retrorecomp/gui_front_end.py retrorecomp/front_end.py retrorecomp/front_end_view.py retrorecomp/front_end_common.py retrorecomp/front_end_drawing.py retrorecomp/front_end_actions.py retrorecomp/front_end_menu.py tests/test_front_end.py retrorecomp/gui_icons.py
+retrorecomp/gui_multiplayer.py retrorecomp/multiplayer_view.py retrorecomp/multiplayer_common.py retrorecomp/multiplayer_setup.py retrorecomp/multiplayer_lobby.py retrorecomp/multiplayer_nearby.py tests/test_multiplayer_nearby.py tests/test_multiplayer_view.py tests/test_toolbar.py retrorecomp/rounded_ui.py retrorecomp/rounded_skin.py tests/test_rounded_skin.py tests/test_window_scale.py tests/test_window_fit.py tests/tk_cleanup.py tests/pinned_sources.py tests/test_data_directory_guard.py
+retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py retrorecomp/device_settings.py tests/test_device_settings.py tests/test_gun_declarations.py tests/test_game_profiles.py
 retrorecomp/cli_support.py retrorecomp/cli_commands.py retrorecomp/cli_doctor.py retrorecomp/base_sync.py tests/test_cli.py docs/COMMAND_LINE.md
 retrorecomp/closing_card_view.py tests/test_closing_card.py
 retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py retrorecomp/themes.py tests/test_themes.py tests/test_options_restart.py
@@ -274,16 +283,16 @@ retrorecomp/nes_build.py tests/test_nes_build.py
 retrorecomp/library.py retrorecomp/knowledge.py tests/test_imported_store.py retrorecomp/paths.py retrorecomp/publishing.py retrorecomp/packing.py tests/test_packing.py tests/test_compress_option.py tests/test_options_columns.py tests/test_console_menu.py
 assets/compilation-knowledge.json.gz tools/build_compilation_knowledge.py tests/test_knowledge.py docs/COMPILATION_LIBRARY.md
 tests/test_qualified_bank.py
-retrorecomp/knowledge_build.py retrorecomp/knowledge_exchange.py tests/test_knowledge_exchange.py
+retrorecomp/knowledge_build.py retrorecomp/knowledge_exchange.py retrorecomp/knowledge_document.py retrorecomp/knowledge_base_archive.py retrorecomp/kept_base.py tests/test_kept_base.py retrorecomp/base_download.py tests/test_base_download.py tests/test_knowledge_exchange.py
 retrorecomp/path_profiles.py tests/test_paths_schema.py tests/test_paths_exchange.py
-retrorecomp/online.py retrorecomp/tls_roots.py tests/test_tls_roots.py retrorecomp/shared_batch.py tests/test_online.py tests/test_shared_sync.py
+retrorecomp/online.py retrorecomp/online_link.py retrorecomp/online_account.py retrorecomp/online_board.py retrorecomp/online_sharing.py retrorecomp/online_base.py retrorecomp/online_reports.py retrorecomp/service_link.py retrorecomp/report_queue.py tests/test_report_queue.py tests/test_service_link.py retrorecomp/tls_roots.py tests/test_tls_roots.py retrorecomp/shared_batch.py tests/test_online.py tests/test_shared_sync.py
 tests/test_problem_reports.py tests/test_gui_player.py tests/test_gui_state.py tests/test_gui_pulse_logo.py tests/test_scan_levels_read.py tests/test_shop_display.py tests/test_conversion_rewards.py tests/test_offered_hints.py tests/test_sega_functions_gate.py tests/test_shared_base.py tests/test_base_store.py tests/test_shared_ng.py
 retrorecomp/gameboy_host.py
 retrorecomp/report_schema.py tests/test_report_schema.py tests/test_report_writers.py
 retrorecomp/timings.py tests/test_timings.py
-retrorecomp/core_budget.py tests/test_core_budget.py
+retrorecomp/core_budget.py tests/test_core_budget.py retrorecomp/route_verdict.py tests/test_route_verdict.py
 retrorecomp/object_store.py retrorecomp/gui_object_store.py tests/test_object_store.py
-retrorecomp/simulation_identity.py tests/test_simulation_identity.py tools/simulation_identity_selftest.py
+retrorecomp/simulation_identity.py tests/test_simulation_identity.py tools/simulation_identity_selftest.py retrorecomp/special_controls.py tests/test_special_controls.py
 retrorecomp/netplay_recipe.py tests/test_netplay_recipe.py tools/netplay_recipe_selftest.py
 retrorecomp/netplay/__init__.py retrorecomp/netplay/session_pipe.py retrorecomp/netplay/session_game.py
 retrorecomp/netplay/input_records.py retrorecomp/netplay/session_transport.py retrorecomp/netplay/link_simulator.py
@@ -293,13 +302,14 @@ retrorecomp/netplay/time_sync.py retrorecomp/netplay/worker_channel.py retroreco
 retrorecomp/netplay/worker_client.py retrorecomp/netplay/scripted_inputs.py tests/test_netplay_worker.py
 retrorecomp/netplay/launch.py tests/test_netplay_security.py
 retrorecomp/netplay/rollback.py tests/test_netplay_rollback.py tools/netplay_rollback_selftest.py
-retrorecomp/netplay/invitation.py retrorecomp/netplay/internet_key.py retrorecomp/netplay/reach.py retrorecomp/netplay/firewall_check.py retrorecomp/netplay/handshake.py retrorecomp/netplay/sealing.py retrorecomp/netplay/control.py
+retrorecomp/netplay/invitation.py retrorecomp/netplay/internet_key.py retrorecomp/netplay/reach.py retrorecomp/netplay/adapters.py retrorecomp/netplay/firewall_check.py retrorecomp/netplay/handshake.py retrorecomp/netplay/sealing.py retrorecomp/netplay/control.py
 retrorecomp/netplay/datagram.py retrorecomp/netplay/limits.py retrorecomp/netplay/room_log.py
 retrorecomp/netplay/lan_transport.py retrorecomp/netplay/room_worker.py retrorecomp/netplay/room_cli.py retrorecomp/netplay/lag_link.py
-tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
+tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_adapters.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
 retrorecomp/netplay/lobby.py retrorecomp/netplay/lobby_check.py retrorecomp/netplay/lobby_client.py
 tests/test_netplay_lobby.py tests/test_netplay_lobby_loopback.py
 retrorecomp/netplay/seat_map.py retrorecomp/netplay/gun_modes.py tests/test_netplay_seat_map.py
+retrorecomp/netplay/nearby.py retrorecomp/netplay/nearby_transport.py tests/test_netplay_nearby.py tests/test_netplay_nearby_transport.py
 retrorecomp/tooltips.py retrorecomp/validation.py retrorecomp/windows.py
 retrorecomp/dropfiles.py tests/test_dropfiles.py tests/test_popup_menu.py
 native/snes_dsp1_projection.inc
@@ -348,7 +358,7 @@ native/pce_huc6280_native_checks.cpp tools/pce_huc6280_native_vector_selftest.py
 native/pce_snapshot_checks.cpp tools/pce_snapshot_selftest.py tools/pce_snapshot_rom.py tests/test_pce_snapshot.py
 tools/gameboy_ei_check.py tests/test_gameboy_ei_delay.py
 native/gb_state_compare.h native/gb_halt_checks.c tools/gameboy_halt_selftest.py tests/test_gameboy_halt_bound.py
-native/gb_ppu_object_span.h native/gb_ppu_span_checks.c native/gbc_hardware_checks.c tools/gameboy_color_selftest.py tests/test_gameboy_color.py tests/test_gameboy_color_hardware.py tools/gameboy_ppu_span_selftest.py tests/test_gameboy_perf.py native/gb_digest.h native/gb_machine_state.h native/gb_machine_checks.c tools/gameboy_machine_selftest.py tests/test_gameboy_machine_state.py
+native/wide_digest.h tools/wide_digest_selftest.py tests/test_wide_digest.py native/gb_ppu_object_span.h native/gb_ppu_span_checks.c native/gbc_hardware_checks.c tools/gameboy_color_selftest.py tests/test_gameboy_color.py tests/test_gameboy_color_hardware.py tools/gameboy_ppu_span_selftest.py tests/test_gameboy_perf.py native/gb_digest.h native/gb_machine_state.h native/gb_machine_checks.c tools/gameboy_machine_selftest.py tests/test_gameboy_machine_state.py
 native/gb_link.h native/gb_link_checks.c native/gbc_link_checks.c tools/gameboy_link_selftest.py tools/gameboy_link_play.py tests/test_gameboy_link.py
 tests/test_gameboy_helper_counts.py
 tools/gameboy_campaign.py tools/gameboy_cross_os.py tests/test_gameboy_cross_os.py
@@ -368,11 +378,11 @@ retrorecomp/m68000.py native/m68000_state_helpers.h native/m68000_backend.h nati
 native/m68000_backend_checks.c tools/m68000_backend_selftest.py
 native/m68000_decode_rules_checks.c tools/m68000_decode_rules_selftest.py
 retrorecomp/neogeo.py retrorecomp/neogeo_build.py retrorecomp/systems/neogeo.py
-retrorecomp/neogeo_catalogue.py retrorecomp/neogeo_conversion.py
+retrorecomp/neogeo_catalogue.py retrorecomp/neogeo_conversion.py retrorecomp/neogeo_enhanced_sound.py
 retrorecomp/neogeo_state_checks.py retrorecomp/neogeo_knowledge.py
 retrorecomp/neogeo_optimization.py
 retrorecomp/neogeo_persistence_checks.py
-tests/test_neogeo_converter.py tools/build_neogeo_knowledge.py
+tests/test_neogeo_enhanced_sound.py tests/test_neogeo_converter.py tools/build_neogeo_knowledge.py
 assets/neogeo-catalogue.json
 native/neogeo_input.h native/neogeo_lithogen.c native/neogeo_main.c native/neogeo_reference.h native/neogeo_reference.c
 tools/neogeo_prototype.py tools/neogeo_qualification.py tests/test_neogeo.py docs/NEOGEO.md
@@ -394,9 +404,69 @@ tools/neogeo_state_selftest.py tools/neogeo_host_selftest.py tools/neogeo_contro
 tools/neogeo_m68000_selftest.py tools/neogeo_z80_selftest.py tests/test_neogeo_native.py
 retrorecomp/cps1.py retrorecomp/cps1_catalogue.py assets/cps1-catalogue.json
 retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py
+retrorecomp/systems/konami.py retrorecomp/konami_sets.py retrorecomp/konami_catalogue.py retrorecomp/konami_machine.py native/konami_machine/konami_arcade.c assets/konami-catalogue.json
+tools/build_konami_catalogue.py licenses/konami-machine.md docs/KONAMI.md tests/test_konami.py
+retrorecomp/systems/konami_gx400.py retrorecomp/gx400.py retrorecomp/konami_routes.py retrorecomp/gx400_board.py retrorecomp/gx400_catalogue.py assets/gx400-catalogue.json tools/build_gx400_catalogue.py
+licenses/konami-gx400.md docs/KONAMI_GX400.md tests/test_gx400.py tools/gx400_chips_selftest.py native/gx400_machine/gx400_chip_checks.c native/gx400_machine/gx400_arcade.c
+native/gx400_machine/gx400_board.c native/gx400_machine/gx400_board.h native/gx400_machine/gx400_video.c native/gx400_machine/gx400_video.h
+native/gx400_machine/gx400_psg.c native/gx400_machine/gx400_psg.h native/k051649/k051649.c native/k051649/k051649.h native/ym_opl/ym_opl.cpp native/ym_opl/ym_opl.h retrorecomp/ym_opl.py
+native/gx400_machine/vlm5030.c native/gx400_machine/vlm5030.h native/gx400_machine/vlm5030_tables.h native/konami_machine/konami_walk.h
+retrorecomp/systems/sega_system16.py retrorecomp/sys16.py retrorecomp/sys16_catalogue.py retrorecomp/sys18_catalogue.py assets/sys16-catalogue.json assets/sys18-catalogue.json
+tools/build_sys16_catalogue.py tests/test_sys16.py docs/SEGA_SYSTEM16.md licenses/sega-system16.md
+native/upd7759/upd7759.h native/upd7759/upd7759.c native/upd7759_checks.c tools/upd7759_selftest.py licenses/sega-arcade.md tests/test_arcade_chips.py
+native/rf5c68/rf5c68.h native/rf5c68/rf5c68.c native/sega_arcade/sega_io_5296.h native/sega_arcade/sega_io_5296.c native/sega_chip_checks.c
+native/ym_opn/ym_opn.h native/ym_opn/ym_opn.cpp native/ym_opn_checks.cpp retrorecomp/ym_opm.py retrorecomp/ym_opn.py tools/ym_opn_selftest.py tools/sega_chips_selftest.py
+native/sega_arcade/sega_315_5195.h native/sega_arcade/sega_315_5195.c native/sega_arcade/sega16_video.h native/sega_arcade/sega16_video.c native/sega16_checks.c
+native/arcade_player/arcade_board.h native/arcade_player/arcade_core.h native/arcade_player/arcade_core.c native/arcade_player/arcade_main.c native/arcade_player/arcade_window.h
+native/arcade_player/arcade_dip_page.h native/arcade_player/arcade_dip_page.c native/arcade_player/arcade_saves.h native/arcade_player/arcade_saves.c
+native/arcade_player/arcade_hints.h native/arcade_player/arcade_hints.c retrorecomp/arcade_hints.py tests/test_arcade_hints.py tests/test_arcade_receipt.py
+native/arcade_player/arcade_saves_checks.c tools/arcade_saves_selftest.py tests/test_arcade_saves.py
+native/hostkit/adapters/rrhk_arcade.c native/arcade_player_checks.c retrorecomp/arcade_machine.py retrorecomp/arcade_regions.py retrorecomp/arcade_game.py retrorecomp/arcade_conversion.py
+tools/arcade_player_selftest.py tests/test_arcade_player.py docs/ARCADE_PLAYER.md native/sys16_board.c
+native/mcs48/mcs48.c native/mcs48/mcs48.h native/sys16_core.inc native/sys16a_machine.c
+native/sys16_machine.h native/sys16b_machine.c native/sys18_machine.c native/sega_arcade/sega_vdp18.c native/sega_arcade/sega_vdp18.h native/sys16_probe.c native/sys16_probe_guns.h native/sys18_guns.h native/sys16_bat.h retrorecomp/sys16_board.py retrorecomp/sys16_project.py retrorecomp/sys18_board.py tools/sys16_probe.py tools/sys16_mame_compare.py tools/sega16_selftest.py
+native/z80_board_cpu.h native/z80_board_cpu.c native/z80_board_checks.c retrorecomp/z80_boards.py tools/z80_boards_selftest.py tests/test_z80_boards.py
+retrorecomp/konami_board.py tests/test_konami_board.py tools/konami_mame_compare.py tests/test_konami_mame_compare.py tools/konami_chips_selftest.py
+native/konami_machine/k007232.c native/konami_machine/k007232.h native/konami_machine/k051960.c native/konami_machine/k051960.h native/konami_machine/k052109.c native/konami_machine/k052109.h native/konami_machine/konami_board.c native/konami_machine/konami_board.h native/konami_machine/konami_probe.c native/konami_machine/konami_chip_checks.c
+native/konami_machine/er5911.c native/konami_machine/er5911.h native/konami_machine/k053245.c native/konami_machine/k053245.h native/konami_machine/k053260.c native/konami_machine/k053260.h native/konami_machine/k054000.c native/konami_machine/k054000.h native/konami_machine/konami_board2.c native/konami_machine/konami_board3.c native/konami_machine/konami_board4.c native/konami_machine/konami_volumes.h native/konami_machine/k053247.c native/konami_machine/k053247.h native/konami_machine/k054539.c native/konami_machine/k054539.h native/konami_machine/konami_internal.h native/konami_machine/konami_zoom.h native/konami_machine/sprite_cell.h
+retrorecomp/systems/mega_cd.py retrorecomp/megacd.py retrorecomp/megacd_bios.py retrorecomp/megacd_disc.py retrorecomp/megacd_engine.py retrorecomp/megacd_conversion.py
+licenses/segacdrecomp.md docs/MEGACD.md tests/test_megacd.py retrorecomp/megacd_build.py retrorecomp/megacd_patches.py retrorecomp/megacd_player.py retrorecomp/megacd_routes.py native/hostkit/adapters/rrhk_megacd.c
+native/megacd_machine/megacd_backup.c native/megacd_machine/megacd_backup.h native/megacd_machine/megacd_format.c native/megacd_machine/megacd_main.c native/megacd_machine/megacd_sound.cpp native/megacd_machine/megacd_sound.h
+native/megacd_machine/megacd_disc.c native/megacd_machine/megacd_disc.h native/megacd_machine/megacd_gun.c native/megacd_machine/megacd_gun.h native/megacd_machine/retro_console16.h native/megacd_machine/megacd_machine.c native/megacd_machine/megacd_machine.h native/megacd_machine/megacd_no_steps.c native/megacd_machine/megacd_probe.c native/megacd_machine/megacd_state.c native/megacd_machine/megacd_steps.c native/megacd_machine/megacd_z80.c native/megacd_machine/megacd_z80.h
+tests/test_megacd_engine.py tests/test_megacd_receipt.py tools/megacd_machine_selftest.py tools/megacd_m68000_vectors.py
 retrorecomp/cps2.py retrorecomp/cps2_catalogue.py assets/cps2-catalogue.json tools/build_cps2_catalogue.py tests/test_cps2.py
 retrorecomp/cps2_crypt.py retrorecomp/cps2_knowledge.py retrorecomp/cps2_tables.py tools/build_cps2_tables.py tools/cps2_crypt_check.py tests/test_cps2_crypt.py tests/test_cps2_knowledge.py
 retrorecomp/zip_sets.py tests/test_zip_sets.py
+retrorecomp/systems/sega_32x.py retrorecomp/s32x.py tests/test_s32x_profile.py docs/SEGA_32X.md
+retrorecomp/s32x_board.py tools/s32x_board_selftest.py tests/test_s32x_board.py licenses/s32x-machine.md
+retrorecomp/s32x_build.py retrorecomp/s32x_conversion.py retrorecomp/s32x_patch.py retrorecomp/s32x_sh2.py tools/s32x_join_selftest.py tests/test_s32x_join.py native/s32x_machine/s32x_md.c native/s32x_machine/s32x_md.h
+native/s32x_machine/s32x_board.h native/s32x_machine/s32x_board.c native/s32x_machine/s32x_board_checks.c
+retrorecomp/sh2_chain.py retrorecomp/sh2_core.py retrorecomp/sh2_decode.py tools/sh2_chain_selftest.py tests/test_sh2_chain.py licenses/sh2-recomp-core.md
+native/sh2_chain/sh2_runtime.h native/sh2_chain/sh2_runtime.c native/sh2_chain/sh2_native_ops.h native/sh2_chain/sh2_chain_checks.c native/sh2_chain/sh2_decode_dump.c native/sh2_chain/sh2_onchip.c native/sh2_chain/sh2_onchip_checks.c
+retrorecomp/systems/sega_system32.py retrorecomp/sys32.py retrorecomp/sys32_catalogue.py assets/sys32-catalogue.json tools/build_sys32_catalogue.py
+licenses/sys32-mame.md docs/SYSTEM32.md tests/test_sys32_profile.py tests/test_sys32_v60.py
+retrorecomp/sys32_board.py retrorecomp/sys32_mame.py retrorecomp/sys32_v60.py tools/sys32_probe.py tools/sys32_v60_selftest.py
+native/sys32_machine/mame/corefloat.h native/sys32_machine/mame/emu.h native/sys32_machine/sys32_board.c native/sys32_machine/sys32_board.h
+native/sys32_machine/sys32_eeprom.c native/sys32_machine/sys32_probe.c native/sys32_machine/sys32_sched.c native/sys32_machine/sys32_sched.h
+native/sys32_machine/sys32_v60.cpp native/sys32_machine/sys32_v60.h native/sys32_machine/sys32_v60_checks.cpp
+native/sys32_machine/sys32_native.cpp native/sys32_machine/sys32_native.h native/sys32_machine/sys32_sound.c native/sys32_machine/sys32_sound.h
+native/sys32_machine/mame_v25/emu.h native/sys32_machine/mame_v25/endianness.h native/sys32_machine/mame_v25/logmacro.h native/sys32_machine/mame_v25/necdasm.h
+native/sys32_machine/sys32_state.c native/sys32_machine/sys32_state.h native/sys32_machine/sys32_walk.c native/sys32_machine/sys32_extra.c native/sys32_machine/sys32_extra.h native/sys32_machine/sys32_v25.cpp native/sys32_machine/sys32_v25.h
+native/sys32_machine/sys32_arcade.cpp retrorecomp/sys32_machine.py tests/test_sys32_machine.py
+native/sys32_machine/sys32_video.c native/sys32_machine/sys32_video.h retrorecomp/sys32_codegen.py tools/sys32_mame_compare.py tests/test_sys32_codegen.py
+retrorecomp/systems/sega_system24.py retrorecomp/sys24.py retrorecomp/sys24_catalogue.py assets/sys24-catalogue.json tools/build_sys24_catalogue.py
+licenses/sega-system24.md docs/SEGA_SYSTEM24.md tests/test_sys24.py retrorecomp/sys24_board.py native/sys24_board.c native/sys24_loader.c
+native/sys24_machine.c native/sys24_machine.h native/sega_arcade/sega24_video.c native/sega_arcade/sega24_video.h
+retrorecomp/systems/sega_yboard.py retrorecomp/yboard.py retrorecomp/yboard_catalogue.py assets/yboard-catalogue.json tools/build_yboard_catalogue.py
+licenses/sega-yboard.md docs/SEGA_YBOARD.md tests/test_yboard.py tools/yboard_chips_selftest.py native/sega_yboard_chip_checks.c retrorecomp/yboard_board.py native/yboard_board.c native/yboard_machine.c native/yboard_machine.h
+native/sega_arcade/sega_ysprite.c native/sega_arcade/sega_ysprite.h
+retrorecomp/systems/sega_xboard.py retrorecomp/xboard.py retrorecomp/xboard_catalogue.py assets/xboard-catalogue.json tools/build_xboard_catalogue.py
+licenses/sega-xboard.md docs/SEGA_XBOARD.md tests/test_xboard.py tools/xboard_chips_selftest.py native/sega_xboard_chip_checks.c
+retrorecomp/xboard_board.py retrorecomp/board_places.py tests/test_board_places.py retrorecomp/sega_cabinets.py native/xboard_board.c native/xboard_machine.c native/xboard_machine.h native/sega_cabinet_probe.c tools/sega_cabinet_probe.py
+native/mcs51/mcs51.c native/mcs51/mcs51.h native/sega_arcade/decrypt_tool.c native/sega_arcade/fd1089.c native/sega_arcade/fd1089.h native/sega_arcade/fd1094.c
+native/sega_arcade/fd1094.h native/sega_arcade/sega_encrypted_68000.h native/sega_arcade/mc8123.c native/sega_arcade/mc8123.h native/sega_protection_checks.c tools/sega_protection_selftest.py retrorecomp/sega_decrypt.py
+native/sega_arcade/sega_math.c native/sega_arcade/sega_math.h native/sega_math_checks.c tools/sega_math_selftest.py
+native/segapcm/segapcm.c native/segapcm/segapcm.h native/sega_arcade/sega_road.c native/sega_arcade/sega_road.h native/sega_arcade/sega_xsprite.c native/sega_arcade/sega_xsprite.h
 tools/build_cps1_catalogue.py licenses/cps1-machine.md tests/test_cps1.py
 retrorecomp/cps1_board.py retrorecomp/cps1_build.py tests/test_cps1_board.py licenses/cps1-ymfm.md
 native/cps1_machine.c native/cps1_cps2_board.inc native/cps1_machine.h native/cps1_oki.c native/cps1_oki.h native/cps1_eeprom.c native/cps1_eeprom.h native/cps1_persistence.c native/cps1_persistence.h
@@ -405,6 +475,9 @@ tools/cps1_qsound_selftest.py native/cps1_qsound_checks.c tests/test_cps1_qsound
 tools/cps1_persistence_selftest.py native/cps1_persistence_checks.c tests/test_cps1_persistence.py tools/cps1_snap_check.py
 native/cps1_opm.cpp native/cps1_opm.h native/cps1_m68kconf.h native/cps1_probe.c
 native/cps1_native.c native/cps1_native.h native/cps1_z80_native.h
+retrorecomp/m68000_boards.py native/m68000_board_conf.h native/m68000_board_cpu.c native/m68000_board_cpu.h native/m68000_board_instance.h native/m68000_board_names.h
+native/m68000_board_observe.c native/m68000_board_observe.h native/m68000_board_sched.c native/m68000_board_sched.h
+native/m68000_board_checks.c native/m68000_board_forms_checks.c tools/m68000_boards_selftest.py tests/test_m68000_boards.py
 native/cps1_vector_checks.c tools/cps1_vector_selftest.py tests/test_cps1_vectors.py tests/test_cps1_liveness.py
 native/neogeo_vector_checks.c tools/neogeo_vector_selftest.py tests/test_neogeo_vectors.py tests/test_neogeo_liveness.py tests/test_neogeo_discovery_limits.py tests/test_neogeo_snapshot.py tools/neogeo_snapshot_probe.py tests/test_musashi_fixes.py
 native/x68000_vector_checks.c tools/x68000_vector_selftest.py tests/test_x68000_vectors.py
@@ -417,6 +490,7 @@ native/neogeo_z80_vector_checks.c tools/neogeo_z80_vector_selftest.py tests/test
 native/cps1_z80_vector_checks.c tools/cps1_z80_vector_selftest.py tests/test_cps1_z80_vectors.py tests/test_z80_fixes.py
 tools/cps1_mame_compare.py tests/test_cps1_mame_compare.py
 retrorecomp/cps1_codegen.py tests/test_cps1_codegen.py
+retrorecomp/dense_tables.py tests/test_dense_tables.py native/dense_table_emit.h
 retrorecomp/cps1_kabuki.py tools/cps1_kabuki_check.py tools/cps1_kabuki_selftest.py native/cps1_kabuki_checks.c tests/test_cps1_kabuki.py
 tools/cps1_eeprom_selftest.py native/cps1_eeprom_checks.c tests/test_cps1_eeprom.py
 native/cps1_host.c native/cps1_host.h native/cps1_main.c retrorecomp/cps1_conversion.py
@@ -429,20 +503,20 @@ native/hostkit/hostkit.h native/hostkit/hostkit_internal.h native/hostkit/hostki
 native/hostkit/shell/rrhk_audio.c native/hostkit/shell/rrhk_events.c native/hostkit/shell/rrhk_input.c
 native/hostkit/shell/rrhk_main.c native/hostkit/shell/rrhk_menu.c native/hostkit/shell/rrhk_options.c
 native/hostkit/shell/rrhk_pointer.c native/hostkit/shell/rrhk_ring.c native/hostkit/shell/rrhk_session.inc
-native/hostkit/shell/rrhk_chat.inc native/hostkit/shell/rrhk_crt_shader.inc native/hostkit/shell/rrhk_crts.inc native/hostkit/shell/rrhk_mice.inc
-native/hostkit/shell/rrhk_resume.inc
+native/hostkit/shell/rrhk_chat.inc native/hostkit/shell/rrhk_crt_shader.inc native/hostkit/shell/rrhk_crts.inc native/hostkit/shell/rrhk_mice.inc native/hostkit/shell/rrhk_motion.inc
+native/hostkit/shell/rrhk_resume.inc native/hostkit/shell/rrhk_script.inc native/hostkit/shell/rrhk_wheel.inc native/hostkit/shell/rrhk_padkeys.inc native/hostkit/shell/rrhk_profile_switch.inc native/hostkit/shell/rrhk_refresh.inc native/hostkit/shell/rrhk_rewind.inc native/hostkit/shell/rrhk_shot.inc
 native/hostkit/shell/rrhk_timing.c
 native/hostkit/shell/rrhk_video.c
 native/hostkit/adapters/rrhk_md.c native/hostkit/adapters/rrhk_snes.c native/hostkit/adapters/rrhk_ng.c
-native/hostkit/adapters/rrhk_cps1.c native/hostkit/adapters/rrhk_nes.c native/hostkit/adapters/rrhk_x68k.inc native/hostkit/adapters/rrhk_computer.inc native/hostkit/adapters/rrhk_sms.c native/hostkit/adapters/rrhk_gb.inc tools/hostkit_ab.py tools/hostkit_ab/hooks.c tests/test_hostkit.py tools/sega_states_selftest.py tests/test_sega_evidence.py tools/sega_bank_dispatch_check.py tools/sega_campaign.py tools/sega_cross_os.py tests/test_sega_cross_os.py
+native/hostkit/adapters/rrhk_cps1.c native/hostkit/adapters/rrhk_nes.c native/hostkit/adapters/rrhk_x68k.inc native/hostkit/adapters/rrhk_computer.inc native/hostkit/adapters/rrhk_sms.c native/hostkit/adapters/rrhk_gb.inc tools/hostkit_ab.py tools/hostkit_ab/hooks.c tools/hostkit_wheel_selftest.py tools/hostkit_wheel/checks.c tests/test_hostkit_wheel.py tests/test_hostkit.py tools/sega_states_selftest.py tests/test_sega_evidence.py tools/sega_bank_dispatch_check.py tools/sega_campaign.py tools/sega_cross_os.py tests/test_sega_cross_os.py
 tools/hostkit_players_selftest.py tools/hostkit_players/checks.c tools/hostkit_players/cps1_stub.h tools/hostkit_players/hotplug.c tests/test_hostkit_players.py
 tools/hostkit_capabilities_selftest.py tools/hostkit_capabilities/checks.c tests/test_hostkit_capabilities.py
 tools/hostkit_resume_selftest.py tools/hostkit_resume/checks.c tests/test_hostkit_resume.py
 tools/hostkit_profiles_selftest.py tools/hostkit_profiles/checks.c tests/test_hostkit_profiles.py
 tools/hostkit_renderer_selftest.py tools/hostkit_renderer/checks.c tests/test_hostkit_renderer.py
-tools/hostkit_guns_selftest.py tools/hostkit_guns/checks.c tests/test_hostkit_guns.py
+tools/hostkit_guns_selftest.py tools/hostkit_guns/checks.c tools/hostkit_guns/motion.inc tests/test_hostkit_guns.py
 tests/test_hidden_windows.py
-native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_text.h native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_text.py tools/hostkit_keypad_selftest.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py
+native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_ab.py tools/hostkit_keypad_selftest.py tools/hostkit_padkeys_selftest.py tools/hostkit_padkeys/checks.c tools/hostkit_padkeys/adapters.c tests/test_hostkit_padkeys.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py tests/test_hostkit_rewind.py tests/test_shell_stub_selftests.py
 tools/hostkit_session_selftest.py tools/hostkit_session/fake.c tests/test_hostkit_session.py
 native/scanline_sdl.h native/display_settings.h
 native/display_settings_checks.c tools/display_settings_selftest.py
@@ -482,6 +556,9 @@ native/snes_bus_checks.c tools/snes_bus_selftest.py tests/test_snes_bus.py
 retrorecomp/snes_chips.py retrorecomp/snes_gsu.py tools/snes_gsu_survey.py tests/test_snes_gsu.py
 native/snes_dma_checks.c tools/snes_dma_selftest.py tests/test_snes_chips.py
 native/snes_cpu/machine_checks.c tools/snes_machine_selftest.py
+retrorecomp/snes_msu1.py retrorecomp/msu1_pack.py native/snes_msu1.c native/snes_msu1.h native/snes_cpu/msu1_checks.c
+tools/snes_msu1_selftest.py tests/test_snes_msu1.py
+retrorecomp/rom_patch.py retrorecomp/rom_patch_formats.py tests/test_rom_patch.py
 retrorecomp/snes_multitap.py tools/snes_multitap_probe.py tests/test_snes_multitap.py tools/snes_digest_cross_os.py
 native/snes_chip_checks.c tools/snes_chip_selftest.py
 native/snes_superfx_checks.c tools/snes_superfx_selftest.py tools/snes_superfx_model.py

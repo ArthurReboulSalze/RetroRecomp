@@ -69,10 +69,13 @@ void rr16_snes_plug_multitap(bool plug);
 void rr16_snes_extra_pads(uint16_t third, uint16_t fourth);
 uint64_t rr16_snes_frame(void);
 static int players(void) { return rr16_snes_players(); }
-/* The tap is plugged when the session starts and again at every restart of it (after SETUP, before the boot digest and frame 0). */
+void rr_msu1_leave_out(void);   /* snes_msu1.h, staged with the engine */
+/* The tap is plugged when the session starts and again at every restart of it (after SETUP, before the boot digest and frame 0).
+ * The MSU-1 is out of a match, on every seat and from the boot: what each player has beside the game cannot part the machines. */
 static void session_begin(uint64_t clock) {
     (void)clock;
     rr16_snes_plug_multitap(rrhk_session_ports() >= 3);
+    rr_msu1_leave_out();
 }
 /* Pads 3 and 4 are read here, in the frame itself, and not in before_frame: a frame run again after a correction in a multiplayer
  * session (a "silent" frame) calls run_frame with the session's words but never before_frame. In a session rrhk_pad_word answers
@@ -133,8 +136,12 @@ const RrhkMachine *rrhk_adapter(void) {
             .digest = rr16_snes_digest, .side_effects = rr16_snes_side_effects, .session_begin = session_begin,
             .session_save = rr16_snes_session_save, .session_save_put = rr16_snes_session_save_put,
             .session_save_commit = rr16_snes_battery_board() ? rr16_snes_session_save_commit : NULL,   /* no battery: the kit lets the machine exit as alone */
+            /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests; since
+             * 79655b25 a load also rebases the raster journal (rr_sn_raster_rebase), so the first picture after it is the plain
+             * run's too (A Link to the Past: 0 of 1,200 differ). */
+            .rewind = true,
             .snap_bound = rr16_snes_snap_bound, .snap_save = rr16_snes_snap_save, .snap_load = rr16_snes_snap_load,
-            .page = RR16_GUN ? &rrhk_pointer_page : NULL,
+            .wheel = RRHK_WHEEL_PLUGGED, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .help_controls = help_controls, .help_lines = help_lines, .before_frame = before_frame,

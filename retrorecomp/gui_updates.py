@@ -71,6 +71,15 @@ class UpdatesMixin:
         last = self.last_update_check
         return not isinstance(last, (int, float)) or last > now or now - last >= UPDATE_CHECK_EVERY
 
+    def clean_update_leftovers(self):
+        """Once the window is open: what an earlier converter closed during an update left on the disk, in a worker."""
+        def worker():
+            from . import knowledge_exchange, updater
+            knowledge_exchange.clean_leftovers()
+            if getattr(sys, 'frozen', False):
+                updater.clean_leftovers(Path(sys.executable))
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-leftovers').start()
+
     def startup_update_check(self):
         """When the window has opened: look for a new version of the software
         and of the base in a worker, silently (nothing is said offline), and
@@ -127,6 +136,9 @@ class UpdatesMixin:
         """The result of a click on the button with nothing known: what was found
         is remembered, then offered, or "up to date"."""
         self.updating = False
+        if self.closing_anyway():
+            self.update_stopped()
+            return
         self.update_button.configure(state='normal')
         self.set_status('ready')
         self.apply_update_news(True, update, base is not None, base)
@@ -194,6 +206,57 @@ class UpdatesMixin:
         self.app.wait_window(window)
         return chosen.get() or None
 
+    # --- Closing during an update (GitHub issue 3, 2 December 2026: the window refused) ---
+
+    CLOSING_UPDATE = 5.0      # seconds the window waits for the worker to undo what it had begun
+
+    def update_may_close(self):
+        """True when no update is running. During one the player is asked; on yes its worker stops at its next step and
+        removes what it had downloaded, and the window closes as soon as it has, or after CLOSING_UPDATE seconds (a
+        connection that no longer answers: the worker ends with the process). What is installed stays as it was: a base
+        is in use only once its state file is written, and a converter is replaced only after its download is whole."""
+        if not self.update_running():
+            return True
+        if not self.closing_anyway():
+            if self.status_key != 'checking_updates' and not messagebox.askyesno(APP_NAME, self.tr('close_during_update'),
+                                                                                  parent=self.app):
+                return False
+            try:
+                if not self.app.winfo_exists():
+                    return False                # the new converter was ready meanwhile and has taken over
+            except tk.TclError:
+                return False
+            if not self.update_running():
+                return True                     # it ended while the question was open
+            self.stop_update.set()
+            self.closing_update = time.monotonic() + self.CLOSING_UPDATE
+        if time.monotonic() >= self.closing_update:
+            self.updating = self.syncing = self.busy = False
+            return True
+        if self.closing_timer is not None:
+            self.app.after_cancel(self.closing_timer)
+        self.closing_timer = self.app.after(100, self.close)
+        return False
+
+    def update_running(self):
+        """An update of the software or of the base, from its button or from Knowledge › Sync."""
+        return bool(self.updating) or getattr(self, 'syncing', False) is True
+
+    def closing_anyway(self):
+        """Closing was confirmed during the update: its result is not shown, the next step not taken."""
+        return getattr(self, 'closing_update', None) is not None
+
+    def update_stopped(self):
+        """The worker of a confirmed close has ended. The window may still stay (a match going on, the closing card), so
+        everything is as before that update: nothing left to stop, the buttons back."""
+        self.updating = self.syncing = False
+        self.stop_update.clear()
+        self.closing_update = None
+        if not self.busy:
+            self.update_button.configure(state='normal')
+            self.start_button.configure(state='normal')
+            self.set_status('ready')
+
     def update_base_now(self, then=None):
         """Bring the base up to date in a worker (online.update_base). `then` is
         the software Update to install straight after, when both were chosen."""
@@ -202,9 +265,9 @@ class UpdatesMixin:
         self.start_button.configure(state='disabled')
         self.set_status('updating_base')
         def worker():
-            update = getattr(online, 'update_base', None)
             try:
-                result = update() if update else {'error': self.tr('online_unreachable')}
+                result = (self.update_base_told() if getattr(online, 'update_base', None)
+                          else {'error': self.tr('online_unreachable')})
             except Exception as exc:
                 result = {'error': str(exc) or type(exc).__name__}
             self.messages.put(('base_updated', result, then))
@@ -212,15 +275,24 @@ class UpdatesMixin:
 
     def base_update_done(self, result, then=None):
         self.updating = False
+        if self.closing_anyway():
+            self.update_stopped()
+            return
         self.update_button.configure(state='normal')
         self.start_button.configure(state='normal')
         self.set_status('ready')
         error = result.get('error') if isinstance(result, dict) else self.tr('online_unreachable')
         if error or not isinstance(result, dict):
             # A code of online.BASE_ERRORS is shown as its sentence, as on Knowledge > Sync (a player saw « no_path », 2 Dec 2026).
-            problem = shared_batch.base_problem(error, self.tr) if error else None
-            messagebox.showerror(APP_NAME, self.tr('base_update_error', error=problem or error or ''))
+            problem = shared_batch.update_problem(result if isinstance(result, dict) else {'error': error}, self.tr) if error else None
+            text = self.tr('base_update_error', error=problem or error or '')
+            self.messages.put(('log', text))
+            messagebox.showerror(APP_NAME, text)
             return
+        self.messages.put(('log', self.base_update_line(result)))
+        if result.get('source'):
+            self.set_status('base_updated', version=result['version'],
+                            size=self.byte_size(result.get('downloaded_bytes', 0)))
         self.update_news['base'] = None
         self.refresh_update_badge()
         if then is not None:
@@ -237,6 +309,9 @@ class UpdatesMixin:
 
     def _offer_update(self, update):
         self.updating = False
+        if self.closing_anyway():
+            self.update_stopped()
+            return
         self.update_button.configure(state='normal')
         self.set_status('ready')
         if update is None:
@@ -265,7 +340,7 @@ class UpdatesMixin:
         def worker():
             try:
                 from .updater import prepare_update
-                self.messages.put(('update_ready', *prepare_update(update, Path(sys.executable))))
+                self.messages.put(('update_ready', *prepare_update(update, Path(sys.executable), self.stop_update.is_set)))
             except Exception as exc:
                 self.messages.put(('update_error', exc))
         threading.Thread(target=worker, daemon=True).start()
@@ -318,6 +393,13 @@ class UpdatesMixin:
 
     def _start_prepared_update(self, job_dir: Path, token: str):
         from .updater import discard_update, start_update_helper
+        if self.closing_anyway():
+            self.update_stopped()
+            try:
+                discard_update(job_dir, Path(sys.executable))
+            except OSError:
+                pass
+            return
         try:
             start_update_helper(job_dir, token)
         except Exception as exc:
@@ -336,6 +418,9 @@ class UpdatesMixin:
 
     def _update_error(self, error: Exception | str):
         self.updating = False
+        if self.closing_anyway():
+            self.update_stopped()
+            return
         self.update_button.configure(state='normal')
         self.start_button.configure(state='normal')
         self.set_status('ready')

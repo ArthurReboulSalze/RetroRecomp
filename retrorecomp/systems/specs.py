@@ -140,6 +140,15 @@ class ObservedCode(ObservedCodeHooks):
 
 
 @dataclass(frozen=True)
+class RomPatching:
+    """How a player's patch (a ROM hack, a translation) applies to this machine's games (retrorecomp/rom_patch.py), for a
+    machine whose games the rule of their file kind does not fit. ``target`` is 'file' (the whole file), 'disc_track' (the
+    one .bin of a .cue the patch was made for) or '' (not offered, ``reason`` says why in a few words)."""
+    target: str = ''
+    reason: str = ''
+
+
+@dataclass(frozen=True)
 class Identify:
     """Where the machine takes part in recognising a file (systems.profile_for_path).
 

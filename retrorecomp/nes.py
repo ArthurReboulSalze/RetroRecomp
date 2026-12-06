@@ -503,7 +503,10 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
     gun_optional = gun and zapper_optional(rom.path.name)
     four = four_score_game(rom.data, rom.path.name)
     title = title or re.sub(r'\s*\([^)]*\)', '', rom.path.stem).strip()
-    project = ROOT / '.build' / f'nes_{slug(title)}_{rom.sha256[:12]}_{ENGINE_REV[:8]}_{standard}'
+    # Rule 13: RETRO_RECOMP_NES_EXACT=1 converts the game on the reference machine, built without any fast path (a diagnostic
+    # build in its own project folder: it is the oracle the fast machine is compared with, never what a player is given).
+    exact = os.environ.get('RETRO_RECOMP_NES_EXACT', '').strip() == '1'
+    project = ROOT / '.build' / f'nes_{slug(title)}_{rom.sha256[:12]}_{ENGINE_REV[:8]}_{standard}{"_exact" if exact else ""}'
     project.mkdir(parents=True, exist_ok=True)
     destination = output.resolve()
     destination.mkdir(parents=True, exist_ok=True)
@@ -516,6 +519,8 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         emit('NES Zapper enabled: mouse aim and trigger on controller port 2.')
     if four:
         emit('NES Four Score enabled: four controllers (players 3 and 4 on the adapter).')
+    if exact:
+        emit('NES reference machine (RETRO_RECOMP_NES_EXACT=1): built without the deferred PPU, batched APU or cached shortcuts; a diagnostic build.')
     artwork = prepare_game_icon(project, rom.path, title,
         boxart_dir or ROOT / 'BoxArt/Nintendo NES', explicit=cover,
         online=online_cover, enabled=use_cover, cache_directory=boxart_cache_directory('nes'),
@@ -524,7 +529,7 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
     write_if_changed(project / 'rom.nes', rom.data)
     with preserve_inputs(project):
         prepare_host(project, engine, rom.sha256, title, standard=standard, zapper=gun, mapper=rom.mapper, four_score=four,
-                     zapper_optional=gun_optional)
+                     zapper_optional=gun_optional, exact=exact)
         metadata = write_game_metadata(project, title, executable_name(title), light_phaser=False,
             icon=artwork['embedded'], standard=standard, system_id='nes', zapper=gun)
         from .notices import notice_text

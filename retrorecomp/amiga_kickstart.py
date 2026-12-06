@@ -52,6 +52,12 @@ KNOWN = {
 }
 
 
+# The 3.1 images built for a 68020: on a 68000 they stop in exec before the first screen (tried on 3 December 2026 with six installs that accept
+# the Amiga 1200's only). Every other image a slave of the library names runs on a 68000: 1.2, 1.3 and the 3.1 for the A500, A600 and A2000
+# (40.063, an upgrade: the A600 itself shipped with 2.05).
+FOR_68020 = frozenset(('40.068',))
+
+
 class KickstartError(ValueError):
     """A file that is no usable Kickstart. `code` is the suffix of the interface string that says why
     (`amiga_kickstart_<code>`), `params` its values."""
@@ -323,13 +329,14 @@ def request_of_slave(blob: bytes) -> Request:
     return Request((slave.name.split('\n', 1)[0].strip()), mode, accepted, slave.version)
 
 
-def kickstart_request(path) -> Request | None:
-    """The Kickstart an install asks for, or None when it asks for none (or is no single-slave WHDLoad install). Only the
-    archive's headers and its slave are read; every failure means None, as `cps1_qsound.path_needs_dsp_rom`."""
+def kickstart_request(path, slave: str | None = None) -> Request | None:
+    """The Kickstart an install asks for, or None when it asks for none (or is no single-slave WHDLoad install). `slave` names the
+    game's slave in an archive of several (`amiga.variants`). Only the archive's headers and its slave are read; every failure
+    means None, as `cps1_qsound.path_needs_dsp_rom`."""
     from . import amiga
     path = Path(path)
     try:
-        member = amiga.slave_member(path)
+        member = slave or amiga.slave_member(path)
         if member is None or path.stat().st_size > amiga.MAX_ARCHIVE_BYTES:
             return None
         blob = path.read_bytes()
@@ -344,6 +351,11 @@ def path_needs_kickstart(path) -> bool:
     """Whether the install at `path` asks for a Kickstart: a `ws_kicksize` in its header, or a `jsr`/`jmp d16(An)` with
     d16 = $68 (`resload_LoadKick`) in a slave of `ws_Version` 11 or more. A static answer, not a claim that it runs."""
     return kickstart_request(path) is not None
+
+
+def runs_on_68000(record: Kickstart) -> bool:
+    """Whether the image can start the Amiga 500's CPU. An image the table does not know is given the benefit of the doubt."""
+    return not (record.version and record.version['version'] in FOR_68020)
 
 
 def request_for(entries, records):
@@ -403,12 +415,15 @@ def blocked_message(request: Request, language: str = 'en') -> str:
     return _tr(language, 'required', game=request.title, wanted=' / '.join(_entry_label(e) for e in request.accepted))
 
 
-def require(option, install_path, language: str = 'en') -> Kickstart | None:
+def require(option, install_path, language: str = 'en', *, plain_68000: bool = False, slave: str | None = None) -> Kickstart | None:
     """The check made before a conversion starts. Returns None when the install at `install_path` asks for no Kickstart,
     else the record the player's file or folder (`option`, as saved in the preferences) gives it; raises ValueError with
     the blocked message when none is selected or none of the player's images is accepted. A request that only calls
-    `resload_LoadKick` is matched when the player has any recognised Kickstart (the exact image is checked at run time)."""
-    request = kickstart_request(install_path)
+    `resload_LoadKick` is matched when the player has any recognised Kickstart (the exact image is checked at run time).
+    `plain_68000` (the Amiga 500): an accepted image that runs on a 68000 is preferred to the slave's order, which names the Amiga 1200's first;
+    with none, the first accepted one comes back and the conversion says why it is refused (`runs_on_68000`). `slave`: the game's
+    slave in an archive of several games."""
+    request = kickstart_request(install_path, slave)
     if request is None:
         return None
     from .paths import selected_bios_path
@@ -427,7 +442,7 @@ def require(option, install_path, language: str = 'en') -> Kickstart | None:
         if known:
             return known[0]
     else:
-        hit = request_for(request.accepted, records)
+        hit = (request_for(request.accepted, [r for r in records if runs_on_68000(r)]) if plain_68000 else None) or request_for(request.accepted, records)
         if hit is not None:
             return hit[1]
     raise ValueError(blocked_message(request, language))

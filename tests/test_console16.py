@@ -651,6 +651,34 @@ class Console16Tests(unittest.TestCase):
                           'generated/game_decls.h', 'generated/game_layout.c', 'generated/game_part00.c', 'host.c',
                           'md_z80_generated.c', 'steps/a.c'])
 
+    def test_a_machine_cmake_file_is_part_of_the_reference_identity(self):
+        project = self.root / 'machine-cmake'
+        project.mkdir(parents=True)
+        (project / 'CMakeLists.txt').write_text('project(authored C)', encoding='utf-8')
+        self.assertNotIn('machine.cmake', reference_identity(project, 'snes'))
+        (project / 'machine.cmake').write_text('# flags', encoding='utf-8')
+        self.assertIn('machine.cmake', reference_identity(project, 'snes'))
+        self.assertIn('machine.cmake', reference_identity(project, 'md'))
+
+    def test_the_machine_hook_is_one_generic_optional_line_and_only_the_mega_drive_writes_its_file(self):
+        """console16 writes the same include line for every 16-bit machine, outside any machine branch; a machine without
+        machine.cmake builds as before. Its settings live in the generator of the machine that owns them."""
+        import inspect
+        from retrorecomp import console16, megadrive_codegen
+        line = "    common += 'include(${CMAKE_CURRENT_LIST_DIR}/machine.cmake OPTIONAL)\\n'"
+        source = inspect.getsource(console16._write_build)
+        self.assertEqual(source.splitlines().count(line), 1)
+        self.assertEqual(source.count('machine.cmake OPTIONAL'), 1)
+        self.assertNotIn('unwind', source)
+        self.assertNotIn('falign', source)
+        self.assertIn("write_changed(project / 'machine.cmake', MACHINE_CMAKE)",
+                      inspect.getsource(megadrive_codegen.generate_steps))
+        self.assertIn('-fno-asynchronous-unwind-tables', megadrive_codegen.MACHINE_CMAKE)
+        self.assertIn('if(UNIX AND NOT APPLE', megadrive_codegen.MACHINE_CMAKE)
+        root = Path(__file__).resolve().parents[1] / 'retrorecomp'
+        writers = sorted(path.name for path in root.rglob('*.py') if "'machine.cmake'" in path.read_text(encoding='utf-8'))
+        self.assertEqual(writers, ['console16.py', 'megadrive_codegen.py'])   # console16 only reads it (reference_identity)
+
     def test_every_translation_left_out_of_the_reference_identity_is_off_when_the_interpreter_is_forced(self):
         """The gates the identity relies on (console16.TRANSLATIONS): removing one must fail here."""
         root = Path(__file__).resolve().parents[1]

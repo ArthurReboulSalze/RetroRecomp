@@ -24,7 +24,7 @@ def parse(output):
     return cases
 
 
-def build_and_run(harness, adapted, extra=()):
+def build_and_run(harness, adapted, extra=(), includes=()):
     """Compile tests/<harness> with the adapted base files `adapted` (like 'x68k/dmac.c'); return (temp, cases).
 
     The caller keeps the returned temporary folder alive for as long as it needs the build and cleans it up.
@@ -43,6 +43,7 @@ def build_and_run(harness, adapted, extra=()):
     base = project / 'base'
     x68000_base74.generate(PX68K, PX68K, base, GEOLITH)
     sources = ' '.join(f'"{(base / name).as_posix()}"' for name in adapted)
+    extra_includes = ' '.join(f'"{Path(name).as_posix()}"' for name in includes)
     extra_sources = ' '.join(f'"{Path(name).as_posix()}"' for name in extra)
     (project / 'CMakeLists.txt').write_text(
         'cmake_minimum_required(VERSION 3.20)\n'
@@ -54,7 +55,7 @@ def build_and_run(harness, adapted, extra=()):
         f' "{MACHINE.as_posix()}/base74/x11" "{MACHINE.as_posix()}/base74/alias"\n'
         f' "{MACHINE.as_posix()}/base74/alias/x68k" "{MACHINE.as_posix()}/base74/alias/libretro"\n'
         f' "{MACHINE.as_posix()}/base74/alias/m68000" "{MACHINE.as_posix()}/state"\n'
-        f' "{base.as_posix()}/x68k" "{base.as_posix()}/m68000" "{base.as_posix()}/x11src")\n'
+        f' "{base.as_posix()}/x68k" "{base.as_posix()}/m68000" "{base.as_posix()}/x11src" {extra_includes})\n'
         'target_compile_definitions(base-test PRIVATE NO_MERCURY HAVE_MUSASHI _CRT_SECURE_NO_WARNINGS)\n'
         'if(NOT MSVC)\n'
         'target_compile_options(base-test PRIVATE -w)\n'

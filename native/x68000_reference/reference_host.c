@@ -161,6 +161,7 @@ static void media_log_scan(bool host){
    media_log_seen=now;
 }
 /* The host kit's side (rrhk_x68k.inc). */
+static int x_pad_key(unsigned id);
 static void player_picture(const void *,unsigned,unsigned,size_t);
 static int player_blocked(void),player_joy(unsigned),player_start(void),player_pad_start(void),player_escape_held(void);
 static int player_face_alias(unsigned);
@@ -327,6 +328,16 @@ static unsigned key_scan(unsigned id) {
    case RETROK_F7:return SDL_SCANCODE_F7; case RETROK_F8:return SDL_SCANCODE_F8;
    case RETROK_F9:return SDL_SCANCODE_F9; case RETROK_F10:return SDL_SCANCODE_F10;
    case RETROK_F11:return SDL_SCANCODE_F11;
+   /* XF1 to XF5, for the pad (a PC keyboard that has F13 to F17 types them); « _ » on the JIS key's place, the numeric keypad, CLR on F18 */
+   case RETROK_F13:return SDL_SCANCODE_F13; case RETROK_F14:return SDL_SCANCODE_F14; case RETROK_F15:return SDL_SCANCODE_F15;
+   case RETROK_MODE:return SDL_SCANCODE_F16; case RETROK_MENU:return SDL_SCANCODE_F17;
+   case RETROK_UNDERSCORE:return SDL_SCANCODE_INTERNATIONAL1; case RETROK_CLEAR:return SDL_SCANCODE_F18;
+   case RETROK_KP0:return SDL_SCANCODE_KP_0; case RETROK_KP1:return SDL_SCANCODE_KP_1; case RETROK_KP2:return SDL_SCANCODE_KP_2;
+   case RETROK_KP3:return SDL_SCANCODE_KP_3; case RETROK_KP4:return SDL_SCANCODE_KP_4; case RETROK_KP5:return SDL_SCANCODE_KP_5;
+   case RETROK_KP6:return SDL_SCANCODE_KP_6; case RETROK_KP7:return SDL_SCANCODE_KP_7; case RETROK_KP8:return SDL_SCANCODE_KP_8;
+   case RETROK_KP9:return SDL_SCANCODE_KP_9; case RETROK_KP_PERIOD:return SDL_SCANCODE_KP_PERIOD; case RETROK_KP_DIVIDE:return SDL_SCANCODE_KP_DIVIDE;
+   case RETROK_KP_MULTIPLY:return SDL_SCANCODE_KP_MULTIPLY; case RETROK_KP_MINUS:return SDL_SCANCODE_KP_MINUS; case RETROK_KP_PLUS:return SDL_SCANCODE_KP_PLUS;
+   case RETROK_KP_ENTER:return SDL_SCANCODE_KP_ENTER; case RETROK_KP_EQUALS:return SDL_SCANCODE_KP_EQUALS;
    case RETROK_HOME:return SDL_SCANCODE_HOME; case RETROK_END:return SDL_SCANCODE_END;
    case RETROK_INSERT:return SDL_SCANCODE_INSERT; case RETROK_DELETE:return SDL_SCANCODE_DELETE;
    case RETROK_PAGEUP:return SDL_SCANCODE_PAGEUP; case RETROK_PAGEDOWN:return SDL_SCANCODE_PAGEDOWN;
@@ -350,12 +361,14 @@ static int16_t input_state(unsigned port,unsigned device,unsigned index,unsigned
    if(rrhk_session_active()){
       if(device==RETRO_DEVICE_KEYBOARD){
          if(port||id==RETROK_F12)return 0;
+         if(x_pad_key(id))return 1;      /* a key on a control of the pad, the same on every seat (HOST_KIT D48) */
          if(guest_keyboard){SDL_Scancode scan=key_scan(id);return (int16_t)(scan!=SDL_SCANCODE_UNKNOWN&&keys&&keys[scan]!=0);}
          return (int16_t)(id==RETROK_RETURN&&player_start()>0);
       }
       if(device==RETRO_DEVICE_MOUSE)return (int16_t)(port==0?player_mouse(id,0):0);
       if(device!=RETRO_DEVICE_JOYPAD)return 0;
    } else if(player_blocked())return 0;
+   if(device==RETRO_DEVICE_KEYBOARD&&!port&&input_focus&&x_pad_key(id))return 1;
    if(device==RETRO_DEVICE_KEYBOARD) {
       /* Function keys reach the X68000 only when handed to it (options or
        * full typing) and never with Ctrl; the X68000 has no F12. */

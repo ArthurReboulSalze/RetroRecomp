@@ -29,16 +29,77 @@ static int event_player(SDL_JoystickID which) {
     return -1;
 }
 
+/* D44: a host-side action (Pause/Menu, Change disc, a keypad, the PlayStation's Analog...) on a combination of buttons, or on a button that is
+ * inside a longer combination of the same pad. The longest combination held whole wins and blocks the shorter ones until they are let go.
+ * Inside a longer one, the action comes when its buttons are let go, and Pause after PAUSE_COMBO_WAIT_MS at the latest (1.8.2: a Pause on
+ * Start against the restart combination Start+Select). On one button that nothing contains, the button's event itself is the press, as ever.
+ * What fires is given to the loop as an event of the kit's own, in order with the others: user.code the action, user.windowID the player. */
+#define HOST_ACTION_EVENT SDL_LASTEVENT
+#define PAUSE_COMBO_WAIT_MS 200
+enum { PRESS_UP, PRESS_WAIT, PRESS_DONE };
+static struct { int state; Uint64 since; } press[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
+static unsigned fired[RRHK_MAX_PLAYERS];        /* one bit per action, until the loop took it */
+
+static bool by_event(int p, int action) {
+    const unsigned pad = rrhk_action_pad(p, action);
+    return !rrhk_action_combines(action) || (!RRHK_PAD_IS_COMBO(rrhk.buttons[p][action]) && !rrhk_pad_longer(p, pad, 0, false) && !rrhk_pad_taken(p, pad));
+}
+/* The player whose button of this action the event presses, -1: none, or the action is watched below. */
+static int button_pressed(const SDL_Event *event, int action) {
+    const int p = event_player(event->cbutton.which);
+    return p >= 0 && p < rrhk.machine->players() && rrhk.buttons[p][action] == (SDL_GameControllerButton)event->cbutton.button &&
+        by_event(p, action) ? p : -1;
+}
+/* The F2 tiles, « Quit? », Give and the wheel's page: their buttons are theirs, no host-side action comes from there, at the press or later. */
+static bool tiles_open(void) {
+    return rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL;
+}
+static void host_press_step(void) {
+    const RrhkMachine *m = rrhk.machine;
+    const bool closed = rrhk.capturing || rrhk_combo_busy() || rrhk_chat_open() || tiles_open();
+    for (int p = 0; p < m->players() && p < RRHK_MAX_PLAYERS; ++p) {
+        unsigned held;
+        const bool known = rrhk_pad_mask(p, &held);
+        for (int a = 0; a < m->action_count; ++a) {
+            const unsigned pad = rrhk_action_pad(p, a);
+            int *state = &press[p][a].state;
+            if (!pad || !known || (held & pad) != pad) {
+                if (*state == PRESS_WAIT && pad && known && !closed) fired[p] |= 1u << a;       /* let go: a tap */
+                *state = PRESS_UP;
+            } else if (closed || rrhk_pad_taken(p, pad) || rrhk_pad_longer(p, pad, held, true)) *state = PRESS_DONE;
+            else if (*state == PRESS_UP) {
+                const bool wait = rrhk_pad_longer(p, pad, 0, false);
+                *state = wait ? PRESS_WAIT : PRESS_DONE;
+                press[p][a].since = SDL_GetTicks64();
+                if (!wait && !by_event(p, a)) fired[p] |= 1u << a;
+            } else if (*state == PRESS_WAIT && a == m->host_pause - 1 && SDL_GetTicks64() - press[p][a].since >= PAUSE_COMBO_WAIT_MS) {
+                *state = PRESS_DONE;
+                fired[p] |= 1u << a;
+            }
+        }
+    }
+}
+/* The next host-side action that fired, as an event: the loop takes them when SDL has no more. */
+static bool host_press_next(SDL_Event *event) {
+    host_press_step();
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) for (int a = 0; fired[p] && a < RRHK_MAX_ACTIONS; ++a) if (fired[p] & (1u << a)) {
+        fired[p] &= ~(1u << a);
+        SDL_zerop(event);
+        event->type = HOST_ACTION_EVENT; event->user.code = a; event->user.windowID = (Uint32)p;
+        if (press[p][a].state != PRESS_UP) rrhk_pad_hide(p, rrhk_action_pad(p, a));      /* held still: no longer the game's */
+        return true;
+    }
+    return false;
+}
+
 /* A host-side action of the machine (`bit` 0): the key or the button bound to it, of any player. `host` is 1 + its index, 0: none.
  * The Pause/Menu action (Master System, Game Gear) and the Change disc action (machines with discs) are such actions. */
 static bool host_action_pressed(const SDL_Event *event, SDL_Scancode key, int host) {
     const RrhkMachine *m = rrhk.machine;
     if (!host) return false;
     const int action = host - 1;
-    if (event->type == SDL_CONTROLLERBUTTONDOWN) {
-        int p = event_player(event->cbutton.which);
-        return p >= 0 && p < m->players() && rrhk.buttons[p][action] == (SDL_GameControllerButton)event->cbutton.button;
-    }
+    if (event->type == HOST_ACTION_EVENT) return event->user.code == action;
+    if (event->type == SDL_CONTROLLERBUTTONDOWN) return button_pressed(event, action) >= 0;
     if (key == SDL_SCANCODE_UNKNOWN) return false;
     /* Enter binds rows on an F2 page and changes a row of the graphics page: it does not act there. */
     if ((rrhk_pages_open(rrhk.menu) || rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_QUIT ||
@@ -57,31 +118,21 @@ unsigned rrhk_action_pressed(const SDL_Event *event, int action) {
         for (int p = 0; p < m->players(); ++p)
             if (rrhk.keys[p][action] != SDL_SCANCODE_UNKNOWN && rrhk.keys[p][action] == event->key.keysym.scancode) players |= 1u << p;
     } else if (event->type == SDL_CONTROLLERBUTTONDOWN) {
-        const int p = event_player(event->cbutton.which);
-        if (p >= 0 && p < m->players() && rrhk.buttons[p][action] == (SDL_GameControllerButton)event->cbutton.button) players |= 1u << p;
-    }
+        const int p = button_pressed(event, action);
+        if (p >= 0) players |= 1u << p;
+    } else if (event->type == HOST_ACTION_EVENT && event->user.code == action) players |= 1u << event->user.windowID;
     return players;
 }
 
 bool rrhk_action_held(int player, int action) {
     const SDL_Scancode key = rrhk.keys[player][action];
     const SDL_GameControllerButton button = rrhk.buttons[player][action];
-    if (key != SDL_SCANCODE_UNKNOWN && SDL_GetKeyboardFocus() == rrhk_window() && SDL_GetKeyboardState(NULL)[key]) return true;
+    if (key != SDL_SCANCODE_UNKNOWN && SDL_GetKeyboardFocus() == rrhk_window() && rrhk_keyboard_state()[key]) return true;
     return rrhk.pads[player] && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && SDL_GameControllerGetButton(rrhk.pads[player], button);
 }
 
-/* The Pause that waits for the restart combination (1.8.2): resolved at the end of each poll, so that a tap is not late. */
-#define PAUSE_COMBO_WAIT_MS 200
-typedef struct { bool waiting; SDL_JoystickID pad; int button; Uint64 since; } PauseWait;
-static PauseWait pause_wait;
 static void toggle_pause(void) {
     rrhk.menu = rrhk.menu == RRHK_MENU_PAUSE ? 0 : RRHK_MENU_PAUSE; rrhk.parent_menu = 0; rrhk.capturing = 0;
-}
-static void pause_wait_poll(void) {
-    if (!pause_wait.waiting) return;
-    const unsigned state = rrhk_restart_combo_state(pause_wait.pad, pause_wait.button);
-    if (!state || (state & 2u)) { pause_wait.waiting = false; return; }      /* the combination took the press, or went away */
-    if (!(state & 4u) || SDL_GetTicks64() - pause_wait.since >= PAUSE_COMBO_WAIT_MS) { pause_wait.waiting = false; toggle_pause(); }
 }
 static bool pause_pressed(const SDL_Event *event, SDL_Scancode key) { return host_action_pressed(event, key, rrhk.machine->host_pause); }
 
@@ -114,10 +165,58 @@ static void save_filter(void) {
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"filter", rrhk.filter))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
+/* D36, 3 December 2026: « Settings: Shared / This game ». The switch makes, enables or disables the game's profile, then every
+ * setting is read again from the file now in use, as a start on it would read it, and what the picture shows follows at once (the
+ * filter, the display mode, the graphics options, the sync mode). What is not a setting stays: the pace, the menu where it was, a
+ * computer's typing mode. A value the game reads at power-on (DIP switches) takes effect at the next restart, as when changed by
+ * hand. Never in a session (the row is not offered there). */
+static void settings_switch(RrhkRun *run) {
+    const RrhkMachine *m = run->machine;
+    const bool on = !rrhk_profile_switch_on();
+    if (!rrhk_profile_switch(on)) {
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+        rrhk.status_until = SDL_GetTicks64() + 2200;
+        return;
+    }
+    const int filter = rrhk.filter, fullscreen = rrhk.fullscreen, max_speed = rrhk.max_speed, fast_hold = rrhk.fast_hold, gfx_row = rrhk.gfx_row;
+    int gfx[RRHK_MAX_GFX_OPTIONS];
+    memcpy(gfx, rrhk.gfx, sizeof gfx);
+    rrhk.settings_reload = true;
+    rrhk_bind(m);
+    rrhk.autofire = 0;                /* as a start: a key the file lacks is the default, never the value of the file left */
+    rrhk_load_bindings();
+    rrhk_widescreen_load(run->title);
+    rrhk_options_reload(m->ini_section);
+    rrhk_key_rows_settle();
+    rrhk_main_settings_reload();
+    rrhk.settings_reload = false;
+    rrhk.max_speed = max_speed; rrhk.fast_hold = fast_hold; rrhk.gfx_row = gfx_row;
+    rrhk_sync_reload();
+    const int wanted_filter = rrhk.filter, wanted_mode = rrhk.fullscreen;
+    rrhk.filter = filter; rrhk.fullscreen = fullscreen;
+    if (wanted_filter != filter && !filter_texture(run, wanted_filter)) { run->running = false; return; }
+    rrhk_display_set(wanted_mode);
+    for (int i = 0; i < m->gfx_option_count && i < RRHK_MAX_GFX_OPTIONS; ++i)
+        if (m->gfx_apply && rrhk.gfx[i] != gfx[i]) m->gfx_apply(i, rrhk.gfx[i]);
+    rrhk_notice(rr_tr(on ? "This game now keeps its own settings" : "Shared settings again"), 2600);
+}
+
 bool rrhk_set_filter(RrhkRun *run, int filter) {
     if (!filter_texture(run, filter)) return false;
     save_filter();
     return true;
+}
+/* G9 (Arthur, 6 December 2026): F3, and the filter row of a 3D machine's graphics page, walk F3's looks (retro_menu.h): the
+ * next (step 1) or previous (-1) one this machine offers, a CRT look with its style. False when the picture's texture fails. */
+bool rrhk_step_look(RrhkRun *run, int step) {
+    const RrhkMachine *m = run->machine;
+    int look = rr_menu_look_at(rrhk.filter, rrhk.crt_style);
+    for (int turn = 0; turn < RR_MENU_LOOKS; ++turn) {
+        look = rr_menu_look_step(look, step, m->lcd_screen);
+        if (rrhk_filter_offered(rr_menu_look_filter(look))) break;
+    }
+    rrhk_crt_style_set(rr_menu_look_style(look));
+    return rrhk_set_filter(run, rr_menu_look_filter(look));
 }
 
 /* F3 on a machine with graphics options (D14): open the graphics page, or close it. Opened from the Pause menu, the options page
@@ -127,7 +226,7 @@ static void toggle_graphics(void) {
     if (rrhk.menu == RRHK_MENU_GRAPHICS) { rrhk_close_menu(); return; }
     rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_OPTIONS || rrhk.menu == RRHK_MENU_HUB ? rrhk.menu : 0;
     rrhk.menu = RRHK_MENU_GRAPHICS;
-    rrhk.gfx_row = 0;
+    rrhk.gfx_row = 0; rrhk.on_title = false;
     rrhk.status[0] = 0;
 }
 
@@ -149,14 +248,8 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
         const RrhkGfxOption *option = &m->gfx_options[*row];
         if (option->count > 0) rrhk_gfx_set(*row, (rrhk.gfx[*row] + (back ? option->count - 1 : 1)) % option->count);
     } else if (*row == options) {
-        /* the next filter this machine offers (rrhk_filter_offered: no xBR nor Scale2x on a 3D machine) */
-        int filter = rrhk.filter >= 0 && rrhk.filter < RR_FILTERS ? rrhk.filter : 0;
-        const int lcd = m->lcd_screen;
-        for (int turn = 0; turn < RR_FILTERS; ++turn) {
-            filter = back ? rr_menu_previous_filter(filter, lcd) : rr_menu_next_filter(filter, lcd);
-            if (rrhk_filter_offered(filter)) break;
-        }
-        if (!rrhk_set_filter(run, filter)) run->running = false;
+        /* F3's looks this machine offers (rrhk_filter_offered: no xBR nor Scale2x on a 3D machine), a CRT look with its style */
+        if (!rrhk_step_look(run, back ? -1 : 1)) run->running = false;
     } else if (*row == options + 1) {
         rrhk_look_style_next(false, back ? -1 : 1);       /* D35: the CRT style */
     } else if (*row == options + 2) {
@@ -211,8 +304,11 @@ void rrhk_open_graphics(void) { if (rrhk.menu != RRHK_MENU_GRAPHICS) toggle_grap
 void rrhk_speed_combos(void) {
     const bool fast = rrhk_options_fast_forward(rrhk.menu), max = rrhk_options_max_speed(rrhk.menu);
     const bool open = !rrhk.menu && sound_keys_open();
-    if (fast && open && speed_free(RRHK_COMBO_FAST)) rrhk.fast_hold |= HOLD_PAD; else rrhk.fast_hold &= ~HOLD_PAD;
-    if (max && open && speed_free(RRHK_COMBO_MAX)) toggle_max_speed();
+    if (fast && open && speed_free(RRHK_COMBO_FAST)) { rrhk.fast_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_FAST); } else rrhk.fast_hold &= ~HOLD_PAD;
+    if (max && open && speed_free(RRHK_COMBO_MAX)) { toggle_max_speed(); rrhk_combo_hide(RRHK_COMBO_MAX); }
+    const bool back = rrhk_rewind_on() && rrhk_options_rewind(rrhk.menu);      /* D53 */
+    if (back && !rrhk.menu && speed_free(RRHK_COMBO_REWIND)) { rrhk.rewind_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_REWIND); }
+    else rrhk.rewind_hold &= ~HOLD_PAD;
 }
 
 /* The speed events that come before everything else, so that a key released in a menu or a lost window never stays held. */
@@ -221,7 +317,15 @@ static void speed_event(const SDL_Event *event) {
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_TAB &&
              !rrhk.menu && !rrhk_session_on && sound_keys_open() && !key_bound(SDL_SCANCODE_TAB) && !rrhk_options_component(SDL_SCANCODE_TAB, -1))
         rrhk.fast_hold |= HOLD_KEY;
-    else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) rrhk.fast_hold = 0;
+    else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) rrhk.fast_hold = rrhk.rewind_hold = 0;
+    /* D54: back from Alt+Tab, the changed mode is set again by SDL; Sync to display measures it */
+    else if (event->type == SDL_WINDOWEVENT && (event->window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+                                                event->window.event == SDL_WINDOWEVENT_RESTORED)) rrhk_refresh_focus();
+    /* D53: Backspace held rewinds, where it is on and the key is no game control */
+    if (event->type == SDL_KEYUP && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE) rrhk.rewind_hold &= ~HOLD_KEY;
+    else if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE &&
+             !rrhk.menu && rrhk_rewind_on() && !key_bound(SDL_SCANCODE_BACKSPACE) && !rrhk_options_component(SDL_SCANCODE_BACKSPACE, -1))
+        rrhk.rewind_hold |= HOLD_KEY;
     /* 1.7.7 (D30): another display, another refresh: measured again, the decision said again */
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && rrhk_sync.active) {
         rrhk_sync.remeasure = true; rrhk_sync.announce = true;
@@ -238,18 +342,31 @@ void rrhk_toggle_menu(int kind) {
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
-    while (SDL_PollEvent(&event)) {
+    for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event); host_press_step()) {
         speed_event(&event);
+        rrhk_refresh_event(&event);                    /* D54: a key confirms a new screen mode; the event goes on */
+        rrhk_pointer_event(&event);                    /* D49: the mouse's wheel, a gun's shot off the screen; the event goes on */
+        if (rrhk_motion_event(&event)) continue;        /* D47: a pad's gyro and touchpad, read by the guns and the mice only */
         /* The output device the sound plays on went away: the loop opens the one asked for again (or the default). */
         if (event.type == SDL_AUDIODEVICEREMOVED && !event.adevice.iscapture && event.adevice.which &&
             event.adevice.which == rrhk_audio_device_id(run)) run->device_lost = true;
+        if (rrhk_alt_enter(&event)) continue;       /* D45: before everything that reads Enter */
         /* Multiplayer: the chat's entry, while open, takes every key and button; closed, the keys that open it. */
         if (rrhk_chat_event(&event)) continue;
+        /* D40: the « Wheel and pedals » page, while it learns, takes the buttons and keys. */
+        if (rrhk_wheel_event(&event)) continue;
+        /* D48: the chooser of a machine's key, while it is open, takes the keys and the buttons. */
+        if (rrhk_pad_key_event(&event)) continue;
         /* A computer's own shortcuts and the guest keyboard come first (X68000). */
-        if (m->event && m->event(&event, &run->running)) continue;
+        if (m->event && m->event(&event, &run->running)) {
+            /* a pad's button the machine took (the keypad's D-pad) is still seen held, or let go, by the combinations */
+            if (event.type == SDL_CONTROLLERBUTTONDOWN || event.type == SDL_CONTROLLERBUTTONUP) rrhk_options_observe(&event);
+            continue;
+        }
         if (rrhk_options_event(&event, &rrhk.menu, rrhk.capturing != 0)) continue;
         if (event.type == SDL_QUIT) run->running = false;
-        if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED) rrhk_open_pads();
+        if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED ||
+            (event.type == SDL_JOYDEVICEADDED && rrhk_wheel_plugged(event.jdevice.which))) rrhk_open_pads();
         if (event.type == SDL_CONTROLLERBUTTONDOWN && rrhk.menu == RRHK_MENU_CONTROLS && rrhk.capturing && rrhk.gamepad_page == 1) {
             /* Which pad may bind (divergence 3, decided 28 October 2026): the selected player's pad only, on every console. */
             if (rrhk.pads[rrhk.player] &&
@@ -259,15 +376,14 @@ void rrhk_poll_events(RrhkRun *run) {
             }
             continue;
         }
-        /* A trigger pulled on the selected player's pad binds it like a button, on every machine (1.7.5; before, only on those
-         * with trigger_buttons). */
+        /* A trigger pulled on the selected player's pad binds it like a button, on every machine (1.7.5). */
         if (event.type == SDL_CONTROLLERAXISMOTION && rrhk.menu == RRHK_MENU_CONTROLS && rrhk.capturing &&
             rrhk.gamepad_page == 1 && rrhk_trigger_step(false, event.caxis.value) &&
             (event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT || event.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT)) {
             if (rrhk.pads[rrhk.player] &&
                 event.caxis.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(rrhk.pads[rrhk.player]))) {
-                /* A host-side action (`bit` 0: Pause/Menu, Change disc) acts on a button press, never on a trigger: refused,
-                 * the row still waits for a button. */
+                /* A host-side action outside D44's (`bit` 0: the Nintendo 64's keyboard stick) acts on a button, never on a trigger:
+                 * refused, the row still waits for a button. */
                 if (rrhk_action_row() < m->action_count && !m->actions[rrhk_action_row()].bit) {
                     snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Reserved button or config unavailable"));
                     continue;
@@ -311,7 +427,7 @@ void rrhk_poll_events(RrhkRun *run) {
                 if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
                 key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
                     b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : b == SDL_CONTROLLER_BUTTON_X ? SDL_SCANCODE_DELETE :
-                    SDL_SCANCODE_UNKNOWN;
+                    b == SDL_CONTROLLER_BUTTON_Y && m->guest_keys ? SDL_SCANCODE_K : SDL_SCANCODE_UNKNOWN;
             }
         }
         /* The F2 tiles and "Quit?" with a gamepad: the D-pad chooses, A opens or answers, B goes back. */
@@ -328,6 +444,27 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (rrhk_quit_key(key)) run->running = false;
             continue;
         }
+        /* One rule for the pages whose Left and Right change a value (graphics, wheel): reached by turning the ring, the page opens
+         * on its title, no row (Arthur, 4 December 2026: the next Left/Right changed the first row's value, and a player turning
+         * the ring with Left/Right was stuck there). On the title, Left/Right (and Tab, LB/RB, the D-pad) keep turning the ring;
+         * Down, Enter or A go to the first row, where Left/Right change values and Tab, LB/RB turn, as the page's hints say;
+         * Up keeps wrapping to the last row. Esc and B close as on a row. */
+        if (rrhk.on_title && !rrhk.capturing && (rrhk.menu == RRHK_MENU_GRAPHICS ||
+                                                 (rrhk.menu == RRHK_MENU_WHEEL && rrhk_wheel_offered() && !rrhk_wheel_learning()))) {
+            const int step = rrhk_pages_step(&event);
+            if (step) { rrhk_turn_page(step); continue; }
+            const int button = event.type == SDL_CONTROLLERBUTTONDOWN ? event.cbutton.button : -1;
+            if (key == SDL_SCANCODE_DOWN || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER ||
+                button == SDL_CONTROLLER_BUTTON_DPAD_DOWN || button == SDL_CONTROLLER_BUTTON_A) { rrhk.on_title = false; continue; }
+            if (key == SDL_SCANCODE_UP || button == SDL_CONTROLLER_BUTTON_DPAD_UP) continue;
+        }
+        /* The graphics and the wheel pages are pages of the ring too (Arthur, 3 December 2026), but their Left and Right change a
+         * value: Tab / Shift+Tab and LB / RB turn them. */
+        if ((rrhk.menu == RRHK_MENU_GRAPHICS || (rrhk.menu == RRHK_MENU_WHEEL && rrhk_wheel_offered() && !rrhk_wheel_learning())) &&
+            !rrhk.capturing) {
+            const int step = rrhk_pages_step_shoulders(&event);
+            if (step) { rrhk_turn_page(step); continue; }
+        }
         /* The graphics page with a gamepad: the D-pad chooses and changes, A changes or restores, B closes. */
         if (rrhk.menu == RRHK_MENU_GRAPHICS && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
             int b = event.cbutton.button;
@@ -337,24 +474,23 @@ void rrhk_poll_events(RrhkRun *run) {
                 b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : SDL_SCANCODE_UNKNOWN;
             if (key != SDL_SCANCODE_UNKNOWN) { graphics_key(run, key); continue; }
         }
-        /* A gamepad button bound to Change disc, in play (not in a multiplayer session: the disc is everyone's). */
-        if (event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN &&
-            media_pressed(&event, key) && !rrhk_options_component(0, event.cbutton.button)) {
+        /* The « Wheel and pedals » page with a gamepad (or the wheel's own hat and buttons). */
+        if (rrhk.menu == RRHK_MENU_WHEEL && event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
+            int b = event.cbutton.button;
+            if (b == SDL_CONTROLLER_BUTTON_B) { rrhk_close_menu(); continue; }
+            key = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDL_SCANCODE_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDL_SCANCODE_DOWN :
+                b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDL_SCANCODE_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDL_SCANCODE_RIGHT :
+                b == SDL_CONTROLLER_BUTTON_A ? SDL_SCANCODE_RETURN : SDL_SCANCODE_UNKNOWN;
+            if (key != SDL_SCANCODE_UNKNOWN) { rrhk_wheel_key(key); continue; }
+        }
+        /* A gamepad button or combination bound to Change disc, in play (not in a multiplayer session: the disc is everyone's). */
+        const bool pad_press = key == SDL_SCANCODE_UNKNOWN && (event.type == SDL_CONTROLLERBUTTONDOWN || event.type == HOST_ACTION_EVENT);
+        if (pad_press && media_pressed(&event, key)) {
             if (rrhk_session_on) rrhk_notice(rr_tr("Set by the host in multiplayer"), 1800); else change_disc();
             continue;
         }
-        /* A gamepad button bound to Pause/Menu opens or closes the Pause menu (a key does after the binding capture below). */
-        if (event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN &&
-            pause_pressed(&event, key) && !rrhk_options_component(0, event.cbutton.button)) {
-            /* 1.8.2: a Pause on a button of the restart combination (Start on the Master System: Start+Select) waits for the
-             * combination, on player 1's pad, which owns it. The other button already down: the press belongs to the combination. */
-            const unsigned state = event_player(event.cbutton.which) == 0 ?
-                rrhk_restart_combo_state(event.cbutton.which, event.cbutton.button) : 0;
-            if (state & 2u) continue;
-            if (state) { pause_wait = (PauseWait){true, event.cbutton.which, event.cbutton.button, SDL_GetTicks64()}; continue; }
-            toggle_pause();
-            continue;
-        }
+        /* A gamepad button or combination bound to Pause/Menu opens or closes the Pause menu (a key does after the binding capture below). */
+        if (pad_press && !tiles_open() && pause_pressed(&event, key)) { toggle_pause(); continue; }
         if (key == SDL_SCANCODE_UNKNOWN) continue;
         if (rrhk.menu == RRHK_MENU_CONTROLS && rrhk.capturing) {
             if (key == SDL_SCANCODE_ESCAPE) rrhk.capturing = 0;
@@ -368,13 +504,14 @@ void rrhk_poll_events(RrhkRun *run) {
          * (the kit's and the machine's key_event): F8/F9, the Max speed key, Change disc, the shortcut of an option
          * row the host sets, a key of a machine page that changes the run (DIP switches). Menus, bindings, filters, sound,
          * language and Quit stay this player's own. */
+        const RrhkPage *page = rrhk.menu == RRHK_MENU_PAGE ? rrhk_machine_page(rrhk_page_at) : NULL;
         if (rrhk_session_on) {
             /* F8 / F9 go on to the request below: in a session the host's are for everyone (rrhk_session_state). */
             const bool refused =
                 (key == SDL_SCANCODE_GRAVE && (from_row || (sound_keys_open() && !key_bound(key) && !rrhk_options_component(key, -1)))) ||
                 (media_pressed(&event, key) && !rrhk_options_component(key, -1)) ||
                 (rrhk_option_key_run(key) && (rrhk_session_guest() || key == SDL_SCANCODE_GRAVE)) ||
-                (rrhk_session_guest() && rrhk.menu == RRHK_MENU_PAGE && m->page && m->page->run_changing && key != SDL_SCANCODE_ESCAPE &&
+                (rrhk_session_guest() && rrhk.menu == RRHK_MENU_PAGE && page && page->run_changing && key != SDL_SCANCODE_ESCAPE &&
                  key != SDL_SCANCODE_F2 && key != SDL_SCANCODE_F1 && key != SDL_SCANCODE_UP && key != SDL_SCANCODE_DOWN &&
                  key != SDL_SCANCODE_PAGEUP && key != SDL_SCANCODE_PAGEDOWN);
             if (refused) {
@@ -386,7 +523,7 @@ void rrhk_poll_events(RrhkRun *run) {
              * speed) stays refused above. */
             const bool relaunches =
                 (rrhk_option_key_run(key) && key != SDL_SCANCODE_GRAVE) ||
-                (rrhk.menu == RRHK_MENU_PAGE && m->page && m->page->run_changing && key != SDL_SCANCODE_ESCAPE &&
+                (rrhk.menu == RRHK_MENU_PAGE && page && page->run_changing && key != SDL_SCANCODE_ESCAPE &&
                  key != SDL_SCANCODE_F2 && key != SDL_SCANCODE_F1 && key != SDL_SCANCODE_UP && key != SDL_SCANCODE_DOWN &&
                  key != SDL_SCANCODE_PAGEUP && key != SDL_SCANCODE_PAGEDOWN);
             if (relaunches && !rrhk_session_guest() && rrhk_relaunch_ask(key)) continue;
@@ -394,7 +531,7 @@ void rrhk_poll_events(RrhkRun *run) {
         if (key == SDL_SCANCODE_F1 && (event.key.keysym.mod & KMOD_SHIFT)) {
             /* Shift+F1 restarts at once, without a confirmation; in multiplayer the host restarts everyone at the same frame. */
             if (rrhk_session_on) rrhk_session_restart();
-            else { m->reset(); rrhk_audio_pause_output(run); }
+            else { m->reset(); rrhk_audio_pause_output(run); rrhk_rewind_forget(); }
         } else if (pause_pressed(&event, key) && !rrhk_options_component(key, -1)) {
             rrhk.menu = rrhk.menu == RRHK_MENU_PAUSE ? 0 : RRHK_MENU_PAUSE; rrhk.parent_menu = 0; rrhk.capturing = 0;
         } else if (media_pressed(&event, key) && !rrhk_options_component(key, -1)) {
@@ -414,7 +551,7 @@ void rrhk_poll_events(RrhkRun *run) {
         }
         else if (key == SDL_SCANCODE_F3 && m->gfx_option_count > 0) toggle_graphics();
         else if (key == SDL_SCANCODE_F3) {
-            if (!filter_texture(run, rr_menu_next_filter(rrhk.filter, m->lcd_screen))) { run->running = false; break; }
+            if (!rrhk_step_look(run, 1)) { run->running = false; break; }
             /* the filter's name in the five game languages; a CRT or LCD look with its style (D35) */
             char named[96];
             const bool crt = rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED;
@@ -423,19 +560,24 @@ void rrhk_poll_events(RrhkRun *run) {
                          crt ? rrhk_crt_style_name(rrhk.crt_style) : rrhk_lcd_style_name(rrhk.lcd_style));
             else snprintf(named, sizeof named, "%s", rrhk_filter_name(rrhk.filter));
             rrhk_notice(named, 1800);
-            save_filter();
         } else if (key == RRHK_KEY_RUMBLE && from_row) {
             rrhk_toggle_rumble();
+        } else if (key == RRHK_KEY_PROFILE && from_row) {
+            settings_switch(run);
         } else if (key == RRHK_KEY_RESUME && from_row) {
             rrhk_toggle_resume();
         } else if (key == RRHK_KEY_WIDESCREEN && from_row) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_SCREEN_RATE && from_row) {
+            rrhk_refresh_cycle();     /* D54: applied by the loop (refresh_follow) at the next iteration */
         } else if (key == RRHK_KEY_SYNC && from_row) {
             rrhk_sync_next();         /* 1.7.7 (D30): the outcome is named once the refresh is measured */
         } else if (key == RRHK_KEY_TURN_BADGE && from_row) {
             rrhk_toggle_turn_badge();
+        } else if (key == RRHK_KEY_REWIND && from_row) {
+            rrhk_rewind_cycle();                 /* D53 */
         } else if (key == RRHK_KEY_START_HELP && from_row) {
             rrhk_toggle_start_help();
         } else if (key == SDL_SCANCODE_F4) {
@@ -460,16 +602,18 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_hub_key(key);
         } else if (rrhk.menu == RRHK_MENU_GIVE) {
             rrhk_give_key(key);
+        } else if (rrhk.menu == RRHK_MENU_WHEEL) {
+            rrhk_wheel_key(key);
         } else if (rrhk.menu == RRHK_MENU_QUIT) {
             if (rrhk_quit_key(key)) run->running = false;
         } else if (rrhk.menu == RRHK_MENU_PAGE) {
-            if (m->page && m->page->key) m->page->key(&rrhk, key);
+            if (page && page->key) page->key(&rrhk, key);
         } else if (rrhk.menu == RRHK_MENU_CONTROLS) {
             bool enter = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER;
             if (key == SDL_SCANCODE_UP) rrhk.row = (rrhk.row + rrhk_page_rows() - 1) % rrhk_page_rows();
             else if (key == SDL_SCANCODE_DOWN) rrhk.row = (rrhk.row + 1) % rrhk_page_rows();
             else if (rrhk_restore_row()) {
-                if (enter) rrhk_restore_page();
+                if (enter) { rrhk_restore_page(); rrhk_pad_keys_restore(rrhk.player); }
             } else if (rrhk_pad_row_at(rrhk.row)) {
                 /* 1.7.5: a machine row (RrhkMachine.pad_rows): Enter the next value, - the previous one */
                 const RrhkPadRow *own = rrhk_pad_row_at(rrhk.row);
@@ -488,8 +632,9 @@ void rrhk_poll_events(RrhkRun *run) {
                 if (enter) rrhk_combo_start(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
                 else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_combo_clear(rrhk_action_row() - m->action_count, rrhk.gamepad_page != 0);
             } else if (key == SDL_SCANCODE_DELETE || key == SDL_SCANCODE_BACKSPACE) rrhk_clear_binding();   /* 1.7.6: every machine */
+            else if (key == SDL_SCANCODE_K && m->guest_keys) rrhk_pad_key_open();     /* D48 */
+            else if (enter && rrhk.gamepad_page && rrhk_action_combines(rrhk_action_row())) rrhk_action_combo_start(rrhk_action_row());     /* D44 */
             else if (enter) rrhk.capturing = 1;
         }
     }
-    pause_wait_poll();
 }

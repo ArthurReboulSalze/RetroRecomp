@@ -60,6 +60,10 @@ RrN64Session *rr_n64_open(const RrN64Game *game, char *error, size_t error_size)
 
 /* Inputs of the next frame: the pad bits and the sticks (-32768..32767: left X, left Y, right X, right Y; the right stick is the C
  * buttons) of a player (0..3). */
+/* The CPU's speed: 1 (the core's own, the default and what every check uses), 2 or 4 times the instructions in the same emulated time;
+ * the video, the sound and the timers keep their pace. Any other value is 1. Takes effect at the next frame. */
+void rr_n64_cpu_factor(RrN64Session *session, int factor);
+
 void rr_n64_pad(RrN64Session *s, int player, unsigned bits, const int16_t sticks[4]);
 
 /* Runs one frame (one vertical interrupt of the console). 0: done; -1: the machine stopped (rr_n64_error). */
@@ -91,6 +95,7 @@ typedef struct RrN64FrameInfo {
     uint64_t frame, video, pcm, ram, cpu;   /* FNV-1a 64 of the picture, this frame's samples, RDRAM, the CPU registers */
     uint32_t pc, samples;                   /* the PC after the frame; stereo frames of sound this frame */
     int width, height, nonblack, audible;
+    uint64_t shown;                         /* the frame buffer the VI shows, before its dither noise (rr_n64_shown_hash; `evidence` only) */
 } RrN64FrameInfo;
 void rr_n64_frame_info(const RrN64Session *s, RrN64FrameInfo *info);
 const uint8_t *rr_n64_rdram(const RrN64Session *s, size_t *size);
@@ -111,6 +116,9 @@ uint64_t rr_n64_guard_miss_count(const RrN64Session *s);
 /* The observation (RR_N64_CPU_OBSERVE): lines "pc count len word..." per (address, code identity). 1: written. */
 int rr_n64_observations_write(const RrN64Session *s, void *file);
 size_t rr_n64_observed_count(const RrN64Session *s);
+/* The player's runtime hints (n64_cpu.h): recording on or off between two frames, and the hot runs recorded, the most run first. */
+void rr_n64_record(RrN64Session *s, int enabled);
+void rr_n64_each_recorded(const RrN64Session *s, void (*note)(uint32_t pc, const uint32_t *words, uint32_t len));
 /* Where the interpreter ran beside the native blocks (game->interpreted_sites): distinct (pc, word, reason) entries, the
  * instructions beyond the table, and the entries as JSON rows [pc, word, "reason", count] separated by commas (1: written). */
 size_t rr_n64_site_distinct_count(const RrN64Session *s);

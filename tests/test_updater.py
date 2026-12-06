@@ -39,11 +39,28 @@ class UpdaterTests(unittest.TestCase):
         self.exe = self.root / "Retro-Recomp.exe"
         self.exe.write_bytes(b"MZold converter")
 
-    def _prepare(self, data=b"MZnew converter"):
+    def _prepare(self, data=b"MZnew converter", stopped=None):
         update = Update("0.14.2", "https://github.com/example/Retro-Recomp.exe",
                         "https://github.com/example/tag", hashlib.sha256(data).hexdigest(), len(data))
         with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=lambda *a, **k: self._response(data)):
-            return prepare_update(update, self.exe)
+            return prepare_update(update, self.exe, stopped)
+
+    def test_an_update_folder_left_by_a_killed_converter_goes_after_a_day(self):
+        import os, time
+        from retrorecomp.updater import UPDATE_PREFIX, clean_leftovers
+        old, new, other = (self.root / name for name in (UPDATE_PREFIX + 'old', UPDATE_PREFIX + 'new', 'Games'))
+        for folder in (old, new, other):
+            (folder / 'files').mkdir(parents=True)
+        (old / 'files/Retro-Recomp.exe').write_bytes(b'MZ')
+        os.utime(old, (time.time() - 90000,) * 2)
+        self.assertEqual(clean_leftovers(self.exe), 1)
+        self.assertEqual([folder.exists() for folder in (old, new, other)], [False, True, True])
+
+    def test_a_download_stopped_by_the_closing_window_leaves_nothing(self):
+        with self.assertRaises(InterruptedError):
+            self._prepare(stopped=lambda: True)
+        self.assertEqual(list(self.root.iterdir()), [self.exe])
+        self.assertEqual(self.exe.read_bytes(), b"MZold converter")
 
     def test_selects_newest_executable_and_ignores_drafts_and_zips(self):
         def release(version, name="Retro-Recomp.exe", draft=False):

@@ -44,16 +44,21 @@ int rrhk_pad_rows_here(void) {
 int rrhk_action_row(void) { return rrhk.row - rrhk_pad_rows_here(); }
 /* 1.7.6: every control page ends with Restore defaults. */
 int rrhk_page_rows(void) {
-    return rrhk_pad_rows_here() + rrhk.machine->action_count + (rrhk.player ? 0 : RRHK_COMBO_ROWS) + (rrhk.gamepad_page ? 1 : 0) +
+    /* D53: player 1's combinations, the tenth (Rewind) only where it is offered: the other rows keep their places */
+    return rrhk_pad_rows_here() + rrhk.machine->action_count + (rrhk.player ? 0 : RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0)) +
+           (rrhk.gamepad_page ? 1 : 0) +
            stick_row() + 1;
 }
 bool rrhk_device_row(void) { return rrhk.gamepad_page && rrhk.row == rrhk_page_rows() - 2 - stick_row(); }
 bool rrhk_deadzone_row(void) { return stick_row() && rrhk.row == rrhk_page_rows() - 2; }
 bool rrhk_restore_row(void) { return rrhk.row == rrhk_page_rows() - 1; }
 
-/* A control page shows fifteen rows at once (every machine before 1.7.0 had at most fifteen: nothing scrolled). Past them the
+/* A control page shows fourteen rows at once: the hint and the status line keep their place in the panel under them (fifteen, until 1.12.1, left the
+ * status line under the panel, over the game's picture). Past them the
  * window follows the selected row, moving only when that row would leave it. */
-enum { PAGE_ROWS = 15 };
+enum { PAGE_ROWS = 14 };
+enum { PAD_KEY_X = 184, PAD_KEY_WIDTH = 58 };      /* D48: a computer's gamepad page has a column for what the control presses */
+#include "rrhk_padkeys.inc"
 static int page_first;
 int rrhk_page_scroll(void) {
     const int rows = rrhk_page_rows();
@@ -77,14 +82,16 @@ void rrhk_graphics_draw(SDL_Renderer *ren) {
     rr_menu_layout(ren, &ctx.ox, &ctx.oy, &ctx.unit);
     rr_menu_begin(ren, ctx.ox, ctx.oy, ctx.unit);
     rr_menu_header_compact(ren, ctx.ox, ctx.oy, ctx.unit, rr_tr("Retro-Recomp - Graphics"), RR_ICON_OPTIONS_SMALL);
+    rrhk_title_marks(&ctx);
     const int rows = rrhk_graphics_rows(), options = rows - 4;
     if (rrhk.gfx_row < 0 || rrhk.gfx_row >= rows) rrhk.gfx_row = 0;
     char line[120];
     for (int r = 0; r < rows; ++r) {
         const int y = RR_MENU_FIRST_LINE + r * RR_MENU_LINE;
-        if (r == rrhk.gfx_row) rr_menu_box(ren, ctx.ox, ctx.oy, ctx.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
+        const bool lit = r == rrhk.gfx_row && !rrhk.on_title;
+        if (lit) rr_menu_box(ren, ctx.ox, ctx.oy, ctx.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
         /* 1.7.5: the mark, the row's icon, then its text */
-        if (r == rrhk.gfx_row) rr_menu_text(ren, ctx.ox, ctx.oy, ctx.unit, 14, y, ">", RR_MENU_ACCENT);
+        if (lit) rr_menu_text(ren, ctx.ox, ctx.oy, ctx.unit, 14, y, ">", RR_MENU_ACCENT);
         int icon = r >= options && r <= options + 2 ? RR_ICON_ROW_FILTER : r > options ? RR_ICON_ROW_RESTORE : RR_ICON_ROW_GENERIC;
         if (r < options) {
             const RrhkGfxOption *option = &m->gfx_options[r];
@@ -96,7 +103,8 @@ void rrhk_graphics_draw(SDL_Renderer *ren) {
              * nothing, and the row says so (xBR is not offered on this page: rrhk_filter_offered) */
             char value[80], name[80];
             const SDL_Rect dst = rrhk_game_rect(ren);
-            const bool inert = (rrhk.filter == 3 && (dst.h < 2 * m->raster_height() || m->raster_height() > RR_CRT_FINE_LINES)) ||
+            const bool lines = rrhk.filter == RR_FILTER_SCANLINES || rrhk.filter == RR_FILTER_SCANLINES_LIGHT;
+            const bool inert = (lines && (dst.h < 2 * m->raster_height() || m->raster_height() > RR_CRT_FINE_LINES)) ||
                                (rrhk.filter == RR_FILTER_LCD && !rr_look_lcd_fits(&dst, m->visible_width(), m->visible_height()));
             if (inert) snprintf(name, sizeof name, rr_tr("%s (not at this size)"), rrhk_filter_name(rrhk.filter));
             else snprintf(name, sizeof name, "%s", rrhk_filter_name(rrhk.filter));
@@ -108,17 +116,39 @@ void rrhk_graphics_draw(SDL_Renderer *ren) {
         rrhk_draw_icon(ren, ctx.ox, ctx.oy, ctx.unit, 20, y, icon, NULL);
         rr_menu_text_fit(ren, ctx.ox, ctx.oy, ctx.unit, 32, y, 210, line, RR_MENU_GOLD);
     }
-    rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_HINT_LINE, 228, rr_tr("Up/Down: row | Left/Right: change"), RR_MENU_HINT);
+    rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_HINT_LINE, 228,
+                  rr_tr(rrhk.on_title ? "Left/Right: page | Esc: close" : "Up/Down: row | Left/Right: change"), RR_MENU_HINT);
     if (rrhk.status[0]) rr_menu_text(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_LAST_LINE, rrhk.status, RR_MENU_GOLD);
-    else rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Esc / B: close"), RR_MENU_HINT);
+    else rr_menu_hints(ren, ctx.ox, ctx.oy, ctx.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Tab / LB / RB: page | Esc / B: close"), RR_MENU_HINT);   /* the ring */
     rr_menu_end(ren);
 }
 
+void rrhk_title_marks(const RrhkMenuCtx *c) {
+    if (!rrhk.on_title) return;
+    rr_menu_text(c->renderer, c->ox, c->oy, c->unit, 3, RR_MENU_TITLE_LINE, "<", RR_MENU_ACCENT);
+    rr_menu_text_fit(c->renderer, c->ox, c->oy, c->unit, 245, RR_MENU_TITLE_LINE, 6, ">", RR_MENU_ACCENT);   /* past rr_menu_text's 242 */
+}
+
+static bool from_hub;                  /* the page was opened from the F2 tiles (defined with them, below) */
+/* The page rrhk_pages_goto chose: one of the machine's own, or a player's keyboard or gamepad. */
+static void show_page(int control) {
+    rrhk_page_at = rrhk.menu == RRHK_MENU_PAGE ? control : 0;
+    if (rrhk.menu == RRHK_MENU_PAGE) control = 0;
+    rrhk.player = control / 2; rrhk.gamepad_page = control % 2;
+}
 /* Control pages share their rows, so the selected row survives between them. */
 void rrhk_turn_page(int step) {
     int control, before = rrhk.menu;
     rrhk.menu = rrhk_pages_goto(rrhk_pages_index() + step, &control);
-    rrhk.player = control / 2; rrhk.gamepad_page = control % 2;
+    /* the wheel and graphics pages of the ring open as their tiles open them; Esc goes back to the tiles */
+    /* and on their title (rrhk.on_title): Left/Right go on turning the ring until Down, Enter or A enter the rows */
+    if (rrhk.menu == RRHK_MENU_WHEEL) { rrhk_wheel_open(); rrhk.capturing = 0; rrhk.on_title = true; return; }
+    if (rrhk.menu == RRHK_MENU_GRAPHICS) {
+        rrhk.parent_menu = from_hub ? RRHK_MENU_HUB : 0; rrhk.gfx_row = 0; rrhk.capturing = 0; rrhk.status[0] = 0;
+        rrhk.on_title = true;
+        return;
+    }
+    show_page(control);
     rrhk.row = before == RRHK_MENU_CONTROLS && rrhk.menu == RRHK_MENU_CONTROLS ? SDL_min(rrhk.row, rrhk_page_rows() - 1) : 0;
     rrhk.capturing = 0; rrhk.status[0] = 0;
 }
@@ -159,7 +189,7 @@ bool rrhk_hub_take_restart(void) { const bool asked = restart_asked; restart_ask
  * rrhk_cycle_display (the next mode at once, saved as F4 and the options save it); its picture is the current mode. Each
  * player's own in a match, as F4: only the picture changes. */
 enum { HUB_GRAPHICS = -3, HUB_CHAT = -4, HUB_QUIT = -5, HUB_RESTART = -6, HUB_PASS = -7, HUB_GIVE = -8, HUB_SHARING = -9,
-       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_EXTRAS = 10 };
+       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_PAGE2 = -13, HUB_GUN = -14, HUB_EXTRAS = 10 };
 static int hub_extras(int kinds[HUB_EXTRAS]) {
     int n = 0;
     const int sharing = rrhk_session_sharing(), holder = rrhk_session_holder();
@@ -175,31 +205,59 @@ static int hub_extras(int kinds[HUB_EXTRAS]) {
     return n;
 }
 static int hub_control_pages(void) { return 2 * rrhk.machine->players(); }
-/* The main page: Controls, then the pages after the players' (the machine's own, the options), then the extras; the Controls
- * sub-page: the players' pages alone. */
-static int hub_tiles(void) {
-    if (hub_controls) return hub_control_pages();
-    int kinds[HUB_EXTRAS];
-    return 1 + rrhk_pages_count() - hub_control_pages() + hub_extras(kinds);
+/* The machine page that is how the players aim: the gun page (a machine that declares a gun has it first, D46) or a mouse game's
+ * Pointer page (D47); its index among the machine's pages, -1 for none. The Controls sub-page has a tile for it too (Arthur,
+ * 4 December 2026: the gun page was reached only by turning the ring from a pad page). */
+static int hub_aim_page(void) {
+    for (int p = 0; rrhk_machine_page(p); ++p) {
+        const RrhkPage *page = rrhk_machine_page(p);
+        if (page == &rrhk_motion_page || page == &rrhk_pointer_page || (p == 0 && rrhk.machine->pointer)) return p;
+    }
+    return -1;
 }
-/* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's page, then the options). */
-static int hub_page(int tile) { return hub_controls ? tile : hub_control_pages() + tile - 1; }
+/* The main page: Controls, then the pages after the players' (the machine's own, the options) but the gun or pointer page, then
+ * the extras; the Controls sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then
+ * the gun or pointer page: the ring's order. The gun or pointer page has its tile in Controls only (Arthur, 4 December 2026). */
+static int hub_main_pages(void) { return rrhk_hub_pages_count() - hub_control_pages() - (hub_aim_page() >= 0 ? 1 : 0); }
+static int hub_tiles(void) {
+    if (hub_controls) return hub_control_pages() + (rrhk_wheel_offered() ? 1 : 0) + (hub_aim_page() >= 0 ? 1 : 0);
+    int kinds[HUB_EXTRAS];
+    return 1 + hub_main_pages() + hub_extras(kinds);
+}
+/* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's pages, then the options); the main
+ * page steps over the gun or pointer page. */
+static int hub_page(int tile) {
+    if (hub_controls) return tile;
+    const int aim = hub_aim_page();
+    return hub_control_pages() + tile - 1 + (aim >= 0 && tile - 1 >= aim ? 1 : 0);
+}
 /* What a tile is: a control page (its number: player * 2 + gamepad), the machine's page (-1), the options (-2), or one of the
  * other tiles (HUB_*). */
 static int hub_kind(int tile) {
-    const int pages = rrhk_pages_count(), controls = hub_control_pages();
-    if (hub_controls) return tile;
+    const int pages = rrhk_hub_pages_count(), controls = hub_control_pages();
+    if (hub_controls) return tile < controls ? tile : tile == controls && rrhk_wheel_offered() ? HUB_WHEEL : HUB_GUN;
     if (tile == 0) return HUB_CONTROLS;
-    if (tile <= pages - controls) return hub_page(tile) == pages - 1 ? -2 : -1;
+    if (tile <= hub_main_pages()) return hub_page(tile) == pages - 1 ? -2 : hub_page(tile) == controls ? -1 : HUB_PAGE2;
     int kinds[HUB_EXTRAS];
-    const int count = hub_extras(kinds), extra = tile - 1 - (pages - controls);
+    const int count = hub_extras(kinds), extra = tile - 1 - hub_main_pages();
     return extra < count ? kinds[extra] : HUB_QUIT;
 }
 static void hub_leave(void) { rrhk.menu = 0; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false; hub_controls = false; }
+/* A page of rrhk_pages_goto's numbering, opened from the tiles: its first row, nothing captured; Esc comes back to the tiles. */
+static void hub_goto(int page) {
+    int control;
+    rrhk.menu = rrhk_hub_pages_goto(page, &control);
+    show_page(control);
+    rrhk_pad_key_close();
+    rrhk.row = 0; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.parent_menu = 0;
+    from_hub = true;
+}
 static int give_row;
 static void hub_open(int tile) {
     const int kind = hub_kind(tile);
     if (kind == HUB_CONTROLS) { hub_controls = true; hub_tile = hub_first_line = 0; return; }
+    if (kind == HUB_WHEEL) { rrhk_wheel_open(); return; }
+    if (kind == HUB_GUN) { hub_goto(hub_control_pages() + hub_aim_page()); return; }   /* the gun or pointer page; Esc comes back here */
     if (kind == HUB_DISPLAY) { rrhk_cycle_display(); return; }     /* the menu stays: the tile shows the new mode */
     if (kind == HUB_QUIT) { rrhk_quit_ask(); return; }
     if (kind == HUB_RESTART) { hub_leave(); restart_asked = true; return; }   /* the loop restarts at its next frame */
@@ -219,11 +277,7 @@ static void hub_open(int tile) {
         return;
     }
     if (kind == HUB_GRAPHICS) { rrhk_open_graphics(); return; }
-    int control;
-    rrhk.menu = rrhk_pages_goto(hub_page(tile), &control);
-    rrhk.player = control / 2; rrhk.gamepad_page = control % 2;
-    rrhk.row = 0; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.parent_menu = 0;
-    from_hub = true;
+    hub_goto(hub_page(tile));
 }
 /* The main page has five tiles a line; the Controls sub-page four, two players a line (Arthur: P3 under P1). */
 static int hub_columns(void) { return hub_controls ? 4 : HUB_COLUMNS; }
@@ -280,10 +334,12 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
             rr_menu_box(ren, ox, oy, unit, x, y, TILE_W, TILE_H, RR_MENU_SHADE, 255);
             rr_menu_box(ren, ox, oy, unit, x + 1, y + 1, TILE_W - 2, TILE_H - 2, 26, 24, 20, 255);
         }
-        const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS :
+        const RrhkPage *aim = kind == HUB_GUN ? rrhk_machine_page(hub_aim_page()) : NULL;
+        const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL :
+            kind == HUB_GUN ? (aim == &rrhk_motion_page ? RR_ICON_MOUSE : RR_ICON_PISTOL) :
             kind == HUB_DISPLAY ? RR_ICON_DISPLAY_WINDOW + display :
             kind == HUB_PASS ? RR_ICON_PASS : kind == HUB_GIVE ? RR_ICON_GIVE : kind == HUB_SHARING ? RR_ICON_SHARING :
-            kind == -6 ? RR_ICON_RESTART : kind == -5 ? RR_ICON_EXIT : kind == -4 ? RR_ICON_CHAT : kind == -3 ? RR_ICON_GRAPHICS : kind == -2 ? RR_ICON_OPTIONS : kind == -1 ? (m->pointer ? RR_ICON_POINTER : RR_ICON_SWITCHES) :
+            kind == -6 ? RR_ICON_RESTART : kind == -5 ? RR_ICON_EXIT : kind == -4 ? RR_ICON_CHAT : kind == -3 ? RR_ICON_GRAPHICS : kind == -2 ? RR_ICON_OPTIONS : kind == -1 || kind == HUB_PAGE2 ? RR_ICON_SWITCHES :
             kind % 2 ? RR_ICON_GAMEPAD : RR_ICON_KEYBOARD;
         rr_menu_icon(ren, ox, oy, unit, x + (TILE_W - rr_menu_icon_width(icon)) / 2, y + (kind >= 0 ? 4 : 11), icon, !selected);
         if (kind >= 0) {
@@ -300,11 +356,13 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     if (kind >= 0) snprintf(title, sizeof title, rr_tr(kind % 2 ? "Player %d - Gamepad" : "Player %d - Keyboard"), kind / 2 + 1);
     else if (kind == HUB_DISPLAY) snprintf(title, sizeof title, rr_tr("F4 Display: %s"), rrhk_display_name(display));
     else if (kind == HUB_CONTROLS) snprintf(title, sizeof title, "%s", rr_tr("Controls"));
+    else if (kind == HUB_WHEEL) snprintf(title, sizeof title, "%s", rr_tr("Wheel and pedals"));
     else {
         /* A page's title names the converter ("Retro-Recomp - Gun"): under the tiles the page alone is named. */
         const char *name = rr_tr(kind == HUB_PASS ? "Pass the controller" : kind == HUB_GIVE ? "Give the controller" :
                                  kind == HUB_SHARING ? (rrhk_session_sharing() == RRHK_SHARING_TURNS ? "Everyone at once" : "Take turns") :
-                                 kind == -6 ? "Restart the game" : kind == -5 ? "Quit the game" : kind == -4 ? "Chat" : kind == -3 ? "Retro-Recomp - Graphics" : kind == -2 ? "Options" : m->page->title);
+                                 kind == -6 ? "Restart the game" : kind == -5 ? "Quit the game" : kind == -4 ? "Chat" : kind == -3 ? "Retro-Recomp - Graphics" : kind == -2 ? "Options" :
+                                 rrhk_machine_page(kind == HUB_GUN ? hub_aim_page() : kind == HUB_PAGE2)->title);
         if (!strncmp(name, "Retro-Recomp - ", 15)) name += 15;
         snprintf(title, sizeof title, "%s", name);
     }
@@ -323,7 +381,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
 /* F2 opens the menu of tiles from the game, the help or the Pause menu, and closes F2 from the tiles or from any page. */
 void rrhk_toggle_settings(void) {
     rrhk.capturing = 0;
-    if (rrhk.menu == RRHK_MENU_HUB || (from_hub && rrhk_pages_open(rrhk.menu))) {
+    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || (from_hub && rrhk_pages_open(rrhk.menu))) {
         rrhk.menu = hub_parent; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false;
     } else if (rrhk_pages_open(rrhk.menu)) rrhk_close_menu();      /* a page opened by itself (the Guide button) */
     else {
@@ -336,7 +394,7 @@ void rrhk_toggle_settings(void) {
 
 /* Esc, B: back to the menu this one was opened from (the tiles for one of their pages), or to the game. */
 void rrhk_close_menu(void) {
-    if (rrhk.menu == RRHK_MENU_GIVE) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }
+    if (rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }
     if (rrhk.menu == RRHK_MENU_QUIT && asking_relaunch) { relaunch_back(false); return; }
     if (rrhk.menu == RRHK_MENU_HUB && hub_controls) { hub_controls = false; hub_tile = hub_first_line = 0; return; }  /* Controls */
     if (rrhk.menu == RRHK_MENU_HUB) { rrhk.menu = hub_parent; hub_parent = 0; rrhk.parent_menu = 0; from_hub = false; return; }
@@ -507,7 +565,7 @@ static void help_line(const RrhkMenuCtx *ctx, int y, const char *text) {
 void rrhk_menu_draw(SDL_Renderer *ren) {
     const RrhkMachine *m = rrhk.machine;
     /* A menu left another way (a quick state loaded, a restart, the help opened over a page) forgets the tiles. */
-    if (rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_GRAPHICS && rrhk.menu != RRHK_MENU_GIVE && !rrhk_pages_open(rrhk.menu) &&
+    if (rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_GRAPHICS && rrhk.menu != RRHK_MENU_GIVE && rrhk.menu != RRHK_MENU_WHEEL && !rrhk_pages_open(rrhk.menu) &&
         !(rrhk.menu == RRHK_MENU_QUIT && (rrhk.parent_menu == RRHK_MENU_HUB || asking_relaunch))) { from_hub = false; hub_parent = 0; }
     if (rrhk.menu != RRHK_MENU_PAGE && !(rrhk.menu == RRHK_MENU_QUIT && asking_relaunch)) relaunch_page_ok = false;
     if (!rrhk.menu) {
@@ -540,15 +598,16 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     }
     rr_menu_begin(ren, ox, oy, unit);
     char heading[64], missing[80] = "";
-    int status_y = RR_MENU_LAST_LINE;
+    const RrhkPage *page = rrhk.menu == RRHK_MENU_PAGE ? rrhk_machine_page(rrhk_page_at) : NULL;
     snprintf(heading, sizeof(heading), rr_tr(rrhk.gamepad_page ? "Player %d - Gamepad" : "Player %d - Keyboard"), rrhk.player + 1);
     /* The head of each menu (1.7.4): the mark and large letters where the body starts lower (help, the F2 tiles, Pause), a small
      * icon and small letters on the title line for the pages whose rows start at RR_MENU_FIRST_LINE. */
     if (rrhk.menu == RRHK_MENU_CONTROLS)
         rr_menu_header_compact(ren, ox, oy, unit, heading, rrhk.gamepad_page ? RR_ICON_GAMEPAD_SMALL : RR_ICON_KEYBOARD_SMALL);
-    else if (rrhk.menu == RRHK_MENU_PAGE) rr_menu_header_compact(ren, ox, oy, unit, rr_tr(m->page->title), -1);
+    else if (rrhk.menu == RRHK_MENU_PAGE && page) rr_menu_header_compact(ren, ox, oy, unit, rr_tr(page->title), -1);
     else if (rrhk.menu == RRHK_MENU_PAUSE) rr_menu_header(ren, ox, oy, unit, "Retro-Recomp", NULL);
     if (rrhk.menu == RRHK_MENU_HUB) hub_draw(&ctx);
+    else if (rrhk.menu == RRHK_MENU_WHEEL) rrhk_wheel_draw(&ctx);
     else if (rrhk.menu == RRHK_MENU_PAUSE) {
         if (m->pause_page) m->pause_page(&rrhk, &ctx);
     } else if (rrhk.menu == RRHK_MENU_HELP && m->help_page && m->help_page(&rrhk, &ctx)) {
@@ -565,10 +624,16 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         lines[count++] = rr_tr(rrhk_session_guest() ? "F1  Help" : "F1  Help | Shift+F1 Restart");
         lines[count++] = rr_tr("F2  Controls & options");
         lines[count++] = rr_tr(m->gfx_option_count > 0 ? "F3  Graphics options" : "F3  Next filter");
-        lines[count++] = rr_tr("F4  Window / Pixel / Fit / Stretched");
+        lines[count++] = rr_tr("F4  Display mode | Alt+Enter  Fullscreen");
         if (m->help_lines) m->help_lines(0, lines, &count);
         lines[count++] = fire;
-        lines[count++] = rr_tr("F7  Next language");
+        /* F7 and the screenshot key, where the player has it, share a line (as F8 and F9 do) */
+        char language[120], screenshot[40];
+        rrhk_combo_value(screenshot, sizeof screenshot, RRHK_COMBO_SHOT, false);
+        if (rrhk_combo_set(RRHK_COMBO_SHOT, false) && !strchr(screenshot, ' '))
+            snprintf(language, sizeof language, "%s | %s  %s", rr_tr("F7  Next language"), screenshot, rr_tr("Screenshot"));
+        else snprintf(language, sizeof language, "%s", rr_tr("F7  Next language"));
+        lines[count++] = language;
         /* F8 and F9 share a line (1.7.4): the head of the page is taller, and the longest help (a console with four lines of
          * its own, then two of controls) still ends inside the panel. */
         char states[120];
@@ -584,17 +649,15 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         rr_menu_box(ren, ox, oy, unit, 14, y + 1, 228, 1, RR_MENU_SHADE, 255);
         y += 4;
         m->help_controls(&rrhk, &ctx, y);
-    } else if (rrhk.menu == RRHK_MENU_CONTROLS) {
-        /* Every control fits on the page, up to fifteen rows; player 1's
-         * pages end with the quit and restart combinations. Past fifteen rows (1.7.0: up to twenty actions) the page
-         * scrolls: fifteen rows at a time around the selected one, ^ and v at the right edge when more lie above or below. */
+    } else if (rrhk.menu == RRHK_MENU_CONTROLS && key_grid.open) grid_draw(&ctx);
+    else if (rrhk.menu == RRHK_MENU_CONTROLS) {
+        /* Every control fits on the page, up to fourteen rows; player 1's
+         * pages end with the quit and restart combinations. Past them (1.7.0: up to twenty actions) the page
+         * scrolls: fourteen rows at a time around the selected one, ^ and v at the right edge when more lie above or below. */
         char value[80];
         const int rows = rrhk_page_rows(), shown = rows < PAGE_ROWS ? rows : PAGE_ROWS;
         enum { ICON_X = 20, NAME_X = 32, VALUE_X = 104 };     /* 1.7.5: each row has its icon before the name */
         const int first = rrhk_page_scroll();
-        /* Fifteen rows (twelve actions, the combinations and the Gamepad row) push the hint and the status down. */
-        const int hint_y = shown > 14 ? 173 : RR_MENU_HINT_LINE;
-        if (shown > 14) status_y = 182;
         const int stick = stick_row();
         /* 1.7.6: drawn in their own cell (rr_menu_text fits text up to x 242: at 246 it had no room and drew nothing) */
         if (first > 0) rr_menu_text_plain(ren, ox, oy, unit, 245, RR_MENU_FIRST_LINE, 5, "^", RR_MENU_HINT);
@@ -647,12 +710,18 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
                 const char *button = !rrhk.gamepad_page ? NULL : rrhk_pad_binding_name(pad);
                 const char *bound = rrhk.gamepad_page ? (button ? button : m->actions[a].pad_label ? m->actions[a].pad_label : "-") :
                     rrhk.keys[rrhk.player][a] == SDL_SCANCODE_UNKNOWN ? "-" : rr_keyboard_name(rrhk.keys[rrhk.player][a]);
-                waiting = rrhk.capturing && r == rrhk.row;
+                waiting = (rrhk.capturing && r == rrhk.row) || (rrhk.gamepad_page && rrhk_action_combo_here(a));
+                char several[80];
+                if (rrhk.gamepad_page && RRHK_PAD_IS_COMBO(pad)) {       /* D44 */
+                    rrhk_pad_names(several, sizeof several, rrhk_action_pad(rrhk.player, a));
+                    button = bound = several;
+                }
                 cap = !waiting && strcmp(bound, "-") != 0;
                 /* 1.7.6: a row the machine drives from a stick (pad_label) keeps it; a button bound there is a second way: "X / Left stick" */
                 if (!waiting && button && m->actions[a].pad_label)
                     snprintf(value, sizeof value, "%s / %s", rr_tr(button), rr_tr(m->actions[a].pad_label));
-                else snprintf(value, sizeof value, "%s", waiting ? rrhk_tr("Press a control...", "Appuie sur une touche...") : rr_tr(bound));
+                else snprintf(value, sizeof value, "%s", !waiting ? rr_tr(bound) : rrhk.capturing ? rrhk_tr("Press a control...", "Appuie sur une touche...") :
+                              rr_tr("Press combo, then release"));
                 name = rr_tr(m->actions[a].name);
                 icon = rrhk_action_icon(m->actions[a].name, letters);
             }
@@ -661,9 +730,15 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
             const int name_w = value[0] || waiting ? VALUE_X - NAME_X - 4 : 240 - NAME_X;     /* a row without value (Restore) */
             if (r == rrhk.row) rr_menu_text_plain(ren, ox, oy, unit, NAME_X, y, name_w, name, RR_MENU_ACCENT);
             else rr_menu_text_plain(ren, ox, oy, unit, NAME_X, y, name_w, name, RR_MENU_GOLD);
-            if (cap && rr_menu_text_width(value) + 4 <= 242 - VALUE_X) rr_menu_keycap(ren, ox, oy, unit, VALUE_X, y, value);
+            char pressed[40];
+            bool chosen = false;
+            const bool column = rrhk.gamepad_page && !waiting && !rrhk_pad_row_at(r) && a >= 0 && r < rows - 2 - stick && pad_key_value(rrhk.player, a, pressed, sizeof pressed, &chosen);
+            const int right = column ? PAD_KEY_X - 4 : 242;
+            if (column && chosen) rr_menu_keycap(ren, ox, oy, unit, PAD_KEY_X, y, pressed);
+            else if (column) rr_menu_text_plain(ren, ox, oy, unit, PAD_KEY_X + 2, y, PAD_KEY_WIDTH - 2, pressed, RR_MENU_HINT);
+            if (cap && rr_menu_text_width(value) + 4 <= right - VALUE_X) rr_menu_keycap(ren, ox, oy, unit, VALUE_X, y, value);
             else if (waiting) rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, 240 - VALUE_X, value, RR_MENU_ACCENT);
-            else rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, 240 - VALUE_X, value, RR_MENU_GOLD);
+            else rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, right - 2 - VALUE_X, value, RR_MENU_GOLD);
         }
         {
             /* 1.7.6: Delete, Backspace or the pad's X clears any binding or combination; the hold a combination needs is said
@@ -675,9 +750,10 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
                 rrhk_device_row() ? rr_tr("Enter: change gamepad | Delete: Automatic") :
                 rrhk_deadzone_row() ? rr_tr("Enter / A: change | X: clear") :
                 rrhk_pad_row_at(rrhk.row) ? rr_tr("Enter / A: change") :
-                combo_row && !plain_combo ? rrhk_combo_hint(combo, rrhk.gamepad_page != 0) :
-                rrhk.capturing ? rr_tr("Esc: cancel binding") : rr_tr("Enter: remap | Del/X: clear | Left/Right: page");
-            rr_menu_hints(ren, ox, oy, unit, 14, hint_y, 228, hint, RR_MENU_HINT);
+                (combo_row && !plain_combo) || rrhk_combo_busy() ? rrhk_combo_hint(combo_row ? combo : 0, rrhk.gamepad_page != 0) :
+                rrhk.capturing ? rr_tr("Esc: cancel binding") :
+                rrhk.gamepad_page && pad_key_control(rrhk_action_row()) ? rr_tr("Enter: remap | K/Y: key | Del/X: clear") : rr_tr("Enter: remap | Del/X: clear | Left/Right: page");
+            rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
             if (plain_combo && !rrhk.status[0])
                 snprintf(missing, sizeof missing, "%s", rrhk_combo_hint(combo, rrhk.gamepad_page != 0));
         }
@@ -686,11 +762,11 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         if ((rrhk.capturing || rrhk_combo_capturing_pad()) && rrhk.gamepad_page && !rrhk.pads[rrhk.player])
             snprintf(missing, sizeof missing, rr_tr("No gamepad for player %d"), rrhk.player + 1);
     } else if (rrhk.menu == RRHK_MENU_PAGE) {
-        if (m->page && m->page->draw) m->page->draw(&rrhk, &ctx);
+        if (page && page->draw) page->draw(&rrhk, &ctx);
     }
     if (rrhk.menu == RRHK_MENU_HELP) rr_menu_build_footer(ren, ox, oy, unit);
-    else if (missing[0]) rrhk_menu_line(&ctx, status_y, missing);
-    else if (rrhk.status[0] && rrhk.menu != RRHK_MENU_HUB) rrhk_menu_line(&ctx, status_y, rrhk.status);
+    else if (missing[0]) rrhk_menu_line(&ctx, RR_MENU_LAST_LINE, missing);
+    else if (rrhk.status[0] && rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_WHEEL) rrhk_menu_line(&ctx, RR_MENU_LAST_LINE, rrhk.status);
     rr_menu_end(ren);
 }
 
@@ -728,7 +804,7 @@ int rrhk_action_icon(const char *name, char letters[4]) {
         {"C-Up", RR_ICON_ROW_UP}, {"C-Down", RR_ICON_ROW_DOWN}, {"C-Left", RR_ICON_ROW_LEFT}, {"C-Right", RR_ICON_ROW_RIGHT},
         {"Start", RR_ICON_ROW_START}, {"Game Start", RR_ICON_ROW_START}, {"Run", RR_ICON_ROW_START},
         {"Select", RR_ICON_ROW_SELECT}, {"Mode", RR_ICON_ROW_SELECT}, {"Coin", RR_ICON_ROW_COIN},
-        {"Pause", RR_ICON_ROW_PAUSE}, {"Analog", RR_ICON_ROW_STICK}};
+        {"Pause", RR_ICON_ROW_PAUSE}, {"Analog", RR_ICON_ROW_STICK}, {"Key", RR_ICON_ROW_KEYBOARD}};
     letters[0] = 0;
     if (!name) return RR_ICON_ROW_GENERIC;
     for (size_t i = 0; i < sizeof named / sizeof named[0]; ++i) {
@@ -751,7 +827,7 @@ void rrhk_menu_icon(const RrhkMenuCtx *ctx, int x, int y, int icon) {
 /* The combinations below player 1's controls: Quit, Restart (1.7.5: then Quick save and Quick load). */
 int rrhk_combo_icon(int index) {
     static const int icons[] = {RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE, RR_ICON_ROW_LOAD, RR_ICON_ROW_SPEED,
-                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS};
+                                RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA, RR_ICON_ROW_AUTOFIRE, RR_ICON_ROW_RESTART};
     return index >= 0 && index < (int)(sizeof icons / sizeof icons[0]) ? icons[index] : RR_ICON_ROW_GENERIC;
 }
 

@@ -18,11 +18,11 @@ then plays, compares and ships is the composed script, played from the start.
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 
 from . import pce_conversion as hu
+from .delivery_evidence import replay_routes
 
 STYLES = ('walk', 'menu', 'action', 'tap')
 SEGMENT_FRAMES = 3600             # frames of one exploration segment: one minute of the game
@@ -31,7 +31,6 @@ MENU_STEP = 90                    # frames between two steps of the menu style
 ACTION_SPAN = 60                  # frames a direction is held in the action style
 TAP_BUTTONS = (hu.RUN, hu.I, hu.I, hu.I, hu.II, hu.UP, hu.DOWN, hu.LEFT, hu.RIGHT, hu.RUN)   # the tap style's draw: I three times, Run twice
 TAP_SPACING = (18, 30)            # frames from one tap to the next: a base and a seeded extra
-WORKERS = 2                       # the styles of a segment are played two at a time
 
 
 def _start(presses: int, confirm: bool) -> list:
@@ -146,9 +145,10 @@ def segment_seed(identity: str, index: int) -> int:
 
 
 def chain(candidate, folder: Path, identity: str, frames: int, presses: int, confirm: bool, extra: tuple, emit,
-          segment: int = SEGMENT_FRAMES, workers: int = WORKERS) -> tuple[str, list[dict]]:
+          segment: int = SEGMENT_FRAMES, workers: int = 1) -> tuple[str, list[dict]]:
     """(script of `frames`, the segments' choices) of the long route, built on the observing build as said in the module's head. `extra`: the disc arguments.
-    Every run is the conversion's own, in `folder`/explore; nothing is kept but the script and the scores."""
+    Every run is the conversion's own, in `folder`/explore; nothing is kept but the script and the scores. `workers`: how many styles of a segment go side by side (the
+    choice is made in the order of STYLES once all are done, so it does not depend on it)."""
     folder = Path(folder) / 'explore'
     seen: set = set()
     chosen: list = []
@@ -174,8 +174,7 @@ def chain(candidate, folder: Path, identity: str, frames: int, presses: int, con
             return {'style': style, 'identities': identities(capture), 'pictures': hu.route_liveness(Path(result['trace'])).get('distinct_pictures', 0),
                     'rows': candidate_rows, 'state': saved, 'capture': capture}
 
-        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            trials = list(pool.map(play, STYLES))
+        trials = replay_routes(STYLES, play, workers=workers)
         scored = [(len(t['identities'] - seen), t['pictures'], -n) for n, t in enumerate(trials)]       # a tie keeps the earlier style
         best = trials[max(range(len(trials)), key=lambda n: scored[n])]
         report.append({'from': begin, 'to': end, 'style': best['style'], 'new_identities': len(best['identities'] - seen),

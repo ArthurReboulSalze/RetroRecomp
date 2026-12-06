@@ -295,6 +295,36 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(convert(False), [f'{item.title}: {notice}'])
         self.assertEqual(convert(True), [f'[1/1 - {item.title}] {notice}'])
 
+    def test_a_game_whose_every_route_is_still_is_delivered_and_said_so_in_the_report_the_log_and_the_row(self):
+        item = self.item("one", 1)
+        moving, log = {'last': 3500}, []
+
+        def compile(path, **options):
+            executable = self.compiler(path, **options)
+            report_path = options['output'] / 'conversion-report.json'
+            report = json.loads(report_path.read_text())
+            report['final_checks'] = [{'scenario': name, 'interpreter_percent': 97.0, 'liveness': {
+                'frames': 3600, 'distinct_pictures': 2, 'last_picture_change_frame': moving['last']}} for name in ('demo', 'play')]
+            report['route_warnings'] = ['demo: kept']
+            report_path.write_text(json.dumps(report))
+            return executable
+
+        def convert():
+            log.clear()
+            with patch("retrorecomp.systems.master_system.MasterSystemProfile.convert", side_effect=compile):
+                record = convert_batch([item], self.games_root, emit=log.append, force=True)
+            self.assertEqual(record['succeeded'], 1)
+            return record['games'][0], json.loads(Path(record['games'][0]['report']).read_text(encoding='utf-8'))
+        row, report = convert()
+        self.assertNotIn('route_verdict', row)
+        self.assertEqual(report['route_warnings'], ['demo: kept'])
+        moving['last'] = 9
+        row, report = convert()
+        self.assertEqual(row['route_verdict'], {'kind': 'still', 'routes': 2, 'interpreted_percent': 97.0})
+        self.assertEqual(report['route_verdict'], row['route_verdict'])
+        self.assertEqual(report['route_warnings'][0], 'demo: kept')
+        self.assertEqual([line for line in log if 'Check this game' in line], [f"{item.title}: {report['route_warnings'][1]}"])
+
     def test_failure_preserves_previous_executable_and_next_rom_still_runs(self):
         first, second = self.item("one", 1), self.item("two", 2)
         self.output.mkdir(parents=True)
@@ -308,6 +338,14 @@ class BatchTests(unittest.TestCase):
             result = convert_batch([first, second], self.games_root, emit=lambda text: None)
         self.assertEqual((result["failed"], result["succeeded"]), (1, 1))
         self.assertEqual(old.read_bytes(), b"previous good executable")
+        # Each game's log (datas/logs/conversions, 4 December 2026): the failed one keeps its message and its trace,
+        # and the record names the file; the trace never stays in the record.
+        failed, made = (next(row for row in result["games"] if row["rom"] == str(item.path)) for item in (first, second))
+        text = Path(failed["conversion_log"]).read_text(encoding="utf-8")
+        self.assertIn("Result: error: Invalid encoding", text)
+        self.assertIn("Traceback (most recent call last):", text)
+        self.assertNotIn("_trace", failed)
+        self.assertIn("Result: success", Path(made["conversion_log"]).read_text(encoding="utf-8"))
 
     def test_a_game_the_bundled_knowledge_holds_gets_the_quick_check(self):
         item = self.item('known', 1)
@@ -315,14 +353,14 @@ class BatchTests(unittest.TestCase):
         def compile(path, **options):
             seen.append(options.get('scan_level'))
             return self.compiler(path, **options)
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), patch('retrorecomp.knowledge_document._bundled', return_value={'rom_entries': [[512]]}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compile):
             record = convert_batch([item], self.games_root, emit=lambda text: None)
         self.assertEqual((record['succeeded'], seen), (1, ['quick']))
         # Not qualified in the base, or a deeper level asked: a real discovery.
         seen.clear()
         other = self.item('unknown', 2)
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={}), patch('retrorecomp.knowledge_document._bundled', return_value={}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compile):
             convert_batch([other], self.games_root, emit=lambda text: None)
         self.assertEqual(seen, [None])
@@ -335,7 +373,7 @@ class BatchTests(unittest.TestCase):
             if options.get('scan_level') == 'quick':
                 raise ConversionError('quick routes failed')
             return self.compiler(path, **options)
-        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), \
+        with patch('retrorecomp.knowledge_exchange._bundled', return_value={'rom_entries': [[512]]}), patch('retrorecomp.knowledge_document._bundled', return_value={'rom_entries': [[512]]}), \
                 patch('retrorecomp.systems.master_system.MasterSystemProfile.convert', side_effect=compile):
             record = convert_batch([item], self.games_root, emit=lambda text: None)
         self.assertEqual((record['succeeded'], seen), (1, ['quick', None]))
@@ -906,7 +944,7 @@ class CommandLineLanguageTests(unittest.TestCase):
         argv = ['RetroRecomp.py', command, str(rom), '--output', str(output)] + (['--language', language] if language else [])
         outcome = {'paths': {}, 'summary': None, 'error': None, 'base': None}
         with patch('sys.argv', argv), patch('RetroRecomp.load_preferences', return_value=preference or {}), \
-                patch('RetroRecomp.identify', return_value=item), patch('RetroRecomp.convert_batch', side_effect=convert), \
+                patch('RetroRecomp.identify_all', return_value=[item]), patch('RetroRecomp.convert_batch', side_effect=convert), \
                 patch('retrorecomp.shared_batch.prepare', return_value=outcome), patch('retrorecomp.online.forget_shared'), \
                 patch('sys.stdout'), patch('sys.stderr'):
             self.assertEqual(RetroRecomp.main(), 0)

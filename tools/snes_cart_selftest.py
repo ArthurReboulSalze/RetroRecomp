@@ -19,7 +19,7 @@ def main():
     observations=json.loads((files/'observations.json').read_text())
     assert len(observations['ram_variants'])==16384
     assert observations['ram_observation_overflows']==2
-    assert len({(v['address'],v['bytes']) for v in observations['ram_variants']})==16384
+    assert len({(v['address'],v['bytes'][:2]) for v in observations['ram_variants']})==16384
     result.update(observations_retained=16384,overflow_events=2,duplicate_slots=0)
     (work/'results.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps(result))
 

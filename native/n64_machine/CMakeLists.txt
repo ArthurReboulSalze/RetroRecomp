@@ -197,6 +197,8 @@ endif()
 if(RR_N64_PAYLOAD_DIR)
   target_include_directories(n64_player PRIVATE "${RR_N64_PAYLOAD_DIR}")
   target_compile_definitions(n64_player PRIVATE RR_N64_LINKED)
+  # The player's runtime hints: the common recorder, with this game's runtime_feedback_config.h (the payload folder).
+  target_sources(n64_player PRIVATE "${RR_COMMON_NATIVE}/runtime_feedback.c")
   if(WIN32)
     # No console window for the game; the headless validation entry stays.
     target_link_options(n64_player PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)

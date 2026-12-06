@@ -14,6 +14,9 @@ static unsigned rr_ng_coin_bits(uint16_t p1,uint16_t p2) {return ((p1&512)?1u:0u
 static unsigned rr_ng_host_coin_bits(uint16_t p1,uint16_t p2,int aes) {
     return aes?0:rr_ng_coin_bits(p1,p2);
 }
+/* Bit 10 of a pad word is the cabinet's Test button (REG_SYSTYPE bit 7, which opens the BIOS system menu): either player's row
+ * holds it, as there is one button on a cabinet. A console AES has none. */
+static unsigned rr_ng_test_bit(uint16_t p1,uint16_t p2,int aes) {return aes?0u:(((p1|p2)&1024)?1u:0u);}
 /* Present, writable 2 KiB card: status bits 4/5 and write protect bit 6
  * clear. Select lines stay inactive; MVS Start bits remain independent. */
 static unsigned rr_ng_status_b(unsigned start) {return 0x0fu&~start;}

@@ -456,6 +456,9 @@ else()
     native/genesis_machine.c PROPERTIES COMPILE_OPTIONS "-Werror=implicit-function-declaration;-Werror=incompatible-pointer-types")
 endif()
 '''
+    # A machine's own build settings: only that machine's generator writes machine.cmake (the Mega Drive's step generator,
+    # megadrive_codegen.MACHINE_CMAKE), so they stay in its stamp. Without the file the build is the same as before the line.
+    common += 'include(${CMAKE_CURRENT_LIST_DIR}/machine.cmake OPTIONAL)\n'
     (project / 'CMakeLists.txt').write_text(common, encoding='utf-8')
     from .feedback import stage
     stage(project, system_id, rom.sha256)
@@ -696,7 +699,7 @@ def reference_identity(project: Path, system_id: str) -> dict:
         for name in names:
             path = Path(folder) / name
             relative = path.relative_to(project).as_posix()
-            if name != 'CMakeLists.txt' and path.suffix.lower() not in BUILD_INPUT_SUFFIXES:
+            if name not in ('CMakeLists.txt', 'machine.cmake') and path.suffix.lower() not in BUILD_INPUT_SUFFIXES:
                 continue
             if relative in TRANSLATIONS[system_id]:
                 continue

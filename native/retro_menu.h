@@ -24,17 +24,30 @@ extern "C" {
 #define RR_MENU_HINT 196, 160, 72    /* key hints and secondary lines */
 #define RR_MENU_ACCENT 255, 222, 128 /* emphasis: guns, cartridge Start, notices */
 #define RR_MENU_SELECT 81, 68, 42    /* selected row, as in the converter lists */
-/* Stored IDs remain stable: sharp=0, xBR=1, Scale2x=2, scanlines=3, CRT flat=4, CRT curved=5, LCD grid=6 (display_settings.h).
- * F3's order: sharp, Scale2x, scanlines, xBR, CRT flat, CRT curved, then the LCD grid on a machine with an LCD screen (lcd). */
-static inline int rr_menu_next_filter(int filter, int lcd) {
-    static const int next[7] = {2, 4, 3, 1, 5, 6, 0};
-    const int n = filter >= 0 && filter < 7 ? next[filter] : 0;
-    return n == 6 && !lcd ? 0 : n;
+/* Stored IDs remain stable: sharp=0, xBR=1, Scale2x=2, strong scanlines=3, CRT flat=4, CRT curved=5, LCD=6, light scanlines=7
+ * (display_settings.h). F3's looks (G9, Arthur 6 December 2026): sharp, Scale2x, xBR, light then strong scanlines, then the CRT
+ * styles from the lightest to the strongest, each flat then curved, then the LCD screen on a machine with one (lcd), and back to
+ * sharp. The styles' order is their brightness on three games (docs/HOST_KIT.md D35): light, sharp, soft, arcade. A look is a
+ * filter and, for a CRT look, the style it sets (scanlines.h RR_CRT_*: 0 soft, 1 sharp, 2 arcade, 3 light); -1 keeps the style. */
+#define RR_MENU_LOOKS 14
+static inline int rr_menu_look_part(int look, int part) {
+    static const signed char looks[RR_MENU_LOOKS][2] = {{0, -1}, {2, -1}, {1, -1}, {7, -1}, {3, -1},
+        {4, 3}, {5, 3}, {4, 1}, {5, 1}, {4, 0}, {5, 0}, {4, 2}, {5, 2}, {6, -1}};
+    return looks[look >= 0 && look < RR_MENU_LOOKS ? look : 0][part];
 }
-static inline int rr_menu_previous_filter(int filter, int lcd) {
-    static const int previous[7] = {6, 3, 0, 2, 1, 4, 5};
-    const int p = filter >= 0 && filter < 7 ? previous[filter] : 0;
-    return p == 6 && !lcd ? 5 : p;
+static inline int rr_menu_look_filter(int look) { return rr_menu_look_part(look, 0); }
+static inline int rr_menu_look_style(int look) { return rr_menu_look_part(look, 1); }
+/* The look a filter and a CRT style show (the style counts for the CRT looks only); 0, sharp, for an unknown filter. */
+static inline int rr_menu_look_at(int filter, int crt_style) {
+    for (int look = 0; look < RR_MENU_LOOKS; ++look)
+        if (rr_menu_look_filter(look) == filter && (rr_menu_look_style(look) < 0 || rr_menu_look_style(look) == crt_style)) return look;
+    return 0;
+}
+/* The next look (step 1) or the one before (step -1); the LCD screen's only with lcd. */
+static inline int rr_menu_look_step(int look, int step, int lcd) {
+    look = look >= 0 && look < RR_MENU_LOOKS ? look : 0;
+    do look = (look + (step < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS; while (rr_menu_look_filter(look) == 6 && !lcd);
+    return look;
 }
 bool rr_menu_init(SDL_Renderer *renderer);
 void rr_menu_shutdown(void);
@@ -71,6 +84,9 @@ enum { RR_ICON_KEYBOARD, RR_ICON_GAMEPAD, RR_ICON_OPTIONS, RR_ICON_POINTER, RR_I
        RR_ICON_CONTROLS,  /* 1.9.0: the F2 tile of the players' controls (a keyboard and a pad) */
        RR_ICON_DISPLAY_WINDOW, RR_ICON_DISPLAY_PIXEL, RR_ICON_DISPLAY_FIT, RR_ICON_DISPLAY_STRETCH,   /* 1.9.0: the F2 display
                           * mode tile, one a mode in display_mode's order (RR_ICON_DISPLAY_WINDOW + mode) */
+       RR_ICON_WHEEL,     /* D40: the F2 Controls tile of the wheel and the pedals */
+       RR_ICON_MOUSE,     /* D47: the F2 tile of a mouse game's Pointer page, a mouse */
+       RR_ICON_PISTOL,    /* 4 December 2026: the F2 Controls tile of a gun's page, a pistol */
        /* <row enum> */
        RR_ICON_ROW_UP, RR_ICON_ROW_DOWN, RR_ICON_ROW_LEFT, RR_ICON_ROW_RIGHT, RR_ICON_ROW_BUTTON, RR_ICON_ROW_START,
        RR_ICON_ROW_SELECT, RR_ICON_ROW_COIN, RR_ICON_ROW_PAUSE, RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE,
@@ -80,7 +96,7 @@ enum { RR_ICON_KEYBOARD, RR_ICON_GAMEPAD, RR_ICON_OPTIONS, RR_ICON_POINTER, RR_I
        RR_ICON_ROW_SPEED, RR_ICON_ROW_RUMBLE, RR_ICON_ROW_RESTORE, RR_ICON_ROW_PORT_MOUSE, RR_ICON_ROW_PORT_JOYSTICK,
        RR_ICON_ROW_EXIT, RR_ICON_ROW_PALETTE, RR_ICON_ROW_SPRITE, RR_ICON_ROW_DIP, RR_ICON_ROW_DISK, RR_ICON_ROW_MOUSE,
        RR_ICON_ROW_HELP, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_GRAPHICS, RR_ICON_ROW_WIDESCREEN,
-       RR_ICON_ROW_SYNC, RR_ICON_ROW_GENERIC,
+       RR_ICON_ROW_SYNC, RR_ICON_ROW_CAMERA, RR_ICON_ROW_GENERIC,
        /* </row enum> */ RR_ICON_COUNT };
 int rr_menu_icon_width(int icon);
 /* A face button's row icon (1.7.5): the ring with up to three letters inside ("A", "3", "L1", "ii" for II, "^" "o" "[" "x" for the

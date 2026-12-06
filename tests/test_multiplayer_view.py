@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from retrorecomp.i18n import tr
 from retrorecomp.netplay import invitation
+from retrorecomp.netplay.adapters import HOTSPOT, LAN, VIRTUAL, LocalAddress
 from retrorecomp.netplay.lobby_client import LobbyModel
 from tools.gui_patching import keep_windows_invisible
 keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
@@ -18,6 +19,33 @@ SECRET = bytes(range(16))
 INVITE = invitation.format_invitation('192.168.1.20', invitation.DEFAULT_PORT, SECRET)
 KEY = 'RR2-7H3QK-M9XPA-2ZD4R-V8N1C-QF6TW-K0BHS-E5MJY-4RXGT-9C'      # a stand-in Internet key (its format is the room's)
 CODE = '7H3QK-M9XPA-2ZD4R-V8N1C-QF6TWK-0'
+
+
+def patch_handheld(fake):
+    """`handheld` faked where the window reads it: multiplayer_view's parts (docs/STANDARDS.md rule 12)."""
+    return Patches(*(patch(f'retrorecomp.{module}.handheld', fake)
+                     for module in ('multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby')))
+
+
+class Patches:
+    """Several patchers started and stopped together, as one."""
+    def __init__(self, *patchers):
+        self.patchers = patchers
+
+    def start(self):
+        for patcher in self.patchers:
+            patcher.start()
+
+    def stop(self):
+        for patcher in reversed(self.patchers):
+            patcher.stop()
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, *details):
+        self.stop()
 
 
 class Controller:
@@ -95,7 +123,8 @@ class MultiplayerWindowTest(unittest.TestCase):
         except tk.TclError:
             pass
 
-    def window(self, games=('Contra', 'Bomberman II'), language='fr', internet=False, guest_manual=None):
+    def window(self, games=('Contra', 'Bomberman II'), language='fr', internet=False, guest_manual=None,
+               addresses=lambda: ['192.168.1.20']):
         from retrorecomp.multiplayer_view import MultiplayerWindow
         app = SimpleNamespace(tr=lambda key, **values: tr(key, language, **values), ui_font='Segoe UI', app=self.root,
                               language=language)
@@ -117,7 +146,7 @@ class MultiplayerWindowTest(unittest.TestCase):
         configs = (host_config, guest_config, lambda controller, config, log=None: self.started.append(config),
                    lambda controller: self.closed.append(controller))
         view = MultiplayerWindow(app, Library([entry(*title) if isinstance(title, tuple) else entry(title) for title in games]), name='Arthur', configs=configs,
-                                 controller_class=Controller, addresses=lambda: ['192.168.1.20'], hidden=True,
+                                 controller_class=Controller, addresses=addresses, hidden=True,
                                  internet=internet, guest_manual=guest_manual)
         view.log_dir = self.log_folder
         self.addCleanup(lambda: view.close())
@@ -392,7 +421,11 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertTrue(all(button.instate(['disabled']) for button in view.choice_buttons))
         view.confirm_internet()
         self.assertFalse(view.warn_card.winfo_manager())
-        self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons))
+        self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons if button is not view.nearby_button))
+        self.assertTrue(view.nearby_button.instate(['disabled']))       # the PCs nearby are on the local network only
+        view.mode.set('local')
+        self.root.update()
+        self.assertFalse(view.nearby_button.instate(['disabled']))
         view.close()
         again = self.window(internet=True)
         self.assertEqual((again.mode.get(), again.internet_confirmed), ('local', False))
@@ -639,7 +672,7 @@ class MultiplayerWindowTest(unittest.TestCase):
     def test_a_handheld_greys_one_controller_per_player_with_why(self):
         # Arthur, 19 Nov 2026: visible, greyed, « arrive avec le câble link, dans la prochaine version » (a handheld whose link is not proven)
         from retrorecomp import multiplayer_view
-        unproven = patch.object(multiplayer_view, 'handheld', lambda machine: (machine == 'gb', False))
+        unproven = patch_handheld(lambda machine: (machine == 'gb', False))
         unproven.start()
         self.addCleanup(unproven.stop)
         view = self.window(games=(('Tetris', 'gb'), ('Contra', 'nes')))
@@ -720,6 +753,71 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.feed(view)
         self.assertFalse(view.firewall_host.winfo_manager())
 
+    def test_the_host_sees_each_adapter_and_the_room_takes_the_address(self):
+        found = [LocalAddress('192.168.1.58', 'Ethernet 2', LAN, gateway=True),
+                 LocalAddress('192.168.137.1', 'Wi-Fi 2', HOTSPOT), LocalAddress('172.25.224.1', 'vEthernet (WSL)', VIRTUAL)]
+        view = self.window(addresses=lambda: found)
+        shown = view.address_box.cget('values')
+        self.assertEqual(shown[0], '192.168.1.58   ·   Ethernet 2')
+        self.assertEqual(shown[1], f"192.168.137.1   ·   Wi-Fi 2 ({tr('mp_adapter_hotspot', 'fr')})")
+        self.assertIn(tr('mp_adapter_virtual', 'fr'), shown[2])
+        self.assertEqual(view.address.get(), shown[0])
+        view.address.set(shown[1])
+        view.show('host')
+        view.open_room()
+        self.assertEqual(self.started[0]['room']['address'], '192.168.137.1')
+
+    def test_a_hotspot_started_while_the_host_page_is_open_is_listed(self):
+        found = []
+        view = self.window(addresses=lambda: list(found))
+        view.show('host')
+        self.assertEqual(view.host_status.cget('text'), tr('mp_no_address', 'fr'))
+        self.assertTrue(view.open_button.instate(['disabled']))
+        found.append(LocalAddress('10.42.0.1', 'wlan0', HOTSPOT))
+        self.reread(view)
+        self.assertEqual((view.host_status.cget('text'), view.networks[view.address.get()]), ('', '10.42.0.1'))
+        self.assertTrue(view.open_button.instate(['!disabled']))
+        # a network with a gateway appears: taken, as nobody chose; once the player chose, the choice stays
+        found.insert(0, LocalAddress('192.168.1.7', 'eth0', LAN, gateway=True))
+        self.reread(view)
+        self.assertEqual(view.networks[view.address.get()], '192.168.1.7')
+        view.address_box.event_generate('<<ComboboxSelected>>')
+        found.insert(0, LocalAddress('192.168.1.8', 'eth1', LAN, gateway=True))
+        self.reread(view)
+        self.assertEqual(view.networks[view.address.get()], '192.168.1.7')
+
+    @staticmethod
+    def reread(view):
+        view.addresses_at = 0
+        view.refresh_addresses()
+        view.addresses_thread.join(5)
+        view.refresh_addresses()
+
+    def test_the_firewalls_reason_is_said_in_plain_words_in_every_language(self):
+        from retrorecomp.i18n import LANGUAGES, STRINGS
+        from retrorecomp.multiplayer_view import FIREWALL_CAUSES
+        from retrorecomp.netplay import firewall_check
+        self.assertEqual(set(FIREWALL_CAUSES), set(firewall_check.CAUSES) - {'no_rule'})
+        for language in LANGUAGES:
+            for cause, key in FIREWALL_CAUSES.items():
+                self.assertIn(key, STRINGS)
+                self.assertNotIn('{', tr(key, language, network=tr('mp_network_public', language)))
+        view = self.window()
+        view.show('host')
+        view.open_room()
+        self.feed(view, {'event': 'room_open', 'address': '192.168.1.20', 'port': 24611})
+        view.controller.model.set_firewall('blocked', 'x', 'profile', 'public')
+        self.feed(view)
+        self.assertEqual(view.firewall_line.cget('text'), tr('mp_fw_profile', 'fr', network=tr('mp_network_public', 'fr')))
+        view.controller.model.set_firewall('doubt', 'x', 'no_profile')
+        self.feed(view)
+        self.assertTrue(view.firewall_host.winfo_manager())
+        self.assertEqual(view.firewall_line.cget('text'), tr('mp_fw_no_profile', 'fr'))
+        self.assertEqual(view.chat_text.get('1.0', 'end').count(tr('mp_notice_firewall_blocked', 'fr')), 1)   # a doubt: no notice
+        view.controller.model.set_firewall('unknown')
+        self.feed(view)
+        self.assertFalse(view.firewall_host.winfo_manager())
+
     def test_a_handheld_with_its_link_proven_offers_the_link_cable(self):
         # Arthur, 20 Nov 2026: three modes on every machine; on a handheld with a cable « one controller per player » keeps
         # its name and value and says under it that it plays through the link cable (the room plays it so: seat_map.effective)
@@ -727,7 +825,7 @@ class MultiplayerWindowTest(unittest.TestCase):
         view = self.window(games=(('Tetris', 'gb'), ('Contra', 'nes')))
         view.show('host')
         view.console_choice.set(view.console_name('gb'))
-        with patch.object(multiplayer_view, 'handheld', lambda machine: (machine == 'gb', machine == 'gb')):
+        with patch_handheld(lambda machine: (machine == 'gb', machine == 'gb')):
             view.console_box.event_generate('<<ComboboxSelected>>')
             per_player = view.sharing_buttons['per_player']
             self.assertFalse(per_player.instate(['disabled']))
@@ -749,7 +847,7 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertEqual(view.sharing.get(), 'per_player')                        # another console: one pad per player
         self.assertFalse(view.sharing_note.link_help.winfo_manager())
         # without the flag: greyed with why, as before
-        with patch.object(multiplayer_view, 'handheld', lambda machine: (machine == 'gb', False)):
+        with patch_handheld(lambda machine: (machine == 'gb', False)):
             view.console_choice.set(view.console_name('gb'))
             view.console_box.event_generate('<<ComboboxSelected>>')
             self.assertTrue(view.sharing_buttons['per_player'].instate(['disabled']))

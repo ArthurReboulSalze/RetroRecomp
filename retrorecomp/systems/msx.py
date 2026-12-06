@@ -76,7 +76,7 @@ class MsxProfile(SystemProfile):
     # boots it (no MSX BIOS of the player's own).
     notice_files = ('licenses/smsggrecomp.md', 'licenses/z80-recomp-core.md', 'licenses/superzazu-z80.md')
     optional_notice_files = ('licenses/cbios.md', 'licenses/emu2413.md')     # emu2413: a game with MSX-MUSIC
-    stamp_groups = ('z80_main', 'z80_chain_glue', 'tms9918', 'ay38910', 'hostkit_computer', 'hostkit_text', 'hostkit_sprite_option',
+    stamp_groups = ('z80_main', 'z80_chain_glue', 'tms9918', 'ay38910', 'hostkit_computer', 'hostkit_sprite_option',
                     'conversion_gates', 'path_records')  # path_records: msx_knowledge stands on it; the chain's glue; the TMS9918A; the AY-3-8910; the F2 sprite option's row and text; the gates: packed replay, liveness, quick states
     z80_machine = MSX_MACHINE
     path_spec = PathSpec(order=16, sections=(('z80', 'msx'),),

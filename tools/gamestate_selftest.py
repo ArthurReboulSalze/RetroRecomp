@@ -53,7 +53,7 @@ def main():
          '-DSMSRECOMP_BANKED_AOT=ON', '-DSMSRECOMP_STATE_CHECKS=ON'], log=log)
     run([cmake, '--build', build, '--config', 'Release', '--target', 'smsrecomp_state_checks', '--parallel', build_jobs()], log=log)
     outputs = []
-    for mode in (1, 2, 3):
+    for mode in (1, 2, 3, 4):
         result = run_captured([build_executable(build, 'smsrecomp_state_checks'), mode], cwd=directory)
         outputs.append(result.stdout + result.stderr)
         (directory / 'checks.log').write_text('\n'.join(outputs), encoding='utf-8')

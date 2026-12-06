@@ -301,6 +301,40 @@ replaced, then found once again as the new icon in the unpacked result; the
 launcher icon changed; 300 frames) and a Windows adventure (its seven game files
 identical, the index moved by 19,456 bytes, launch check passed).
 
+## Readable titles, and a title typed when the search misses
+
+A file named `SMW_final2.sfc` or `Kickoff2_v1.3_0034.lha` is still one known game. The title of a game waiting in the
+queue comes, in this order, from (`retrorecomp/game_titles.py`):
+
+1. a title the player typed for this game (kept over everything else);
+2. the media itself, where it names the game: an Amiga WHDLoad slave (`Kick Off 2`, where the archive says `Kickoff2`);
+3. the name a cover search received with the picture: when ScreenScraper identified the file by its checksums, its name for
+   the game (world, then Europe, USA, its own, Japan) is kept in the saved cover's record;
+4. the dump's fingerprint in the libretro-database No-Intro DAT of its machine: CRC32 and size, or SHA-1, of the file, of
+   the dump inside a ZIP of one file, and of the dump without its header (iNES and FDS 16 bytes, Lynx 64, Atari 7800 128,
+   a 512-byte copier header, a Nintendo 64 dump put back in big-endian order).
+
+The file's own name is the last resort, as before. A title is the DAT name without its tags and with its article in front
+(`Legend of Zelda, The - A Link to the Past (USA)` becomes `The Legend of Zelda - A Link to the Past`); the DAT's names are
+also the thumbnails' names, so a title found this way is the exact name of the box.
+
+**What is asked, and what is not.** The DATs are read at run time into the player's cache (`BoxArt/<machine>/Downloaded/dat-index.json`,
+7 days, a bounded download through the same host health as the covers), only when « online covers » is on, one file a machine
+(0.3 MB for the Master System, 0.9 MB for the Super Nintendo, 3 MB for the NES). They are never in the repository or in
+an executable. The libretro-database repository is CC BY-SA 4.0; the names are read, nothing of it is redistributed. A DAT
+the server does not have is remembered as absent for the week; a host that is down is not. Discs (Redump keys a disc by
+its tracks or its serial), computers and arcade boards (a set's description is already its title) are not asked. ScreenScraper's name costs no
+request: it comes in the answer the cover search already received, and only when the checksums confirmed the file.
+
+**Which games are retitled.** A row waiting for its first conversion. A game that already has an export keeps its name: its
+report and executable are found by it, and a second name would make the same game a new one. The library shows, for a game
+already exported, a title the player typed or one a search learned (the executable and its report keep their names).
+
+**The typed title.** When the search for a game's box finds nothing, the game card asks for the title (« Type the game's title
+to search again ») and the front-end's right-click menu has « Search the box art by title… ». The search is then for the typed
+title alone: the file's name and its checksums are not used (they already missed). A title that found a box is kept for the game.
+The field is `gui_cover_search.ask_cover_title`, a dialog that only returns the text, so the window's own layout decides where it opens.
+
 ## Front covers and optional three-quarter boxes
 
 **Prefer real three-quarter boxes** is disabled by default. Automatic online

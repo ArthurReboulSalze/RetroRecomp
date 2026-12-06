@@ -24,11 +24,24 @@ class SnesNativeTests(unittest.TestCase):
         source = snes_codegen.native_source(source_fixture(), bytes(range(256)))
         self.assertNotIn('switch(opcode)', source)
         self.assertNotIn('interp816_doOpcode(', source)
-        self.assertIn('rr_sn_pages[offset >> 8][offset & 255u]', source)
-        self.assertIn('*mapped == operation->opcode', source)
+        self.assertIn('rr_sn_code[rr_sn_slots[offset >> 8]][offset & 255u]', source)
+        self.assertIn('*mapped == code && (fetched<0 || fetched==code) ? rr_sn_ops[code] : NULL', source)
         self.assertIn('rr_snes_native_lookup_fetched', source)
         self.assertNotIn('interp816_readOpcode(cpu)', source)
         self.assertEqual(source.count('static void rr_sn_op_'), 256)
+
+    def test_the_rom_map_holds_one_byte_per_rom_byte_and_no_pointer(self):
+        # A pointer per ROM byte (8 bytes, and 24 more of relocation in a PIE) made a 1.5 MB cartridge a 50 MB program;
+        # the map now keeps the opcode byte of each distinct page and a 16-bit page index, and rr_sn_ops gives the operation.
+        rom = bytes(range(256)) + bytes(range(255, -1, -1)) + bytes(range(256))
+        source = snes_codegen.native_source(source_fixture(), rom)
+        self.assertNotIn('rr_sn_pages', source)
+        self.assertNotIn('rr_sn_page_', source)
+        table = source.split('static const uint8_t rr_sn_code[2][256] = {\n', 1)[1].split('\n};', 1)[0]
+        pages = [bytes(int(value) for value in row.strip('{}').split(',')) for row in table.split(',\n')]
+        self.assertEqual(pages, [rom[:256], rom[256:512]])
+        slots = source.split('static const uint16_t rr_sn_slots[] = {', 1)[1].split('};', 1)[0]
+        self.assertEqual(b''.join(pages[int(slot)] for slot in slots.split(',')), snes_codegen.mirrored_rom(rom))
 
     def test_the_sa1_boards_memory_pointer_is_range_checked_before_it_is_subtracted_from_the_rom(self):
         # sa1_cpu_memory_ptr may aim at the SA-1's I-RAM or BW-RAM: subtracting it from the ROM base is undefined, so the
@@ -238,7 +251,7 @@ class SnesNativeTests(unittest.TestCase):
         self.assertIn('fetched < 0 || live == fetched', function)
         # The ROM path is the one of 1.6.6: a ROM position never reaches the unobserved table.
         lookup = source.split('static const RrSnesNativeOp *rr_sn_lookup(')[1]
-        self.assertLess(lookup.index('rr_sn_pages[offset >> 8]'), len(lookup))
+        self.assertLess(lookup.index('rr_sn_code[rr_sn_slots[offset >> 8]]'), len(lookup))
         self.assertEqual(lookup.count('rr_sn_unobserved('), 1)
 
 
@@ -384,9 +397,32 @@ class SnesMemoryTests(unittest.TestCase):
         for raw in ('a934', 'a93412eaff', 'xxxxxxxx'):
             self.assertFalse(supernintendo.valid_ram_variant({'address': 0x7e0100, 'bytes': raw}))
 
+    def test_another_operand_at_a_known_place_is_not_a_row(self):
+        first, operand = {'address': 0x7e0100, 'bytes': 'A93412EA'}, {'address': 0x7e0100, 'bytes': 'a90000ea'}
+        self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [first]}]), 1)
+        before = supernintendo.memory_file(self.rom).read_bytes()
+        self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [operand]}]), 0)
+        self.assertEqual(supernintendo.memory_file(self.rom).read_bytes(), before)
+        self.assertEqual(supernintendo.read_ram_variants(self.rom), [{'address': 0x7e0100, 'bytes': 'a93412ea'}])
+
+    def test_a_record_with_a_row_per_operand_is_read_reduced_and_loses_no_place(self):
+        # What the converter wrote until 1.12.1: 81 operands at 2 addresses, and a second opcode at one of them.
+        rows = [{'address': 0x7e0100 + 4 * (n % 2), 'bytes': f'a9{n:02x}12ea'} for n in range(81)]
+        rows.append({'address': 0x7e0100, 'bytes': '60eaeaea'})
+        path = supernintendo.memory_file(self.rom)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({'schema': 1, 'rom_sha256': self.rom.sha256, 'ram_variants': rows}))
+        kept = [(0x7e0100, 0x60), (0x7e0100, 0xa9), (0x7e0104, 0xa9)]
+        self.assertEqual([(row['address'], int(row['bytes'][:2], 16)) for row in supernintendo.read_ram_variants(self.rom)], kept)
+        self.assertEqual(supernintendo.read_ram_opcodes(self.rom), kept)
+        # The next thing learned writes the file reduced; a row past the old limit of operands now has its place.
+        new = {'address': 0x7e0200, 'bytes': 'eaeaeaea'}
+        self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [new]}]), 1)
+        self.assertEqual(len(json.loads(path.read_text())['ram_variants']), 4)
+
     def test_library_merge_deduplicates_variants_and_normalizes_bytes(self):
         first = {'address': 0x7e0100, 'bytes': 'A93412EA'}
-        second = {'address': 0x7e0100, 'bytes': 'a97856ea'}
+        second = {'address': 0x7e0100, 'bytes': 'ad7856ea'}
         self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [first, first]}]), 1)
         self.assertEqual(supernintendo.learn_ram_variants(self.rom, [{'ram_variants': [second]}]), 1)
         self.assertEqual(len(supernintendo.read_ram_variants(self.rom)), 2)
@@ -442,6 +478,30 @@ class SnesQualificationTests(unittest.TestCase):
                     with self.assertRaises(ConversionError):
                         supernintendo.profile_for(SimpleNamespace(
                             sha256=sha, mapping=mapping, standard=standard))
+
+
+class RasterJournalStateLoadTests(unittest.TestCase):
+    """A state load (quick state, rollback, Rewind) rebases the field being recorded on the loaded PPU (6 December 2026: on A Link to
+    the Past, the first picture after each Rewind load was drawn from the timeline the load left)."""
+    ROOT = Path(__file__).resolve().parents[1]
+    PINNED_PPU = ROOT / '.deps/snesrecomp/runner/src/snes/ppu.c'
+
+    def test_the_adapted_ppu_rebases_the_recording_field(self):
+        if not self.PINNED_PPU.is_file():
+            self.skipTest('pinned snesrecomp not present')
+        from retrorecomp import snes_dma
+        text = snes_dma.ppu(self.PINNED_PPU.read_text(encoding='utf-8'))
+        body = text[text.index('void rr_sn_raster_rebase(void) {'):]
+        body = body[:body.index('\n}\n')]
+        self.assertIn('if (!s_raster_armed || !ppu || s_raster_rendering) return;', body)
+        self.assertIn('raster_snapshot(&s_field[s_raster_cur], ppu);', body)
+
+    def test_state_loaded_rebases_after_the_ppu_is_back(self):
+        backend = (self.ROOT / 'native/snes_backend.c').read_text(encoding='utf-8')
+        body = backend[backend.index('static void state_loaded(uint32_t version) {'):]
+        body = body[:body.index('\n}\n')]
+        self.assertLess(body.index('memcpy(&g_ppu->vramPointer,loaded_ppu_ports'), body.index('rr_sn_raster_rebase();'))
+        self.assertLess(body.index('if (!loaded_execution_ok) return;'), body.index('rr_sn_raster_rebase();'))
 
 
 if __name__ == '__main__':

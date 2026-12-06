@@ -51,6 +51,7 @@ from .gui_drawing import (
 )
 from .gui_window import WindowMixin
 from .gui_queue import QueueMixin
+from .gui_titles import TitlesMixin
 from .gui_conversion import ConversionMixin
 from .gui_collection import CollectionMixin
 from .gui_updates import UpdatesMixin
@@ -84,7 +85,7 @@ def warm_modules():
 
 class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, UpdatesMixin, OptionsMixin,
                  SharingMixin, ReportsMixin, AccountMixin, LeaderboardMixin, FirmwareSearchMixin, MissingCoversMixin,
-                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin):
+                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin, TitlesMixin):
     """The window. Its methods live in the mixins above, one responsibility each; no name is
     defined twice, so the order of the bases decides nothing."""
     def __init__(self, app: tk.Tk):
@@ -101,6 +102,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.collection_refreshing, self.collection_refreshed_at = False, 0.0
         self.updating = False
         self.cancel = threading.Event()
+        self.stop_update = threading.Event()  # closing was confirmed during an update: its worker stops at its next step
+        self.closing_update = None            # then, until when the window waits for that worker
+        self.closing_timer = None
         self.stop_now = threading.Event()   # "Stop now" was chosen (not "wait for the running games")
         self.messages = queue.Queue()
         self.controls = []
@@ -129,6 +133,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         preferences = load_preferences()
         self.language = language_code(preferences.get('language'))
         self.multiplayer_auto_ready = preferences.get('multiplayer_auto_ready') is True
+        friends = preferences.get('nearby_friends')
+        self.nearby_friends = tuple(str(item) for item in friends[:16]) if isinstance(friends, list) else ()
         app.title(APP_NAME)
         # Sizes are written for 96 dpi and follow the screen's scaling (1.0 on Windows), never beyond the room of the screen it opens
         # on (the work area, taskbar excluded): centred there, title bar and bottom on the screen (dialogs.place_window). Every window
@@ -463,6 +469,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.front_end_button_create(self.toolbar_centre, toolbar).pack(side='left')
         # Multiplayer: host or join a room (gui_multiplayer), right of the front-end.
         self.multiplayer_button_create(self.toolbar_centre).pack(side='left', padx=(8, 0))
+        # « Visible » (M1), right of Multiplayer: this PC can be found and called on the local network; off at every start.
+        self.visible_switch_create(self.toolbar_centre).pack(side='left', padx=(6, 0))
 
         table_frame = ttk.Frame(body)
         table_frame.grid(row=1, column=0, sticky='nsew', padx=EDGE)
@@ -536,9 +544,14 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         actions = ttk.Frame(body)
         actions.grid(row=4, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
         # Pictures only (the text stays set on each button, its hint starts with it): every row of the queue against
-        # the selected rows, gold for the main one.
+        # the selected rows, gold for the main one. Convert alone also says its word (a player's remark, 3 December 2026: the
+        # one button everybody needs on this page), under a larger picture (Arthur's form B, the same evening); its hint keeps
+        # the full name.
         self.start_button = self.icon_button(actions, 'start', 'tip_start', self.start, HERO_CONVERT, managed=False,
                                              hero=True)
+        self.start_button.configure(text=self.tr('start_word'))
+        self.name_picture(self.start_button, 'start_word')
+        self.convert_face_update()
         self.start_button.pack(side='left')
         self.selected_button = self.icon_button(actions, 'start_selected', 'tip_start_selected',
                                                 lambda: self.start(selected=True), 'convert_selected', managed=False)
@@ -624,8 +637,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         return tr(key, self.language, **values)
 
     def close(self):
-        if self.updating:
-            messagebox.showinfo(APP_NAME, self.tr('wait_update'))
+        if not self.update_may_close():
             return
         if self.busy:
             # A recompile chosen on the closing card runs to its end first;
@@ -735,42 +747,56 @@ def close_splash():
 
 
 SPLASH_STEPS = 4
-SPLASH_KEY = '#ff00ff'   # Windows: the colour the start-up window shows as transparent
+SPLASH_SIZE = 200       # the start-up square (Arthur's 04 quater A, 6 December 2026)
 
 
-def startup_picture(step, text, version, transparent, language='en'):
-    """The start-up picture: the logo with its own outline, gold segments that
-    light up one by one, the current step and the version. The packaged
-    converter's unpacking picture (tools/build_splash.py) is step 1 of it.
-    Where the window can be transparent (Windows), edges are kept sharp: a
-    pixel is either fully shown or keyed out, so no tinted fringe appears."""
+def startup_picture(step, text, version, transparent=False, language='en'):
+    """The start-up picture (Arthur's 04 quater A, 6 December 2026): a 200-pixel square with a gold top edge, the pixel-art RR
+    cartridge and the banner's wordmark (assets/Retro-Recomp-splash.png, made by tools/prepare_logo.py --splash), a loading
+    circle, the current step and the version, over a faint rain of 0 and 1 (the website's look). The same picture on Windows
+    and Linux: no transparent window any more (`transparent` is kept for the callers and ignored). A still picture per step:
+    the interface loads on the window's own thread, so nothing can move in between; the circle, the rain and the cartridge's
+    place change with the step, so each step looks like the next frame. The packaged converter's unpacking picture
+    (tools/build_splash.py) is step 1 of it."""
     from PIL import Image, ImageDraw, ImageFont
-    gold = (212, 167, 55, 255)
-    width, height = 300, 290
-    image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    gold, size = (224, 177, 63), SPLASH_SIZE
+    image = Image.new('RGBA', (size, size), (27, 27, 27, 255))
+    rain = Image.new('RGBA', image.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(rain)
+    mono = ImageFont.truetype(str(ASSETS / 'assets/RetroRecomp-Mono.ttf'), 9)
+    cell, art_top, ring_top, text_top = 11, 12, 130, 151
+    for column in range(size // cell + 1):
+        seed = (column * 2654435761) & 0xffffffff
+        speed, length = 3 + seed % 4, 5 + (seed >> 8) % 8
+        head = ((seed >> 16) % 24 + step * speed) % (size // cell + length)
+        for row in range(size // cell + 1):
+            x, y = column * cell + cell // 2, row * cell + cell // 2
+            back = head - row
+            alpha = 14 + (seed >> (row % 24)) % 10
+            if 0 <= back < length:
+                alpha += int(100 * (1 - back / length))
+            if abs(x - size // 2) < size * 0.47 and art_top - 4 < y < text_top + 36:
+                alpha //= 8                       # quiet behind the cartridge, the name, the circle and the text
+            glyph = '1' if ((seed >> (row % 31)) ^ (row * 7 + step)) & 1 else '0'
+            draw.text((x, y), glyph, font=mono, fill=(255, 213, 74, min(255, alpha)) if back == 0 else (212, 167, 55, min(255, alpha)),
+                      anchor='mm')
+    image.alpha_composite(rain)
     draw = ImageDraw.Draw(image)
-    if not transparent:   # Linux: no transparent windows, a dark card instead
-        draw.rounded_rectangle((0, 0, width - 1, height - 1), 22, fill=(24, 24, 24, 255), outline=gold, width=2)
-    logo = Image.open(ASSETS / 'assets/Retro-Recomp-icon-256.png').convert('RGBA').resize((230, 230), Image.LANCZOS)
-    image.alpha_composite(logo, ((width - 230) // 2, 8))
-    left, top, segment, gap = 60, 226, 40, 6
-    for index in range(SPLASH_STEPS):
-        if index < step or not transparent:
-            x = left + index * (segment + gap)
-            draw.rounded_rectangle((x, top, x + segment, top + 5), 2, fill=gold if index < step else (70, 70, 70, 255))
+    draw.rectangle((0, 0, size - 1, 2), fill=gold)
+    art = Image.open(ASSETS / 'assets/Retro-Recomp-splash.png').convert('RGBA')
+    shake = (0, 1, 0, -1)[step % 4]                   # a whole pixel: the pixel art stays crisp
+    image.alpha_composite(art, ((size - art.width) // 2 + shake, art_top))
+    ring = 16
+    box = ((size - ring) // 2, ring_top, (size + ring) // 2, ring_top + ring)
+    draw.ellipse(box, outline=(58, 58, 58), width=3)
+    begin = (step * 100) % 360
+    draw.arc(box, begin - 90, begin, fill=gold, width=3)
     face = 'SC' if language_code(language) == 'zh' else 'JP'
-    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 13)
+    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 12)
     if text:
-        draw.text((width // 2, top + 20), text, font=font, fill=(235, 235, 235, 255), anchor='mm')
-    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 12)
-    draw.text((width // 2, top + 40), 'v' + version, font=small, fill=(196, 158, 62, 255), anchor='mm')
-    if transparent:
-        # Half-covered pixels are laid on the dark logo colour and made opaque.
-        dark = Image.new('RGBA', image.size, (20, 20, 20, 255))
-        solid = Image.alpha_composite(dark, image)
-        mask = image.getchannel('A').point(lambda alpha: 255 if alpha >= 110 else 0)
-        image = Image.new('RGBA', image.size, (0, 0, 0, 0))
-        image.paste(solid, (0, 0), mask)
+        draw.text((size // 2, text_top + 8), text, font=font, fill=(235, 235, 235, 255), anchor='mm')
+    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 11)
+    draw.text((size // 2, text_top + 25), 'v' + version, font=small, fill=(196, 158, 62, 255), anchor='mm')
     return image
 
 
@@ -779,18 +805,16 @@ class StartupSplash:
     one, its segments moving on while the interface loads."""
     def __init__(self, app, language):
         self.app, self.language = app, language
-        self.transparent = os.name == 'nt'
+        self.transparent = False                           # 04 quater: an opaque square, the same on Windows and Linux
         window = self.window = tk.Toplevel(app)
         window.overrideredirect(True)
         window.attributes('-topmost', True)
-        background = SPLASH_KEY if self.transparent else '#000000'
-        window.configure(bg=background)
-        if self.transparent:
-            window.attributes('-transparentcolor', SPLASH_KEY)
-        self.canvas = tk.Canvas(window, width=300, height=290, bg=background, highlightthickness=0, borderwidth=0)
+        window.configure(bg='#1b1b1b')
+        size = SPLASH_SIZE
+        self.canvas = tk.Canvas(window, width=size, height=size, bg='#1b1b1b', highlightthickness=0, borderwidth=0)
         self.canvas.pack()
         left, top, right, bottom = work_area(app)          # the screen it opens on, taskbar excluded
-        window.geometry(f'300x290+{(left + right - 300) // 2}+{(top + bottom - 290) // 2}')
+        window.geometry(f'{size}x{size}+{(left + right - size) // 2}+{(top + bottom - size) // 2}')
 
     def step(self, step, key):
         from PIL import ImageTk
@@ -845,6 +869,8 @@ def launch(update_error: str | None = None):
     application.fetch_announcement()
     # A few seconds after the window opens, never before: the look for something new.
     app.after(4000, application.startup_update_check)
+    app.after(8000, application.clean_update_leftovers)
+    app.after(6000, application.send_kept_reports)      # problem reports the service could not take earlier
     if update_error:
         app.after(200, lambda: messagebox.showerror(APP_NAME,
             application.tr('update_failed', error=update_error)))

@@ -19,6 +19,8 @@ declaring them in a profile module moves no stamp of another console (the profil
 """
 from __future__ import annotations
 
+import os
+import re
 from pathlib import Path
 
 from . import SystemProfile
@@ -31,6 +33,9 @@ from .game_boy import GAME_BOY
 from .game_boy_color import GAME_BOY_COLOR
 from .game_gear import GAME_GEAR
 from .gba import GAME_BOY_ADVANCE
+from .konami import KONAMI
+from .konami_gx400 import KONAMI_GX400
+from .mega_cd import MEGA_CD
 from .console16 import MEGA_DRIVE, SUPER_NINTENDO
 from .master_system import MASTER_SYSTEM
 from .msx import MSX, MSX2, MSX2PLUS
@@ -39,10 +44,17 @@ from .neogeo import NEOGEO
 from .nes import NES
 from .pc_engine import PC_ENGINE
 from .pc_engine_cd import PC_ENGINE_CD
+from .philips_cdi import PHILIPS_CDI
 from .scummvm import SCUMMVM
+from .sega_32x import SEGA_32X
+from .sega_system16 import SEGA_SYSTEM16, SEGA_SYSTEM18
 from .sg1000 import SG1000
 from .coleco import COLECO
 from .psx import PLAYSTATION
+from .sega_system32 import SEGA_SYSTEM32
+from .sega_system24 import SEGA_SYSTEM24
+from .sega_xboard import SEGA_XBOARD
+from .sega_yboard import SEGA_YBOARD
 from .x68000 import X68000
 from .zx_spectrum import ZX_SPECTRUM
 
@@ -79,7 +91,7 @@ def unregister(system_id: str) -> SystemProfile:
     raise KeyError(system_id)
 
 
-for _profile in (MASTER_SYSTEM, GAME_GEAR, GAME_BOY, NES, MEGA_DRIVE, SUPER_NINTENDO, NEOGEO, X68000, CPS1, CPS2, PC_ENGINE, GAME_BOY_ADVANCE, AMIGA, AMIGA1200, ATARI_ST, NINTENDO_64, SCUMMVM, PLAYSTATION, MSX, MSX2, MSX2PLUS, ZX_SPECTRUM, PC_ENGINE_CD, SG1000, GAME_BOY_COLOR, COLECO, AMSTRAD_CPC):
+for _profile in (MASTER_SYSTEM, GAME_GEAR, GAME_BOY, NES, MEGA_DRIVE, SUPER_NINTENDO, NEOGEO, X68000, CPS1, CPS2, PC_ENGINE, GAME_BOY_ADVANCE, AMIGA, AMIGA1200, ATARI_ST, NINTENDO_64, SCUMMVM, PLAYSTATION, MSX, MSX2, MSX2PLUS, ZX_SPECTRUM, PC_ENGINE_CD, SG1000, GAME_BOY_COLOR, COLECO, AMSTRAD_CPC, KONAMI, PHILIPS_CDI, SEGA_SYSTEM16, SEGA_SYSTEM18, SEGA_SYSTEM32, MEGA_CD, SEGA_32X, SEGA_XBOARD, SEGA_YBOARD, SEGA_SYSTEM24, KONAMI_GX400):
     register(_profile)
 del _profile
 
@@ -92,6 +104,12 @@ def all_profiles() -> tuple[SystemProfile, ...]:
 def listed_profiles() -> tuple[SystemProfile, ...]:
     """The machines every installation carries, in registration order (`systems.PROFILES`)."""
     return tuple(profile for profile in _REGISTERED if not profile.developer_only)
+
+
+def in_development(profile: SystemProfile) -> bool:
+    """A machine nobody is offered yet: developer only, experimental, and not opened on this PC. The X68000 is developer
+    only too (it needs files of its player) but published: it is none of these."""
+    return profile.developer_only and profile.status == 'experimental' and not profile.available()
 
 
 def convertible_profiles() -> tuple[SystemProfile, ...]:
@@ -108,7 +126,8 @@ def experimental_profiles() -> tuple[SystemProfile, ...]:
 
 def rom_candidate_extensions() -> frozenset:
     """Every extension `discover_roms` lists: the machines' own and the foreign ones."""
-    return frozenset(extension for profile in _REGISTERED for extension in profile.extensions) | FOREIGN_EXTENSIONS
+    return frozenset(extension for profile in _REGISTERED if not in_development(profile)
+                     for extension in profile.extensions) | FOREIGN_EXTENSIONS
 
 
 def path_stage() -> tuple[SystemProfile, ...]:
@@ -168,7 +187,42 @@ def discover_games(folder, unavailable: list | None = None, notice=None) -> tupl
     roms = discover_roms(Path(folder))
     games = discover_folders(folder, unavailable, notice)
     roots = [Path(game) for game in games]
-    return [rom for rom in roms if not any(root == rom or root in rom.parents for root in roots)], games
+    tracks = sheet_tracks(roms)
+    return [rom for rom in roms if rom not in tracks and not any(root == rom or root in rom.parents for root in roots)], games
+
+
+_SHEET_FILE = re.compile(r'^\s*FILE\s+(?:"([^"\r\n]+)"|(\S+))', re.IGNORECASE | re.MULTILINE)
+
+
+def _key(path) -> str:
+    return os.path.normcase(os.path.normpath(str(path)))
+
+
+def sheet_tracks(roms) -> set:
+    """The files of a disc that a listed sheet already stands for: the tracks a CUE sheet names (`FILE "Game (Track 1).bin"`) and the
+    `.img` beside a CloneCD `.ccd` of the same name. The sheet is the disc, and it is the row the player converts; a track listed
+    beside it would be one more row, refused as "no recognized cartridge header" (a PC Engine CD of three tracks gave three).
+    Read from the sheet's own text, 64 KiB at most, and compared by name without touching the disk; a sheet that cannot be read
+    hides nothing. Only what a folder walk found is hidden: a file dropped by name is never."""
+    listed = {_key(rom): rom for rom in roms}
+    hidden = set()
+    for sheet in roms:
+        suffix = sheet.suffix.casefold()
+        if suffix == '.ccd':
+            image = listed.get(_key(sheet.with_suffix('.img')))
+            if image is not None:
+                hidden.add(image)
+        elif suffix == '.cue':
+            try:
+                with sheet.open('rb') as source:
+                    text = source.read(65536).decode('utf-8', 'replace')
+            except OSError:
+                continue
+            for match in _SHEET_FILE.finditer(text):
+                track = listed.get(_key(sheet.parent / (match.group(1) or match.group(2))))
+                if track is not None and track != sheet and track.suffix.casefold() not in ('.cue', '.chd'):
+                    hidden.add(track)
+    return hidden
 
 
 _LISTS = {'ALL_PROFILES': all_profiles, 'PROFILES': listed_profiles,

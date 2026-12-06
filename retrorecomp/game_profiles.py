@@ -16,8 +16,9 @@ What lives here:
 * `supported`: an export built by converter 1.10.0 or before predates D36 and ignores the variable;
 * `launch_environment`: the environment of a launch by Retro-Recomp.
 
-Whether the line is ticked is kept per game in the library (`compiled-games.json`, `Game.custom_settings`), beside the
-favourite. The profile is a setting of the game, not an input of any stamp: this module is an interface module.
+Whether the line is ticked is the key `enabled` of the profile's header, which the game's F2 row writes too (D36, 3 December
+2026: `header_enabled`, `set_enabled`, `enabled`); the library's tick (`compiled-games.json`, `Game.custom_settings`) is a copy
+for converter 1.12.1, read only for a profile of 1.12.1 that has no such key. The profile is a setting of the game, not an input of any stamp: this module is an interface module.
 """
 from __future__ import annotations
 
@@ -31,6 +32,9 @@ from . import __version__
 from .updater import parse_version
 
 ENV = 'RETRO_RECOMP_SETTINGS'
+# A launch that asks for the console's settings whatever the game's switch says (`RetroRecomp.py play --no-profile`): the game
+# then neither reads its own profile nor offers to switch for that run's start (D36, 3 December 2026).
+SHARED_ENV = 'RETRO_RECOMP_SETTINGS_SHARED'
 SCHEMA = 1
 HEADER_SECTION = 'Retro-Recomp.Profile'
 MAX_NAME = 200
@@ -152,7 +156,7 @@ def is_base_only(section: str, key: str) -> bool:
     section, key = section.strip().lower(), key.strip().lower()
     if section == 'interface':
         return key == 'language'
-    if section in ('fallbackrecording', 'mice'):      # [Mice]: this PC's two mice of the two-gun games
+    if section in ('fallbackrecording', 'mice', 'lightgun') or section.startswith('wheel.'):      # [Mice], [LightGun], [Wheel.<device>]: this PC's two mice, gun border, wheels
         return True
     if section == 'neogeo.runtime':
         return key == 'aes'
@@ -212,14 +216,15 @@ def base_source(executable, system: str) -> Path | None:
     return None
 
 
-def profile_text(game, *, version: str = __version__) -> bytes:
-    """The bytes of a new profile for `game`: its header, then the machine's settings without the base-only keys."""
+def profile_text(game, *, version: str = __version__, enabled: bool = True) -> bytes:
+    """The bytes of a new profile for `game`: its header (with `enabled`, the switch the game and both windows share), then the
+    machine's settings without the base-only keys."""
     source = base_source(game.executable, game.system)
     text, encoding = '', 'utf-8'
     if source is not None:
         text, encoding = _decode(source.read_bytes())
     newline = '\r\n' if '\r\n' in text or (not text and os.name == 'nt') else '\n'
-    header = newline.join((f'[{HEADER_SECTION}]', f'schema={SCHEMA}', f'system={game.system}',
+    header = newline.join((f'[{HEADER_SECTION}]', f'schema={SCHEMA}', f'enabled={int(bool(enabled))}', f'system={game.system}',
                            f'identity={game.identity}', f'created_with={version}', '')) + newline
     body = strip_base_only(text)
     return (header + body).encode(encoding, 'strict' if encoding == 'utf-16' else 'surrogateescape')
@@ -232,7 +237,7 @@ def create_profile(game, *, replace: bool = False, version: str = __version__) -
     target = profile_path(game.executable)
     if target.is_file() and not replace:
         return target
-    data = profile_text(game, version=version)
+    data = profile_text(game, version=version, enabled=enabled(game) if target.is_file() else True)
     target.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix='profile.', suffix='.tmp', dir=target.parent)
     try:
@@ -249,18 +254,114 @@ def create_profile(game, *, replace: bool = False, version: str = __version__) -
 
 # ---- a launch ---------------------------------------------------------------------------------------------------------
 
+# ---- the switch: one key of the header (D36, 3 December 2026) -----------------------------------------------------------
+# `enabled` (1 or 0) in [Retro-Recomp.Profile] is the only state of « Custom settings ». The game's F2 row « Settings: Shared /
+# This game » writes it, and so do the front-end's and Compiled Games' line and `RetroRecomp.py profile`; all of them read it, so
+# every place shows the same thing. A game started without the variable (double-click, a launcher) follows it too. A profile made
+# by converter 1.12.1 has no such key: its tick in compiled-games.json stands for it until the switch is first written. That tick
+# is still written for converter 1.12.1 (one version back), never read when the header says.
+
+_HEADER_LINE = re.compile(r'^\s*\[\s*' + re.escape(HEADER_SECTION) + r'\s*\]', re.IGNORECASE)
+_ENABLED_LINE = re.compile(r'^\s*enabled\s*=\s*(\S*)', re.IGNORECASE)
+
+
+def _header_lines(text: str) -> tuple[list[str], int, int]:
+    """The lines of `text` (ends kept), the index of the header section's line (-1: none) and of its `enabled` line (-1: none)."""
+    lines = text.splitlines(keepends=True)
+    header = enabled_line = -1
+    for index, line in enumerate(lines):
+        if header < 0:
+            if _HEADER_LINE.match(line):
+                header = index
+            continue
+        if _SECTION.match(line):
+            break
+        if _ENABLED_LINE.match(line):
+            enabled_line = index
+            break
+    return lines, header, enabled_line
+
+
+def header_enabled(executable) -> bool | None:
+    """The switch as the profile's header holds it: True, False, or None (no profile, or a profile of converter 1.12.1 without
+    the key). A value other than 1 is off, as the game reads it."""
+    try:
+        text, _ = _decode(profile_path(executable).read_bytes())
+    except OSError:
+        return None
+    lines, header, line = _header_lines(text)
+    if header < 0 or line < 0:
+        return None
+    return _ENABLED_LINE.match(lines[line]).group(1).strip() == '1'
+
+
+def set_enabled(executable, value: bool) -> None:
+    """Write the switch in the profile's header, every other byte as it was (the file's encoding and line ends kept); written
+    beside its place and moved over it. OSError when the profile is missing or cannot be written."""
+    target = profile_path(executable)
+    text, encoding = _decode(target.read_bytes())
+    lines, header, line = _header_lines(text)
+    newline = '\r\n' if '\r\n' in text else '\n'
+    entry = f'enabled={int(bool(value))}'
+    if line >= 0:
+        old = lines[line]
+        lines[line] = entry + old[len(old.rstrip('\r\n')):]
+    elif header >= 0:
+        lines.insert(header + 1, entry + newline)
+        if not lines[header].endswith(('\n', '\r')):
+            lines[header] += newline
+    else:
+        lines[:0] = [f'[{HEADER_SECTION}]{newline}', entry + newline]
+    data = ''.join(lines).encode(encoding, 'strict' if encoding == 'utf-16' else 'surrogateescape')
+    descriptor, temporary = tempfile.mkstemp(prefix='profile.', suffix='.tmp', dir=target.parent)
+    try:
+        with os.fdopen(descriptor, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def enabled(game) -> bool:
+    """The switch of `game`: its header's, or, for a profile of converter 1.12.1 without the key, its tick in the library."""
+    value = header_enabled(game.executable)
+    return bool(getattr(game, 'custom_settings', False)) if value is None else value
+
+
+# ---- a launch ---------------------------------------------------------------------------------------------------------
+
 def active(game) -> bool:
-    """The line is ticked and the profile is there: the launch passes it."""
-    return bool(getattr(game, 'custom_settings', False)) and supported(game) and has_profile(game.executable)
+    """The switch is on and the profile is there: the launch passes it, and the line shows ticked."""
+    return supported(game) and has_profile(game.executable) and enabled(game)
 
 
-def launch_environment(game, *, session: bool = False) -> dict:
+def launch_environment(game, *, session: bool = False, profile: bool | None = None) -> dict:
     """The environment of a game started by Retro-Recomp: the converter's own, with RETRO_RECOMP_SETTINGS set to the profile's
-    name when the game's line is ticked and its profile exists, and never otherwise (a value inherited from the converter's
-    own environment does not pass). Never in a multiplayer session: every seat keeps the machine's settings."""
+    name when the game's switch is on and its profile exists, and never otherwise (a value inherited from the converter's own
+    environment does not pass). Never in a multiplayer session: every seat keeps the machine's settings. A profile of converter
+    1.12.1 ticked in the library gets the key now (the game is not running yet), so a start by double-click follows it too.
+    `profile` (the command line's --profile / --no-profile): True passes the profile whatever its switch, False asks the game
+    for the console's settings (SHARED_ENV); None follows the switch."""
     environment = dict(os.environ)
     environment.pop(ENV, None)
-    if not session and active(game):
+    environment.pop(SHARED_ENV, None)
+    if session:
+        return environment
+    if profile is False:
+        environment[SHARED_ENV] = '1'
+        return environment
+    if profile and supported(game) and has_profile(game.executable):
+        environment[ENV] = profile_file_name(game.executable)
+        return environment
+    if active(game):
+        if header_enabled(game.executable) is None:
+            try:
+                set_enabled(game.executable, True)
+            except OSError:
+                pass                       # the variable still carries it for this start
         environment[ENV] = profile_file_name(game.executable)
     return environment
 
@@ -269,15 +370,18 @@ def launch_environment(game, *, session: bool = False) -> dict:
 
 def tick(game, inventory) -> bool:
     """Tick « Custom settings » for `game` (the first time, the machine's settings are copied into its profile; an existing
-    profile stays as it is). False when the console's export cannot use one (`supported`); OSError when the profile cannot
-    be written. The window's line and `RetroRecomp.py profile enable` both come here."""
+    profile stays as it is): the header's switch on. False when the console's export cannot use one (`supported`); OSError
+    when the profile cannot be written. The window's line and `RetroRecomp.py profile enable` both come here."""
     if not supported(game):
         return False
     create_profile(game)
+    set_enabled(game.executable, True)
     inventory.set_custom_settings(game, True)
     return True
 
 
 def untick(game, inventory) -> None:
-    """Untick the line: the profile stays, and ticking again uses it as it was."""
+    """Untick the line: the header's switch off; the profile stays, and ticking again uses it as it was."""
+    if has_profile(game.executable):
+        set_enabled(game.executable, False)
     inventory.set_custom_settings(game, False)

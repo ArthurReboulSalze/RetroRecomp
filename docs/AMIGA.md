@@ -16,18 +16,26 @@ core's interpreter; it cannot be compared with the figures of a machine whose ga
 
 | Converted | Not yet |
 | --- | --- |
-| Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` archive holding exactly one `.Slave` and the game's files or `Disk.N` images | Installs that need a 512 KiB Kickstart (3.x, 12 of the library's installs without a 68020/AGA flag); the installs that also need resload calls the layer lacks stop with the call's number |
-| Installs that need a Kickstart 1.3 (in the slave header or through `resload_LoadKick`), with the player's own image chosen in Options (section 2a). First milestone: about 230 of the library's installs ask for Kickstart 1.x and no resload service the layer lacked (1,280 ask for 1.3 in all); `resload_Examine`, `ExNext` and `ListFiles` are answered too: none of the Kickstart installs converted through the converter calls them (the five of section 3 and the 1.7.1 checks); tested on authored data only | Kickstart 1.2 installs (17; the same path, not run yet) |
+| Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` archive holding exactly one `.Slave` and the game's files or `Disk.N` images | Installs that accept only the Kickstart 3.1 of the Amiga 1200 or 4000 (6 of the library's installs without a 68020/AGA flag: they convert for the Amiga 1200); the installs that also need resload calls the layer lacks stop with the call's number |
+| Installs that need a Kickstart 1.3 (in the slave header or through `resload_LoadKick`), with the player's own image chosen in Options (section 2a). First milestone: about 230 of the library's installs ask for Kickstart 1.x and no resload service the layer lacked (1,280 ask for 1.3 in all); `resload_Examine`, `ExNext` and `ListFiles` are answered too: none of the Kickstart installs converted through the converter calls them (the five of section 3 and the 1.7.1 checks); tested on authored data only | The installs whose slave asks for a registered WHDLoad for an option of their icon (section 2c) |
+| WHDLoad installs of CD32 games kept in a CD32 folder, on the Amiga 1200 (next release) | The seven-button CD32 pad (the two-button joystick plays them); CD32 disc images |
 | The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); the keyboard; quick states (F8/F9) and the files an install saves | ADF disk images, IPF, hard-disk images, Amiga 1200 (68020, AGA), CD32, CDTV |
 | Windows; Linux (`linux = 'witnessed'`): two conversions checked on a Debian 13 PC with the system GCC (9 November 2026, routes of 3,000 frames; Rick Dangerous: 0 interpreted; Civilization, with the player's Kickstart: 19, all the Kickstart's; both validated on both routes, compressed copy and quick state included, every frame compared equal to the Windows run of the same inputs), not played there | A panel on Linux: two installs were run there, none played |
 | | Qualified shared paths: the Amiga shares its paths since 1.7.5, none is qualified in the base yet |
 
 A `.lha` that holds no slave is refused with a sentence. With several slaves (40 of the 4,788 archives of the maintainer's library), the one
-named as the install's folder is the game and its intro, editor or helper slaves stay aside (25 of the 40; the report names the slave used);
+named as the install's folder is the game and its intro, editor or helper slaves stay aside (25 of the 40; the report names the slave used, and the others in `other_slaves`);
 when that same slave is also kept in the data folder, the copy in the install's folder is taken (4 of the 40). An archive where no single
-slave is named so, a collection such as Dizzy Collection, Populous 2 & Challenge Games or Time Runners Series (11 of the 40), is refused
-with a sentence that says it holds several slaves, never guessed. The detection and the conversion choose with the same rule
-(`amiga_whdload.slave_choice`, 1.10.0). The archive is read in place and never
+slave is named so, a collection such as Dizzy Collection, Populous 2 & Challenge Games or Time Runners Series (11 of the 40), is never
+guessed: from the next release each of its slaves is a game of its own, one row each, with its own identity (the SHA-256 of
+« archive SHA-256:slave member name »), report, library folder and export, titled with the slave's own name
+([variants](ARCHITECTURE.md#variants-one-file-several-games)); before, it was refused (« Unknown console »). A machine is chosen per
+archive: the Amiga 1200 when it sits in an Amiga 1200 folder or one of its games asks for a 68020 or AGA. The install's folder is found wherever it sits in the archive (next release): inside
+another folder or with its release in its name (`3DPool_v1.2_0621/`). The archive's file name never decides: several slaves at the
+archive's root are several games, whatever the archive is called. Known limit (plausible, none in the maintainer's library): a
+collection whose games sit in sub-folders, where exactly one slave bears its sub-folder's name, is read as that one game.
+The archive's first folder is still asked first: on the 4,788 archives the same 29 slaves are chosen and the same 11 archives refused.
+The detection and the conversion choose with the same rule (`amiga_whdload.slave_choice`, 1.10.0). The archive is read in place and never
 changed. An install that asks for a Kickstart uses the player's own image (section 2a); Retro-Recomp supplies none, fetches none
 and shares none. The player supplies the install; Retro-Recomp publishes no game, no disk and no firmware.
 
@@ -58,7 +66,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    belong to that player's image alone. What still runs on the interpreter (an instruction not reached in the observed runs, or one a
    slave patched) is counted apart in the report (`kickstart_interpreted` and `kickstart_native` per route). The image is copied only into the
    conversion's private work folder and into the player's own export (resource 298), never into the repository, the library
-   or a shared record; the report names it by numbers only. 256 KiB images (1.x) only for now.
+   or a shared record; the report names it by numbers only. 256 KiB images (1.x), or a 512 KiB one a 68000 runs (the Kickstart 3.1 for the A500, A600 and A2000, section 2c).
    **Memory beyond the slow RAM** (1.7.1): an ExpMem too large for the 1.5 MiB of slow RAM at `$C00000` goes to a fast RAM board
    at `$200000` (up to 8 MiB; the slave area stays at `$C00000`), and the Kickstart copy and its ROM window follow it there; a
    BaseMem above 1 MiB gets 2 MiB of chip RAM. CUSTOM1 to 5 come from the install's icon.
@@ -112,6 +120,33 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    yet, and a slower PC may not hold 50 frames a second at x4 on a demanding game. A game whose logic counts pictures, or whose music or delays count CPU cycles, would run faster or
    break: the player sees it and goes back to Normal.
 
+## 2c. Kickstart 1.2 and the 3.1 for the A500, A600 and A2000 (next release)
+
+Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (headers and calls of the slaves): 1,311 installs ask for Kickstart 1.3, 17 for
+1.2 (33.180) and 33 for a 512 KiB one. Of those 33, 21 say they need a 68020 or AGA and 12 do not.
+
+- **Kickstart 1.2 needed no code.** On the interpreted machine, 1,800 frames, 13 of the 17 start and show their demo or a title: the Arcadia coin-op games Xenon,
+  Road Wars, Side Winder, Space Ranger, Spot, Table Hockey, Ten Pin Bowling, World Darts, World Trophy Soccer, Magic Johnson's Fast Break, Ninja Mission,
+  Leader Board and Delta Command. The claim is « start and show their demo or title » until a person plays one. By script, on the interpreted machine, two of them
+  take a coin and start a game: Xenon and World Trophy Soccer. The keys are those of the installs' own ReadMe: **F3** or F4 a coin, **F1** and **F2** the two
+  players' start buttons, F5 the configuration, F10 quits. In an exported game those keys are Retro-Recomp's, until **Ctrl+Alt+K** gives the whole keyboard to the game.
+- **The other four stop by themselves**: Up Scope, Up Scope (Arcadia), Blasta Ball (Arcadia) and Pharaohs Match. Their icon sets `CUSTOM1=1`, an option their
+  slave keeps for a registered WHDLoad (it compares the option with the answer to an undocumented tag, then ends with reason 15). The
+  layer's answer to that tag is not changed to pass the check, and the icon's option is not changed for the player; the message now says why.
+- **A 512 KiB image on the Amiga 500.** The Amiga 1200's 3.1 (40.068) is made for a 68020: six installs accept nothing else, and none shows its game on a 68000. The other
+  six accept the Kickstart 3.1 for the A500, A600 and A2000 (40.063) too (sold as an upgrade: the A600 shipped with 2.05), and the conversion takes that one (`amiga_kickstart.require(plain_68000=True)`), where the slave's
+  order names the Amiga 1200's first. Five start: Enemy 2 (English and German), Funturatum, Valhalla Before the War and Valhalla and the Lord of Infinity.
+  **Legion (PL) does not**: it stays black and repeats one resload call (`$7C`) without end over 9,000 frames, not explained. Its Kickstart instructions are native but
+  stay private: the shared rows of the Amiga 500 are those of a 256 KiB image.
+- An install that accepts the Amiga 1200's image alone is refused on the Amiga 500 with a sentence that says to convert it for the Amiga 1200.
+- **Seven native conversions** through the converter (3 December 2026, tree `b2f4105a`, the standard level, two routes of 3,600 frames each, a scratch library): Xenon and
+  World Trophy Soccer (Kickstart 1.2), Valhalla and the Lord of Infinity and Enemy 2 (the 3.1 for the A500, A600 and A2000), Impact, Lotus 2 and Super Stardust AGA (Amiga 1200).
+  All seven are ready. Both routes of each equal the interpreted reference machine (picture, sound, RAM, registers), and so does the packed copy. None gets the warning
+  about a still or black game. Impact shows a picture on 3,450 and 3,433 frames of 3,600 (it was black on 1.12.1). Lotus 2, Impact and Super Stardust run 0 instructions
+  on the interpreter. The four Kickstart installs run 1 per route, the Kickstart's own (`kickstart_interpreted`). Native Kickstart instructions per route: Xenon 2.20 M
+  and 2.23 M, World Trophy Soccer 1.00 M and 1.00 M, Valhalla 389 k and 372 k, Enemy 2 275 k and 224 k. The 3.1's are native in the export and stay private, as above.
+  These are runs by script, not a person's play, and no time is claimed (the PC was not quiet).
+
 ## 3. The five measures
 
 | Measure | What is known today |
@@ -161,11 +196,50 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
   the machine runs vAmiga's most precise mode (its default 2, which vAmiga calls cycle-exact; not checked here against hardware). A faster CPU changes the course of the game, so that run
   cannot be compared and nothing is claimed from it. Whether a real Amiga 500 shows it as strongly is not measured here (hardware
   fidelity is not claimed).
+- **Impact: a black screen, fixed (next release).** Reported by a player on 1.12.1, on the Amiga 500 and the Amiga 1200, the reference machine
+  and the native game alike. The slave (v1.1, 2003, both `Impact.lha` and `Impact 95.lha`) reads the right mouse button with the CD32 pad
+  routine and never sets the number of the CIA bit it works on (D3): it takes what the game left there. On the title's first interrupt that
+  is 0, the ROM overlay's line, which it makes an input; the line goes high, the ROM covers the first 512 KiB and the game's code is gone
+  (frame 132, in our boot ROM's idle loop for ever). Our 1.5 MiB of slow RAM plays no part, nor does a Kickstart: the slave asks for none.
+  The overlay is now over once our boot ROM has cleared it, before the slave starts (`rr_overlay_over`, `amiga_vamiga.py` and
+  `amiga_session.cpp`): the documentation of the A600 and the A1200 describes it so, Gayle ending the overlay at the first access to a CIA
+  (read, not measured here). On an Amiga 500, where PA0 drives the overlay, this slave would cover its own memory: our machine departs
+  from that A500 here, for every install, because nothing an install needs is behind the overlay (it would only show our boot ROM).
+  Who can meet it: of the 2,631 distinct slaves of 4,788 installs, two hold that routine without D3 set, Impact's (4 archives) and
+  Pick'N'Pile's (1 archive; the same run with and without the change on the standard route). The search reads the slaves, not the games'
+  own code. 60 installs drawn at random, 600 frames each, gave the same trace with and without the change (42 others drawn did not run:
+  a Kickstart not given, or a refusal). `GENERATOR_REVISION` stays 3: a RAM path is an instruction seen running from RAM, and behind the
+  overlay the CPU reads the ROM (the reason is beside the digest in `tests/amiga_generator_pins.json`). The flag belongs to the process, not
+  to a state: it is set before the slave's first frame, so no state exists from before it. On the reference, Impact's states taken at frames 60, 400
+  and 1,200 and loaded by a fresh process continue the unbroken run exactly, every column of the trace, and a rollback every 25 frames
+  changes nothing. `tools/amiga_rollback_selftest.py` now turns PA0 into an input and back in its loop, on both models: it passes
+  with the change and fails without it (the program's saves are never made). The native game, converted at the standard level on Windows:
+  Impact, Impact 95, Sensible World of Soccer 96/97 and Lotus 2 equal the fresh reference on both routes, the packed copy too, with 0
+  interpreted instructions. A two-seat match of Impact on one PC (`tools/netplay_game_smoke.py`, no network) passes with rollback, with a restart, a
+  save and a load, and on the delay tier with 2 % of packets lost. Without the change the same conversion ended as « validated » on a black picture (1
+  picture not black in 3,600 frames, 97 % interpreted): native and reference agreed on the fault, and no route warning is raised for it.
+- **Sensible World of Soccer 96/97 on the Amiga 500 is slower than on the A1200, and so is the machine.** The install's slave (v1.7, Galahad,
+  2001, BaseMem 2 MiB, no ExpMem) runs the whole game from chip RAM, where the 68000 at 7 MHz shares the bus with the bitplanes and the
+  Blitter. Measured on a match between two computer teams (vAmiga's interpreted 68000, guest frames, no host time; matches of
+  different course, frames 5400-9000, 7400-11000 on the A1200; a picture held up to four frames counts as motion):
+
+  | Machine | New pictures per second in motion (50 at most) | Late pictures |
+  |---|---|---|
+  | Amiga 500, Normal | 41.9 | 18 % (510 of 2,897) |
+  | Amiga 500, « CPU speed x2 » | 47.5 | 5 % (160 of 3,213) |
+  | Amiga 500, « CPU speed x4 » | 47.4 | 4 % (127 of 3,066) |
+  | Amiga 1200, Normal | 48.8 | 2 % (73 of 3,502) |
+
+  The match clock moves at most 3 minutes between two captures 250 frames apart, at x1, x2 and x4 alike: it follows the frames, not the CPU's speed. The music
+  at x2 was not listened to. The slow RAM holds only the slave and its stack. The newer slaves (2.0 to 2.3, 2021-2024, JOTD) say that
+  they cure « the long-standing slowdown » by running the game in fast RAM and ask for 1,280 KiB of ExpMem, which our Amiga 500 puts on
+  its fast RAM board; that install was not at hand and is not tested here.
 - The chipset's collision detection (CLXCON/CLXDAT: sprite-sprite, sprite-playfield, playfield-playfield) is on since 1.7.1; vAmiga ships
   it off for speed (`DENISE_CLX_SPR_SPR`, `DENISE_CLX_SPR_PLF`, `DENISE_CLX_PLF_PLF`), which would have hidden every collision from a game
   that reads CLXDAT. Apidya reads it never (0 reads in 1,700 frames); Blood Money does (36 reads over the 2,500 frames of the standard
   route, and its RAM then differs from frame 859 of that route with the detection on).
-- (1.7.2) The files an install saves go to `datas/games/amiga-<identity>/saves`, below that folder only, whole or not at all (a temporary file replaces the old
+- (1.7.2) The files an install saves go to `datas/games/amiga-<identity>/saves` (one game of an archive of several: the archive's
+  SHA-256, shared by its games, next release), below that folder only, whole or not at all (a temporary file replaces the old
   one once every byte is flushed and closed; a refusal is reported to the slave as a full disk and leaves the file and the game's view of it as they were).
   Shown on one game, 5th Gear (`tools/amiga_saves_check.py`, 8 November 2026): it writes `5thgear.highs` by itself on the exploration route, a relaunch keeps it, a fresh
   process reads it (through a one-byte-changed copy: the game saved what its install already holds), a quick state does not roll it back, a damaged file never stops the

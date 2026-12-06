@@ -9,7 +9,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from retrorecomp import knowledge, knowledge_exchange, online
+from retrorecomp import knowledge, knowledge_exchange, online, online_account, online_board, online_sharing
 
 SHA = '0123456789abcdef' * 4
 OTHER = 'fedcba9876543210' * 4
@@ -130,7 +130,7 @@ class OnlineTests(unittest.TestCase):
         self.patches = [patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': self.url}),
                         patch('retrorecomp.paths.data_directory', return_value=self.data),
                         patch('retrorecomp.knowledge.imported_path', return_value=bank),
-                        patch('retrorecomp.knowledge_exchange.imported_path', return_value=bank)]
+                        patch('retrorecomp.knowledge_document.imported_path', return_value=bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=bank)]
         for item in self.patches:
             item.start()
 
@@ -164,7 +164,7 @@ class OnlineTests(unittest.TestCase):
         rows = [[2, 0x4000 + n, 1, 3, 0x1234 + n] for n in range(400)]
         everything = collected(rows=rows, games=games)
         self.sign_in()
-        with patch.object(online, 'PART_BYTES', 30000):
+        with patch.object(online_sharing, 'PART_BYTES', 30000):
             result = online.send(online.pending(everything))
         uploads = [call for call in self.server.calls if call[1].endswith('/contributions')]
         self.assertGreater(len(uploads), 1)
@@ -191,9 +191,9 @@ class OnlineTests(unittest.TestCase):
         def avatar():
             calls.append('avatar')
             return b'RIFF portrait'
-        with patch.object(online, 'profile', side_effect=profile), \
-                patch.object(online, 'board', side_effect=board), \
-                patch.object(online, 'avatar', side_effect=avatar):
+        with patch.object(online_board, 'profile', side_effect=profile), \
+                patch.object(online_board, 'board', side_effect=board), \
+                patch.object(online_board, 'avatar', side_effect=avatar):
             first = online.player(now=1000)
             self.assertEqual(calls, ['profile', 'board', 'avatar'])
             self.assertEqual(first['avatar'], b'RIFF portrait')
@@ -234,7 +234,7 @@ class OnlineTests(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.shutdown)
         with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': f'http://127.0.0.1:{server.server_address[1]}'}), \
-                patch.object(online, 'account', return_value={'token': 'rr1_' + 'b' * 43, 'service': ''}):
+                patch.object(online_account, 'account', return_value={'token': 'rr1_' + 'b' * 43, 'service': ''}):
             with self.assertRaises(online.ServiceError):
                 online.profile()
         self.assertEqual(len(server.calls), 1)
@@ -264,7 +264,7 @@ class OnlineTests(unittest.TestCase):
                  'titles': {'md': {new: 'New', old: 'Old'}}, 'levels': {'md': {new: 'standard', old: 'standard'}},
                  'observations': {}}
         base = {new: record([0x200, 0x300]), old: record([0x200, 0x500])}
-        with patch('retrorecomp.knowledge_exchange._bundled', side_effect=lambda system, identity: base[identity]):
+        with patch('retrorecomp.knowledge_exchange._bundled', side_effect=lambda system, identity: base[identity]), patch('retrorecomp.knowledge_document._bundled', side_effect=lambda system, identity: base[identity]):
             sent = online._restrict(found, {f'md:{new}', f'md:{old}'})
         self.assertEqual(sent['payload']['consoles'], {'md': {new: record([0x400])}})
         self.assertEqual(sent['titles'], {'md': {new: 'New'}}, 'a game with nothing new travels no record')
@@ -363,6 +363,19 @@ class OnlineTests(unittest.TestCase):
         knowledge_exchange.write_knowledge(found, Path(self.temp.name) / 'y.rrknowledge')
         self.assertEqual(knowledge_exchange.pending_since_shared('file', found), [])
 
+
+
+class SitePageTests(unittest.TestCase):
+    """The site's language rule (3 December 2026, the Help's FAQ line): English at the root, each other language in its folder."""
+
+    def test_the_faq_follows_the_sites_language_folders(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://retro-recomp.com'}):
+            self.assertEqual(online.site_page('faq', 'en'), 'https://retro-recomp.com/faq')
+            self.assertEqual(online.site_page('faq', 'fr'), 'https://retro-recomp.com/fr/faq')
+            self.assertEqual(online.site_page('/faq', 'ja'), 'https://retro-recomp.com/ja/faq')
+        with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'ftp://nowhere'}):
+            self.assertEqual(online.site_page('faq', 'fr'), '')
 
 if __name__ == '__main__':
     unittest.main()

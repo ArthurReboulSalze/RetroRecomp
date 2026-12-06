@@ -152,8 +152,9 @@ def game_dict(game: control.Game | None) -> dict | None:
             'firmware': '' if game.firmware == zero else game.firmware.hex(), 'title': game.title,
             'game_options': game.game_options, 'gun_mode': gun_modes.NAMES[game.gun_mode],
             # what the host may choose instead (gun_modes.choices) and why the others are not offered (an interface key, or None)
-            'gun_choices': [gun_modes.NAMES[mode] for mode in gun_modes.choices(game.gun_mode, game.machine)],
-            'gun_note': gun_modes.note(game.gun_mode, game.machine), 'digest': game.digest().hex()}
+            'gun_choices': [gun_modes.NAMES[mode] for mode in gun_modes.choices(game.gun_mode, game.machine, game.gun_port2)],
+            'gun_note': gun_modes.note(game.gun_mode, game.machine, game.seats_max, port2=game.gun_port2), 'gun_port2': game.gun_port2,
+            'digest': game.digest().hex()}
 
 
 def game_from_dict(data) -> control.Game:
@@ -181,8 +182,12 @@ def game_from_dict(data) -> control.Game:
     gun_mode = gun_modes.BY_NAME.get(data.get('gun_mode', 'none'))      # a window before lobby 5 sends none: no gun mode
     if gun_mode is None:
         raise ValueError('a gun mode that does not exist')
+    gun_port2 = data.get('gun_port2', False)                            # a window before it sends none: port 1's gun
+    if not isinstance(gun_port2, bool):
+        raise ValueError('gun_port2 is not true or false')
     game = control.Game(mode, data['schema'], data['seats_max'], machine, tuple(converter), digest('rom'), digest('engine'),
-                        digest('options'), digest('sources', True), digest('firmware', True), title, options, gun_mode)
+                        digest('options'), digest('sources', True), digest('firmware', True), title, options, gun_mode,
+                        gun_port2)
     control.encode(control.Select(1, game))         # the wire's own rules, so that nothing the wire would refuse is accepted here
     return game
 
@@ -267,7 +272,7 @@ class HostLobby:
             return [], Refusal('the game has no light gun')
         if not gun_modes.valid(mode) or mode == gun_modes.NONE:
             return [], Refusal('a gun mode that does not exist')
-        why = gun_modes.refusal(self.game.gun_mode, mode, self.game.machine)
+        why = gun_modes.refusal(self.game.gun_mode, mode, self.game.machine, self.game.gun_port2)
         if why is not None:                     # a mode the game cannot play (gun_modes.choices): the window never offers it
             return [], Refusal(why)
         if mode == self.game.gun_mode:

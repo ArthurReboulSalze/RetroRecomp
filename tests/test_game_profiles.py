@@ -134,7 +134,7 @@ class Copy(Fixture):
         path = game_profiles.create_profile(self.game(), version='1.11.0')
         self.assertEqual(path, self.folder / 'datas' / 'profiles' / 'Example.ini')
         text = path.read_text(encoding='utf-8')
-        self.assertTrue(text.startswith('[Retro-Recomp.Profile]\nschema=1\nsystem=sms\nidentity=' + 'a' * 64
+        self.assertTrue(text.startswith('[Retro-Recomp.Profile]\nschema=1\nenabled=1\nsystem=sms\nidentity=' + 'a' * 64
                                         + '\ncreated_with=1.11.0\n'))
         self.assertIn('audio_volume=80', text)
         self.assertNotIn('audio_device', text)
@@ -209,8 +209,10 @@ class Environment(Fixture):
             self.assertEqual(environment[game_profiles.ENV], 'Example.ini')
             self.assertEqual(environment['KEEP'], '1')
             self.assertNotIn(game_profiles.ENV, game_profiles.launch_environment(game, session=True))   # never in a match
-            game.custom_settings = False
-            self.assertNotIn(game_profiles.ENV, game_profiles.launch_environment(game))            # unticked: profile kept
+            game_profiles.set_enabled(game.executable, False)
+            self.assertNotIn(game_profiles.ENV, game_profiles.launch_environment(game))            # switched off: profile kept
+            self.assertTrue(game.custom_settings)                       # the header decides, not the library's tick
+            game_profiles.set_enabled(game.executable, True)
             self.assertTrue(game_profiles.has_profile(game.executable))
             game.custom_settings, game.version = True, '1.10.0'
             self.assertNotIn(game_profiles.ENV, game_profiles.launch_environment(game))            # an old export
@@ -378,7 +380,8 @@ class Window(Fixture):
             self.assertFalse(self.app.reset_custom_settings(game))
         ask.assert_not_called()
         self.assertEqual(note.call_args.args[1], view.tr('custom_settings_running'))
-        self.assertEqual(profile.read_text(encoding='utf-8'), '[Mine]\nx=1\n')
+        # the launch gave this profile of converter 1.12.1 its switch (its tick was on); the reset was refused
+        self.assertEqual(profile.read_text(encoding='utf-8'), '[Retro-Recomp.Profile]\nenabled=1\n[Mine]\nx=1\n')
         view.game_process.poll.return_value = 0                                     # the game ended
         self.assertFalse(self.app.game_running(game))
         self.assertTrue(self.app.reset_custom_settings(game))
@@ -430,7 +433,7 @@ class Window(Fixture):
                 patch.dict(os.environ, {game_profiles.ENV: 'Inherited.ini'}):
             ConversionMixin.play(stub)
         self.assertNotIn(game_profiles.ENV, popen.call_args.kwargs['env'])
-        self.app.compiled_inventory.set_custom_settings(game, False)
+        game_profiles.untick(game, self.app.compiled_inventory)
         stub.results = {'row': {'executable': str(self.exe)}}
         with patch('retrorecomp.gui_conversion.subprocess.Popen', return_value=Mock()) as popen:
             ConversionMixin.play(stub)
@@ -443,6 +446,76 @@ class Window(Fixture):
             source = Path(module.__file__).read_text(encoding='utf-8')
             self.assertEqual(len(re.findall(r'Popen\(\[str\(path\)\]', source)), 1, module.__name__)
             self.assertRegex(source, r'Popen\(\[str\(path\)\][^\n]*\n?[^\n]*env=self\.')
+
+
+class Switch(Fixture):
+    """The header's `enabled` is the one state the game's F2 row and both windows share (D36, 3 December 2026)."""
+
+    def inventory(self):
+        return Inventory(Path(self.temp.name) / 'compiled-games.json')
+
+    def test_tick_and_untick_write_the_header(self):
+        game, inventory = self.game(), self.inventory()
+        self.assertIsNone(game_profiles.header_enabled(game.executable))           # no profile yet
+        self.assertTrue(game_profiles.tick(game, inventory))
+        self.assertIs(game_profiles.header_enabled(game.executable), True)
+        self.assertTrue(game_profiles.active(game))
+        game_profiles.untick(game, inventory)
+        self.assertIs(game_profiles.header_enabled(game.executable), False)
+        self.assertFalse(game_profiles.active(game))
+        self.assertTrue(game_profiles.has_profile(game.executable))                # kept for the way back
+
+    def test_the_games_own_switch_is_what_the_windows_show(self):
+        game = self.game()                                       # never ticked in the library
+        path = game_profiles.profile_path(game.executable)
+        path.parent.mkdir(parents=True)
+        # a profile the game made from its F2 row: its own header, no system nor identity
+        path.write_bytes(b'[Retro-Recomp.Profile]\r\nschema=1\r\nenabled=1\r\ncreated_by=game\r\n\r\n[X]\r\ny=2\r\n')
+        self.assertTrue(game_profiles.active(game))
+        self.assertEqual(game_profiles.launch_environment(game)[game_profiles.ENV], 'Example.ini')
+        game_profiles.set_enabled(game.executable, False)                        # the game switched it off
+        self.assertFalse(game_profiles.active(game))
+        self.assertEqual(path.read_bytes(),
+                         b'[Retro-Recomp.Profile]\r\nschema=1\r\nenabled=0\r\ncreated_by=game\r\n\r\n[X]\r\ny=2\r\n')
+
+    def test_a_profile_of_1_12_1_follows_its_tick_until_a_launch_gives_it_the_key(self):
+        game = self.game(custom_settings=True)
+        path = game_profiles.profile_path(game.executable)
+        path.parent.mkdir(parents=True)
+        path.write_text('[Retro-Recomp.Profile]\nschema=1\nsystem=sms\n\n[X]\ny=2\n', encoding='utf-8', newline='')
+        self.assertIsNone(game_profiles.header_enabled(game.executable))
+        self.assertTrue(game_profiles.active(game))
+        game_profiles.launch_environment(game)
+        self.assertEqual(path.read_text(encoding='utf-8'), '[Retro-Recomp.Profile]\nenabled=1\nschema=1\nsystem=sms\n\n[X]\ny=2\n')
+        game.custom_settings = False                                              # the old tick no longer counts
+        self.assertTrue(game_profiles.active(game))
+        unticked = self.game(custom_settings=False)
+        game_profiles.set_enabled(unticked.executable, False)
+        self.assertFalse(game_profiles.active(unticked))
+
+    def test_the_switch_keeps_the_files_encoding_and_every_other_byte(self):
+        game = self.game()
+        path = game_profiles.profile_path(game.executable)
+        path.parent.mkdir(parents=True)
+        text = '[Retro-Recomp.Profile]\r\nschema=1\r\nEnabled = 1\r\n[Options]\r\nname=Pokémon\r\n'
+        path.write_bytes(text.encode('utf-16'))
+        self.assertIs(game_profiles.header_enabled(game.executable), True)
+        game_profiles.set_enabled(game.executable, False)
+        self.assertEqual(path.read_bytes(), text.replace('Enabled = 1', 'enabled=0').encode('utf-16'))
+        path.write_bytes('[Options]\nx=1\n'.encode('utf-8-sig'))                    # no header at all: one is put first
+        game_profiles.set_enabled(game.executable, True)
+        self.assertEqual(path.read_bytes(), '[Retro-Recomp.Profile]\nenabled=1\n[Options]\nx=1\n'.encode('utf-8-sig'))
+        self.assertEqual([p.name for p in path.parent.iterdir()], ['Example.ini'])  # no temporary file left
+
+    def test_a_reset_keeps_the_switch_as_it_was(self):
+        game, inventory = self.game(), self.inventory()
+        game_profiles.tick(game, inventory)
+        game_profiles.untick(game, inventory)
+        game_profiles.create_profile(game, replace=True)
+        self.assertIs(game_profiles.header_enabled(game.executable), False)
+        game_profiles.set_enabled(game.executable, True)
+        game_profiles.create_profile(game, replace=True)
+        self.assertIs(game_profiles.header_enabled(game.executable), True)
 
 
 if __name__ == '__main__':

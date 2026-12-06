@@ -38,7 +38,14 @@ image; Retro-Recomp publishes no game and no firmware (the console needs none: t
    its pinned text exactly once, so an upstream change fails loudly. The machine is the Mupen64Plus core (the VR4300 and the
    console's devices), ParaLLEl-RSP (the RSP's microcode, recompiled at run time) and ParaLLEl-RDP (the RDP, on the GPU with Vulkan
    compute, its commands recorded on the emulation thread so that two runs give the same pixels). The machine library is built once
-   per core revision; a game compiles only its own blocks, the session and the player against it.
+   per core revision; a game compiles only its own blocks, the session and the player against it. **A field lasts the console's Count**
+   (1.15.0): the core gave a VI field the VI's clock over the refresh rate in Count ticks (992,836 on PAL, 811,092 on NTSC), as if
+   Count ran at the VI's clock; the console's Count runs at 46,875,000 a second in every region, and a field now lasts that over the
+   refresh rate (937,122 and 781,110, as ares counts it). A game that times itself by Count ran ahead of its pictures and sound:
+   Perfect Dark's clocks went 5.8 % fast. Games that count fields keep their pace, but their runs are not byte for byte those of
+   before: a field gives the CPU 5.6 % less work, so a load or an animation can end a few fields later (Super Mario 64's main route:
+   the same scenes in the same order, 684 of 3,600 pictures different, 0.3 % fewer sound samples, cause of the last not looked for).
+   Our patch, in `n64_core.py`; no comparison with a console was made.
 3. **Native blocks.** The fresh reference run of a conversion runs the VR4300 on the core's pure interpreter and observes, at every
    place the code jumps to, the straight run that starts there up to its first jump or branch and that instruction's delay slot,
    once per address and per code identity (overlays load different code at one place: each version is kept). A run also ends at
@@ -94,6 +101,12 @@ CRT curved (no Scale2x or xBR, pixel-art filters; a saved one reads as sharp pix
 picture, the CRT looks keep the internal resolution, and a **CRT picture** row chooses Internal resolution (the default) or
 Console resolution ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)).
 
+**What you play helps the next conversion (F12).** A game with native blocks records, by default, the straight runs of code its interpreter
+started, the most run first, and writes them when it is closed normally ([RUNTIME_FEEDBACK.md](RUNTIME_FEEDBACK.md)); the next conversion of the same
+cartridge makes blocks of them. On one scripted session of Perfect Dark (the menus, then 1,300 frames of the first mission, which no route of the conversion reaches) the
+interpreted share went from 5.688 % to 0.038 % once the session's record had been used, the trace equal to the interpreter's both times. F12 turns
+the recording off; in a match only the host's game records.
+
 **The pak of each pad.** Each player's gamepad page (F2) starts with a **Controller pak** row: *Memory pak* (the default, the one
 every check of a conversion uses: games keep notes and ghosts on it), *Rumble pak* or *No pak*. Before this row only the command line
 (`--pak`) could give a Rumble Pak. The choice is kept per game in `datas/games/n64-<identity>/pak.cfg` and applied at once, like a pak
@@ -101,6 +114,42 @@ swapped on the console; many games look at the port only at their start or on th
 `saves.bin` while another pak is in. In a multiplayer match the host's four paks are everyone's. Checked headless-hidden on 28
 November 2026: Rayman 2 (PAL) writes the note of the game it starts on pad 1's memory pak, nothing with the Rumble Pak or no pak;
 GoldenEye 007 drives pad 1's motor with the Rumble Pak. The vibration of a real pad was not felt, and a two-PC match was not run with it.
+
+**The CPU's speed, a player's option.** The row **CPU speed: Normal / x2 / x4** of F2's options page gives a
+game more instructions in the same emulated time, as the Amiga's row does: the video, the sound and the timers keep their pace, and the
+game's code is not changed. It drives the core's Count Per Op divider. *Normal* is the default and the only speed the conversion, its
+routes and its state proofs use; the choice is kept per game (`cpu.cfg` beside the quick state, `--cpu-factor` for one run); a quick state
+loads at the player's current choice; in a multiplayer match the host's speed is everyone's. x2 is twice the instructions for a game whose
+count per instruction is the core's usual 2; the core rounds each short run up, so x4 gave about 3.6 to 3.8 times in the runs below, and a
+game the core's database counts at 1 gains less than the name says. Counted on PAL games, in pictures per emulated second, never in host time:
+
+| Game (PAL, 50 fields a second) | Normal | x2 | x4 | The game's own clock |
+| --- | --- | --- | --- | --- |
+| GoldenEye 007, the Dam, 1,050 frames of play from one quick state | 30.1 | 48.4 | 49.9 | 104.1, 100.0 and 100.0 units per 100 frames (below) |
+| Perfect Dark, the opening scene (2,900 frames, no input) | 20.0 | 34.1 | 28.5 | the scene lasts 3,203 and 3,206 frames at x2 and x4 (at Normal it ends past the run) |
+| Perfect Dark, the first mission, its heaviest 580 frames | 22.0 | 34.7 | 50.0 | 100.1, 99.8 and 100.0 units per 100 frames |
+| Ocarina of Time, the intro and Link's house (16,800 frames), the control | 15.6 to 19.7 | 16.2 to 20.4 | 16.4 to 20.6 | capped by the game: it gains only shorter loads |
+| Donkey Kong 64, the opening scene (2,400 frames from one quick state, no input) | 23.7 to 25.1 | 24.3 to 25.1 | 24.7 to 25.1 | its values that grow steadily in the RDRAM grow at the same rate at the three (50 and 25 a second) |
+
+These figures are those of 1.15.0, where a field lasts the console's Count (section 2). They were measured on 4 December 2026 with the scratch
+player of the study (the same core on its cached interpreter, which the native game equals), from states made after the change: the scripted
+paths are not the same scenes as before at every frame, so a row compares its three speeds, not the release before. The same runs with the
+earlier field gave the earlier table again to the tenth (GoldenEye 31.4, 48.5, 49.9; Perfect Dark's mission 18.8, 39.3, 25.1; its opening
+21.0, 30.4, 25.1 and 3,027 frames).
+
+The game does not run faster. Perfect Dark's clocks give 100, 120 and 400 a second at the three speeds (105.8, 127.1 and 423.5 with the earlier
+field), and its opening scene lasts 3,205 fields where it lasted 3,027: it ran 5.8 % fast before. GoldenEye's clock reads 100 at x2 and x4,
+where the game draws a picture a field and counts fields, and 4.1 % more at Normal, where a picture that takes longer is timed by the Count
+register (7.2 % with the earlier field; the cause of the rest was not looked for). At Normal a field gives the CPU 5.6 % less work than before,
+as on the console: GoldenEye shows 30.1 pictures a second where it showed 31.4. **x4 is not always better than x2**: in the first mission of
+Perfect Dark x4 now holds 50 pictures a second (it fell back to 25 with the earlier field), but in its opening scene x4 still gives fewer
+than x2, and the cause was not found. Sound: the same number of samples, no silence over 5 ms, the same pitch within 1 cent on both games;
+the native game equals the interpreter at each speed (picture, sound, RDRAM and CPU registers), and quick states saved at one speed and
+loaded at another continue as the same change made in play does: these were checked with the earlier field on 3 December 2026. Not shown:
+any host cost, any NTSC game (none of these games was NTSC), a window, a two-PC match. A game that counts CPU cycles for its delays can
+break: the player goes back to Normal. A player reported (3 December 2026, not checked) that more pictures made two of Donkey Kong 64's
+minigames nearly impossible: in its opening scene its clocks count fields at every speed, and at Normal it already reaches its 25 pictures a
+second most of the time; the minigames were not reached, so the report stays open.
 
 ## 5. Licences
 
@@ -279,7 +328,8 @@ The classes: "boot" is the boot code in the RSP's memory (uncached KSEG1, always
 reference never observed as a run; "guard misses" are stretches that started where a block's words were not the live ones (an overlay
 or a remapped page with code no observation holds); "cut" is code the reference ran whose runs the generator left out (it keeps the
 runs that make 99.5 % of the executions: covering all of them triples the blocks of Super Mario 64 for half a point). No interpreted
-instruction is unclassified and none is "unseen". The play routes reach play: Mario in the castle grounds, Link in his house and in the
+instruction is unclassified and none is "unseen". **GoldenEye's guard misses were not guard misses** (3 December 2026): each was a fetch from a page
+the TLB did not map at that moment, where the console takes a TLB exception; they have their own class since, `tlb_unmapped`, and its guard misses are 0. The play routes reach play: Mario in the castle grounds, Link in his house and in the
 forest, Rayman in the prison ship; the main route reaches a race in Mario Kart 64 and F-Zero X, Spiral Mountain in Banjo-Tooie and the Dam
 in GoldenEye 007. Two coverage gaps were found by the listing and fixed before this panel: the run after an MFC0 (Super Mario 64's wait
 on the Count register; 94.2 % native before) and TLB-mapped code (GoldenEye 007: 1.1 % before).
@@ -328,4 +378,4 @@ the panel. None of the gates measures hardware fidelity, gameplay coverage or la
 - Linux is witnessed on two games, headless, one of them delivered unpacked (section 6). The owner played three games on Windows
   ([QUALIFICATION.md](QUALIFICATION.md)); no game has been played on Linux, and rumble has not been exercised.
 - Frame pacing is uneven on Ocarina of Time (section 6); no speed requirement is claimed.
-- The fallback hints of F12 are not recorded yet.
+- F12's record is bounded (65,536 records of four words) and keeps the hot runs only; the rare rest stays on the interpreter, counted.

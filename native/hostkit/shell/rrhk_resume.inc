@@ -126,10 +126,8 @@ void rrhk_resume_fresh_child(void) { resume.skip = true; resume_env("1"); }
 /* The kit's own reopen (rrhk_stop: the Master System's reset): no save at this stop, a fresh start at the next open. */
 static void resume_restart_in_process(void) { resume.skip = true; resume_restart_pending = true; }
 
-/* ---- The F8 file set aside around a last-session request, for a machine whose runtime saves and loads one file only (the
- * Master System's gamestate.inc, a game input of every machine, left as it is). `hold` keeps the F8 file while the runtime works
- * on `quick`; an empty `hold` says there was no F8 file. Recovery first, and a request is refused while a hold remains, so a hold
- * is never overwritten; a process stopped anywhere in between gets the F8 file back (or no file, as it was) at the next call. */
+/* ---- The F8 file a 1.12.1 game of the Master System or the Game Gear left aside (it renamed the file around a last-session request; a kill there
+ * left it as `hold`, or an empty `hold` when there was none). Given back, or no file as it was; nothing writes a hold any more. */
 static bool hold_empty(const wchar_t *hold) {
     FILE *f = rr_fopen(hold, L"rb");
     if (!f) return false;
@@ -143,23 +141,6 @@ bool rrhk_hold_recover(const wchar_t *quick, const wchar_t *hold) {
     else rr_replace(hold, quick);
     return !rr_exists(hold);
 }
-bool rrhk_hold_begin(const wchar_t *quick, const wchar_t *hold, const wchar_t *last, bool load) {
-    if (!rrhk_hold_recover(quick, hold)) return false;
-    if (rr_exists(quick)) {
-        if (!rr_replace(quick, hold)) return false;
-    } else {
-        FILE *f = rr_fopen(hold, L"wb");                               /* the marker: there was no F8 file */
-        if (!f || fclose(f) != 0) { rr_remove(hold); return false; }
-    }
-    if (load && !rr_copy_new(last, quick)) { rrhk_hold_recover(quick, hold); return false; }
-    return true;
-}
-bool rrhk_hold_finish(const wchar_t *quick, const wchar_t *hold, const wchar_t *last, bool saved) {
-    const bool moved = saved && rr_replace(quick, last) != 0;
-    rrhk_hold_recover(quick, hold);
-    return !saved || moved;
-}
-
 void rrhk_toggle_resume(void) {
     if (!resume.offered) return;
     resume.on = !resume.on;
@@ -179,6 +160,7 @@ static void resume_set_aside(const char *why) {
 static void resume_loaded(RrhkRun *r) {
     resume_trace("resumed");
     rr_remove(resume.last);            /* consumed: only this session's own close writes the next one */
+    rewind_forget();                   /* D53: no copy from before the resumed session */
     rrhk_notice(rr_tr("Last session resumed"), 2500);
     rrhk_audio_pause_output(r);
     r->next = now_ticks();

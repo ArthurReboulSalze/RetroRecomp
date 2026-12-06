@@ -26,6 +26,8 @@
   <a href="https://retro-recomp.com">Website</a>
 </p>
 
+<p align="center">Contributions are welcome! See <a href="CONTRIBUTING.md#what-happens-to-your-pull-request">CONTRIBUTING</a>.</p>
+
 <p align="center">AI agents and coding assistants: start with <a href="docs/AGENTS_GUIDE.md">docs/AGENTS_GUIDE.md</a> and <a href="docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent">docs/COMMAND_LINE.md</a>.</p>
 
 <p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
@@ -170,29 +172,27 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 3.39 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
+| [Konami 68000](docs/KONAMI.md) | experimental (developer-only) | `████░` 72 % | Advanced rollback | not measured |
+| [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `████░` 73 % | Advanced rollback | not measured |
+| [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 59 % | Standard synchronised | not measured |
+| [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `███░░` 56 % | Advanced rollback | not measured |
+| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | Standard synchronised | not measured |
+| [Sega System 16](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `████░` 72 % | Advanced rollback | not measured |
+| [Sega System 18](docs/SEGA_SYSTEM16.md) | experimental (developer-only) | `████░` 72 % | Advanced rollback | not measured |
+| [Sega System 24](docs/SEGA_SYSTEM24.md) | experimental (developer-only) | `██░░░` 47 % | Advanced rollback | not measured |
+| [Sega System 32](docs/SYSTEM32.md) | experimental (developer-only) | `███░░` 63 % | Advanced rollback | not measured |
+| [Sega X Board](docs/SEGA_XBOARD.md) | experimental (developer-only) | `███░░` 50 % | Advanced rollback | not measured |
+| [Sega Y Board](docs/SEGA_YBOARD.md) | experimental (developer-only) | `███░░` 50 % | Advanced rollback | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-| [Konami 68000](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `████░` 72 % † | — | — |
-| [Konami GX400](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `████░` 73 % † | — | — |
-| [Mega-CD](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 59 % † | — | — |
-| [Philips CD-i](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 56 % † | — | — |
-| [Sega 32X](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `█░░░░` 28 % † | — | — |
-| [Sega System 16](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 69 % † | — | — |
-| [Sega System 18](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 69 % † | — | — |
-| [Sega System 24](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `██░░░` 47 % † | — | — |
-| [Sega System 32](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 63 % † | — | — |
-| [Sega X Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 50 % † | — | — |
-| [Sega Y Board](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in progress | `███░░` 50 % † | — | — |
-| [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | waiting | not started | — | — |
+| [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | first tests | — | — |
 | [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | first tests | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST and the two Amigas are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 
 **Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
 
-**In progress**: a machine being worked on since 2 December 2026, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the
-converter yet and nothing of it can be converted; no date is promised. **Waiting**: on the list, with no work under way.
+**In development**: a machine being worked on, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the converter yet: nothing of it can be converted, no installation offers it, and no date is promised.
 **Studied**: the feasibility study is done, and the machine is not in the converter yet.
-† Measured on the code of the next version (1.15.0), which is not published yet: the same gates, read from its own matrix on 3 December 2026.
 
 **Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five

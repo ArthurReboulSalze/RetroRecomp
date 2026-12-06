@@ -168,7 +168,8 @@ class FrontEndMixin:
     def game_environment(self, game):
         """The environment of a game this window starts (compiled_games_view.launch, the queue's Play): the profile's name
         when the line is ticked and the profile exists. Multiplayer never comes here (retrorecomp/netplay)."""
-        from . import game_profiles
+        from . import device_settings, game_profiles
+        device_settings.share_devices(game.executable)         # a wheel set up on another console, before the game reads its settings
         return game_profiles.launch_environment(game)
 
     def game_environment_for(self, executable):

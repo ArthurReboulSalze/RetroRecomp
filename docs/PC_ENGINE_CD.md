@@ -123,7 +123,7 @@ misses, native equal to the reference on every frame, the published executable r
 
 The first routes (the PC Engine's walk: Run pressed a few times, then directions and taps) leave a disc in its menus: Ys Book I & II rested on its « Location / Start game story » menu for the
 whole 18,000-frame route, and Akumajou Dracula X stayed on its file screen. From the extended level, the first long route of a conversion (21,600 frames, six minutes of the game) is therefore built **segment by segment**
-(`retrorecomp/pcecd_routes.py`): from the quick state at the end of what was chosen so far, four **styles** of input each play the next 3,600 frames on the observing build (two at a time),
+(`retrorecomp/pcecd_routes.py`): from the quick state at the end of what was chosen so far, four **styles** of input each play the next 3,600 frames on the observing build (side by side within the core budget),
 and the style that makes the game run the most code **not run before** (the engine's code capture identities, then the distinct pictures) is kept: `walk` (the PC Engine's), `menu` (a cursor stepped
 down and answered, over and over), `action` (directions held, I in bursts, II tapped) and `tap` (single taps of any button, one after the other: it types on a name entry grid). Nothing knows a game;
 the report names each segment's choice and every style's score (`route_start.exploration`) and marks the route `explored` (`final_checks[].style`). The route the conversion then plays against the reference,

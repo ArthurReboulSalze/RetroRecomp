@@ -20,6 +20,18 @@ def _capped(rom, kind: str, rows: list) -> list:
     return rows[:RAM_VARIANT_LIMIT]
 
 
+def _by_site(items) -> list[tuple[int, str]]:
+    """One (address, four bytes) row per address and opcode, the only two things the generated code guards: the operands are read live.
+    Of several operands seen at one place the lowest bytes stand for it. Records written before 3 December 2026 hold a row per operand
+    (Earthworm Jim: 81 at 2 addresses); they are read through here and come out reduced."""
+    rows: dict[tuple[int, str], str] = {}
+    for item in items:
+        raw = item['bytes'].lower()
+        key = (item['address'], raw[:2])
+        rows[key] = min(rows.get(key, raw), raw)
+    return sorted((address, raw) for (address, _), raw in rows.items())
+
+
 def row_counts(rom) -> dict:
     """{kind: {'limit', 'rows', 'dropped'}} of the reads and merges made so far for this ROM: `ram_variants` and `ram_opcodes` (what the
     generated code guards), their `_own` forms (this player's library and gameplay rows only, what the shared base is built from) and
@@ -317,7 +329,7 @@ def read_ram_variants(rom, *, imported: bool = True) -> list[dict]:
         record = {}
     items = [item for item in record.get('ram_variants', []) + shared if valid_ram_variant(item, rom)]
     rows = _capped(rom, 'ram_variants' if imported else 'ram_variants_own',
-                   sorted({(item['address'], item['bytes'].lower()) for item in items}))
+                   _by_site(items))
     return [{'address': addr, 'bytes': raw} for addr, raw in rows]
 
 
@@ -331,18 +343,19 @@ def read_ram_opcodes(rom, *, imported: bool = True) -> list[tuple[int,int]]:
 
 
 def learn_ram_variants(rom, checks) -> int:
-    additions = {(item['address'], item['bytes'].lower()) for check in checks
-                 for item in check.get('ram_variants', []) if valid_ram_variant(item, rom)}
+    additions = {(address, raw[:2]): raw for address, raw in
+                 _by_site(item for check in checks for item in check.get('ram_variants', []) if valid_ram_variant(item, rom))}
     if not additions:
         return 0
     path = memory_file(rom)
     with entry_lock(path.parent):
         # Imported hints enter the library only when this conversion observed
         # them; what counts as new (another pass) still includes them.
-        known = {(item['address'], item['bytes'].lower()) for item in read_ram_variants(rom)}
-        previous = {(item['address'], item['bytes'].lower()) for item in read_ram_variants(rom, imported=False)}
-        merged = set(_capped(rom, 'library_merge', sorted(previous | additions)))
+        known = {(item['address'], item['bytes'][:2]) for item in read_ram_variants(rom)}
+        previous = {(item['address'], item['bytes'][:2]): item['bytes'] for item in read_ram_variants(rom, imported=False)}
+        # A place already in the library keeps its row: another operand there is not news and does not write the file again.
+        merged = dict(_capped(rom, 'library_merge', sorted((additions | previous).items())))
         if previous != merged:
             atomic_json(path, {'schema': 1, 'rom_sha256': rom.sha256, 'ram_variants':
-                [{'address': address, 'bytes': raw} for address, raw in sorted(merged)]})
-    return len(merged - previous - known)
+                [{'address': address, 'bytes': raw} for (address, _), raw in sorted(merged.items())]})
+    return len(merged.keys() - previous.keys() - known)
