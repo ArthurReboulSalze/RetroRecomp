@@ -109,7 +109,74 @@ EDITS = [
     *[('rvlib/Images/FloppyDiskImage.cpp',
        f'    if ({kind}File::about(path).has_value()){pad}return make_unique<{kind}File>(path);\n', '')
       for kind, pad in (('ADF', '  '), ('EADF', ' '), ('IMG', '  '), ('ST', '   '), ('DMS', '  '), ('EXE', '  '))],
+    # Stage 1b: the inverted loop. The original loop (computeFrame, execute, executeCycle) is not touched (ORIGINAL_LOOP below); these
+    # are copies of executeCycle's steps that the CPU side calls, and a hook that ends every frame, the same for both loops.
+    ('Components/C64.h', '    void processFlags();\n',
+     '    void processFlags();\n\npublic:\n\n'
+     '    ' + OURS + 'stage 1b, the inverted loop.\n'
+     '    // The host\'s end-of-frame hook: the last statement of endFrame, in both loops.\n'
+     '    void (*rrHook)(void *) = nullptr;\n'
+     '    void *rrHookData = nullptr;\n'
+     '    // What the inverted loop runs after the CPU, chosen by rrDispatch (from the hook, after a load, after a throw).\n'
+     '    bool rrDrive8 = false, rrDrive9 = false, rrExpansion = false;\n'
+     '    void rrDispatch();\n'
+     '    // executeCycle cut in three, same steps, same order: clock, events, VIC | the CPU | drives, expansion port | flags, raster.\n'
+     '    void rrBefore();\n'
+     '    void rrDrives();\n'
+     '    void rrRest();\n'
+     '    // Runs until frame reaches target, then on to the next instruction boundary.\n'
+     '    void rrRunFrame(u64 target);\n\n'
+     'private:\n'),
+    ('Components/C64.cpp', '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n}\n',
+     '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n\n'
+     '    ' + OURS + 'the host\'s end-of-frame hook (stage 1b).\n'
+     '    if (rrHook) rrHook(rrHookData);\n}\n'),
+    ('Components/C64.cpp', 'void\nC64::processFlags()\n{\n',
+     OURS + 'stage 1b, the inverted loop. Copies of executeCycle\'s steps,\n'
+     '// in its order; the original loop above is left as it is and stays selectable.\n\n'
+     'void\nC64::rrDispatch()\n{\n'
+     '    rrDrive8 = drive8.isPoweredOn() && drive8.mem.hasRom();\n'
+     '    rrDrive9 = drive9.isPoweredOn() && drive9.mem.hasRom();\n'
+     '    rrExpansion = expansionport.needsAccurateEmulation();\n}\n\n'
+     'alwaysinline void\nC64::rrBefore()\n{\n'
+     '    Cycle cycle = ++cpu.clock;\n'
+     '    if (nextTrigger <= cycle) processEvents(cycle);\n'
+     '    (vic.*vic.vicfunc[rasterCycle])();\n}\n\n'
+     'alwaysinline void\nC64::rrDrives()\n{\n'
+     '    if (rrDrive8) { if (drive8.needsEmulation) drive8.execute(durationOfOneCycle); }\n'
+     '    if (rrDrive9) { if (drive9.needsEmulation) drive9.execute(durationOfOneCycle); }\n'
+     '    if (rrExpansion) { expansionport.execute(); }\n}\n\n'
+     'alwaysinline void\nC64::rrRest()\n{\n'
+     '    if (flags) {\n'
+     '        try { processFlags(); }\n'
+     '        catch (StateChangeException &) {\n'
+     '            // What the original loop\'s catch does: finish the raster step of this cycle\n'
+     '            if (++rasterCycle > vic.getCyclesPerLine()) endScanline();\n'
+     '            throw;\n'
+     '        }\n'
+     '    }\n'
+     '    if (++rasterCycle > vic.getCyclesPerLine()) endScanline();\n}\n\n'
+     'void\nC64::rrRunFrame(u64 target)\n{\n'
+     '    while (frame < target || !cpu.inFetchPhase()) {\n'
+     '        rrBefore();\n'
+     '        cpu.execute<CPURevision::MOS_6510>();\n'
+     '        rrDrives();\n'
+     '        rrRest();\n'
+     '    }\n}\n\n'
+     'void\nC64::processFlags()\n{\n'),
 ]
+
+# The original loop, which must stay byte for byte as pinned (the exact path, rule 13): from computeFrame(bool) to the end of executeCycle.
+ORIGINAL_LOOP = ('Components/C64.cpp', 'void \nC64::computeFrame(bool headless)\n',
+                 '    if constexpr (execExp) { expansionport.execute(); }\n}\n')
+
+
+def original_loop(text: str) -> str:
+    first, last = ORIGINAL_LOOP[1], ORIGINAL_LOOP[2]
+    if text.count(first) != 1 or text.count(last) != 1:
+        raise StageError('the original loop is not found exactly once')
+    start = text.index(first)
+    return text[start:text.index(last, start) + len(last)]
 
 # (file, first pinned text, the pinned text it stops before, what replaces the stretch)
 CUTS = [
@@ -154,6 +221,9 @@ def adapt(files: dict[str, bytes]) -> dict[str, bytes]:
         texts[name] = text[:text.index(first)] + new + text[text.index(stop):]
     for name, old, new in EDITS:
         texts[name] = replace_once(texts[name], old, new, name)
+    pinned = ORIGINAL_LOOP[0]
+    if original_loop(texts[pinned]) != original_loop(files[pinned].decode('utf-8')):
+        raise StageError('the original loop was changed by an edit')
     return {**files, **{name: text.encode('utf-8') for name, text in texts.items()}}
 
 

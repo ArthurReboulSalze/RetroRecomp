@@ -88,6 +88,23 @@ class PinnedCoreTest(unittest.TestCase):
             stage.stage(Path(CLONE), Path(folder) / 'one')              # a file that is not ours is removed
             self.assertFalse((Path(folder) / 'one' / 'Media' / 'OpenRoms.h').exists())
 
+    def test_the_original_loop_stays_as_pinned_and_the_inverted_one_is_added(self):
+        name = stage.ORIGINAL_LOOP[0]
+        files = stage.read_clone(Path(CLONE), stage.listed())
+        staged = stage.adapt(files)[name].decode('utf-8')
+        self.assertEqual(stage.original_loop(files[name].decode('utf-8')), stage.original_loop(staged))
+        for text in ('C64::rrRunFrame(u64 target)', 'if (rrHook) rrHook(rrHookData);'):
+            self.assertEqual(1, staged.count(text), text)
+        # Positive control: an edit inside the original loop is refused.
+        inside = ('Components/C64.cpp', '    cpu.execute<CPURevision::MOS_6510>();\n    if constexpr (enable8)',
+                  '    cpu.execute<CPURevision::MOS_6510>(); /* moved */\n    if constexpr (enable8)')
+        stage.EDITS.append(inside)
+        try:
+            with self.assertRaisesRegex(stage.StageError, 'original loop was changed'):
+                stage.adapt(files)
+        finally:
+            stage.EDITS.remove(inside)
+
 
 if __name__ == '__main__':
     unittest.main()
