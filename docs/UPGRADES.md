@@ -163,7 +163,9 @@ When a player applies a hack to a CPS-1 or CPS-2 ZIP set (the romset route of RO
 patches completed (`capcom_sets.patched_set_name`): Final Fight with the 30th Anniversary patches becomes `ffightae.zip`, even inside a merged ZIP that holds every
 clone. A result that completes no set, or several, is refused, never guessed.
 
-- **What moves:** the **game** stamps of `cps1` and `cps2` (`capcom_sets.py`, `systems/cps1.py`, `systems/cps2.py`); they move in this release anyway. No other machine's stamp.
+- **What moves:** the **game** stamps of `cps1` and `cps2` (`capcom_sets.py`, `systems/cps1.py`, `systems/cps2.py`), and, through the shared romset reader
+  `capcom_sets.py`, those of the arcade boards in development that read their sets with it: `gx400`, `konami`, `sys16`, `sys18`, `sys24`, `sys32`, `xboard` and
+  `yboard`. The helper sits in the shared reader so that those boards can name their own patched sets the same way later. All these stamps move in this release anyway.
 - **What a player sees:** nothing for an ordinary set; a hack set is still refused until it is reviewed and opened one by one (Arthur, 6 December 2026).
 
 ## Neo Geo: the Test button (next release)
