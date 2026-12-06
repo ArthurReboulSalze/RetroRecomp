@@ -148,6 +148,19 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Super Nintendo: the first picture after a state load (next release)
+
+Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made
+during it. A state load (a quick state, a multiplayer rollback, Rewind) put the PPU back but not that journal, so the field being recorded
+kept the start of the timeline the load left, and the first picture drawn after the load came from it. Later pictures were exact.
+On A Link to the Past, a Rewind hold drew 6 of its pictures this way. The field being recorded now starts from the loaded PPU
+(`rr_sn_raster_rebase`, called from `state_loaded`). The same Rewind hold now draws 0 pictures the plain run did not, and the run with Rewind
+off or armed is the same frame for frame, picture and sound. The sprite-overflow flags the render walk writes ($213E) come from the right
+field again.
+
+- **What moves:** the `snes` game stamp and the quick-state key (`native/snes_backend.c`, `retrorecomp/snes_dma.py`); a Super Nintendo
+  quick state of the earlier build is refused cleanly.
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).

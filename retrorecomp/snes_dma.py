@@ -218,6 +218,17 @@ static uint8_t rr_sn_live_scroll[3];''')
   ppu->scrollPrev=rr_sn_live_scroll[0];ppu->scrollPrev2=rr_sn_live_scroll[1];
   ppu->m7prev=rr_sn_live_scroll[2];
 '''+source[end:]
+    # A state load (quick state, rollback, Rewind) puts the PPU back but not the journal: the field being recorded kept the baseline
+    # (registers, palette, OAM, VRAM, ports) of the timeline the load left, and the first field drawn after the load started from it.
+    # The loaded PPU is that field's baseline: it is the state at the boundary with the writes made since, which the render would
+    # replay before line 1 anyway. snes_backend.c calls this from state_loaded.
+    source+='''
+void rr_sn_raster_rebase(void) {
+  Ppu *ppu = raster_machine_ppu();
+  if (!s_raster_armed || !ppu || s_raster_rendering) return;
+  raster_snapshot(&s_field[s_raster_cur], ppu);
+}
+'''
     return source
 
 

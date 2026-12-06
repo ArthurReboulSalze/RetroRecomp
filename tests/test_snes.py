@@ -480,5 +480,29 @@ class SnesQualificationTests(unittest.TestCase):
                             sha256=sha, mapping=mapping, standard=standard))
 
 
+class RasterJournalStateLoadTests(unittest.TestCase):
+    """A state load (quick state, rollback, Rewind) rebases the field being recorded on the loaded PPU (6 December 2026: on A Link to
+    the Past, the first picture after each Rewind load was drawn from the timeline the load left)."""
+    ROOT = Path(__file__).resolve().parents[1]
+    PINNED_PPU = ROOT / '.deps/snesrecomp/runner/src/snes/ppu.c'
+
+    def test_the_adapted_ppu_rebases_the_recording_field(self):
+        if not self.PINNED_PPU.is_file():
+            self.skipTest('pinned snesrecomp not present')
+        from retrorecomp import snes_dma
+        text = snes_dma.ppu(self.PINNED_PPU.read_text(encoding='utf-8'))
+        body = text[text.index('void rr_sn_raster_rebase(void) {'):]
+        body = body[:body.index('\n}\n')]
+        self.assertIn('if (!s_raster_armed || !ppu || s_raster_rendering) return;', body)
+        self.assertIn('raster_snapshot(&s_field[s_raster_cur], ppu);', body)
+
+    def test_state_loaded_rebases_after_the_ppu_is_back(self):
+        backend = (self.ROOT / 'native/snes_backend.c').read_text(encoding='utf-8')
+        body = backend[backend.index('static void state_loaded(uint32_t version) {'):]
+        body = body[:body.index('\n}\n')]
+        self.assertLess(body.index('memcpy(&g_ppu->vramPointer,loaded_ppu_ports'), body.index('rr_sn_raster_rebase();'))
+        self.assertLess(body.index('if (!loaded_execution_ok) return;'), body.index('rr_sn_raster_rebase();'))
+
+
 if __name__ == '__main__':
     unittest.main()
