@@ -2021,6 +2021,26 @@
     "DirectInput programs lose the pad until it reconnects": "Los programas DirectInput pierden el mando hasta que se reconecte",
     "Setting the guns, once only... %d%%": "Ajustando las pistolas, solo una vez... %d%%",
     "Guns set": "Pistolas ajustadas",
-    "Guns not set: the game asks for it": "Pistolas sin ajustar: el juego lo pide"
+    "Guns not set: the game asks for it": "Pistolas sin ajustar: el juego lo pide",
+    "Rewind": "Rebobinar",
+    "Rewind: %s": "Rebobinar: %s",
+    "Hold: rewind": "Mantener: rebobinar",
+    "Backspace: fixed key": "Retroceso: tecla fija",
+    "Rewinding: %d s": "Rebobinando: %d s",
+    "Rewind: nothing further back": "Rebobinar: nada más atrás",
+    "The game saved here: no further back": "El juego guardó aquí: no más atrás",
+    "Not enough memory to rewind": "No hay memoria suficiente para rebobinar",
+    "Not with this game": "No con este juego",
+    "This game writes its save all the time: no rewind": "Este juego escribe su partida sin parar: no hay rebobinado",
+    "This game saves often: rewind stops at each of its saves": "Este juego guarda a menudo: el rebobinado se detiene en cada guardado",
+    "Screen refresh: %s": "Frecuencia de pantalla: %s",
+    "The game's": "la del juego",
+    "The desktop's": "la del escritorio",
+    "Not on this system": "No en este sistema",
+    "No %d Hz mode on this screen: the desktop's": "No hay modo de %d Hz en esta pantalla: la del escritorio",
+    "No key pressed: back to the desktop's rate": "Ninguna tecla: vuelta a la frecuencia del escritorio",
+    "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "Mantener %d Hz? Una tecla lo mantiene; si no, el escritorio en %d s",
+    "Screen refresh kept": "Frecuencia de pantalla mantenida",
+    "Not with Variable refresh": "No con la frecuencia variable"
   }
 }

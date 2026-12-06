@@ -2021,6 +2021,26 @@
     "DirectInput programs lose the pad until it reconnects": "再接続までDirectInputのソフトはパッドを使えません",
     "Setting the guns, once only... %d%%": "ガンを調整中（初回のみ）... %d%%",
     "Guns set": "ガン調整完了",
-    "Guns not set: the game asks for it": "ガン未調整：ゲームが調整を求めます"
+    "Guns not set: the game asks for it": "ガン未調整：ゲームが調整を求めます",
+    "Rewind": "巻き戻し",
+    "Rewind: %s": "巻き戻し: %s",
+    "Hold: rewind": "長押し: 巻き戻し",
+    "Backspace: fixed key": "Backspace: 固定キー",
+    "Rewinding: %d s": "巻き戻し中: %d 秒",
+    "Rewind: nothing further back": "巻き戻し: これ以上戻れません",
+    "The game saved here: no further back": "ゲームがここで保存しました: これ以上戻れません",
+    "Not enough memory to rewind": "巻き戻しに必要なメモリが足りません",
+    "Not with this game": "このゲームでは不可",
+    "This game writes its save all the time: no rewind": "このゲームは常にセーブを書き込むため巻き戻しできません",
+    "This game saves often: rewind stops at each of its saves": "このゲームは頻繁にセーブします: 巻き戻しはセーブごとに止まります",
+    "Screen refresh: %s": "画面のリフレッシュレート: %s",
+    "The game's": "ゲームに合わせる",
+    "The desktop's": "デスクトップと同じ",
+    "Not on this system": "このシステムでは不可",
+    "No %d Hz mode on this screen: the desktop's": "この画面に %d Hz のモードはありません: デスクトップと同じ",
+    "No key pressed: back to the desktop's rate": "キー入力なし: デスクトップのレートに戻します",
+    "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "%d Hz を保持しますか? キーで保持、押さなければ %d 秒でデスクトップに戻ります",
+    "Screen refresh kept": "リフレッシュレートを保持しました",
+    "Not with Variable refresh": "可変リフレッシュでは不可"
   }
 }

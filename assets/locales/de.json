@@ -2021,6 +2021,26 @@
     "DirectInput programs lose the pad until it reconnects": "DirectInput-Programme verlieren den Controller bis zur Neuverbindung",
     "Setting the guns, once only... %d%%": "Pistolen werden eingestellt, nur einmal... %d%%",
     "Guns set": "Pistolen eingestellt",
-    "Guns not set: the game asks for it": "Pistolen nicht eingestellt: das Spiel fragt danach"
+    "Guns not set: the game asks for it": "Pistolen nicht eingestellt: das Spiel fragt danach",
+    "Rewind": "Zurückspulen",
+    "Rewind: %s": "Zurückspulen: %s",
+    "Hold: rewind": "Halten: zurückspulen",
+    "Backspace: fixed key": "Rücktaste: feste Taste",
+    "Rewinding: %d s": "Zurückspulen: %d s",
+    "Rewind: nothing further back": "Zurückspulen: nichts weiter zurück",
+    "The game saved here: no further back": "Das Spiel hat hier gespeichert: nicht weiter",
+    "Not enough memory to rewind": "Zu wenig Speicher zum Zurückspulen",
+    "Not with this game": "Nicht bei diesem Spiel",
+    "This game writes its save all the time: no rewind": "Dieses Spiel schreibt ständig seinen Spielstand: kein Zurückspulen",
+    "This game saves often: rewind stops at each of its saves": "Dieses Spiel speichert oft: das Zurückspulen hält bei jedem Speichern an",
+    "Screen refresh: %s": "Bildwiederholrate: %s",
+    "The game's": "die des Spiels",
+    "The desktop's": "die des Desktops",
+    "Not on this system": "Nicht auf diesem System",
+    "No %d Hz mode on this screen: the desktop's": "Kein %d-Hz-Modus auf diesem Bildschirm: die des Desktops",
+    "No key pressed: back to the desktop's rate": "Keine Taste gedrückt: zurück zur Rate des Desktops",
+    "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "%d Hz behalten? Eine Taste behält es, sonst der Desktop in %d s",
+    "Screen refresh kept": "Bildwiederholrate behalten",
+    "Not with Variable refresh": "Nicht mit variabler Bildrate"
   }
 }

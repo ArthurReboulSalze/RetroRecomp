@@ -12,6 +12,7 @@ const RrhkMachine *rrhk_adapter(void) {
         machine = *rrhk_pce_adapter();
         machine.ini_section = L"PCEngineCD";
         machine.console_name = "PC Engine CD";
+        machine.rewind = false;          /* D53: not offered on the CD yet (its copies are large; its proof is to come) */
     }
     return &machine;
 }

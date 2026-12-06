@@ -162,6 +162,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .page = RR_NES_ZAPPER ? &rrhk_pointer_page : NULL,
             .settings_loaded = settings_loaded, .option_rows = option_rows, .help_lines = help_lines,
             .help_controls = help_controls, .key_event = key_event, .before_frame = before_frame,
+            .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr_nes_snap_bound, .snap_save = rr_nes_snap_save, .snap_load = rr_nes_snap_load,
             .digest = rr_nes_digest, .session_option = session_option,
             .side_effects = side_effects, .session_save = session_save, .session_save_put = session_save_put,

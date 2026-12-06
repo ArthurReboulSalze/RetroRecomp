@@ -487,10 +487,11 @@ static void full_script(void) {
         CHECK(rumble_calls == 1 && rumble_low == 1000 && rumble_high == 2000);
         rrhk_rumble(1, 3000, 4000, 10000);
         CHECK(rumble_calls == 1);
-        /* the Vibration row of the options page: Settings (D36, 3 December 2026), F3, F4, Sync to display (1.7.7), F6, F7, then Vibration */
+        /* the Vibration row of the options page: Settings (D36, 3 December 2026), F3, F4, Screen refresh (D54), Sync to display
+         * (1.7.7), F6, F7, then Vibration */
         ui->menu = RRHK_MENU_OPTIONS;
         key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
-        key(SDL_SCANCODE_DOWN);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 45:    /* off: the vibration stops, none starts, kept */
@@ -593,7 +594,8 @@ static void full_script(void) {
         CHECK(ui->menu == 0 && !ui->capturing);
         extra_rows = true;
         ui->menu = RRHK_MENU_OPTIONS;
-        option_rows_total = 20;      /* 1.7.4: the Start-up reminders row, before the last one; 1.7.7: Sync to display; D36: Settings first */
+        option_rows_total = 21;      /* 1.7.4: the Start-up reminders row, before the last one; 1.7.7: Sync to display; D36: Settings first;
+                                      * D54: Screen refresh */
         for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 67:    /* the last row (` Max speed) is reached, the window scrolled; Enter runs it */
@@ -607,24 +609,24 @@ static void full_script(void) {
         break;
     case 69:
         CHECK(ui->max_speed == 0 && rrhk_option_selected() == 0 && rrhk_option_scroll() == 0);
-        for (int k = 0; k < 11; ++k) key(SDL_SCANCODE_DOWN);    /* the machine's third row of slot 1 */
+        for (int k = 0; k < 12; ++k) key(SDL_SCANCODE_DOWN);    /* the machine's third row of slot 1 (D54: one row more above) */
         key(SDL_SCANCODE_RETURN);
         break;
     case 70:
-        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 11 && rrhk_option_scroll() == 0);
+        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 12 && rrhk_option_scroll() == 0);
         for (int k = 0; k < 5; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 71:
-        CHECK(rrhk_option_selected() == 16 && rrhk_option_scroll() == 3);
+        CHECK(rrhk_option_selected() == 17 && rrhk_option_scroll() == 4);
         key(SDL_SCANCODE_UP);       /* Volume: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, three rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 15 && rrhk_option_scroll() == 3);
+        CHECK(rrhk_option_selected() == 16 && rrhk_option_scroll() == 4);
         CHECK(ini(L"Interface", L"start_help") == -1000);
         key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
         break;
     case 73:
-        CHECK(rrhk_option_selected() == 18 && ini(L"Interface", L"start_help") == 0);
+        CHECK(rrhk_option_selected() == 19 && ini(L"Interface", L"start_help") == 0);
         key(SDL_SCANCODE_RETURN);
         break;
     case 74:
@@ -1587,9 +1589,11 @@ static void widescreen_script(void) {
         key(SDL_SCANCODE_RETURN);   /* the options tile: before Display mode (1.9.0), Restart and Quit */
         break;
     }
-    case 1:     /* Settings (D36), F3 Filter, CRT style (D35: this run has no graphics page), F4 Display, then Screen format */
+    case 1:     /* Settings (D36), F3 Filter, CRT style (D35: this run has no graphics page), F4 Display, Screen refresh (D54),
+                 * then Screen format */
         CHECK(ui->menu == RRHK_MENU_OPTIONS);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
+        key(SDL_SCANCODE_RETURN);
         break;
     case 2: {
         CHECK(ui->widescreen == 1 && !strcmp(ui->status, "16:9"));
@@ -1721,6 +1725,81 @@ static void sync_pure_checks(void) {
     }
 }
 
+/* D54 (6 December 2026): « Screen refresh: the desktop's / the game's ». The mode chosen for a game's rate among made-up lists of a
+ * screen's modes (no display changes here); then the row, through the real loop: it cycles, is kept in [Interface] screen_rate for
+ * every game of this PC, names its value, and in a hidden-window test run the window keeps its mode. */
+static SDL_DisplayMode mode_of(int w, int h, int hz) { SDL_DisplayMode m; memset(&m, 0, sizeof m); m.w = w; m.h = h; m.refresh_rate = hz; m.format = SDL_PIXELFORMAT_RGB888; return m; }
+static void refresh_pure_checks(void) {
+    const SDL_DisplayMode desk60 = mode_of(1920, 1080, 60), desk144 = mode_of(1920, 1080, 144), desk120 = mode_of(1920, 1080, 120);
+    const SDL_DisplayMode tv[] = { mode_of(1920, 1080, 60), mode_of(1920, 1080, 50), mode_of(1920, 1080, 24), mode_of(1280, 720, 50),
+                                   mode_of(1280, 720, 60) };
+    const SDL_DisplayMode pc[] = { mode_of(1920, 1080, 144), mode_of(1920, 1080, 120), mode_of(1920, 1080, 100), mode_of(1920, 1080, 60),
+                                   mode_of(2560, 1440, 50) };
+    const SDL_DisplayMode none[] = { mode_of(1920, 1080, 60), mode_of(1920, 1080, 75), mode_of(1280, 720, 50) };
+    SDL_DisplayMode out;
+    /* the desktop already fits: nothing changes (59.94 and 60 are one mode for SDL 2) */
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 60.0988, &out) == 0);          /* NES, Super Nintendo */
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 59.9228, &out) == 0);          /* Mega Drive, Master System */
+    /* never twice the rate (Sync to display locks one frame per refresh): a 120 Hz desktop gets the game's 60 */
+    out = mode_of(0, 0, 0);
+    CHECK(rrhk_refresh_pick(pc, 5, &desk120, 59.9228, &out) == 1 && out.refresh_rate == 60);
+    /* a PAL game on a 60 Hz television: its 50 Hz mode at the desktop's resolution, never the 720p one */
+    out = mode_of(0, 0, 0);
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 50.0070, &out) == 1 && out.w == 1920 && out.h == 1080 && out.refresh_rate == 50);
+    out = mode_of(0, 0, 0);
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 49.7015, &out) == 1 && out.refresh_rate == 50);     /* Mega Drive PAL: 0.6 % */
+    /* a 144 Hz monitor: a 60 Hz game gets 60; a PAL game finds no 50 Hz at 1920x1080 (100 is not offered: twice its rate) */
+    out = mode_of(0, 0, 0);
+    CHECK(rrhk_refresh_pick(pc, 5, &desk144, 60.0988, &out) == 1 && out.refresh_rate == 60);
+    CHECK(rrhk_refresh_pick(pc, 5, &desk144, 50.0070, &out) == -1);
+    /* no such mode at the desktop's resolution: -1, the desktop's kept (the 50 Hz mode is 720p only) */
+    CHECK(rrhk_refresh_pick(none, 3, &desk60, 50.0070, &out) == -1);
+    CHECK(rrhk_refresh_pick(none, 3, &desk60, 59.7275, &out) == 0);        /* Game Boy: 0.5 % from 60, within Auto's gap */
+    CHECK(rrhk_refresh_pick(none, 3, &desk60, 59.1856, &out) == -1);       /* Neo Geo: 1.4 %, beyond Auto: no 59 Hz mode here */
+    CHECK(rrhk_refresh_pick(none, 3, &desk60, 57.5, &out) == -1);          /* 4 %: no mode */
+    /* Windows reports a 59.94 Hz desktop as 59: it fits an NTSC game, never switched to 60 */
+    const SDL_DisplayMode desk59 = mode_of(1920, 1080, 59);
+    CHECK(rrhk_refresh_pick(tv, 5, &desk59, 59.9228, &out) == 0 && rrhk_refresh_pick(tv, 5, &desk59, 60.0988, &out) == 0);
+    /* nothing to decide: no rate, no list */
+    CHECK(rrhk_refresh_pick(tv, 5, &desk60, 0.0, &out) == 0 && rrhk_refresh_pick(NULL, 0, &desk60, 50.0, &out) == -1);
+}
+static void refresh_row_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0:
+        CHECK(!rrhk_refresh_game() && !strcmp(rrhk_refresh_value(), rr_tr("The desktop's")));
+        ui->menu = RRHK_MENU_OPTIONS;
+        for (int k = rrhk_option_selected(); k > 3; --k) key(SDL_SCANCODE_UP);     /* Settings (D36), F3 page, F4, then Screen refresh */
+        for (int k = rrhk_option_selected(); k < 3; ++k) key(SDL_SCANCODE_DOWN);
+        key(SDL_SCANCODE_RETURN);
+        break;
+    case 1: {   /* the game's, kept for every game of this PC; a hidden-window run keeps the desktop's mode */
+        wchar_t value[16];
+        rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, rrhk_base_file());     /* this PC's base file */
+        CHECK(rrhk_refresh_game() && !wcscmp(value, L"game") && !strcmp(rrhk_refresh_value(), rr_tr("The game's")));
+        CHECK(!(SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN) || (SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP);
+        key(SDL_SCANCODE_RETURN);
+        break;
+    }
+    case 2: {
+        wchar_t value[16];
+        rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, rrhk_base_file());
+        CHECK(!rrhk_refresh_game() && !wcscmp(value, L"desktop"));
+        key(SDL_SCANCODE_RETURN);                       /* the game's again, read back by the next run */
+        break;
+    }
+    case 3: ui->menu = 0; break;
+    case 4: stop = true; break;
+    default: break;
+    }
+}
+static void refresh_row_again(void) {
+    switch (step++) {
+    case 0: CHECK(rrhk_refresh_game()); stop = true; break;
+    default: break;
+    }
+}
+
 static void set_env(const char *name, const char *value);
 static void refresh(const char *hz) { set_env("RETRORECOMP_TEST_REFRESH_HZ", hz); rrhk_sync.remeasure = true; }
 static bool quick_seen;
@@ -1767,8 +1846,8 @@ static void sync_script(void) {
     case 15:
         CHECK(!rrhk_sync.lock);
         ui->menu = RRHK_MENU_OPTIONS;
-        for (int k = rrhk_option_selected(); k > 3; --k) key(SDL_SCANCODE_UP);     /* Settings (D36), F3 page, F4, then Sync to display */
-        for (int k = rrhk_option_selected(); k < 3; ++k) key(SDL_SCANCODE_DOWN);
+        for (int k = rrhk_option_selected(); k > 4; --k) key(SDL_SCANCODE_UP);     /* Settings (D36), F3 page, F4, Screen refresh (D54), then Sync */
+        for (int k = rrhk_option_selected(); k < 4; ++k) key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 18: {  /* Locked, kept; named once measured */
@@ -1822,6 +1901,120 @@ static void smaller_script(void) {
     }
 }
 
+
+/* D53 (6 December 2026): Rewind. The machine's state is its frame counter, its save image a counter the script changes (the game
+ * « writes its save »). Off by default (no ring); turned on, a copy every 6 frames; held, the counter goes back; let go, it goes on
+ * from there, with the side effects back on; a save write is a wall the rewind does not cross; no row on a machine without the
+ * flag (the other scripts' machines). */
+static uint32_t rewind_save_image;
+static bool rewind_effects = true;
+static uint64_t rewind_mark, rewind_low;
+static int rewind_bound_calls;
+static size_t rewind_bound(void) { ++rewind_bound_calls; return sizeof(uint64_t); }
+static size_t rewind_snap_save(void *buffer, size_t capacity) {
+    if (capacity < sizeof(uint64_t)) return 0;
+    memcpy(buffer, &frames, sizeof(uint64_t));
+    return sizeof(uint64_t);
+}
+static bool rewind_snap_load(const void *buffer, size_t size) {
+    if (size != sizeof(uint64_t)) return false;
+    memcpy(&frames, buffer, sizeof(uint64_t));
+    return true;
+}
+static size_t rewind_session_save(void *out, size_t capacity) {
+    if (out && capacity >= sizeof rewind_save_image) memcpy(out, &rewind_save_image, sizeof rewind_save_image);
+    return sizeof rewind_save_image;
+}
+static void rewind_side_effects(bool allowed) { rewind_effects = allowed; }
+static void rewind_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 1) {
+        CHECK(rrhk_rewind_offered() && !rrhk_rewind_on());              /* offered, off by default */
+        CHECK(rewind_bound_calls == 0);                                  /* off, nothing runs: no copy's size asked */
+        rrhk_rewind_cycle();
+        CHECK(rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "30 s") && ini(L"Test3D.Options", L"rewind") == 30);
+    } else if (s == 80) {
+        rewind_mark = frames; ui->rewind_hold = 1;                       /* Backspace held */
+    } else if (s > 81 && s < 100) {
+        CHECK(!rewind_effects);                                          /* silent, no side effects while it goes back */
+    } else if (s == 100) {
+        CHECK(frames + 6 < rewind_mark);                                 /* it went back */
+        ui->rewind_hold = 0; rewind_mark = frames;
+    } else if (s == 103) {
+        CHECK(rewind_effects && frames > rewind_mark);                   /* let go: on from there, side effects back */
+    } else if (s == 120) {
+        ++rewind_save_image; rewind_mark = frames;                       /* the game writes its save */
+    } else if (s == 160) {
+        ui->rewind_hold = 1; rewind_low = frames;
+    } else if (s > 160 && s < 230) {
+        if (frames < rewind_low) rewind_low = frames;
+    } else if (s == 230) {
+        CHECK(rewind_low + 12 < rewind_mark + 40 && rewind_low >= rewind_mark);   /* back, but never before the save */
+        ui->rewind_hold = 0;
+        rrhk_rewind_cycle(); CHECK(!strcmp(rrhk_rewind_value(), "1 min"));
+    } else if (s == 240) {
+        ui->max_speed = 1;                                               /* no copy is taken at 500 % */
+    } else if (s == 250) {
+        ++rewind_save_image; rewind_mark = frames;                       /* the game saves during max speed */
+    } else if (s == 260) {
+        ui->max_speed = 0; ui->rewind_hold = 1; rewind_low = frames;    /* and the hold begins before the next copy */
+    } else if (s > 260 && s < 300) {
+        if (frames < rewind_low) rewind_low = frames;
+        CHECK(!rewind_effects || s == 261);
+    } else if (s == 300) {
+        CHECK(rewind_low >= rewind_mark);                                /* the wall holds: read when the hold began */
+        ui->rewind_hold = 0;
+    } else if (s == 310) {
+        rrhk_rewind_cycle(); CHECK(!rrhk_rewind_on() && ini(L"Test3D.Options", L"rewind") == 0);
+        rrhk_rewind_cycle(); CHECK(rrhk_rewind_on());
+    } else if (s == 360) {
+        ui->rewind_hold = 1;                                             /* held, then the window closes */
+    } else if (s == 366) {
+        CHECK(!rewind_effects);
+        stop = true;
+    }
+}
+/* M1: a game whose save memory changes at every copy (battery RAM as work memory): rewind goes off by itself, never crossing a wall
+ * (one burst of REWIND_LONG copies). */
+static void rewind_work_memory_script(void) {
+    const int s = step++;
+    if (s == 1) { rrhk_rewind_cycle(); CHECK(rrhk_rewind_on()); }
+    else if (s > 1 && s < 260) ++rewind_save_image;
+    else if (s == 260) {
+        CHECK(!rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "Not with this game"));
+        rrhk_rewind_cycle(); CHECK(!rrhk_rewind_on());               /* the row cannot turn it back on in this run */
+        stop = true;
+    }
+}
+/* The second review's point 4: a save written over a second (a serial EEPROM: the image changes at ten copies in a row) is one
+ * save, rewind stays on and stops at it; saves that keep beginning (every fourth copy) turn it off. */
+static void rewind_burst_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 1) { rrhk_rewind_cycle(); CHECK(rrhk_rewind_on()); }
+    else if (s >= 60 && s < 120) { ++rewind_save_image; rewind_mark = frames; }   /* one second of EEPROM writes */
+    else if (s == 200) { CHECK(rrhk_rewind_on()); ui->rewind_hold = 1; rewind_low = frames; }
+    else if (s > 200 && s < 300) { if (frames < rewind_low) rewind_low = frames; }
+    else if (s == 300) {
+        CHECK(rewind_low >= rewind_mark && rewind_low < rewind_mark + 40);   /* back to the end of that save, not before it */
+        if (failures) fprintf(stderr, "  burst: low %llu, save ended %llu\n", (unsigned long long)rewind_low, (unsigned long long)rewind_mark);
+        ui->rewind_hold = 0;
+    } else if (s > 310 && s < 700 && s % 24 == 0) ++rewind_save_image;   /* a save every 24 frames */
+    else if (s == 700) {
+        CHECK(!rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "Not with this game"));
+        stop = true;
+    }
+}
+static size_t rewind_no_bound(void) { return 0; }
+static void rewind_nothing_script(void) {      /* a build without a copy (a bound of 0): turned on, it says « Not with this game » */
+    const int s = step++;
+    if (s == 1) {
+        CHECK(rrhk_rewind_offered() && !rrhk_rewind_on());
+        rrhk_rewind_cycle();
+        CHECK(!rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "Not with this game") && ini(L"Test3D.Options", L"rewind") == 0);
+    } else if (s == 3) stop = true;
+}
 static void (*script)(void);
 static void frame_start(void *window, void *renderer) { (void)window; (void)renderer; if (script) script(); }
 
@@ -2284,6 +2477,16 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step >= 8 * 4 + 2 + 3);      /* the four filters of the F3 page twice, then the picture again */
     graphics_page = false;
+    /* 14 bis. D54: Screen refresh, the desktop's or the game's */
+    refresh_pure_checks();
+    CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file()));   /* whatever an earlier run left */
+    begin(refresh_row_script);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step >= 5);
+    begin(refresh_row_again);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step >= 1);
+    CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file()));
     /* 15. 1.7.7 (HOST_KIT D30): Sync to display (the checks set SDL_RENDER_VSYNC=0, which keeps the kit's vsync as the
      * conversion's runs have it; this run lifts it and stands in for the measured refresh). */
     sync_pure_checks();
@@ -2297,6 +2500,30 @@ int main(int argc, char **argv) {
     CHECK(step >= 3);
     set_env("RETRORECOMP_TEST_REFRESH_HZ", "");
     set_env("SDL_RENDER_VSYNC", "0");
+    /* 10c. D53: Rewind on a machine that offers it (its snap hooks, a save image). */
+    CHECK(!rrhk_rewind_offered());          /* the machine before it has no flag: no row, no control */
+    set_env("RETRORECOMP_TEST_REWIND", "1");
+    {   RrhkMachine back = full;
+        back.rewind = true; back.snap_bound = rewind_bound; back.snap_save = rewind_snap_save; back.snap_load = rewind_snap_load;
+        back.session_save = rewind_session_save; back.side_effects = rewind_side_effects;
+        begin(rewind_script);
+        CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
+        CHECK(step >= 367);
+        CHECK(rewind_effects);                  /* closed while held: the side effects came back for the exit save */
+        CHECK(rr_ini_set(L"Test3D.Options", L"rewind", L"0", rrhk_ui()->ini_file));
+        begin(rewind_work_memory_script);
+        CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
+        CHECK(step >= 261);
+        CHECK(rr_ini_set(L"Test3D.Options", L"rewind", L"0", rrhk_ui()->ini_file));
+        begin(rewind_burst_script);
+        CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
+        CHECK(step >= 701);
+        CHECK(rr_ini_set(L"Test3D.Options", L"rewind", L"0", rrhk_ui()->ini_file));
+        back.snap_bound = rewind_no_bound;
+        begin(rewind_nothing_script);
+        CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
+        CHECK(step >= 4); }
+    set_env("RETRORECOMP_TEST_REWIND", "");
     /* 10. 1.7.6: the graphics page from F2 and from the options page, on the machine that has one. */
     begin(graphics_entry_script);
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);

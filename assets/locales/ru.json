@@ -2021,6 +2021,26 @@
     "DirectInput programs lose the pad until it reconnects": "Программы DirectInput теряют геймпад до переподключения",
     "Setting the guns, once only... %d%%": "Настройка пистолетов, только один раз... %d%%",
     "Guns set": "Пистолеты настроены",
-    "Guns not set: the game asks for it": "Пистолеты не настроены: игра попросит"
+    "Guns not set: the game asks for it": "Пистолеты не настроены: игра попросит",
+    "Rewind": "Перемотка назад",
+    "Rewind: %s": "Перемотка назад: %s",
+    "Hold: rewind": "Удерживать: перемотка назад",
+    "Backspace: fixed key": "Backspace: постоянная клавиша",
+    "Rewinding: %d s": "Перемотка: %d с",
+    "Rewind: nothing further back": "Перемотка: дальше назад нельзя",
+    "The game saved here: no further back": "Игра сохранилась здесь: дальше нельзя",
+    "Not enough memory to rewind": "Недостаточно памяти для перемотки",
+    "Not with this game": "Не в этой игре",
+    "This game writes its save all the time: no rewind": "Эта игра постоянно пишет сохранение: перемотки нет",
+    "This game saves often: rewind stops at each of its saves": "Эта игра часто сохраняется: перемотка останавливается на каждом сохранении",
+    "Screen refresh: %s": "Частота экрана: %s",
+    "The game's": "как у игры",
+    "The desktop's": "как у рабочего стола",
+    "Not on this system": "Не в этой системе",
+    "No %d Hz mode on this screen: the desktop's": "На этом экране нет режима %d Гц: как у рабочего стола",
+    "No key pressed: back to the desktop's rate": "Клавиша не нажата: возврат к частоте рабочего стола",
+    "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "Оставить %d Гц? Любая клавиша оставит, иначе рабочий стол через %d с",
+    "Screen refresh kept": "Частота экрана сохранена",
+    "Not with Variable refresh": "Не с переменной частотой"
   }
 }

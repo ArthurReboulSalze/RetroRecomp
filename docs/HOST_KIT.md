@@ -1300,6 +1300,60 @@ X68000 too, without asking again**.
   (`trigger_pedal`), `rrhk_input.c` (`rrhk_trigger_bound`). Self-test: `tools/hostkit_wheel_selftest.py`, case `sticks`. No real pad
   played a race with it yet.
 
+* <a id="d53"></a>**D53 — Rewind** (Arthur, 6 December 2026; GitHub issue 4). Off by default: an options row « Rewind: Off / 30 s / 1 min », kept for the
+  machine (`[<Console>.Options] rewind`). On, the kit keeps a copy of the machine every 6 frames in one ring allocated once (the rollback hooks `snap_bound`,
+  `snap_save`, `snap_load`; no file; 256 MB at most, the duration is what fits). **Backspace** held, or player 1's « Rewind » combination (the tenth row of
+  the gamepad page, no button by default), goes back: every second shown frame the newest copy is loaded and one frame runs from it, silent, the machine's
+  side effects off; let go, the game plays on from there. It never crosses **the game's own save**: when the save image (`session_save`, read-only) changed
+  since the last copy, the older copies are dropped (« The game saved here: no further back »). Never in a network session, never in the converter's runs,
+  never on F8 / F9 (no file is written). Only a machine that proved it sets `RrhkMachine.rewind` (a run, back, the same run: the same digests and pictures);
+  a machine whose guest owns its loop is not offered yet. The fallback counters stay cumulative: a frame run again counts, and teaches nothing. Shell:
+  `native/hostkit/shell/rrhk_rewind.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`rewind_script`). `RETRORECOMP_NO_REWIND`
+  keeps it off (`tools/hostkit_ab.py` sets it, so its scripts count the same rows on both sides of a comparison).
+  * **Off, nothing runs.** The size of a copy (`snap_bound`, one snapshot on some machines) is asked only once the option is on; a
+    build without a copy (a bound of 0) then reads « Not with this game ». Every reset forgets the copies: Shift+F1 and the pad's
+    Restart (`rrhk_rewind_forget`), a quick load, a resumed session.
+  * **Saves that never stop.** A save is a burst: the copies in a row whose save image changed count once (a serial EEPROM is
+    written over several frames). Rewind goes off for the run, with the notice « This game writes its save all the time: no
+    rewind », when one burst lasts 30 copies (3 s at 60 Hz) or when 8 saves begin within 40 copies (4 s); a hold stopped by a save
+    within 2 s says « This game saves often: rewind stops at each of its saves ». Measured on 6 December 2026, 3,600 frames each
+    with Start and A pressed now and then: NBA Jam (Mega Drive, EEPROM) 2 saves, the longest 2 copies; Sonic the Hedgehog 3
+    (SRAM) 1; The Legend of Zelda 1 (2 copies); Neutopia none; Dragon Warrior (battery RAM rewritten all the time) 13 saves begun
+    in 40 copies, off at the 40th copy. Super Mario RPG and Yoshi's Island wrote theirs at 118 and 158 of 200 copies.
+  * **Proof on real games** (6 December 2026, the maintainer's smoke runs: the kit before rewind against this branch, a hash of
+    every picture and of all the sound, 1,200 frames, Backspace held from frame 600 to 720). Option off and option on but never
+    pressed: every picture and all the sound **identical** to the kit before rewind on Zelda (NES), Neutopia (PC Engine), Phantasy
+    Star II (Mega Drive), Final Fight (CPS-1), A Link to the Past, Super Mario RPG, Yoshi's Island (Super Nintendo) and Dragon
+    Warrior (NES). Held: Zelda, Neutopia, Phantasy Star II and Final Fight went back (Zelda from frame 599 to 241) with no
+    picture that the plain run did not show at that frame, and played on; Zelda's two saves held as walls.
+  * **The Super Nintendo's first picture after a load.** On A Link to the Past 6 of 1,200 pictures differed at first, each the first
+    one after a copy was loaded: a load put the PPU back but not the raster journal the picture is drawn from (the sprite-overflow
+    flags the drawing walk writes came from the same wrong field). Since the SNES fix (`rr_sn_raster_rebase`, « Super Nintendo: the
+    first picture after a state load » in UPGRADES) the same smoke shows 0 differing pictures, and `rrhk_snes.c` offers rewind.
+* <a id="d54"></a>**D54 — Screen refresh: the desktop's or the game's** (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
+  row name B). An options row after F4, « Screen refresh: The desktop's / The game's », one choice for every game of this PC
+  (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, so one choice for the games of a games folder,
+  never in a game's own settings). With « the
+  game's », full screen (F4, Alt+Enter, a saved mode) sets the screen to the desktop's resolution at the game's rate (50 Hz for a PAL
+  game; `rrhk_refresh_pick`, within Auto's 1 %, SDL 2 listing whole hertz): `SDL_WINDOW_FULLSCREEN` with that display mode. Never twice
+  the rate: Sync to display locks one frame per refresh. The rate is the machine's held for 60 frames, never one frame's (a Game Boy
+  recomputes it every frame); back from Alt+Tab, Sync to display measures again; no mode change in a network session (it would stall
+  one seat), nor with Sync to display on Variable refresh (the screen already follows the game; the row says « Not with Variable
+  refresh »). 59 and 60 are one family (Windows reports a 59.94 Hz mode as 59). A mode this games folder never kept asks for any key
+  or button within 10 s and otherwise goes back to the desktop's by itself (the player may see nothing); a kept mode is remembered
+  (`[Interface] screen_rate_ok`). Windows gives the desktop's mode back when the program ends, a crash or a kill included; X11 keeps
+  a changed mode after a crash (a guard follows the Linux check). Sync to display (D30) then measures the
+  screen again and locks a 50 Hz game it could not lock on a 60 Hz desktop. Named by what it gives rather than « exclusive »: on Windows
+  SDL changes the monitor's mode and keeps the flip presents of the borderless window, so no latency is promised and none was measured.
+  Nothing changes in a window, when the desktop already runs at the game's rate, when the screen offers no such mode at the
+  desktop's resolution (a notice says so once per rate), under Wayland and XWayland (SDL only imitates a mode there: the row reads « Not
+  on this system »), and
+  in a hidden-window test run. The desktop's mode comes back with the window, with « the desktop's », when the game closes, and when it
+  loses the keyboard (SDL minimizes it). `native/hostkit/shell/rrhk_refresh.inc`. Self-test: `tools/hostkit_capabilities_selftest.py`
+  (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back).
+  Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
+  changed mode behind after a crash (to look at with a Linux proof).
+
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
 documented before the phase that moves the family), and they are tracked in

@@ -148,6 +148,26 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine with the host kit: Rewind (next release)
+
+F2 › Options gets a **Rewind** row (off by default; 30 s or 1 min) on the machines that proved it; held **Backspace** (or a pad combination you bind on the
+gamepad page) goes back, no further than the game's own last save, never in a match (HOST_KIT D53).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_rewind.inc`, `rrhk_main.c`, `rrhk_events.c`, `rrhk_menu.c`, `rrhk_options.c`,
+  `hostkit.h`, `hostkit_internal.h`, `native/game_options.h`, the runtime catalogue): every export is outdated once. The game stamps of the five
+  machines that offer it move (the NES, the Super Nintendo, the Mega Drive, the PC Engine and the CPS boards: their adapters set `rewind`),
+  and those of the PC Engine CD and the Sega 32X, whose adapter sources turn it off (`rrhk_pcecd.c`, `retrorecomp/s32x_patch.py`).
+- **Gamepad page:** player 1's page has one more row, last of the combinations, only where rewind is offered; the other rows keep their places.
+
+## Every machine with the host kit: Screen refresh (next release)
+
+F2 › Options gets a **Screen refresh** row after F4 Display, « The desktop's » by default: « The game's » puts the screen, in full screen
+only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`,
+  `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
+- **Options page:** the rows after F4 Display move down by one; nothing saved changes place (`[Interface] screen_rate` is new).
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made
