@@ -1284,15 +1284,20 @@ X68000 too, without asking again**.
 
 * <a id="d54"></a>**D54 — Screen refresh: the desktop's or the game's** (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
   row name B). An options row after F4, « Screen refresh: The desktop's / The game's », one choice for every game of this PC
-  (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, never in a game's own settings). With « the
+  (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, so one choice for the games of a games folder,
+  never in a game's own settings). With « the
   game's », full screen (F4, Alt+Enter, a saved mode) sets the screen to the desktop's resolution at the game's rate (50 Hz for a PAL
   game; `rrhk_refresh_pick`, within Auto's 1 %, SDL 2 listing whole hertz): `SDL_WINDOW_FULLSCREEN` with that display mode. Never twice
   the rate: Sync to display locks one frame per refresh. The rate is the machine's held for 60 frames, never one frame's (a Game Boy
   recomputes it every frame); back from Alt+Tab, Sync to display measures again; no mode change in a network session (it would stall
-  one seat). Sync to display (D30) then measures the
+  one seat), nor with Sync to display on Variable refresh (the screen already follows the game; the row says « Not with Variable
+  refresh »). 59 and 60 are one family (Windows reports a 59.94 Hz mode as 59). A mode this games folder never kept asks for any key
+  or button within 10 s and otherwise goes back to the desktop's by itself (the player may see nothing); a kept mode is remembered
+  (`[Interface] screen_rate_ok`). Windows gives the desktop's mode back when the program ends, a crash or a kill included; X11 keeps
+  a changed mode after a crash (a guard follows the Linux check). Sync to display (D30) then measures the
   screen again and locks a 50 Hz game it could not lock on a 60 Hz desktop. Named by what it gives rather than « exclusive »: on Windows
   SDL changes the monitor's mode and keeps the flip presents of the borderless window, so no latency is promised and none was measured.
-  Nothing changes in a window, when the desktop already runs at the game's rate or twice it, when the screen offers no such mode at the
+  Nothing changes in a window, when the desktop already runs at the game's rate, when the screen offers no such mode at the
   desktop's resolution (a notice says so once per rate), under Wayland and XWayland (SDL only imitates a mode there: the row reads « Not
   on this system »), and
   in a hidden-window test run. The desktop's mode comes back with the window, with « the desktop's », when the game closes, and when it

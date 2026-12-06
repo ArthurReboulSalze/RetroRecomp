@@ -5,7 +5,12 @@
  * display then locks a 50 Hz game), never a promise on latency, which stays unmeasured. Only the game's rate itself, never twice it:
  * Sync to display locks one frame per refresh (rrhk_sync_decide), so a 100 Hz mode would change the screen for nothing (the second
  * review, 6 December 2026). Named by what it gives, not « exclusive » (.build/next-version/exclusive-fullscreen.md).
- * One choice for this PC, a base-only key ([Interface] screen_rate in the base file: never in a game's own settings).
+ * One choice for the games of a games folder, a base-only key ([Interface] screen_rate in that folder's datas/Retro-Recomp.ini, the
+ * base file: never in a game's own settings). Nothing changes either with Sync to display on Variable refresh (the screen already
+ * follows the game there). A mode not confirmed yet asks for any key or button within REFRESH_CONFIRM seconds and otherwise goes
+ * back to the desktop's by itself (the player may not see the screen at all): the kept mode is remembered ([Interface]
+ * screen_rate_ok). Windows gives the desktop's mode back when the program ends, a crash or a kill included; X11 keeps a changed mode
+ * after a crash (a guard waits for the Linux check).
  * The rate decided from is the machine's rate held for REFRESH_HOLD frames, never one frame's (a Game Boy recomputes its rate
  * every frame, an LCD-off frame included). Back from Alt+Tab (SDL minimizes a changed-mode window and restores it), Sync to display
  * measures the screen again. The desktop's mode comes back with the window, with « the desktop's », when the window closes
@@ -14,18 +19,21 @@
  * change stalls one seat for a second or more: the session keeps the desktop's), under Wayland and XWayland (SDL only imitates a
  * mode there: the row says « Not on this system »), and in a hidden-window test run. */
 
-enum { REFRESH_MODES = 256, REFRESH_HOLD = 60 };
+enum { REFRESH_MODES = 256, REFRESH_HOLD = 60, REFRESH_CONFIRM = 10 };
 static struct {
     bool exclusive;               /* the window holds a changed mode now */
     int hz;                       /* that mode's refresh */
     bool known;                   /* the inputs below were seen once */
     int fullscreen, rate, display;
-    bool session;
+    bool session, variable;
     double game_hz;               /* the stable rate the last decision was made for */
     double pending_hz;            /* the machine's rate now, and for how many frames it has held */
     int held;
     double stable_hz;             /* the rate held REFRESH_HOLD frames: the one decided from */
     int told_hz;                  /* the rate « no such mode » was said for (said once per rate and per choice) */
+    Uint64 confirm_until;         /* a mode set but not confirmed yet: back to the desktop's at this tick */
+    int confirm_shown;            /* the seconds left the notice last said */
+    wchar_t key[32];              /* the mode set, « WxH@Hz », as remembered once confirmed */
 } refresh;
 
 static bool refresh_wayland(void) {
@@ -38,14 +46,20 @@ static bool refresh_wayland(void) {
  * fits (its rate is the game's, within RRHK_REFRESH_GAP, the gap within which Sync to display's Auto locks); 1: `out` is the mode
  * to set (the desktop's resolution at the nearest whole hertz SDL lists to the game's rate); -1: no such mode. SDL 2 knows only
  * whole hertz, so 59.94 and 60 are one mode. Pure: the kit's checks give it made-up lists. */
+/* How far a mode's whole hertz may be from `game_hz`: SDL 2 gives whole hertz, and Windows reports a 59.94 Hz mode as 59 (the
+ * NTSC family, N x 1000/1001): both readings are tried. */
+static double refresh_gap(int hz, double game_hz) {
+    const double whole = SDL_fabs(hz - game_hz) / game_hz, ntsc = SDL_fabs((hz + 1) * 1000.0 / 1001.0 - game_hz) / game_hz;
+    return whole < ntsc ? whole : ntsc;
+}
 int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out) {
     if (!desk || game_hz <= 0.0) return 0;
-    if (desk->refresh_rate > 0 && SDL_fabs(desk->refresh_rate - game_hz) <= RRHK_REFRESH_GAP * game_hz) return 0;
+    if (desk->refresh_rate > 0 && refresh_gap(desk->refresh_rate, game_hz) <= RRHK_REFRESH_GAP) return 0;
     int best = -1;
     double best_gap = RRHK_REFRESH_GAP;
     for (int i = 0; i < count; ++i) {
         if (modes[i].w != desk->w || modes[i].h != desk->h || modes[i].refresh_rate <= 0) continue;
-        const double gap = SDL_fabs(modes[i].refresh_rate - game_hz) / game_hz;
+        const double gap = refresh_gap(modes[i].refresh_rate, game_hz);
         /* the same pixel format as the desktop when two modes tie */
         if (gap < best_gap || (best >= 0 && gap == best_gap && modes[i].format == desk->format && modes[best].format != desk->format)) {
             best = i; best_gap = gap;
@@ -83,14 +97,33 @@ static void refresh_follow(RrhkRun *r) {
     const double game_hz = refresh_stable(m);
     const int display = SDL_GetWindowDisplayIndex(r->win);
     const bool session = rrhk_session_on;
+    if (refresh.confirm_until) {                                       /* waiting for a key: the notice counts down, then back */
+        const Uint64 now = SDL_GetTicks64();
+        if (now >= refresh.confirm_until) {
+            refresh.confirm_until = 0;
+            screen_rate = 0;
+            if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file());
+            rrhk_notice(rr_tr("No key pressed: back to the desktop's rate"), 4000);
+            fprintf(stderr, "[host] screen refresh: not confirmed in %d s, the desktop's again\n", (int)REFRESH_CONFIRM);
+        } else {
+            const int left = (int)((refresh.confirm_until - now + 999) / 1000);
+            if (left != refresh.confirm_shown) {
+                char text[128];
+                refresh.confirm_shown = left;
+                snprintf(text, sizeof text, rr_tr("Keep %d Hz? Any key keeps it, else the desktop's in %d s"), refresh.hz, left);
+                rrhk_notice(text, 1500);
+            }
+        }
+    }
     if (refresh.known && refresh.fullscreen == (rrhk.fullscreen != 0) && refresh.rate == screen_rate && refresh.display == display &&
-        refresh.game_hz == game_hz && refresh.session == session) return;
+        refresh.game_hz == game_hz && refresh.session == session && refresh.variable == (rrhk_sync.mode == RRHK_SYNC_VARIABLE)) return;
     if (refresh.rate != screen_rate) refresh.told_hz = 0;              /* the choice made again: a refusal is said again */
     refresh.known = true; refresh.fullscreen = rrhk.fullscreen != 0; refresh.rate = screen_rate; refresh.display = display;
-    refresh.game_hz = game_hz; refresh.session = session;
+    refresh.game_hz = game_hz; refresh.session = session; refresh.variable = rrhk_sync.mode == RRHK_SYNC_VARIABLE;
     SDL_DisplayMode want, desk;
     int pick = 0;
-    if (rrhk.fullscreen && screen_rate && game_hz > 0.0 && !session && !refresh_wayland() && display >= 0 &&
+    if (rrhk.fullscreen && screen_rate && game_hz > 0.0 && !session && !refresh_wayland() && rrhk_sync.mode != RRHK_SYNC_VARIABLE &&
+        display >= 0 &&
         SDL_GetDesktopDisplayMode(display, &desk) == 0) {
         static SDL_DisplayMode modes[REFRESH_MODES];
         int count = SDL_GetNumDisplayModes(display);
@@ -117,9 +150,14 @@ static void refresh_follow(RrhkRun *r) {
         }
         refresh.exclusive = true; refresh.hz = want.refresh_rate;
         refresh_log("the game's", &want, game_hz);
+        /* a mode this folder never kept: a key or a button confirms it, else back to the desktop's (the screen may show nothing) */
+        wchar_t kept[32];
+        swprintf(refresh.key, 32, L"%dx%d@%d", want.w, want.h, want.refresh_rate);
+        rr_ini_get(L"Interface", L"screen_rate_ok", L"", kept, 32, rrhk_base_read_file());
+        if (wcscmp(kept, refresh.key)) { refresh.confirm_until = SDL_GetTicks64() + REFRESH_CONFIRM * 1000u; refresh.confirm_shown = 0; }
     } else if (refresh.exclusive) {
         SDL_SetWindowFullscreen(r->win, rrhk.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-        refresh.exclusive = false; refresh.hz = 0;
+        refresh.exclusive = false; refresh.hz = 0; refresh.confirm_until = 0;
         refresh_log(session ? "the desktop's again (a network session)" : "the desktop's again", NULL, game_hz);
     } else {
         return;
@@ -138,9 +176,19 @@ void rrhk_refresh_focus(void) {
     rrhk_sync.announce = true;
 }
 
+/* Any key, pad button or mouse button while a new mode waits for its confirmation: kept, and remembered for this folder. The event
+ * goes on (it does what it does as well). */
+void rrhk_refresh_event(const SDL_Event *event) {
+    if (!refresh.confirm_until) return;
+    if (event->type != SDL_KEYDOWN && event->type != SDL_CONTROLLERBUTTONDOWN && event->type != SDL_MOUSEBUTTONDOWN) return;
+    refresh.confirm_until = 0;
+    if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate_ok", refresh.key, rrhk_base_file());
+    rrhk_notice(rr_tr("Screen refresh kept"), 1500);
+}
 bool rrhk_refresh_game(void) { return screen_rate != 0; }
 const char *rrhk_refresh_value(void) {
     if (refresh_wayland()) return rr_tr("Not on this system");
+    if (screen_rate && rrhk_sync.mode == RRHK_SYNC_VARIABLE) return rr_tr("Not with Variable refresh");
     return rr_tr(screen_rate ? "The game's" : "The desktop's");
 }
 /* The row pressed: kept in the base file (this PC), never in a game's own settings (D36). */

@@ -1753,6 +1753,9 @@ static void refresh_pure_checks(void) {
     CHECK(rrhk_refresh_pick(none, 3, &desk60, 59.7275, &out) == 0);        /* Game Boy: 0.5 % from 60, within Auto's gap */
     CHECK(rrhk_refresh_pick(none, 3, &desk60, 59.1856, &out) == -1);       /* Neo Geo: 1.4 %, beyond Auto: no 59 Hz mode here */
     CHECK(rrhk_refresh_pick(none, 3, &desk60, 57.5, &out) == -1);          /* 4 %: no mode */
+    /* Windows reports a 59.94 Hz desktop as 59: it fits an NTSC game, never switched to 60 */
+    const SDL_DisplayMode desk59 = mode_of(1920, 1080, 59);
+    CHECK(rrhk_refresh_pick(tv, 5, &desk59, 59.9228, &out) == 0 && rrhk_refresh_pick(tv, 5, &desk59, 60.0988, &out) == 0);
     /* nothing to decide: no rate, no list */
     CHECK(rrhk_refresh_pick(tv, 5, &desk60, 0.0, &out) == 0 && rrhk_refresh_pick(NULL, 0, &desk60, 50.0, &out) == -1);
 }

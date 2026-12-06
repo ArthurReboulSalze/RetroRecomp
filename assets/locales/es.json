@@ -1997,6 +1997,10 @@
     "The game's": "la del juego",
     "The desktop's": "la del escritorio",
     "Not on this system": "No en este sistema",
-    "No %d Hz mode on this screen: the desktop's": "No hay modo de %d Hz en esta pantalla: la del escritorio"
+    "No %d Hz mode on this screen: the desktop's": "No hay modo de %d Hz en esta pantalla: la del escritorio",
+    "No key pressed: back to the desktop's rate": "Ninguna tecla: vuelta a la frecuencia del escritorio",
+    "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "Mantener %d Hz? Una tecla lo mantiene; si no, el escritorio en %d s",
+    "Screen refresh kept": "Frecuencia de pantalla mantenida",
+    "Not with Variable refresh": "No con la frecuencia variable"
   }
 }

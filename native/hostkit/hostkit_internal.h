@@ -142,6 +142,7 @@ bool rrhk_refresh_game(void);             /* the row says « the game's » */
 const char *rrhk_refresh_value(void);     /* the row's value as shown */
 void rrhk_refresh_cycle(void);            /* the row pressed: saved in the base file's [Interface] screen_rate */
 void rrhk_refresh_focus(void);            /* back from Alt+Tab: Sync to display measures the changed mode again */
+void rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s) */
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
 bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */
