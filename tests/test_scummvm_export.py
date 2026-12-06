@@ -2150,3 +2150,64 @@ class AudioDecoders(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FolderClaimLook(unittest.TestCase):
+    """`identify_path` on a folder: the look at the file names (find_game_folders' own function) comes before any detection, and a console
+    chosen by the player other than Adventure starts none (a folder of Mega Drive ROMs once built the detection runtime on the NAS)."""
+
+    def setUp(self):
+        from unittest import mock
+        sx._DETECTED.clear()
+        self.addCleanup(sx._DETECTED.clear)
+        self.runtime = mock.patch.object(sx, '_detect_runtime', side_effect=AssertionError('the detection runtime was built'))
+        self.runtime.start()
+        self.addCleanup(self.runtime.stop)
+
+    def roms(self, tmp):
+        folder = Path(tmp) / 'Mega Drive'
+        folder.mkdir()
+        for name in ('Sonic.md', 'Sonic.zip', 'Columns.zip', 'readme.txt', 'cover.png'):
+            (folder / name).write_bytes(b'x' * 32)
+        return folder
+
+    def test_a_folder_of_rom_files_builds_nothing_with_a_console_chosen_or_automatic(self):
+        from retrorecomp.systems import get_profile
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.roms(tmp)
+            for selected in ('md', 'snes', None, ''):
+                self.assertIsNone(get_profile('scummvm').identify_path(folder, '', selected))
+
+    def test_a_folder_that_may_hold_game_data_is_not_looked_into_when_another_console_is_chosen(self):
+        from retrorecomp.systems import get_profile
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / 'Game'
+            game.mkdir()
+            (game / 'GAME.DAT').write_bytes(b'x' * 32)
+            self.assertIsNone(get_profile('scummvm').identify_path(game, '', 'md'))
+            self.assertIsNone(get_profile('scummvm').identify_path(game, '', 'cdi'))
+
+    def test_an_adventure_folder_is_claimed_with_automatic_or_adventure_chosen(self):
+        from unittest import mock
+        from retrorecomp.systems import get_profile
+        candidate = sx.Candidate('eng1', 'gamea', 'Game A (DOS/English)', 'Game A', 'English', 'DOS')
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / 'Game'
+            game.mkdir()
+            (game / 'GAME.DAT').write_bytes(b'x' * 32)
+            (game / 'readme.txt').write_bytes(b'x')
+            profile = get_profile('scummvm')
+            for selected in (None, '', 'scummvm'):
+                sx._DETECTED.clear()
+                with mock.patch.object(sx, '_detect_runtime', return_value=Path('fake-runtime')), \
+                        mock.patch.object(sx, 'detect', return_value=[candidate]):
+                    self.assertIs(profile.identify_path(game, '', selected), profile)
+
+    def test_the_look_is_the_one_find_game_folders_makes(self):
+        from retrorecomp.systems.scummvm import folder_may_hold_a_game
+        with tempfile.TemporaryDirectory() as tmp:
+            roms = self.roms(tmp)
+            self.assertFalse(folder_may_hold_a_game(roms))
+            self.assertFalse(folder_may_hold_a_game(Path(tmp) / 'missing'))
+            (roms / 'DATA.000').write_bytes(b'x')
+            self.assertTrue(folder_may_hold_a_game(roms))
