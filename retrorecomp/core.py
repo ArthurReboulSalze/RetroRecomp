@@ -6,10 +6,12 @@ import os
 import re
 import shutil
 import subprocess
+from contextlib import contextmanager
 import sys
 import csv
 import unicodedata
 import zlib
+import threading
 import time
 from functools import wraps
 from threading import Event, Lock, RLock, Thread
@@ -110,12 +112,43 @@ def stop_processes() -> int:
 PROGRESS_LIMIT_FACTOR = 4
 
 
+# Work of the window's own that is no batch's conversion (a cover applied to an export, the ScummVM pack built from Options): its
+# processes are left alone by the Pause and by Stop (the second review's R3). Marked on the thread that does it.
+_OUTSIDE = threading.local()
+
+
+@contextmanager
+def outside_conversions():
+    """Around work of the window's own: the processes it starts are plain ones (conversion_run), never held nor stopped."""
+    before = getattr(_OUTSIDE, 'on', False)
+    _OUTSIDE.on = True
+    try:
+        yield
+    finally:
+        _OUTSIDE.on = before
+
+
+def _in_conversions() -> bool:
+    """A batch's conversion may own what this thread starts: a conversion is counted and the thread is not marked outside."""
+    from . import core_budget
+    return core_budget.counted() and not getattr(_OUTSIDE, 'on', False)
+
+
+def conversion_run(*args, **kwargs):
+    """subprocess.run for a converter's helper (the Z80 chain's and the MSX's runs, the Game Boy's state checks, the ScummVM
+    build, UPX): through run_process within a batch's conversions, so the window's Pause suspends it, its limit skips the pause
+    and Stop kills it; a plain subprocess.run otherwise (R3). One place for what five modules did (their `_run_registered`)."""
+    if _in_conversions():
+        return run_process(*args, **kwargs)
+    kwargs.pop('progress', None)
+    return subprocess.run(*args, **kwargs)
+
+
 def core_process(process: subprocess.Popen, add: bool = True) -> None:
-    """A helper process a converter keeps open (a pipe worker: the disc encoder, the CHD reader). Within a counted conversion it is
-    registered as a step's is, so the window's Pause suspends it and Stop kills it (U13); outside one (identifying a file) it is
-    not. `add` False: it is closed."""
-    from . import timings
-    if add and timings.current() is None:
+    """A helper process a converter keeps open (a pipe worker: the disc encoder, the CHD reader). Within a batch's conversions it
+    is registered as a step's is, so the window's Pause suspends it and Stop kills it (U13), from a pool's thread too (R2);
+    outside them (identifying a file, the window's own work) it is not. `add` False: it is closed."""
+    if add and not _in_conversions():
         return
     with _PROCESSES_LOCK:
         if add:
@@ -244,7 +277,7 @@ def run_process(args, *, timeout=None, capture_output=False, input=None, progres
                         continue            # paused meanwhile: the step has its time back
                     process.kill()
                     process.communicate()
-                    raise
+                    raise subprocess.TimeoutExpired(args, timeout)      # the step's own limit, not the last slice waited
         finally:
             with _PROCESSES_LOCK:
                 _PROCESSES.discard(process)

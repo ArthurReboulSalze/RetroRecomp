@@ -276,6 +276,13 @@ HELPER = textwrap.dedent(r'''
     pause.start()
     time.sleep(0.4)
     print(writer.pid, flush=True)
+    if sys.argv[4] == 'twice':           # a second pause of the same converter (the second review's R1): the same job
+        pause.stop()
+        time.sleep(0.3)
+        pause = conversion_pause.Pause()
+        pause.start()
+        time.sleep(0.4)
+        print(writer.pid, flush=True)
     if sys.argv[4] == 'exit':
         sys.exit(0)                      # atexit resumes it
     time.sleep(120)                      # the test kills this process hard meanwhile
@@ -313,6 +320,26 @@ class NothingLeftFrozen(Folder):
         self.assertFalse(self.alive(pid))
         self.assertEqual(out.read_bytes(), expected('held', 4000))                 # resumed, not killed: it wrote it all
 
+    @unittest.skipUnless(os.name == 'nt', 'the job object is Windows only (Linux has the watcher)')
+    def test_every_pause_of_a_converter_uses_its_one_job(self):
+        # R1: a process once in a job stays in it; a new job at a later pause could refuse it (error 5 measured by the review)
+        first, second = conversion_pause.Pause(roots=lambda: {}), conversion_pause.Pause(roots=lambda: {})
+        first.start(); job = first._job; first.stop()
+        second.start(); again = second._job; second.stop()
+        self.assertTrue(job)
+        self.assertEqual(job, again)
+
+    def test_a_converter_killed_hard_in_its_second_pause_leaves_nothing_frozen(self):
+        process, pid, out = self.helper('twice')
+        self.assertEqual(int(process.stdout.readline()), pid)          # held again by the second pause
+        self.assertTrue(self.alive(pid))
+        process.kill()
+        process.wait(30)
+        until = time.monotonic() + 15
+        while self.alive(pid) and time.monotonic() < until:
+            time.sleep(0.1)
+        self.assertFalse(self.alive(pid), 'the writer held by the second pause was left frozen')
+
     def test_a_converter_killed_hard_while_paused_leaves_nothing_frozen(self):
         process, pid, out = self.helper('kill')
         self.assertTrue(self.alive(pid))
@@ -322,6 +349,99 @@ class NothingLeftFrozen(Folder):
         while self.alive(pid) and time.monotonic() < until:
             time.sleep(0.1)
         self.assertFalse(self.alive(pid), 'the suspended writer was left frozen')
+
+
+class OnlyTheBatchsConversions(Folder):
+    """The second review's R3: the window's own work (a cover applied, the ScummVM pack from Options) is no conversion's: Pause and
+    Stop leave its processes alone, even while a batch converts."""
+
+    def test_the_windows_own_work_runs_through_a_pause(self):
+        from unittest import mock
+        with mock.patch('retrorecomp.core_budget.counted', return_value=True):     # a batch converts meanwhile
+            core_budget.pause()
+            try:
+                done = []
+                def own_work():
+                    with core.outside_conversions():
+                        done.append(core.conversion_run([sys.executable, '-I', '-c', 'print(7)'], capture_output=True, timeout=30))
+                def conversion_step():
+                    done.append(core.conversion_run([sys.executable, '-I', '-c', 'print(8)'], capture_output=True, timeout=30))
+                outside, inside = threading.Thread(target=own_work), threading.Thread(target=conversion_step)
+                outside.start(); inside.start()
+                outside.join(20)
+                inside.join(1.0)
+                self.assertFalse(outside.is_alive())
+                self.assertEqual(done[0].stdout.strip(), b'7')                 # ran through the pause
+                self.assertTrue(inside.is_alive())                            # a conversion's step waits for the resume
+            finally:
+                core_budget.resume()
+            inside.join(20)
+            self.assertEqual(len(done), 2)
+
+    def test_stop_never_kills_the_windows_own_work(self):
+        from unittest import mock
+        with mock.patch('retrorecomp.core_budget.counted', return_value=True):
+            result = {}
+            def own_work():
+                with core.outside_conversions():
+                    result['done'] = core.conversion_run([sys.executable, '-I', '-c', 'import time; time.sleep(1.5); print(9)'],
+                                                         capture_output=True, timeout=30)
+            worker = threading.Thread(target=own_work)
+            worker.start()
+            time.sleep(0.4)
+            try:
+                core.stop_processes()                                       # « Stop now » of the batch
+            finally:
+                worker.join(20)
+                core.reset_stop()
+            self.assertEqual(result['done'].stdout.strip(), b'9')
+
+    def test_a_helper_outside_the_conversions_is_not_registered(self):
+        process = subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(5)'])
+        self.addCleanup(lambda: (process.kill(), process.wait()))
+        core.core_process(process)                                          # no batch converting: not a conversion's
+        self.assertNotIn(process, core._PROCESSES)
+        from unittest import mock
+        with mock.patch('retrorecomp.core_budget.counted', return_value=True):
+            got = []
+            worker = threading.Thread(target=lambda: (core.core_process(process), got.append(process in core._PROCESSES)))
+            worker.start(); worker.join(5)                                  # a pool's thread of a conversion: registered (R2)
+        self.assertEqual(got, [True])
+        core.core_process(process, False)
+
+
+class RunAgainAfterAPause(unittest.TestCase):
+    """The lead's R4: a conversion that failed after a pause held it is converted again once, unchanged, its imported discoveries
+    kept; a second failure goes on to the usual retry."""
+
+    def admitted(self, outcomes, paused):
+        from unittest import mock
+        from retrorecomp import batch
+        calls = []
+        def convert_one(*args):
+            calls.append(args)
+            if paused and len(calls) == 1:
+                core_budget.pause(); core_budget.resume()                   # a pause during the first conversion
+            return dict(outcomes[len(calls) - 1])
+        item = mock.Mock(system='nes', sha256='ab' * 32, title='Game')
+        args = (0, item, 1, None, None, None, None, None, lambda text: None)
+        with mock.patch.object(batch, '_convert_one', convert_one), \
+                mock.patch('retrorecomp.knowledge.recipe_directory', return_value=None), \
+                mock.patch('retrorecomp.knowledge.imported_record', return_value=None), \
+                mock.patch('retrorecomp.knowledge.imported_observations', return_value=None), \
+                mock.patch('retrorecomp.knowledge.imported_game', return_value=None):
+            result = batch._convert_admitted(1, *args)
+        return result, calls
+
+    def test_a_failure_after_a_pause_is_converted_again_once_unchanged(self):
+        result, calls = self.admitted([{'status': 'error'}, {'status': 'success'}], paused=True)
+        self.assertEqual(result['status'], 'success')
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0], calls[1])                                 # the same inputs
+
+    def test_a_failure_without_a_pause_is_not_converted_again(self):
+        result, calls = self.admitted([{'status': 'error'}, {'status': 'success'}], paused=False)
+        self.assertEqual((result['status'], len(calls)), ('error', 1))
 
 
 # A step that prints a long deterministic stream for about a second: run under core.run_process with a 2 s limit, held 3 s by

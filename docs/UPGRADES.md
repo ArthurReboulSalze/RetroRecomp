@@ -194,9 +194,15 @@ The window's **Pause** (U13) suspends the running conversions' processes; since 
 review of the Pause) the time it lasts counts in no limit and no timing, however long the pause: `core.run_process` and its runner
 for the build steps read a clock that stops while paused (`core._work_clock`, from `core_budget.paused_seconds`), a library lock's
 wait skips it too (`library.entry_lock`), a new step and the batch's next game wait for the resume, and a report written after a
-pause says `paused_seconds`. Every process a converter starts now goes through `core.run_process` (the Z80 chain's and the MSX's
-runs, the Game Boy's state checks, the ScummVM build, UPX), and the disc encoder and the CHD reader are registered within a
-conversion, so Pause suspends them and Stop kills them as well.
+pause says `paused_seconds`. Within a batch's conversions the converters' own helpers go through `core.run_process` too
+(`core.conversion_run`: the Z80 chain's and the MSX's runs, the Game Boy's state checks, the ScummVM build, UPX), and the disc
+encoder and the CHD reader are registered, from a pool's thread too, so Pause suspends them and Stop kills them as well; the
+window's own work (a cover applied to an export, the ScummVM pack built from Options) is left alone by both. Three short helpers
+still start their process directly and are never suspended (ScummVM's game detection, curl for a cover, ccache); their own
+limits see no pause. One job object serves every pause of a converter (a process once in a job stays in it). A conversion that
+fails after a pause held it is converted again once, unchanged (same inputs, imported discoveries kept); only a second failure
+goes on to the retry without the imported discoveries (`batch.py`, a judge: its verdicts on existing exports do not change, so
+`freshness.JUDGE_REVISION` stays).
 
 - **What moves:** the **game stamps of every machine** (`retrorecomp/core.py`, `library.py`, `packing.py` and the machines' own
   modules above are in them) and the **build stamps of every machine** (`packing.py` and `scummvm_build.py` are build modules):

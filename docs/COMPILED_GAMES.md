@@ -88,7 +88,10 @@ stacked in a small column beside them; under them a small spinning circle and «
 window's one information text is just below. The log is never folded: a small handle between the list and it moves the split up and
 down (half and half the first time, remembered afterwards). **Pause** suspends every process the running conversions started (builds,
 validations, packing, helpers; they keep their memory and go on at once with **Resume**, the same button), and nothing new starts
-meanwhile. The indicator says « Pausing… » while a conversion still finishes a step of its own, then « Paused ». The time paused
+meanwhile. The indicator says « Pausing… » until every process of the conversions is suspended, then « Paused » (a conversion
+inside its own code generation goes on until its next step, which then waits). A game that fails after a pause is converted again
+once, unchanged, before anything else is tried. Applying a cover or building the ScummVM pack from Options is never paused nor
+stopped. The time paused
 counts in no step's time limit and in no conversion timing, however long the pause (a report says `paused_seconds`). Only the
 conversions' processes are touched, never your games or other programs. Stop and closing the window ask as usual, and stop
 before they resume. If the converter is killed while paused, the frozen processes are ended with it (those conversions are

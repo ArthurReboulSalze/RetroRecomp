@@ -19,7 +19,8 @@ kills it when the converter's handles close (the flag is cleared before a normal
 the pids, kills them when its input closes without « resume ». The conversions are lost either way (as after Stop); nothing
 was published. A converter killed together with its watcher (a kill of the whole process group on Linux) leaves the stopped
 processes behind: they end with the session or a kill. A normal exit, an exception out of the window's loop, or the end of
-the interpreter resumes everything first (atexit, and gui.launch's finally).
+the interpreter resumes everything first: gui.launch's finally around the window's loop (atexit alone would come too late,
+after the interpreter joined the batch's threads, which wait for the resume), and atexit for a process without that loop.
 
 Interface only: no conversion reads this module (stamp_inputs.INTERFACE_MODULES).
 """
@@ -36,6 +37,8 @@ from . import core_budget
 SWEEP_SECONDS = 0.5
 _ACTIVE: set = set()                # the pauses that hold now, resumed at exit
 _ACTIVE_LOCK = threading.Lock()
+_JOB = None                         # Windows: the converter's one job object (R1), made at the first pause
+_JOB_LOCK = threading.Lock()
 _FAR = 1 << 62
 
 
@@ -185,17 +188,21 @@ if os.name == 'nt':
         _close(found[0])
         return times[2] + times[3] if times else -1
 
-    def _job(kill: bool):
-        """A job object that kills its processes when its last handle closes (`kill`)."""
-        job = _api()[0].CreateJobObjectW(None, None)
-        if job:
-            _job_kill(job, kill)
-        return job
+    def _job():
+        """The converter's one job object, made once for the life of this process (the second review's R1: a process once in a
+        job stays in it, and a second job made at a later pause could refuse it, error 5). Every process a pause holds enters
+        it; its kill flag is on only while a pause holds (`_job_kill`), so the converter's death kills only frozen processes."""
+        global _JOB
+        with _JOB_LOCK:
+            if _JOB is None:
+                _JOB = _api()[0].CreateJobObjectW(None, None) or 0
+            return _JOB
 
-    def _job_kill(job, kill: bool) -> None:
+    def _job_kill(job, kill: bool) -> bool:
         limits = _Extended()
         limits.BasicLimitInformation.LimitFlags = KILL_ON_JOB_CLOSE if kill else 0
-        _api()[0].SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, ctypes.byref(limits), ctypes.sizeof(limits))
+        return bool(_api()[0].SetInformationJobObject(job, EXTENDED_LIMIT_INFORMATION, ctypes.byref(limits),
+                                                      ctypes.sizeof(limits)))
 
     def _suspend(handle, job) -> bool:
         kernel, ntdll = _api()
@@ -256,11 +263,11 @@ else:
         except (OSError, IndexError, ValueError):
             return -1
 
-    def _job(kill: bool):
+    def _job():
         return None
 
-    def _job_kill(job, kill: bool) -> None:
-        pass
+    def _job_kill(job, kill: bool) -> bool:
+        return True
 
     def _signal(handle, number) -> bool:
         try:
@@ -309,7 +316,9 @@ class Pause:
         core_budget.pause()             # first: nothing new starts while the trees are taken
         with _ACTIVE_LOCK:
             _ACTIVE.add(self)
-        self._job = _job(True)
+            self._job = _job()
+            if self._job and not _job_kill(self._job, True):
+                print('[pause] the job could not be set to end frozen processes with the converter', file=sys.stderr)
         self._watcher = _watcher() if os.name != 'nt' else None
         self._ended.clear()
         self._settled = False
@@ -332,18 +341,20 @@ class Pause:
                 sweeper.join(timeout=5)
             with self._lock:
                 held, self._held = self._held, {}
-            if self._job:
-                _job_kill(self._job, False)     # a normal resume kills nothing: the flag goes before the job's handle
+            with _ACTIVE_LOCK:
+                others = any(pause is not self for pause in _ACTIVE)
+            # a normal resume kills nothing: the flag goes first (kept while another pause holds); the job itself lives on
+            if self._job and not others and not _job_kill(self._job, False):
+                print('[pause] the job\'s kill flag could not be cleared: a crash of the converter would end these processes',
+                      file=sys.stderr)
+            if self._watcher is not None:
+                _watcher_resume(self._watcher)  # « resume » first: nothing between can make the watcher kill them
             for handle, _ in reversed(list(held.values())):     # children first, then their parents
                 try:
                     _resume(handle)
                 finally:
                     _close(handle)
-            if self._watcher is not None:
-                _watcher_resume(self._watcher)
         finally:
-            if self._job:
-                _close(self._job)
             self._job = self._watcher = None
             with _ACTIVE_LOCK:
                 _ACTIVE.discard(self)
@@ -401,12 +412,13 @@ class Pause:
         for pid, parent in parents.items():
             if pid != parent:
                 children.setdefault(parent, []).append(pid)
-        stack = list(roots)
+        stack, seen = list(roots), set(roots)
         while stack:
             parent = stack.pop()
             for child in children.get(parent, ()):
-                if child == os.getpid():
+                if child == os.getpid() or child in seen:
                     continue
+                seen.add(child)
                 if child in times:
                     stack.append(child)
                     continue
