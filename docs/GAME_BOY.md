@@ -123,7 +123,7 @@ Adaptations we carry on the generated project:
   (`Game Boy runtime profile: ...`) and in the report (`runtime_profile`); otherwise the build is the plain one and the log says why. With another compiler (Visual Studio, a Linux
   distribution's GCC) there is no profile and the log says nothing: the speed measure is Windows and llvm-mingw only. One link option keeps two builds of the same inputs byte for byte equal. It changes the layout and inlining of the same C,
   not what the machine computes: `tools/gameboy_pgo_profile.py check` (which fails if the two executables are the same file, and treats a profile that no longer matches a function as an error) compares, on every kept change, the picture, the sound and the machine state of each frame
-  with and without the profile (identical on the games it was checked on). It is a speed measure only, not a fidelity measure.
+  and the interpreter fallback counted over the run, with and without the profile (identical on the games it was checked on). It is a speed measure only, not a fidelity measure.
 - **A frame lasts 70,224 cycles with the LCD off (1.6.5).** The PPU completes a frame only at vblank, so with the LCD off no frame ever
   completed: a game that waits for a key with the screen off (The Ren & Stimpy Show: Veediots!, at the end of frame 215 of the probe)
   stopped every headless probe and every frame-anchored input script, since the frame counter and the script clock advance only at a
