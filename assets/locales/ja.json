@@ -2145,6 +2145,7 @@
     "Undo: save, %s": "元に戻す：セーブ、%s",
     "Redo: save, %s": "やり直す：セーブ、%s",
     "Undo: load, %s": "元に戻す：ロード、%s",
-    "Redo: load, %s": "やり直す：ロード、%s"
+    "Redo: load, %s": "やり直す：ロード、%s",
+    "A save from a session that ended early was kept as kept%d": "中断したセッションのセーブを kept%d として残しました"
   }
 }

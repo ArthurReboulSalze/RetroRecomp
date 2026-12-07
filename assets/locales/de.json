@@ -2145,6 +2145,7 @@
     "Undo: save, %s": "Rückgängig: Speichern, %s",
     "Redo: save, %s": "Wiederholen: Speichern, %s",
     "Undo: load, %s": "Rückgängig: Laden, %s",
-    "Redo: load, %s": "Wiederholen: Laden, %s"
+    "Redo: load, %s": "Wiederholen: Laden, %s",
+    "A save from a session that ended early was kept as kept%d": "Ein Spielstand einer abgebrochenen Sitzung wurde als kept%d behalten"
   }
 }

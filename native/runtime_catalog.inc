@@ -18,6 +18,7 @@ static const char *const rr_translations[][5] = {
     {"8 pixels","8 pixels","8 pixel","8 pixeles","8 Pixel"},
     {"8x (graphics card)","8x (carte graphique)","8x (scheda grafica)","8x (tarjeta grafica)","8x (Grafikkarte)"},
     {"8x needs the graphics card: 4x on the CPU","8x demande la carte graphique : 4x sur le CPU","8x richiede la scheda grafica: 4x sulla CPU","8x necesita la tarjeta grafica: 4x en la CPU","8x braucht die Grafikkarte: 4x auf der CPU"},
+    {"A save from a session that ended early was kept as kept%d","Une sauvegarde d'une session interrompue est gardee : kept%d","Un salvataggio di una sessione interrotta e stato tenuto come kept%d","Se conservo una partida de una sesion interrumpida como kept%d","Ein Spielstand einer abgebrochenen Sitzung wurde als kept%d behalten"},
     {"A trigger used as a pedal is no speed key","Une gachette-pedale ne change plus la vitesse","Un grilletto-pedale non cambia la velocita","Un gatillo-pedal no cambia la velocidad","Trigger als Pedal: keine Tempotaste"},
     {"A/S/D: X/Y/Z; Right Shift: Mode","A/S/D : X/Y/Z; Maj droite : Mode","A/S/D: X/Y/Z; Maiusc destra: Mode","A/S/D: X/Y/Z; Mayus der.: Mode","A/S/D: X/Y/Z; Umschalt rechts: Mode"},
     {"A: press | B: close","A : appuyer | B : fermer","A: premi | B: chiudi","A: pulsar | B: cerrar","A: druecken | B: schliessen"},

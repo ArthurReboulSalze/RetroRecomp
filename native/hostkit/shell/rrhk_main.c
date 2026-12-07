@@ -652,6 +652,7 @@ static bool begin_frame(RrhkRun *r) {
         }
     }
     saves_serve(r);                    /* the save menu's request, at the same safe boundary */
+    pack_behind_poll();                /* F8's packing behind the game: a failure said as soon as it ends */
     resume_closing(r);
     if (!r->running) return false;
     resume_start(r);

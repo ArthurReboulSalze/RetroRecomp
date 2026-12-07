@@ -199,13 +199,37 @@ static uint8_t *pack_read_file(const wchar_t *path, size_t most, size_t *size) {
     return data;
 }
 /* `parts` written to `path` through a temporary beside it, then put in its place: a failure leaves the old file whole. */
+/* A rename that a program holding the file for a moment refuses (an antivirus, an indexer, a sync client) is tried again, a few
+ * times a few milliseconds apart (the second review of the save menu, A1). false: `from` is still there, `to` untouched. */
+static bool pack_rename(const wchar_t *from, const wchar_t *to) {
+    for (int attempt = 0; attempt < 8; ++attempt) {
+        if (rr_replace(from, to)) return true;
+        if (!rr_exists(from)) return false;
+        SDL_Delay(attempt < 3 ? 5 : 25);
+    }
+    return false;
+}
+/* A state's or a picture's tag: the size of its file and its last four bytes (a packed state ends with its Adler-32). A picture
+ * carries its state's tag, so a picture left beside another save's state is not shown (A2). Zeros: no file. */
+static void pack_tag(const wchar_t *path, uint8_t tag[8]) {
+    memset(tag, 0, 8);
+    FILE *file = rr_fopen(path, L"rb");
+    if (!file) return;
+    if (fseek(file, 0, SEEK_END) == 0) {
+        const long length = ftell(file);
+        for (int i = 0; i < 4; ++i) tag[i] = (uint8_t)((unsigned long)length >> 8 * i);
+        if (length >= 4 && fseek(file, -4, SEEK_END) == 0 && fread(tag + 4, 1, 4, file) != 4) memset(tag + 4, 0, 4);
+    }
+    fclose(file);
+}
 static bool pack_write_with(wchar_t *spare, const wchar_t *path, const void *const *parts, const size_t *sizes, int count) {
     if (rr_wide_copy(spare, PACK_PATH, path) || rr_wide_append(spare, PACK_PATH, L".tmp")) return false;
     FILE *file = rr_fopen(spare, L"wb");
     bool ok = file != NULL;
     for (int i = 0; ok && i < count; ++i) ok = !sizes[i] || fwrite(parts[i], 1, sizes[i], file) == sizes[i];
+    ok = ok && rr_flush_file(file);              /* on the disk before its name is (a power cut after the rename: A3) */
     if (file) ok = fclose(file) == 0 && ok;
-    if (ok && rr_replace(spare, path)) return true;
+    if (ok && pack_rename(spare, path)) return true;
     rr_remove(spare);
     return false;
 }
@@ -221,26 +245,33 @@ static bool pack_write_file(const wchar_t *path, const void *const *parts, const
  * save menu, the last session, the game's end) waits for it first (pack_wait). Until it is done the file holds the former quick
  * save: a crash meanwhile keeps that one. */
 enum { PACK_BEHIND_BYTES = 1u << 20, PACK_BEHIND_ITEMS = 2 };
-typedef struct { uint8_t *data; size_t size; uint8_t head[28]; size_t head_size; } PackItem;
+typedef struct { uint8_t *data; size_t size; uint8_t head[40]; size_t head_size; size_t tag_at; } PackItem;   /* tag_at: 0, none */
 static struct {
     PackItem item[PACK_BEHIND_ITEMS];
     wchar_t path[PACK_BEHIND_ITEMS][PACK_PATH];
     int count;
     SDL_Thread *thread;
+    SDL_atomic_t failed;                 /* A5: a file that could not be written, said at the next pack_wait */
 } pack_behind;
+static SDL_atomic_t pack_behind_ended;          /* the worker's last file is written */
 static int SDLCALL pack_behind_run(void *unused) {
     static wchar_t spare[PACK_PATH];
     (void)unused;
+    SDL_AtomicSet(&pack_behind_ended, 0);
     for (int i = 0; i < pack_behind.count; ++i) {
         PackItem *item = &pack_behind.item[i];
+        if (item->tag_at && i) pack_tag(pack_behind.path[i - 1], item->head + item->tag_at);    /* the state just written */
         uint8_t *packed = (uint8_t *)malloc(item->size + item->size / 8 + 64);
         const size_t length = packed ? pack_zlib(item->data, item->size, packed) : 0;
         const void *parts[2] = {item->head, packed};
         const size_t sizes[2] = {item->head_size, length};
-        if (!length || !pack_write_with(spare, pack_behind.path[i], parts, sizes, 2))
+        if (!length || !pack_write_with(spare, pack_behind.path[i], parts, sizes, 2)) {
             fprintf(stderr, "[host] states: a state or picture could not be packed (the former file is kept)\n");
+            SDL_AtomicSet(&pack_behind.failed, 1);
+        }
         free(packed); free(item->data); item->data = NULL;
     }
+    SDL_AtomicSet(&pack_behind_ended, 1);
     return 0;
 }
 /* What F8 left to pack is written: the files are whole after it. */
@@ -248,17 +279,24 @@ static void pack_wait(void) {
     if (pack_behind.thread) { SDL_WaitThread(pack_behind.thread, NULL); pack_behind.thread = NULL; }
     else if (pack_behind.count) pack_behind_run(NULL);       /* queued and never started: here */
     pack_behind.count = 0;
+    if (SDL_AtomicSet(&pack_behind.failed, 0))           /* A5: F8 said « saved » before the write; it failed: said now */
+        rrhk_notice(rrhk_tr("Cannot save game state", "Impossible de sauvegarder"), 3000);
 }
+/* Each frame: a packing behind the game that has ended is joined, so its failure is said at once, not at the next F9 (A5). */
+static void pack_behind_poll(void) { if (pack_behind.thread && SDL_AtomicGet(&pack_behind_ended)) pack_wait(); }
 void rrhk_pack_wait(void) { pack_wait(); }       /* the self-tests, before they read a file F8 wrote */
 /* One file to pack behind the game: `head`, then `data` packed (taken: freed once written). false: not queued, `data` still the caller's. */
-static bool pack_behind_add(const uint8_t *head, size_t head_size, uint8_t *data, size_t size, const wchar_t *path) {
+static bool pack_behind_add_tagged(const uint8_t *head, size_t head_size, uint8_t *data, size_t size, const wchar_t *path, size_t tag_at) {
     if (pack_behind.thread) pack_wait();
     if (pack_behind.count == PACK_BEHIND_ITEMS || head_size > sizeof pack_behind.item[0].head ||
         rr_wide_copy(pack_behind.path[pack_behind.count], PACK_PATH, path))
         return false;
     PackItem *item = &pack_behind.item[pack_behind.count++];
-    memcpy(item->head, head, head_size); item->head_size = head_size; item->data = data; item->size = size;
+    memcpy(item->head, head, head_size); item->head_size = head_size; item->data = data; item->size = size; item->tag_at = tag_at;
     return true;
+}
+static bool pack_behind_add(const uint8_t *head, size_t head_size, uint8_t *data, size_t size, const wchar_t *path) {
+    return pack_behind_add_tagged(head, head_size, data, size, path, 0);
 }
 static void pack_behind_start(void) {
     if (!pack_behind.count || pack_behind.thread) return;
@@ -318,7 +356,7 @@ static bool rrhk_state_file_ex(const RrhkMachine *m, const wchar_t *path, bool l
         }
         free(state); free(packed);
         if (ok) { rr_remove(raw); return true; }
-        return rr_replace(raw, path) != 0;           /* not packed (no memory): the machine's own file, read as it is */
+        return pack_rename(raw, path);                /* not packed (no memory): the machine's own file, read as it is */
     }
     size_t length = 0;
     uint8_t *file = pack_read_file(path, PACK_STATE_MOST, &length);

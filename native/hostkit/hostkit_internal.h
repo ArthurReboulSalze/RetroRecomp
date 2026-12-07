@@ -388,6 +388,7 @@ extern RrhkMotionDevice rrhk_motion_device;
  * above it on the left. Offered out of a session, on a machine whose quick states are written at once (not state_deferred). */
 bool rrhk_saves_offered(void);
 extern int rrhk_pack_refused;
+bool rrhk_saves_slot_shown(int slot);  /* saves.inc: the page shows that slot's picture (the self-tests) */
 void rrhk_pack_wait(void);          /* pack.inc: what F8 left to pack behind the game is written (the self-tests) */      /* pack.inc: packed states and pictures refused for a size their file could not give */
 extern void (*rrhk_saves_test_stage)(int stage);   /* saves.inc: the self-test's kill points in a slot's save (NULL in a game) */
 void rrhk_saves_open(void);              /* from the F2 tile: the slots read again from the disk */

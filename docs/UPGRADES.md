@@ -269,6 +269,10 @@ in most games) reaches the game only once it has been let go and pressed again.
   machines (an NES state 264 KB to about 5 KB, a Super Nintendo one 1.3 MB to about 170 KB). States saved before still load; a state
   saved by this release is not read by an earlier one. The Master System and the Game Gear keep their unpacked states, and refuse a packed one.
   `<state>.undo<N>` hold what Undo and Redo put back, for the run only: removed when the game ends. Nothing saved before changes place.
+  A game that ended without closing (a crash, a power cut) may leave a save aside as `<state>.kept0` to `.kept7` (the newest eight
+  are kept, the page says so once); rename one to `.slot<N>` to load it from the menu. A slot's picture shows only beside its own
+  state: after a crash between the two, the slot shows « No picture ».
+- **Every menu:** a key or pad button still held when a menu closes (a held direction included) reaches the game only once let go.
 - **F2 main page:** where the tile is offered, every other tile moves one place to the right.
 - **Screenshots:** F10's pictures are packed by the same deflate, now shared with the states: the same bytes as before.
 - **F8 on a large machine** (a state or a picture of 1 MB or more: Nintendo 64, PlayStation, X68000, Amiga, Mega-CD, a 3D machine's
