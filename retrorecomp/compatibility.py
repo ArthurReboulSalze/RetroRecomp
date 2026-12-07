@@ -28,10 +28,29 @@ RESOURCE = 'assets/release-stamps.json'
 # that has units (SystemProfile.stamp_units). Schema 1 (up to 1.12.1) has machine ids only; it is still read (N-1).
 SCHEMA = 2
 READ_SCHEMAS = (1, 2)
+# Where a release's stamps were computed (a module is hashed by its compiled code, which another Python compiles
+# differently): schema 2 records it per release under `recorded_with`; the releases of schema 1 (up to 1.12.1) were all
+# recorded by the Windows converter with Python 3.14.
+RECORDED_BEFORE_SCHEMA_2 = {'platform': 'win32', 'python': '3.14'}
 ROLES = ('game', 'host', 'build')
 KEEP_RELEASES = 12              # the oldest entries are dropped when a release adds its own
 # Rows whose export cannot be vouched for: gone, not a file the converter can read, or changed since its receipt.
 UNVOUCHED = frozenset(('missing', 'unverified', 'changed'))
+
+
+def _document(path: Path | None = None) -> dict:
+    try:
+        data = json.loads((Path(path) if path is not None else ASSETS / RESOURCE).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) and data.get('schema') in READ_SCHEMAS else {}
+
+
+def recorded_with(version: str, path: Path | None = None) -> dict:
+    """{'platform', 'python'} the stamps of `version` were computed with."""
+    where = _document(path).get('recorded_with', {})
+    found = where.get(version) if isinstance(where, dict) else None
+    return dict(found) if isinstance(found, dict) else dict(RECORDED_BEFORE_SCHEMA_2)
 
 
 def load(path: Path | None = None) -> dict:
@@ -100,10 +119,14 @@ def update(inventory, table: dict | None = None, stamps=running_stamps, running:
     return changed
 
 
-def record(path: Path, version: str, consoles: dict) -> dict:
-    """The table with `version`'s stamps ({console: {role: stamp}}) added or replaced, the oldest releases dropped."""
+def record(path: Path, version: str, consoles: dict, where: dict | None = None) -> dict:
+    """The table with `version`'s stamps ({console: {role: stamp}}) added or replaced, the oldest releases dropped, and
+    where each kept release's stamps were computed (`where`: {'platform', 'python'}, this release's)."""
     releases = load(path)
     releases.pop(version, None)
     releases[version] = consoles
     kept = dict(list(releases.items())[-KEEP_RELEASES:])
-    return {'schema': SCHEMA, 'releases': kept}
+    previous = _document(path).get('recorded_with', {})
+    places = {name: (where if name == version and where else previous.get(name) or recorded_with(name, path))
+              for name in kept}
+    return {'schema': SCHEMA, 'releases': kept, 'recorded_with': places}

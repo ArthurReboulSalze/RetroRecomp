@@ -144,13 +144,21 @@ generic lookups in `systems/lookup.py`, both hashed as code. One limit, by const
 value to another (None to an empty tuple) moves no stamp; the code that reads the field is where behaviour changes.
 
 **A published stamp moves only when the move is declared** (Arthur, 7 December 2026). `tests/test_published_stamps.py`
-compares the tree's stamps with those of the last release recorded in `assets/release-stamps.json` (on Windows, with the
-Python the stamps were recorded with) and fails on any (machine, role) that differs unless `tests/stamp_moves.json` lists it,
-with the release that ships the move, why, and the section of this page that tells it. A machine the last release did not
+compares the tree's stamps with those of the last release recorded in `assets/release-stamps.json` and fails on any
+(machine, role) that differs unless `tests/stamp_moves.json` lists it, with the release that ships the move, why, and the
+section of this page that tells it. The stamps are compared where the release computed them: schema 2 of the table records
+the platform and the Python per release (`recorded_with`; the releases before it: Windows, Python 3.14), the test is skipped
+on another platform and fails on Windows with another Python, and `tools/release_stamps.py --write` runs on Windows only.
+The arcade sets' catalogue records, in no stamp, are guarded the same way: the release records them in
+`tests/published_sets.json` (first with 1.15.0), and a moved record must be declared too (`sets` in the moves file, or its
+machine's game move). A machine the last release did not
 have is free. The file is the draft of the release's list of reconverted and upgraded machines and of `LEGACY_GAME_STAMPS`;
 `tools/release_stamps.py --write` empties it when it records the release. After 1.15.0, which may move every stamp once,
-adding a machine, a board or a set moves nobody else: `tests/test_stamp_growth.py` adds a dummy of each kind and compares
-every other stamp.
+adding a machine or a set moves nobody else, and a board added to a family moves no other board **once that family has
+stamp units** (P1: the machinery is in, see « Arcade families: stamp units inside a machine »; Konami and System 16/18 take
+units by their specialists, and until they do a new board of theirs moves every game of its machine).
+`tests/test_stamp_growth.py` adds a dummy of each kind and compares every other stamp; its Konami board test stays an
+expected failure until Konami has units.
 
 Eleven game inputs remain shared by every machine: `core`, `conversion_common`, `feedback`, `knowledge`, `library`,
 `path_profiles`, `resources`, `systems.hooks`, `systems.lookup` as code, `systems` and `systems.specs` by value (64 before).
@@ -559,9 +567,15 @@ but its `source` and `notice`. The catalogues' SHA-256 pins move from the stampe
 
 From then on a set added to a catalogue, or another set's row changed, moves no other set's game stamp (before, one set added
 moved every game of the machine twice, the file and the module that pinned it, and the CPS-1 catalogue also every CPS-2
-game, the System 16 and 18 ones each other's). A table entry changed moves exactly the sets that name it; a new MAME revision
+game, the System 16 and 18 ones each other's). A table entry changed moves the sets that read it (and a few more: the record is wider than what a conversion reads, a clone carries its
+parent's entries, never narrower); a new MAME revision
 still moves its family (the `MAME_REVISION` constant stays in its stamped module). `catalogue` is recorded in
 `freshness.GAME_KEYS_ADDED` (first written after 1.12.1).
+
+A receipt of 1.12.1 or before is compared without `catalogue`, which is right only while its machine's catalogue is the one
+that release had: `tests/test_sliced_files.py` pins the Neo Geo, CPS-1 and CPS-2 catalogues (unchanged since 1.12.0) for as
+long as their 1.12.0 game stamps are listed in `LEGACY_GAME_STAMPS`; changing one of them means dropping that machine from the
+list (its exports reconvert).
 
 **Moves:** the game stamps of the eleven machines once (1.15.0 moves them anyway). No generated code or executable changes.
 Proof: `tests/test_sliced_files.py` (per catalogue: a set appended moves no record, a set changed moves it and its clones, a
@@ -590,8 +604,10 @@ Two shared host files a new machine used to edit (Arthur, 7 December 2026; stamp
 - **Game-menu words.** `rr_tr` searches the shell's catalogue, then the word tables the game's adapter names in its
   `RrhkMachine` (`words`, `word_count`, registered by `rrhk_bind` through `rr_words_add`). A machine's own words go in the
   locales' section `runtime:<group>`, which `tools/build_languages.py` writes to `native/hostkit/words/<group>.inc`, a host
-  input of the machines whose adapter includes it (`hostkit.stage` copies it; [HOST_KIT.md](HOST_KIT.md)). No word moves: the
-  catalogue is byte for byte the same, and no group exists yet.
+  input of the machines whose adapter includes it (`hostkit.stage` copies the table named after the adapter;
+  [HOST_KIT.md](HOST_KIT.md)). The 18 words only the Amiga, ColecoVision, Amstrad CPC and MSX adapters use (added on 3
+  December) move to their groups now, so that no later move shakes every host stamp; a test checks that no other file names
+  a group's word. The other words stay in the shell's catalogue.
 - **Guns in the executable's information.** `metadata.py` took the (machine, gun) pairs it accepts from a list that named the
   Mega Drive, the Super Nintendo and the Mega-CD (5b4ddb7c moved every host stamp to add the Mega-CD); it now reads each
   profile's `capabilities.guns` (the Super Nintendo's gains the Justifier, which it already took). The same 3,276 cases of
@@ -599,7 +615,8 @@ Two shared host files a new machine used to edit (Arthur, 7 December 2026; stamp
   `tests/test_shared_names_no_machine.py` fails when a file every machine owns names a machine that the reviewed list (the
   first consoles' branches) does not hold, and pins the base hooks of `systems/hooks.py`.
 
-**Moves:** every host stamp once (`retro_menu.c`, `runtime_i18n.h`, `hostkit.h`, `rrhk_input.c`, `hostkit.py`, `metadata.py`)
+**Moves:** every host stamp once (`retro_menu.c`, `runtime_i18n.h`, `runtime_catalog.inc`, `hostkit.h`, `rrhk_input.c`,
+`hostkit.py`, `metadata.py`)
 and the Super Nintendo's game stamp (its profile value); no quick-state key (they hash game-side files only). Already declared
 for 1.15.0. Proof:
 `tools/language_selftest.py` (a group's word translated after the shell's, added once, the shell's words first),

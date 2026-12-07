@@ -88,7 +88,8 @@ class OptionTests(unittest.TestCase):
         settings = {}
         item = SimpleNamespace(path=Path('missing.zip'), sha256='0' * 64)
         get_profile('cps1').request_identity(item, {'qsound_rom': 'x'}, settings)
-        self.assertEqual(settings, {})
+        # No firmware identity; the set's catalogue record is None for a file that is none of the catalogue's sets.
+        self.assertEqual(settings, {'catalogue': None})
 
     def test_a_qsound_set_without_the_dsp_rom_is_refused_with_its_reason(self):
         from retrorecomp import cps1_conversion

@@ -188,7 +188,7 @@ retrorecomp/ui_fonts.py tools/build_languages.py tests/test_languages.py tests/t
 retrorecomp/resources.py native/embedded_resources.h
 docs/LANGUAGES.md
 docs/QUALITY_REVIEW.md
-native/language_checks.c tools/language_selftest.py
+native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
 native/runtime_i18n.h native/runtime_catalog.inc
 assets/locales/fr.json assets/locales/it.json assets/locales/es.json assets/locales/de.json
 assets/locales/zh.json assets/locales/ja.json assets/locales/ru.json
@@ -198,7 +198,7 @@ assets/RetroRecomp-UI-JP.otf assets/RetroRecomp-UI-SC.otf assets/font-coverage.j
 assets/RetroRecomp-Mono.ttf licenses/ShareTechMono.md
 native/paths_posix.inc native/learning_posix.c native/font6x10.h native/font10x20.h
 native/platform_posix_checks.c tools/linux_sms_selftest.py
-retrorecomp/freshness.py retrorecomp/compilation_inputs.py retrorecomp/stamp_inputs.py retrorecomp/stamp_exclusions.py tests/test_stamp_inputs.py tests/test_stamp_isolation.py tests/test_stamp_growth.py tests/test_published_stamps.py tests/stamp_moves.json tests/test_legacy_request_shape.py tests/test_compilation_inputs.py tools/std_baseline.py tests/test_std_baseline.py tests/test_system_profiles.py
+retrorecomp/freshness.py retrorecomp/compilation_inputs.py retrorecomp/stamp_inputs.py retrorecomp/stamp_exclusions.py tests/test_stamp_inputs.py tests/test_stamp_isolation.py tests/test_stamp_growth.py tests/test_published_stamps.py tests/stamp_moves.json tests/published_sets.json tests/test_legacy_request_shape.py tests/test_compilation_inputs.py tools/std_baseline.py tests/test_std_baseline.py tests/test_system_profiles.py
 retrorecomp/snes_knowledge.py tests/test_snes_knowledge.py
 tests/test_build_budget.py
 tests/test_compiler_durability.py

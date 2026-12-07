@@ -1916,10 +1916,6 @@
     "Quick save": "快速保存",
     "Quick load": "快速读取",
     "F8 and F9: fixed keys": "F8 和 F9：固定按键",
-    "Mouse port": "鼠标端口",
-    "Auto (last used)": "自动（最后使用）",
-    "Mouse": "鼠标",
-    "Pad 2": "手柄 2",
     "Quit the game": "退出游戏",
     "Restart the game": "重新开始游戏",
     "Menu": "菜单",
@@ -2113,21 +2109,10 @@
     "Press: autofire on/off": "按下: 连发 开/关",
     "F6: fixed key": "F6: 固定按键",
     "Keypad": "小键盘",
-    "On-screen keypad": "屏幕小键盘",
     "Gamepad %s  On-screen keypad": "手柄 %s  小键盘",
     "A: press | B: close": "A: 按下 | B: 关闭",
-    "Player 2: I J K L, U O, numeric pad keys": "玩家2: I J K L, U O, 数字键盘",
-    "Sound: %s": "声音: %s",
-    "mono (built-in speaker)": "单声道 (内置扬声器)",
-    "stereo (headphone jack)": "立体声 (耳机插孔)",
-    "Sprite flicker reduction: %s": "减少精灵闪烁: %s",
-    "F2  Reduce sprite flicker (options)": "F2  减少闪烁 (选项)",
-    "Mouse port: mouse": "鼠标端口: 鼠标",
-    "Mouse port: pad 2": "鼠标端口: 手柄2",
-    "2 players: game menu | pad 2: mouse port": "双人: 游戏菜单 | 手柄2: 鼠标端口",
     "CPU speed: %s": "CPU 速度: %s",
     "Normal": "正常",
-    "Normal (this game)": "正常 (此游戏)",
     "Light gun": "光枪",
     "No key": "无按键",
     "Joystick": "摇杆",
@@ -2181,9 +2166,6 @@
     "Keep %d Hz? Any key keeps it, else borderless in %d s": "保持 %d Hz？按任意键保持，否则 %d 秒后恢复无边框",
     "Full screen: real, kept": "全屏：保持真正全屏",
     "Not with Variable refresh": "可变刷新率下不可用",
-    "Yellow": "黄",
-    "Forward": "快进",
-    "Reverse": "快退",
     "Play": "播放",
     "In this game": "本游戏",
     "Gun active: player %d (%s)": "光枪启用：玩家 %d（%s）",
@@ -2254,5 +2236,31 @@
     "Dim orange": "弱光",
     "Leave as it is": "保持不变",
     "Kept after the game closes. Bluetooth: full mode": "游戏结束后保持。Bluetooth：完整模式"
+  },
+  "runtime:amiga": {
+    "2 players: game menu | pad 2: mouse port": "双人: 游戏菜单 | 手柄2: 鼠标端口",
+    "Auto (last used)": "自动（最后使用）",
+    "Forward": "快进",
+    "Mouse": "鼠标",
+    "Mouse port": "鼠标端口",
+    "Mouse port: mouse": "鼠标端口: 鼠标",
+    "Mouse port: pad 2": "鼠标端口: 手柄2",
+    "Normal (this game)": "正常 (此游戏)",
+    "Pad 2": "手柄 2",
+    "Reverse": "快退",
+    "Yellow": "黄"
+  },
+  "runtime:coleco": {
+    "On-screen keypad": "屏幕小键盘",
+    "Player 2: I J K L, U O, numeric pad keys": "玩家2: I J K L, U O, 数字键盘"
+  },
+  "runtime:cpc": {
+    "Sound: %s": "声音: %s",
+    "mono (built-in speaker)": "单声道 (内置扬声器)",
+    "stereo (headphone jack)": "立体声 (耳机插孔)"
+  },
+  "runtime:msx": {
+    "F2  Reduce sprite flicker (options)": "F2  减少闪烁 (选项)",
+    "Sprite flicker reduction: %s": "减少精灵闪烁: %s"
   }
 }

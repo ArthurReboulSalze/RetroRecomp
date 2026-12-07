@@ -7,12 +7,14 @@ Each game's request hashes instead the record of its own set, and nothing else o
 * the entries of the catalogue's tables (boards, mappers, dip_blocks, kabuki...) that those rows name, and the entries
   those entries name in turn; a catalogue whose tables live in another one (the CPS-2's boards and mappers are the
   CPS-1's) declares it with `shared_catalogues()` in its module;
-* the catalogue's own plain values (its schema, the Neo Geo's loader), but not its `source` and `notice`, which no game
-  reads (the MAME revision a family is built from is a constant of its stamped module).
+* the catalogue's own plain values (its schema), but not its `source` and `notice`, which no game reads (the MAME
+  revision a family is built from is a constant of its stamped module; the Neo Geo's `catalogue()` is the list of its games,
+  whose loader and schema are checked against its stamped module's constants when read).
 
 A set added to a catalogue, or a row of another set changed, then moves no other set's game stamp; a table entry changed
-moves exactly the sets that name it. A table entry is taken when any text of a row (a value or a key, at any depth) is its
-key: wider than what a conversion reads, never narrower (tests/test_sliced_files.py).
+moves the sets that name it, and may move a few more: a table entry is taken when any text of a row (a value or a key, at
+any depth) is its key, so the record is wider than what a conversion reads (a clone carries its parent's entries), never
+narrower (tests/test_sliced_files.py). tests/test_published_stamps.py compares the records with those of the last release.
 """
 from __future__ import annotations
 
@@ -75,6 +77,27 @@ def record_stamp(module, set_name: str) -> str:
     shared = tuple(_data(other) for other in getattr(module, 'shared_catalogues', tuple)())
     value = record(_data(module), set_name, shared)
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=True, separators=(',', ':')).encode('ascii')).hexdigest()
+
+
+def module_for(resource: str):
+    """The module that reads one catalogue (assets/<name>-catalogue.json is read by retrorecomp.<name>_catalogue)."""
+    import importlib
+    module = importlib.import_module('retrorecomp.' + Path(resource).stem.replace('-catalogue', '_catalogue'))
+    if module.RESOURCE != resource:
+        raise ValueError('Unexpected catalogue module for ' + resource)
+    return module
+
+
+def published_records() -> dict:
+    """{machine: {set: record stamp}} of every machine that reads a catalogue: what a release records beside its stamps
+    (tools/release_stamps.py, tests/published_sets.json)."""
+    from .systems import ALL_PROFILES
+    out = {}
+    for profile in ALL_PROFILES:
+        if profile.catalogues and profile.catalogues.local_catalogue:
+            module = module_for(profile.catalogues.local_catalogue)
+            out[profile.id] = {game['set']: record_stamp(module, game['set']) for game in _data(module)['games']}
+    return out
 
 
 def request_record(settings: dict, module, identify, path) -> None:

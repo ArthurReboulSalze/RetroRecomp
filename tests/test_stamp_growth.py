@@ -148,7 +148,9 @@ class NewMachineGrowthTests(unittest.TestCase):
         # Its table is a host input, staged with the adapter that includes it.
         from retrorecomp import hostkit
         self.assertEqual(inputs.role(target), 'host')
-        self.assertEqual(hostkit.WORD_TABLE.findall('#include "hostkit/words/dummy16.inc"' + chr(10)), ['words/dummy16.inc'])
+        # Staging follows the adapter: the table named after it (rrhk_msx -> words/msx.inc), whoever includes it.
+        self.assertEqual(hostkit.word_table('msx'), 'words/msx.inc')
+        self.assertIn('words/msx.inc', hostkit.adapter_includes('msx2plus'))
 
 
 class NewBoardGrowthTests(unittest.TestCase):

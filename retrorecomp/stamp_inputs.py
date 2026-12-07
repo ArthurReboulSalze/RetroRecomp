@@ -931,6 +931,7 @@ INPUTS = _resolve({
         'native/amiga_whdload/rr_resload.c',
         'native/amiga_whdload/rr_resload.h',
         'native/hostkit/adapters/rrhk_amiga.inc',
+        'native/hostkit/words/amiga.inc',
         'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
@@ -985,6 +986,7 @@ INPUTS = _resolve({
         'native/msx_machine/msx_music.h',
         'native/msx_machine/msx_opll_state.inc',
         'native/hostkit/adapters/rrhk_msx.inc',
+        'native/hostkit/words/msx.inc',
         'native/msx_machine/msx_cart.c',
         'native/msx_machine/msx_glue.inc',
         'native/msx_machine/msx_machine.c',
@@ -1061,6 +1063,7 @@ INPUTS = _resolve({
     # The ColecoVision (experimental, developer only, in development): its converter modules, the cartridge reader, the BIOS check and
     # the conversion. Its profile module comes from the profile; the Z80 chain, the TMS9918A, the SN76489A and the gates from stamp_groups.
     ('coleco',): (
+        'native/hostkit/words/coleco.inc',      # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/coleco_machine/coleco_glue.inc',
         'native/coleco_machine/coleco_headless.inc',
         'native/coleco_machine/coleco_machine.c',
@@ -1080,6 +1083,7 @@ INPUTS = _resolve({
     # would make it a shared group). The game (cpc_player.c) is built by developers only so far: these move only the CPC's own
     # stamp.
     ('cpc',): (
+        'native/hostkit/words/cpc.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/cpc_machine/cpc_boot_input.h',
         'native/cpc_machine/cpc_bus.h',
         'native/cpc_machine/cpc_crtc.c',
