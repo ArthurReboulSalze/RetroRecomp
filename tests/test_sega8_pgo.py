@@ -8,9 +8,8 @@ from pathlib import Path
 from unittest import mock
 
 from retrorecomp import sega8_pgo, toolchain
-from retrorecomp.paths import ASSETS, ROOT
-
-ENGINE = ROOT / '.deps' / 'smsggrecomp'
+from retrorecomp.paths import ASSETS
+from tests.pinned_sources import SMSGG_ENGINE, needs_smsgg_engine
 
 
 class GuardTests(unittest.TestCase):
@@ -123,12 +122,12 @@ class ShippedTests(unittest.TestCase):
         listed = re.search(r'set\(RR_PGO_FILES([^)]*)\)', text)[1].split()
         self.assertEqual(sorted(Path(item.strip('"')).name for item in listed), sorted(sega8_pgo.PROFILED))
 
-    @unittest.skipUnless((ENGINE / 'runner' / 'glue.c').is_file(), 'needs the pinned engine in .deps')
+    @needs_smsgg_engine
     def test_the_record_still_matches_the_runtime(self):
         """Fails after any edit of what the profiled files are built from: record again (tools/sega8_pgo_profile.py)."""
         from retrorecomp import sega8_conversion
         with tempfile.TemporaryDirectory() as folder:
-            digests = sega8_pgo.variant_digests(Path(folder), sega8_conversion.prepare_native_source(), ENGINE)
+            digests = sega8_pgo.variant_digests(Path(folder), sega8_conversion.prepare_native_source(), SMSGG_ENGINE)
         self.assertEqual(digests, sega8_pgo.record().get('runtime_sha256'))
 
 
