@@ -40,21 +40,35 @@ class ConsoleOrder(unittest.TestCase):
             self.assertTrue(in_order(titles), (code, titles))
             self.assertEqual(len(titles), len(PROFILES))
 
-    def test_the_full_name_lists_and_the_front_end_strip(self):
-        names = console_names(PROFILES)
-        self.assertTrue(in_order(names), names)
-        self.assertEqual(len(names), len(PROFILES))
+    def test_every_list_shows_the_same_labels_in_the_same_order(self):
+        # one key everywhere (review of 7 December 2026): the header menu's label, alphabetical
+        header = list(QueueMixin.system_choices(SimpleNamespace(tr=lambda key: tr(key, 'en')))[1:])
+        self.assertEqual(console_names(PROFILES), header)
         games = [SimpleNamespace(system=p.id, status='created', title='x', identity=p.id) for p in PROFILES]
-        strip = [profile.name for profile, _ in front_end.shelves(games, PROFILES)]
-        self.assertTrue(in_order(strip), strip)
-        self.assertEqual(len(strip), len(PROFILES))
+        strip = [menu_label(profile) for profile, _ in front_end.shelves(games, PROFILES)]
+        self.assertEqual(strip, header)
+        from retrorecomp.firmware_search import path_options
+        for _, _, machines in path_options():
+            self.assertTrue(in_order(machines), machines)
+            self.assertTrue(set(machines) <= set(header), machines)
+
+    def test_the_compiled_games_filter_finds_the_machine_by_its_label_never_its_position(self):
+        # the review's NO-GO: the filter read PROFILES[current() - 1], the registry's order, under an alphabetical list
+        from unittest.mock import Mock
+        from retrorecomp.compiled_games_view import CompiledGamesView
+        for label in console_names(PROFILES):
+            view = SimpleNamespace(consoles=Mock(get=Mock(return_value=label)))
+            self.assertEqual(CompiledGamesView.console_filter(view), next(p.id for p in PROFILES if menu_label(p) == label), label)
+        view = SimpleNamespace(consoles=Mock(get=Mock(return_value=tr('all_consoles', 'en'))))
+        self.assertIsNone(CompiledGamesView.console_filter(view))
 
     def test_no_window_list_walks_the_registry_order(self):
         # the sources that show a list of consoles take it through console_menu's order, never PROFILES as it is
         from pathlib import Path
         root = Path(__file__).resolve().parents[1] / 'retrorecomp'
         for name, shown in (('compiled_games_view.py', 'p.name for p in PROFILES'), ('memory_view.py', 'p.name for p in PROFILES'),
-                            ('gui_queue.py', 'menu_label(profile) for profile in PROFILES')):
+                            ('gui_queue.py', 'menu_label(profile) for profile in PROFILES'),
+                            ('compiled_games_view.py', 'PROFILES[system]'), ('compiled_games_view.py', 'consoles.current()-1')):
             self.assertNotIn(shown, (root / name).read_text(encoding='utf-8'), name)
 
 

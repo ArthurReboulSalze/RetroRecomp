@@ -39,8 +39,10 @@ def alphabetical(profiles, label=menu_label) -> list:
 
 
 def console_names(profiles) -> list:
-    """The full names of `profiles`, alphabetical (Compiled Games' console filter, the memory view's machine list)."""
-    return [profile.name for profile in alphabetical(profiles, lambda profile: profile.name)]
+    """The labels of `profiles` as every list of the window shows them (menu_label, the header menu's), alphabetical: Compiled
+    Games' console filter, the memory view, the firmware search's machines. A list finds the machine back by its label
+    (profile_for_label), never by its position (review of 7 December 2026: the filter read the registry's order)."""
+    return [menu_label(profile) for profile in alphabetical(profiles)]
 
 
 def profile_for_label(profiles, label: str):

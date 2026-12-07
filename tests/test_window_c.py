@@ -782,5 +782,33 @@ class KnowledgeBook(ToolbarWindow):
         hint = next(h for h in app.tooltips if h.widget is button)
         self.assertEqual(hint.text(), app.tr('report_title') + '\n' + app.tr('tip_report_problem'))
 
+
+class CompiledGamesConsoleFilter(ToolbarWindow):
+    def test_a_console_chosen_by_its_label_shows_its_games_only(self):
+        # review of 7 December 2026: the list is alphabetical, the filter must find the machine by its label, never its position
+        from retrorecomp.compiled_games import Game
+        from retrorecomp.console_menu import menu_label
+        from retrorecomp.gui_common import PROFILES
+        app = self.app
+        fake = [Game(f'C:/games/{p.id}/{p.id}.exe', p.id, f'{i:064x}', f'Game of {p.id}')
+                for i, p in enumerate(PROFILES)]
+        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()
+            self.root.update()
+            view = app.compiled_view
+            try:
+                with patch.object(view.inventory, 'snapshot', return_value=list(fake)):
+                    for profile in (next(p for p in PROFILES if p.id == 'psx'), next(p for p in PROFILES if p.id == 'sms'), PROFILES[0]):
+                        view.consoles.set(menu_label(profile))
+                        view.render()
+                        self.assertEqual({view.rows[row].system for row in view.rows}, {profile.id}, menu_label(profile))
+                    view.consoles.current(0)                                      # all consoles
+                    view.render()
+                    self.assertEqual(len(view.rows), len(PROFILES))
+            finally:
+                app.toggle_compiled_games()
+                self.root.update()
+
+
 if __name__ == '__main__':
     unittest.main()

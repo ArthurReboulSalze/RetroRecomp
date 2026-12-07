@@ -8,7 +8,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-from .console_menu import console_names
+from .console_menu import console_names, profile_for_label
 from .themes import PALETTE as COLORS
 from .compiled_games import read_json
 from .dialogs import center_dialog, fit_size
@@ -127,7 +127,7 @@ class MemoryView:
         tk_later.later(panel, 50, self.drain)
 
     def selected(self):
-        return next(p.id for p in PROFILES if p.name == self.system.get())
+        return profile_for_label(PROFILES, self.system.get()).id      # by its label, never its position
 
     def open_folder(self):
         path = library_root(self.selected())

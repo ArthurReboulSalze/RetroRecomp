@@ -49,8 +49,7 @@ def shelves(games, profiles):
     for game in games:
         if game.status not in HIDDEN_STATUSES:
             found.setdefault(game.system, []).append(game)
-    return [(profile, found[profile.id]) for profile in alphabetical(profiles, lambda profile: profile.name)
-            if profile.id in found]
+    return [(profile, found[profile.id]) for profile in alphabetical(profiles) if profile.id in found]
 
 
 def searchable(text) -> str:
