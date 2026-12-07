@@ -371,6 +371,18 @@ R26 choice D; HOST_KIT D55). The consoles and the arcade boards keep their keys.
   offered it, off); a player who had chosen Retro-Recomp's keys keeps that choice, and the CPC and the MSX (F1-F10 and no longer F1-F5) offer the row too (the Spectrum does not: it has no function key, and its F keys stay Retro-Recomp's).
   A host shortcut no longer hands its F key to the game when Ctrl is let go first, and its Ctrl is not the game's Ctrl while it is held. A habit of F2 or F8/F9 on a computer needs Ctrl now, or F12 for the menu; the help and the start-up reminder say so.
 
+## Super Nintendo: Precision mode (next release)
+
+The F2 row « Precision mode » (G10, [HOST_KIT.md](HOST_KIT.md) D57) now exists on the Super Nintendo, off by default and kept in
+`[SNES] precision` of the preferences. On, the PPU draws with the pinned per-dot resolver and tile sampler instead of the tile-row cache,
+the line walk and the per-line layer list, and the APU's time runs one clock at a time instead of in spans. All of these were already
+compiled in; one run-time switch (`rr_sn_exact`) replaces the two build defines `RR_SN_BG_CACHE_REFERENCE` and `RR_SN_LINE_REFERENCE`.
+The pictures and the sound are the same either way, so a quick state, a rollback snapshot or a digest does not depend on it.
+
+- **What moves:** the `snes` game stamp and the quick-state key (`native/snes_backend.c`, `retrorecomp/snes_video.py`,
+  `retrorecomp/snes_timing.py`), and the SNES adapter (`native/hostkit/adapters/rrhk_snes.c`); a Super Nintendo quick state of the
+  earlier build is refused cleanly.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made
