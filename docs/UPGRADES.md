@@ -219,7 +219,10 @@ pause says `paused_seconds`. Within a batch's conversions the converters' own he
 encoder and the CHD reader are registered, from a pool's thread too, so Pause suspends them and Stop kills them as well; the
 window's own work (a cover applied to an export, the ScummVM pack built from Options with its SDL step, the scan of dropped games
 and its first build of ScummVM's detection) is left alone by both, and nothing the window's own thread starts (a disc identified
-there) is ever held; the pack may only wait for the shared tools while a paused conversion is preparing them. Three helpers
+there) is ever held: a dropped CHD is always read on the scan's worker, and once the CHD reader is built it is started
+without the shared-setup lock; the window's own work never waits for the batch's share of the cores, and its build steps still
+writing keep their extension past the limit. The pack may only wait for the shared tools while a paused conversion is
+preparing them. Three helpers
 still start their process directly and are never suspended (ScummVM's game detection, curl for a cover, ccache); their own
 limits see no pause. One job object serves every pause of a converter (a process once in a job stays in it). A conversion that
 fails after a pause held it is converted again once, unchanged (same inputs, imported discoveries kept); only a second failure
@@ -227,7 +230,7 @@ goes on to the retry without the imported discoveries (`batch.py`, a judge: its 
 `freshness.JUDGE_REVISION` stays).
 
 - **What moves:** the **game stamps of every machine** (`retrorecomp/core.py`, `library.py`, `packing.py` and the machines' own
-  modules above are in them) and the **build stamps of every machine** (`packing.py` and `scummvm_build.py` are build modules):
+  modules above are in them; `chd_native.py` too for the machines that read a CHD) and the **build stamps of every machine** (`packing.py` and `scummvm_build.py` are build modules):
   every export is outdated once and is upgraded, nothing to learn again. The host stamps do not move. `core_budget.py`, `timings.py`, `conversion_pause.py`, `batch.py` (a judge) and the window's modules are in no stamp.
 - **What does not change:** what a step builds, runs or checks; a conversion never paused runs exactly as before, but for the
   processes above, which Stop now kills too.
@@ -258,7 +261,8 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   Ctrl+Backspace in play, Ctrl+Alt+S (Mute), Ctrl+Alt+`, Ctrl+Alt+T (Fast-forward), Ctrl+Alt+R on the ZX Spectrum, whose own
   Ctrl+Alt+M and Ctrl+Alt+F stay the mouse's and rapid fire's (D55, `rrhk_computer.inc`, `rrhk_zxs.inc`, `rrhk_menu.c`). A refusal
   (Escape, F4, Alt+Enter, Alt+F4) says « Screen refresh: back to the desktop's rate », a pad's answer is hidden from the game until
-  let go (from the gun's pad buttons and the computers' Start and captured mouse too), and Alt+F4 no longer cycles the display.
+  let go (from the gun's pad buttons and the computers' Start and captured mouse too, a mouse game's Button A and B
+  included), and Alt+F4 no longer cycles the display.
   Host stamps of every machine again; the **X68000's game stamp** too (`native/x68000_reference/reference_host.c` reads the latch).
 
 ## Every machine with the host kit: the F1 page (next release)

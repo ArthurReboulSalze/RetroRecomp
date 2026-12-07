@@ -562,7 +562,7 @@ int main(int argc, char **argv) {
     const int code = rrhk_main(&machine, "Gun game", 2);
     if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 37));
     else if (choice) CHECK(step >= 5);
-    else if (three) CHECK(step >= 6);
+    else if (three) CHECK(step >= 10);
     else if (absolute) CHECK(step == 9);
     else if (border) CHECK(step == 12);
     else if (two) {
