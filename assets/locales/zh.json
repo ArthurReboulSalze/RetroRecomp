@@ -1359,6 +1359,7 @@
     "coleco_bios_label": "ColecoVision：你自己的 BIOS（8 KiB，必需）",
     "zxs_rom128_label": "ZX Spectrum：你自己的 128K ROM（32 KiB，或同一文件夹中两个 16 KiB 的文件，可选）",
     "md_realtec_mapper": "不支持 Realtec 映射器。",
+    "megacd_jp_needs_mega_cd_2": "日本光盘需要 Mega-CD 2 的 BIOS（2.00 或更新）。",
     "md_prototype_no_header": "不支持没有 Mega Drive 文件头的原型版。",
     "amiga_several_slaves": "包含多个 WHDLoad slave ({log})：每个压缩包应只含一个安装。",
     "queue_pill": "队列中：{count}",

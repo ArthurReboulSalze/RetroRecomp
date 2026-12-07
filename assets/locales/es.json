@@ -1359,6 +1359,7 @@
     "coleco_bios_label": "ColecoVision: tu propia BIOS (8 KiB, obligatoria)",
     "zxs_rom128_label": "ZX Spectrum: tu propia ROM 128K (32 KiB, o sus dos mitades de 16 KiB juntas, opcional)",
     "md_realtec_mapper": "Mapper Realtec, no compatible.",
+    "megacd_jp_needs_mega_cd_2": "Los discos japoneses necesitan una BIOS de Mega-CD 2 (2.00 o posterior).",
     "md_prototype_no_header": "Prototipo sin cabecera de Mega Drive, no compatible.",
     "amiga_several_slaves": "contiene varios slaves de WHDLoad ({log}): se espera una sola instalación por archivo.",
     "queue_pill": "{count} en cola",
