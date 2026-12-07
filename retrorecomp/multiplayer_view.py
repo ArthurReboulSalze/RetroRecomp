@@ -437,9 +437,15 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
             self.leave_room()
             self.show('entry')
 
-    def ask_close(self):
-        if self.role is not None and not messagebox.askyesno(
-                self.tr('mp_title'), self.tr('mp_ask_leave_host' if self.role == 'host' else 'mp_ask_leave'), parent=self.window):
+    def ask_close(self, app_closing=False):
+        """Leave the room first, once the player said yes. `app_closing`: the converter itself is closing (its X), and the
+        question says so: « Close the room? » alone read as closing this window only (Arthur, 8 Dec 2026: he went on to the
+        closing card's « Recompile, then close » and the converter closed)."""
+        if app_closing:
+            key = 'mp_ask_close_app_host' if self.role == 'host' else 'mp_ask_close_app'
+        else:
+            key = 'mp_ask_leave_host' if self.role == 'host' else 'mp_ask_leave'
+        if self.role is not None and not messagebox.askyesno(self.tr('mp_title'), self.tr(key), parent=self.window):
             return False
         self.close()
         return True

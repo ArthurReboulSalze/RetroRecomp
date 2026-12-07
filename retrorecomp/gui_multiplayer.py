@@ -148,4 +148,4 @@ class MultiplayerMixin:
                 return True
         except Exception:
             return True
-        return window.ask_close()
+        return window.ask_close(app_closing=True)       # the question names the converter closing, not the room alone

@@ -234,7 +234,7 @@ class ClosingCard:
         left, right = self.card(cards, 'CcOutlined', 14), self.card(cards, 'CcCard', 14)
         left.grid(row=0, column=0, sticky='nsew', padx=(0, 6))
         right.grid(row=0, column=1, sticky='nsew', padx=(6, 0))
-        self.go = ttk.Button(left, text=tr('closing_recompile', games=len(self.games)), style='CcGoldCard.TButton',
+        self.go = ttk.Button(left, text=tr('closing_recompile_one' if len(self.games) == 1 else 'closing_recompile', games=len(self.games)), style='CcGoldCard.TButton',
                              command=self.recompile)
         self.label(left, tr('closing_card_recompile' if self.sending else 'closing_recompile_note_soon'), wrap=300,
                    bg=CARD).pack(anchor='n', fill='x', expand=True)
