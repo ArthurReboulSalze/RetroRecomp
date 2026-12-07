@@ -686,5 +686,94 @@ class StateLoadTests(unittest.TestCase):
         self.assertFalse(host._may_load())
 
 
+class FakeLateDriver:
+    def __init__(self, **state):
+        self.state = {'paused': None, 'joining': {}, 'watchers': [], 'vacant': [1], **state}
+        self.calls = []
+
+    def snapshot(self):
+        return dict(self.state)
+
+    def cancel_join(self, seat, why):
+        self.calls.append(('cancel', seat))
+
+    def let_in(self, seat, token):
+        self.calls.append(('let_in', seat))
+
+    def let_watch(self, seat, token):
+        self.calls.append(('let_watch', seat))
+
+
+class FakeLateRoom:
+    def __init__(self):
+        self.calls = []
+
+    def may_let_in(self, guest):
+        return None
+
+    def late_settled(self, guest, what, seat=None):
+        self.calls.append((guest, what, seat))
+
+
+class WorkerLetInTests(unittest.TestCase):
+    """Review 2 of the late join: « Invite to play » refused leaves no ghost spectator (NEW-1); `late` is changed under its lock
+    (NEW-2). The worker's own code, its driver and room faked (no process, no socket)."""
+    KARL, WATCHER = 2, 2                        # Karl (guest 2) watches as spectator id 2 of a two-seat match
+
+    def worker(self, **state):
+        from retrorecomp.netplay import room_worker
+        worker = room_worker.RoomWorker.__new__(room_worker.RoomWorker)
+        worker.lock, worker.late_lock = threading.Lock(), threading.Lock()
+        worker.events, worker.room = [], FakeLateRoom()
+        worker.emit = worker.events.append
+        driver = FakeLateDriver(**state)
+        worker.match = type('Match', (), {'host': True, 'driver': driver})()
+        worker.launched_with = {'info': type('Info', (), {'seats': 2})()}
+        worker.late = {self.WATCHER: {'guest': self.KARL, 'token': 1, 'watch': True}}
+        return worker, driver
+
+    def test_an_invite_while_paused_is_refused_and_the_spectator_keeps_watching(self):
+        worker, driver = self.worker(paused=[300, [0]])
+        worker._let_in({'guest': self.KARL}, watch=False)
+        self.assertEqual(worker.events, [{'event': 'late_join', 'guest': self.KARL, 'what': 'refused', 'reason': 'the match is paused'}])
+        self.assertEqual((driver.calls, worker.room.calls), ([], []))
+        self.assertIn(self.WATCHER, worker.late)                            # still its spectator id
+
+    def test_an_invite_retires_the_spectator_id_in_the_driver_and_the_room_before_the_seat_is_asked(self):
+        worker, driver = self.worker()
+        worker._let_in({'guest': self.KARL}, watch=False)
+        self.assertEqual(driver.calls, [('cancel', self.WATCHER), ('let_in', 1)])
+        self.assertEqual(worker.room.calls, [(self.KARL, 'left', self.WATCHER)])        # the room: he waits until he plays
+        self.assertEqual(set(worker.late), {1})
+        # the driver refuses the seat (another export in flight, the rate limit): nothing is left behind, the id is free again
+        worker._on_join(1, 'refused', {'reason': 'another player is being let in'})
+        self.assertEqual(worker.late, {})
+        worker._let_in({'guest': 3}, watch=True)                            # Zoé watches: she gets the id Karl had
+        self.assertEqual(driver.calls[-1], ('let_watch', self.WATCHER))
+
+    def test_the_lets_in_and_the_drivers_events_change_late_under_one_lock(self):
+        worker, _driver = self.worker(vacant=[])
+        stop = threading.Event()
+        errors = []
+
+        def events():
+            while not stop.is_set():
+                try:
+                    with worker.late_lock:
+                        worker.late[7] = {'guest': 5, 'token': 0, 'watch': True}
+                    worker._on_join(7, 'left', {})
+                except Exception as error:      # noqa: BLE001 - what the converter's thread would have swallowed
+                    errors.append(error)
+        thread = threading.Thread(target=events, daemon=True)
+        thread.start()
+        try:
+            for _ in range(2000):
+                worker._let_in({'guest': self.KARL}, watch=False)       # no seat: it walks `late` and stops there
+        finally:
+            stop.set()
+            thread.join(10)
+        self.assertEqual(errors, [])
+
+
 if __name__ == '__main__':
     unittest.main()

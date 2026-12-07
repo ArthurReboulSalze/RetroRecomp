@@ -129,7 +129,7 @@ def survives(game: SessionGame, image: bytes, token: int, frames: int = 60) -> t
                 code, text = pipe.parse_refused(payload)
                 if ran == 0 and code == pipe.REFUSED_SNAPSHOT:
                     return 'refused', ''
-                return 'refused', '' if ran else f'refused with code {code} ({text}), not a snapshot refusal'
+                return ('refused after frames', '') if ran else ('refused', f'refused with code {code} ({text}), not a snapshot refusal')
             if kind == pipe.MSG_LOCAL:
                 frame = struct.unpack_from('<I', payload)[0]
                 game.send(pipe.run(frame, [0] * ports))

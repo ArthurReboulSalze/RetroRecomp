@@ -175,6 +175,8 @@ class GuestLate:
         seated = running is not None and running.launch.seat < running.launch.seats
         if (not self.lobby.may_be_let_in() or seated or self._late is not None or launch.match_id < self._last_match):
             self._counters.count('launch_ignored')
+            if self._late is None:              # its image follows all the same: read, never kept, never counted (review 2, S2)
+                self._late = {'swallow': True, 'size': None}
             return
         self._last_match = launch.match_id
         proven = self._late_proven if self._late_proven is not None else late_join.PROVEN_MACHINES
@@ -206,7 +208,7 @@ class GuestLate:
         self._emit({'event': 'launch_refused', 'match_id': launched.launch.match_id if launched else 0, 'detail': why})
 
     def _late_reset(self) -> None:
-        """BACK or END: whatever late launch was under way is over (a stale one would refuse every later LAUNCH_LATE)."""
+        """BACK: whatever late launch was under way is over (a stale one would refuse every later LAUNCH_LATE)."""
         self._late = None
 
     def _late_complete(self) -> None:

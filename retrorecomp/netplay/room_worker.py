@@ -122,6 +122,7 @@ class RoomWorker:
         self.pending: dict | None = None        # a host's launch waiting for every guest, or a guest's waiting for its converter
         self.launched_with: dict | None = None  # the host: what the running match was launched with (a late member's LAUNCH_LATE)
         self.late: dict[int, dict] = {}         # the host: seat or spectator id -> the member being let in (guest, token, watch)
+        self.late_lock = threading.Lock()       # `late` is changed by the converter's calls and by the driver's events
         self._last_launch: tuple | None = None  # the host's last launch call ('lobby' or 'launch', message): a relaunch repeats it
         self.inbox: queue.Queue = queue.Queue()
         self.finished = threading.Event()       # the room is over: the converter said so, or went away
@@ -384,7 +385,8 @@ class RoomWorker:
                                      pending['values'], self.tests)
             self.launched_with = {'info': info, 'identity': pending.get('identity'), 'save': pending.get('save'),
                                   'net': pending['net']}
-            self.late = {}
+            with self.late_lock:
+                self.late = {}
             match = self._run_match(info.match_id, pending['game'], settings, self._link(), True, pending.get('session'))
             match.driver.on_join = lambda seat, what, data: self.inbox.put(('join', (seat, what, data)))
         except Exception as error:
@@ -668,30 +670,43 @@ class RoomWorker:
             self.emit({'event': 'late_join', 'guest': guest, 'what': 'refused', 'reason': why})
             return
         state = match.driver.snapshot()
-        busy = {int(seat) for seat in state['joining']} | set(self.late)
-        seats = launched['info'].seats
-        if watch:
-            free = [ident for ident in range(seats, seats + late_join.MAX_WATCHERS)
-                    if ident not in busy and ident not in state['watchers']]
-        else:
-            free = [seat for seat in state['vacant'] if seat not in busy]
-        if not free:
+        if state['paused']:                     # the driver would refuse it: nothing is retired or spent (review 2, NEW-1)
+            self.emit({'event': 'late_join', 'guest': guest, 'what': 'refused', 'reason': 'the match is paused'})
+            return
+        token = int.from_bytes(os.urandom(8), 'little')
+        with self.late_lock:
+            busy = {int(seat) for seat in state['joining']} | set(self.late)
+            seats = launched['info'].seats
+            if watch:
+                free = [ident for ident in range(seats, seats + late_join.MAX_WATCHERS)
+                        if ident not in busy and ident not in state['watchers']]
+            else:
+                free = [seat for seat in state['vacant'] if seat not in busy]
+            seat = free[0] if free else None
+            retired = [] if watch or seat is None else [
+                ident for ident, entry in self.late.items() if entry['guest'] == guest and entry['watch']]
+            for ident in retired:
+                del self.late[ident]
+            if seat is not None:
+                self.late[seat] = {'guest': guest, 'token': token, 'watch': watch}
+        if seat is None:
             self.emit({'event': 'late_join', 'guest': guest, 'what': 'refused',
                        'reason': 'no spectator place is free' if watch else 'no seat is free'})
             return
-        seat = free[0]
-        if not watch:       # a spectator invited to play: its spectator id leaves the driver first (the same queue, in order)
-            for ident in [ident for ident, entry in self.late.items() if entry['guest'] == guest and entry['watch']]:
-                self.late.pop(ident, None)
-                match.driver.cancel_join(ident, 'invited to play')
-        token = int.from_bytes(os.urandom(8), 'little')
-        self.late[seat] = {'guest': guest, 'token': token, 'watch': watch}
+        for ident in retired:
+            # a spectator invited to play: its spectator id leaves the driver first (the same queue, in order) and the room
+            # at once (review 2, NEW-1): if the seat is then refused, the member waits again, no ghost id is left watching
+            match.driver.cancel_join(ident, 'invited to play')
+            self.room.late_settled(guest, 'left', ident)
         (match.driver.let_watch if watch else match.driver.let_in)(seat, token)
 
     def _on_join(self, seat: int, what: str, data: dict) -> None:
         """The host's driver on a member being let in (its own thread hands it here): the image goes to the room, the outcome
         to the room's lobby and to the window."""
-        entry = self.late.get(seat)
+        with self.late_lock:
+            entry = self.late.get(seat)
+            if entry is not None and what in ('dropped', 'left', 'refused'):
+                del self.late[seat]
         with self.lock:
             match, launched = self.match, self.launched_with
         if entry is None or match is None or launched is None:
@@ -715,10 +730,8 @@ class RoomWorker:
                 reason = refusal.reason
         elif what in ('joined', 'watching'):
             self.room.late_settled(guest, what, seat)
-        elif what in ('dropped', 'left', 'refused'):
-            self.late.pop(seat, None)
-            if what != 'refused':
-                self.room.late_settled(guest, what, seat)
+        elif what in ('dropped', 'left'):
+            self.room.late_settled(guest, what, seat)
         self.emit({'event': 'late_join', 'guest': guest, 'seat': seat, 'what': what, 'reason': reason})
 
     def _on_late(self, late: control.LaunchLate) -> None:
