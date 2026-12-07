@@ -4,6 +4,7 @@
 #include <string.h>
 #include "cyc_core.h"
 #include "cyc_run.h"
+#include "cyc_trace.h"
 #include "cpu6502.h"
 #include "hw_internal.h"
 #include "retro_nes.h"
@@ -137,6 +138,117 @@ static int sprites_checks(void){
     }
     return 0;
 }
+/* ---- The MMC3's interrupt (mapper 4), `4 irq` ----
+ * An authored 6502 program in the fixed bank, run by the interpreter. Its main loop draws actions from a table of pseudo-random
+ * bytes: the PPU's pattern tables and 8x16 sprites, rendering off in the middle of a line, A12 toggled through $2006 and $2007,
+ * latch 0 and small latches, $C001, $E000 and $E001 anywhere, OAM DMA, delays of every length. Its handler acknowledges and
+ * re-arms. At the end of every CPU cycle the engine's own trace hook reads the cartridge's IRQ output and the line the CPU
+ * sampled, without synchronizing anything: a deferred clock that caught up late shows the interrupt after the eager one. Printed:
+ * the cycle of every rise of the output, then the CPU's bus and instruction trace and the per-cycle history of both signals. */
+static uint8_t *irq_bank;static unsigned irq_at;
+static void b1(unsigned v){irq_bank[irq_at-0xE000]=(uint8_t)v;irq_at++;}
+static void b2(unsigned op,unsigned v){b1(op);b1(v);}
+static void b3(unsigned op,unsigned a){b1(op);b1(a);b1(a>>8);}
+static void back(unsigned op,unsigned to){b1(op);b1(to-(irq_at+1));}
+static unsigned ahead(unsigned op){b1(op);b1(0);return irq_at-1;}
+static void land(unsigned at){irq_bank[at-0xE000]=(uint8_t)(irq_at-(at+1));}
+static void irq_program(uint8_t *bank){
+    enum{NEXT=0xE700,LOW=0xE800,HIGH=0xE810};
+    irq_bank=bank;irq_at=0xE000;
+    b1(0x78);b1(0xD8);b2(0xA2,0xFF);b1(0x9A);                         /* SEI CLD LDX #$FF TXS */
+    b2(0xA9,0);b3(0x8D,0x2000);b3(0x8D,0x2001);b3(0x8D,0x4015);b2(0xA9,0x40);b3(0x8D,0x4017);   /* the APU never interrupts */
+    b2(0xA9,0);b2(0x85,0x10);b2(0xA9,0xF0);b2(0x85,0x11);              /* the action table's pointer */
+    b3(0x2C,0x2002);
+    for(unsigned i=0;i<2;i++){const unsigned wait=irq_at;b3(0x2C,0x2002);back(0x10,wait);}
+    b2(0xA2,0);{const unsigned fill=irq_at;b3(0xBD,0xF000);b3(0x9D,0x0200);b1(0xE8);back(0xD0,fill);}
+    b2(0xA9,2);b3(0x8D,0x4014);b2(0xA9,0x1E);b3(0x8D,0x2001);b1(0x58);   /* objects everywhere, rendering, CLI */
+    const unsigned loop=irq_at;
+    b3(0x20,NEXT);b2(0x29,0x0F);b1(0xAA);b3(0xBD,LOW);b2(0x85,0x12);b3(0xBD,HIGH);b2(0x85,0x13);b3(0x6C,0x0012);
+    unsigned action[16];
+#define RR_ACTION(n) action[n]=irq_at;
+#define RR_END b3(0x4C,loop)
+    RR_ACTION(0) b3(0x20,NEXT);b2(0x29,0x38);b3(0x8D,0x2000);RR_END;      /* pattern tables, 8x16 */
+    RR_ACTION(1) b3(0x20,NEXT);b2(0x09,0x18);b3(0x8D,0x2001);RR_END;      /* rendering on */
+    RR_ACTION(2) b3(0x20,NEXT);b2(0x29,0x18);b3(0x8D,0x2001);RR_END;      /* rendering off or half off, anywhere */
+    RR_ACTION(3) b2(0xA9,0);b3(0x8D,0x2001);b2(0xA2,6);                   /* A12 through $2006, blanked */
+    {const unsigned toggle=irq_at;b3(0x20,NEXT);b2(0x29,0x10);b3(0x8D,0x2006);b2(0xA9,0);b3(0x8D,0x2006);
+     b3(0x20,NEXT);b2(0x29,0x07);b1(0xA8);{const unsigned wait=irq_at;b1(0x88);back(0x10,wait);}b1(0xCA);back(0xD0,toggle);}
+    b2(0xA9,0x1E);b3(0x8D,0x2001);RR_END;
+    RR_ACTION(4) b3(0x20,NEXT);b2(0x29,0x1F);b3(0x8D,0x2006);b3(0x20,NEXT);b3(0x8D,0x2006);b3(0xAD,0x2007);b3(0x8D,0x2007);RR_END;
+    RR_ACTION(5) b3(0x20,NEXT);b2(0x29,0x07);b3(0x8D,0xC000);RR_END;      /* a small latch */
+    RR_ACTION(6) b2(0xA9,0);b3(0x8D,0xC000);b3(0x8D,0xC001);RR_END;       /* latch 0 */
+    RR_ACTION(7) b3(0x8D,0xC001);RR_END;
+    RR_ACTION(8) b3(0x8D,0xE000);RR_END;
+    RR_ACTION(9) b3(0x8D,0xE001);RR_END;
+    RR_ACTION(10) b3(0x8D,0xE000);b3(0x8D,0xE001);b1(0x58);RR_END;
+    RR_ACTION(11) b3(0x20,NEXT);b1(0xAA);b1(0xE8);{const unsigned wait=irq_at;b1(0xCA);back(0xD0,wait);}RR_END;
+    RR_ACTION(12) b2(0xA2,0);b2(0xA0,4);{const unsigned wait=irq_at;b1(0xCA);back(0xD0,wait);b1(0x88);back(0xD0,wait);}RR_END;
+    RR_ACTION(13) b3(0x2C,0x2002);b3(0x8D,0xE001);RR_END;
+    RR_ACTION(14) b2(0xA9,2);b3(0x8D,0x4014);RR_END;                      /* DMA cycles */
+    RR_ACTION(15) b1(0xEA);b2(0xA5,0);b3(0xBD,0x10FF);b2(0xE6,0x14);b1(0x48);b1(0x68);b1(0xEA);RR_END;   /* other lengths */
+#undef RR_ACTION
+#undef RR_END
+    const unsigned irq=irq_at;
+    b1(0x48);b1(0x8A);b1(0x48);b1(0x98);b1(0x48);b3(0x8D,0xE000);b2(0xE6,0x20);
+    b3(0x20,NEXT);b2(0x29,0x07);
+    {const unsigned leave=ahead(0xF0);b2(0xC9,0x04);const unsigned arm=ahead(0x90);
+     b3(0x20,NEXT);b2(0x29,0x1F);b3(0x8D,0xC000);
+     land(arm);b3(0x8D,0xE001);land(leave);}
+    b1(0x68);b1(0xA8);b1(0x68);b1(0xAA);b1(0x68);b1(0x40);
+    const unsigned nmi=irq_at;b1(0x40);
+    irq_at=NEXT;                                                         /* A = the next byte of $F000-$F7FF, X kept */
+    b2(0xA0,0);b2(0xB1,0x10);b1(0x48);b2(0xE6,0x10);
+    {const unsigned done=ahead(0xD0);b2(0xE6,0x11);b2(0xA5,0x11);b2(0xC9,0xF8);const unsigned inside=ahead(0xD0);
+     b2(0xA9,0xF0);b2(0x85,0x11);land(done);land(inside);}
+    b1(0x68);b1(0x60);
+    for(unsigned i=0;i<16;i++){bank[LOW-0xE000+i]=(uint8_t)action[i];bank[HIGH-0xE000+i]=(uint8_t)(action[i]>>8);}
+    bank[0x1FFA]=(uint8_t)nmi;bank[0x1FFB]=(uint8_t)(nmi>>8);bank[0x1FFC]=0;bank[0x1FFD]=0xE0;
+    bank[0x1FFE]=(uint8_t)irq;bank[0x1FFF]=(uint8_t)(irq>>8);
+}
+static uint64_t irq_history;static unsigned irq_rises[7];static uint32_t irq_2006_at,irq_e001_at;
+static uint8_t irq_out_was,irq_w2000,irq_w2001,irq_wc000;
+static void irq_hook(const CycTraceCycle *c){
+    if(c->kind=='W'&&!c->dma){
+        if(c->addr==0x2000)irq_w2000=c->value;else if(c->addr==0x2001)irq_w2001=c->value;
+        else if(c->addr==0x2006)irq_2006_at=c->index;else if(c->addr==0xC000)irq_wc000=c->value;
+        else if(c->addr==0xE001)irq_e001_at=c->index;
+    }
+    const unsigned out=hw_cart.m.irq_out!=0,line=hw_irq_line()?1u:0u;
+    irq_history=(irq_history^(out|line<<1))*1099511628211ULL;
+    if(out&&!irq_out_was){
+        printf("R %u\n",(unsigned)c->index);
+        irq_rises[0]++;irq_rises[1]+=(irq_w2000&0x20)!=0;irq_rises[2]+=(irq_w2000&0x10)!=0;
+        irq_rises[3]+=(irq_w2001&0x18)==0;irq_rises[4]+=irq_wc000==0;
+        irq_rises[5]+=c->index-irq_2006_at<40;irq_rises[6]+=c->index-irq_e001_at<40;
+    }
+    irq_out_was=(uint8_t)out;
+}
+static int irq_checks(void){
+    const size_t size=16+65536;uint8_t *rom=calloc(1,size);if(!rom)return 2;
+    memcpy(rom,"NES\032",4);rom[4]=4;rom[6]=0x40;memset(rom+16,0xea,65536);
+    uint8_t *bank=rom+16+7*8192;irq_program(bank);
+    cyc_trace_cycle_hook=irq_hook;
+    for(unsigned run=0;run<4;run++){
+        seed=0x51f0a3c5u+run*104729u;
+        for(unsigned i=0;i<2048;i++)bank[0x1000+i]=(uint8_t)(next_value()>>13);
+        cyc_trace_enabled=false;if(!cyc_load_ines(rom,size))return 3;
+        for(unsigned align=0;align<4;align++){
+            cyc_trace_enabled=false;cyc_power_on((uint8_t)align);cyc_run_power_on();
+            for(size_t i=0;i<hw_cart.chr_len;i++)hw_cart.chr[i]=(uint8_t)(next_value()>>7);
+            for(unsigned i=0;i<sizeof(ppu.ciram);i++)ppu.ciram[i]=(uint8_t)(next_value()>>5);
+            cyc_trace_hash=0;cyc_trace_cycle=0;irq_history=0;irq_out_was=0;irq_w2000=irq_w2001=irq_wc000=0;
+            irq_2006_at=irq_e001_at=0;cyc_trace_enabled=true;
+            for(unsigned block=0;block<200;block++){
+                for(unsigned k=0;k<1000;k++)cpu_interp_step();
+                printf("T %u %u %u %llu %04x %016llx %016llx\n",run,align,block,(unsigned long long)cyc_cycle_count(),
+                    (unsigned)cpu.pc,(unsigned long long)cyc_trace_hash,(unsigned long long)irq_history);
+            }
+        }
+    }
+    cyc_trace_enabled=false;free(rom);
+    printf("C %u %u %u %u %u %u %u\n",irq_rises[0],irq_rises[1],irq_rises[2],irq_rises[3],irq_rises[4],irq_rises[5],irq_rises[6]);
+    return 0;
+}
 int main(int argc,char **argv){
     unsigned mapper=argc>1?(unsigned)atoi(argv[1]):0;
     size_t prg=mapper==0?32768:mapper==153?524288:65536,size=16+prg;
@@ -152,6 +264,7 @@ int main(int argc,char **argv){
     if(getenv("RR_NES_CHECK_EXACT"))rr_nes_exact=true;   /* the run-time switch of the fast machine (retro_nes.h): compared with the original too */
     if(argc>2&&!strcmp(argv[2],"apu"))return apu_checks(mapper);
     if(argc>2&&!strcmp(argv[2],"sprites"))return sprites_checks();
+    if(argc>2&&!strcmp(argv[2],"irq"))return irq_checks();
 #if RR_NES_FAST_PPU
     if(argc>2&&!strcmp(argv[2],"extra"))return extra_sprites_check();
     if(argc>2&&!strcmp(argv[2],"engaged")){ /* whether this board runs the deferred clock, and does defer edges */

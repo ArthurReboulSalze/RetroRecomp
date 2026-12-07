@@ -509,6 +509,28 @@ def _mmc3_dot_cycle(source: str) -> str:
         ' * cycle the dot belongs to, not the flush\'s. The eager clock keeps hw.cycles. */\n'
         'static inline uint64_t rr_mmc3_now(void) { return rr_ppu_lazy ? rr_ppu_dot_cycle : hw.cycles; }\n'
         'typedef char rr_mmc3_filter_pinned[(MMC3_A12_FILTER_CYCLES == 3) ? 1 : -1];\n')
+    # Self-test builds only (RR_NES_MMC3_CHECKS): the IRQ must not rise on a dot before the cycle the clock had to catch up by.
+    source = replace_once(source,
+        'static void mmc3_clock_irq(void)\n',
+        '#ifdef RR_NES_MMC3_CHECKS\n'
+        '#include <stdio.h>\n'
+        '#include <stdlib.h>\n'
+        'static void rr_mmc3_check_rise(void)\n'
+        '{\n'
+        '    if (rr_ppu_lazy && !hw_cart.m.irq_out && rr_ppu_deadline != UINT64_MAX && rr_ppu_dot_cycle < rr_ppu_deadline) {\n'
+        '        fprintf(stderr, "MMC3 deadline broken: the IRQ rose at cycle %llu, before %llu\\n",\n'
+        '                (unsigned long long)rr_ppu_dot_cycle, (unsigned long long)rr_ppu_deadline);\n'
+        '        exit(70);\n'
+        '    }\n'
+        '}\n'
+        '#define RR_MMC3_CHECK_RISE() rr_mmc3_check_rise()\n'
+        '#else\n'
+        '#define RR_MMC3_CHECK_RISE() ((void)0)\n'
+        '#endif\n'
+        'static void mmc3_clock_irq(void)\n')
+    source = replace_once(source,
+        '        if (hw_cart.mapper != 48) hw_cart.m.irq_out = 1;\n',
+        '        if (hw_cart.mapper != 48) { RR_MMC3_CHECK_RISE(); hw_cart.m.irq_out = 1; }\n')
     source = replace_once(source,
         '            hw_cart.m.a12_low_cycle = hw.cycles;\n',
         '            hw_cart.m.a12_low_cycle = rr_mmc3_now();\n')

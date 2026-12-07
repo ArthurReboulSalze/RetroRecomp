@@ -44,6 +44,17 @@ static unsigned rr_ppu_compute_room(void)
     return edges > 2u ? edges - 2u : 1u;
 }
 
+/* Self-test builds (RR_NES_MMC3_CHECKS): every pending edge has its tag, or the
+ * run stops. A game compiles none of this. */
+#ifdef RR_NES_MMC3_CHECKS
+#include <stdio.h>
+#include <stdlib.h>
+#define RR_TAG_CHECK(held) do { if (RR_NES_MAPPER == 4 && !(held)) { \
+    fputs("MMC3 edge tags out of step with the pending edges\n", stderr); exit(70); } } while (0)
+#else
+#define RR_TAG_CHECK(held) ((void)0)
+#endif
+
 /* The tags exist for mapper 4 only. A converted game knows its mapper at compile
  * time, so every other board compiles none of this: no tag, no cap, no deadline.
  *
@@ -51,6 +62,7 @@ static unsigned rr_ppu_compute_room(void)
 static void rr_ppu_edge_next(void)
 {
     if (RR_NES_MAPPER != 4) return;
+    RR_TAG_CHECK(rr_ppu_edge_n >= 1u);
     rr_ppu_dot_cycle = rr_ppu_edge_cycle[rr_ppu_edge_head];
     if (rr_ppu_edge_n) {
         rr_ppu_edge_n--;
@@ -62,6 +74,7 @@ static void rr_ppu_edge_next(void)
 static void rr_ppu_edge_next_pair(void)
 {
     if (RR_NES_MAPPER != 4) return;
+    RR_TAG_CHECK(rr_ppu_edge_n >= 2u);
     rr_ppu_dot_cycle = rr_ppu_edge_cycle[rr_ppu_edge_head];
     if (rr_ppu_edge_n >= 2u) {
         rr_ppu_edge_n -= 2u;
@@ -94,13 +107,16 @@ static unsigned rr_mmc3_rises_needed(void)
  * is read with every pending dot already run (the room is only recomputed after
  * a flush or a register or cartridge access), so a12 and a12_low_cycle are the
  * values of the dot at the current position and hw.cycles is not behind it. */
+#ifndef RR_NES_MMC3_DEADLINE_SLACK
+#define RR_NES_MMC3_DEADLINE_SLACK 0u   /* the self-test's mutant sets 1, a deadline one cycle late: it must be caught */
+#endif
 static uint64_t rr_ppu_mmc3_deadline(void)
 {
     if (RR_NES_MAPPER != 4 || !hw_cart.m.irq_enable || hw_cart.m.irq_out) return UINT64_MAX;
     const uint64_t first = !hw_cart.m.a12
         ? (hw_cart.m.a12_low_cycle + 3u > hw.cycles ? hw_cart.m.a12_low_cycle + 3u : hw.cycles)
         : hw.cycles + 3u;
-    return first + (uint64_t)(rr_mmc3_rises_needed() - 1u) * 3u;
+    return first + (uint64_t)(rr_mmc3_rises_needed() - 1u) * 3u + RR_NES_MMC3_DEADLINE_SLACK;
 }
 
 /* The room the clock may wait for, and the cycle it must flush by. The room cap
@@ -918,6 +934,7 @@ static bool rr_ppu_block(void)
 void rr_ppu_flush(void)
 {
     unsigned n = rr_ppu_due;
+    RR_TAG_CHECK(rr_ppu_edge_n == n);
     rr_ppu_due = 0;
     if (n && !rr_ppu_next_dot) {
         rr_ppu_edge_next();

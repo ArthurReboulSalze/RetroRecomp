@@ -6,6 +6,7 @@ must still be the original's."""
 from pathlib import Path
 import json
 import os
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +29,31 @@ def traces_for(project, config, mapper, args, timeout, stem):
         (project / f'{variant}{"-exact" if exact else ""}-{stem}.txt').write_text(text, encoding='ascii')
         traces.append(text.splitlines())
     return traces
+
+
+def mmc3_irq(project, config):
+    """The authored MMC3 program (`4 irq`): the original, the deferred clock and --exact raise every interrupt on the same CPU
+    cycle with the same CPU trace; a deadline one cycle late is told apart by the traces, and stops the debug check."""
+    traces = traces_for(project, config, 4, ('irq',), 900, f'{config}-4-irq')
+    lines = traces[0]
+    if any(trace != lines for trace in traces):
+        first = next((i for i, group in enumerate(zip(*traces)) if len(set(group)) > 1), -1)
+        raise RuntimeError(f'MMC3 IRQ mismatch: config={config}, line={first}; traces in {project}')
+    counts = [int(value) for value in lines[-1].split()[1:]] if lines and lines[-1].startswith('C ') else []
+    if len(counts) != 7 or not all(counts):
+        raise RuntimeError(f'MMC3 IRQ: a scenario was not reached: {lines[-1:]}')
+    late = run([build_executable(project / 'build', f'late{config}'), '4', 'irq'], timeout=900).splitlines()
+    rises, late_rises = ([line for line in text if line.startswith('R ')] for text in (lines, late))
+    if rises == late_rises:
+        raise RuntimeError('MMC3 IRQ: a deadline one cycle late raised every interrupt on the same cycle: the test cannot tell')
+    stopped = subprocess.run([str(build_executable(project / 'build', f'latecheck{config}')), '4', 'irq'], capture_output=True,
+                             timeout=900, creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+    if stopped.returncode != 70 or b'MMC3 deadline broken' not in stopped.stderr:
+        raise RuntimeError(f'MMC3 IRQ: the debug check did not stop a deadline one cycle late ({stopped.returncode})')
+    names = ('rises', 'sprites_8x16', 'background_1000', 'rendering_off', 'latch_0', 'after_2006', 'after_e001')
+    return dict(config=config, mapper=4, irq_program=dict(zip(names, counts)), same_as_original=True,
+                late_deadline_first_moved_rise=next((i for i, (a, b) in enumerate(zip(rises, late_rises)) if a != b), min(len(rises), len(late_rises))),
+                debug_check_stops_it=True)
 
 
 def main():
@@ -65,11 +91,27 @@ target_include_directories({name} PRIVATE "{machine.as_posix()}" "{ROOT.as_posix
 target_compile_definitions({name} PRIVATE _CRT_SECURE_NO_WARNINGS RR_NES_PAL={pal} RR_NES_ZAPPER={zapper} RR_NES_FAST_PPU={int(variant == 'optimized')})
 target_link_libraries({name} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
 '''
+        # The deferred build also runs the MMC3's debug checks; two more builds carry a deadline one cycle late.
+        source += f'''target_compile_definitions(optimized{config} PRIVATE RR_NES_MMC3_CHECKS=1)
+'''
+        for name, checks in (('late', ''), ('latecheck', ' RR_NES_MMC3_CHECKS=1')) if not zapper else ():
+            machine = machines['optimized']
+            source += f'''add_executable({name}{config} "{machine.as_posix()}/hw_machine.c" "{machine.as_posix()}/hw_ppu.c" "{machine.as_posix()}/hw_apu.c" "{machine.as_posix()}/hw_mapper.c" "{ROOT.as_posix()}/native/nes_ppu_checks.c" $<TARGET_OBJECTS:common{config}>)
+target_include_directories({name}{config} PRIVATE "{machine.as_posix()}" "{ROOT.as_posix()}/native" "{project.as_posix()}/optimized")
+target_compile_definitions({name}{config} PRIVATE _CRT_SECURE_NO_WARNINGS RR_NES_PAL={pal} RR_NES_ZAPPER={zapper} RR_NES_FAST_PPU=1 RR_NES_MMC3_DEADLINE_SLACK=1u{checks})
+target_link_libraries({name}{config} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
+'''
     (project / 'CMakeLists.txt').write_text(source, encoding='utf-8')
     run([cmake, '-S', project, '-B', project / 'build', '-G', generator, *cmake_target_args()],
         log=project / 'build.log')
-    run([cmake, '--build', project / 'build', '--config', 'Release', '--parallel', build_jobs()],
+    only_irq = '--irq' in sys.argv[1:]   # the MMC3 interrupt checks alone
+    targets = ['--target', *(f'{name}{pal}0' for pal in (0, 1) for name in ('baseline', 'optimized', 'late', 'latecheck'))]
+    run([cmake, '--build', project / 'build', '--config', 'Release', '--parallel', build_jobs(), *(targets if only_irq else [])],
         log=project / 'build.log')
+    if only_irq:
+        for pal in (0, 1):
+            print(json.dumps(mmc3_irq(project, f'{pal}0')), flush=True)
+        return
     results = []
     for pal, zapper in configs:
         config = f'{pal}{zapper}'
@@ -122,6 +164,9 @@ target_link_libraries({name} PRIVATE ${{NESRECOMP_CYC_LIBRARIES}})
             if text != 'eager':
                 raise RuntimeError(f'Clock mode under --exact: PAL={pal}, Zapper={zapper}, mapper={mapper}: {text}, expected eager')
         print(json.dumps(dict(pal=pal, zapper=zapper, deferred_mappers=[0, 1, 2, 4] if not zapper else [])), flush=True)
+        if not zapper:
+            results.append(mmc3_irq(project, config))
+            print(json.dumps(results[-1]), flush=True)
         # Host-only extra sprites (F5): deferred (Zapper off) and eager clocks.
         text = run([build_executable(project / 'build', f'optimized{config}'), '0', 'extra'], timeout=240)
         if 'PASS' not in text:
