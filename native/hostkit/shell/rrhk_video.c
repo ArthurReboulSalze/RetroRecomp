@@ -78,7 +78,7 @@ static SDL_Rect placed(int w, int h) { return placed_mode(w, h, rrhk.fullscreen)
  * - Moved back inside the usable area when it would pass its edge.
  * Nothing in full screen, maximised or minimised, or in a test run at a fixed size (RETRORECOMP_HOST_TEST_WINDOW). */
 enum { FIT_QUIET_MS = 250, FIT_KIT_MS = 400, FIT_SHAPE_MS = 500, FIT_SCALES = 64 };
-static struct { int w, h, scale; double shape; bool pending; Uint64 quiet_at, kit_until, shape_since; } fit;
+static struct { int w, h, scale, unit_w, unit_h; double shape; bool pending, display_moved; Uint64 quiet_at, kit_until, shape_since; } fit;
 
 static bool fit_skipped(SDL_Window *win) {
     return !win || rrhk.fullscreen || getenv("RETRORECOMP_HOST_TEST_WINDOW") ||
@@ -87,20 +87,26 @@ static bool fit_skipped(SDL_Window *win) {
 /* The window sizes of the whole scales 1..n (sizes[k - 1]) whose window fits room_w x room_h; 0: none (a picture larger than the
  * room at 1x, or a placement that is not whole-pixel: no snap). The step is measured where every picture has several: the
  * rectangle in a very large output and the one an output one pixel short of it gives. */
-static int fit_scales(int room_w, int room_h, SDL_Point *sizes) {
-    /* large enough for two steps of the widest picture (2048), small enough that a Master System keeping its scale from its full
-     * 256 columns while 248 are shown still steps one at a time (16 x 8 < 256) */
+/* The picture's step at whole pixels (its size at 1x, output pixels), measured where every picture has several: the rectangle in a
+ * large output and the one an output one pixel short of it gives. Large enough for two steps of the widest picture (2048), small
+ * enough that a Master System keeping its scale from its full 256 columns while 248 are shown still steps one at a time. */
+static bool fit_step(int *unit_w, int *unit_h) {
     enum { LARGE = 4096 };
     const SDL_Rect big = placed_mode(LARGE, LARGE, 0);
-    if (big.w <= 0 || big.h <= 0) return 0;
+    if (big.w <= 0 || big.h <= 0) return false;
     const SDL_Rect next = placed_mode(big.w - 1, big.h - 1, 0);
-    const int unit_w = big.w - next.w, unit_h = big.h - next.h;
-    if (unit_w <= 0 || unit_h <= 0 || big.w % unit_w || big.h % unit_h || big.w / unit_w != big.h / unit_h) return 0;
-    int n = 0;
+    *unit_w = big.w - next.w; *unit_h = big.h - next.h;
+    return *unit_w > 0 && *unit_h > 0 && !(big.w % *unit_w) && !(big.h % *unit_h) && big.w / *unit_w == big.h / *unit_h;
+}
+/* The output sizes of the whole scales 1..n (sizes[k - 1]) that fit room_w x room_h (output pixels); 0: none (a picture larger
+ * than the room at 1x, or a placement that is not whole-pixel: no snap). Each is the smallest output that gives its scale. */
+static int fit_scales(int room_w, int room_h, SDL_Point *sizes) {
+    int unit_w = 0, unit_h = 0, n = 0;
+    if (!fit_step(&unit_w, &unit_h)) return 0;
     for (int k = 1; k <= FIT_SCALES; ++k) {
         const int pw = unit_w * k, ph = unit_h * k;
         if (pw > room_w || ph > room_h) break;
-        int cw = pw, ch = ph;                                   /* the smallest output that gives this scale */
+        int cw = pw, ch = ph;
         for (int grow = 0; grow < pw && placed_mode(cw, ch, 0).w < pw; ++grow) ++cw;
         for (int grow = 0; grow < ph && placed_mode(cw, ch, 0).h < ph; ++grow) ++ch;
         const SDL_Rect r = placed_mode(cw, ch, 0);
@@ -115,6 +121,7 @@ void rrhk_window_kit_resize(bool refit_shape) {
     fit.w = fit.h = 0;                       /* the settled size is read again once the kit's resize is over */
     if (refit_shape) { fit.shape = 0.0; fit.scale = -1; }     /* the opening: the largest multiple its size holds, first frames */
 }
+void rrhk_window_display_changed(void) { fit.display_moved = true; }   /* another screen: its own usable area */
 void rrhk_window_resized(SDL_Window *win) {
     int w = 0, h = 0;
     if (!win) return;
@@ -133,9 +140,21 @@ static void snap_to(SDL_Window *win, int w, int h, bool keep_width, int scale) {
     const int display = SDL_GetWindowDisplayIndex(win);
     const bool bounded = display >= 0 && SDL_GetDisplayUsableBounds(display, &usable) == 0;
     if (bounded) SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
-    const int n = fit_scales(usable.w - left - right, usable.h - top - bottom, sizes);
+    /* the picture is placed in output pixels, the window is sized in the window's own units (a scaled Wayland or macOS screen:
+     * two output pixels to one): the room is turned into output pixels, each size back into window units */
+    int ow = 0, oh = 0;
+    SDL_Renderer *renderer = SDL_GetRenderer(win);
+    const double px = renderer && SDL_GetRendererOutputSize(renderer, &ow, &oh) == 0 && ow > 0 && w > 0 ? (double)ow / w : 1.0;
+    const int n = fit_scales((int)((usable.w - left - right) * px), (int)((usable.h - top - bottom) * px), sizes);
+    for (int i = 0; i < n; ++i) sizes[i] = (SDL_Point){(int)(sizes[i].x / px + 0.5), (int)(sizes[i].y / px + 0.5)};
     fit.shape = rrhk_picture_shape();
+    fit_step(&fit.unit_w, &fit.unit_h);
     if (!n) { fit.w = w; fit.h = h; return; }             /* no whole-pixel size: the window stays as it is */
+    {   /* the window may go down to 1x (a computer's own minimum was larger: 1x could not be reached) */
+        int min_w = 0, min_h = 0;
+        SDL_GetWindowMinimumSize(win, &min_w, &min_h);
+        if (min_w > sizes[0].x || min_h > sizes[0].y) SDL_SetWindowMinimumSize(win, sizes[0].x, sizes[0].y);
+    }
     int k = scale;
     if (k < 0) {                                           /* the opening: never taller than the kit opened it */
         k = 1;
@@ -175,12 +194,25 @@ void rrhk_window_fit_tick(SDL_Window *win) {
     if (shape <= 0.0) return;
     if (fit.pending) {
         if (now - fit.quiet_at < FIT_QUIET_MS) return;
+        /* a pause in a drag that is still going (Linux and others send its events live): the button is still held */
+        if (SDL_GetGlobalMouseState(NULL, NULL) & SDL_BUTTON_LMASK) { fit.quiet_at = now; return; }
         fit.pending = false;
         snap_to(win, w, h, (long long)llabs((long long)w - fit.w) * fit.h >= (long long)llabs((long long)h - fit.h) * fit.w, 0);
         return;
     }
-    if (fit.shape > 0.0 && fabs(shape - fit.shape) <= fit.shape * 0.005) { fit.shape_since = 0; return; }
-    if (fit.shape > 0.0) {                       /* a new shape: once it holds (a game switching modes back and forth waits) */
+    if (fit.display_moved) {                     /* another screen: the multiple nearest the height that this one holds */
+        fit.display_moved = false;
+        snap_to(win, w, h, false, 0);
+        return;
+    }
+    /* the picture's shape or its step at 1x (an interlaced mode: the same shape, twice the step) */
+    int unit_w = 0, unit_h = 0;
+    const bool step = fit_step(&unit_w, &unit_h);
+    if (fit.shape > 0.0 && fabs(shape - fit.shape) <= fit.shape * 0.005 && (!step || (unit_w == fit.unit_w && unit_h == fit.unit_h))) {
+        fit.shape_since = 0;
+        return;
+    }
+    if (fit.shape > 0.0) {                       /* a new picture: once it holds (a game switching modes back and forth waits) */
         if (!fit.shape_since) fit.shape_since = now;
         if (now - fit.shape_since < FIT_SHAPE_MS) return;
     }

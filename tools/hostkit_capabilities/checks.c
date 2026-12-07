@@ -999,10 +999,37 @@ static void window_fit_script(void) {
         SDL_GetWindowSize(win, &w, &h);
         fprintf(stderr, "[check] window fit, the kit's own size: window %dx%d\n", w, h);
         CHECK(w == k0 * uw + 50 && h == k0 * uh);
+        {   /* another screen (review F4): the window snaps again, to the multiple nearest its height */
+            SDL_Event event;
+            memset(&event, 0, sizeof event);
+            event.type = SDL_WINDOWEVENT; event.window.event = SDL_WINDOWEVENT_DISPLAY_CHANGED; event.window.windowID = SDL_GetWindowID(win);
+            SDL_PushEvent(&event);
+        }
+        break;
+    case 8: if (fit_waiting(500)) break;
+        window_is("another screen", k0 * uw, k0 * uh);
+        /* a computer's own minimum above 1x (review F2): 1x is still reached */
+        SDL_SetWindowMinimumSize(win, uw + 80, uh + 100);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, uw / 3, h);
+        break;
+    case 9: if (fit_waiting(500)) break;
+        window_is("1x under a larger minimum", uw, uh);
+        /* the same shape, twice the step (review F1: an interlaced mode): the window snaps again, nearest its height */
+        rrhk_window_kit_resize(false);
+        SDL_SetWindowSize(win, 3 * uw, 3 * uh);
+        break;
+    case 10: if (fit_waiting(600)) break;
+        scale = 2; draw_picture();
+        break;
+    case 11: if (fit_waiting(1200)) break;
+        window_is("twice the step", 2 * uw, 2 * uh);
+        CHECK(rrhk_window_fit_state(NULL, NULL) == 1);              /* 1x of the doubled picture */
+        scale = 1; draw_picture();
         rrhk_window_kit_resize(false);
         SDL_SetWindowSize(win, k0 * uw, k0 * uh);                           /* the next runs open at the size they always had */
         break;
-    case 8: if (fit_waiting(500)) break;
+    case 12: if (fit_waiting(500)) break;
         stop = true; break;
     default: break;
     }
@@ -4057,7 +4084,7 @@ int main(int argc, char **argv) {
     /* 5a bis. D63: the picture fills the window, the window takes its shape when resized */
     begin(window_fit_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 9);
+    CHECK(step >= 13);
     /* 5b. D45: Alt+Enter. */
     plain.settings_loaded = NULL; plain.keyboard_pad = keyboard_pad;
     CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"0", rrhk_ui()->ini_file));      /* (the runs before used F4); no mode: the pixel-perfect one */

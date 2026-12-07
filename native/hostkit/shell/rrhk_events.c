@@ -346,6 +346,8 @@ void rrhk_speed_combos(void) {
 
 /* The speed events that come before everything else, so that a key released in a menu or a lost window never stays held. */
 static void speed_event(const SDL_Event *event) {
+    /* D63: another display, another usable area: the window snaps again (whatever Sync to display does below) */
+    if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) rrhk_window_display_changed();
     const SDL_Scancode pressed = event->type == SDL_KEYDOWN || event->type == SDL_KEYUP ? event->key.keysym.scancode : SDL_SCANCODE_UNKNOWN;
     if (event->type == SDL_KEYUP && pressed == fast_key) { rrhk.fast_hold &= ~HOLD_KEY; fast_key = SDL_SCANCODE_UNKNOWN; }
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && rrhk_kit_press(pressed, event->key.keysym.mod) == RRHK_KIT_FAST &&
