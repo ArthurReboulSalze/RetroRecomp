@@ -1,5 +1,6 @@
 {
   "runtime": {
+    "F5  Flicker reduction": "F5  Anti-scintillement",
     "Internal resolution": "Résolution interne",
     "1x (native)": "1x (native)",
     "On": "Oui",
@@ -82,7 +83,6 @@
     "F3  Next filter": "F3  Changer le filtre",
     "F4  Window / Pixel / Fit": "F4  Fenetre / Pixels / Ajuste",
     "F5  Monochrome / classic green": "F5  Monochrome / vert classique",
-    "F5  Reduce sprite flicker": "F5  Reduire le scintillement",
     "F5 Enhanced Neo Geo: OFF": "F5 Neo Geo amelioree : NON",
     "F5 Enhanced Neo Geo: ON": "F5 Neo Geo amelioree : OUI",
     "F5 Sprite flicker reduction: %s": "F5 Reduction scintillement : %s",
@@ -300,7 +300,7 @@
     "Output device: %s": "Sortie audio : %s",
     "System default": "Défaut du système",
     "` Max speed: %s": "` Vitesse max : %s",
-    "Tab  Fast-forward | `  Max speed | M  Mute": "Tab  Avance rapide | `  Vitesse max | M  Muet",
+    "Tab  Fast-forward | `  Max speed | M  Mute": "Tab  Accélérer | `  Vitesse max | M  Muet",
     "RAM code: compiled, not observed": "Code en RAM : compilé, non observé",
     "Save unreadable: set aside": "Sauvegarde illisible : mise de côté",
     "Save unreadable: saving is off": "Sauvegarde illisible : désactivée",
@@ -680,7 +680,7 @@
     "stereo (headphone jack)": "stéréo (prise casque)"
   },
   "runtime:msx": {
-    "F2  Reduce sprite flicker (options)": "F2  Réduire le scintillement (options)",
+    "F2  Flicker reduction": "F2  Anti-scintillement",
     "Sprite flicker reduction: %s": "Réduction scintillement : %s"
   }
 }

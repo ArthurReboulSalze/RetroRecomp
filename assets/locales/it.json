@@ -1582,6 +1582,7 @@
     "mp_online_unnamed": "(senza nome)"
   },
   "runtime": {
+    "F5  Flicker reduction": "F5  Riduci sfarfallio",
     "Internal resolution": "Risoluzione interna",
     "1x (native)": "1x (nativa)",
     "On": "Sì",
@@ -1664,7 +1665,6 @@
     "F3  Next filter": "F3  Cambia filtro",
     "F4  Window / Pixel / Fit": "F4  Finestra / Pixel / Adatta",
     "F5  Monochrome / classic green": "F5  Monocromatico / verde",
-    "F5  Reduce sprite flicker": "F5  Riduci sfarfallio sprite",
     "F5 Enhanced Neo Geo: OFF": "F5 Neo Geo migliorata: OFF",
     "F5 Enhanced Neo Geo: ON": "F5 Neo Geo migliorata: ON",
     "F5 Sprite flicker reduction: %s": "F5 Riduci sfarfallio: %s",
@@ -1882,7 +1882,7 @@
     "Output device: %s": "Uscita audio: %s",
     "System default": "Predefinito di sistema",
     "` Max speed: %s": "` Velocità max: %s",
-    "Tab  Fast-forward | `  Max speed | M  Mute": "Tab  Avanti veloce | `  Velocità max | M  Muto",
+    "Tab  Fast-forward | `  Max speed | M  Mute": "Tab  Accelera | `  Velocità max | M  Muto",
     "RAM code: compiled, not observed": "Codice in RAM: compilato, non osservato",
     "Save unreadable: set aside": "Salvataggio illeggibile: messo da parte",
     "Save unreadable: saving is off": "Salvataggio illeggibile: disattivato",
@@ -2262,7 +2262,7 @@
     "stereo (headphone jack)": "stereo (cuffie)"
   },
   "runtime:msx": {
-    "F2  Reduce sprite flicker (options)": "F2  Riduci sfarfallio (opzioni)",
+    "F2  Flicker reduction": "F2  Riduci sfarfallio",
     "Sprite flicker reduction: %s": "Riduci sfarfallio: %s"
   }
 }

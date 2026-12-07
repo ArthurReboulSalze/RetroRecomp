@@ -1582,6 +1582,7 @@
     "mp_online_unnamed": "(ohne Namen)"
   },
   "runtime": {
+    "F5  Flicker reduction": "F5  Weniger Flackern",
     "Internal resolution": "Interne Auflösung",
     "1x (native)": "1x (nativ)",
     "On": "An",
@@ -1664,7 +1665,6 @@
     "F3  Next filter": "F3  Nächster Filter",
     "F4  Window / Pixel / Fit": "F4  Fenster / Pixel / Anpassen",
     "F5  Monochrome / classic green": "F5  Graustufen / klassisches Grün",
-    "F5  Reduce sprite flicker": "F5  Sprite-Flackern verringern",
     "F5 Enhanced Neo Geo: OFF": "F5 Verbesserte Neo Geo: AUS",
     "F5 Enhanced Neo Geo: ON": "F5 Verbesserte Neo Geo: AN",
     "F5 Sprite flicker reduction: %s": "F5 Weniger Sprite-Flackern: %s",
@@ -2262,7 +2262,7 @@
     "stereo (headphone jack)": "Stereo (Kopfhörer)"
   },
   "runtime:msx": {
-    "F2  Reduce sprite flicker (options)": "F2  Sprite-Flackern verringern (Optionen)",
+    "F2  Flicker reduction": "F2  Weniger Flackern",
     "Sprite flicker reduction: %s": "Weniger Sprite-Flackern: %s"
   }
 }

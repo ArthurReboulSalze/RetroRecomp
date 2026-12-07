@@ -1582,6 +1582,7 @@
     "mp_online_unnamed": "（看不见的名字）"
   },
   "runtime": {
+    "F5  Flicker reduction": "F5  减少闪烁",
     "Internal resolution": "内部分辨率",
     "1x (native)": "1x（原生）",
     "On": "开",
@@ -1664,7 +1665,6 @@
     "F3  Next filter": "F3  下个滤镜",
     "F4  Window / Pixel / Fit": "F4  窗口 / 整数 / 适应",
     "F5  Monochrome / classic green": "F5  黑白 / 经典绿色",
-    "F5  Reduce sprite flicker": "F5  减少精灵闪烁",
     "F5 Enhanced Neo Geo: OFF": "F5 增强 Neo Geo：关",
     "F5 Enhanced Neo Geo: ON": "F5 增强 Neo Geo：开",
     "F5 Sprite flicker reduction: %s": "F5 减少精灵闪烁：%s",
@@ -2262,7 +2262,7 @@
     "stereo (headphone jack)": "立体声 (耳机插孔)"
   },
   "runtime:msx": {
-    "F2  Reduce sprite flicker (options)": "F2  减少闪烁 (选项)",
+    "F2  Flicker reduction": "F2  减少闪烁",
     "Sprite flicker reduction: %s": "减少精灵闪烁: %s"
   }
 }

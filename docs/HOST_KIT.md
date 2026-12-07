@@ -1453,11 +1453,13 @@ X68000 too, without asking again**.
   the way back 1.5 s after the first frame that showed it).
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
-* <a id="d56"></a>**D56 — The F1 page: the function first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
-  6 December 2026). The head is centred, RETRO-RECOMP in block letters and
-  « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « Function [key] » (G4: the key's cap at the end), two
+* <a id="d56"></a>**D56 — The F1 page: the key first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
+  6 December 2026; the key first since 7 December 2026, Arthur on a NES's page: « F1 Help », « Shift+F1 Restart »; the options list
+  keeps its rows' name first, the key at the end). The head is centred, RETRO-RECOMP in block letters and
+  « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « [key] Function », two
   items a line in two columns; an item wider than a column takes the whole line and the next narrow one fills a line left with a
-  free column. The lines keep their catalogue form (« F5  Reduce sprite flicker », several keys joined by « | »), so the machines'
+  free column; the items stay short enough for half a line in the five game languages (« F5  Flicker reduction », its state on the
+  options list). The lines keep their catalogue form (« F5  Flicker reduction », several keys joined by « | »), so the machines'
   `help_lines` and their translations are read as before. Under the keys, **IN THIS GAME** (only when there is something to say):
   each gun the game reads and what aims it now, the wheel and the pedals of a cabinet (D50, `rrhk_special_now`), where the coins go
   (player 1's key and button of the control named « Coin ») and, on a computer, « Whole keyboard to the game: Ctrl+Alt+K »
