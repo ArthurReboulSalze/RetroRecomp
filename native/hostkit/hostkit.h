@@ -608,6 +608,8 @@ void rrhk_autofire_reset(void);
 void rrhk_notice(const char *text, Uint64 milliseconds);
 const char *rrhk_tr(const char *english, const char *french);
 SDL_Window *rrhk_window(void);
+/* D63: a machine that sizes the window itself (a computer's player.cfg) says so first: its size is kept, never snapped. */
+void rrhk_window_kit_resize(bool refit_shape);
 void rrhk_cycle_display(void);                     /* F4 */
 bool rrhk_write_ready(void);                       /* before a write to the preferences: the folder exists, and the machine's former file is copied if it was the only one */
 /* Custom settings per game (docs/HOST_KIT.md D36): RETRO_RECOMP_SETTINGS=<bare file name> in datas/profiles/, set only by

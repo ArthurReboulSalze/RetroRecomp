@@ -157,7 +157,6 @@ int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_Display
 void rrhk_window_resized(SDL_Window *win);
 void rrhk_window_display_changed(void);
 void rrhk_window_fit_tick(SDL_Window *win);
-void rrhk_window_kit_resize(bool refit_shape);
 int rrhk_window_fit_state(int *w, int *h);
 bool rrhk_refresh_game(void);             /* the row says « ON » (real full screen, the game's rate) */
 const char *rrhk_refresh_value(void);     /* the row's value as shown */
@@ -458,7 +457,9 @@ size_t rrhk_help_cap_size(void);          /* the cap buffer of a help line: its 
 const char *rrhk_ctrl_keys(const char *text, char *out, size_t size);   /* a text naming function keys, with Ctrl+ before them while rrhk_fkeys_guest() */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */
-int rrhk_hub_selected(void);           /* the selected F2 tile, on the page shown */
+int rrhk_hub_selected(void);
+int rrhk_hub_tile_of(const char *name);      /* the main page's tile of a kind by name ("saves", "options"...), -1: none */
+int rrhk_hub_lines(int *counts, int most);   /* the tiles of each line, the first first; the number of lines */           /* the selected F2 tile, on the page shown */
 const char *rrhk_hub_title(void);      /* the F2 header: "Menu", "Controls" on the sub-page (translated) */
 void rrhk_quit_ask(void);            /* open "Quit?" (No selected) */
 bool rrhk_quit_key(SDL_Scancode key);   /* a key on "Quit?"; true: Yes was chosen */
