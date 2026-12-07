@@ -615,6 +615,12 @@ keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone t
 In a racing cabinet, a pad's R2 accelerates and L2 brakes, in proportion, and are no speed keys there ([HOST_KIT D52](HOST_KIT.md#d52));
 `rrhk_wheel.inc`, `rrhk_input.c`: host stamps. A trigger the player bound to a control keeps it.
 
+## Every machine: the touchpad aims a gun faster and evenly (next release)
+
+A swipe across four fifths of a DualShock 4's or DualSense's touchpad now crosses the picture at the default speed (half the picture before), and the
+crosshair moves evenly: each frame gives the average of its movement and the frame before's, half a frame later ([HOST_KIT D47](HOST_KIT.md#d47)).
+The F2 speed row (1 to 10) tunes it as before; a mouse game's counts and the gyro are unchanged. `rrhk_motion.inc`: **host stamps of every machine**.
+
 ## Every machine: a PlayStation pad's light, dim orange by default (next release)
 
 A DualShock 4's or a DualSense's light is set when a game opens the pad: dim orange by default, Off, or « Leave as it is », a row of

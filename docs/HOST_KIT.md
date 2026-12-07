@@ -1252,8 +1252,12 @@ X68000 too, without asking again**.
     (unless the pad light asks for it, [D61](#d61)). SDL cannot put a
     pad back: it stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects; the page says so. A pad behind Steam Input or
     DS4Windows is an Xbox pad to SDL: no gyro, no touchpad, no row.
-  * **Scale** (guesses until a hand tries them): gyro 5, a turn of 20 degrees crosses the picture, or 10 mouse counts a degree; touchpad 5, a swipe across moves half the
-    picture, or 320 counts.
+  * **Scale** (guesses until a hand tries them): gyro 5, a turn of 20 degrees crosses the picture, or 10 mouse counts a degree; touchpad 5, a swipe across four fifths
+    of the touchpad crosses the picture (1.25 pictures a full swipe; half a picture until Arthur's Shooting Gallery, 7 December 2026, made him swipe twice), or 320
+    counts. **Smooth** (7 December 2026, the same try: the crosshair moved by jerks): the touchpad scans at its own rate, not the frames', so one frame got two
+    readings and the next none; each frame now gives the average of its movement and the frame before's (`rrhk_motion_sync`): the same distance, evenly,
+    half a frame later (about 8 ms at 60 frames a second). The gyro (250 readings a second) is given as read. A crosshair still moves by whole pixels of the
+    machine (4 screen pixels a step on a 1080-line screen for a Master System), the Light Phaser's own grain.
   * **The stick as a pointer, one function** (`rrhk_stick_travel`, hostkit.h): nothing inside D1's threshold, then the travel past it, round, in integers so that every seat of
     a match agrees. The gun page, the computers' pad-as-mouse and the CD-i's pointer read it; before, there were three copies, the computers' per
     axis (a square). No rest calibration of the stick: the threshold is half the travel, far above a worn stick's offset. **Proof:** `tools/hostkit_guns_selftest.py`, cases `gyro`, `gyro2`, `optional`, `bluetooth`, `pointer` (SDL's events pushed for virtual pads,
