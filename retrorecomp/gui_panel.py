@@ -17,6 +17,7 @@ from tkinter import ttk
 from . import gui_icons, tk_later
 from .gui_spinner import Spinner
 from .gui_common import EDGE
+from .tooltips import Tooltip
 from .themes import PALETTE as COLORS
 from .ui_fonts import font_file, scaled, toolbar_scale, ui_scale
 
@@ -25,7 +26,11 @@ DAILY_TIPS = 20             # daily_tip_1 to daily_tip_20 (i18n): the tips at th
 SPLIT_DEFAULT = 0.5          # the list's share of the area above the handle, the first time
 HANDLE = 9                   # the handle's height, design pixels; its grip is a short line in its middle
 GRIP = 36                    # the grip's length
-LIST_MIN, LOG_MIN = 120, 60  # the least the list and the log keep, design pixels
+LIST_MIN, LOG_MIN = 120, 50  # the least the list and the log keep, design pixels (the log: two lines of its text)
+# A short window (Arthur, 7 December 2026): above this split height the list and the log keep their shares; below it the log gives
+# way first, down to LOG_MIN, the list keeping its share of this height; then the list, down to LIST_MIN.
+SPLIT_REFERENCE = 360
+INFO_LEAST_LINES = 2         # the left panel's text keeps at least its first two lines on the smallest window
 
 # The panel's buttons: attribute, their drawn picture, their word, the picture's size (design pixels at 100 %), whether the
 # picture is the gold of Convert (the others are light), whether the word is drawn under it. Convert all and Convert in the first
@@ -94,8 +99,12 @@ class ConversionPanelMixin:
         self.queue_pill.grid(row=2, column=0, columnspan=2, sticky='w', pady=(12, 0))
         self.queue_pill.grid_remove()
         self.info = tk.StringVar()
-        label = self.info_label = ttk.Label(panel, textvariable=self.info, wraplength=scaled(self.app, 150),
+        # What the label shows: the whole text, or on a short window its first lines and « … », the whole text in its hover hint.
+        self.info_shown, self.info_elided = tk.StringVar(), False
+        label = self.info_label = ttk.Label(panel, textvariable=self.info_shown, wraplength=scaled(self.app, 150),
                                             justify='left', anchor='nw')
+        self.tooltips.append(Tooltip(label, lambda: self.info.get() if self.info_elided else ''))
+        tk_later.follow(label, self.info, lambda *_: self.info_changed())
         label.grid(row=3, column=0, columnspan=2, sticky='new', pady=(8, 0))
         # At the foot of the panel, under its text and the room it keeps (row 4 stretches), Arthur's window of 7 December 2026: a tip,
         # then the selected game's video timing (it stood in the toolbar).
@@ -173,21 +182,68 @@ class ConversionPanelMixin:
         return random.Random().randrange(DAILY_TIPS)
 
     def tips_fit(self):
-        """The panel's foot on a short window (review S1): the video timing must stay reachable, so the tip gives way first. It is
-        hidden while the panel, with it, would be taller than the queue area, and shown again once it fits."""
+        """The panel's foot on a short window (review S1; Arthur, 7 December 2026): the video timing must stay reachable. First the
+        tip gives way: hidden while the panel, with it, would be taller than the queue area, shown again once it fits. Then the
+        information text keeps its first lines and « … », the whole text in its hover hint (the window's least height,
+        fit_minimum_width, keeps INFO_LEAST_LINES of it). Measured from the rows' own requests, never the panel's (laid out later)."""
         cell, area = getattr(self, 'tips_cell', None), getattr(self, 'queue_area', None)
-        if cell is None or area is None:
+        if cell is None or area is None or getattr(self, 'info_label', None) is None:
             return
         available = area.winfo_height()
         if available <= 1:
             return
-        room = cell.winfo_reqheight() + scaled(self.app, 8)            # the cell and its gap above
-        shown = cell.winfo_manager() == 'grid'
-        without = self.side_panel.winfo_reqheight() - (room if shown else 0)
-        if shown and without + room > available:
+        label, full = self.info_label, self.info.get()
+        if self.info_shown.get() != full:
+            self.info_shown.set(full)
+        self.info_elided = False
+        others = self.panel_rows_height(skip=(label, cell))
+        text = scaled(self.app, 8) + label.winfo_reqheight()               # the text and its gap above
+        tip = cell.winfo_reqheight() + scaled(self.app, 8)                 # the tip and its gap above
+        if others + text + tip <= available:
+            if cell.winfo_manager() != 'grid':
+                cell.grid()
+            return
+        if cell.winfo_manager() == 'grid':
             cell.grid_remove()
-        elif not shown and without + room <= available:
-            cell.grid()
+        if others + text > available:
+            self.info_elide(full, available - others - scaled(self.app, 8))
+
+    def panel_rows_height(self, skip=()):
+        """The left panel's height from its rows' requests (each row: its tallest slave with its vertical padding), without the
+        slaves in `skip`; a slave taken out (grid_remove) counts for nothing."""
+        rows = {}
+        for slave in self.side_panel.grid_slaves():
+            if slave in skip:
+                continue
+            info = slave.grid_info()
+            pady = sum(int(value) for value in str(info.get('pady', 0)).strip('()').replace(',', ' ').split())
+            row = int(info['row'])
+            rows[row] = max(rows.get(row, 0), slave.winfo_reqheight() + pady)
+        return sum(rows.values())
+
+    def info_elide(self, full, room):
+        """The longest start of `full`, cut between words and ended by « … », whose label is at most `room` high (its first line at
+        least, whatever the room)."""
+        import re
+        label, words = self.info_label, re.split(r'(\s+)', full)
+        def fits(count):
+            self.info_shown.set(''.join(words[:count]).rstrip() + ' …')
+            return label.winfo_reqheight() <= room
+        low, high = 1, len(words)
+        while low < high:                                   # the largest count that fits (the first word always shown)
+            middle = (low + high + 1) // 2
+            if fits(middle):
+                low = middle
+            else:
+                high = middle - 1
+        fits(low)
+        self.info_elided = True
+
+    def info_changed(self):
+        """The information text changed: shown whole at once, cut again at idle if the panel has no room for it."""
+        self.info_shown.set(self.info.get())
+        self.info_elided = False
+        self.tips_fit_later()
 
     def tips_fit_later(self):
         tk_later.later(self.side_panel, 'idle', self.tips_fit)
@@ -329,7 +385,7 @@ class ConversionPanelMixin:
         share = self.log_share
         if total > 1:
             least, most = scaled(self.app, LIST_MIN), total - handle - scaled(self.app, LOG_MIN)
-            top = min(max(round((total - handle) * share), least), max(least, most))
+            top = min(max(round(self.split_reference(total - handle) * share), least), max(least, most))
         else:
             top = None
         if top is None:
@@ -341,6 +397,11 @@ class ConversionPanelMixin:
         self.log_handle.place(in_=split, x=0, y=top, rely=0, relwidth=1, height=handle)
         pane.place(in_=split, x=0, y=top + handle, rely=0, relwidth=1, relheight=0, height=max(1, total - top - handle))
 
+    def split_reference(self, room):
+        """The height the list's share is taken of: the room above and below the handle, never less than SPLIT_REFERENCE, so on a
+        short window the log gives way first (the list keeps its share of that height) until it is down to LOG_MIN."""
+        return max(room, scaled(self.app, SPLIT_REFERENCE))
+
     def log_drag(self, event):
         """The handle dragged: the share follows the pointer, within the least the list and the log keep."""
         split = self.queue_split
@@ -348,7 +409,7 @@ class ConversionPanelMixin:
         if total <= 1:
             return
         top = event.y_root - split.winfo_rooty() - scaled(self.app, HANDLE) // 2
-        self.log_share = min(0.95, max(0.05, top / total))
+        self.log_share = min(0.95, max(0.05, top / self.split_reference(total)))
         self.log_place()
 
     def log_drag_end(self):
@@ -356,7 +417,7 @@ class ConversionPanelMixin:
         split = self.queue_split
         total = split.winfo_height() - scaled(self.app, HANDLE)
         if total > 1:
-            self.log_share = min(0.85, max(0.15, self.list_pane.winfo_height() / total))
+            self.log_share = min(0.85, max(0.15, self.list_pane.winfo_height() / self.split_reference(total)))
         self.log_place()
         try:
             from .paths import save_preferences

@@ -565,7 +565,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.log.pack(side='left', fill='both', expand=True)
         # A thin status line: one row of small text, tight margins, so the
         # queue and the log keep the height.
-        footer = ttk.Frame(body)
+        footer = self.footer_bar = ttk.Frame(body)
         footer.grid(row=8, column=0, sticky='ew', padx=EDGE, pady=(4, EDGE - 2))
         status_dot = self.status_dot = tk.Canvas(footer, width=8, height=STATUS_MARK, bg=COLORS['background'],
                                                  highlightthickness=0)

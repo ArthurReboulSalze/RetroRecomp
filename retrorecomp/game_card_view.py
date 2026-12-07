@@ -4,7 +4,7 @@ import queue
 import threading
 import time
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import font as tkfont, messagebox, ttk
 
 from PIL import Image, ImageTk
 
@@ -23,7 +23,7 @@ class GameCardView(ttk.Frame):
         self.info_queue, self.info_current, self.info_count = [], None, 0
         self.info_active = False
         self.columnconfigure(0,weight=1)
-        self.rowconfigure(1,weight=1,minsize=70)
+        self.rowconfigure(1,weight=1,minsize=self.COVER_LEAST)
         self.title = ttk.Label(self,font=(owner.ui_font,12,'bold'),wraplength=285)
         self.title.grid(row=0,column=0,sticky='ew',pady=(0,8))
         # The image must not impose its original size on the resizable pane.
@@ -130,6 +130,25 @@ class GameCardView(ttk.Frame):
     def resize(self, event):
         self.title.configure(wraplength=max(150,event.width-25))
         self.notice.configure(wraplength=max(120,event.width-25))
+        tk_later.later(self,'idle',self.fit_height)
+
+    INFO_LINES, COVER_LEAST = 4, 70
+
+    def fit_height(self):
+        """A short window (Arthur, 7 December 2026): the card keeps its buttons. Its few lines under the cover give way first (four,
+        down to one: they scroll), then the cover's least height; from the card's request as if it had them all, so the same
+        height always gives the same card."""
+        height=self.winfo_height()
+        if height<=1:return
+        line=tkfont.Font(root=self,font=self.info.cget('font')).metrics('linespace')
+        lines=int(self.info.cget('height'))
+        cover=int(self.grid_rowconfigure(1)['minsize'])
+        full=self.winfo_reqheight()+(self.INFO_LINES-lines)*line+(self.COVER_LEAST-cover)
+        excess=max(0,full-height)
+        lines=self.INFO_LINES-min(self.INFO_LINES-1,-(-excess//line))
+        cover=max(0,self.COVER_LEAST-max(0,excess-(self.INFO_LINES-lines)*line))
+        if lines!=int(self.info.cget('height')):self.info.configure(height=lines)
+        if cover!=int(self.grid_rowconfigure(1)['minsize']):self.rowconfigure(1,minsize=cover)
 
     def draw_cover(self):
         if self.payload is not self._cover_payload:

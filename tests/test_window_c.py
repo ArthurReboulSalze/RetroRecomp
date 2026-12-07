@@ -33,8 +33,8 @@ class ConversionPanel(ToolbarWindow):
                     if str(widget.cget('textvariable') if 'textvariable' in widget.keys() else '') in (str(app.status), str(app.detail))]
         self.assertEqual(carriers, [])                          # neither the status line nor the game's line has a label of its own
         shown = [widget for widget in all_widgets(self.root)
-                 if 'textvariable' in widget.keys() and str(widget.cget('textvariable')) == str(app.info)]
-        self.assertEqual(shown, [app.info_label])
+                 if 'textvariable' in widget.keys() and str(widget.cget('textvariable')) in (str(app.info), str(app.info_shown))]
+        self.assertEqual(shown, [app.info_label])              # it shows the text whole, or cut with « … » on a short window
         # just below the conversions count (the indicator), in the left panel
         self.assertIs(app.info_label.master, app.side_panel)
         self.assertIs(app.queue_pill.master, app.side_panel)
@@ -292,6 +292,121 @@ class PanelFoot(ToolbarWindow):
         for _ in range(4):
             self.root.update()
         self.assertTrue(app.tips_cell.winfo_ismapped() and app.video_box.winfo_ismapped())
+
+
+class ShortWindow(ToolbarWindow):
+    """Arthur, 7 December 2026: the window goes down to a 1366 x 768 laptop's room. On the way down the left panel's tip goes first
+    (its text then keeps its first lines and « … »), then the log gives way down to two lines, then the window stops; nothing
+    overlaps or is cut, in the eight languages."""
+
+    LONG = ('Wonder Boy III - The Dragon\'s Trap · Master System · NTSC · 256 Ko. ' * 6).strip()
+
+    def at(self, height, width=1100):
+        self.root.geometry(f'{width}x{height}+0+0')
+        for _ in range(4):
+            self.root.update()
+        app = self.app
+        def bottom(widget):
+            return widget.winfo_rooty() + widget.winfo_height()
+        return SimpleNamespace(
+            height=self.root.winfo_height(), tips=bool(app.tips_cell.winfo_ismapped()), elided=app.info_elided,
+            log=app.log_height(), list=app.list_pane.winfo_height(), area=app.queue_area,
+            area_bottom=bottom(app.queue_area), video_top=app.video_box.winfo_rooty(), video_bottom=bottom(app.video_box),
+            info_bottom=bottom(app.info_label), info_lines=app.info_label.winfo_height(),
+            footer_bottom=bottom(app.footer_bar), window_bottom=self.root.winfo_rooty() + self.root.winfo_height())
+
+    def test_the_least_height_fits_a_small_laptop_and_the_window_stops_there(self):
+        from retrorecomp.ui_fonts import scaled
+        app = self.app
+        show(self.root, app)
+        app.fit_minimum_width()
+        least = app.least_height()
+        self.assertLessEqual(least, scaled(self.root, 440))           # a 1366 x 768 laptop at 150 % has about 450 to spare
+        self.assertEqual(self.root.wm_minsize()[1], least)
+        self.assertEqual(self.at(300).height, least)                   # asked smaller: it stops at its least
+
+    def test_the_collapse_order_tip_then_text_then_log(self):
+        from retrorecomp.gui_panel import LOG_MIN
+        from retrorecomp.ui_fonts import scaled
+        app = self.app
+        show(self.root, app)
+        app.selection_changed = lambda *args, **kwargs: None     # the queue's own line (its estimate) never replaces this one
+        app.detail.set(self.LONG)
+        app.fit_minimum_width()
+        least = app.least_height()
+        tall = self.at(940)
+        self.assertTrue(tall.tips and not tall.elided)
+        steps, seen_tip_gone, seen_elided = [], False, False
+        for height in range(900, least - 1, -20):
+            step = self.at(height)
+            steps.append(step)
+            seen_tip_gone = seen_tip_gone or not step.tips
+            seen_elided = seen_elided or step.elided
+            if not seen_tip_gone:
+                self.assertFalse(step.elided, height)                  # the tip goes before the text is cut
+            if seen_tip_gone:
+                self.assertFalse(step.tips, height)                    # and stays gone on the way down
+            if step.log < step.list * (1 - app.log_share) / app.log_share - 2:
+                self.assertFalse(step.tips, height)                    # the log gives way only once the tip is gone
+            self.assertLessEqual(step.video_bottom, step.area_bottom, height)      # the video timing always reachable
+            self.assertLessEqual(step.info_bottom, step.video_top, height)
+            self.assertLessEqual(step.footer_bottom, step.window_bottom, height)
+        last = self.at(least)
+        # at the least height the log is down to about its least (two lines; the panel's own least may stop the window a few
+        # pixels before), the list keeping its share of SPLIT_REFERENCE
+        self.assertLessEqual(last.log, scaled(self.root, LOG_MIN + 12))
+        self.assertGreaterEqual(last.log, scaled(self.root, LOG_MIN))
+        self.assertLess(last.log, tall.log)
+        self.assertTrue(seen_tip_gone and seen_elided)
+        self.assertTrue(app.info_shown.get().endswith('…') and app.info.get().endswith(self.LONG))
+        back = self.at(940)                                            # room again: all comes back
+        self.assertTrue(back.tips and not back.elided and app.info_shown.get() == app.info.get())
+
+    def test_at_the_least_height_nothing_is_cut_in_the_eight_languages(self):
+        from retrorecomp.languages import LANGUAGES
+        app = self.app
+        show(self.root, app)
+        app.selection_changed = lambda *args, **kwargs: None
+        for code in LANGUAGES:
+            app.language = code
+            app.set_status('batch_running', completed=6, total=11, active=3)
+            app.detail.set(self.LONG)
+            app.show_queue_pill('Pause · 3 en cours · 6/11')
+            app.fit_minimum_width()
+            step = self.at(300)
+            self.assertEqual(step.height, app.least_height(), code)
+            self.assertLessEqual(step.video_bottom, step.area_bottom, code)
+            self.assertLessEqual(step.info_bottom, step.video_top, code)
+            self.assertGreaterEqual(step.info_lines, 1, code)
+            self.assertLessEqual(step.footer_bottom, step.window_bottom, code)
+            app.show_queue_pill('')
+
+    def test_the_game_card_keeps_its_buttons_at_the_least_height(self):
+        app = self.app
+        show(self.root, app)
+        app.fit_minimum_width()
+        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()
+            self.at(300)
+            card = app.compiled_view.card
+            bottom = card.winfo_rooty() + card.winfo_height()
+            for button in (card.choose, card.find, card.fetch):
+                self.assertTrue(button.winfo_ismapped())
+                self.assertLessEqual(button.winfo_rooty() + button.winfo_height(), bottom)
+            self.assertLess(int(card.info.cget('height')), card.INFO_LINES)      # its lines under the cover gave way
+            self.at(940)
+            self.assertEqual(int(card.info.cget('height')), card.INFO_LINES)     # room again: all four back
+            app.toggle_compiled_games()
+
+    def test_the_split_share_is_kept_above_the_reference_height(self):
+        """The handle's place (Arthur's bug of 7 December 2026) is unchanged on a tall window: the list keeps its share."""
+        app = self.app
+        show(self.root, app)
+        app.log_share = 0.3
+        step = self.at(940)
+        handle = app.log_handle.winfo_height()
+        self.assertAlmostEqual(step.list, round((step.list + step.log) * 0.3), delta=2)
+        self.assertGreater(app.queue_split.winfo_height(), handle)
 
 
 class SplitThroughModes(ToolbarWindow):
