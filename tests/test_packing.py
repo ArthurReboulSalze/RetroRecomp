@@ -299,7 +299,7 @@ class LinuxPackingTests(unittest.TestCase):
             calls.append((command, options))
             self.assertTrue(Path(command[0]).is_file())
             return SimpleNamespace(returncode=returncode, stdout='', stderr='upx: Game: CantPackException: test')
-        with patch('retrorecomp.packing.subprocess.run', side_effect=run), \
+        with patch('retrorecomp.packing._run_registered', side_effect=run), \
                 patch('retrorecomp.packing.os.access', return_value=executable):
             packing.compact_linux(self.game)
         return calls
@@ -330,7 +330,7 @@ class LinuxPackingTests(unittest.TestCase):
             seen.append(Path(command[0]))
             self.assertEqual(hashlib.sha256(Path(command[0]).read_bytes()).hexdigest(), packing.UPX_LINUX_SHA256)
             return SimpleNamespace(returncode=0, stdout='', stderr='')
-        with patch('retrorecomp.packing.subprocess.run', side_effect=run), \
+        with patch('retrorecomp.packing._run_registered', side_effect=run), \
                 patch('retrorecomp.packing.os.access', return_value=False):
             packing.compact_linux(self.game)
         self.assertEqual(len(set(seen)), 1)
@@ -350,7 +350,7 @@ class LinuxPackingTests(unittest.TestCase):
             if kind == 'pack':
                 Path(args[-1]).write_bytes(b'UPX! packed by upx')
             return SimpleNamespace(returncode=code, stdout='', stderr=message)
-        with patch('retrorecomp.packing.subprocess.run', side_effect=run), \
+        with patch('retrorecomp.packing._run_registered', side_effect=run), \
                 patch('retrorecomp.packing.os', POSIX_OS), \
                 contextlib.redirect_stderr(io.StringIO()) as printed:
             outcome = packing.compact_linux(self.game) if emit is None else packing.compact_executable(self.game, emit)
@@ -464,7 +464,7 @@ class LinuxPackingTests(unittest.TestCase):
 
     def test_a_timeout_is_a_game_left_unpacked_not_a_failed_conversion(self):
         original = self.game.read_bytes()
-        with patch('retrorecomp.packing.subprocess.run',
+        with patch('retrorecomp.packing._run_registered',
                    side_effect=subprocess.TimeoutExpired('upx', packing.LINUX_TIMEOUT)), \
                 patch('retrorecomp.packing.os.access', return_value=True), \
                 contextlib.redirect_stderr(io.StringIO()):
@@ -473,7 +473,7 @@ class LinuxPackingTests(unittest.TestCase):
         self.assertEqual(self.game.read_bytes(), original)
 
     def test_a_packer_that_cannot_start_is_still_an_error(self):
-        with patch('retrorecomp.packing.subprocess.run', side_effect=OSError('exec format error')), \
+        with patch('retrorecomp.packing._run_registered', side_effect=OSError('exec format error')), \
                 patch('retrorecomp.packing.os.access', return_value=True):
             with self.assertRaisesRegex(RuntimeError, 'UPX could not compact or verify Game: exec format'):
                 packing.compact_linux(self.game)
@@ -488,7 +488,7 @@ class LinuxPackingTests(unittest.TestCase):
         self.assertEqual(self.printed, '')    # the command line shows the log line once, not twice
 
     def test_without_a_log_the_notice_goes_to_stderr_once(self):
-        with patch('retrorecomp.packing.subprocess.run',
+        with patch('retrorecomp.packing._run_registered',
                    return_value=SimpleNamespace(returncode=1, stdout='', stderr='upx: Game: Exception: test')), \
                 patch('retrorecomp.packing.os', POSIX_OS), \
                 contextlib.redirect_stderr(io.StringIO()) as printed:
@@ -524,7 +524,7 @@ class LinuxPackingTests(unittest.TestCase):
 
     def test_a_modified_packer_is_refused(self):
         with patch.object(packing, 'UPX_LINUX_SHA256', '0' * 64), \
-                patch('retrorecomp.packing.subprocess.run') as run:
+                patch('retrorecomp.packing._run_registered') as run:
             with self.assertRaisesRegex(RuntimeError, 'integrity check'):
                 packing.compact_linux(self.game)
         run.assert_not_called()
@@ -539,7 +539,7 @@ class LinuxPackingTests(unittest.TestCase):
     def test_other_architectures_stay_as_built(self):
         arm = self.root / 'Arm Game'
         arm.write_bytes(ELF_ARM64 + bytes(64))
-        with patch('retrorecomp.packing.subprocess.run') as run:
+        with patch('retrorecomp.packing._run_registered') as run:
             before = arm.read_bytes()
             packing.compact_linux(arm)
             self.assertEqual(arm.read_bytes(), before)
@@ -562,7 +562,7 @@ class WindowsPackingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             game = Path(folder) / 'Game.exe'
             game.write_bytes(b'MZ')
-            with patch('retrorecomp.packing.subprocess.run',
+            with patch('retrorecomp.packing._run_registered',
                        return_value=SimpleNamespace(returncode=0, stdout='', stderr='')) as run:
                 packing.compact_executable(game)
         self.assertEqual([call.args[0][1:] for call in run.call_args_list],
@@ -582,7 +582,7 @@ class WindowsPackingTests(unittest.TestCase):
                 return SimpleNamespace(returncode=1, stdout='',
                                        stderr=f'upx: {game}: IOException: {game}: Invalid argument')
             log = []
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run) as runner, \
+            with patch('retrorecomp.packing._run_registered', side_effect=run) as runner, \
                     patch('retrorecomp.packing.time.sleep') as sleep:
                 outcome = packing.compact_executable(game, emit=log.append)
             self.assertEqual(runner.call_count, 2)      # the identical pack, once more after the wait (1.6.7)
@@ -615,7 +615,7 @@ class WindowsPackingTests(unittest.TestCase):
             built = make_pe(bytes(64))                 # nothing for the call filter: the plain attempt only
             game.write_bytes(built)
             started, run = self.script_defender(game, blocked={1})
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run), \
+            with patch('retrorecomp.packing._run_registered', side_effect=run), \
                     patch('retrorecomp.packing.time.sleep') as sleep:
                 self.assertIsNone(packing.compact_executable(game, emit=lambda text: self.fail(text)))
             commands = [call[0] for call in started]
@@ -633,7 +633,7 @@ class WindowsPackingTests(unittest.TestCase):
             built = make_pe(bytes(64))
             game.write_bytes(built)
             started, run = self.script_defender(game, blocked={1, 2, 3})
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run), \
+            with patch('retrorecomp.packing._run_registered', side_effect=run), \
                     patch('retrorecomp.packing.time.sleep') as sleep:
                 outcome = packing.compact_executable(game, emit=lambda text: None)
             self.assertEqual(len(started), 2)                  # one attempt and one retry, never a third
@@ -648,7 +648,7 @@ class WindowsPackingTests(unittest.TestCase):
             game.write_bytes(make_pe(bytes(64)))
             def run(command, **options):
                 return SimpleNamespace(returncode=1, stdout='', stderr='upx: Game.exe: CantPackException: test')
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run) as runner, \
+            with patch('retrorecomp.packing._run_registered', side_effect=run) as runner, \
                     patch('retrorecomp.packing.time.sleep') as sleep:
                 packing.compact_executable(game, emit=lambda text: None)
             self.assertEqual(runner.call_count, 1)
@@ -661,7 +661,7 @@ class WindowsPackingTests(unittest.TestCase):
             game = self.staged(folder)
             built = game.read_bytes()
             started, run = self.script_defender(game, blocked={1, 2})
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run), \
+            with patch('retrorecomp.packing._run_registered', side_effect=run), \
                     patch('retrorecomp.packing.time.sleep') as sleep:
                 outcome = packing.compact_executable(game, emit=lambda text: None)
             self.assertEqual([call[1] for call in started], [4100, 4100])     # both with the prefix, no plain attempt
@@ -674,7 +674,7 @@ class WindowsPackingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             game = self.staged(folder)
             started, run = self.script_defender(game, blocked={1})
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run), patch('retrorecomp.packing.time.sleep'):
+            with patch('retrorecomp.packing._run_registered', side_effect=run), patch('retrorecomp.packing.time.sleep'):
                 self.assertIsNone(packing.compact_executable(game, emit=lambda text: None))
             self.assertEqual([(call[0][0], call[1]) for call in started],
                              [('-9', 4100), ('-9', 4100), ('-t', 4100), ('--fileinfo', 4100)])
@@ -695,7 +695,7 @@ class WindowsPackingTests(unittest.TestCase):
                 Path(command[-1]).write_bytes(b'MZ half-written')
                 return SimpleNamespace(returncode=1, stdout='', stderr=(
                     f'upx: {game}: IOException: {game}: Invalid argument' if sign else 'upx: Game.exe: CantPackException: test'))
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run), \
+            with patch('retrorecomp.packing._run_registered', side_effect=run), \
                     patch('retrorecomp.packing.time.sleep') as sleep:
                 outcome = packing.compact_executable(game, emit=lambda text: None)
             self.assertEqual(packs, [4100, 4100, 8192])      # no fourth pack
@@ -741,7 +741,7 @@ class WindowsPackingTests(unittest.TestCase):
             game = self.staged(folder)
             seen, run = self.play_upx(game)
             log = []
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run):
+            with patch('retrorecomp.packing._run_registered', side_effect=run):
                 self.assertIsNone(packing.compact_executable(game, emit=log.append))
             self.assertEqual(seen, [('-9', 4100), ('-t', 4100), ('--fileinfo', 4100)])
             self.assertEqual([path.name for path in Path(folder).iterdir()], ['Game.exe'])
@@ -763,7 +763,7 @@ class WindowsPackingTests(unittest.TestCase):
             game = self.staged(folder)
             seen, run = self.play_upx(game, filters=('0x49', '0x49'))
             log = []
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run),                     patch('retrorecomp.packing.stub_window_value', side_effect=lambda code, length: 0x57 if length == 4100 else real(code, length)):
+            with patch('retrorecomp.packing._run_registered', side_effect=run),                     patch('retrorecomp.packing.stub_window_value', side_effect=lambda code, length: 0x57 if length == 4100 else real(code, length)):
                 self.assertIsNone(packing.compact_executable(game, emit=log.append))
             self.assertEqual(seen, [('-9', 4100), ('-t', 4100), ('--fileinfo', 4100),
                                     ('-9', 4099), ('-t', 4099), ('--fileinfo', 4099)])
@@ -775,7 +775,7 @@ class WindowsPackingTests(unittest.TestCase):
             game = Path(folder) / 'Game.exe'
             game.write_bytes(built)
             seen, run = self.play_upx(game, filters=('0x49',) * 3)
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run),                     patch('retrorecomp.packing.stub_window_value', return_value=0x57):
+            with patch('retrorecomp.packing._run_registered', side_effect=run),                     patch('retrorecomp.packing.stub_window_value', return_value=0x57):
                 outcome = packing.compact_executable(game, emit=lambda text: None)
             self.assertIn('published unpacked', outcome['notice'])
             self.assertIn('run-time stub', outcome['notice'])
@@ -788,7 +788,7 @@ class WindowsPackingTests(unittest.TestCase):
             game = self.staged(folder)
             seen, run = self.play_upx(game, filters=('0x00', '0x49'))
             log = []
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run):
+            with patch('retrorecomp.packing._run_registered', side_effect=run):
                 self.assertIsNone(packing.compact_executable(game, emit=log.append))
             self.assertEqual(seen, [('-9', 4100), ('-t', 4100), ('--fileinfo', 4100), ('-9', 8192), ('-t', 8192)])
             self.assertEqual(log, [])
@@ -800,12 +800,12 @@ class WindowsPackingTests(unittest.TestCase):
             game = self.staged(folder)
             build = game.read_bytes()
             seen, run = self.play_upx(game)
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run):
+            with patch('retrorecomp.packing._run_registered', side_effect=run):
                 packing.compact_executable(game)
             self.assertIn(hashlib.sha256(build).hexdigest(), packing._CALL_FILTER_USED)
             game.write_bytes(build)
             seen, run = self.play_upx(game, filters=('0x00',))
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run):
+            with patch('retrorecomp.packing._run_registered', side_effect=run):
                 packing.compact_executable(game)
             self.assertNotIn(hashlib.sha256(build).hexdigest(), packing._CALL_FILTER_USED)
 
@@ -813,7 +813,7 @@ class WindowsPackingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             game = self.staged(folder)
             seen, run = self.play_upx(game, pack_fails=True)
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run):
+            with patch('retrorecomp.packing._run_registered', side_effect=run):
                 self.assertIsNone(packing.compact_executable(game))
             self.assertEqual(seen, [('-9', 4100), ('-9', 8192), ('-t', 8192)])
 
@@ -822,7 +822,7 @@ class WindowsPackingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             game = self.staged(folder)
             seen, run = self.play_upx(game)
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run),                     patch('retrorecomp.packing._set_size_of_code', side_effect=PermissionError('locked')):
+            with patch('retrorecomp.packing._run_registered', side_effect=run),                     patch('retrorecomp.packing._set_size_of_code', side_effect=PermissionError('locked')):
                 self.assertIsNone(packing.compact_executable(game))
             self.assertEqual(seen, [('-9', 8192), ('-t', 8192)])
             self.assertEqual([path.name for path in Path(folder).iterdir()], ['Game.exe'])
@@ -835,7 +835,7 @@ class WindowsPackingTests(unittest.TestCase):
             def run(command, **options):
                 Path(command[-1]).write_bytes(b'MZ half-written')
                 return SimpleNamespace(returncode=1, stdout='', stderr='upx: Game.exe: CantPackException: test')
-            with patch('retrorecomp.packing.subprocess.run', side_effect=run):
+            with patch('retrorecomp.packing._run_registered', side_effect=run):
                 outcome = packing.compact_executable(game, emit=lambda text: None)
             self.assertIn('published unpacked', outcome['notice'])
             self.assertEqual(game.read_bytes(), built)

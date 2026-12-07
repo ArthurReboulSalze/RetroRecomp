@@ -32,6 +32,10 @@ def _write_report(path: Path, report: dict) -> dict:
     figures = timings.snapshot()
     if figures is not None:
         report = {**report, 'timings': figures}
+    paused = timings.paused_seconds()
+    if paused >= 0.05:
+        # U13: the window's Pause held this conversion; ``timings`` leave it out, the other time figures do not
+        report = {**report, 'paused_seconds': round(paused, 1)}
     if 'schema' in report:
         report = with_schema_v2(report)
     atomic_json(path, report)
@@ -788,6 +792,7 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
     with ThreadPoolExecutor(max_workers=jobs, thread_name_prefix='retro-recomp') as executor:
         pending = {}
         while queued or pending:
+            core_budget.wait_resumed()      # the window's Pause (U13): no game is read or submitted until the resume
             while queued and len(pending) < jobs and not (cancel and cancel.is_set()):
                 # A second copy of the same ROM waits for the first result: if
                 # the first failed, the later copy is still allowed to retry.

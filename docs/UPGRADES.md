@@ -188,6 +188,22 @@ Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were o
 host adapter and `key_places.h` are host files, so every X68000 export takes the layout rule. Only a listed game gets keys
 on its pad.
 
+## Every machine: the conversion window's Pause counts in no step limit (next release)
+
+The window's **Pause** (U13) suspends the running conversions' processes; since 7 December 2026 (the lead's choice B and the
+review of the Pause) the time it lasts counts in no limit and no timing, however long the pause: `core.run_process` and its runner
+for the build steps read a clock that stops while paused (`core._work_clock`, from `core_budget.paused_seconds`), a library lock's
+wait skips it too (`library.entry_lock`), a new step and the batch's next game wait for the resume, and a report written after a
+pause says `paused_seconds`. Every process a converter starts now goes through `core.run_process` (the Z80 chain's and the MSX's
+runs, the Game Boy's state checks, the ScummVM build, UPX), and the disc encoder and the CHD reader are registered within a
+conversion, so Pause suspends them and Stop kills them as well.
+
+- **What moves:** the **game stamps of every machine** (`retrorecomp/core.py`, `library.py`, `packing.py` and the machines' own
+  modules above are in them) and the **build stamps of every machine** (`packing.py` and `scummvm_build.py` are build modules):
+  every export is outdated once and is upgraded, nothing to learn again. The host stamps do not move. `core_budget.py`, `timings.py`, `conversion_pause.py`, `batch.py` (a judge) and the window's modules are in no stamp.
+- **What does not change:** what a step builds, runs or checks; a conversion never paused runs exactly as before, but for the
+  processes above, which Stop now kills too.
+
 ## Every machine with the host kit: Rewind (next release)
 
 F2 › Options gets a **Rewind** row (off by default; 30 s or 1 min) on the machines that proved it; held **Backspace** (or a pad combination you bind on the
