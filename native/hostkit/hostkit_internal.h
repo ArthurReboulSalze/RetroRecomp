@@ -148,11 +148,12 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
 #define RRHK_PANEL_PERCENT 66
 
-/* D54 (rrhk_refresh.inc): « Full screen: Borderless / Real (the game's rate) », for every game of this PC. */
+/* D54 (rrhk_refresh.inc): « Real full screen: ON / OFF » (OFF: borderless), for every game of this PC. */
 #define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
 int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out);
-bool rrhk_refresh_game(void);             /* the row says « the game's » */
+bool rrhk_refresh_game(void);             /* the row says « ON » (real full screen, the game's rate) */
 const char *rrhk_refresh_value(void);     /* the row's value as shown */
+bool rrhk_refresh_offered(void);          /* false where the row can do nothing (Wayland): no note under it */
 void rrhk_refresh_cycle(void);            /* the row pressed: saved in the base file's [Interface] screen_rate */
 void rrhk_refresh_focus(void);            /* back from Alt+Tab: Sync to display measures the changed mode again */
 bool rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s); true: the question's */
@@ -339,6 +340,10 @@ RrhkPointer rrhk_pointer_reticle(int player);
 /* The reticle on the screen (rrhk_pointer.c): its arms' length and width in screen pixels for a size of the gun page's row and the
  * height the picture is shown at, the same share of it on every machine. */
 void rrhk_reticle_size(int size, int picture_height, int *arm, int *width);
+/* D47 (rrhk_motion.inc): a gyro's turn (radians, speed 5) and a touchpad's slide (its widths) as the movement of a pad's crosshair in the
+ * machine's pixels (a picture `width` by `height` shown in `shown`): the same distance on the screen across and down. */
+void rrhk_motion_to_picture(double turn_x, double turn_y, double slide_x, double slide_y, int width, int height, const SDL_Rect *shown,
+                            double *dx, double *dy);
 /* D47, rrhk_motion.inc: a pad's gyro and touchpad as a gun's aim or a game's mouse. The loop hands every event to rrhk_motion_event
  * and calls rrhk_motion_sync once a frame (the sensors on or off, the Bluetooth hint); rrhk_motion_load reads the rows' values.
  * A mouse game adds rrhk_motion_mouse's counts (whole, remainders kept) and buttons (1 left, 2 right) to its mouse;
@@ -506,6 +511,7 @@ int rrhk_option_count(void);                /* the rows of the options list */
 int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
 int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
 const char *rrhk_option_note(int row);      /* the note under a row (English), NULL: none */
+const char *rrhk_option_note2(int row);     /* its second line (English), NULL: none */
 enum { RRHK_PART_GRAPHICS, RRHK_PART_MISC, RRHK_PART_OPTIMISATIONS, RRHK_PARTS };
 int rrhk_combo_rows(void);
 void rrhk_combo_start(int index, bool gamepad);
@@ -520,8 +526,9 @@ void rrhk_menu_page_header(const RrhkMenuCtx *ctx, const char *title);
 const char *rrhk_filter_name(int filter);
 const char *rrhk_display_name(int mode);    /* "Windowed", "Pixel perfect", "Fit to screen", "Stretched" (translated) */   /* the translated name of a picture filter, as the options page shows it */
 int rrhk_option_scroll(void);               /* the first line the options list shows (its parts' titles and notes are lines too) */
-int rrhk_option_selected_key(void);
-const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
+int rrhk_option_selected_key(void);          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
+const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */
+bool rrhk_option_footer_one(void);          /* the options list's last drawing: its footer's hints on one line */
 int rrhk_option_selected(void);             /* the selected row of the options page */
 
 /* audio.c */

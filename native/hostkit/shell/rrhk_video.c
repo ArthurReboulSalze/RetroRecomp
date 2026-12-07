@@ -152,13 +152,11 @@ static const uint32_t *lcd_response(RrhkRun *run, const uint32_t *pixels, int wi
     return run->ghost;
 }
 
-/* A test run's capture (RETRORECOMP_HOST_TEST_CAPTURE=<file.bmp>): the output as drawn, reticle included, on the last two frames
+/* A test run's capture (RETRORECOMP_HOST_TEST_CAPTURE=<file.bmp>): the output as drawn, reticle included, on the last 16 frames
  * (the last one written wins). For the before/after pictures of a change to what the kit draws over the game; never in play. */
 static void test_capture(RrhkRun *run, SDL_Renderer *ren) {
-    static const char *path;
-    static int known;
-    if (!known) { known = 1; path = run->test_frames ? getenv("RETRORECOMP_HOST_TEST_CAPTURE") : NULL; }
-    if (!path || run->frame + 2 < run->test_frames) return;
+    const char *path = run->test_frames ? getenv("RETRORECOMP_HOST_TEST_CAPTURE") : NULL;    /* never read in play */
+    if (!path || run->frame + 16 < run->test_frames) return;     /* a fast test run presents one frame in eight */
     int w, h;
     if (SDL_GetRendererOutputSize(ren, &w, &h) != 0) return;
     SDL_Surface *shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);

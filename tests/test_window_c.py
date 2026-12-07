@@ -94,7 +94,12 @@ class ConversionPanel(ToolbarWindow):
         from retrorecomp.gui_panel import DAILY_TIPS
         self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
         first = app.tip_index
-        app.tip_arrow.event_generate('<Button-1>', x=2, y=2)
+        arrow = app.tip_arrow                                              # named, focusable, a gold ring on focus
+        self.assertEqual(arrow.cget('text'), app.tr('daily_tip_next'))
+        self.assertEqual(app.icon_names.get(arrow), 'daily_tip_next')
+        self.assertTrue(int(arrow.cget('takefocus')) and int(arrow.cget('highlightthickness')) == 1)
+        self.assertEqual(str(arrow.cget('highlightcolor')), __import__("retrorecomp.themes", fromlist=["PALETTE"]).PALETTE["gold"])
+        arrow.event_generate('<Button-1>', x=2, y=2)
         self.root.update()
         self.assertEqual(app.tip_index, (first + 1) % DAILY_TIPS)
         self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
@@ -121,7 +126,8 @@ class ConversionPanel(ToolbarWindow):
                 self.assertNotEqual(text, f'daily_tip_{n}', (code, n))
                 self.assertLessEqual(len(text), 130, (code, n))                 # short: a few lines at the panel's width
             self.assertNotEqual(tr('daily_tip_next', code), 'daily_tip_next')
-        self.assertIn('F2 > Options > Full screen', tr('daily_tip_20', 'en'))   # the row's name in the game (D54)
+        self.assertIn('F2 > Options > Real full screen', tr('daily_tip_20', 'en'))   # the row's name in the game (D54)
+        self.assertIn('F2 > Options > Plein écran réel', tr('daily_tip_20', 'fr'))
 
     def test_the_log_is_never_folded_and_a_handle_moves_the_split(self):
         """No « Conversion log » caption nor toggle: a small handle between the list and the log, half and half by default,

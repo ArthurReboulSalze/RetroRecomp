@@ -388,14 +388,18 @@ in most games) reaches the game only once it has been let go and pressed again.
 - **F8 on a large machine** (a state or a picture of 1 MB or more: Nintendo 64, PlayStation, X68000, Amiga, Mega-CD, a 3D machine's
   picture) packs on a thread of its own, so the frame does not wait for it; the next F9 or the menu waits for it if needed.
 
-## Every machine with the host kit: Full screen, borderless or real (next release)
+## Every machine with the host kit: Real full screen, ON or OFF (next release)
 
-F2 › Options gets a **Full screen** row in its Graphics part, after F4 Display, « Borderless » by default: « Real (the game's rate) » puts
+F2 › Options gets a **Real full screen** row in its Graphics part, after F4 Display, OFF (borderless) by default: ON puts
 the screen, in full screen only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54). To go back to
 borderless: the same row, or Escape, F4 or Alt+Enter while the « Keep 50 Hz? » question is up.
 - **7 December 2026, the row renamed:** « Screen refresh: The desktop's / The game's » became « Full screen: Borderless / Real (the
   game's rate) », and its notices say « borderless » and « real » too (`rrhk_options.c`, `rrhk_refresh.inc`, `rrhk_main.c`, the
   runtime catalogue): the host stamps of every machine move once more, nothing else.
+- **7 December 2026, an ON / OFF row:** it became « Real full screen: ON / OFF » (French « Plein écran réel : OUI / NON »), OFF being
+  borderless, with two short lines under it saying what each value does; its notices became « Real full screen: OFF » and « Real
+  full screen: ON, kept », and the converter's tip names the row the same way. The saved choice (`[Interface] screen_rate`) is
+  unchanged, so a player's earlier choice stays. The host stamps of every machine move, nothing else.
 
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`,
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
@@ -789,6 +793,14 @@ keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone t
 In a racing cabinet, a pad's R2 accelerates and L2 brakes, in proportion, and are no speed keys there ([HOST_KIT D52](HOST_KIT.md#d52));
 `rrhk_wheel.inc`, `rrhk_input.c`: host stamps. A trigger the player bound to a control keeps it.
 
+## Every gun machine: the reticle the same size on every screen, the gyro smooth and the same across and down (next release)
+
+The reticle is sized on the screen, not in the machine's pixels: 2.2 % of the picture's height at the default size, its arms wider as they grow ([HOST_KIT D62](HOST_KIT.md#d62));
+a saved size is kept, as this scale. A pad's gyro now moves across when the pad is tilted to a side as well as turned, a degree and a swipe of the touchpad move the same
+distance on the screen across and down on every machine, and a pad's reticle is drawn between the machine's pixels (the machine still gets whole pixels); the speed rows are
+« Gyro sensitivity » and « Touchpad sensitivity » with a help line ([HOST_KIT D47](HOST_KIT.md#d47)). `rrhk_pointer.c`, `rrhk_motion.inc`, `rrhk_video.c` and `rrhk_main.c`
+(test captures only), the Master System adapter, the game strings: **host stamps of every machine**.
+
 ## Every machine: the touchpad aims a gun faster and evenly (next release)
 
 A swipe across four fifths of a DualShock 4's or DualSense's touchpad now crosses the picture at the default speed (half the picture before), and the
@@ -857,6 +869,13 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
 
+## Adventure (ScummVM): the CRT styles in the kit's order (next release)
+
+Ctrl+F3's CRT looks and the Retro-Recomp page's **CRT style** list now go Light, Soft, Sharp, Arcade, as the kit's F3 and « CRT style »
+row (Arthur, 7 December 2026: the same order everywhere). A tenth patch, `0010-retrorecomp-style-order.patch`;
+`rr_crt_style` keeps its numbers. **Stamps:** the patch moves the **game** stamp of Adventure (ScummVM) only: its runtimes are built
+again.
+
 ## Every machine on the kit: the screenshot as you see it (next release)
 
 F10 now writes the picture the player sees: the game's area of the window, at its size on the screen, with the F3 look (Arthur, G7;
@@ -864,11 +883,18 @@ F10 now writes the picture the player sees: the game's area of the window, at it
 read its frame back, and the only way in a build with `RRHK_SHOT_RAW`. `rrhk_shot.inc`, `rrhk_video.c` and `hostkit_internal.h` move the **host**
 stamp of every machine on the kit.
 
+## Every machine on the kit: the CRT style row in F3's order (next release)
+
+F3's CRT styles and the options' **CRT style** row now go Light, Soft, Sharp, Arcade, both ways (Arthur, 7 December 2026;
+[HOST_KIT D35](HOST_KIT.md#d35)): F3 had Sharp before Soft, and the row went by the stored numbers, Light last. Presentation only:
+`filter` and `crt_style` keep their numbers, so a saved style means the same style; quick states hold neither.
+**Stamps:** `retro_menu.h` and the shell (`rrhk_input.c`, `rrhk_events.c`) move the **host** stamp of every machine on the kit.
+
 ## Every machine on the kit: light scanlines, and F3 in a new order (next release)
 
 F3 gains **Light scanlines**, the scanlines at a third of their darkness (filter 7); the scanlines of before are named **Strong
 scanlines**. F3 now goes: sharp, Scale2x, xBR, light scanlines, strong scanlines, then CRT flat and CRT curved in each style from
-the lightest to the strongest (Light, Sharp, Soft, Arcade), then the LCD screen on a handheld (Arthur's order; [VIDEO.md](VIDEO.md#shared-f3-filters),
+the lightest to the strongest (Light, Sharp, Soft, Arcade; Light, Soft, Sharp, Arcade since 7 December 2026, below), then the LCD screen on a handheld (Arthur's order; [VIDEO.md](VIDEO.md#shared-f3-filters),
 [HOST_KIT D35](HOST_KIT.md#d35)). Presentation only.
 
 - **Saved settings keep their meaning:** `[<Console>.Video] filter` keeps its numbers; 7 is new, and an earlier export reads it as sharp

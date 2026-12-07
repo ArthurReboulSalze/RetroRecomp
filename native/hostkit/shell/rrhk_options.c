@@ -21,10 +21,11 @@ typedef char rrhk_menu_numbers_follow_game_options[
  * that scroll with the rows. Past RRHK_OPTION_ROWS a row is not shown, and stderr says so once. */
 #define RRHK_OPTION_ROWS 48
 /* icons: -1 by key. run: the row changes the run (multiplayer: the host sets it for everyone, the row is faded and its key
- * refused during a match). part: RRHK_PART_*. note: a line under the row (English, translated when drawn), or NULL. */
+ * refused during a match). part: RRHK_PART_*. note: a line under the row (English, translated when drawn), or NULL; note2: a
+ * second line under it (D54: one line per value, so neither is squeezed), or NULL. */
 struct RrhkOptionRows { char text[RRHK_OPTION_ROWS][80]; int keys[RRHK_OPTION_ROWS], icons[RRHK_OPTION_ROWS], count;
                         bool run[RRHK_OPTION_ROWS]; unsigned char part[RRHK_OPTION_ROWS]; const char *note[RRHK_OPTION_ROWS];
-                        int part_now; };
+                        const char *note2[RRHK_OPTION_ROWS]; int part_now; };
 
 static void add_row(RrhkOptionRows *rows, int key, const char *text) {
     static bool told;
@@ -39,6 +40,7 @@ static void add_row(RrhkOptionRows *rows, int key, const char *text) {
     rows->run[rows->count] = false;
     rows->part[rows->count] = (unsigned char)rows->part_now;
     rows->note[rows->count] = NULL;
+    rows->note2[rows->count] = NULL;
     rows->keys[rows->count++] = key;
 }
 void rrhk_option_row(RrhkOptionRows *rows, int key, const char *format, const char *value) {
@@ -442,7 +444,13 @@ static RrhkOptionRows option_rows(void) {
     rrhk_option_row(&d, SDL_SCANCODE_F4, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
     /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC.
      * Named for what the player sees (Arthur, 7 December 2026, who looked for it in vain on Alex Kidd): borderless, or real. */
-    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Full screen: %s", rrhk_refresh_value());
+    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Real full screen: %s", rrhk_refresh_value());
+    /* Arthur, 7 December 2026 (neither earlier name was plain enough): an ON / OFF row, what each means said under it, one line
+     * each; not where the row can do nothing (Wayland) */
+    if (d.count && d.keys[d.count - 1] == RRHK_KEY_SCREEN_RATE && rrhk_refresh_offered()) {
+        d.note[d.count - 1] = "Off: borderless window.";
+        d.note2[d.count - 1] = "On: screen switches to the game's rate.";
+    }
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
     {   /* 1.7.7 (D30): Sync to display, kept for this machine */
@@ -463,10 +471,6 @@ static RrhkOptionRows option_rows(void) {
     machine_rows(&d, &own, RRHK_PART_MISC);
     /* The shared Vibration row, on a machine that vibrates (1.7.0): [Manettes] rumble. */
     if (m->rumble) rrhk_option_row(&d, RRHK_KEY_RUMBLE, "Vibration: %s", rr_tr(rrhk.rumble ? "ON" : "OFF"));
-    /* D61 (Arthur, 7 December 2026): the light of a pad that has one (DualShock 4, DualSense), on every machine; this PC's choice */
-    rrhk_option_row(&d, RRHK_KEY_PAD_LIGHT, "Pad light: %s", rrhk_pad_light_value());
-    if (d.count && d.keys[d.count - 1] == RRHK_KEY_PAD_LIGHT && rrhk_pad_light_full())
-        d.note[d.count - 1] = rr_tr("Kept after the game closes. Bluetooth: full mode");
     RrOptionRows shared; shared.count = 0;
     rr_option_shared_rows(&shared);
     shared_row(&d, &shared, SDL_SCANCODE_M);
@@ -477,6 +481,11 @@ static RrhkOptionRows option_rows(void) {
     for (int i = 0; i < shared.count; ++i)      /* review N7: a shared row added later, not placed above, is never lost */
         if (shared.keys[i] != SDL_SCANCODE_M && shared.keys[i] != RR_ROW_VOLUME && shared.keys[i] != RR_ROW_AUDIO &&
             shared.keys[i] != RR_ROW_DEVICE && shared.keys[i] != RR_ROW_FKEYS) add_row(&d, shared.keys[i], shared.text[i]);
+    /* D61 (Arthur, 7 December 2026): the light of a pad that has one (DualShock 4, DualSense), on every machine; this PC's choice.
+     * Near the end of Misc, after the sound's rows (Arthur's look at Alex Kidd's page, the same day), its note under it. */
+    rrhk_option_row(&d, RRHK_KEY_PAD_LIGHT, "Pad light: %s", rrhk_pad_light_value());
+    if (d.count && d.keys[d.count - 1] == RRHK_KEY_PAD_LIGHT && rrhk_pad_light_full())
+        d.note[d.count - 1] = rr_tr("Kept after the game closes. Bluetooth: full mode");
     /* 1.7.4: the plates of the first seconds (F1, F2, Esc, the gamepad's combinations, a computer's keyboard) may be turned off. */
     rrhk_option_row(&d, RRHK_KEY_START_HELP, "Start-up reminders: %s", rr_tr(rrhk_start_help() ? "ON" : "OFF"));
     /* 1.9.0: in a session, the plate that names who holds the controls in turns may be hidden ([Interface] turn_badge). */
@@ -517,6 +526,10 @@ const char *rrhk_option_note(int row) {   /* the note under a row, NULL: none (a
     RrhkOptionRows all = option_rows();
     return row >= 0 && row < all.count ? all.note[row] : NULL;
 }
+const char *rrhk_option_note2(int row) {  /* its second line, NULL: none */
+    RrhkOptionRows all = option_rows();
+    return row >= 0 && row < all.count ? all.note2[row] : NULL;
+}
 int rrhk_option_part(int row) {
     RrhkOptionRows all = option_rows();
     return row >= 0 && row < all.count ? all.part[row] : -1;
@@ -524,7 +537,7 @@ int rrhk_option_part(int row) {
 void rrhk_option_select(int row) { rr_options.row = row; rr_options.status[0] = 0; }
 
 /* The list's lines: each part's title (before its first row), each row, a row's note under it. */
-enum { LINE_TITLE, LINE_ROW, LINE_NOTE };
+enum { LINE_TITLE, LINE_ROW, LINE_NOTE, LINE_NOTE2 };
 typedef struct { unsigned char kind; unsigned char part; short row; } OptionLine;
 static int option_lines(const RrhkOptionRows *all, OptionLine *lines) {
     int n = 0, part = -1;
@@ -532,19 +545,21 @@ static int option_lines(const RrhkOptionRows *all, OptionLine *lines) {
         if (all->part[i] != part) { part = all->part[i]; lines[n++] = (OptionLine){LINE_TITLE, (unsigned char)part, (short)i}; }
         lines[n++] = (OptionLine){LINE_ROW, (unsigned char)part, (short)i};
         if (all->note[i]) lines[n++] = (OptionLine){LINE_NOTE, (unsigned char)part, (short)i};
+        if (all->note2[i]) lines[n++] = (OptionLine){LINE_NOTE2, (unsigned char)part, (short)i};
     }
     return n;
 }
-#define OPTION_LINES (RRHK_OPTION_ROWS * 2 + RRHK_PARTS)
+#define OPTION_LINES (RRHK_OPTION_ROWS * 3 + RRHK_PARTS)
 enum { OPTION_SHOWN = 13 };      /* from RRHK_TITLE_BODY, thirteen lines of ten units end above the hint line */
-/* The first line shown: it moves only when the selected row (with its part's title just above it, and its note) would leave. */
+/* The first line shown: it moves only when the selected row (with its part's title just above it, and its notes) would leave. */
 static int option_first;
 static int option_scroll_in(const RrhkOptionRows *all, const OptionLine *lines, int n) {
     if (rr_options.row < 0 || rr_options.row >= all->count) rr_options.row = 0;
     int at = 0;
     while (at < n && !(lines[at].kind == LINE_ROW && lines[at].row == rr_options.row)) ++at;
     const int top = at > 0 && lines[at - 1].kind == LINE_TITLE ? at - 1 : at;
-    const int bottom = at + 1 < n && lines[at + 1].kind == LINE_NOTE ? at + 1 : at;
+    int bottom = at;
+    while (bottom + 1 < n && (lines[bottom + 1].kind == LINE_NOTE || lines[bottom + 1].kind == LINE_NOTE2)) ++bottom;
     if (n <= OPTION_SHOWN) return option_first = 0;
     if (top < option_first) option_first = top;
     if (bottom >= option_first + OPTION_SHOWN) option_first = bottom - OPTION_SHOWN + 1;
@@ -652,6 +667,8 @@ static bool faded(const RrhkOptionRows *all, int row) {
 /* NEW-A (6 December 2026): the hint line as the list drew it last, for the self-test. */
 static char hint_shown[120];
 const char *rrhk_option_hint_shown(void) { return hint_shown; }
+static bool option_footer_one;       /* the last drawing put the footer's hints on one line (the checks read it) */
+bool rrhk_option_footer_one(void) { return option_footer_one; }
 /* A way into the list that clears nothing itself (a computer's Ctrl+Alt+O): a notice the game showed before is not the list's. */
 void rrhk_option_list_opened(void) { rrhk.status[0] = 0; rrhk.status_until = 0; }
 void rrhk_option_page_draw(SDL_Renderer *renderer) {
@@ -671,8 +688,8 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
             rrhk_menu_part_title(&c, y, rr_tr(part_names[line->part]));
             continue;
         }
-        if (line->kind == LINE_NOTE) {
-            rr_menu_text_fit(renderer, c.ox, c.oy, c.unit, 32, y, 210, all.note[line->row], RR_MENU_HINT);
+        if (line->kind == LINE_NOTE || line->kind == LINE_NOTE2) {
+            rr_menu_text_fit(renderer, c.ox, c.oy, c.unit, 32, y, 210, line->kind == LINE_NOTE ? all.note[line->row] : all.note2[line->row], RR_MENU_HINT);
             continue;
         }
         const int row = line->row;
@@ -708,12 +725,21 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         snprintf(hint_shown, sizeof hint_shown, "%s", rrhk.status);
         hint_drawn = true;
     }
+    /* The footer (Arthur, 7 December 2026: « two lines for nothing »): the row's hint and the page's on one line, the last, when the
+     * three fit in its 228 units in this language (measured as drawn); else on two lines as before. The line above keeps the notices. */
+    const char *hint = rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change");
+    const char *page = rr_tr("Left/Right: page | Esc: close");
+    /* one line: the three with the arrows written « </> » (the word Left/Right is what made the line too long in four of the five
+     * languages); a computer's row hint is its own, longer one */
+    char both[200];
+    if (computer) snprintf(both, sizeof both, "%s | %s", hint, page);
+    else snprintf(both, sizeof both, "%s", rr_tr("Enter / A: change | </>: page | Esc: close"));
+    option_footer_one = rr_menu_hints_width(both) <= 228;
     if (!rr_options.status[0] && !hint_drawn) {
-        const char *hint = rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change");
-        rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
+        if (!option_footer_one) rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
         snprintf(hint_shown, sizeof hint_shown, "%s", hint);
     } else if (rr_options.status[0]) snprintf(hint_shown, sizeof hint_shown, "%s", rr_options.status);
-    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
+    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, option_footer_one ? both : page, RR_MENU_HINT);
     rr_menu_end(renderer);
 }
 
