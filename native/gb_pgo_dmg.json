@@ -1,0 +1,10 @@
+{
+ "profile_sha256": "1923f4e06dd960e0c1255c11d6b4f1573f9480295ea42e2cadc607a7e7655392",
+ "runtime_sha256": "0d7488fd53473788ac9ba10f3b7879422d28599b2c759afed727f18e4dc15bd6",
+ "trained_on": [
+  "gb_Super_Mario_Land_470d6c45c9bc_9150f87d",
+  "gb_Pokemon_Red_Version_5ca7ba01642a_9150f87d",
+  "gb_Kirby_s_Dream_Land_2_08ddc36709d5_9150f87d"
+ ],
+ "training_frames": 4200
+}

@@ -385,6 +385,16 @@ look before you press.
   `.build/stamp-guard/stamps.py` against lead/wave3).
 - **Also:** `tools/hostkit_shell_stubs.h` gets the no-op `rrhk_motion_load` the gyro merge left out; the controls self-test links again.
 
+## Game Boy and Game Boy Color: the runtime built with a recorded profile (next release)
+
+The C runtime library of a Game Boy or Color game (picture chip, clock, sound) is built by clang with a profile recorded once from real runs
+(`native/gb_pgo_dmg.profdata` and `native/gb_pgo_cgb.profdata`, each with its record; `retrorecomp/gameboy_pgo.py`, `tools/gameboy_pgo_profile.py`). Only the layout and the
+inlining of the same code change; the picture, the sound and the machine state of a game are identical with and without it (checked per kept change on fixed
+routes). A converted game is a little faster on the host; no timing is promised here. The profile is used only when the runtime it was recorded on is exactly the
+one of the project, and the conversion log says which case applies. The game stamp of the Game Boy moves (its profile and the new module are inputs), and that of the Color
+moves with its own profile: exports of both are upgraded, their paths are kept, and a quick state of an earlier export is refused cleanly as with any move
+of a game stamp; saves are kept. Any later change to the runtime code means recording the profile again (the conversion warns, and builds without it, until then).
+
 ## Smaller lookup tables in the generated code (next release)
 
 The maps a conversion writes from each ROM position to its native step or function are written by one shared helper, `retrorecomp/dense_tables.py`: the narrowest

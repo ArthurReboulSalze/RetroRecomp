@@ -1,0 +1,9 @@
+{
+ "profile_sha256": "a58c8a4ed25c614b2ca614f81b5ccdfe37f737a1591ddcad47ca207647de1da2",
+ "runtime_sha256": "a1cfc1de387c451e55ee54f51c605abb30e3c13a0dae90166bb3c6c52b63de80",
+ "trained_on": [
+  "gbc_Wario_Land_3_b625ed03e755_9150f87d",
+  "gbc_Pokemon_Gold_Version_fb0016d27b1e_9150f87d"
+ ],
+ "training_frames": 4200
+}

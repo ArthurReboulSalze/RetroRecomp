@@ -112,6 +112,15 @@ Adaptations we carry on the generated project:
   bodies, which keep calling the real `gb_tick` since forcing the inline there would add about 400 bytes at each of thousands of call sites
   per source file. The code of `gbrt.c` grows by roughly 44 KB. It is a speed change only: `tools/gameboy_tick_selftest.py` compares both on random operation streams, field by field. The speed
   gain is not measured here.
+- **The runtime built with a recorded profile (next release).** The C runtime library of a game (`gbrt`: picture chip, clock, sound) is the same code
+  in every game of a machine, and where its time goes does not depend on the game. clang is given a recorded profile of one run of it
+  (`-fprofile-instr-use`, only on that library: the generated game code is not profiled and nothing is trained at conversion time). The profile is a file of the
+  repository, one per machine (`native/gb_pgo_dmg.profdata` with its record `native/gb_pgo_dmg.json`; the Color has its own), recorded by
+  `tools/gameboy_pgo_profile.py record` on three real games run on a route that is not the check route. The converter applies it only when the adapted runtime
+  sources of the project hash to the value in the record, and says so in the conversion log (`Game Boy runtime profile: ...`); otherwise the build is the plain
+  one and the log says why. Two link options keep two builds of the same inputs byte for byte equal. It changes the layout and inlining of the same C,
+  not what the machine computes: `tools/gameboy_pgo_profile.py check` compares, on every kept change, the picture, the sound and the machine state of each frame
+  with and without the profile (identical on the games it was checked on). It is a speed measure only, not a fidelity measure.
 - **A frame lasts 70,224 cycles with the LCD off (1.6.5).** The PPU completes a frame only at vblank, so with the LCD off no frame ever
   completed: a game that waits for a key with the screen off (The Ren & Stimpy Show: Veediots!, at the end of frame 215 of the probe)
   stopped every headless probe and every frame-anchored input script, since the frame counter and the script clock advance only at a

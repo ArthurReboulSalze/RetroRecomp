@@ -18,6 +18,7 @@ from .conversion_common import (check_run_budget, convert_single, export_identit
                                 resolve_scan_level)
 from .core import ConversionError, dependencies, executable_name, run, serialized_setup, slug
 from .gameboy_runtime import adapt_generated_project
+from .gameboy_pgo import profile_for as recorded_profile
 from .gameboy_build import preserve_unchanged_sources, share_native_bodies, compact_generated_dispatch
 from .gameboy_boundary import adapt_bank_boundaries
 from .gameboy_cartridge import cartridge_memory, cartridge_record, device_entries
@@ -479,10 +480,13 @@ def convert_game_boy(rom_path: Path, *, title: str | None = None, output: Path |
         stage_seconds['translation'] += time.perf_counter() - stage_started
         stage_started = time.perf_counter()
         with timings.phase('compile'):
+            profile_file, profile_reason = recorded_profile(project, variant.model)
+            emit(f"Game Boy runtime profile: {profile_reason}.")
             run([cmake, "-S", project, "-B", project / "build", "-G", generator, *cmake_target_args(),
                  "-DGBRECOMP_GENERATED_OPT_LEVEL=2",
                  f"-DGBRECOMP_GENERATED_COMPILE_JOBS={compile_jobs}",
-                 f"-DCMAKE_PREFIX_PATH={sdl.as_posix()}"],
+                 f"-DCMAKE_PREFIX_PATH={sdl.as_posix()}",
+                 *([f"-DRR_GB_PGO_PROFILE={profile_file.as_posix()}"] if profile_file else [])],
                 log=project / "build.log", timeout=600)
             run([cmake, "--build", project / "build", "--config", "Release", "--parallel", str(compile_jobs)],
                 log=project / "build.log", timeout=1800)
