@@ -1775,6 +1775,7 @@ static void copy_file(const wchar_t *from, const wchar_t *to) {
     static uint8_t data[1 << 16];
     put_file(to, data, get_file(from, data, sizeof data));
 }
+#ifdef _WIN32
 /* A file held open for `hold_ms` by another thread, as an antivirus or an indexer does for a moment: a rename over it fails. */
 static FILE *held_file;
 static int hold_ms;
@@ -1785,7 +1786,7 @@ static void hold_file(const wchar_t *path, int ms) {
     SDL_Thread *thread = held_file ? SDL_CreateThread(let_go, "holder", NULL) : NULL;
     if (thread) SDL_DetachThread(thread);
 }
-static void step_wait(int frames_more) { static uint64_t until; if (!until) until = frames + (uint64_t)frames_more; if (frames < until) { --step; } else until = 0; }
+#endif
 
 /* A1: an Undo stopped after the step's state went over the slot (the last rename refused): the slot holds the former save, the new
  * one only in the step's copy, the step itself gone. The next Undo finishes it (the copy becomes the step), never erases the copy;
@@ -1810,7 +1811,9 @@ static void broken_swap_script(void) {
     case 12:
         CHECK(slot_read(L"capabilities.state.slot1") == 9);
         key(SDL_SCANCODE_DOWN);
-        hold_file(L"capabilities.state.slot1", 40);                                   /* held for a moment */
+#ifdef _WIN32
+        hold_file(L"capabilities.state.slot1", 40);      /* held for a moment: Windows refuses the rename, the retries wait it out */
+#endif
         slot_value = 4; key(SDL_SCANCODE_S);
         break;
     case 15:
@@ -1870,8 +1873,8 @@ static void kept_script(void) {
         get_file(L"capabilities.state.kept7", bytes, 4); memcpy(&value, bytes, 4);
         CHECK(value == 42 && !rr_exists(L"capabilities.state.kept8") && !rr_exists(L"capabilities.state.undo3"));
         char said[160];
-        snprintf(said, sizeof said, rr_tr("A save from a session that ended early was kept as kept%d"), 7);
-        CHECK(strstr(ui->status, said) != NULL);
+        snprintf(said, sizeof said, rr_tr("Kept a save from an interrupted session: kept%d"), 7);
+        CHECK(!strncmp(ui->status, said, strlen(said)));                         /* first, whole (N2) */
         key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
         break;
     }
@@ -1882,6 +1885,7 @@ static void kept_script(void) {
     default: break;
     }
 }
+#ifdef _WIN32
 /* A5: F8 of a large state whose file is held open: the packing behind the game cannot write it; « Cannot save game state » is said
  * as soon as the worker ends, and the former quick save is whole. */
 static void behind_fail_script(void) {
@@ -1901,6 +1905,7 @@ static void behind_fail_script(void) {
     default: break;
     }
 }
+#endif
 /* S5: hostile streams (a cut stream, a match before any byte, a stored block, a picture of version 1), the held Enter as the machine
  * receives it, the sixteen steps, and a restart in the same process keeping the history. */
 static const uint8_t far_match[21] = {0x52, 0x52, 0x5a, 0x53, 0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x78, 0x01, 0x03,
@@ -1984,6 +1989,52 @@ static void after_restart_script(void) {
     default: break;
     }
 }
+/* The save-safety review's N1: from the second large F8 of a run, the poll still waits for that packing to end (it joined at once
+ * on a flag the first one left set, holding the game's frame). The worker is slowed by a test-only delay. */
+static void behind_again_script(void) {
+    switch (step++) {
+    case 0: saves_shots_clean(); slot_big = true; slot_value = 21; key(SDL_SCANCODE_F8); break;
+    case 3: rrhk_pack_wait(); rrhk_pack_test_delay_ms = 400; slot_value = 22; key(SDL_SCANCODE_F8); break;
+    case 6: CHECK(rrhk_pack_pending()); break;                                   /* still behind the game, two frames later */
+    case 8: rrhk_pack_wait(); rrhk_pack_test_delay_ms = 0; CHECK(!rrhk_pack_pending()); slot_value = 0; key(SDL_SCANCODE_F9); break;
+    case 11: CHECK(slot_value == 22); slot_big = false; saves_shots_clean(); stop = true; break;
+    default: break;
+    }
+}
+#ifdef _WIN32
+/* N5: kept1, kept2, kept3 (no kept0) and a leftover; kept1 held open, so its move to kept0 is refused: nothing else moves (before,
+ * kept3 went over kept2, which was still there), and the leftover is kept after the highest, kept4. */
+static void kept_refused_script(void) {
+    wchar_t name[64];
+    switch (step++) {
+    case 0:
+        saves_shots_clean();
+        for (int n = 0; n < 1000; ++n) { swprintf(name, 64, L"capabilities.state.kept%d", n); rr_remove(name); }
+        for (int n = 1; n <= 3; ++n) { swprintf(name, 64, L"capabilities.state.kept%d", n); slot_write_raw(name, 200 + n); }
+        slot_write_raw(L"capabilities.state.undo2", 77);
+        hold_file(L"capabilities.state.kept1", 2500);
+        slot_value = 1; open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S);
+        break;
+    case 3: {
+        int seen[5] = {0};
+        for (int n = 0; n <= 4; ++n) {
+            uint8_t bytes[4] = {0};
+            swprintf(name, 64, L"capabilities.state.kept%d", n);
+            if (get_file(name, bytes, 4) == 4) memcpy(&seen[n], bytes, 4);
+        }
+        CHECK(seen[0] == 0 && seen[1] == 201 && seen[2] == 202 && seen[3] == 203 && seen[4] == 77);
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+        break;
+    }
+    case 5:
+        SDL_Delay(2600);
+        for (int n = 0; n <= 4; ++n) { swprintf(name, 64, L"capabilities.state.kept%d", n); rr_remove(name); }
+        saves_shots_clean(); stop = true;
+        break;
+    default: break;
+    }
+}
+#endif
 static void saves_script(void) {
     RrhkUi *ui = rrhk_ui();
     static const wchar_t *const slot1 = L"capabilities.state.slot1", *const quick = L"capabilities.state";
@@ -3823,7 +3874,11 @@ int main(int argc, char **argv) {
     begin(picture_tag_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 9);
     begin(picture_tag_after); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 6);
     begin(kept_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 6);
+#ifdef _WIN32       /* a file held open refuses a rename on Windows only: the failures these two make */
     begin(behind_fail_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 32);
+    begin(kept_refused_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 6);
+#endif
+    begin(behind_again_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 12);
     begin(streams_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 6);
     begin(streams_after); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 28);
     begin(steps_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 2 + 17 * 3 + 16 * 3 + 9);

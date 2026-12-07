@@ -2146,6 +2146,6 @@
     "Redo: save, %s": "恢复：保存，%s",
     "Undo: load, %s": "还原：读取，%s",
     "Redo: load, %s": "恢复：读取，%s",
-    "A save from a session that ended early was kept as kept%d": "中断会话的存档已保留为 kept%d"
+    "Kept a save from an interrupted session: kept%d": "已保留中断会话的存档：kept%d"
   }
 }

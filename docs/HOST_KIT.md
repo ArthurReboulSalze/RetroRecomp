@@ -1559,8 +1559,8 @@ X68000 too, without asking again**.
   sixteen steps of the run, each its own inverse: a save's step swaps the slot's files with the ones it replaced (files only, at once);
   a load's step saves the game as it is now and loads the one kept before the load (`<state>.undo<N>`; served at the boundary, then
   back to the game like F9). A new step drops what Redo held; Undo's files are removed when the game ends (not when a machine reopens in the same process). A slot is whole at every moment of a save, an Undo or a Redo (the review's S1): the new state is written beside it, the former one copied for Undo, then the new one renamed over the slot, so a crash or a kill leaves its former state or its new one. What a run that ended early left (a step's state, a new state not yet renamed in) is sorted at the next run's first step: removed when a slot holds the same bytes, else kept aside as `<state>.kept<N>`; the spare copies go. The kit keeps the newest eight
-  (`kept0` the oldest, `kept7` the newest, the oldest dropped past eight) and the page says once « A save from a session that ended
-  early was kept as kept<N> » (rename one to `.slot<N>` to load it). Every rename is tried again a few times a few milliseconds apart
+  (`kept0` the oldest, `kept7` the newest, the oldest dropped past eight) and the page says once « Kept a save from an interrupted
+  session: kept<N> », first on its line (rename one to `.slot<N>` to load it). Every rename is tried again a few times a few milliseconds apart
   (a program holding the file for a moment: an antivirus, an indexer, a sync client), an Undo or a Redo stopped after half its swap is
   finished at the next press, never erased, and every file the kit writes (states, pictures, Undo's copies) is flushed before its
   rename, so a power cut leaves the former file or the new one, never an empty one (about 1.5 to 4 ms more a file on the development

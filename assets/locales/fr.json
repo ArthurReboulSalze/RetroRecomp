@@ -665,6 +665,6 @@
     "Redo: save, %s": "Rétablir : sauvegarde, %s",
     "Undo: load, %s": "Annuler : chargement, %s",
     "Redo: load, %s": "Rétablir : chargement, %s",
-    "A save from a session that ended early was kept as kept%d": "Une sauvegarde d'une session interrompue est gardée : kept%d"
+    "Kept a save from an interrupted session: kept%d": "Sauvegarde d'une session interrompue gardée : kept%d"
   }
 }
