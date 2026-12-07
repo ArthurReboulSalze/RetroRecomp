@@ -19,6 +19,8 @@ void rr_menu_hints(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int availa
     {rr_menu_text_fit(r,ox,oy,unit,x,y,available,text,red,green,blue);}
 void rr_menu_header_compact(SDL_Renderer *r,int ox,int oy,int unit,const char *title,int icon)
     {(void)r;(void)ox;(void)oy;(void)unit;(void)title;(void)icon;}
+/* rrhk_bind registers the machine's own word table (native/retro_menu.c, rr_words_add): no table in a check */
+void rr_words_add(const char *const *rows,size_t count) {(void)rows;(void)count;}
 #endif
 void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)milliseconds;}
 void rrhk_pad_unhide(int p) {(void)p;}
