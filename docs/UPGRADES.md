@@ -169,8 +169,7 @@ the imports from each profile's convert hook; the per-machine branches of shared
 
 The LCD look gains a **Soft screen** (Arthur, 7 December 2026): about a third of the real screen's effect, the colours of the picture
 kept. F3 now walks the soft screen, then the real screen, which stays the strongest but is calmer on the colour panels (Game Boy Color,
-Game Boy Advance, Game Gear): less tint, more light kept. The « LCD style » row goes soft screen, real screen, grid ([HOST_KIT D35](HOST_KIT.md#d35));
-a grid chosen there stays when F3 passes the LCD look.
+Game Boy Advance, Game Gear): less tint, more light kept. The « LCD style » row goes soft screen, real screen, grid ([HOST_KIT D35](HOST_KIT.md#d35)).
 Presentation only.
 
 - **Saved settings keep their meaning:** `lcd_style` 0 and 1 are unchanged; 2 is new, and an earlier export reads it as the real screen.

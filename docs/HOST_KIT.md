@@ -850,9 +850,9 @@ X68000 too, without asking again**.
       the soft screen 93 % (the figures Arthur was shown); on white, 57 %, 70 % and 86 %; on mid grey, 81 %, 80 % and 96 %.
       The review's 73 % and 89 % were the table's own reckoning for white, without the clipped boost. F3 walks the soft screen, then the real one (`retro_menu.h`: an LCD look sets its LCD style
       as a CRT look its CRT style); the « LCD style » row goes soft screen, real screen, grid (`rr_menu_style_step`, from the
-      same table). The grid stays a choice of the row, and F3 keeps it: with the grid saved, F3 shows one LCD stop, the grid,
-      then goes on to sharp pixels, and never sets the soft or the real screen over it (review of 7 December 2026; the
-      capabilities self-test's grid script). `lcd_style` 2 is unknown to an earlier export, which shows the real screen.
+      same table). The grid stays a choice of the row; F3 walks the table as it is and sets the soft or the real screen when it
+      reaches the LCD look, a saved grid included (Arthur, 7 December 2026: the plain order rather than a special case).
+      `lcd_style` 2 is unknown to an earlier export, which shows the real screen.
     * F3's notice names the look with its style (« CRT curved - Arcade »). Presentation only, as before: the session
       self-test now runs its look scenario in the arcade style. `RETRORECOMP_HOST_TEST_CRT_STYLE` and `_LCD_STYLE` set a
       hidden-window test run's styles. Checks: `tools/crt_look_selftest.py` (the soft numbers are the merged ones, each style
