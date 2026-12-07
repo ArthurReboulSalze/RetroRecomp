@@ -1581,6 +1581,51 @@ static bool slot_picture(const wchar_t *path) {
     free(pixels);
     return ok;
 }
+/* D60, the save menu's review S1: RR_SAVES_KILL_AT=<stage> saves slot 1 (7), then saves it again (9) and ends the process at that
+ * stage of the second save, as a crash or a kill would; RR_SAVES_AFTER_KILL=<stage>, the next run, finds the slot whole (7 before
+ * the rename, 9 after it) and, at its first step, every leftover sorted: the same bytes as a slot removed, the others kept aside
+ * (capabilities.state.kept0), the spare copies gone. tools/hostkit_capabilities_selftest.py runs both, once per stage. */
+static int kill_stage;
+static void saves_shots_clean(void);
+static void kill_here(int stage) { if (stage == kill_stage) { fflush(NULL); _Exit(3); } }
+static void kill_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: saves_shots_clean(); rr_remove(L"capabilities.state.kept0"); slot_value = 7; open_saves(); key(SDL_SCANCODE_S); break;
+    case 3: CHECK(ui->menu == RRHK_MENU_SAVES && slot_read(L"capabilities.state.slot1") == 7);
+        slot_value = 9; rrhk_saves_test_stage = kill_here; key(SDL_SCANCODE_S); break;
+    case 30: CHECK(0); stop = true; break;          /* the process should have ended */
+    default: break;
+    }
+}
+static bool exists_any(const wchar_t *format, int count) {
+    wchar_t name[64];
+    for (int i = 0; i < count; ++i) { swprintf(name, 64, format, i); if (rr_exists(name)) return true; }
+    return false;
+}
+static void after_kill_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int whole = kill_stage < 5 ? 7 : 9;
+    switch (step++) {
+    case 0:
+        CHECK(slot_read(L"capabilities.state.slot1") == whole);          /* never neither */
+        slot_value = 5; open_saves(); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S);     /* a first step: the leftovers are sorted */
+        break;
+    case 3: {
+        CHECK(ui->menu == RRHK_MENU_SAVES && slot_read(L"capabilities.state.slot2") == 5 && slot_read(L"capabilities.state.slot1") == whole);
+        /* the other state of the killed save, unless a slot holds it: before the rename the new one (9), after it the former (7) */
+        CHECK(slot_read(L"capabilities.state.kept0") == (whole == 7 ? 9 : 7));
+        CHECK(!rr_exists(L"capabilities.state.kept1"));
+        CHECK(!rr_exists(L"capabilities.state.slot1.new") && !rr_exists(L"capabilities.state.slot1.shot.new"));
+        CHECK(!exists_any(L"capabilities.state.undo%d.copy", 33) && !exists_any(L"capabilities.state.undo%d.swap", 33));
+        CHECK(!rr_exists(L"capabilities.state.undo1"));                  /* this run's step is undo0; the killed run's undo1 sorted */
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+        break;
+    }
+    case 5: saves_shots_clean(); rr_remove(L"capabilities.state.kept0"); rr_remove(L"capabilities.state.kept0.shot"); stop = true; break;
+    default: break;
+    }
+}
 static void saves_script(void) {
     RrhkUi *ui = rrhk_ui();
     static const wchar_t *const slot1 = L"capabilities.state.slot1", *const quick = L"capabilities.state";
@@ -3168,6 +3213,20 @@ int main(int argc, char **argv) {
     stick = index >= 0 ? SDL_JoystickOpen(index) : NULL;
     CHECK(stick != NULL);
     axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+
+    /* D60's kill runs (the review's S1), one process each: the selftest runs them after this one. */
+    if (getenv("RR_SAVES_KILL_AT") || getenv("RR_SAVES_AFTER_KILL")) {
+        RrhkMachine saver = full;
+        saver.state_path = quick_path; saver.state_ready = quick_ready; saver.state_file = slot_file;
+        saves_machine = &saver;
+        const bool killing = getenv("RR_SAVES_KILL_AT") != NULL;
+        kill_stage = atoi(getenv(killing ? "RR_SAVES_KILL_AT" : "RR_SAVES_AFTER_KILL"));
+        begin(killing ? kill_script : after_kill_script);
+        CHECK(rrhk_main(&saver, "Capabilities", 2) == 0);
+        if (!killing) CHECK(step >= 6);
+        printf("%s: %d checks, %d failure(s)\n", failures ? "FAIL" : "PASS", checks, failures);
+        return failures ? 1 : 0;
+    }
 
     /* 1. The 3D machine, from fresh preferences. */
     begin(full_script);
