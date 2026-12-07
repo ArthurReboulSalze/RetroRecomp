@@ -75,10 +75,22 @@ class MultiplayerSetup:
             tk.Label(card, image=self.picture('icon', icon, COLORS['gold_hover'], CARD, 34), bg=CARD).pack(anchor='w')
             self.label(card, title, size=14, bold=True, bg=CARD).pack(anchor='w', pady=(10, 4))
             self.label(card, note, muted=True, bg=CARD, wrap=240).pack(anchor='w')
-            action = ttk.Button(card, text=self.tr(button), style='MpGold.TButton', command=command)
-            action.pack(anchor='w', pady=(14, 0))
+            bar = tk.Frame(card, bg=CARD)
+            bar.pack(anchor='w', pady=(14, 0))
+            action = ttk.Button(bar, text=self.tr(button), style='MpGold.TButton', command=command)
+            action.pack(side='left')
             self.choice_buttons.append(action)
         self.nearby_button = self.choice_buttons[2]
+        # « Online games »: Browse, and Create beside it (Arthur, 7 Dec 2026): a room opened from here is published to the
+        # list as soon as it can be. Internet only: in Local both are greyed, with a short hint (Local players use Nearby).
+        create = ttk.Button(self.choice_buttons[3].master, text=self.tr('mp_online_create'), style='MpSoft.TButton',
+                            command=self.online_create)
+        create.pack(side='left', padx=(8, 0))
+        self.choice_buttons.append(create)
+        self.online_buttons = (self.choice_buttons[3], create)
+        from .tooltips import Tooltip
+        self.online_hints = [Tooltip(widget, lambda: self.tr('mp_internet_only') if self.mode.get() != 'internet' else '')
+                             for widget in self.online_buttons]
         row = self.bottom(page)
         ttk.Button(row, text=self.tr('mp_close'), style='MpGhostBg.TButton', command=self.ask_close).pack(side='right')
         self.mode_changed()
@@ -98,6 +110,10 @@ class MultiplayerSetup:
             button.state(['disabled'] if asking else ['!disabled'])
         if internet:                            # the PCs nearby are on the local network only
             self.nearby_button.state(['disabled'])
+        else:                                   # and the online list is for Internet rooms only
+            for button in self.online_buttons:
+                button.state(['disabled'])
+            self.publish_wanted = False
         self.intro.configure(text=self.tr(INTROS['internet' if internet else 'local']))
         icons = {'local': 'home', 'internet': 'globe'}
         for mode, button in self.mode_buttons.items():

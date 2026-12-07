@@ -141,10 +141,12 @@ class MultiplayerWindowTest(unittest.TestCase):
             pass
 
     def window(self, games=('Contra', 'Bomberman II'), language='fr', internet=False, guest_manual=None,
-               addresses=lambda: ['192.168.1.20']):
+               addresses=lambda: ['192.168.1.20'], warning=None):
         from retrorecomp.multiplayer_view import MultiplayerWindow
         app = SimpleNamespace(tr=lambda key, **values: tr(key, language, **values), ui_font='Segoe UI', app=self.root,
                               language=language)
+        if warning is not None:             # Options › « Internet warning » (a BooleanVar in the converter)
+            app.internet_warning = tk.BooleanVar(self.root, value=warning)
 
         def host_config(address, port, name, sharing, log_dir, **internet_fields):
             return {'room': {'role': 'host', 'address': address, 'port': port, 'name': name, 'sharing': sharing,
@@ -569,9 +571,15 @@ class MultiplayerWindowTest(unittest.TestCase):
         placed = []
         view.nearby_place = lambda address, presence, entry=None: placed.append((address, entry))
         presence = nearby.Presence(b'', 'Lucas')
+        view.window.deiconify()
+        view.window.geometry('900x740+400+200')
+        self.root.update()
         dialog = view.nearby_call('192.168.1.30', presence)
         self.root.update()
         self.assertEqual(dialog.title(), tr('mp_call_dialog_title', 'fr', name='Lucas'))
+        middle = dialog.winfo_rootx() + dialog.winfo_width() / 2, dialog.winfo_rooty() + dialog.winfo_height() / 2
+        self.assertLess(abs(middle[0] - (view.window.winfo_rootx() + view.window.winfo_width() / 2)), 40)   # over the window
+        self.assertLess(abs(middle[1] - (view.window.winfo_rooty() + view.window.winfo_height() / 2)), 60)
         self.assertEqual((dialog.role.get(), dialog.game.get()), ('host', view.game_label(view.games_of('nes')[1][0])))
         dialog.go()
         self.assertEqual(placed, [('192.168.1.30', view.games_of('nes')[1][0])])
@@ -584,6 +592,22 @@ class MultiplayerWindowTest(unittest.TestCase):
         dialog = empty.nearby_call('192.168.1.30', presence)
         self.assertEqual(dialog.role.get(), 'join')                     # nothing to host: « Héberger » is greyed
         dialog.destroy()
+
+    def test_the_internet_warning_option_on_shows_the_warnings_off_goes_straight_on(self):
+        """Arthur, 7 Dec 2026: Options › « Internet warning », on by default."""
+        for warning in (None, True):            # no option known (an old caller), or on: the warnings, as before
+            view = self.window(internet=True, warning=warning)
+            view.mode.set('internet')
+            self.root.update()
+            self.assertTrue(view.warn_card.winfo_manager(), warning)
+            self.assertTrue(all(button.instate(['disabled']) for button in view.choice_buttons))
+            view.close()
+        view = self.window(internet=True, warning=False)
+        view.mode.set('internet')
+        self.root.update()
+        self.assertFalse(view.warn_card.winfo_manager())
+        self.assertTrue(view.internet_confirmed)
+        self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons if button is not view.nearby_button))
 
     def test_the_first_page_explains_both_modes_and_does_not_move(self):
         """Arthur, 20 Nov 2026: Internet had no sentence under the title; each mode has its own, the page stays still."""

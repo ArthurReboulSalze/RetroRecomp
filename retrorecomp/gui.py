@@ -153,6 +153,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # Rounded corners (Options, read at start: the skin is made once per window): off draws the theme's plain rectangles.
         self.rounded_at_start = preferences.get('rounded_corners', rounded_default()) is not False
         self.rounded_corners = tk.BooleanVar(value=self.rounded_at_start)
+        # « Internet warning » (Options, Arthur, 7 Dec 2026): the Multiplayer window's three warnings before Internet; on by
+        # default, so a new player sees them; off, choosing Internet goes straight on
+        self.internet_warning = tk.BooleanVar(value=preferences.get('internet_warning') is not False)
         # The colour theme (Options): themes.py applied it when the interface modules were imported, so what is saved now only
         # shows at the next start; the variable holds the preset's name.
         self.theme = tk.StringVar(value=themes.current)

@@ -135,6 +135,8 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 The online list is for finding a game with people you do not know. It is not open yet: it opens with 1.15.0.
 
+- **Internet only.** In Local, the Online games cell is greyed (players nearby use **Nearby**), and a Local room is never
+  listed, whatever its card says.
 - **Browsing** needs no account. Go to **Multiplayer › Online games** to see the open rooms:
   - each row shows the console, the game, the players, the mode and the host's account name;
   - « Only my games » keeps the games you have converted, compared on your PC;
@@ -144,7 +146,8 @@ The online list is for finding a game with people you do not know. It is not ope
   yours alone, and joins as if you had pasted it. The room then shows your account name, whatever name you typed. The site
   never sees the key.
 - **Publishing your room** needs an account and an Internet room that others can reach. Tick **Publish in the online list**
-  in the room. It is off every time you open a room. There are two kinds:
+  in the room, or open it with **Create** beside **Browse**: that room is listed as soon as it can be. Otherwise the box
+  is off every time you open a room. There are two kinds:
   - **On request**, the default: your address stays hidden, and only the players you accept receive it;
   - **Public**: your address is in the list, which anyone who reads it can see, not only the players of the converter.
     Players see your ping and can watch. Public needs an IPv4 route to your room; a room reachable only over IPv6 is
@@ -172,7 +175,8 @@ test: the input delay is still counted in frames, and physical latency is not me
   host can also give the three parts by hand: the address, the port (24611 by default) and the code.
 - **Local stays the default**, every time you host or join. Choosing **Internet** shows three warnings, and you confirm
   them before it is on: your public address is in the key you share; your box opens a port while the room is open and
-  closes it after; share the key only with people you trust.
+  closes it after; share the key only with people you trust. **Options › Internet warning**, on by default, turns them
+  off: Internet then goes straight on.
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then your PC's own IPv6 address, then,
   only when both fail and the window says so, retro-recomp.com, which answers with the address it saw. You can always type
   the address yourself.

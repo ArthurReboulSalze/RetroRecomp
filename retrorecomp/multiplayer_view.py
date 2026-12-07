@@ -85,7 +85,10 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         self.refusals_seen = set()          # the matches whose refused option is already in the chat
         self.current = 'entry'
         self.closing = False
-        self.internet_confirmed = False     # the three warnings, confirmed in this window (Local again at every opening)
+        # the three warnings, confirmed in this window (Local again at every opening); Options › « Internet warning » off:
+        # confirmed already, choosing Internet goes straight on
+        warning = getattr(app, 'internet_warning', None)
+        self.internet_confirmed = warning is not None and not (warning.get() if hasattr(warning, 'get') else warning)
         self.code_shown = False
         self.details_open = False
         self.help_open = False
@@ -247,6 +250,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         return frame
 
     def show(self, name):
+        if name == 'entry':
+            self.publish_wanted = False     # « Create » is for the room opened from it, not for a later one
         for key, frame in self.pages.items():
             if key != name:
                 frame.pack_forget()
@@ -331,6 +336,7 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
     def leave_room(self):
         """Close this PC's room (a host closes it for everyone; a guest leaves it). The worker stops on a thread."""
         controller, self.controller, self.role = self.controller, None, None
+        self.publish_wanted = False
         self.invitation_text = ''
         if hasattr(self, 'publish_on'):         # the online list: a closed room is withdrawn, and the next room starts unpublished
             self.publish_on.set(False)

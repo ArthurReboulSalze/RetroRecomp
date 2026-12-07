@@ -163,6 +163,16 @@ class NearbyService:
             threading.Thread(target=work, name='nearby-count', daemon=True).start()
         self.job = tk_later.later(self.app.app, TICK_MS, self.tick)
 
+    def parent(self):
+        """Where a call's question shows: over the Multiplayer window when it is open, else over the converter."""
+        window = getattr(self.app, 'multiplayer_window', None)
+        try:
+            if window is not None and not getattr(window, 'closing', True) and window.window.winfo_exists():
+                return window.window
+        except (AttributeError, tk.TclError):
+            pass
+        return self.app.app
+
     @staticmethod
     def ready_game(window):
         """The game this PC is ready to host with no room open: the one chosen on the host's page of an open window."""
@@ -175,7 +185,7 @@ class NearbyService:
         comes when another PC chooses, and a key pressed at that moment must not let it in."""
         tr = self.app.tr
         text = tr(key, name=call.shown_name(), pc=call.pc_name or '?', address=call.source, **values)
-        yes = messagebox.askyesno(tr('mp_call_title'), text, parent=self.app.app, default='no')
+        yes = messagebox.askyesno(tr('mp_call_title'), text, parent=self.parent(), default='no')
         visible = self.visible
         if visible is None or not visible.is_ringing(call):
             return None                             # the caller gave up, or the ring ran out, while the question was open
@@ -194,7 +204,7 @@ class NearbyService:
         model, window = self.room()
         if model is None and self.ready_game(window) is None:
             self.visible.no_game(call)
-            messagebox.showinfo(tr('mp_call_title'), tr('mp_call_no_game_here', name=call.shown_name()), parent=self.app.app)
+            messagebox.showinfo(tr('mp_call_title'), tr('mp_call_no_game_here', name=call.shown_name()), parent=self.parent())
             return
         if not self.answer(call, 'mp_call_ask'):
             return
@@ -202,7 +212,7 @@ class NearbyService:
         model, window = self.room()
         if model is not None:
             if not self.give(call, model):
-                messagebox.showinfo(tr('mp_call_title'), tr('mp_call_other_network'), parent=self.app.app)
+                messagebox.showinfo(tr('mp_call_title'), tr('mp_call_other_network'), parent=self.parent())
             return
         if self.ready_game(window) is None:         # the game was unchosen, or a room started opening, meanwhile
             visible.no_game(call)
@@ -290,7 +300,7 @@ class NearbyService:
         if model is not None:
             self.pending = None
             if not self.give(call, model):
-                messagebox.showinfo(self.app.tr('mp_call_title'), self.app.tr('mp_call_other_network'), parent=self.app.app)
+                messagebox.showinfo(self.app.tr('mp_call_title'), self.app.tr('mp_call_other_network'), parent=self.parent())
 
 
 class MultiplayerNearby:
@@ -411,6 +421,7 @@ class MultiplayerNearby:
         from .dialogs import center_dialog
         from .multiplayer_common import CARD
         dialog = self.nearby_dialog = tk.Toplevel(self.window)
+        dialog.withdraw()                   # placed over the window first, then shown (a mapped one goes back to 0,0)
         dialog.title(self.tr('mp_call_dialog_title', name=presence.shown_name()))
         dialog.configure(bg=CARD)
         dialog.transient(self.window)
@@ -457,7 +468,8 @@ class MultiplayerNearby:
         ttk.Button(bar, text=self.tr('mp_back'), style='MpSoft.TButton', command=dialog.destroy).pack(side='left')
         ttk.Button(bar, text=self.tr('mp_nearby_call'), style='MpGold.TButton', command=go).pack(side='right')
         dialog.bind('<Escape>', lambda event: dialog.destroy())
-        center_dialog(dialog, self.window, *self.nearby_dialog_size(dialog))
+        center_dialog(dialog, self.window, *self.nearby_dialog_size(dialog), measured=True)
+        dialog.deiconify()
         return dialog
 
     @staticmethod

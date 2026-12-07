@@ -214,6 +214,14 @@ class MultiplayerOnline:
     def online_leave(self):
         self.show('entry')
 
+    def online_create(self):
+        """« Create » in the Online games cell: the host's page, and the room it opens goes to the list as soon as it can
+        (« On request », the card's default). Internet only, as the cell."""
+        if self.mode.get() != 'internet':
+            return
+        self.publish_wanted = True
+        self.show('host')
+
     def online_retry(self):
         self.online_service().reader.retry()
 
@@ -540,9 +548,9 @@ class MultiplayerOnline:
         model = controller.model
         with model.lock:
             game, players, seats_max, phase = model.game, list(model.players), model.seats_max, model.phase
-            vacant, address = model.vacant, model.address
-        if not game:
-            return None
+            vacant, address, internet = model.vacant, model.address, model.internet
+        if not game or not internet:
+            return None                     # a Local room is never listed, whatever the card said (Arthur, 7 Dec 2026)
         seats = max(2, min(4, int(game.get('seats_max') or seats_max or 2)))
         guests = [p for p in players if p.get('guest')]
         watching = sum(1 for p in guests if p.get('role') == 'watching')
@@ -574,6 +582,9 @@ class MultiplayerOnline:
             return
         if not self.publish_card.winfo_manager():       # hidden once (the room was not an Internet one yet): back under the key
             self.publish_card.pack(fill='x', pady=(10, 0), after=self.invite_card)
+        if getattr(self, 'publish_wanted', False):
+            self.publish_wanted = False         # opened from « Create »: the box is ticked once, the player can untick it
+            self.publish_on.set(True)
         reason = self.publish_reason(model)
         on = self.publish_copy(model)           # a room that stopped being reachable, a late join now offered...
         if on and (self.online is None or self.online.listing is None):
@@ -625,6 +636,7 @@ class MultiplayerOnline:
         """« Lucas asks to play »: 'accept', 'refuse' or 'block' (refuse, and refuse that account from now on)."""
         bg = self.page_bg()
         dialog = tk.Toplevel(self.window)
+        dialog.withdraw()                   # placed over the window first, then shown (a mapped one goes back to 0,0)
         dialog.title(self.tr('mp_online_card'))
         dialog.transient(self.window)
         dialog.configure(bg=bg)
@@ -642,6 +654,11 @@ class MultiplayerOnline:
         ttk.Button(row, text=self.tr('mp_online_refuse_block'), style='MpGhostBg.TButton',
                    command=lambda: answer('block')).pack(side='left', padx=(8, 0))
         dialog.protocol('WM_DELETE_WINDOW', lambda: answer('refuse'))
+        # over the Multiplayer window, as every dialog (Arthur, 7 Dec 2026: it opened at the screen's top left corner)
+        from .dialogs import center_dialog
+        dialog.update_idletasks()
+        center_dialog(dialog, self.window, dialog.winfo_reqwidth(), dialog.winfo_reqheight(), measured=True)
+        dialog.deiconify()
         try:
             dialog.grab_set()
         except tk.TclError:
