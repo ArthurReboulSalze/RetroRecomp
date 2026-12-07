@@ -872,6 +872,7 @@ static void end_frame(RrhkRun *r) {
     /* D54: « Keep 50 Hz? » over the picture, the menus, the tiles and the notices (only the ColecoVision's keypad, in its corner,
      * comes after it); before before_present, which is also where the kit's checks read the frame that is presented */
     if (shown) rrhk_refresh_draw(r->ren);
+    if (shown) rrhk_test_capture(r, r->ren);      /* a test run's before/after picture (D62), nothing in play */
     if (m->before_present) m->before_present(r->ren);
     Uint64 present_started = r->work_started ? now_ticks() : 0;
     if (r->timing_enabled) r->ticks[4] = now_ticks();
