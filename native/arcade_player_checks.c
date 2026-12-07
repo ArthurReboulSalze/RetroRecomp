@@ -131,6 +131,12 @@ int main(void)
     held.axis[0][0] = 16384; arcade_frame(&held); check(last.analog[0] == 0x80 + 48, "and half way");
     held.axis[0][0] = -32767; for (int n = 0; n < 30; ++n) arcade_frame(&held);
     check(last.analog[1] == ((dial - 4 + 2 - 120) & 0xffff), "a dial wraps");
+    /* A stick resting a little off its centre (a DualShock 4 gives -643; the dead zone may be 0) leaves the keys and the free buttons their say. */
+    const int32_t turned = last.analog[1];
+    held.axis[0][0] = -643; held.axis[0][2] = 643; held.pad[0] = 1 << ARCADE_RIGHT | 1 << ARCADE_B2; arcade_frame(&held);
+    check(last.analog[0] == 0x20 + 10 && last.analog[1] == ((turned + 4) & 0xffff) && last.analog[2] == 10, "a stick resting off its centre leaves the keys and the buttons their say");
+    held.axis[0][0] = -32767; held.axis[0][2] = 0; held.pad[0] = 0; arcade_frame(&held); arcade_frame(&held);
+    check(last.analog[0] == 0x20 && last.analog[2] == 0, "and takes the wheel back when they are let go");
     /* The pedal (0 at rest, ffh, 10 a frame) and the throttle (0 to ffh, at 80h, 8 a frame): the made-up game reads Button 1, so they take Buttons 2, 3 and 4. */
     const uint16_t before = held.pad[0];
     held.pad[0] = 1 << ARCADE_B2 | 1 << ARCADE_B3; arcade_frame(&held); arcade_frame(&held);
