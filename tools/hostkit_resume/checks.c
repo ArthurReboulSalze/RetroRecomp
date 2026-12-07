@@ -292,7 +292,12 @@ int main(int argc, char **argv) {
     /* 7. A deferred machine: requests reported by rrhk_state_done; a second close while saving does not cut the save. */
     {   RrhkMachine deferred = machine;
         deferred.state_file = deferred_file; deferred.state_deferred = true;
-        CHECK(run(&deferred, "30") == 0);                 /* loads the .last of scenario 6's machine (kept) */
+        /* the .last scenario 6's machine packed is refused (D60, the save menu's review S3: such a machine's runtime reads only
+         * its own file): nothing loaded, the game starts afresh */
+        CHECK(run(&deferred, "30") == 0);
+        CHECK(loads == 0);
+        CHECK(write_state(LAST, kept));                   /* the .last as such a machine writes it: unpacked */
+        CHECK(run(&deferred, "30") == 0);
         CHECK(loads == 1 && loaded_from == kept);
         const uint64_t deferred_saved = file_value(LAST);
         CHECK(deferred_saved == counter);

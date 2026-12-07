@@ -70,14 +70,42 @@ static void saves_move(const wchar_t *from, const wchar_t *to) {
     if (rr_exists(from)) rr_replace(from, to);
     else rr_remove(to);
 }
-/* A slot's or a step's state and picture change places with the other's (either may be empty). */
-static void saves_swap(const wchar_t *a_state, const wchar_t *a_shot, const wchar_t *b_state, const wchar_t *b_shot) {
-    static wchar_t spare[SAVES_PATH], spare_shot[SAVES_PATH];
-    if (rr_wide_copy(spare, SAVES_PATH, b_state) || rr_wide_append(spare, SAVES_PATH, L".swap") ||
-        rr_wide_copy(spare_shot, SAVES_PATH, b_shot) || rr_wide_append(spare_shot, SAVES_PATH, L".swap"))
-        return;
-    saves_move(a_state, spare); saves_move(b_state, a_state); saves_move(spare, b_state);
-    saves_move(a_shot, spare_shot); saves_move(b_shot, a_shot); saves_move(spare_shot, b_shot);
+/* The self-test's hook between the stages of a slot's save (it ends the process there, as a crash would); NULL in a game. */
+void (*rrhk_saves_test_stage)(int stage);
+#define SAVES_STAGE(n) do { if (rrhk_saves_test_stage) rrhk_saves_test_stage(n); } while (0)
+
+/* `out` = `path` + `ending`; false: no room. */
+static bool saves_beside(wchar_t *out, const wchar_t *path, const wchar_t *ending) {
+    return !rr_wide_copy(out, SAVES_PATH, path) && !rr_wide_append(out, SAVES_PATH, ending);
+}
+/* `to` holds a copy of `from`, or nothing when `from` is empty: written beside it, then renamed over it (never half a file). */
+static bool saves_copy(const wchar_t *from, const wchar_t *to) {
+    static wchar_t spare[SAVES_PATH];
+    if (!rr_exists(from)) { rr_remove(to); return !rr_exists(to); }
+    if (!saves_beside(spare, to, L".copy")) return false;
+    rr_remove(spare);
+    if (rr_copy_new(from, spare) && rr_replace(spare, to)) return true;
+    rr_remove(spare);
+    return false;
+}
+/* `a` (a slot's file) takes `b`'s content and `b` (a step's) takes `a`'s, either may be empty, with `a` whole at every moment (the
+ * save menu's review, S1): a copy of `a` is made beside `b` first, then `b` is renamed over `a`, then the copy over `b`. */
+static bool saves_swap_one(const wchar_t *a, const wchar_t *b) {
+    static wchar_t spare[SAVES_PATH];
+    const bool a_full = rr_exists(a) != 0;
+    if (!saves_beside(spare, b, L".swap")) return false;
+    rr_remove(spare);
+    if (a_full && !rr_copy_new(a, spare)) { rr_remove(spare); return false; }
+    if (rr_exists(b) ? !rr_replace(b, a) : (rr_remove(a), rr_exists(a) != 0)) { rr_remove(spare); return false; }
+    if (a_full) return rr_replace(spare, b) != 0;
+    rr_remove(b);
+    return true;
+}
+/* A slot's state and picture change places with a step's. */
+static bool saves_swap(const wchar_t *a_state, const wchar_t *a_shot, const wchar_t *b_state, const wchar_t *b_shot) {
+    if (!saves_swap_one(a_state, b_state)) return false;
+    saves_swap_one(a_shot, b_shot);         /* a picture that could not follow is read again: at worst « No picture » */
+    return true;
 }
 
 /* ---- the pictures ---- */
@@ -85,8 +113,9 @@ static void saves_swap(const wchar_t *a_state, const wchar_t *a_shot, const wcha
 static void saves_put32(uint8_t *at, uint32_t value) { value = SDL_SwapLE32(value); memcpy(at, &value, 4); }
 static uint32_t saves_get32(const uint8_t *at) { uint32_t value; memcpy(&value, at, 4); return SDL_SwapLE32(value); }
 
-/* The picture the machine shows now, as it made it, packed and written atomically beside a state. false: no picture, the file goes. */
-static bool saves_picture_write(const wchar_t *path) {
+/* The picture the machine shows now, as it made it, packed and written atomically beside a state (behind the game when `behind`
+ * and large, after F8). false: no picture, the file goes. */
+static bool saves_picture_write_ex(const wchar_t *path, bool behind) {
     const RrhkMachine *m = run.machine;
     const uint32_t *pixels = m->pixels ? m->pixels() : NULL;
     const int w = pixels ? m->visible_width() : 0, h = pixels ? m->visible_height() : 0;
@@ -94,15 +123,11 @@ static bool saves_picture_write(const wchar_t *path) {
     if (!pixels || w <= 0 || h <= 0 || w > SAVES_PICTURE_MAX || h > SAVES_PICTURE_MAX || pitch < w) { rr_remove(path); return false; }
     const size_t size = (size_t)w * h * 4;
     uint32_t *flat = (uint32_t *)malloc(size);
-    uint8_t *packed = flat ? (uint8_t *)malloc(size + size / 8 + 64) : NULL;
-    size_t length = 0;
-    if (packed) {
-        for (int y = 0; y < h; ++y) {
-            const uint32_t *in = pixels + (size_t)y * pitch;
-            uint32_t *out = flat + (size_t)y * w;
-            for (int x = 0; x < w; ++x) out[x] = SDL_SwapLE32(in[x] | 0xFF000000u);    /* the alpha byte, never read, packs as one value */
-        }
-        length = pack_zlib((const uint8_t *)flat, size, packed);
+    if (!flat) { rr_remove(path); return false; }
+    for (int y = 0; y < h; ++y) {
+        const uint32_t *in = pixels + (size_t)y * pitch;
+        uint32_t *out = flat + (size_t)y * w;
+        for (int x = 0; x < w; ++x) out[x] = SDL_SwapLE32(in[x] | 0xFF000000u);    /* the alpha byte, never read, packs as one value */
     }
     uint8_t head[28];
     const double shape = rrhk_picture_shape() > 0.0 ? rrhk_picture_shape() : (double)w / h;
@@ -111,6 +136,9 @@ static bool saves_picture_write(const wchar_t *path) {
     saves_put32(head + 4, 2); saves_put32(head + 8, (uint32_t)w); saves_put32(head + 12, (uint32_t)h);
     saves_put32(head + 16, (uint32_t)(shape * 10000.0 + 0.5));
     saves_put32(head + 20, (uint32_t)now); saves_put32(head + 24, (uint32_t)(now >> 32));
+    if (behind && size >= PACK_BEHIND_BYTES && pack_behind_add(head, sizeof head, (uint8_t *)flat, size, path)) return true;
+    uint8_t *packed = (uint8_t *)malloc(size + size / 8 + 64);
+    const size_t length = packed ? pack_zlib((const uint8_t *)flat, size, packed) : 0;
     const void *parts[2] = {head, packed};
     const size_t sizes[2] = {sizeof head, length};
     const bool ok = length && pack_write_file(path, parts, sizes, 2);
@@ -118,9 +146,11 @@ static bool saves_picture_write(const wchar_t *path) {
     if (!ok) rr_remove(path);
     return ok;
 }
+static bool saves_picture_write(const wchar_t *path) { return saves_picture_write_ex(path, false); }
 
 /* A slot as the disk has it now: whether a state is there, and its picture as a texture of the menu's renderer. */
 static void saves_read(SDL_Renderer *ren, int index) {
+    pack_wait();                                    /* F8's quick save and picture, whole first */
     SavesSlot *s = &saves.slot[index];
     static wchar_t path[SAVES_PATH];
     s->read = true; s->state = false; s->w = s->h = 0; s->shape = 0.0; s->time = 0;
@@ -135,6 +165,7 @@ static void saves_read(SDL_Renderer *ren, int index) {
     const size_t size = (size_t)w * h * 4;
     /* a size its file could hold: as it is (version 1) or packed (version 2, PACK_RATIO_MOST), checked before the allocation */
     const bool possible = version == 1 ? length - 28 == size : version == 2 && size <= (uint64_t)(length - 28) * PACK_RATIO_MOST;
+    if (version == 2 && w && h && w <= SAVES_PICTURE_MAX && h <= SAVES_PICTURE_MAX && !possible) ++rrhk_pack_refused;
     uint32_t *pixels = w && h && w <= SAVES_PICTURE_MAX && h <= SAVES_PICTURE_MAX && possible ? (uint32_t *)malloc(size) : NULL;
     /* version 1 (the first days of the menu): the pixels as they are; 2: packed (rrhk_pack.inc) */
     const bool whole = pixels && (version == 1 ? length - 28 == size && memcpy(pixels, file + 28, size) :
@@ -178,10 +209,62 @@ static void saves_step_remove(int id) {
     if (saves_step_name(path, id, L".shot")) rr_remove(path);
 }
 /* The first step of this run: the files an earlier run left are removed (the history is kept in memory only). */
+/* Whether `path` holds the same bytes as the state of a slot or the quick save. */
+static bool saves_redundant(const wchar_t *path) {
+    static wchar_t slot[SAVES_PATH];
+    size_t length = 0, other = 0;
+    uint8_t *data = pack_read_file(path, PACK_STATE_MOST, &length);
+    bool same = false;
+    for (int i = 0; data && !same && i <= SAVES_SLOTS; ++i) {
+        if (!saves_slot_name(slot, i, NULL)) continue;
+        uint8_t *bytes = pack_read_file(slot, PACK_STATE_MOST, &other);
+        same = bytes && other == length && !memcmp(bytes, data, length);
+        free(bytes);
+    }
+    free(data);
+    return same;
+}
+/* A state (and its picture) left by a run that ended without its own cleaning (a crash, a kill, the power): removed when a slot
+ * holds the same bytes, else kept aside as `<state>.kept<N>`, never removed by the kit (the save menu's review, S1). */
+static void saves_leftover(const wchar_t *state, const wchar_t *shot) {
+    static wchar_t kept[SAVES_PATH], kept_shot[SAVES_PATH];
+    if (!rr_exists(state)) { rr_remove(shot); return; }
+    if (saves_redundant(state)) { rr_remove(state); rr_remove(shot); return; }
+    for (int n = 0; n < 1000; ++n) {
+        if (!saves_name(kept, L"kept", n, NULL) || !saves_name(kept_shot, L"kept", n, L".shot")) return;
+        if (rr_exists(kept)) continue;
+        rr_replace(state, kept);
+        if (rr_exists(shot)) rr_replace(shot, kept_shot);
+        fprintf(stderr, "[host] saves: a state left by a run that ended early is kept as %ls\n", kept);
+        return;
+    }
+}
+/* The first step of this run: what an earlier run left of its history (it ends with the game, or here after a crash). A step's
+ * state, a swap's copy of a slot and a slot's new state not yet renamed in are kept unless a slot holds the same bytes; the
+ * spare copies and the machine's unpacked files are only copies, and go. */
 static void saves_clean(void) {
+    static wchar_t a[SAVES_PATH], b[SAVES_PATH], c[SAVES_PATH], d[SAVES_PATH];
+    pack_wait();
+    static const wchar_t *const spares[] = {L".copy", L".tmp", L".raw", L".new.tmp", L".new.raw", L".new.copy"};
     if (saves.cleaned) return;
     saves.cleaned = true;
-    for (int id = 0; id < 2 * SAVES_STEPS + 1; ++id) saves_step_remove(id);
+    for (int id = 0; id < 2 * SAVES_STEPS + 1; ++id) {
+        if (!saves_step_name(a, id, NULL) || !saves_step_name(b, id, L".shot")) continue;
+        if (saves_beside(c, a, L".swap") && saves_beside(d, b, L".swap")) saves_leftover(c, d);
+        saves_leftover(a, b);
+        for (size_t k = 0; k < sizeof spares / sizeof *spares; ++k) {
+            if (saves_beside(c, a, spares[k])) rr_remove(c);
+            if (saves_beside(c, b, spares[k])) rr_remove(c);
+        }
+    }
+    for (int slot = 0; slot <= SAVES_SLOTS; ++slot) {
+        if (!saves_slot_name(a, slot, NULL) || !saves_slot_name(b, slot, L".shot")) continue;
+        if (slot && saves_beside(c, a, L".new") && saves_beside(d, b, L".new")) saves_leftover(c, d);
+        for (size_t k = 0; k < sizeof spares / sizeof *spares; ++k) {
+            if (saves_beside(c, a, spares[k])) rr_remove(c);
+            if (saves_beside(c, b, spares[k])) rr_remove(c);
+        }
+    }
 }
 /* The window closes: the textures go before their renderer. When the game ends (not a machine reopened in the same process, whose
  * history goes on), Undo's files go with the history: they are this run's alone. */
@@ -229,21 +312,37 @@ static void saves_slot_label(char *out, size_t size, int slot) {
     }
 }
 
+/* A slot's save, with the slot whole at every moment (the save menu's review, S1): the new state and picture are written beside it
+ * (`.new`), the slot's former files copied for Undo, then the new ones renamed over the slot's. A crash or a kill at any point leaves
+ * the slot's former state or its new one, never neither; what it leaves beside is sorted at the next run's first step. A machine
+ * that wrote nothing at the path given (it kept the state its own way) has not saved the slot. */
 static void saves_save(RrhkRun *r, int slot) {
     const RrhkMachine *m = r->machine;
-    static wchar_t state[SAVES_PATH], shot[SAVES_PATH], kept[SAVES_PATH], kept_shot[SAVES_PATH];
+    static wchar_t state[SAVES_PATH], shot[SAVES_PATH], kept[SAVES_PATH], kept_shot[SAVES_PATH], fresh[SAVES_PATH], fresh_shot[SAVES_PATH];
     saves_clean();
     const int id = saves_new_id();
     if (slot < 1 || !saves_slot_name(state, slot, NULL) || !saves_slot_name(shot, slot, L".shot") ||
-        !saves_step_name(kept, id, NULL) || !saves_step_name(kept_shot, id, L".shot"))
+        !saves_step_name(kept, id, NULL) || !saves_step_name(kept_shot, id, L".shot") ||
+        !saves_beside(fresh, state, L".new") || !saves_beside(fresh_shot, shot, L".new"))
         return;
-    saves_move(state, kept); saves_move(shot, kept_shot);        /* the slot's former files, for Undo */
-    if (!rrhk_state_file(m, state, false)) {
-        saves_move(kept, state); saves_move(kept_shot, shot);
+    rr_remove(fresh); rr_remove(fresh_shot);
+    const bool saved = rrhk_state_file(m, fresh, false) && rr_exists(fresh);
+    SAVES_STAGE(1);
+    const bool pictured = saved && saves_picture_write(fresh_shot);
+    SAVES_STAGE(2);
+    bool ok = saved && saves_copy(state, kept);
+    SAVES_STAGE(3);
+    ok = ok && saves_copy(shot, kept_shot);
+    SAVES_STAGE(4);
+    ok = ok && rr_replace(fresh, state);
+    SAVES_STAGE(5);
+    if (!ok) {
+        rr_remove(fresh); rr_remove(fresh_shot); saves_step_remove(id);
         rrhk_notice(m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rr_tr("Cannot save game state"), 1800);
         return;
     }
-    saves_picture_write(shot);
+    if (pictured) rr_replace(fresh_shot, shot); else rr_remove(shot);
+    SAVES_STAGE(6);
     saves_push(SAVES_STEP_SAVE, slot, id);
     saves_forget(slot);
     char line[80];
@@ -260,7 +359,9 @@ static void saves_delete(int slot) {
     saves_clean();
     const int id = saves_new_id();
     if (!saves_step_name(kept, id, NULL) || !saves_step_name(kept_shot, id, L".shot")) return;
-    saves_move(state, kept); saves_move(shot, kept_shot);
+    saves_move(state, kept);
+    if (rr_exists(state)) { saves_step_remove(id); rrhk_notice(rr_tr("Cannot save game state"), 1800); return; }   /* held by another program */
+    saves_move(shot, kept_shot);
     saves_push(SAVES_STEP_DELETE, slot, id);
     saves_forget(slot);
     char line[80];
@@ -275,8 +376,7 @@ static void saves_load(RrhkRun *r, int slot) {
     const int id = saves_new_id();
     if (!saves_slot_name(state, slot, NULL) || !saves_step_name(kept, id, NULL) || !saves_step_name(kept_shot, id, L".shot")) return;
     if (!rr_exists(state)) { rrhk_notice(rr_tr("Empty slot: nothing to load"), 1800); return; }
-    const bool undoable = rrhk_state_file(m, kept, false);              /* the game as it is now, for Undo */
-    if (undoable) saves_picture_write(kept_shot);
+    const bool undoable = rrhk_state_file(m, kept, false);              /* the game as it is now, for Undo (no picture: none is shown) */
     if (!rrhk_state_file(m, state, true)) {
         saves_step_remove(id);
         rrhk_notice(rr_tr("No compatible quick state to load"), 1800);
@@ -298,13 +398,12 @@ static bool saves_apply(RrhkRun *r, const SavesStep *step) {
     if (!saves_step_name(kept, step->id, NULL) || !saves_step_name(kept_shot, step->id, L".shot")) return false;
     if (step->kind != SAVES_STEP_LOAD) {       /* a save or a delete: the slot's files and the kept ones change places */
         if (!saves_slot_name(state, step->slot, NULL) || !saves_slot_name(shot, step->slot, L".shot")) return false;
-        saves_swap(state, shot, kept, kept_shot);
+        const bool swapped = saves_swap(state, shot, kept, kept_shot);
         saves_forget(step->slot);
-        return true;
+        return swapped;
     }
     if (!saves_step_name(state, step->id, L".swap") || !saves_step_name(shot, step->id, L".shot.swap")) return false;
     if (!rrhk_state_file(m, state, false)) { rr_remove(state); return false; }      /* the game now: the step's other side */
-    saves_picture_write(shot);
     if (!rrhk_state_file(m, kept, true)) { rr_remove(state); rr_remove(shot); return false; }
     saves_move(state, kept); saves_move(shot, kept_shot);
     saves_loaded(r);
@@ -344,7 +443,7 @@ static void saves_serve(RrhkRun *r) {
 /* F8 wrote the quick save: its picture beside it, for this menu. */
 static void saves_quick_saved(void) {
     static wchar_t shot[SAVES_PATH];
-    if (rrhk_saves_offered() && saves_slot_name(shot, 0, L".shot")) saves_picture_write(shot);
+    if (rrhk_saves_offered() && saves_slot_name(shot, 0, L".shot")) saves_picture_write_ex(shot, true);
     saves_forget(0);
 }
 
