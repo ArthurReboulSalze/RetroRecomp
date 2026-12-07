@@ -1395,7 +1395,7 @@ X68000 too, without asking again**.
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
 * <a id="d56"></a>**D56 — The F1 page: the function first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
-  6 December 2026; D55 is held by the bundle branch's « Switch game » tile). The head is centred, RETRO-RECOMP in block letters and
+  6 December 2026). The head is centred, RETRO-RECOMP in block letters and
   « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « Function [key] » (G4: the key's cap at the end), two
   items a line in two columns; an item wider than a column takes the whole line and the next narrow one fills a line left with a
   free column. The lines keep their catalogue form (« F5  Reduce sprite flicker », several keys joined by « | »), so the machines'
@@ -1534,6 +1534,33 @@ X68000 too, without asking again**.
     host shortcut and the guest's Ctrl; `computer_fkeys_script` also checks the row « F12 Record fallback hints » (`feedback_row_script`).
   * **Not decided here.** In full typing (Ctrl+Alt+K) Ctrl+F1-F12 still reach the kit, so a game that reads Ctrl+F keys itself cannot
     have them; if Arthur wants those to reach the guest in full typing, the host would then have F12 and the Ctrl+Alt chords only.
+* <a id="d60"></a>**D60 — The save menu** (a player's request, 6 December 2026, popcar2's pull request 15, ported on 7 December). The first tile of F2's main page, « Saves », the one F2
+  selects as it opens (Esc from the Controls tiles still comes back to Controls); the opening plate says « F2: Menu ». A row of tiles at the bottom: the quick save first (« Q »: loaded there, never written, so F8's
+  file is only F8's), then ten numbered slots, five shown at once; the selected one also shown large, with its date and time. Each picture's
+  frame takes that picture's own shape, so no bar is drawn beside it (an empty slot: the game's picture shape as shown now). Left/Right choose; Enter (A) loads, or saves in an empty numbered slot; S (X) saves; Delete (Y) deletes a numbered slot (its files kept by an Undo step, as a save's); Up reaches Undo and Redo, above the row on
+  the left, whose line says what the focused one would do. Every slot is written and read by the machine's own `state_file`, so a
+  slot is exactly what F8 writes and F9 reads (`<state>.slot<N>`), served at the same safe boundary as F8/F9 (`saves_serve`, divergence
+  12). Its picture (`<state>.slot<N>.shot`; F8 writes `<state>.shot`) is the machine's own frame as `pixels()` gives it, at its
+  visible size, never the window, a filter or a scale: « RRSS », version 2, width, height, the shape the player saw (×10000), the time,
+  then 0xFFRRGGBB words, little-endian, packed as a zlib stream (version 1, unpacked, is still read). Every state the kit saves (F8,
+  the slots, Undo's, the last session) is packed the same way (`native/hostkit/shell/rrhk_pack.inc`, the screenshots' deflate with
+  fixed codes and its reader): « RRZS », version 1, the machine's own state's size, then the machine's own file as a zlib stream,
+  unpacked beside the state for a load (`<state>.raw`) and checked by its Adler-32. A file without « RRZS » (saved before) is read
+  as it is; a machine whose state is served later (`state_deferred`) writes its own file unpacked. A 264 KB NES state becomes about
+  5 KB, a 1.3 MB Super Nintendo state about 170 KB, a picture about 15 KB, in tens of milliseconds at most. The menu draws it with nearest-neighbour scaling and that shape. Undo and Redo hold up to
+  sixteen steps of the run, each its own inverse: a save's step swaps the slot's files with the ones it replaced (files only, at once);
+  a load's step saves the game as it is now and loads the one kept before the load (`<state>.undo<N>`; served at the boundary, then
+  back to the game like F9). A new step drops what Redo held; Undo's files are removed when the game ends (not when a machine reopens in the same process), and any an earlier run left at the first step. Offered out
+  of a session and where state requests are served at once: not on a `state_deferred` machine (the Master System, the Game Gear). A
+  machine whose guest owns the loop (`driven`) closes the menu as it asks, as F8/F9 wait for the menus to close there. For every
+  menu, not this one alone: the keys and pad buttons held as a menu closes into the game (the Enter or A that loaded a slot, which is
+  Start in most games) stay the menu's until each is let go (`rrhk_keep_held_keys`, on D54's hold of the keys and pad buttons
+  pressed for the screen-mode question, beside D45's Alt+Enter and the Options combination's hold).
+  `native/hostkit/shell/rrhk_saves.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`saves_script`: a save with its
+  picture's size and pixels, Undo and Redo of a save, a load, Undo and Redo of the load, the quick save neither written nor loaded
+  when empty, the page's notice drawn on its hint line, no Saves on a `state_deferred` machine, a packed state whose size its file
+  could not give refused, F1 over the page). The page is drawn in the 66 % panel (D57) and says its own notices on its last line
+  while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

@@ -194,7 +194,20 @@ static int run(const RrhkMachine *m, const char *quit_at) {
     set_env("RETRORECOMP_HOST_RESUME_QUIT", quit_at);
     return rrhk_main(m, "Resume", 1);
 }
-static uint64_t file_value(const wchar_t *path) { uint64_t v = 0; return read_state(path, &v) == 0 ? v : (uint64_t)-1; }
+/* A state's value as the file holds it: the machine's own text, or that text packed by the kit (« RRZS », rrhk_pack.inc). */
+static uint64_t file_value(const wchar_t *path) {
+    uint8_t head[12];
+    FILE *f = rr_fopen(path, L"rb");
+    const bool packed = f && fread(head, 1, sizeof head, f) == sizeof head && !memcmp(head, "RRZS", 4);
+    if (f) fclose(f);
+    uint64_t v = 0;
+    if (!packed) return read_state(path, &v) == 0 ? v : (uint64_t)-1;
+    const size_t size = (size_t)head[8] | (size_t)head[9] << 8 | (size_t)head[10] << 16 | (size_t)head[11] << 24;
+    char text[64] = {0};
+    unsigned long long value = 0;
+    if (size >= sizeof text || !rrhk_unpack_file(path, sizeof head, text, size) || sscanf(text, "RRSTATE1 %llu", &value) != 1) return (uint64_t)-1;
+    return value;
+}
 
 int main(int argc, char **argv) {
     (void)argc; (void)argv;

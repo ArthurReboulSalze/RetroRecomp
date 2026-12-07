@@ -189,6 +189,9 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
 
 /* The picture as it reached the window: read back before each present while a check asks for it. */
 static bool want_question;           /* D54: count the question's gold in the next presented frame (refresh_confirm_script) */
+static bool want_saves_line;         /* D60: count the gold of the save menu's last line in the next presented frame */
+static int saves_line_gold[2], saves_line_at, saves_loads_before;
+static RrhkMachine *saves_machine;   /* the run's machine, for the deferred case */
 static int question_pixels = -1;
 static int count_question(SDL_Renderer *renderer);
 static int picture_checks, picture_scale_seen;
@@ -236,6 +239,14 @@ static Uint32 digest_frame(SDL_Renderer *renderer) {
 }
 static void before_present(SDL_Renderer *renderer) {
     if (want_question) { question_pixels = count_question(renderer); want_question = false; }
+    if (want_saves_line && rrhk_ui()->menu == RRHK_MENU_SAVES) {      /* the page's notice is gold, its key hints are not */
+        int ox, oy, unit, gold = 0;
+        rr_menu_panel_layout(renderer, RRHK_PANEL_PERCENT, &ox, &oy, &unit);
+        for (int y = RR_MENU_LAST_LINE * unit; y < (RR_MENU_LAST_LINE + RR_MENU_LINE) * unit; ++y)
+            for (int x = 14 * unit; x < 242 * unit; ++x) gold += read_pixel(renderer, ox + x, oy + y) == 0xefc64fu;
+        saves_line_gold[saves_line_at] = gold;
+        want_saves_line = false;
+    }
     if (want_digest && !rrhk_ui()->menu) {
         frame_digest = digest_frame(renderer);
         fprintf(stderr, "[check] smaller picture, presented frame digest %08x\n", (unsigned)frame_digest);
@@ -324,6 +335,15 @@ static void option_to(int which) {
     for (int k = rrhk_option_selected(); k > target; --k) key(SDL_SCANCODE_UP);
     for (int k = rrhk_option_selected(); k < target; ++k) key(SDL_SCANCODE_DOWN);
 }
+/* D60: the save menu's tile comes first on F2's main page where the machine keeps quick states (rrhk_saves_offered), and F2
+ * selects it; Controls is the tile after it. home_tile: Controls' place. */
+static int home_tile(void) { return rrhk_saves_offered() ? 1 : 0; }
+/* F2 opens on the first tile (the save menu's where it is offered); then Right to Controls. */
+static void to_controls(void) { key(SDL_SCANCODE_F2); if (rrhk_saves_offered()) key(SDL_SCANCODE_RIGHT); }
+/* F2, then Left until the n-th tile from the end (1: Quit), wrapping from the first tile. */
+static void hub_from_end(int n) { key(SDL_SCANCODE_F2); for (int i = n; i > 0; --i) key(SDL_SCANCODE_LEFT); }
+/* F2 and its first tile, the save menu. */
+static void open_saves(void) { key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); }
 static void hold_key(SDL_Scancode code, bool down) {      /* a real press lasts more than one iteration */
     SDL_Event event;
     memset(&event, 0, sizeof event);
@@ -442,7 +462,7 @@ static void full_script(void) {
         /* F2 opens the tiles (1.7.4; 1.9.0: Enter on Controls, then Right is player 1's gamepad), Enter opens its page; Up wraps
          * to the last row (1.7.6: Restore
          * defaults), Up again: the Stick dead zone row; Enter steps it */
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP);
+        to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_UP);
         key(SDL_SCANCODE_RETURN);
         break;
     case 19:
@@ -639,7 +659,7 @@ static void full_script(void) {
         CHECK(last_pad[0] == L2_BIT && ui->fast_hold == 0 && ui->max_speed == 0);
         axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
         /* F2 captures a trigger: the first gamepad page, the L1 row, Enter, then the left trigger */
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
+        to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
         for (int row = 0; row < A_L1; ++row) key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
@@ -656,7 +676,7 @@ static void full_script(void) {
         break;
     case 63:    /* D44: a trigger on a host-side row (Change disc) is a combination like another; R2 is Fast forward's: the page asks, Esc keeps */
         CHECK(ui->menu == 0);
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
+        to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
         for (int row = 0; row < A_DISC; ++row) key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
@@ -781,7 +801,7 @@ static void plain_script(void) {
         break;
     case 5:     /* no disc, no rumble */
         CHECK(disc_calls == 0 && rumble_calls == 0);
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
+        to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
         break;
     case 6:     /* no Stick dead zone row */
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 1);
@@ -932,7 +952,7 @@ static void quick_script(void) {
     const Uint64 now = SDL_GetTicks64();
     switch (step++) {
     case 0:     /* player 1's gamepad page: the four combinations, the quick ones unassigned */
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
+        to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
         break;
     case 1:
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 1 && ui->player == 0);
@@ -1124,7 +1144,7 @@ static void pause_combo_script(void) {
 static Uint64 hc_t0;
 static int hc_discs;
 static void hc_row(int row) {      /* F2, player 1's gamepad page, a row of it, Enter */
-    key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
+    to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
     for (int r = 0; r < row; ++r) key(SDL_SCANCODE_DOWN);
     key(SDL_SCANCODE_RETURN);
 }
@@ -1261,7 +1281,7 @@ static void host_combo_reload(void) {
 static void r2_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
-    case 0: key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+    case 0: to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
     case 1:
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 1 && ui->player == 0);
         ui->row = A_CROSS; key(SDL_SCANCODE_RETURN);
@@ -1293,7 +1313,7 @@ static void pad_row_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
     case 0:     /* the tiles: player 1 keyboard, gamepad, player 2 keyboard, gamepad */
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
+        to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
         break;
     case 1:     /* player 1's gamepad page has no machine row */
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 1 && ui->player == 0);
@@ -1343,9 +1363,10 @@ static void controls_tile_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
     case 0: CHECK(ui->fullscreen == 0); key(SDL_SCANCODE_F2); break;
-    case 1:
+    case 1:     /* F2 opens on the first tile: the save menu's where it is offered */
         CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
         CHECK(!strcmp(rrhk_hub_title(), rr_tr("Menu")));
+        if (rrhk_saves_offered()) key(SDL_SCANCODE_RIGHT);
         key(SDL_SCANCODE_RETURN);
         break;
     case 2:
@@ -1368,17 +1389,17 @@ static void controls_tile_script(void) {
         key(SDL_SCANCODE_ESCAPE);
         break;
     case 7:
-        CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
+        CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == home_tile());
         key(SDL_SCANCODE_RETURN);
         break;
     case 8: CHECK(rrhk_hub_in_controls()); button(SDL_CONTROLLER_BUTTON_B, true); break;     /* the pad's B: back */
     case 9: break;                                                                         /* the pad's event arrives */
     case 10:
         button(SDL_CONTROLLER_BUTTON_B, false);
-        CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
+        CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == home_tile());
         key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT);            /* Controls, Options, Display mode */
         break;
-    case 11: CHECK(rrhk_hub_selected() == 2); key(SDL_SCANCODE_RETURN); break;
+    case 11: CHECK(rrhk_hub_selected() == home_tile() + 2); key(SDL_SCANCODE_RETURN); break;
     case 12:
         CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 1 && ini(L"Test3D.Video", L"display_mode") == 1);
         key(SDL_SCANCODE_RETURN);
@@ -1406,7 +1427,7 @@ static void two_pages_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
     case 0: CHECK(!rrhk_wheel_offered() && rrhk_machine_page(0) == &first_page && rrhk_machine_page(1) == &second_page && !rrhk_machine_page(2));
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); break;
+        to_controls(); key(SDL_SCANCODE_RETURN); break;
     case 1: CHECK(rrhk_hub_in_controls()); key(SDL_SCANCODE_LEFT); break;      /* from the first tile: the last one, player 2's gamepad */
     case 2: CHECK(rrhk_hub_selected() == 3); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
     case 3: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_RETURN); break;
@@ -1426,7 +1447,7 @@ static void two_pages_script(void) {
 static void quit_row_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
-    case 0: key(SDL_SCANCODE_F2); key(SDL_SCANCODE_LEFT); break;      /* from the first tile, Left: the last one, Quit */
+    case 0: hub_from_end(1); break;      /* from the first tile, Left: the last one, Quit */
     case 1: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_RETURN); break;
     case 2:
         CHECK(ui->menu == RRHK_MENU_QUIT && ui->parent_menu == RRHK_MENU_HUB);
@@ -1439,7 +1460,7 @@ static void quit_row_script(void) {
         break;
     case 4: CHECK(ui->menu == RRHK_MENU_QUIT); key(SDL_SCANCODE_ESCAPE); break;
     case 5: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_ESCAPE); break;
-    case 6: CHECK(ui->menu == 0); key(SDL_SCANCODE_F2); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RETURN); break;
+    case 6: CHECK(ui->menu == 0); hub_from_end(1); key(SDL_SCANCODE_RETURN); break;
     case 7:     /* Quit, Yes: the loop ends */
         CHECK(ui->menu == RRHK_MENU_QUIT);
         key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);
@@ -1504,6 +1525,146 @@ static void console_fkeys_script(void) {
     default: break;
     }
 }
+/* The save menu, the first F2 tile: S saves in the selected slot with the machine's own picture beside it (its size, its pixels);
+ * Undo and Redo give a save's former file back and take it away again; Enter loads, and Undo then loads the game as it was before
+ * the load, Redo the slot's again; the quick save is never written from the menu, and an empty one has nothing to load. The
+ * machine's state is one number, written and read by its state_file. */
+static int slot_value, slot_loads;
+static int slot_wait;              /* frames waited for the pad's event */
+static bool slot_file(const wchar_t *path, bool load) {
+    FILE *file = rr_fopen(path, load ? L"rb" : L"wb");
+    if (!file) return false;
+    bool ok = load ? fread(&slot_value, sizeof slot_value, 1, file) == 1 : fwrite(&slot_value, sizeof slot_value, 1, file) == 1;
+    ok = fclose(file) == 0 && ok;
+    if (ok && load) ++slot_loads;
+    return ok;
+}
+/* A slot's state as the kit packed it (« RRZS », version, size, the zlib stream): the machine's number; -1 missing, -2 not packed. */
+static int slot_read(const wchar_t *path) {
+    uint8_t head[12];
+    FILE *file = rr_fopen(path, L"rb");
+    if (!file) return -1;
+    const bool ours = fread(head, 1, sizeof head, file) == sizeof head && !memcmp(head, "RRZS", 4);
+    fclose(file);
+    int value = -2;
+    if (!ours || head[8] != sizeof value || !rrhk_unpack_file(path, sizeof head, &value, sizeof value)) return -2;
+    return value;
+}
+/* A state as a machine wrote it before the kit packed its states: still loaded. */
+static void slot_write_raw(const wchar_t *path, int value) {
+    FILE *file = rr_fopen(path, L"wb");
+    if (file) { fwrite(&value, sizeof value, 1, file); fclose(file); }
+}
+/* One byte of a file turned over: a damaged state. */
+static void slot_damage(const wchar_t *path) {
+    FILE *file = rr_fopen(path, L"r+b");
+    int c;
+    if (!file) return;
+    if (fseek(file, -1, SEEK_END) == 0 && (c = fgetc(file)) != EOF && fseek(file, -1, SEEK_END) == 0) fputc(c ^ 0x5A, file);
+    fclose(file);
+}
+static uint32_t slot_word(const uint8_t *at) { return (uint32_t)at[0] | (uint32_t)at[1] << 8 | (uint32_t)at[2] << 16 | (uint32_t)at[3] << 24; }
+/* A slot's picture: true when its header is ours and gives the machine's visible size, and its first and last pixels are those of
+ * the machine's picture (green, the red corner), stored as they are, not scaled. */
+static bool slot_picture(const wchar_t *path) {
+    FILE *file = rr_fopen(path, L"rb");
+    uint8_t head[28];
+    if (!file) return false;
+    bool ok = fread(head, 1, sizeof head, file) == sizeof head && !memcmp(head, "RRSS", 4) && slot_word(head + 4) == 2 &&
+              (int)slot_word(head + 8) == width() && (int)slot_word(head + 12) == height() && slot_word(head + 20) != 0;
+    const long packed = ok && fseek(file, 0, SEEK_END) == 0 ? ftell(file) - (long)sizeof head : 0;
+    fclose(file);
+    const size_t count = (size_t)width() * height();
+    uint8_t *pixels = ok ? (uint8_t *)malloc(count * 4) : NULL;
+    ok = pixels && packed > 0 && (size_t)packed < count && rrhk_unpack_file(path, sizeof head, pixels, count * 4) &&   /* packed: smaller */
+         slot_word(pixels) == (0xff000000u | GREEN) && slot_word(pixels + (count - 1) * 4) == (0xff000000u | RED);
+    free(pixels);
+    return ok;
+}
+static void saves_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    static const wchar_t *const slot1 = L"capabilities.state.slot1", *const quick = L"capabilities.state";
+    switch (step++) {
+    case 0:
+        rr_remove(slot1); rr_remove(L"capabilities.state.slot1.shot"); rr_remove(quick);
+        slot_write_raw(L"capabilities.state.slot2", 5);      /* slot 2: a state written before the kit packed them (step 12) */
+        slot_value = 7; slot_loads = 0;
+        CHECK(rrhk_saves_offered());
+        open_saves();      /* F2 opens on the save menu's tile */
+        saves_line_at = 0; want_saves_line = true;          /* the page as it opens: its key hints on the last line */
+        break;
+    case 1: CHECK(ui->menu == RRHK_MENU_SAVES); key(SDL_SCANCODE_S); break;          /* slot 1 is selected */
+    case 2:
+        CHECK(ui->menu == RRHK_MENU_SAVES && slot_read(slot1) == 7 && slot_picture(L"capabilities.state.slot1.shot"));
+        saves_line_at = 1; want_saves_line = true;                                  /* « Saved in slot 1 », drawn on the page (A3) */
+        break;
+    case 3:
+        fprintf(stderr, "[check] saves line gold %d then %d, want %d, status [%s]\n", saves_line_gold[0], saves_line_gold[1], want_saves_line, ui->status);
+        CHECK(!want_saves_line && saves_line_gold[1] > saves_line_gold[0] + 40);
+        slot_value = 9; key(SDL_SCANCODE_S);                                         /* the same slot again */
+        break;
+    case 4: CHECK(slot_read(slot1) == 9 && (rr_exists(L"capabilities.state.undo0") || rr_exists(L"capabilities.state.undo1")));   /* the former slot 1, for Undo */ key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN); break;    /* Undo */
+    case 5: CHECK(slot_read(slot1) == 7 && slot_value == 9); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;   /* Redo */
+    case 6: CHECK(slot_read(slot1) == 9); key(SDL_SCANCODE_DOWN); slot_value = 3; button(SDL_CONTROLLER_BUTTON_A, true); break;   /* load, with A */
+    case 7:
+        if (ui->menu == RRHK_MENU_SAVES && ++slot_wait < 30) { --step; break; }    /* the pad's event arrives, the load is served */
+        CHECK(ui->menu == 0 && slot_value == 9 && slot_loads == 1);
+        /* the A that loaded, still held, is the menu's: the game does not see it until it is let go */
+        CHECK(ui->pads[0] && SDL_GameControllerGetButton(ui->pads[0], SDL_CONTROLLER_BUTTON_A) && rrhk_options_hidden(0, SDL_CONTROLLER_BUTTON_A));
+        button(SDL_CONTROLLER_BUTTON_A, false);
+        open_saves(); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);   /* Undo the load */
+        break;
+    case 8:
+        CHECK(ui->menu == 0 && slot_value == 3 && slot_loads == 2);
+        open_saves(); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RIGHT);
+        key(SDL_SCANCODE_RETURN);                                                    /* Redo it */
+        break;
+    case 9:
+        CHECK(ui->menu == 0 && slot_value == 9 && slot_loads == 3 && slot_read(slot1) == 9);
+        open_saves(); key(SDL_SCANCODE_LEFT);   /* the quick save */
+        key(SDL_SCANCODE_S);
+        break;
+    case 10: CHECK(ui->menu == RRHK_MENU_SAVES && slot_read(quick) == -1); key(SDL_SCANCODE_RETURN); break;   /* never written */
+    case 11: CHECK(ui->menu == RRHK_MENU_SAVES && slot_loads == 3); key(SDL_SCANCODE_ESCAPE); break;       /* empty: no load */
+    case 12: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_selected() == 0); key(SDL_SCANCODE_ESCAPE); break;
+    case 13:    /* a state written before the kit packed them still loads */
+        CHECK(ui->menu == 0);
+        open_saves(); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);    /* from the quick save to slot 2 */
+        break;
+    case 14:    /* a damaged packed state is refused: nothing loaded, the menu stays */
+        CHECK(ui->menu == 0 && slot_value == 5 && slot_loads == 4);
+        slot_damage(slot1);
+        open_saves(); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RETURN);
+        break;
+    case 15: CHECK(ui->menu == RRHK_MENU_SAVES && slot_value == 5 && slot_loads == 4); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 16:    /* Delete: the selected slot's files go; Undo gives them back */
+        CHECK(ui->menu == 0 && rr_exists(L"capabilities.state.slot2"));
+        open_saves(); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_DELETE);     /* from slot 1 to slot 2 */
+        break;
+    case 17: CHECK(ui->menu == RRHK_MENU_SAVES && !rr_exists(L"capabilities.state.slot2")); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN); break;
+    case 18: CHECK(ui->menu == RRHK_MENU_SAVES && rr_exists(L"capabilities.state.slot2")); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 19: {  /* a machine whose state is served later has no save menu (D60); a packed state whose size its file could not give
+                 * is refused (A8), the game untouched */
+        CHECK(ui->menu == 0);
+        rr_remove(L"capabilities.state.slot2");
+        saves_machine->state_deferred = true;
+        CHECK(!rrhk_saves_offered());
+        saves_machine->state_deferred = false;
+        CHECK(rrhk_saves_offered());
+        static const uint8_t absurd[18] = {'R', 'R', 'Z', 'S', 1, 0, 0, 0, 0, 0, 0, 0x1f, 3, 0, 0, 0, 0, 1};
+        FILE *file = rr_fopen(slot1, L"wb");
+        if (file) { fwrite(absurd, 1, sizeof absurd, file); fclose(file); }
+        saves_loads_before = slot_loads;
+        open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);     /* slot 1 */
+        break;
+    }
+    case 20: CHECK(ui->menu == RRHK_MENU_SAVES && slot_loads == saves_loads_before && slot_value == 5); key(SDL_SCANCODE_F1); break;
+    case 21: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_ESCAPE); break;    /* F1 over the page, as over any page (D58) */
+    case 22: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_ESCAPE); break;
+    case 23: CHECK(ui->menu == 0); rr_remove(slot1); stop = true; break;
+    default: break;
+    }
+}
 
 /* 1.9.0: the F2 tile before Quit restarts the game (Arthur, 19 Nov 2026): back to the game, and the machine's reset runs once, through
  * the loop's restart path (the one of the pad's Restart combination; in a session, the host's restart for every seat). */
@@ -1511,7 +1672,7 @@ static int resets_mark;
 static void restart_tile_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
-    case 0: resets_mark = resets; key(SDL_SCANCODE_F2); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); break;
+    case 0: resets_mark = resets; hub_from_end(2); break;
     case 1: CHECK(ui->menu == RRHK_MENU_HUB && resets == resets_mark); key(SDL_SCANCODE_RETURN); break;
     case 2: break;
     case 3: CHECK(ui->menu == 0 && resets == resets_mark + 1); break;
@@ -1566,7 +1727,7 @@ static void ring_title_script(void) {
     case 0:
         CHECK(rrhk_machine_page(0) == &rrhk_pointer_page && rrhk_machine_page(1) == &second_page && rrhk_wheel_offered());
         ring_value = ui->gfx[0];
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);    /* the main page's second tile */
+        to_controls(); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);    /* the main page's second tile */
         break;
     case 1:     /* the DIP switches: the gun page has no tile here */
         CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1);
@@ -1761,6 +1922,57 @@ static void help_shot_script(void) {
     }
 }
 
+/* D60's pictures (only with RR_SAVES_SHOTS=<folder>: saves-<name>.bmp there, nothing checked by them): the page at 1920 x 1080 with
+ * the quick save and three slots filled, one slot without a picture, Undo focused with its line, the notice after a save, English
+ * and German, then at 1280 x 720, the tiles with Saves first; on a computer, the quick save's « Ctrl+F8 ». */
+static const char *saves_shots_dir, *saves_shots_kind;
+static void saves_shot(const char *name) {
+    char path[600];
+    snprintf(path, sizeof path, "%s/saves-%s-%s.bmp", saves_shots_dir, saves_shots_kind, name);
+    save_window(path);
+}
+static void saves_shots_clean(void) {
+    wchar_t name[64];
+    rr_remove(L"capabilities.state"); rr_remove(L"capabilities.state.shot");
+    for (int slot = 1; slot <= 10; ++slot) {
+        swprintf(name, 64, L"capabilities.state.slot%d", slot); rr_remove(name);
+        swprintf(name, 64, L"capabilities.state.slot%d.shot", slot); rr_remove(name);
+    }
+}
+static void saves_shot_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const bool computer = rrhk_fkeys_guest();
+    switch (step++) {
+    case 0:
+        SDL_SetWindowSize(rrhk_window(), 1920, 1080);
+        rr_language_set(0); ui->language = 0;                                                /* English first */
+        saves_shots_clean();
+        slot_value = 1;
+        if (computer) key_with(SDL_SCANCODE_F8, KMOD_LCTRL); else key(SDL_SCANCODE_F8);      /* the quick save, with its picture */
+        break;
+    case 3:
+        if (computer) { open_saves(); key(SDL_SCANCODE_HOME); step = 40; break; }
+        slot_value = 2; open_saves(); key(SDL_SCANCODE_S); break;                           /* slot 1 */
+    case 6: slot_value = 3; key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S); break;              /* slot 2 */
+    case 9: slot_value = 4; key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S); break;              /* slot 3 */
+    case 11: saves_shot("notice-en"); break;
+    case 12: slot_write_raw(L"capabilities.state.slot5", 5); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
+    case 13: if (SDL_GetTicks64() < ui->status_until) --step; break;                          /* the notice gone: the key hints */
+    case 15: saves_shot("no-picture-en"); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_UP); break;
+    case 17: saves_shot("undo-en"); key(SDL_SCANCODE_DOWN); break;
+    case 19: saves_shot("slot3-en"); rr_language_set(4); ui->language = 4; break;
+    case 21: saves_shot("slot3-de"); rr_language_set(0); ui->language = 0; SDL_SetWindowSize(rrhk_window(), 1280, 720); break;
+    case 24: saves_shot("slot3-en-720"); key(SDL_SCANCODE_HOME); break;
+    case 26: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;
+    case 28: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
+    case 30: saves_shots_clean(); stop = true; break;
+    case 42: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;                        /* a computer: « Ctrl+F8 » */
+    case 44: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
+    case 46: saves_shots_clean(); stop = true; break;
+    default: break;
+    }
+}
+
 /* NEW-A (6 December 2026): the options list opened as a computer opens it (Ctrl+Alt+O sets the menu, nothing else) over a notice of
  * the game (« Mouse captured ») shows its own hint; an expired notice is not drawn; a fresh one is, while it lasts. */
 static void stale_status_script(void) {
@@ -1931,7 +2143,7 @@ static void arrows_script(void) {
 static void stick_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
-    case 0: key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+    case 0: to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
     case 1: ui->row = A_ANALOG; key(SDL_SCANCODE_RETURN); break;              /* a host-side row */
     case 2: CHECK(ui->capturing); axis(SDL_CONTROLLER_AXIS_RIGHTX, 30000); break;
     case 3:
@@ -1966,7 +2178,7 @@ static SDL_Scancode player2_key;
 static void clear_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
-    case 0: key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RETURN); break;   /* Controls, player 1's keyboard page */
+    case 0: to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RETURN); break;   /* Controls, player 1's keyboard page */
     case 1:
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 0 && ui->player == 0);
         ui->row = A_CROSS; key(SDL_SCANCODE_DELETE);
@@ -2006,7 +2218,7 @@ static void clear_again(void) {
     case 0:     /* read back as cleared, not as the defaults */
         CHECK(ui->keys[0][A_CROSS] == SDL_SCANCODE_UNKNOWN && ui->keys[0][A_CIRCLE] == SDL_SCANCODE_W);
         CHECK((int)ui->buttons[0][A_SQUARE] == -1 && !rrhk_combo_set(RRHK_COMBO_FAST, true));
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_UP);
+        to_controls(); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_UP);
         break;
     case 1:
         CHECK(ui->menu == RRHK_MENU_CONTROLS && ui->gamepad_page == 0 && rrhk_restore_row());
@@ -2046,7 +2258,7 @@ static void widescreen_script(void) {
         SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h);
         const SDL_Rect dst = rrhk_game_rect(SDL_GetRenderer(rrhk_window()));
         CHECK(dst.w * 3 == dst.h * 4 || dst.w * 3 == dst.h * 4 + 1 || dst.w * 3 + 1 == dst.h * 4);   /* the machine's 4:3 */
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT);
+        hub_from_end(4);
         key(SDL_SCANCODE_RETURN);   /* the options tile: before Display mode (1.9.0), Restart and Quit */
         break;
     }
@@ -3162,6 +3374,20 @@ int main(int argc, char **argv) {
     begin(bare_keys_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 7);
+    /* 9f. The save menu: slots with their pictures, undo and redo. */
+    plain.state_file = slot_file;
+    saves_machine = &plain;
+    begin(saves_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 24);
+    {   /* the game ended: Undo's files went with its history */
+        wchar_t name[64];
+        for (int id = 0; id < 33; ++id) {
+            swprintf(name, 64, L"capabilities.state.undo%d", id); CHECK(!rr_exists(name));
+            swprintf(name, 64, L"capabilities.state.undo%d.shot", id); CHECK(!rr_exists(name));
+        }
+    }
+    plain.state_file = quick_file;
 
     /* 11. 1.7.6: a stick direction bound to a game row. */
     begin(stick_script);
@@ -3288,7 +3514,15 @@ int main(int argc, char **argv) {
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
         CHECK(step >= 22); }
 
-    /* last: review B1's pictures, on request only (the window grows: nothing after them) */
+    /* last: D60's and review B1's pictures, on request only (the window grows: nothing after them) */
+    if ((saves_shots_dir = getenv("RR_SAVES_SHOTS")) != NULL) {
+        RrhkMachine console = full, computer = full;     /* with quick states, as the saves run's machine */
+        console.state_path = computer.state_path = quick_path; console.state_ready = computer.state_ready = quick_ready;
+        console.state_file = computer.state_file = slot_file;
+        saves_shots_kind = "console"; begin(saves_shot_script); CHECK(rrhk_main(&console, "Capabilities", 2) == 0);
+        computer.keyboard_pad = always; computer.machine_fkeys = 10;
+        saves_shots_kind = "computer"; begin(saves_shot_script); CHECK(rrhk_main(&computer, "Capabilities", 2) == 0);
+    }
     if (getenv("RR_HELP_SHOTS")) {
         RrhkMachine arcade = full, computer = full;
         memcpy(coin_actions, actions, sizeof coin_actions);
