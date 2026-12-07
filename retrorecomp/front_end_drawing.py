@@ -545,10 +545,6 @@ class FrontEndDrawing:
                 self.pill(canvas, x - size, height // 2, glyph, colors.get(glyph))
                 x -= size + self.cx(3)
             x -= self.cx(13)
-            if CHORD in glyphs:        # the combination stands apart, against the right edge (Arthur, 7 December 2026)
-                canvas.create_line(x + self.cx(4), height // 2 - self.cx(9), x + self.cx(4), height // 2 + self.cx(9),
-                                   fill=COLORS['subtle_border'], tags='chord_gap')
-                x -= self.cx(28)
         hints_left = x
         if not game:
             return
