@@ -514,6 +514,8 @@
     "tip_platform": "La plataforma coincide con el sistema donde se ejecuta el conversor.",
     "tip_table": "Selecciona un juego para ver su resultado. Ctrl/Mayús selecciona varias filas; doble clic en un juego listo para iniciarlo. Clic derecho para las acciones: convertir, carátula, carpetas, quitar de la lista (Supr).",
     "tip_video_timing": "Auto conserva el perfil de la ROM o deduce la región por el nombre. La etiqueta regional no demuestra el timing. PAL/NTSC fuerza el perfil al regenerar y se guarda. Otras consolas tendrán sus opciones.",
+    "tip_video_one_row": "Selecciona un solo juego para elegir su estándar de vídeo.",
+    "tip_video_busy": "Espera a que termine la conversión para cambiar el estándar de vídeo.",
     "queue_restored": "Se han recuperado {count} ROM pendientes. Pulsa Convertir para continuar.",
     "queue_save_failed": "No se pudo guardar la recuperación del lote. Comprueba el espacio libre y el acceso a la carpeta.",
     "credits_demo_tagline": "LAS PERSONAS. EL CÓDIGO. LA MÚSICA.",

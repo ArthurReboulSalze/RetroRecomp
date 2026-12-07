@@ -207,6 +207,23 @@ def smoke(window):
     application.video_name.set(application.tr('auto'))
     application.change_video()
     assert application.items[row].standard_override is None
+    # a converted row whose choice changes is converted again, even when Auto had picked that very standard (7 Dec 2026)
+    application.results[row] = {'status': 'done', 'video_standard': 'ntsc'}
+    application.row_status[row] = 'done'
+    application.video_name.set('NTSC')
+    application.change_video()
+    assert application.row_status[row] == 'waiting' and row not in application.results, application.row_status[row]
+    application.video_name.set(application.tr('auto'))
+    application.change_video()
+    # the Video choice's hint says why it is greyed
+    assert application.video_hint_key() == 'tip_video_timing'
+    application.table.selection_set(())
+    assert application.video_hint_key() == 'tip_video_one_row'
+    application.busy = True
+    assert application.video_hint_key() == 'tip_video_busy'
+    application.busy = False
+    application.table.selection_set(row)
+    application.selection_changed()
     content = window
     def descendants(widget):
         for child in widget.winfo_children():

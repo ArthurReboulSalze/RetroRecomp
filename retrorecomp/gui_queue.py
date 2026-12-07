@@ -234,9 +234,13 @@ class QueueMixin:
         row = rows[0]
         item = self.items[row]
         selected = self.video_name.get().lower()
+        before = item.standard_override
         item.standard_override = selected if selected in get_profile(item.system).video_modes else None
         result = self.results.get(row)
-        if result and item.standard_override and result.get('video_standard') != item.standard_override:
+        # A converted row whose choice changed is converted again, even when Auto had picked that very standard: the export
+        # records what the player chose (a forced NTSC chosen after an Auto NTSC conversion was never applied, so never
+        # recorded: popcar2, 7 Dec 2026).
+        if result and item.standard_override != before:
             self.results.pop(row)
             self.row_status[row] = 'waiting'
             self.table.set(row, 'status', self.tr('waiting'))
@@ -717,6 +721,14 @@ class QueueMixin:
             self.items[row].cover = None
             self.table.set(row, 'cover', self.tr('auto'))
         self.selection_changed()
+
+    def video_hint_key(self):
+        """The Video choice's hover hint: what it does, or why it is greyed (one game at a time, never during a conversion)."""
+        if self.busy:
+            return 'tip_video_busy'
+        if len(self.table.selection()) != 1:
+            return 'tip_video_one_row'
+        return 'tip_video_timing'
 
     def selection_changed(self):
         rows = self.table.selection()
