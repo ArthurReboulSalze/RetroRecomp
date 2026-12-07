@@ -383,6 +383,30 @@ class Drawing(unittest.TestCase):
         box = self.canvas.bbox('pin')
         self.assertLessEqual(box[2] - box[0], PIN_SIZE + 2)
 
+    def test_a_pin_with_its_own_pixel_art_is_drawn_with_it(self):
+        """Arthur, 8 Dec 2026: his circuit pin showed as the medal glyph in green. The shop gives each pin its pixels and
+        palette: drawn as they are, at a whole number of screen pixels per cell, centred in the pin's box."""
+        chip = {'id': 'pin_chip', 'slot': 'pin', 'data': {'color': '#34d399', 'tier': 'gold',
+                'palette': {'E': '#34d399', 'K': '#353b48', 'Y': '#f2b51c'},
+                'pixels': ['....Y.Y..Y.Y....'] + ['YYKKKKEEEEKKKKYY'] * 14 + ['....Y.Y..Y.Y....']}}
+        self.assertEqual(gui.draw_pin(self.canvas, 10, 20, chip, tags=('chip',)), PIN_SIZE)
+        items = self.canvas.find_withtag('chip')
+        self.assertEqual({self.canvas.itemcget(item, 'fill') for item in items}, {'#34d399', '#353b48', '#f2b51c'})
+        self.assertNotIn('#ffd24a', {self.canvas.itemcget(item, 'fill') for item in items})       # never the medal glyph
+        sizes = {tuple(round(b - a) for a, b in zip(self.canvas.coords(item)[:2], self.canvas.coords(item)[2:])) for item in items}
+        self.assertEqual(sizes, {(1, 1)})                                     # 16 x 16 in a 16 px box: one pixel per cell
+        x0, y0, x1, y1 = self.canvas.bbox('chip')
+        self.assertTrue(10 <= x0 + 1 and x1 - 1 <= 10 + PIN_SIZE and 20 <= y0 + 1 and y1 - 1 <= 20 + PIN_SIZE)
+        heart = {'id': 'pin_heart', 'data': {'color': '#ff5c9a', 'palette': {'R': '#ff5c9a'},
+                                             'pixels': ['.RR..RR.', 'RRRRRRRR', '.RRRRRR.', '..RRRR..', '...RR...']}}
+        gui.draw_pin(self.canvas, 0, 0, heart, tags=('heart',))
+        sizes = {tuple(round(b - a) for a, b in zip(self.canvas.coords(item)[:2], self.canvas.coords(item)[2:]))
+                 for item in self.canvas.find_withtag('heart')}
+        self.assertEqual(sizes, {(2, 2)})                                     # 8 wide: two pixels per cell, whole
+        broken = {'id': 'pin_x', 'data': {'color': '#123456', 'pixels': 'not rows', 'palette': {}}}
+        gui.draw_pin(self.canvas, 0, 0, broken, tags=('broken',))
+        self.assertEqual({self.canvas.itemcget(item, 'fill') for item in self.canvas.find_withtag('broken')}, {'#123456'})
+
 
 class ShopButton(unittest.TestCase):
     def test_options_open_the_shop_of_the_account_page(self):
