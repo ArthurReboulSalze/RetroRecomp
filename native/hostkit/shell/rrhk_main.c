@@ -423,6 +423,10 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     if (r->test_frames && !rrhk_script_open(m)) return false;
     const char *test_no_audio = getenv("RETRORECOMP_HOST_TEST_NO_AUDIO");
     r->video_clock_test = r->test_frames && test_no_audio && test_no_audio[0] == '1';
+    /* A self-test's scripted run may ask for its frames back to back (every frame still run and presented): nothing it checks
+     * is the 60 Hz wait, which made the host kit's self-tests most of the suite's time. Never read outside a test run. */
+    const char *test_unpaced = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_UNPACED") : NULL;
+    r->unpaced_test = test_unpaced && test_unpaced[0] == '1';
     if (m->state_path) m->state_path(r->state_path, 32768);
     if (scale < 1) scale = 3;
     rrhk_sync_load(r->test_frames != 0);     /* 1.7.7 (D30): before the renderer, whose driver Variable refresh chooses */
@@ -870,7 +874,7 @@ static void end_frame(RrhkRun *r) {
         return;
     }
     r->presented = now;
-    if (r->fast) { r->next = now; return; }
+    if (r->fast || r->unpaced_test) { r->next = now; return; }
     Uint64 period = (Uint64)(m->frame_seconds * r->frequency);
     if (r->speed != 100) period = period * 100 / (Uint64)r->speed;
     if (rrhk_session_on) period = rrhk_session_period(period);

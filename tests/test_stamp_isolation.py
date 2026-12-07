@@ -10,6 +10,7 @@ ownership honest both ways, without a ROM and without a window:
 * a judge module (stamp_inputs.JUDGE_MODULES) is in no stamp, and a module hashed by value holds no logic.
 """
 import ast
+import functools
 import importlib
 import re
 import tempfile
@@ -166,10 +167,17 @@ def _resolve_c(name: str, include: str, listed: set):
 def native_references(name: str, listed: set) -> set:
     """What a native file brings in: every #include (conditional too: it may be compiled), and for a CMake file the
     sources it names (by path below its folder, below native/, or by its tail when a variable starts it)."""
+    return set(_native_references(name, frozenset(listed)))
+
+
+# The scans are kept for the same file and list: every machine's closure walks the shared files again (the host kit's shell
+# 27 times), and parsing them each time was most of this module's 70 s. No test here edits a scanned file.
+@functools.cache
+def _native_references(name: str, listed: frozenset) -> frozenset:
     try:
         text = (ASSETS / name).read_text(encoding='utf-8', errors='replace')
     except OSError:
-        return set()
+        return frozenset()
     out = set()
     if name.endswith(('CMakeLists.txt', '.cmake')):
         for token in CMAKE_SOURCE.findall(text):
@@ -180,17 +188,22 @@ def native_references(name: str, listed: set) -> set:
                 resolved = ends[0] if len(ends) == 1 else None
             if resolved:
                 out.add(resolved)
-        return out
+        return frozenset(out)
     for include in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.M):
         resolved = _resolve_c(name, include, listed)
         if resolved:
             out.add(resolved)
-    return out
+    return frozenset(out)
 
 
 def module_references(module: str, listed: set) -> set:
     """The listed native files a converter module names in a string literal (docstrings aside): 'native/a/b.c', 'a/b.c'
     (below native/) or a bare top-level name ('platform_io.c'; 'CMakeLists.txt' alone names every project's own)."""
+    return set(_module_references(module, frozenset(listed)))
+
+
+@functools.cache
+def _module_references(module: str, listed: frozenset) -> frozenset:
     spec = importlib.util.find_spec(module)
     tree = ast.parse(Path(spec.origin).read_text(encoding='utf-8'))
     docstrings = set()
@@ -223,7 +236,7 @@ def module_references(module: str, listed: set) -> set:
                     folder = name[:-len(value) - 1]
                     if folder in constants or folder[len('native/'):] in constants:
                         out.add(name)
-    return out
+    return frozenset(out)
 
 
 def reached(system: str, listed: set) -> set:

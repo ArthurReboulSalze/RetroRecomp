@@ -7,8 +7,9 @@ from dataclasses import replace
 from pathlib import Path
 import struct
 import unittest
+from unittest.mock import patch
 
-from retrorecomp.netplay import (control, gun_modes, input_records as wire, lobby, lobby_check, rollback, seat_map,
+from retrorecomp.netplay import (control, gun_modes, input_records as wire, lobby, lobby_check, lockstep, rollback, seat_map,
                                  session_pipe as pipe)
 from tests.test_netplay_rollback import Host, NO_ACKS, SteppedGame, own, settle
 
@@ -175,6 +176,10 @@ class DriverTests(unittest.TestCase):
     def test_a_one_gun_game_with_everyone_on_the_controls_is_refused_with_its_reason(self):
         game = SteppedGame(caps=pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT | pipe.CAP_POINTER, guns=1)
         host = Host(self, cap=4, game=game, sharing=seat_map.SHARED_ALL)
+        # The stepped game never closes: the driver would wait the whole CLOSE_WITHIN (12 s) for it before it ends.
+        closing = patch.object(lockstep, 'CLOSE_WITHIN', 0.5)
+        closing.start()
+        self.addCleanup(closing.stop)
         host.driver.start()
         try:
             self.assertTrue(host.driver.wait_for(lambda driver: driver.outcome is not None, 20), host.driver.snapshot())

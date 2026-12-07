@@ -86,7 +86,7 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> dict:
     # Only SDL's virtual controllers: a real pad plugged into the computer would take player 1's slot.
     from tools.hostkit_capabilities_selftest import REAL_PADS_OFF
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0',
-               SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1', **REAL_PADS_OFF)
+               SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     for name in ('RETRORECOMP_HOST_TEST_FRAMES', 'RETRORECOMP_TIMING_REPORT', 'RETRORECOMP_HOST_TEST_NO_AUDIO'):
         env.pop(name, None)
     results = {}

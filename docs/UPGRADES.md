@@ -263,6 +263,15 @@ R26 choice D; HOST_KIT D55). The consoles and the arcade boards keep their keys.
   offered it, off); a player who had chosen Retro-Recomp's keys keeps that choice, and the CPC and the MSX (F1-F10 and no longer F1-F5) offer the row too (the Spectrum does not: it has no function key, and its F keys stay Retro-Recomp's).
   A host shortcut no longer hands its F key to the game when Ctrl is let go first, and its Ctrl is not the game's Ctrl while it is held. A habit of F2 or F8/F9 on a computer needs Ctrl now, or F12 for the menu; the help and the start-up reminder say so.
 
+## Every machine with the host kit: faster self-tests, nothing a player sees (next release)
+
+A test run can drop the 60 Hz wait (`RETRORECOMP_HOST_TEST_UNPACED=1`), and the session's 3.5 s ending message can be shortened at
+build time (`RRHK_SESSION_ENDING_MS`), for the self-tests only ([HOST_KIT](HOST_KIT.md): « An unpaced test run »). A played game reads
+neither: it keeps its pacing and its 3.5 s message.
+
+- **What moves:** the host stamps of every machine (`rrhk_main.c`, `rrhk_session.inc`, `hostkit_internal.h`), within this release's
+  one host-stamp move. No game or build stamp moves; no quick state, no session ABI.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made

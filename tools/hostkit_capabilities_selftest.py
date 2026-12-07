@@ -125,7 +125,7 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
          f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}'], log=log)
     run([cmake, '--build', out / 'build', '--config', 'Release', '--parallel', '4'], log=log)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0',
-               SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1', **REAL_PADS_OFF)
+               SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     for name in ('RETRORECOMP_HOST_TEST_FRAMES', 'RETRORECOMP_TIMING_REPORT', 'RETRORECOMP_HOST_TEST_NO_AUDIO',
                  'RETRORECOMP_HOST_TEST_FILTER'):
         env.pop(name, None)

@@ -100,15 +100,19 @@ def main() -> int:
     build = ROOT / '.build' / 'z80-costs-selftest'
     if build.exists():
         shutil.rmtree(build)
+    from concurrent.futures import ThreadPoolExecutor
     table = authored()
     status = 0
-    with_table = emit_bodies(table, build / 'table')
-    plain = emit_bodies(None, build / 'plain')
-    for label, bodies, reference, folder, expect in (
-            ('authored table on both sides: every encoding must agree', with_table, table, 'table-check', False),
-            ('authored bodies, reference without the table: they must differ (positive control)', with_table, None, 'control', True),
-            ("the Z80's own counts on both sides: every encoding must agree", plain, None, 'plain-check', False)):
-        code, text = check(bodies, reference, build / folder, expect)
+    # The two emitters, then the three checks, each built and run side by side: separate folders, one compiler each (one after
+    # another they were most of this check's time).
+    with ThreadPoolExecutor(2) as pool:
+        with_table, plain = pool.map(lambda job: emit_bodies(*job), ((table, build / 'table'), (None, build / 'plain')))
+    checks = (('authored table on both sides: every encoding must agree', with_table, table, 'table-check', False),
+              ('authored bodies, reference without the table: they must differ (positive control)', with_table, None, 'control', True),
+              ("the Z80's own counts on both sides: every encoding must agree", plain, None, 'plain-check', False))
+    with ThreadPoolExecutor(len(checks)) as pool:
+        results = list(pool.map(lambda job: check(job[1], job[2], build / job[3], job[4]), checks))
+    for (label, *_), (code, text) in zip(checks, results):
         print(f'{label}: {text}  ->  {"ok" if code == 0 else "FAILED"}')
         status |= code
     return status

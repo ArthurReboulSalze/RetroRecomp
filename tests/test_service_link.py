@@ -234,7 +234,9 @@ class Trying(unittest.TestCase):
         with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': f'https://127.0.0.1:{silent.getsockname()[1]}'}), \
                 patch.object(service_link, 'CONNECT', 0.3):
             with self.assertRaises(online.ServiceConnectionError):
-                online._call('GET', 'status')
+                # 3 s: room for the two quick tries (0.3 s each, 0.2 s apart) on a slow runner; the last one waits the caller's
+                # whole timeout for its handshake, and the default 20 s made this the suite's slowest network test.
+                online._call('GET', 'status', timeout=3)
             self.assertEqual(len(accepted), 3)
             accepted.clear()
             with self.assertRaises(online.ServiceConnectionError):

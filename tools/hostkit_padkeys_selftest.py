@@ -98,7 +98,7 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
     run([cmake, '--build', out / 'build', '--config', 'Release', '--parallel', '4'], log=log)
     # Only SDL's virtual controllers: a real pad plugged into the computer would take player 1's slot.
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0',
-               SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1', **REAL_PADS_OFF)
+               SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     for name in ('RETRORECOMP_HOST_TEST_FRAMES', 'RETRORECOMP_TIMING_REPORT', 'RETRORECOMP_HOST_TEST_NO_AUDIO',
                  'RETRORECOMP_HOST_TEST_FILTER'):
         env.pop(name, None)

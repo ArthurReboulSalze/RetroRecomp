@@ -644,7 +644,7 @@ class HeroPictures(unittest.TestCase):
                 for name in gui_icons.GLYPHS:
                     picture = gui_icons.draw_glyph(name, colour)
                     self.assertEqual(picture.size, (24, 24), name)
-                    colours = {picture.getpixel((x, y))[:3] for x in range(24) for y in range(24) if picture.getpixel((x, y))[3]}
+                    colours = {pixel[:3] for pixel in picture.getdata() if pixel[3]}     # every pixel (getpixel each: 15 s)
                     self.assertEqual(colours, {rgb(colour)}, (preset, name))
                     self.assertIn(255, picture.getchannel('A').tobytes(), name)
                     left, top, right, bottom = picture.getchannel('A').getbbox()
@@ -653,7 +653,7 @@ class HeroPictures(unittest.TestCase):
         self.assertEqual(len(set(pictures)), len(pictures))
         for name in ('new_paths', 'download'):
             dotted = gui_icons.draw_glyph(name, '#e8e8e8', badge=BADGE_COLOR)
-            solid = {dotted.getpixel((x, y))[:3] for x in range(24) for y in range(24) if dotted.getpixel((x, y))[3] == 255}
+            solid = {pixel[:3] for pixel in dotted.getdata() if pixel[3] == 255}
             self.assertEqual(solid, {rgb('#e8e8e8'), rgb(BADGE_COLOR)}, name)
             for x, y in ((x, y) for x in range(14, 24) for y in range(10)):            # around the dot: no dark fringe
                 red, green, blue, alpha = dotted.getpixel((x, y))

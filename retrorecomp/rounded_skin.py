@@ -31,6 +31,7 @@ and radius: there is no second mechanism.
 still takes the colour of the surface it stands on, and the cards and toggles of `rounded_ui.Look` are flat fills. Nothing else changes."""
 from __future__ import annotations
 
+import functools
 import re
 import weakref
 import tkinter as tk
@@ -67,7 +68,14 @@ def is_gold(colour):
 
 def box_image(w, h, layers, surface=None):
     """w x h picture from `layers`: (inset, radius, colour or None) from the outside in; None = hollow. With a `surface` colour the picture
-    is opaque (its corners are the surface), without one it is RGBA with transparent corners."""
+    is opaque (its corners are the surface), without one it is RGBA with transparent corners. A new picture each time (a caller
+    may paste into it), copied from one drawn once for the same values: every window draws the same few boxes again, and
+    drawing them four times larger then shrinking was most of the time a window took to open."""
+    return _box_image(w, h, tuple(map(tuple, layers)), surface).copy()
+
+
+@functools.lru_cache(maxsize=128)       # about 47 different boxes in a session; up to ~300 KB each
+def _box_image(w, h, layers, surface):
     base = next(rgb(colour) for _, _, colour in layers if colour)
     big = Image.new('RGBA', (w * SS, h * SS), base + (0,))
     draw = ImageDraw.Draw(big)

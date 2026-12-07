@@ -43,6 +43,7 @@ typedef struct RrhkRun {
     uint32_t *upscaled;
     unsigned test_frames;
     bool video_clock_test;
+    bool unpaced_test;             /* a test run without the frame pacing (RETRORECOMP_HOST_TEST_UNPACED=1) */
     wchar_t state_path[32768];
     int pending_state;             /* 1 save, 2 load; serviced at a safe CPU boundary */
     SDL_AudioDeviceID audio;

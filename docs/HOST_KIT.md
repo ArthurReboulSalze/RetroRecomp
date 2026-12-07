@@ -263,6 +263,11 @@ variables below, and the script needs a hidden-window test run besides. Host CPU
   words and sticks come from it alone (no keyboard, pad or autofire). A control the machine does not have, or a wrong line, refuses the run. A preference key that holds a blank (the Amiga's and the Atari ST's « Button A », the MSX's « Trigger A ») cannot be named here:
   give the pad word instead. Not covered: a computer's
   keyboard, a gun, a mouse, and the host-side actions (bit 0).
+* **An unpaced test run** (`RETRORECOMP_HOST_TEST_UNPACED=1`, with `RETRORECOMP_HOST_TEST_FRAMES`): the frames run back to back, each
+  one still run and presented; only the wait for the next 60 Hz period goes. The host kit's self-tests ask for it, because their
+  scripts count frames, not seconds. A check that measures the pacing (the timing report's `work_ms` in the capabilities
+  self-test) turns it off for its own run. Never read outside a test run. The session's ending message (3.5 s) can be shortened
+  only at build time (`RRHK_SESSION_ENDING_MS`): the session self-test's fake builds with 200 ms.
 
 ROM-free check: `tools/hostkit_capabilities_selftest.py` (a scene on the fake machine, thirteen scripts refused, the thread's CPU with and without waits, the percentiles).
 

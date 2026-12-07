@@ -74,7 +74,7 @@ def probe_run(exe: Path, box: Path, driver: str, look: int, stage1: bool = False
               flicker: bool = False, scale: int = 1, crt_picture: int = 0) -> tuple[dict | None, str]:
     shutil.rmtree(box / 'datas', ignore_errors=True)
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER=driver, RETRORECOMP_HOST_TEST_FRAMES='1000',
-               SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
+               SDL_RENDER_VSYNC='0', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     env.pop('SDL_VIDEODRIVER', None)
     for name in ('RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_HOST_TEST_CRT_PASS', 'CRT_PROBE_FLICKER', 'CRT_PROBE_SCALE'):
         env.pop(name, None)

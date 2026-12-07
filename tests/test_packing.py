@@ -80,14 +80,22 @@ def saturated_code(late_value=7, late_at=4096, size=8192) -> bytes:
     return bytes(code)
 
 
-def spare_values(code: bytes, length: int) -> list[int]:
-    """The cto values UPX's call-trick scan (src/filter/ctok.h) leaves free over the first `length` bytes, by brute force."""
-    taken = set()
-    for position in range(length - 5):
+def call_candidates(code: bytes) -> list[tuple[int, int, int]]:
+    """Every candidate UPX's call-trick scan (src/filter/ctok.h) sees in `code`: (position, its value byte, its target). None
+    depends on the length scanned: only which of them count does."""
+    found = []
+    for position in range(len(code) - 5):
         if code[position] in (0xE8, 0xE9) or (position and code[position - 1] == 0x0F and 0x80 <= code[position] <= 0x8F):
             target = (struct.unpack_from('<I', code, position + 1)[0] + position + 1) & 0xFFFFFFFF
-            if target >= length:
-                taken.add(code[position + 1])
+            found.append((position, code[position + 1], target))
+    return found
+
+
+def spare_values(code: bytes, length: int, candidates: list | None = None) -> list[int]:
+    """The cto values UPX's call-trick scan leaves free over the first `length` bytes, by brute force: a candidate before
+    length - 5 whose target is at or past the length takes its value. `candidates`: call_candidates(code), found once."""
+    taken = {value for position, value, target in (call_candidates(code) if candidates is None else candidates)
+             if position < length - 5 and target >= length}
     return [value for value in range(256) if value not in taken]
 
 
@@ -104,9 +112,9 @@ def stub_hit(code: bytes, length: int, spare: list[int]) -> bool:
 
 def longest_valid(code: bytes) -> tuple[int, int | None]:
     """(length, lowest spare value) of the longest length with a spare value over which the stub is safe, by brute force."""
-    best = (0, None)
+    best, candidates = (0, None), call_candidates(code)      # every length tried: the scan once, not once per length
     for length in range(6, len(code) + 1):
-        spare = spare_values(code, length)
+        spare = spare_values(code, length, candidates)
         if spare and not stub_hit(code, length, spare):
             best = (length, spare[0])
     return best

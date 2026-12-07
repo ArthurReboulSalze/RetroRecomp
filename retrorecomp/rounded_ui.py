@@ -10,6 +10,7 @@ Tk has no rounded corners. Here they are pictures drawn with Pillow at four time
 ttk element names are global to the Tk interpreter, so each `Look` tags its elements; style names stay readable."""
 from __future__ import annotations
 
+import functools
 import tkinter as tk
 from tkinter import ttk
 
@@ -29,6 +30,13 @@ def rgb(colour):
 
 
 def rounded_box(w, h, r, fill, bg, outline=None, width=1):
+    """A new picture each time, copied from one drawn once for the same values (as rounded_skin.box_image: every window
+    draws the same boxes again)."""
+    return _rounded_box(w, h, r, fill, bg, outline, width).copy()
+
+
+@functools.lru_cache(maxsize=128)
+def _rounded_box(w, h, r, fill, bg, outline, width):
     image = Image.new('RGB', (w * S, h * S), rgb(bg))
     ImageDraw.Draw(image).rounded_rectangle((0, 0, w * S - 1, h * S - 1), radius=r * S, fill=rgb(fill),
                                             outline=rgb(outline) if outline else None, width=width * S if outline else 0)
@@ -308,6 +316,13 @@ class RoundButton(tk.Canvas):
 
 
 def face_image(d, margin, look, icon, bg, focus):
+    """A new picture each time, copied from one drawn once for the same values: drawn four times larger, with a blurred
+    shadow, it cost about 6 ms, at every focus change of every face."""
+    return _face_image(d, margin, look, icon, bg, bool(focus)).copy()
+
+
+@functools.lru_cache(maxsize=64)
+def _face_image(d, margin, look, icon, bg, focus):
     light, dark, rim, _label, icon_colour = LOOKS[look]
     size = d + margin * 2
     big = size * S
