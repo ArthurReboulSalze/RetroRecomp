@@ -697,7 +697,10 @@ static bool begin_frame(RrhkRun *r) {
      * drawing and Present, but exclude intentional pacing/menu waits. */
     r->work_started = m->cost_enabled && m->cost_enabled() && !rrhk.menu && !rrhk.paused ? now_ticks() : 0;
     uint64_t input_frame = m->input_frame ? m->input_frame() : r->frame;
-    uint16_t pad1 = rewound || (rrhk_refresh_asking() && !rrhk_session_on) ? 0 : rrhk_pad_word(0, input_frame);
+    /* No input reaches a frame run behind an open menu (a quick-state or save request waiting for a machine that cannot save at
+     * this boundary, the Mega Drive's busy bus): the press that asked is the menu's (the save menu's review, S2). */
+    const bool held = rewound || (!rrhk_session_on && (rrhk_refresh_asking() || rrhk.menu));
+    uint16_t pad1 = held ? 0 : rrhk_pad_word(0, input_frame);
     rrhk_motion_sync();                                         /* D47: the gyros on or off, before the guns and the mice read them */
     if (!rrhk_gun_plugged()) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
     else if (!rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1, input_frame);
@@ -710,7 +713,7 @@ static bool begin_frame(RrhkRun *r) {
             m->before_frame(&probe, input_frame);
         }
         const Uint64 session_started = session ? now_ticks() : 0;
-        if (!m->run_frame(pad1, reads_port2(m) && !rewound ? rrhk_pad_word(1, input_frame) : 0)) { r->running = false; return false; }
+        if (!m->run_frame(pad1, reads_port2(m) && !held ? rrhk_pad_word(1, input_frame) : 0)) { r->running = false; return false; }
         if (session == 1) rrhk_session_frame_done(r, now_ticks() - session_started);
         if (!silent) {
             ++r->frame;

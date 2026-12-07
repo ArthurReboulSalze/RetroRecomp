@@ -174,9 +174,11 @@ static bool media_select(int index) {
     return true;
 }
 
+static int busy_frames;              /* D60, review S2: frames in which the machine cannot save (the Mega Drive's busy bus) */
 static bool measured;
 static bool run_frame(uint16_t p1, uint16_t p2) {
     ++frames;
+    if (busy_frames > 0) --busy_frames;
     last_pad[0] = p1; last_pad[1] = p2;
     for (int p = 0; p < 2; ++p) last_has[p] = rrhk_pad_axes(p, frames, last_axes[p]);
     if (measured) {          /* the timing report's own run: 4 ms of work, then 8 ms of wait */
@@ -943,7 +945,7 @@ static void alt_enter_again(void) {       /* the next start remembers it from th
 static int quick_saves, quick_loads;
 static Uint64 quick_t0;
 static bool quick_path(wchar_t *path, size_t capacity) { swprintf(path, capacity, L"capabilities.state"); return true; }
-static bool quick_ready(void) { return true; }
+static bool quick_ready(void) { return busy_frames == 0; }
 static bool quick_file(const wchar_t *path, bool load) { (void)path; if (load) ++quick_loads; else ++quick_saves; return true; }
 #define QUICK_ROW (ACTIONS + 2)      /* player 1's rows: the controls, Quit, Restart, Quick save, Quick load, Gamepad */
 static void pad_hold(SDL_GameControllerButton a, SDL_GameControllerButton b, bool down) { button(a, down); button(b, down); }
@@ -1623,6 +1625,25 @@ static void after_kill_script(void) {
         break;
     }
     case 5: saves_shots_clean(); rr_remove(L"capabilities.state.kept0"); rr_remove(L"capabilities.state.kept0.shot"); stop = true; break;
+    default: break;
+    }
+}
+/* D60, the review's S2: a save asked while the machine cannot save yet runs frames behind the menu until it can, and none of them
+ * gets the press that asked (pad X, the game's Square). */
+static uint64_t busy_from;
+static int busy_leaked;
+static void busy_save_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    if (step > 2 && step < 30 && frames > busy_from && last_pad[0]) ++busy_leaked;
+    switch (step++) {
+    case 0: saves_shots_clean(); slot_value = 6; open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); break;
+    case 2: CHECK(ui->menu == RRHK_MENU_SAVES); busy_frames = 12; busy_from = frames; button(SDL_CONTROLLER_BUTTON_X, true); break;
+    case 30:
+        CHECK(slot_read(L"capabilities.state.slot1") == 6 && frames >= busy_from + 10);   /* ran behind the menu, then saved */
+        CHECK(busy_leaked == 0);
+        button(SDL_CONTROLLER_BUTTON_X, false); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+        break;
+    case 33: saves_shots_clean(); stop = true; break;
     default: break;
     }
 }
@@ -3446,6 +3467,9 @@ int main(int argc, char **argv) {
             swprintf(name, 64, L"capabilities.state.undo%d.shot", id); CHECK(!rr_exists(name));
         }
     }
+    begin(busy_save_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 34);
     plain.state_file = quick_file;
 
     /* 11. 1.7.6: a stick direction bound to a game row. */
