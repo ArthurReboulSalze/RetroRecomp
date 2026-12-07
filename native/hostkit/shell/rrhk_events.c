@@ -135,7 +135,9 @@ bool rrhk_action_held(int player, int action) {
     const SDL_Scancode key = rrhk.keys[player][action];
     const SDL_GameControllerButton button = rrhk.buttons[player][action];
     if (key != SDL_SCANCODE_UNKNOWN && SDL_GetKeyboardFocus() == rrhk_window() && rrhk_keyboard_state()[key]) return true;
-    return rrhk.pads[player] && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && SDL_GameControllerGetButton(rrhk.pads[player], button);
+    /* D54: a button kept back (it answered the screen-mode question, or the Options combination) is not held, as in the pad word */
+    return rrhk.pads[player] && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && !rrhk_options_hidden(player, button) &&
+           SDL_GameControllerGetButton(rrhk.pads[player], button);
 }
 
 static void toggle_pause(void) {

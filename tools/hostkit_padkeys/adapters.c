@@ -394,6 +394,19 @@ static int check(Uint8 *held) {
     if (!x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL a fresh click is not Button A\n"); ++failures; }
     harness_buttons = 0; mouse_game = mouse_grab = false;
     player_poll();
+    /* the same in a session, where the LOCAL reads the captured mouse itself (x_session_mouse) */
+    {
+        RrhkPointer local;
+        in_session = mouse_grab = true;
+        harness_buttons = SDL_BUTTON_LMASK;
+        rrhk_mouse_hide(SDL_BUTTON_LMASK);
+        if (!x_session_mouse(&local) || local.fire) { fprintf(stderr, "FAIL a session's click that answered the question is the guest's\n"); ++failures; }
+        harness_buttons = 0;
+        x_session_mouse(&local);
+        harness_buttons = SDL_BUTTON_LMASK;
+        if (!x_session_mouse(&local) || !local.fire) { fprintf(stderr, "FAIL a session's fresh click is lost\n"); ++failures; }
+        harness_buttons = 0; in_session = mouse_grab = false;
+    }
 #if defined(PADKEYS_AMIGA)
     /* a mouse game, its mouse captured: the left click stays the mouse's while Button A holds a key, and the click types nothing */
     mouse_game = mouse_grab = true;
