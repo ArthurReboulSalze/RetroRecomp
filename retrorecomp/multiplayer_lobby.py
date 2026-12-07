@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import sys
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from .themes import PALETTE as COLORS
 from .dialogs import center_dialog
@@ -368,7 +368,11 @@ class MultiplayerLobby:
         if entry is None or self.controller is None:
             return
         refusal = self.controller.pick(entry)
-        if refusal:
+        if refusal and entry.executable in getattr(self, 'stale_games', ()):
+            self.drawn_game, self.version = None, -1
+            self.ask_reconvert(entry)
+            return
+        elif refusal:
             self.note_line(self.tr('mp_pick_refused'))
             self.drawn_game, self.version = None, -1        # the next poll shows the room's game again
             return
@@ -397,6 +401,42 @@ class MultiplayerLobby:
         ttk.Button(self.forced_row, text=self.tr('mp_reconvert_as', value=self.option_value('auto')), style='MpGhostBg.TButton',
                    command=lambda: self.reconvert_entry(entry, None, repick=True)).pack(side='left', padx=(8, 0))
         self.forced_row.pack(side='left', padx=(16, 0))
+
+    def ask_reconvert(self, entry):
+        """An export of an earlier version was picked: reconvert it now (only it; the room stays open), then pick it again."""
+        if not messagebox.askyesno(self.tr('mp_title'), self.tr('mp_pick_stale_ask', title=entry.title), parent=self.window):
+            return
+        reconvert = getattr(self.app, 'reconvert_games', None)
+        if reconvert is None:
+            return
+        from pathlib import Path
+        report = Path(entry.report) if getattr(entry, 'report', None) else None
+        try:
+            stamp = report.stat().st_mtime_ns if report is not None else None
+        except OSError:
+            stamp = None
+        self.stale_wait = (report, stamp, entry)
+        reconvert([entry])
+        self.note_line(self.tr('mp_stale_reconverting', title=entry.title))
+
+    def watch_stale(self):
+        """From the window's poll: the export reconverted from the room was written again: the games are read again (it is no
+        longer « to reconvert ») and it is picked."""
+        waiting = getattr(self, 'stale_wait', None)
+        if waiting is None:
+            return
+        report, stamp, entry = waiting
+        try:
+            now = report.stat().st_mtime_ns if report is not None else None
+        except OSError:
+            now = None
+        if now is None or now == stamp or getattr(self.app, 'busy', False):
+            return
+        self.stale_wait = None
+        self.stale_games = set(self.stale_games) - {entry.executable}
+        self.fill_games(self.lobby_game_box, self.lobby_game, entry.system, entry)
+        if self.role == 'host' and self.controller is not None:
+            self.pick(entry)
 
     def set_sharing(self, mode):
         """The host's control mode for the room: one of SHARINGS ('per_player' on a handheld with a cable is its link cable)."""

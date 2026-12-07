@@ -214,6 +214,14 @@ class MultiplayerOnline:
     def online_leave(self):
         self.show('entry')
 
+    def online_create(self):
+        """« Create » in the Online games cell: the host's page, and the room it opens goes to the list as soon as it can
+        (« On request », the card's default). Internet only, as the cell."""
+        if self.mode.get() != 'internet':
+            return
+        self.publish_wanted = True
+        self.show('host')
+
     def online_retry(self):
         self.online_service().reader.retry()
 
@@ -391,7 +399,7 @@ class MultiplayerOnline:
         threading.Thread(target=work, name='online-ping', daemon=True).start()
 
     def online_ask(self, room, role):
-        if not self.internet_confirmed:             # the Internet warnings come first, as for a pasted key
+        if not self.internet_ok():                  # the Internet warnings come first, as for a pasted key
             self.mode.set('internet')
             self.show('entry')
             return
@@ -540,9 +548,9 @@ class MultiplayerOnline:
         model = controller.model
         with model.lock:
             game, players, seats_max, phase = model.game, list(model.players), model.seats_max, model.phase
-            vacant, address = model.vacant, model.address
-        if not game:
-            return None
+            vacant, address, internet = model.vacant, model.address, model.internet
+        if not game or not internet:
+            return None                     # a Local room is never listed, whatever the card said (Arthur, 7 Dec 2026)
         seats = max(2, min(4, int(game.get('seats_max') or seats_max or 2)))
         guests = [p for p in players if p.get('guest')]
         watching = sum(1 for p in guests if p.get('role') == 'watching')
@@ -574,6 +582,9 @@ class MultiplayerOnline:
             return
         if not self.publish_card.winfo_manager():       # hidden once (the room was not an Internet one yet): back under the key
             self.publish_card.pack(fill='x', pady=(10, 0), after=self.invite_card)
+        if getattr(self, 'publish_wanted', False):
+            self.publish_wanted = False         # opened from « Create »: the box is ticked once, the player can untick it
+            self.publish_on.set(True)
         reason = self.publish_reason(model)
         on = self.publish_copy(model)           # a room that stopped being reachable, a late join now offered...
         if on and (self.online is None or self.online.listing is None):

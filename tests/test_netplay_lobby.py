@@ -867,7 +867,11 @@ class CheckTests(unittest.TestCase):
         Path(broken.report).write_text('{not json', encoding='utf-8')
         self.assertEqual(mine.library().check(host_pick()).reasons, lobby_check.R_NO_IDENTITY)
         Path(broken.report).write_bytes(b'[]')
-        self.assertEqual(len(mine.library().hostable()), 0)
+        # an export of an earlier version is listed for the host's pick, to reconvert (Arthur, 7 Dec 2026); the broken one is not
+        listed = mine.library().hostable()
+        self.assertEqual([(entry.title, type(picked).__name__, picked.seats_max) for entry, picked in listed],
+                         [('Battletoads', 'Stale', 2)])
+        self.assertTrue(listed[0][1].stale)
 
     def test_the_host_can_pick_what_has_an_identity_and_a_second_player_or_a_handheld(self):
         mine = Scratch(self)

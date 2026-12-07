@@ -252,6 +252,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         return frame
 
     def show(self, name):
+        if name == 'entry':
+            self.publish_wanted = False     # « Create » is for the room opened from it, not for a later one
         for key, frame in self.pages.items():
             if key != name:
                 frame.pack_forget()
@@ -336,6 +338,7 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
     def leave_room(self):
         """Close this PC's room (a host closes it for everyone; a guest leaves it). The worker stops on a thread."""
         controller, self.controller, self.role = self.controller, None, None
+        self.publish_wanted = False
         self.invitation_text = ''
         if hasattr(self, 'publish_on'):         # the online list: a closed room is withdrawn, and the next room starts unpublished
             self.publish_on.set(False)
@@ -383,6 +386,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         try:
             if hasattr(self, 'watch_reconvert'):
                 self.watch_reconvert()          # a reconversion asked from the room: checked again once it is done
+            if hasattr(self, 'watch_stale'):
+                self.watch_stale()              # a game of an earlier version reconverted from the room: picked once done
             if self.found is not None and not self.loaded:
                 self.games_loaded(*self.found)
                 self.addresses_at = self.window.tk.call('clock', 'seconds')
