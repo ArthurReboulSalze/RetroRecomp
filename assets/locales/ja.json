@@ -2144,7 +2144,6 @@
     "Key 6": "キー 6",
     "Retro-Recomp - Pointer": "Retro-Recomp - ポインター",
     "Pointer": "ポインター",
-    "Gyro: %s": "ジャイロ: %s",
     "Gyro while: %s": "ジャイロ有効: %s",
     "Always": "常に",
     "%s held": "%s 押下中",
@@ -2152,9 +2151,6 @@
     "Inverted": "反転",
     "Not inverted": "標準",
     "Recentre: %s": "中央に戻す: %s",
-    "Touchpad: %s": "タッチパッド: %s",
-    "Put the pad down a second to calibrate it": "パッドを1秒置くと自動補正",
-    "Touchpad click = left, two fingers = right": "タッチパッドを押す=左、2本指=右",
     "Over Bluetooth this turns on the pad's full mode": "Bluetoothではパッドのフルモードを有効化",
     "DirectInput programs lose the pad until it reconnects": "再接続までDirectInputのソフトはパッドを使えません",
     "Setting the guns, once only... %d%%": "ガンを調整中（初回のみ）... %d%%",
@@ -2258,6 +2254,11 @@
     "Paused": "一時停止中",
     "F11 Pause": "F11 一時停止",
     "Tab: game / computer shortcuts": "Tab: ゲーム / コンピューターのショートカット",
-    "F5  Fast loading (hold)": "F5  高速ロード（押し続ける）"
+    "F5  Fast loading (hold)": "F5  高速ロード（押し続ける）",
+    "Gyro sensitivity: %s": "ジャイロ感度: %s",
+    "Touchpad sensitivity: %s": "タッチパッド感度: %s",
+    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "高いほど少ない傾きで画面を横切ります。置くと校正します",
+    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "高いほど短いスワイプで画面を横切ります。クリック = 左、二本指 = 右",
+    "Set the pad down a second to calibrate it": "コントローラーを一秒置くと校正します"
   }
 }

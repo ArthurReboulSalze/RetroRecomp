@@ -2144,7 +2144,6 @@
     "Key 6": "Taste 6",
     "Retro-Recomp - Pointer": "Retro-Recomp - Zeiger",
     "Pointer": "Zeiger",
-    "Gyro: %s": "Gyro: %s",
     "Gyro while: %s": "Gyro aktiv: %s",
     "Always": "Immer",
     "%s held": "%s gehalten",
@@ -2152,9 +2151,6 @@
     "Inverted": "Invertiert",
     "Not inverted": "Nicht invertiert",
     "Recentre: %s": "Zentrieren: %s",
-    "Touchpad: %s": "Touchpad: %s",
-    "Put the pad down a second to calibrate it": "Controller kurz ablegen zum Kalibrieren",
-    "Touchpad click = left, two fingers = right": "Touchpad-Klick = links, zwei Finger = rechts",
     "Over Bluetooth this turns on the pad's full mode": "Per Bluetooth schaltet dies den Vollmodus ein",
     "DirectInput programs lose the pad until it reconnects": "DirectInput-Programme verlieren den Controller bis zur Neuverbindung",
     "Setting the guns, once only... %d%%": "Pistolen werden eingestellt, nur einmal... %d%%",
@@ -2258,6 +2254,11 @@
     "Paused": "Pausiert",
     "F11 Pause": "F11 Pause",
     "Tab: game / computer shortcuts": "Tab: Spiel- / Computer-Kürzel",
-    "F5  Fast loading (hold)": "F5  Schnelles Laden (halten)"
+    "F5  Fast loading (hold)": "F5  Schnelles Laden (halten)",
+    "Gyro sensitivity: %s": "Gyro-Empfindlichkeit: %s",
+    "Touchpad sensitivity: %s": "Touchpad-Empfindlichkeit: %s",
+    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "Höher = weniger Neigen bis zum Bildrand. Controller ablegen zum Kalibrieren",
+    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "Höher = kürzeres Wischen über den Bildschirm. Klick = links, zwei Finger = rechts",
+    "Set the pad down a second to calibrate it": "Controller kurz ablegen zum Kalibrieren"
   }
 }

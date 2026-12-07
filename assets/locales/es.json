@@ -2144,7 +2144,6 @@
     "Key 6": "Tecla 6",
     "Retro-Recomp - Pointer": "Retro-Recomp - Puntero",
     "Pointer": "Puntero",
-    "Gyro: %s": "Giroscopio: %s",
     "Gyro while: %s": "Giroscopio activo: %s",
     "Always": "Siempre",
     "%s held": "%s pulsado",
@@ -2152,9 +2151,6 @@
     "Inverted": "Invertido",
     "Not inverted": "No invertido",
     "Recentre: %s": "Recentrar: %s",
-    "Touchpad: %s": "Panel táctil: %s",
-    "Put the pad down a second to calibrate it": "Deja el mando quieto un segundo para calibrarlo",
-    "Touchpad click = left, two fingers = right": "Clic del panel = izquierdo, dos dedos = derecho",
     "Over Bluetooth this turns on the pad's full mode": "Por Bluetooth activa el modo completo del mando",
     "DirectInput programs lose the pad until it reconnects": "Los programas DirectInput pierden el mando hasta que se reconecte",
     "Setting the guns, once only... %d%%": "Ajustando las pistolas, solo una vez... %d%%",
@@ -2258,6 +2254,11 @@
     "Paused": "En pausa",
     "F11 Pause": "F11 Pausa",
     "Tab: game / computer shortcuts": "Tab: atajos del juego / del ordenador",
-    "F5  Fast loading (hold)": "F5  Carga rápida (mantener)"
+    "F5  Fast loading (hold)": "F5  Carga rápida (mantener)",
+    "Gyro sensitivity: %s": "Sensibilidad del giroscopio: %s",
+    "Touchpad sensitivity: %s": "Sensibilidad del panel táctil: %s",
+    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "Más alto = menos inclinación para cruzar la pantalla. Deja el mando quieto para calibrarlo",
+    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "Más alto = basta un deslizamiento más corto. Clic = izquierdo, dos dedos = derecho",
+    "Set the pad down a second to calibrate it": "Deja el mando quieto un segundo para calibrarlo"
   }
 }

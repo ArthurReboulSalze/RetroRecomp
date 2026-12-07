@@ -44,6 +44,10 @@ static struct {
     uint64_t frame;                  /* the guest frame of the last move */
     int logged;                      /* the source last logged */
 } aim[RRHK_GUNS];
+/* The pad's crosshair as the reticle draws it: between the machine's pixels (Arthur, 7 December 2026: the gyro's crosshair hopped; a
+ * Master System pixel is about 5.6 screen pixels at 1080 lines, so a slow turn of a third of a pixel a frame showed a jump every third
+ * frame). Display only: the machine is given whole pixels as before (rrhk_pointer_apply), the shot lands where it did. */
+static struct { bool on; double x, y; } fine[RRHK_GUNS];
 static bool focused, grabbed;
 static bool mouse_off = true;        /* this PC's system mouse is outside the picture (the cursor rule) */
 static int mouse_x = -1, mouse_y = -1;
@@ -143,13 +147,17 @@ static RrhkPointer pad_aim(int player, SDL_GameController *pad, uint16_t word, u
     }
     /* D47: the gyro and the touchpad add their movement since the last sample, slower too while the precision button is held */
     double turned_x, turned_y;
-    motion_aim(player, w, &turned_x, &turned_y);
+    SDL_Window *window = rrhk_window();
+    SDL_Renderer *renderer = window ? SDL_GetRenderer(window) : NULL;
+    const SDL_Rect shown = renderer ? rrhk_game_rect(renderer) : (SDL_Rect){0, 0, w, h};
+    motion_aim(player, w, h, &shown, &turned_x, &turned_y);
     if (held(player, pad, RRHK_GUN_PAD_PRECISE)) { turned_x *= GUN_PRECISE; turned_y *= GUN_PRECISE; }
     aim[player].x += turned_x; aim[player].y += turned_y;
     if (motion_recentre(player)) { aim[player].x = w / 2.0; aim[player].y = h / 2.0; }
     if (aim[player].x < 0) aim[player].x = 0; if (aim[player].x > w - 1) aim[player].x = w - 1;
     if (aim[player].y < 0) aim[player].y = 0; if (aim[player].y > h - 1) aim[player].y = h - 1;
     RrhkPointer in = {.x = (int)(aim[player].x + 0.5), .y = (int)(aim[player].y + 0.5)};
+    if (player < RRHK_GUNS) { fine[player].on = true; fine[player].x = aim[player].x; fine[player].y = aim[player].y; }
     const int click = motion_click(player);           /* the touchpad: one finger the trigger, two the second button */
     in.fire = held(player, pad, RRHK_GUN_PAD_FIRE) || click == 1;
     in.aux = held(player, pad, RRHK_GUN_PAD_AUX) || click == 2;
@@ -319,7 +327,7 @@ static RrhkPointer local(SDL_Window *window, SDL_Renderer *renderer, int player,
         aim[player].frame = frame; aim[player].held = 0;
     }
     if (aim[player].source != SOURCE_NONE) log_source(player, aim[player].source);
-    if (aim[player].source != SOURCE_PAD) motion_drop(player);     /* the gyro's and the touchpad's movement is the pad's only */
+    if (aim[player].source != SOURCE_PAD) { motion_drop(player); fine[player].on = false; }   /* the gyro's and the touchpad's are the pad's only */
     switch (aim[player].source) {
     case SOURCE_PAD: return pad_aim(player, controller, word, frame);
     case SOURCE_DEVICE: return device_aim(window, renderer, player, &device, word);
@@ -410,14 +418,14 @@ void rrhk_reticle_size(int size, int picture_height, int *arm, int *width) {
     *width = a < 3 ? 1 : SDL_max(2, (a + 4) / 8);
 }
 
-/* A test run's capture (RETRORECOMP_HOST_TEST_AIM=x,y in the machine's pixels): gun 1's reticle drawn there, whatever aims it. */
+/* A test run's capture (RETRORECOMP_HOST_TEST_AIM=x,y in the machine's pixels, or « centre », the picture's middle): gun 1's reticle
+ * drawn there, whatever aims it. */
 static bool test_aim(RrhkPointer *at) {
-    static int known = -1, x, y;
-    if (known < 0) {
-        const char *text = getenv("RETRORECOMP_HOST_TEST_FRAMES") ? getenv("RETRORECOMP_HOST_TEST_AIM") : NULL;
-        known = text && sscanf(text, "%d,%d", &x, &y) == 2;
-    }
-    if (!known) return false;
+    const char *text = getenv("RETRORECOMP_HOST_TEST_FRAMES") ? getenv("RETRORECOMP_HOST_TEST_AIM") : NULL;
+    int x, y;
+    if (!text) return false;
+    if (!strcmp(text, "centre")) { x = rrhk.machine->display_width() / 2; y = rrhk.machine->raster_height() / 2; }
+    else if (sscanf(text, "%d,%d", &x, &y) != 2) return false;
     *at = (RrhkPointer){.x = x, .y = y};
     return true;
 }
@@ -430,12 +438,15 @@ void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
     rrhk_reticle_size(rrhk.pointer_size, dst->h, &arm, &width);
     for (int p = 0; p < guns(); ++p) {
         RrhkPointer reticle = rrhk_pointer_reticle(p);
-        if (p == 0) test_aim(&reticle);
+        const bool tested = p == 0 && test_aim(&reticle);
         const RrhkPointer *g = &reticle;
         if (g->offscreen) continue;
         const int color = (rrhk.pointer_color + p) % 3;
-        int x = dst->x + (int)((g->x + 0.5) * dst->w / m->display_width());
-        int y = dst->y + (int)((g->y + 0.5) * dst->h / m->raster_height());
+        /* the pad's own aim between pixels, when the reticle shows it (not a match's other seat, not a test's place) */
+        const bool between = !tested && fine[p].on && (int)(fine[p].x + 0.5) == g->x && (int)(fine[p].y + 0.5) == g->y;
+        const double at_x = between ? fine[p].x : g->x, at_y = between ? fine[p].y : g->y;
+        int x = dst->x + (int)((at_x + 0.5) * dst->w / m->display_width());
+        int y = dst->y + (int)((at_y + 0.5) * dst->h / m->raster_height());
         SDL_RenderSetClipRect(renderer, dst);
         SDL_SetRenderDrawColor(renderer, color == 2 ? 0 : 255, color ? 255 : 0, color == 1 ? 255 : 0, 255);
         if (rrhk.pointer_shape == 1) {

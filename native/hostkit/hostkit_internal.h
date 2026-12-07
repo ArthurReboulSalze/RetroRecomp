@@ -339,6 +339,10 @@ RrhkPointer rrhk_pointer_reticle(int player);
 /* The reticle on the screen (rrhk_pointer.c): its arms' length and width in screen pixels for a size of the gun page's row and the
  * height the picture is shown at, the same share of it on every machine. */
 void rrhk_reticle_size(int size, int picture_height, int *arm, int *width);
+/* D47 (rrhk_motion.inc): a gyro's turn (radians, speed 5) and a touchpad's slide (its widths) as the movement of a pad's crosshair in the
+ * machine's pixels (a picture `width` by `height` shown in `shown`): the same distance on the screen across and down. */
+void rrhk_motion_to_picture(double turn_x, double turn_y, double slide_x, double slide_y, int width, int height, const SDL_Rect *shown,
+                            double *dx, double *dy);
 /* D47, rrhk_motion.inc: a pad's gyro and touchpad as a gun's aim or a game's mouse. The loop hands every event to rrhk_motion_event
  * and calls rrhk_motion_sync once a frame (the sensors on or off, the Bluetooth hint); rrhk_motion_load reads the rows' values.
  * A mouse game adds rrhk_motion_mouse's counts (whole, remainders kept) and buttons (1 left, 2 right) to its mouse;

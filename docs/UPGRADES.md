@@ -681,6 +681,14 @@ keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone t
 In a racing cabinet, a pad's R2 accelerates and L2 brakes, in proportion, and are no speed keys there ([HOST_KIT D52](HOST_KIT.md#d52));
 `rrhk_wheel.inc`, `rrhk_input.c`: host stamps. A trigger the player bound to a control keeps it.
 
+## Every gun machine: the reticle the same size on every screen, the gyro smooth and the same across and down (next release)
+
+The reticle is sized on the screen, not in the machine's pixels: 2.2 % of the picture's height at the default size, its arms wider as they grow ([HOST_KIT D62](HOST_KIT.md#d62));
+a saved size is kept, as this scale. A pad's gyro now moves across when the pad is tilted to a side as well as turned, a degree and a swipe of the touchpad move the same
+distance on the screen across and down on every machine, and a pad's reticle is drawn between the machine's pixels (the machine still gets whole pixels); the speed rows are
+« Gyro sensitivity » and « Touchpad sensitivity » with a help line ([HOST_KIT D47](HOST_KIT.md#d47)). `rrhk_pointer.c`, `rrhk_motion.inc`, `rrhk_video.c` and `rrhk_main.c`
+(test captures only), the Master System adapter, the game strings: **host stamps of every machine**.
+
 ## Every machine: the touchpad aims a gun faster and evenly (next release)
 
 A swipe across four fifths of a DualShock 4's or DualSense's touchpad now crosses the picture at the default speed (half the picture before), and the
