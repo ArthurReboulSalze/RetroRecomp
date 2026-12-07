@@ -291,6 +291,36 @@ def root_entries(sectors: dict) -> list[dict]:
     return out
 
 
+def data_disk_files(sectors: dict) -> list[str] | None:
+    """The file names of a disk whose boot sector the TOS cannot read, when the disk is a data disk: its first sector is not 512 bytes
+    (an Amiga and ST dual format disk puts 256-byte sectors on track 0, as "Populous - The Promised Lands"), its BPB still tells the
+    layout, and the root lists files none of which is a program. None for any other disk (a boot that fails otherwise is not explained here)."""
+    boot = sectors.get((0, 0, 1))
+    if not boot or len(boot) == 512 or len(boot) < 28:
+        return None
+    bps, spc, reserved, fats, entries = struct.unpack('<HBHBH', boot[11:19])
+    per_fat = struct.unpack('<H', boot[22:24])[0]
+    spt, heads = struct.unpack('<HH', boot[24:28])
+    if bps != 512 or not spc or not reserved or fats != 2 or not 16 <= entries <= 512 or not 1 <= per_fat <= 12 or not (8 <= spt <= 12 and heads in (1, 2)):
+        return None
+    first = reserved + 2 * per_fat
+    names = []
+    for n in range((entries * 32 + 511) // 512):
+        track, sector = divmod(first + n, spt)
+        data = sectors.get((track // heads, track % heads, sector + 1))
+        if data is None or len(data) != 512:
+            return None
+        for e in range(16):
+            entry = data[e * 32:(e + 1) * 32]
+            if entry[0] == 0:
+                return None if not names or any(n.rsplit('.', 1)[-1] in PROGRAM_EXTENSIONS for n in names) else names
+            if entry[0] == 0xE5 or entry[11] & 0x1A:
+                continue
+            ext = entry[8:11].decode('latin-1').rstrip()
+            names.append(entry[:8].decode('latin-1').rstrip() + ('.' + ext if ext else ''))
+    return None
+
+
 def logical_content(blob: bytes, extension: str) -> bytes:
     """The standard-format sectors of a whole disk image, one after the other in (cylinder, side, sector) order: what a TOS or a loader reads from a disk, and so what a program
     loaded from it is made of (a program that is relocated or unpacked on loading no longer matches it). A track written in a custom format has no standard sector and
@@ -336,9 +366,19 @@ def autostart_decision(blob: bytes, extension: str, title: str = '') -> dict:
     ('NAME.PRG'), 'rule': which rule chose or None, 'reason': why}. One program: that one. Several: the one whose name is a
     word of the title, or else the only one that is not a utility; two that fit or none leave the choice to the player."""
     none = {'program': None, 'candidates': [], 'rule': None}
+    sectors = None
     try:
-        entries = root_entries(read_sectors(blob, extension))
+        sectors = read_sectors(blob, extension)
+        entries = root_entries(sectors)
     except (DiskError, struct.error, IndexError) as exc:
+        if sectors is not None and extension.lower().lstrip('.') == 'ipf':
+            sectors = ipf_sectors(blob, 8)                       # the root of a one-sided, ten-sector disk reaches the third cylinder
+        data = data_disk_files(sectors) if sectors is not None else None
+        if data is not None:
+            listed = ', '.join(data[:6]) + (', ...' if len(data) > 6 else '')
+            return {**none, 'data_disk': True, 'files': data,
+                    'reason': f'disk 1 is a data disk and not a game: its first sector is 256 bytes with no boot code, so it does not start by itself, '
+                              f'and its root holds no program ({listed}); it belongs to a game whose own disk starts first: put that disk before it in the same zip or folder'}
         return {**none, 'reason': f'disk 1 has no readable DOS root directory ({exc})'}
     if any(e['attr'] & 0x10 and e['name'] == 'AUTO' for e in entries):
         return {**none, 'reason': 'disk 1 has an AUTO folder, which starts its own programs'}
