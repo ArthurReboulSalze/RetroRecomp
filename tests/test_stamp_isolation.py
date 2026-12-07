@@ -116,11 +116,6 @@ NO_BUILD_YET = {profile.id for profile in ALL_PROFILES
                 if profile.status == 'experimental' and profile.developer_only and not profile.host_adapter}
 
 
-# Files a machine takes a part of, never compiling them whole, so never their includes: ScummVM copies the controller settings'
-# lines of the shell's input module into its patched sources (scummvm_build.KIT_EXCERPT_SOURCE). Reviewed 7 December 2026.
-EXCERPTED = {'native/hostkit/shell/rrhk_input.c': {'scummvm'}}
-
-
 def machine_names(system) -> set:
     """What a machine's stamps list: of every unit of a machine that has units (retrorecomp/stamp_units.py), else its own.
     Machine-level checks only; a unit's own coverage is checked unit by unit (UnitCoverageTests)."""
@@ -314,7 +309,7 @@ class NativeOwnershipTests(unittest.TestCase):
             if name.endswith(('CMakeLists.txt', '.cmake')) or '_checks.' in name:
                 continue
             for include in unconditional_includes(name, self.listed):
-                lacking = self.owners[name] - self.owners.get(include, set()) - EXCERPTED.get(name, set())
+                lacking = self.owners[name] - self.owners.get(include, set())
                 if lacking:
                     missing.append((name, include, sorted(lacking)))
         self.assertEqual(missing, [], 'a machine that owns a file must own what it includes (stamp_inputs.INPUTS)')
@@ -721,6 +716,8 @@ class SharedByAllTests(unittest.TestCase):
         # 64 before this work (1 December 2026), 11 after: what every converter really runs (core, conversion_common,
         # feedback, knowledge, library, path_profiles, resources) and the profile machinery (systems.hooks and
         # systems.lookup as code, systems and systems.specs by value). A new one is a decision: say why in stamp_inputs.
+        # 12 since 7 December 2026: native/platform_io.h, compiled by every machine on the player shell and included by the
+        # excerpt of rrhk_input.c that ScummVM copies (stamp_inputs, ('family:shell', 'scummvm')).
         everyone = None
         for system in inputs.SYSTEMS:
             game = {name for name in inputs.manifest_names(system)
@@ -729,7 +726,7 @@ class SharedByAllTests(unittest.TestCase):
         self.assertEqual(everyone, {
             'retrorecomp.conversion_common', 'retrorecomp.core', 'retrorecomp.feedback', 'retrorecomp.knowledge',
             'retrorecomp.library', 'retrorecomp.path_profiles', 'retrorecomp.resources', 'retrorecomp.systems',
-            'retrorecomp.systems.hooks', 'retrorecomp.systems.lookup', 'retrorecomp.systems.specs'})
+            'retrorecomp.systems.hooks', 'retrorecomp.systems.lookup', 'retrorecomp.systems.specs', 'native/platform_io.h'})
 
 
 

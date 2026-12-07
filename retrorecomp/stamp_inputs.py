@@ -563,6 +563,7 @@ INPUTS = _resolve({
         'native/audio_cushion.h',
         'native/audio_filter.h',
         'native/autofire.h',
+        'native/display_settings.h',
         'native/display_settings_checks.c',
         'native/font10x20.h',
         'native/font6x10.h',
@@ -617,10 +618,9 @@ INPUTS = _resolve({
     # platform_io). Owned by every machine but a standalone player (`standalone_player`: Adventure, ScummVM), which compiles
     # no player shell. Game role.
     'family:shell': (
-        # Host files of the player shell that ScummVM, a standalone player, never compiles nor copies (it takes only the CRT
-        # looks, the scanlines, the profile switch and an excerpt of rrhk_input.c: scummvm_build.KIT_FILES and its neighbours,
-        # which stay with every machine). Host role (HOST_NATIVE).
-        'native/display_settings.h',
+        # Host files of the player shell that ScummVM, a standalone player, never compiles nor copies (it takes the CRT looks,
+        # the scanlines, the profile switch and an excerpt of rrhk_input.c, scummvm_build.KIT_FILES and its neighbours: those
+        # stay with every machine, with what rrhk_input.c includes). Host role (HOST_NATIVE).
         'native/game_options.h',
         'native/hostkit/shell/rrhk_events.c',
         'native/hostkit/shell/rrhk_main.c',
@@ -631,10 +631,14 @@ INPUTS = _resolve({
         'native/console16_video.h',
         'native/embedded_resources.h',
         'native/platform_io.c',
-        'native/platform_io.h',
         'native/runtime_feedback.c',
         'native/runtime_feedback.h',
         'native/runtime_feedback_sdl.h',
+    ),
+    # The platform's file and folder helpers: every machine on the shell, and ScummVM, which takes an excerpt of rrhk_input.c (the
+    # controller settings' lines, scummvm_build.KIT_EXCERPT_SOURCE) that includes it. Game role.
+    ('family:shell', 'scummvm'): (
+        'native/platform_io.h',
     ),
     # The quick-state envelope and its byte helpers (gamestate.inc and lightphaser.c on the Master System and Game Gear, the
     # chain's state files, the Game Boy Advance's player). Game role.
