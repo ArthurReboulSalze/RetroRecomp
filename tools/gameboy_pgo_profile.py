@@ -139,7 +139,7 @@ def record(model: str, projects: list[Path], work: Path) -> None:
         raw.mkdir(parents=True, exist_ok=True)
         launch(executable, work / 'run' / project.name, TRAIN_FRAMES, training_route(),
                environment={'LLVM_PROFILE_FILE': str(raw / 'train-%p.profraw')})
-        raw_files.extend(raw.glob('*.profraw'))
+        raw_files.append(pgo_common.counters_of(raw, '*.profraw', project.name))
         print(f'trained on {project.name} ({seconds:.0f} s to build)', flush=True)
     target = gameboy_pgo.NATIVE / gameboy_pgo.PROFILE_FILES[model]
     pgo_common.merge(target, raw_files, work / 'merge.log')

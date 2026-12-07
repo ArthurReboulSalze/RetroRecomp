@@ -28,6 +28,14 @@ def fresh_raw_folder(work: Path) -> Path:
     return raw
 
 
+def counters_of(folder: Path, pattern: str, game: str) -> Path:
+    """The counter file one training run left. A run that ended without writing it would narrow the profile without a word."""
+    found = [path for path in folder.glob(pattern) if path.stat().st_size]
+    if len(found) != 1:
+        raise SystemExit(f'{game}: the training run left {len(found)} counter files, 1 expected: nothing is recorded')
+    return found[0]
+
+
 def merge(target: Path, raw_files: list[Path], log: Path) -> None:
     profdata = toolchain.tools_directory() / 'llvm-mingw' / 'bin' / ('llvm-profdata.exe' if os.name == 'nt' else 'llvm-profdata')
     run([profdata, 'merge', '-o', target, *raw_files], log=log, timeout=600)

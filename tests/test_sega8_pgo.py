@@ -91,6 +91,19 @@ class GuardTests(unittest.TestCase):
         self.assertIn('switched off', message)
 
 
+class RecorderTests(unittest.TestCase):
+    def test_a_training_run_must_leave_its_one_counter_file(self):
+        from tools import pgo_common
+        with tempfile.TemporaryDirectory() as folder:
+            raw = Path(folder)
+            for name, data in (('empty', b''), ('ran', b'counts')):
+                (raw / f'{name}.profraw').write_bytes(data)
+            self.assertEqual(pgo_common.counters_of(raw, 'ran.profraw', 'game'), raw / 'ran.profraw')
+            for pattern in ('empty.profraw', 'never-ran.profraw'):
+                with self.subTest(pattern=pattern), self.assertRaisesRegex(SystemExit, 'nothing is recorded'):
+                    pgo_common.counters_of(raw, pattern, 'game')
+
+
 class ShippedTests(unittest.TestCase):
     def test_the_shipped_profile_is_the_recorded_one_for_the_pinned_compiler(self):
         entry = sega8_pgo.record()

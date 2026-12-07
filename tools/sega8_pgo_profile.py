@@ -86,14 +86,15 @@ def run(exe: Path, work: Path, **extra: str) -> dict:
 def record(work: Path, games: list[Path]) -> None:
     compiler = pgo_common.recording_compiler()
     raw = pgo_common.fresh_raw_folder(work)
-    engine = None
+    engine, counters = None, []
     for index, source in enumerate(games):
         game, system, kept = prepare(source, work / f'train{index}')
         engine = Path(kept['ENGINE_DIR'])
         exe = build(game, system, kept, work / f'train{index}/build', '-DSMSRECOMP_PGO_INSTRUMENT=ON')
         run(exe, work / f'train{index}/run', LLVM_PROFILE_FILE=str(raw / f'{index}.profraw'))
+        counters.append(pgo_common.counters_of(raw, f'{index}.profraw', source.name))
         print(f'trained on {source.name}', flush=True)
-    pgo_common.merge(sega8_pgo.PROFILE_FILE, sorted(raw.glob('*.profraw')), work / 'merge.log')
+    pgo_common.merge(sega8_pgo.PROFILE_FILE, counters, work / 'merge.log')
     digests = sega8_pgo.variant_digests(work / 'variants', sega8_conversion.prepare_native_source(), engine)
     pgo_common.write_record(sega8_pgo.RECORD_FILE, sega8_pgo.PROFILE_FILE, compiler, digests, [source.name for source in games], FRAMES)
     print(f'recorded {sega8_pgo.PROFILE_FILE.stat().st_size} bytes with {compiler}, {len(digests)} runtime variants')
