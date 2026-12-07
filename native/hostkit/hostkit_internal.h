@@ -151,6 +151,12 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 /* D54 (rrhk_refresh.inc): « Real full screen: ON / OFF » (OFF: borderless), for every game of this PC. */
 #define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
 int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out);
+/* D63 (video.c): the window snaps to a whole multiple of the picture. RESIZED notes the player's resize; the frame loop snaps it
+ * once over; the kit's own resizes are announced (refit_shape: the opening, the nearest multiple then); the scale, for checks. */
+void rrhk_window_resized(SDL_Window *win);
+void rrhk_window_fit_tick(SDL_Window *win);
+void rrhk_window_kit_resize(bool refit_shape);
+int rrhk_window_fit_state(int *w, int *h);
 bool rrhk_refresh_game(void);             /* the row says « ON » (real full screen, the game's rate) */
 const char *rrhk_refresh_value(void);     /* the row's value as shown */
 void rrhk_refresh_cycle(void);            /* the row pressed: saved in the base file's [Interface] screen_rate */
