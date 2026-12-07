@@ -618,5 +618,25 @@ class UnsharedNumbers(OnACanvas):
         self.assertEqual(self.canvas.tag_bind('board_unshared', '<Enter>'), hint)
 
 
+    def test_the_hint_shows_under_the_hovered_row_of_a_scrolled_board(self):
+        board = rows(*range(990, 890, -10))                 # ten rows, two non-sharers far apart
+        for index in (1, 8):
+            board[index][0].update(games=0, numbers=False)
+        self.canvas.configure(height=120)
+        self.canvas.pack()
+        self.root.update()
+        self.app.draw_board_rows(self.canvas, board, 760, 'P1', {})
+        self.canvas.yview_moveto(0.5)                        # scrolled: the second non-sharer in view
+        self.root.update()
+        dashes = [item for item in self.canvas.find_withtag('board_unshared') if self.canvas.type(item) == 'text']
+        self.assertEqual(len(dashes), 2)
+        tip, real = self.canvas._unshared_hint, self.canvas.find_withtag
+        with patch.object(self.canvas, 'find_withtag', side_effect=lambda tag: (dashes[1],) if tag == 'current' else real(tag)):
+            left, top, height = tip.anchor()
+        box = self.canvas.bbox(dashes[1])
+        self.assertEqual(top, round(self.canvas.winfo_rooty() + box[1] - self.canvas.canvasy(0)))   # that row, where it shows
+        self.assertLess(height, 30)                                                                    # one row, not the union
+
+
 if __name__ == '__main__':
     unittest.main()

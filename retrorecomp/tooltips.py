@@ -33,6 +33,28 @@ class Tooltip:
             if item is None or event == '<ButtonPress>':
                 bind(event, self.hide, add='+')
 
+    def anchor(self):
+        """Where the hint goes, on the screen: (left, top, height) of what it is about. For a canvas tag, the item under the pointer
+        when it carries the tag (several rows may: « Not shared » on two players), else the tag's box; in the canvas's visible part
+        (a scrolled list), never its whole drawing."""
+        widget = self.widget
+        left, top, height = widget.winfo_rootx(), widget.winfo_rooty(), widget.winfo_height()
+        if self.item is not None:
+            box = None
+            try:
+                hovered = set(widget.find_withtag('current')) & set(widget.find_withtag(self.item))
+                box = widget.bbox(next(iter(hovered))) if hovered else widget.bbox(self.item)
+            except (tk.TclError, StopIteration):
+                box = None
+            if box:
+                dx, dy = (widget.canvasx(0), widget.canvasy(0)) if isinstance(widget, tk.Canvas) else (0, 0)
+                return round(left + box[0] - dx), round(top + box[1] - dy), box[3] - box[1]
+        elif self.place is not None:
+            box = self.place()
+            if box:
+                return left + box[0], top + box[1], box[3]
+        return left, top, height
+
     @classmethod
     def dismiss_all(cls, event=None):
         for tip in list(cls.active):
@@ -104,15 +126,7 @@ class Tooltip:
         self.window.update_idletasks()
         if self.window is None:
             return  # Focus/Unmap can dismiss it while idle geometry is processed.
-        left, top, height = self.widget.winfo_rootx(), self.widget.winfo_rooty(), self.widget.winfo_height()
-        if self.item is not None:
-            box = self.widget.bbox(self.item)
-            if box:
-                left, top, height = left + box[0], top + box[1], box[3] - box[1]
-        elif self.place is not None:
-            box = self.place()
-            if box:
-                left, top, height = left + box[0], top + box[1], box[3]
+        left, top, height = self.anchor()
         # Kept inside the work area of the monitor the widget is on (dialogs.work_area): with a second monitor, the
         # primary screen's width pulled every hint back onto the primary monitor, far from its widget.
         from .dialogs import work_area
