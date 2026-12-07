@@ -178,6 +178,22 @@ Presentation only.
   `hostkit_internal.h`) and the game catalogue (`runtime_catalog.inc`) move the **host** stamp of every machine on the kit, and no
   game or build stamp.
 
+## Master System and Game Gear: the runtime is built with a profile (next release)
+
+With the portable clang, the runtime's five own C files of a Master System or Game Gear game are built with a recorded
+profile (`native/sms_runtime.profdata`; a game's generated code and the host kit are not profiled). It applies only to
+the runtime and the compiler it was recorded with (`retrorecomp/sega8_pgo.py`, `native/sms_runtime.json`); otherwise
+the build is the plain one and the conversion log says why. `SMSRECOMP_PGO=off` builds without it. After a change of
+the runtime, record it again with `tools/sega8_pgo_profile.py` (`tests/test_sega8_pgo.py` fails until then, where the
+engine is installed).
+
+**Checked:** one test program and three games give the same SHA-256 of every picture and of all sound, and the same
+counted interpreter fallback, with and without the profile; the three games used 18 to 21 % fewer CPU cycles
+(development figures, Windows, PC not quiet). Linux builds with the distribution's compiler and gets no profile.
+
+**What moves:** the Master System and Game Gear game stamps (`native/CMakeLists.txt`, `sega8_conversion.py`, the new
+module and the profile).
+
 ## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
 
 The 32X's Precision row switches only its Mega Drive half, so its note no longer says « Everything exact, without the

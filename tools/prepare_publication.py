@@ -337,6 +337,8 @@ tests/test_nes_ram.py tests/test_nes_state_layout.py tests/test_nes_optimization
 native/CMakeLists.txt native/banked_cpu_checks.c native/banked_dispatch.c
 native/banked_emitter.inc native/banked_runtime.inc native/banked_vectors.c native/banked_reference_state.inc
 native/host_checks.c
+native/sms_runtime.profdata native/sms_runtime.json
+retrorecomp/sega8_pgo.py tools/sega8_pgo_profile.py tests/test_sega8_pgo.py
 native/host_control.h native/icon.c native/icon.h native/icon_checks.c
 native/input_checks.c native/launcher.c native/learning.c native/learning.h
 native/manifest.inc native/paths.c native/paths.h
