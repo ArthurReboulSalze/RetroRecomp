@@ -188,7 +188,9 @@ bool rrhk_unpack_file(const wchar_t *path, size_t skip, void *out, size_t size) 
 }
 
 /* ---- the quick states ---- */
-enum { PACK_HEAD = 12, PACK_STATE_MOST = 512u << 20 };
+/* PACK_RATIO_MOST: deflate never gives more than 1032 bytes for one it reads (258 bytes for the shortest match code, 2 bits at
+ * best): a size the stream could not give is refused before anything is allocated for it. */
+enum { PACK_HEAD = 12, PACK_STATE_MOST = 512u << 20, PACK_RATIO_MOST = 1032 };
 static const char pack_magic[4] = {'R', 'R', 'Z', 'S'};
 
 /* The machine's own state file, beside `path`, for its save or load: `<path>.raw`. */
@@ -227,7 +229,8 @@ static bool rrhk_state_file(const RrhkMachine *m, const wchar_t *path, bool load
     if (!file || length < PACK_HEAD + 6 || memcmp(file, pack_magic, 4)) { free(file); return m->state_file(path, true); }
     const uint32_t version = (uint32_t)file[4] | (uint32_t)file[5] << 8 | (uint32_t)file[6] << 16 | (uint32_t)file[7] << 24;
     const uint32_t size = (uint32_t)file[8] | (uint32_t)file[9] << 8 | (uint32_t)file[10] << 16 | (uint32_t)file[11] << 24;
-    uint8_t *state = version == 1 && size && size <= PACK_STATE_MOST ? (uint8_t *)malloc(size) : NULL;
+    const bool possible = size && size <= PACK_STATE_MOST && size <= (uint64_t)(length - PACK_HEAD) * PACK_RATIO_MOST;
+    uint8_t *state = version == 1 && possible ? (uint8_t *)malloc(size) : NULL;
     bool ok = state && unpack_zlib(file + PACK_HEAD, length - PACK_HEAD, state, size);
     free(file);
     if (ok) {

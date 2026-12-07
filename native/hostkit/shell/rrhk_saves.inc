@@ -133,7 +133,9 @@ static void saves_read(SDL_Renderer *ren, int index) {
     const uint32_t version = file && length >= 28 && !memcmp(file, "RRSS", 4) ? saves_get32(file + 4) : 0;
     const uint32_t w = version ? saves_get32(file + 8) : 0, h = version ? saves_get32(file + 12) : 0;
     const size_t size = (size_t)w * h * 4;
-    uint32_t *pixels = w && h && w <= SAVES_PICTURE_MAX && h <= SAVES_PICTURE_MAX ? (uint32_t *)malloc(size) : NULL;
+    /* a size its file could hold: as it is (version 1) or packed (version 2, PACK_RATIO_MOST), checked before the allocation */
+    const bool possible = version == 1 ? length - 28 == size : version == 2 && size <= (uint64_t)(length - 28) * PACK_RATIO_MOST;
+    uint32_t *pixels = w && h && w <= SAVES_PICTURE_MAX && h <= SAVES_PICTURE_MAX && possible ? (uint32_t *)malloc(size) : NULL;
     /* version 1 (the first days of the menu): the pixels as they are; 2: packed (rrhk_pack.inc) */
     const bool whole = pixels && (version == 1 ? length - 28 == size && memcpy(pixels, file + 28, size) :
                                   version == 2 && unpack_zlib(file + 28, length - 28, (uint8_t *)pixels, size));
