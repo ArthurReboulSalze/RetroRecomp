@@ -508,5 +508,35 @@ class LearnedCodeLimitsAreCountedTests(unittest.TestCase):
         self.assertFalse(quiet['anything_cut'])
 
 
+class MegaDriveLateJoinImageTests(unittest.TestCase):
+    """A player who joins a match that runs starts from the quick state's portable form: the rollback snapshot keeps this
+    process's fiber stacks and host pointers and cannot be loaded by another process (session ABI 11)."""
+    ROOT = Path(__file__).resolve().parents[1]
+    LINE = '.image_bound = rr16_md_image_bound, .image_save = rr16_md_image_save, .image_load = rr16_md_image_load,'
+
+    def read(self, name):
+        return (self.ROOT / name).read_text(encoding='utf-8')
+
+    def test_the_adapter_gives_the_portable_image_and_the_backend_builds_it_from_the_quick_state(self):
+        self.assertEqual(self.read('native/hostkit/adapters/rrhk_md.c').count(self.LINE), 1)
+        backend = self.read('native/md_backend.c')
+        for name, body in (('rr16_md_image_save', 'rr16_state_capture('), ('rr16_md_image_load', 'rr16_state_restore(')):
+            definition = backend.split(name + '(', 1)[1].split('\n}', 1)[0]
+            self.assertIn(body, definition)
+        self.assertIn('rr_md_portable_bound()', backend.split('size_t rr16_md_image_bound(void)', 1)[1].split('\n}', 1)[0])
+
+    def test_the_kit_hands_the_image_over_and_loads_it_when_the_machine_has_one(self):
+        self.assertTrue(all(f'(*image_{n})' in self.read('native/hostkit/hostkit.h') for n in ('bound', 'save', 'load')))
+        session = self.read('native/hostkit/shell/rrhk_session.inc')
+        self.assertIn('image_hooks(m) ? m->image_load(body, body_length) : m->snap_load(body, body_length)', session)
+        self.assertIn('m->image_save(image + head, bound)', session)
+
+    def test_the_32x_drops_the_mega_drive_image_which_has_no_sh2(self):
+        from retrorecomp import s32x_patch
+        patched = s32x_patch.adapter(self.read('native/hostkit/adapters/rrhk_md.c'))
+        self.assertNotIn('image_', patched.split('rrhk_adapter(void)', 1)[1])
+        self.assertIn('.snap_load = rr_s32x_snap_load,', patched)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -273,6 +273,17 @@ The rollback ring does the same thing as before for the same process.
   export of the earlier build is converted again by the next batch (the game part changed), and a match keeps builds of different
   stamps apart as before.
 
+## Mega Drive: a player who joins a match that runs starts from the quick state (next release)
+
+The Mega Drive's rollback snapshot keeps its own process's fiber stacks and host pointers, so another game could not load it and a
+late player's game refused the host's state. The Mega Drive now gives the kit's `image_*` fields its quick state's portable form
+(`native/md_backend.c`, the same bytes a quick save writes), which a fresh process loads; rollback keeps its snapshot. Checked with
+`tools/session_late_join_selftest.py` on Streets of Rage 2, delay and rollback tiers.
+
+- **What moves:** the Mega Drive **game** stamp (`md_backend.c`) and its **host** stamp (`rrhk_md.c` wires the fields); the Sega 32X
+  (in development) takes the same files and drops the image (`s32x_patch.py`: its image would lack the SH-2), so its stamps move
+  with no change of behaviour. The Mega-CD has its own adapter and does not move. The quick-state format and key do not change.
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).
