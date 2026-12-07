@@ -34,14 +34,17 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Les formes des modules sont indisponibles.' }
     $resourceArguments += '--add-data'
     $resourceArguments += ((Join-Path $projectRoot '.build\packaging-forms\module-forms.json') + ';.')
+    # What the converter never uses stays out, so the onefile unpack at each start writes less (packaging_exclude_args; the
+    # hook above leaves Tcl's time zones and message catalogues out the same way).
+    $excludeArguments = @(python -c "import json; from tools.prepare_publication import packaging_exclude_args; print(json.dumps(packaging_exclude_args()))" | ConvertFrom-Json)
+    if ($LASTEXITCODE -ne 0 -or $excludeArguments.Count -lt 2) { throw 'La liste des modules exclus est indisponible.' }
     $pyinstallerArguments = @('--noconfirm', '--onefile', '--windowed', '--name', 'Retro-Recomp',
         '--icon', "$projectRoot\assets\Retro-Recomp.ico",
         '--splash', "$projectRoot\.build\splash.png",
         '--version-file', "$projectRoot\.build\converter-version.txt",
         '--add-binary', "$creditsAudio;credits-runtime",
         '--add-binary', "$playerGamepad;player-runtime",
-        '--exclude-module', 'numpy',
-        '--distpath', '.build/packaged', '--workpath', '.build/packaging', '--specpath', '.build') +
+        '--distpath', '.build/packaged', '--workpath', '.build/packaging', '--specpath', '.build') + $excludeArguments +
         $resourceArguments + @('RetroRecomp.py')
     # Over five hundred bundled files make a command longer than Windows accepts (32,767 characters):
     # the arguments go to PyInstaller through a file, the same ones in the same order.
