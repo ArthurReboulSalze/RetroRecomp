@@ -392,7 +392,10 @@ in most games) reaches the game only once it has been let go and pressed again.
 
 In a window the picture now fills it, its shape kept, as Fit does in full screen, and a window the player resizes takes the game's
 shape, so no black band is left around the game (HOST_KIT D63, Arthur's choice of 7 December 2026). The window still opens at a
-whole multiple of the picture. A maximised window keeps bands on two sides (its size is the screen's). Changed: `rrhk_video.c`,
+whole multiple of the picture; a resize is fitted once it is over, a size the converter sets itself (a remembered one) is kept, and a
+change of the picture's shape (a game's video mode, 16:9) refits the window. A maximised window keeps bands on two sides (its size
+is the screen's). At a size the player chooses the pixels may be a little uneven: scanlines and the LCD grid show it. A computer
+whose aspect is not its grid's opens at its grid size, then takes its shape. Changed: `rrhk_video.c`,
 `rrhk_events.c`, `hostkit_internal.h`: the host stamps of every machine move, nothing else.
 
 ## Every machine with the host kit: Real full screen, ON or OFF (next release)

@@ -4,6 +4,7 @@
 #define SDL_MAIN_HANDLED
 #endif
 #include <SDL.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "scale2x.h"
@@ -59,40 +60,90 @@ static SDL_Rect placed(int w, int h) {
     return rect;
 }
 
-/* D63: the window resized by the player takes the picture's shape, so the picture fills it with no band. The side the player
- * moved most keeps its size, the other follows (the border, D49, included); a shape that would not fit the screen's usable room
- * shrinks the window to the picture instead. Nothing in full screen, maximised, or in a test run at a fixed size
- * (RETRORECOMP_HOST_TEST_WINDOW). Our own resize brings the same size back: no loop. */
-static int fit_w, fit_h;          /* the size the window had after the last fit */
-void rrhk_window_fit(SDL_Window *win, SDL_Renderer *renderer, int w, int h) {
-    if (!win || !renderer || w <= 0 || h <= 0 || rrhk.fullscreen || getenv("RETRORECOMP_HOST_TEST_WINDOW") ||
-        (SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED))) {
-        fit_w = w; fit_h = h;
-        return;
-    }
-    const double shape = rrhk_picture_shape();
-    int ow = 0, oh = 0;
-    if (shape <= 0.0 || SDL_GetRendererOutputSize(renderer, &ow, &oh) != 0 || ow <= 0 || oh <= 0) return;
-    const double scale = (double)ow / w;                               /* output pixels per window pixel (a high-DPI window) */
-    const int room = (int)(rrhk_border_room(oh) / scale + 0.5);
-    /* the side that changed most, relative to its size; the width when nothing is known yet */
-    const bool keep_width = !fit_w || !fit_h || (long long)abs(w - fit_w) * fit_h >= (long long)abs(h - fit_h) * fit_w;
-    int tw = w, th = h;
-    if (keep_width) th = (int)((w - 2 * room) / shape + 0.5) + 2 * room;
-    else tw = (int)((h - 2 * room) * shape + 0.5) + 2 * room;
+/* D63: the window takes the picture's shape, so the picture fills it with no band.
+ * - The player's resize is fitted once it is over: RESIZED only notes that one happened; the frame loop (rrhk_window_fit_tick)
+ *   acts after FIT_QUIET_MS without another, on the window's real size (SDL_GetWindowSize, never an event's payload: Windows
+ *   queues a drag's events, each with the dragged side moved and the other at its start). The side that moved most, measured
+ *   against the size the window had settled at before the drag (a corner: the larger change), keeps its size; the other follows.
+ * - The kit's own sizes (the opening, back from full screen, a remembered size, a computer's player.cfg) are never reshaped:
+ *   rrhk_window_kit_resize opens FIT_KIT_MS in which RESIZED only records the size.
+ * - The picture's shape changing (a game's own video mode, the 16:9 option, a computer's aspect at the opening) refits the window,
+ *   its width kept, once the new shape has held FIT_SHAPE_MS.
+ * - Never larger than the screen's usable area (the shape kept, the frame counted), never under the window's minimum size, and
+ *   moved back inside the usable area when it would pass its edge.
+ * Nothing in full screen, maximised or minimised, or in a test run at a fixed size (RETRORECOMP_HOST_TEST_WINDOW). */
+enum { FIT_QUIET_MS = 250, FIT_KIT_MS = 400, FIT_SHAPE_MS = 500 };
+static struct { int w, h; double shape; bool pending; Uint64 quiet_at, kit_until, shape_since; } fit;
+
+static bool fit_skipped(SDL_Window *win) {
+    return !win || rrhk.fullscreen || getenv("RETRORECOMP_HOST_TEST_WINDOW") ||
+           (SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED));
+}
+void rrhk_window_kit_resize(bool refit_shape) {
+    fit.kit_until = SDL_GetTicks64() + FIT_KIT_MS;
+    fit.pending = false;
+    fit.w = fit.h = 0;                       /* the settled size is read again once the kit's resize is over */
+    if (refit_shape) fit.shape = 0.0;        /* the opening: the window takes the picture's shape at its first frames */
+}
+void rrhk_window_resized(SDL_Window *win) {
+    int w = 0, h = 0;
+    if (!win) return;
+    SDL_GetWindowSize(win, &w, &h);
+    if (SDL_GetTicks64() < fit.kit_until || fit_skipped(win)) { fit.pending = false; return; }
+    if (fit.w && fit.h && w == fit.w && h == fit.h) return;      /* our own fit coming back, or no change */
+    fit.pending = true;
+    fit.quiet_at = SDL_GetTicks64();
+}
+static void fit_to(SDL_Window *win, int w, int h, double shape, bool keep_width) {
+    int tw = w, th = h, min_w = 0, min_h = 0;
+    if (keep_width) th = (int)(w / shape + 0.5); else tw = (int)(h * shape + 0.5);
+    SDL_GetWindowMinimumSize(win, &min_w, &min_h);
+    if (tw < min_w) { tw = min_w; th = (int)(tw / shape + 0.5); }
+    if (th < min_h) { th = min_h; tw = (int)(th * shape + 0.5); }
     SDL_Rect usable;
     const int display = SDL_GetWindowDisplayIndex(win);
-    int top = 0, left = 0, bottom = 0, right = 0;
-    SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
-    if (display >= 0 && SDL_GetDisplayUsableBounds(display, &usable) == 0 &&
-        (tw + left + right > usable.w || th + top + bottom > usable.h)) {
-        const SDL_Rect picture = rrhk_game_rect(renderer);              /* too big for the screen: the window shrinks to the picture */
-        tw = (int)(picture.w / scale + 0.5) + 2 * room;
-        th = (int)(picture.h / scale + 0.5) + 2 * room;
+    if (display >= 0 && SDL_GetDisplayUsableBounds(display, &usable) == 0) {
+        int top = 0, left = 0, bottom = 0, right = 0, x = 0, y = 0;
+        SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
+        const int room_w = usable.w - left - right, room_h = usable.h - top - bottom;
+        if (tw > room_w) { tw = room_w; th = (int)(tw / shape + 0.5); }      /* the largest of this shape the screen holds */
+        if (th > room_h) { th = room_h; tw = (int)(th * shape + 0.5); }
+        SDL_GetWindowPosition(win, &x, &y);
+        int nx = x, ny = y;
+        if (nx + tw + right > usable.x + usable.w) nx = usable.x + usable.w - tw - right;
+        if (ny + th + bottom > usable.y + usable.h) ny = usable.y + usable.h - th - bottom;
+        if (nx - left < usable.x) nx = usable.x + left;
+        if (ny - top < usable.y) ny = usable.y + top;
+        if (nx != x || ny != y) SDL_SetWindowPosition(win, nx, ny);
     }
-    fit_w = tw; fit_h = th;
+    fit.w = tw; fit.h = th; fit.shape = shape;
     if (tw != w || th != h) SDL_SetWindowSize(win, tw, th);
 }
+void rrhk_window_fit_tick(SDL_Window *win) {
+    if (fit_skipped(win)) { fit.pending = false; fit.w = fit.h = 0; return; }
+    const Uint64 now = SDL_GetTicks64();
+    if (now < fit.kit_until) return;
+    int w = 0, h = 0;
+    SDL_GetWindowSize(win, &w, &h);
+    if (w <= 0 || h <= 0) return;
+    if (!fit.w || !fit.h) { fit.w = w; fit.h = h; }     /* the size it settled at: the opening, back from full screen */
+    const double shape = rrhk_picture_shape();
+    if (shape <= 0.0) return;
+    if (fit.pending) {
+        if (now - fit.quiet_at < FIT_QUIET_MS) return;
+        fit.pending = false;
+        fit_to(win, w, h, shape, (long long)llabs((long long)w - fit.w) * fit.h >= (long long)llabs((long long)h - fit.h) * fit.w);
+        return;
+    }
+    if (fit.shape > 0.0 && fabs(shape - fit.shape) <= fit.shape * 0.005) { fit.shape_since = 0; return; }
+    if (fit.shape > 0.0) {                       /* a new shape: once it holds (a game switching modes back and forth waits) */
+        if (!fit.shape_since) fit.shape_since = now;
+        if (now - fit.shape_since < FIT_SHAPE_MS) return;
+    }
+    fit.shape_since = 0;
+    fit_to(win, w, h, shape, true);
+}
+int rrhk_window_fit_state(int *w, int *h) { if (w) *w = fit.w; if (h) *h = fit.h; return fit.pending; }
 
 /* The picture's shape as Fit shows it, width over height (the screenshots, D43). */
 double rrhk_picture_shape(void) {

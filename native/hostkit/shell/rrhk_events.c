@@ -363,8 +363,7 @@ static void speed_event(const SDL_Event *event) {
     }
     /* D63: the window resized by the player takes the picture's shape (no band); RESIZED is the player's or the system's */
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_RESIZED)
-        rrhk_window_fit(SDL_GetWindowFromID(event->window.windowID), SDL_GetRenderer(SDL_GetWindowFromID(event->window.windowID)),
-                        event->window.data1, event->window.data2);
+        rrhk_window_resized(SDL_GetWindowFromID(event->window.windowID));
     /* 1.7.7 (D30): another display, another refresh: measured again, the decision said again */
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && rrhk_sync.active) {
         rrhk_sync.remeasure = true; rrhk_sync.announce = true;
@@ -690,4 +689,5 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (enter) rrhk.capturing = 1;
         }
     }
+    rrhk_window_fit_tick(run->win);      /* D63: the window takes the picture's shape once a resize is over */
 }

@@ -903,49 +903,121 @@ static void stretched_script(void) {
     }
 }
 
-/* D63 (Arthur, 7 December 2026: « le jeu colle a la fenetre »): in a window the picture fills it, its shape kept, and a window the
- * player resizes takes the picture's shape: first a wider window (the width kept, the height follows), then a taller one (the
- * height kept, the width follows); each time the picture fills the output, no band, one pixel of rounding at most. */
-static void resized(int w, int h) {
-    SDL_Event event;
-    memset(&event, 0, sizeof event);
-    SDL_SetWindowSize(rrhk_window(), w, h);
-    event.type = SDL_WINDOWEVENT; event.window.event = SDL_WINDOWEVENT_RESIZED;
-    event.window.windowID = SDL_GetWindowID(rrhk_window()); event.window.data1 = w; event.window.data2 = h;
-    SDL_PushEvent(&event);
+/* D63 (Arthur, 7 December 2026: « le jeu colle a la fenetre »): the window takes the picture's shape once the player's resize is
+ * over. A drag is played as Windows reports it (review of spec/window-fit): the window at the dragged size, then a burst of
+ * RESIZED events, each with the dragged side moved and the other at its start; the fit comes once they stop, on the window's real
+ * size: the right edge (the height follows), the bottom edge (the width follows), a corner (the larger change wins), a drag past
+ * the screen (the largest window of that shape it holds, inside its usable area); a size the kit sets itself is kept as it is. */
+static Uint64 fit_wait_until;
+static bool fit_waiting(Uint64 ms) {         /* true while waiting: the script's step stays */
+    const Uint64 now = SDL_GetTicks64();
+    if (!fit_wait_until) fit_wait_until = now + ms;
+    if (now < fit_wait_until) { --step; return true; }
+    fit_wait_until = 0;
+    return false;
 }
-static void picture_fills(const char *when, int want_w, int want_h) {
-    SDL_Renderer *renderer = SDL_GetRenderer(rrhk_window());
+static void drag(int from_w, int from_h, int to_w, int to_h) {
+    SDL_Window *win = rrhk_window();
+    SDL_SetWindowSize(win, to_w, to_h);          /* where the player let go */
+    for (int i = 1; i <= 3; ++i) {               /* the queued events: each side reported as Windows does, the other at its start */
+        SDL_Event event;
+        memset(&event, 0, sizeof event);
+        event.type = SDL_WINDOWEVENT; event.window.event = SDL_WINDOWEVENT_RESIZED; event.window.windowID = SDL_GetWindowID(win);
+        event.window.data1 = to_w != from_w ? from_w + (to_w - from_w) * i / 3 : from_w;
+        event.window.data2 = to_h != from_h ? from_h + (to_h - from_h) * i / 3 : from_h;
+        SDL_PushEvent(&event);
+    }
+}
+static void window_is(const char *when, int want_w, int want_h) {
+    SDL_Window *win = rrhk_window();
+    SDL_Renderer *renderer = SDL_GetRenderer(win);
     int w = 0, h = 0, ow = 0, oh = 0;
-    SDL_GetWindowSize(rrhk_window(), &w, &h);
+    SDL_GetWindowSize(win, &w, &h);
     SDL_GetRendererOutputSize(renderer, &ow, &oh);
     const SDL_Rect r = rrhk_game_rect(renderer);
-    fprintf(stderr, "[check] window fit, %s: window %dx%d, picture %dx%d at %d,%d\n", when, w, h, r.w, r.h, r.x, r.y);
-    CHECK((want_w <= 0 || w == want_w) && (want_h <= 0 || h == want_h));
-    CHECK(abs(r.w - ow) <= 1 && abs(r.h - oh) <= 1 && r.x <= 1 && r.y <= 1);
+    fprintf(stderr, "[check] window fit, %s: window %dx%d (wanted %dx%d), picture %dx%d at %d,%d\n", when, w, h, want_w, want_h,
+            r.w, r.h, r.x, r.y);
+    CHECK(abs(w - want_w) <= 1 && abs(h - want_h) <= 1);
+    CHECK(abs(r.w - ow) <= 1 && abs(r.h - oh) <= 1 && r.x <= 1 && r.y <= 1);         /* the picture fills it: no band */
 }
 static void window_fit_script(void) {
     RrhkUi *ui = rrhk_ui();
-    static int start_w, start_h, after_w, after_h;
+    SDL_Window *win = rrhk_window();
+    static int w0, h0, w1, h1, w2, h2;
+    const double shape = rrhk_picture_shape();
     switch (step++) {
-    case 0:      /* the player drags the right edge: only the width changes, the height follows */
+    case 0: if (fit_waiting(700)) break;                                   /* the opening's own fit is over */
         CHECK(ui->fullscreen == 0);
-        SDL_GetWindowSize(rrhk_window(), &start_w, &start_h);
-        resized(start_w + 120, start_h);
+        SDL_GetWindowSize(win, &w0, &h0);
+        window_is("opened", w0, (int)(w0 / shape + 0.5));
+        drag(w0, h0, w0 + 120, h0);                                         /* the right edge */
         break;
-    case 3:
-        picture_fills("wider", start_w + 120, -1);
-        SDL_GetWindowSize(rrhk_window(), &after_w, &after_h);
-        CHECK(after_h > start_h);
+    case 1: if (fit_waiting(500)) break;
+        window_is("right edge", w0 + 120, (int)((w0 + 120) / shape + 0.5));
+        SDL_GetWindowSize(win, &w1, &h1);
+        drag(w1, h1, w1, h1 - 90);                                          /* the bottom edge */
         break;
-    case 4: resized(after_w, after_h - 90); break;      /* then the bottom edge: only the height changes, the width follows */
-    case 7: {
-        picture_fills("shorter", -1, after_h - 90);
-        int w, h; SDL_GetWindowSize(rrhk_window(), &w, &h);
-        CHECK(w < after_w);
-        SDL_SetWindowSize(rrhk_window(), start_w, start_h);     /* the next runs open at the size they always had */
+    case 2: if (fit_waiting(500)) break;
+        window_is("bottom edge", (int)((h1 - 90) * shape + 0.5), h1 - 90);
+        SDL_GetWindowSize(win, &w2, &h2);
+        drag(w2, h2, w2 + 100, h2 + 10);                                    /* a corner: the width changed most */
+        break;
+    case 3: if (fit_waiting(500)) break;
+        window_is("corner", w2 + 100, (int)((w2 + 100) / shape + 0.5));
+        {   /* past the screen: the largest window of this shape that its usable area holds, inside it */
+            SDL_GetWindowSize(win, &w2, &h2);
+            drag(w2, h2, w2 * 4, h2);
+        }
+        break;
+    case 4: if (fit_waiting(500)) break; {
+        SDL_Rect usable;
+        int w, h, x, y, top = 0, left = 0, bottom = 0, right = 0;
+        SDL_GetWindowSize(win, &w, &h); SDL_GetWindowPosition(win, &x, &y); SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
+        CHECK(SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(win), &usable) == 0);
+        fprintf(stderr, "[check] window fit, past the screen: window %dx%d at %d,%d, usable %dx%d at %d,%d\n", w, h, x, y,
+                usable.w, usable.h, usable.x, usable.y);
+        CHECK(w + left + right <= usable.w && h + top + bottom <= usable.h);
+        CHECK(w + left + right >= usable.w - 2 || h + top + bottom >= usable.h - 2);      /* as large as it holds, not shrunk */
+        CHECK(abs(h - (int)(w / shape + 0.5)) <= 1);
+        CHECK(x - left >= usable.x && y - top >= usable.y && x + w + right <= usable.x + usable.w && y + h + bottom <= usable.y + usable.h);
+        /* a size the kit sets itself (a remembered one) is kept as it is */
+        rrhk_window_kit_resize(false);
+        SDL_SetWindowSize(win, w0 + 50, h0);
+        drag(w0 + 50, h0, w0 + 50, h0);
         break; }
-    case 8: stop = true; break;
+    case 5: if (fit_waiting(900)) break;
+        {
+            int w, h;
+            SDL_GetWindowSize(win, &w, &h);
+            fprintf(stderr, "[check] window fit, the kit's own size: window %dx%d\n", w, h);
+            CHECK(w == w0 + 50 && h == h0);
+        }
+        rrhk_window_kit_resize(false);
+        SDL_SetWindowSize(win, w0, h0);                                     /* the next runs open at the size they always had */
+        break;
+    case 6: if (fit_waiting(500)) break;
+        stop = true; break;
+    default: break;
+    }
+}
+/* D63: the picture's shape changing refits the window (the width kept) once it holds: a machine opened at 16:9 (its option read
+ * back) takes that shape at its first frames, then 4:3 when the option goes back. */
+static void window_shape_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    SDL_Window *win = rrhk_window();
+    int w = 0, h = 0;
+    switch (step++) {
+    case 0: if (fit_waiting(900)) break;
+        CHECK(ui->widescreen == 1);
+        SDL_GetWindowSize(win, &w, &h);
+        window_is("opened at 16:9", w, (int)(w * 9.0 / 16.0 + 0.5));
+        ui->widescreen = 0;
+        break;
+    case 1: if (fit_waiting(1200)) break;
+        SDL_GetWindowSize(win, &w, &h);
+        window_is("back to 4:3", w, (int)(w * 3.0 / 4.0 + 0.5));
+        stop = true;
+        break;
     default: break;
     }
 }
@@ -3955,7 +4027,7 @@ int main(int argc, char **argv) {
     /* 5a bis. D63: the picture fills the window, the window takes its shape when resized */
     begin(window_fit_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 8);
+    CHECK(step >= 7);
     /* 5b. D45: Alt+Enter. */
     plain.settings_loaded = NULL; plain.keyboard_pad = keyboard_pad;
     CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"0", rrhk_ui()->ini_file));      /* (the runs before used F4); no mode: the pixel-perfect one */
@@ -4120,6 +4192,10 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 4);
     begin(widescreen_again);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 2);
+    /* D63: the window takes the picture's shape when that shape changes (16:9 read back at the opening, then 4:3) */
+    begin(window_shape_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 2);
     plain.widescreen = false;

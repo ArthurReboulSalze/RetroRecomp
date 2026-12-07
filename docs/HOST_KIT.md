@@ -1634,15 +1634,29 @@ X68000 too, without asking again**.
 * <a id="d63"></a>**D63 — In a window, the picture fills it** (Arthur, 7 December 2026, Mario Kart Super Circuit in a 1041 x 661
   window: « quand je suis en mode fenetre ... le jeu colle a la fenetre ... sur toutes les consoles ... si je resize la fenetre, ca
   marche, mais j'ai toujours ce bord »; his choice among three: the window fitted to the game). In the window the picture is placed
-  as Fit places it in full screen (the largest size that keeps its shape, `placed` in `rrhk_video.c` gives mode 2 to the machines'
-  own `game_rect`), no longer at whole pixels with bands around it (D2's rule stays for Pixel mode in full screen). When the player
-  resizes the window (`SDL_WINDOWEVENT_RESIZED`), it takes the picture's shape (`rrhk_window_fit`): the side moved most keeps its size,
-  the other follows, the border (D49) counted; a shape too big for the screen's usable area shrinks the window to the picture
-  instead. The window still opens at a whole multiple of the picture (the opening size of divergence 9), so at that size the pixels
-  are whole; at a size the player chooses they may be a little uneven. Nothing changes in full screen, in a maximised window (its
-  size is the screen's: bands remain on two sides), or in a test run at a fixed size (`RETRORECOMP_HOST_TEST_WINDOW`); a resize made by
-  the kit itself (restoring the window) is not one the player made. **Proof:** the capabilities self-test (`window_fit_script`):
-  a window widened, then made shorter, the picture filling it each time (640 x 480, 760 x 570, 640 x 480).
+  as Fit places it in full screen (the largest size that keeps its shape; `placed` in `rrhk_video.c` gives mode 2 to the machines'
+  own `game_rect`), no longer at whole pixels with bands around it (D2's rule stays for Pixel mode in full screen). The window takes
+  the picture's shape:
+  * **after the player's resize**, once it is over: `SDL_WINDOWEVENT_RESIZED` only notes that one happened, the frame loop fits the
+    window 250 ms after the last one, on its real size (`SDL_GetWindowSize`, never an event's payload: Windows queues a drag's
+    events, each with the dragged side moved and the other at its start). The side that moved most against the size the window had
+    settled at before the drag keeps its size (a corner: the larger change), the other follows;
+  * **when the picture's shape changes** (a game's own video mode, the 16:9 option, the opening of a computer whose aspect is not its
+    grid's), the width kept, once the new shape has held half a second;
+  * **never larger than the screen's usable area** (the largest window of that shape it holds, the frame counted), never under the
+    window's minimum size, and moved back inside the usable area when it would pass its edge.
+  The kit's own sizes are kept as they are (the opening's remembered size, back from full screen, a computer's `player.cfg`):
+  `rrhk_window_kit_resize` makes the RESIZED events they bring only record the size. The window still opens at a whole multiple of
+  the picture (the opening size of divergence 9), so at that size the pixels are whole on the consoles; at a size the player
+  chooses they may be a little uneven, and the looks that need whole pixels show it (scanlines and the LCD grid say « not at this
+  size » where they cannot be drawn, Scale2x's even rule no longer applies in a window). A computer whose aspect is not its grid's
+  (a CPC's 640 x 200 shown 4:3) opens at its grid multiple, then takes its shape at the first frames. Nothing changes in full screen,
+  in a maximised window (its size is the screen's: bands remain on two sides), or in a test run at a fixed size
+  (`RETRORECOMP_HOST_TEST_WINDOW`); a window snapped to half the screen by Windows is reshaped (and so leaves the snap) once the
+  snap's resize is over. **Proof:** the capabilities self-test, `window_fit_script` (drags played as Windows reports them: the right
+  edge 640 x 480 to 760 x 570, the bottom edge back to 640 x 480, a corner to 740 x 555, past the screen to the largest 4:3 window its
+  usable area holds, a size the kit sets kept as it is) and `window_shape_script` (16:9 read back at the opening: 512 x 288, then
+  4:3: 512 x 384), the picture filling the window each time.
 * <a id="d62"></a>**D62 — The reticle, the same size on every screen** (Arthur, 7 December 2026, Shooting Gallery: « tiny »; « the same size on screen on every machine
   that has a gun, whatever its resolution »; « from 3 pixels long, 2 wide »). `rrhk_reticle_size` (`rrhk_pointer.c`): the arms are a share of the height the picture is
   shown at, 7.4 thousandths a step of the gun page's Size row (its default 3: 2.2 %, 24 screen pixels on a 1080-line picture; 1 is 8, 12 is 96), never the machine's
