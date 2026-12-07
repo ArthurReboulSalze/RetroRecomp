@@ -219,7 +219,12 @@ static void saves_loaded(RrhkRun *r) {
 
 static void saves_slot_label(char *out, size_t size, int slot) {
     if (slot) snprintf(out, size, rr_tr("Slot %d"), slot);
-    else snprintf(out, size, "%s", rr_tr("Quick save (F8)"));
+    else {
+        /* D55: « Ctrl+F8 » on a computer, whose F keys are its own (the key inside the label, every language's) */
+        const char *text = rr_tr("Quick save (F8)"), *key = rrhk_fkeys_guest() ? strstr(text, "F8") : NULL;
+        if (key) snprintf(out, size, "%.*sCtrl+%s", (int)(key - text), text, key);
+        else snprintf(out, size, "%s", text);
+    }
 }
 
 static void saves_save(RrhkRun *r, int slot) {
