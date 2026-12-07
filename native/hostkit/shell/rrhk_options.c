@@ -355,6 +355,7 @@ int rrhk_option_icon(int key) {
     case SDL_SCANCODE_M: return RR_ICON_ROW_SOUND;
     case SDL_SCANCODE_GRAVE: return RR_ICON_ROW_MAXSPEED;
     case RRHK_KEY_RUMBLE: return RR_ICON_ROW_RUMBLE;
+    case RRHK_KEY_PAD_LIGHT: return RR_ICON_ROW_GAMEPAD;
     case RRHK_KEY_SYNC: return RR_ICON_ROW_SYNC;
     case RRHK_KEY_SCREEN_RATE: return RR_ICON_ROW_DISPLAY;
     case RRHK_KEY_START_HELP: return RR_ICON_ROW_REMINDER;
@@ -462,6 +463,10 @@ static RrhkOptionRows option_rows(void) {
     machine_rows(&d, &own, RRHK_PART_MISC);
     /* The shared Vibration row, on a machine that vibrates (1.7.0): [Manettes] rumble. */
     if (m->rumble) rrhk_option_row(&d, RRHK_KEY_RUMBLE, "Vibration: %s", rr_tr(rrhk.rumble ? "ON" : "OFF"));
+    /* D61 (Arthur, 7 December 2026): the light of a pad that has one (DualShock 4, DualSense), on every machine; this PC's choice */
+    rrhk_option_row(&d, RRHK_KEY_PAD_LIGHT, "Pad light: %s", rrhk_pad_light_value());
+    if (d.count && d.keys[d.count - 1] == RRHK_KEY_PAD_LIGHT && rrhk_pad_light_full())
+        d.note[d.count - 1] = rr_tr("Kept after the game closes. Bluetooth: full mode");
     RrOptionRows shared; shared.count = 0;
     rr_option_shared_rows(&shared);
     shared_row(&d, &shared, SDL_SCANCODE_M);

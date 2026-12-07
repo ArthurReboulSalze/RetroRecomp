@@ -218,8 +218,8 @@ class CompiledGamesView(ttk.Frame):
 
     def start_controller(self):
         try:
-            from .player_gamepad import Controller
-            self.controller = Controller()
+            from .player_gamepad import Controller, light_choice
+            self.controller = Controller(light=light_choice(self.owner))
         except (OSError, AttributeError):
             # Mouse and keyboard remain available on hosts with no controller
             # backend. A packaged app supplies the small native SDL bridge.

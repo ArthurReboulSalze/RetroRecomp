@@ -1506,7 +1506,12 @@
     "daily_tip_19": "На компьютере, чьи клавиши F заняты игрой, клавиши Retro-Recomp идут с Ctrl: Ctrl+F2 или F12 открывает меню.",
     "daily_tip_20": "В игре F2 > Options > Full screen выбирает окно без рамки или настоящий полный экран с частотой игры.",
     "daily_tip_next": "Следующий совет",
-    "board_not_shared": "Не раскрыто"
+    "board_not_shared": "Не раскрыто",
+    "pad_light": "Подсветка геймпада (DualShock 4, DualSense)",
+    "pad_light_orange": "Тусклый оранжевый",
+    "pad_light_off": "Выключена",
+    "pad_light_leave": "Не менять",
+    "tip_pad_light": "Световая панель геймпада PlayStation во фронтенде и в каждой игре (также в меню F2). Тусклый оранжевый бережёт батарею; «Не менять» не трогает геймпад. По Bluetooth включается полный режим геймпада: программы, читающие его через DirectInput, теряют его до переподключения. Геймпад под Steam Input сохраняет цвет Steam. Геймпад сохраняет цвет после закрытия игры, пока его не выключат или не отсоединят."
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",
@@ -2174,6 +2179,10 @@
     "Redo: save, %s": "Повторить: сохранение, %s",
     "Undo: load, %s": "Отменить: загрузка, %s",
     "Redo: load, %s": "Повторить: загрузка, %s",
-    "Kept a save from an interrupted session: kept%d": "Сохранение прерванного сеанса оставлено: kept%d"
+    "Kept a save from an interrupted session: kept%d": "Сохранение прерванного сеанса оставлено: kept%d",
+    "Pad light: %s": "Подсветка геймпада: %s",
+    "Dim orange": "Тусклый оранжевый",
+    "Leave as it is": "Не менять",
+    "Kept after the game closes. Bluetooth: full mode": "Остаётся после игры. Bluetooth: полный режим"
   }
 }

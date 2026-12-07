@@ -1506,7 +1506,12 @@
     "daily_tip_19": "Auf einem Computer, dessen F-Tasten dem Spiel gehören, liegen die von Retro-Recomp unter Strg: Strg+F2 oder F12 öffnet das Menü.",
     "daily_tip_20": "Im Spiel wählt F2 > Optionen > Vollbild randlos oder echtes Vollbild mit der Bildrate des Spiels.",
     "daily_tip_next": "Nächster Tipp",
-    "board_not_shared": "Nicht geteilt"
+    "board_not_shared": "Nicht geteilt",
+    "pad_light": "Controller-Licht (DualShock 4, DualSense)",
+    "pad_light_orange": "Gedimmtes Orange",
+    "pad_light_off": "Aus",
+    "pad_light_leave": "Nicht ändern",
+    "tip_pad_light": "Die Lichtleiste eines PlayStation-Controllers, im Front-end und in jedem Spiel (auch im F2-Menü). Gedimmtes Orange schont den Akku; „Nicht ändern“ lässt den Controller unberührt. Über Bluetooth schaltet dies den vollen Modus des Controllers ein: Programme, die ihn über DirectInput lesen, verlieren ihn bis zur erneuten Verbindung. Ein Controller unter Steam Input behält die Farbe von Steam. Der Controller behält die Farbe nach dem Spiel, bis er ausgeschaltet oder getrennt wird."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",
@@ -2174,6 +2179,10 @@
     "Redo: save, %s": "Wiederholen: Speichern, %s",
     "Undo: load, %s": "Rückgängig: Laden, %s",
     "Redo: load, %s": "Wiederholen: Laden, %s",
-    "Kept a save from an interrupted session: kept%d": "Spielstand einer abgebrochenen Sitzung behalten: kept%d"
+    "Kept a save from an interrupted session: kept%d": "Spielstand einer abgebrochenen Sitzung behalten: kept%d",
+    "Pad light: %s": "Controller-Licht: %s",
+    "Dim orange": "Gedimmtes Orange",
+    "Leave as it is": "Nicht ändern",
+    "Kept after the game closes. Bluetooth: full mode": "Bleibt nach dem Spiel. Bluetooth: voller Modus"
   }
 }

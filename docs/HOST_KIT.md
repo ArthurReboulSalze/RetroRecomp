@@ -1248,7 +1248,8 @@ X68000 too, without asking again**.
     A gun takes the hold and recentre buttons and the touchpad's click from the pad, as its other buttons; a mouse game takes nothing from the pad, so a hold button
     there is still the game's too.
   * **Bluetooth:** a DualShock 4 or a DualSense shows neither until SDL puts it in its full mode, which takes a hint (`SDL_JOYSTICK_HIDAPI_PS4_RUMBLE`, `_PS5_RUMBLE`). The
-    rows show on such a pad, the touchpad as Off; the hint is set only once the player turns a row on (`full_mode`), and reset when both rows are off. SDL cannot put a
+    rows show on such a pad, the touchpad as Off; the hint is set once the player turns a row on (`full_mode`), and reset when both rows are off
+    (unless the pad light asks for it, [D61](#d61)). SDL cannot put a
     pad back: it stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects; the page says so. A pad behind Steam Input or
     DS4Windows is an Xbox pad to SDL: no gyro, no touchpad, no row.
   * **Scale** (guesses until a hand tries them): gyro 5, a turn of 20 degrees crosses the picture, or 10 mouse counts a degree; touchpad 5, a swipe across moves half the
@@ -1582,6 +1583,32 @@ X68000 too, without asking again**.
   when empty, the page's notice drawn on its hint line, no Saves on a `state_deferred` machine, a packed state whose size its file
   could not give refused, F1 over the page). The page is drawn in the 66 % panel (D57) and says its own notices on its last line
   while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
+* <a id="d61"></a>**D61 — A pad's light** (Arthur, 7 December 2026: a DualShock 4 stayed Sony's white; « a very dim orange, to save the
+  battery and to show it is in Retro-Recomp; off if that cannot be »). **Pad light: Dim orange** (the default) **/ Off / Leave as it is**, a row of
+  F2 › Options on every machine, below Vibration; one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
+  a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › Common for its front-end and its converted-games list, and
+  copies it into every console folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
+  a game stays.
+  * **One file** (`shell/rrhk_light.inc`, SDL only): the kit (`rrhk_input.c`, at each pad it opens) and the converter's bridge
+    (`native/player_gamepad.c`, `rr_player_pads_light`) include it. Set once as a pad opens and again when the choice changes, never each
+    frame. A pad SDL gives a light (`SDL_GameControllerHasLED`) or a Sony pad (`SDL_CONTROLLER_TYPE_PS4`, `_PS5`) is sent the colour:
+    32, 10, 0 (half of SDL's own player colours, a guess until a hand sees it), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
+  * **Bluetooth:** SDL lights a DualShock 4 only in its full mode, so the choice (other than « Leave as it is ») asks for D47's hint; SDL
+    keeps the colour asked before and gives it as the mode turns on, and a DualSense gets it after its own connection animation. The cost is
+    D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row's note says
+    « Kept after the game closes. Bluetooth: full mode »; the converter's help says both in full.
+  * **Not given back on exit:** SDL cannot read a pad's colour, so the one before is unknown; the pad keeps ours until it is switched off or
+    unplugged, or another program sets its own.
+  * **Steam Input, DS4Windows:** a pad Steam Input holds is Steam's virtual pad (vendor 0x28DE): no colour is sent, and stderr says
+    « not ours: a Steam pad, or Steam Input holds it » (the vendor is also a Steam Deck's or Steam Controller's), never an error; a pad
+    in DS4Windows' Xbox mode has no light to SDL, and a pad without one is not logged.
+  * **Matches:** each seat lights its own local pads with its own choice; colours per player are a later idea, not planned.
+  * **A test run** (`RETRORECOMP_HOST_TEST_FRAMES`) leaves the PC's pads alone unless `RETRORECOMP_HOST_PAD_LIGHT` names a choice.
+  * **Proof:** `tools/hostkit_guns_selftest.py`, case `light` (SDL virtual pads whose SetLED is counted: once at the open, never again in
+    sixty frames, Off, nothing for « Leave as it is » even for a pad plugged then, a DualShock 4 stand-in said to wait for its full mode, a
+    Steam Input pad never sent a colour, the hint following the choice, the base file); `tests/test_front_end.py` (the Options row, the copy
+    into the folders, the bridge's call). Not proved: a real pad's light, how dim it looks, Bluetooth, Steam's hold. Arthur's DualShock 4 is
+    the proof.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

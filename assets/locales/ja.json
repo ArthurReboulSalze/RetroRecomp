@@ -1506,7 +1506,12 @@
     "daily_tip_19": "F キーをゲームが使うコンピューターでは、Retro-Recomp のキーは Ctrl 付きになります。Ctrl+F2 か F12 でメニューを開きます。",
     "daily_tip_20": "ゲーム中は F2 > Options > Full screen で、ボーダーレスか、ゲームのリフレッシュレートでの本当の全画面を選べます。",
     "daily_tip_next": "次のヒント",
-    "board_not_shared": "非公開"
+    "board_not_shared": "非公開",
+    "pad_light": "コントローラーのライト (DualShock 4、DualSense)",
+    "pad_light_orange": "弱いオレンジ",
+    "pad_light_off": "オフ",
+    "pad_light_leave": "変更しない",
+    "tip_pad_light": "PlayStationコントローラーのライトバー。フロントエンドとすべてのゲームで使われます (F2メニューでも変更できます)。弱いオレンジはバッテリーを長持ちさせます。「変更しない」はコントローラーに何もしません。Bluetoothではコントローラーがフルモードになり、DirectInputで読むプログラムは再接続まで使えなくなります。Steam Input経由のコントローラーはSteamの色のままです。ゲームを終了しても、コントローラーはこの色のままです。"
   },
   "runtime": {
     "Internal resolution": "内部解像度",
@@ -2174,6 +2179,10 @@
     "Redo: save, %s": "やり直す：セーブ、%s",
     "Undo: load, %s": "元に戻す：ロード、%s",
     "Redo: load, %s": "やり直す：ロード、%s",
-    "Kept a save from an interrupted session: kept%d": "中断したセッションのセーブを残しました: kept%d"
+    "Kept a save from an interrupted session: kept%d": "中断したセッションのセーブを残しました: kept%d",
+    "Pad light: %s": "コントローラーのライト: %s",
+    "Dim orange": "弱いオレンジ",
+    "Leave as it is": "変更しない",
+    "Kept after the game closes. Bluetooth: full mode": "ゲーム後も残ります。Bluetooth: フルモード"
   }
 }

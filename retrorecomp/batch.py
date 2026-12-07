@@ -462,8 +462,9 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
         from .freshness import request_parts, current, digest, feedback, upgradable, upgrade_record
         parts = request_parts(item, settings)
         signature = parts['request']
-        from .paths import save_game_language
+        from .paths import save_game_language, save_game_pad_light
         save_game_language(game_output, settings.get('language', 'en'))
+        save_game_pad_light(game_output, keep=True)     # D61: a new console's folder gets the converter's choice
         report_path = reports / 'conversion-report.json'
         if not force and target.is_file() and current(item, target, report_path, signature, emit):
             from .linux_desktop import publish_launcher

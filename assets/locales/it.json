@@ -1506,7 +1506,12 @@
     "daily_tip_19": "Su un computer i cui tasti F sono del gioco, quelli di Retro-Recomp passano sotto Ctrl: Ctrl+F2 o F12 apre il menu.",
     "daily_tip_20": "Nel gioco, F2 > Opzioni > Schermo intero sceglie senza bordi, o il vero schermo intero alla frequenza del gioco.",
     "daily_tip_next": "Suggerimento successivo",
-    "board_not_shared": "Non condiviso"
+    "board_not_shared": "Non condiviso",
+    "pad_light": "Luce del pad (DualShock 4, DualSense)",
+    "pad_light_orange": "Arancione tenue",
+    "pad_light_off": "Spenta",
+    "pad_light_leave": "Non toccare",
+    "tip_pad_light": "La barra luminosa di un pad PlayStation, nel front-end e in ogni gioco (anche nel menu F2). L’arancione tenue risparmia la batteria; «Non toccare» lascia il pad com’è. Via Bluetooth attiva la modalità completa del pad: i programmi che lo leggono tramite DirectInput lo perdono finché non si riconnette. Un pad sotto Steam Input mantiene il colore di Steam. Il pad mantiene il colore dopo la chiusura del gioco, finché non viene spento o scollegato."
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",
@@ -2174,6 +2179,10 @@
     "Redo: save, %s": "Ripeti: salvataggio, %s",
     "Undo: load, %s": "Annulla: caricamento, %s",
     "Redo: load, %s": "Ripeti: caricamento, %s",
-    "Kept a save from an interrupted session: kept%d": "Salvataggio di una sessione interrotta tenuto: kept%d"
+    "Kept a save from an interrupted session: kept%d": "Salvataggio di una sessione interrotta tenuto: kept%d",
+    "Pad light: %s": "Luce del pad: %s",
+    "Dim orange": "Arancione tenue",
+    "Leave as it is": "Non toccare",
+    "Kept after the game closes. Bluetooth: full mode": "Resta dopo il gioco. Bluetooth: modalità completa"
   }
 }

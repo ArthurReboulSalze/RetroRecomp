@@ -615,6 +615,15 @@ keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone t
 In a racing cabinet, a pad's R2 accelerates and L2 brakes, in proportion, and are no speed keys there ([HOST_KIT D52](HOST_KIT.md#d52));
 `rrhk_wheel.inc`, `rrhk_input.c`: host stamps. A trigger the player bound to a control keeps it.
 
+## Every machine: a PlayStation pad's light, dim orange by default (next release)
+
+A DualShock 4's or a DualSense's light is set when a game opens the pad: dim orange by default, Off, or « Leave as it is », a row of
+F2 › Options kept for every game of the folder (`[Manettes] pad_light` in the base file) and the same choice in the converter's Options for
+its front-end ([HOST_KIT D61](HOST_KIT.md#d61)). Over Bluetooth this turns on the pad's full mode, as the gyro's rows already did: a program
+that reads the pad through DirectInput loses it until it reconnects; « Leave as it is » touches nothing. `rrhk_light.inc` (new), `rrhk_input.c`,
+`rrhk_options.c`, `rrhk_events.c`, `rrhk_motion.inc`, `hostkit_internal.h`, the game strings: **host stamps of every machine** (one big
+release: allowed). The converter's controller bridge (`player_gamepad.c`) needs a rebuild of the converter; an older bridge lights nothing.
+
 ## Arcade boards: a gun game starts calibrated (next release)
 
 On its first start, with no saved memory yet, a gun set whose own adjustment would stop a player alone plays it unseen ([HOST_KIT D49](HOST_KIT.md#d49)): Laser Ghost

@@ -148,7 +148,8 @@ bool rrhk_motion_event(const SDL_Event *event) {
 /* ---- once a frame: which pads are read, their gyros on or off, the Bluetooth hint ---- */
 void rrhk_motion_sync(void) {
     if (!rrhk.machine) return;
-    const bool hint = rrhk.full_mode && (rrhk.gyro > 0 || rrhk.touchpad > 0);
+    /* D61: the pad light asks for the same mode (a DualShock 4 on Bluetooth takes a colour only there) */
+    const bool hint = (rrhk.full_mode && (rrhk.gyro > 0 || rrhk.touchpad > 0)) || rrhk_pad_light_full();
     if (hint != motion_hint) {
         motion_hint = hint;
         if (hint) {

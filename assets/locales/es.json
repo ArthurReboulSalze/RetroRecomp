@@ -1506,7 +1506,12 @@
     "daily_tip_19": "En un ordenador cuyas teclas F son del juego, las de Retro-Recomp pasan a Ctrl: Ctrl+F2 o F12 abre el menú.",
     "daily_tip_20": "En el juego, F2 > Opciones > Pantalla completa elige sin bordes, o pantalla completa real a la frecuencia del juego.",
     "daily_tip_next": "Siguiente consejo",
-    "board_not_shared": "No compartido"
+    "board_not_shared": "No compartido",
+    "pad_light": "Luz del mando (DualShock 4, DualSense)",
+    "pad_light_orange": "Naranja tenue",
+    "pad_light_off": "Apagada",
+    "pad_light_leave": "No tocar",
+    "tip_pad_light": "La barra de luz de un mando de PlayStation, en el front-end y en cada juego (también en el menú F2). El naranja tenue ahorra batería; «No tocar» deja el mando como está. Por Bluetooth activa el modo completo del mando: los programas que lo leen por DirectInput lo pierden hasta que se vuelva a conectar. Un mando bajo Steam Input conserva el color de Steam. El mando conserva el color al cerrar el juego, hasta que se apague o se desconecte."
   },
   "runtime": {
     "Internal resolution": "Resolución interna",
@@ -2174,6 +2179,10 @@
     "Redo: save, %s": "Rehacer: guardado, %s",
     "Undo: load, %s": "Deshacer: carga, %s",
     "Redo: load, %s": "Rehacer: carga, %s",
-    "Kept a save from an interrupted session: kept%d": "Partida de una sesión interrumpida guardada: kept%d"
+    "Kept a save from an interrupted session: kept%d": "Partida de una sesión interrumpida guardada: kept%d",
+    "Pad light: %s": "Luz del mando: %s",
+    "Dim orange": "Naranja tenue",
+    "Leave as it is": "No tocar",
+    "Kept after the game closes. Bluetooth: full mode": "Se queda tras el juego. Bluetooth: modo completo"
   }
 }

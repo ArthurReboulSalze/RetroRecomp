@@ -1,11 +1,18 @@
 """Controller navigation for Compiled Games; no global keyboard/input hooks."""
 import ctypes as C
 import os
-from .paths import ASSETS
+from .paths import ASSETS, PAD_LIGHTS
+
+
+def light_choice(owner) -> str:
+    """The window's « Pad light » (Options, HOST_KIT D61), Dim orange unless it says otherwise."""
+    variable = getattr(owner, 'pad_light', None)
+    value = variable.get() if variable is not None else 'orange'
+    return value if value in PAD_LIGHTS else 'orange'
 
 
 class Controller:
-    def __init__(self, library=None):
+    def __init__(self, library=None, light='leave'):
         name = 'retro_gamepad.dll' if os.name == 'nt' else 'libretro_gamepad.so'
         path = ASSETS/'player-runtime'/name
         if not path.is_file(): path = ASSETS/'.build/player-gamepad/runtime'/name
@@ -18,6 +25,17 @@ class Controller:
         self.lib.rr_player_pads_close.restype = None
         self.handle = self.lib.rr_player_pads_open()
         if not self.handle: raise OSError('Controller initialization failed.')
+        self.light(light)
+
+    def light(self, choice):
+        """Give the pads open now, and every pad opened after, this light (PAD_LIGHTS); a bridge older than D61 has no such
+        function: -1, nothing is touched."""
+        function = getattr(self.lib, 'rr_player_pads_light', None)
+        if function is None or choice not in PAD_LIGHTS or not self.handle:
+            return -1
+        function.restype = C.c_int
+        function.argtypes = [C.c_void_p, C.c_int]
+        return function(self.handle, PAD_LIGHTS.index(choice))
 
     def poll(self):
         values = (C.c_int32*12)()

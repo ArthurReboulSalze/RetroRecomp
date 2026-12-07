@@ -1564,6 +1564,12 @@ STRINGS = {
     'start_front_end_fullscreen': ('…in full screen', '…en plein écran'),
     'tip_start_front_end': ('At start, show your compiled games as a wall of box art instead of the conversion queue.', 'Au démarrage, affiche tes jeux compilés en mur de jaquettes au lieu de la file de conversion.'),
     'tip_start_front_end_fullscreen': ('The front-end opened at start fills the screen. X on the gamepad or F11 bring the window back.', 'Le front-end ouvert au démarrage occupe tout l’écran. X à la manette ou F11 ramènent la fenêtre.'),
+    # « Pad light » (HOST_KIT D61), Options › Common.
+    'pad_light': ('Pad light (DualShock 4, DualSense)', 'Lumière de la manette (DualShock 4, DualSense)'),
+    'pad_light_orange': ('Dim orange', 'Orange très faible'),
+    'pad_light_off': ('Off', 'Éteinte'),
+    'pad_light_leave': ('Leave as it is', 'Ne pas toucher'),
+    'tip_pad_light': ('The light bar of a PlayStation pad, in the front-end and in every game (in the F2 menu too). Dim orange saves its battery; Leave as it is never touches the pad. Over Bluetooth this turns on the pad’s full mode: programs that read it through DirectInput lose it until it reconnects. A pad behind Steam Input keeps Steam’s colour. The pad keeps the colour after the game closes, until it is switched off or unplugged.', 'La barre lumineuse d’une manette PlayStation, dans le front-end et dans chaque jeu (aussi dans le menu F2). L’orange très faible ménage sa batterie ; « Ne pas toucher » laisse la manette telle quelle. En Bluetooth, la manette passe dans son mode complet : les programmes qui la lisent par DirectInput la perdent jusqu’à ce qu’elle se reconnecte. Une manette prise par Steam Input garde la couleur de Steam. La manette garde la couleur après la fermeture du jeu, jusqu’à ce qu’elle soit éteinte ou débranchée.'),
     'front_end_menu_style': ('Front-end actions menu', 'Menu Actions du front-end'),
     'front_end_menu_wheel': ('Wheel', 'Roue'),
     'front_end_menu_list': ('Whole list', 'Liste entière'),
