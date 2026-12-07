@@ -31,6 +31,7 @@
  * few frames between Ctrl and the F key cannot be taken back. */
 static int rrc_fkeys(void) { const RrhkMachine *m = rrhk_ui()->machine; return m ? m->machine_fkeys : 10; }    /* a headless run: ten */
 static Uint8 fkey_host[SDL_SCANCODE_F12 - SDL_SCANCODE_F1 + 1];       /* a function key the host took when it went down */
+static Uint8 kit_key_host[SDL_NUM_SCANCODES];                         /* Ctrl+M, Ctrl+`, Ctrl+Tab, Ctrl+Backspace (D55), until let go */
 static bool ctrl_taken;                                               /* the Ctrl of a host shortcut, until Ctrl is let go */
 
 /* The state of the windowed player that the computer's functions keep. */
@@ -251,6 +252,7 @@ static int rrc_guest_key(int k, SDL_Keymod mod) {
    if (rrc_session()) return guest_keyboard;
    if ((mod & KMOD_CTRL) && (mod & KMOD_ALT)) return 0;
    if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && (fkey_host[k - SDL_SCANCODE_F1] || player_host_fkey(k, mod))) return 0;
+   if (kit_key_host[k]) return 0;                 /* D55: the kit's Ctrl+M, Ctrl+`, Ctrl+Tab, Ctrl+Backspace */
    if ((k == SDL_SCANCODE_LCTRL || k == SDL_SCANCODE_RCTRL) && ctrl_taken) return 0;
    return guest_keyboard || !(rrc_bound(k) || k == SDL_SCANCODE_ESCAPE);
 }
@@ -421,7 +423,16 @@ static bool x_event(const SDL_Event *e, bool *running) {
    if (e->type == SDL_QUIT) return false;
    if (e->type == SDL_KEYUP && e->key.keysym.scancode >= SDL_SCANCODE_F1 && e->key.keysym.scancode <= SDL_SCANCODE_F12)
       fkey_host[e->key.keysym.scancode - SDL_SCANCODE_F1] = 0;
-   if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) { memset(fkey_host, 0, sizeof fkey_host); ctrl_taken = false; }
+   if (e->type == SDL_KEYUP && e->key.keysym.scancode < SDL_NUM_SCANCODES) kit_key_host[e->key.keysym.scancode] = 0;
+   if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+      memset(fkey_host, 0, sizeof fkey_host); memset(kit_key_host, 0, sizeof kit_key_host); ctrl_taken = false;
+   }
+   /* D55: Ctrl (not Ctrl+Alt) with M, `, Tab or Backspace is the kit's while the game's controls are on the keyboard (full typing
+    * gives the whole keyboard, Ctrl included, to the guest): the key and that Ctrl never reach the guest, until each is let go. */
+   if (key && RRHK_CTRL_KIT_KEY(key) && (mod & KMOD_CTRL) && !(mod & KMOD_ALT) && !(rrc_session() ? session_typing : guest_keyboard)) {
+      kit_key_host[key] = 1;
+      ctrl_taken = true;
+   }
    if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 && player_host_fkey(key, mod)) {
       fkey_host[key - SDL_SCANCODE_F1] = 1;                         /* the host's until it is let go */
       /* only when Ctrl is what made it the host's: a Spectrum's SYMBOL SHIFT held while F8 is tapped stays the guest's */

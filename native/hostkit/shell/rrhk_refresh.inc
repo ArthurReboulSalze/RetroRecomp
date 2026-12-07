@@ -19,7 +19,10 @@
  * change stalls one seat for a second or more: the session keeps the desktop's), under Wayland and XWayland (SDL only imitates a
  * mode there: the row says « Not on this system »), and in a hidden-window test run. */
 
-enum { REFRESH_MODES = 256, REFRESH_HOLD = 60, REFRESH_CONFIRM = 10 };
+enum { REFRESH_MODES = 256, REFRESH_HOLD = 60, REFRESH_CONFIRM = 10,
+       REFRESH_SEEN_PRESENTS = 3, REFRESH_SEEN_MS = 300,    /* the question presented this often and this long before a key counts */
+       REFRESH_UNSEEN_MS = 15000,                           /* never presented at all: back to the desktop's after this */
+       REFRESH_PLATE_Y = 88 };                              /* the question's plates, in the middle of the 256 x 192 canvas */
 static struct {
     bool exclusive;               /* the window holds a changed mode now */
     int hz;                       /* that mode's refresh */
@@ -32,10 +35,16 @@ static struct {
     double stable_hz;             /* the rate held REFRESH_HOLD frames: the one decided from */
     int told_hz;                  /* the rate « no such mode » was said for (said once per rate and per choice) */
     Uint64 confirm_until;         /* a mode set but not confirmed yet: back to the desktop's at this tick */
-    Uint32 confirm_asked;         /* the tick the question was first asked: a press older than it (made during the black screen) is no answer */
-    int confirm_shown;            /* the seconds left the notice last said (rrhk_refresh_countdown) */
+    Uint64 confirm_asked;         /* when the mode was set and the question asked */
+    Uint32 confirm_ms;            /* how long the player has, counted from the first frame that shows the question */
+    Uint64 first_seen;            /* the tick of the first presented frame that showed the question, 0 before */
+    int presents;                 /* the presented frames that showed it */
+    bool drawn;                   /* this frame drew it (rrhk_refresh_draw), not presented yet */
+    bool answerable;              /* seen long enough: a fresh press answers it */
+    Uint8 keys_down[SDL_NUM_SCANCODES];   /* the keys down when it became answerable: no answer until let go and pressed again */
+    int confirm_shown;            /* the seconds left the plate last said (rrhk_refresh_countdown) */
     int confirm_hz;               /* the rate the question names */
-    char question[128];           /* the question as last shown, taken off the screen when the question goes without an answer */
+    int dropped;                  /* presses that came before the question could be seen (logged once at the end) */
     wchar_t key[32];              /* the mode set, « WxH@Hz », as remembered once confirmed */
 } refresh;
 
@@ -92,9 +101,15 @@ static double refresh_stable(const RrhkMachine *m) {
     return refresh.stable_hz;
 }
 
-/* The question of a mode this folder never kept (7 December 2026: Arthur saw it stay on the screen past its 10 s). It runs on the
- * clock alone: the loop asks it first at every iteration, before anything that depends on the window, the focus, a menu or the
- * machine's rate, and the event pump never holds an iteration back for long (RRHK_EVENTS_PER_ITERATION). Pure, for the kit's
+/* The question of a mode this folder never kept (Arthur, 7 December 2026: on his first try he never saw it). The question has its
+ * own plate, drawn over everything at every frame while it waits (rrhk_refresh_draw, called by the loop just before the present: the
+ * menus, the F2 tiles and the notices cannot hide it), and its clock starts with the first presented frame that showed it on the new
+ * mode. No press counts before it was presented REFRESH_SEEN_PRESENTS times and for REFRESH_SEEN_MS: what was pressed during the black
+ * screen of the change is dropped (SDL 2 stamps an event when it pumps it, not when it was pressed, so a timestamp proves nothing),
+ * and a key already down then counts only once let go and pressed again. A question never presented at all goes back to the desktop's
+ * by itself after REFRESH_UNSEEN_MS. One log line says when it was shown and one how it ended (a key, the time, cancelled), so a
+ * player's next run tells which case it was. The cause of what Arthur saw is not established (no real mode change can be tried here):
+ * this makes both suspects impossible, an answer before the question was seen and a question never presented. Pure, for the kit's
  * checks: at tick `now`, for a question due back at `until`, -1 once the time is up, the seconds to say when they changed since
  * `*shown` (then kept there), 0 otherwise (nothing asked, or nothing new to say). */
 int rrhk_refresh_countdown(Uint64 now, Uint64 until, int *shown) {
@@ -105,38 +120,82 @@ int rrhk_refresh_countdown(Uint64 now, Uint64 until, int *shown) {
     *shown = left;
     return left;
 }
-/* Ask whether to keep `mode` (just set), within `ms`; the notice says it at once and counts down. */
+static void refresh_question_log(const char *what) {
+    const Uint64 now = SDL_GetTicks64();
+    fprintf(stderr, "[host] screen refresh: question %s (%d Hz, asked %llu ms ago, shown in %d frames%s%s)\n", what,
+            refresh.confirm_hz, (unsigned long long)(now - refresh.confirm_asked), refresh.presents,
+            refresh.first_seen ? "" : ", never presented", refresh.dropped ? ", presses before it was seen dropped" : "");
+}
+/* Ask whether to keep `mode` (just set): the player has `ms` from the first frame that shows the question. */
 void rrhk_refresh_ask(const SDL_DisplayMode *mode, Uint32 ms) {
     const Uint64 now = SDL_GetTicks64();
     swprintf(refresh.key, 32, L"%dx%d@%d", mode->w, mode->h, mode->refresh_rate);
     refresh.confirm_hz = mode->refresh_rate;
-    refresh.confirm_until = now + ms;
-    refresh.confirm_asked = (Uint32)now;
-    refresh.confirm_shown = 0;
-    refresh.question[0] = 0;
+    refresh.confirm_asked = now;
+    refresh.confirm_ms = ms;
+    refresh.confirm_until = now + ms + REFRESH_UNSEEN_MS;     /* until it is presented; then first_seen + ms */
+    refresh.first_seen = 0;
+    refresh.presents = refresh.confirm_shown = refresh.dropped = 0;
+    refresh.drawn = refresh.answerable = false;
+    memset(refresh.keys_down, 0, sizeof refresh.keys_down);
+    fprintf(stderr, "[host] screen refresh: question asked for %d Hz\n", mode->refresh_rate);
 }
 bool rrhk_refresh_asking(void) { return refresh.confirm_until != 0; }
-/* The question ends without an answer (the mode left by F4, a session, another display): no question stays on the screen. */
-static void refresh_unask(void) {
+bool rrhk_refresh_answerable(void) { return refresh.confirm_until && refresh.answerable; }
+/* The question ends without an answer (the mode left by F4, a session, another display, a mode already kept, a mode not set). */
+static void refresh_unask(const char *why) {
     if (!refresh.confirm_until) return;
+    char what[96];
+    snprintf(what, sizeof what, "cancelled: %s", why);
+    refresh_question_log(what);
     refresh.confirm_until = 0;
-    if (refresh.question[0] && !strcmp(rrhk.status, refresh.question)) { rrhk.status[0] = 0; rrhk.status_until = 0; }
-    refresh.question[0] = 0;
 }
 static void refresh_confirm_tick(Uint64 now) {
-    const int said = rrhk_refresh_countdown(now, refresh.confirm_until, &refresh.confirm_shown);
-    if (said > 0) {
-        snprintf(refresh.question, sizeof refresh.question, rr_tr("Keep %d Hz? Any key keeps it, else the desktop's in %d s"),
-                 refresh.confirm_hz, said);
-        rrhk_notice(refresh.question, 1500);
-    } else if (said < 0) {
-        /* back to the desktop's: the row says it, the base file keeps it, and refresh_follow leaves the mode at once (the row changed) */
-        refresh.confirm_until = 0;
-        refresh.question[0] = 0;
-        screen_rate = 0;
-        if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file());
-        rrhk_notice(rr_tr("No key pressed: back to the desktop's rate"), 4000);
-        fprintf(stderr, "[host] screen refresh: not confirmed in time, the desktop's again\n");
+    if (rrhk_refresh_countdown(now, refresh.confirm_until, &refresh.confirm_shown) >= 0) return;
+    /* back to the desktop's: the row says it, the base file keeps it, and refresh_follow leaves the mode at once (the row changed) */
+    refresh_question_log(refresh.first_seen ? "not answered in time: the desktop's again" : "never shown: the desktop's again");
+    refresh.confirm_until = 0;
+    screen_rate = 0;
+    if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file());
+    rrhk_notice(rr_tr("No key pressed: back to the desktop's rate"), 4000);
+}
+/* Just before each present: the question's plate over everything, with the seconds left (the whole time until it was seen). */
+void rrhk_refresh_draw(SDL_Renderer *renderer) {
+    if (!refresh.confirm_until || !renderer) return;
+    const Uint64 now = SDL_GetTicks64();
+    int left = (int)((refresh.first_seen ? refresh.confirm_until - now + 999 : refresh.confirm_ms + 999) / 1000);
+    if (left < 1) left = 1;
+    char text[160];
+    snprintf(text, sizeof text, rr_tr("Keep %d Hz? Any key keeps it, else the desktop's in %d s"), refresh.confirm_hz, left);
+    /* two plates in the middle of the screen, the question over its answer (one line would be cut in some languages) */
+    char *rest = strchr(text, '?');
+    int ox, oy, unit;
+    rr_menu_layout(renderer, &ox, &oy, &unit);
+    if (rest && rest[1]) {
+        *++rest = 0;
+        ++rest;
+        while (*rest == ' ') ++rest;
+        rr_menu_plate(renderer, ox, oy, unit, REFRESH_PLATE_Y - 9, text, -1);
+        rr_menu_plate(renderer, ox, oy, unit, REFRESH_PLATE_Y + 9, rest, -1);
+    } else rr_menu_plate(renderer, ox, oy, unit, REFRESH_PLATE_Y, text, -1);
+    refresh.drawn = true;
+}
+/* Just after each present: a frame that showed the question counts; seen long enough, a fresh press answers it. */
+void rrhk_refresh_presented(void) {
+    if (!refresh.confirm_until || !refresh.drawn) return;
+    refresh.drawn = false;
+    const Uint64 now = SDL_GetTicks64();
+    ++refresh.presents;
+    if (!refresh.first_seen) {
+        refresh.first_seen = now;
+        refresh.confirm_until = now + refresh.confirm_ms;      /* the player's whole time, from what they can see */
+        refresh_question_log("shown");
+    }
+    if (!refresh.answerable && refresh.presents >= REFRESH_SEEN_PRESENTS && now - refresh.first_seen >= REFRESH_SEEN_MS) {
+        int count = 0;
+        const Uint8 *state = SDL_GetKeyboardState(&count);
+        for (int i = 0; i < count && i < SDL_NUM_SCANCODES; ++i) refresh.keys_down[i] = state[i];
+        refresh.answerable = true;
     }
 }
 
@@ -145,7 +204,7 @@ static void refresh_confirm_tick(Uint64 now) {
 static void refresh_follow(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     if (!r->win) return;
-    if (refresh.confirm_until) refresh_confirm_tick(SDL_GetTicks64());    /* first, on the clock alone (a test run asks it too) */
+    if (refresh.confirm_until) refresh_confirm_tick(SDL_GetTicks64());    /* the question's clock, before the rest (a test run too) */
     if (r->test_frames) return;
     const double game_hz = refresh_stable(m);
     const int display = SDL_GetWindowDisplayIndex(r->win);
@@ -177,6 +236,7 @@ static void refresh_follow(RrhkRun *r) {
     }
     if (pick == 1) {
         if (refresh.exclusive && want.refresh_rate == refresh.hz) return;
+        refresh_unask("another mode");     /* a question never outlives its mode */
         if (SDL_SetWindowDisplayMode(r->win, &want) != 0 || SDL_SetWindowFullscreen(r->win, SDL_WINDOW_FULLSCREEN) != 0) {
             fprintf(stderr, "[host] screen refresh: the mode could not be set (SDL: %s), the desktop's kept\n", SDL_GetError());
             SDL_SetWindowFullscreen(r->win, SDL_WINDOW_FULLSCREEN_DESKTOP);
@@ -193,7 +253,7 @@ static void refresh_follow(RrhkRun *r) {
     } else if (refresh.exclusive) {
         SDL_SetWindowFullscreen(r->win, rrhk.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
         refresh.exclusive = false; refresh.hz = 0;
-        refresh_unask();                   /* F4, a session, another display: the question goes with the mode, never left on show */
+        refresh_unask(session ? "a network session" : "the desktop's mode");   /* the question goes with its mode */
         refresh_log(session ? "the desktop's again (a network session)" : "the desktop's again", NULL, game_hz);
     } else {
         return;
@@ -212,18 +272,27 @@ void rrhk_refresh_focus(void) {
     rrhk_sync.announce = true;
 }
 
-/* Any key, pad button or mouse button while a new mode waits for its confirmation: kept, and remembered for this folder. The event
- * goes on (it does what it does as well). A key held since before the question (its repeats: the Enter that chose the row, held a
- * little long) and an event SDL queued before the question was asked are no answer: the player has not seen the screen yet. */
-void rrhk_refresh_event(const SDL_Event *event) {
-    if (!refresh.confirm_until) return;
-    if (event->type != SDL_KEYDOWN && event->type != SDL_CONTROLLERBUTTONDOWN && event->type != SDL_MOUSEBUTTONDOWN) return;
-    if (event->type == SDL_KEYDOWN && event->key.repeat) return;
-    if ((Sint32)(event->common.timestamp - refresh.confirm_asked) < 0) return;
+/* Any key, pad button or mouse button while a new mode waits for its confirmation. true: the event is the question's (it goes no
+ * further: the Enter that keeps the mode does not also flip the row back). Before the question was seen long enough every press is
+ * dropped; a key already down then is the player's only once let go and pressed again; a release goes on as usual. */
+bool rrhk_refresh_event(const SDL_Event *event) {
+    if (!refresh.confirm_until) return false;
+    if (event->type == SDL_KEYUP) {
+        if (event->key.keysym.scancode < SDL_NUM_SCANCODES) refresh.keys_down[event->key.keysym.scancode] = 0;
+        return false;
+    }
+    if (event->type != SDL_KEYDOWN && event->type != SDL_CONTROLLERBUTTONDOWN && event->type != SDL_MOUSEBUTTONDOWN) return false;
+    if (!refresh.answerable) { ++refresh.dropped; return true; }
+    if (event->type == SDL_KEYDOWN && (event->key.repeat || (event->key.keysym.scancode < SDL_NUM_SCANCODES &&
+                                                             refresh.keys_down[event->key.keysym.scancode]))) return true;
+    char how[80];
+    snprintf(how, sizeof how, "kept by %s", event->type == SDL_KEYDOWN ? SDL_GetScancodeName(event->key.keysym.scancode) :
+             event->type == SDL_MOUSEBUTTONDOWN ? "a mouse button" : "a pad button");
+    refresh_question_log(how);
     refresh.confirm_until = 0;
-    refresh.question[0] = 0;
     if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate_ok", refresh.key, rrhk_base_file());
     rrhk_notice(rr_tr("Screen refresh kept"), 1500);
+    return true;
 }
 bool rrhk_refresh_game(void) { return screen_rate != 0; }
 const char *rrhk_refresh_value(void) {

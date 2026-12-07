@@ -610,6 +610,9 @@ bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu);
  * (« Mouse captured ») is not the list's, whose hint line then reads its own hint. */
 void rrhk_option_list_opened(void);
 bool rrhk_fkeys_guest(void);       /* R26: a computer whose F1-F10 the guest has (the row, or full typing): Retro-Recomp's keys are under Ctrl, F12 opens the menu */
+/* D55: the four kit keys a computer gives the kit only with Ctrl (Mute, Max speed, Fast-forward, Rewind); its adapter keeps them
+ * and that Ctrl from the guest (rrhk_computer.inc). */
+#define RRHK_CTRL_KIT_KEY(k) ((k) == SDL_SCANCODE_M || (k) == SDL_SCANCODE_GRAVE || (k) == SDL_SCANCODE_TAB || (k) == SDL_SCANCODE_BACKSPACE)
 void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text);
 /* Row icons (1.7.5): a 9 x 9 pictogram drawn at (x, y) in menu units, at the left of a menu row: one of retro_menu.h's
  * RR_ICON_ROW_*. A page an adapter draws itself puts one before each of its rows; RR_ICON_ROW_GENERIC is the one for a row with

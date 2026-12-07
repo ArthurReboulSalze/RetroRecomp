@@ -533,6 +533,22 @@ static void ctrl_put(char *out, size_t size, size_t *used, const char *text, siz
 /* The text itself when the host's function keys are the plain ones; else a copy in `out` with Ctrl+ before each of them. Used by the help
  * page, the options rows and the notice of the fallback hints, so the same words name the same keys everywhere. Two keys in a row that follow
  * each other ("F8  Save | F9  Load") share one cap: "Ctrl+F8/F9  Save | Load" (a line holds one cap less, and the German text still fits). */
+/* D55: a translated line of the kit's keys (« Tab  Fast-forward | `  Max speed | M  Mute », « M  Mute | Y  Chat ») as a computer
+ * has them: Ctrl+ before each key, Ctrl+Alt+ before the chat's Y. Unchanged elsewhere. */
+static const char *kit_keys_line(const char *text, bool computer, char *out, size_t size) {
+    if (!computer || !size) return text;
+    size_t used = 0;
+    for (const char *part = text; *part && used + 1 < size;) {
+        const char *end = strstr(part, " | ");
+        const size_t length = end ? (size_t)(end - part) : strlen(part);
+        ctrl_put(out, size, &used, part[0] == 'Y' && part[1] == ' ' ? "Ctrl+Alt+" : "Ctrl+", part[0] == 'Y' && part[1] == ' ' ? 9 : 5);
+        ctrl_put(out, size, &used, part, length);
+        part += length;
+        if (end) { ctrl_put(out, size, &used, " | ", 3); part += 3; }
+    }
+    out[used < size ? used : size - 1] = 0;
+    return out;
+}
 const char *rrhk_ctrl_keys(const char *text, char *out, size_t size) {
     if (!rrhk_fkeys_guest() || !size) return text;
     size_t used = 0;
@@ -876,9 +892,10 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         snprintf(states, sizeof states, "%s | %s", rr_tr("F8  Save game state"), rr_tr("F9  Load game state"));
         if (!rrhk_session_on || rrhk_session_states()) lines[count++] = states;     /* in a session: the host's, for everyone */
         if (m->help_lines) m->help_lines(1, lines, &count);
-        /* D12; a computer's M, ` and Tab are its own in play (R26, 7 December 2026): its options list keeps Sound and Max speed */
-        if (rrhk_session_on) lines[count++] = rr_tr("M  Mute | Y  Chat");
-        else if (!m->keyboard_pad) lines[count++] = rr_tr("Tab  Fast-forward | `  Max speed | M  Mute");
+        /* D12; on a computer these keys are under Ctrl (D55, 7 December 2026) and its chat is Ctrl+Alt+Y (kit_keys_line) */
+        static char kit_line[160];
+        lines[count++] = kit_keys_line(rr_tr(rrhk_session_on ? "M  Mute | Y  Chat" : "Tab  Fast-forward | `  Max speed | M  Mute"),
+                                       m->keyboard_pad != NULL, kit_line, sizeof kit_line);
         if (rrhk_session_on && !m->keyboard_pad) lines[count++] = rr_tr("R3+Select  Chat on the gamepad");
         lines[count++] = rr_feedback_label();
         lines[count++] = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");

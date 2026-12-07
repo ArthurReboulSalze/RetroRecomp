@@ -845,10 +845,13 @@ static void end_frame(RrhkRun *r) {
     if (rrhk.menu) start_until = 0;
     else draw_notices(r);
     rrhk_border_draw(r->ren);         /* a camera gun's border, over the menus too: the gun keeps finding the screen */
+    /* D54: « Keep 50 Hz? » over the picture, the menus, the tiles and the notices (only the ColecoVision's keypad, in its corner,
+     * comes after it); before before_present, which is also where the kit's checks read the frame that is presented */
+    if (shown) rrhk_refresh_draw(r->ren);
     if (m->before_present) m->before_present(r->ren);
     Uint64 present_started = r->work_started ? now_ticks() : 0;
     if (r->timing_enabled) r->ticks[4] = now_ticks();
-    if (shown) SDL_RenderPresent(r->ren);
+    if (shown) { SDL_RenderPresent(r->ren); rrhk_refresh_presented(); }
     shot_step(r);
     Uint64 now = now_ticks();
     r->ticks[5] = now;

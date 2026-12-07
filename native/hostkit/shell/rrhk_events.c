@@ -290,13 +290,16 @@ static bool sound_keys_open(void) {
     return !rrhk.menu || rrhk.menu == RRHK_MENU_HELP || rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_OPTIONS;
 }
 
-/* R26 (lead, 7 December 2026, after Arthur's X68000 Pinball, where M muted the sound): in play on a computer, every key no control
- * takes reaches the guest (rrc_guest_key), so a bare key of the kit (M Mute, ` Max speed, Tab Fast-forward, Backspace Rewind) would
- * act on both sides. There they are the computer's alone, as F1-F10 are (D55); the menus, where the guest reads no key, keep them,
- * and so do the options list's rows. A multiplayer session gives the guest no key of this PC but the host's typing (which takes the
- * keyboard before the kit, rrhk_computer.inc): unchanged there. The consoles and the arcade boards are unchanged. */
-static bool bare_keys_host(void) {
-    return !(rrhk.machine->keyboard_pad && !rrhk.menu && !rrhk.paused && !rrhk_session_on);
+/* D55 (R26; the lead's decision of 7 December 2026, after Arthur's X68000 Pinball, where M muted the sound): in play on a computer,
+ * every key no control takes reaches the guest (rrc_guest_key), so the kit's own keys move under Ctrl there, as its function keys
+ * did: Ctrl+M Mute, Ctrl+` Max speed, Ctrl+Tab held Fast-forward, Ctrl+Backspace held Rewind. The computer's adapter keeps the key
+ * and that Ctrl from the guest (rrhk_computer.inc). The bare key stays the guest's in play and the pause, in a session too; in a
+ * menu, where the guest reads no key, the bare key works as well. The consoles and the arcade boards keep the bare keys. `key` is
+ * one of the four, `mod` the press's modifiers. */
+bool rrhk_kit_key(SDL_Scancode key, Uint16 mod) {
+    if (!rrhk.machine->keyboard_pad) return !key_bound(key);
+    const bool ctrl = (mod & KMOD_CTRL) && !(mod & KMOD_ALT);
+    return ctrl || (rrhk.menu && !key_bound(key));
 }
 
 static void toggle_max_speed(void) {
@@ -335,7 +338,7 @@ void rrhk_speed_combos(void) {
 static void speed_event(const SDL_Event *event) {
     if (event->type == SDL_KEYUP && event->key.keysym.scancode == SDL_SCANCODE_TAB) rrhk.fast_hold &= ~HOLD_KEY;
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_TAB &&
-             !rrhk.menu && !rrhk_session_on && sound_keys_open() && bare_keys_host() && !key_bound(SDL_SCANCODE_TAB) &&
+             !rrhk.menu && !rrhk_session_on && sound_keys_open() && rrhk_kit_key(SDL_SCANCODE_TAB, event->key.keysym.mod) &&
              !rrhk_options_component(SDL_SCANCODE_TAB, -1))
         rrhk.fast_hold |= HOLD_KEY;
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) rrhk.fast_hold = rrhk.rewind_hold = 0;
@@ -345,7 +348,7 @@ static void speed_event(const SDL_Event *event) {
     /* D53: Backspace held rewinds, where it is on and the key is no game control */
     if (event->type == SDL_KEYUP && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE) rrhk.rewind_hold &= ~HOLD_KEY;
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE &&
-             !rrhk.menu && rrhk_rewind_on() && bare_keys_host() && !key_bound(SDL_SCANCODE_BACKSPACE) &&
+             !rrhk.menu && rrhk_rewind_on() && rrhk_kit_key(SDL_SCANCODE_BACKSPACE, event->key.keysym.mod) &&
              !rrhk_options_component(SDL_SCANCODE_BACKSPACE, -1))
         rrhk.rewind_hold |= HOLD_KEY;
     /* 1.7.7 (D30): another display, another refresh: measured again, the decision said again */
@@ -364,10 +367,9 @@ void rrhk_toggle_menu(int kind) {
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
-    int budget = RRHK_EVENTS_PER_ITERATION;      /* a flood waits for the next iterations: the loop and its clocks go on */
-    for (host_press_step(); budget-- > 0 && (SDL_PollEvent(&event) || host_press_next(&event)); host_press_step()) {
+    for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event); host_press_step()) {
+        if (rrhk_refresh_event(&event)) continue;      /* D54: the screen-mode question's own presses (dropped or its answer) */
         speed_event(&event);
-        rrhk_refresh_event(&event);                    /* D54: a key confirms a new screen mode; the event goes on */
         rrhk_pointer_event(&event);                    /* D49: the mouse's wheel, a gun's shot off the screen; the event goes on */
         if (rrhk_motion_event(&event)) continue;        /* D47: a pad's gyro and touchpad, read by the guns and the mice only */
         /* The output device the sound plays on went away: the loop opens the one asked for again (or the default). */
@@ -531,7 +533,8 @@ void rrhk_poll_events(RrhkRun *run) {
         if (rrhk_session_on) {
             /* F8 / F9 go on to the request below: in a session the host's are for everyone (rrhk_session_state). */
             const bool refused =
-                (key == SDL_SCANCODE_GRAVE && (from_row || (sound_keys_open() && !key_bound(key) && !rrhk_options_component(key, -1)))) ||
+                (key == SDL_SCANCODE_GRAVE && (from_row || (sound_keys_open() && rrhk_kit_key(key, event.key.keysym.mod) &&
+                                                            !rrhk_options_component(key, -1)))) ||
                 (media_pressed(&event, key) && !rrhk_options_component(key, -1)) ||
                 (rrhk_option_key_run(key) && (rrhk_session_guest() || key == SDL_SCANCODE_GRAVE)) ||
                 (rrhk_session_guest() && rrhk.menu == RRHK_MENU_PAGE && page && page->run_changing && key != SDL_SCANCODE_ESCAPE &&
@@ -620,7 +623,7 @@ void rrhk_poll_events(RrhkRun *run) {
         } else if (key == SDL_SCANCODE_F8 || key == SDL_SCANCODE_F9) {
             run->pending_state = key == SDL_SCANCODE_F9 ? 2 : 1;
         } else if ((key == SDL_SCANCODE_M || key == SDL_SCANCODE_GRAVE) &&
-                   (from_row || (sound_keys_open() && bare_keys_host() && !key_bound(key) && !rrhk_options_component(key, -1)))) {
+                   (from_row || (sound_keys_open() && rrhk_kit_key(key, event.key.keysym.mod) && !rrhk_options_component(key, -1)))) {
             if (key == SDL_SCANCODE_M) toggle_mute(); else toggle_max_speed();
         } else if (rrhk.menu == RRHK_MENU_HELP && (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN)) {
             rrhk_help_scroll(key == SDL_SCANCODE_DOWN ? 1 : -1);      /* review B1: a page taller than the panel */

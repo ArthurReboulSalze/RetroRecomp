@@ -188,6 +188,9 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
 }
 
 /* The picture as it reached the window: read back before each present while a check asks for it. */
+static bool want_question;           /* D54: count the question's gold in the next presented frame (refresh_confirm_script) */
+static int question_pixels = -1;
+static int count_question(SDL_Renderer *renderer);
 static int picture_checks, picture_scale_seen;
 static bool picture_ok, want_picture;
 static Uint32 read_pixel(SDL_Renderer *renderer, int x, int y) {
@@ -232,6 +235,7 @@ static Uint32 digest_frame(SDL_Renderer *renderer) {
     return hash;
 }
 static void before_present(SDL_Renderer *renderer) {
+    if (want_question) { question_pixels = count_question(renderer); want_question = false; }
     if (want_digest && !rrhk_ui()->menu) {
         frame_digest = digest_frame(renderer);
         fprintf(stderr, "[check] smaller picture, presented frame digest %08x\n", (unsigned)frame_digest);
@@ -2265,67 +2269,102 @@ static void refresh_countdown_checks(void) {
     CHECK(rrhk_refresh_countdown(20000, 10000, &shown) == -1 && shown == 0); /* first seen after its end: back at once, never a count */
 }
 static Uint64 asked_at;
+/* The gold of the question's plates (their top lines and text), in the band of the screen they take, in a frame being presented. */
+static int count_question(SDL_Renderer *renderer) {
+    int ox, oy, unit, count = 0;
+    rr_menu_layout(renderer, &ox, &oy, &unit);
+    for (int y = 70 * unit; y < 112 * unit; ++y)
+        for (int x = 0; x < 256 * unit; x += 1) count += read_pixel(renderer, ox + x, oy + y) == 0xefc64fu;
+    return count;
+}
+static void push_key(SDL_Scancode code, bool repeat) {     /* a real press, through SDL's queue and the next pump */
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED; event.key.repeat = repeat ? 1 : 0;
+    event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code);
+    SDL_PushEvent(&event);
+}
+/* D54 after the review of 7 December 2026 (Arthur never saw « Keep 50 Hz? »): the question has its own plates in every presented
+ * frame while it waits, its pixels are counted in the frame being presented; a press that comes through the pump before the question
+ * was presented long enough is dropped (not an answer), a repeat is no answer, a fresh press keeps the mode and goes no further;
+ * without one it goes back to the desktop's by itself, its time counted from the first frame that showed it. */
+static int question_baseline;
 static void refresh_confirm_script(void) {
     RrhkUi *ui = rrhk_ui();
     SDL_DisplayMode fifty;
     memset(&fifty, 0, sizeof fifty);
     fifty.w = 1920; fifty.h = 1080; fifty.refresh_rate = 50; fifty.format = SDL_PIXELFORMAT_RGB888;
-    SDL_Event event;
-    memset(&event, 0, sizeof event);
     switch (step++) {
-    case 0:     /* the player chose « the game's » (the run before): the mode set, the question asked for 1.5 s */
+    case 0:     /* the player chose « the game's » (the run before); the band without the question first */
         CHECK(rrhk_refresh_game() && !rrhk_refresh_asking());
+        want_question = true;
+        break;
+    case 1:     /* the mode set, the question asked; a key pressed during the black screen reaches the pump after it */
+        question_baseline = question_pixels;
+        CHECK(question_baseline >= 0);
         rrhk_refresh_ask(&fifty, 1500);
         asked_at = SDL_GetTicks64();
+        push_key(SDL_SCANCODE_RETURN, false);
+        want_question = true;
         break;
-    case 1:     /* said in the same iteration; then a flood of events */
-        CHECK(rrhk_refresh_asking() && strstr(ui->status, "50 Hz") && strstr(ui->status, " 2 s"));
-        event.type = SDL_USEREVENT;
-        for (int i = 0; i < 3 * RRHK_EVENTS_PER_ITERATION; ++i) CHECK(SDL_PushEvent(&event) == 1);
+    case 2:     /* drawn in the frame that was presented, the early press dropped */
+        CHECK(question_pixels > question_baseline + 200);
+        CHECK(rrhk_refresh_asking() && !rrhk_refresh_answerable());
         break;
-    case 2:     /* the loop went on with events still queued: the flood waits, the clock does not */
-        CHECK(SDL_PeepEvents(NULL, 0, SDL_PEEKEVENT, SDL_USEREVENT, SDL_USEREVENT) > 0);
+    case 3:     /* seen long enough: answerable (three presented frames and 300 ms) */
+        if (!rrhk_refresh_answerable()) {
+            if (SDL_GetTicks64() - asked_at > 4000) { CHECK(0); stop = true; } else step = 3;
+            break;
+        }
+        CHECK(SDL_GetTicks64() - asked_at >= 300);
+        push_key(SDL_SCANCODE_RETURN, true);     /* a repeat: no answer */
         break;
-    case 3: {   /* no answer: back to the desktop's by itself, within an iteration of its time */
+    case 4:
+        CHECK(rrhk_refresh_asking());
+        push_key(SDL_SCANCODE_RETURN, false);    /* a fresh press: kept */
+        break;
+    case 5: {
+        wchar_t value[16];
+        rr_ini_get(L"Interface", L"screen_rate_ok", L"", value, 16, rrhk_base_file());
+        CHECK(!rrhk_refresh_asking() && !wcscmp(value, L"1920x1080@50") && !strcmp(ui->status, rr_tr("Screen refresh kept")));
+        CHECK(rrhk_refresh_game());
+        rrhk_refresh_ask(&fifty, 1500);          /* asked again, never answered */
+        asked_at = SDL_GetTicks64();
+        break;
+    }
+    case 6: {   /* back to the desktop's by itself, 1.5 s after the first frame that showed it */
         const Uint64 now = SDL_GetTicks64();
         if (rrhk_refresh_asking()) {
-            if (now - asked_at > 6000) { CHECK(0); stop = true; } else step = 3;        /* waits; a run that never ends fails */
+            if (now - asked_at > 8000) { CHECK(0); stop = true; } else step = 6;
             break;
         }
         wchar_t value[16];
         rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, rrhk_base_file());
         CHECK(now - asked_at >= 1500 && !rrhk_refresh_game() && !wcscmp(value, L"desktop"));
         CHECK(!strcmp(ui->status, rr_tr("No key pressed: back to the desktop's rate")));
-        CHECK(SDL_PeepEvents(NULL, 0, SDL_PEEKEVENT, SDL_USEREVENT, SDL_USEREVENT) == 0);   /* the flood was taken meanwhile */
-        /* asked again: a key repeat (the Enter that chose the row, held) and an event queued before the question are no answer */
-        event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED; event.key.keysym.scancode = SDL_SCANCODE_RETURN;
-        event.key.timestamp = SDL_GetTicks() - 200;
-        rrhk_refresh_ask(&fifty, 10000);
-        rrhk_refresh_event(&event);
-        CHECK(rrhk_refresh_asking());
-        event.key.timestamp = SDL_GetTicks();
-        event.key.repeat = 1;
-        rrhk_refresh_event(&event);
-        CHECK(rrhk_refresh_asking());
-        event.key.repeat = 0;                       /* a fresh press: kept, and remembered for this folder */
-        rrhk_refresh_event(&event);
-        rr_ini_get(L"Interface", L"screen_rate_ok", L"", value, 16, rrhk_base_file());
-        CHECK(!rrhk_refresh_asking() && !wcscmp(value, L"1920x1080@50") && !strcmp(ui->status, rr_tr("Screen refresh kept")));
-        rrhk_refresh_ask(&fifty, 10000);            /* asked once more: the game closes with it (refresh_close forgets it) */
+        want_question = true;
         break;
     }
-    case 4:
-        CHECK(rrhk_refresh_asking() && strstr(ui->status, "10 s"));
+    case 7:     /* the plates are gone with the question */
+        CHECK(question_pixels <= question_baseline + 20);
         stop = true;
         break;
     default: break;
     }
 }
 
-/* R26 (lead, 7 December 2026: on the X68000, Pinball's M muted the sound): in play on a computer whose keyboard holds the game's
- * controls, M, ` and Tab are the computer's (every key no control takes reaches it): none mutes, speeds up or fast-forwards. In a
- * menu, where the guest reads no key, M mutes as before; a console keeps all three in play. */
+/* D55 (the lead's decision of 7 December 2026, after Arthur's X68000 Pinball where M muted the sound): in play on a computer whose
+ * keyboard holds the game's controls, the bare M, ` and Tab are the computer's (every key no control takes reaches it) and the kit's
+ * are Ctrl+M, Ctrl+` and Ctrl+Tab held; in a menu, where the guest reads no key, the bare M mutes as before; a console keeps the bare
+ * keys. */
 static bool bare_computer;
+static void hold_key_with(SDL_Scancode code, Uint16 mod, bool down) {
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = down ? SDL_KEYDOWN : SDL_KEYUP; event.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code); event.key.keysym.mod = mod;
+    SDL_PushEvent(&event);
+}
 static void bare_keys_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
@@ -2338,9 +2377,18 @@ static void bare_keys_script(void) {
         hold_key(SDL_SCANCODE_TAB, false);
         if (!bare_computer) { key(SDL_SCANCODE_M); key(SDL_SCANCODE_GRAVE); }      /* as they were */
         break;
-    case 2: CHECK(!rrhk_sound_muted() && !ui->max_speed && !ui->fast_hold); ui->menu = RRHK_MENU_OPTIONS; key(SDL_SCANCODE_M); break;
-    case 3: CHECK(rrhk_sound_muted()); key(SDL_SCANCODE_M); break;
-    case 4: CHECK(!rrhk_sound_muted()); ui->menu = 0; stop = true; break;
+    case 2:     /* with Ctrl: the kit's on a computer and on a console alike */
+        CHECK(!rrhk_sound_muted() && !ui->max_speed && !ui->fast_hold);
+        key_with(SDL_SCANCODE_M, KMOD_LCTRL); key_with(SDL_SCANCODE_GRAVE, KMOD_LCTRL); hold_key_with(SDL_SCANCODE_TAB, KMOD_LCTRL, true);
+        break;
+    case 3:
+        CHECK(rrhk_sound_muted() && ui->max_speed != 0 && ui->fast_hold != 0);
+        hold_key_with(SDL_SCANCODE_TAB, KMOD_LCTRL, false);
+        key_with(SDL_SCANCODE_M, KMOD_LCTRL); key_with(SDL_SCANCODE_GRAVE, KMOD_LCTRL);      /* as they were */
+        break;
+    case 4: CHECK(!rrhk_sound_muted() && !ui->max_speed && !ui->fast_hold); ui->menu = RRHK_MENU_OPTIONS; key(SDL_SCANCODE_M); break;
+    case 5: CHECK(rrhk_sound_muted()); key(SDL_SCANCODE_M); break;
+    case 6: CHECK(!rrhk_sound_muted()); ui->menu = 0; stop = true; break;
     default: break;
     }
 }
@@ -3005,11 +3053,11 @@ int main(int argc, char **argv) {
     plain.keyboard_pad = keyboard_pad; bare_computer = true;
     begin(bare_keys_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 5);
+    CHECK(step >= 7);
     plain.keyboard_pad = NULL; bare_computer = false;
     begin(bare_keys_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 5);
+    CHECK(step >= 7);
 
     /* 11. 1.7.6: a stick direction bound to a game row. */
     begin(stick_script);
@@ -3055,7 +3103,7 @@ int main(int argc, char **argv) {
     CHECK(rr_ini_set(L"Interface", L"screen_rate_ok", L"", rrhk_base_file()));
     begin(refresh_confirm_script);                  /* the row still says the game's: the question, then back by itself */
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
-    CHECK(step >= 5);
+    CHECK(step >= 8);
     CHECK(rr_ini_set(L"Interface", L"screen_rate_ok", L"", rrhk_base_file()));
     CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file()));
     /* 15. 1.7.7 (HOST_KIT D30): Sync to display (the checks set SDL_RENDER_VSYNC=0, which keeps the kit's vsync as the

@@ -154,13 +154,14 @@ bool rrhk_refresh_game(void);             /* the row says « the game's » */
 const char *rrhk_refresh_value(void);     /* the row's value as shown */
 void rrhk_refresh_cycle(void);            /* the row pressed: saved in the base file's [Interface] screen_rate */
 void rrhk_refresh_focus(void);            /* back from Alt+Tab: Sync to display measures the changed mode again */
-void rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s) */
+bool rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s); true: the question's */
 int rrhk_refresh_countdown(Uint64 now, Uint64 until, int *shown);   /* -1 the time is up, the seconds to say when new, else 0 */
 void rrhk_refresh_ask(const SDL_DisplayMode *mode, Uint32 ms);      /* keep `mode`? asked now, back to the desktop's after `ms` */
 bool rrhk_refresh_asking(void);           /* the question waits for its answer */
-/* The events one iteration takes at most (7 December 2026): a flood of window events (a focus or full-screen fight) never holds the
- * loop, the question's clock and the picture back; what is left waits for the next iteration. */
-#define RRHK_EVENTS_PER_ITERATION 1024
+bool rrhk_refresh_answerable(void);       /* it was presented long enough: a fresh press answers it */
+bool rrhk_kit_key(SDL_Scancode key, Uint16 mod);   /* D55: M ` Tab Backspace are the kit's (under Ctrl in play on a computer) */
+void rrhk_refresh_draw(SDL_Renderer *renderer);   /* just before a present: the question's plates over everything */
+void rrhk_refresh_presented(void);        /* just after it: a frame that showed the question counts */
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
 bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */
