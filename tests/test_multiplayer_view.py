@@ -141,10 +141,12 @@ class MultiplayerWindowTest(unittest.TestCase):
             pass
 
     def window(self, games=('Contra', 'Bomberman II'), language='fr', internet=False, guest_manual=None,
-               addresses=lambda: ['192.168.1.20']):
+               addresses=lambda: ['192.168.1.20'], warning=None):
         from retrorecomp.multiplayer_view import MultiplayerWindow
         app = SimpleNamespace(tr=lambda key, **values: tr(key, language, **values), ui_font='Segoe UI', app=self.root,
                               language=language)
+        if warning is not None:             # Options › « Internet warning » (a BooleanVar in the converter)
+            app.internet_warning = tk.BooleanVar(self.root, value=warning)
 
         def host_config(address, port, name, sharing, log_dir, **internet_fields):
             return {'room': {'role': 'host', 'address': address, 'port': port, 'name': name, 'sharing': sharing,
@@ -560,6 +562,65 @@ class MultiplayerWindowTest(unittest.TestCase):
         again = self.window(internet=True)
         self.assertEqual((again.mode.get(), again.internet_confirmed), ('local', False))
 
+    def test_the_call_dialog_hosts_by_default_with_the_chosen_game_or_joins(self):
+        """Arthur, 7 Dec 2026: calling a PC nearby asks « Héberger » (chosen) or « Rejoindre »."""
+        from retrorecomp.netplay import nearby
+        view = self.window(games=('Contra', 'Bomberman II', ('Sonic', 'megadrive')))
+        view.console_choice.set(view.console_name('nes'))
+        view.fill_games(view.game_box, view.game_choice, 'nes', view.games_of('nes')[1][0])
+        placed = []
+        view.nearby_place = lambda address, presence, entry=None: placed.append((address, entry))
+        presence = nearby.Presence(b'', 'Lucas')
+        view.window.deiconify()
+        view.window.geometry('900x740+400+200')
+        self.root.update()
+        dialog = view.nearby_call('192.168.1.30', presence)
+        self.root.update()
+        self.assertEqual(dialog.title(), tr('mp_call_dialog_title', 'fr', name='Lucas'))
+        middle = dialog.winfo_rootx() + dialog.winfo_width() / 2, dialog.winfo_rooty() + dialog.winfo_height() / 2
+        self.assertLess(abs(middle[0] - (view.window.winfo_rootx() + view.window.winfo_width() / 2)), 40)   # over the window
+        self.assertLess(abs(middle[1] - (view.window.winfo_rooty() + view.window.winfo_height() / 2)), 60)
+        self.assertEqual((dialog.role.get(), dialog.game.get()), ('host', view.game_label(view.games_of('nes')[1][0])))
+        self.assertIs(view.nearby_call('192.168.1.31', presence), dialog)      # one at a time: the open one comes forward
+        self.assertEqual(str(dialog.focus_lastfor()), str(dialog.call_button))     # its focus when the dialog gets it
+        dialog.event_generate('<Return>')                                   # Return places the call
+        self.assertEqual(placed, [('192.168.1.30', view.games_of('nes')[1][0])])
+        self.assertFalse(dialog.winfo_exists())
+        dialog = view.nearby_call('192.168.1.30', presence)
+        dialog.game.set('')                                                 # Host with no game: Call is greyed
+        self.assertIn('disabled', dialog.call_button.state())
+        dialog.role.set('join')
+        self.assertNotIn('disabled', dialog.call_button.state())
+        dialog.go()
+        self.assertEqual(placed[-1], ('192.168.1.30', None))
+        empty = self.window(games=())
+        dialog = empty.nearby_call('192.168.1.30', presence)
+        self.assertEqual(dialog.role.get(), 'join')                     # nothing to host: « Héberger » is greyed
+        dialog.destroy()
+
+    def test_the_internet_warning_option_on_shows_the_warnings_off_goes_straight_on(self):
+        """Arthur, 7 Dec 2026: Options › « Internet warning », on by default."""
+        for warning in (None, True):            # no option known (an old caller), or on: the warnings, as before
+            view = self.window(internet=True, warning=warning)
+            view.mode.set('internet')
+            self.root.update()
+            self.assertTrue(view.warn_card.winfo_manager(), warning)
+            self.assertTrue(all(button.instate(['disabled']) for button in view.choice_buttons))
+            view.close()
+        view = self.window(internet=True, warning=False)
+        view.mode.set('internet')
+        self.root.update()
+        self.assertFalse(view.warn_card.winfo_manager())
+        self.assertTrue(view.internet_ok())
+        view.close()
+        # read at the click: turned off in Options with the window open, the next Internet goes straight on
+        view = self.window(internet=True, warning=True)
+        view.app.internet_warning.set(False)
+        view.mode.set('internet')
+        self.root.update()
+        self.assertFalse(view.warn_card.winfo_manager())
+        self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons if button is not view.nearby_button))
+
     def test_the_first_page_cells_wrap_their_title_and_line_at_the_smallest_width(self):
         """At 880 px the four cells' titles (« Héberger une partie ») were cut at the cell's edge."""
         for language in ('fr', 'de', 'ru'):
@@ -573,6 +634,25 @@ class MultiplayerWindowTest(unittest.TestCase):
                     if isinstance(label, tk.Label) and label.cget('text'):
                         right = label.winfo_x() + label.winfo_reqwidth()
                         self.assertLessEqual(right, card.winfo_width(), (language, label.cget('text')))
+            view.close()
+
+    def test_browse_and_create_are_the_same_size_and_never_leave_their_cell(self):
+        """Interface review, 7 Dec 2026: « Créer » beside « Parcourir », the same size; under it when the cell is too narrow."""
+        for language in ('fr', 'de', 'ru', 'it'):
+            view = self.window(language=language, internet=True)
+            view.window.deiconify()
+            view.mode.set('internet')
+            view.confirm_internet()
+            for size in (view.window.wm_minsize(), (900, 740), (1300, 740)):
+                view.window.geometry('{}x{}'.format(*size))
+                for _ in range(3):
+                    self.root.update()
+                browse, create = view.online_buttons
+                self.assertEqual(browse.winfo_width(), create.winfo_width(), (language, size))
+                cell = browse.master.master
+                for button in (browse, create):
+                    right = button.winfo_rootx() + button.winfo_width()
+                    self.assertLessEqual(right, cell.winfo_rootx() + cell.winfo_width(), (language, size, button.cget('text')))
             view.close()
 
     def test_the_first_page_explains_both_modes_and_does_not_move(self):

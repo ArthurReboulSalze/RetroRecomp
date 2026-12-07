@@ -175,6 +175,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'console_jobs',
                          # A guest's « Ready automatically » in the Multiplayer window, never read by a converter.
                          'multiplayer_auto_ready',
+                         # « Internet warning » (Options): the Multiplayer window's warnings before Internet, window only.
+                         'internet_warning',
                          # The addresses added by hand on the Multiplayer window's Nearby page, never read by a converter.
                          'nearby_friends',
                          # The online list's block list (tags of accounts, per host), never read by a converter.

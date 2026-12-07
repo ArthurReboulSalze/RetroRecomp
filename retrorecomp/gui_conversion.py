@@ -81,6 +81,7 @@ class ConversionMixin:
             log_split=round(getattr(self, 'log_share', 0.5), 3),
             help_window_size=list(self.help_size) if getattr(self, 'help_size', None) else None,
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
+            internet_warning=bool(self.internet_warning.get()) if hasattr(self, 'internet_warning') else True,
             nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
             online_blocked=list(getattr(self, 'online_blocked', ()) or ()),
             discoveries_waiting=self.discoveries_waiting,

@@ -10,7 +10,8 @@ addresses the player added by hand (Tailscale carries no broadcast), from a sock
 Nothing here touches a firewall, a network profile or a system setting.
 
 Threads: one for a visible PC (a selector with a short timeout: no busy loop); the search and the call run in the caller's
-thread (the window gives them one) and end on their own.
+thread (the window gives them one) and end on their own. A HOST call the called PC said yes to goes on sending this PC's room
+(its INVITE, sealed for that PC) until the window says a guest came in (`cancel`) or `nearby.INVITE_WAIT_SECONDS` run out.
 """
 from __future__ import annotations
 
@@ -188,6 +189,31 @@ class Visible:
             packet = self.responder.refuse(call, self.clock())
         return self._answer(packet, call)
 
+    def accept_host(self, call: nearby.Call) -> bool:
+        """Yes to a HOST call: the caller hears it, then sends its room; `take_invitation` gives it once it came."""
+        with self._lock:
+            packet = self.responder.accept_host(call, secrets.token_bytes(32), self.clock())
+        return self._answer(packet, call)
+
+    def take_invitation(self, call: nearby.Call) -> invitation.Invitation | None:
+        """The room a HOST call this PC said yes to sent (once), or None while it has not come."""
+        with self._lock:
+            self.responder.expire(self.clock())
+            return self.responder.invited.pop((call.source, call.call_id), None)
+
+    def is_waiting(self, call: nearby.Call) -> bool:
+        """Whether a HOST call this PC said yes to may still send its room."""
+        with self._lock:
+            self.responder.expire(self.clock())
+            key = (call.source, call.call_id)
+            return key in self.responder.invited or key in self.responder.joining()
+
+    def no_game(self, call: nearby.Call) -> bool:
+        """A JOIN call with no game ready here: it ends at once, and the caller is told so (not a refusal)."""
+        with self._lock:
+            packet = self.responder.no_game(call, self.clock())
+        return self._answer(packet, call)
+
     def drop(self, call: nearby.Call) -> bool:
         """The call cannot be served here (the room is on another network): it ends without counting as a refusal."""
         with self._lock:
@@ -256,11 +282,24 @@ def search(found: list[adapters.LocalAddress], friends: tuple[str, ...] = (), ow
         selector.close()
 
 
+def local_address(found: list[adapters.LocalAddress], target: str, tests: bool = False) -> str | None:
+    """This PC's address on the network of `target`: the one a call to it comes from, so the one a room invited to it names."""
+    if not invitation.is_lan_address(target, tests):
+        return None
+    local = _network_of(target, usable(found, tests))
+    return local.address if local is not None else None
+
+
 def call(found: list[adapters.LocalAddress], target: str, name: str, pc_name: str, port: int = DISCOVERY_PORT,
          on_state: Callable[[int], None] | None = None, cancel: threading.Event | None = None, tests: bool = False,
-         clock: Callable[[], float] = time.monotonic) -> tuple[int | None, invitation.Invitation | None]:
+         clock: Callable[[], float] = time.monotonic, role: int = nearby.JOIN, game: str = '', machine: str = '',
+         room_text: Callable[[], str | None] | None = None) -> tuple[int | None, invitation.Invitation | None]:
     """Call the PC at `target`: (its last state, the invitation when it accepted). None: no answer, cancelled or no network.
-    `on_state` hears RINGING once, PREPARING when the PC said yes and opens a room, then the outcome."""
+    `on_state` hears RINGING once, PREPARING when the PC said yes and opens a room, then the outcome.
+
+    A HOST call (`role`, with its `game` and `machine`): once the PC said yes (`on_state` hears ACCEPTED), this PC's room text
+    (`room_text()`, None while the room opens) is sent to it, sealed, until `cancel` is set (a guest came in: ACCEPTED is
+    returned) or `nearby.INVITE_WAIT_SECONDS` run out (None: the window closes the room it opened)."""
     if not invitation.is_lan_address(target, tests):
         return None, None
     local = _network_of(target, usable(found, tests))
@@ -270,7 +309,8 @@ def call(found: list[adapters.LocalAddress], target: str, name: str, pc_name: st
         sock = _udp(local.address, 0)
     except OSError:
         return None, None
-    caller = nearby.Caller(secrets.token_bytes(nearby.ID_BYTES), secrets.token_bytes(32), name, pc_name, target, tests)
+    caller = nearby.Caller(secrets.token_bytes(nearby.ID_BYTES), secrets.token_bytes(32), name, pc_name, target, tests,
+                           role, game, machine)
     selector = selectors.DefaultSelector()
     selector.register(sock, selectors.EVENT_READ)
     told, prepared = None, False
@@ -300,6 +340,8 @@ def call(found: list[adapters.LocalAddress], target: str, name: str, pc_name: st
                         on_state(state)
                     if state == nearby.PREPARING and not prepared:     # the wait is lengthened once, never re-armed
                         prepared, deadline = True, clock() + nearby.PREPARE_SECONDS
+                    elif state == nearby.ACCEPTED and caller.role == nearby.HOST:
+                        return _send_room(sock, caller, (target, port), room_text, cancel, clock)
                     elif state not in (nearby.RINGING, nearby.PREPARING):
                         return state, caller.found
         return told, None
@@ -309,3 +351,22 @@ def call(found: list[adapters.LocalAddress], target: str, name: str, pc_name: st
         selector.unregister(sock)
         selector.close()
         sock.close()
+
+
+def _send_room(sock: socket.socket, caller: nearby.Caller, to: tuple[str, int], room_text, cancel, clock) -> tuple:
+    """The HOST call's yes: this PC's room, sealed, every CALL_REPEAT_SECONDS until a guest came in or the wait ran out."""
+    wait = cancel if cancel is not None else threading.Event()
+    deadline, next_send = clock() + nearby.INVITE_WAIT_SECONDS, 0.0
+    while clock() < deadline:
+        if wait.is_set():
+            return nearby.ACCEPTED, None
+        text = room_text() if room_text is not None else None
+        packet = caller.invite(text) if text else None
+        if packet is not None and clock() >= next_send:
+            try:
+                sock.sendto(packet, to)
+            except OSError:
+                pass
+            next_send = clock() + CALL_REPEAT_SECONDS
+        wait.wait(TICK)                     # sleeps, woken at once by a guest that came in
+    return (nearby.ACCEPTED, None) if wait.is_set() else (None, None)

@@ -95,6 +95,92 @@ class VisibleTests(unittest.TestCase):
         self.assertEqual(nearby_transport.call(LOOP, '8.8.8.8', 'N', 'P', self.port, tests=True), (None, None))
 
 
+class RoleTests(unittest.TestCase):
+    """The four cases of a call with roles (Arthur, 7 December 2026), over real sockets on 127.0.0.1."""
+
+    setUp, tearDown, _on_call = VisibleTests.setUp, VisibleTests.tearDown, VisibleTests._on_call
+
+    def host_call(self, room_text, cancel, states, result):
+        def place():
+            result['out'] = nearby_transport.call(LOOP, '127.0.0.1', 'Arthur', 'ARTHUR-PC', self.port, states.append,
+                                                  cancel, tests=True, role=nearby.HOST, game='Contra', machine='nes',
+                                                  room_text=room_text)
+        thread = threading.Thread(target=place)
+        thread.start()
+        self.assertTrue(self.rang.wait(5.0))
+        return thread
+
+    def test_case_1_host_yes_sends_the_room_the_called_pc_takes_it_and_a_guest_ends_the_call(self):
+        states, result, cancel, room = [], {}, threading.Event(), {}
+        thread = self.host_call(lambda: room.get('text'), cancel, states, result)
+        shown = self.calls[0]
+        self.assertEqual((shown.role, shown.game, shown.machine), (nearby.HOST, 'Contra', 'nes'))
+        self.assertTrue(self.visible.accept_host(shown))
+        self.assertTrue(self.visible.is_waiting(shown))
+        self.assertIsNone(self.visible.take_invitation(shown))     # the caller's room is not open yet
+        time.sleep(0.3)
+        room['text'] = INVITE                                       # its room opened
+        found = None
+        for _ in range(100):
+            found = self.visible.take_invitation(shown)
+            if found is not None:
+                break
+            time.sleep(0.05)
+        self.assertEqual(found, invitation.parse(INVITE, tests=True))
+        self.assertIsNone(self.visible.take_invitation(shown))     # given once
+        self.assertTrue(thread.is_alive())                          # still sending until a guest comes in
+        cancel.set()
+        thread.join(5.0)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(states, [nearby.RINGING, nearby.ACCEPTED])
+        self.assertEqual(result['out'], (nearby.ACCEPTED, None))
+
+    def test_a_room_nobody_comes_to_ends_as_no_answer(self):
+        states, result, cancel = [], {}, threading.Event()
+        old = nearby.INVITE_WAIT_SECONDS
+        nearby.INVITE_WAIT_SECONDS = 0.6
+        try:
+            thread = self.host_call(lambda: None, cancel, states, result)
+            self.assertTrue(self.visible.accept_host(self.calls[0]))
+            thread.join(10.0)
+        finally:
+            nearby.INVITE_WAIT_SECONDS = old
+        self.assertEqual(result['out'], (None, None))
+
+    def test_case_2_join_yes_gives_the_room(self):
+        result = {}
+        thread = threading.Thread(target=lambda: result.setdefault('out', nearby_transport.call(
+            LOOP, '127.0.0.1', 'Arthur', 'ARTHUR-PC', self.port, tests=True, role=nearby.JOIN)))
+        thread.start()
+        self.assertTrue(self.rang.wait(5.0))
+        self.assertEqual(self.calls[0].role, nearby.JOIN)
+        self.assertTrue(self.visible.accept(self.calls[0], INVITE))
+        thread.join(10.0)
+        self.assertEqual(result['out'], (nearby.ACCEPTED, invitation.parse(INVITE, tests=True)))
+
+    def test_case_3_join_with_no_game_ready_tells_the_caller(self):
+        result = {}
+        thread = threading.Thread(target=lambda: result.setdefault('out', nearby_transport.call(
+            LOOP, '127.0.0.1', 'Arthur', 'ARTHUR-PC', self.port, tests=True)))
+        thread.start()
+        self.assertTrue(self.rang.wait(5.0))
+        self.assertTrue(self.visible.no_game(self.calls[0]))
+        thread.join(10.0)
+        self.assertEqual(result['out'], (nearby.NO_GAME, None))
+
+    def test_case_4_a_host_call_refused_sends_nothing(self):
+        states, result, sent = [], {}, []
+        thread = self.host_call(lambda: sent.append(1) or INVITE, threading.Event(), states, result)
+        self.assertTrue(self.visible.refuse(self.calls[0]))
+        thread.join(10.0)
+        self.assertEqual(result['out'], (nearby.REFUSED, None))
+        self.assertEqual(sent, [])                                   # its room was never asked for
+
+    def test_the_address_a_room_names_is_this_pcs_on_the_called_network(self):
+        self.assertEqual(nearby_transport.local_address(LOOP, '127.0.0.1', tests=True), '127.0.0.1')
+        self.assertIsNone(nearby_transport.local_address(LOOP, '8.8.8.8', tests=True))
+
+
 class SourceRuleTests(unittest.TestCase):
     def test_no_wildcard_address_is_ever_named(self):
         with open(nearby_transport.__file__, encoding='utf-8') as source:

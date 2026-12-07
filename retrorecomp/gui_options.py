@@ -276,6 +276,7 @@ class OptionsMixin:
         self.front_end_start_options(left, checkbox)
         self.front_end_menu_row(left)
         self.pad_light_row(left)
+        checkbox(left, 'internet_warning', self.internet_warning, 'tip_internet_warning')
         separator(left)
 
         for key, variable, hint, note in (('overwrite', self.overwrite, 'tip_overwrite', None),
