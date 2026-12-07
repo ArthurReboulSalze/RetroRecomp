@@ -863,6 +863,36 @@ class HiddenView(unittest.TestCase):
         self.assertFalse(self.view.search_queue)
         self.assertTrue(self.view.search_stop.is_set())
 
+    def test_u14_the_menu_has_no_columns_items_and_hosts_a_room_instead_of_a_later_network_play(self):
+        # Arthur, 6 December 2026: more / fewer covers are on the pad and the strip's tools; network play exists now
+        from retrorecomp.netplay.lobby_check import session_capable
+        self.view.select_shelf(self.view.index_of('sms'), slide=False)
+        game = self.view.games[0]
+        items = {key: (action, enabled) for key, action, enabled in self.view.actions()}
+        for gone in ('front_end_more_covers', 'front_end_fewer_covers', 'front_end_network_later'):
+            self.assertNotIn(gone, items)
+        action, enabled = items['mp_host_game']
+        self.assertEqual(enabled, session_capable(game.system))
+        action()
+        self.owner.show_multiplayer.assert_called_once_with(pick=game)
+        self.assertEqual(self.view.tr('front_end_more_covers'), 'front_end_more_covers')     # the tools keep their hints
+
+    def test_u7_a_click_on_the_chosen_console_opens_the_consoles_menu_another_chooses_it(self):
+        self.view.select_shelf(self.view.index_of('sms'), slide=False)
+        self.view.draw_tabs()
+        boxes = {index: (left, right) for left, right, index in self.view.tab_boxes}
+        chosen = self.view.shelf
+        left, right = boxes[chosen]
+        self.view.tab_clicked(Mock(x=(left + right) // 2))
+        self.assertEqual(self.view.menu_heading, self.view.tr('front_end_consoles'))
+        self.assertEqual(self.view.shelf, chosen)
+        self.view.close_menu()
+        other = next(index for index in boxes if index != chosen)
+        left, right = boxes[other]
+        self.view.tab_clicked(Mock(x=(left + right) // 2))
+        self.assertIsNone(self.view.menu_items)
+        self.assertEqual(self.view.shelf, other)
+
     def test_open_folder_leaves_full_screen_first_and_is_only_in_the_single_game_menu(self):
         from unittest.mock import patch
         game = self.view.games[0]
