@@ -170,6 +170,20 @@ def rebuilt(raw) -> bool:
 
 
 @dataclass(frozen=True)
+class Stale:
+    """An export listed for the host's pick that this version cannot compare yet (an identity of an earlier version, or
+    none): picking it offers to reconvert it."""
+    machine: str
+    title: str
+    reason: str = ''
+    stale = True
+
+    @property
+    def seats_max(self) -> int:
+        return machine_seats(self.machine)
+
+
+@dataclass(frozen=True)
 class Candidate:
     """What one report says about its game: the comparable `game`, or None with `reason` (a sentence for a log)."""
     game: control.Game | None
@@ -306,14 +320,28 @@ class LocalLibrary:
         return CheckAnswer(status, reasons, version, entry, check_text(game, status, reasons, version))
 
     def hostable(self) -> list:
-        """(inventory entry, control.Game) of every export that could be picked as the host: a second player, an identity."""
+        """(inventory entry, control.Game or Stale) of every export that could be picked as the host: a second player, and an
+        identity of this version, or one of an earlier version (`Stale`: listed, to be reconverted when picked; Arthur, 7 Dec
+        2026: after the identity's schema 3 the room offered only the one game converted that evening)."""
         games = []
         for entry in self.inventory.snapshot():
             raw = self._read(entry)
             candidate = game_from_report(raw, entry.title) if raw is not None else None
-            if (candidate is not None and candidate.game is not None and session_capable(candidate.game.machine)
-                    and (candidate.game.seats_max >= 2 or seat_map.forced(candidate.game.machine))):
-                games.append((entry, candidate.game))
+            if candidate is None:
+                continue
+            if candidate.game is not None:
+                if session_capable(candidate.game.machine) and (candidate.game.seats_max >= 2
+                                                                or seat_map.forced(candidate.game.machine)):
+                    games.append((entry, candidate.game))
+                continue
+            from .. import simulation_identity
+            system = raw.get('system') if isinstance(raw, dict) else None
+            machine = system.get('id') if isinstance(system, dict) else None
+            record = raw.get('simulation_identity') if isinstance(raw, dict) else None
+            older = not isinstance(record, dict) or record.get('schema') != simulation_identity.SCHEMA
+            if (older and isinstance(machine, str) and session_capable(machine) and not rebuilt(raw)
+                    and (machine_seats(machine) >= 2 or seat_map.forced(machine))):
+                games.append((entry, Stale(machine, entry.title, candidate.reason)))
         return games
 
     def game_of(self, entry, game_options: str = '') -> Candidate:

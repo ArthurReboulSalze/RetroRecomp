@@ -344,7 +344,10 @@ class MultiplayerSetup:
         self.update_open_button()
 
     def game_label(self, entry, game=None):
-        """A game in its console's list: its title (the console is chosen in the box before)."""
+        """A game in its console's list: its title (the console is chosen in the box before), « (to reconvert) » after an
+        export of an earlier version (lobby_check.Stale)."""
+        if entry.executable in getattr(self, 'stale_games', ()):
+            return f"{entry.title} {self.tr('mp_game_stale_tag')}"
         return entry.title
 
     @staticmethod
@@ -360,6 +363,7 @@ class MultiplayerSetup:
             return
         self.loaded = True
         self.games = sorted(games, key=lambda item: item[0].title.casefold())
+        self.stale_games = {entry.executable for entry, game in self.games if getattr(game, 'stale', False)}
         self.console_list = sorted({(entry.system, self.console_name(entry.system)) for entry, _game in self.games},
                                    key=lambda item: item[1].casefold())
         names = [name for _system, name in self.console_list]
