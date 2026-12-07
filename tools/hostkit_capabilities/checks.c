@@ -2308,6 +2308,12 @@ static void alt_key(SDL_Scancode code) {           /* a press with Alt held (Alt
     event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code);
     SDL_PushEvent(&event);
 }
+/* D54: a refusal by F4 or Alt+Enter is said with the display mode that key then gives: « Screen refresh: ... - <mode> ». */
+static bool refusal_and_mode(const char *status) {
+    const char *refused = rr_tr("Screen refresh: back to the desktop's rate");
+    const size_t length = strlen(refused);
+    return !strncmp(status, refused, length) && !strncmp(status + length, " - ", 3) && status[length + 3] != 0;
+}
 static void refresh_confirm_script(void) {
     RrhkUi *ui = rrhk_ui();
     SDL_DisplayMode fifty;
@@ -2427,12 +2433,14 @@ static void refresh_confirm_script(void) {
         break;
     case 18:
         CHECK(!rrhk_refresh_asking() && !rrhk_refresh_game() && ui->fullscreen != question_display);
+        CHECK(refusal_and_mode(ui->status));      /* the refusal said, then the mode F4 gave (the fourth review's R1) */
         rrhk_refresh_cycle();                     /* Alt+Enter: refused, then back to the window as always */
         rrhk_refresh_ask(&fifty, 10000);
         alt_key(SDL_SCANCODE_RETURN);
         break;
     case 19: {
         CHECK(!rrhk_refresh_asking() && !rrhk_refresh_game() && ui->fullscreen == 0);
+        CHECK(refusal_and_mode(ui->status));      /* and after Alt+Enter */
         /* a frame the player cannot see (hidden, minimised, without the keyboard) is not counted as showing the question */
         SDL_Renderer *renderer = SDL_GetRenderer(rrhk_window());
         rrhk_refresh_ask(&fifty, 10000);

@@ -333,7 +333,18 @@ static void three_script(void) {
     case 4: CHECK(!seen[2].fire && seen[2].start && rrhk_pad_word(2, frames) == 32); button(2, SDL_CONTROLLER_BUTTON_START, false);
         for (int d = 401; d < 404; ++d) { rrhk_mice_event(d, "Mouse", 0, 0, 1, 0); rrhk_mice_event(d, NULL, 0, 0, 0, 1); }
         at[2] = seen[2].x; rrhk_mice_event(403, NULL, 40, 0, 0, 0); break;
-    case 5: CHECK(seen[2].x == at[2] && calls[2] > 20); break;
+    case 5: CHECK(seen[2].x == at[2] && calls[2] > 20); button(2, SDL_CONTROLLER_BUTTON_A, true); button(2, SDL_CONTROLLER_BUTTON_START, true); break;
+    /* D54 (the fourth review's R2): the screen-mode question ends with the trigger and Start held (they answered it): neither is
+     * the gun's until let go, then a fresh press is */
+    case 6: CHECK(seen[2].fire && seen[2].start); rrhk_pad_hide_held(2); break;
+    case 7: CHECK(!seen[2].fire && !seen[2].start); button(2, SDL_CONTROLLER_BUTTON_A, false); button(2, SDL_CONTROLLER_BUTTON_START, false); break;
+    case 8: CHECK(!seen[2].fire && !seen[2].start); button(2, SDL_CONTROLLER_BUTTON_A, true); button(2, SDL_CONTROLLER_BUTTON_START, true); break;
+    case 9: CHECK(seen[2].fire && seen[2].start); button(2, SDL_CONTROLLER_BUTTON_A, false); button(2, SDL_CONTROLLER_BUTTON_START, false);
+        /* and the mouse's: a button down when the question ended is no one's until released */
+        rrhk_mouse_hide(SDL_BUTTON_LMASK);
+        CHECK(rrhk_mouse_shown(SDL_BUTTON_LMASK | SDL_BUTTON_RMASK) == SDL_BUTTON_RMASK);
+        CHECK(rrhk_mouse_shown(0) == 0 && rrhk_mouse_shown(SDL_BUTTON_LMASK) == SDL_BUTTON_LMASK);
+        break;
     default: break;
     }
 }
