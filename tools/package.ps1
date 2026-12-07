@@ -36,6 +36,9 @@ try {
     $resourceArguments += ((Join-Path $projectRoot '.build\packaging-forms\module-forms.json') + ';.')
     # What the converter never uses stays out, so the onefile unpack at each start writes less (packaging_exclude_args; the
     # hook above leaves Tcl's time zones and message catalogues out the same way).
+    # The _tkinter hook copies one PyInstaller's (prepare_publication.PYINSTALLER_VERSION): any other version stops here.
+    python -c "import sys, PyInstaller; from tools.prepare_publication import PYINSTALLER_VERSION as v; sys.exit(0 if PyInstaller.__version__ == v else 'PyInstaller ' + PyInstaller.__version__ + ' found, ' + v + ' needed (tools/prepare_publication.py).')"
+    if ($LASTEXITCODE -ne 0) { throw 'Version de PyInstaller inattendue.' }
     $excludeArguments = @(python -c "import json; from tools.prepare_publication import packaging_exclude_args; print(json.dumps(packaging_exclude_args()))" | ConvertFrom-Json)
     if ($LASTEXITCODE -ne 0 -or $excludeArguments.Count -lt 2) { throw 'La liste des modules exclus est indisponible.' }
     $pyinstallerArguments = @('--noconfirm', '--onefile', '--windowed', '--name', 'Retro-Recomp',
