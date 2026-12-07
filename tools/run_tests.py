@@ -17,6 +17,13 @@ tests that failed are run once more at the end, together in one process with not
 gives them: one that passes then is listed as failed under load only, by name; one that fails again is a failure, its output
 printed from that quiet run. Exit code 0 when every test passed (in the end), 1 otherwise. --no-rerun shows the parallel
 results as they are.
+
+The project's rules for a test run hold for every process it starts: each is a test run (RETRO_RECOMP_TESTING=1, so its own
+scratch data folder, never the player's Export/datas: paths.data_directory, tests/test_data_directory_guard.py), the tests
+keep their windows invisible as in any run (tests/test_hidden_windows.py), and the whole run is below normal priority
+(retrorecomp/run_priority, the converter's own « Convert at low priority »; --normal-priority to keep the normal class),
+because the suite runs while someone works at the PC. RETRO_RECOMP_TEST_JOBS sets the default number of processes at once
+(one per core otherwise). A full run is a heavy run: where heavy runs take turns (a slot), run it through that.
 """
 from __future__ import annotations
 
@@ -31,11 +38,28 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 TIMINGS = ROOT / '.build' / 'test-timings.json'
 UNKNOWN_SECONDS = 30.0      # a module never timed starts early: it may be a long one
 QUICK_SECONDS = 1.0         # a module this quick last time shares a process with others...
 BATCH_SECONDS = 3.0         # ...up to about this much of them
-DEFAULT_JOBS = os.cpu_count() or 1
+
+
+
+def default_jobs() -> int:
+    """RETRO_RECOMP_TEST_JOBS when it is a positive number, else one per core."""
+    value = os.environ.get('RETRO_RECOMP_TEST_JOBS', '')
+    return int(value) if value.isdigit() and int(value) > 0 else os.cpu_count() or 1
+
+
+def as_test_run() -> None:
+    """Every process this run starts (the modules, and the listing of a split module's tests by `python -c`) is a test run:
+    its own scratch data folder, never the player's (paths.running_tests reads this flag)."""
+    os.environ['RETRO_RECOMP_TESTING'] = '1'
+
+
+DEFAULT_JOBS = default_jobs()
 LONG_TEST_SECONDS = 5.0     # a test of a split module this long last time runs alone
 # Modules whose tests may run at once in several processes: nothing of one test is another's (ports, folders, builds under a
 # lock). Their time is mostly real time (matches at 60 Hz), so side by side they take about as long as their longest test.
@@ -180,7 +204,7 @@ def counts(output: str) -> tuple[int, int]:
     return int(ran.group(1)) if ran else 0, int(skipped.group(1)) if skipped else 0
 
 
-def main() -> int:
+def parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('patterns', nargs='*', help='run only the modules whose name contains one of these')
     parser.add_argument('-j', '--jobs', type=int, default=DEFAULT_JOBS,
@@ -190,7 +214,20 @@ def main() -> int:
     parser.add_argument('--tests', type=int, default=0, metavar='N', help='also list the N slowest single tests of the run')
     parser.add_argument('--no-rerun', action='store_true',
                         help='do not run the failed tests again alone at the end: report the parallel results as they are')
-    args = parser.parse_args()
+    parser.add_argument('--normal-priority', action='store_true',
+                        help='keep the normal priority (by default the run and every process it starts are below normal)')
+    return parser
+
+
+def main() -> int:
+    args = parser().parse_args()
+    as_test_run()
+    from retrorecomp import run_priority
+    with run_priority.conversions(not args.normal_priority):
+        return run(args)
+
+
+def run(args) -> int:
 
     names = modules(args.patterns)
     if not names:
