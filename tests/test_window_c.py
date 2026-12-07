@@ -401,6 +401,50 @@ class ShortWindow(ToolbarWindow):
         self.assertGreater(pointer, held + 0.05)                        # the log is held at LOG_MIN: the list could not follow
         self.assertAlmostEqual(app.log_share, min(0.85, pointer))       # the pointer's share is kept, not the held list's
 
+    def squeezed(self, top):
+        """The words and controls under `top` that are mapped but shorter than they ask, or out of their parent or the window:
+        cut (scrolling areas drawn in a canvas, the list and the log scroll by design and are left out)."""
+        from tkinter import ttk
+        kinds = (tk.Label, ttk.Label, ttk.Button, tk.Button, ttk.Checkbutton, ttk.Radiobutton, ttk.Combobox, ttk.Entry)
+        window_bottom = self.root.winfo_rooty() + self.root.winfo_height()
+        found = []
+        def walk(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, (tk.Canvas, tk.Text, ttk.Treeview, tk.Toplevel)) or not child.winfo_ismapped():
+                    continue
+                if isinstance(child, kinds):
+                    parent = child.master
+                    bottom = child.winfo_rooty() + child.winfo_height()
+                    if (child.winfo_height() < child.winfo_reqheight() - 1 or bottom > window_bottom
+                            or bottom > parent.winfo_rooty() + parent.winfo_height() + 1):
+                        found.append((child.winfo_class(), str(child.cget('text'))[:40] if 'text' in child.keys() else '',
+                                      child.winfo_height(), child.winfo_reqheight()))
+                walk(child)
+        walk(top)
+        return found
+
+    def test_at_the_least_height_no_word_or_control_is_cut_in_the_queue_and_the_play_view(self):
+        """Arthur, 7 December 2026 (via the lead): every view at the new least height; the Play view's foot was cut."""
+        from retrorecomp.languages import LANGUAGE_NAMES, LANGUAGES
+        app = self.app
+        show(self.root, app)
+        app.selection_changed = lambda *args, **kwargs: None
+        for code in ('fr', 'de'):
+            app.language_name.set(LANGUAGE_NAMES[LANGUAGES.index(code)])
+            with patch('retrorecomp.gui_window.save_preferences'), patch('retrorecomp.gui_window.save_game_language'):
+                app.change_language()
+            self.at(300, width=1060)
+            self.assertEqual(self.squeezed(app.queue_area), [], code)
+            with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+                app.toggle_compiled_games()
+                view = app.compiled_view
+                view.status.set(app.tr('compiled_hint') + ' ' + app.tr('compiled_hint'))    # a long status line, as with reports
+                view.show_log('Done: Alex Kidd in Miracle World')                            # and the converter's last line
+                self.at(300, width=1060)
+                self.assertEqual(self.squeezed(view), [], code)
+                view.clear_log()
+                app.toggle_compiled_games()
+
     def test_the_game_card_keeps_its_buttons_at_the_least_height(self):
         app = self.app
         show(self.root, app)
