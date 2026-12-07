@@ -612,8 +612,8 @@ static bool begin_frame(RrhkRun *r) {
     if (!rrhk.menu && !rrhk_refresh_asking() && !r->pending_state && !resume.closing && (quick_save || quick_load))
         r->pending_state = quick_load ? 2 : 1;
     rrhk_options_let_go(!rrhk.menu && !rrhk.paused);
-    if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !resume.closing) shot.wanted = true;
-    if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu) rrhk_toggle_autofire();      /* D44: as F6 */
+    if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking() && !resume.closing) shot.wanted = true;
+    if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking()) rrhk_toggle_autofire();      /* D44: as F6 */
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_test_quit(r);
     if (!r->running && !resume_hold_stop(r)) return false;
@@ -999,7 +999,14 @@ static void display_mode(int wanted) {
     rrhk.fullscreen = wanted;
     if (wanted) rrhk.fullscreen_last = wanted;
     if (entering_window) restore_window();
-    rrhk_notice(rrhk_display_name(wanted), 1800);       /* 1.7.4: the mode is named, as F3 names the filter */
+    /* 1.7.4: the mode is named, as F3 names the filter. D54: after F4 or Alt+Enter refused the screen-mode question (the same
+     * press, just before), both are said: the refusal first, then the mode. */
+    const char *refused = rr_tr("Screen refresh: back to the desktop's rate");
+    if (SDL_GetTicks64() < rrhk.status_until && strcmp(rrhk.status, refused) == 0) {
+        char both[sizeof rrhk.status];
+        snprintf(both, sizeof both, "%s - %s", refused, rrhk_display_name(wanted));
+        rrhk_notice(both, 3000);
+    } else rrhk_notice(rrhk_display_name(wanted), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"display_mode", wanted) ||
         (wanted && !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"fullscreen_mode", wanted)))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));

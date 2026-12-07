@@ -255,7 +255,10 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   no press counts before it was seen (1.5 s), the game gets no input while it is up nor the keys held through it, and the kept mode
   is `screen_rate_seen` (`rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`, `rrhk_input.c`, `rrhk_pointer.c`, `rrhk_options.c`,
   `hostkit.h`, `hostkit_internal.h`); on the computers the kit's M, backquote, Tab and Backspace are Ctrl+M, Ctrl+`, Ctrl+Tab and
-  Ctrl+Backspace in play, Ctrl+Alt+M, `, F, R on the ZX Spectrum (D55, `rrhk_computer.inc`, `rrhk_zxs.inc`, `rrhk_menu.c`).
+  Ctrl+Backspace in play, Ctrl+Alt+S (Mute), Ctrl+Alt+`, Ctrl+Alt+T (Fast-forward), Ctrl+Alt+R on the ZX Spectrum, whose own
+  Ctrl+Alt+M and Ctrl+Alt+F stay the mouse's and rapid fire's (D55, `rrhk_computer.inc`, `rrhk_zxs.inc`, `rrhk_menu.c`). A refusal
+  (Escape, F4, Alt+Enter, Alt+F4) says « Screen refresh: back to the desktop's rate », a pad's answer is hidden from the game until
+  let go (from the gun's pad buttons and the computers' Start and captured mouse too), and Alt+F4 no longer cycles the display.
   Host stamps of every machine again; the **X68000's game stamp** too (`native/x68000_reference/reference_host.c` reads the latch).
 
 ## Every machine with the host kit: the F1 page (next release)
