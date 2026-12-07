@@ -1579,7 +1579,8 @@
     "mp_online_refuse_block": "Ablehnen und sperren",
     "mp_online_block": "Sperren",
     "mp_online_block_confirm": "{name} sperren? Dieses Konto kann nicht mehr fragen, deinen Räumen beizutreten.",
-    "mp_online_unnamed": "(ohne Namen)"
+    "mp_online_unnamed": "(ohne Namen)",
+    "mp_notice_firewall_ok": "Ein Gast ist drin: die Firewall lässt Spieler durch."
   },
   "runtime": {
     "F12  Fallback hints": "F12  Fallback-Hinweise",

@@ -1579,7 +1579,8 @@
     "mp_online_refuse_block": "Отказать и заблокировать",
     "mp_online_block": "Заблокировать",
     "mp_online_block_confirm": "Заблокировать {name}? Этот аккаунт больше не сможет просить войти в твои комнаты.",
-    "mp_online_unnamed": "(невидимое имя)"
+    "mp_online_unnamed": "(невидимое имя)",
+    "mp_notice_firewall_ok": "Гость вошёл: брандмауэр пропускает игроков."
   },
   "runtime": {
     "F12  Fallback hints": "F12  Подсказки отката",

@@ -1579,7 +1579,8 @@
     "mp_online_refuse_block": "Rifiuta e blocca",
     "mp_online_block": "Blocca",
     "mp_online_block_confirm": "Bloccare {name}? Questo account non potrà più chiedere di entrare nelle tue stanze.",
-    "mp_online_unnamed": "(senza nome)"
+    "mp_online_unnamed": "(senza nome)",
+    "mp_notice_firewall_ok": "Un ospite è entrato: il firewall lascia passare i giocatori."
   },
   "runtime": {
     "F12  Fallback hints": "F12  Indizi fallback",
