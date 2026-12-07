@@ -167,6 +167,13 @@ class FakeSite:
             payload = json.loads(body) if body else None
         except ValueError:
             return self._send(handler, 400, {'error': 'invalid_json'})
+        from retrorecomp.netplay.online_list import request_problem
+        if kind in ('publish', 'beat', 'ask', 'answer'):
+            problem = request_problem(kind, payload)
+            if problem == 'v':
+                return self._send(handler, 400, {'error': 'unsupported_version'})
+            if problem is not None:
+                return self._send(handler, 400, {'error': 'bad_field', 'detail': problem})
         with self.lock:
             status, answer = self._api(method, path[len('/api/v1/'):], payload, TOKENS[token], handler.client_address[0])
         return self._send(handler, status, answer, {'Retry-After': answer.get('detail')} if status == 429 else None)

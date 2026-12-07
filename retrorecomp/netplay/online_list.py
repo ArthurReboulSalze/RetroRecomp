@@ -473,6 +473,91 @@ def answer_body(*, accept: bool, sealed: bytes | None = None, reason: str = 'ref
     return _body(dict(v=VERSION, accept=False, reason=reason), BODY)
 
 
+_PUBLISH_FIELDS = frozenset(('v', 'system', 'identity', 'game', 'converter', 'seats_total', 'seats_free', 'mode', 'kind', 'late',
+                             'state', 'ping_max_ms', 'port', 'spectators', 'watching', 'blocked'))
+
+
+def request_problem(kind: str, body) -> str | None:
+    """The first field of a request body that breaks the contract, as the site must check it (400 `bad_field` with that name
+    in `detail`; 'v' for 400 `unsupported_version`, 'body' for a body that is not an object or too large); None for a body the
+    site takes. The shared vectors (tests/fixtures/m2_contract_vectors.json) and the fake site use it."""
+    if not isinstance(body, dict):
+        return 'body'
+    size = len(json.dumps(body, separators=(',', ':'), ensure_ascii=False).encode('utf-8'))
+    if size > (PUBLISH_BODY if kind == 'publish' else BODY):
+        return 'body'
+    if body.get('v') != VERSION or type(body.get('v')) is not int:
+        return 'v'
+    if kind == 'publish':
+        unknown = sorted(set(body) - _PUBLISH_FIELDS)
+        if unknown:
+            return unknown[0]
+        total = _int(body.get('seats_total'), 2, MAX_SEATS)
+        public = body.get('kind') == 'public'
+        checks = (('system', _match(body.get('system'), SYSTEM)), ('identity', _match(body.get('identity'), IDENTITY)),
+                  ('game', clean_text(body.get('game'), 1, GAME_CHARS)), ('converter', _match(body.get('converter'), CONVERTER)),
+                  ('seats_total', total), ('seats_free', _int(body.get('seats_free'), 0, total or 0)),
+                  ('mode', _choice(body.get('mode'), MODES)), ('kind', _choice(body.get('kind'), KINDS)),
+                  ('late', _bool(body.get('late'))), ('state', _choice(body.get('state'), STATES)))
+        for name, value in checks:
+            if value is None:
+                return name
+        if 'ping_max_ms' in body and body['ping_max_ms'] is not None and _int(body['ping_max_ms'], *PING_MS) is None:
+            return 'ping_max_ms'
+        if public:
+            if _int(body.get('port'), *PORTS) is None:
+                return 'port'
+            if _int(body.get('spectators'), 0, MAX_WATCH) is None:
+                return 'spectators'
+            if _int(body.get('watching'), 0, body['spectators']) is None:
+                return 'watching'
+        else:
+            for name in ('port', 'spectators', 'watching'):
+                if body.get(name) is not None:
+                    return name
+        blocked = body.get('blocked', [])
+        if not isinstance(blocked, list) or len(blocked) > MAX_BLOCKED or not all(_match(tag, TAG) for tag in blocked):
+            return 'blocked'
+        return None
+    if kind == 'beat':
+        if set(body) - {'v', 'seats_free', 'state', 'watching'}:
+            return sorted(set(body) - {'v', 'seats_free', 'state', 'watching'})[0]
+        if _int(body.get('seats_free'), 0, MAX_SEATS) is None:
+            return 'seats_free'
+        if _choice(body.get('state'), STATES) is None:
+            return 'state'
+        if body.get('watching') is not None and _int(body['watching'], 0, MAX_WATCH) is None:
+            return 'watching'
+        return None
+    if kind == 'ask':
+        if set(body) - {'v', 'role', 'pubkey'}:
+            return sorted(set(body) - {'v', 'role', 'pubkey'})[0]
+        if _choice(body.get('role'), ROLES) is None:
+            return 'role'
+        if not _match(body.get('pubkey'), PUBKEY) or unb64url(body['pubkey'], 32, 32) is None:
+            return 'pubkey'
+        return None
+    if kind == 'answer':
+        if set(body) - {'v', 'accept', 'sealed', 'reason'}:
+            return sorted(set(body) - {'v', 'accept', 'sealed', 'reason'})[0]
+        accept = _bool(body.get('accept'))
+        if accept is None:
+            return 'accept'
+        if accept:
+            if 'reason' in body:
+                return 'reason'
+            if not isinstance(body.get('sealed'), str) or len(body['sealed']) > SEALED_CHARS \
+                    or unb64url(body['sealed'], *SEALED_BYTES) is None:
+                return 'sealed'
+            return None
+        if 'sealed' in body:
+            return 'sealed'
+        if 'reason' in body and _choice(body['reason'], REASONS) is None:
+            return 'reason'
+        return None
+    return 'body'
+
+
 # ---- sealing the room's key for one asker (contract §10) ---------------------------------------------------------------
 
 def ask_keys(private: bytes):

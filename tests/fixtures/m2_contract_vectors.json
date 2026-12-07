@@ -1,0 +1,1160 @@
+{
+ "contract": ".build/next-version/M2-contract.md, draft 5 (approved by the lead on 7 December 2026)",
+ "note": "Written from the converter's own code (retrorecomp/netplay/online_list.py), checked by tests/test_netplay_online_vectors.py. Each invalid request names the field the site must give in 400 bad_field's detail ('v': 400 unsupported_version). Unknown fields in a request body are refused like a bad field. Public addresses here are global ones: the documentation ranges (192.0.2/24, 198.51.100/24, 203.0.113/24) are not global and the converter drops a room that lists one.",
+ "requests": {
+  "publish": {
+   "valid": [
+    {
+     "v": 1,
+     "system": "nes",
+     "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+     "game": "Contra",
+     "converter": "1.15.0",
+     "seats_total": 2,
+     "seats_free": 1,
+     "mode": "auto",
+     "kind": "on_request",
+     "late": true,
+     "state": "lobby",
+     "ping_max_ms": 80
+    },
+    {
+     "v": 1,
+     "system": "nes",
+     "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+     "game": "Contra",
+     "converter": "1.15.0",
+     "seats_total": 2,
+     "seats_free": 1,
+     "mode": "auto",
+     "kind": "public",
+     "late": true,
+     "state": "lobby",
+     "ping_max_ms": null,
+     "port": 24611,
+     "spectators": 8,
+     "watching": 0,
+     "blocked": [
+      "0123456789abcdef"
+     ]
+    },
+    {
+     "v": 1,
+     "system": "nes",
+     "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+     "game": "Pokémon Rouge",
+     "converter": "1.15.0",
+     "seats_total": 2,
+     "seats_free": 1,
+     "mode": "auto",
+     "kind": "on_request",
+     "late": true,
+     "state": "lobby",
+     "ping_max_ms": null
+    }
+   ],
+   "invalid": [
+    {
+     "body": {
+      "v": 2,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "v"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "NES",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "system"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "identity"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "game"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Con‮tra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "game"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "<b>x</b>",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "game"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "game"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "converter"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 5,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "seats_total"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 3,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "seats_free"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "fast",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "mode"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "open",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "kind"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": 1,
+      "state": "lobby",
+      "ping_max_ms": 80
+     },
+     "field": "late"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "done",
+      "ping_max_ms": 80
+     },
+     "field": "state"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 5
+     },
+     "field": "ping_max_ms"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "port": 24611
+     },
+     "field": "port"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "spectators": 2
+     },
+     "field": "spectators"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "public",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": null,
+      "port": 80,
+      "spectators": 8,
+      "watching": 0,
+      "blocked": [
+       "0123456789abcdef"
+      ]
+     },
+     "field": "port"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "public",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": null,
+      "port": 24611,
+      "spectators": 9,
+      "watching": 0,
+      "blocked": [
+       "0123456789abcdef"
+      ]
+     },
+     "field": "spectators"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "public",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": null,
+      "port": 24611,
+      "spectators": 8,
+      "watching": 9,
+      "blocked": [
+       "0123456789abcdef"
+      ]
+     },
+     "field": "watching"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "blocked": [
+       "XYZ"
+      ]
+     },
+     "field": "blocked"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "blocked": [
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef",
+       "0123456789abcdef"
+      ]
+     },
+     "field": "blocked"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "address": "81.2.69.160:24611"
+     },
+     "field": "address"
+    },
+    {
+     "body": {
+      "v": 1,
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "host": "Arthur"
+     },
+     "field": "host"
+    }
+   ]
+  },
+  "beat": {
+   "valid": [
+    {
+     "v": 1,
+     "seats_free": 1,
+     "state": "lobby"
+    },
+    {
+     "v": 1,
+     "seats_free": 0,
+     "state": "playing",
+     "watching": 3
+    }
+   ],
+   "invalid": [
+    {
+     "body": {
+      "v": 1,
+      "seats_free": 5,
+      "state": "lobby"
+     },
+     "field": "seats_free"
+    },
+    {
+     "body": {
+      "v": 1,
+      "seats_free": 1,
+      "state": "x"
+     },
+     "field": "state"
+    },
+    {
+     "body": {
+      "v": 1,
+      "seats_free": 1,
+      "state": "lobby",
+      "watching": 9
+     },
+     "field": "watching"
+    },
+    {
+     "body": {
+      "v": 1,
+      "seats_free": 1,
+      "state": "lobby",
+      "address": "1.2.3.4"
+     },
+     "field": "address"
+    }
+   ]
+  },
+  "ask": {
+   "valid": [
+    {
+     "v": 1,
+     "role": "play",
+     "pubkey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+     "v": 1,
+     "role": "watch",
+     "pubkey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    }
+   ],
+   "invalid": [
+    {
+     "body": {
+      "v": 1,
+      "role": "host",
+      "pubkey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     },
+     "field": "role"
+    },
+    {
+     "body": {
+      "v": 1,
+      "role": "play",
+      "pubkey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     },
+     "field": "pubkey"
+    },
+    {
+     "body": {
+      "v": 1,
+      "role": "play",
+      "pubkey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "name": "Lucas"
+     },
+     "field": "name"
+    }
+   ]
+  },
+  "answer": {
+   "valid": [
+    {
+     "v": 1,
+     "accept": true,
+     "sealed": "WGmv9FBUlzLLqu1eXfmzCm2jHLDldCutWtShp2jxpntSWpYADmasICx9HfUBGL75zAvRqIXunlI-9GGYvZrcbBG1a7Xj09sHt68"
+    },
+    {
+     "v": 1,
+     "accept": false,
+     "reason": "refused"
+    },
+    {
+     "v": 1,
+     "accept": false
+    }
+   ],
+   "invalid": [
+    {
+     "body": {
+      "v": 1,
+      "accept": true
+     },
+     "field": "sealed"
+    },
+    {
+     "body": {
+      "v": 1,
+      "accept": true,
+      "sealed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     },
+     "field": "sealed"
+    },
+    {
+     "body": {
+      "v": 1,
+      "accept": true,
+      "sealed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     },
+     "field": "sealed"
+    },
+    {
+     "body": {
+      "v": 1,
+      "accept": false,
+      "sealed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+     },
+     "field": "sealed"
+    },
+    {
+     "body": {
+      "v": 1,
+      "accept": "yes"
+     },
+     "field": "accept"
+    },
+    {
+     "body": {
+      "v": 1,
+      "accept": false,
+      "reason": "rude"
+     },
+     "field": "reason"
+    }
+   ]
+  }
+ },
+ "answers": {
+  "publish": {
+   "valid": [
+    {
+     "room": "Q2lyY3VpdF9yb29tX2lkMQ",
+     "inbox": "SW5ib3hfZmlsZV9uYW1lMT",
+     "beat_seconds": 60,
+     "look": 10,
+     "expires_utc": 1765100150
+    }
+   ],
+   "invalid": [
+    {
+     "room": "short",
+     "inbox": "SW5ib3hfZmlsZV9uYW1lMT",
+     "expires_utc": 1765100000
+    },
+    {
+     "room": "Q2lyY3VpdF9yb29tX2lkMQ",
+     "inbox": "../../etc/passwd_xxxxx",
+     "expires_utc": 1765100000
+    }
+   ]
+  },
+  "beat": {
+   "valid": [
+    {
+     "expires_utc": 1765100150,
+     "beat_seconds": 60,
+     "look": 10,
+     "asks": [
+      {
+       "ask": "Q2lyY3VpdF9hc2tfaWQxMj",
+       "tag": "0123456789abcdef",
+       "name": "Lucas",
+       "role": "play",
+       "pubkey": "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw",
+       "age": 7
+      }
+     ]
+    }
+   ]
+  },
+  "ask": {
+   "valid": [
+    {
+     "ask": "Q2lyY3VpdF9hc2tfaWQxMj",
+     "watch": "V2F0Y2hfZmlsZV9uYW1lMT",
+     "look": 5,
+     "expires_utc": 1765100060
+    }
+   ]
+  },
+  "ask_state": {
+   "valid": [
+    {
+     "state": "waiting"
+    },
+    {
+     "state": "accepted",
+     "sealed": "WGmv9FBUlzLLqu1eXfmzCm2jHLDldCutWtShp2jxpntSWpYADmasICx9HfUBGL75zAvRqIXunlI-9GGYvZrcbBG1a7Xj09sHt68"
+    },
+    {
+     "state": "refused",
+     "reason": "full"
+    },
+    {
+     "state": "expired"
+    }
+   ],
+   "invalid": [
+    {
+     "state": "accepted"
+    },
+    {
+     "state": "accepted",
+     "sealed": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+    },
+    {
+     "state": "open"
+    }
+   ]
+  }
+ },
+ "files": {
+  "list": {
+   "date": 1765100000,
+   "file": {
+    "format": "rr-rooms",
+    "version": 1,
+    "generated_utc": 1765100000,
+    "refresh": 20,
+    "beat": 60,
+    "paused": false,
+    "rooms": [
+     {
+      "room": "Q2lyY3VpdF9yb29tX2lkMQ",
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "host": "Lucas",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "spectators": null,
+      "watching": null,
+      "age": 12
+     },
+     {
+      "room": "UHVibGljX3Jvb21faWQxMj",
+      "system": "md",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Streets of Rage 2",
+      "host": "Zoé",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 0,
+      "mode": "auto",
+      "kind": "public",
+      "late": true,
+      "state": "playing",
+      "ping_max_ms": null,
+      "spectators": 8,
+      "watching": 3,
+      "age": 4,
+      "address": "81.2.69.160:24611"
+     },
+     {
+      "room": "QmFkX3Jvb21fYWRkcmVzczE",
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "host": "Lucas",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "spectators": null,
+      "watching": null,
+      "age": 12,
+      "address": "81.2.69.160:24611"
+     },
+     {
+      "room": "QmFkX3Jvb21fcHJpdmF0ZTE",
+      "system": "md",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Streets of Rage 2",
+      "host": "Zoé",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 0,
+      "mode": "auto",
+      "kind": "public",
+      "late": true,
+      "state": "playing",
+      "ping_max_ms": null,
+      "spectators": 8,
+      "watching": 3,
+      "age": 4,
+      "address": "192.168.1.20:24611"
+     },
+     {
+      "room": "QmFkX3Jvb21fZG9jdW1lbnQx",
+      "system": "md",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Streets of Rage 2",
+      "host": "Zoé",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 0,
+      "mode": "auto",
+      "kind": "public",
+      "late": true,
+      "state": "playing",
+      "ping_max_ms": null,
+      "spectators": 8,
+      "watching": 3,
+      "age": 4,
+      "address": "203.0.113.7:24611"
+     },
+     {
+      "room": "QmFkX3Jvb21fb2xkX2FnZTEx",
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "host": "Lucas",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "spectators": null,
+      "watching": null,
+      "age": 200
+     },
+     {
+      "room": "QmFkX3Jvb21fc2VhdHMxMjM0",
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "host": "Lucas",
+      "converter": "1.15.0",
+      "seats_total": 9,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "spectators": null,
+      "watching": null,
+      "age": 12
+     },
+     {
+      "room": "QmFkX3Jvb21fbmFtZTEyMzQ1",
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "host": "<Lucas>",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "spectators": null,
+      "watching": null,
+      "age": 12
+     },
+     {
+      "room": "Q2lyY3VpdF9yb29tX2lkMQ",
+      "system": "nes",
+      "identity": "9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f9f",
+      "game": "Contra",
+      "host": "Lucas",
+      "converter": "1.15.0",
+      "seats_total": 2,
+      "seats_free": 1,
+      "mode": "auto",
+      "kind": "on_request",
+      "late": true,
+      "state": "lobby",
+      "ping_max_ms": 80,
+      "spectators": null,
+      "watching": null,
+      "age": 12
+     }
+    ]
+   },
+   "kept_rooms": [
+    "Q2lyY3VpdF9yb29tX2lkMQ",
+    "UHVibGljX3Jvb21faWQxMj"
+   ],
+   "dropped_rooms": [
+    {
+     "room": "QmFkX3Jvb21fYWRkcmVzczE",
+     "why": "an address on an on_request room"
+    },
+    {
+     "room": "QmFkX3Jvb21fcHJpdmF0ZTE",
+     "why": "a private address"
+    },
+    {
+     "room": "QmFkX3Jvb21fZG9jdW1lbnQx",
+     "why": "a documentation address (not global)"
+    },
+    {
+     "room": "QmFkX3Jvb21fb2xkX2FnZTEx",
+     "why": "older than 3 beats (180 s)"
+    },
+    {
+     "room": "QmFkX3Jvb21fc2VhdHMxMjM0",
+     "why": "seats_total above 4"
+    },
+    {
+     "room": "QmFkX3Jvb21fbmFtZTEyMzQ1",
+     "why": "markup in the pseudonym"
+    },
+    {
+     "room": "Q2lyY3VpdF9yb29tX2lkMQ",
+     "why": "the same room id twice"
+    }
+   ]
+  },
+  "inbox": {
+   "valid": [
+    {
+     "format": "rr-inbox",
+     "version": 1,
+     "n": 3,
+     "paused": false
+    }
+   ],
+   "invalid": [
+    {
+     "format": "rr-inbox",
+     "version": 2,
+     "n": 3,
+     "paused": false
+    },
+    {
+     "format": "rr-inbox",
+     "version": 1,
+     "n": -1,
+     "paused": false
+    }
+   ]
+  },
+  "watch": {
+   "valid": [
+    {
+     "format": "rr-watch",
+     "version": 1,
+     "state": "waiting"
+    },
+    {
+     "format": "rr-watch",
+     "version": 1,
+     "state": "answered"
+    }
+   ],
+   "invalid": [
+    {
+     "format": "rr-watch",
+     "version": 1,
+     "state": "accepted"
+    }
+   ]
+  }
+ },
+ "sealing": {
+  "room": "Q2lyY3VpdF9yb29tX2lkMQ",
+  "ask": "Q2lyY3VpdF9hc2tfaWQxMj",
+  "asker_private_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+  "asker_public": "B6N8vBQgk8i3VdwbEOhstCY3StFqqFPtC9_AsrhtHHw",
+  "ephemeral_private_hex": "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40",
+  "rr2_key": "RR2-040N2-0J5M1-G2600-1081G-81860-W40J2-GB1G6-GW3XX-2W",
+  "payload_hex": "0101510245a06023000102030405060708090a0b0c0d0e0fbd17",
+  "sealed": "WGmv9FBUlzLLqu1eXfmzCm2jHLDldCutWtShp2jxpntSWpYADmasICx9HfUBGL75zAvRqIXunlI-9GGYvZrcbBG1a7Xj09sHt68",
+  "info": "RR-M2-answer-1",
+  "sealed_bytes": 74
+ }
+}
