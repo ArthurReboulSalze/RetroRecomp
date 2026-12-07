@@ -119,6 +119,27 @@ class FlowTests(Base):
         self.assertEqual(self.site.rooms, {})
 
 
+class InboxMarkerTests(Base):
+    def test_any_change_of_the_inbox_marker_is_a_move_even_backwards(self):
+        """Contract draft 7: `n` is the room's sequence on the site, a change marker; file writes may land out of order."""
+        listing = online_rooms.HostListing(self.host, lambda: offer(), jitter=lambda: 0.5)
+        listing.start()
+        self.run_for(15, listing.step)
+        (room,) = self.site.rooms.values()
+        beats = self.site.counts['beat']
+        with self.site.lock:
+            room['n'] = 5
+            self.site._write_inbox(room)
+        self.run_for(20, listing.step, start=15.0)
+        self.assertEqual(self.site.counts['beat'], beats + 1, 'a move: one beat')
+        with self.site.lock:
+            room['n'] = 3                       # an older write landed last
+            self.site._write_inbox(room)
+        self.run_for(20, listing.step, start=35.0)
+        self.assertEqual(self.site.counts['beat'], beats + 2, 'backwards is a move too, never a failure')
+        self.assertEqual(listing.look.failures, 0)
+
+
 class BudgetTests(Base):
     """Contract §7: the request budget per state, counted at the site over 10 simulated minutes."""
 

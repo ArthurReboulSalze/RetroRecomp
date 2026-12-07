@@ -377,13 +377,16 @@ class HostListing:
             self.look.ok(now)
             return True
         found = rules.parse_inbox(data) if status == 200 else None
-        if found is None or (self.inbox_n is not None and found[0] < self.inbox_n):
+        if found is None:
             self.inbox_since = None
             self.look.failed(now)
             self.beat.soon(now)                 # resync with one beat
             return True
         count, paused = found
         self.inbox_since = modified
+        # `n` is a change marker, not a count (contract draft 7): any value other than the last one seen is a move, a
+        # smaller one too (the site's file writes may land out of order). The first read beats once, so that an ask that
+        # came between the publish and that read is not left for the keep-alive.
         moved = self.inbox_n is not None and count != self.inbox_n
         first = self.inbox_n is None and count > 0
         self.inbox_n = count

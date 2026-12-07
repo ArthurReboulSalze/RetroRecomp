@@ -314,11 +314,12 @@ def parse_list(data, date: float | None) -> ListView | None:
 
 
 def parse_inbox(data) -> tuple | None:
-    """(n, paused) of a room's inbox file, or None."""
+    """(n, paused) of a room's inbox file, or None. `n` is a change marker (the room's sequence on the site, contract
+    draft 7), compared for difference only."""
     raw = load_json(data, FILE_LIMIT)
     if raw is None or raw.get('format') != INBOX_FORMAT or raw.get('version') != VERSION:
         return None
-    count, paused = _int(raw.get('n'), 0, 1 << 31), _bool(raw.get('paused'))
+    count, paused = _int(raw.get('n'), 0, (1 << 53) - 1), _bool(raw.get('paused'))
     return None if count is None or paused is None else (count, paused)
 
 
