@@ -98,7 +98,7 @@ def build(out: Path) -> Path:
 def run_case(executable: Path, name: str, timeout: int = HANG_SECONDS) -> tuple[dict, list[str], str]:
     """One process: the JSON line of checks.c, the kit's [host] lines and the base file it left."""
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen', SDL_RENDER_VSYNC='0',
-               RETRORECOMP_HOST_TEST_FRAMES=str(FRAMES[name]), RETRORECOMP_HOST_TEST_NO_AUDIO='1', **REAL_PADS_OFF)
+               RETRORECOMP_HOST_TEST_FRAMES=str(FRAMES[name]), RETRORECOMP_HOST_TEST_NO_AUDIO='1', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     for key in ('SDL_RENDER_DRIVER', 'RETRORECOMP_HOST_TEST_RENDERER_FAIL', 'RETRORECOMP_HOST_TEST_RETRY_DRIVER',
                 'RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_TIMING_REPORT', 'RETRO_RECOMP_SETTINGS', 'RETRORECOMP_NETPLAY_PIPE'):
         env.pop(key, None)

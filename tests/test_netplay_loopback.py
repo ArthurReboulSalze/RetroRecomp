@@ -62,7 +62,7 @@ class LoopbackTests(unittest.TestCase):
         reason = selftest.fake.ready() or loopback_refused()
         if reason:
             self.skipTest(reason)
-        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        executable = selftest.fake.build(ROOT / '.build/netplay-loopback-fake')
         out = Path(tempfile.mkdtemp(prefix='room-', dir=ROOT / '.build'))
         secret = invitation.new_secret()
         game_env = dict(selftest.HIDDEN, SESSION_FAKE_HZ='60')

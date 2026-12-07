@@ -11,8 +11,8 @@ session the host's Shift+F1 is a request in its LOCAL and the machine restarts o
 guest's is refused); the match's state (the host's F8 / F9: requests in its LOCALs, saved and loaded only on the worker's
 RUN, again after a correction; a guest's refused; a load with nothing saved ends the session). Runs under SDL's
 dummy video and audio drivers (no window, no sound device). Needs the C toolchain and the pinned static SDL2 of `.deps`;
-nothing is written outside DIR (default .build/hostkit-session-selftest). Several minutes on a busy PC (490 s, build
-included, with every core at 100 %, 20 Nov 2026).
+nothing is written outside DIR (default .build/hostkit-session-selftest). About 35 s on a quiet PC (build included, the ending
+message short: ENDING_MS); 490 s with every core at 100 % before that (20 Nov 2026).
 """
 from __future__ import annotations
 
@@ -43,6 +43,9 @@ WAIT_SECONDS = 120
 # The whole run (build and 29 scenarios, one game start each, a frame-by-frame exchange through the pipes): 490 s with every
 # core at 100 % (20 Nov 2026), so 600 s was too near; a hang bound, not a speed.
 HANG_SECONDS = 1200
+# A player reads why the match ended for 3.5 s before the game closes (rrhk_session.inc). The fake is built with a short one:
+# every scenario ends a game, and waiting the full message out each time was most of this check's time (250 s of 270).
+ENDING_MS = 200
 
 
 def ready() -> str | None:
@@ -69,7 +72,7 @@ def cmake_text() -> str:
         f'add_executable(session_fake "{(ROOT / "tools/hostkit_session/fake.c").as_posix()}" {shell} '
         f'"{native}/platform_io.c" "{native}/retro_menu.c")',
         f'target_include_directories(session_fake PRIVATE "{native}")',
-        'target_compile_definitions(session_fake PRIVATE _CRT_SECURE_NO_WARNINGS)',
+        f'target_compile_definitions(session_fake PRIVATE _CRT_SECURE_NO_WARNINGS RRHK_SESSION_ENDING_MS={ENDING_MS})',
         'target_link_libraries(session_fake PRIVATE SDL2::SDL2-static)',
         'if(NOT MSVC)\n  target_link_libraries(session_fake PRIVATE m)\nendif()']) + '\n'
 
@@ -514,9 +517,9 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     assert code == 0 and int(result['frames']) == 20, (code, result, text)
     assert 'pipe is closed' in text, text
     seconds = time.perf_counter() - started
-    # The message stays 3.5 s on SDL's clock, then the game closes by itself (finish() holds the hang bound): about 3.5 s on a
-    # quiet PC, more under load (a starved frame, a slow exit), never less.
-    assert 3.0 < seconds, seconds
+    # The message stays ENDING_MS on SDL's clock (3.5 s in a game), then the game closes by itself (finish() holds the hang
+    # bound): about that long on a quiet PC, more under load (a starved frame, a slow exit), never less.
+    assert ENDING_MS / 1000 <= seconds, seconds
     passed.append(f'pipe lost: message shown, closed by itself in {seconds:.1f} s')
 
     # 8b. A menu opened by the player asks everyone to pause; closing it while paused is reported, and the game resumes.

@@ -715,7 +715,9 @@ static void local_axes(const RrhkMachine *m, uint64_t input_frame, int8_t out[RR
 
 /* The session is over (lost, refused, stopped): the reason stays on screen about 3.5 s (events polled, pictures presented, no
  * frame run), then the game closes. Never a window that simply vanishes. */
+#ifndef RRHK_SESSION_ENDING_MS      /* the self-tests build with a short one: the message is checked, not its 3.5 s */
 #define RRHK_SESSION_ENDING_MS 3500
+#endif
 /* The in-game chat (rrhk_chat.inc, included at the end of this file). */
 static bool chat_show(const uint8_t *payload, uint16_t length);
 static void chat_turn(int turn, const char *name);

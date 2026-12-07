@@ -876,11 +876,14 @@ class WindowHandlerTests(unittest.TestCase):
 
     def test_the_file_entry_reaches_apply(self):
         from types import SimpleNamespace
+        import time
         from unittest.mock import patch
         from retrorecomp.gui_queue import QueueMixin
         stub, _, _ = self.window()
         stub.patching = False
-        stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: call())
+        # after() waits its delay, as Tk's does: called at once, the poll called itself until the patch thread ended, past the
+        # recursion limit when the thread was slow to run (every core busy).
+        stub.app = SimpleNamespace(winfo_exists=lambda: True, after=lambda ms, call: (time.sleep(ms / 1000), call()))
         stub.patch_finished = lambda outcome: None
         stub.items['row1'] = SimpleNamespace(path=Path('Synth (USA).smc'), system='snes', title='Synth')
         with patch('retrorecomp.gui_queue.filedialog.askopenfilenames', return_value=('old.ips',)), \
