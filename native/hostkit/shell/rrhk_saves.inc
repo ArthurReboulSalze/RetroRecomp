@@ -163,6 +163,7 @@ static void saves_read(SDL_Renderer *ren, int index) {
     const size_t size = (size_t)w * h * 4;
     /* a size its file could hold: as it is (version 1) or packed (version 2, PACK_RATIO_MOST), checked before the allocation */
     const bool possible = version == 1 ? length - 28 == size : version == 2 && size <= (uint64_t)(length - 28) * PACK_RATIO_MOST;
+    if (version == 2 && w && h && w <= SAVES_PICTURE_MAX && h <= SAVES_PICTURE_MAX && !possible) ++rrhk_pack_refused;
     uint32_t *pixels = w && h && w <= SAVES_PICTURE_MAX && h <= SAVES_PICTURE_MAX && possible ? (uint32_t *)malloc(size) : NULL;
     /* version 1 (the first days of the menu): the pixels as they are; 2: packed (rrhk_pack.inc) */
     const bool whole = pixels && (version == 1 ? length - 28 == size && memcpy(pixels, file + 28, size) :

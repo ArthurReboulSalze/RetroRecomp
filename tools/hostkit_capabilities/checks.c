@@ -1533,7 +1533,12 @@ static void console_fkeys_script(void) {
  * machine's state is one number, written and read by its state_file. */
 static int slot_value, slot_loads;
 static int slot_wait;              /* frames waited for the pad's event */
+static bool slot_fail_writes;       /* D60, review S5: the machine cannot write its state */
+static int slot_rewinding;          /* D60, review S5: states written or read while a rewind had the side effects off */
+static bool rewind_effects = true;
 static bool slot_file(const wchar_t *path, bool load) {
+    if (!rewind_effects) ++slot_rewinding;
+    if (!load && slot_fail_writes) return false;
     FILE *file = rr_fopen(path, load ? L"rb" : L"wb");
     if (!file) return false;
     bool ok = load ? fread(&slot_value, sizeof slot_value, 1, file) == 1 : fwrite(&slot_value, sizeof slot_value, 1, file) == 1;
@@ -1668,6 +1673,66 @@ static void deferred_script(void) {
     case 9: CHECK(slot_loads == deferred_loads + 1 && slot_value == 3); saves_shots_clean(); stop = true; break;     /* read as before */
     default: break;
     }
+}
+/* D60, the review's S5: no save menu in a session; a save the machine fails leaves the slot as it was, and nothing beside it; a
+ * packed state and a picture asking for more than their file could give are refused by that bound (rrhk_pack_refused), before the
+ * 512 MB and 16384-pixel caps. */
+static void s5_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    static int refused;
+    switch (step++) {
+    case 0: {
+        rrhk_session_on = true; CHECK(!rrhk_saves_offered()); rrhk_session_on = false;
+        CHECK(rrhk_saves_offered());
+        saves_shots_clean();
+        /* slot 2: a packed state claiming 1 MB from 100 bytes; slot 3: a picture claiming 4096 x 4096 from 60 bytes (both read
+         * as the page opens or loads, so written before it first opens) */
+        static uint8_t bomb[12 + 100], picture[28 + 60];
+        memset(bomb, 0, sizeof bomb); memcpy(bomb, "RRZS", 4); bomb[4] = 1; bomb[10] = 0x10;      /* 0x100000 bytes */
+        FILE *file = rr_fopen(L"capabilities.state.slot2", L"wb");
+        if (file) { fwrite(bomb, 1, sizeof bomb, file); fclose(file); }
+        memset(picture, 0, sizeof picture); memcpy(picture, "RRSS", 4); picture[4] = 2; picture[9] = 0x10; picture[13] = 0x10;
+        file = rr_fopen(L"capabilities.state.slot3", L"wb");
+        if (file) { fwrite(&slot_value, sizeof slot_value, 1, file); fclose(file); }
+        file = rr_fopen(L"capabilities.state.slot3.shot", L"wb");
+        if (file) { fwrite(picture, 1, sizeof picture, file); fclose(file); }
+        refused = rrhk_pack_refused;
+        slot_value = 7; open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S);
+        break;
+    }
+    case 3: CHECK(slot_read(L"capabilities.state.slot1") == 7); slot_fail_writes = true; slot_value = 9; key(SDL_SCANCODE_S); break;
+    case 6:
+        slot_fail_writes = false;
+        CHECK(ui->menu == RRHK_MENU_SAVES && slot_read(L"capabilities.state.slot1") == 7);       /* the slot as it was */
+        CHECK(!strcmp(ui->status, rr_tr("Cannot save game state")));
+        CHECK(!rr_exists(L"capabilities.state.slot1.new") && !rr_exists(L"capabilities.state.slot1.new.raw"));
+        slot_wait = slot_loads;
+        key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);                       /* slot 2 */
+        break;
+    case 9:
+        CHECK(ui->menu == RRHK_MENU_SAVES && slot_loads == slot_wait);          /* slot 2 refused, the game untouched */
+        CHECK(rrhk_pack_refused == refused + 2);                                  /* by the bound: slot 3's picture and slot 2 */
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+        break;
+    case 11: saves_shots_clean(); stop = true; break;
+    default: break;
+    }
+}
+/* D60, the review's S5 and contract 4: a save asked as the menu opens over a held rewind is served only once the rewind has
+ * stopped (the side effects back on), never in a rewound frame. */
+static void rewind_save_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 1) { if (!rrhk_rewind_on()) rrhk_rewind_cycle(); CHECK(rrhk_rewind_on()); saves_shots_clean(); }
+    else if (s == 60) ui->rewind_hold = 1;                                           /* Backspace held: rewinding */
+    else if (s == 70) {
+        CHECK(!rewind_effects);
+        slot_rewinding = 0; slot_value = 4;
+        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S);
+    } else if (s == 80) {
+        CHECK(slot_read(L"capabilities.state.slot1") == 4 && slot_rewinding == 0);
+        ui->rewind_hold = 0; key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+    } else if (s == 84) { saves_shots_clean(); stop = true; }
 }
 static void saves_script(void) {
     RrhkUi *ui = rrhk_ui();
@@ -2903,7 +2968,6 @@ static void smaller_script(void) {
  * from there, with the side effects back on; a save write is a wall the rewind does not cross; no row on a machine without the
  * flag (the other scripts' machines). */
 static uint32_t rewind_save_image;
-static bool rewind_effects = true;
 static uint64_t rewind_mark, rewind_low;
 static int rewind_bound_calls;
 static size_t rewind_bound(void) { ++rewind_bound_calls; return sizeof(uint64_t); }
@@ -3495,6 +3559,9 @@ int main(int argc, char **argv) {
     begin(deferred_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 10);
+    begin(s5_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 12);
     plain.state_file = quick_file;
 
     /* 11. 1.7.6: a stick direction bound to a game row. */
@@ -3568,6 +3635,14 @@ int main(int argc, char **argv) {
         CHECK(step >= 367);
         CHECK(rewind_effects);                  /* closed while held: the side effects came back for the exit save */
         CHECK(rr_ini_set(L"Test3D.Options", L"rewind", L"0", rrhk_ui()->ini_file));
+        {   RrhkMachine saving = back;          /* D60: the save menu over a held rewind (review S5) */
+            saving.state_path = quick_path; saving.state_ready = quick_ready; saving.state_file = slot_file;
+            saves_machine = &saving;
+            begin(rewind_save_script);
+            CHECK(rrhk_main(&saving, "Capabilities", 2) == 0);
+            CHECK(step >= 85);
+            CHECK(rr_ini_set(L"Test3D.Options", L"rewind", L"0", rrhk_ui()->ini_file));
+        }
         begin(rewind_work_memory_script);
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
         CHECK(step >= 261);
