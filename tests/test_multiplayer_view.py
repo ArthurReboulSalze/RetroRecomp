@@ -312,15 +312,15 @@ class MultiplayerWindowTest(unittest.TestCase):
 
             def walk(widget):
                 for child in widget.winfo_children():
-                    if isinstance(child, ttk.Button) and child.cget('style') in ('MpGold.TButton', 'MpSoft.TButton'):
+                    if isinstance(child, ttk.Button) and child.cget('style') in ('MpRowGold.TButton', 'MpRowSoft.TButton'):
                         found.append((child.cget('text'), child.cget('style'), child))
                     walk(child)
             walk(row)
             return found
         nadia_buttons, karl_buttons = buttons('Nadia'), buttons('Karl')
         self.assertEqual([(text, style) for text, style, _ in nadia_buttons],
-                         [(tr('mp_let_in', 'fr'), 'MpGold.TButton'), (tr('mp_let_watch', 'fr'), 'MpSoft.TButton')])
-        self.assertEqual([(text, style) for text, style, _ in karl_buttons], [(tr('mp_invite_play', 'fr'), 'MpGold.TButton')])
+                         [(tr('mp_let_in', 'fr'), 'MpRowGold.TButton'), (tr('mp_let_watch', 'fr'), 'MpRowSoft.TButton')])
+        self.assertEqual([(text, style) for text, style, _ in karl_buttons], [(tr('mp_invite_play', 'fr'), 'MpRowGold.TButton')])
         nadia_buttons[0][2].invoke()
         nadia_buttons[1][2].invoke()
         karl_buttons[0][2].invoke()

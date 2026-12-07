@@ -309,6 +309,9 @@ class PublishTests(unittest.TestCase):
         walk(view.seat_box)
         self.assertIn(tr('mp_invite_play', 'fr'), buttons)
         self.assertIn(tr('mp_online_block', 'fr'), buttons)
+        # a row's small buttons: their corners are the row's colour, never the card's (Arthur, 7 Dec 2026)
+        self.assertEqual({buttons[tr(key, 'fr')].cget('style') for key in ('mp_invite_play', 'mp_online_block')},
+                         {'MpRowGold.TButton', 'MpRowSoft.TButton'})
         buttons[tr('mp_invite_play', 'fr')].invoke()
         self.assertIn(('invite_to_play', 1), view.controller.calls)
         with patch('retrorecomp.multiplayer_online.messagebox.askyesno', return_value=True):

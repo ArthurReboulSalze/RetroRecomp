@@ -102,8 +102,10 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         window.title(self.tr('mp_title'))
         window.configure(bg=BG)
         center_dialog(window, app.app, WIDTH, HEIGHT)
-        # the smallest size at which nothing of the room is cut off (its columns scroll below it): Arthur's room, 7 Dec 2026
-        window.minsize(*fit_size(window, 880, 700))
+        # 900 x 740, at least 880 x 600 (small screens; Arthur wants short windows): below its natural height the room's left
+        # and right columns scroll and its chat keeps its size, so nothing is cut off; narrower than 880, the game cell beside
+        # the round button would cut its controls' names
+        window.minsize(*fit_size(window, 880, 600))
         window.protocol('WM_DELETE_WINDOW', self.ask_close)
         # back to the front (from Windows' firewall page, say): a firewall read as blocking is read again soon
         window.bind('<FocusIn>', lambda event: self.firewall_focus(event), add='+')
@@ -145,6 +147,9 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         look.pill_button('MpGhostWarn', WARN, c['hover'], c['muted'], WARN, 12, outline=c['border'])
         look.pill_button('MpSoft', c['button'], c['hover'], c['text'], CARD, 12)
         look.pill_button('MpSeatButton', CARD, c['hover'], c['text'], CARD2, 9, padding=(4, 2))
+        # a player row's small buttons (Block, Let in, Watch): small, their corners the row's colour (Arthur, 7 Dec 2026)
+        look.pill_button('MpRowSoft', CARD2, c['hover'], c['text'], CARD2, 9, outline=c['border'], size=9, padding=(8, 2))
+        look.pill_button('MpRowGold', c['gold'], c['gold_hover'], c['gold_text'], CARD2, 9, size=9, bold=True, padding=(8, 2))
         look.pill_button('MpGhostBg', BG, c['hover'], c['muted'], BG, 12, outline=c['border'])
         look.segment('MpSeg', DEEP, c['gold'], c['hover'])
         style = look.style
