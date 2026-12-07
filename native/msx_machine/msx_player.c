@@ -453,6 +453,9 @@ static int setup_machine(void)
         device.sram_bit = RR_MSX_SRAM_BIT;
     }
     msx_set_device(&machine, 1, 0, device);
+#if RR_MSX_SOUNDCART
+    msx_set_sound_cartridge(&machine, 1, 0, sound_cartridge_ram, RR_MSX_SOUNDCART == 2 ? MSX_SCCI_HIGH : MSX_SCCI_LOW);   /* the cartridge slot of a disk game */
+#endif
 #if RR_MSX_DISKS
     size_t disks_size = 0;
     const uint8_t *disks = rr_resource(106, &disks_size);

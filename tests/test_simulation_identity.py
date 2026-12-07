@@ -285,7 +285,7 @@ class ProfileDeclarationsTest(unittest.TestCase):
                     self.assertIsNotNone(key.default, key.name)
                     declared.setdefault(profile.id, []).append(key.name)
         self.assertEqual(declared, {'x68': ['x68_ram'], 'atarist': ['atarist_timer_d'], 'scummvm': ['scummvm_choice'],
-                                    'msx2': ['msx2_ram'], 'msx2plus': ['msx2plus_ram']})
+                                    'msx2': ['msx2_ram'], 'msx2plus': ['msx2plus_ram', 'msx2plus_soundcart']})
 
     def test_the_pc_engine_names_the_module_its_build_compiled(self):
         profile = get_profile('pce')

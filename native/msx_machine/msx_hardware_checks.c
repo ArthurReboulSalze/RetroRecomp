@@ -457,6 +457,161 @@ static void scc_checks(void)
     check("SCC: channels 4 and 5 share one wave (2 x 64 x 15 >> 4)", msx_scc_step(s, 0), 120);
 }
 
+
+/* Konami's Sound Cartridge: the figures are the cartridge description's (BiFi, as the MSX Resource Center keeps it) and what SD Snatcher's
+ * detection does with it; the expected number is written next to each check. The memory is read only until a RAM mode lets it be written,
+ * so `poke` goes through mode 10h. */
+static uint8_t scci_ram[0x10000];
+
+static void sound_cartridge(int layout)
+{
+    msx_init(&m, MSX_LINES_NTSC);
+    msx_set_sound_cartridge(&m, 1, 0, scci_ram, layout);
+    msx_out(&m, 0xA8, 0x55);
+}
+
+static long rd(uint16_t address) { return msx_read(&m, address); }
+
+static void poke_ram(uint16_t address, uint8_t value)
+{
+    uint8_t mode = m.slot[1][0].scci_mode;
+    msx_write(&m, 0xBFFE, 0x10);
+    msx_write(&m, address, value);
+    msx_write(&m, 0xBFFE, mode);
+}
+
+static void sound_cartridge_checks(void)
+{
+    /* The Snatcher layout: RAM at bank values 0-7. After a reset the banks show areas 0-3 of it. */
+    sound_cartridge(MSX_SCCI_LOW);
+    check("cartridge: Snatcher layout, powered-on RAM reads 00h", rd(0x4000), 0x00);
+    poke_ram(0x4000, 0x11); poke_ram(0x6000, 0x22); poke_ram(0x8000, 0x33); poke_ram(0xA000, 0x44);
+    check("cartridge: bank 1 shows area 0", rd(0x4000), 0x11);
+    check("cartridge: bank 2 shows area 1", rd(0x6000), 0x22);
+    check("cartridge: bank 3 shows area 2", rd(0x8000), 0x33);
+    check("cartridge: bank 4 shows area 3", rd(0xA000), 0x44);
+    check("cartridge: nothing at 0000h", rd(0x0000), 0xFF);
+    check("cartridge: nothing at C000h", rd(0xC000), 0xFF);
+    msx_write(&m, 0x4000, 0x99);
+    check("cartridge: in bank-select mode the memory is read only (a write changes nothing)", rd(0x4000), 0x11);
+    msx_write(&m, 0x5000, 1);
+    check("cartridge: bank 1 value 1 shows area 1", rd(0x4000), 0x22);
+    msx_write(&m, 0x5000, 8);
+    check("cartridge: Snatcher layout, value 8 shows nothing (FFh)", rd(0x4000), 0xFF);
+    msx_write(&m, 0x5000, 0x10);
+    check("cartridge: bits 7-4 of a bank value are ignored (10h is area 0)", rd(0x4000), 0x11);
+    msx_write(&m, 0x7000, 0);
+    check("cartridge: bank 2 register is at 7000h (area 0)", rd(0x6000), 0x11);
+    msx_write(&m, 0x7000, 1);
+    msx_write(&m, 0x9000, 0x0F);
+    check("cartridge: bank 3 register is at 9000h (area 15 shows nothing)", rd(0x8000), 0xFF);
+    msx_write(&m, 0xB000, 3);
+    check("cartridge: bank 4 register is at B000h", rd(0xA000), 0x44);
+    msx_write(&m, 0xB7FF, 0);
+    check("cartridge: a write anywhere in B000h-B7FFh selects bank 4", rd(0xA000), 0x11);
+
+    /* The SD Snatcher layout: RAM at 8-15, banks show nothing after a reset. */
+    sound_cartridge(MSX_SCCI_HIGH);
+    check("cartridge: SD Snatcher layout, banks 0-3 show nothing", rd(0x4000), 0xFF);
+    msx_write(&m, 0x5000, 8);
+    poke_ram(0x4000, 0x33);
+    check("cartridge: SD Snatcher layout, value 8 shows RAM area 0", rd(0x4000), 0x33);
+    msx_write(&m, 0x5000, 0);
+    check("cartridge: SD Snatcher layout, value 0 shows nothing", rd(0x4000), 0xFF);
+    msx_write(&m, 0x5000, 0x18);
+    check("cartridge: SD Snatcher layout, 18h is area 8 (bit 4 ignored)", rd(0x4000), 0x33);
+    msx_write(&m, 0x9000, 0x0F); poke_ram(0x9FFF, 0x77);
+    check("cartridge: SD Snatcher layout, value 15 shows RAM area 7", rd(0x9FFF), 0x77);
+
+    /* The mode register. Markers: area 0 = 11h, 1 = 22h, 2 = 33h, 3 = 44h at their first byte, area 7 = 77h. */
+    sound_cartridge(MSX_SCCI_LOW);
+    poke_ram(0x4000, 0x11); poke_ram(0x6000, 0x22); poke_ram(0x8000, 0x33); poke_ram(0xA000, 0x44);
+    msx_write(&m, 0x5000, 7); poke_ram(0x4000, 0x77); msx_write(&m, 0x5000, 0);
+    msx_write(&m, 0xBFFE, 0x10);
+    check("mode 10h: bank 1 keeps its area 0", rd(0x4000), 0x11);
+    msx_write(&m, 0x5000, 7);
+    check("mode 10h: the bank registers stop (bank 1 still area 0)", rd(0x4000), 0x11);
+    check("mode 10h: the write to 5000h went to the RAM", rd(0x5000), 0x07);
+    msx_write(&m, 0xBFFF, 0x00);
+    check("mode 00h (written at BFFFh): bank 1 still area 0", rd(0x4000), 0x11);
+    check("mode 00h: the RAM at 5000h kept the byte written in RAM mode", rd(0x5000), 0x07);
+    msx_write(&m, 0x5000, 1);
+    check("mode 00h: the bank registers work again", rd(0x4000), 0x22);
+    msx_write(&m, 0x5000, 0);
+    msx_write(&m, 0xBFFE, 0x02);
+    msx_write(&m, 0x6001, 0x5E); msx_write(&m, 0x8001, 0x5F);
+    check("mode 02h: bank 2 is RAM, a write is kept", rd(0x6001), 0x5E);
+    check("mode 02h: bank 3 is not, a write changes nothing", rd(0x8001), 0x00);
+    msx_write(&m, 0x7000, 5);
+    check("mode 02h: bank 2 is RAM, so a write at 7000h is data: the bank keeps area 1 (openMSX 22.0 does the same, 256 modes)", rd(0x6001), 0x5E);
+    check("mode 02h: the byte written at 7000h is in the RAM", rd(0x7000), 0x05);
+    msx_write(&m, 0x5000, 3);
+    check("mode 02h: bank 1 is not RAM, its register works (area 3)", rd(0x4000), 0x44);
+    msx_write(&m, 0x5000, 0);
+    msx_write(&m, 0xBFFE, 0x04); msx_write(&m, 0x8002, 0x12);
+    check("mode 04h (bit 5 clear): bank 3 is not RAM", rd(0x8002), 0x00);
+    msx_write(&m, 0xBFFE, 0x24); msx_write(&m, 0x8002, 0x12);
+    check("mode 24h: bank 3 is RAM (SCC+ mode)", rd(0x8002), 0x12);
+    msx_write(&m, 0xBFFE, 0x24); msx_write(&m, 0xA002, 0x13);
+    check("mode 24h: bank 4 is never forced by the mode bits", rd(0xA002), 0x00);
+    msx_write(&m, 0xBFFE, 0x10);
+    msx_write(&m, 0xBFFD, 0x99); msx_write(&m, 0xBFFE, 0x10);
+    check("mode register: BFFDh is RAM", rd(0xBFFD), 0x99);
+    check("mode register: a read at BFFEh gives the memory, not the register (00h there)", rd(0xBFFE), 0x00);
+    sound_cartridge(MSX_SCCI_HIGH);
+    msx_write(&m, 0xBFFE, 0x10); msx_write(&m, 0x4000, 0x31);
+    check("mode 10h on the SD layout: banks 0-3 show nothing, so there is nothing to write", rd(0x4000), 0xFF);
+
+    /* The sound chip, SCC mode: bank 3 value xx111111 opens 9800h-9FDFh. On the SD layout that value is RAM area 7 underneath. */
+    sound_cartridge(MSX_SCCI_HIGH);
+    msx_write(&m, 0x9000, 0x0F); poke_ram(0x9800, 0x55);
+    check("SCC mode: with bank 3 at 0Fh, 9800h is the memory", rd(0x9800), 0x55);
+    msx_write(&m, 0x9000, 0x3F);
+    check("SCC mode: bank 3 at 3Fh opens the chip, whose wave reads 0, not the memory's 55h", rd(0x9800), 0x00);
+    poke_ram(0x9FE0, 0x5A);
+    msx_write(&m, 0x9800, 100); msx_write(&m, 0x9801, 0x9C);
+    check("SCC mode: wave of channel 1 reads back 100", rd(0x9800), 100);
+    check("SCC mode: and -100", rd(0x9801), 0x9C);
+    msx_write(&m, 0x9860, 64);
+    check("SCC mode: a write to channel 4's wave fills channel 5's (view at 98A0h)", rd(0x98A0), 64);
+    msx_write(&m, 0x9886, 0); msx_write(&m, 0x9888, 0); msx_write(&m, 0x988F, 0x18);
+    MsxScc *s = &m.slot[1][0].scc;
+    check("SCC mode: channels 4 and 5 play 64 each at volume 15 (2 x 64 x 15 >> 4)", msx_scc_step(s, 0), 120);
+    check("SCC mode: the window ends at 9FDFh (9FE0h is the memory)", rd(0x9FE0), 0x5A);
+    msx_write(&m, 0xBFFE, 0x10);
+    msx_write(&m, 0x9801, 0x21);
+    msx_write(&m, 0xBFFE, 0x00);
+    check("RAM mode: a write in the chip's window goes to the memory, not the chip (the wave still reads -100)", rd(0x9801), 0x9C);
+    msx_write(&m, 0xBFFE, 0x20);
+    check("SCC+ mode: the window of SCC mode closes (9801h is the memory: 21h)", rd(0x9801), 0x21);
+
+    /* SCC+ mode: bank 4 with bit 7 opens B800h-BFDFh, five waves of their own. */
+    sound_cartridge(MSX_SCCI_LOW);
+    msx_write(&m, 0xBFFE, 0x20); msx_write(&m, 0xB000, 0x80);
+    msx_write(&m, 0xB860, 11); msx_write(&m, 0xB880, 77);
+    check("SCC+ mode: channel 4 wave at B860h", rd(0xB860), 11);
+    check("SCC+ mode: channel 5 has a wave of its own at B880h", rd(0xB880), 77);
+    msx_write(&m, 0xB860, 33);
+    check("SCC+ mode: a write to channel 4 does not reach channel 5", rd(0xB880), 77);
+    msx_write(&m, 0xB8A6, 0); msx_write(&m, 0xB8A8, 0); msx_write(&m, 0xB8AF, 0x10);
+    s = &m.slot[1][0].scc;
+    check("SCC+ mode: channel 5 alone plays its own wave (77 x 15 >> 4 = 72)", msx_scc_step(s, 0), 72);
+    msx_write(&m, 0xB8AF, 0x08);
+    check("SCC+ mode: channel 4 alone plays its wave (33 x 15 >> 4 = 30)", msx_scc_step(s, 0), 30);
+    msx_write(&m, 0xB8AD, 8); msx_write(&m, 0xB8A6, 0);
+    check("SCC+ mode: volume 8 on channel 4, taken at the period write (33 x 8 >> 4 = 16)", msx_scc_step(s, 0), 16);
+    msx_write(&m, 0xB8BF, 0x00);
+    check("SCC+ mode: B8B0h-B8BFh mirror the registers (B8BFh is the switches)", msx_scc_step(s, 0), 0);
+    poke_ram(0xBFE0, 0x61);
+    check("SCC+ mode: the window ends at BFDFh (BFE0h is the memory)", rd(0xBFE0), 0x61);
+    msx_write(&m, 0xBFFE, 0x3F);
+    check("mode 3Fh (RAM, SCC+): the registers read, the wave is still 33", rd(0xB860), 33);
+    msx_write(&m, 0xB860, 0x44);
+    check("mode 3Fh: a write there goes to the memory, not the chip", rd(0xB860), 33);
+    msx_write(&m, 0xBFFE, 0x00);
+    check("mode 00h with bank 4 at area 0: the byte written in RAM mode is there", rd(0xB860), 0x44);
+}
+
 static uint8_t font[0x40000];
 
 static void kanji_checks(void)
@@ -549,6 +704,7 @@ int main(void)
     sound_checks();
     cartridge_checks();
     scc_checks();
+    sound_cartridge_checks();
     kanji_checks();
     media_request_checks();
     printf("%s: %d failure(s)\n", failures ? "FAIL" : "PASS", failures);

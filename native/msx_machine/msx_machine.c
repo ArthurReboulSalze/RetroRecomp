@@ -25,6 +25,15 @@ static void rebuild_regions(MsxMachine *m)
             uint8_t *base = m->mapper.ram + (uint32_t)m->mapper.reg[page] * 0x4000u + ((uint32_t)(i & 1) << 13);
             r->read = base;
             r->write = base;
+        } else if (d->kind == MSX_DEV_ROM && d->mapper == MSX_MAPPER_SCCPLUS && d->ram) {
+            /* The Sound Cartridge: RAM in the four banks at 4000h-BFFFh; writes always reach the device (bank registers, the mode
+             * register, the sound chip), and a region whose window answers from the chip is read through it. */
+            if (i >= 2 && i < 6) {
+                r->device = 1;
+                int window = i == 4 ? msx_scci_window(d, 0) : i == 5 ? msx_scci_window(d, 1) : 0;
+                if (d->block[i] >= 0 && !window)
+                    r->read = d->ram + (uint32_t)d->block[i] * 0x2000u;
+            }
         } else if (d->kind == MSX_DEV_ROM && d->rom) {
             if (d->block[i] >= 0)
                 r->read = d->rom + (uint32_t)d->block[i] * 0x2000u;
@@ -44,7 +53,8 @@ void msx_rebuild_layout(MsxMachine *m)
     m->scc_count = 0;
     for (int p = 0; p < 4; ++p)
         for (int s = 0; s < 4; ++s)
-            if (m->slot[p][s].kind == MSX_DEV_ROM && m->slot[p][s].mapper == MSX_MAPPER_KONAMI_SCC && m->scc_count < 4)
+            if (m->slot[p][s].kind == MSX_DEV_ROM && (m->slot[p][s].mapper == MSX_MAPPER_KONAMI_SCC || m->slot[p][s].mapper == MSX_MAPPER_SCCPLUS)
+                && m->scc_count < 4)
                 m->scc[m->scc_count++] = &m->slot[p][s];
     rebuild_regions(m);
 }
@@ -68,7 +78,8 @@ void msx_set_device(MsxMachine *m, int primary, int secondary, MsxDevice device)
     m->scc_count = 0;
     for (int p = 0; p < 4; ++p)
         for (int s = 0; s < 4; ++s)
-            if (m->slot[p][s].kind == MSX_DEV_ROM && m->slot[p][s].mapper == MSX_MAPPER_KONAMI_SCC && m->scc_count < 4)
+            if (m->slot[p][s].kind == MSX_DEV_ROM && (m->slot[p][s].mapper == MSX_MAPPER_KONAMI_SCC || m->slot[p][s].mapper == MSX_MAPPER_SCCPLUS)
+                && m->scc_count < 4)
                 m->scc[m->scc_count++] = &m->slot[p][s];
     rebuild_regions(m);
 }
@@ -126,7 +137,8 @@ void msx_print_state(const MsxMachine *m, FILE *out)
             for (int i = 0; i < 8; ++i) fprintf(out, ", %d", d->block[i]);
             uint32_t sram = 2166136261u;
             for (unsigned i = 0; d->sram && i < d->sram_size; ++i) sram = (sram ^ d->sram[i]) * 16777619u;
-            fprintf(out, ", %u, %u, %u, %u, %u, %u, %u]", d->scc_on, d->scc.enable, d->scc.period[0], d->scc.volume[0],
+            fprintf(out, ", %u, %u, %u, %u, %u, %u, %u]",
+                    d->mapper == MSX_MAPPER_SCCPLUS ? (unsigned)(d->scci_mode | d->scci_bank[2] << 8 | d->scci_bank[3] << 16) : d->scc_on, d->scc.enable, d->scc.period[0], d->scc.volume[0],
                     d->sram_bit, d->sram ? sram : 0u, d->bank_high);
             first = 0;
         }
@@ -256,6 +268,20 @@ void msx_set_music(MsxMachine *m, int primary, int secondary, const uint8_t *rom
     m->fm = fm;
     if (fm)
         fm->reset(fm->chip, m->cycles);
+}
+
+void msx_set_sound_cartridge(MsxMachine *m, int primary, int secondary, uint8_t *ram, int layout)
+{
+    MsxDevice cart;
+    memset(&cart, 0, sizeof cart);
+    cart.kind = MSX_DEV_ROM;
+    cart.mapper = MSX_MAPPER_SCCPLUS;
+    cart.ram = ram;
+    cart.scci_layout = layout == MSX_SCCI_HIGH ? MSX_SCCI_HIGH : MSX_SCCI_LOW;
+    cart.source = MSX_SOURCE_NONE;                 /* no translated source: code run from its RAM is the counted fallback's */
+    if (ram)
+        memset(ram, 0, 0x10000);                   /* power-on contents are not defined: a fixed pattern keeps runs reproducible */
+    msx_set_device(m, primary, secondary, cart);
 }
 
 void msx_set_kanji(MsxMachine *m, const uint8_t *rom, uint32_t size)
