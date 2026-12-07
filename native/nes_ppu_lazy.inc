@@ -44,12 +44,14 @@ static unsigned rr_ppu_compute_room(void)
     return edges > 2u ? edges - 2u : 1u;
 }
 
-/* Self-test builds (RR_NES_MMC3_CHECKS): every pending edge has its tag, or the
- * run stops. A game compiles none of this. */
+/* Self-test builds (RR_NES_MMC3_CHECKS): while the clock is deferred every
+ * pending edge has its tag, or the run stops. (The eager clock takes the visible
+ * pair too, with an empty ring: its A12 filter reads hw.cycles.) A game compiles
+ * none of this. */
 #ifdef RR_NES_MMC3_CHECKS
 #include <stdio.h>
 #include <stdlib.h>
-#define RR_TAG_CHECK(held) do { if (RR_NES_MAPPER == 4 && !(held)) { \
+#define RR_TAG_CHECK(held) do { if (RR_NES_MAPPER == 4 && rr_ppu_lazy && !(held)) { \
     fputs("MMC3 edge tags out of step with the pending edges\n", stderr); exit(70); } } while (0)
 #else
 #define RR_TAG_CHECK(held) ((void)0)
