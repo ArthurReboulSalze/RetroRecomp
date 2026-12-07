@@ -188,6 +188,26 @@ Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were o
 host adapter and `key_places.h` are host files, so every X68000 export takes the layout rule. Only a listed game gets keys
 on its pad.
 
+## Sharp X68000: the same keys on every seat in multiplayer, whatever the layout (next release)
+
+Found by an independent review (7 December 2026), older than the branch it read: in a session the host's keys travel as
+PC key places, and every seat turned each X68000 key into a place through its own layout. An AZERTY seat and a QWERTY seat
+read different letters from the same keys, so a match could split or press the wrong key.
+
+- **The seat that types** reads its keys through its own layout, as alone (signs at their US place included), and sends them
+  at the places of a US keyboard, the X68000's own places (`x68_session_keys` in `rrhk_x68k.inc`, `key_places_of`).
+- **Every seat**, the host included, reads the session's keys at those places, with no layout (`session_key`).
+- The session's format does not change: the same scancode bits (session ABI 9).
+- **Checked:** `tests/x68000_controls_harness.c`, with a US and an AZERTY layout of our own:
+  - the same text typed on either sends the same bits;
+  - two seats read the same 320 X68000 keys from them;
+  - a US seat's keys go unchanged;
+  - read the old way, through each seat's layout, the two seats differ.
+  The first check fails when the sender does not turn its keys into places. Pinball Pinball converted again with the branch.
+
+**What moves:** the X68000's game and host stamps (`reference_host.c`, `key_places.h`, `rrhk_x68k.inc`), and no other
+machine's (compared with the branch's base, lead/wave3 1bdd0758).
+
 ## Every machine: the conversion window's Pause counts in no step limit (next release)
 
 The window's **Pause** (U13) suspends the running conversions' processes; since 7 December 2026 (the lead's choice B and the
