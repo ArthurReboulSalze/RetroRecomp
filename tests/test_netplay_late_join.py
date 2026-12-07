@@ -260,6 +260,22 @@ class VacantSeatTests(unittest.TestCase):
         self.assertFalse(room.link.fates[(0, 2)])                               # the host never sends to a vacant seat
         self.assertEqual(host.snapshot()['vacant'], [2])
 
+    def test_a_host_alone_with_its_seats_kept_open_starts_when_the_delay_is_measured(self):
+        """Arthur, 7 Dec 2026: a published room, « Keep seats open », Contra launched alone to wait for players. With no
+        other seat to probe the links were never « measured », and 20 s later the match ended (seat_silent) and closed his
+        game: the window « disappeared »."""
+        link = LinkSimulator(4, seed=5)
+        host = rollback.driver_for(LateGame(), link.endpoint(0), Settings(
+            seat=0, seats=2, vacant=(1,), digest_every=20, keep_history=True, last_frame=120, late_join=True,
+            local_source=scripted_inputs.local_source({'kind': 'pad', 'seat': 0})))
+        try:
+            host.start()
+            self.assertTrue(host.join(30), host.snapshot())
+        finally:
+            link.close()
+        self.assertEqual(host.outcome, 'ended', host.snapshot())
+        self.assertEqual(len(host.history), 120)
+
     def test_vacant_seats_are_the_hosts_in_a_star_and_never_its_own(self):
         game = LateGame()
         with self.assertRaises(ValueError):

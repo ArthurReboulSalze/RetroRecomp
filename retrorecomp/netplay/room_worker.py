@@ -615,6 +615,10 @@ class RoomWorker:
         if refusal is not None:
             self.emit({'event': 'launch_error', 'detail': refusal.reason})
             return
+        with self.lock:                 # a match running: refused before a second game window opens (checked again below)
+            if self.match is not None or self.pending is not None:
+                self.emit({'event': 'launch_error', 'detail': 'a match is already running'})
+                return
         session = None
         picked = self.room.lobby.game
         game = self._with_link(game, picked.machine if picked is not None else None, self.room.lobby.sharing)
