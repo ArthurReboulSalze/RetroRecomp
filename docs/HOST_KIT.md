@@ -504,8 +504,13 @@ X68000 too, without asking again**.
   tiles goes back to where F2 was pressed (the game, or the Pause menu); F2 closes everything at once. Under the tiles the kit
   names the selected one and, for a gamepad, the controller that player has. The pages themselves are unchanged in what they
   do (rows, bindings, combinations, the Gamepad row); Left/Right, Tab and the shoulder buttons still turn them. A page opened
-  another way (a computer's Ctrl+Alt+O) closes as before; since D31 the pad's Options button (Guide) opens the tiles. Five tiles
-  a line: a machine with three or four players gets two lines, and past two lines the tiles scroll (D31).
+  another way (a computer's Ctrl+Alt+O) closes as before; since D31 the pad's Options button (Guide) opens the tiles. **The main
+  page since 7 December 2026** (Arthur, on a NES: five tiles and one under them): **Controls, Display, Options**, the machine's own
+  pages (its DIP switches), **Saves** (D60), a match's tiles (Chat, Pass, Give, Sharing), **Restart, Quit**; F2 opens on Controls;
+  the lines balanced and centred: one line up to three tiles, else as few lines of at most five as hold them, at least two, the
+  first ones as full as the tiles allow (6: 3 + 3, 4: 2 + 2, 5: 3 + 2, 7: 4 + 3, 8: 4 + 4); past two lines the tiles scroll (D31).
+  The Controls sub-page keeps four tiles a line (two players a line). The capabilities self-test checks the order and the lines on
+  three machines (`hub_order_and_lines`).
 * <a id="d16"></a>**D16 — "Quit?" before the game closes** (owner's decision of 13 November 2026, 1.7.4), on every machine.
   **Esc in play** and the **Quit combination** (L3+R3 held one second by default, or the player's own) no longer close the game
   at once: the kit asks **Quit? No / Yes** in its own menu, drawn like every menu (never a window of the system), with **No**
@@ -1611,8 +1616,9 @@ X68000 too, without asking again**.
     host shortcut and the guest's Ctrl; `computer_fkeys_script` also checks the row « F12 Record fallback hints » (`feedback_row_script`).
   * **Not decided here.** In full typing (Ctrl+Alt+K) Ctrl+F1-F12 still reach the kit, so a game that reads Ctrl+F keys itself cannot
     have them; if Arthur wants those to reach the guest in full typing, the host would then have F12 and the Ctrl+Alt chords only.
-* <a id="d60"></a>**D60 — The save menu** (a player's request, 6 December 2026, popcar2's pull request 15, ported on 7 December). The first tile of F2's main page, « Saves », the one F2
-  selects as it opens (Esc from the Controls tiles still comes back to Controls); the opening plate says « F2: Menu ». A row of tiles at the bottom: the quick save first (« Q »: loaded there, never written, so F8's
+* <a id="d60"></a>**D60 — The save menu** (a player's request, 6 December 2026, popcar2's pull request 15, ported on 7 December). A tile of F2's main page, « Saves »,
+  after Controls, Display, Options and the machine's own pages (Arthur's order of 7 December 2026, D15; it was the first tile, the
+  one F2 selected as it opened: F2 now opens on Controls); the opening plate says « F2: Menu ». A row of tiles at the bottom: the quick save first (« Q »: loaded there, never written, so F8's
   file is only F8's), then ten numbered slots, five shown at once; the selected one also shown large, with its date and time. Each picture's
   frame takes that picture's own shape, so no bar is drawn beside it (an empty slot: the game's picture shape as shown now). Left/Right choose; Enter (A) loads, or saves in an empty numbered slot; S (X) saves; Delete (Y) deletes a numbered slot (its files kept by an Undo step, as a save's); Up reaches Undo and Redo, above the row on
   the left, whose line says what the focused one would do. Every slot is written and read by the machine's own `state_file`, so a

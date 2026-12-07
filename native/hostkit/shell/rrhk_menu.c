@@ -166,7 +166,6 @@ static int hub_extras(int kinds[HUB_EXTRAS]) {
     int n = 0;
     const int sharing = rrhk_session_sharing(), holder = rrhk_session_holder();
     const bool host = rrhk_session_active() && !rrhk_session_guest();
-    kinds[n++] = HUB_DISPLAY;
     if (rrhk_chat_offered()) kinds[n++] = HUB_CHAT;
     if (holder >= 0 && holder == rrhk_session_seat()) kinds[n++] = HUB_PASS;
     if (host && holder >= 0 && rrhk_session_seats() > 1) kinds[n++] = HUB_GIVE;
@@ -186,40 +185,62 @@ static int hub_aim_page(void) {
     }
     return -1;
 }
-/* The main page: Controls, then the pages after the players' (the machine's own, the options) but the gun or pointer page, then
- * the extras; the Controls sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then
- * the gun or pointer page: the ring's order. The gun or pointer page has its tile in Controls only (Arthur, 4 December 2026). */
-static int hub_main_pages(void) { return rrhk_hub_pages_count() - hub_control_pages() - (hub_aim_page() >= 0 ? 1 : 0); }
-/* D60: the save menu's tile comes first, at the far left of the main page, where the machine's states can be kept in slots
- * (rrhk_saves_offered); F2 opens on it (rrhk_toggle_settings), Esc from the Controls sub-page comes back to Controls. */
-static int hub_lead(void) { return rrhk_saves_offered() ? 1 : 0; }
+/* The main page's tiles in their order (Arthur, 7 December 2026, for every machine: Controls, Display, Options, Saves, Restart,
+ * Quit): Controls, Display, Options, the machine's own pages but the gun or pointer page (its DIP switches, a second page), Saves
+ * where the states can be kept in slots (D60), a match's tiles (Chat, Pass, Give, Sharing), Restart, Quit. Each: its kind (a
+ * HUB_* tile, -2 the options, -1 or HUB_PAGE2 the machine's pages) and the page it opens, as rrhk_pages_goto numbers them. The
+ * Controls sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then the gun or pointer
+ * page: the ring's order. The gun or pointer page has its tile in Controls only (Arthur, 4 December 2026). */
+typedef struct { int kind, page; } HubTile;
+enum { HUB_MOST = 24 };
+static int hub_main(HubTile *out) {
+    const int controls = hub_control_pages(), pages = rrhk_hub_pages_count(), aim = hub_aim_page();
+    int n = 0, kinds[HUB_EXTRAS];
+    out[n++] = (HubTile){HUB_CONTROLS, -1};
+    out[n++] = (HubTile){HUB_DISPLAY, -1};
+    out[n++] = (HubTile){-2, pages - 1};
+    for (int p = controls; p < pages - 1 && n < HUB_MOST; ++p)
+        if (p - controls != aim) out[n++] = (HubTile){p == controls ? -1 : HUB_PAGE2, p};
+    if (rrhk_saves_offered()) out[n++] = (HubTile){HUB_SAVES, -1};
+    const int extras = hub_extras(kinds);
+    for (int e = 0; e < extras && n < HUB_MOST; ++e) out[n++] = (HubTile){kinds[e], -1};
+    return n;
+}
 static int hub_tiles(void) {
     if (hub_controls) return hub_control_pages() + (rrhk_wheel_offered() ? 1 : 0) + (hub_aim_page() >= 0 ? 1 : 0);
-    int kinds[HUB_EXTRAS];
-    return hub_lead() + 1 + hub_main_pages() + hub_extras(kinds);
+    HubTile tiles[HUB_MOST];
+    return hub_main(tiles);
 }
-/* The home tile, where a tile out of range or Esc from the Controls sub-page lands: Controls (the first tile of that sub-page). */
-static int hub_home(void) { return hub_controls ? 0 : hub_lead(); }
-/* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's pages, then the options); the main
- * page steps over the gun or pointer page. */
+/* The home tile, where F2 opens, a tile out of range or Esc from the Controls sub-page lands: Controls, the first tile of both. */
+static int hub_home(void) { return 0; }
+/* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's pages, then the options). */
 static int hub_page(int tile) {
     if (hub_controls) return tile;
-    tile -= hub_lead();
-    const int aim = hub_aim_page();
-    return hub_control_pages() + tile - 1 + (aim >= 0 && tile - 1 >= aim ? 1 : 0);
+    HubTile tiles[HUB_MOST];
+    const int n = hub_main(tiles);
+    return tile >= 0 && tile < n ? tiles[tile].page : -1;
 }
 /* What a tile is: a control page (its number: player * 2 + gamepad), the machine's page (-1), the options (-2), or one of the
  * other tiles (HUB_*). */
 static int hub_kind(int tile) {
-    const int pages = rrhk_hub_pages_count(), controls = hub_control_pages();
+    const int controls = hub_control_pages();
     if (hub_controls) return tile < controls ? tile : tile == controls && rrhk_wheel_offered() ? HUB_WHEEL : HUB_GUN;
-    const int t = tile - hub_lead();   /* counted from the Controls tile */
-    if (t < 0) return HUB_SAVES;
-    if (t == 0) return HUB_CONTROLS;
-    if (t <= hub_main_pages()) { const int page = hub_page(tile); return page == pages - 1 ? -2 : page == controls ? -1 : HUB_PAGE2; }
-    int kinds[HUB_EXTRAS];
-    const int count = hub_extras(kinds), extra = t - 1 - hub_main_pages();
-    return extra < count ? kinds[extra] : HUB_QUIT;
+    HubTile tiles[HUB_MOST];
+    const int n = hub_main(tiles);
+    return tile >= 0 && tile < n ? tiles[tile].kind : HUB_QUIT;
+}
+/* For the self-tests: the main page's tile of a kind (by name: "controls", "display", "options", "machine", "saves", "chat",
+ * "restart", "quit"), -1 for none; and how the tiles stand in lines (the count of each, the first line first). */
+int rrhk_hub_tile_of(const char *name) {
+    static const struct { const char *name; int kind; } names[] = {{"controls", HUB_CONTROLS}, {"display", HUB_DISPLAY},
+        {"options", -2}, {"machine", -1}, {"saves", HUB_SAVES}, {"chat", HUB_CHAT}, {"restart", HUB_RESTART}, {"quit", HUB_QUIT}};
+    HubTile tiles[HUB_MOST];
+    const int n = hub_main(tiles);
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i)
+        if (!strcmp(names[i].name, name))
+            for (int t = 0; t < n; ++t)
+                if (tiles[t].kind == names[i].kind || (names[i].kind == -1 && tiles[t].kind == HUB_PAGE2)) return t;   /* "machine": its first */
+    return -1;
 }
 static void hub_leave(void) { rrhk.menu = 0; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false; hub_controls = false; }
 /* A page of rrhk_pages_goto's numbering, opened from the tiles: its first row, nothing captured; Esc comes back to the tiles. */
@@ -258,8 +279,24 @@ static void hub_open(int tile) {
     }
     hub_goto(hub_page(tile));
 }
-/* The main page has five tiles a line; the Controls sub-page four, two players a line (Arthur: P3 under P1). */
-static int hub_columns(void) { return hub_controls ? 4 : HUB_COLUMNS; }
+/* The Controls sub-page has four tiles a line, two players a line (Arthur: P3 under P1). The main page balances its lines
+ * (Arthur, 7 December 2026: never five and one): one line up to three tiles, then as few lines of at most five as hold them, at
+ * least two, the first ones as full as the tiles allow (6: 3 + 3, 4: 2 + 2, 5: 3 + 2, 7: 4 + 3), each centred. */
+static int hub_columns(void) {
+    if (hub_controls) return 4;
+    const int tiles = hub_tiles();
+    if (tiles <= 3) return tiles > 0 ? tiles : 1;
+    int lines = (tiles + HUB_COLUMNS - 1) / HUB_COLUMNS;
+    if (lines < 2) lines = 2;
+    return (tiles + lines - 1) / lines;
+}
+int rrhk_hub_lines(int *counts, int most) {
+    const int tiles = hub_tiles(), columns = hub_columns();
+    int lines = 0;
+    for (int first = 0; first < tiles && lines < most; first += columns)
+        counts[lines++] = tiles - first < columns ? tiles - first : columns;
+    return lines;
+}
 /* For the self-test and the drawing: the sub-page is open, the selected tile, the header (MENU, or CONTROLS on the sub-page). */
 bool rrhk_hub_in_controls(void) { return hub_controls; }
 int rrhk_hub_selected(void) { return hub_tile; }
@@ -368,7 +405,7 @@ void rrhk_toggle_settings(void) {
         rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; from_hub = false;
         rrhk.player = rrhk.gamepad_page = rrhk.row = hub_first_line = 0;
         hub_controls = false;
-        hub_tile = 0;                  /* the first tile: the save menu where it is offered, else Controls */
+        hub_tile = hub_home();         /* Controls (Arthur, 7 December 2026; until then the save menu where it was offered) */
     }
 }
 

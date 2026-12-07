@@ -339,13 +339,30 @@ static void option_to(int which) {
 }
 /* D60: the save menu's tile comes first on F2's main page where the machine keeps quick states (rrhk_saves_offered), and F2
  * selects it; Controls is the tile after it. home_tile: Controls' place. */
-static int home_tile(void) { return rrhk_saves_offered() ? 1 : 0; }
+static int home_tile(void) { return 0; }
 /* F2 opens on the first tile (the save menu's where it is offered); then Right to Controls. */
-static void to_controls(void) { key(SDL_SCANCODE_F2); if (rrhk_saves_offered()) key(SDL_SCANCODE_RIGHT); }
+static void to_controls(void) { key(SDL_SCANCODE_F2); }       /* F2 opens on Controls (Arthur, 7 December 2026) */
 /* F2, then Left until the n-th tile from the end (1: Quit), wrapping from the first tile. */
 static void hub_from_end(int n) { key(SDL_SCANCODE_F2); for (int i = n; i > 0; --i) key(SDL_SCANCODE_LEFT); }
-/* F2 and its first tile, the save menu. */
-static void open_saves(void) { key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); }
+/* F2 and the save menu's tile (Controls, Display, Options, ..., Saves: Arthur's order of 7 December 2026). */
+/* Arthur's F2 menu (7 December 2026), on any machine: Controls, Display, Options first, Saves after the machine's pages, Restart
+ * then Quit last; the lines balanced (one up to three tiles, else two or more lines differing by one at most, never 5 + 1). */
+static void hub_order_and_lines(const char *machine) {
+    const int quit = rrhk_hub_tile_of("quit"), restart = rrhk_hub_tile_of("restart"), saves = rrhk_hub_tile_of("saves");
+    const int machine_tile = rrhk_hub_tile_of("machine");
+    int lines[4];
+    const int n = rrhk_hub_lines(lines, 4), tiles = quit + 1;
+    fprintf(stderr, "[check] F2 tiles, %s: %d in %d line(s):", machine, tiles, n);
+    for (int i = 0; i < n; ++i) fprintf(stderr, " %d", lines[i]);
+    fprintf(stderr, "\n");
+    CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("options") == 2);
+    CHECK(machine_tile < 0 || (machine_tile > 2 && (saves < 0 || machine_tile < saves)));
+    CHECK(restart < 0 || restart == quit - 1);
+    CHECK(tiles <= 3 ? n == 1 : n >= 2);
+    for (int i = 1; i < n; ++i) CHECK(lines[i] <= lines[0] && lines[0] - lines[i] <= 1);
+}
+static void hub_to(const char *name) { key(SDL_SCANCODE_F2); for (int i = rrhk_hub_tile_of(name); i > 0; --i) key(SDL_SCANCODE_RIGHT); }
+static void open_saves(void) { hub_to("saves"); key(SDL_SCANCODE_RETURN); }
 static void hold_key(SDL_Scancode code, bool down) {      /* a real press lasts more than one iteration */
     SDL_Event event;
     memset(&event, 0, sizeof event);
@@ -1529,12 +1546,20 @@ static void controls_tile_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
     case 0: CHECK(ui->fullscreen == 0); key(SDL_SCANCODE_F2); break;
-    case 1:     /* F2 opens on the first tile: the save menu's where it is offered */
+    case 1: {   /* F2 opens on Controls; Arthur's order (7 December 2026): Controls, Display, Options, Saves, Restart, Quit */
         CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
         CHECK(!strcmp(rrhk_hub_title(), rr_tr("Menu")));
-        if (rrhk_saves_offered()) key(SDL_SCANCODE_RIGHT);
+        hub_order_and_lines("the console");
+        CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("options") == 2);
+        const int saves = rrhk_hub_tile_of("saves"), restart = rrhk_hub_tile_of("restart"), quit = rrhk_hub_tile_of("quit");
+        CHECK(!rrhk_saves_offered() ? saves < 0 : saves > 2 && saves < restart);
+        CHECK(restart == quit - 1);
+        int lines[4];
+        const int n = rrhk_hub_lines(lines, 4);
+        fprintf(stderr, "[check] F2 tiles: %d in %d line(s): %d%s%d\n", quit + 1, n, lines[0], n > 1 ? " + " : "", n > 1 ? lines[1] : 0);
+        CHECK(n == (quit + 1 <= 3 ? 1 : 2) && (n == 1 || (lines[0] - lines[1] >= 0 && lines[0] - lines[1] <= 1)));
         key(SDL_SCANCODE_RETURN);
-        break;
+        break; }
     case 2:
         CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
         CHECK(!strcmp(rrhk_hub_title(), rr_tr("Controls")));
@@ -1563,9 +1588,9 @@ static void controls_tile_script(void) {
     case 10:
         button(SDL_CONTROLLER_BUTTON_B, false);
         CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == home_tile());
-        key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT);            /* Controls, Options, Display mode */
+        key(SDL_SCANCODE_RIGHT);                                      /* Controls, then Display mode */
         break;
-    case 11: CHECK(rrhk_hub_selected() == home_tile() + 2); key(SDL_SCANCODE_RETURN); break;
+    case 11: CHECK(rrhk_hub_selected() == rrhk_hub_tile_of("display")); key(SDL_SCANCODE_RETURN); break;
     case 12:
         CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 1 && ini(L"Test3D.Video", L"display_mode") == 1);
         key(SDL_SCANCODE_RETURN);
@@ -1593,9 +1618,15 @@ static void two_pages_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
     case 0: CHECK(!rrhk_wheel_offered() && rrhk_machine_page(0) == &first_page && rrhk_machine_page(1) == &second_page && !rrhk_machine_page(2));
+        hub_order_and_lines("two pages of its own");
         to_controls(); key(SDL_SCANCODE_RETURN); break;
     case 1: CHECK(rrhk_hub_in_controls()); key(SDL_SCANCODE_LEFT); break;      /* from the first tile: the last one, player 2's gamepad */
-    case 2: CHECK(rrhk_hub_selected() == 3); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;
+    case 2: {   /* the main page: Controls, Display, Options, then the machine's two pages (Arthur's order, 7 December 2026) */
+        CHECK(rrhk_hub_selected() == 3);
+        key(SDL_SCANCODE_ESCAPE);
+        for (int i = rrhk_hub_tile_of("machine"); i > 0; --i) key(SDL_SCANCODE_RIGHT);
+        key(SDL_SCANCODE_RETURN);
+        break; }
     case 3: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_RETURN); break;
     case 4: CHECK(page_drawn == 1 && page_pressed == 1); key(SDL_SCANCODE_RIGHT); break;
     case 5: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1); key(SDL_SCANCODE_RETURN); break;
@@ -1897,7 +1928,7 @@ static void rewind_save_script(void) {
     else if (s == 70) {
         CHECK(!rewind_effects);
         slot_rewinding = 0; slot_value = 4;
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S);
+        open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S);
     } else if (s == 80) {
         CHECK(slot_read(L"capabilities.state.slot1") == 4 && slot_rewinding == 0);
         ui->rewind_hold = 0; key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
@@ -2244,7 +2275,7 @@ static void saves_script(void) {
         break;
     case 10: CHECK(ui->menu == RRHK_MENU_SAVES && slot_read(quick) == -1); key(SDL_SCANCODE_RETURN); break;   /* never written */
     case 11: CHECK(ui->menu == RRHK_MENU_SAVES && slot_loads == 3); key(SDL_SCANCODE_ESCAPE); break;       /* empty: no load */
-    case 12: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_selected() == 0); key(SDL_SCANCODE_ESCAPE); break;
+    case 12: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_selected() == rrhk_hub_tile_of("saves")); key(SDL_SCANCODE_ESCAPE); break;
     case 13:    /* a state written before the kit packed them still loads */
         CHECK(ui->menu == 0);
         open_saves(); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);    /* from the quick save to slot 2 */
@@ -2345,11 +2376,14 @@ static void ring_title_script(void) {
     case 0:
         CHECK(rrhk_machine_page(0) == &rrhk_pointer_page && rrhk_machine_page(1) == &second_page && rrhk_wheel_offered());
         ring_value = ui->gfx[0];
-        to_controls(); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);    /* the main page's second tile */
+        hub_order_and_lines("a pointer page and DIP switches");
+        hub_to("machine"); key(SDL_SCANCODE_RETURN);    /* the main page's machine tile (after Controls, Display, Options) */
         break;
     case 1:     /* the DIP switches: the gun page has no tile here */
         CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 1);
-        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_LEFT);   /* Controls, its last tile */
+        key(SDL_SCANCODE_ESCAPE);
+        for (int i = rrhk_hub_tile_of("machine"); i > 0; --i) key(SDL_SCANCODE_LEFT);
+        key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_LEFT);   /* Controls, its last tile */
         break;
     case 2: CHECK(rrhk_hub_in_controls() && rrhk_hub_selected() == 5); key(SDL_SCANCODE_RETURN); break;   /* four, the wheel, the gun */
     case 3: CHECK(ui->menu == RRHK_MENU_PAGE && rrhk_page_at == 0); key(SDL_SCANCODE_LEFT); break;        /* the gun page */
@@ -2651,7 +2685,10 @@ static void saves_shot_script(void) {
                 rrhk_option_footer_one() ? "one line" : "two lines", rr_menu_hints_width(both), both);
         break;
     }
-    case 60: rr_language_set(0); ui->language = 0; ui->menu = 0; saves_shots_clean(); stop = true; break;
+    /* F2's tiles in Arthur's order and lines (7 December 2026), English then French */
+    case 60: rr_language_set(0); ui->language = 0; ui->menu = 0; key(SDL_SCANCODE_F2); break;
+    case 62: saves_shot("menu-tiles-en"); rr_language_set(1); ui->language = 1; break;
+    case 64: saves_shot("menu-tiles-fr"); rr_language_set(0); ui->language = 0; ui->menu = 0; saves_shots_clean(); stop = true; break;
     case 42: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;                        /* a computer: « Ctrl+F8 » */
     case 44: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
     case 46: saves_shots_clean(); stop = true; break;
@@ -2684,7 +2721,7 @@ static void stale_status_script(void) {
 static void graphics_entry_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
-    case 0: key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); break;   /* Controls, then Options */
+    case 0: hub_to("options"); key(SDL_SCANCODE_RETURN); break;   /* Controls, Display, then Options */
     case 1:     /* D57: the graphics rows open the list; no Graphics tile, no graphics page in the ring (four control pages, Options) */
         CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0 && rrhk_option_part(0) == RRHK_PART_GRAPHICS);
         CHECK(rrhk_pages_count() == 6 && rrhk_pages_index() == 4);     /* G5: the F1 page after the options */
@@ -2696,7 +2733,7 @@ static void graphics_entry_script(void) {
     case 5: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_F3); break;
     case 6:     /* F3 closes it, back to the game; from the tiles it comes back to them */
         CHECK(ui->menu == 0);
-        key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_F3);
+        hub_to("options"); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_F3);
         break;
     case 7: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_ESCAPE); break;
     case 8: CHECK(ui->menu == 0); stop = true; break;
@@ -2800,7 +2837,7 @@ static void ring_help_script(void) {
     case 5: CHECK(ui->menu == RRHK_MENU_HELP); button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, true); break;      /* Tab did not turn it */
     case 6: break;
     case 7: button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, false); CHECK(ui->menu == RRHK_MENU_OPTIONS); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_ESCAPE); break;
-    case 8: CHECK(ui->menu == 0); key(SDL_SCANCODE_F2); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); break;
+    case 8: CHECK(ui->menu == 0); hub_to("options"); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); break;
     case 9: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_ESCAPE); break;                           /* back to the tiles */
     case 10: CHECK(ui->menu == RRHK_MENU_HUB); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RIGHT); break;      /* Options, then F1 */
     case 11: CHECK(ui->menu == RRHK_MENU_HELP); key(SDL_SCANCODE_F2); break;                              /* F2 closes it and the tiles */
@@ -2946,7 +2983,7 @@ static void widescreen_script(void) {
         SDL_GetRendererOutputSize(SDL_GetRenderer(rrhk_window()), &w, &h);
         const SDL_Rect dst = rrhk_game_rect(SDL_GetRenderer(rrhk_window()));
         CHECK(dst.w * 3 == dst.h * 4 || dst.w * 3 == dst.h * 4 + 1 || dst.w * 3 + 1 == dst.h * 4);   /* the machine's 4:3 */
-        hub_from_end(4);
+        hub_to("options");
         key(SDL_SCANCODE_RETURN);   /* the options tile: before Display mode (1.9.0), Restart and Quit */
         break;
     }
