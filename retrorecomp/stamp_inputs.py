@@ -416,7 +416,7 @@ HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.
 # `.gitattributes` also pins LF for these types. Binary files are hashed as is.
 # A listed file whose type is in neither set is an error: classify it here.
 TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc', '.json', '.md', '.py', '.rc', '.toml', '.txt'))
-BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
+BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.profdata', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
 RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
@@ -652,9 +652,17 @@ INPUTS = _resolve({
         'retrorecomp.gameboy_delivery',
         'retrorecomp.gameboy_hardware',
         'retrorecomp.gameboy_host',
+        'retrorecomp.gameboy_pgo',
         'retrorecomp.gameboy_runtime',
     ),
+    # The recorded clang profile of the runtime, one per machine (retrorecomp/gameboy_pgo.py): a new profile moves only its own stamp.
+    ('gb',): (
+        'native/gb_pgo_dmg.json',
+        'native/gb_pgo_dmg.profdata',
+    ),
     ('gbc',): (
+        'native/gb_pgo_cgb.json',
+        'native/gb_pgo_cgb.profdata',
         'native/gbc_link_checks.c',
         'retrorecomp.gbc_knowledge',
     ),
