@@ -103,7 +103,8 @@ class CompilationInputTests(unittest.TestCase):
         self.assertTrue(kit)
         for name in kit:
             self.assertEqual(inputs.role(name), 'host', name)
-        shell = [name for name in kit if '/adapters/' not in name]
+        # The adapters' word tables (native/hostkit/words) belong to their adapters' machines, not to the shell.
+        shell = [name for name in kit if '/adapters/' not in name and '/words/' not in name]
         # The Master System and the Game Gear share one adapter.
         files = {'x68': 'rrhk_x68k.inc', 'gg': 'rrhk_sms.c', 'gb': 'rrhk_gb.inc'}
         adapters = {system: name for system in shared for name in kit if name.endswith(files.get(system, f'rrhk_{system}.c'))}
