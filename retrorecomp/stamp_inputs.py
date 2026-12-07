@@ -1622,6 +1622,9 @@ INPUTS = _resolve({
         'retrorecomp.saturn_title',
         'native/saturn_machine/patches/engine.patch',
         'native/saturn_machine/patches/sh2-core.patch',
+        'native/saturn_machine/saturn_game.c',
+        'native/saturn_machine/saturn_host.c',
+        'native/saturn_machine/saturn_host.h',
     ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
     ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn'): (

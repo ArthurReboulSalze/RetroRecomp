@@ -16,12 +16,14 @@ GUNS = {
     'xboard': ('retrorecomp/sega_cabinets.py', 'lightgun_x'), 'yboard': ('retrorecomp/sega_cabinets.py', 'lightgun_x'),
     'sys32': ('retrorecomp/sys32_machine.py', 'ad_stick'), 'sys18': ('retrorecomp/sys18_board.py', 'guns'),       # Laser Ghost
     'megacd': ('retrorecomp/guns16.py', 'MEGACD'),      # the serial of the disc's header
-    'saturn': ('retrorecomp/saturn_guns.py', 'GAMES'),  # the product code of the disc's header (private branch)
 }
 NO_GUN = {
     'gg', 'gb', 'gbc', 'gba', 'ng', 'cps1', 'cps2', 'pce', 'pcecd', 'n64', 'sg1000', 'coleco', 'msx', 'msx2', 'msx2plus', 'zxs', 'cpc', 'amiga',
     'a1200', 'atarist', 'x68', 'scummvm', 'sys16', 'sys24', 'konami', 'gx400', 'cdi',
     's32x',
+    # The Sega Saturn (private branch): no gun yet, its engine reads no Virtua Gun; retrorecomp/saturn_guns.py keeps the list of the gun
+    # games for the day it does (then back in GUNS, with the adapter's gun page).
+    'saturn',
 }
 
 

@@ -32,10 +32,11 @@ UNNAMED_ROOTS = {'native/CMakeLists.txt': ('sms', 'gg')}
 # Shared ownerships this scan cannot confirm, kept as they were (fail closed: an owner too many moves a stamp too often, never
 # too rarely) until the machine's specialist reviews them. Each is a (file, machine) pair; a new pair fails the test.
 TO_REVIEW = {
-    # The 68000 family (`family:m68000`, every machine whose profile declares a 68000) owns the Neo Geo build's 68000 backend;
+    # The 68000 family (`family:m68000`, every machine whose profile declares a 68000) owns the Neo Geo build's 68000 backend (the
+    # Saturn's sound 68000 is its engine's own);
     # the scan sees it compiled by the Neo Geo build only (Neo Geo, CPS-1, CPS-2, and the X68000 which runs that module), and by
     # the family's own check harness.
-    **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md', 's32x')},
+    **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md', 's32x', 'saturn')},
     # console16 copies `{system_id}_backend.c`, a name the scan cannot read; the Sega 32X, its other owner, edits that copy by its name.
     ('native/md_backend.c', 'md'): 'staged by a computed name',
     # emu2413's pin record (upstreams.py reads it; the build compiles the two sources beside it).

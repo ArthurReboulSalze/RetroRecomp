@@ -106,6 +106,29 @@ class ProjectTests(unittest.TestCase):
         self.assertIn('include("C:/engine/cmake/SaturnTitle.cmake")', (title / 'CMakeLists.txt').read_text(encoding='ascii'))
         self.assertEqual((title / 'assets' / 'cover.png').read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
 
+    def test_the_player_shell_is_staged_and_joins_the_game_only(self):
+        digest = 'ab' * 32
+        host = saturn_build.stage_host(self.root / 'project', digest)
+        for name in (*saturn_build.HOST_SOURCES, 'saturn_host.h', 'hostkit/hostkit.h', 'hostkit/adapters/rrhk_saturn.c',
+                     'runtime_feedback_config.h', 'notices.txt', 'content.rc'):
+            self.assertTrue((host / name).is_file(), name)
+        self.assertIn(digest.encode(), (host / 'export-identity.bin').read_bytes())
+        before = (host / 'saturn_host.c').stat().st_mtime_ns
+        saturn_build.stage_host(self.root / 'project', digest)
+        self.assertEqual((host / 'saturn_host.c').stat().st_mtime_ns, before, 'an unchanged file keeps its time')
+        disc = write_disc(self.root, 'disc', header())
+        title = saturn_build.write_title(self.root / 'project', saturn.read_input(disc).identity, Path('C:/engine'), host)
+        cmake = (title / 'CMakeLists.txt').read_text(encoding='utf-8')
+        # After the title (the engine's target exists then), and only on the game's own configure.
+        self.assertLess(cmake.index('saturnllr_add_title('), cmake.index('if(RR_SATURN_HOST)'))
+        for line in ('SATURNLLR_RUNNER_ENTRY=saturn_runner_main', 'SATURNLLR_EXTERNAL_HOST=1', 'SDL2::SDL2-static',
+                     '"${RR_HOST}/hostkit/adapters/rrhk_saturn.c"', '"${RR_HOST}/saturn_game.c"'):
+            self.assertIn(line, cmake)
+        # The preparation configure turns it off, the game's turns it on (saturn_engine.ADAPTATIONS).
+        build_title = dict(saturn_engine.ADAPTATIONS)['tools/build_title.py']
+        self.assertEqual(sum("'-DRR_SATURN_HOST=ON'" in new for _, new in build_title), 1)
+        self.assertEqual(sum("'-DRR_SATURN_HOST=OFF'" in new for _, new in build_title), 1)
+
     def test_the_disc_copy_has_one_file_per_track_at_its_index_00(self):
         disc = write_disc(self.root, 'disc', header(), 'single')
         game = saturn.read_input(disc)

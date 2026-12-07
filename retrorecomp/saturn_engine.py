@@ -66,7 +66,11 @@ ADAPTATIONS = (
          "            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n"),
         # The game runs headless under our shell: software video, no launcher window (no SDL3, no recomp-ui).
         ("    video=[]\n    if args.profile=='lle':\n", "    video=[]\n    if True:\n"),
-        ("'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=OFF',", "'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=ON',"),
+        # Our player shell joins only the game itself (RR_SATURN_HOST, the title's CMake file): never the preparation binary.
+        ("'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=OFF',",
+         "'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=ON','-DRR_SATURN_HOST=ON',"),
+        ("'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick',",
+         "'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick','-DRR_SATURN_HOST=OFF',"),
     )),
     ('cmake/SaturnTitle.cmake', (
         ('        execute_process(COMMAND git -C "${component_root}" rev-parse HEAD\n'

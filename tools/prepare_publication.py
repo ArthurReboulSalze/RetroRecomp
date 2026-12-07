@@ -655,6 +655,7 @@ PUBLIC_SET = frozenset(PUBLIC_FILES)
 PRIVATE_FILES = tuple("""
 retrorecomp/systems/sega_saturn.py retrorecomp/saturn.py retrorecomp/saturn_disc.py retrorecomp/saturn_title.py retrorecomp/saturn_build.py retrorecomp/saturn_conversion.py retrorecomp/saturn_bios.py retrorecomp/saturn_engine.py retrorecomp/saturn_guns.py tests/test_saturn_private.py tests/test_saturn_bios.py tests/test_saturn_disc.py tests/test_saturn_engine.py licenses/saturn-engine.md
 native/saturn_machine/patches/engine.patch native/saturn_machine/patches/sh2-core.patch
+native/saturn_machine/saturn_game.c native/saturn_machine/saturn_host.c native/saturn_machine/saturn_host.h native/hostkit/adapters/rrhk_saturn.c
 """.split())
 PRIVATE_SET = frozenset(PRIVATE_FILES)
 # The private converter modules: stamp inputs of their machine on the private branch, never frozen into an executable.

@@ -48,6 +48,8 @@ class SegaSaturnProfile(SystemProfile):
     simulation_sources = (SimulationSource('title/title.json'), SimulationSource('native-inputs/*.c'))
     # The components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/saturn-engine.md',)
+    # The player shell (private branch): the engine's runner hands its machine to our host (native/saturn_machine/saturn_host.c).
+    host_adapter = 'adapters/rrhk_saturn.c'
     option_keys = (OptionKey('saturn_bios', kind='path', label='saturn_bios'),)
     # A path is an instruction's address and length where it was seen, and its place in the disc or the BIOS: numbers, no ROM byte.
     path_spec = PathSpec(order=37, sections=(('sh2', 'saturn'),),

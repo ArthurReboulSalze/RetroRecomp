@@ -881,10 +881,23 @@ index ae8bc50..4e90959 100644
  Sh2StepResult saturn_machine_step(SaturnMachine *machine);
  Sh2StepResult saturn_machine_run_frame(SaturnMachine *machine);
 diff --git a/runner/bios.c b/runner/bios.c
-index ae54d0f..40bfce6 100644
+index ae54d0f..bd07fc5 100644
 --- a/runner/bios.c
 +++ b/runner/bios.c
-@@ -317,6 +317,68 @@ static bool dump_frame(const FrameImage *image, const char *path)
+@@ -87,6 +87,12 @@ extern const struct SaturnScuDspCatalog saturn_scu_dsp_catalog;
+ #else
+ #define SATURN_LLE "0"
+ #endif
++#ifdef SATURNLLR_EXTERNAL_HOST
++/* A host of its own (a player shell) takes the machine once the runner has set it up: BIOS, native code, sound and DSP
++ * programs, disc and battery. It drives the frames through the machine API and returns the exit code. */
++bool saturn_external_host_requested(void);
++int saturn_external_host(SaturnMachine *machine, const char *battery_path);
++#endif
+ static const char saturn_build_quality[] = "SATURNLLR_BUILD_V1|profile=" SATURNLLR_BUILD_PROFILE_NAME
+     "|rings=" SATURN_STRINGIFY(SATURNLLR_DEBUG_RINGS) "|optimized=" SATURN_OPTIMIZED
+     "|ndebug=" SATURN_NDEBUG "|qa_stop=" SATURN_QA_STOP "|lle=" SATURN_LLE "|END";
+@@ -317,6 +323,68 @@ static bool dump_frame(const FrameImage *image, const char *path)
      return fclose(output) == 0 && written;
  }
  
@@ -953,7 +966,7 @@ index ae54d0f..40bfce6 100644
  #ifdef SATURNLLR_DESKTOP
  typedef struct {
      FrameImage *image;
-@@ -441,6 +503,11 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -441,6 +509,11 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
      const char *miss_path = NULL;
  #endif
      uint64_t capture_period = 0, capture_first = 0;
@@ -965,7 +978,7 @@ index ae54d0f..40bfce6 100644
      PadPulse pads[2][32];
      unsigned pad_count[2] = {0};
      bool fit_to_screen = false;
-@@ -537,6 +604,39 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -537,6 +610,39 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
          }
          else if (strcmp(argv[i], "--frame") == 0 && !frame_path && i + 1 < argc)
              frame_path = argv[++i];
@@ -1005,7 +1018,23 @@ index ae54d0f..40bfce6 100644
          else if (strcmp(argv[i], "--frame-times") == 0 && !times_path && i + 1 < argc)
              times_path = argv[++i];
          else if (strcmp(argv[i], "--perf") == 0 && !perf_path && i + 1 < argc)
-@@ -1172,6 +1272,46 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -1021,6 +1127,15 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     }
+     if (pad_ok && (pad_replay_path || pad_record_path))
+         saturn_machine_set_pad_poll(machine, saturn_pad_replay_poll, &pad_replay);
++#ifdef SATURNLLR_EXTERNAL_HOST
++    if (result == SH2_STEP_OK && saturn_external_host_requested()) {
++        const int code = saturn_external_host(machine, battery_path);
++        saturn_machine_destroy(machine);
++        saturn_cue_close(disc);
++        free(bytes);
++        return code;
++    }
++#endif
+     printf("reset pc=%08" PRIx32 " sp=%08" PRIx32 " sr=%08" PRIx32 "\n",
+            state->pc, state->r[15], state->sr);
+     unsigned pulse[2] = {0};
+@@ -1172,6 +1287,46 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
                  ++failed_frames;
              }
          }
@@ -1052,7 +1081,7 @@ index ae54d0f..40bfce6 100644
      }
  #ifdef SATURNLLR_DESKTOP
  review_finished:
-@@ -1295,7 +1435,7 @@ review_finished:
+@@ -1295,7 +1450,7 @@ review_finished:
                     (unsigned)irq, (unsigned)mask);
          }
      }

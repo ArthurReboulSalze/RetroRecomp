@@ -21,11 +21,17 @@ from typing import Callable
 from . import psx_disc, saturn_disc, saturn_engine, saturn_title
 from .conversion_common import write_if_changed
 from .core import ConversionError
-from .paths import data_directory
+from .paths import ASSETS, data_directory
 
 SECTOR = 2352
 BUILD_TIMEOUT = 4 * 3600
 DISC_MARKER = 'disc.json'
+# The player shell's files of native/ beside the host kit (stage_host), and those of them the game compiles itself.
+HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'retro_menu.c', 'runtime_feedback.c')
+HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_host.h', 'platform_io.h',
+              'platform_io.c', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
+              'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
+              'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'console16_video.h')
 
 
 def engine_cache() -> Path:
@@ -39,7 +45,49 @@ def _png_1x1() -> bytes:
             chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00')) + chunk(b'IEND', b''))
 
 
-def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path) -> Path:
+def stage_host(project: Path, digest: str) -> Path:
+    """The player shell of the game, below `host/`: our game entry and host (native/saturn_machine), the host kit with the Saturn
+    adapter, the shared menu and the exit-only recorder, the notices and the export marker as resources. Unchanged files keep
+    their timestamps."""
+    from . import feedback, hostkit
+    from .conversion_common import export_identity_marker
+    from .notices import notice_text
+    host = project / 'host'
+    for name in HOST_FILES:
+        write_if_changed(host / Path(name).name, (ASSETS / 'native' / name).read_bytes())
+    hostkit.stage(host, 'saturn')
+    feedback.stage(host, 'saturn', digest, cmake=False)
+    write_if_changed(host / 'notices.txt', notice_text('saturn').encode('utf-8'))
+    write_if_changed(host / 'export-identity.bin', export_identity_marker(digest))
+    write_if_changed(host / 'content.rc', b'#pragma code_page(65001)\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n')
+    return host
+
+
+def host_cmake(host: Path) -> str:
+    """The title's CMake lines that put our shell in the game (RR_SATURN_HOST, set by the adapted title build on the game's own
+    configure only): the engine's runner becomes `saturn_runner_main`, called by our entry point, and hands the machine to our host
+    (SATURNLLR_EXTERNAL_HOST, engine.patch). The engine's own SDL3 window and launcher are off (the game is configured as the
+    preparation build is); the shell links the converter's static SDL2."""
+    from . import __version__, hostkit
+    sources = ' '.join(f'"${{RR_HOST}}/{name}"' for name in (*HOST_SOURCES, *hostkit.sources('saturn')))
+    return '\n'.join((
+        'if(RR_SATURN_HOST)',
+        f'  set(RR_HOST "{host.as_posix()}")',
+        '  if(WIN32)', '    enable_language(RC)', '  endif()',
+        '  find_package(SDL2 CONFIG REQUIRED)',
+        f'  target_sources(saturn-bios PRIVATE {sources})',
+        '  if(WIN32)', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/content.rc")',
+        '    target_link_libraries(saturn-bios PRIVATE shell32 user32 gdi32)',
+        '    target_link_options(saturn-bios PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)',
+        '  else()', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/platform_io.c")', '  endif()',
+        '  target_include_directories(saturn-bios PRIVATE "${RR_HOST}")',
+        '  target_link_libraries(saturn-bios PRIVATE SDL2::SDL2-static)',
+        '  target_compile_definitions(saturn-bios PRIVATE SATURNLLR_RUNNER_ENTRY=saturn_runner_main SATURNLLR_EXTERNAL_HOST=1',
+        f'                             SDL_MAIN_HANDLED [[RR_RECOMP_VERSION="{__version__}"]])',
+        'endif()', ''))
+
+
+def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None) -> Path:
     """The title folder of the game (rewritten only where it changes, so the engine's build keeps its receipts)."""
     title = project / 'title'
     write_if_changed(title / 'title.json', (json.dumps(saturn_title.manifest(identity), indent=2) + '\n').encode('utf-8'))
@@ -47,7 +95,8 @@ def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path)
         'cmake_minimum_required(VERSION 3.20)\n'
         'project(RetroRecompSaturn LANGUAGES C CXX)\n'
         f'include("{(engine / "cmake" / "SaturnTitle.cmake").as_posix()}")\n'
-        'saturnllr_add_title(MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/title.json")\n').encode('ascii'))
+        'saturnllr_add_title(MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/title.json")\n'
+        + (host_cmake(host) if host else '')).encode('utf-8'))
     write_if_changed(title / 'src' / 'empty.c', b'/* A Retro-Recomp Saturn title adds no source of its own. */\n')
     write_if_changed(title / 'assets' / 'cover.png', _png_1x1())
     return title
@@ -110,7 +159,8 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         engine = saturn_engine.stage(engine_cache())
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
-    title = write_title(project, identity, engine)
+    host = stage_host(project, digest)
+    title = write_title(project, identity, engine, host)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
@@ -118,7 +168,11 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
                '--build', project / 'build', '--profile', profile, '--jobs', build_jobs(), '--cmake', cmake,
                '--cc', (llvm / 'clang.exe').as_posix(), '--cxx', (llvm / 'clang++.exe').as_posix(),
                '--rr-engine-id', saturn_engine.identity(), '--rr-core-id', saturn_engine.identity()]
-    for value in _configure_values():
+    from .platforms import sdl_install, sdl_library
+    sdl = sdl_install()
+    if not (sdl / sdl_library()).exists():
+        _, sdl, _, _ = core.dependencies(emit)
+    for value in (*_configure_values(), f'-DCMAKE_PREFIX_PATH={Path(sdl).as_posix()}'):
         command.append('--rr-configure=' + value)       # the equals form: the value itself starts with a dash
     core.run(command, cwd=project, log=project / 'build.log', emit=emit, timeout=BUILD_TIMEOUT)
     exe = project / 'build' / 'saturnllr' / ('game.exe' if sys.platform == 'win32' else 'game')
