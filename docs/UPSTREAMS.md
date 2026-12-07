@@ -595,6 +595,10 @@ fixes we offered upstream. Both are in v5.1 (pull requests #1036 and #1039, merg
 Our two other pull requests of the same day (#1037, the A1200 scheme choosing its bank map, and #1038, a manual page) are in v5.1 too; the A1200's
 bank map is no longer set by `amiga_session.cpp` as well.
 
+Since the next release, a third layer, `amiga_vamiga_ports.REPLACEMENTS` (between the picture's and the session's), carries the CD32
+pad: vAmiga's joystick has three buttons, and the CD32 installs read seven through the pad's serial protocol. It is our own
+addition, off unless the session turns it on; it could be offered upstream as a new device of the control port (on Arthur's word).
+
 ## NES: a PAL NES 2.0 header carried on nesrecomp (1.7.9)
 
 The staged copy of `common/nes_cart.h` is prepared by one anchored replacement (`nes_codegen.patched_cart_header`, used by the compiler's

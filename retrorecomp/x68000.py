@@ -116,6 +116,26 @@ def listed_mouse(source):
     return value if isinstance(value, bool) else None
 
 
+PAD_KEYS_LIST = 'native/x68000_reference/pad_keys.json'
+
+
+def listed_pad_keys(source):
+    """{control name: key label} for a reviewed exact disk set whose controls are keys, else {}.
+
+    The names and labels are those of the X68000's host table (rrhk_x68k.inc), which turns them into the pad's default keys;
+    a value that is not plain ASCII text (the payload writes it as a C string) is left out, and a list that cannot be read
+    gives nothing.
+    """
+    try:
+        keys = json.loads((ASSETS / PAD_KEYS_LIST).read_text(encoding='utf-8'))['games'][source.sha256]['keys']
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    if not isinstance(keys, dict):
+        return {}
+    plain = lambda text: isinstance(text, str) and text.isascii() and text.isprintable() and text != ''
+    return {name: label for name, label in keys.items() if plain(name) and plain(label)}
+
+
 # Fewer executed reads than this are polling, not play: the reviewed sets
 # with mouse controls read the mouse at least this often on the mouse route.
 MOUSE_GAME_READS = 1000

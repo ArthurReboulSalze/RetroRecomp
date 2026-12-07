@@ -40,8 +40,7 @@ static const RrhkAction s_actions[S_ACTIONS] = {
 #define RRC_PAUSE S_PAUSE
 #define RRC_BIT(action) S_BIT(action)
 #define RRC_INI_SECTION L"AtariST"
-#define RRC_KEYBOARD_ON "Full guest keyboard: ON (F8/F9 sent to Atari ST)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F10
+#define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the Atari ST)"
 #define RRC_HELP_DISKS "Ctrl+Alt+Page Up/Down: disk",   /* the game's disks and the blank save disk; no drive B, no eject (s_disks) */
 #include "hostkit/adapters/rrhk_computer.inc"
 

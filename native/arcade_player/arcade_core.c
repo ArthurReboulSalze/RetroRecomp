@@ -114,6 +114,9 @@ bool arcade_has_pedals(void)
     return false;
 }
 static int32_t button(uint16_t pad, int8_t action) { return action >= 0 ? pad >> action & 1 : 0; }
+/* A held key or button wins over the stick, and the stick moves a control only while nothing digital does (7 December 2026): a pad's
+ * stick never rests at exactly 0 (a DualShock 4 gives -643 at rest, and the dead zone is the player's to set to 0), and a stick that
+ * took the control whenever it was not 0 left the D-pad and the free buttons nothing to do. */
 static void move_controls(const ArcadeHeld *held)
 {
     const bool pedals = arcade_has_pedals();
@@ -128,7 +131,7 @@ static void move_controls(const ArcadeHeld *held)
         switch (a->kind) {
         case ARCADE_WHEEL: case ARCADE_STICK_X: case ARCADE_STICK_Y: {
             if (a->reversed) { stick = -stick; keys = -keys; }
-            if (stick) value = along(a->centre, stick < 0 ? a->minimum : a->maximum, stick < 0 ? -stick : stick);
+            if (stick && !keys) value = along(a->centre, stick < 0 ? a->minimum : a->maximum, stick < 0 ? -stick : stick);
             else value = toward(value, !keys ? a->centre : keys < 0 ? a->minimum : a->maximum, step);
             break;
         }
@@ -136,25 +139,26 @@ static void move_controls(const ArcadeHeld *held)
             /* At rest at the centre (MAME's default), pressed at the farther end. */
             const int32_t end = a->maximum - a->centre >= a->centre - a->minimum ? a->maximum : a->minimum;
             const int32_t push = axis[a->accelerator ? 2 : 3];
-            if (push > 0) value = along(a->centre, end, push);
-            else value = toward(value, button(pad, a->more) ? end : a->centre, step);
+            const bool pressed = button(pad, a->more);
+            if (push > 0 && !pressed) value = along(a->centre, end, push);
+            else value = toward(value, pressed ? end : a->centre, step);
             break;
         }
         case ARCADE_THROTTLE: {
-            int32_t push = pedals ? 0 : -axis[3];
-            if (!push) push = (button(pad, a->more) - button(pad, a->less)) * 32767;
+            int32_t push = (button(pad, a->more) - button(pad, a->less)) * 32767;
+            if (!push) push = pedals ? 0 : -axis[3];
             value += (a->reversed ? -1 : 1) * (int32_t)((int64_t)push * step / 32767);
             break;
         }
         case ARCADE_SPRING: {
-            int32_t push = pedals ? 0 : axis[a->accelerator ? 2 : 3];
-            if (!push) push = (button(pad, a->more) - button(pad, a->less)) * 32767;
+            int32_t push = (button(pad, a->more) - button(pad, a->less)) * 32767;
+            if (!push) push = pedals ? 0 : axis[a->accelerator ? 2 : 3];
             if (a->reversed) push = -push;
             value = toward(value, !push ? a->centre : along(a->centre, push < 0 ? a->minimum : a->maximum, push < 0 ? -push : push), step);
             break;
         }
         default: {
-            const int32_t turn = stick ? (int32_t)((int64_t)stick * step / 32767) : keys * step;
+            const int32_t turn = keys ? keys * step : (int32_t)((int64_t)stick * step / 32767);
             value += a->reversed ? -turn : turn;
             break;
         }

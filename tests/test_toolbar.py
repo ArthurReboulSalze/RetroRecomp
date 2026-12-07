@@ -179,26 +179,29 @@ class PicturesOnly(ToolbarWindow):
     def test_the_queue_buttons_show_only_their_picture_and_keep_name_hint_and_a_readable_disabled_state(self):
         app = self.app
         hints = {id(hint.widget): hint.text() for hint in app.tooltips}
-        pictures = {}
-        for button, name, tip, symbol in (
-                (app.add_roms_button, 'add_roms', 'tip_add_roms', 'add_roms'),
-                (app.cover_button, 'choose_cover', 'tip_choose_cover', 'cover_choose'),
-                (app.auto_cover_button, 'auto_cover', 'tip_auto_cover', 'cover_auto'),
-                (app.play_button, 'play', 'tip_play', 'play_game'),
-                (app.memory_button, 'memory', 'tip_memory', 'memory_chip'),
-                (app.start_button, 'start', 'tip_start', 'convert_all'),        # the one with a word beside its picture
-                (app.selected_button, 'start_selected', 'tip_start_selected', 'convert_selected'),
-                (app.stop_button, 'stop', 'tip_stop', 'stop'),
-                (app.retry_button, 'retry', 'tip_retry', 'retry_failed')):
-            word = button is app.start_button
-            self.assertEqual(str(button.cget('compound')), 'image', name)      # Convert's word is drawn in its picture
-            self.assertEqual(button.cget('text'), app.tr('start_word' if word else name))
+        # Add ROMs stays on the toolbar; the four big buttons of the left panel carry their word drawn under their picture
+        # (sheet 01 C, 6 December 2026); there is no cover, automatic cover, Play or Game memory button in this mode any more.
+        for button, name, tip in ((app.add_roms_button, 'add_roms', 'tip_add_roms'),
+                                  (app.open_folder_button, 'open_folder', 'tip_open_folder')):
+            self.assertEqual(str(button.cget('compound')), 'image', name)
             self.assertEqual(hints[id(button)], app.tr(name).rstrip('…') + '\n' + app.tr(tip))
-            normal, disabled = (str(image) for image in next(v for k, v in app.button_images.items()
-                                                             if k[0] == symbol and k[1] in (False, True, 'hero')))
+        for gone in ('cover_button', 'auto_cover_button', 'play_button', 'memory_button', 'detail_row'):
+            self.assertFalse(hasattr(app, gone), gone)
+        pictures = {}
+        for button, name, tip, symbol, word in (
+                (app.start_button, 'start', 'tip_start', 'convert_fan', 'start_all_word'),
+                (app.selected_button, 'start_selected', 'tip_start_selected', 'convert_one', 'start_word'),
+                (app.stop_button, 'stop', 'tip_stop', 'stop', 'stop'),
+                (app.retry_button, 'retry', 'tip_retry', 'retry_failed', 'retry_word')):
+            self.assertEqual(str(button.cget('compound')), 'image', name)      # the word is drawn in the picture
+            self.assertEqual(button.cget('text'), app.tr(word))
+            self.assertEqual(hints[id(button)], app.tr(name).rstrip('…') + '\n' + app.tr(tip))
+            normal, disabled = app.button_images[(symbol, 'panel')]
             image = button.cget('image')
-            self.assertEqual((str(image[0]), str(image[1]), str(image[2])), (normal, 'disabled', disabled), name)  # greyed, never hidden
-            pictures[name] = normal
+            self.assertEqual((str(image[0]), str(image[1]), str(image[2])), (str(normal), 'disabled', str(disabled)), name)  # greyed, never hidden
+            self.assertEqual((normal.width(), normal.height()), (disabled.width(), disabled.height()), name)
+            self.assertIs(button.master if button.master is app.side_panel else button.master.master, app.side_panel)
+            pictures[name] = str(normal)
         # Every item of the queue against the selected rows: two different pictures.
         self.assertNotEqual(pictures['start'], pictures['start_selected'])
         self.assertEqual(str(app.start_button.cget('style')), 'Convert.Toolbar.TButton')   # the accent outline
@@ -209,7 +212,25 @@ class PicturesOnly(ToolbarWindow):
         picture = app.button_images[('add_roms', 'hero')][0]
         self.assertEqual((picture.width(), picture.height()), (HERO_SIZE, HERO_SIZE))
         self.assertEqual(app.add_roms_button.winfo_reqheight(), app.add_folder_button.winfo_reqheight())
-        self.assertEqual(str(app.play_button.cget('state')), 'disabled')
+
+    def test_open_folder_stands_at_the_top_left_of_new_paths_in_both_modes(self):
+        """Arthur, 6 December 2026 (U3): Open folder moved up beside New paths; it shows in the queue and in Compiled Games."""
+        app = self.app
+        self.root.deiconify()
+        self.root.geometry('1300x700+0+0')
+        self.root.update()
+        self.assertIs(app.open_folder_button.master, app.toolbar)
+        slaves = app.toolbar.pack_slaves()
+        self.assertEqual(slaves.index(app.new_paths_buttons[0]), slaves.index(app.open_folder_button) + 1)   # just left of it
+        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()
+        self.root.update()
+        self.assertTrue(app.open_folder_button.winfo_ismapped())                  # still there in Play mode
+        self.assertGreater(app.open_folder_button.winfo_rootx(), app.compiled_button.winfo_rootx())
+        with patch('retrorecomp.gui_conversion.open_local') as opened:
+            app.open_folder_button.invoke()
+        opened.assert_called_once()
+        self.root.withdraw()
 
     def test_help_explains_multiplayer_with_the_window_s_own_mode_names_and_its_guide(self):
         """Arthur, 20 Nov 2026: Help gets a Multiplayer section (local network, Internet, a VPN between friends, the same game
@@ -251,15 +272,12 @@ class PicturesOnly(ToolbarWindow):
         from retrorecomp.gui_icons import HERO_PLAY
         picture = app.button_images[(HERO_PLAY, 'hero')][0]
         self.assertEqual(picture.width(), app.button_images[('refresh', False)][0].width())    # the same 24 px picture
-        # Convert (Arthur's pick of 29 Nov 2026): the face of its neighbours, about 25 % larger, set apart by its solid accent outline,
-        # with a larger picture than theirs (a cartridge and a gear)
+        # Convert all (sheet 01 C, 6 December 2026): the largest of the panel's four, set apart by its solid accent outline; each
+        # button carries its picture with its word under it.
         start = app.start_button
         for neighbour in (app.selected_button, app.stop_button, app.retry_button):
-            # about 25 % larger than its neighbours (36 x 34 -> 44 x 42), as it grew with its 32 px picture
-            self.assertGreaterEqual(start.winfo_reqwidth(), 1.2 * neighbour.winfo_reqwidth())
-            self.assertGreaterEqual(start.winfo_reqheight(), 1.2 * neighbour.winfo_reqheight())
-            # form B (Arthur, 3 December 2026): its word under a 40 px picture, so it stands about twice as tall
-            self.assertLessEqual(start.winfo_reqheight(), 2.0 * neighbour.winfo_reqheight())
+            self.assertGreater(start.winfo_reqheight(), neighbour.winfo_reqheight())
+        self.assertGreater(app.selected_button.winfo_reqheight(), app.stop_button.winfo_reqheight())
         style = app.style
         for option in ('background', 'lightcolor', 'darkcolor'):
             self.assertEqual(style.lookup('Convert.Toolbar.TButton', option), style.lookup('Toolbar.TButton', option), option)
@@ -267,7 +285,7 @@ class PicturesOnly(ToolbarWindow):
         self.assertEqual(style.lookup('Convert.Toolbar.TButton', 'bordercolor'), COLORS['gold'])
         self.assertNotEqual(style.lookup('Toolbar.TButton', 'bordercolor'), COLORS['gold'])
         self.assertEqual(str(style.lookup('Convert.Toolbar.TButton', 'rrline')), '2')
-        normal, disabled = app.button_images[('convert_all', 'hero')]
+        normal, disabled = app.button_images[('convert_fan', 'panel')]
         small = app.button_images[('stop', False)][0]
         self.assertGreater(normal.width(), small.width())                                      # a bigger picture
         self.assertEqual((normal.width(), normal.height()), (disabled.width(), disabled.height()))
@@ -288,6 +306,10 @@ class PicturesOnly(ToolbarWindow):
         for (symbol, flag), (normal, disabled) in app.button_images.items():
             if symbol == 'switch':
                 continue
+            if flag == 'panel':                     # the left panel's big buttons: picture and word, larger than the set's 24 px
+                self.assertTrue(symbol in gui_icons.GLYPHS or symbol in gui_icons.HERO_DRAWERS, (symbol, 'is not of the set'))
+                self.assertGreater(normal.width(), 24, symbol)
+                continue
             if symbol == 'discord':                 # Discord's own brand picture, never redrawn: the box of the set only
                 self.assertEqual((normal.width(), normal.height()), (24, 24))
                 continue
@@ -298,8 +320,7 @@ class PicturesOnly(ToolbarWindow):
                     continue
                 self.assertEqual((picture.width(), picture.height()), (24, 24), symbol)
         small = [app.new_paths_buttons[0], app.add_folder_button, app.options_button, app.knowledge_button, app.discord_button,
-                 app.update_button, app.credits_button, app.help_button, app.report_button, app.selected_button,
-                 app.stop_button, app.retry_button, app.cover_button, app.auto_cover_button, app.memory_button]
+                 app.update_button, app.credits_button, app.help_button, app.report_button, app.open_folder_button]
         sizes = {(button.winfo_reqwidth(), button.winfo_reqheight()) for button in small}
         self.assertEqual(len(sizes), 1, sizes)                       # one size for the whole set, as before (36 x 34)
         width, height = sizes.pop()
@@ -324,7 +345,9 @@ class PicturesOnly(ToolbarWindow):
             app.language = code
             app.refresh_language()
             self.assertEqual(app.stop_button.cget('text'), app.tr('stop'), code)
-            self.assertEqual(app.start_button.cget('text'), app.tr('start_word'), code)
+            self.assertEqual(app.start_button.cget('text'), app.tr('start_all_word'), code)
+            self.assertEqual(app.selected_button.cget('text'), app.tr('start_word'), code)
+            self.assertEqual(app.retry_button.cget('text'), app.tr('retry_word'), code)
             self.assertEqual(app.video_label.cget('text'), app.tr('video_timing'), code)
 
     def test_the_full_screen_button_is_a_picture_whose_hint_follows_its_state(self):
@@ -356,8 +379,7 @@ class PicturesOnly(ToolbarWindow):
         from retrorecomp.gui_icons import HERO_PLAY
         normal, disabled = app.button_images[(HERO_PLAY, 'hero')]
         self.assertEqual(tuple(str(part) for part in button.cget('image')[:3:2]), (str(normal), str(disabled)))
-        # The queue's Play game keeps its own small cartridge picture.
-        self.assertEqual(app.play_button.cget('compound'), button.cget('compound'))
+        self.assertFalse(hasattr(app, 'play_button'))      # conversion mode has no Play game button any more (6 Dec 2026)
         app.language = 'fr'
         app.refresh_language()
         app.compiled_view.localize()
@@ -960,11 +982,8 @@ class OptionsPagesBuiltWhenShown(ToolbarWindow):
     def test_only_the_page_shown_is_built(self):
         self.app.show_options()
         self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
-        self.assertEqual(self.built(), [])               # the Common tab is shown: no machine page yet
-        holder = self.app.options_console_picker.master.master        # the Consoles tab: picker, its row, the tab
-        holder.master.select(holder)                                   # shown: its chosen page is built now
         self.root.update()
-        first = self.built()
+        first = self.built()                              # the machines are a column now: the chosen page, and only it
         self.assertEqual(first, [self.app.options_console_index])
         other = (first[0] + 5) % len(self.app.options_console_pages)
         self.app.show_console_page(other)
@@ -1067,7 +1086,7 @@ class EveryMachinePageBuilds(ToolbarWindow):
         from retrorecomp.gui_options import PROFILES
         self.app.show_options()
         self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
-        self.assertEqual([system for system, _, _ in self.app.options_console_pages], [profile.id for profile in PROFILES])
+        self.assertEqual(sorted(system for system, _, _ in self.app.options_console_pages), sorted(profile.id for profile in PROFILES))
         scan_title = self.app.tr('scan_section')
         def descendants(widget):
             for child in widget.winfo_children():

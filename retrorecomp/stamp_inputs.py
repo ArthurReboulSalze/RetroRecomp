@@ -62,6 +62,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_common', 'gui_drawing', 'gui_window', 'gui_queue', 'gui_conversion',
                                'gui_collection', 'gui_updates', 'gui_options', 'gui_sharing', 'gui_reports',
                                'gui_account', 'gui_leaderboard', 'console_menu',
+                               # Conversion mode's left panel and folded log, the window's small spinning circle and its toggle.
+                               'gui_panel', 'gui_spinner', 'gui_toggle',
                                # The closing card (a route from this PC to the shared base, two cards for the two ways of
                                # sending; Pillow pictures from rounded_ui; Arthur's pick of 19 Nov 2026).
                                'closing_card_view',
@@ -99,6 +101,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # The window's colour themes (Options › Colour theme): a palette overlaid on branding.COLORS, which stays untouched.
                                'themes',
                                'dropfiles', 'updater', 'linux_desktop', 'queue_state', 'tk_threads', 'tk_later',
+                               # The start-up picture's beat while the window builds (gui.StartupSplash).
+                               'splash_tick',
                                # The conversion line that takes new games while it runs (the window's runs and
                                # reconversions); it calls convert_in_groups and changes nothing a game is or does.
                                'live_queue',
@@ -135,10 +139,12 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'special_controls',
                                # The rollback tier of the driver (a subclass of `lockstep`): it only commands a game through the same pipe.
                                'rollback',
+                               # A match that runs takes a player (session ABI 11): a mixin of `lockstep`, the same pipe and records.
+                               'late_join',
                                # Stage 2, the local-network room (lan_transport is the only module of the package that imports
                                # socket): the invitation, the keys and handshake, the control and datagram codecs, the limits,
                                # the host's log, the room's worker and the command line of the two-PC test.
-                               'invitation', 'internet_key', 'reach', 'adapters', 'firewall_check', 'handshake', 'sealing', 'control', 'datagram', 'limits', 'room_log', 'lan_transport',
+                               'invitation', 'internet_key', 'reach', 'adapters', 'firewall_check', 'handshake', 'sealing', 'control', 'datagram', 'limits', 'room_log', 'lan_transport', 'lan_late',
                                'room_worker', 'room_cli', 'lag_link',
                                # Finding the PCs nearby and calling one (M1): the pure packets and answers, and their sockets.
                                'nearby', 'nearby_transport',
@@ -893,6 +899,7 @@ INPUTS = _resolve({
         'retrorecomp.amiga_lha',
         'retrorecomp.amiga_vamiga',
         'retrorecomp.amiga_vamiga_display',
+        'retrorecomp.amiga_vamiga_ports',
         'retrorecomp.amiga_vamiga_session',
         'retrorecomp.amiga_whdload',
         'retrorecomp.m68020_lengths',
@@ -1144,10 +1151,12 @@ INPUTS = _resolve({
         'native/x68000_reference/disk_checks.h',
         'native/x68000_reference/hardware_clock.c',
         'native/x68000_reference/hardware_clock.h',
+        'native/x68000_reference/key_places.h',
         'native/x68000_reference/loading.h',
         'native/x68000_reference/media_session.c',
         'native/x68000_reference/media_session.h',
         'native/x68000_reference/mouse_games.json',
+        'native/x68000_reference/pad_keys.json',
         'native/x68000_reference/payload.c',
         'native/x68000_reference/payload.h',
         'native/x68000_reference/probe.c',

@@ -74,25 +74,17 @@ SPLASH_ART = 'Retro-Recomp-splash.png'
 
 
 def splash_art(directory=None):
-    """The start-up picture's art (Arthur's 04 quater A, 6 December 2026): the pixel-art RR cartridge 104 pixels wide, edges
-    kept whole (a pixel is shown or not, no half-transparent fringe), and under it the banner's wordmark at twice its unit
-    (branding.wordmark_rectangles: our own letters, no font). gui.startup_picture lays it on the square."""
+    """The start-up picture's cartridge (Arthur's 04 quater A, 6 December 2026; 15 % smaller next to the wordmark the same
+    evening, so it can bounce): the pixel-art RR cartridge 88 pixels wide, edges kept whole (a pixel is shown or not, no
+    half-transparent fringe). The wordmark is drawn by gui._splash_front (branding.wordmark_rectangles: our own letters)."""
     directory = directory or ROOT / 'assets'
     with Image.open(ROOT / 'MEDIAS/RetroRecomp_cartridge_rr.png') as source:
         cartridge = ImageOps.exif_transpose(source).convert('RGBA')
     cartridge = cartridge.crop(cartridge.getbbox())
-    width = 104
+    width = 88
     cartridge = cartridge.resize((width, round(cartridge.height * width / cartridge.width)), Image.Resampling.LANCZOS)
     cartridge.putalpha(cartridge.getchannel('A').point(lambda alpha: 255 if alpha >= 128 else 0))
-    rectangles = list(wordmark_rectangles(0, 0, 2))
-    word_w = max(box[2] for box, _ in rectangles)
-    word_h = max(box[3] for box, _ in rectangles)
-    art = Image.new('RGBA', (max(word_w, width), cartridge.height + 9 + word_h), (0, 0, 0, 0))
-    art.alpha_composite(cartridge, ((art.width - width) // 2, 0))
-    draw = ImageDraw.Draw(art)
-    left, top = (art.width - word_w) // 2, cartridge.height + 9
-    for (x0, y0, x1, y1), color in rectangles:
-        draw.rectangle((left + x0, top + y0, left + x1 - 1, top + y1 - 1), fill=color)
+    art = cartridge
     art.save(directory / SPLASH_ART, optimize=True)
     return directory / SPLASH_ART
 

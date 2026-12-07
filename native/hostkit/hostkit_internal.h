@@ -141,6 +141,11 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_PROFILE (SDL_NUM_SCANCODES + 25)      /* the "Settings: Shared / This game" row (D36, 3 December 2026) */
 #define RRHK_KEY_REWIND (SDL_NUM_SCANCODES + 26)       /* the "Rewind: Off / 30 s / 1 min" row (D53, 6 December 2026) */
 #define RRHK_KEY_SCREEN_RATE (SDL_NUM_SCANCODES + 27)  /* the "Screen refresh" row (D54; + 26 is rewind's, D53) */
+#define RRHK_KEY_PRECISION (SDL_NUM_SCANCODES + 28)    /* the "Precision mode" row (G10, D57) */
+/* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
+#define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
+/* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
+#define RRHK_PANEL_PERCENT 66
 
 /* D54 (rrhk_refresh.inc): « Screen refresh: the desktop's / the game's », in full screen, for every game of this PC. */
 #define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
@@ -233,6 +238,9 @@ void rrhk_rewind_cycle(void);
 unsigned rrhk_combo_triggers(int index);    /* the triggers of a combination's buttons: 1 right, 2 left */
 void rrhk_speed_combos(void);
 void rrhk_open_graphics(void);
+/* events.c, D57: a graphics row of the options list (the machine's options, Filter, CRT style, CRT picture, Restore defaults, in
+ * rrhk_graphics_rows' order) changed as the graphics page changed it: the next value, or with `back` the one before. */
+void rrhk_graphics_row(RrhkRun *run, int row, bool back);
 void rrhk_widescreen_load(const char *title);   /* input.c: this game's screen format, at start */
 void rrhk_widescreen_toggle(void);              /* input.c: 4:3 <-> 16:9, kept for this game, named by a notice */              /* events.c: the graphics page, back to the menu it was opened from */               /* events.c: the pad's speed combinations, each frame */
 bool rrhk_trigger_bound(int side);       /* 0 right, 1 left: player 1 has a control on that trigger */
@@ -334,6 +342,20 @@ typedef struct {
     bool wheel_game, wheel_in_use, pedals_in_use;
 } RrhkSpecialNow;
 void rrhk_special_now(RrhkSpecialNow *out);
+/* G11 (rrhk_menu.c): the F1 page's « In this game » lines, from rrhk_special_now and the machine: each gun the game reads and what
+ * aims it, the wheel and the pedals, where the coins go (player 1's key `cap`, `between` « or », his button `cap2`), a computer's
+ * Ctrl+Alt+K. Translated; `accent`: drawn in the emphasis colour. Returns how many (at most `max`). */
+/* The longest key cap the help and the options draw, in characters (« Ctrl+Umschalt+F1 », a computer's in German, R26): every
+ * buffer of a cap is RRHK_HELP_CAP_MAX + 1, and a longer key is drawn as plain text, never cut nor copied past its buffer. */
+#define RRHK_HELP_CAP_MAX 16
+typedef char RrhkHelpCap[RRHK_HELP_CAP_MAX + 1];      /* R26 and G11: one limit and one buffer for every key cap, so the two cannot drift */
+typedef struct { int icon; bool accent; RrhkHelpCap cap, cap2; char text[120], between[16]; } RrhkHelpLine;
+/* The key cap a help line or an options row starts with, in `cap` (RRHK_HELP_CAP_MAX + 1 bytes; empty: none); returns its text
+ * after the key. A help line's key is a function key, a key followed by two spaces or a combination with '+'; a row's, a function
+ * key, M or `, after modifiers (« Ctrl+F3 »). For the self-test too. */
+const char *rrhk_help_key_of(const char *line, RrhkHelpCap cap);
+const char *rrhk_row_key(const char *text, RrhkHelpCap cap);
+int rrhk_help_special(RrhkHelpLine *out, int max);
 void rrhk_wheel_now(int player, bool *wheel, bool *pedals);
 void rrhk_motion_load(void);
 extern const RrhkPage rrhk_motion_page;
@@ -355,7 +377,7 @@ int rrhk_page_rows(void);
 bool rrhk_device_row(void);          /* the selected row is the Gamepad row of a gamepad page */
 bool rrhk_deadzone_row(void);        /* the selected row is the Stick dead zone row (a machine with analog sticks) */
 int rrhk_page_scroll(void);          /* the first row an F2 control page shows (0 up to fourteen rows; past them it scrolls) */
-int rrhk_graphics_rows(void);        /* the graphics page: the machine's options, Filter, CRT style, CRT picture, Restore defaults */
+int rrhk_graphics_rows(void);        /* the graphics rows: the machine's options, Filter, CRT style, CRT picture, Restore defaults */
 /* D35: the looks' styles. The names are translated; next: the following style (step 1) or the one before (-1), kept and named. */
 const char *rrhk_crt_style_name(int style);
 const char *rrhk_lcd_style_name(int style);
@@ -370,11 +392,21 @@ int rrhk_look_style(void);           /* the style of the look the filter shows: 
 bool rrhk_filter_offered(int filter);
 void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
 void rrhk_crt_pass_prepare(SDL_Renderer *ren);   /* a run opening on a CRT look compiles the card's pass before its first frame */
-void rrhk_graphics_draw(SDL_Renderer *renderer);
 void rrhk_turn_page(int step);
 /* The graphics or wheel page with the focus on its title (rrhk.on_title): a mark each side of the title, the ring's way. */
 void rrhk_title_marks(const RrhkMenuCtx *c);
+/* G3, G11 (Arthur, 6 December 2026): the head of the F1 page and of the options, RETRO-RECOMP centred in block letters and the
+ * page's name (translated, or NULL) under it; their body starts at RRHK_TITLE_BODY. */
+#define RRHK_TITLE_BODY 31
+void rrhk_menu_title(const RrhkMenuCtx *c, const char *page);
+void rrhk_menu_part_title(const RrhkMenuCtx *c, int y, const char *translated);   /* « GRAPHICS ──── », « IN THIS GAME ──── » */
+/* Review B1: the F1 page's body scrolls when it is taller than the panel: Up / Down move it a line; its height, the first unit
+ * shown and the room it has (units), for the self-test. */
+void rrhk_help_scroll(int lines);
+void rrhk_help_layout(int *height, int *first, int *room);
 void rrhk_toggle_settings(void);
+size_t rrhk_help_cap_size(void);          /* the cap buffer of a help line: its longest key plus the terminator */
+const char *rrhk_ctrl_keys(const char *text, char *out, size_t size);   /* a text naming function keys, with Ctrl+ before them while rrhk_fkeys_guest() */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */
 int rrhk_hub_selected(void);           /* the selected F2 tile, on the page shown */
@@ -428,9 +460,15 @@ int rrhk_pages_step_shoulders(const SDL_Event *event);   /* Tab, LB/RB only: the
 int rrhk_pages_index(void);
 int rrhk_pages_goto(int page, int *control);
 bool rrhk_pages_open(int menu);
+bool rrhk_pages_ring(int menu);      /* G5: a page of the ring, the F1 page included (its Left/Right turn it) */
 int rrhk_pages_step(const SDL_Event *event);
-int rrhk_option_page_event(const SDL_Event *event);
+int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event);
 void rrhk_option_page_draw(SDL_Renderer *renderer);
+void rrhk_option_select(int row);           /* the options list's selected row (F3 opens it on its first graphics row) */
+int rrhk_option_count(void);                /* the rows of the options list */
+int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
+int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
+enum { RRHK_PART_GRAPHICS, RRHK_PART_MISC, RRHK_PART_OPTIMISATIONS, RRHK_PARTS };
 int rrhk_combo_rows(void);
 void rrhk_combo_start(int index, bool gamepad);
 bool rrhk_combo_capturing_pad(void);     /* a gamepad combination waits for its buttons */
@@ -443,7 +481,9 @@ const char *rrhk_combo_hint(int index, bool gamepad);
 void rrhk_menu_page_header(const RrhkMenuCtx *ctx, const char *title);
 const char *rrhk_filter_name(int filter);
 const char *rrhk_display_name(int mode);    /* "Windowed", "Pixel perfect", "Fit to screen", "Stretched" (translated) */   /* the translated name of a picture filter, as the options page shows it */
-int rrhk_option_scroll(void);               /* the first row the options page shows (0 up to fourteen rows; past them it scrolls) */
+int rrhk_option_scroll(void);               /* the first line the options list shows (its parts' titles and notes are lines too) */
+int rrhk_option_selected_key(void);
+const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
 int rrhk_option_selected(void);             /* the selected row of the options page */
 
 /* audio.c */

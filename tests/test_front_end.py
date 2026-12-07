@@ -230,6 +230,40 @@ class Gamepad(unittest.TestCase):
         self.assertEqual(pad.update([(mask('b', 'l2'), 0, 0)], 0.5), ['b', 'l2'])
         self.assertEqual(pad.update([(mask('r2'), 0, 0), (mask('lb'), 0, 0)], 0.6), ['lb', 'r2'])
 
+    def test_x_and_y_act_when_let_go_and_together_open_the_consoles_menu(self):
+        # Arthur, 6 December 2026 (Q9): X and Y alone keep their jobs but on the release; both held together give one 'consoles' and
+        # neither of them acts alone that time. A, B, LB, RB, L2, R2, Back and Start still act on the press.
+        pad = fe.GridPad()
+        pad.update([(0, 0, 0)], 0.0)                                             # armed
+        self.assertEqual(pad.update([(mask('x'), 0, 0)], 0.1), [])                # a press does nothing yet
+        self.assertEqual(pad.update([(mask('x'), 0, 0)], 0.2), [])
+        self.assertEqual(pad.update([(0, 0, 0)], 0.3), ['x'])                     # the release acts
+        self.assertEqual(pad.update([(mask('y'), 0, 0)], 0.4), [])
+        self.assertEqual(pad.update([(0, 0, 0)], 0.5), ['y'])
+        self.assertEqual(pad.update([(mask('x'), 0, 0)], 0.6), [])
+        self.assertEqual(pad.update([(mask('x', 'y'), 0, 0)], 0.7), ['consoles'])  # the second press: the menu, once
+        self.assertEqual(pad.update([(mask('x', 'y'), 0, 0)], 0.8), [])
+        self.assertEqual(pad.update([(mask('y'), 0, 0)], 0.9), [])                # neither X nor Y acts alone afterwards
+        self.assertEqual(pad.update([(0, 0, 0)], 1.0), [])
+        self.assertEqual(pad.update([(mask('y'), 0, 0)], 1.1), [])                # a new gesture: Y alone is Y again
+        self.assertEqual(pad.update([(0, 0, 0)], 1.2), ['y'])
+        self.assertEqual(pad.update([(mask('x', 'y'), 0, 0)], 1.3), ['consoles'])  # both in the same poll
+        self.assertEqual(pad.update([(0, 0, 0)], 1.4), [])
+        self.assertEqual(pad.update([(mask('a', 'x'), 0, 0)], 1.5), ['a'])        # A does not wait for a release
+        self.assertEqual(pad.update([(mask('a'), 0, 0)], 1.6), ['x'])
+        self.assertEqual(pad.update([(mask('start', 'lb', 'back'), 0, 0)], 1.7), ['lb', 'back', 'start'])
+        # X let go as Y goes down in one poll: two singles, never a chord (the review's N1)
+        pad.update([(0, 0, 0)], 1.75)
+        pad.update([(mask('x'), 0, 0)], 1.76)
+        self.assertEqual(pad.update([(mask('y'), 0, 0)], 1.77), ['x'])
+        self.assertEqual(pad.update([(0, 0, 0)], 1.78), ['y'])
+        # a press that disarms the pad (a window without focus) forgets a half gesture
+        pad.update([(0, 0, 0)], 1.8)
+        pad.update([(mask('x'), 0, 0)], 1.9)
+        pad.update([(mask('x'), 0, 0)], 2.0, enabled=False)
+        self.assertEqual(pad.update([(0, 0, 0)], 2.1), [])
+        self.assertEqual(pad.update([(0, 0, 0)], 2.2), [])
+
     def test_triggers_are_the_bridge_bits_above_every_sdl_button(self):
         source = (Path(__file__).resolve().parents[1] / 'native/player_gamepad.c').read_text(encoding='utf-8')
         self.assertIn('RR_PAD_LEFT_TRIGGER (1u << %d)' % fe.BUTTONS['l2'], source)
@@ -654,6 +688,56 @@ class HiddenView(unittest.TestCase):
         self.view.pad_event('a')                                # Yes: the window's normal close handler
         self.owner.close.assert_called_once_with()
         self.owner.toggle_front_end.assert_not_called()
+
+    def play_pad(self, *frames):
+        """A fake gamepad: the buttons held at each poll, run through the wall's own GridPad into the view's pad_event."""
+        self.view.pad.armed, self.view.pad.buttons = True, 0
+        for held in frames:
+            for event in self.view.pad.update([(mask(*held), 0, 0)], time.monotonic()):
+                self.view.pad_event(event)
+
+    def test_x_and_y_together_open_the_consoles_menu_and_each_alone_still_acts_on_the_release(self):
+        # Arthur, 6 December 2026 (Q9). X alone is full screen, Y alone the actions menu: both when let go; together, the consoles menu.
+        self.view.toggle_tv = Mock()
+        self.play_pad(('x',))
+        self.view.toggle_tv.assert_not_called()                  # a press alone does nothing yet
+        self.play_pad(('x',), ())
+        self.view.toggle_tv.assert_called_once_with()           # the release does
+        self.assertIsNone(self.view.menu_items)
+        self.play_pad(('y',))
+        self.assertIsNone(self.view.menu_items)
+        self.play_pad(('y',), ())
+        self.assertEqual(self.view.menu_heading, None)
+        self.assertIsNotNone(self.view.menu_items)              # the actions menu of the focused game
+        self.assertNotIn('shelf:0', [key for key, _, _ in self.view.menu_items])
+        self.view.close_menu()
+        self.view.toggle_tv.reset_mock()
+        before = self.view.shelf
+        self.play_pad(('x',), ('x', 'y'), ('y',), ())
+        self.view.toggle_tv.assert_not_called()                  # the chord cancelled both singles
+        self.assertEqual(self.view.menu_heading, self.view.tr('front_end_consoles'))
+        keys = [key for key, _, _ in self.view.menu_items]
+        self.assertEqual(keys, [f'shelf:{index}' for index in range(len(self.view.shelves))])
+        self.assertEqual(self.view.menu_index, before)           # the chosen entry is on its row
+        self.assertEqual(self.view.menu_label(keys[before]).split('  (')[0], self.view.shelves[before][0].name)
+        self.view.menu_index = len(keys) - 1
+        self.view.pad_event('a')                                 # A goes to that console
+        self.assertIsNone(self.view.menu_items)
+        self.assertEqual(self.view.shelf, len(keys) - 1)
+        self.play_pad(('x', 'y'), ())
+        self.assertIsNotNone(self.view.menu_items)
+        self.play_pad(('x', 'y'), ())                            # the same chord closes it
+        self.assertIsNone(self.view.menu_items)
+        self.play_pad(('x', 'y'), ())
+        self.view.pad_event('b')                                 # B closes it too, without moving
+        self.assertIsNone(self.view.menu_items)
+        self.assertEqual(self.view.shelf, len(keys) - 1)
+        self.view.toggle_tv.assert_not_called()
+        # a question on the wall (the review's N4): the chord does not answer it, nor replace it
+        self.view.confirm_leave()
+        self.play_pad(('x', 'y'), ())
+        self.assertEqual(self.view.menu_heading, self.view.tr('front_end_leave_question'))
+        self.view.close_menu()
 
     def test_quit_while_converting_reaches_the_close_path_stop_question(self):
         from retrorecomp.gui import Application

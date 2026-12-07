@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "about": "Sharp X68000 disk sets whose controls are keys of the keyboard, not the joystick, measured on the interpreted reference and reviewed: what each control of the pad presses by default (docs/HOST_KIT.md D48), as the control's name and the key's label in native/hostkit/adapters/rrhk_x68k.inc. Keys are disk-set identities; the player changes them on the gamepad page. Other sets start on the joystick.",
+  "games": {
+    "43a3bfac697a2a3a830c7fda556eba1876c3556083959effc5a7b852ea72971f": {
+      "title": "Pinball Pinball",
+      "why": "left flippers on Z, right flippers on _ (and the keypad's -), the plunger on SHIFT, the nudge and the start of a game on SPACE; no joystick read (7 December 2026)",
+      "keys": {"Button A": "Z", "Button B": "_", "Key 3": "Z", "Key 4": "_", "Key 1": "SH", "Start": "SPC"}
+    }
+  }
+}

@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
+import threading
 import tkinter as tk
 from tkinter import filedialog, ttk
 
@@ -388,11 +389,16 @@ class MissingCoversMixin:
         choose = ttk.Button(buttons, text=self.tr('cover_ask_choose'),
                             command=lambda key=request.key: self.choose_missing_cover(key))
         choose.pack(fill='x')
+        # The typed-title search of the merged covers work (R23): the player types the game's name, the automatic search runs on it.
+        search = ttk.Button(buttons, text=self.tr('cover_title_search') + '…',
+                            command=lambda key=request.key: self.cover_title_toggle(key))
+        search.pack(fill='x', pady=(6, 0))
+        self.hint(search, 'cover_title_window')
         skip = ttk.Button(buttons, text=self.tr('cover_ask_skip'),
                           command=lambda key=request.key: self.skip_missing_cover(key))
         zone.bind('<Button-1>', lambda event, key=request.key: self.choose_missing_cover(key))
         widgets = {'row': row, 'zone': zone, 'status': status, 'choose': choose, 'skip': skip, 'photo': None,
-                   'shown': None}
+                   'shown': None, 'search': search, 'title_box': None, 'title_text': None}
         self.cover_rows[request.key] = widgets
         for widget in (row, zone, text, buttons, status, *text.winfo_children()):
             widget._cover_key = request.key
@@ -445,6 +451,7 @@ class MissingCoversMixin:
             colour = COLORS['success']
         widgets['status'].configure(text=text, fg=colour)
         widgets['choose'].configure(state='disabled' if request.state == 'applying' else 'normal')
+        widgets['search'].configure(state='normal' if self.cover_title_possible(request) else 'disabled')
         if request.kind == 'missing':
             if not widgets['skip'].winfo_ismapped():
                 widgets['skip'].pack(fill='x', pady=(6, 0))
@@ -504,6 +511,98 @@ class MissingCoversMixin:
             self.cover_status.set(self.tr('cover_ask_drop_on_row'))
             return
         self.give_missing_cover(request.key, Path(paths[0]))
+
+    # -- a typed title (R23) -----------------------------------------------------------------------------------------
+    @staticmethod
+    def cover_title_possible(request):
+        """The search needs a machine and a fingerprint to keep the title for (a queue row the converter cannot read has none)."""
+        game = request.game
+        identity = getattr(game, 'identity', None) or getattr(game, 'sha256', '')
+        return bool(getattr(game, 'system', '') and identity) and request.state != 'applying'
+
+    def cover_title_toggle(self, key):
+        """Show, under the game's row, the field where the player types the game's name (gui_cover_search.cover_title_entry), or
+        take it away again."""
+        widgets = getattr(self, 'cover_rows', {}).get(key)
+        request = self.cover_requests().entries.get(key)
+        if widgets is None or request is None:
+            return
+        box = widgets['title_box']
+        if box is not None and box.winfo_exists():
+            box.destroy()
+            widgets['title_box'] = widgets['title_text'] = None
+            self.cover_window_fit()
+            return
+        from .gui_cover_search import cover_title_entry
+        background = COLORS['panel']
+        box = tk.Frame(self.cover_list, bg=background, padx=4)
+        box.pack(fill='x', after=widgets['row'], pady=(0, 8))
+        entry_frame = ttk.Frame(box)
+        entry_frame.pack(side='left', fill='x', expand=True)
+        text = cover_title_entry(entry_frame, self.tr, request.game.title)
+        go = ttk.Button(box, text=self.tr('cover_title_search'), command=lambda key=key: self.cover_title_search(key))
+        go.pack(side='right', padx=(10, 0), anchor='s')
+        for child in entry_frame.winfo_children():
+            if isinstance(child, ttk.Entry):
+                child.bind('<Return>', lambda event, key=key: self.cover_title_search(key))
+                child.focus_set()
+        widgets['title_box'], widgets['title_text'], widgets['title_go'] = box, text, go
+        self.cover_window_fit()
+
+    def cover_title_search(self, key):
+        """Search the box art by the typed title (game_details.Cards.online_cover) in a worker; the result comes back as one
+        message (cover_title_done) and is given to the game like a chosen file."""
+        from types import SimpleNamespace
+        from .gui_cover_search import clean_typed
+        widgets = getattr(self, 'cover_rows', {}).get(key)
+        request = self.cover_requests().entries.get(key)
+        if widgets is None or request is None or widgets.get('title_text') is None or request.state == 'applying':
+            return
+        typed = clean_typed(widgets['title_text'].get())
+        if not typed or not self.cover_title_possible(request):
+            return
+        game = request.game
+        identity = getattr(game, 'identity', None) or game.sha256
+        asked = SimpleNamespace(system=game.system, identity=identity, title=game.title, report='')
+        widgets['title_go'].configure(state='disabled')
+        self.cover_status.set(self.tr('cover_title_window') + '…')
+
+        def work():
+            error = ''
+            try:
+                from .game_details import Cards
+                Cards().online_cover(asked, typed)
+            except Exception as exc:      # a miss, no connection, a refused image: the row says it, nothing else happens
+                error = str(exc) or type(exc).__name__
+            self.messages.put(('cover_title_done', key, asked, error))
+        threading.Thread(target=work, name='cover-title-search', daemon=True).start()
+
+    def cover_title_done(self, key, asked, error):
+        """The typed-title search ended (Tk thread): the box found is given to the game as if its file had been chosen."""
+        widgets = getattr(self, 'cover_rows', {}).get(key)
+        request = self.cover_requests().entries.get(key)
+        if widgets is None or request is None:
+            return
+        if widgets.get('title_go') is not None and widgets['title_go'].winfo_exists():
+            widgets['title_go'].configure(state='normal')
+        if error:
+            request.state = 'failed'
+            self.cover_status.set('')
+            self.cover_refresh(self.cover_requests().refuse(key, error))
+            return
+        from .game_details import Cards
+        found = Cards().override(asked)
+        if found is None:
+            request.state = 'failed'
+            self.cover_refresh(self.cover_requests().refuse(key, 'No front cover found'))
+            return
+        self.cover_status.set('')
+        box = widgets['title_box']
+        if box is not None and box.winfo_exists():
+            box.destroy()
+            widgets['title_box'] = widgets['title_text'] = None
+        self.give_missing_cover(key, found)
+        self.cover_window_fit()
 
     def choose_missing_cover(self, key):
         request = self.cover_requests().entries.get(key)

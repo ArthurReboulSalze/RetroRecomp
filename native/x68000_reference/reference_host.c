@@ -28,6 +28,7 @@
 #include "media_session.h"
 #include "platform_io.h"
 #include "hostkit/hostkit.h"
+#include "key_places.h"
 #ifdef _WIN32
 #include <shellapi.h>
 #endif
@@ -341,7 +342,8 @@ static unsigned key_scan(unsigned id) {
    case RETROK_HOME:return SDL_SCANCODE_HOME; case RETROK_END:return SDL_SCANCODE_END;
    case RETROK_INSERT:return SDL_SCANCODE_INSERT; case RETROK_DELETE:return SDL_SCANCODE_DELETE;
    case RETROK_PAGEUP:return SDL_SCANCODE_PAGEUP; case RETROK_PAGEDOWN:return SDL_SCANCODE_PAGEDOWN;
-   default: return id<128?SDL_GetScancodeFromKey((SDL_Keycode)id):SDL_SCANCODE_UNKNOWN;
+   /* A printable key through the layout; a sign it cannot type without Shift at its US place (key_places.h). */
+   default: return id<128?rr_x68k_printable_scan(id,SDL_GetScancodeFromKey,SDL_GetKeyFromScancode):SDL_SCANCODE_UNKNOWN;
    }
 }
 /* The keyboard and the mouse of this frame; the events themselves are the kit's (rrhk_x68k.inc). */

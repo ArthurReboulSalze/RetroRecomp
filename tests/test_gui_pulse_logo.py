@@ -1,22 +1,25 @@
-"""The converter's busy pulse and the welcome logo, on a hidden Tk window: the pulse keeps a fixed range and is not
-reconfigured by later calls (Tk 9 flickered at both ends with the game count as maximum), and the log and the logo
-use a true fixed-width family so the rows line up on Windows and Linux."""
+"""The converter's busy circle and the welcome logo, on a hidden Tk window: the small spinning circle (gui_spinner, which replaced
+the yellow bar on 6 December 2026) starts once, keeps the batch's size for the indicator and stops cleanly, and the log and
+the logo use a true fixed-width family so the rows line up on Windows and Linux."""
 import tkinter as tk
 import tkinter.font as tkfont
 import unittest
-from tkinter import ttk
 
 from retrorecomp.gui_common import mono_family
 from retrorecomp.ui_fonts import MONO_FAMILY, MONO_FILE
 from retrorecomp.paths import ASSETS
-from retrorecomp.gui_conversion import PULSE_MAXIMUM, ConversionMixin
+from retrorecomp.gui_conversion import ConversionMixin
+from retrorecomp.gui_spinner import Spinner
 from retrorecomp.gui_welcome import WELCOME_LOGO
 from tools.gui_patching import keep_windows_invisible
 keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 class Holder(ConversionMixin):
-    pass
+    updates = 0
+
+    def update_queue_pill(self):
+        self.updates += 1
 
 
 class PulseAndLogoTests(unittest.TestCase):
@@ -34,36 +37,31 @@ class PulseAndLogoTests(unittest.TestCase):
 
     def holder(self):
         holder = Holder()
-        holder.progress = ttk.Progressbar(self.root, mode='determinate')
+        holder.progress = Spinner(self.root)
         return holder
 
-    def test_the_pulse_has_its_own_range_and_a_second_call_leaves_it_alone(self):
+    def test_the_circle_turns_from_the_first_call_and_a_second_call_leaves_it_alone(self):
         holder = self.holder()
         holder.progress_pulse(maximum=1)
-        self.assertEqual(str(holder.progress.cget('mode')), 'indeterminate')
-        self.assertEqual(float(holder.progress.cget('maximum')), PULSE_MAXIMUM)
-        configured = []
-        real = holder.progress.configure
-        holder.progress.configure = lambda *a, **k: configured.append(k) or real(*a, **k)
-        holder.progress_pulse(maximum=5)
+        self.assertTrue(holder.progress.running)
+        job = holder.progress._job
+        holder.progress_pulse(maximum=5)              # a circle already turning is not restarted
+        self.assertIs(holder.progress._job, job)
         holder.progress_total_set(7)
-        self.assertEqual(configured, [])
         self.assertEqual(holder.progress_total, 7)
-        holder.progress.configure = real
-        holder.progress_count(2)
-        self.assertEqual(str(holder.progress.cget('mode')), 'determinate')
-        self.assertEqual(float(holder.progress.cget('maximum')), 7)
-        self.assertEqual(float(holder.progress.cget('value')), 2)
+        holder.progress_count(2)                        # a game finished: the indicator follows, the circle keeps turning
+        self.assertTrue(holder.progress.running)
+        self.assertEqual(holder.updates, 1)
 
-    def test_the_pulse_stops_cleanly(self):
+    def test_the_circle_draws_an_arc_while_it_turns_and_stops_cleanly(self):
         holder = self.holder()
         holder.progress_pulse(maximum=3)
         self.root.update()
+        self.assertTrue(holder.progress.find_withtag('spinner'))
         holder.progress_rest()
-        self.assertFalse(holder.progress_pulsing)
-        self.assertEqual(str(holder.progress.cget('mode')), 'determinate')
-        self.assertEqual(float(holder.progress.cget('value')), 0)
-        self.assertEqual(float(holder.progress.cget('maximum')), 3)
+        self.assertFalse(holder.progress.running)
+        self.assertFalse(holder.progress.find_withtag('spinner'))        # blank, its room kept
+        self.assertEqual(holder.progress.winfo_reqwidth(), holder.progress.size)
 
     def test_the_log_font_is_fixed_and_the_logo_rows_have_one_width(self):
         family = mono_family(self.root)

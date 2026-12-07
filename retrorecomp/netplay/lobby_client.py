@@ -128,6 +128,10 @@ class LobbyModel:
         self.last_back: dict | None = None
         self.matches: list[dict] = []       # match_over events, in order (bounded by the worker's event list)
         self.errors: collections.deque = collections.deque(maxlen=NOTICES_KEPT)
+        # A match that runs takes a member (lobby 7): the open seats, what waiting members asked, how each let-in went.
+        self.vacant = 0
+        self.asks: dict[int, str] = {}      # guest -> 'play' / 'watch' (shown to the host only)
+        self.late: collections.deque = collections.deque(maxlen=NOTICES_KEPT)     # late_join events, in order
 
     def apply(self, event: dict) -> None:
         name = event.get('event') if isinstance(event, dict) else None
@@ -143,6 +147,17 @@ class LobbyModel:
         self.revision, self.phase, self.seats_max = event.get('revision'), event.get('phase', 'lobby'), event.get('seats_max', 0)
         self.sharing = event.get('sharing', 'per_player')
         self.selection, self.players, self.me = event.get('selection', 0), list(event.get('players', [])), event.get('me', self.me)
+        self.vacant = event.get('vacant', 0)
+        self.asks = {player['guest']: player['asked'] for player in self.players if player.get('asked', 'none') != 'none'}
+
+    def _on_lobby_ask(self, event: dict) -> None:
+        if event.get('want') == 'none':
+            self.asks.pop(event.get('guest'), None)
+        else:
+            self.asks[event.get('guest')] = event.get('want')
+
+    def _on_late_join(self, event: dict) -> None:
+        self.late.append(dict(event))
 
     def _on_lobby_selection(self, event: dict) -> None:
         self.selection, self.game = event.get('selection', 0), event.get('game')
@@ -441,11 +456,25 @@ class LobbyController:
         """In a shared match, the host: `seat_map.SHARED_ALL` ("everyone") or `seat_map.SHARED_TURNS`."""
         self.worker.share_mode(mode)
 
-    def launch(self, settings: dict | None = None, need_ready: bool = False) -> str:
-        """The host starts the match of its pick with the guests who have it. '' when asked, else why not."""
+    def launch(self, settings: dict | None = None, need_ready: bool = False, keep_open: bool = False) -> str:
+        """The host starts the match of its pick with the guests who have it (`keep_open`: seats kept open for a member who
+        arrives, on a proven machine). '' when asked, else why not."""
         with self._lock:
             entry = self._entry
         if entry is None:
             return 'no game is picked'
-        self.worker.call('lobby_launch', game=self.game_for(entry), settings=settings or {}, need_ready=need_ready)
+        self.worker.call('lobby_launch', game=self.game_for(entry), settings=settings or {}, need_ready=need_ready,
+                         keep_open=bool(keep_open))
         return ''
+
+    def let_in(self, guest: int) -> None:
+        """The host lets a waiting member (or invites a spectator) into the match that runs: the lowest open seat."""
+        self.worker.call('lobby_let_in', guest=int(guest))
+
+    def watch(self, guest: int) -> None:
+        """The host lets a waiting member watch the match that runs."""
+        self.worker.call('lobby_watch', guest=int(guest))
+
+    def ask(self, want: str) -> None:
+        """A waiting member asks the host to play or to watch ('none' withdraws): the host only sees it."""
+        self.worker.call('lobby_ask', want=want)

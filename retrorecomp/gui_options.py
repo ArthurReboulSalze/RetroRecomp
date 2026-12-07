@@ -19,23 +19,16 @@ from .cover_keyring import KeyringError
 from .cover_sources import PROVIDERS as COVER_PROVIDERS
 from .themes import PALETTE as COLORS
 from .gui_common import EDGE, PROFILES, RESTART_OPTIONS, SENDING_AVAILABLE, restart_needed
+from .tooltips import Tooltip
 
-# How each machine's options page is laid out. The page itself is built from the profile (build_console_tab);
-# only the look that differs between machines is listed here, and a machine missing from the table gets the
-# plain look: a note that does not wrap, no extra checkbox. The note wraps per machine and not at one common
-# width on purpose (1.6.3: no visible change). 'note' is the interface key of the note when it is not
-# 'options_<id>_note'; 'extended' adds the Sega mapper checkbox (the "extended" native coverage setting).
+# How each machine's options page differs from the plain one. The page itself is built from the profile (build_console_tab);
+# a machine missing from the table gets the plain look: no extra checkbox. 'note' is the interface key of the machine's note (the
+# « i » beside the list of machines) when it is not 'options_<id>_note'; 'extended' adds the Sega mapper checkbox (the "extended"
+# native coverage setting).
 PAGE_LAYOUT = {
     'gbc': {'note': 'options_gb_note'},      # the Game Boy's deep validation, same words
     'sms': {'note': 'options_sega_note', 'extended': True},
     'gg': {'note': 'options_sega_note', 'extended': True},
-    'md': {'wraplength': 590},
-    'snes': {'wraplength': 590},
-    'ng': {'wraplength': 880, 'justify': 'left', 'pady': (0, 20)},
-    'cps1': {'wraplength': 880, 'justify': 'left', 'pady': (0, 14)},
-    'cps2': {'wraplength': 880, 'justify': 'left', 'pady': (0, 14)},
-    'konami': {'wraplength': 880, 'justify': 'left', 'pady': (0, 14)},
-    'x68': {'wraplength': 840, 'justify': 'left', 'pady': (0, 14)},
 }
 # A firmware row (OptionKey kind 'path'): the space above its label, the file types of Browse, the title of the
 # dialog ('browse', or the option's own label), whether the saved path is shown resolved against the export
@@ -94,23 +87,42 @@ def fit_combobox(box, values=None, least=6):
 class OptionsMixin:
     """The options window and its pages."""
 
+    def option_note(self, parent, key=None, text=None):
+        """The small round « i » that stands where an explanatory note used to be written out (Arthur, 6 December 2026): hovering
+        it shows the note as a hint. `key` is the note's interface key (or a function returning it, for a note that changes),
+        `text` a function returning the words themselves (the time one game takes, which is not a string of the catalogue).
+        Drawn, not typed: the interface fonts have no « ⓘ ». The only place that makes one; the marker keeps its words in
+        `note_text()` (tests, the screen reader's name)."""
+        from .ui_fonts import scaled
+        size = scaled(parent, 16)
+        try:
+            background = ttk.Style(parent).lookup(parent.winfo_class(), 'background') or COLORS['background']
+        except tk.TclError:
+            background = COLORS['background']
+        marker = tk.Canvas(parent, width=size, height=size, highlightthickness=0, borderwidth=0, background=background,
+                           cursor='question_arrow')
+        marker.create_oval(1, 1, size - 2, size - 2, outline=COLORS['muted'], width=1)
+        marker.create_text(size // 2, size // 2, text='i', fill=COLORS['muted'], font=(self.ui_font, max(7, size * 5 // 9), 'bold'))
+        marker.note_text = (lambda: text()) if text is not None else (lambda: self.tr(key() if callable(key) else key))
+        self.tooltips.append(Tooltip(marker, marker.note_text))
+        return marker
+
     def build_theme_row(self, parent):
-        """The colour theme: a list of the presets (themes.py) and, under it, the note that a change shows after a restart."""
+        """The colour theme: a list of the presets (themes.py) and, after it, the « i » that says a change shows after a restart."""
         from . import themes
         row = ttk.Frame(parent)
-        row.pack(anchor='w', pady=(4, 2))
+        row.pack(anchor='w', pady=(4, 8))
         ttk.Label(row, text=self.tr('theme')).pack(side='left', padx=(0, 10))
         names = {name: self.tr(themes.NAME_KEYS[name]) for name in themes.PRESETS}
         shown = tk.StringVar(value=names.get(self.theme.get(), names[themes.DEFAULT]))
-        box = fit_combobox(ttk.Combobox(row, textvariable=shown, values=list(names.values()), width=24, state='readonly'))
+        box = fit_combobox(ttk.Combobox(row, textvariable=shown, values=list(names.values()), width=18, state='readonly'))
         box.pack(side='left')
         self.wheel_guard(box)
         box.bind('<<ComboboxSelected>>', lambda _event: self.theme.set(
             next(name for name, text in names.items() if text == shown.get())))
         self.option_controls.append((box, 'readonly'))
         self.hint(box, 'tip_theme')
-        ttk.Label(parent, text=self.tr('theme_note'), style='Muted.TLabel', wraplength=760,
-                  justify='left').pack(anchor='w', padx=(24, 0), pady=(0, 8))
+        self.option_note(row, 'theme_note').pack(side='left', padx=(8, 0))
 
     def apply_rounded_corners(self):
         """Options, « Rounded corners »: the styles and the cards of every open window change now, then what the converter draws
@@ -126,26 +138,30 @@ class OptionsMixin:
             control.bind(sequence, lambda event: (self.options_wheel(event), 'break')[1])
 
     def build_scan_options(self, page, console):
-        """Scan level, pass limit and frame budget for one console, with a short
-        note on what is recommended and why."""
+        """Scan level, pass limit, frame budget and jobs for one console, one line each (the column is narrow). Two « i »:
+        what is recommended and why (after the level's label), and the time one game usually takes at the chosen level."""
         from .scan_levels import LEVELS
         section = ttk.LabelFrame(page, text=self.tr('scan_section'), padding=10)
         section.pack(fill='x', pady=(0, 12))
-        ttk.Label(section, text=self.tr('scan_note_' + console), style='Muted.TLabel',
-                  wraplength=840, justify='left').pack(anchor='w', pady=(0, 8))
         row = ttk.Frame(section)
         row.pack(anchor='w')
         labels = {level: self.tr('scan_' + level) for level in LEVELS}
         shown = tk.StringVar(value=labels[self.scan_level[console].get()])
-        ttk.Label(row, text=self.tr('scan_level')).grid(row=0, column=0, sticky='w', padx=(0, 22))
-        level_box = fit_combobox(ttk.Combobox(row, textvariable=shown, values=list(labels.values()), width=16,
+        title = ttk.Frame(row)
+        title.grid(row=0, column=0, sticky='w', padx=(0, 14))
+        ttk.Label(title, text=self.tr('scan_level')).pack(side='left')
+        self.option_note(title, 'scan_note_' + console).pack(side='left', padx=(6, 0))
+        level_line = ttk.Frame(row)
+        level_line.grid(row=0, column=1, sticky='w')
+        level_box = fit_combobox(ttk.Combobox(level_line, textvariable=shown, values=list(labels.values()), width=8,
                                               state='readonly'))
-        level_box.grid(row=1, column=0, sticky='w', padx=(0, 22), pady=(5, 0))
+        level_box.pack(side='left')
         self.wheel_guard(level_box)
 
         # The time one game usually takes at the chosen level on the reference PC (gui_estimates.py).
         timing = tk.StringVar(value=self.level_estimate_text(console))
         self.level_timings[console] = timing     # written again when the language changes (render_level_estimates)
+        self.option_note(level_line, text=timing.get).pack(side='left', padx=(6, 0))
 
         def pick(_event=None, console=console, shown=shown, labels=labels, timing=timing):
             for level, label in labels.items():
@@ -155,19 +171,19 @@ class OptionsMixin:
         level_box.bind('<<ComboboxSelected>>', pick)
         self.option_controls.append((level_box, 'readonly'))
         self.hint(level_box, 'tip_scan_level')
-        for column, (key, variables, limit, shared) in enumerate((
+        for line, (key, variables, limit, shared) in enumerate((
                 ('scan_passes', self.scan_passes, 10, self.passes.get()),
                 ('scan_frames', self.scan_frames, 10000, self.frames.get()),
                 ('scan_jobs', self.scan_jobs, core_budget.max_conversions(),
                  core_budget.resolve_conversions(self.jobs.get()))), start=1):
-            ttk.Label(row, text=self.tr(key, default=shared)).grid(row=0, column=column, sticky='w', padx=(0, 22))
+            label = ttk.Label(row, text=self.tr(key, default=shared), wraplength=150, justify='left')
+            label._retro_keep_wrap = True        # beside its field: fit_notes leaves its width alone
+            label.grid(row=line, column=0, sticky='w', padx=(0, 14), pady=(8, 0))
             control = ttk.Spinbox(row, textvariable=variables[console], from_=1, to=limit, width=8)
-            control.grid(row=1, column=column, sticky='w', padx=(0, 22), pady=(5, 0))
+            control.grid(row=line, column=1, sticky='w', pady=(8, 0))
             self.wheel_guard(control)
             self.option_controls.append((control, 'normal'))
             self.hint(control, 'tip_' + key)
-        ttk.Label(section, textvariable=timing, style='Muted.TLabel', wraplength=840,
-                  justify='left').pack(anchor='w', pady=(8, 0))
 
     def show_options(self):
         if self.busy:
@@ -198,41 +214,45 @@ class OptionsMixin:
         except (AttributeError, tk.TclError):
             pass
 
-        notebook = ttk.Notebook(panel)
-        notebook._retro_tab_keys = {}
-        notebook.pack(fill='both', expand=True, padx=0, pady=(6, 4))
-
-        # Every tab scrolls when the window is shorter than its content: a
-        # light scrollbar appears, and the wheel scrolls anywhere on the page.
+        # Three columns side by side, no tabs (Arthur, 6 December 2026), each one scrolling on its own when the window is shorter
+        # than its content: a light scrollbar appears, and the wheel scrolls the column under the pointer. 1: where games go, what
+        # starts with the window, how conversions run and how the window looks. 2: box art, BIOS and firmware, the account, disk
+        # space. 3: the machines, a list at the top and the page of the one chosen under it.
+        columns = ttk.Frame(panel)
+        columns.pack(fill='both', expand=True, padx=0, pady=(6, 4))
+        columns.rowconfigure(0, weight=1)
         self.option_scrollers = []
         # bind_all's commands are nobody's widget's: tkinter never deletes them, so close_options does (three per opening otherwise).
         self.option_wheel_commands = [panel.bind_all(sequence, self.options_wheel)
                                       for sequence in ('<MouseWheel>', '<Button-4>', '<Button-5>')]
+        holders = []
+        for number, weight in enumerate((10, 12, 10)):       # box art, firmware and the account need the most width
+            columns.columnconfigure(number, weight=weight, uniform='options')
+            holder = ttk.Frame(columns)
+            holder.grid(row=0, column=number, sticky='nsew', padx=(0, 8) if number < 2 else 0)
+            holders.append(holder)
 
-        def tab(key):
-            page = ttk.Frame(notebook)
-            notebook.add(page, text=self.tr(key))
-            notebook._retro_tab_keys[str(page)] = key
-            return self.scrolled_page(page)
-
-        def checkbox(parent, key, variable, hint):
-            control = ttk.Checkbutton(parent, text=self.tr(key), variable=variable)
-            control.pack(anchor='w', pady=(0, 8))
+        def checkbox(parent, key, variable, hint, note=None):
+            """A check box, with an « i » after it when `note` (the key of its explanation) is given."""
+            line = ttk.Frame(parent) if note else parent
+            control = ttk.Checkbutton(line, text=self.tr(key), variable=variable)
+            if note:
+                line.pack(anchor='w', pady=(0, 8))
+                control.pack(side='left')
+                self.option_note(line, note).pack(side='left', padx=(8, 0))
+            else:
+                control.pack(anchor='w', pady=(0, 8))
             self.option_controls.append((control, 'normal'))
             if hint:
                 self.hint(control, hint)
             return control
 
-        # Common holds the shared settings, the account and box art, in two columns that fill the window's width (Arthur,
-        # 29 November 2026: « qu'on remplisse l'espace vide sur la droite »). Left: where games go, what they carry and what
-        # is fetched or shown at start, then firmware, the account and disk space. Right: how conversions run and how the
-        # window looks, then box art. Below the width two columns need, the right one goes under the left (small screens,
-        # large fonts): place_common_columns.
-        common = tab('options_common')
-        # Four blocks: the settings of each column, then its sections, so that the sections of both columns start on one
-        # line (Arthur: « aligner BIOS et jaquette, quitte à laisser un petit peu de vide sous la sélection du thème »).
-        left, right, left_low, right_low = (ttk.Frame(common) for _ in range(4))
-        self.options_columns = (left, right, left_low, right_low)
+        def separator(parent):
+            ttk.Separator(parent).pack(fill='x', pady=(8, 14))
+
+        first, second = (self.scrolled_page(holder, padding=(10, 10, 10, 10)) for holder in holders[:2])
+        left, right = first, second
+        self.options_columns = [first, second]
         ttk.Label(left, text=self.tr('output')).pack(anchor='w', pady=(0, 8))
         self.custom_output_control = ttk.Checkbutton(left, text=self.tr('custom_output'),
             variable=self.custom_output, command=self.change_output_mode)
@@ -240,7 +260,7 @@ class OptionsMixin:
         self.option_controls.append((self.custom_output_control, 'normal'))
         self.hint(self.custom_output_control, 'tip_custom_output')
         output_row = ttk.Frame(left)
-        output_row.pack(fill='x', pady=(0, 16))
+        output_row.pack(fill='x', pady=(0, 12))
         output_row.columnconfigure(0, weight=1)
         self.output_field = ttk.Entry(output_row, textvariable=self.output)
         self.output_field.grid(row=0, column=0, sticky='ew')
@@ -251,33 +271,28 @@ class OptionsMixin:
         self.hint(self.output_browse, 'tip_output')
         self.update_output_controls()
 
-        self.icon_tags_control = None
-        for key, variable, hint in (('icon', self.use_cover, 'tip_icon'),
-                                     ('icon_tags', self.icon_tags, 'tip_icon_tags'),
-                                     ('online', self.online, 'tip_online'),
-                                     ('use_shared_base', self.use_shared_base, 'tip_use_shared_base'),
+        for key, variable, hint in (('use_shared_base', self.use_shared_base, 'tip_use_shared_base'),
                                      ('startup_update_check', self.check_at_startup, 'tip_startup_update_check')):
-            control = checkbox(left, key, variable, hint)
-            if key == 'icon_tags':
-                self.icon_tags_control = control
+            checkbox(left, key, variable, hint)
         self.front_end_start_options(left, checkbox)
         self.front_end_menu_row(left)
+        separator(left)
 
-        for key, variable, hint in (('overwrite', self.overwrite, 'tip_overwrite'),
-                                     ('force', self.force, 'tip_force'),
-                                     ('low_priority', self.low_priority, 'tip_low_priority'),
-                                     ('compress_games', self.compress_games, 'compress_games_note')):
-            checkbox(right, key, variable, hint)
-        # Why the option exists, in plain sight (not only in the hint): Windows Defender.
-        ttk.Label(right, text=self.tr('compress_games_note'), style='Muted.TLabel', wraplength=760,
-                  justify='left').pack(anchor='w', padx=(24, 0), pady=(0, 8))
-        limits = ttk.Frame(right)
-        limits.pack(anchor='w', pady=(4, 14))
-        for column, (key, variable, hint, limit, kind) in enumerate((
+        for key, variable, hint, note in (('overwrite', self.overwrite, 'tip_overwrite', None),
+                                          ('force', self.force, 'tip_force', None),
+                                          ('low_priority', self.low_priority, 'tip_low_priority', None),
+                                          # Why the option exists, behind its « i »: Windows Defender.
+                                          ('compress_games', self.compress_games, 'compress_games_note', 'compress_games_note')):
+            checkbox(left, key, variable, hint, note)
+        limits = ttk.Frame(left)
+        limits.pack(anchor='w', pady=(4, 8))
+        for number, (key, variable, hint, limit, kind) in enumerate((
                 ('passes', self.passes, 'tip_passes', 10, 'combo'),
                 ('frames', self.frames, 'tip_frames', 10000, 'spin'),
                 ('jobs', self.jobs, 'tip_jobs', core_budget.max_conversions(), 'jobs'))):
-            ttk.Label(limits, text=self.tr(key)).grid(row=0, column=column, sticky='w', padx=(0, 22))
+            column, line = number % 2, (number // 2) * 2
+            ttk.Label(limits, text=self.tr(key)).grid(row=line, column=column, sticky='w', padx=(0, 22),
+                                                      pady=(8, 0) if line else 0)
             if kind == 'jobs':
                 control = self.jobs_choice(limits, variable, limit)
             elif kind == 'combo':
@@ -285,52 +300,51 @@ class OptionsMixin:
                                        width=6, state='readonly')
             else:
                 control = ttk.Spinbox(limits, textvariable=variable, from_=1, to=limit, width=8)
-            control.grid(row=1, column=column, sticky='w', padx=(0, 22), pady=(5, 0))
+            control.grid(row=line + 1, column=column, sticky='w', padx=(0, 22), pady=(5, 0))
             self.wheel_guard(control)
             self.option_controls.append((control, 'readonly' if kind in ('combo', 'jobs') else 'normal'))
             self.hint(control, hint)
-        control = self.rounded_corners_control = checkbox(right, 'rounded_corners', self.rounded_corners,
-                                                          'tip_rounded_corners')
-        # The choice applies at once to every open window (rounded_skin.set_rounded); the note says what the option is.
+        separator(left)
+        control = self.rounded_corners_control = checkbox(left, 'rounded_corners', self.rounded_corners,
+                                                          'tip_rounded_corners', 'rounded_corners_note')
+        # The choice applies at once to every open window (rounded_skin.set_rounded); the « i » says what the option is.
         tk_later.follow(control, self.rounded_corners, lambda *args: self.apply_rounded_corners())
-        self.rounded_corners_note = ttk.Label(right, text=self.tr('rounded_corners_note'), style='Muted.TLabel',
-                                              wraplength=760, justify='left')
-        self.rounded_corners_note.pack(anchor='w', padx=(24, 0), pady=(0, 8))
-        self.build_theme_row(right)
+        self.rounded_corners_note = control.master.winfo_children()[-1]
+        self.build_theme_row(left)
 
+        # Box art first, with the three check boxes that choose the icon and the online search (build_cover_options), then BIOS
+        # and firmware, the account and disk space.
+        covers = self.covers_frame = ttk.LabelFrame(right, text=self.tr('options_boxart'), padding=(10, 6))
+        covers.pack(fill='x', pady=(0, 0))
+        self.build_cover_options(covers, checkbox)
         # BIOS and firmware: one search that fills the firmware paths of every machine from a folder (gui_firmware.py),
         # after a review; the machines' pages keep only their own path fields.
-        firmware = self.firmware_frame = ttk.LabelFrame(left_low, text=self.tr('options_firmware'), padding=(12, 8))
-        firmware.pack(fill='x', pady=(10, 0))
-        self.build_firmware_search_button(firmware).pack(anchor='w')
-        self.firmware_explain = ttk.Label(firmware, text=self.tr('firmware_search_explain'), style='Muted.TLabel',
-                                          wraplength=760, justify='left')
-        self.firmware_explain.pack(anchor='w', pady=(8, 0))
-        # The Retro-Recomp account and disk space under the firmware; box art under the right column's settings.
-        account = self.account_frame = ttk.LabelFrame(left_low, text=self.tr('options_account'), padding=(12, 8))
+        firmware = self.firmware_frame = ttk.LabelFrame(right, text=self.tr('options_firmware'), padding=(10, 6))
+        firmware.pack(fill='x', pady=(14, 0))
+        search = ttk.Frame(firmware)
+        search.pack(anchor='w')
+        self.build_firmware_search_button(search).pack(side='left')
+        self.firmware_explain = self.option_note(search, 'firmware_search_explain')
+        self.firmware_explain.pack(side='left', padx=(8, 0))
+        account = self.account_frame = ttk.LabelFrame(right, text=self.tr('options_account'), padding=(10, 6))
         account.pack(fill='x', pady=(14, 0))
         self.build_account_options(account)
-        covers = self.covers_frame = ttk.LabelFrame(right_low, text=self.tr('options_boxart'), padding=(12, 8))
-        covers.pack(fill='x', pady=(10, 0))
-        self.build_cover_options(covers, checkbox)
-        # Disk space: the build folders that earlier conversions left (left column, under the account: the box-art section is
-        # the tallest one).
-        disk = self.disk_frame = ttk.LabelFrame(left_low, text=self.tr('options_disk_space'), padding=(12, 8))
+        # Disk space: the build folders that earlier conversions left.
+        disk = self.disk_frame = ttk.LabelFrame(right, text=self.tr('options_disk_space'), padding=(10, 6))
         disk.pack(fill='x', pady=(14, 0))
         self.build_disk_options(disk)
-        self.place_common_columns(common)
         for column in self.options_columns:
-            column.bind('<Configure>', lambda _event, column=column: tk_later.later(column, 'idle', self.fit_notes, column),
-                        add='+')
+            self.fit_notes_on_resize(column)
 
-        # One page per machine, built from its profile (build_console_tab), all in a second tab: a list at the top picks
-        # the machine whose page shows below (one tab per machine no longer fitted the window).
-        self.build_console_pages(notebook, checkbox)
+        # One page per machine, built from its profile (build_console_tab): a list at the top picks the machine whose page
+        # shows below (one tab per machine no longer fitted the window).
+        self.options_columns.append(self.build_console_pages(holders[2], checkbox))
+        self.options_columns = tuple(self.options_columns)
 
         buttons = ttk.Frame(panel)
-        # Reserve the footer first: Tk otherwise gives a tall notebook all
+        # Reserve the footer first: Tk otherwise gives tall columns all
         # available height on Linux, clipping the Close button to a few pixels.
-        buttons.pack(side='bottom',before=notebook,fill='x',padx=0,pady=(0,6))
+        buttons.pack(side='bottom',before=columns,fill='x',padx=0,pady=(0,6))
         ttk.Button(buttons, text=self.tr('close_options'), width=-26,
                    command=self.close_options).pack(side='right', pady=(2, 0), ipady=2)
         # To its left, « Save and restart Retro-Recomp »: enabled once an option that shows only at the next start changed.
@@ -342,38 +356,9 @@ class OptionsMixin:
         self.update_restart_button()
         self.queue_background(self.body)
 
-    # Options › Common: the width two columns need (at 96 dpi; ui_fonts.scaled follows the screen's scaling), and the room
-    # between them. Below it the right column goes under the left one.
-    TWO_COLUMNS = 900
-    COLUMN_GAP = 28
-
-    def place_common_columns(self, page):
-        """Grid Common's two columns side by side when the page is wide enough (each one's settings on the first row, its
-        sections on the second, so both columns' sections start on one line), else everything in one column: the left
-        settings, the right settings, then the sections. Again each time the page's width crosses that line."""
-        from .ui_fonts import scaled
-        left, right, left_low, right_low = self.options_columns
-
-        def place(_event=None):
-            wide = page.winfo_width() >= scaled(page, self.TWO_COLUMNS) or page.winfo_width() <= 1
-            if getattr(page, '_retro_wide', None) == wide:
-                return
-            page._retro_wide = wide
-            gap = scaled(page, self.COLUMN_GAP)
-            if wide:
-                page.columnconfigure(0, weight=1, uniform='common')
-                page.columnconfigure(1, weight=1, uniform='common')
-                for frame, row, column in ((left, 0, 0), (right, 0, 1), (left_low, 1, 0), (right_low, 1, 1)):
-                    frame.grid(row=row, column=column, sticky='new', pady=0,
-                               padx=(0, gap // 2) if column == 0 else (gap // 2, 0))
-            else:
-                page.columnconfigure(0, weight=1, uniform='')
-                page.columnconfigure(1, weight=0, uniform='', minsize=0)
-                for row, frame in enumerate((left, right, left_low, right_low)):
-                    frame.grid(row=row, column=0, sticky='new', padx=0, pady=(18, 0) if row == 1 else 0)
-        page.bind('<Configure>', place, add='+')
-        self.place_common = place          # the layout again (tests, a font change)
-        place()
+    def fit_notes_on_resize(self, column):
+        """The wrapped labels of a column (the status lines) follow its width, again each time it changes."""
+        column.bind('<Configure>', lambda _event: tk_later.later(column, 'idle', self.fit_notes, column), add='+')
 
     def fit_notes(self, column):
         """The explanatory notes of one Common column wrap at its width, not at a fixed one (the columns follow the window)."""
@@ -384,7 +369,7 @@ class OptionsMixin:
         while stack:
             widget = stack.pop()
             stack.extend(widget.winfo_children())
-            if widget.winfo_class() != 'TLabel':
+            if widget.winfo_class() != 'TLabel' or getattr(widget, '_retro_keep_wrap', False):
                 continue
             try:
                 wrap = int(str(widget.cget('wraplength')) or 0)
@@ -451,20 +436,25 @@ class OptionsMixin:
             return False
         return True
 
-    def build_console_pages(self, notebook, checkbox):
-        """The Consoles tab: a read-only list of the machines, then the options page of the one chosen. The list opens
-        on the machine chosen in the queue's system list (else the last page shown, else the first)."""
-        holder = ttk.Frame(notebook)
-        notebook.add(holder, text=self.tr('options_consoles'))
-        notebook._retro_tab_keys[str(holder)] = 'options_consoles'
-        top = ttk.Frame(holder, padding=(18, 14, 18, 0))
+    # The picker's open list: rows shown before it scrolls, and lines one wheel notch moves (Arthur, 6 December 2026: quick).
+    PICKER_ROWS = 20
+    PICKER_NOTCH = 5
+
+    def build_console_pages(self, holder, checkbox):
+        """The machines column: a read-only list of the machines (sorted by their title in the interface's language), then the
+        options page of the one chosen. The list opens on the machine chosen in the queue's system list (else the last page
+        shown, else the first). The wheel over the closed list steps to the previous or next machine and shows its page at
+        once; the open list scrolls several lines a notch. Returns the column's frame."""
+        top = ttk.Frame(holder, padding=(10, 10, 14, 0))
         top.pack(fill='x')
         stack = ttk.Frame(holder)
         stack.pack(fill='both', expand=True)
-        # (profile id, page title key, frame). A machine's page is built the first time it is shown (build_console_page):
-        # building all 27 when Options opened took about a second and a half on the owner's PC (27 November 2026), and
-        # closing Options destroyed them all again.
-        pages = [(profile.id, profile.options_tab, ttk.Frame(stack)) for profile in PROFILES]
+        # (profile id, page title key, frame), sorted by the translated title. A machine's page is built the first time it is
+        # shown (build_console_page): building all 27 when Options opened took about a second and a half on the owner's PC
+        # (27 November 2026), and closing Options destroyed them all again.
+        ordered = sorted(PROFILES, key=lambda profile: self.tr(profile.options_tab).casefold())
+        profiles = {profile.id: profile for profile in ordered}
+        pages = [(profile.id, profile.options_tab, ttk.Frame(stack)) for profile in ordered]
         built = set()
 
         def build(index):
@@ -474,15 +464,22 @@ class OptionsMixin:
             built.add(index)
             frame = pages[index][2]
             first = len(self.option_controls)
-            self.build_console_tab(PROFILES[index], lambda key, frame=frame: self.scrolled_page(frame), checkbox)
+
+            def tab(key, frame=frame):
+                inner = self.scrolled_page(frame, padding=(10, 10, 10, 10))
+                self.fit_notes_on_resize(inner)
+                return inner
+            self.build_console_tab(profiles[pages[index][0]], tab, checkbox)
             if self.busy or getattr(self, 'updating', False):      # what set_controls(False) did to the pages already built
                 for control, _ in self.option_controls[first:]:
                     control.configure(state='disabled')
         self.build_console_page = build
-        picker = ttk.Combobox(top, state='readonly', width=36, values=[self.tr(key) for _, key, _ in pages])
+        line = ttk.Frame(top)
+        line.pack(fill='x')
+        picker = ttk.Combobox(line, state='readonly', width=26, height=self.PICKER_ROWS,
+                              values=[self.tr(key) for _, key, _ in pages])
         picker._retro_value_keys = [key for _, key, _ in pages]   # retranslated by refresh_language
         picker.pack(side='left')
-        self.wheel_guard(picker)
         self.options_console_picker = picker
         self.options_console_pages = pages
 
@@ -497,27 +494,50 @@ class OptionsMixin:
             picker.current(index)
             self.options_console_index = index
 
+        def note_key():
+            system = pages[self.options_console_index][0]
+            return PAGE_LAYOUT.get(system, {}).get('note', 'options_' + system + '_note')
+        self.option_note(line, note_key).pack(side='left', padx=(8, 0))
         picker.bind('<<ComboboxSelected>>', lambda event: show(picker.current()))
+        self.bind_console_wheel(picker, lambda step: show(min(len(pages) - 1, max(0, self.options_console_index + step))))
         self.show_console_page = show
         ids = [system for system, _, _ in pages]
         chosen = getattr(self, 'system_mode', 'auto')
         index = ids.index(chosen) if chosen in ids else getattr(self, 'options_console_index', 0)
-        # The Common tab is the one shown at opening: the chosen machine's page is built when the Consoles tab is first shown.
-        show(index if 0 <= index < len(pages) else 0, build_page=False)
+        show(index if 0 <= index < len(pages) else 0)
+        return holder
 
-        def consoles_shown(_event=None):
-            try:
-                if notebook.select() == str(holder):
-                    build(self.options_console_index)
-            except tk.TclError:
-                pass
-        notebook.bind('<<NotebookTabChanged>>', consoles_shown, add='+')
+    def bind_console_wheel(self, picker, move):
+        """The machines list is the one list the wheel changes (every other one ignores it: wheel_guard). Over the closed list a
+        notch steps `move(-1 or +1)` to the previous or next machine, no wrap; over the open list it scrolls PICKER_NOTCH lines.
+        Windows and macOS send <MouseWheel> with a delta, X11 sends buttons 4 and 5."""
+        def direction(event):
+            if getattr(event, 'num', None) in (4, 5):
+                return -1 if event.num == 4 else 1
+            return -1 if event.delta > 0 else 1
+        for sequence in ('<MouseWheel>', '<Button-4>', '<Button-5>'):
+            picker.bind(sequence, lambda event: (move(direction(event)), 'break')[1])
+
+        def scroll(delta):
+            popdown = picker.tk.call('ttk::combobox::PopdownWindow', picker)
+            picker.tk.call(f'{popdown}.f.l', 'yview', 'scroll', (-1 if int(delta) > 0 else 1) * self.PICKER_NOTCH, 'units')
+        command = picker.register(scroll)
+
+        def open_list():
+            """Just before the list opens (Tk makes its window then): its wheel scrolls several lines."""
+            popdown = str(picker.tk.call('ttk::combobox::PopdownWindow', picker))
+            if getattr(picker, '_retro_wheel_bound', None) == popdown:
+                return
+            picker._retro_wheel_bound = popdown
+            for sequence, delta in (('<MouseWheel>', '%D'), ('<Button-4>', '120'), ('<Button-5>', '-120')):
+                picker.tk.call('bind', popdown + '.f.l', sequence, f'{command} {delta}\nbreak')
+        picker.configure(postcommand=open_list)
 
     def build_console_tab(self, profile, tab, checkbox):
         """The options page of one machine, read from its profile: the scan level, the on/off options it declares
-        (OptionKey 'flag' with a label), its note, the firmware files and choices it declares ('path', 'choice'),
-        the long tasks it offers ('action'), then the ROM and feedback folders. Only how the page is laid out comes
-        from PAGE_LAYOUT."""
+        (OptionKey 'flag' with a label), the firmware files and choices it declares ('path', 'choice'),
+        the long tasks it offers ('action'), then the ROM and feedback folders. Its note is the « i » beside the list of
+        machines (build_console_pages). Only how the page is laid out comes from PAGE_LAYOUT."""
         layout = PAGE_LAYOUT.get(profile.id, {})
         page = tab(profile.options_tab)
         self.build_scan_options(page, profile.id)
@@ -529,9 +549,6 @@ class OptionsMixin:
                 setattr(self, key.name + '_control', control)
                 if key.name == 'gb_deep_validation':
                     self.gb_deep_control = control   # the name the checks of the window use
-        note = {name: layout[name] for name in ('wraplength', 'justify') if name in layout}
-        ttk.Label(page, text=self.tr(layout.get('note', 'options_' + profile.id + '_note')), style='Muted.TLabel',
-                  **note).pack(anchor='w', **({'pady': layout['pady']} if 'pady' in layout else {}))
         for key in profile.option_keys:
             if key.kind == 'path':
                 self.build_firmware_row(page, key)
@@ -552,15 +569,16 @@ class OptionsMixin:
         and status line of a firmware the window can verify."""
         row_style = {**FIRMWARE_ROWS_DEFAULT, **FIRMWARE_ROWS.get(key.name, {})}
         variable = getattr(self, key.name)
-        ttk.Label(page, text=self.option_text(key.label or key.name)).pack(anchor='w', pady=row_style['pady'])
-        row = ttk.Frame(page)
-        row.pack(fill='x')
-        field = ttk.Entry(row, textvariable=variable)
-        field.pack(side='left', fill='x', expand=True)
+        ttk.Label(page, text=self.option_text(key.label or key.name), wraplength=260,
+                  justify='left').pack(anchor='w', pady=row_style['pady'])
+        field = ttk.Entry(page, textvariable=variable)
+        field.pack(fill='x')
         setattr(self, key.name + '_field', field)
         self.option_controls.append((field, 'normal'))
+        row = ttk.Frame(page)
+        row.pack(fill='x', pady=(6, 0))
         browse = ttk.Button(row, text=self.tr('browse'), command=lambda name=key.name: self.choose_firmware(name))
-        browse.pack(side='left', padx=(8, 0))
+        browse.pack(side='left')
         self.option_controls.append((browse, 'normal'))
         if row_style.get('folder'):
             folder = ttk.Button(row, text=self.tr('browse_folder'),
@@ -573,12 +591,13 @@ class OptionsMixin:
             check.pack(side='left', padx=(8, 0))
             self.option_controls.append((check, 'normal'))
             ttk.Label(page, textvariable=getattr(self, key.name + '_status'), style='Muted.TLabel',
-                      wraplength=880).pack(anchor='w', pady=(12, 0))
+                      wraplength=260, justify='left').pack(anchor='w', pady=(12, 0))
 
     def build_choice_row(self, page, key):
         """One of a few values (the X68000's RAM size): a label and a read-only list. A value with a string `<name>_choice_<value>` is shown in
         the interface's language; the option keeps the value itself."""
-        ttk.Label(page, text=self.option_text(key.label or key.name)).pack(anchor='w', pady=(12, 4))
+        ttk.Label(page, text=self.option_text(key.label or key.name), wraplength=260,
+                  justify='left').pack(anchor='w', pady=(12, 4))
         variable = getattr(self, key.name)
         names = {value: self.tr(f'{key.name}_choice_{value}') if f'{key.name}_choice_{value}' in STRINGS else str(value) for value in key.choices}
         if all(name == str(value) for value, name in names.items()):
@@ -601,17 +620,16 @@ class OptionsMixin:
         what it is doing and how it ended. It runs off Tk, so the window stays usable; reopening the options finds it running."""
         section = ttk.LabelFrame(page, text=self.tr(key.label), padding=12)
         section.pack(fill='x', pady=(12, 0))
-        ttk.Label(section, text=self.tr(key.label + '_note'), style='Muted.TLabel', wraplength=840,
-                  justify='left').pack(anchor='w', pady=(0, 10))
         row = ttk.Frame(section)
         row.pack(fill='x')
         button = ttk.Button(row, text=self.tr(key.label + '_button'),
                             command=lambda: self.start_option_action(profile, key))
         button.pack(side='left')
         self.hint(button, key.hint)
+        self.option_note(row, key.label + '_note').pack(side='left', padx=(8, 0))
         bar = ttk.Progressbar(row, mode='indeterminate', length=180)
         status = tk.StringVar()
-        ttk.Label(section, textvariable=status, style='Muted.TLabel', wraplength=840,
+        ttk.Label(section, textvariable=status, style='Muted.TLabel', wraplength=260,
                   justify='left').pack(anchor='w', pady=(8, 0))
         self.option_action_rows[key.name] = (button, bar, status)
         self.render_option_actions()
@@ -677,37 +695,35 @@ class OptionsMixin:
     def build_feedback_options(self, page, system):
         section = ttk.LabelFrame(page,text=self.tr('rom_folder'),padding=10)
         section.pack(fill='x',pady=(12,0))
-        ttk.Label(section,text=self.tr('rom_folder_note'),style='Muted.TLabel',
-                  wraplength=840).pack(anchor='w',pady=(0,6))
-        row = ttk.Frame(section)
-        row.pack(fill='x')
-        entry = ttk.Entry(row,textvariable=self.rom_paths[system])
-        entry.pack(side='left',fill='x',expand=True)
+        entry = ttk.Entry(section,textvariable=self.rom_paths[system])
+        entry.pack(fill='x')
         self.option_controls.append((entry,'normal'))
+        row = ttk.Frame(section)
+        row.pack(fill='x',pady=(6,0))
         def choose_roms():
             chosen=filedialog.askdirectory(parent=self.options_panel,title=self.tr('rom_folder'))
             if chosen:self.rom_paths[system].set(chosen)
         for label,command in (('browse',choose_roms),('feedback_default',lambda:self.rom_paths[system].set(''))):
             button=ttk.Button(row,text=self.tr(label),command=command)
-            button.pack(side='left',padx=(8,0))
+            button.pack(side='left',padx=(0,8))
             self.option_controls.append((button,'normal'))
+        self.option_note(row, 'rom_folder_note').pack(side='left')
         section = ttk.LabelFrame(page, text=self.tr('feedback_folder'), padding=12)
         section.pack(fill='x', pady=(12, 0))
-        ttk.Label(section, text=self.tr('feedback_folder_note'), style='Muted.TLabel',
-                  wraplength=840, justify='left').pack(anchor='w', pady=(0, 10))
-        row = ttk.Frame(section)
-        row.pack(fill='x')
-        entry = ttk.Entry(row, textvariable=self.feedback_paths[system])
-        entry.pack(side='left', fill='x', expand=True)
+        entry = ttk.Entry(section, textvariable=self.feedback_paths[system])
+        entry.pack(fill='x')
         self.option_controls.append((entry, 'normal'))
+        row = ttk.Frame(section)
+        row.pack(fill='x', pady=(6, 0))
         def choose():
             selected = filedialog.askdirectory(parent=self.options_panel, title=self.tr('feedback_folder'))
             if selected:
                 self.feedback_paths[system].set(selected)
         for label, command in (('browse', choose), ('feedback_default', lambda: self.feedback_paths[system].set(''))):
             button = ttk.Button(row, text=self.tr(label), command=command)
-            button.pack(side='left', padx=(8, 0))
+            button.pack(side='left', padx=(0, 8))
             self.option_controls.append((button, 'normal'))
+        self.option_note(row, 'feedback_folder_note').pack(side='left')
         actions = ttk.Frame(section)
         actions.pack(fill='x', pady=(12, 0))
         button = ttk.Button(actions, text=self.tr('feedback_import'),
@@ -717,8 +733,8 @@ class OptionsMixin:
         self.option_controls.append((button, 'normal'))
         if system in self.feedback_importing:
             button.configure(state='disabled')
-        ttk.Label(actions, textvariable=self.feedback_status[system], style='Muted.TLabel',
-                  wraplength=560, justify='left').pack(side='left', padx=(12, 0))
+        ttk.Label(section, textvariable=self.feedback_status[system], style='Muted.TLabel',
+                  wraplength=260, justify='left').pack(anchor='w', pady=(8, 0))
 
     def import_feedback(self, system):
         if self.busy or self.updating or system in self.feedback_importing:
@@ -777,7 +793,7 @@ class OptionsMixin:
         """The Retro-Recomp account in Options: who is signed in, sign in or
         out, and the account page of the site."""
         self.account_status = tk.StringVar()
-        ttk.Label(page, textvariable=self.account_status, wraplength=600).pack(anchor='w', pady=(0, 8))
+        ttk.Label(page, textvariable=self.account_status, wraplength=260, justify='left').pack(anchor='w', pady=(0, 8))
         row = self.account_buttons = ttk.Frame(page)
         row.pack(anchor='w')
         self.account_sign_button = ttk.Button(row, command=self.account_sign_toggle)
@@ -842,16 +858,15 @@ class OptionsMixin:
         """Options › Common › Disk space: the per-game build folders earlier
         conversions left under .build (retrorecomp/build_cleanup.py), measured
         in a worker when the options open, removed only after a confirmation."""
-        ttk.Label(page, text=self.tr('disk_space_note'), style='Muted.TLabel',
-                  wraplength=600, justify='left').pack(anchor='w', pady=(0, 8))
         row = ttk.Frame(page)
         row.pack(anchor='w', fill='x')
         self.disk_button = ttk.Button(row, command=self.free_disk_space)
         self.disk_button.pack(side='left')
         self.hint(self.disk_button, 'tip_disk_space')
+        self.option_note(row, 'disk_space_note').pack(side='left', padx=(8, 0))
         self.disk_status = tk.StringVar()
-        ttk.Label(row, textvariable=self.disk_status, style='Muted.TLabel',
-                  wraplength=460, justify='left').pack(side='left', padx=(12, 0))
+        ttk.Label(page, textvariable=self.disk_status, style='Muted.TLabel',
+                  wraplength=260, justify='left').pack(anchor='w', pady=(6, 0))
         if getattr(self, 'disk_state', {}).get('phase') == 'working':
             self.render_disk_space()      # a removal started earlier is still running
         else:
@@ -860,17 +875,16 @@ class OptionsMixin:
         # documented way to leave nothing behind before removing Retro-Recomp
         # (or its Debian package, which cannot ask).
         self.tools_row = tools = ttk.Frame(page)
-        self.tools_note = ttk.Label(tools, text=self.tr('tools_space_note'), style='Muted.TLabel',
-                                    wraplength=600, justify='left')
-        self.tools_note.pack(anchor='w', pady=(0, 8))
         tools_line = ttk.Frame(tools)
         tools_line.pack(anchor='w', fill='x')
         self.tools_button = ttk.Button(tools_line, command=self.remove_tool_space)
         self.tools_button.pack(side='left')
         self.hint(self.tools_button, 'tip_tools_space')
+        self.tools_note = self.option_note(tools_line, 'tools_space_note')
+        self.tools_note.pack(side='left', padx=(8, 0))
         self.tools_status = tk.StringVar()
-        ttk.Label(tools_line, textvariable=self.tools_status, style='Muted.TLabel',
-                  wraplength=460, justify='left').pack(side='left', padx=(12, 0))
+        ttk.Label(tools, textvariable=self.tools_status, style='Muted.TLabel',
+                  wraplength=260, justify='left').pack(anchor='w', pady=(6, 0))
         if getattr(self, 'tools_state', {}).get('phase') == 'working':
             self.render_disk_space()
         else:
@@ -881,17 +895,16 @@ class OptionsMixin:
         self.build_object_store_options(page)
         cache = ttk.Frame(page)
         cache.pack(anchor='w', fill='x', pady=(14, 0))
-        ttk.Label(cache, text=self.tr('discoveries_cache_note'), style='Muted.TLabel',
-                  wraplength=600, justify='left').pack(anchor='w', pady=(0, 8))
         cache_line = ttk.Frame(cache)
         cache_line.pack(anchor='w', fill='x')
         button = ttk.Button(cache_line, text=self.tr('discoveries_cache_clear'),
                             command=self.clear_discoveries_cache)
         button.pack(side='left')
         self.hint(button, 'tip_discoveries_cache')
+        self.option_note(cache_line, 'discoveries_cache_note').pack(side='left', padx=(8, 0))
         self.cache_status = tk.StringVar()
-        ttk.Label(cache_line, textvariable=self.cache_status, style='Muted.TLabel',
-                  wraplength=460, justify='left').pack(side='left', padx=(12, 0))
+        ttk.Label(cache, textvariable=self.cache_status, style='Muted.TLabel',
+                  wraplength=260, justify='left').pack(anchor='w', pady=(6, 0))
 
     def clear_discoveries_cache(self):
         """Options › Common › Disk space: forget the cached count of each game's
@@ -1069,7 +1082,6 @@ class OptionsMixin:
             button.configure(text=self.tr('tools_space_remove_size', size=self.size_text(total)) if ready
                              else self.tr('tools_space_remove'),
                              state='normal' if ready and not self.busy and not self.updating else 'disabled')
-            self.tools_note.configure(text=self.tr('tools_space_note'))
         except tk.TclError:
             pass
 
@@ -1107,15 +1119,24 @@ class OptionsMixin:
     def build_cover_options(self, page, checkbox):
         self.cover_settings = load_cover_settings()
         self.cover_3d = tk.BooleanVar(value=self.cover_settings['box_3d'])
+        # The three check boxes that choose the icon and the online search lead the section (Arthur, 6 December 2026).
+        self.icon_tags_control = None
+        for key, variable, hint in (('icon', self.use_cover, 'tip_icon'),
+                                    ('icon_tags', self.icon_tags, 'tip_icon_tags'),
+                                    ('online', self.online, 'tip_online')):
+            control = checkbox(page, key, variable, hint)
+            if key == 'icon_tags':
+                self.icon_tags_control = control
         checkbox(page, 'cover_box_3d', self.cover_3d, 'tip_cover_box_3d')
         checkbox(page, 'cover_ask_option', self.ask_missing_cover, 'tip_cover_ask_option')
-        ttk.Label(page, text=self.tr('cover_sources_note'), style='Muted.TLabel',
-                  wraplength=610).pack(anchor='w', pady=(0, 12))
         providers = list(COVER_PROVIDERS)
         self.cover_source = tk.StringVar(value=COVER_PROVIDERS[providers[0]][0])
-        selector = ttk.Combobox(page, textvariable=self.cover_source,
+        line = ttk.Frame(page)
+        line.pack(anchor='w', pady=(4, 8))
+        selector = ttk.Combobox(line, textvariable=self.cover_source,
             values=[COVER_PROVIDERS[p][0] for p in providers], state='readonly', width=24)
-        selector.pack(anchor='w', pady=(0, 8))
+        selector.pack(side='left')
+        self.option_note(line, 'cover_sources_note').pack(side='left', padx=(8, 0))
         self.wheel_guard(selector)
         self.option_controls.append((selector, 'readonly'))
         host = ttk.Frame(page)
@@ -1125,25 +1146,26 @@ class OptionsMixin:
         for provider in providers:
             card = ttk.Frame(host)
             cards[provider] = card
-            ttk.Label(card, text=self.tr('cover_note_' + provider), style='Muted.TLabel',
-                      wraplength=610).pack(anchor='w', pady=(0, 10))
             fields = ttk.Frame(card)
             fields.pack(fill='x')
             fields.columnconfigure(1, weight=1)
+            if COVER_FIELDS.get(provider):
+                self.option_note(fields, 'cover_secrets_note').grid(row=0, column=2, padx=(8, 0))
             self.cover_accounts[provider] = {}
             for row, field in enumerate(COVER_FIELDS.get(provider, ())):
                 variable = tk.StringVar(value=self.cover_settings['accounts'][provider][field])
                 self.cover_accounts[provider][field] = variable
                 ttk.Label(fields, text=self.tr('cover_field_' + field)).grid(
                     row=row, column=0, sticky='w', padx=(0, 14), pady=4)
-                entry = ttk.Entry(fields, textvariable=variable,
+                entry = ttk.Entry(fields, textvariable=variable, width=10,
                     show='' if field in ('devid', 'ssid', 'client_id') else '•')
                 entry.grid(row=row, column=1, sticky='ew', pady=4)
                 self.option_controls.append((entry, 'normal'))
             link = ttk.Button(card, text=self.tr('cover_api_link'),
                 command=lambda url=COVER_PROVIDERS[provider][1]: webbrowser.open(url))
-            link.pack(anchor='w', pady=(10, 0))
+            link.pack(side='left', pady=(10, 0))
             self.option_controls.append((link, 'normal'))
+            self.option_note(card, 'cover_note_' + provider).pack(side='left', padx=(8, 0), pady=(10, 0))
 
         def select(_event=None):
             for provider, card in cards.items():
@@ -1152,10 +1174,8 @@ class OptionsMixin:
                     card.pack(fill='both', expand=True)
         selector.bind('<<ComboboxSelected>>', select)
         select()
-        ttk.Label(page, text=self.tr('cover_secrets_note'), style='Muted.TLabel',
-                  wraplength=610).pack(anchor='w', pady=(8, 0))
         if self.cover_settings.get('credential_error'):
-            ttk.Label(page, text=self.tr('cover_unlock_failed'), wraplength=610).pack(anchor='w')
+            ttk.Label(page, text=self.tr('cover_unlock_failed'), wraplength=260, justify='left').pack(anchor='w')
 
     def jobs_choice(self, parent, variable, most):
         """Games converted at once: "Automatic (n)" (saved as 0), then every number up to what this PC may run."""

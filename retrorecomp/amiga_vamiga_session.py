@@ -8,7 +8,8 @@ sound path's own state written into a buffer the session already holds, and the 
 They are kept here, outside the generator pins, as `amiga_vamiga_display` keeps the display's, and may only add to the files of
 `SESSION_FILES`. `tests/test_amiga_rollback.py` holds that line.
 
-The build stamp moves with them (`adaptation_digest`, chained after the display's).
+The build stamp moves with them (`adaptation_digest`, chained after the control ports' layer `amiga_vamiga_ports`, itself chained
+after the display's).
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import amiga_vamiga_display
+from . import amiga_vamiga_display, amiga_vamiga_ports
 
 # The only files a replacement of this module may change: new members only, nothing the machine runs by itself.
 SESSION_FILES = ('Infrastructure/CoreComponent.h', 'Infrastructure/CoreComponent.cpp', 'Ports/AudioPort.h', 'Peripherals/Keyboard/Keyboard.h')
@@ -121,15 +122,16 @@ MARKER = 'rr-session.json'      # inside Core/, so it goes when `amiga_vamiga.ad
 
 
 def adaptation_digest() -> str:
-    """What the adapted tree depends on: the display layer's digest (which holds `amiga_vamiga`'s) and the replacements of this module."""
-    value = hashlib.sha256(b'amiga-vamiga-session\0' + amiga_vamiga_display.adaptation_digest().encode())
+    """What the adapted tree depends on: the ports layer's digest (which holds the display's and `amiga_vamiga`'s) and the replacements
+    of this module."""
+    value = hashlib.sha256(b'amiga-vamiga-session\0' + amiga_vamiga_ports.adaptation_digest().encode())
     for rel, old, new in REPLACEMENTS:
         value.update(b'\0' + rel.encode() + b'\0' + old.encode() + b'\0' + new.encode())
     return value.hexdigest()
 
 
 def adapt(checkout: Path, target: Path) -> Path:
-    """`amiga_vamiga_display.adapt`, then the replacements of this module; returns the adapted Core folder. Done once per digest: a tree
+    """`amiga_vamiga_ports.adapt`, then the replacements of this module; returns the adapted Core folder. Done once per digest: a tree
     made for another digest is made again from the checkout, never patched twice."""
     digest = adaptation_digest()
     core = target / 'Core'
@@ -138,9 +140,10 @@ def adapt(checkout: Path, target: Path) -> Path:
             return core
     except (OSError, ValueError):
         pass
-    (core / amiga_vamiga_display.MARKER).unlink(missing_ok=True)      # the layers below are made again too
+    (core / amiga_vamiga_ports.MARKER).unlink(missing_ok=True)        # the layers below are made again too
+    (core / amiga_vamiga_display.MARKER).unlink(missing_ok=True)
     (target / 'ready.json').unlink(missing_ok=True)
-    core = amiga_vamiga_display.adapt(checkout, target)
+    core = amiga_vamiga_ports.adapt(checkout, target)
     for rel, old, new in REPLACEMENTS:
         path = core / rel
         text = path.read_text(encoding='utf-8')

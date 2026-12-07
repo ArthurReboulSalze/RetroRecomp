@@ -53,7 +53,7 @@ retrorecomp/psx_guns.py tests/test_psx_guns.py
 tests/test_psx_disc.py tests/test_psx_pack.py tests/test_psx_native.py tests/test_psx_adapter.py tests/test_psx_knowledge.py docs/PLAYSTATION.md retrorecomp/psx_beetle.py retrorecomp/psx_pack.py licenses/beetle-psx.md
 native/psx_machine/CMakeLists.txt native/psx_machine/psx_session.c native/psx_machine/psx_session.h native/psx_machine/psx_reference.c native/psx_machine/psx_spirv_reflect.c native/psx_machine/psx_hdr_none.c
 native/psx_machine/psx_main.c native/psx_machine/psx_observe.c retrorecomp/psx_native.py retrorecomp/psx_knowledge.py retrorecomp/psx_build.py native/hostkit/adapters/rrhk_psx.c retrorecomp/psx_conversion.py
-tests/test_x68000_availability.py tests/test_x68000_mouse.py tests/test_x68000_native_forms.py
+tests/test_x68000_availability.py tests/test_x68000_mouse.py tests/test_x68000_pad_keys.py tests/test_x68000_native_forms.py
 native/x68000_machine/base74/alias/libretro/dswin.h
 native/x68000_machine/base74/alias/libretro/joystick.h
 native/x68000_machine/base74/alias/libretro/keyboard.h
@@ -82,7 +82,7 @@ native/x68000_reference/check_compat.h native/x68000_reference/CMakeLists.txt
 native/x68000_reference/disk_checks.c native/x68000_reference/disk_checks.h
 native/x68000_reference/hardware_clock.c native/x68000_reference/hardware_clock.h
 native/x68000_reference/loading.h
-native/x68000_reference/media_session.c native/x68000_reference/media_session.h native/x68000_reference/mouse_games.json
+native/x68000_reference/media_session.c native/x68000_reference/media_session.h native/x68000_reference/mouse_games.json native/x68000_reference/pad_keys.json native/x68000_reference/key_places.h
 native/x68000_reference/payload.c native/x68000_reference/payload.h
 native/x68000_reference/probe.c
 native/x68000_reference/probe.h native/x68000_reference/reference_host.c
@@ -98,7 +98,7 @@ tools/x68000_reference_check.py tools/x68000_base74.py tools/x68000_state_hardwa
 retrorecomp/x68000_scan.py retrorecomp/x68000_program.py
 retrorecomp/m68k_observed.py retrorecomp/m68k_media_knowledge.py retrorecomp/path_records.py retrorecomp/m68020_lengths.py tests/test_m68020_lengths.py retrorecomp/m68k_record_walk.py tests/test_m68k_observed.py tests/test_m68k_media_knowledge.py tests/test_m68k_record_walk.py retrorecomp/x68_knowledge.py tests/test_x68_knowledge.py tests/x68_generator_pins.json tests/test_schema3_modules.py
 retrorecomp/systems/amiga.py retrorecomp/amiga.py retrorecomp/amiga_lha.py retrorecomp/amiga_whdload.py
-retrorecomp/amiga_codegen.py retrorecomp/amiga_translate.py retrorecomp/amiga_conversion.py retrorecomp/amiga_kickstart.py retrorecomp/amiga_knowledge.py retrorecomp/a1200_knowledge.py retrorecomp/amiga_vamiga.py retrorecomp/amiga_vamiga_display.py retrorecomp/amiga_vamiga_session.py docs/AMIGA.md tests/test_amiga_knowledge.py tests/amiga_generator_pins.json
+retrorecomp/amiga_codegen.py retrorecomp/amiga_translate.py retrorecomp/amiga_conversion.py retrorecomp/amiga_kickstart.py retrorecomp/amiga_knowledge.py retrorecomp/a1200_knowledge.py retrorecomp/amiga_vamiga.py retrorecomp/amiga_vamiga_display.py retrorecomp/amiga_vamiga_ports.py retrorecomp/amiga_vamiga_session.py docs/AMIGA.md tests/test_amiga_knowledge.py tests/amiga_generator_pins.json
 native/amiga_whdload/rr_resload.c native/amiga_whdload/rr_resload.h native/amiga_whdload/rr_decrunch.c native/amiga_whdload/rr_decrunch.h
 native/amiga_machine/CMakeLists.txt native/amiga_machine/amiga_session.h native/amiga_machine/amiga_session.cpp
 native/amiga_machine/amiga_player.c native/amiga_machine/moira_map.cpp native/hostkit/adapters/rrhk_amiga.inc licenses/vamiga.md
@@ -109,7 +109,7 @@ native/atarist_machine/CMakeLists.txt native/atarist_machine/atarist_session.c n
 native/atarist_machine/atarist_player.c native/atarist_machine/libretro/libretro.h native/hostkit/adapters/rrhk_atarist.inc licenses/hatari.md licenses/emutos.md licenses/m68k-recomp-core-atari-st-permission.md
 tests/test_atarist_profile.py tests/test_atarist_codegen.py tests/test_atarist_disk.py tests/test_atarist_notes.py tests/test_atarist_knowledge.py tests/atarist_generator_pins.json tests/test_atarist_timer_d.py
 native/atarist_machine/atarist_vector_checks.c tools/atarist_vector_selftest.py tests/test_atarist_vectors.py
-native/amiga_machine/amiga_vector_checks.cpp tools/amiga_vector_selftest.py native/amiga_machine/m68020_vector_checks.cpp tools/amiga_m68020_vectors.py tests/test_amiga_vectors.py tools/amiga_saves_check.py native/amiga_machine/amiga_blit_checks.cpp tools/amiga_blitter_selftest.py tests/test_amiga_blitter.py native/amiga_machine/amiga_display_checks.cpp native/amiga_machine/amiga_rollback_checks.cpp tools/amiga_rollback_selftest.py tests/test_amiga_rollback.py native/amiga_machine/amiga_bus.h native/amiga_machine/amiga_bus.cpp tools/amiga_display_selftest.py tests/test_amiga_display.py retrorecomp/computer_routes.py tests/test_computer_routes.py tools/amiga_route_captures.py
+native/amiga_machine/amiga_vector_checks.cpp tools/amiga_vector_selftest.py native/amiga_machine/m68020_vector_checks.cpp tools/amiga_m68020_vectors.py tests/test_amiga_vectors.py tools/amiga_saves_check.py native/amiga_machine/amiga_blit_checks.cpp tools/amiga_blitter_selftest.py tests/test_amiga_blitter.py native/amiga_machine/amiga_display_checks.cpp native/amiga_machine/amiga_rollback_checks.cpp tools/amiga_rollback_selftest.py tests/test_amiga_rollback.py native/amiga_machine/amiga_cd32_pad_checks.cpp tools/amiga_cd32_pad_selftest.py tests/test_amiga_cd32_pad.py native/amiga_machine/amiga_bus.h native/amiga_machine/amiga_bus.cpp tools/amiga_display_selftest.py tests/test_amiga_display.py retrorecomp/computer_routes.py tests/test_computer_routes.py tools/amiga_route_captures.py
 native/amiga_machine/amiga_savefile.h
 native/atarist_machine/atarist_hardware_checks.c tools/atarist_hardware_check.py tools/atarist_hardware_asm.py tests/test_atarist_hardware.py
 native/atarist_machine/atarist_snapshot_checks.c tools/atarist_snapshot_check.py tests/test_atarist_snapshot.py
@@ -146,6 +146,8 @@ native/n64_machine/glue/parallel_glue.cpp native/n64_machine/glue/parallel.h nat
 native/n64_machine/glue/libretro_memory.h native/n64_machine/glue/osal_export.h native/n64_machine/glue/GLideN64_libretro.h
 native/hostkit/adapters/rrhk_n64.inc licenses/mupen64plus-next.md tests/test_n64_profile.py tests/test_n64_native.py tools/n64_saves_check.py tools/n64_cpu_tests.py
 tools/n64_sticks_selftest.py tools/n64_sticks/checks.c tests/test_n64_sticks.py tests/test_vulkan_picture.py
+tests/test_c64_core_stage.py tools/c64_core/CMakeLists.txt tools/c64_core/build.py tools/c64_core/core_files.txt tools/c64_core/gate.cpp
+tools/c64_core/gate.py tools/c64_core/loop.py tools/c64_core/stage.py tools/c64_core/stubs/RemoteManager.h tools/c64_core/stubs/RetroShell.h
 tools/x68000_fixtures.py tools/x68000_fixture_disk.py tools/x68000_programs.py
 tools/x68000_hardware_check.py tools/x68000_native_check.py tools/x68000_session_check.py
 tests/test_x68000_conversion.py tests/test_x68000_fixture_disk.py tests/test_x68000_fixtures.py
@@ -273,11 +275,11 @@ retrorecomp/gui_estimates.py retrorecomp/time_estimates.py assets/conversion-tim
 retrorecomp/gui_firmware.py retrorecomp/firmware_search.py tests/test_firmware_search.py
 retrorecomp/gui_covers.py tests/test_gui_covers.py
 retrorecomp/gui_front_end.py retrorecomp/front_end.py retrorecomp/front_end_view.py retrorecomp/front_end_common.py retrorecomp/front_end_drawing.py retrorecomp/front_end_actions.py retrorecomp/front_end_menu.py tests/test_front_end.py retrorecomp/gui_icons.py
-retrorecomp/gui_multiplayer.py retrorecomp/multiplayer_view.py retrorecomp/multiplayer_common.py retrorecomp/multiplayer_setup.py retrorecomp/multiplayer_lobby.py retrorecomp/multiplayer_nearby.py tests/test_multiplayer_nearby.py tests/test_multiplayer_view.py tests/test_toolbar.py retrorecomp/rounded_ui.py retrorecomp/rounded_skin.py tests/test_rounded_skin.py tests/test_window_scale.py tests/test_window_fit.py tests/tk_cleanup.py tests/pinned_sources.py tests/test_data_directory_guard.py
+retrorecomp/gui_panel.py retrorecomp/gui_spinner.py retrorecomp/gui_toggle.py retrorecomp/gui_multiplayer.py retrorecomp/multiplayer_view.py retrorecomp/multiplayer_common.py retrorecomp/multiplayer_setup.py retrorecomp/multiplayer_lobby.py retrorecomp/multiplayer_nearby.py tests/test_multiplayer_nearby.py tests/test_multiplayer_view.py tests/test_toolbar.py tests/test_window_c.py retrorecomp/rounded_ui.py retrorecomp/rounded_skin.py tests/test_rounded_skin.py tests/test_window_scale.py tests/test_window_fit.py tests/tk_cleanup.py tests/pinned_sources.py tests/test_data_directory_guard.py
 retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py retrorecomp/device_settings.py tests/test_device_settings.py tests/test_gun_declarations.py tests/test_game_profiles.py
 retrorecomp/cli_support.py retrorecomp/cli_commands.py retrorecomp/cli_doctor.py retrorecomp/base_sync.py tests/test_cli.py docs/COMMAND_LINE.md
 retrorecomp/closing_card_view.py tests/test_closing_card.py
-retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py retrorecomp/themes.py tests/test_themes.py tests/test_options_restart.py
+retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py retrorecomp/splash_tick.py retrorecomp/themes.py tests/test_themes.py tests/test_options_restart.py
 retrorecomp/i18n.py retrorecomp/updater.py
 retrorecomp/nes_build.py tests/test_nes_build.py
 retrorecomp/library.py retrorecomp/knowledge.py tests/test_imported_store.py retrorecomp/paths.py retrorecomp/publishing.py retrorecomp/packing.py tests/test_packing.py tests/test_compress_option.py tests/test_options_columns.py tests/test_console_menu.py
@@ -301,10 +303,11 @@ tools/netplay_lan_acceptance.py
 retrorecomp/netplay/time_sync.py retrorecomp/netplay/worker_channel.py retrorecomp/netplay/worker.py
 retrorecomp/netplay/worker_client.py retrorecomp/netplay/scripted_inputs.py tests/test_netplay_worker.py
 retrorecomp/netplay/launch.py tests/test_netplay_security.py
-retrorecomp/netplay/rollback.py tests/test_netplay_rollback.py tools/netplay_rollback_selftest.py
+retrorecomp/netplay/rollback.py tests/test_netplay_rollback.py tools/netplay_rollback_selftest.py tests/test_netplay_late_join.py tools/session_late_join_selftest.py
+retrorecomp/netplay/late_join.py
 retrorecomp/netplay/invitation.py retrorecomp/netplay/internet_key.py retrorecomp/netplay/reach.py retrorecomp/netplay/adapters.py retrorecomp/netplay/firewall_check.py retrorecomp/netplay/handshake.py retrorecomp/netplay/sealing.py retrorecomp/netplay/control.py
 retrorecomp/netplay/datagram.py retrorecomp/netplay/limits.py retrorecomp/netplay/room_log.py
-retrorecomp/netplay/lan_transport.py retrorecomp/netplay/room_worker.py retrorecomp/netplay/room_cli.py retrorecomp/netplay/lag_link.py
+retrorecomp/netplay/lan_transport.py retrorecomp/netplay/lan_late.py retrorecomp/netplay/room_worker.py retrorecomp/netplay/room_cli.py retrorecomp/netplay/lag_link.py
 tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_adapters.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
 retrorecomp/netplay/lobby.py retrorecomp/netplay/lobby_check.py retrorecomp/netplay/lobby_client.py
 tests/test_netplay_lobby.py tests/test_netplay_lobby_loopback.py
@@ -327,7 +330,7 @@ retrorecomp/gameboy_hardware.py retrorecomp/gameboy_color_hardware.py retrorecom
 native/gb_audio_checks.c tools/gameboy_hardware_selftest.py
 retrorecomp/gameboy_coverage.py tests/test_gameboy_coverage.py
 retrorecomp/nes.py retrorecomp/nes_codegen.py retrorecomp/nes_runtime.py retrorecomp/nes_ram.py retrorecomp/nes_state_layout.py retrorecomp/nes_checks.py tests/test_nes_checks.py tools/nes_saves_check.py tools/nes_route_captures.py tools/nes_owner_trial.py tools/nes_cross_os.py tools/nes_state_prg_check.py retrorecomp/systems/nes.py tests/test_nes.py
-tests/test_nes_ram.py tests/test_nes_state_layout.py
+tests/test_nes_ram.py tests/test_nes_state_layout.py tests/test_nes_optimization.py
 native/CMakeLists.txt native/banked_cpu_checks.c native/banked_dispatch.c
 native/banked_emitter.inc native/banked_runtime.inc native/banked_vectors.c native/banked_reference_state.inc
 native/host_checks.c

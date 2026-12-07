@@ -426,9 +426,7 @@ class QueueMixin:
         several = {item.path for item in self.items.values() if item.variant}
         state = {'found': 0, 'total': 0, 'done': 0, 'ready': [], 'logs': [], 'finished': False, 'notice': None,
                  'again': []}
-        self.progress.stop()
-        self.progress.configure(mode='indeterminate', value=0, maximum=100)   # a fixed maximum: see progress_pulse
-        self.progress.start(15)
+        self.progress.start()
         self.set_status('import_scanning', count=0)
 
         def notice(key):
@@ -474,10 +472,6 @@ class QueueMixin:
             for prepared in ready:
                 self._insert_prepared(prepared)
             if state['total']:
-                if str(self.progress.cget('mode')) != 'determinate':
-                    self.progress.stop()
-                    self.progress.configure(mode='determinate', maximum=state['total'])
-                self.progress.configure(value=state['done'])
                 self.set_status('import_reading', done=state['done'], total=state['total'])
             else:
                 self.set_status(state['notice'] or 'import_scanning', count=state['found'])
@@ -487,7 +481,6 @@ class QueueMixin:
                 self.app.after(80, poll)
                 return
             self.progress.stop()
-            self.progress.configure(mode='determinate', value=0)
             for line in state['logs']:
                 self.messages.put(('log', line))
             self._finish_adding()
@@ -541,9 +534,6 @@ class QueueMixin:
         colors = dict(bg=COLORS['button'], fg=COLORS['text'], activebackground=COLORS['selected'],
                       activeforeground=COLORS['gold_hover'])
         menu = tk.Menu(self.app, tearoff=False, **colors)
-        playable = (one and free and result.get('status') in ('success', 'existing', 'current')
-                    and not result.get('pending_install'))
-        menu.add_command(label=self.tr('play'), command=self.play, state=state(playable))
         menu.add_command(label=self.tr('start_selected'), command=lambda: self.start(selected=True), state=state(free))
         if any(self.row_status.get(row) in ('error', 'stopped') for row in rows):
             menu.add_command(label=self.tr('retry'), command=self.retry_failed, state=state(free))
@@ -553,7 +543,9 @@ class QueueMixin:
                          state=state(one and self.report_available()
                                      and self.row_status.get(rows[0]) not in ('waiting', 'converting', 'duplicate', None)))
         menu.add_separator()
-        menu.add_command(label=self.tr('choose_cover'), command=self.choose_cover, state=state(free))
+        # The only place of the cover (Arthur, 6 Dec 2026, U5): the box art that goes into the exe, in the picker window of the
+        # merged covers work (drop an image, choose a file, or search by a typed title).
+        menu.add_command(label=self.tr('cover_into_exe'), command=self.choose_cover, state=state(free))
         menu.add_command(label=self.tr('auto_cover'), command=self.automatic_cover, state=state(free))
         if item is not None and not item.error:
             video = tk.Menu(menu, tearoff=False, **colors)
@@ -710,7 +702,6 @@ class QueueMixin:
         rows = self.table.selection()
         self.selected_button.configure(state='normal' if rows and not self.busy and not self.updating else 'disabled')
         result = self.results.get(rows[0], {}) if len(rows) == 1 else {}
-        self.play_button.configure(state='normal' if not self.busy and result.get('status') in ('success', 'existing', 'current') and not result.get('pending_install') else 'disabled')
         item = self.items[rows[0]] if len(rows) == 1 else None
         if item and not item.error:
             self.video_field.configure(values=(self.tr('auto'),

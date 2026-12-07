@@ -22,6 +22,13 @@ void rrhk_toggle_autofire(void) {
         rr_ini_set(rrhk_autofire_section(), L"autofire", rrhk.autofire ? L"1" : L"0", rrhk.ini_file);
 }
 
+/* R26 (Arthur, 6 December 2026): on a computer (machine_fkeys: the function keys the guest has) F1-F10 are the machine's, unless the options
+ * row gives them back; with full typing they are the guest's whatever the row says. */
+bool rrhk_fkeys_guest(void) {
+    const RrhkMachine *m = rrhk.machine;
+    return m && m->machine_fkeys > 0 && (!rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false) || (m->keyboard_pad && !m->keyboard_pad()));
+}
+
 /* The player whose gamepad this event came from, -1 for a gamepad no player holds. */
 static int event_player(SDL_JoystickID which) {
     for (int p = 0; p < rrhk.machine->table_players; ++p)
@@ -219,14 +226,14 @@ bool rrhk_step_look(RrhkRun *run, int step) {
     return rrhk_set_filter(run, rr_menu_look_filter(look));
 }
 
-/* F3 on a machine with graphics options (D14): open the graphics page, or close it. Opened from the Pause menu, the options page
- * or (1.7.6) the F2 tiles, it returns there. */
+/* F3 on a machine with graphics options (D14): open the options list on its first row, the first graphics row (D57), or close it.
+ * Opened from the Pause menu or the F2 tiles, it returns there. */
 static void toggle_graphics(void) {
     rrhk.capturing = 0;
-    if (rrhk.menu == RRHK_MENU_GRAPHICS) { rrhk_close_menu(); return; }
-    rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_OPTIONS || rrhk.menu == RRHK_MENU_HUB ? rrhk.menu : 0;
-    rrhk.menu = RRHK_MENU_GRAPHICS;
-    rrhk.gfx_row = 0; rrhk.on_title = false;
+    if (rrhk.menu == RRHK_MENU_OPTIONS) { rrhk_close_menu(); return; }
+    rrhk.parent_menu = rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_HUB ? rrhk.menu : 0;
+    rrhk.menu = RRHK_MENU_OPTIONS;
+    rrhk_option_select(0);
     rrhk.status[0] = 0;
 }
 
@@ -300,7 +307,11 @@ static bool speed_free(int index) {
     const unsigned triggers = rrhk_combo_triggers(index);
     return !((triggers & 1u) && rrhk_trigger_bound(0)) && !((triggers & 2u) && rrhk_trigger_bound(1));
 }
-void rrhk_open_graphics(void) { if (rrhk.menu != RRHK_MENU_GRAPHICS) toggle_graphics(); }
+void rrhk_open_graphics(void) { if (rrhk.menu != RRHK_MENU_OPTIONS) toggle_graphics(); }
+void rrhk_graphics_row(RrhkRun *run, int row, bool back) {      /* D57: a graphics row of the options list */
+    rrhk.gfx_row = row;
+    graphics_key(run, back ? SDL_SCANCODE_MINUS : SDL_SCANCODE_RETURN);
+}
 void rrhk_speed_combos(void) {
     const bool fast = rrhk_options_fast_forward(rrhk.menu), max = rrhk_options_max_speed(rrhk.menu);
     const bool open = !rrhk.menu && sound_keys_open();
@@ -413,13 +424,13 @@ void rrhk_poll_events(RrhkRun *run) {
         bool from_row = false;
         /* An option row behaves as its function key. */
         if (rrhk.menu == RRHK_MENU_OPTIONS) {
-            int chosen = rrhk_option_page_event(&event);
+            int chosen = rrhk_option_page_event(run, &event);
             if (chosen < 0) continue;
             if (chosen > 0) { key = (SDL_Scancode)chosen; from_row = true; }
         }
         /* Left/Right, Tab, LB/RB or the D-pad turn the F2 pages and B
          * closes them; on a page the D-pad and A choose rows. */
-        if (rrhk_pages_open(rrhk.menu) && !rrhk.capturing) {
+        if (rrhk_pages_ring(rrhk.menu) && !rrhk.capturing) {
             int step = rrhk_pages_step(&event);
             if (step) { rrhk_turn_page(step); continue; }
             if (event.type == SDL_CONTROLLERBUTTONDOWN && key == SDL_SCANCODE_UNKNOWN) {
@@ -546,8 +557,10 @@ void rrhk_poll_events(RrhkRun *run) {
         /* F1 opens help. */
         else if (key == SDL_SCANCODE_F1) rrhk_toggle_menu(RRHK_MENU_HELP);
         else if (key == SDL_SCANCODE_F2) rrhk_toggle_settings();
+        else if (key == SDL_SCANCODE_F12 && !from_row && event.type == SDL_KEYDOWN && !(event.key.keysym.mod & KMOD_CTRL) && rrhk_fkeys_guest()) rrhk_toggle_settings();    /* R26: F12 also opens the menu */
         else if (key == SDL_SCANCODE_F12) {
-            rr_feedback_toggle(); rrhk_notice(rr_feedback_label(), 1800);
+            char named[96];
+            rr_feedback_toggle(); rrhk_notice(rrhk_ctrl_keys(rr_feedback_label(), named, sizeof named), 1800);
         }
         else if (key == SDL_SCANCODE_F3 && m->gfx_option_count > 0) toggle_graphics();
         else if (key == SDL_SCANCODE_F3) {
@@ -596,6 +609,8 @@ void rrhk_poll_events(RrhkRun *run) {
             run->pending_state = key == SDL_SCANCODE_F9 ? 2 : 1;
         } else if ((key == SDL_SCANCODE_M || key == SDL_SCANCODE_GRAVE) && (from_row || (sound_keys_open() && !key_bound(key) && !rrhk_options_component(key, -1)))) {
             if (key == SDL_SCANCODE_M) toggle_mute(); else toggle_max_speed();
+        } else if (rrhk.menu == RRHK_MENU_HELP && (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN)) {
+            rrhk_help_scroll(key == SDL_SCANCODE_DOWN ? 1 : -1);      /* review B1: a page taller than the panel */
         } else if (rrhk.menu == RRHK_MENU_GRAPHICS) {
             graphics_key(run, key);
         } else if (rrhk.menu == RRHK_MENU_HUB) {

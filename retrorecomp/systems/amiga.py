@@ -158,8 +158,8 @@ def _no_install(path: Path, system: str) -> UnsupportedConsoleError:
 # Folders a player keeps A1200 installs in: an .lha found there is the A1200's (as the NAS's `amiga1200`). The CD32 folders too
 # (next release, Arthur's R22 choice of 6 December 2026): a WHDLoad install of a CD32 game runs on the A1200 (68EC020, AGA), the
 # machine the CD32 is built on; 87 of the 211 such installs of the maintainer's library carry no AGA or 68020 flag.
-A1200_FOLDERS = frozenset(('amiga1200', 'amiga 1200', 'amiga-1200', 'a1200', 'amigaaga', 'amiga aga', 'aga',
-                           'amigacd32', 'amiga cd32', 'amiga-cd32', 'cd32'))
+CD32_FOLDERS = frozenset(('amigacd32', 'amiga cd32', 'amiga-cd32', 'cd32'))
+A1200_FOLDERS = frozenset(('amiga1200', 'amiga 1200', 'amiga-1200', 'a1200', 'amigaaga', 'amiga aga', 'aga')) | CD32_FOLDERS
 # The Kickstart 3.x an A1200 install may ask for: 512 KiB at $F80000.
 KICKSTART_3X_WINDOW = (0xf80000, 0x1000000)
 

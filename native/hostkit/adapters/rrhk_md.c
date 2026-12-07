@@ -136,6 +136,11 @@ void rr16_md_side_effects(bool allowed);
 size_t rr16_md_snap_bound(void);
 size_t rr16_md_snap_save(void *buffer, size_t capacity);
 bool rr16_md_snap_load(const void *buffer, size_t size);
+/* A player who joins a match that runs starts from the quick state's portable form (md_backend.c): the snapshot above keeps
+ * this process's fiber stacks and host pointers. */
+size_t rr16_md_image_bound(void);
+size_t rr16_md_image_save(void *buffer, size_t capacity);
+bool rr16_md_image_load(const void *buffer, size_t size);
 static void pointer_input(int player, RrhkPointer p) {
     /* Player 1 is the second Konami Justifier: the shell reads it only in a game with two guns. */
     rr16_gun_input((Rr16GunInput){.x = p.x, .y = p.y, .fire = p.fire, .aux = p.aux, .secondary = p.secondary,
@@ -172,6 +177,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,
             .snap_load = rr16_md_snap_load,
+            .image_bound = rr16_md_image_bound, .image_save = rr16_md_image_save, .image_load = rr16_md_image_load,
             .session_save = rr16_md_session_save, .session_save_put = rr16_md_session_save_put,
             .session_save_commit = rr16_md_session_save_commit,
             .session_begin = session_begin,

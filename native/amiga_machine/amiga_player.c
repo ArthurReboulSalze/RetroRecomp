@@ -37,6 +37,10 @@
 #ifndef RR_AMIGA_CPU_STOCK_ONLY
 #define RR_AMIGA_CPU_STOCK_ONLY 0
 #endif
+/* 1: a CD32 install (the conversion decides, amiga_conversion.cd32_pad): CD32 pads in both ports and the CD32 table of controls. */
+#ifndef RR_AMIGA_CD32_PAD
+#define RR_AMIGA_CD32_PAD 0
+#endif
 
 #define PATH_CAP 2048
 #define MAX_FRAMES 360000u
@@ -51,6 +55,7 @@ static char port1_config[PATH_CAP];                 /* the player's choice for p
 static int cpu_option;                              /* --cpu-factor: the CPU speed for this run, not saved (0: the player's saved choice) */
 static char cpu_config[PATH_CAP];                   /* the player's CPU speed, kept per game (rrhk_amiga.inc) */
 static bool cpu_stock_only;                         /* the conversion lists this game as needing the normal speed */
+static bool cd32_pad = RR_AMIGA_CD32_PAD != 0;      /* CD32 pads (seven buttons) instead of joysticks; --cd32-pad for a development build */
 static int cpu_mhz = 7;                             /* the model's own CPU clock, for the row: 7 (68000) or 14 (68EC020) */
 static const Uint8 *keys;
 static int mouse_dx, mouse_dy;
@@ -227,8 +232,9 @@ static bool load_events(const char *path) {
       Event *e = &events[event_count];
       if (event_count >= MAX_EVENTS || begin >= end || end > MAX_FRAMES) { fclose(f); return false; }
       e->begin = begin; e->end = end; e->code = code; e->value = value;
-      if (!strcmp(kind, "joy") && code >= 0 && code < 6) e->kind = 'j';
-      else if (!strcmp(kind, "joy2") && code >= 0 && code < 6) e->kind = '2';
+      /* joy, joy2: the bit of RR_AMIGA_JOY_* (0 to 5 a joystick's, 6 to 10 a CD32 pad's other buttons). */
+      if (!strcmp(kind, "joy") && code >= 0 && code < 11) e->kind = 'j';
+      else if (!strcmp(kind, "joy2") && code >= 0 && code < 11) e->kind = '2';
       else if (!strcmp(kind, "mouse") && code >= 0 && code < 4) e->kind = 'm';
       else if (!strcmp(kind, "key") && code >= 0 && code < 128) e->kind = 'k';
       else { fclose(f); return false; }
@@ -460,10 +466,11 @@ int main(int argc, char **argv) {
       if (!strcmp(a, "--headless")) headless = true;
       else if (!strcmp(a, "--reference-cpu")) { reference_cpu = true; interpreter_only = true; }
       else if (!strcmp(a, "--state-load-start")) load_start = true;
+      else if (!strcmp(a, "--cd32-pad")) cd32_pad = true;
       else if (!strcmp(a, "--help")) {
          puts("Retro-Recomp Amiga player\n--headless --frames N --input-events FILE --trace TSV --report JSON --observations FILE --memory-image FILE\n"
               "--capture PPM --capture-every N --rollback-check N --resload-log FILE --reference-cpu --state-slot FILE --state-save-at FRAME --state-load-start\n"
-              "--install DIR (a build without an embedded game) --saves DIR --port1 follow|mouse|joystick --cpu-factor 1|2|4");
+              "--install DIR (a build without an embedded game) --saves DIR --port1 follow|mouse|joystick --cpu-factor 1|2|4 --cd32-pad");
          return 0;
       } else if (i + 1 < argc) {
          const char *v = argv[++i];
@@ -539,6 +546,7 @@ int main(int argc, char **argv) {
    if (!reference_cpu && !rr_amiga_set_native(session, 1)) { fail("This build has no native steps"); return 1; }
    if (observe_path) rr_amiga_set_observe(session, 1);
    if (port1 >= 0) rr_amiga_port1_mode(session, port1);
+   rr_amiga_cd32_pad(session, cd32_pad ? 1 : 0);
    cpu_mhz = game.model == RR_AMIGA_MODEL_A1200 ? 14 : 7;
 #if RR_AMIGA_CPU_STOCK_ONLY
    cpu_stock_only = true;

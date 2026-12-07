@@ -78,9 +78,18 @@ class Controller:
     def set_gun_mode(self, mode):
         self.calls.append(('gun_mode', mode))
 
-    def launch(self, settings=None, need_ready=False):
-        self.calls.append(('launch', need_ready))
+    def launch(self, settings=None, need_ready=False, keep_open=False):
+        self.calls.append(('launch', need_ready) + (('keep_open',) if keep_open else ()))
         return ''
+
+    def let_in(self, guest):
+        self.calls.append(('let_in', guest))
+
+    def watch(self, guest):
+        self.calls.append(('watch', guest))
+
+    def ask(self, want):
+        self.calls.append(('ask', want))
 
     def link(self):
         with self.model.lock:
@@ -111,6 +120,11 @@ class MultiplayerWindowTest(unittest.TestCase):
         except tk.TclError:
             self.skipTest('no display')
         self.root.withdraw()
+        # The window tests name their own proven machines (« Keep seats open » shows on those only): a machine that passes the late-join
+        # proof and joins the real set must not change what they say about an unproven one.
+        patcher = patch('retrorecomp.netplay.late_join.PROVEN_MACHINES', frozenset())
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.started, self.closed = [], []
         Controller.made.clear()
         folder = tempfile.TemporaryDirectory()          # the window's datas/logs: never the player's real Export/datas
@@ -253,6 +267,119 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertEqual(view.banner.cget('text'), tr('mp_match_running', 'fr'))
         self.feed(view, {'event': 'lobby_back', 'match_id': 1, 'reason': 'desync'}, self.roster([host, guest]))
         self.assertEqual(view.banner.cget('text'), tr('mp_back_desync', 'fr'))
+
+    def test_a_match_that_runs_shows_who_waits_who_watches_and_lets_them_in(self):
+        """Lobby 7, as the interface specialist placed it: the state in a muted label (the ask in parentheses), « Faire entrer »
+        gold and « Regarder » soft right-aligned, « Inviter à jouer » on a spectator, a button that cannot act hidden, the
+        count beside the room title; « Garder des places ouvertes » only on a proven machine; the guest's banner and asks."""
+        from unittest import mock
+        from retrorecomp.netplay import late_join
+        view = self.window()
+        view.show('host')
+        view.open_room()
+        self.feed(view, {'event': 'room_open', 'address': '192.168.1.20', 'port': 24611})
+        game = {'title': 'Bomberman II', 'machine': 'nes'}
+        host = {'seat': 0, 'guest': 0, 'name': 'Arthur', 'ready': True, 'in_match': False, 'check': 'same', 'role': 'none',
+                'asked': 'none'}
+        self.feed(view, {'event': 'lobby_selection', 'selection': 1, 'game': game}, self.roster([host]))
+        self.assertFalse(view.keep_open_box.winfo_manager())                # not a proven machine: hidden, not greyed
+        patcher = mock.patch.object(late_join, 'PROVEN_MACHINES', frozenset({'nes'}))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.feed(view, dict(self.roster([host]), revision=2))
+        self.assertTrue(view.keep_open_box.winfo_manager())
+        self.assertTrue(view.action.pressable)                              # alone, a seat kept open: gold
+        self.assertEqual(view.action.texts()[1], tr('mp_go_alone_note', 'fr'))
+        view.action.press()
+        self.assertIn(('launch', True, 'keep_open'), view.controller.calls)
+        nadia = {'seat': 1, 'guest': 1, 'name': 'Nadia', 'ready': False, 'in_match': False, 'check': 'same', 'role': 'waiting',
+                 'asked': 'play'}
+        karl = {'seat': 2, 'guest': 2, 'name': 'Karl', 'ready': False, 'in_match': False, 'check': 'same', 'role': 'watching',
+                'asked': 'none'}
+        self.feed(view, dict(self.roster([dict(host, in_match=True), nadia, karl], phase='playing'), vacant=1))
+        rows = {row[1]: row[2] for row in view.seat_values()}
+        self.assertEqual(rows['Nadia'], tr('mp_late_waiting', 'fr') + ' ' + tr('mp_late_asks_play', 'fr'))
+        self.assertEqual(rows['Karl'], tr('mp_late_watching', 'fr'))
+        self.assertEqual(view.late_count.cget('text'), tr('mp_late_open_one', 'fr') + ' · ' + tr('mp_late_watchers_one', 'fr'))
+        self.assertEqual(view.room_line.cget('text'), tr('mp_your_room', 'fr'))
+
+        def buttons(name):
+            row = next(row for row in view.seat_rows if row.values[1] == name)
+            found = []
+
+            def walk(widget):
+                for child in widget.winfo_children():
+                    if isinstance(child, ttk.Button) and child.cget('style') in ('MpGold.TButton', 'MpSoft.TButton'):
+                        found.append((child.cget('text'), child.cget('style'), child))
+                    walk(child)
+            walk(row)
+            return found
+        nadia_buttons, karl_buttons = buttons('Nadia'), buttons('Karl')
+        self.assertEqual([(text, style) for text, style, _ in nadia_buttons],
+                         [(tr('mp_let_in', 'fr'), 'MpGold.TButton'), (tr('mp_let_watch', 'fr'), 'MpSoft.TButton')])
+        self.assertEqual([(text, style) for text, style, _ in karl_buttons], [(tr('mp_invite_play', 'fr'), 'MpGold.TButton')])
+        nadia_buttons[0][2].invoke()
+        nadia_buttons[1][2].invoke()
+        karl_buttons[0][2].invoke()
+        self.assertEqual([call for call in view.controller.calls if call[0] in ('let_in', 'watch')],
+                         [('let_in', 1), ('watch', 1), ('let_in', 2)])
+        # Nadia is being let in: no seat is free any more, so nobody's « Faire entrer » / « Inviter à jouer » shows
+        self.feed(view, dict(self.roster([dict(host, in_match=True), dict(nadia, role='joining', asked='none'), karl],
+                                         phase='playing'), vacant=1, revision=3))
+        self.assertEqual(buttons('Karl'), [])
+        # her join did not go through: one muted line under her row, gone at her next change
+        self.feed(view, {'event': 'late_join', 'guest': 1, 'seat': 1, 'what': 'dropped', 'reason': 'x'},
+                  dict(self.roster([dict(host, in_match=True), dict(nadia, asked='none'), karl], phase='playing'), vacant=1,
+                       revision=4))
+        texts = [child.cget('text') for row in view.seat_rows if row.values[1] == 'Nadia' for child in row.winfo_children()[1].winfo_children()
+                 if isinstance(child, tk.Label)]
+        self.assertIn(tr('mp_late_dropped', 'fr'), texts)
+        # review S2: a member without the same game gets no button (the host's game would spend an export for nothing)
+        zoe = {'seat': 3, 'guest': 3, 'name': 'Zoé', 'ready': False, 'in_match': False, 'check': 'other', 'role': 'waiting',
+               'asked': 'none'}
+        self.feed(view, dict(self.roster([dict(host, in_match=True), dict(nadia, asked='none'), karl, zoe], phase='playing'),
+                             vacant=1, revision=5))
+        self.assertEqual(buttons('Zoé'), [])
+        self.assertTrue(buttons('Nadia'))
+        # review S6: a machine that takes nobody during a match offers no button and says when a newcomer plays
+        patcher.stop()
+        self.feed(view, dict(self.roster([dict(host, in_match=True), dict(nadia, asked='none'), karl], phase='playing'),
+                             vacant=1, revision=6))
+        self.assertEqual((buttons('Nadia'), buttons('Karl')), ([], []))
+        self.assertEqual(view.late_count.cget('text'), tr('mp_late_next_start', 'fr'))
+
+    def test_a_guest_who_arrives_during_a_match_waits_for_the_host_and_asks(self):
+        view = self.window()
+        view.show('join')
+        view.invite.set(INVITE)
+        view.join_room()
+        self.feed(view, {'event': 'joined_room', 'guest': 1, 'capacity': 3})
+        host = {'seat': 0, 'guest': 0, 'name': 'Arthur', 'ready': True, 'in_match': True, 'check': 'same', 'role': 'none',
+                'asked': 'none'}
+        me = {'seat': 1, 'guest': 1, 'name': 'Nadia', 'ready': False, 'in_match': False, 'check': 'same', 'role': 'waiting',
+              'asked': 'none'}
+        from unittest import mock
+        from retrorecomp.netplay import late_join
+        self.feed(view, {'event': 'lobby_selection', 'selection': 1, 'game': {'title': 'Bomberman II', 'machine': 'nes'}})
+        self.feed(view, dict(self.roster([host, me], me=1, phase='playing'), vacant=1))
+        self.assertEqual(view.banner.cget('text'), tr('mp_late_wait_host', 'fr'))
+        self.assertFalse(view.ask_row.winfo_manager())                      # review S6: nes takes nobody during a match
+        self.assertEqual(view.late_count.cget('text'), tr('mp_late_next_start', 'fr'))
+        patcher = mock.patch.object(late_join, 'PROVEN_MACHINES', frozenset({'nes'}))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.feed(view, dict(self.roster([host, me], me=1, phase='playing'), vacant=1, revision=2))
+        self.assertTrue(view.ask_row.winfo_manager())
+        view.ask_buttons['play'].invoke()
+        self.feed(view, dict(self.roster([host, dict(me, asked='play')], me=1, phase='playing'), vacant=1, revision=3))
+        self.assertIn('pressed', view.ask_buttons['play'].state())
+        view.ask_buttons['play'].invoke()                                  # the same button withdraws
+        self.assertEqual([call for call in view.controller.calls if call[0] == 'ask'], [('ask', 'play'), ('ask', 'none')])
+        self.feed(view, dict(self.roster([host, dict(me, role='watching')], me=1, phase='playing'), vacant=1, revision=4))
+        self.assertEqual(view.banner.cget('text'), tr('mp_late_watching_you', 'fr'))
+        self.assertFalse(view.ask_buttons['watch'].winfo_manager())         # a spectator asks to play only
+        self.feed(view, dict(self.roster([dict(host, in_match=False), dict(me, role='none')], me=1), revision=5))
+        self.assertFalse(view.ask_row.winfo_manager())
 
     def test_a_gun_game_offers_only_the_modes_it_can_play_and_says_why(self):
         """G4 of the 28 Nov review: the host's gun choice shows the modes the worker says the game can play (gun_choices), a

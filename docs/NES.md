@@ -174,7 +174,7 @@ any source we have: the 2A07's DMA details (NESdev says only that it "fixes" the
 mechanism is not understood; ours removes the DMC halt-cycle re-reads on $4016/$4017), the PAL vblank-clear timing (NESdev
 lists it as unconfirmed on a PAL NES) and fine 2C07 register races.
 
-### Linux runtime performance
+### Runtime performance: the Linux and Windows builds
 
 The settled PPU path caches only conditions invalidated by register accesses.
 Adjacent dot/half-dot calls are paired only when no CPU, APU or NMI event falls
@@ -194,6 +194,19 @@ frames with PCM production. The instrumented runner is never exported;
 temporary compiler counters and audio are removed. These profiles are compiler
 data, not shared cartridge knowledge. Normal fresh native/reference checks
 still run on the final game.
+
+**Windows (the portable llvm-mingw tools): a clang profile trained on the game being converted.** The machine core (`nes_hardware`: the
+PPU, the APU, the bus, the mapper; not the generated 6502 code) is built with a clang instrumentation profile, the way the Super
+Nintendo and the Mega Drive already are (`retrorecomp/nes_optimization.py`, `_build_game_clang`). The conversion makes the plain build
+first and keeps it; then it builds an instrumented copy, runs it for 1,800 frames of a fixed generated input in a private folder (a copy
+of the instrumented executable: nothing of the cartridge but its own run, never a player's save), merges the counters and builds again
+with the profile. The profile-guided build is exported only when it gives the plain build's per-frame hashes (CPU trace, memory,
+registers, hardware state, picture, sound) and the same cycle counts over the first 1,200 frames of that input, both side by side;
+otherwise the plain build is exported and the reason is in the log and in the report (`profile_note`). A failed training run, merge,
+build or comparison never fails a conversion. `RETRO_RECOMP_PGO=0` turns it off (that conversion builds as before). The profile is a file
+named by its content, kept for the later passes of the same conversion, and recorded under a key made of the staged machine core, the
+cartridge and the toolchain: a reconversion of the same game does not train again. It only chooses code layout and inlining, never what
+the machine computes. It is a compiler change, so the fresh native/reference checks of the conversion still run on the final game as before.
 
 `tools/nes_ppu_selftest.py` compares the optimized PPU with the original staged
 path over 44,800 checkpoints: eight mapper configurations, PAL/NTSC and all four
@@ -452,7 +465,7 @@ same engine's internal CPU and bus; they do not certify physical hardware.
 | `python tools/nes_static_mapper_selftest.py` | The machine with the cartridge's mapper number as a compile-time constant against the run-time number, 2,800 checkpoints for each of eight mappers, NTSC without the Zapper and PAL with it; also checks that a constant-mapper build refuses another mapper |
 | `python tools/nes_ram_sweep_selftest.py` | The end-of-run completion of RAM routines on authored code in internal RAM and in cartridge RAM: executed entries, the fall-through past a taken branch, a never-taken branch, `JSR`/`JMP` targets, and what must not be added (data after a jump or a return, an illegal opcode, an address outside the windows); a second sweep changes nothing |
 | `python tools/nes_mmc1_selftest.py` | The MMC1 with the PPU A12 table rebuild skipped against the original, step by step on 13 authored boards (bank tables, mirroring, work RAM bank and enables after each of 15,165 register writes and A12 changes) |
-| `python tools/nes_machine_selftest.py` | Authored NTSC/PAL fixtures: clock/APU behaviour, beam-driven Zapper detection, snapshot round trips, mapper audio, corrupted-state rejection without mutation |
+| `python tools/nes_machine_selftest.py` | Authored NTSC/PAL fixtures: clock/APU behaviour, beam-driven Zapper detection, snapshot round trips (the multiplayer snapshot too: saved in one process, loaded in a fresh one), mapper audio, corrupted-state rejection without mutation |
 | `python tools/nes_audio_selftest.py` | The host kit's callback-ring output and authored PCM timelines, silently |
 | `python tools/nes_saves_check.py` | Battery saves on an authored cartridge (MMC1, battery RAM, a program that counts its launches): the first launch saves 1, the second 2, a second conversion over the same export keeps the file, the new build saves 3; the conversion's probes leave no file beside the export |
 | `python tools/nes_owner_trial.py --roms FOLDER` | Converts six games for the owner's play test (G14) under `.build/nes-owner-trial/`, one at a time, with a picture of each and a `TRIAL.md` checklist; the checklist itself is in [QUALIFICATION.md](QUALIFICATION.md#checklist-for-arthur-nintendo-nes-play-test-g14) |

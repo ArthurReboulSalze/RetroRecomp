@@ -540,3 +540,21 @@ bool rr16_state_restore(const uint8_t *data, size_t size) {
     return false;
 #endif
 }
+/* Multiplayer, a player who joins a match that runs (hostkit.h image_*): the quick state's portable form, which another
+ * process of this game loads. The rollback snapshot cannot travel: it keeps this process's fiber stacks and host pointers
+ * (retrorecomp/megadrive_rollback.py). A frame end inside a bus transaction has no portable form: 0, the export is refused. */
+size_t rr16_md_image_bound(void) {
+#if RR_MD_STEP_AOT
+    return 4+rr_md_portable_bound()+sizeof(RrMdYmTimers)+rr16_gun_state_save(NULL,0)+sizeof(RrMdCartState);
+#else
+    return 0;
+#endif
+}
+size_t rr16_md_image_save(void *buffer, size_t capacity) {
+    size_t n=0; uint8_t *data=rr16_state_capture(&n);
+    if (!data || !n || n>capacity) { free(data); return 0; }
+    memcpy(buffer,data,n); free(data); return n;
+}
+bool rr16_md_image_load(const void *buffer, size_t size) {
+    return rr16_state_restore((const uint8_t *)buffer,size);
+}

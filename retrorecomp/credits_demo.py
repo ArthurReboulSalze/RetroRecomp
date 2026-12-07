@@ -485,7 +485,9 @@ class CreditsDemo:
                 y += used+3
                 _,used = text(self.tr(role),y,9)
                 y += used+13
-            y += 5
+            # And everyone whose feedback improved the project (Arthur, 6 December 2026): one general thanks under the names.
+            _,used = text(self.tr('credits_contributors_feedback'),y+2,9,WHITE)
+            y += used+15
             c.create_line(left,top,left,y,right,y,right,top,fill=scene_gold('#33302a'),tags='credit')
             y += 25
         _,used = text(self.tr('credits_thanks'),y,17,WHITE,True)

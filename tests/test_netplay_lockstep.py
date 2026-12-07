@@ -97,6 +97,48 @@ class PipeCodecTests(unittest.TestCase):
         with self.assertRaises(pipe.Broken):
             pipe.parse_hello(b'\1\0\2\2')
 
+    def test_a_game_of_the_previous_abi_is_refused_with_its_version_said(self):
+        """Session ABI 11 (late join, watching): a game exported by the release before speaks ABI 10; the worker says both
+        numbers instead of waiting (the lead's condition 4, 6 December 2026)."""
+        hello = pipe.parse_hello(struct.pack('<HBBIIB', pipe.ABI - 1, 2, pipe.CAP_DIGEST, 0, 60000, 3) + b'NES')
+        with self.assertRaisesRegex(pipe.Refused, f'ABI {pipe.ABI - 1}.*speaks {pipe.ABI}'):
+            pipe.check_hello(hello, 2)
+
+    def test_a_late_join_and_a_spectator_on_the_wire(self):
+        """EXPORT names the frame and the match token; STATE_IN hands the image in order; SETUP_LATE carries the token after the
+        options, SETUP_WATCH plays no seat; the header the worker checks before forwarding an image."""
+        self.assertEqual(pipe.export(20, 0x1122334455667788)[4:], struct.pack('<IQ', 20, 0x1122334455667788))
+        late = pipe.setup(1, 2, options='speed=1', late_token=7)
+        seat, ports, depth, flags, length = struct.unpack_from('<BBBBH', late, 4)
+        self.assertEqual((seat, flags & (pipe.SETUP_GUEST | pipe.SETUP_LATE)), (1, pipe.SETUP_GUEST | pipe.SETUP_LATE))
+        self.assertEqual(late[10 + length:], struct.pack('<Q', 7))
+        watch = pipe.setup(1, 2, watch=True)
+        self.assertEqual((watch[4], watch[7] & pipe.SETUP_WATCH, watch[7] & pipe.SETUP_GUEST), (pipe.WATCH_SEAT, pipe.SETUP_WATCH,
+                                                                                              pipe.SETUP_GUEST))
+        body = bytes(range(256)) * 20
+        name = b'NES'
+        head = pipe.STATE_HEADER + len(name)
+        image = (pipe.STATE_MAGIC + struct.pack('<HHIIIQIB', pipe.ABI, head, 20, 8192, len(body), 9, 0, len(name)) + name + body)
+        frames = pipe.state_in(image)
+        self.assertEqual(len(frames), -(-len(image) // pipe.SAVE_CHUNK))
+        rebuilt = b''
+        for item in frames:
+            total, offset = struct.unpack_from('<II', item, 4)
+            self.assertEqual((total, offset), (len(image), len(rebuilt)))
+            rebuilt += item[12:]
+        self.assertEqual(rebuilt, image)
+        self.assertEqual(pipe.state_header(image), {'abi': pipe.ABI, 'frame': 20, 'bound': 8192, 'length': len(body), 'token': 9,
+                                                    'checksum': 0, 'name': 'NES'})
+        for broken in (image[:-1], b'XXXX' + image[4:], image[:pipe.STATE_HEADER - 1]):
+            self.assertIsNone(pipe.state_header(broken))
+        self.assertEqual(pipe.parse_state_out(struct.pack('<II', 100, 96) + b'abcd'), (100, 96, b'abcd'))
+        for wrong in (struct.pack('<II', 100, 98) + b'abcd', struct.pack('<II', 0, 0) + b'a', b'\0' * 8,
+                      struct.pack('<II', pipe.MAX_STATE + 1, 0) + b'a'):
+            with self.assertRaises(ValueError):
+                pipe.parse_state_out(wrong)
+        with self.assertRaises(ValueError):
+            pipe.state_in(b'')
+
     def test_a_name_is_what_a_game_can_draw(self):
         self.assertEqual(pipe.clean_name('Hélène'), b'Helene')
         self.assertEqual(pipe.clean_name('日本'), b'??')
@@ -217,18 +259,44 @@ class LinkSimulatorTests(unittest.TestCase):
             link.close()
 
 
+class DelayCheckTests(unittest.TestCase):
+    def test_only_a_delay_short_of_what_the_host_measured_fails_the_slow_scenarios(self):
+        frame = selftest.FRAME_60
+        selftest.check_delay(10, (120.0, 18.0), (120.0, 20.0))                         # covers both
+        with self.assertRaises(selftest.TimingMiss):                                    # the measure came in under the script:
+            selftest.check_delay(9, (118.0, 15.0), (120.0, 20.0))                       # the wall clock's, run again
+        with self.assertRaises(AssertionError) as missed:                               # short of its own measure: a real miss
+            selftest.check_delay(8, (118.0, 15.0), (120.0, 20.0))
+        self.assertNotIsInstance(missed.exception, selftest.TimingMiss)
+        with self.assertRaises(AssertionError):
+            selftest.check_delay(9, None, (120.0, 20.0))                                # nothing measured: never a pass
+        selftest.check_delay(wire.MAX_DELAY, (400.0, 50.0), (120.0, 20.0))             # the clamp covers what it can
+        self.assertEqual(frame, 1000.0 / 60)
+
+
 class NothingOpenedTests(unittest.TestCase):
     def test_only_the_transport_imports_socket(self):
         """Stage 2: `lan_transport.py` is the one module that imports `socket` (and `selectors`) for the room; the Internet
         room adds `reach.py`, which talks to the player's own box (UPnP, NAT-PMP) and, last, to retro-recomp.com's echo, with
-        the socket factory and the HTTP opener as arguments. Every other module of the package, the worker and the driver
-        included, opens nothing and names no socket call."""
+        the socket factory and the HTTP opener as arguments. « Visible » adds `nearby_transport.py`, the second module allowed
+        to open sockets: UDP datagrams on the discovery port 24612 of the local network only (queries, answers, calls), with
+        no TCP, no listening socket and no web access; the packets it sends and reads are built and checked by the pure
+        `nearby.py`, which opens nothing. Every other module of the package, the worker and the driver included, opens
+        nothing and names no socket call."""
         for path in sorted(PACKAGE.glob('*.py')):
             text = path.read_text(encoding='utf-8')
             if path.name == 'lan_transport.py':
                 self.assertRegex(text, r'(?m)^import socket$')
                 continue
             if path.name == 'reach.py':
+                continue
+            if path.name == 'nearby_transport.py':
+                self.assertRegex(text, r'(?m)^import socket$')
+                self.assertIn('SOCK_DGRAM', text)
+                self.assertNotIn('SOCK_STREAM', text)
+                self.assertNotRegex(text, r'(?m)^\s*(import|from)\s+(socketserver|asyncio|http|urllib|ssl)\b')
+                self.assertNotRegex(text, r'\.listen\s*\(|socket\.(create_connection|create_server)\s*\(')
+                self.assertNotRegex(text, r'\b\w*sock\w*\.(accept|connect|connect_ex)\s*\(')   # Visible.accept answers a call
                 continue
             self.assertNotRegex(text, r'(?m)^\s*(import|from)\s+(socket|socketserver|asyncio|http|urllib|ssl|selectors)\b',
                                 path.name)

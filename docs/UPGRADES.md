@@ -148,6 +148,46 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
+
+Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.
+
+- **What the game reads,** found from its code, then each key held on the table of the interpreted reference
+  (4,900 frames, SPACE at frame 3,700 to start a game):
+
+  | Key | What it does |
+  |---|---|
+  | Z | the left flippers |
+  | « _ » and the keypad's « - » | the right flippers |
+  | SHIFT | the plunger |
+  | SPACE | starts a game; held, it nudges the table until TILT |
+
+  The game reads no joystick. « / » and X are read only by another part of the program, which the table did not use.
+- **Why the right flippers had no key.**
+  - « _ » has its place only on a Japanese keyboard.
+  - A laptop has no keypad.
+- **The pad.** A game whose controls are keys now gets the keys of its pad by default (HOST_KIT D48). They come from a reviewed
+  list, `native/x68000_reference/pad_keys.json`, keyed by exact disk set. The converter writes them into the game
+  (`RR_X68K_PAD_KEYS`), and `rrhk_x68k.inc` reads them at start. The report says so: `pad_keys`.
+  - Pinball Pinball: A and L1 are Z, B and R1 are « _ », X is SHIFT, Start is SPACE.
+  - On the PC keyboard, Button B's key D is the right flipper.
+  - The player's own `pad-keys.cfg` still wins.
+- **A French keyboard.** A sign the layout cannot type without Shift is now read at its US place, the X68000's own place
+  for it, when the key there types nothing the X68000 reads (`native/x68000_reference/key_places.h`). On AZERTY, « / » is the
+  « ! » key, « . » the « : » key, « - » and « ' » their places beside the digits. Before, they had no key: a « / » could not
+  be typed in Human68k.
+- **Checked:**
+  - `tests/test_x68000_pad_keys.py`: the list, the names it may use, and the payload's line.
+  - `tests/x68000_controls_harness.c`: the adapter's reader, a pad holding « _ », and the signs on a US and an AZERTY layout
+    of our own.
+  - Pinball Pinball converted again: 0 interpreted instructions on its routes.
+  - The delivered exe, with each key held on the table: Z moves the left flippers, « _ » and the keypad's « - » the right
+    ones, « / » nothing.
+
+**What moves:** the X68000's game and host stamps, and no other machine's (compared with the branch's base, 94d0a8a3). The
+host adapter and `key_places.h` are host files, so every X68000 export takes the layout rule. Only a listed game gets keys
+on its pad.
+
 ## Every machine with the host kit: Rewind (next release)
 
 F2 › Options gets a **Rewind** row (off by default; 30 s or 1 min) on the machines that proved it; held **Backspace** (or a pad combination you bind on the
@@ -168,6 +208,61 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
 - **Options page:** the rows after F4 Display move down by one; nothing saved changes place (`[Interface] screen_rate` is new).
 
+## Every machine with the host kit: the F1 page (next release)
+
+F1 lists each key as « Function [key] », two to a line, then **In this game** where the game has a gun, a wheel or pedals, coins
+or a computer's keyboard, and ends with the build's version (« Retro-Recomp v1.15.0 ») at its foot (HOST_KIT D56).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_menu.c`, `hostkit_internal.h`, the runtime catalogue):
+  every export is outdated once. No game stamp moves. The version line reads `RR_RECOMP_VERSION`, a define every export already
+  compiles in and that no stamp hashes: no new build input.
+
+## Every machine with the host kit: the menus at 66 %, the options in one list (next release)
+
+The in-game menus are drawn at about 66 % of the window (60 to 75 % where a sharp whole scale lands there), the game visible around them; F2 › Options is one list in three parts, Graphics,
+Misc and Optimisations, each row's key at its end; a 3D machine's graphics page became the list's first part (F3 opens it there)
+(HOST_KIT D57).
+
+- **What moves:** the host stamps of every machine (`native/retro_menu.c`, `retro_menu.h`, `native/hostkit/hostkit.h`,
+  `hostkit_internal.h`, `shell/rrhk_options.c`, `rrhk_menu.c`, `rrhk_events.c`, the runtime catalogue): every export is outdated
+  once. No game stamp moves (`RrhkMachine.precision` is new and no adapter sets it).
+- **Options list:** rows changed places (the parts); nothing saved changes key or value. The MSX family's sprite row now runs
+  its own option instead of the CRT style.
+- **The F1 page** scrolls with Up/Down where it is taller than the panel (an arcade board, a computer, a gun game, a longer
+  language); the Neo Geo adapter's new `coin_slot` hook (`rrhk_ng.c`) and the Master System adapter's help line (`rrhk_sms.c`, now
+  drawn under the keys) are host files too: still no game stamp moves.
+
+## Every machine with the host kit: the F1 page in the ring (next release)
+
+Left/Right (LB/RB, the D-pad) turn from the options to the F1 page and on to player 1's controls, and from F1 to every page of
+F2 (HOST_KIT D58).
+
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_options.c`, `rrhk_menu.c`, `rrhk_events.c`,
+  `hostkit_internal.h`): every export is outdated once. No game stamp moves.
+
+## Every machine with the host kit: a small arrow on the lists that scroll (next release)
+
+A list with more rows than it shows has a small arrow at its right edge, down while rows lie below, up while rows lie above
+(HOST_KIT D59).
+
+- **What moves:** the host stamps of every machine (`native/retro_menu.c`, `retro_menu.h`, `native/hostkit/shell/rrhk_menu.c`,
+  `rrhk_options.c`, `rrhk_pointer.c`): every export is outdated once. No game stamp moves.
+
+## The computers: F1 to F10 are the computer's (next release)
+
+On the Amiga, the Atari ST, the Amstrad CPC, the MSX and the Sharp X68000, **F1 to F10 now go to the game** (the CPC's as its f1-f9 and f0, the MSX's F6-F10
+as Shift+F1-F5; the ZX Spectrum has no function key and keeps its keys as they were), and every Retro-Recomp
+shortcut is under Ctrl (Ctrl+F1 help, Ctrl+F2 the menu, Ctrl+F8 and Ctrl+F9 the quick states...); **F12 also opens the menu** (Arthur, 6 December 2026,
+R26 choice D; HOST_KIT D55). The consoles and the arcade boards keep their keys.
+
+- **What moves:** the host stamps of every machine (`native/game_options.h`, `rrhk_events.c`, `rrhk_menu.c`, `hostkit_internal.h`, and the computers'
+  `rrhk_computer.inc` and adapters, which are host files): every export is outdated once, with the other host changes of this release. **No game
+  stamp moves**: the keys are the player shell's, so a computer's export needs the upgrade path, not a reconversion (measured with
+  `compilation_inputs.role_stamps` before and after: thirty-eight systems, `host` changed for each, `game` and `build` for none).
+- **For a player:** the options row « F1-F10 keys » now reads « the computer » at the first start (the X68000, the Amiga, the Atari ST and the MSX
+  offered it, off); a player who had chosen Retro-Recomp's keys keeps that choice, and the CPC and the MSX (F1-F10 and no longer F1-F5) offer the row too (the Spectrum does not: it has no function key, and its F keys stay Retro-Recomp's).
+  A host shortcut no longer hands its F key to the game when Ctrl is let go first, and its Ctrl is not the game's Ctrl while it is held. A habit of F2 or F8/F9 on a computer needs Ctrl now, or F12 for the menu; the help and the start-up reminder say so.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made
@@ -180,6 +275,69 @@ field again.
 
 - **What moves:** the `snes` game stamp and the quick-state key (`native/snes_backend.c`, `retrorecomp/snes_dma.py`); a Super Nintendo
   quick state of the earlier build is refused cleanly.
+
+## Multiplayer: joining a match that runs, and watching it (next release)
+
+A match that runs takes a player or a spectator (session ABI 11, lobby 7, datagram protocol 5; [MULTIPLAYER.md](MULTIPLAYER.md)).
+
+- **What moves:** the **host** stamp of every machine: the kit's session shell (`native/hostkit/shell/rrhk_session.inc`: the state image
+  handed over and checked, a late player's catch-up, a spectator), `hostkit_session.h` (the new messages) and `hostkit.h` (three optional
+  machine fields, `image_bound` / `image_save` / `image_load`, for a machine whose late-join state is not its snapshot). No machine's
+  game stamp moves: a machine that wires the image hook moves its own when it does.
+- **What a player sees:** nothing until a machine's late-join proof passes; then the host's « Keep seats open » at the launch,
+  and « Let in » / « Watch » beside a member who arrives with the same game. On a machine that takes nobody during a match the lobby
+  says a newcomer plays from the next start. A match that starts again (an option changed, or the host's restart on a machine
+  whose restart is a boot snapshot) seats the players of the match that ended, late players included; a member who only waited or
+  watched waits to be let in again. An export of the previous release plays in a room of the previous release only (another
+  session ABI and lobby version refuse each other with a reason: « update Retro-Recomp on both PCs »).
+
+## NES: a snapshot that goes to another process (next release)
+
+The NES kept the multiplayer snapshot (the rollback ring, and since session ABI 11 the state a player takes when joining a match that
+runs) as a raw copy of its machine, the cartridge's PRG and CHR pointers included. Loaded by the process that saved it, those were the
+right addresses; loaded by another, they pointed into the first process's memory, and the first frame read from them: the game of the
+player who joined closed its pipe with no line (Contra, session late-join proof, 6 December 2026). The image now holds those two
+pointers as zero, and a load keeps the process's own. The numbers of an image that index the cartridge's memories and the clocks (the
+quick state's checks, now one list of fields for both) are checked before it replaces the machine, and the frame flag is read as a byte.
+The rollback ring does the same thing as before for the same process.
+
+- **Checked:** the NES machine self-test (`tools/nes_machine_selftest.py`) saves a snapshot in one process and loads it in a fresh one
+  whose heap is disturbed (mapper 0, 1, 4, 5 and 85, NTSC and PAL): the same digests, machine and sound for eight frames, no address of
+  either process in the file; twelve images with a number out of range are refused with the machine untouched. The late-join proof
+  tool (`tools/session_late_join_selftest.py`) passes on a converted Contra, delay and rollback tiers. They show that a
+  state moves between processes; they are neither a gameplay validation nor a latency measure. Once, by hand and outside the
+  suite, the same checks program built with gcc in WSL Debian loaded the snapshot a Windows build saved, and the reverse (mapper 0,
+  NTSC): the same image size (272,504 bytes), the same digests, machine and sound; the other mappers and PAL were checked between
+  Windows processes only.
+- **What moves:** the `nes` game stamp only (`native/nes_machine_state.inc`); the quick-state format and its key are untouched, a NES
+  export of the earlier build is converted again by the next batch (the game part changed), and a match keeps builds of different
+  stamps apart as before.
+
+## Mega Drive: a player who joins a match that runs starts from the quick state (next release)
+
+The Mega Drive's rollback snapshot keeps its own process's fiber stacks and host pointers, so another game could not load it and a
+late player's game refused the host's state. The Mega Drive now gives the kit's `image_*` fields its quick state's portable form
+(`native/md_backend.c`, the same bytes a quick save writes), which a fresh process loads; rollback keeps its snapshot. Checked with
+`tools/session_late_join_selftest.py` on Streets of Rage 2, delay and rollback tiers.
+
+- **What moves:** the Mega Drive **game** stamp (`md_backend.c`) and its **host** stamp (`rrhk_md.c` wires the fields); the Sega 32X
+  (in development) takes the same files and drops the image (`s32x_patch.py`: its image would lack the SH-2), so its stamps move
+  with no change of behaviour. The Mega-CD has its own adapter and does not move. The quick-state format and key do not change.
+
+## Atari ST: a snapshot that can leave its process (next release)
+
+A player let in to a running match loads the host's state in another process. Two things in the ST's snapshot belonged to the process that
+saved it, and a third one only showed on a process that had played no frame:
+- the floppy streams' functions and the IPF stream's pointer to its flux were stored as addresses: they are now written as zero, and the
+  loading process puts its own back (an IPF game read a wrong track, and another PC's addresses are not even valid);
+- a process that has played no frame starts its CPU at its first frame and resets the machine, over the state it has just loaded: the load
+  now runs that first frame (the boot) first, as in a process that had played.
+
+Alone, nothing changes. The adapted Hatari (`atarist_hatari_rollback.py`) changes: **the Atari ST's game stamp moves**; its engine
+identity does not (the session files are untouched), so its qualified paths stay valid. `tools/atarist_snapshot_check.py` now also saves
+in one process and loads in another that has run no frame, on every authored program (no ROM). Proof on a real IPF game (Bomb Jack):
+the late-join self-test passes on the delay tier and on the rollback tier (3,000 frames: the newcomer's catch-up on this machine takes
+longer than 900), the six damaged images refused. A restart of the match after a late join is the multiplayer specialist's open point.
 
 ## Konami 68000: the board of Run and Gun (next release)
 
@@ -857,6 +1015,33 @@ converter from the NAS folder: Chaos Engine, Banshee, Bubba'N'Stix and Arcade Po
 0.15 % or less); Alien Breed Tower Assault stops at frame 430 (the slave's debug abort, reason 5) and Cannon Fodder gives no
 usable picture: both open.
 
+## Commodore Amiga 500 and 1200: the CD32 pad in the machine (next release)
+
+The machine can now hold CD32 pads instead of joysticks (`rr_amiga_cd32_pad`): seven buttons that a program reads one by one, as
+lowlevel.library's ReadJoyPort does (pin 5 driven low through POTGO, pin 6 clocked by CIA-A, pin 9 read through POTGOR). vAmiga's
+joystick has three buttons: the pad is a new layer of changes to the adapted vAmiga, `retrorecomp/amiga_vamiga_ports.py`, kept
+outside the generator pins (with the pad off, which is every game today, the machine does exactly what it did; the qualified paths
+stay qualified). The quick state's second joystick now has room for the pad's buttons; vAmiga's state holds the pad's register (a
+state of the release before is refused cleanly, as after any build change).
+
+Which installs get it (`amiga_conversion.cd32_pad`): the slave names lowlevel.library or carries the word CD32, or the install sits
+in a CD32 folder. In the maintainer's library: all 211 CD32 installs, 54 Amiga 1200 and 39 Amiga 500 ones (slaves that add CD32
+pad support to a floppy game). In normal mode the pad is a two-button joystick, so such a game that never reads it plays as before.
+The reference runs hold the same pads (`--cd32-pad`); the report says which (`whdload.pad`). The player of such a game gets the
+CD32 table of controls (`rrhk_amiga.inc`, the interface specialist's choice: no shared change): red Button A, blue Button B, play
+on Start (which then types no Return), yellow, green, forward and reverse on four new rows (pad X, Y, RB, LB as on the CD32 pad),
+and four key rows instead of six. Every other game keeps its table. A game converted before keeps its joystick until reconverted.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_vamiga_ports.py`, `amiga_vamiga_session.py`,
+`amiga_conversion.py`, `native/amiga_machine/`, `systems/amiga.py`); the host stamps of every machine (`native/runtime_catalog.inc`:
+the four new button names Yellow, Forward, Reverse and Play, in the game menus' languages; and `rrhk_amiga.inc` for the Amiga's).
+
+**Proof:** `tools/amiga_cd32_pad_selftest.py` (an authored slave that reads both ports as lowlevel does, 40 button patterns per run,
+the Amiga 500 and 1200, pads and joysticks, and a snapshot taken mid-read that replays the same reads and digests: the four runs
+pass); `tests/test_amiga_cd32_pad.py` (the layer touches the control ports only and nothing runs while the pad is off; which
+installs get the pad); `tools/hostkit_padkeys_selftest.py` (`amiga_cd32`: each CD32 button of either player reaches the machine, play
+types no Return, four key rows).
+
 ## Commodore Amiga 500 and 1200: archives with several slaves (next release)
 
 A player's report (Discord, 4 December 2026): WHDLoad archives with two slaves, among them 3DPool and Bart vs. the Space Mutants,
@@ -1121,6 +1306,36 @@ proof against a physical NES; no player has played the reference mode, and no la
 **Stamps:** only the NES game stamp moves (`native/retro_nes.h`, `nes_ppu_lazy.inc`, `nes_ppu_fast.inc`, `nes_apu_batch.inc`, `nes_machine.py`,
 `nes_runtime.py`; compared with the code before this change, for the 38 machines of the registry: no host or build stamp, no other machine). NES
 exports are rebuilt at their next conversion, and the state key moves, so a quick state of an earlier NES export is refused cleanly.
+
+## NES on Windows: a clang profile trained on each game, with a comparison against the plain build (next release)
+
+The machine core of a NES game (the PPU, the APU, the bus and the mapper; not the generated 6502 code) is built on Windows with a clang
+instrumentation profile taken on the game itself, the way the Super Nintendo and the Mega Drive are. The conversion builds the plain
+game first and keeps it; it runs an instrumented copy for 1,800 frames of a fixed generated input in a private folder (never a
+player's save), merges the counters, builds again with the profile, and exports that build **only if** it gives the plain build's
+per-frame hashes (CPU trace, memory, registers, hardware state, picture, sound) and cycle counts over 1,200 frames of the same input.
+Otherwise the plain build is exported and the reason is in the log and in the report (`profile_note` of the pass, `hardware-optimization.json`
+of the project). A failed training run, merge, build or comparison never fails a conversion; `RETRO_RECOMP_PGO=0` turns the profile
+off. The profile is a file named by its content, reused by the later passes of the conversion and recorded under the key of the staged
+machine core, the cartridge and the toolchain, so that a reconversion of the same game does not train again. Linux keeps its GCC
+profile. It chooses code layout and inlining only: no change in what the machine computes.
+([NES.md](NES.md#runtime-performance-the-linux-and-windows-builds); figures in [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md).)
+
+**Checked** on 6 December 2026 with real conversions of three cartridges: Super Mario Bros. 3 and Kirby's Adventure (MMC3), Mega Man 2
+(MMC1). For each, the executable ran 2,400 headless frames on two fixed inputs (the training's own walk and another one) next to the
+executable of the code before this change: all 2,400 per-frame hash lines are the same on both inputs, the cycle counts are the same, and
+for the first input the hash file is also the one of the earlier proof (`--exact`, same day). Reconverted, each game gives an executable
+identical to the byte: with the profile of the project, and (Super Mario Bros. 3, project folder removed) with the recorded profile, which
+trained nothing. Faults injected into a real conversion of Mega Man 2 (no profile to start from) each ended in a finished conversion
+with the plain build and the reason: a training run that stops early, a failed `llvm-profdata merge`, and a comparison that reports a
+difference (that one is also written down for the project, so the next pass does not train again). `RETRO_RECOMP_PGO=0` on a project that
+had been configured with the profile gave a plain conversion (it failed before the fix of `-DRR_NES_CLANG_PGO=OFF`, found by this very check).
+Host time on a busy PC: -30 and -23 % (Super Mario Bros. 3), -17 and -21 % (Kirby), -15 and -4.5 % (Mega Man 2), on the training's walk
+and another one: a development figure, not a published one. The conversion takes about 12 to 46 s longer per game (29 s for Super Mario Bros. 3, 46 s for Kirby with its two passes, 12 s for Mega Man 2; phase times on a busy PC). This is a compiler
+change: native code, CPU fidelity and hardware fidelity are unchanged and no gameplay or latency measure is added.
+
+**Stamps:** only the NES game stamp moves (`retrorecomp/nes_runtime.py`, `retrorecomp/nes_optimization.py`; compared with the code before this
+change for every machine of the registry: no host or build stamp, no other machine). NES exports are reconverted once.
 
 ## NES: smaller executables, same results (next release)
 

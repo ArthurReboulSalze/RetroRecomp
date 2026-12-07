@@ -39,7 +39,7 @@ MIN_SIZE, MAX_SIZE = 40, 508
 HEAD_SIZE, TAG_SIZE = 20, 16
 READ_SIZE = 1024                 # the transport reads this much: a longer datagram is seen as longer and dropped
 MAX_BODY = MAX_SIZE - HEAD_SIZE - TAG_SIZE
-KINDS = frozenset((wire.INPUT, wire.PING, wire.PONG, wire.MEASURE, wire.BYE, wire.BOOT))
+KINDS = frozenset((wire.INPUT, wire.PING, wire.PONG, wire.MEASURE, wire.BYE, wire.BOOT, wire.JOIN))
 
 
 def _flags_allowed(kind: int, flags: int) -> bool:
@@ -197,6 +197,13 @@ class HostReceiver:
     def end_match(self) -> None:
         self.match_id, self.channels, self._by_ip, self._buckets = None, {}, {}, {}
 
+    def add_seat(self, seat: int, ip: str, key: bytes, now: float, rate: float = SEAT_RATE, burst: float = SEAT_BURST) -> None:
+        """A member let into the running match (session ABI 11): its seat, or its spectator id above the seats."""
+        self.drop_seat(seat)
+        channel = self.channels[seat] = SeatChannel(seat, ip, key, now, rate, burst)
+        self._by_ip.setdefault(ip, []).append(channel)
+        self._buckets.setdefault(ip, TokenBucket(ADDRESS_RATE, ADDRESS_BURST, now))
+
     def drop_seat(self, seat: int) -> None:
         channel = self.channels.pop(seat, None)
         if channel is not None and channel in self._by_ip.get(channel.ip, []):
@@ -242,7 +249,7 @@ class HostReceiver:
             self.counters.count('seat_rate', ip)
             return None
         packet = join_inner(head.kind, head.seat, body, head.flags)
-        if wire.decode(packet, self.seats) is None:
+        if wire.decode(packet, self.seats, self.seats + wire.MAX_WATCHERS) is None:     # a spectator's id is above the seats
             self.counters.count('body', ip)
             return None
         return Accepted(head.seat, packet, (ip, channel.port))

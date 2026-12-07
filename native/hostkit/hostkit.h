@@ -436,11 +436,20 @@ typedef struct RrhkMachine {
     int (*media_current)(void);       /* 0-based */
     bool (*media_select)(int index);  /* false: refused (the notice then names the disc in place) */
     /* Multiplayer (hostkit_session.h). Every field is NULL when left out, and none is called outside a session. */
-    /* An in-process snapshot for rollback: never a file, never sent, no envelope, no allocation per call, valid after any
-     * run_frame. NULL: the machine plays on the delay tier only. snap_save returns the bytes written, 0 on failure. */
+    /* A snapshot for rollback: never a file, no envelope, no allocation per call, valid after any run_frame. NULL: the machine
+     * plays on the delay tier only. snap_save returns the bytes written, 0 on failure. Since session ABI 11 it is also the state a
+     * player let in late loads in ANOTHER process (unless image_* below are set): no host pointer in it, and snap_load takes it as
+     * untrusted input (range checks before it replaces the machine; a refusal returns false and leaves the machine as it was). */
     size_t (*snap_bound)(void);
     size_t (*snap_save)(void *buffer, size_t capacity);
     bool (*snap_load)(const void *buffer, size_t size);
+    /* Session ABI 11, optional: the state a match joined late hands to ANOTHER process (EXPORT, STATE_IN). NULL: snap_* is that
+     * state already (no host pointer, no fiber stack, nothing tied to this process), and every machine without these behaves
+     * as before. Set: image_save writes the portable state of now (0: not at this frame end, the export is asked again later),
+     * image_load takes it after the kit checked the image's header and checksum; image_bound is its largest size. */
+    size_t (*image_bound)(void);
+    size_t (*image_save)(void *buffer, size_t capacity);
+    bool (*image_load)(const void *buffer, size_t size);
     /* The guest's deterministic state after the last frame, as named fields in a fixed byte order (never a raw struct), the
      * same on Windows and Linux. A machine without it is not offered in multiplayer. */
     uint64_t (*digest)(void);
@@ -490,6 +499,14 @@ typedef struct RrhkMachine {
      * call, the buttons in fire / aux), false when the game holds no mouse now. Every seat's computer then moves the mouse
      * the RUN gives (rrhk_session_pointer, port 0's pointer in a computer's match). NULL: no mouse in a session. */
     bool (*session_mouse)(RrhkPointer *mouse);
+    /* G10 (Arthur, 6 December 2026): Precision mode, the machine's exact paths instead of its shortcuts (rule 13: each optimised
+     * piece keeps its exact version, selectable), never undoing an unlock (CPU multipliers, extra sprites, the speed keys, the
+     * graphics rows stay their own rows). set -1 reads it; 0 or 1 sets it, kept by the machine, and returns the value now. Only a
+     * machine whose exact paths are selectable sets it (docs/HOST_KIT.md D57); NULL: no Precision row. */
+    bool (*precision)(int set);
+    /* The coins of a control named « Coin » count now (the F1 page's « Coins: » line, G11). NULL: they do; the Neo Geo as an AES
+     * console says false (its Coin drives nothing there). */
+    bool (*coin_slot)(void);
 } RrhkMachine;
 
 /* The loop of every windowed game: returns the process exit status. */
@@ -589,6 +606,10 @@ bool rrhk_base_write_ready(void);                  /* rrhk_write_ready for the b
 void rrhk_toggle_autofire(void);                   /* F6: flip, forget held buttons, shared notice, keep in the preferences */
 void rrhk_options_observe(const SDL_Event *event); /* keys and buttons held, for the quit/restart combinations */
 bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu);
+/* NEW-A: a machine that opens the options list itself (a computer's Ctrl+Alt+O) calls this first: the notice the game showed before
+ * (« Mouse captured ») is not the list's, whose hint line then reads its own hint. */
+void rrhk_option_list_opened(void);
+bool rrhk_fkeys_guest(void);       /* R26: a computer whose F1-F10 the guest has (the row, or full typing): Retro-Recomp's keys are under Ctrl, F12 opens the menu */
 void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text);
 /* Row icons (1.7.5): a 9 x 9 pictogram drawn at (x, y) in menu units, at the left of a menu row: one of retro_menu.h's
  * RR_ICON_ROW_*. A page an adapter draws itself puts one before each of its rows; RR_ICON_ROW_GENERIC is the one for a row with
@@ -598,7 +619,7 @@ void rrhk_help_sound_line(const RrhkMenuCtx *ctx, int y);
 /* The key of the computers' keyboard row on the options page (rrhk_computer.inc): the kit gives it the keyboard icon. */
 #define RRHK_ROW_KEYBOARD (SDL_NUM_SCANCODES + 1)
 /* The key of the « sprite flicker reduction » row on a computer whose F5 is « fast loading » (rrhk_sprite_option.inc, the MSX family). */
-#define RRHK_ROW_SPRITES (SDL_NUM_SCANCODES + 22)
+#define RRHK_ROW_SPRITES (SDL_NUM_SCANCODES + 3)    /* not + 22: the kit's CRT style row (D35) has that key, and ran instead of this row until 6 Dec 2026 */
 void rrhk_option_row(RrhkOptionRows *rows, int key, const char *format, const char *value);
 /* 1.7.5: an options row with its own icon (RR_ICON_ROW_*); rrhk_option_row lets the kit choose by the row's key (D20). */
 void rrhk_option_row_icon(RrhkOptionRows *rows, int key, int icon, const char *format, const char *value);

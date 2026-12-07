@@ -313,7 +313,9 @@ class WindowMixin:
                 widget.configure(text=self.tr(key))
             except tk.TclError:
                 pass
-        self.convert_face_update()          # Convert's word is drawn in its picture
+        self.panel_faces_update()           # the panel buttons' words are drawn in their pictures
+        self.log_caption.configure(text=self.tr('log_pane'))
+        self.visible_switch.configure(text=self.tr('mp_visible'))
         # After the fonts followed the language: the fields keep room for their longest entry.
         self.size_header_fields()
         self.layout_header()
@@ -382,7 +384,7 @@ class WindowMixin:
         if key not in self.button_images:
             # Convert is gold line art on its dark face (Arthur's mock-up, 20 Nov 2026), the other heroes dark on the gold;
             # Help keeps the accent its « ? » always had (29 Nov 2026).
-            colour = (COLORS['gold'] if accent or symbol in (HERO_CONVERT, 'help') else COLORS['gold_text'] if primary
+            colour = (COLORS['gold'] if accent or symbol in (HERO_CONVERT, 'convert_fan', 'help') else COLORS['gold_text'] if primary
                       else COLORS['text'])
             if feature:
                 # Front-end and Multiplayer, in the middle of the bar (Arthur, 20 Nov 2026: « un peu plus grands »): their
@@ -413,6 +415,23 @@ class WindowMixin:
         normal, disabled = self.button_images[key]
         button.configure(image=(normal, 'disabled', disabled), compound='left')
 
+    def plain_picture(self, button, symbol):
+        """A button that is only its pictogram, with no frame (Report a problem, Arthur 6 Dec 2026): the discreet grey of the
+        window's small texts at rest, the text colour under the pointer, never the accent."""
+        button.configure(style='Plain.Toolbar.TButton')
+        if skin_of(button):
+            skin_of(button).restyle(button)       # a style set after the widget was built is skinned here
+        key = (symbol, 'plain')
+        if key not in self.button_images:
+            self.button_images[key] = (glyph_picture(self.app, symbol, COLORS['muted']),
+                                       glyph_picture(self.app, symbol, COLORS['disabled']))
+            self.button_images[(symbol, 'plain-lit')] = (glyph_picture(self.app, symbol, COLORS['text']),
+                                                         self.button_images[key][1])
+        (rest, disabled), (lit, _) = self.button_images[key], self.button_images[(symbol, 'plain-lit')]
+        button.configure(image=(rest, 'disabled', disabled), compound='image')
+        button.bind('<Enter>', lambda event: button.configure(image=(lit, 'disabled', disabled)), add='+')
+        button.bind('<Leave>', lambda event: button.configure(image=(rest, 'disabled', disabled)), add='+')
+
     def button(self, parent, text, command, tip, primary=False):
         """A text button with its picture and its hover hint `tip` (a key of
         the strings: the hint follows the interface language)."""
@@ -422,7 +441,7 @@ class WindowMixin:
         button = ttk.Button(parent, text=text, command=command, style=style)
         symbol = {'choose_roms': 'folder', 'choose_directory': 'add_folder',
                   'remove_selected': 'remove', 'clear': 'clear', 'check_updates': 'download',
-                  'show_options': 'options', 'show_credits': 'info', 'knowledge_menu': 'network',
+                  'show_options': 'options', 'show_credits': 'info', 'knowledge_menu': 'book_in',
                   'choose_cover': 'image', 'automatic_cover': 'auto'}.get(command.__name__)
         if symbol:
             self.decorate_button(button, symbol, primary)
@@ -445,7 +464,7 @@ class WindowMixin:
         Add ROMs, Play game of Compiled Games) has its own drawing; only Convert keeps a gold frame, the others are the plain
         dark button of the row with a light picture (Arthur, 3 December 2026)."""
         button = ttk.Button(parent, text=self.tr(name), command=command,
-                            style='Convert.Toolbar.TButton' if hero and symbol == HERO_CONVERT else
+                            style='Convert.Toolbar.TButton' if hero and symbol in (HERO_CONVERT, 'convert_fan') else
                             'Feature.Toolbar.TButton' if accent else
                             'Toolbar.Primary.TButton' if primary else 'Toolbar.TButton')
         self.decorate_button(button, symbol, primary=primary, accent=accent, hero=hero)
@@ -455,68 +474,6 @@ class WindowMixin:
             self.controls.append(button)
         self.hint(button, tip, name)
         return button
-
-    # --- the queue's counter (a pill on the detail row) ----------------------------------------------------------
-
-    def queue_pill_create(self, parent):
-        """The counter: a small rounded pill with a stack picture and « 4 in queue » (gui_conversion.update_queue_pill
-        writes it from the running line and the front-end's box-art searches). Hidden while it has nothing to say."""
-        self.queue_pill_text = ''
-        # 14 px, smooth (gui_icons.PICTURES); kept: Tk drops an unheld picture
-        self.queue_pill_icon = gui_icons.pixel_picture(self.app, 'queue_stack', COLORS['gold'])
-        self.queue_pill_font = tkfont.Font(family=self.ui_font, size=9)
-        self.queue_pill = tk.Canvas(parent, height=1, width=1, bg=COLORS['background'], highlightthickness=0,
-                                    borderwidth=0)
-
-    def place_queue_pill(self):
-        """Where the counter stands, in one place so that it can move: right-aligned on the detail row (row 3 of the
-        body), between Game memory (row 2) and Open folder (row 4), both on the right."""
-        self.queue_pill.pack(in_=self.detail_row, side='right', anchor='n', padx=(12, 0))
-
-    def show_queue_pill(self, text):
-        """Draw the counter with `text`, or hide it for an empty text; nothing is redrawn when the text is the same."""
-        pill = getattr(self, 'queue_pill', None)
-        if pill is None or text == self.queue_pill_text:
-            return
-        self.queue_pill_text = text
-        if not text:
-            pill.pack_forget()
-            return
-        icon = self.queue_pill_icon.width()
-        height = max(icon, self.queue_pill_font.metrics('linespace')) + 6
-        width = 8 + icon + 5 + self.queue_pill_font.measure(text) + 10
-        pill.configure(width=width, height=height)
-        pill.delete('all')
-        # A rounded pill: the usual smoothed polygon with doubled points (no picture file, the theme's colours).
-        x1, y1, x2, y2, r = 0, 0, width - 1, height - 1, height / 2
-        points = (x1 + r, y1, x1 + r, y1, x2 - r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y1 + r, x2, y2 - r,
-                  x2, y2 - r, x2, y2, x2 - r, y2, x2 - r, y2, x1 + r, y2, x1 + r, y2, x1, y2, x1, y2 - r,
-                  x1, y2 - r, x1, y1 + r, x1, y1 + r, x1, y1)
-        pill.create_polygon(points, smooth=True, fill=COLORS['button'], outline=COLORS['subtle_border'])
-        pill.create_image(8, height // 2, image=self.queue_pill_icon, anchor='w')
-        pill.create_text(8 + icon + 5, height // 2, text=text, anchor='w', font=self.queue_pill_font,
-                         fill=COLORS['text'])
-        if not pill.winfo_manager():
-            self.place_queue_pill()
-
-    def convert_face_update(self):
-        """Convert's picture with its word under it, in the interface language (gui_icons.convert_face): gold picture and light
-        word, both greyed when the button is; its text stays the word, for the screen reader and the hint."""
-        button = getattr(self, 'start_button', None)
-        if button is None:
-            return
-        from PIL import ImageTk
-        from .ui_fonts import font_file, toolbar_scale, ui_scale
-        size = round(gui_icons.CONVERT_SIZE * toolbar_scale(self.app))
-        pixels = round(9 * 96 / 72 * ui_scale(self.app))      # the toolbar's 9 pt
-        word, path = self.tr('start_word'), font_file(self.language)
-        pictures = tuple(ImageTk.PhotoImage(gui_icons.convert_face(word, icon, text, path, pixels, size), master=self.app)
-                         for icon, text in ((COLORS['gold'], COLORS['text']), (COLORS['disabled'], COLORS['disabled'])))
-        self.button_images[(HERO_CONVERT, 'hero')] = pictures
-        try:
-            button.configure(image=(pictures[0], 'disabled', pictures[1]), compound='image')
-        except tk.TclError:
-            pass
 
     def name_picture(self, widget, name):
         """Remember that `widget` shows only a picture and that its text is the string `name`, which refresh_language
@@ -743,10 +700,10 @@ class WindowMixin:
         if skin_of(bar):
             skin_of(bar).restyle(bar)     # a style set after the widget was built is skinned here
         # Each step shows the toolbar's own button it names, its picture in that button's colour on the dark face (Arthur,
-        # 3 December 2026: « que ça corresponde aux icônes qu'on a »): Add ROMs, Convert (gold), Play game and the Front-end
+        # 3 December 2026: « que ça corresponde aux icônes qu'on a »): Add ROMs, Convert all (gold), Play game and the Front-end
         # (gold, the other way to play), New paths, Knowledge. Gold marks the same buttons as on the toolbar.
-        steps_buttons = (('add_roms',), (HERO_CONVERT,), (gui_icons.HERO_PLAY, 'front_end'), ('new_paths',), ('network',))
-        gold_buttons = {HERO_CONVERT, 'front_end'}
+        steps_buttons = (('add_roms',), ('convert_fan',), (gui_icons.HERO_PLAY, 'front_end'), ('new_paths',), ('book_in',))
+        gold_buttons = {'convert_fan', 'front_end'}
         face, rim = ink['face'], ink['rim']
         def button_picture(symbol, colour):
             from PIL import ImageTk

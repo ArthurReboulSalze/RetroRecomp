@@ -42,6 +42,8 @@ rate are bounded (`_net_in`), a seat that talks but gives no record is dropped a
 taken only for a PING of ours and a measure is checked against the host's own, a guest's BYE_DESYNC is a claim the host
 checks with its own digests (`_claim_desync`), and records, history and digests are trimmed behind the match.
 
+A match that runs takes a player or a spectator (session ABI 11, star only): `late_join.LateJoin`, a mixin of this class.
+
 The rollback tier (`rollback.RollbackDriver`, for games that keep snapshots, when `Settings.rollback` asks for it) is a
 subclass: it replaces how frames are given (`_step`) and which frame a digest is of, through the few hooks marked
 "rollback tier" below. Everything else, the comparison of digests and what a desync does included, is this class's.
@@ -63,6 +65,7 @@ from .session_game import SessionGame
 from .limits import TokenBucket
 from .session_transport import SeatLink
 from .time_sync import PaceController
+from .late_join import EXPORTS_PER_MINUTE, MAX_WATCHERS, LateJoin
 
 HOST = 0
 TICK = 0.01                  # the longest sleep of the loop, seconds
@@ -142,6 +145,15 @@ class Settings:
     words_filter: Callable | None = None
     save: bytes | None = None           # a guest: the host's save image, handed to its game before SETUP (session ABI 8);
                                         # None: the game keeps its own (the host, or a game with no save)
+    # A match that runs takes a player (session ABI 11, star only).
+    vacant: tuple = ()                  # the host: seats nobody holds; it writes their neutral records, they are not peers
+    late_join: bool = False             # the host: a vacant seat may be taken while the match runs (the machine passed the proof)
+    start_frame: int | None = None      # a player let in late: the frame of the state image its game starts from (with `delay`)
+    state: bytes | None = None          # ... that image (STATE_IN), checked by the kit against `late_token`
+    late_token: int = 0
+    start_seat_state: tuple | None = None   # ... and the seat mapper's state before that frame (sharing, token, previous)
+    watch: bool = False                 # ... as a spectator: `seat` is its peer id, above the seats; it plays no port
+    restart_relaunches: bool = False    # the host: after a late join, its restart relaunches the match (late_join.RESTART_FROM_BOOT)
 
 
 class RecordLog:
@@ -177,16 +189,25 @@ class RecordLog:
             self.base += drop
 
 
-class LockstepDriver:
+class LockstepDriver(LateJoin):
     def __init__(self, game: SessionGame, link: SeatLink, settings: Settings):
         self.game, self.link, self.settings = game, link, settings
         self.seat, self.seats = settings.seat, settings.seats
         self.star = settings.topology == 'star'
+        self._vacant = set(settings.vacant)     # the host: seats nobody holds (session ABI 11)
+        if self._vacant and not (self.star and self.seat == HOST and all(0 < seat < self.seats for seat in self._vacant)):
+            raise ValueError('vacant seats are the host\'s, in a star, and never its own')
+        if settings.start_frame is not None and not (self.star and self.seat != HOST and settings.delay and settings.state
+                                                     and settings.start_frame >= 1):
+            raise ValueError('a player let in late is a guest of a star, with the delay, the state and its frame')
+        self.watching = settings.watch          # a spectator: a peer id above the seats, no record of its own
+        if self.watching and not (settings.start_frame is not None and self.seats <= self.seat < self.seats + MAX_WATCHERS):
+            raise ValueError('a spectator is let in to a match that runs, under an id above the seats')
         if self.star and self.seat != HOST:
             self.peers = [HOST]                 # a guest talks to the host only
         else:
-            self.peers = [seat for seat in range(self.seats) if seat != self.seat]
-        self.guests = [seat for seat in range(self.seats) if seat != HOST]
+            self.peers = [seat for seat in range(self.seats) if seat != self.seat and seat not in self._vacant]
+        self.guests = [seat for seat in range(self.seats) if seat != HOST and seat not in self._vacant]
         self._relays = self.star and self.seat == HOST      # the host forwards every seat's records
         given = list(settings.names)
         given += [f'Player {seat + 1}' for seat in range(len(given), self.seats)]
@@ -214,6 +235,7 @@ class LockstepDriver:
         self.desync: tuple | None = None        # (frame, seat, mine, theirs)
         self.pauses: list[tuple] = []           # (frame, seat that paused, seat that resumed or None)
         self.measured: tuple | None = None      # (one way ms, jitter ms) of this seat's worst link, when probed
+        self.chosen_from: tuple | None = None   # the host: the worst path (one way ms, jitter ms) its measured delay was chosen for
         self.pace_trace: list[tuple] = []       # (next frame, median advantage, pace ppm), every time-sync round
         self.stats = {'runs': 0, 'late_frames': 0, 'waits': 0, 'packets_sent': 0, 'packets_received': 0,
                       'packets_ignored': 0, 'records_repeated': 0, 'records_forwarded': 0, 'pace_changes': 0,
@@ -279,6 +301,24 @@ class LockstepDriver:
         self._boot_culprit = wire.NO_SEAT
         self._closing_not_before = 0.0
         self._local_at = 0.0                    # when the game's latest LOCAL (the start of its frame) came
+        # A match that runs takes a player (session ABI 11). The host's side:
+        self.on_join: Callable[[int, str, dict], None] | None = None   # (seat, 'exported' | 'joined' | 'dropped' | 'refused', info)
+        self._joining: dict[int, dict] = {}     # seat -> first (F), record (K, once named), since, told
+        self._export: dict | None = None        # the state being handed over by this game (one at a time)
+        self._exports: collections.deque = collections.deque(maxlen=EXPORTS_PER_MINUTE)     # when the last ones began
+        self._joined_floor: int | None = None   # the latest F of a player let in: the host's F9 needs an F8 at or after it
+        self._last_save: int | None = None      # the record of the host's latest F8
+        # ... and the newcomer's: catching up silently until its first live frame; its own records from K, named by the host.
+        self._catch_up = settings.start_frame is not None
+        self._late_own = settings.start_frame is not None and not settings.watch
+        self._watchers: set[int] = set()        # the host: spectators watching (past their catch-up)
+        self._late_seen = False                 # the host: a member was let in (or watched) since the match began
+        self._joins_at: float | None = None     # the host: when `_joins` last ran (a pause stops a join's clocks)
+        self._host_said = -1                    # a spectator catching up: the newest frame the host said it was at
+        self._own_from: int | None = None
+        self._late_local: tuple | None = None
+        self.stats.update({'joins': 0, 'joins_refused': 0, 'joins_dropped': 0, 'joins_out_of_step': 0, 'catch_up_frames': 0,
+                           'loads_refused': 0, 'export_retries': 0})
 
     # ---- for the caller (any thread) ----
 
@@ -361,9 +401,14 @@ class LockstepDriver:
             'sharing': seat_map.NAMES[self._seat_state.sharing], 'token': self._seat_state.token, 'tier': 'delay',
             'pauses': [list(item) for item in self.pauses], 'desync': list(self.desync) if self.desync else None,
             'measured': list(self.measured) if self.measured else None, 'boot_digest': self.boot_digest,
+            'chosen_from': list(self.chosen_from) if self.chosen_from else None,
             'exit_code': self.exit_code, 'exit_reason': self.exit_reason, 'history_frames': self.history_frames,
             'restarts': list(self.restarts[-64:]), 'states': [list(item) for item in self.states[-64:]],
             'history_digest': f'{self.history_digest:016x}',
+            'vacant': sorted(self._vacant), 'joining': {str(seat): {'first': info['first'], 'record': info['record']}
+                                                        for seat, info in self._joining.items()},
+            'catching_up': self._catch_up, 'own_from': self._own_from, 'watching': self.watching,
+            'watchers': sorted(self._watchers),
             'pace': {'ppm': self._pace.ppm, 'median': round(self._pace.median, 3), 'changes': self._pace.changes},
             'hello': None if hello is None else {'name': hello.name, 'players': hello.players, 'caps': hello.caps,
                                                  'millihertz': hello.frame_rate_millihertz, 'options': hello.options},
@@ -539,8 +584,16 @@ class LockstepDriver:
             self._compare(frame)
         elif kind == pipe.MSG_REFUSED:
             code, text = pipe.parse_refused(payload)
+            if code == pipe.REFUSED_SNAPSHOT and text == 'export':
+                if self._export is not None:
+                    self._export_refused()      # asked again at the next frames, then dropped; the match goes on
+                else:
+                    self.stats['packets_ignored'] += 1      # the export it answers was dropped already (a time limit, a cancel)
+                return
             self.detail = f'the game refused ({code}): {text}'
             self._end('refused', None, *self._self_leaving())
+        elif kind == pipe.MSG_STATE_OUT:
+            self._state_out(payload)
         elif kind == pipe.MSG_EXIT:
             self.exit_reason = pipe.parse_exit(payload)
         elif kind == pipe.MSG_SAVE_OUT:
@@ -578,6 +631,22 @@ class LockstepDriver:
             self.detail = str(error)
             self._end('refused', None, *self._self_leaving())
             self.game.close_pipe()              # the game sees its pipe close and ends by itself
+            return
+        if self.settings.start_frame is not None:
+            # A player let in while the match runs: the state image, then SETUP with its token; no boot digest (the kit checks
+            # the image whole before loading it, and the digests of the frames it catches up are compared with the host's).
+            # The host's save first, as any guest gets it (a machine that reads its save at boot gets the same bytes).
+            if self.settings.save is not None:
+                for message in pipe.save_in(self.settings.save):
+                    self._tell(message)
+            for message in pipe.state_in(self.settings.state):
+                self._tell(message)
+            self._tell(pipe.setup(self.seat, seat_map.ports(self.settings.sharing, self.seats), self._ring_depth(hello),
+                                  guest=True, options=self.settings.options, late_token=self.settings.late_token,
+                                  watch=self.watching))
+            if self.settings.clock_ppm:
+                self._tell(pipe.pace(self.settings.clock_ppm))
+            self._begin_late()
             return
         if self.settings.save is not None:     # the host's save, for this match only: before SETUP, so the boot digest sees it
             for message in pipe.save_in(self.settings.save):
@@ -622,10 +691,63 @@ class LockstepDriver:
         self._phase = 'play'
         self._pace = PaceController()
 
+    def _begin_late(self):
+        """A player let in: its records start one frame before the image's (the pause rule reads the frame before), nothing
+        of them is known yet, and the match is running."""
+        first = self.settings.start_frame
+        self.delay = max(1, min(wire.MAX_DELAY, self.settings.delay))
+        for seat in range(self.seats):
+            log = RecordLog()
+            log.base = first - 1
+            self._records[seat] = log
+        self._holds = {peer: [first - 2] * self.seats for peer in self.peers}
+        self.next_run = first
+        if self.settings.start_seat_state is not None:
+            sharing, token, previous = self.settings.start_seat_state
+            self._seat_state = seat_map.SeatState(int(sharing), int(token), tuple(int(bits) for bits in previous))
+        self._start_at = time.monotonic()
+        self._holding = False
+        self._phase = 'play'
+        self._pace = PaceController()
+
+    def _add_peer(self, seat: int, first: int, now: float) -> None:
+        """A player being let in becomes a peer of the host: nothing of its records is held yet, from the frame before its
+        image's (`late_join`)."""
+        with self._admit:                       # the link's thread reads the peers
+            self.peers.append(seat)
+        self._peer_resume[seat] = wire.NONE
+        self._holds[seat] = [first - 2] * self.seats
+        self._peer_frame[seat] = None
+        self._peer_digests[seat] = {}
+        self._rtt[seat] = []
+        self._pings_sent[seat] = collections.deque(maxlen=PING_MEMORY)
+        self._one_way_ms[seat] = 0.0
+        self._last_heard[seat] = now
+        self._peer_gone.discard(seat)
+
     def _local(self, frame: int, word: int, system: int, axes=None, keys=None, pointer=None):
         if self._phase in ('hello', 'gate') or self._holding:
             self._pending_locals.append((frame, word, system, axes, keys, pointer))   # kept in order until the match starts
             return
+        if self.watching:                       # a spectator's controls count for nothing (the kit sends them anyway)
+            if frame > self.game_frame:
+                self._local_at = time.monotonic()
+            self.game_frame = max(self.game_frame, frame)
+            return
+        if self._late_own:
+            # A player let in: its seat's records below K are the host's neutral ones. The LOCAL of frame K - delay makes record
+            # K, once K is named and the records before it came; an earlier one counts for nothing, a later one never comes
+            # first (no frame at or after K - delay runs before K is named).
+            if frame > self.game_frame:
+                self._local_at = time.monotonic()
+            self.game_frame = max(self.game_frame, frame)
+            own = self._own_from
+            if own is None or (frame + self.delay == own and len(self._records[self.seat]) < own):
+                self._late_local = (frame, word, system, axes, keys, pointer)
+                return
+            if frame + self.delay != own:
+                return
+            self._late_own, self._late_local = False, None
         typing = bool(system & pipe.SYS_KEYBOARD) and self.seat == HOST and self.keyboard and keys is not None
         # The host's restart (Shift+F1, the pad combination): the rising edge of the game's bit is a request that rides the
         # next record of this seat, so every game restarts at that frame. A guest's game never asks (the kit refuses it);
@@ -671,6 +793,15 @@ class LockstepDriver:
             system &= seat_map.SYS_GAME_MASK     # a game can only ask for a pause; the other control bits come from the worker's requests
         if typing:
             system |= seat_map.SYS_KEYBOARD     # the host types: its record's keys are every seat's this frame
+        if (self.seat == HOST and self._late_seen and self.settings.restart_relaunches and self.outcome is None
+                and (self._request | system) & seat_map.SYS_RESTART):
+            # A machine whose restart in a match goes back to a snapshot of its own first frame (late_join.RESTART_FROM_BOOT): a
+            # member let in late took that snapshot after the image it loaded, so the host's restart relaunches the match.
+            self._request &= ~seat_map.SYS_RESTART
+            self.relaunch_options = self.settings.options
+            self.detail = 'a restart after a player joined late: the match starts again for everyone'
+            self._end('relaunch', pipe.STOP_RESTART, wire.BYE_RESTART)
+            return
         if frame > self.game_frame:
             self._local_at = time.monotonic()
         self.game_frame = max(self.game_frame, frame)
@@ -685,8 +816,14 @@ class LockstepDriver:
         if frame + self.delay == len(mine):     # first write wins: a repeated LOCAL of a frame never changes its record
             record = len(mine)
             if self._state_wanted and (self._state_record is None or record - self._state_record >= self._state_spacing()):
-                self._request |= self._state_wanted
-                self._state_wanted, self._state_record = 0, record
+                if self._state_wanted == seat_map.SYS_STATE_LOAD and not self._may_load():
+                    self.stats['loads_refused'] += 1        # a player let in since the last F8 has no such state
+                else:
+                    self._request |= self._state_wanted
+                    if self._state_wanted == seat_map.SYS_STATE_SAVE:
+                        self._last_save = record
+                    self._state_record = record
+                self._state_wanted = 0
             if self.pointer:            # a gun or a mouse: every record carries the seat's pointer (at rest when the game said none)
                 mine.append((word, system | self._request, (tuple(axes) if axes else pipe.NO_AXES) if self.sticks else None,
                              (bytes(keys) if typing else pipe.NO_KEYS) if self.keyboard else None,
@@ -699,6 +836,8 @@ class LockstepDriver:
             else:
                 mine.append((word, system | self._request))
             self._request = 0                   # a request rides one record: the mapper acts on its rising edge
+            if self._vacant:
+                self._fill_vacant()
             self._send_inputs(time.monotonic())
 
     # ---- the link's packets ----
@@ -707,7 +846,7 @@ class LockstepDriver:
         """THE place a packet's seat is decided: (seat, packet), or None. In stage 1 `source` is what the link says; the
         transport of stage 2 hands over a seat its keys proved, and nothing else here changes. The header's seat byte
         must agree with it and is never believed on its own."""
-        packet = wire.decode(data, self.seats)
+        packet = wire.decode(data, self.seats, self.seats + MAX_WATCHERS if self._relays else None)
         if packet is None or packet.seat != source or source == self.seat or source not in self.peers:
             return None
         return source, packet
@@ -740,6 +879,8 @@ class LockstepDriver:
             self._peer_left(source, packet.reason, packet.who)
         elif packet.kind == wire.INPUT:
             self._input(source, packet, now)
+        elif packet.kind == wire.JOIN:
+            self._join_named(packet)
 
     def _pong(self, source: int, packet: wire.Packet, now: float):
         """A round trip, only for a PING this driver sent to that seat (answered once) and not above MAX_RTT_MS: a seat
@@ -778,11 +919,14 @@ class LockstepDriver:
                 return
             hold = min(packet.hold_ms, wire.MAX_HOLD_MS)
             self._set_delay(packet.delay, now + max(0.0, hold - self._one_way_ms[HOST]) / 1000.0)
+        if source == HOST and self._catch_up:
+            self._host_said = max(self._host_said, packet.sender_frame)    # a spectator catching up: how far to go silently
         near = abs(packet.sender_frame - self.next_run) <= FRAME_WINDOW     # a frame far from ours is not believed
         if near:
             self._peer_frame[source] = (packet.sender_frame, now)
         if (near and self.settings.pace and self._phase == 'play' and not self._holding and self.paused is None
-                and self.next_run >= 2 and self.game_frame >= 0 and self.hello is not None):
+                and self.next_run >= 2 and self.game_frame >= 0 and self.hello is not None and not self._catch_up
+                and source not in self._joining and source < self.seats):  # nor a player let in until it plays, nor a spectator
             # Where this game is: the frame its latest LOCAL reported, plus the part of it that has passed (a frame at most;
             # a game that waits for records stays at the end of its frame). The peer reported its frame when it began it,
             # and the packet took one way to come. Counting whole frames only would make the estimate move by steps of a
@@ -799,26 +943,53 @@ class LockstepDriver:
         # An honest seat is never further ahead than its game's frame plus the delay: a record beyond the window is
         # dropped and counted, so it is neither kept nor forwarded (the host forwards only what it took).
         window = self.next_run + self.delay + RECORD_WINDOW
+        joined = []
         for section in packet.sections:
             if not self._accepts(source, section.seat):
                 self.stats['sections_refused'] += 1
                 continue
+            # A player let in: its own seat below K comes from the host, and nothing from K on; on the host, its records count
+            # from K on (below K the seat is the host's neutral ones), and none before K is named.
+            floor, ceiling = 0, None
+            if section.seat == self.seat:
+                ceiling = self._own_from
+            elif section.seat in self._joining:
+                floor = self._joining[section.seat]['record']
+                if floor is None:
+                    self.stats['sections_refused'] += 1
+                    continue
             known = self._records[section.seat]
             for offset, record in enumerate(section.records):
                 frame = section.first_frame + offset
                 if frame > window:
                     self.stats['records_beyond_window'] += len(section.records) - offset
                     break
+                if ceiling is not None and frame >= ceiling:
+                    break
+                if frame < floor:
+                    continue
                 if frame == len(known):
                     known.append(record)
                     fresh = True
+                    if floor and frame == floor:
+                        joined.append(section.seat)
                 elif frame < len(known):
                     self.stats['records_repeated'] += 1     # first write wins
+        for seat in joined:
+            self._join_done(seat)
+        if source in self._joining:
+            self._name_record(source, packet.sender_frame)
+        if self._late_own and self._late_local is not None and self._own_from is not None:
+            pending, self._late_local = self._late_local, None
+            self._local(*pending)               # the records before K came: the LOCAL that makes it may now
+        if fresh and self._catch_up:
+            self._send_inputs(now)              # a player catching up says at once what it holds: the host sends the next ones
         if fresh and self._relays:
             # The host forwards at once what a guest said to the others (and says nothing new to that guest).
             self.stats['records_forwarded'] += 1
             self._send_inputs(now, only=[peer for peer in self.peers if peer != source])
-        if packet.digest_frame != wire.NONE and packet.digest_frame <= window - RECORD_WINDOW + DIGEST_WINDOW:
+        if (packet.digest_frame != wire.NONE and packet.digest_frame <= window - RECORD_WINDOW + DIGEST_WINDOW
+                and source < self.seats):       # a spectator's digest decides nothing for the match (it stops watching alone)
             digests = self._peer_digests[source]
             if packet.digest_frame not in digests:
                 digests[packet.digest_frame] = packet.digest
@@ -827,16 +998,17 @@ class LockstepDriver:
                 self._compare(packet.digest_frame)
 
     def _owners_for(self, peer: int) -> list[int]:
-        """The seats whose records this driver sends to `peer`: its own, and in a star the host's all the others'."""
+        """The seats whose records this driver sends to `peer`: its own, and in a star the host's all the others' (and to a
+        player being let in, its own seat's neutral records too)."""
         if self._relays:
-            return [seat for seat in range(self.seats) if seat != peer]
-        return [self.seat]
+            return [seat for seat in range(self.seats) if seat != peer or peer in self._joining]
+        return [] if self.watching else [self.seat]
 
     def _accepts(self, source: int, owner: int) -> bool:
         """Whether a section about `owner` is believed from `source`: a seat speaks for itself, and in a star the host
-        speaks for everyone but the one who listens."""
+        speaks for everyone but the one who listens (and, to a player let in, for its seat before it plays)."""
         if owner == self.seat:
-            return False
+            return self._late_own and source == HOST
         if self.star and self.seat != HOST:
             return source == HOST
         return owner == source
@@ -878,6 +1050,32 @@ class LockstepDriver:
                 return
             if self.paused is not None:
                 return
+            silent = False
+            if self._catch_up:
+                # A player let in catches up silently. Before K is named no frame at or after K - delay may run, and K is at
+                # least the records of its seat the host has sent. A spectator watches live once near the host's frame.
+                own = self._own_from
+                if self.watching:
+                    if self._host_said < 0:
+                        return                  # where the host is decides silent or live: nothing heard yet
+                    # silent up to the host's last word (less the delay: the records it can have), so that it watches live
+                    # within JOIN_NEAR of the host, where the host counts it as watching
+                    if frame + self.delay < self._host_said:
+                        silent = True
+                    else:
+                        self._catch_up = False
+                elif own is None:
+                    if frame >= len(self._records[self.seat]) - self.delay:
+                        return
+                    silent = True
+                elif frame < own - self.delay:
+                    silent = True
+                else:
+                    if self._late_own:
+                        return                  # its first own record first: the LOCAL of this frame makes it, in order
+                    self._catch_up = False
+                    if self._caught_up():
+                        return
             missing = [seat for seat in range(self.seats) if len(self._records[seat]) <= frame]
             if missing:
                 if self.game_frame >= frame and self._blocked_since is None:     # the game is waiting for this frame
@@ -902,20 +1100,29 @@ class LockstepDriver:
             self._tell_turn()
             if self.settings.words_filter is not None:
                 words = tuple(self.settings.words_filter(frame, words))
-            if frame and self.game_frame >= frame:
+            if frame and self.game_frame >= frame and not silent:
                 self.stats['late_frames'] += 1      # the game had asked for this frame before it could be given
             if self._waiting_noticed:
                 self._tell(pipe.notice(pipe.NOTICE_RESUMED))
                 self._waiting_noticed = False
             self._blocked_since = None
-            self._tell(pipe.run(frame, words, action=action, axes=axes, keys=typed, pointers=aimed))
+            self._tell(pipe.run(frame, words, silent=silent, action=action, axes=axes, keys=typed, pointers=aimed))
             self._remember(frame, words, action, axes, typed, aimed)
-            self.stats['runs'] += 1
+            self.stats['catch_up_frames' if silent else 'runs'] += 1
             self.next_run = frame + 1
-            if self.next_run % self.settings.digest_every == 0 or self.next_run == self.settings.last_frame:
+            if ((self.next_run % self.settings.digest_every == 0 or self.next_run == self.settings.last_frame)
+                    and (not silent or self._catch_up_digests())):
                 self._tell(pipe.digest())           # answered after this frame ran, before the next one
             if self.next_run % 32 == 0:
                 self._trim()
+
+    def _caught_up(self) -> bool:
+        """A player let in reached its first live frame (the rollback tier takes over from here: True)."""
+        return False
+
+    def _catch_up_digests(self) -> bool:
+        """Whether a player catching up asks the digests of its silent frames (the rollback tier keeps its own order)."""
+        return True
 
     def _started(self, now: float) -> bool:
         """False before the start the host set; at the start, the LOCALs kept until then become records."""
@@ -967,11 +1174,16 @@ class LockstepDriver:
         nothing, the ones older than ACK_LAG_MAX frames) and a margin behind the frame being run are dropped, and so are
         the oldest digests and pauses."""
         for owner in range(self.seats):
-            floor = self.next_run
+            floor, pinned = self.next_run, None
             for peer in self.peers:
                 if peer not in self._peer_gone and owner in self._owners_for(peer):
-                    floor = min(floor, self._holds[peer][owner] + 1)
-            self._records[owner].trim(max(floor, self.next_run - ACK_LAG_MAX) - TRIM_BEHIND)
+                    held = self._holds[peer][owner] + 1
+                    if peer in self._joining:       # a player being let in is bounded by JOIN_WITHIN, not ACK_LAG_MAX
+                        pinned = held if pinned is None else min(pinned, held)
+                    else:
+                        floor = min(floor, held)
+            cut = max(floor, self.next_run - ACK_LAG_MAX)
+            self._records[owner].trim((cut if pinned is None else min(cut, pinned)) - TRIM_BEHIND)
         if not self.settings.keep_history and len(self.digests) > DIGESTS_KEPT:
             for frame in sorted(self.digests)[:-DIGESTS_KEPT]:
                 del self.digests[frame]
@@ -1007,13 +1219,17 @@ class LockstepDriver:
         mine = self.digests.get(frame)
         if mine is None or self.desync is not None:
             return
-        for seat in self.peers:
+        for seat in self._seat_peers():
             theirs = self._peer_digests[seat].get(frame)
             if theirs is not None and theirs != mine:
+                if seat in self._joining:       # a newcomer out of step: its join ends, never the match (review S1)
+                    self.stats['joins_out_of_step'] += 1
+                    self._drop_join(seat, f'its game went out of step at frame {frame}')
+                    continue
                 self._desync(frame, seat, mine, theirs)
                 return
         final = self.settings.last_frame
-        if final is not None and frame == final - 1 and all(frame in self._peer_digests[seat] for seat in self.peers):
+        if final is not None and frame == final - 1 and all(frame in self._peer_digests[seat] for seat in self._seat_peers()):
             self.stats['final_compared'] = True
 
     def _desync(self, frame: int, seat: int, mine: int, theirs: int):
@@ -1051,6 +1267,12 @@ class LockstepDriver:
             self._end('left', pipe.STOP_ENDED, wire.BYE_LEFT)
 
     def _peer_left(self, seat: int, reason: int, who: int):
+        if seat in self._joining:
+            self._drop_join(seat, 'the player left before playing')
+            return
+        if seat >= self.seats:                  # a spectator that goes is only removed
+            self._watcher_gone(seat, 'left')
+            return
         self._peer_gone.add(seat)
         if self.outcome is not None or self._phase in ('linger', 'closing'):
             return
@@ -1072,6 +1294,9 @@ class LockstepDriver:
         elif seat == HOST and reason == wire.BYE_RELAUNCH:
             self.detail = 'the host changed an option: the match starts again'
             self._end('relaunch', pipe.STOP_RELAUNCH, None)
+        elif seat == HOST and reason == wire.BYE_RESTART:
+            self.detail = 'the host restarted the game: the match starts again for everyone'
+            self._end('relaunch', pipe.STOP_RESTART, None)
         elif seat == HOST and reason == wire.BYE_SEAT_GONE:
             if who < self.seats:
                 self._tell(pipe.notice(pipe.NOTICE_LEFT, self.names[who]))
@@ -1126,6 +1351,7 @@ class LockstepDriver:
                 self._send_inputs(now)          # also while paused, waiting or closing: records repeated, link heard
         if self._phase == 'play':
             self._ping(now)
+            self._joins(now)
             self._waiting(now)
             self._silence(now)
             self._stalled(now)
@@ -1133,7 +1359,7 @@ class LockstepDriver:
             self._pace_round(now)
         elif self._phase == 'linger':
             final = self.settings.last_frame - 1
-            served = all(self._holds[peer][owner] >= final for peer in self.peers if peer not in self._peer_gone
+            served = all(self._holds[peer][owner] >= final for peer in self._seat_peers() if peer not in self._peer_gone
                          for owner in self._owners_for(peer))
             if (served and self.stats['final_compared']) or now >= self._linger_until:
                 self.outcome = 'ended'
@@ -1206,6 +1432,7 @@ class LockstepDriver:
                 return
             self._hold_ms = min(wire.MAX_HOLD_MS, int(max(self._one_way_ms.values())))
             one_way, jitter = self._worst_path()
+            self.chosen_from = (one_way, jitter)        # what the delay was chosen for (tests check it covers that)
             # the host starts once its word reached the farthest guest
             self._set_delay(self._delay_for(one_way, jitter), now + self._hold_ms / 1000.0)
         self._send_inputs(now)
@@ -1245,7 +1472,13 @@ class LockstepDriver:
             self.stats['waits'] += 1
 
     def _silence(self, now: float):
-        for seat in self.peers:
+        for seat in list(self.peers):
+            if seat in self._joining:
+                continue                        # bounded by JOIN_WITHIN (its image travels and its game starts first)
+            if seat >= self.seats:
+                if now - self._last_heard[seat] >= self.settings.drop_after:
+                    self._watcher_gone(seat, 'silent')
+                continue
             if now - self._last_heard[seat] >= self.settings.drop_after:
                 self.detail = f'nothing from seat {seat + 1} for {self.settings.drop_after:g} s'
                 self._tell(pipe.notice(pipe.NOTICE_LEFT, self.names[seat]))
@@ -1260,6 +1493,10 @@ class LockstepDriver:
         seat = self._blocked_on
         grace = STALL_GRACE if self.seat != HOST and seat != HOST else 0.0     # a guest lets the host decide about a guest
         if now - self._blocked_since < self.settings.drop_after + grace:
+            return
+        if seat in self._joining:               # a player let in that does not play: the seat is vacant again, the match goes on
+            self._drop_join(seat, f'gave no input for {self.settings.drop_after:g} s')
+            self._blocked_since = None
             return
         self.stats['stalls'] += 1
         self.detail = f'seat {seat + 1} gave no input for {self.settings.drop_after:g} s'

@@ -119,14 +119,24 @@ static int port1_option = -1, cpu_option = -1, cpu_default = 1, cpu_mhz = 7;
 static bool cpu_stock_only, restart_requested, quit_requested, interpreter_only;
 static uint64_t frame_number, frame_limit;
 static void fail(const char *text) { (void)text; }
-void rr_amiga_joystick(RrAmigaSession *s, unsigned bits) { (void)s; given[200] = (uint8_t)bits; }
-void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) { (void)s; given[201] = (uint8_t)bits; }
+/* A CD32 install (-DPADKEYS_CD32): the CD32 table; its buttons past the eighth bit kept at 205 and 206. */
+#ifdef PADKEYS_CD32
+static bool cd32_pad = true;
+#else
+static bool cd32_pad;
+#endif
+void rr_amiga_joystick(RrAmigaSession *s, unsigned bits) { (void)s; given[200] = (uint8_t)bits; given[205] = (uint8_t)(bits >> 8); }
+void rr_amiga_joystick2(RrAmigaSession *s, unsigned bits) { (void)s; given[201] = (uint8_t)bits; given[206] = (uint8_t)(bits >> 8); }
 void rr_amiga_mouse(RrAmigaSession *s, int dx, int dy, int left, int right) { (void)s; given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)(left | right << 1); }
 void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]) { (void)s; memcpy(given, held, 128); }
 #include "hostkit/adapters/rrhk_amiga.inc"
 static void inputs(void) { a_inputs(); }
 static void variant(int n) { (void)n; }
 static const int old_controls = A_PAUSE, up = A_UP;
+#ifdef PADKEYS_CD32
+#define KEY_FIRST A_CD32_KEY1
+#define KEY_COUNT 4
+#endif
 #elif defined(PADKEYS_ATARIST)
 #include <libretro.h>
 #include "atarist_session.h"
@@ -159,6 +169,10 @@ void rr_feedback_finish(void) {}
 const void *rr_resource(unsigned id, size_t *size) { (void)id; *size = 0; return NULL; }
 #endif
 void rrhk_bind(const RrhkMachine *machine);
+void rrhk_options_init(const wchar_t *console);
+void rrhk_menu_draw(SDL_Renderer *renderer);
+bool rr_menu_init(SDL_Renderer *renderer);
+void rrhk_options_keyboard(const char *machine, int count);
 
 static void frame(uint16_t p1, uint16_t p2) {
 #if defined(PADKEYS_AMIGA) || defined(PADKEYS_ATARIST)
@@ -196,6 +210,10 @@ static int trace(Uint8 *held) {
 }
 
 #ifdef RRHK_KEY_ROWS
+#ifndef KEY_FIRST
+#define KEY_FIRST (old_controls + 1)
+#define KEY_COUNT RRHK_KEY_ROWS
+#endif
 void rrhk_pad_keys_load(void);
 static int failures;
 static bool map_one(int player, int action, int scan) {
@@ -207,6 +225,67 @@ static bool map_one(int player, int action, int scan) {
     rrhk_pad_keys_load();
     return rrhk_pad_key(player, action) == scan;
 }
+/* R26 (Arthur, 6 December 2026), and the review of it: a function key goes to the guest when the machine has it and to the host when it does not,
+ * never to both and never to neither; an F key the host took at its press stays the host's after Ctrl is let go first; the Ctrl of a host
+ * shortcut is not the guest's while it is held. */
+static bool key_event(SDL_EventType type, SDL_Scancode scan, SDL_Keymod mod) {
+    SDL_Event e;
+    bool running = true;
+    memset(&e, 0, sizeof e);
+    e.type = type; e.key.state = type == SDL_KEYDOWN ? SDL_PRESSED : SDL_RELEASED;
+    e.key.keysym.scancode = scan; e.key.keysym.sym = SDL_GetKeyFromScancode(scan); e.key.keysym.mod = (Uint16)mod;
+    return rrhk_adapter()->event(&e, &running);
+}
+#if defined(PADKEYS_ZXS)
+#define GUEST_FKEYS 0
+#else
+#define GUEST_FKEYS 10
+#endif
+static void fkeys(Uint8 *held, const uint8_t *unused) {
+    static uint8_t base[sizeof given];
+    int guest = 0;
+    (void)unused;
+    map_one(0, up, 0);
+    rrhk_ui()->menu = 0; input_focus = true; guest_keyboard = false;
+    memset(held, 0, SDL_NUM_SCANCODES); SDL_SetModState(KMOD_NONE);
+    rrhk_options_init(L"Padkeys"); if (rrhk_adapter()->machine_fkeys) rrhk_options_keyboard(rrhk_adapter()->console_name, rrhk_adapter()->machine_fkeys);
+    frame(0, 0); memcpy(base, given, sizeof given);
+    for (int f = 0; f < 10; ++f) {
+        const SDL_Scancode scan = (SDL_Scancode)(SDL_SCANCODE_F1 + f);
+        const bool host = player_host_fkey(scan, KMOD_NONE);
+        held[scan] = 1; frame(0, 0);
+        const bool got = memcmp(given, base, sizeof given) != 0;
+        held[scan] = 0;
+        if (got == host) { fprintf(stderr, "FAIL F%d: the guest %s it and the host %s it\n", f + 1, got ? "has" : "lacks", host ? "has" : "lacks"); ++failures; }
+        guest += got;
+    }
+    if (guest != GUEST_FKEYS) { fprintf(stderr, "FAIL the guest has %d of F1-F10, expected %d\n", guest, GUEST_FKEYS); ++failures; }
+#if defined(PADKEYS_ZXS)
+    /* the Spectrum's F keys are the host's with or without Ctrl: SYMBOL SHIFT (Left Ctrl) held while F8 is tapped stays held in the guest */
+    {   static uint8_t with_ctrl[sizeof given];
+        held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0); memcpy(with_ctrl, given, sizeof given);
+        if (!memcmp(with_ctrl, base, sizeof given)) { fprintf(stderr, "FAIL Left Ctrl is not SYMBOL SHIFT in the guest\n"); ++failures; }
+        key_event(SDL_KEYDOWN, SDL_SCANCODE_F8, KMOD_LCTRL); held[SDL_SCANCODE_F8] = 1; frame(0, 0);
+        if (memcmp(given, with_ctrl, sizeof given)) { fprintf(stderr, "FAIL tapping F8 releases SYMBOL SHIFT in the guest\n"); ++failures; }
+        held[SDL_SCANCODE_F8] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F8, KMOD_LCTRL); frame(0, 0);
+        if (memcmp(given, with_ctrl, sizeof given)) { fprintf(stderr, "FAIL SYMBOL SHIFT lost after F8\n"); ++failures; }
+        held[SDL_SCANCODE_LCTRL] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
+    }
+#endif
+    if (!GUEST_FKEYS) return;
+    /* F12 is never the guest's; Ctrl with F3 is the host's; Ctrl let go first, F3 still down: still the host's; the guest's Ctrl is not pressed */
+    held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0);
+    if (key_event(SDL_KEYDOWN, SDL_SCANCODE_F3, KMOD_LCTRL)) { fprintf(stderr, "FAIL Ctrl+F3 does not reach the host\n"); ++failures; }
+    held[SDL_SCANCODE_F3] = 1; frame(0, 0);
+    if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL a host shortcut presses the guest's Ctrl or F3\n"); ++failures; }
+    held[SDL_SCANCODE_LCTRL] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
+    if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL Ctrl let go first hands F3 to the guest\n"); ++failures; }
+    held[SDL_SCANCODE_F3] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F3, KMOD_NONE); frame(0, 0);
+    held[SDL_SCANCODE_F3] = 1; if (!key_event(SDL_KEYDOWN, SDL_SCANCODE_F3, KMOD_NONE)) { fprintf(stderr, "FAIL plain F3 is the guest's again\n"); ++failures; }
+    frame(0, 0);
+    if (!memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL F3 pressed again does not reach the guest\n"); ++failures; }
+    held[SDL_SCANCODE_F3] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_F3, KMOD_NONE); frame(0, 0);
+}
 static int check(Uint8 *held) {
     const RrhkMachine *m = rrhk_adapter();
     static uint8_t typed[sizeof given], rest[sizeof given];
@@ -214,7 +293,7 @@ static int check(Uint8 *held) {
     variant(1);
     map_one(0, up, 0);
     if (m->guest_key_columns > 13 || (m->guest_key_count + m->guest_key_columns - 1) / m->guest_key_columns > 9) { fprintf(stderr, "FAIL the grid is too large\n"); ++failures; }
-    if (m->key_rows != old_controls + 2 || m->action_count != old_controls + 1 + RRHK_KEY_ROWS) { fprintf(stderr, "FAIL the « Key » rows\n"); ++failures; }
+    if (m->key_rows != KEY_FIRST + 1 || m->action_count != KEY_FIRST + KEY_COUNT) { fprintf(stderr, "FAIL the « Key » rows\n"); ++failures; }
     if (m->action_count > 16) { fprintf(stderr, "FAIL a match carries sixteen controls\n"); ++failures; }
     for (int a = 0; a < m->action_count; ++a) if (m->actions[a].bit != 1u << a) { fprintf(stderr, "FAIL action %d: its bit\n", a); ++failures; }
     frame(0, 0); memcpy(rest, given, sizeof given);
@@ -255,6 +334,23 @@ static int check(Uint8 *held) {
     harness_buttons = 0; mouse_game = mouse_grab = false;
     frame(0, 0);
 #endif
+#if defined(PADKEYS_CD32)
+    /* a CD32 install: each of its buttons reaches the pad of its player, and play (Start) types no Return */
+    {
+        static const struct { int action; unsigned bit; } cd32[] = {{A_FIRE, RR_AMIGA_JOY_FIRE}, {A_FIRE2, RR_AMIGA_JOY_FIRE2},
+            {A_YELLOW, RR_AMIGA_JOY_YELLOW}, {A_GREEN, RR_AMIGA_JOY_GREEN}, {A_FORWARD, RR_AMIGA_JOY_FORWARD},
+            {A_REVERSE, RR_AMIGA_JOY_REVERSE}, {A_START, RR_AMIGA_JOY_PLAY}};
+        map_one(0, up, 0);
+        for (size_t i = 0; i < sizeof cd32 / sizeof cd32[0]; ++i) for (int player = 0; player < 2; ++player) {
+            frame(player ? 0 : (uint16_t)(1u << cd32[i].action), player ? (uint16_t)(1u << cd32[i].action) : 0);
+            const unsigned got = player ? (unsigned)(given[201] | given[206] << 8) : (unsigned)(given[200] | given[205] << 8);
+            if (got != cd32[i].bit) { fprintf(stderr, "FAIL CD32 action %d of player %d gives %#x\n", cd32[i].action, player + 1, got); ++failures; }
+            if (given[0x44]) { fprintf(stderr, "FAIL CD32 action %d types Return\n", cd32[i].action); ++failures; }
+        }
+        frame(0, 0);
+    }
+#endif
+    fkeys(held, rest);
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);
     input_focus = false; frame(1u << up, 0);
@@ -268,6 +364,20 @@ static int check(Uint8 *held) {
 }
 #endif
 
+/* `shot <file>`: the second help page of the machine, drawn by the real kit on a software renderer (dummy video, nothing shown), saved as a BMP. */
+static int shot(const char *file) {
+    SDL_Window *window = SDL_CreateWindow("help", 0, 0, 768, 576, SDL_WINDOW_HIDDEN);
+    SDL_Renderer *renderer = window ? SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE) : NULL;
+    if (!renderer || !rr_menu_init(renderer)) return 2;
+    rrhk_options_init(L"Padkeys"); if (rrhk_adapter()->machine_fkeys) rrhk_options_keyboard(rrhk_adapter()->console_name, rrhk_adapter()->machine_fkeys);
+    rrhk_ui()->menu = RRHK_MENU_HELP; ca.help_page = 1;
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255); SDL_RenderClear(renderer);
+    rrhk_menu_draw(renderer);
+    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
+    SDL_Surface *picture = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    const int ok = picture && SDL_RenderReadPixels(renderer, NULL, picture->format->format, picture->pixels, picture->pitch) == 0 && SDL_SaveBMP(picture, file) == 0;
+    return ok ? 0 : 3;
+}
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 2; }
@@ -275,7 +385,8 @@ int main(int argc, char **argv) {
     ca.windowed = true;
     Uint8 *held = (Uint8 *)SDL_GetKeyboardState(NULL);
     int result = 3;
-    if (argc > 1 && !strcmp(argv[1], "trace")) result = trace(held);
+    if (argc > 2 && !strcmp(argv[1], "shot")) result = shot(argv[2]);
+    else if (argc > 1 && !strcmp(argv[1], "trace")) result = trace(held);
 #ifdef RRHK_KEY_ROWS
     else result = check(held);
 #endif

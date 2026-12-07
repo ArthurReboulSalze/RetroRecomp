@@ -65,7 +65,7 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_BIT(action) C_BIT(action)
 #define RRC_INI_SECTION L"CPC"
 #define RRC_KEYBOARD_ON "Full CPC keyboard: ON (ESC sent to the CPC)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_UNKNOWN      /* the CPC's f0-f9 are the keypad's: F1-F12 stay Retro-Recomp's */
+#define RRC_HELP_FKEYS rrhk_tr("F1-F9, F10: the CPC's f1-f9, f0", "F1-F9, F10 : f1-f9, f0 du CPC")
 #define RRC_HELP_DISKS                                /* one disk a game for now: no disk key to list */
 #include "hostkit/adapters/rrhk_computer.inc"
 
@@ -108,6 +108,8 @@ static void c_all_keys(uint8_t held[CPC_KEY_ROWS], const Uint8 *state) {
       if (state[k] && c_keymap[k] != 0xFF) c_press(held, c_keymap[k]);
 }
 
+static const uint8_t c_fkey_keys[10] = {CPC_KEY_F1, CPC_KEY_F2, CPC_KEY_F3, CPC_KEY_F4, CPC_KEY_F5, CPC_KEY_F6, CPC_KEY_F7, CPC_KEY_F8, CPC_KEY_F9, CPC_KEY_F0};
+
 /* The inputs of the frame to come, written on the board's PPI lines. */
 static void c_inputs(CpcMachine *m) {
    static Uint8 boot_state[SDL_NUM_SCANCODES];
@@ -129,6 +131,9 @@ static void c_inputs(CpcMachine *m) {
        * keys only, the same on every seat (session ABI 9). */
       for (int k = 0; k < SDL_NUM_SCANCODES; k++)
          if (rrc_guest_key(k, mod) && c_keymap[k] != 0xFF) c_press(held, c_keymap[k]);
+      /* F1-F9 and F10 are the CPC's f1-f9 and f0 (R26: a function key the guest has goes to it; the keypad's are the same keys) */
+      for (int f = 0; f < 10; f++)
+         if (rrc_guest_key(SDL_SCANCODE_F1 + f, mod)) c_press(held, c_fkey_keys[f]);
       if (!guest_keyboard) c_pad_keys(held, ca.pad[0]);
    }
    memcpy(m->ppi.keys, held, sizeof held);
@@ -286,7 +291,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->frame_seconds = 64.0 * 312.0 / 1000000.0;              /* the firmware's screen: 312 lines of 64 us */
       t->own_audio = true; t->driven = true; t->state_deferred = false;
       t->video_section = L"CPC"; t->autofire_section = L"CPC"; t->indexed_bindings = true;
-      t->machine_fkeys = 0;
+      t->machine_fkeys = 10;
       t->reset = c_reset; t->run_frame = c_run_frame; t->pause = c_pause;
       t->pixels = c_pixels; t->visible_width = c_width; t->visible_height = c_height; t->raster_height = c_height;
       t->display_width = c_display_width;
@@ -322,7 +327,7 @@ static bool cpc_host_open(const char *title, int scale) {
    rrhk_autofire_reset();
    host_audio_init(CPC_AUDIO_RATE);
    c_sound_load();                              /* the player's sound output for this game: mono unless sound.cfg says stereo */
-   rrhk_notice(rrhk_tr("F1: help | Ctrl+Alt+K: CPC keyboard", "F1 : aide | Ctrl+Alt+K : clavier CPC"), 2400);
+   rrc_start_notice("CPC");
    return true;
 }
 

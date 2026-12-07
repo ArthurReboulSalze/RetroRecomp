@@ -54,8 +54,7 @@ static const RrhkAction x_actions[X_ACTIONS] = {
 #define RRC_PAUSE X_PAUSE
 #define RRC_BIT(action) X_BIT(action)
 #define RRC_INI_SECTION L"X68000"
-#define RRC_KEYBOARD_ON "Full guest keyboard: ON (F8/F9 sent to X68000)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F10
+#define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the X68000)"
 #define RRC_HELP_DISKS "Ctrl+Alt+Page Up/Down: FDD0", "Add Shift: FDD1", "Ctrl+Alt+Backspace: eject disk",
 
 /* The largest picture the machine renders (800 x 600) and the one the window starts with. */
@@ -493,6 +492,39 @@ static const RrhkGuestKey x_guest_keys[] = {
    {"k.", "KEYPAD .", SDL_SCANCODE_KP_PERIOD}, {"kE", "KEYPAD ENTER", SDL_SCANCODE_KP_ENTER}};
 static const char *x_pad_default(int player, int action) { (void)player; return action == X_ENTER ? "RETURN" : NULL; }
 
+/* A game whose controls are keys (Pinball Pinball: its flippers are Z and _): the keys its pad's controls press by default, the same for
+ * both players, from the converter's reviewed list (native/x68000_reference/pad_keys.json, RR_X68K_PAD_KEYS in the payload). `text` is
+ * lines « control<TAB>key label », the names of x_actions and the labels of x_guest_keys; a line either does not know is skipped. NULL
+ * when no line was kept: the game starts on the joystick, as every other. The player's own pad-keys.cfg still wins. Compiled where it is
+ * used: an export of a listed game, and the controls test (RR_X68K_PAD_KEYS_CHECK). */
+#if defined(RR_X68K_PAD_KEYS) || defined(RR_X68K_PAD_KEYS_CHECK)
+static uint8_t x_game_pad_keys[2 * X_ACTIONS];
+static const uint8_t *x_pad_key_defaults(const char *text) {
+   bool kept = false;
+   memset(x_game_pad_keys, 0, sizeof x_game_pad_keys);
+   while (text && *text) {
+      const char *tab = strchr(text, '\t'), *end = strchr(text, '\n');
+      if (!end) end = text + strlen(text);
+      if (tab && tab < end) {
+         const size_t name = (size_t)(tab - text), label = (size_t)(end - tab - 1);
+         int action = -1;
+         size_t n;
+         for (n = 0; n < X_ACTIONS && action < 0; n++)
+            if (strlen(x_actions[n].name) == name && !strncmp(x_actions[n].name, text, name)) action = (int)n;
+         for (n = 0; action >= 0 && n < sizeof x_guest_keys / sizeof x_guest_keys[0]; n++) {
+            const char *own = x_guest_keys[n].label;
+            if (!own || strlen(own) != label || strncmp(own, tab + 1, label)) continue;
+            x_game_pad_keys[action] = x_game_pad_keys[X_ACTIONS + action] = (uint8_t)x_guest_keys[n].scan;
+            kept = true;
+            break;
+         }
+      }
+      text = *end ? end + 1 : end;
+   }
+   return kept ? x_game_pad_keys : NULL;
+}
+#endif
+
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine;
    if (!machine.actions) {
@@ -522,6 +554,9 @@ const RrhkMachine *rrhk_adapter(void) {
 #endif
       };
       rrc_pad_key_table(&machine, x_guest_keys, sizeof x_guest_keys / sizeof x_guest_keys[0], X_KEY_COLUMNS, X_KEY1, x_pad_default);
+#ifdef RR_X68K_PAD_KEYS
+      machine.pad_key_defaults = x_pad_key_defaults(RR_X68K_PAD_KEYS);
+#endif
    }
    return &machine;
 }

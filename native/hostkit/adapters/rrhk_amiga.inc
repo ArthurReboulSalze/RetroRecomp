@@ -34,6 +34,31 @@ static const RrhkAction a_actions[A_ACTIONS] = {
    RRHK_KEY_ACTIONS(A_KEY1)};
 #define A_BIT(action) (1u << (action))
 
+/* A CD32 install (RR_AMIGA_CD32_PAD, or --cd32-pad): the CD32 pad's seven buttons. Red is Button A, blue Button B, play is Start
+ * (it holds no Return then); yellow, green, forward and reverse take four new rows, laid out as on the pad (yellow left, green top,
+ * forward right shoulder, reverse left shoulder), and the keyboard keeps four key rows instead of six (Key 1 to 4: the same names
+ * and saved keys as the other table; no pad default, the pad's buttons are the CD32's). Every page, the help, the pad words and the
+ * saved controls read the table the machine gives (the interface specialist's choice of 6 December 2026: no shared change). */
+enum { A_YELLOW = A_KEY1, A_GREEN, A_FORWARD, A_REVERSE, A_CD32_KEY1, A_CD32_ACTIONS = A_CD32_KEY1 + 4 };
+_Static_assert(A_CD32_ACTIONS <= 16, "the CD32 table must fit the kit's 16-bit pad word");
+static const RrhkAction a_cd32_actions[A_CD32_ACTIONS] = {
+   {"Up", L"Up", 1u << A_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_UP}},
+   {"Down", L"Down", 1u << A_DOWN, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_DOWN}},
+   {"Left", L"Left", 1u << A_LEFT, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_LEFT}},
+   {"Right", L"Right", 1u << A_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT}},
+   {"Red", L"Button A", 1u << A_FIRE, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_A}, NULL, SDLK_w},
+   {"Blue", L"Button B", 1u << A_FIRE2, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_B}, NULL, SDLK_x},
+   {"Play", L"Start", 1u << A_START, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_START}},
+   {"Pause", L"Pause", 1u << A_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {A_NO_PAD, A_NO_PAD}},
+   {"Yellow", L"Yellow", 1u << A_YELLOW, RRHK_FACE, 0, {SDL_SCANCODE_A, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_X}},
+   {"Green", L"Green", 1u << A_GREEN, RRHK_FACE, 0, {SDL_SCANCODE_W, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_Y}},
+   {"Forward", L"Forward", 1u << A_FORWARD, RRHK_FACE, 0, {SDL_SCANCODE_E, SDL_SCANCODE_UNKNOWN},
+    {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER}},
+   {"Reverse", L"Reverse", 1u << A_REVERSE, RRHK_FACE, 0, {SDL_SCANCODE_Q, SDL_SCANCODE_UNKNOWN},
+    {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_LEFTSHOULDER}},
+   RRHK_KEY_ROW_(1, A_CD32_KEY1, SDL_CONTROLLER_BUTTON_INVALID), RRHK_KEY_ROW_(2, A_CD32_KEY1, SDL_CONTROLLER_BUTTON_INVALID),
+   RRHK_KEY_ROW_(3, A_CD32_KEY1, SDL_CONTROLLER_BUTTON_INVALID), RRHK_KEY_ROW_(4, A_CD32_KEY1, SDL_CONTROLLER_BUTTON_INVALID)};
+
 #define RRC_UP A_UP
 #define RRC_DOWN A_DOWN
 #define RRC_LEFT A_LEFT
@@ -44,8 +69,7 @@ static const RrhkAction a_actions[A_ACTIONS] = {
 #define RRC_PAUSE A_PAUSE
 #define RRC_BIT(action) A_BIT(action)
 #define RRC_INI_SECTION L"Amiga"
-#define RRC_KEYBOARD_ON "Full guest keyboard: ON (F8/F9 sent to Amiga)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F10
+#define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the Amiga)"
 #define RRC_HELP_DISKS   /* a WHDLoad install has no disk to change: the keys do nothing here, the help lists none */
 #include "hostkit/adapters/rrhk_computer.inc"
 
@@ -217,6 +241,13 @@ static unsigned a_joy_bits(uint16_t pad) {
    if (pad & A_BIT(A_RIGHT)) bits |= RR_AMIGA_JOY_RIGHT;
    if (pad & A_BIT(A_FIRE)) bits |= RR_AMIGA_JOY_FIRE;
    if (pad & A_BIT(A_FIRE2)) bits |= RR_AMIGA_JOY_FIRE2;
+   if (cd32_pad) {      /* the CD32 table: its four rows after Pause, and Start as play */
+      if (pad & A_BIT(A_YELLOW)) bits |= RR_AMIGA_JOY_YELLOW;
+      if (pad & A_BIT(A_GREEN)) bits |= RR_AMIGA_JOY_GREEN;
+      if (pad & A_BIT(A_FORWARD)) bits |= RR_AMIGA_JOY_FORWARD;
+      if (pad & A_BIT(A_REVERSE)) bits |= RR_AMIGA_JOY_REVERSE;
+      if (pad & A_BIT(A_START)) bits |= RR_AMIGA_JOY_PLAY;
+   }
    return bits;
 }
 
@@ -241,7 +272,7 @@ static void a_inputs(void) {
    player_poll();
    if (rrhk_session_active()) {
       a_keyboard(held, mod);
-      if (!guest_keyboard && (pad & A_BIT(A_START))) held[0x44] = 1;
+      if (!guest_keyboard && !cd32_pad && (pad & A_BIT(A_START))) held[0x44] = 1;   /* a CD32 pad's Start is its play button */
       rr_amiga_joystick(session, a_joy_bits(pad));
       rr_amiga_joystick2(session, a_joy_bits(pad2));
       rr_amiga_mouse(session, player_mouse(RETRO_DEVICE_ID_MOUSE_X, 0), player_mouse(RETRO_DEVICE_ID_MOUSE_Y, 0),
@@ -260,7 +291,7 @@ static void a_inputs(void) {
       dy = player_mouse(RETRO_DEVICE_ID_MOUSE_Y, mouse_dy);
       /* The keyboard and the keys the pads hold; Start is the guest's Return. */
       a_keyboard(held, mod);
-      if (!guest_keyboard && player_start() > 0) held[0x44] = 1;
+      if (!guest_keyboard && !cd32_pad && player_start() > 0) held[0x44] = 1;
    }
    rr_amiga_joystick(session, bits);
    rr_amiga_joystick2(session, bits2);     /* before the mouse: a mouse used in the same frame keeps the port */
@@ -455,7 +486,7 @@ const RrhkMachine *rrhk_adapter(void) {
       memset(&machine, 0, sizeof machine);
       machine.ini_section = L"Amiga"; machine.console_name = "Amiga";
       machine.table_players = 2; machine.players = a_players;
-      machine.actions = a_actions; machine.action_count = A_ACTIONS;
+      machine.actions = cd32_pad ? a_cd32_actions : a_actions; machine.action_count = cd32_pad ? A_CD32_ACTIONS : A_ACTIONS;
       machine.up = A_UP; machine.down = A_DOWN; machine.left = A_LEFT; machine.right = A_RIGHT; machine.start = A_START;
       machine.max_width = RR_AMIGA_PICTURE_WIDTH; machine.max_height = RR_AMIGA_PICTURE_MAX_ROWS;
       machine.frame_seconds = 1.0 / 50.0;
@@ -483,7 +514,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_option = a_session_option; machine.session_options = a_session_options; machine.session_begin = a_session_begin;
       machine.session_keys = x_session_keys;
       machine.session_mouse = x_session_mouse;
-      rrc_pad_key_table(&machine, a_guest_keys, sizeof a_guest_keys / sizeof a_guest_keys[0], A_KEY_COLUMNS, A_KEY1, a_pad_default);
+      rrc_pad_key_table(&machine, a_guest_keys, sizeof a_guest_keys / sizeof a_guest_keys[0], A_KEY_COLUMNS, cd32_pad ? A_CD32_KEY1 : A_KEY1, a_pad_default);
    }
    return &machine;
 }

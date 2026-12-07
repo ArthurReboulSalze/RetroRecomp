@@ -121,6 +121,8 @@ def adapter(text: str) -> str:
     text = replace_once(text, '.interpreted = rr16_interpreted,', '.interpreted = rr_s32x_interpreted,')
     text = replace_once(text, '.digest = rr16_md_digest,', '.digest = rr_s32x_digest,')
     text = replace_once(text, '.rewind = true,', '.rewind = false,')     # HOST_KIT D53: not offered on the 32X yet
+    # The Mega Drive's late-join image is its half alone (no SH-2): the 32X gives none, the kit falls back to its snapshot.
+    text = replace_once(text, '            .image_bound = rr16_md_image_bound, .image_save = rr16_md_image_save, .image_load = rr16_md_image_load,\n', '')
     return '#include "s32x_md.h"\n' + replace_once(
         text, '.snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,\n            .snap_load = rr16_md_snap_load,',
         '.snap_bound = rr_s32x_snap_bound, .snap_save = rr_s32x_snap_save,\n            .snap_load = rr_s32x_snap_load,')

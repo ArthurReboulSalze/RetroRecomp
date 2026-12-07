@@ -195,9 +195,11 @@ class EstimatesMixin:
 
     def render_status(self):
         """The status line, with the batch clock under it while a batch runs."""
-        text = self.tr(self.status_key, **self.status_values)
+        # While a batch runs the indicator under the panel's buttons already says « 3 running · 7/11 »: the information text does
+        # not repeat that count (Arthur's one place, 6 Dec 2026); it keeps the clock and what the indicator does not say.
+        text = '' if self.status_key == 'batch_running' else self.tr(self.status_key, **self.status_values)
         line = self.running_line() if getattr(self, 'batch_started', None) is not None else ''
-        self.status.set(text + ('\n' + line if line else ''))
+        self.status.set(text + ('\n' if text and line else '') + line)
 
     def stop_estimate_text(self):
         """For the Stop dialog (also reached by closing the window): how long the batch has run and usually runs."""

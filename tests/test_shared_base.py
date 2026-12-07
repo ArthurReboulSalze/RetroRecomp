@@ -869,7 +869,8 @@ class PublishedBaseTests(BaseHarness):
             self.assertIn('bold', str(menu.entrycget(0, 'font')))
             labels = [menu.entrycget(index, 'label') for index in range(menu.index('end') + 1)
                       if menu.type(index) == 'command']
-            self.assertEqual(labels, [owner.tr('knowledge_sync'), owner.tr('knowledge_import'), owner.tr('knowledge_export')])
+            self.assertEqual(labels, [owner.tr('knowledge_sync'), owner.tr('knowledge_import'), owner.tr('knowledge_export'),
+                                      owner.tr('memory')])      # Game memory joined the book's menu (6 December 2026)
         finally:
             root.destroy()
 

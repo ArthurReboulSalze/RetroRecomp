@@ -16,27 +16,29 @@ typedef char rrhk_menu_numbers_follow_game_options[
      RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 1 == RR_COMBO_ROWS && RRHK_COMBO_REWIND == RR_COMBO_REWIND &&
      RRHK_COMBO_L2 == RR_PAD_L2 && RRHK_COMBO_R2 == RR_PAD_R2 && RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX) ? 1 : -1];
 
-/* The options page holds more rows than the fourteen game_options.h draws at once (1.7.0: the kit's own rows, the shared ones
- * and a machine's): the kit keeps them all here and hands game_options.h a window of fourteen around the selected row, which
- * scrolls. A page of fourteen rows or fewer (every machine of 1.6.9) is handed over whole, as before. Past RRHK_OPTION_ROWS a
- * row is not shown, and stderr says so once. */
-#define RRHK_OPTION_ROWS 32
-#define RRHK_OPTION_WINDOW ((int)(sizeof ((RrOptionRows *)0)->keys / sizeof ((RrOptionRows *)0)->keys[0]))
+/* The options list (D57, Arthur's G2-G4 and G10, 6 December 2026: one list in three titled parts, the graphics rows inside it): the
+ * kit keeps every row here, each with its part, and draws them itself, the parts' titles and a row's note as lines of their own
+ * that scroll with the rows. Past RRHK_OPTION_ROWS a row is not shown, and stderr says so once. */
+#define RRHK_OPTION_ROWS 48
 /* icons: -1 by key. run: the row changes the run (multiplayer: the host sets it for everyone, the row is faded and its key
- * refused during a match). */
+ * refused during a match). part: RRHK_PART_*. note: a line under the row (English, translated when drawn), or NULL. */
 struct RrhkOptionRows { char text[RRHK_OPTION_ROWS][80]; int keys[RRHK_OPTION_ROWS], icons[RRHK_OPTION_ROWS], count;
-                        bool run[RRHK_OPTION_ROWS]; };
+                        bool run[RRHK_OPTION_ROWS]; unsigned char part[RRHK_OPTION_ROWS]; const char *note[RRHK_OPTION_ROWS];
+                        int part_now; };
 
 static void add_row(RrhkOptionRows *rows, int key, const char *text) {
     static bool told;
     if (rows->count >= RRHK_OPTION_ROWS) {
-        if (!told) fprintf(stderr, "[host] the options page has more than %d rows: \"%s\" is not shown\n", RRHK_OPTION_ROWS, text);
+        if (!told) fprintf(stderr, "[host] the options list has more than %d rows: \"%s\" is not shown\n", RRHK_OPTION_ROWS, text);
         told = true;
         return;
     }
-    snprintf(rows->text[rows->count], sizeof rows->text[0], "%s", text);
+    char under_ctrl[80];
+    snprintf(rows->text[rows->count], sizeof rows->text[0], "%s", rrhk_ctrl_keys(text, under_ctrl, sizeof under_ctrl));      /* R26: a computer's F6 is Ctrl+F6 */
     rows->icons[rows->count] = -1;
     rows->run[rows->count] = false;
+    rows->part[rows->count] = (unsigned char)rows->part_now;
+    rows->note[rows->count] = NULL;
     rows->keys[rows->count++] = key;
 }
 void rrhk_option_row(RrhkOptionRows *rows, int key, const char *format, const char *value) {
@@ -264,15 +266,17 @@ int rrhk_hub_pages_goto(int page, int *control) { return rr_pages_goto(settings_
 
 /* The ring that Left/Right, Tab and LB/RB turn, and the dots of the pages' headers (Arthur, 3 December 2026: « Gauche/Droite
  * devrait aussi atteindre ces pages »): every page the machine has, in one order. Each player's keyboard and gamepad, the wheel
- * and pedals (D40) where offered, the machine's own pages (a gun's, DIP switches), the graphics page (D14), then the options. */
-enum { RING_CONTROL, RING_WHEEL, RING_MACHINE, RING_GRAPHICS, RING_OPTIONS, RING_MAX = 2 * RRHK_MAX_PLAYERS + 5 };
+ * and pedals (D40) where offered, the machine's own pages (a gun's, DIP switches), the options (D57: the graphics rows are a
+ * part of them, no page of their own), then the F1 page (G5, Arthur, 6 December 2026: « Gauche/Droite fait le tour de toutes les
+ * pages utiles [...] les options et la page F1 »). */
+enum { RING_CONTROL, RING_WHEEL, RING_MACHINE, RING_OPTIONS, RING_HELP, RING_MAX = 2 * RRHK_MAX_PLAYERS + 6 };
 static int ring(int kind[RING_MAX], int sub[RING_MAX]) {
     int n = 0;
     for (int c = 0; c < 2 * rrhk.machine->players() && n < RING_MAX - 5; ++c) { kind[n] = RING_CONTROL; sub[n++] = c; }
     if (rrhk_wheel_offered()) { kind[n] = RING_WHEEL; sub[n++] = 0; }
     for (int p = 0; rrhk_machine_page(p); ++p) { kind[n] = RING_MACHINE; sub[n++] = p; }
-    if (rrhk.machine->gfx_option_count > 0) { kind[n] = RING_GRAPHICS; sub[n++] = 0; }
     kind[n] = RING_OPTIONS; sub[n++] = 0;
+    kind[n] = RING_HELP; sub[n++] = 0;
     return n;
 }
 int rrhk_pages_count(void) { int kind[RING_MAX], sub[RING_MAX]; return ring(kind, sub); }
@@ -280,7 +284,7 @@ int rrhk_pages_index(void) {
     int kind[RING_MAX], sub[RING_MAX];
     const int n = ring(kind, sub);
     const int want = rrhk.menu == RRHK_MENU_CONTROLS ? RING_CONTROL : rrhk.menu == RRHK_MENU_WHEEL ? RING_WHEEL :
-                     rrhk.menu == RRHK_MENU_PAGE ? RING_MACHINE : rrhk.menu == RRHK_MENU_GRAPHICS ? RING_GRAPHICS : RING_OPTIONS;
+                     rrhk.menu == RRHK_MENU_PAGE ? RING_MACHINE : rrhk.menu == RRHK_MENU_HELP ? RING_HELP : RING_OPTIONS;
     const int at = want == RING_CONTROL ? rrhk.player * 2 + (rrhk.gamepad_page ? 1 : 0) : want == RING_MACHINE ? rrhk_page_at : 0;
     for (int i = 0; i < n; ++i) if (kind[i] == want && sub[i] == at) return i;
     for (int i = 0; i < n; ++i) if (kind[i] == want) return i;
@@ -297,7 +301,7 @@ int rrhk_pages_goto(int page, int *control) {
     case RING_CONTROL: return RRHK_MENU_CONTROLS;
     case RING_WHEEL: return RRHK_MENU_WHEEL;
     case RING_MACHINE: return RRHK_MENU_PAGE;
-    case RING_GRAPHICS: return RRHK_MENU_GRAPHICS;
+    case RING_HELP: return RRHK_MENU_HELP;
     default: return RRHK_MENU_OPTIONS;
     }
 }
@@ -312,7 +316,12 @@ int rrhk_pages_step_shoulders(const SDL_Event *event) {
     return 0;
 }
 bool rrhk_pages_open(int menu) { return rr_pages_open(menu); }
-int rrhk_pages_step(const SDL_Event *event) { return rr_pages_step(event); }
+/* G5: the F1 page turns the ring too, but not with Tab: a computer's Tab there shows its own shortcuts (rrhk_computer.inc). */
+int rrhk_pages_step(const SDL_Event *event) {
+    if (rrhk.menu == RRHK_MENU_HELP && event->type == SDL_KEYDOWN && event->key.keysym.scancode == SDL_SCANCODE_TAB) return 0;
+    return rr_pages_step(event);
+}
+bool rrhk_pages_ring(int menu) { return rr_pages_open(menu) || menu == RRHK_MENU_HELP; }
 
 /* The icon of an options row (1.7.5), chosen by its key: the kit's rows, the shared ones, a computer's keyboard row. */
 int rrhk_option_icon(int key) {
@@ -340,18 +349,73 @@ int rrhk_option_icon(int key) {
     }
 }
 
-/* Option rows run their function keys exactly as the shortcuts do. */
+/* D57: where a machine's own row goes. Its unlocks (a CPU's speed, sprites past the console's limit: a row that changes the run)
+ * are Optimisations, as Arthur's G10 keeps them apart from Precision; a picture-only switch (a palette, the TMS9918A's flicker
+ * reduction) is Graphics; anything else (a keyboard, a sound output, a gun, the system) Misc. */
+static int machine_part(int icon, bool run) {
+    if (icon == RR_ICON_ROW_SPEED || icon == RR_ICON_ROW_MAXSPEED) return RRHK_PART_OPTIMISATIONS;
+    if (icon == RR_ICON_ROW_SPRITE) return run ? RRHK_PART_OPTIMISATIONS : RRHK_PART_GRAPHICS;
+    if (icon == RR_ICON_ROW_PALETTE || icon == RR_ICON_ROW_FILTER || icon == RR_ICON_ROW_DISPLAY || icon == RR_ICON_ROW_WIDESCREEN ||
+        icon == RR_ICON_ROW_GRAPHICS) return RRHK_PART_GRAPHICS;
+    return RRHK_PART_MISC;
+}
+static void machine_rows(RrhkOptionRows *d, const RrhkOptionRows *own, int part) {
+    for (int i = 0; i < own->count; ++i) {
+        const int icon = own->icons[i] >= 0 ? own->icons[i] : rrhk_option_icon(own->keys[i]);
+        if (machine_part(icon, own->run[i]) != part) continue;
+        const int at = d->count;
+        add_row(d, own->keys[i], own->text[i]);
+        if (d->count > at) { d->icons[at] = own->icons[i]; d->run[at] = own->run[i]; }
+    }
+}
+/* One of the shared rows (game_options.h: Audio filter, Volume, M Sound, Output device, the computers' F-keys), by its key. */
+static void shared_row(RrhkOptionRows *d, const RrOptionRows *shared, int key) {
+    for (int i = 0; i < shared->count; ++i) if (shared->keys[i] == key) add_row(d, key, shared->text[i]);
+}
+/* The game window's renderer, asked each time (never kept: a renderer made again, or one a check drew on, would be freed). */
+static SDL_Renderer *window_renderer(void) { SDL_Window *win = rrhk_window(); return win ? SDL_GetRenderer(win) : NULL; }
+
+/* Option rows run their function keys exactly as the shortcuts do. In the order of the sheet Arthur chose (en-jeu/02, way A):
+ * Graphics, Misc, Optimisations. */
 static RrhkOptionRows option_rows(void) {
     const RrhkMachine *m = rrhk.machine;
-    RrhkOptionRows d; d.count = 0;
-    /* D36, 3 December 2026 (Arthur): first, which settings this game uses; not in a session, which never reads a profile */
-    if (rrhk_profile_switch_offered())
-        rrhk_option_row_icon(&d, RRHK_KEY_PROFILE, RR_ICON_ROW_SLIDERS, "Settings: %s", rr_tr(rrhk_profile_switch_on() ? "This game" : "Shared"));
-    /* 1.7.6: on a machine with a graphics page (D14), F3 opens that page (the filter is one of its rows): the row says so */
-    if (m->gfx_option_count > 0) rrhk_option_row_icon(&d, SDL_SCANCODE_F3, RR_ICON_ROW_GRAPHICS, "%s", rr_tr("F3 Graphics"));
-    else rrhk_option_row(&d, SDL_SCANCODE_F3, "F3 Filter: %s", rr_option_filter_name(rrhk.filter));
-    /* D35: the looks' styles, kept per machine: the CRT's (on the graphics page where there is one), and a handheld's LCD */
-    if (m->gfx_option_count <= 0) rrhk_option_row_icon(&d, RRHK_KEY_CRT_STYLE, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
+    RrhkOptionRows d; d.count = 0; d.part_now = RRHK_PART_GRAPHICS;
+    static RrhkOptionRows own;              /* the machine's rows of both slots, before they are shared out among the parts */
+    own.count = 0; own.part_now = RRHK_PART_MISC;
+    if (m->option_rows) { m->option_rows(0, &own); m->option_rows(1, &own); }
+    /* ---- Graphics ---- */
+    if (m->gfx_option_count > 0) {
+        /* D14's graphics page, now rows of this list (G2): the machine's options, the Filter (F3's looks, rrhk_step_look), the CRT
+         * style and picture (D35); its Restore defaults closes the part */
+        const int options = rrhk_graphics_rows() - 4;
+        char line[80], name[80];
+        for (int i = 0; i < options; ++i) {
+            const RrhkGfxOption *option = &m->gfx_options[i];
+            const int value = rrhk.gfx[i] >= 0 && rrhk.gfx[i] < option->count ? rrhk.gfx[i] : option->def;
+            snprintf(line, sizeof line, "%s: %s", rr_tr(option->name), option->count > 0 ? rr_tr(option->values[value]) : "-");
+            add_row(&d, RRHK_KEY_GFX_ROW + i, line);
+            if (d.count) d.icons[d.count - 1] = rrhk_gfx_icon(option->name);
+        }
+        /* scanlines need two window pixels a row and 300 lines or fewer (RR_CRT_FINE_LINES): otherwise the filter does nothing,
+         * and the row says so */
+        bool inert = false;
+        SDL_Renderer *renderer = window_renderer();
+        if (renderer) {
+            const SDL_Rect dst = rrhk_game_rect(renderer);
+            const bool lines = rrhk.filter == RR_FILTER_SCANLINES || rrhk.filter == RR_FILTER_SCANLINES_LIGHT;
+            inert = (lines && (dst.h < 2 * m->raster_height() || m->raster_height() > RR_CRT_FINE_LINES)) ||
+                    (rrhk.filter == RR_FILTER_LCD && !rr_look_lcd_fits(&dst, m->visible_width(), m->visible_height()));
+        }
+        if (inert) snprintf(name, sizeof name, rr_tr("%s (not at this size)"), rrhk_filter_name(rrhk.filter));
+        else snprintf(name, sizeof name, "%s", rrhk_filter_name(rrhk.filter));
+        rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + options, RR_ICON_ROW_FILTER, "Filter: %s", name);
+        rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + options + 1, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
+        rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + options + 2, RR_ICON_ROW_FILTER, "CRT picture: %s", rrhk_crt_picture_name(rrhk.crt_picture));
+    } else {
+        rrhk_option_row(&d, SDL_SCANCODE_F3, "F3 Filter: %s", rr_option_filter_name(rrhk.filter));
+        /* D35: the looks' styles, kept per machine */
+        rrhk_option_row_icon(&d, RRHK_KEY_CRT_STYLE, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
+    }
     if (m->lcd_screen) rrhk_option_row_icon(&d, RRHK_KEY_LCD_STYLE, RR_ICON_ROW_FILTER, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
     rrhk_option_row(&d, SDL_SCANCODE_F4, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
     /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC */
@@ -363,27 +427,49 @@ static RrhkOptionRows option_rows(void) {
         rrhk_sync_value(value, sizeof value);
         rrhk_option_row(&d, RRHK_KEY_SYNC, "Sync to display: %s", value);
     }
-    if (m->option_rows) m->option_rows(0, &d);
-    rrhk_option_row(&d, SDL_SCANCODE_F6, "F6 Autofire: %s", rr_tr(rrhk.autofire ? "ON" : "OFF"));
+    machine_rows(&d, &own, RRHK_PART_GRAPHICS);
+    if (m->gfx_option_count > 0)
+        rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + rrhk_graphics_rows() - 1, RR_ICON_ROW_RESTORE, "%s", rr_tr("Restore graphics defaults"));
+    /* ---- Misc ---- */
+    d.part_now = RRHK_PART_MISC;
+    /* D36, 3 December 2026 (Arthur): which settings this game uses; not in a session, which never reads a profile */
+    if (rrhk_profile_switch_offered())
+        rrhk_option_row_icon(&d, RRHK_KEY_PROFILE, RR_ICON_ROW_SLIDERS, "Settings: %s", rr_tr(rrhk_profile_switch_on() ? "This game" : "Shared"));
     rrhk_option_row(&d, SDL_SCANCODE_F7, "F7 Language: %s", rr_language_name(rrhk.language));
-    if (m->option_rows) m->option_rows(1, &d);
+    rrhk_option_row(&d, SDL_SCANCODE_F6, "F6 Autofire: %s", rr_tr(rrhk.autofire ? "ON" : "OFF"));
+    machine_rows(&d, &own, RRHK_PART_MISC);
     /* The shared Vibration row, on a machine that vibrates (1.7.0): [Manettes] rumble. */
     if (m->rumble) rrhk_option_row(&d, RRHK_KEY_RUMBLE, "Vibration: %s", rr_tr(rrhk.rumble ? "ON" : "OFF"));
+    RrOptionRows shared; shared.count = 0;
+    rr_option_shared_rows(&shared);
+    shared_row(&d, &shared, SDL_SCANCODE_M);
+    shared_row(&d, &shared, RR_ROW_VOLUME);
+    shared_row(&d, &shared, RR_ROW_AUDIO);
+    shared_row(&d, &shared, RR_ROW_DEVICE);
+    shared_row(&d, &shared, RR_ROW_FKEYS);
+    for (int i = 0; i < shared.count; ++i)      /* review N7: a shared row added later, not placed above, is never lost */
+        if (shared.keys[i] != SDL_SCANCODE_M && shared.keys[i] != RR_ROW_VOLUME && shared.keys[i] != RR_ROW_AUDIO &&
+            shared.keys[i] != RR_ROW_DEVICE && shared.keys[i] != RR_ROW_FKEYS) add_row(&d, shared.keys[i], shared.text[i]);
+    /* 1.7.4: the plates of the first seconds (F1, F2, Esc, the gamepad's combinations, a computer's keyboard) may be turned off. */
+    rrhk_option_row(&d, RRHK_KEY_START_HELP, "Start-up reminders: %s", rr_tr(rrhk_start_help() ? "ON" : "OFF"));
+    /* 1.9.0: in a session, the plate that names who holds the controls in turns may be hidden ([Interface] turn_badge). */
+    if (rrhk_session_active()) rrhk_option_row(&d, RRHK_KEY_TURN_BADGE, "Turn badge: %s", rr_tr(rrhk_turn_badge() ? "ON" : "OFF"));
     /* D38: this game's last session, written when it closes and loaded when it starts; absent where the machine does not offer
      * it, in a match and in the converter's own runs. */
     if (rrhk_resume_offered()) rrhk_option_row_icon(&d, RRHK_KEY_RESUME, RR_ICON_ROW_SAVE, "Resume last session: %s", rr_tr(rrhk_resume_on() ? "ON" : "OFF"));
     /* D53: Rewind, where the machine proved it (never in a match, nor in the converter's runs): Off, 30 s, 1 min */
     if (rrhk_rewind_offered()) rrhk_option_row_icon(&d, RRHK_KEY_REWIND, RR_ICON_ROW_RESTART, "Rewind: %s", rrhk_rewind_value());
-    rrhk_option_row(&d, SDL_SCANCODE_F12, "%s", rr_tr(rr_feedback_label()));
-    RrOptionRows shared; shared.count = 0;
-    rr_option_shared_rows(&shared);
-    for (int i = 0; i < shared.count; ++i) add_row(&d, shared.keys[i], shared.text[i]);
-    /* 1.7.4: the plates of the first seconds (F1, F2, Esc, the gamepad's combinations, a computer's keyboard) may be turned off. */
-    rrhk_option_row(&d, RRHK_KEY_START_HELP, "Start-up reminders: %s", rr_tr(rrhk_start_help() ? "ON" : "OFF"));
-    /* 1.9.0: in a session, the plate that names who holds the controls in turns may be hidden ([Interface] turn_badge). */
-    if (rrhk_session_active()) rrhk_option_row(&d, RRHK_KEY_TURN_BADGE, "Turn badge: %s", rr_tr(rrhk_turn_badge() ? "ON" : "OFF"));
+    /* ---- Optimisations ---- */
+    d.part_now = RRHK_PART_OPTIMISATIONS;
+    /* G10: the machine's exact paths instead of its shortcuts, where it can select them; the unlocks stay rows of their own */
+    if (m->precision) {
+        rrhk_option_row_run(&d, RRHK_KEY_PRECISION, RR_ICON_ROW_SPEED, "Precision mode: %s", rr_tr(m->precision(-1) ? "ON" : "OFF"));
+        if (d.count && d.keys[d.count - 1] == RRHK_KEY_PRECISION) d.note[d.count - 1] = "Everything exact, without the shortcuts.";
+    }
+    machine_rows(&d, &own, RRHK_PART_OPTIMISATIONS);
     rrhk_option_row(&d, SDL_SCANCODE_GRAVE, "` Max speed: %s", rr_tr(rrhk.max_speed ? "ON" : "OFF"));
     if (d.count && d.keys[d.count - 1] == SDL_SCANCODE_GRAVE) d.run[d.count - 1] = true;   /* the pace is the session's */
+    rrhk_option_row(&d, SDL_SCANCODE_F12, "%s", rr_tr(rr_feedback_label()));
     /* 1.9.0: quitting is the F2 menu's last tile (the one "Quit? No / Yes"), no longer a row of this page (1.7.6 to 1.8.0). */
     return d;
 }
@@ -394,80 +480,209 @@ bool rrhk_option_key_run(int key) {
     for (int i = 0; i < all.count; ++i) if (all.keys[i] == key && all.run[i]) return true;
     return false;
 }
-
-/* The rows game_options.h is handed: all of them up to its fourteen, else the window that starts at `first`. */
-static RrOptionRows option_window(const RrhkOptionRows *all, int first) {
-    RrOptionRows d;
-    d.count = SDL_min(all->count - first, RRHK_OPTION_WINDOW);
-    for (int i = 0; i < d.count; ++i) {
-        memcpy(d.text[i], all->text[first + i], sizeof d.text[i]);
-        d.keys[i] = all->keys[first + i];
-        d.icons[i] = all->icons[first + i] >= 0 ? all->icons[first + i] : rrhk_option_icon(d.keys[i]);
-    }
-    return d;
-}
-/* Past fourteen rows rr_options.row is the row of the whole list; the window follows it, moving only when it would leave. */
-static int option_first;
-int rrhk_option_scroll(void) {
+int rrhk_option_count(void) { RrhkOptionRows all = option_rows(); return all.count; }
+int rrhk_option_index(int key) {
     RrhkOptionRows all = option_rows();
-    if (all.count <= RRHK_OPTION_WINDOW) return option_first = 0;
-    if (rr_options.row < 0 || rr_options.row >= all.count) rr_options.row = 0;
-    if (rr_options.row < option_first) option_first = rr_options.row;
-    if (rr_options.row >= option_first + RRHK_OPTION_WINDOW) option_first = rr_options.row - RRHK_OPTION_WINDOW + 1;
-    if (option_first > all.count - RRHK_OPTION_WINDOW) option_first = all.count - RRHK_OPTION_WINDOW;
+    for (int i = 0; i < all.count; ++i) if (all.keys[i] == key) return i;
+    return -1;
+}
+int rrhk_option_part(int row) {
+    RrhkOptionRows all = option_rows();
+    return row >= 0 && row < all.count ? all.part[row] : -1;
+}
+void rrhk_option_select(int row) { rr_options.row = row; rr_options.status[0] = 0; }
+
+/* The list's lines: each part's title (before its first row), each row, a row's note under it. */
+enum { LINE_TITLE, LINE_ROW, LINE_NOTE };
+typedef struct { unsigned char kind; unsigned char part; short row; } OptionLine;
+static int option_lines(const RrhkOptionRows *all, OptionLine *lines) {
+    int n = 0, part = -1;
+    for (int i = 0; i < all->count; ++i) {
+        if (all->part[i] != part) { part = all->part[i]; lines[n++] = (OptionLine){LINE_TITLE, (unsigned char)part, (short)i}; }
+        lines[n++] = (OptionLine){LINE_ROW, (unsigned char)part, (short)i};
+        if (all->note[i]) lines[n++] = (OptionLine){LINE_NOTE, (unsigned char)part, (short)i};
+    }
+    return n;
+}
+#define OPTION_LINES (RRHK_OPTION_ROWS * 2 + RRHK_PARTS)
+enum { OPTION_SHOWN = 13 };      /* from RRHK_TITLE_BODY, thirteen lines of ten units end above the hint line */
+/* The first line shown: it moves only when the selected row (with its part's title just above it, and its note) would leave. */
+static int option_first;
+static int option_scroll_in(const RrhkOptionRows *all, const OptionLine *lines, int n) {
+    if (rr_options.row < 0 || rr_options.row >= all->count) rr_options.row = 0;
+    int at = 0;
+    while (at < n && !(lines[at].kind == LINE_ROW && lines[at].row == rr_options.row)) ++at;
+    const int top = at > 0 && lines[at - 1].kind == LINE_TITLE ? at - 1 : at;
+    const int bottom = at + 1 < n && lines[at + 1].kind == LINE_NOTE ? at + 1 : at;
+    if (n <= OPTION_SHOWN) return option_first = 0;
+    if (top < option_first) option_first = top;
+    if (bottom >= option_first + OPTION_SHOWN) option_first = bottom - OPTION_SHOWN + 1;
+    if (option_first > n - OPTION_SHOWN) option_first = n - OPTION_SHOWN;
+    if (option_first < 0) option_first = 0;
     return option_first;
 }
-int rrhk_option_selected(void) { return rr_options.row; }
-int rrhk_option_page_event(const SDL_Event *event) {
+int rrhk_option_scroll(void) {
     RrhkOptionRows all = option_rows();
-    if (all.count <= RRHK_OPTION_WINDOW) {
-        RrOptionRows d = option_window(&all, 0);
-        return rr_option_page_event(event, &d);
-    }
-    /* Up and Down move over the whole list (as rr_option_page_event does over its rows); the rest acts in the window. */
+    OptionLine lines[OPTION_LINES];
+    return option_scroll_in(&all, lines, option_lines(&all, lines));
+}
+int rrhk_option_selected(void) { return rr_options.row; }
+int rrhk_option_selected_key(void) {        /* the key the selected row stands for (a self-test finds a row by it) */
+    const RrhkOptionRows all = option_rows();
+    return rr_options.row >= 0 && rr_options.row < all.count ? all.keys[rr_options.row] : 0;
+}
+
+/* A click on a row selects it and changes it, as Enter does; -1: not on a row. */
+static int option_clicked(const SDL_Event *event, const RrhkOptionRows *all) {
+    SDL_Renderer *renderer = window_renderer();
+    if (event->type != SDL_MOUSEBUTTONDOWN || event->button.button != SDL_BUTTON_LEFT || !renderer) return -1;
+    SDL_Window *win = SDL_GetWindowFromID(event->button.windowID);
+    int x, y, unit, ww, wh, rw, rh;
+    if (!win) return -1;
+    rr_menu_panel_layout(renderer, RRHK_PANEL_PERCENT, &x, &y, &unit);
+    SDL_GetWindowSize(win, &ww, &wh); SDL_GetRendererOutputSize(renderer, &rw, &rh);
+    if (ww <= 0 || wh <= 0 || unit <= 0) return -1;
+    const int px = (event->button.x * rw / ww - x) / unit, py = (event->button.y * rh / wh - y) / unit;
+    OptionLine lines[OPTION_LINES];
+    const int n = option_lines(all, lines), first = option_scroll_in(all, lines, n);
+    if (px < 12 || px >= 244 || py < RRHK_TITLE_BODY) return -1;
+    const int line = first + (py - RRHK_TITLE_BODY) / RR_MENU_LINE;
+    if (line >= first + OPTION_SHOWN || line >= n || lines[line].kind != LINE_ROW) return -1;
+    return lines[line].row;
+}
+/* Up and Down move over the whole list; Enter, A, + and = change the row to its next value, - to the one before. The graphics
+ * rows (D57) change here; the shared rows (game_options.h) too; the others return their key, which the loop runs as the shortcut.
+ * -1: the event was used; 0: the loop keeps it (Left/Right turn the ring, Esc and B close, the function keys). */
+int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
+    RrhkOptionRows all = option_rows();
+    if (all.count <= 0) return 0;
+    if (rr_options.row < 0 || rr_options.row >= all.count) rr_options.row = 0;
     const int key = event->type == SDL_KEYDOWN && !event->key.repeat ? event->key.keysym.scancode : 0;
     const int button = event->type == SDL_CONTROLLERBUTTONDOWN ? event->cbutton.button : -1;
-    if (rr_options.row < 0 || rr_options.row >= all.count) rr_options.row = 0;
+    const int clicked = option_clicked(event, &all);
+    if (clicked >= 0) rr_options.row = clicked;
     if (key == SDL_SCANCODE_UP || button == SDL_CONTROLLER_BUTTON_DPAD_UP) { rr_options.row = (rr_options.row + all.count - 1) % all.count; return -1; }
     if (key == SDL_SCANCODE_DOWN || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) { rr_options.row = (rr_options.row + 1) % all.count; return -1; }
-    const int first = rrhk_option_scroll();
-    RrOptionRows d = option_window(&all, first);
-    rr_options.row -= first;
-    const int chosen = rr_option_page_event(event, &d);
-    rr_options.row += first;
+    const bool back = key == SDL_SCANCODE_MINUS || key == SDL_SCANCODE_KP_MINUS;
+    const bool next = clicked >= 0 || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || key == SDL_SCANCODE_EQUALS ||
+                      key == SDL_SCANCODE_KP_PLUS || button == SDL_CONTROLLER_BUTTON_A;
+    if (!back && !next) return 0;
+    const int row = rr_options.row, own = all.keys[row];
+    rr_options.status[0] = 0; rrhk.status[0] = 0; rrhk.status_until = 0;   /* what the row says next is the list's (0: until the next change) */
+    if (own >= RRHK_KEY_GFX_ROW && own < RRHK_KEY_GFX_ROW + RRHK_MAX_GFX_OPTIONS + 4) {
+        rrhk_graphics_row(run, own - RRHK_KEY_GFX_ROW, back);
+        return -1;
+    }
+    if (own == RRHK_KEY_PRECISION) {
+        const RrhkMachine *m = rrhk.machine;
+        /* review S4: it changes the run, so never by one seat in a match (the host's relaunch is to come with the first machine) */
+        if (rrhk_session_on) rrhk_notice(rr_tr(rrhk_session_guest() ? "Set by the host in multiplayer" : "Not during a multiplayer game"), 1800);
+        else if (m->precision) rrhk_notice(rr_tr(m->precision(!m->precision(-1)) ? "Precision mode ON" : "Precision mode OFF"), 1800);
+        return -1;
+    }
+    /* the shared rows and the function keys, as game_options.h runs them: that row alone, pressed with Enter or - */
+    RrOptionRows one;
+    one.count = 1; one.keys[0] = own; one.icons[0] = -1;
+    snprintf(one.text[0], sizeof one.text[0], "%s", all.text[row]);
+    SDL_Event press;
+    SDL_zero(press);
+    press.type = SDL_KEYDOWN; press.key.state = SDL_PRESSED;
+    press.key.keysym.scancode = back ? SDL_SCANCODE_MINUS : SDL_SCANCODE_RETURN;
+    rr_options.row = 0;
+    const int chosen = rr_option_page_event(&press, &one);
+    rr_options.row = row;
     return chosen;
 }
+
+/* G4: a row's text says the function first, its shortcut key at the end in a key cap: « Filter: Sharp pixels [F3] ». The rows keep
+ * their catalogue form, « F3 Filter: %s », « M Sound: %s », « ` Max speed: %s », and on a computer « Ctrl+F3 Filter: %s » (R26): a
+ * first word that is a function key, M or `, after any modifiers (« Ctrl+ », « Ctrl+Umschalt+ »), becomes the cap, if it is no
+ * longer than RRHK_HELP_CAP_MAX. */
+const char *rrhk_row_key(const char *text, RrhkHelpCap cap) {
+    size_t n = 0, key = 0;
+    while (text[n] && text[n] != ' ') ++n;
+    for (size_t i = 0; i < n; ++i) if (text[i] == '+') key = i + 1;       /* the key after the last modifier */
+    const size_t k = n - key;
+    bool function = k >= 2 && k <= 3 && text[key] == 'F';
+    for (size_t i = key + 1; function && i < n; ++i) if (text[i] < '0' || text[i] > '9') function = false;
+    const bool single = k == 1 && (text[key] == 'M' || text[key] == '`');
+    cap[0] = 0;
+    if (!text[n] || n > RRHK_HELP_CAP_MAX || !(function || single)) return text;
+    memcpy(cap, text, n); cap[n] = 0;
+    return text + n + 1;
+}
+static const char *const part_names[RRHK_PARTS] = {"Graphics", "Misc", "Optimisations"};
 /* Multiplayer: the rows the host sets are drawn faded on a guest (the panel's colour over them, the selected one included):
  * they show the host's value. The host changes them (session ABI 9: the match then starts again for everyone with the new
  * value); only the pace (` Max speed) stays the session's, faded on every seat. */
-static void fade_run_rows(SDL_Renderer *renderer, const RrhkOptionRows *all, int first, int count) {
-    if (!rrhk_session_on) return;
-    int x, y, unit; rr_menu_layout(renderer, &x, &y, &unit);
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    for (int i = 0; i < count; ++i)
-        if (all->run[first + i] && (rrhk_session_guest() || all->keys[first + i] == SDL_SCANCODE_GRAVE)) rr_menu_box(renderer, x, y, unit, 12, RR_MENU_FIRST_LINE + i * RR_MENU_LINE, 232, RR_MENU_LINE,
-                                             RR_MENU_PANEL_RGB, 160);
+static bool faded(const RrhkOptionRows *all, int row) {
+    return rrhk_session_on && all->run[row] && (rrhk_session_guest() || all->keys[row] == SDL_SCANCODE_GRAVE);
 }
+/* NEW-A (6 December 2026): the hint line as the list drew it last, for the self-test. */
+static char hint_shown[120];
+const char *rrhk_option_hint_shown(void) { return hint_shown; }
+/* A way into the list that clears nothing itself (a computer's Ctrl+Alt+O): a notice the game showed before is not the list's. */
+void rrhk_option_list_opened(void) { rrhk.status[0] = 0; rrhk.status_until = 0; }
 void rrhk_option_page_draw(SDL_Renderer *renderer) {
+    bool hint_drawn = false;
+    rr_options.renderer = window_renderer();      /* game_options.h's own mouse reading: the window's, never a check's */
     RrhkOptionRows all = option_rows();
-    if (all.count <= RRHK_OPTION_WINDOW) {
-        RrOptionRows d = option_window(&all, 0);
-        rr_option_page_draw(renderer, &d, rrhk_pages_index(), rrhk_pages_count());
-        fade_run_rows(renderer, &all, 0, d.count);
-        return;
+    OptionLine lines[OPTION_LINES];
+    const int n = option_lines(&all, lines), first = option_scroll_in(&all, lines, n);
+    RrhkMenuCtx c = {renderer, 0, 0, 0};
+    rr_menu_panel_layout(renderer, RRHK_PANEL_PERCENT, &c.ox, &c.oy, &c.unit);
+    rr_menu_begin_panel(renderer, c.ox, c.oy, c.unit);
+    rrhk_menu_title(&c, rr_tr("Options"));
+    for (int i = first; i < n && i < first + OPTION_SHOWN; ++i) {
+        const int y = RRHK_TITLE_BODY + (i - first) * RR_MENU_LINE;
+        const OptionLine *line = &lines[i];
+        if (line->kind == LINE_TITLE) {      /* GRAPHICS, MISC, OPTIMISATIONS: the part's name and a rule after it */
+            rrhk_menu_part_title(&c, y, rr_tr(part_names[line->part]));
+            continue;
+        }
+        if (line->kind == LINE_NOTE) {
+            rr_menu_text_fit(renderer, c.ox, c.oy, c.unit, 32, y, 210, all.note[line->row], RR_MENU_HINT);
+            continue;
+        }
+        const int row = line->row;
+        const bool lit = row == rr_options.row;
+        if (lit) {
+            rr_menu_box(renderer, c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
+            rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, y, ">", RR_MENU_ACCENT);
+        }
+        rrhk_draw_icon(renderer, c.ox, c.oy, c.unit, 20, y, all.icons[row] >= 0 ? all.icons[row] : rrhk_option_icon(all.keys[row]), NULL);
+        RrhkHelpCap cap;
+        const char *text = rrhk_row_key(all.text[row], cap);
+        const int cap_w = rr_menu_keycap_width(cap), room = 210 - (cap_w ? cap_w + 3 : 0);
+        int width = rr_menu_text_width(text); if (width > room) width = room;
+        rr_menu_text_plain(renderer, c.ox, c.oy, c.unit, 32, y, room, text, RR_MENU_GOLD);
+        if (cap_w) rr_menu_keycap(renderer, c.ox, c.oy, c.unit, 35 + width, y, cap);
+        if (faded(&all, row)) {
+            SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
+            rr_menu_box(renderer, c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_PANEL_RGB, 160);
+        }
     }
-    const int first = rrhk_option_scroll();
-    RrOptionRows d = option_window(&all, first);
-    rr_options.row -= first;
-    rr_option_page_draw(renderer, &d, rrhk_pages_index(), rrhk_pages_count());
-    rr_options.row += first;
-    fade_run_rows(renderer, &all, first, d.count);
-    /* ^ and v at the right edge: more rows above or below, as on the control pages */
-    int x, y, unit; rr_menu_layout(renderer, &x, &y, &unit);
-    SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);
-    if (first > 0) rr_menu_text(renderer, x, y, unit, 246, RR_MENU_FIRST_LINE, "^", RR_MENU_HINT);
-    if (first + d.count < all.count)
-        rr_menu_text(renderer, x, y, unit, 246, RR_MENU_FIRST_LINE + (d.count - 1) * RR_MENU_LINE, "v", RR_MENU_HINT);
+    /* the arrows at the right edge: more lines above or below */
+    rr_menu_scroll_marks(renderer, c.ox, c.oy, c.unit, RRHK_TITLE_BODY, RRHK_TITLE_BODY + (OPTION_SHOWN - 1) * RR_MENU_LINE, first > 0,
+                         first + OPTION_SHOWN < n);
+    const bool computer = all.keys[rr_options.row] == RR_ROW_FKEYS;
+    if (rr_options.status[0]) rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, rr_options.status, RR_MENU_GOLD);
+    /* review S3: what a row said (a 3D machine's graphics note, « Config unavailable », Precision's notice): the notices are not drawn
+     * over a menu, so the list shows it: a notice while it lasts (status_until), a message written as it is (no time: the list cleared
+     * status_until to 0 when it opened and at each change) until the next change. A notice of the game from before the list opened
+     * (a computer's « Mouse captured ») never shows there: every way in clears it (the tiles, the ring and F3 already did; a computer's
+     * Ctrl+Alt+O calls rrhk_option_list_opened). */
+    else if (rrhk.status[0] && (!rrhk.status_until || SDL_GetTicks64() < rrhk.status_until)) {
+        rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, rrhk.status, RR_MENU_GOLD);
+        snprintf(hint_shown, sizeof hint_shown, "%s", rrhk.status);
+        hint_drawn = true;
+    }
+    if (!rr_options.status[0] && !hint_drawn) {
+        const char *hint = rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change");
+        rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
+        snprintf(hint_shown, sizeof hint_shown, "%s", hint);
+    } else if (rr_options.status[0]) snprintf(hint_shown, sizeof hint_shown, "%s", rr_options.status);
+    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
     rr_menu_end(renderer);
 }
 

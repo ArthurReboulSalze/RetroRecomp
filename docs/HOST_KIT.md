@@ -266,7 +266,7 @@ variables below, and the script needs a hidden-window test run besides. Host CPU
 
 ROM-free check: `tools/hostkit_capabilities_selftest.py` (a scene on the fake machine, thirteen scripts refused, the thread's CPU with and without waits, the percentiles).
 
-### 2.5 Multiplayer sessions (session ABI 10)
+### 2.5 Multiplayer sessions (session ABI 11)
 
 A game is in a session only when the converter's worker starts it with its two pipes (`RETRORECOMP_NETPLAY_PIPE`,
 `hostkit_session.h`); alone, none of this runs and the only cost is one flag test a frame. In a session the game decides
@@ -291,6 +291,25 @@ of `RrhkMachine` that carry them:
 A light gun's aim and a computer's mouse are carried since session ABI 10 (each seat's pointer, with its buttons). A computer's keyboard bindings
 feed the pad words like a pad's; the computer adapter gives its guest no key of this PC in a session. The public page is
 [MULTIPLAYER.md](MULTIPLAYER.md).
+
+Since session ABI 11 a match that runs takes a player or a spectator. The host's game hands over its state (EXPORT: now, or its
+ring's snapshot of a confirmed frame, behind the kit's header: magic, ABI, machine, frame, bound, length, token, checksum); a late
+player's game gets it before SETUP (STATE_IN), and SETUP_LATE checks every field before `snap_load`, then catches up with silent
+RUNs. During that catch-up each silent frame re-arms its LOCAL, so the last one reports the frame it will run live. A spectator
+(SETUP_WATCH) plays no port and its LOCALs count for nothing. So a machine needs nothing more than `snap_bound`, `snap_save` and
+`snap_load`, valid on another PC's state; whether that holds is the per-machine late-join proof
+(`tools/session_late_join_selftest.py`). A machine whose snapshot holds things of its own process (a fiber's stack, host
+pointers: the Mega Drive's) gives three optional fields instead, `image_bound`, `image_save` and `image_load`: its portable
+state, used for the export and the late load only (rollback keeps `snap_*`). NULL keeps the snapshot as the image, and HELLO the
+same bytes as before; set, HELLO ends with the image's bound (what the room's cap reads), `image_save` may answer 0 at a frame end
+where its state is not ready (the export is asked again at the next frames, up to 30), and the export of an older ring frame goes
+back to that frame's snapshot, saves the image and comes back to the live state exactly, all in the same process. The kit checks
+an image's header and checksum before `image_load` sees a byte, as before `snap_load`. The header names the machine, not the
+game: the lobby's check (both PCs answered « same »: stamp and ROM) is what makes it the host's game for an honest host, and the
+checksum is no secret (a hostile host recomputes it), so a machine's loader must take any body that passes the envelope without
+a crash: refused, or loaded and run (the hostile-body cases of the late-join proof). `RRHK_NOTICE_SEAT` (a spectator
+promoted in place) is reserved and **unused**: a spectator invited to play is let in again as that seat (a fresh export and
+catch-up, shown as a short « joining »), so a peer is always one seat.
 
 ### 2.6 The on-screen keypad (adapter side)
 
@@ -440,7 +459,8 @@ X68000 too, without asking again**.
     machine also clears a binding on purpose ([D28](#d28)).
   A ROM-free check runs the real loop with four virtual pads on a four- and a two-player CPS-1 adapter build
   (`tools/hostkit_players_selftest.py`, `tests/test_hostkit_players.py`).
-* <a id="d14"></a>**D14 — On a 3D machine, F3 opens a graphics menu** (owner's decision of 5 November 2026; **implemented in
+* <a id="d14"></a>**D14 — On a 3D machine, F3 opens a graphics menu** (owner's decision of 5 November 2026; since [D57](#d57) the
+  page's rows are the first part of the one options list, which F3 opens; **implemented in
   1.7.0**, see [section 2.4](#24-sticks-the-graphics-page-larger-pictures-rumble-and-discs-170)). On the 2D machines F3 cycles the
   picture filters (sharp pixels, xBR, Scale2x, scanlines; the CRT and LCD looks since [D35](#d35)) and shows the name for 1.8 s, unchanged. On a machine whose adapter
   declares graphics options (the PlayStation first, the Nintendo 64 later) the same key opens the kit's graphics page
@@ -1353,6 +1373,127 @@ X68000 too, without asking again**.
   (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back).
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
+* <a id="d56"></a>**D56 — The F1 page: the function first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
+  6 December 2026; D55 is held by the bundle branch's « Switch game » tile). The head is centred, RETRO-RECOMP in block letters and
+  « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « Function [key] » (G4: the key's cap at the end), two
+  items a line in two columns; an item wider than a column takes the whole line and the next narrow one fills a line left with a
+  free column. The lines keep their catalogue form (« F5  Reduce sprite flicker », several keys joined by « | »), so the machines'
+  `help_lines` and their translations are read as before. Under the keys, **IN THIS GAME** (only when there is something to say):
+  each gun the game reads and what aims it now, the wheel and the pedals of a cabinet (D50, `rrhk_special_now`), where the coins go
+  (player 1's key and button of the control named « Coin ») and, on a computer, « Whole keyboard to the game: Ctrl+Alt+K »
+  (`rrhk_help_special` composes them, translated; the coins only where they count now, `RrhkMachine.coin_slot`: the Neo Geo as
+  an AES says no). Then the console's own controls, as before. The body is measured before it is drawn (drawn once with no
+  renderer, `rr_menu_extent`: its height and the top of each line of text) and drawn clipped to the whole lines between the head
+  and the foot, never past them nor half a line; taller than that (an arcade board or a computer in German, a gun game with its
+  lines), it scrolls a line at a time with Up / Down (the D-pad), with D59's arrows, and opens again at its top. Every key cap
+  is at most `RRHK_HELP_CAP_MAX` (16) characters, one size for every buffer of a cap (`RrhkHelpCap`, « Ctrl+Umschalt+F1 », R26);
+  a longer key is plain text. On a computer whose F1-F10 are its own (D55) every line goes through `rrhk_ctrl_keys` first; the two
+  keys it puts in one cap (« Ctrl+F8/F9  Save | Load ») are two items here, each with its cap. On a computer's own page (Tab) the
+  foot sits on the hint line, above the page's own last line. At the foot, right, one discreet
+  ASCII line: `rr_menu_build_label()`, « Retro-Recomp v1.15.0 », from `RR_RECOMP_VERSION`, which every export already compiles in
+  and the stamps leave out (`compatibility.py`); the help's former « v1.x » at the right of its title is gone. A computer's own
+  page (Tab) is unchanged. Self-test: `tools/hostkit_capabilities_selftest.py` (`help_page_script`: the lines on a gun machine with
+  a wheel game and a Coin control, then with pedals and a computer's keyboard, in English and French, no coins where the slot
+  counts none; the version line's pixels; a 16-character cap; twelve lines of the machine's own: the page scrolls, nothing is
+  drawn between its body and its foot nor below the panel). With `RR_HELP_SHOTS` set it also saves the page of an arcade board
+  (a Coin control, three lines of its own) and of a computer, in English and German, at 1920 x 1080.
+* <a id="d57"></a>**D57 — The menus at 66 %, the options in one list** (Arthur's choices of 6 December 2026: sheet en-jeu/01 **B**,
+  sheet en-jeu/02 **A**; RECAP « En jeu » A, B and G10).
+  * **66 % (G1).** Every menu of the kit (F1, the F2 tiles and pages, the options, Pause, « Quit? », « Give the controller ») is
+    the same drawing at 66 % of the window, centred (`rr_menu_panel_layout`, `RRHK_PANEL_PERCENT`). The unit stays whole, so every
+    edge and letter stays sharp: of the window's own fit s = min(w / 256, h / 192), the whole unit whose share lies in 60 to 75 %,
+    the nearest to 66 % (1920 x 1080: 4, 71 %; 2560 x 1440: 5, 67 %; 3840 x 2160: 7, 62 %; 1366 x 768: 3, 75 %). **1280 x 720
+    has none** (2 is 53 %, 3 is 80 %): the nearest, 2. Never under 2 where the window fits 2 or more (a small window keeps a
+    readable text). The veil covers the panel's canvas only (`rr_menu_begin_panel`, and the two questions' boxes): the game stays
+    visible, undimmed, around it. The start-up
+    plates, notices, the chat and a computer's keypad keep their size. `retro_menu.c` keeps the font of the unit used before, so
+    a frame that draws at both sizes swaps two textures instead of building one.
+  * **One list (G2, G3, G4).** The options are one list in three titled parts, GRAPHICS, MISC, OPTIMISATIONS, with RETRO-RECOMP
+    centred over « Options » (`rrhk_menu_title`). Graphics: F3's Filter, CRT style, LCD style, F4 Display, Screen refresh (D54),
+    Screen format, Sync to display; on a machine with graphics options (D14) the machine's options, Filter, CRT style and CRT picture
+    come first and Restore defaults closes the part (no graphics page, tile or place in the ring any more; F3 opens the list on
+    its first row and closes it). Misc: Settings (D36), Language, Autofire, Vibration, Sound, Volume, Audio filter, Output device, a
+    computer's F-keys, Start-up reminders, Turn badge, Resume, Rewind (D53). Optimisations: Precision, the machine's unlocks,
+    ` Max speed, F12's recording. A machine's own row goes by its icon: a CPU's speed and a sprite row that changes the run (the
+    NES's extra sprites, the Master System's and Game Gear's limit, Enhanced Neo Geo) are unlocks, a picture-only switch (a palette,
+    the TMS9918A machines' flicker reduction) Graphics, anything else Misc. Each row says its function first and its key last, in a
+    cap (« Filter: Sharp pixels [F3] »): the rows keep their catalogue form and the first word, a function key, M or `, becomes the
+    cap. The parts' titles and a row's note are lines of the list: it shows thirteen, scrolls with the selected row (its part's title
+    comes into view with a part's first row), Up and Down go over the whole list, Enter / A / + the next value, - the one before, a
+    click Enter; Left/Right turn the ring as before. What a row says (a 3D machine's graphics note, « Config unavailable »,
+    Precision's notice: notices are not drawn over a menu) shows on the list's hint line until the next change, as the graphics
+    page had it. A shared row the list does not place by name still comes, at the end of Misc.
+  * **Precision (G10).** `RrhkMachine.precision`: a machine whose exact paths are selectable (rule 13) sets it; the row « Precision
+    mode », first of Optimisations, with « Everything exact, without the shortcuts. » under it, changes the run: in a match no
+    seat changes it (a guest: « Set by the host in multiplayer »; the host: « Not during a multiplayer game », until the first
+    machine that sets it brings the host's relaunch). It never undoes an unlock: those stay rows of their own. **No machine sets it yet**: the precision inventory
+    (6 December 2026) finds no exact path a player could select today but the Atari ST's timer D row, which stays its machine's own;
+    each machine joins with its specialist when its exact path is behind a runtime option.
+  * **A key fixed on the way.** The MSX family's « Sprite flicker reduction » row (`RRHK_ROW_SPRITES`) had the key of the kit's CRT
+    style row (D35, `SDL_NUM_SCANCODES + 22`) since 27 November 2026, so the row changed the CRT style; it is `+ 3` now.
+  * Self-tests: `tools/hostkit_capabilities_selftest.py` (`full_script`: the graphics rows in the list, their values, Restore
+    defaults, the parts, a long list scrolled by lines; `graphics_entry_script`: F3 and the Options tile, the ring without a
+    graphics page; `precision_script`: the Precision row, and the panel at 66 % of a 1536 x 1152 window drawn on a software
+    renderer, the game untouched around it), `tools/hostkit_profiles_selftest.py` (Settings, first row of Misc),
+    `tools/hostkit_guns_selftest.py` (the ring's pictures).
+* <a id="d58"></a>**D58 — The ring goes through the F1 page** (Arthur's G5, RECAP « En jeu » C, 6 December 2026: « Gauche/Droite fait le
+  tour de toutes les pages utiles : les joueurs, le volant, le pistolet quand il est actif, les pages de la machine, les options et la
+  page F1 »). The ring of Left/Right, LB/RB and the D-pad is each player's keyboard and gamepad, the wheel and pedals where offered (D46),
+  the machine's own pages (the gun page where the game takes one, D46; DIP switches), the options, then the F1 page, and around again.
+  F1 opens that page wherever the player is, and it turns from there both ways; reached from the F2 tiles, Esc on it comes back to
+  them and F2 closes it with them. Tab does not turn it there: a computer's Tab shows its own shortcuts on that page
+  (`rrhk_computer.inc`). Its foot says « Left/Right: page » beside the version (the keys above already say Esc closes). `rrhk_pages_ring` (`rrhk_options.c`) is the ring's pages, the
+  F1 page included. Self-test: `tools/hostkit_capabilities_selftest.py` (`ring_help_script`: from F1 in play both ways, Tab, the
+  D-pad, from the tiles and back to them).
+* <a id="d59"></a>**D59 — A list that scrolls shows a small arrow** (Arthur, 6 December 2026, relayed by the interface lead: « une
+  petite flèche en bas à droite qui indique qu'il y a des options qu'on peut faire défiler »). Every in-game list with more rows
+  than it shows (the options list, a control page, the F2 tiles past two lines, the gun and pointer page) draws a small gold arrow
+  at its right edge (x 244 to 248): pointing down beside its last shown line while rows lie below, pointing up beside its first
+  while rows lie above; nothing when everything fits. One drawing for every machine, `rr_menu_scroll_marks` (`retro_menu.c`, a few
+  boxes, no image), in place of the former « ^ » and « v » letters. Self-test: `tools/hostkit_capabilities_selftest.py`
+  (`arrows_script`: the options list at its top and its end, the F2 tiles of one line, counted in the picture).
+
+* <a id="d55"></a>**D55 — The computers' function keys are the computers' (R26, choice D)** (Arthur, 6 December 2026, after a request on Discord;
+  the in-game sheet 03 offered A, B and C; Arthur's choice D takes B's Ctrl keys, A's F12 and C's Ctrl+Alt+K). On the
+  computers whose guest has function keys (the Amiga, the Atari ST, the Amstrad CPC, the MSX, the X68000: the machines that set `machine_fkeys`),
+  **F1 to F10 go to the game**, and every Retro-Recomp shortcut is under **Ctrl**: Ctrl+F1 help, Ctrl+F2 the menu, Ctrl+F3 the filter or the graphics
+  page, Ctrl+F4 the display mode, Ctrl+F5 fast loading, Ctrl+F6 autofire, Ctrl+F7 the language, Ctrl+F8 and Ctrl+F9 the quick states,
+  Ctrl+Shift+F1 restart, Ctrl+F12 the fallback hints. **F12 also opens the menu** (and closes it), as Ctrl+F2 does; F11 stays the Pause. A
+  function key is still Retro-Recomp's inside a menu and in a multiplayer session (no function key reaches the guest there). **Ctrl+Alt+K
+  stays as it is** (the whole keyboard to the computer, with the same Ctrl+F keys for the kit as before, never changed by this), and the
+  Amiga's HELP stays on Insert. The consoles and the arcade boards are unchanged.
+  * **How.** The rule already existed as an options row, « F1-F10 keys: Retro-Recomp / <the computer> » (`rr_options_keyboard`,
+    `fkeys_machine`): it was off by default and only the X68000, the Amiga, the Atari ST and the MSX (F1-F5) offered it. It is now **on by
+    default** on the five computers that have function keys (`native/game_options.h`: absent means the computer's; a player's own `fkeys_machine=0` is kept), the CPC, the
+    MSX set `machine_fkeys = 10` like the others, and the last guest function key is read from `machine_fkeys` in `rrhk_computer.inc`.
+    **A key must never reach neither side** (the review of this decision): only the keys the guest HAS go to it. The CPC maps F1-F9 and F10
+    to its f1-f9 and f0 (the keypad's keys press them as before), the MSX maps F1-F5 and sends F6-F10 as Shift+F1-F5, the Amiga, the Atari ST
+    and the X68000 have all ten; **the ZX Spectrum has no function key** (`machine_fkeys = 0`) and keeps every F key for Retro-Recomp, F12
+    included, exactly as before this decision. The help's second page says what the CPC's and the MSX's keys press.
+  * **A host shortcut stays whole.** A function key the host took when it went down stays the host's until it is let go (so letting Ctrl go
+    first does not hand the F key to the guest), and the Ctrl of that shortcut is not the guest's while it is held (it would press SYMBOL SHIFT on
+    the Spectrum, CTRL at an MSX boot, a fire key elsewhere). The few frames between the Ctrl press and the F key cannot be taken back: Ctrl is the
+    guest's own key and a game may read it in that time. Ctrl is taken only when it is what made the key the host's: on the Spectrum (whose F keys are the host's with or without Ctrl) a
+    SYMBOL SHIFT held while F8 is tapped stays held.
+  * **The same words everywhere.** `rrhk_ctrl_keys` puts `Ctrl+` before the function keys a text names (help page, options rows, the notice of the
+    fallback hints) while `rrhk_fkeys_guest()` holds; it holds with the row on the computer's keys and also with full typing (Ctrl+Alt+K), where
+    F1-F10 are the guest's whatever the row says. F12 acts as the menu only from a real key press, never from an options row: the row « F12 Record
+    fallback hints » toggles the hints, on a gamepad too. The row remains, to give the keys back to Retro-Recomp; with it set so, F12 is the fallback hints again (the kit's
+    own F12). `rrhk_fkeys_guest()` (`rrhk_events.c`) says which of the two rules holds.
+  * **What says the keys.** The F1 help page puts `Ctrl+` before each Retro-Recomp function key it names while `rrhk_fkeys_guest()` is true
+    (`rrhk_ctrl_keys` in `rrhk_menu.c`: F1 to F10 and F12, with a modifier before ("Shift+F1" is Ctrl+Shift+F1); not F11), so no machine has a
+    text of its own to keep in step and the translations stay the catalogue's; the machine's own lines (« F5 Fast loading », the MSX's
+    sprite row) follow. The second page of the computers, the start-up reminder (`rrhk_main.c`, and `rrc_start_notice` for the CPC, the MSX
+    and the Spectrum) and the notice of Ctrl+Alt+K say the same. The five-language catalogue is left alone, as it was for the other computer
+    texts: the new computer-only lines go through `rrhk_tr` (English and French).
+  * **Self-tests.** `tools/hostkit_capabilities_selftest.py` (`computer_fkeys_script`, `console_fkeys_script`): F12 and Ctrl+F2 open the
+    tiles on a machine with `machine_fkeys`, Ctrl+F12 does not, and on a console F12 does nothing and F2 opens them;
+    `tools/game_options_selftest.py` (`computer_keys`: the default, the row's two values, F11 and F12);
+    `tests/x68000_menu_harness.c` and `x68000_controls_harness.c` (F1-F10 reach the guest, Ctrl+F8/F9 do not, held Ctrl+F5 is fast
+    loading, `rrhk_fkeys_guest`); `tools/hostkit_padkeys_selftest.py` compiles the five adapters and checks each F1-F10 key goes to exactly one side, the latch of a
+    host shortcut and the guest's Ctrl; `computer_fkeys_script` also checks the row « F12 Record fallback hints » (`feedback_row_script`).
+  * **Not decided here.** In full typing (Ctrl+Alt+K) Ctrl+F1-F12 still reach the kit, so a game that reads Ctrl+F keys itself cannot
+    have them; if Arthur wants those to reach the guest in full typing, the host would then have F12 and the Ctrl+Alt chords only.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

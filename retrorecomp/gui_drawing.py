@@ -602,6 +602,15 @@ def _toolbar_styles(style):
     style.map('Convert.Toolbar.TButton',
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
                            ('!disabled', c['gold'])])
+    # Report a problem (Arthur, 6 Dec 2026, U2): a plain pictogram with no frame, the window's own background, and no yellow even
+    # under the pointer: a light highlight there, nothing else.
+    style.configure('Plain.Toolbar.TButton', background=c['background'], bordercolor=c['background'],
+                    lightcolor=c['background'], darkcolor=c['background'], focuscolor=c['text'], relief='flat')
+    style.map('Plain.Toolbar.TButton',
+              background=[('disabled', c['background']), ('pressed', c['selected']), ('active', c['hover'])],
+              bordercolor=[('disabled', c['background']), ('pressed', c['selected']), ('active', c['hover'])],
+              lightcolor=[('pressed', c['selected']), ('active', c['hover'])],
+              darkcolor=[('pressed', c['selected']), ('active', c['hover'])])
     style.map('Feature.Toolbar.TButton',
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
                            ('!disabled', c['gold'])],

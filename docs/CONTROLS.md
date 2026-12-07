@@ -100,7 +100,7 @@ F1 in a game lists the keys of that game, as you set them. The machines in devel
 | MSX, MSX2, MSX2+ | [here](#msx-and-msx2) | [MSX.md](MSX.md#4-controls) |
 | SG-1000 | [here](#sg-1000) | [SG1000.md](SG1000.md#4-controls) |
 | ColecoVision | [here](#colecovision) |  |
-| Sharp X68000 | [function keys](#computer-function-keys-x68000), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
+| Sharp X68000 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
 | Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
 | Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer) |  |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
@@ -231,9 +231,10 @@ The MSX1 and MSX2 profiles share these controls. The MSX2 picture is 544 x 228.
 
 Joystick 1 is on the **arrow keys**, which also press the MSX cursor keys. Trigger A is **D** (it also presses the SPACE key) and trigger B is **S**.
 **Start** (Enter, pad Start) presses the MSX SPACE key and **Select** (right Shift, pad Back) presses the MSX **F1**; on a controller, the D-pad moves and A and
-B are the triggers. **Ctrl+Alt+K** hands the whole keyboard to the MSX (the same switch as on the other computers; F1 to F5 then go to the MSX, and the help is
-at Ctrl+F1). The F2 pages, autofire (F6) and the speed and sound controls are the common ones. **Sprite flicker reduction** (off by default, picture only) is a row of
-the F2 options page, not F5: F5 held stays fast loading, as on the other computers. F8 saves a quick state and F9 loads it, refused when the cartridge, the BIOS, the options or the build differ. See
+B are the triggers. **Ctrl+Alt+K** hands the whole keyboard to the MSX (the same switch as on the other computers). F1 to F5 are the MSX's own keys, and the host's
+shortcuts are under Ctrl (Ctrl+F1 help, and so on; [Computer function keys](#computer-function-keys-the-computers)). The F2 pages (also on F12), autofire (Ctrl+F6) and the
+speed and sound controls are the common ones. **Sprite flicker reduction** (off by default, picture only) is a row of
+the F2 options page, not F5: Ctrl+F5 held stays fast loading, as on the other computers. Ctrl+F8 saves a quick state and Ctrl+F9 loads it, refused when the cartridge, the BIOS, the options or the build differ. See
 [MSX.md](MSX.md#4-controls).
 
 ### SG-1000
@@ -297,21 +298,23 @@ first). No console of this release declares any of them, so nothing below appear
   still does). Each player's gamepad page of F2 ends with a **Stick dead zone** row: Enter steps it by 5% up to 30%, Delete
   sets it back to 0% (the default: the raw stick). Kept as `deadzone` in `[<Console>.Gamepad.PlayerN]`.
 - **More controls**: a pad of up to twenty controls (seventeen on a PlayStation). A control page of F2 then shows fourteen rows at
-  a time and scrolls with Up/Down (`^` and `v` at the right edge say more rows lie above or below). Where the machine's pad has
+  a time and scrolls with Up/Down (small arrows at the right edge say more rows lie above or below). Where the machine's pad has
   L2 and R2, the triggers of the controller can be those buttons (bindable in F2 by pulling them; the machine's defaults may put
   them there). Only a trigger that is **bound** to a control of player 1 stops being the fast-forward or maximum-speed control;
   an unbound trigger keeps it, and Tab and the backquote key always do.
-- **More options**: the options page of F2 shows fourteen rows at a time and scrolls the same way when a machine adds more.
-- **Filter on the graphics page**: sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth are pixel-art
+- **More options**: F2's options are one list in three parts, Graphics, Misc and Optimisations (HOST_KIT D57); it shows thirteen
+  lines at a time and scrolls the same way.
+- **Filter in the Graphics part**: sharp pixels, scanlines, CRT flat and CRT curved. Scale2x and xBR smooth are pixel-art
   filters and are not offered on a 3D machine (since 1.11.1; a saved one reads as sharp pixels). Scanlines need a window at
   least twice as tall as the picture's rows and a picture of 300 lines or fewer (since 1.11.1, every machine: a 480-line
   picture has no dark lines); otherwise the Filter row says "(not at this size)" and the picture is shown without the filter.
 - **Vibration**: a row **Vibration: ON/OFF** of the options page, on by default, the same setting for every such machine
   (`[Manettes] rumble`).
-- **F3, the graphics page**: one row per option of the machine's renderer (internal resolution and the like; Left/Right or
-  Enter/A change it at once), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row,
+- **F3, the Graphics part of the options**: F3 opens the options list on it (since the next release; before, a page of its own).
+  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row,
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
-  the CRT look; **Console resolution** reduces it to the console's lines first, a television picture), and **Restore defaults**.
+  the CRT look; **Console resolution** reduces it to the console's lines first, a television picture), and **Restore graphics
+  defaults**.
   Esc, B or F3 closes it; the game waits meanwhile. Kept under `[<Console>.Video]`.
 - **Change disc**: a control of the F2 pages like the others (its default key is the machine's); in play it takes the next
   disc, after the last the first, and shows "Disc 2/3".
@@ -404,7 +407,7 @@ combination already has F10 keeps it: Screenshot then starts without a key.
   times, so that the picture is not squashed; nothing is smoothed. A file that would pass 3840 x 2160 pixels this way (a high internal resolution) keeps
   the machine's own rows and columns, and looks squashed.
 - It does nothing under a menu. The game does not wait: the file is written by a thread of its own.
-- On a computer that has the function keys (the F1-F10 row, or the full guest typing), F10 is the computer's and **Ctrl+F10** is the
+- On a computer (F1-F10 are the computer's), F10 is the computer's and **Ctrl+F10** is the
   screenshot; any other key chosen for it is the computer's while the full guest typing is on.
 
 ### Wheels and pedals
@@ -468,17 +471,23 @@ game with a mouse ([HOST_KIT D47](HOST_KIT.md#d47)). Nobody has tried a real pad
   DS4Windows looks like an Xbox pad: no gyro, no touchpad, no row.
 - **Pads tried by a hand:** none yet.
 
-### Computer function keys (X68000)
+### Computer function keys (the computers)
 
-Some computer games need F1–F10 themselves. The X68000 options page has a row
-**F1-F10 keys: Retro-Recomp / X68000**, off (Retro-Recomp) by default and saved
-as `[X68000.Options] fkeys_machine` in `datas/Retro-Recomp.ini`. Set to X68000,
-F1–F10 reach the computer and **Ctrl+F1 to Ctrl+F12** reach Retro-Recomp:
-Ctrl+F2 opens F2, Ctrl+Shift+F1 restarts, Ctrl+F8/F9 save and load, a held
-Ctrl+F5 accelerates loading. F11 (pause) and F12, absent from the X68000
-keyboard, keep working without Ctrl, and every function key acts on Retro-Recomp
-while a menu is open. Ctrl+F1–F12 also work with the row on Retro-Recomp and in
-full guest typing (Ctrl+Alt+K), which sends F1–F10 to the computer on the X68000, the Amiga and the Atari ST; the help is then at Ctrl+F1 or Ctrl+Alt+H.
+On the computers (the Amiga, the Atari ST, the Amstrad CPC, the MSX and the X68000) **F1 to F10 are the computer's own**
+(Arthur, 6 December 2026, after a request on Discord: many computer games use them, Pinball Dreams picks its table with F1 to F4), and every
+Retro-Recomp shortcut is under **Ctrl**: Ctrl+F1 help, Ctrl+F2 the controls and options, Ctrl+F3 the filter or the graphics page, Ctrl+F4 the
+display mode, Ctrl+F5 fast loading (held), Ctrl+F6 autofire, Ctrl+F7 the language, Ctrl+F8 and Ctrl+F9 quick save and load, Ctrl+Shift+F1 restart,
+Ctrl+F12 the fallback hints. **F12 also opens the menu** (and closes it), as Ctrl+F2 does; **F11 pauses**, and a function key does what it does
+for Retro-Recomp while a menu is open. The consoles and the arcade boards are unchanged (F1, F2, F8...). **Ctrl+Alt+K** still gives the whole
+keyboard to the computer; the Amiga's HELP key stays on Insert. Only the keys a computer really has go to it: the CPC's F1 to F9 and F10 press its
+f1 to f9 and f0, the MSX's F1 to F5 its own and F6 to F10 its Shift+F1 to Shift+F5, and **the ZX Spectrum, which has none, keeps every function
+key for Retro-Recomp** (F1 help, F2 menu, F8/F9 states...). A shortcut under Ctrl keeps its Ctrl: the computer's own Ctrl key (SYMBOL SHIFT on the
+Spectrum, CTRL on the MSX) is not pressed while a Retro-Recomp shortcut is held, and an F key taken by the host stays the host's until you let it go.
+
+The options page has a row **F1-F10 keys: X68000 / Retro-Recomp** (the computer's name), on the computer by default and saved as
+`fkeys_machine` in the machine's `[<Machine>.Options]` section of `datas/Retro-Recomp.ini`; set to Retro-Recomp, the keys are the former ones
+(F1 help, F2 menu...) and F12 is the fallback hints again. A player who had chosen Retro-Recomp's keys on the X68000 keeps that choice.
+The start-up reminder and the help page name the keys that apply. Ctrl+F1-F12 also work in full guest typing (Ctrl+Alt+K).
 
 ### Keyboard games on a computer
 

@@ -41,7 +41,7 @@ def ready() -> str | None:
 # The computers' adapters and where their headers are; the ST's and the X68000's frontends need libretro.h (the pinned Geolith checkout); the X68000's own
 # adapter is checked by tests/test_x68000_controls.py, inside its frontend.
 ADAPTERS = {'zxs': ('zxs_machine', 'ay38910'), 'msx': ('msx_machine', 'tms9918', 'ay38910', 'ym_opl', 'k051649'), 'cpc': ('cpc_machine', 'ay38910', 'upd765'),
-            'amiga': ('amiga_machine',), 'atarist': ('atarist_machine',)}
+            'amiga': ('amiga_machine',), 'amiga_cd32': ('amiga_machine',), 'atarist': ('atarist_machine',)}
 LIBRETRO = ROOT / '.deps/geolith-libretro/deps/libretro-common/include'
 
 
@@ -71,13 +71,14 @@ def cmake_text() -> str:
 
 def adapter_target(native: str, name: str) -> list[str]:
     source, target = (ROOT / 'tools/hostkit_padkeys/adapters.c').as_posix(), f'adapter_{name}'
+    defines = 'PADKEYS_AMIGA PADKEYS_CD32' if name == 'amiga_cd32' else f'PADKEYS_{name.upper()}'     # a CD32 install's table
     folders = ' '.join(f'"{folder}"' for folder in (native, f'{native}/hostkit/adapters', *(f'{native}/{part}' for part in ADAPTERS[name]),
                                                     *([LIBRETRO.as_posix()] if name == 'atarist' else ())))
     return [f'add_library({target}_unused OBJECT "{source}")',
-            f'target_compile_definitions({target}_unused PRIVATE PADKEYS_UNUSED PADKEYS_{name.upper()})',
+            f'target_compile_definitions({target}_unused PRIVATE PADKEYS_UNUSED {defines})',
             f'add_executable({target} "{source}" $<TARGET_OBJECTS:kit> $<TARGET_OBJECTS:{target}_unused>)',
             f'target_include_directories({target} PRIVATE {folders})',
-            f'target_compile_definitions({target} PRIVATE _CRT_SECURE_NO_WARNINGS PADKEYS_{name.upper()})',
+            f'target_compile_definitions({target} PRIVATE _CRT_SECURE_NO_WARNINGS {defines})',
             f'target_link_libraries({target} PRIVATE SDL2::SDL2-static)',
             f'if(MSVC)\n  target_compile_options({target} PRIVATE /w)\nelse()\n  target_compile_options({target} PRIVATE -w)\n'
             f'  target_link_libraries({target} PRIVATE m)\nendif()']

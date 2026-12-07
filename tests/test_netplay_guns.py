@@ -21,11 +21,11 @@ class PipeTests(unittest.TestCase):
     def test_the_numbers_are_the_headers(self):
         header = (ROOT / 'native/hostkit/hostkit_session.h').read_text(encoding='utf-8')
         self.assertIn(f'RRHK_SESSION_ABI {pipe.ABI}', header)
-        self.assertEqual(pipe.ABI, 10)
+        self.assertEqual(pipe.ABI, 11)
         self.assertIn(f'RRHK_POINTER_BYTES = {pipe.POINTER_BYTES}', header)
         self.assertIn(f'RRHK_RUN_POINTER = {pipe.RUN_POINTER}', header)
         self.assertIn(f'RRHK_CAP_GUN_PAD = {pipe.CAP_GUN_PAD}', header)
-        self.assertEqual(wire.PROTO, 4)
+        self.assertEqual(wire.PROTO, 5)
         self.assertEqual((wire.POINTER_BYTES, wire.POINTER_LIMIT, wire.POINTER_BITS, wire.NO_POINTER),
                          (pipe.POINTER_BYTES, pipe.POINTER_LIMIT, pipe.PTR_BITS, pipe.NO_POINTER))
         self.assertEqual((seat_map.NO_POINTER, seat_map.POINTER_OFFSCREEN), (pipe.NO_POINTER, pipe.PTR_OFFSCREEN))

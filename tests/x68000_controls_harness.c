@@ -5,6 +5,7 @@
  * written into SDL's own array (SDL_PushEvent does not change OS keys). */
 #include <SDL.h>
 #define main rr_unused_frontend_main
+#define RR_X68K_PAD_KEYS_CHECK 1     /* compile the adapter's reader of a game's reviewed pad keys (Pinball Pinball) */
 #include "../native/x68000_reference/reference_host.c"
 /* The kit functions the harness drives directly (clang refuses implicit declarations). */
 #include "hostkit/hostkit_internal.h"
@@ -33,6 +34,69 @@ static void focus_event(unsigned kind){SDL_Event e;memset(&e,0,sizeof(e));e.type
 static SDL_JoystickID instance(unsigned p){return rrhk_ui()->pads[p]?SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(rrhk_ui()->pads[p])):-1;}
 static int joy(unsigned port,unsigned id){return input_state(port,RETRO_DEVICE_JOYPAD,0,id);}
 static int guest_key(unsigned id){return input_state(0,RETRO_DEVICE_KEYBOARD,0,id);}
+/* Two layouts of our own for key_places.h, by the key each place types without Shift: a US keyboard, and a French AZERTY one whose
+ * digit row stays digits (as SDL keeps it). Pinball Pinball's player had no « / » on his French keyboard (7 December 2026). */
+static SDL_Keycode key_at[SDL_NUM_SCANCODES];
+static void layout_us(void){
+    static const struct{SDL_Scancode scan;char key;} signs[]={{SDL_SCANCODE_MINUS,'-'},{SDL_SCANCODE_EQUALS,'='},{SDL_SCANCODE_LEFTBRACKET,'['},
+        {SDL_SCANCODE_RIGHTBRACKET,']'},{SDL_SCANCODE_BACKSLASH,'\\'},{SDL_SCANCODE_SEMICOLON,';'},{SDL_SCANCODE_APOSTROPHE,'\''},
+        {SDL_SCANCODE_GRAVE,'`'},{SDL_SCANCODE_COMMA,','},{SDL_SCANCODE_PERIOD,'.'},{SDL_SCANCODE_SLASH,'/'}};
+    unsigned i;memset(key_at,0,sizeof key_at);
+    for(i=0;i<26;i++)key_at[SDL_SCANCODE_A+i]='a'+i;
+    for(i=0;i<9;i++)key_at[SDL_SCANCODE_1+i]='1'+i;
+    key_at[SDL_SCANCODE_0]='0';
+    for(i=0;i<sizeof signs/sizeof signs[0];i++)key_at[signs[i].scan]=signs[i].key;
+}
+static void layout_fr(void){
+    layout_us();
+    key_at[SDL_SCANCODE_Q]='a';key_at[SDL_SCANCODE_A]='q';key_at[SDL_SCANCODE_W]='z';key_at[SDL_SCANCODE_Z]='w';
+    key_at[SDL_SCANCODE_M]=',';key_at[SDL_SCANCODE_SEMICOLON]='m';key_at[SDL_SCANCODE_COMMA]=';';key_at[SDL_SCANCODE_PERIOD]=':';
+    key_at[SDL_SCANCODE_SLASH]='!';key_at[SDL_SCANCODE_GRAVE]=178;key_at[SDL_SCANCODE_MINUS]=')';key_at[SDL_SCANCODE_LEFTBRACKET]='^';
+    key_at[SDL_SCANCODE_RIGHTBRACKET]='$';key_at[SDL_SCANCODE_APOSTROPHE]=249;key_at[SDL_SCANCODE_BACKSLASH]='*';
+}
+static SDL_Keycode fake_key_of(SDL_Scancode scan){return key_at[scan];}
+static SDL_Scancode fake_scan_of(SDL_Keycode key){
+    int scan;for(scan=1;scan<SDL_NUM_SCANCODES;scan++)if(key_at[scan]==key)return (SDL_Scancode)scan;
+    return SDL_SCANCODE_UNKNOWN;
+}
+static SDL_Scancode printable(unsigned id){return rr_x68k_printable_scan(id,fake_scan_of,fake_key_of);}
+static void sign_place_checks(void){
+    layout_us();
+    check(printable(RETROK_SLASH)==SDL_SCANCODE_SLASH&&printable(RETROK_PERIOD)==SDL_SCANCODE_PERIOD&&printable(RETROK_z)==SDL_SCANCODE_Z,
+          "on a US keyboard every sign and letter is the key that types it");
+    layout_fr();
+    check(printable(RETROK_SLASH)==SDL_SCANCODE_SLASH,"on AZERTY « / » is read on « ! », the X68000's own place for it");
+    check(printable(RETROK_PERIOD)==SDL_SCANCODE_PERIOD&&printable(RETROK_MINUS)==SDL_SCANCODE_MINUS&&printable(RETROK_QUOTE)==SDL_SCANCODE_APOSTROPHE,
+          "on AZERTY « . », « - » and « ' » (Shift or the digit row there) are read at their US places");
+    check(printable(RETROK_SEMICOLON)==SDL_SCANCODE_COMMA&&printable(RETROK_COMMA)==SDL_SCANCODE_M&&printable(RETROK_m)==SDL_SCANCODE_SEMICOLON&&
+          printable(RETROK_z)==SDL_SCANCODE_W&&printable(RETROK_EQUALS)==SDL_SCANCODE_EQUALS,
+          "on AZERTY a sign or letter the layout types stays where it is printed");
+    key_at[SDL_SCANCODE_SLASH]='q';key_at[SDL_SCANCODE_A]=0;
+    check(printable(RETROK_SLASH)==SDL_SCANCODE_UNKNOWN&&printable(RETROK_q)==SDL_SCANCODE_SLASH,
+          "a sign's US place that types a letter the X68000 reads is left to that letter");
+}
+/* Pinball Pinball's reviewed keys (native/x68000_reference/pad_keys.json), as the converter writes them into the payload. */
+static void pinball_pad_key_checks(void){
+    const uint8_t *keys=x_pad_key_defaults("Button A\tZ\nButton B\t_\nKey 3\tZ\nKey 4\t_\nKey 1\tSH\nStart\tSPC\n");
+    unsigned p,kept=0,a;
+    check(keys!=NULL,"a game's reviewed pad keys are read");
+    if(!keys)return;
+    for(p=0;p<2;p++)
+        check(keys[p*X_ACTIONS+X_A]==SDL_SCANCODE_Z&&keys[p*X_ACTIONS+X_B]==SDL_SCANCODE_INTERNATIONAL1&&
+              keys[p*X_ACTIONS+X_KEY1+2]==SDL_SCANCODE_Z&&keys[p*X_ACTIONS+X_KEY1+3]==SDL_SCANCODE_INTERNATIONAL1&&
+              keys[p*X_ACTIONS+X_KEY1]==SDL_SCANCODE_LSHIFT&&keys[p*X_ACTIONS+X_ENTER]==SDL_SCANCODE_SPACE,
+              p?"player 2's controls press the same keys":"Pinball Pinball: A and L1 the left flippers (Z), B and R1 the right ones (_), X the plunger, Start SPACE");
+    for(a=0;a<2*X_ACTIONS;a++)kept+=keys[a]!=0;
+    check(kept==12,"no other control of either player gets a key");
+    check(!x_pad_key_defaults("Button C\tZ\nButton A\tNOKEY\n")&&!x_pad_key_defaults("")&&!x_pad_key_defaults("Button A Z\n"),
+          "an unknown control, an unknown key or a line without its tab gives the joystick back");
+    /* The key a control holds reaches the machine: the right flipper « _ » from the pad, nothing from the PC keyboard. */
+    release_all();memset(ca.pad_key,0,sizeof ca.pad_key);input_focus=true;guest_keyboard=false;
+    check(!guest_key(RETROK_UNDERSCORE),"« _ » is up while no control holds it");
+    ca.pad_key[SDL_SCANCODE_INTERNATIONAL1]=1;
+    check(guest_key(RETROK_UNDERSCORE)&&!guest_key(RETROK_SLASH),"a control holding « _ » presses the X68000's « _ » and nothing else");
+    memset(ca.pad_key,0,sizeof ca.pad_key);
+}
 int main(void){
     int first,second;SDL_Joystick*virtual_pad[2]={0};SDL_JoystickID ids[2];unsigned i;
     SDL_SetMainReady();SDL_setenv("SDL_VIDEODRIVER","dummy",1);SDL_setenv("SDL_AUDIODRIVER","dummy",1);
@@ -85,9 +149,12 @@ int main(void){
     check(key_scan(RETROK_z)==(unsigned)SDL_GetScancodeFromKey(SDLK_z),"guest keyboard Z follows SDL logical layout rather than US physical position");
     held()[SDL_GetScancodeFromKey(SDLK_w)]=1;
     check(guest_key(RETROK_w)==1&&guest_key(RETROK_z)==0,"logical W and Z stay distinct for guest keyboard");
-    /* F8 and F9 belong to the kit unless full typing hands them to the guest. */
+    /* F1-F10 are the computer's (R26, Arthur 6 December 2026); under Ctrl, F8 and F9 are the kit's save and load. */
     release_all();held()[SDL_SCANCODE_F8]=held()[SDL_SCANCODE_F9]=1;guest_keyboard=false;key_event(SDLK_F8,KMOD_NONE);key_event(SDLK_F9,KMOD_NONE);
-    check(!guest_key(RETROK_F8)&&!guest_key(RETROK_F9),"F8 and F9 are reserved for the host's save/load by default");
+    check(guest_key(RETROK_F8)&&guest_key(RETROK_F9),"F8 and F9 reach the guest by default");
+    SDL_SetModState(KMOD_LCTRL);
+    check(!guest_key(RETROK_F8)&&!guest_key(RETROK_F9),"Ctrl+F8 and Ctrl+F9 are the host's save/load");
+    SDL_SetModState(KMOD_NONE);
     held()[SDL_SCANCODE_ESCAPE]=1;
     check(!guest_key(RETROK_ESCAPE),"frontend Escape cannot pause a game after a menu closes");
     key_event(SDLK_k,(SDL_Keymod)(KMOD_CTRL|KMOD_ALT));
@@ -128,9 +195,12 @@ int main(void){
     guest_keyboard=false;rrhk_ui()->keys[0][X_A]=SDL_GetScancodeFromKey(SDLK_w);release_all();rrhk_ui()->autofire=0;rrhk_autofire_reset();
     /* F5 held accelerates presentation. */
     held()[SDL_SCANCODE_F5]=1;
-    check(x_fast_forward(),"holding F5 accelerates presentation without changing guest controls");
+    check(!x_fast_forward()&&guest_key(RETROK_F5),"F5 alone is the guest's");
+    SDL_SetModState(KMOD_LCTRL);
+    check(x_fast_forward()&&!guest_key(RETROK_F5),"holding Ctrl+F5 accelerates presentation without changing guest controls");
+    SDL_SetModState(KMOD_NONE);
     guest_keyboard=true;check(!x_fast_forward(),"full computer keyboard keeps F5 for the guest");
-    guest_keyboard=false;rrhk_ui()->menu=1;check(!x_fast_forward(),"menus suppress fast loading");rrhk_ui()->menu=0;
+    guest_keyboard=false;SDL_SetModState(KMOD_LCTRL);rrhk_ui()->menu=1;check(!x_fast_forward(),"menus suppress fast loading");rrhk_ui()->menu=0;SDL_SetModState(KMOD_NONE);
     held()[SDL_SCANCODE_F5]=0;
     loading_holdoff=0;RRLoading loading={0};
     check(!rr_loading_update(&loading,1,123)&&!rr_loading_update(&loading,1,123),"one active transfer does not accelerate a changing scene");
@@ -227,6 +297,7 @@ int main(void){
     rrhk_close_pads();
     SDL_JoystickClose(virtual_pad[1]);SDL_JoystickDetachVirtual(second);
     SDL_JoystickClose(virtual_pad[0]);SDL_JoystickDetachVirtual(first);
+    sign_place_checks();pinball_pad_key_checks();
     SDL_DestroyWindow(probe);SDL_Quit();
     printf("{\"suite\":\"SDL virtual controller and frontend callbacks\",\"checks\":%u,\"failures\":%u,\"keyboard_boundary_injection\":true}\n",checks,failures);
     return failures?1:0;

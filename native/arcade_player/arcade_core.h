@@ -20,7 +20,8 @@ typedef struct {
      * 0 everywhere is at rest: a seat without a pad, in a menu or neutral in a session, presses nothing. */
     int16_t axis[ARCADE_SEATS][4];
 } ArcadeHeld;
-/* Where a control goes in a live frame, in integers, so that every PC of a session agrees. The stick wins over the keys while it is moved.
+/* Where a control goes in a live frame, in integers, so that every PC of a session agrees. A held key or button wins over the stick, which moves the control only while
+ * nothing digital does: a pad's stick never rests at exactly 0 (7 December 2026).
  * - Wheel, stick: the left stick gives the position; Left and Right (Up and Down) move it by `key_delta` a frame, and it comes back as fast when they are let go.
  * - Pedal: word 2 the accelerator, word 3 the brake, or a button the game does not use (ArcadeAnalog.more); a key adds `key_delta` a frame, and let go it falls.
  * - Throttle: the right stick's Y (in a set without pedals) or two buttons the game does not use (`more`, `less`) move it by up to `key_delta` a frame; it stays where it is put.

@@ -129,6 +129,8 @@ NOT_INPUTS = (
     'native/amiga_machine/amiga_display_checks.cpp',
     # tools/amiga_rollback_selftest.py (a multiplayer session's in-process snapshot on an authored slave): the same, a check, never in a game.
     'native/amiga_machine/amiga_rollback_checks.cpp',
+    # tools/amiga_cd32_pad_selftest.py (the CD32 pad's seven buttons read through an authored slave): the same, a check, never in a game.
+    'native/amiga_machine/amiga_cd32_pad_checks.cpp',
     # Stage 7's bus model in shadow (after 1.7.3): compiled into the display self-test and, on request (RR_AMIGA_SHADOW, off by default),
     # into a private reference player; never into a game while it controls nothing. It joins the Amiga's game files when it takes control.
     'native/amiga_machine/amiga_bus.h', 'native/amiga_machine/amiga_bus.cpp',

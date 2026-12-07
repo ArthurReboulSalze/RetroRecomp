@@ -13,6 +13,7 @@ from .dialogs import center_dialog
 from .ui_fonts import scaled
 from .rounded_ui import RoundButton
 from . import tk_later
+from .netplay import late_join, seat_map
 from .multiplayer_common import (CHAT_MAX, SHARINGS, GUN_MODES, LINK, MODES, CHECKS, BLOCKING_CHECKS, BACKS, NOTICES,
                                  REASONS, ERRORS, PHRASES, FIREWALL_CAUSES, REACH, PATHS, CARD, CARD2, DEEP, BG,
                                  SEAT_COLOURS, STATE_DOTS, open_firewall_settings, handheld, shared_only,
@@ -26,7 +27,10 @@ class MultiplayerLobby:
 
     def build_lobby(self):
         page = self.page('lobby')
-        _row, self.room_line = self.head(page, text='')
+        room_row, self.room_line = self.head(page, text='')
+        # a match that runs: its open seats and spectators, plain muted text beside the title (lobby 7)
+        self.late_count = self.label(room_row, text='', muted=True, size=10)
+        self.late_count.pack(side='left', padx=(12, 0), pady=(4, 0))
         self.banner_card = ttk.Frame(page, style='MpBanner.TFrame', padding=(14, 8))
         self.banner = tk.Label(self.banner_card, text='', bg=COLORS['selected'], fg=COLORS['text'],
                                font=(self.font, 10, 'bold'), anchor='w', justify='left', wraplength=scaled(page, 820))
@@ -144,6 +148,19 @@ class MultiplayerLobby:
         self.auto_readied = None            # the pick (selection, last match) this window already said ready for
         self.auto_ready_box = ttk.Checkbutton(card, text=self.tr('mp_auto_ready'), variable=self.auto_ready,
                                               style='MpCard.TCheckbutton', command=self.auto_ready_changed)
+        # a match that runs takes a member (lobby 7): the host keeps seats open (only a proven machine, never a link cable:
+        # hidden otherwise, never greyed), a waiting guest asks to play or to watch (the host only sees it)
+        self.keep_open = tk.BooleanVar(value=True)
+        self.keep_open_offered = False
+        self.keep_open_box = ttk.Checkbutton(card, text=self.tr('mp_keep_open'), variable=self.keep_open,
+                                             style='MpCard.TCheckbutton', command=lambda: self.draw_lobby(self.controller.model)
+                                             if self.controller is not None else None)
+        self.ask_row = tk.Frame(card, bg=CARD)
+        self.ask_buttons = {}
+        for want in ('play', 'watch'):
+            self.ask_buttons[want] = ttk.Button(self.ask_row, text=self.tr('mp_ask_' + want), style='MpSoft.TButton',
+                                                command=lambda w=want: self.ask_host(w))
+        self.late_view = {'vacant': 0, 'watchers': 0, 'notes': set(), 'free': 0, 'offered': False}
         row = tk.Frame(card, bg=CARD)
         row.pack(anchor='w', fill='x', pady=(2, 0))
         self.link_bars = tk.Label(row, bg=CARD)
@@ -345,9 +362,24 @@ class MultiplayerLobby:
     def launch(self):
         if self.controller is None:
             return
-        refusal = self.controller.launch({}, need_ready=True)
+        refusal = self.controller.launch({}, need_ready=True, keep_open=self.keep_open_offered and self.keep_open.get())
         if refusal:
             self.note_line(self.tr('mp_launch_refused'))
+
+    def let_in(self, guest):
+        if self.controller is not None and self.role == 'host':
+            self.controller.let_in(guest)
+
+    def let_watch(self, guest):
+        if self.controller is not None and self.role == 'host':
+            self.controller.watch(guest)
+
+    def ask_host(self, want):
+        """A waiting guest's ask: pressed, the same button withdraws it."""
+        if self.controller is None:
+            return
+        mine = next((p for p in self.controller.model.players if p.get('guest') == self.controller.model.me), {})
+        self.controller.ask('none' if mine.get('asked') == want else want)
 
     def note_line(self, text):
         self.chat_text.configure(state='normal')
@@ -383,6 +415,7 @@ class MultiplayerLobby:
             invite = getattr(model, 'key', None) or model.invitation or self.invitation_text
             errors = list(model.errors)
             matches = [dict(match) for match in model.matches]
+            vacant, late_events = getattr(model, 'vacant', 0), list(getattr(model, 'late', ()))
             firewall = getattr(model, 'firewall', None)
             why, network = getattr(model, 'firewall_cause', ''), getattr(model, 'firewall_network', '')
             self.room_fields = {'address': address, 'public': getattr(model, 'public', None),
@@ -393,6 +426,24 @@ class MultiplayerLobby:
         self.seats_max = seats_max
         host_name = next((p.get('name', '') for p in players if p.get('seat', -1) == 0), '')
         self.room_line.configure(text=self.tr('mp_your_room') if host else self.tr('mp_room_joined', host=host_name))
+        self.late_view = self.late_state(players, vacant, late_events)
+        # a machine that takes nobody during a match (not proven, a link cable): no Let in / Watch / Ask, and the lobby says
+        # that a member who arrives plays from the next start
+        self.late_view['offered'] = late_join.offers_late_join((game or {}).get('machine'),
+                                                               seat_map.BY_NAME.get(sharing, seat_map.LINK))
+        parts = []
+        if phase == 'playing' and not self.late_view['offered']:
+            if any(p.get('role') == 'waiting' for p in players):
+                parts.append(self.tr('mp_late_next_start'))
+        elif phase == 'playing':
+            watchers = self.late_view['watchers']
+            if vacant:
+                parts.append(self.tr('mp_late_open_one') if vacant == 1 else self.tr('mp_late_open', n=vacant))
+            if watchers >= late_join.MAX_WATCHERS:
+                parts.append(self.tr('mp_late_full'))
+            elif watchers:
+                parts.append(self.tr('mp_late_watchers_one') if watchers == 1 else self.tr('mp_late_watchers', n=watchers))
+        self.late_count.configure(text=' · '.join(parts))
         self.draw_game(game, sharing, phase, seats_max, host)
         self.draw_gun(game, players, host, phase)
         self.draw_seats(players, me, seats_max, checks, host, phase)
@@ -400,6 +451,26 @@ class MultiplayerLobby:
             self.auto_ready_box.pack_forget()
         elif not self.auto_ready_box.winfo_manager():
             self.auto_ready_box.pack(after=self.action, pady=(4, 0))
+        machine = (game or {}).get('machine')
+        self.keep_open_offered = (host and phase == 'lobby'
+                                  and late_join.offers_late_join(machine, seat_map.BY_NAME.get(sharing, seat_map.LINK)))
+        if self.keep_open_offered and not self.keep_open_box.winfo_manager():
+            self.keep_open_box.pack(after=self.action, pady=(4, 0))
+        elif not self.keep_open_offered:
+            self.keep_open_box.pack_forget()
+        mine = next((p for p in players if p.get('guest') == me), {}) if not host else {}
+        role = mine.get('role', 'none') if phase != 'lobby' else 'none'
+        if role in ('waiting', 'watching') and self.late_view['offered']:
+            asked = mine.get('asked', 'none')
+            for want, button in self.ask_buttons.items():
+                button.pack_forget()
+                if want == 'play' or role == 'waiting':
+                    button.pack(fill='x', pady=(0, 4))       # stacked: the card is narrow
+                    button.state(['pressed'] if asked == want else ['!pressed'])
+            if not self.ask_row.winfo_manager():
+                self.ask_row.pack(after=self.action, pady=(4, 0), fill='x', padx=20)
+        else:
+            self.ask_row.pack_forget()
         # the invitation card: the host's key and details, or a guest's room
         if host:
             self.invite_guest.pack_forget()
@@ -455,7 +526,10 @@ class MultiplayerLobby:
         self.chat_text.configure(state='disabled')
         self.chat_text.see('end')
         # the match: in progress, or how the last one ended
-        if phase in ('launching', 'playing'):
+        if role in ('waiting', 'joining', 'watching'):      # a guest during a match it does not play (yet)
+            words = {'waiting': 'mp_late_wait_host', 'joining': 'mp_late_joining_you', 'watching': 'mp_late_watching_you'}
+            self.show_banner(self.tr(words[role]), COLORS['selected'])
+        elif phase in ('launching', 'playing'):
             self.show_banner(self.tr('mp_match_running'), COLORS['selected'])
         elif refusal:
             self.show_banner(self.refusal_text(refusal), COLORS['selected'])
@@ -587,21 +661,28 @@ class MultiplayerLobby:
     def draw_seats(self, players, me, seats_max, checks, host, phase):
         """One rounded row per player: a coloured disc, P1.., the name, the check, the state; the host's moves in the fold.
         Built again only when what they show changed (a chat line redrew them all before)."""
-        drawn = repr((players, me, seats_max, checks, host, phase))
+        drawn = repr((players, me, seats_max, checks, host, phase, self.late_view))
         if drawn == self.seats_drawn:
             return
         self.seats_drawn = drawn
         for row in self.seat_rows:
             row.destroy()
         self.seat_rows = []
-        count = len(players)
+        # during a match the count is of those who play (a member waiting or watching holds no seat)
+        count = len([p for p in players if phase == 'lobby' or p.get('in_match')])
         self.players_heading.text.configure(text=(self.tr('mp_players') + (f'  {count} / {seats_max}' if seats_max else '')).upper())
         ordered = sorted(players, key=lambda p: p.get('seat', 0))
         guests = [p.get('seat', 0) for p in ordered if p.get('seat', 0)]
         for player in ordered:
             seat, guest = player.get('seat', 0), player.get('guest', 0)
+            role = player.get('role', 'none') if phase != 'lobby' else 'none'
             if player.get('in_match'):
                 state, kind = self.tr('mp_state_playing'), 'playing'
+            elif role in ('waiting', 'joining', 'watching'):        # lobby 7: a member during a match it does not play (yet)
+                state = self.tr({'waiting': 'mp_late_waiting', 'joining': 'mp_late_joining', 'watching': 'mp_late_watching'}[role])
+                if role == 'waiting' and player.get('asked') in ('play', 'watch'):
+                    state += ' ' + self.tr('mp_late_asks_' + player['asked'])
+                kind = 'waiting'
             elif seat == 0:
                 state, kind = self.tr('mp_state_host'), 'host'
             elif player.get('check') in BLOCKING_CHECKS:
@@ -612,7 +693,8 @@ class MultiplayerLobby:
                 state, kind = self.tr('mp_state_waiting'), 'waiting'
             check = '' if seat == 0 else self.check_text(player.get('check'), checks.get(guest))
             name = player.get('name', '') + ('  ' + self.tr('mp_you') if guest == me or (host and seat == 0) else '')
-            seat_text = f'P{seat + 1}' if not seats_max or seat < seats_max else self.tr('mp_seat_spare')
+            seat_text = ('' if role in ('waiting', 'joining', 'watching') else
+                         f'P{seat + 1}' if not seats_max or seat < seats_max else self.tr('mp_seat_spare'))
             row = ttk.Frame(self.seat_box, style='MpSeat.TFrame', padding=(10, 6))
             row.pack(fill='x', pady=2)
             row.values = (seat_text, name, state, check)
@@ -635,6 +717,20 @@ class MultiplayerLobby:
             tk.Label(chip, image=self.picture('dot', STATE_DOTS[kind], CARD2, 12), bg=CARD2).pack(side='left')
             tk.Label(chip, text=state, bg=CARD2, fg=COLORS['muted'] if kind == 'waiting' else COLORS['text'],
                      font=(self.font, 9, 'bold')).pack(side='left', padx=(5, 0))
+            if role in ('waiting', 'watching') and guest in self.late_view['notes']:
+                tk.Label(text, text=self.tr('mp_late_dropped'), bg=CARD2, fg=COLORS['muted'], font=(self.font, 9),
+                         anchor='w').pack(anchor='w')
+            if host and phase == 'playing' and role in ('waiting', 'watching') and self.late_view['offered'] \
+                    and player.get('check') == 'same':        # only a member that holds the game, in the same version
+                # the one button that moves into play is gold, « Watch » soft; a button that cannot act is hidden
+                actions = tk.Frame(row, bg=CARD2)
+                actions.pack(side='right', padx=(0, 10))
+                if self.late_view['free'] > 0:
+                    ttk.Button(actions, text=self.tr('mp_let_in' if role == 'waiting' else 'mp_invite_play'),
+                               style='MpGold.TButton', command=lambda g=guest: self.let_in(g)).pack(side='left')
+                if role == 'waiting' and self.late_view['watchers'] < late_join.MAX_WATCHERS:
+                    ttk.Button(actions, text=self.tr('mp_let_watch'), style='MpSoft.TButton',
+                               command=lambda g=guest: self.let_watch(g)).pack(side='left', padx=(8, 0))   # two pills, read as two
             if host and seat and phase == 'lobby' and len(guests) > 1:     # the host's moves, once two guests can swap
                 moves = tk.Frame(row, bg=CARD2)
                 moves.pack(side='right', padx=(0, 10))
@@ -647,6 +743,18 @@ class MultiplayerLobby:
                         button.state(['disabled'])
             self.seat_rows.append(row)
 
+    @staticmethod
+    def late_state(players, vacant, events):
+        """What the rows of a match that runs need: the open seats not being taken, the spectators, and the members whose
+        latest let-in did not go through (their muted line, gone at their next change)."""
+        joining = sum(1 for p in players if p.get('role') == 'joining')
+        watchers = sum(1 for p in players if p.get('role') == 'watching')
+        latest = {}
+        for event in events:
+            latest[event.get('guest')] = event.get('what')
+        notes = {guest for guest, what in latest.items() if what in ('dropped', 'refused')}
+        return {'vacant': vacant, 'watchers': watchers, 'notes': notes, 'free': max(0, vacant - joining)}
+
     def seat_values(self):
         """The rows as (seat, name, state, check), in seat order (tests)."""
         return [row.values for row in self.seat_rows]
@@ -656,8 +764,11 @@ class MultiplayerLobby:
         having = sorted((p for p in players if p.get('seat', 0) and p.get('check') == 'same'), key=lambda p: p['seat'])
         having = having[:max(1, seats_max - 1)]
         ready = bool(game) and bool(having) and all(p.get('ready') for p in having) and phase == 'lobby'
+        alone = bool(game) and not having and phase == 'lobby' and self.keep_open_offered and self.keep_open.get()
         if phase in ('launching', 'playing'):
             self.action.set(look='grey', icon='play', text=self.tr('mp_state_playing'), caption=self.tr('mp_match_running'))
+        elif alone:                 # lobby 7: the host starts alone, a seat kept open for a friend
+            self.action.set(look='gold', icon='play', text=self.tr('mp_launch'), caption=self.tr('mp_go_alone_note'))
         elif ready:
             self.action.set(look='gold', icon='play', text=self.tr('mp_launch'), caption=self.tr('mp_go_note'))
         else:

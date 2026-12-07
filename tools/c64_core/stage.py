@@ -1,0 +1,285 @@
+"""VirtualC64's core at its pin, reduced to our own explicit file list and adapted (stage 1a of the Commodore 64; MIT script).
+
+    python -B tools/c64_core/stage.py --clone <clone of dirkwhoffmann/virtualc64> --out <folder>
+
+The core (Dirk W. Hoffmann) is taken under the MPL-2.0, its CPU Peddle is MIT, reSID is GPL-2.0-or-later. `core_files.txt` names
+every file that is copied; nothing else leaves the clone. Each edit below must find its pinned text exactly once, so another
+revision fails loudly. An edit of an MPL-2.0 file stays MPL-2.0. `check_stage` refuses a staged tree that holds a file, or the
+text, of what must never be compiled in: the MEGA65 Open ROMs (LGPL-3), xdms, zip and miniz, json, httplib, the Amiga, Atari ST
+and PC disk types, the shell and the network servers. The tree is read from the clone's objects: no download, no checkout.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import subprocess
+import tarfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REVISION = '0e724e1ccf7610ad4bf363d2ea9549f3e9671b02'     # 25 November 2026
+FILE_LIST = HERE / 'core_files.txt'
+STUBS = HERE / 'stubs'
+
+OURS = '// Retro-Recomp modification (under this file\'s own licence): '
+
+# (file, pinned text, what replaces it)
+EDITS = [
+    # A host drives the machine frame by frame, without the emulator thread; no second machine for run-ahead.
+    ('vcconfig.h', 'RUN_AHEAD_FRAMES   = 7;', 'RUN_AHEAD_FRAMES   = 0;'),
+    ('Infrastructure/Emulator.h', '    friend class API;\n    friend class VirtualC64;\n',
+     '    friend class API;\n    friend class VirtualC64;\n\npublic:\n\n'
+     '    ' + OURS + 'a host without the emulator thread.\n'
+     '    C64 &rrMain() { return main; }\n'
+     '    void rrPowerOn() { state = ExecState::PAUSED; main.powerOn(); }\n'
+     '    void rrFrame(bool headless) { main.computeFrame(headless); }\n'),
+    # No Open ROMs (LGPL-3).
+    ('Components/C64.cpp', '#include "OpenRoms.h"\n', ''),
+    ('Components/C64.h', '    void installOpenRoms();\n', ''),
+    ('Components/C64.h', '    void installOpenRom(RomType type);\n', ''),
+    # No workspaces, no SVM (json.h): snapshots to a file or to memory stay.
+    ('Components/C64.cpp', '#include "Script.h"\n', ''),
+    ('Components/C64.cpp', '#include "SVMFile.h"\n', ''),
+    ('Components/C64.h', '#include "RshServer.h"\n', ''),
+    ('VirtualC64Types.h', '#include "RemoteServers/RemoteManagerTypes.h"\n#include "RemoteServers/RemoteServerTypes.h"\n'
+     '#include "RetroShell/RetroShellTypes.h"\n', ''),
+    # The file types kept: snapshots, CRT, T64, P00, PRG, G64, TAP and ROMs (a D64 is read by rvlib's own class).
+    ('Media/AnyFile.cpp', '#include "VirtualC64.h"\n', ''),
+    ('Media/AnyFile.cpp', '#include "Media/Script.h"\n', ''),
+    ('Media/AnyFile.cpp', '#include "Workspace.h"\n', ''),
+    ('Media/AnyFile.cpp', '    if (Workspace::isCompatible(path))  return FileType::WORKSPACE;\n', ''),
+    ('Media/AnyFile.cpp', '    if (Script::isCompatible(path))     return FileType::SCRIPT;\n', ''),
+    ('Media/AnyFile.cpp', '        case FileType::WORKSPACE:  return new Workspace(path);\n', ''),
+    ('Media/AnyFile.cpp', '        case FileType::SCRIPT:     return new Script(path);\n', ''),
+    ('Media/AnyFile.cpp', '        case FileType::SCRIPT:     return new Script(buf, len);\n', ''),
+    ('Peripherals/Drive/Codecs.h', '#include "IMGFile.h"\n#include "STFile.h"\n#include "DMSFile.h"\n#include "EXEFile.h"\n', ''),
+    ('Peripherals/Drive/FloppyDisk.cpp', '#include "ADFFile.h"\n', ''),
+    ('rvlib/Roms/RomManager.cpp', '    registerAmigaRoms();\n', ''),
+    ('rvlib/Devices/DeviceDescriptors.cpp', '#include "FileSystems/Amiga/FSTypes.h"\n', ''),
+    ('Infrastructure/Option.cpp', '        case Opt::SRV_TRANSPORT:              return enumParser.template operator()<TransportProtocolEnum,TransportProtocol>();\n', ''),
+    # reSID: its constructor leaves members unset, so the sound (and a saved state) depended on what the memory held before; and its own
+    # State leaves out what a game can read back (osc3, the pipelines), the filter and the sampler. Zeroed memory and the whole object.
+    ('Components/SID/resid/sid.h', '#include "pot.h"\n\nnamespace reSID\n',
+     '#include "pot.h"\n#include <cstdlib>\n#include <cstring>\n#include <new>\n\nnamespace reSID\n'),
+    ('Components/SID/resid/sid.h', 'class SID\n{\npublic:\n  SID();\n  ~SID();\n',
+     'class SID\n{\npublic:\n  SID();\n  ~SID();\n\n'
+     '  // Retro-Recomp modification (GPL-2.0-or-later, like this file): the object starts from zeroed memory, and its whole content\n'
+     '  // can be saved. The pointers stay those of the living object; the sample ring of SAMPLE_RESAMPLE is not in it.\n'
+     '  static void* operator new(size_t size) { void* p = calloc(1, size); if (!p) throw std::bad_alloc(); return p; }\n'
+     '  static void operator delete(void* p) { free(p); }\n'
+     '  void rr_save(unsigned char* to) const\n  {\n'
+     '    SID* copy = reinterpret_cast<SID*>(to);\n'
+     '    memcpy(to, this, sizeof(SID));\n'
+     '    for (int i = 0; i < 3; i++) {\n'
+     '      copy->voice[i].wave.sync_source = 0; copy->voice[i].wave.sync_dest = 0; copy->voice[i].wave.wave = 0;\n    }\n'
+     '    copy->sample = 0; copy->fir = 0;\n  }\n'
+     '  void rr_load(const unsigned char* from)\n  {\n'
+     '    const WaveformGenerator* source[3]; WaveformGenerator* dest[3]; short* kept_sample = sample; short* kept_fir = fir;\n'
+     '    for (int i = 0; i < 3; i++) { source[i] = voice[i].wave.sync_source; dest[i] = voice[i].wave.sync_dest; }\n'
+     '    memcpy(static_cast<void*>(this), from, sizeof(SID));\n'
+     '    for (int i = 0; i < 3; i++) {\n'
+     '      WaveformGenerator& w = voice[i].wave;\n'
+     '      w.sync_source = source[i]; w.sync_dest = dest[i]; w.wave = WaveformGenerator::model_wave[w.sid_model][w.waveform & 0x7];\n    }\n'
+     '    sample = kept_sample; fir = kept_fir;\n  }\n'),
+    ('Components/SID/ReSID.h', '    reSID::SID::State st = { };\n',
+     '    reSID::SID::State st = { };\n\n    ' + OURS + 'the whole reSID object.\n    alignas(16) u8 rrWhole[sizeof(reSID::SID)] = { };\n'),
+    ('Components/SID/ReSID.h', '        << st.envelope_pipeline\n', '        << st.envelope_pipeline\n        << rrWhole\n'),
+    ('Components/SID/ReSID.cpp', '    sid->write_state(st);\n', '    sid->write_state(st);\n    sid->rr_load(rrWhole);\n'),
+    ('Components/SID/ReSID.cpp', '    st = sid->read_state();\n    serialize(worker);\n',
+     '    st = sid->read_state();\n    sid->rr_save(rrWhole);\n    serialize(worker);\n'),
+    # No PNG writer (miniz).
+    ('Ports/VideoPort.cpp', '#include "utl/gfx/Images.h"\n', ''),
+    ('Ports/VideoPort.cpp',
+     '    auto format = static_cast<utl::TexelFormat>(host.getConfig().texFormat);\n\n'
+     '    return utl::encodePNG(texture.pixels.ptr + y1 * stride + x1, x2 - x1, y2 - y1, stride, 1, format);\n',
+     '    ' + OURS + 'no PNG writer in this build.\n    throw utl::Error(0, "No PNG writer in this build");\n'),
+    # Only the C64's own image type.
+    ('rvlib/Images/AnyImage.cpp', '#include "Images/SVM/SVMFile.h"\n', ''),
+    ('rvlib/Images/AnyImage.cpp', '    if (auto info = SVMFile::about(url)) return info;\n', ''),
+    ('rvlib/Images/AnyImage.cpp', '    if (SVMFile::about(path).has_value()) return std::make_unique<SVMFile>(path);\n', ''),
+    *[('rvlib/Images/DiskImage.cpp', f'#include "Images/{kind}/{kind}File.h"\n', '')
+      for kind in ('ADF', 'EADF', 'HDF', 'IMG', 'ST', 'DMS', 'EXE')],
+    ('rvlib/Images/DiskImage.cpp', '    if (auto info = HardDiskImage::about(path)) return info;\n', ''),
+    ('rvlib/Images/DiskImage.cpp', '    if (auto img = HardDiskImage::tryMake(path))   return img;\n', ''),
+    *[('rvlib/Images/FloppyDiskImage.cpp', f'#include "Images/{kind}/{kind}File.h"\n', '')
+      for kind in ('ADF', 'DMS', 'EADF', 'EXE', 'IMG', 'ST')],
+    *[('rvlib/Images/FloppyDiskImage.cpp', f'    if (auto info = {kind}File::about(url)){pad}return info;\n', '')
+      for kind, pad in (('ADF', '  '), ('EADF', ' '), ('IMG', '  '), ('ST', '   '), ('DMS', '  '), ('EXE', '  '))],
+    *[('rvlib/Images/FloppyDiskImage.cpp',
+       f'    if ({kind}File::about(path).has_value()){pad}return make_unique<{kind}File>(path);\n', '')
+      for kind, pad in (('ADF', '  '), ('EADF', ' '), ('IMG', '  '), ('ST', '   '), ('DMS', '  '), ('EXE', '  '))],
+    # Stage 1b: the inverted loop. The original loop (computeFrame, execute, executeCycle) is not touched (ORIGINAL_LOOP below); these
+    # are copies of executeCycle's steps that the CPU side calls, and a hook that ends every frame, the same for both loops.
+    ('Components/C64.h', '    void processFlags();\n',
+     '    void processFlags();\n\npublic:\n\n'
+     '    ' + OURS + 'stage 1b, the inverted loop.\n'
+     '    // The host\'s end-of-frame hook: the last statement of endFrame, in both loops.\n'
+     '    void (*rrHook)(void *) = nullptr;\n'
+     '    void *rrHookData = nullptr;\n'
+     '    // What the inverted loop runs after the CPU, chosen by rrDispatch (from the hook, after a load, after a throw).\n'
+     '    bool rrDrive8 = false, rrDrive9 = false, rrExpansion = false;\n'
+     '    void rrDispatch();\n'
+     '    // executeCycle cut in three, same steps, same order: clock, events, VIC | the CPU | drives, expansion port | flags, raster.\n'
+     '    void rrBefore();\n'
+     '    void rrDrives();\n'
+     '    void rrRest();\n'
+     '    // Runs until frame reaches target, then on to the next instruction boundary.\n'
+     '    void rrRunFrame(u64 target);\n\n'
+     'private:\n'),
+    ('Components/C64.cpp', '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n}\n',
+     '    drive8.vsyncHandler();\n    drive9.vsyncHandler();\n\n'
+     '    ' + OURS + 'the host\'s end-of-frame hook (stage 1b).\n'
+     '    if (rrHook) rrHook(rrHookData);\n}\n'),
+    ('Components/C64.cpp', 'void\nC64::processFlags()\n{\n',
+     OURS + 'stage 1b, the inverted loop. Copies of executeCycle\'s steps,\n'
+     '// in its order; the original loop above is left as it is and stays selectable.\n\n'
+     'void\nC64::rrDispatch()\n{\n'
+     '    rrDrive8 = drive8.isPoweredOn() && drive8.mem.hasRom();\n'
+     '    rrDrive9 = drive9.isPoweredOn() && drive9.mem.hasRom();\n'
+     '    rrExpansion = expansionport.needsAccurateEmulation();\n}\n\n'
+     'alwaysinline void\nC64::rrBefore()\n{\n'
+     '    Cycle cycle = ++cpu.clock;\n'
+     '    if (nextTrigger <= cycle) processEvents(cycle);\n'
+     '    (vic.*vic.vicfunc[rasterCycle])();\n}\n\n'
+     'alwaysinline void\nC64::rrDrives()\n{\n'
+     '    if (rrDrive8) { if (drive8.needsEmulation) drive8.execute(durationOfOneCycle); }\n'
+     '    if (rrDrive9) { if (drive9.needsEmulation) drive9.execute(durationOfOneCycle); }\n'
+     '    if (rrExpansion) { expansionport.execute(); }\n}\n\n'
+     'alwaysinline void\nC64::rrRest()\n{\n'
+     '    if (flags) {\n'
+     '        try { processFlags(); }\n'
+     '        catch (StateChangeException &) {\n'
+     '            // What the original loop\'s catch does: finish the raster step of this cycle\n'
+     '            if (++rasterCycle > vic.getCyclesPerLine()) endScanline();\n'
+     '            throw;\n'
+     '        }\n'
+     '    }\n'
+     '    if (++rasterCycle > vic.getCyclesPerLine()) endScanline();\n}\n\n'
+     'void\nC64::rrRunFrame(u64 target)\n{\n'
+     '    while (frame < target || !cpu.inFetchPhase()) {\n'
+     '        rrBefore();\n'
+     '        cpu.execute<CPURevision::MOS_6510>();\n'
+     '        rrDrives();\n'
+     '        rrRest();\n'
+     '    }\n}\n\n'
+     'void\nC64::processFlags()\n{\n'),
+]
+
+# The original loop, which must stay byte for byte as pinned (the exact path, rule 13): from computeFrame(bool) to the end of executeCycle.
+ORIGINAL_LOOP = ('Components/C64.cpp', 'void \nC64::computeFrame(bool headless)\n',
+                 '    if constexpr (execExp) { expansionport.execute(); }\n}\n')
+
+
+def original_loop(text: str) -> str:
+    first, last = ORIGINAL_LOOP[1], ORIGINAL_LOOP[2]
+    if text.count(first) != 1 or text.count(last) != 1:
+        raise StageError('the original loop is not found exactly once')
+    start = text.index(first)
+    return text[start:text.index(last, start) + len(last)]
+
+# (file, first pinned text, the pinned text it stops before, what replaces the stretch)
+CUTS = [
+    ('Infrastructure/Defaults.cpp', '    setFallback(Opt::SRV_ENABLE,                false,                  { (i64)ServerType::RSH });\n',
+     '    setFallback(Opt::DBG_DEBUGCART,             0);\n', ''),
+    ('Media/AnyFile.cpp', 'AnyFile *\nAnyFile::make(DriveAPI &drive, FileType type)\n', 'void\nAnyFile::init(isize capacity)\n', ''),
+    ('Components/C64.cpp', 'void \nC64::installOpenRoms()\n', 'void\nC64::flash(const fs::path &path, isize item)\n', ''),
+    ('Components/C64.cpp', 'void\nC64::loadWorkspace(const fs::path &path)\n', 'void\nC64::initWorkspace()\n', ''),
+    ('Components/C64.cpp', '        case Cmd::HIBERNATE:\n        {\n', '        case Cmd::HARD_RESET:\n            \n            emulator.hardReset();\n', ''),
+]
+
+FORBIDDEN_NAMES = ('OpenRoms.h', 'miniz.h', 'zip.c', 'zip.h', 'ZipArchive.cpp', 'ZipArchive.h', 'ZipError.cpp', 'ZipError.h', 'json.h',
+                   'json_fwd.h', 'httplib.h', 'Images.cpp', 'VirtualC64.cpp', 'VirtualC64.h', 'Headless.cpp', 'Headless.h')
+FORBIDDEN_FOLDERS = ('xdms', 'ThirdParty', 'RemoteServers', 'RetroShell', 'RshServer', 'ADF', 'ADZ', 'DMS', 'EADF', 'EXE', 'HDF', 'IMG', 'ST',
+                     'SVM', 'Amiga')
+# The three arrays of OpenRoms.h, and the first line of other things that could be pasted elsewhere.
+FORBIDDEN_TEXT = (b'basic_generic', b'kernel_generic', b'chargen_openroms', b'mz_zip_', b'nlohmann', b'namespace httplib',
+                  b'PolyForm', b'noncommercial')
+
+
+class StageError(Exception):
+    pass
+
+
+def listed() -> list[str]:
+    return [line for line in FILE_LIST.read_text(encoding='utf-8').splitlines() if line and not line.startswith('#')]
+
+
+def replace_once(text: str, old: str, new: str, where: str) -> str:
+    if text.count(old) != 1:
+        raise StageError(f'{where}: the pinned text is there {text.count(old)} times, not once: {old[:70]!r}')
+    return text.replace(old, new)
+
+
+def adapt(files: dict[str, bytes]) -> dict[str, bytes]:
+    """The files with our edits; the others are returned byte for byte."""
+    texts = {name: files[name].decode('utf-8') for name in {edit[0] for edit in EDITS} | {cut[0] for cut in CUTS}}
+    for name, first, stop, new in CUTS:
+        text = texts[name]
+        if text.count(first) != 1 or text.count(stop) != 1 or text.index(first) > text.index(stop):
+            raise StageError(f'{name}: the stretch to cut is not found once: {first[:60]!r}')
+        texts[name] = text[:text.index(first)] + new + text[text.index(stop):]
+    for name, old, new in EDITS:
+        texts[name] = replace_once(texts[name], old, new, name)
+    pinned = ORIGINAL_LOOP[0]
+    if original_loop(texts[pinned]) != original_loop(files[pinned].decode('utf-8')):
+        raise StageError('the original loop was changed by an edit')
+    return {**files, **{name: text.encode('utf-8') for name, text in texts.items()}}
+
+
+def read_clone(clone: Path, names: list[str] | None = None) -> dict[str, bytes]:
+    """The core's files at the pin, from the clone's objects (no checkout, no network)."""
+    names = listed() if names is None else names
+    done = subprocess.run(['git', '-c', 'core.autocrlf=false', '-C', str(clone), 'archive', '--format=tar', REVISION, 'VCCore'],
+                          capture_output=True, env={**__import__('os').environ, 'GIT_NO_LAZY_FETCH': '1'})
+    if done.returncode:
+        raise StageError(f'the clone cannot give {REVISION}: {done.stderr.decode(errors="replace").strip()}')
+    with tarfile.open(fileobj=io.BytesIO(done.stdout)) as tar:
+        tree = {m.name.removeprefix('VCCore/'): m for m in tar.getmembers() if m.isfile()}
+        missing = [name for name in names if name not in tree]
+        if missing:
+            raise StageError(f'not in the pinned tree: {missing}')
+        return {name: tar.extractfile(tree[name]).read() for name in names}
+
+
+def check_stage(root: Path) -> list[str]:
+    """What a staged tree holds and must not; empty when it is clean."""
+    found = []
+    for path in sorted(root.rglob('*')):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root)
+        if path.name in FORBIDDEN_NAMES:
+            found.append(f'{relative.as_posix()}: forbidden file')
+        found += [f'{relative.as_posix()}: forbidden folder {part}' for part in relative.parts[:-1] if part in FORBIDDEN_FOLDERS]
+        data = path.read_bytes()
+        found += [f'{relative.as_posix()}: holds {text.decode()}' for text in FORBIDDEN_TEXT if text.lower() in data.lower()]
+    return found
+
+
+def stage(clone: Path, out: Path) -> str:
+    """Write the adapted core into `out` (only what changed) and return its digest."""
+    files = adapt(read_clone(clone))
+    files.update({f'rr_stubs/{path.name}': path.read_bytes() for path in sorted(STUBS.iterdir())})
+    out.mkdir(parents=True, exist_ok=True)
+    for path in [p for p in out.rglob('*') if p.is_file() and p.relative_to(out).as_posix() not in files]:
+        path.unlink()
+    digest = hashlib.sha256()
+    for name in sorted(files):
+        path = out / name
+        if not path.is_file() or path.read_bytes() != files[name]:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(files[name])
+        digest.update(name.encode() + b'\0' + hashlib.sha256(files[name]).digest())
+    problems = check_stage(out)
+    if problems:
+        raise StageError('the staged core holds what it must not:\n' + '\n'.join(problems))
+    return digest.hexdigest()
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--clone', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    arguments = parser.parse_args()
+    print(f'{len(listed())} files, digest {stage(arguments.clone, arguments.out)}')

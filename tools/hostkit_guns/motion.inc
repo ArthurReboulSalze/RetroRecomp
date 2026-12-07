@@ -452,9 +452,9 @@ static void pictures_tick(SDL_Renderer *renderer) {
         save_picture(renderer, "hub-gun-fr.bmp");
         rrhk_hub_key(SDL_SCANCODE_RETURN);                              /* the gun page */
         CHECK(ui->menu == RRHK_MENU_PAGE);
-        push_key(SDL_SCANCODE_RIGHT);                                   /* the ring's next page: graphics */
+        push_key(SDL_SCANCODE_RIGHT);                                   /* the ring's next page: the options (D57: the graphics rows in them) */
         ++step; break;
-    case 6: CHECK(ui->menu == RRHK_MENU_GRAPHICS); save_picture(renderer, "ring-graphics-fr.bmp"); push_key(SDL_SCANCODE_RIGHT); ++step; break;
+    case 6: CHECK(ui->menu == RRHK_MENU_OPTIONS); save_picture(renderer, "ring-options-fr.bmp"); push_key(SDL_SCANCODE_RIGHT); ++step; break;
     case 8: save_picture(renderer, "ring-again-fr.bmp"); page_to_last(1); ++step; break;   /* the last row: every motion row in view */
     case 10:
         save_picture(renderer, "gun-page-fr.bmp");
