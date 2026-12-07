@@ -116,6 +116,11 @@ NO_BUILD_YET = {profile.id for profile in ALL_PROFILES
                 if profile.status == 'experimental' and profile.developer_only and not profile.host_adapter}
 
 
+# Files a machine takes a part of, never compiling them whole, so never their includes: ScummVM copies the controller settings'
+# lines of the shell's input module into its patched sources (scummvm_build.KIT_EXCERPT_SOURCE). Reviewed 7 December 2026.
+EXCERPTED = {'native/hostkit/shell/rrhk_input.c': {'scummvm'}}
+
+
 def machine_names(system) -> set:
     """What a machine's stamps list: of every unit of a machine that has units (retrorecomp/stamp_units.py), else its own.
     Machine-level checks only; a unit's own coverage is checked unit by unit (UnitCoverageTests)."""
@@ -303,11 +308,13 @@ class NativeOwnershipTests(unittest.TestCase):
     def test_a_file_a_machine_owns_brings_what_it_includes(self):
         # A check harness (`*_checks.*`) is never compiled into a game: what it includes is the business of its self-test.
         missing = []
+        # Host files too (an adapter's word table, the shell's headers): a host file owned by the wrong machine would leave a
+        # rebuild out of the stamps of the machines that compile it (7 December 2026).
         for name in sorted(self.listed):
-            if inputs.role(name) != 'game' or name.endswith(('CMakeLists.txt', '.cmake')) or '_checks.' in name:
+            if name.endswith(('CMakeLists.txt', '.cmake')) or '_checks.' in name:
                 continue
             for include in unconditional_includes(name, self.listed):
-                lacking = self.owners[name] - self.owners.get(include, set())
+                lacking = self.owners[name] - self.owners.get(include, set()) - EXCERPTED.get(name, set())
                 if lacking:
                     missing.append((name, include, sorted(lacking)))
         self.assertEqual(missing, [], 'a machine that owns a file must own what it includes (stamp_inputs.INPUTS)')

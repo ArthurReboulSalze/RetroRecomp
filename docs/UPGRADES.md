@@ -705,6 +705,23 @@ stamp only; the table packaging writes gives, read as the frozen converter reads
 every machine), the pinned synthetic stamps of `tests/test_stamp_inputs.py`. The proof on a built executable (its
 `_compilation-stamps` equal to the sources') is made on the release build.
 
+## Host files: their owners follow the builds too (next release)
+
+`tests/test_stamp_isolation.py` checked that a machine owning a native file owns what that file includes for the game files
+only. It now checks the host files too (7 December 2026): a host file owned by the wrong machine (an adapter's word table under
+another machine's owners) left the rebuild out of the stamps of the machines that compile it. Making the check pass narrowed
+two owners that were wider than the builds, with no missing stamp found:
+
+- `native/audio_output.inc` (the host's resampling and callback ring) moves from every machine to the banked Z80 chain
+  (`shares:z80_main`), the only machines whose adapters include it, beside the stereo filter it includes;
+- eight files of the player shell (`rrhk_events.c`, `rrhk_main.c`, `rrhk_menu.c`, `rrhk_options.c`, `rrhk_pointer.c`,
+  `rrhk_video.c`, `display_settings.h`, `game_options.h`) move from every machine to the machines on the shell (`family:shell`):
+  ScummVM, a standalone player, never compiles them. What it copies of the kit (the CRT looks, the scanlines, the profile
+  switch) stays with every machine, and the excerpt it takes of `rrhk_input.c` is reviewed in the test (`EXCERPTED`).
+
+**Moves:** host stamps only: ScummVM's, and those of the 29 machines that never compiled `audio_output.inc`, within 1.15.0's
+one host-stamp move. Negative control: the CPC's word table under the ColecoVision's owners now fails the test.
+
 ## Arcade families: stamp units inside a machine (next release)
 
 A machine may now be cut into **stamp units** (Arthur, 7 December 2026; stamps after 1.15.0, P1): a board family whose boards
