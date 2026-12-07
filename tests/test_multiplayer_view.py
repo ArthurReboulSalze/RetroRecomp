@@ -464,6 +464,17 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertEqual(mine.values[3], tr('mp_option_differs_host', 'fr', option=tr('mp_option_standard', 'fr'), here='PAL',
                                             there='NTSC'))
         self.assertTrue(view.fix_button.winfo_manager())                # under the round button, where a blocked guest looks
+        self.assertEqual(view.action.caption_lines, 2)                  # its caption, the named difference, in two lines at most
+        # 900 x 740 with the fix shown: both players' rows whole in the column (interface review)
+        view.window.deiconify()
+        view.window.geometry('900x740')
+        for _ in range(3):
+            self.root.update()
+        canvas = view.left_scroller.scroll_canvas
+        seen = canvas.winfo_rooty() + canvas.winfo_height()
+        for row in view.seat_rows:
+            self.assertLessEqual(row.winfo_rooty() + row.winfo_height(), seen, row.values)
+        self.assertEqual(view.option_value(True), tr('front_end_yes', 'fr'))
         buttons = [view.fix_button]
         self.assertEqual([button.cget('text') for button in buttons], [tr('mp_reconvert_as', 'fr', value='NTSC')])
         asked = []
@@ -482,6 +493,7 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertEqual(rechecked, [True])             # the new export: the pick is checked again
         self.feed(view, self.roster([host, dict(me, check='same')], me=2))
         self.assertFalse(view.fix_button.winfo_manager())               # the same game now: no button
+        self.assertEqual(view.action.caption_lines, 3)                  # the usual room again
 
     def test_a_pick_converted_with_a_forced_standard_is_said_early_with_its_button(self):
         view = self.window()

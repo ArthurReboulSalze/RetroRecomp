@@ -463,6 +463,8 @@ class MultiplayerLobby:
     def option_value(self, value):
         if value is None or value == 'auto':
             return self.tr('mp_value_auto')
+        if isinstance(value, bool):                 # a machine's switch: in the window's language, never « True »
+            return self.tr('front_end_yes' if value else 'front_end_no')
         return value.upper() if isinstance(value, str) and len(value) <= 5 else str(value)
 
     def differences_text(self, differs, machine=None, guest_name=None):
@@ -793,12 +795,14 @@ class MultiplayerLobby:
         fix = self.reconvert_choice(self.row_differences(mine, me, me, False, checks)) if mine else None
         if fix is None:
             self.fix_button.pack_forget()
+            self.action.set_caption_lines(3)
             return
         self.fix_button.configure(text=self.tr('mp_reconvert_as', value=self.option_value(fix)),
                                   command=lambda value=fix: self.reconvert_like_host(value))
         self.auto_ready_box.pack_forget()           # « ready automatically » cannot act while the game differs
+        self.action.set_caption_lines(2)            # the named difference is one or two lines: the button right under it
         if not self.fix_button.winfo_manager():
-            self.fix_button.pack(after=self.action, pady=(6, 0))
+            self.fix_button.pack(after=self.action, pady=(2, 0))
 
     def reconvert_like_host(self, standard):
         """This PC's export of the pick, reconverted with the host's standard (only for this game: the Options stay as they
