@@ -179,6 +179,21 @@ used for that match only and is never saved. `RETRO_RECOMP_MD_EXACT=1` starts a 
 `megadrive_video.py`) and host stamps (`rrhk_md.c`). The default stays Off. The bench above shows the same hashes with it Off
 as with the earlier code's paths. The Mega-CD does not move. Quick states keep their format.
 
+## Game Boy and Game Boy Color: the Precision mode row (next release)
+
+F2 › Options offers a **Precision** row on the Game Boy and the Game Boy Color (G10, [HOST_KIT D57](HOST_KIT.md#d57)): the machine's exact paths instead of its shortcuts. On, every
+tick of the clock goes through the pinned runtime's own `gb_tick` (the scalar timer and the audio stepped at once, the two switches the upstream runtime keeps for its tests:
+`gbrt_force_scalar_timer`, `gbrt_force_eager_audio`), and on the Game Boy a line that has sprites is drawn one dot at a time again (the sprite spans of 1.6.x are the one
+shortcut that is a generation-time adaptation). It does not change what the machine computes: the identity bench (`.build/glm-gb/precision_check.py`: the picture, the sound
+and the machine state of every frame, the final dump and the score of the test ROMs) gives the same hashes on and off; it costs host time, nothing else. A speed measure, not a
+fidelity measure (the five measures stay apart); the interpreter fallback count is unchanged by it.
+
+- **What moves:** the host stamp of the Game Boy and of the Game Boy Color (`native/hostkit/adapters/rrhk_gb.inc`, the row) and their game stamps (`native/gb_ppu_object_span.h`,
+  `retrorecomp/gameboy_hardware.py`: the sprite spans read one run-time flag). Exports of both are upgraded once; paths are kept; saves are kept.
+- **The row** is off by default and kept in the game's settings (`GameBoy.Machine`, `precision_mode`). It takes effect at once, between two frames: nothing is reset and no state is
+  saved or loaded (the eager audio synchronises what the batches had pending first). In a match the host's value is the same on every seat (the kit sets it for the match only,
+  never saved). `RETRO_RECOMP_GB_EXACT=1` starts a launch in Precision mode (the tests, the bench).
+
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
 Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.
