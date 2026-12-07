@@ -154,7 +154,7 @@ static int rrc_mouse_axis(SDL_GameController *pad, bool horizontal) {
 static bool x_session_mouse(RrhkPointer *mouse) {
    int dx = 0, dy = 0, travel_x = 0, travel_y = 0, turned_x, turned_y;
    unsigned clicked;
-   Uint32 buttons = SDL_GetRelativeMouseState(&dx, &dy);
+   Uint32 buttons = rrhk_mouse_shown(SDL_GetRelativeMouseState(&dx, &dy));     /* D54: not the click that answered the question */
    const bool grabbed = mouse_grab && input_focus && !player_blocked();
    const bool pad = mouse_game && input_focus && !player_blocked();
    const bool turned = rrhk_motion_mouse(0, &turned_x, &turned_y, &clicked);     /* D47: read every LOCAL, so nothing piles up */

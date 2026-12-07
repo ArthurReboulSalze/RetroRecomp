@@ -2385,11 +2385,13 @@ static void refresh_confirm_script(void) {
         break;
     case 10: CHECK(!rrhk_refresh_asking() && rrhk_refresh_game()); break;
     case 11:                                       /* the machine runs, but the button held through the answer is not the game's */
+        CHECK(!rrhk_action_held(0, A_CROSS));         /* nor the readers of a held button (rrhk_action_held) */
         CHECK(frames > question_frames && !(last_pad[0] & bit));
         button(cross, false);
         break;
-    case 12: button(cross, true); break;           /* pressed again: the game's */
+    case 12: CHECK(!rrhk_action_held(0, A_CROSS)); button(cross, true); break;   /* let go; pressed again: the game's */
     case 13:
+        CHECK(rrhk_action_held(0, A_CROSS));          /* the readers of a held button (N64 sticks, sessions) see it again */
         CHECK((last_pad[0] & bit) != 0);
         button(cross, false);
         rrhk_refresh_ask(&fifty, 1500);           /* asked again, never answered */
