@@ -314,7 +314,6 @@ class WindowMixin:
             except tk.TclError:
                 pass
         self.panel_faces_update()           # the panel buttons' words are drawn in their pictures
-        self.log_caption.configure(text=self.tr('log_pane'))
         self.visible_switch.configure(text=self.tr('mp_visible'))
         # After the fonts followed the language: the fields keep room for their longest entry.
         self.size_header_fields()

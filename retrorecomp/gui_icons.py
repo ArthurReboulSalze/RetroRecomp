@@ -612,6 +612,19 @@ def _stop(p):
     p.rect(5, 5, 19, 19, r=2)
 
 
+@_glyph('pause')
+def _pause(p):
+    """Pause the running conversions (U13, 7 December 2026): two bars, as on a player."""
+    p.rect(5, 4, 10, 20, r=1)
+    p.rect(14, 4, 19, 20, r=1)
+
+
+@_glyph('resume')
+def _resume(p):
+    """Resume them: the triangle of a player."""
+    p.polygon([(6, 3), (20, 12), (6, 21)], r=0.5)
+
+
 @_glyph('memory_chip')
 def _memory_chip(p):
     p.frame(6, 6, 18, 18, 2, r=1.5)

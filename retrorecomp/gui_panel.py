@@ -1,9 +1,11 @@
-"""Conversion mode's layout (Arthur's sheet 01, version C, 6 December 2026): a panel at the left, the list at the right over a log
-the player pulls open.
+"""Conversion mode's layout (Arthur's sheet 01, version C, 6 December 2026, tightened on 7 December 2026): a panel at the left, the
+list at the right over the log, a small grab handle between them.
 
-* The left panel carries what runs: the big drawn buttons (Convert all, Convert, Stop, Retry), then the indicator (a small
-  spinning circle and « 3 running · 7/11 », the count of the conversions) and, just below it, the window's ONE informative text.
-* The log (the terminal) is folded to its caption by default; a click on the caption or a drag of the bar opens it.
+* The left panel carries what runs: Convert all and Convert, narrow, with Pause, Stop and Retry in one compact column beside them
+  (Arthur, 7 December 2026), then the indicator (a small spinning circle and « 3 running · 7/11 ») and, just below it, the window's
+  ONE informative text.
+* The log (the terminal) is never folded: a small handle between the list and it (no caption, no toggle) moves the split up and
+  down, half and half by default, and the window remembers where the player left it (`log_split` in the preferences).
 * The text that used to stand in three places (a status line, the selected game's line, a bar's caption) is one label: the status
   and the game's line, one under the other, in `info`.
 """
@@ -18,18 +20,21 @@ from .gui_common import EDGE
 from .themes import PALETTE as COLORS
 from .ui_fonts import font_file, scaled, toolbar_scale, ui_scale
 
-PANEL_WIDTH = 214            # the left panel, design pixels at 100 %
-LOG_OPEN_HEIGHT = 190        # the log pulled open the first time, design pixels
-HANDLE_HEIGHT = 24           # the log's caption bar, the part that stays when it is folded
-SASH = 7
+PANEL_GAP = 6                # between the big buttons and the small column, design pixels
+SPLIT_DEFAULT = 0.5          # the list's share of the area above the handle, the first time
+HANDLE = 9                   # the handle's height, design pixels; its grip is a short line in its middle
+GRIP = 36                    # the grip's length
+LIST_MIN, LOG_MIN = 120, 60  # the least the list and the log keep, design pixels
 
 # The panel's buttons: attribute, their drawn picture, the word under it, the picture's size (design pixels at 100 %), whether
-# the picture is the gold of Convert (the others are light), the row.
+# the picture is the gold of Convert (the others are light). Convert all and Convert in the first column; the small ones (Pause,
+# Stop, Retry) stacked in the second.
 PANEL_BUTTONS = (
-    ('start_button', 'convert_fan', 'start_all_word', 48, True),
-    ('selected_button', 'convert_one', 'start_word', 40, False),
-    ('stop_button', 'stop', 'stop', 26, False),
-    ('retry_button', 'retry_failed', 'retry_word', 26, False),
+    ('start_button', 'convert_fan', 'start_all_word', 38, True),
+    ('selected_button', 'convert_one', 'start_word', 30, False),
+    ('pause_button', 'pause', 'pause_word', 18, False),
+    ('stop_button', 'stop', 'stop', 18, False),
+    ('retry_button', 'retry_failed', 'retry_word', 18, False),
 )
 
 
@@ -39,56 +44,86 @@ class ConversionPanelMixin:
     # --- the area ------------------------------------------------------------------------------------------------------
 
     def queue_area_create(self, body):
-        """Create the area at row 1 of `body`; returns the frame the list goes in (the top pane)."""
+        """Create the area at row 1 of `body`; returns the frame the list goes in (the top of the split)."""
         area = self.queue_area = ttk.Frame(body)
         area.grid(row=1, column=0, sticky='nsew', padx=EDGE)
         area.columnconfigure(1, weight=1)
         area.rowconfigure(0, weight=1)
-        panel = self.side_panel = ttk.Frame(area, width=scaled(self.app, PANEL_WIDTH))
-        panel.grid(row=0, column=0, sticky='ns', padx=(0, 14))
-        panel.grid_propagate(False)
-        panel.columnconfigure(0, weight=1)
-        panel.rowconfigure(5, weight=1)
-        split = self.queue_split = tk.PanedWindow(area, orient='vertical', sashwidth=scaled(self.app, SASH), sashrelief='flat',
-                                                  bg=COLORS['subtle_border'], borderwidth=0, opaqueresize=True,
-                                                  showhandle=False, sashcursor='sb_v_double_arrow')
+        panel = self.side_panel = ttk.Frame(area)
+        panel.grid(row=0, column=0, sticky='ns', padx=(0, 12))
+        panel.rowconfigure(4, weight=1)
+        # The split: the list, the handle and the log placed by one share (log_split), so a resize keeps it.
+        split = self.queue_split = tk.Frame(area, bg=COLORS['background'], height=scaled(self.app, LIST_MIN + LOG_MIN + HANDLE))
         split.grid(row=0, column=1, sticky='nsew')
         top = ttk.Frame(split)
-        split.add(top, stretch='always', minsize=scaled(self.app, 120))
-        self.log_folded = True
-        self.log_opened_height = scaled(self.app, LOG_OPEN_HEIGHT)
-        split.bind('<Configure>', lambda event: tk_later.later(split, 'idle', self.log_settle), add='+')
-        split.bind('<ButtonRelease-1>', lambda event: self.log_dragged(), add='+')
+        handle = self.log_handle = tk.Canvas(split, height=scaled(self.app, HANDLE), bg=COLORS['background'], highlightthickness=0,
+                                             cursor='sb_v_double_arrow')
+        self.log_share = self.saved_log_split()
+        self.list_pane = top
+        handle.bind('<Configure>', lambda event: self.log_grip_draw(), add='+')
+        handle.bind('<B1-Motion>', self.log_drag, add='+')
+        handle.bind('<ButtonRelease-1>', lambda event: self.log_drag_end(), add='+')
+        handle.bind('<Enter>', lambda event: self.log_grip_draw(lit=True), add='+')
+        handle.bind('<Leave>', lambda event: self.log_grip_draw(), add='+')
+        split.bind('<Configure>', lambda event: self.log_place(), add='+')
         return top
 
     def panel_buttons_create(self):
-        """The panel's big buttons, the indicator and the information text, in the order of the sheet. The buttons are made by the
-        caller (gui.py: their commands live there); this places them."""
+        """The panel's buttons, the indicator and the information text, in the order of the sheet. The buttons are made by the
+        caller (gui.py: their commands live there); this places them: Convert all over Convert in the first column, Pause,
+        Stop and Retry stacked in the second, as high as the first."""
         panel = self.side_panel
-        self.start_button.grid(in_=panel, row=0, column=0, sticky='ew')
-        self.selected_button.grid(in_=panel, row=1, column=0, sticky='ew', pady=(8, 0))
+        big = self.panel_big = ttk.Frame(panel)
+        big.grid(row=0, column=0, sticky='nsew')
+        big.columnconfigure(0, weight=1)
+        big.rowconfigure(0, weight=3)           # the two columns end level: the big buttons share what the small column adds
+        big.rowconfigure(1, weight=2)
+        self.start_button.grid(in_=big, row=0, column=0, sticky='nsew')
+        self.selected_button.grid(in_=big, row=1, column=0, sticky='nsew', pady=(6, 0))
         small = self.panel_small = ttk.Frame(panel)
-        small.grid(row=2, column=0, sticky='ew', pady=(8, 0))
-        for column in range(3):
-            small.columnconfigure(column, weight=1, uniform='small')
-        self.panel_small_buttons = [self.stop_button, self.retry_button]
+        small.grid(row=0, column=1, sticky='nsew', padx=(scaled(self.app, PANEL_GAP), 0))
+        small.columnconfigure(0, weight=1)
+        self.panel_small_buttons = [self.pause_button, self.stop_button, self.retry_button]
         self.panel_small_place()
+        for button in (self.start_button, self.selected_button):
+            button.lift()           # a slave gridded in another master stands above it, or it hides behind
         self.queue_pill_create(panel)
-        self.queue_pill.grid(row=3, column=0, sticky='w', pady=(14, 0))
+        self.queue_pill.grid(row=2, column=0, columnspan=2, sticky='w', pady=(12, 0))
         self.queue_pill.grid_remove()
         self.info = tk.StringVar()
-        label = self.info_label = ttk.Label(panel, textvariable=self.info, wraplength=scaled(self.app, PANEL_WIDTH) - 6,
+        label = self.info_label = ttk.Label(panel, textvariable=self.info, wraplength=scaled(self.app, 150),
                                             justify='left', anchor='nw')
-        label.grid(row=4, column=0, sticky='new', pady=(8, 0))
+        label.grid(row=3, column=0, columnspan=2, sticky='new', pady=(8, 0))
         tk_later.follow(label, self.status, lambda *_: self.info_refresh())
         tk_later.follow(label, self.detail, lambda *_: self.info_refresh())
-        panel.bind('<Configure>', lambda event: label.configure(wraplength=max(60, event.width - 6)), add='+')
+        # the text wraps at the buttons' width: they set the panel's, never the text
+        for frame in (big, small):
+            frame.bind('<Configure>', lambda event: self.info_wrap(), add='+')
         self.info_refresh()
 
+    def queue_actions_show(self, shown):
+        """The queue's toolbar buttons and, right of New paths, its video timing (Arthur, 7 December 2026): shown with the queue,
+        hidden with Compiled Games, the front-end and Options."""
+        if shown:
+            self.queue_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
+            self.video_box.pack(side='left', padx=(10, 0), after=self.new_paths_buttons[0])
+        else:
+            self.queue_actions.pack_forget()
+            self.video_box.pack_forget()
+
+    def info_wrap(self):
+        width = self.panel_big.winfo_reqwidth() + self.panel_small.winfo_reqwidth() + scaled(self.app, PANEL_GAP)
+        self.info_label.configure(wraplength=max(60, width - 2))
+        # the indicator too: « Paused · 3 running · 6/11 » wraps rather than widening the panel (the list never moves)
+        label = getattr(self, 'queue_pill_label', None)
+        if label is not None:
+            label.configure(wraplength=max(60, width - scaled(self.app, 44)), justify='left')
+
     def panel_small_place(self):
-        for column, button in enumerate(self.panel_small_buttons):
-            button.grid(in_=self.panel_small, row=0, column=column, sticky='ew', padx=(0 if column == 0 else 4, 0))
-            button.lift()           # a slave gridded in another master stands above it, or it hides behind
+        for row, button in enumerate(self.panel_small_buttons):
+            self.panel_small.rowconfigure(row, weight=1, uniform='small')
+            button.grid(in_=self.panel_small, row=row, column=0, sticky='nsew', pady=(0 if row == 0 else 4, 0))
+            button.lift()
 
     def info_refresh(self):
         """The window's informative text: the status line, then (a blank line below) the selected game's line."""
@@ -111,6 +146,8 @@ class ConversionPanelMixin:
             button = getattr(self, attribute, None)
             if button is None:
                 continue
+            if attribute == 'pause_button' and self.conversions_paused():
+                name, word = 'resume', 'resume_word'        # U13: the same button resumes
             text = self.tr(word)
             icon, ink = (COLORS['gold'], COLORS['text']) if gold else (COLORS['text'], COLORS['text'])
             faces = tuple(ImageTk.PhotoImage(gui_icons.convert_face(text, colour, ink2, path, pixels, round(size * base), name),
@@ -121,6 +158,17 @@ class ConversionPanelMixin:
                 button.configure(image=(faces[0], 'disabled', faces[1]), compound='image', text=text)
             except tk.TclError:
                 pass
+        # The small column as wide as its widest word, « Resume » included: turning Pause into Resume never moves the list.
+        small, pause = getattr(self, 'panel_small', None), getattr(self, 'pause_button', None)
+        if small is not None and pause is not None:
+            size = round(PANEL_BUTTONS[2][3] * base)
+            faces = [gui_icons.convert_face(self.tr(word), COLORS['text'], COLORS['text'], path, pixels, size, name).width
+                     for name, word in (('pause', 'pause_word'), ('resume', 'resume_word'), ('stop', 'stop'),
+                                        ('retry_failed', 'retry_word'))]
+            self.app.update_idletasks()
+            shown = self.button_images[('resume' if self.conversions_paused() else 'pause', 'panel')][0].width()
+            frame = max(0, pause.winfo_reqwidth() - shown)          # the button's padding and border around its face
+            small.columnconfigure(0, minsize=max(faces) + frame)
 
     # --- the indicator (the conversions' count, with the spinner) ---------------------------------------------------------
 
@@ -156,64 +204,84 @@ class ConversionPanelMixin:
         self.queue_pill_label.configure(text=text)
         self.queue_pill_sync()
 
-    # --- the log, folded by default ---------------------------------------------------------------------------------------
+    # --- the log, under a handle -----------------------------------------------------------------------------------------
+
+    def saved_log_split(self):
+        """The list's share the player left last time (0.15 to 0.85), else half and half."""
+        try:
+            value = float(getattr(self, 'start_preferences', {}).get('log_split', SPLIT_DEFAULT))
+        except (TypeError, ValueError):
+            value = SPLIT_DEFAULT
+        return min(0.85, max(0.15, value)) if value == value else SPLIT_DEFAULT
 
     def log_pane_create(self, parent_split):
-        """The bottom pane: a caption bar (always shown) over the log text. Returns the frame the text goes in."""
-        pane = self.log_pane = tk.Frame(parent_split, bg=COLORS['background'])
-        height = scaled(self.app, HANDLE_HEIGHT)
-        bar = self.log_handle = tk.Frame(pane, bg=COLORS['button'], height=height, cursor='hand2',
-                                         highlightthickness=1, highlightbackground=COLORS['subtle_border'])
-        bar.pack(fill='x', side='top')
-        bar.pack_propagate(False)
-        self.log_chevron = tk.Label(bar, text='▸', bg=COLORS['button'], fg=COLORS['gold'], font=(self.ui_font, 9))
-        self.log_chevron.pack(side='left', padx=(8, 4))
-        self.log_caption = tk.Label(bar, text=self.tr('log_pane'), bg=COLORS['button'], fg=COLORS['muted'],
-                                    font=(self.ui_font, 9))
-        self.log_caption.pack(side='left')
-        for widget in (bar, self.log_chevron, self.log_caption):
-            widget.bind('<Button-1>', lambda event: self.log_toggle(), add='+')
-        parent_split.add(pane, stretch='never', minsize=height + 2)
-        return pane
+        """The log's pane, under the handle; returns the frame the text goes in. Never folded, nothing to click: the handle
+        alone moves it."""
+        self.log_pane = tk.Frame(parent_split, bg=COLORS['background'])
+        self.log_place()
+        return self.log_pane
+
+    def log_place(self):
+        """Place the list, the handle and the log by the share, kept within the least each keeps."""
+        split = self.queue_split
+        pane = getattr(self, 'log_pane', None)
+        if pane is None:
+            return
+        total = split.winfo_height()
+        handle = scaled(self.app, HANDLE)
+        share = self.log_share
+        if total > 1:
+            least, most = scaled(self.app, LIST_MIN), total - handle - scaled(self.app, LOG_MIN)
+            top = min(max(round((total - handle) * share), least), max(least, most))
+        else:
+            top = None
+        if top is None:
+            self.list_pane.place(in_=split, x=0, y=0, relwidth=1, relheight=share)
+            self.log_handle.place(in_=split, x=0, rely=share, relwidth=1, height=handle)
+            pane.place(in_=split, x=0, rely=share, y=handle, relwidth=1, relheight=1 - share, height=-handle)
+            return
+        self.list_pane.place(in_=split, x=0, y=0, relwidth=1, relheight=0, height=top)
+        self.log_handle.place(in_=split, x=0, y=top, rely=0, relwidth=1, height=handle)
+        pane.place(in_=split, x=0, y=top + handle, rely=0, relwidth=1, relheight=0, height=max(1, total - top - handle))
+
+    def log_drag(self, event):
+        """The handle dragged: the share follows the pointer, within the least the list and the log keep."""
+        split = self.queue_split
+        total = split.winfo_height() - scaled(self.app, HANDLE)
+        if total <= 1:
+            return
+        top = event.y_root - split.winfo_rooty() - scaled(self.app, HANDLE) // 2
+        self.log_share = min(0.95, max(0.05, top / total))
+        self.log_place()
+
+    def log_drag_end(self):
+        """Let go: the share as placed (bounds applied) is what the window remembers."""
+        split = self.queue_split
+        total = split.winfo_height() - scaled(self.app, HANDLE)
+        if total > 1:
+            self.log_share = min(0.85, max(0.15, self.list_pane.winfo_height() / total))
+        self.log_place()
+        try:
+            from .paths import save_preferences
+            save_preferences(self.preferences())
+        except (OSError, ValueError, tk.TclError):
+            pass                                    # remembered at the next save (closing, a batch's start)
 
     def log_height(self):
-        """The log pane's present height, from the bar between the panes (right as soon as the bar moves), 0 before the window
-        is laid out."""
-        split = self.queue_split
+        """The log's present height, 0 before the window is laid out."""
         try:
-            if split.winfo_height() <= 1:
-                return 0
-            return split.winfo_height() - split.sash_coord(0)[1] - scaled(self.app, SASH)
-        except (tk.TclError, IndexError):
+            return self.log_pane.winfo_height() if self.queue_split.winfo_height() > 1 else 0
+        except tk.TclError:
             return 0
 
-    def log_is_folded(self):
-        return 0 < self.log_height() <= scaled(self.app, HANDLE_HEIGHT) + 6
-
-    def log_fold(self, folded):
-        """Fold the log to its caption bar, or pull it open to the height it had (or the first one)."""
-        self.log_folded = bool(folded)
-        split = self.queue_split
-        total = split.winfo_height()
-        if total <= 1:
-            return                                  # not laid out yet: log_settle does it when it is
-        bar = scaled(self.app, HANDLE_HEIGHT) + 2
-        pane = bar if folded else max(bar + 40, self.log_opened_height)
-        split.sash_place(0, 0, max(scaled(self.app, 120), total - pane - scaled(self.app, SASH)))
-        self.log_chevron.configure(text='▸' if folded else '▾')
-
-    def log_toggle(self):
-        self.log_fold(not self.log_is_folded())
-
-    def log_settle(self):
-        """The area was laid out or resized: a folded log stays at its caption (the list takes the room)."""
-        if self.log_folded and not self.log_is_folded() and self.log_height():
-            self.log_fold(True)
-
-    def log_dragged(self):
-        """The bar was dragged: remember the height the player gave it, and show the chevron that fits."""
-        folded = self.log_is_folded()
-        self.log_folded = folded
-        if not folded:
-            self.log_opened_height = self.log_height()
-        self.log_chevron.configure(text='▸' if folded else '▾')
+    def log_grip_draw(self, lit=False):
+        """The handle's grip: a short rounded line in its middle, lighter under the pointer."""
+        canvas = self.log_handle
+        canvas.delete('grip')
+        width, height = canvas.winfo_width(), canvas.winfo_height()
+        if width <= 1:
+            return
+        half, thick = scaled(self.app, GRIP) // 2, max(2, scaled(self.app, 3))
+        y = height // 2
+        canvas.create_line(width // 2 - half, y, width // 2 + half, y, width=thick, capstyle='round',
+                           fill=COLORS['text'] if lit else COLORS['muted'], tags='grip')

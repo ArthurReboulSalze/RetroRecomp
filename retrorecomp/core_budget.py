@@ -24,6 +24,12 @@ Two edges of the share rule are accepted: a phase keeps the share it started wit
 that eleven others join overlaps them until its phase ends (bounded by the free-memory read and the phase's length); and the
 divisor counts conversions, not demand, so twelve running with six in a one-thread stretch still give -j 2 to each compiler.
 
+Pause (U13, the window's Pause button, 7 December 2026): ``pause()`` and ``resume()``. While paused, the admission lets no new
+conversion start, every phase of a conversion that asks the budget (``share``, ``workers``, ``compile_jobs``) waits on its own
+thread for the resume, and the paused conversions hold no share: the processes they run are suspended (conversion_pause), so the
+CPUs are the PC's again, and they take their share back with the next phase after the resume. Asked from the main thread (the
+window, a tool) nothing ever waits.
+
 ``admission_limit(system_id)`` says how many conversions of a machine the memory (and the graphics card) let run at once
 (the time estimate divides by it); a conversion kept waiting for more than ``WAIT_NOTICE_SECONDS`` is told to the listeners
 of ``wait_notices`` (the queue's log line "waiting for memory").
@@ -61,6 +67,32 @@ _ADMISSION = threading.Condition()
 _LISTENERS: list = []
 
 
+_RESUMED = threading.Event()
+_RESUMED.set()
+
+
+def pause() -> None:
+    """The window's Pause: no conversion starts, no phase begins (see the module's docstring)."""
+    _RESUMED.clear()
+
+
+def resume() -> None:
+    """The window's Resume: what waited goes on at once."""
+    _RESUMED.set()
+    with _ADMISSION:
+        _ADMISSION.notify_all()
+
+
+def paused() -> bool:
+    return not _RESUMED.is_set()
+
+
+def _wait_resumed() -> None:
+    """A conversion's phase starting while paused waits here (never the main thread: the window asks the budget too)."""
+    if not _RESUMED.is_set() and threading.current_thread() is not threading.main_thread():
+        _RESUMED.wait()
+
+
 def enter() -> None:
     """A conversion starts. Its builds go through the compiled-code cache as Options says (object_store.activate: the
     variables every CMake build of the conversion inherits; like this budget, it changes how long a build takes, never
@@ -95,8 +127,10 @@ def running() -> int:
 def share() -> int:
     """The logical CPUs one conversion may use for the phase it starts now."""
     from . import platforms
-    if _RUNNING:
-        return max(1, platforms.available_cpus() // _RUNNING)
+    _wait_resumed()
+    running = 0 if paused() else _RUNNING        # paused conversions hold no share: their processes are suspended
+    if running:
+        return max(1, platforms.available_cpus() // running)
     budget = platforms._BUILD_BUDGET.get()
     return max(1, budget if budget is not None else platforms.available_cpus())
 
@@ -226,8 +260,10 @@ def admission(system_id: str, stopped=lambda: False):
     heavy one that waits."""
     with _ADMISSION:
         began, told = time.monotonic(), False
-        while not stopped() and not _fits(system_id):
-            if not told and time.monotonic() - began >= WAIT_NOTICE_SECONDS:
+        while not stopped() and (paused() or not _fits(system_id)):
+            if paused():
+                began = time.monotonic()        # a pause is no wait for memory: the notice counts from the resume
+            elif not told and time.monotonic() - began >= WAIT_NOTICE_SECONDS:
                 told = True
                 _tell_waiting(system_id, len(_ADMITTED))
             _ADMISSION.wait(0.5)

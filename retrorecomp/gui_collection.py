@@ -213,7 +213,7 @@ class CollectionMixin:
         self.collection_visible = not self.collection_visible
         if self.collection_visible:
             for widget in self.compiler_widgets:widget.grid_remove()
-            self.queue_actions.pack_forget()
+            self.queue_actions_show(False)
             self.count_label.pack_forget()
             self.collection_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
             self.body.rowconfigure(1, weight=1, minsize=100)
@@ -229,7 +229,7 @@ class CollectionMixin:
             self.body.rowconfigure(7, weight=2, minsize=52)
             for widget in self.compiler_widgets:widget.grid()
             self.collection_actions.pack_forget()
-            self.queue_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
+            self.queue_actions_show(True)
             self.place_count_label()
         self.update_compiled_button()
         self.queue_background(self.body)

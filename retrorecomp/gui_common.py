@@ -168,6 +168,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'start_front_end', 'start_front_end_fullscreen',
                          # The front-end's actions menu, a wheel or the whole list: read by the front-end as it draws it.
                          'front_end_menu',
+                         # Where the player left the handle between the list and the log (gui_panel), the list's share.
+                         'log_split',
                          # The « Box art not found » window (gui_covers): asked by the window, never by a converter.
                          'ask_missing_cover',
                          # « Convert at low priority » (run_priority): the window lowers the process while its line runs.
