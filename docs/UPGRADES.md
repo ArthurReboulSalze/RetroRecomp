@@ -165,6 +165,19 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## The handhelds: a soft LCD screen, and a calmer real screen (next release)
+
+The LCD look gains a **Soft screen** (Arthur, 7 December 2026): about a third of the real screen's effect, the colours of the picture
+kept. F3 now walks the soft screen, then the real screen, which stays the strongest but is calmer on the colour panels (Game Boy Color,
+Game Boy Advance, Game Gear): less tint, more light kept. The « LCD style » row goes soft screen, real screen, grid ([HOST_KIT D35](HOST_KIT.md#d35)).
+Presentation only.
+
+- **Saved settings keep their meaning:** `lcd_style` 0 and 1 are unchanged; 2 is new, and an earlier export reads it as the real screen.
+  Quick states hold no look.
+- **Stamps:** `scanlines.h`, `scanline_sdl.h`, `retro_menu.h`, the shell (`rrhk_events.c`, `rrhk_input.c`, `rrhk_options.c`,
+  `hostkit_internal.h`) and the game catalogue (`runtime_catalog.inc`) move the **host** stamp of every machine on the kit, and no
+  game or build stamp.
+
 ## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
 
 The 32X's Precision row switches only its Mega Drive half, so its note no longer says « Everything exact, without the

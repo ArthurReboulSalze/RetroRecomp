@@ -1152,11 +1152,11 @@ void rrhk_widescreen_toggle(void) {
 }
 
 /* D35: the CRT or LCD style's next (step 1) or previous (-1) value, named and kept in [<Console>.Video] crt_style / lcd_style.
- * The CRT styles in F3's order (retro_menu.h rr_menu_style_step: light, soft, sharp, arcade; Arthur, 7 December 2026). */
+ * Both in F3's order (retro_menu.h rr_menu_style_step: light, soft, sharp, arcade; the soft LCD screen, the real one, the grid;
+ * Arthur, 7 December 2026). */
 void rrhk_look_style_next(bool lcd, int step) {
     int *value = lcd ? &rrhk.lcd_style : &rrhk.crt_style;
-    if (lcd) *value = ((*value + (step < 0 ? -1 : 1)) % RR_LCD_STYLES + RR_LCD_STYLES) % RR_LCD_STYLES;
-    else *value = rr_menu_style_step(*value, step);
+    *value = rr_menu_style_step(*value, step, lcd, lcd ? RR_LCD_STYLES : RR_CRT_STYLES);
     rrhk_notice(lcd ? rrhk_lcd_style_name(*value) : rrhk_crt_style_name(*value), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, lcd ? L"lcd_style" : L"crt_style", *value))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
@@ -1167,6 +1167,13 @@ void rrhk_crt_style_set(int style) {
     if (style < 0 || style >= RR_CRT_STYLES || style == rrhk.crt_style) return;
     rrhk.crt_style = style;
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_style", style))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+/* The LCD style an F3 look sets (the soft or the real screen), kept like the row's; F3 names the look itself. */
+void rrhk_lcd_style_set(int style) {
+    if (style < 0 || style >= RR_LCD_STYLES || style == rrhk.lcd_style) return;
+    rrhk.lcd_style = style;
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"lcd_style", style))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 
@@ -1191,7 +1198,8 @@ bool rrhk_filter_offered(int filter) {
 /* The style of the look the filter shows (rrhk_video.c): the CRT style, the panel of the LCD's real screen, -1 for the grid. */
 int rrhk_look_style(void) {
     const RrhkMachine *m = rrhk.machine;
-    if (rrhk.filter == RR_FILTER_LCD) return rrhk.lcd_style == RR_LCD_GRID ? -1 : m->lcd_panel ? m->lcd_panel() : RR_PANEL_TFT;
+    if (rrhk.filter == RR_FILTER_LCD)    /* a panel key (scanlines.h): the soft screen's is the panel + RR_PANELS */
+        return rrhk.lcd_style == RR_LCD_GRID ? -1 : (m->lcd_panel ? m->lcd_panel() : RR_PANEL_TFT) + (rrhk.lcd_style == RR_LCD_SOFT ? RR_PANELS : 0);
     return rrhk.crt_style;
 }
 

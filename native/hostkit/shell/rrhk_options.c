@@ -800,7 +800,7 @@ const char *rrhk_crt_picture_name(int picture) {
     return rr_tr(names[picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : 0]);
 }
 const char *rrhk_lcd_style_name(int style) {
-    static const char *const names[RR_LCD_STYLES] = {"Real screen", "Grid"};
+    static const char *const names[RR_LCD_STYLES] = {"Real screen", "Grid", "Soft screen"};
     return rr_tr(names[style >= 0 && style < RR_LCD_STYLES ? style : 0]);
 }
 const char *rrhk_display_name(int mode) { return rr_option_mode_name(mode); }
