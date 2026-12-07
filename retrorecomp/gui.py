@@ -49,7 +49,7 @@ from .gui_drawing import (
     _badge_label, draw_badges, HEADER_THEMES, header_theme, TROPHY, BADGE_COLOR, CARTRIDGE, CLOUD,
     _FOLDER_PLUS, _toolbar_styles,
 )
-from .gui_window import WindowMixin
+from .gui_window import LEAST_HEIGHT, WindowMixin
 from .gui_queue import QueueMixin
 from .gui_titles import TitlesMixin
 from .gui_conversion import ConversionMixin
@@ -146,7 +146,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # is checked again once shown (watch_windows).
         room_width, room_height = screen_room(app)
         place_window(app, fit_screen(app, 1120, room_width), fit_screen(app, 940, room_height))
-        app.minsize(fit_screen(app, 1060, room_width), fit_screen(app, 640, room_height))
+        app.minsize(fit_screen(app, 1060, room_width), fit_screen(app, LEAST_HEIGHT, room_height))
         watch_windows(app)
         load_fonts()
         self.ui_font = family(self.language)
@@ -565,7 +565,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.log.pack(side='left', fill='both', expand=True)
         # A thin status line: one row of small text, tight margins, so the
         # queue and the log keep the height.
-        footer = ttk.Frame(body)
+        footer = self.footer_bar = ttk.Frame(body)
         footer.grid(row=8, column=0, sticky='ew', padx=EDGE, pady=(4, EDGE - 2))
         status_dot = self.status_dot = tk.Canvas(footer, width=8, height=STATUS_MARK, bg=COLORS['background'],
                                                  highlightthickness=0)
