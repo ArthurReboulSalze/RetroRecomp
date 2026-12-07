@@ -1236,14 +1236,18 @@ X68000 too, without asking again**.
     the CPS-2 dial boards, horizontally) adds `rrhk_motion_mouse`'s whole counts and buttons to its mouse, captured or in its mouse-game profile. The SNES, Mega Drive,
     PlayStation and MSX mice are modelled by no machine yet: they get it the day one sets `session_mouse`. Both become this PC's aim or mouse counts before a match's
     LOCAL: every seat gets the same values and the session carries nothing new.
-  * **The gyro:** SDL's sensor events, integrated on the pad's own clock; turning left and right moves x, tilting up and down moves y. The average while the pad has been
-    still for half a second is taken off the next readings (the page: « Put the pad down a second to calibrate it »). On only while its row is on, a gun this pad aims
+  * **The gyro:** SDL's sensor events, integrated on the pad's own clock; turning left and right (yaw) or tilting to a side (roll) moves x, tilting up and down (pitch) moves
+    y. The roll since 7 December 2026: Arthur tilted the pad left and right and the crosshair hardly moved across, only the yaw being read; up and down was right.
+    SDL's axes: counter-clockwise around each axis seen from its positive end (y up, z toward the player), so a turn or a tilt to the left is positive and across is
+    `-(yaw + roll)`. The average while the pad has been still for half a second is taken off the next readings (the page: « Set the pad down a second to calibrate it »). On only while its row is on, a gun this pad aims
     or the game's mouse reads it, the window has the focus and no menu or pause is up. A pad changed or plugged back starts again and calibrates again.
   * **The touchpad** (DualShock 4, DualSense): a finger's movement moves the pointer, as a laptop's does; a finger put down moves nothing. Pressing it clicks: one finger the
     left button (a gun's trigger), two fingers the right one (a gun's second button). A touchpad button bound to one of the game's controls stays that control. No tap.
   * **Rows** (the end of the gun page; a mouse game's « Pointer » page, which joins the page ring and the tiles when player 1's pad has a gyro or a touchpad), kept in the
-    pointer section: Gyro (Off, 1 to 10; Off), Gyro while (Always, or a shoulder or stick button held), Gyro vertical (Not inverted, Inverted), Recentre (guns: a button that puts
-    the crosshair in the middle; none), Touchpad (Off, 1 to 10; 5). The gyro's rows show only where a pad has one, the touchpad's where a pad has one. In a game whose gun
+    pointer section: Gyro sensitivity (Off, 1 to 10; Off), Gyro while (Always, or a shoulder or stick button held), Gyro vertical (Not inverted, Inverted), Recentre (guns: a
+    button that puts the crosshair in the middle; none), Touchpad sensitivity (Off, 1 to 10; 5). Since 7 December 2026 (Arthur: « the numbers 1 to 9 mean nothing ») the
+    two speed rows are named sensitivity and their help line says what a higher one does: « Higher = less tilt to cross the screen » (and how to calibrate),
+    « Higher = a shorter swipe crosses the screen » (and the clicks). The gyro's rows show only where a pad has one, the touchpad's where a pad has one. In a game whose gun
     is an option, turning the gyro on turns the pad's aim on at its usual speed, and turning it off gives back what the player had. The precision button slows both.
     A gun takes the hold and recentre buttons and the touchpad's click from the pad, as its other buttons; a mouse game takes nothing from the pad, so a hold button
     there is still the game's too.
@@ -1252,16 +1256,28 @@ X68000 too, without asking again**.
     (unless the pad light asks for it, [D61](#d61)). SDL cannot put a
     pad back: it stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects; the page says so. A pad behind Steam Input or
     DS4Windows is an Xbox pad to SDL: no gyro, no touchpad, no row.
-  * **Scale** (guesses until a hand tries them): gyro 5, a turn of 20 degrees crosses the picture, or 10 mouse counts a degree; touchpad 5, a swipe across four fifths
-    of the touchpad crosses the picture (1.25 pictures a full swipe; half a picture until Arthur's Shooting Gallery, 7 December 2026, made him swipe twice), or 320
-    counts. **Smooth** (7 December 2026, the same try: the crosshair moved by jerks): the touchpad scans at its own rate, not the frames', so one frame got two
+  * **Scale, on the screen** (guesses until a hand tries them; `rrhk_motion_to_picture`): gyro 5, 15 degrees cross the shown picture's height and a degree moves as many
+    screen pixels across (20 degrees the width of a 4:3 picture), or 10 mouse counts a degree; touchpad 5, a full swipe moves 5/3 of the picture's height, so four
+    fifths of the touchpad cross a 4:3 picture (half a picture a swipe until Arthur's Shooting Gallery, 7 December 2026, made him swipe twice), or 320 counts.
+    **Why on the screen** (Arthur, 7 December 2026: « up-down is right, left-right too slow » on a 16:9 screen): before, both axes were a share of the picture's width
+    in the machine's pixels. On a Master System (256 x 192 at 4:3, square pixels) that was already the same distance on the screen both ways, so the screen's 16:9 and
+    the bars at its sides were not his cause: the yaw-only reading above was. But on a machine whose pixels are not square it was not: the NES (256 x 240 at 4:3) moved a
+    fifth less down than across, a stretched picture or a 4:3 window changed it again. Now the movement is reckoned in screen pixels, a share of the height the picture is
+    shown at (`rrhk_game_rect`), then turned into the machine's pixels by each axis's own scale: one degree, or one width of the touchpad, is the same distance on the
+    screen across and down whatever the machine, the screen's shape, a window, a stretch or the bars. No separate across/down balance is needed after that; none is
+    offered. **Smooth** (7 December 2026, the same try: the crosshair moved by jerks): the touchpad scans at its own rate, not the frames', so one frame got two
     readings and the next none; each frame now gives the average of its movement and the frame before's (`rrhk_motion_sync`): the same distance, evenly,
-    half a frame later (about 8 ms at 60 frames a second). The gyro (250 readings a second) is given as read. A crosshair still moves by whole pixels of the
-    machine (4 screen pixels a step on a 1080-line screen for a Master System), the Light Phaser's own grain.
+    half a frame later (about 8 ms at 60 frames a second). The gyro (250 readings a second) is given as read: 4 or 5 readings a frame, each timed on the pad's clock.
+    **The gyro's hops** (7 December 2026, Arthur after the touchpad's fix): no threshold and no rounding in the gyro's path (the crosshair is kept in fractions of the
+    machine's pixels), but the reticle was drawn at whole pixels of the machine, about 5.6 screen pixels on a 1080-line screen for a Master System: a slow turn of a third
+    of a pixel a frame showed a jump every third frame. The reticle of a pad's crosshair is now drawn between pixels (display only, `fine` in `rrhk_pointer.c`); the
+    machine is still given whole pixels, the Light Phaser's own grain, so the shot lands where it did. No smoothing was added to the gyro: no lag.
   * **The stick as a pointer, one function** (`rrhk_stick_travel`, hostkit.h): nothing inside D1's threshold, then the travel past it, round, in integers so that every seat of
     a match agrees. The gun page, the computers' pad-as-mouse and the CD-i's pointer read it; before, there were three copies, the computers' per
     axis (a square). No rest calibration of the stick: the threshold is half the travel, far above a worn stick's offset. **Proof:** `tools/hostkit_guns_selftest.py`, cases `gyro`, `gyro2`, `optional`, `bluetooth`, `pointer` (SDL's events pushed for virtual pads,
-    the pads' gyro and touchpad stood in for). Not proved: that SDL turns a real sensor on, the axes' signs, the feel. The pads tried by a hand are named in CONTROLS.md.
+    the pads' gyro and touchpad stood in for; `gyro` also checks a tilt to the right moving across as far as a turn), `geometry` (a degree and a swipe the same distance
+    on the screen both ways, and the reticle's size, for a Master System, the NES, a 640 x 480 machine and a PlayStation's 320 x 240 aim, each on a 16:9 screen with
+    bars, a 4:3 window and stretched). Not proved: that SDL turns a real sensor on, the axes' signs, the feel. The pads tried by a hand are named in CONTROLS.md.
 * <a id="d48"></a>**D48 — A key of the machine on a control of the pad** (a player's request, Arthur, 3 December 2026). On the computers (ZX Spectrum, Amstrad CPC, MSX, MSX2, MSX2+,
   Amiga, Atari ST, X68000) each control of a player presses the joystick, as ever, or one key of the machine. `native/hostkit/shell/rrhk_padkeys.inc`, included by `rrhk_menu.c`.
   * **Two links, not one.** F2's binding (a button, or a PC key, presses a control) does not change. What the control presses is new: `rrhk_pad_keys` gives a frame's pad word without
@@ -1587,6 +1603,17 @@ X68000 too, without asking again**.
   when empty, the page's notice drawn on its hint line, no Saves on a `state_deferred` machine, a packed state whose size its file
   could not give refused, F1 over the page). The page is drawn in the 66 % panel (D57) and says its own notices on its last line
   while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
+* <a id="d62"></a>**D62 — The reticle, the same size on every screen** (Arthur, 7 December 2026, Shooting Gallery: « tiny »; « the same size on screen on every machine
+  that has a gun, whatever its resolution »; « from 3 pixels long, 2 wide »). `rrhk_reticle_size` (`rrhk_pointer.c`): the arms are a share of the height the picture is
+  shown at, 7.4 thousandths a step of the gun page's Size row (its default 3: 2.2 %, 24 screen pixels on a 1080-line picture; 1 is 8, 12 is 96), never the machine's
+  pixels, so a Master System, a NES, a PlayStation at 640 x 480 or drawn at 4x, and an arcade board show it alike. The arms are 1 pixel wide below 3 pixels long, then
+  2, then one more every 8 (24 long: 3 wide). The dot is two thirds of an arm across. The Size row keeps its ranges (Master System 1 to 5, NES 1 to 8, others 1 to 12)
+  and its saved values, now as this scale. The Master System's former-file reader no longer sets size 1 when the former file names no dot size (it made every new
+  player's Light Phaser reticle 1). Every gun machine: the Master System's Light Phaser, the NES Zapper, the SNES Super Scope and Justifier, the Mega Drive's and
+  Mega-CD's Menacer and Justifier, the PlayStation's GunCon and Justifier, the arcade boards' guns (System 16/18, System 24, System 32, the X and Y Boards,
+  Konami), and the Sinden copies. **Test runs only:** `RETRORECOMP_HOST_TEST_WINDOW=<w>x<h>`, `RETRORECOMP_HOST_TEST_AIM=<x>,<y>` or `centre` (gun 1's reticle there)
+  and `RETRORECOMP_HOST_TEST_CAPTURE=<file.bmp>` (the output as drawn, reticle included, the last 16 frames) give before/after pictures. **Proof:**
+  `tools/hostkit_guns_selftest.py`, case `geometry`; captures of Shooting Gallery and Die Hard Trilogy 2 before and after.
 * <a id="d61"></a>**D61 — A pad's light** (Arthur, 7 December 2026: a DualShock 4 stayed Sony's white; « a very dim orange, to save the
   battery and to show it is in Retro-Recomp; off if that cannot be »). **Pad light: Dim orange** (the default) **/ Off / Leave as it is**, a row of
   F2 › Options on every machine, below Vibration; one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,

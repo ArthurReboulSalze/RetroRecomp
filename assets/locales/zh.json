@@ -2075,7 +2075,6 @@
     "Key 6": "按键 6",
     "Retro-Recomp - Pointer": "Retro-Recomp - 指针",
     "Pointer": "指针",
-    "Gyro: %s": "陀螺仪: %s",
     "Gyro while: %s": "陀螺仪启用: %s",
     "Always": "始终",
     "%s held": "按住 %s",
@@ -2083,9 +2082,6 @@
     "Inverted": "反转",
     "Not inverted": "正常",
     "Recentre: %s": "回中: %s",
-    "Touchpad: %s": "触摸板: %s",
-    "Put the pad down a second to calibrate it": "将手柄放下一秒即可校准",
-    "Touchpad click = left, two fingers = right": "按下触摸板=左键，双指=右键",
     "Over Bluetooth this turns on the pad's full mode": "蓝牙连接时开启手柄完整模式",
     "DirectInput programs lose the pad until it reconnects": "重新连接前，DirectInput 程序无法使用手柄",
     "Setting the guns, once only... %d%%": "正在校准光枪（仅一次）... %d%%",
@@ -2183,6 +2179,11 @@
     "Pad light: %s": "手柄光条: %s",
     "Dim orange": "弱光",
     "Leave as it is": "保持不变",
-    "Kept after the game closes. Bluetooth: full mode": "游戏结束后保持。Bluetooth：完整模式"
+    "Kept after the game closes. Bluetooth: full mode": "游戏结束后保持。Bluetooth：完整模式",
+    "Gyro sensitivity: %s": "陀螺仪灵敏度: %s",
+    "Touchpad sensitivity: %s": "触摸板灵敏度: %s",
+    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "越高，越小的倾斜即可穿过屏幕。放下手柄即可校准",
+    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "越高，越短的滑动即可穿过屏幕。按下 = 左键，两指 = 右键",
+    "Set the pad down a second to calibrate it": "放下手柄一秒即可校准"
   }
 }

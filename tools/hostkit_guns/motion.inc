@@ -220,6 +220,10 @@ static void gyro_script(void) {
     case 36:
         if (!wait_frames(2)) break;
         CHECK(sx - g.x >= 60);
+        sx = g.x; sy = g.y; gyro(1, BIAS_PITCH, BIAS_YAW, BIAS_ROLL - 1.0f, 22); ++step; break;      /* tilted to the right (roll) */
+    case 37:  /* 7 December 2026: a tilt to a side moves across as far as a turn (SDL: a tilt to the right is a negative roll) */
+        if (!wait_frames(2)) break;
+        CHECK(g.x - sx >= 60 && g.x - sx <= 69); CHECK(abs(g.y - sy) <= 1);
         ++step; break;
     default: break;
     }

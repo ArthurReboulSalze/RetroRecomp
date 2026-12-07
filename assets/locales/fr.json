@@ -561,7 +561,6 @@
     "Key 6": "Touche 6",
     "Retro-Recomp - Pointer": "Retro-Recomp - Pointeur",
     "Pointer": "Pointeur",
-    "Gyro: %s": "Gyroscope : %s",
     "Gyro while: %s": "Gyroscope actif : %s",
     "Always": "Toujours",
     "%s held": "%s maintenu",
@@ -569,9 +568,6 @@
     "Inverted": "Inversé",
     "Not inverted": "Non inversé",
     "Recentre: %s": "Recentrer : %s",
-    "Touchpad: %s": "Pavé tactile : %s",
-    "Put the pad down a second to calibrate it": "Pose la manette une seconde pour la calibrer",
-    "Touchpad click = left, two fingers = right": "Clic du pavé = gauche, deux doigts = droit",
     "Over Bluetooth this turns on the pad's full mode": "En Bluetooth, active le mode complet de la manette",
     "DirectInput programs lose the pad until it reconnects": "Les programmes DirectInput perdent la manette jusqu'à sa reconnexion",
     "Setting the guns, once only... %d%%": "Réglage des pistolets, une seule fois... %d%%",
@@ -669,6 +665,11 @@
     "Pad light: %s": "Lumière de la manette : %s",
     "Dim orange": "Orange très faible",
     "Leave as it is": "Ne pas toucher",
-    "Kept after the game closes. Bluetooth: full mode": "Gardée après le jeu. Bluetooth : mode complet"
+    "Kept after the game closes. Bluetooth: full mode": "Gardée après le jeu. Bluetooth : mode complet",
+    "Gyro sensitivity: %s": "Sensibilité du gyroscope : %s",
+    "Touchpad sensitivity: %s": "Sensibilité du pavé tactile : %s",
+    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "Plus haut = moins d'inclinaison pour traverser l'écran. Posez la manette pour la calibrer",
+    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "Plus haut = un balayage plus court traverse l'écran. Clic = gauche, deux doigts = droit",
+    "Set the pad down a second to calibrate it": "Posez la manette une seconde pour la calibrer"
   }
 }

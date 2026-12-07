@@ -21,6 +21,7 @@
  *     page is not offered, the stick and A are the pad word's and port 2 is read; the gun plugged again, everything is back.
  *   - "gyro", "gyro2", "optional", "bluetooth", "pointer", "pictures": a pad's gyro and touchpad (D47, motion.inc beside this file).
  *   - "light": a pad's light (D61), below motion.inc.
+ *   - "geometry": a gyro's degree and a touchpad's swipe the same on the screen across and down, and the reticle's size, on four machines.
  * Each case prints one JSON line; the Python side reads it with the [host] lines of stderr. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -508,6 +509,34 @@ static void light_script(void) {
     default: break;
     }
 }
+/* "geometry" (7 December 2026, the same rules on every gun machine): a degree of the gyro and a swipe of the touchpad move the same
+ * distance on the screen across and down, and the reticle is the same size on the screen, for a 2D machine with square pixels (a
+ * Master System, 256 x 192), one without (the NES, 256 x 240), a high-resolution one (640 x 480) and a 3D one (a PlayStation's 320 x 240
+ * aim, its picture drawn at 4x), each on a 16:9 screen with bars, in a 4:3 window and stretched. */
+static bool geometry_case;
+static void geometry_checks(void) {
+    static const int machines[][2] = {{256, 192}, {256, 240}, {640, 480}, {320, 240}};
+    static const SDL_Rect shown[] = {{240, 0, 1440, 1080}, {0, 0, 1024, 768}, {0, 0, 1920, 1080}};
+    for (size_t a = 0; a < sizeof machines / sizeof machines[0]; ++a)
+        for (size_t s = 0; s < sizeof shown / sizeof shown[0]; ++s) {
+            const int w = machines[a][0], h = machines[a][1];
+            const SDL_Rect *rect = &shown[s];
+            double dx, dy;
+            rrhk_motion_to_picture(0.01, 0.01, 0, 0, w, h, rect, &dx, &dy);          /* a gyro's 0.57 degree both ways */
+            const double across = dx * rect->w / w, down = dy * rect->h / h;     /* on the screen */
+            CHECK(SDL_fabs(across - down) < 1e-9);
+            CHECK(SDL_fabs(down - 0.01 / 0.262 * rect->h) < 1e-6);
+            rrhk_motion_to_picture(0, 0, 0.1, 0.1, w, h, rect, &dx, &dy);            /* a tenth of the touchpad both ways */
+            CHECK(SDL_fabs(dx * rect->w / w - dy * rect->h / h) < 1e-9);
+        }
+    int arm, width;
+    rrhk_reticle_size(3, 1080, &arm, &width); CHECK(arm == 24 && width == 3);    /* the default: 2.2 % of the height */
+    rrhk_reticle_size(3, 720, &arm, &width); CHECK(arm == 16 && width == 2);
+    rrhk_reticle_size(1, 1080, &arm, &width); CHECK(arm == 8 && width == 2);
+    rrhk_reticle_size(12, 1080, &arm, &width); CHECK(arm == 96 && width == 12);
+    rrhk_reticle_size(1, 200, &arm, &width); CHECK(arm == 1 && width == 1);      /* below 3 pixels long: 1 wide */
+    rrhk_reticle_size(1, 400, &arm, &width); CHECK(arm == 3 && width == 2);      /* from 3 pixels long: 2 wide (Arthur) */
+}
 static uint32_t drawn[2048 * 2048];
 static bool frame_at(SDL_Renderer *renderer, int *w, int *h) {
     SDL_GetRendererOutputSize(renderer, w, h);
@@ -587,6 +616,7 @@ static void border_tick(SDL_Renderer *renderer) {
 static bool run_frame(uint16_t p1, uint16_t p2) {
     last_p1 = p1;
     if (light_case) { light_script(); ++frames; return true; }
+    if (geometry_case) { if (!step) { geometry_checks(); step = 1; } ++frames; return true; }
     if (choice) { choice_script(p1, p2); ++frames; return true; }
     if (three) { three_script(); ++frames; return true; }
     if (motion_case) {
@@ -630,6 +660,7 @@ int main(int argc, char **argv) {
     mouse_case = !strcmp(name, "pointer"); pictures = !strcmp(name, "pictures"); lone = !strcmp(name, "lone");
     motion_case = motion_two || motion_optional || bluetooth || mouse_case || pictures || lone || !strcmp(name, "gyro");
     light_case = !strcmp(name, "light");
+    geometry_case = !strcmp(name, "geometry");
     if (light_case) {   /* the choice of this run, as a player's (a test run leaves the pads alone otherwise) */
 #ifdef _WIN32
         _putenv("RETRORECOMP_HOST_PAD_LIGHT=orange");
@@ -650,7 +681,8 @@ int main(int argc, char **argv) {
     else if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two || choice || three || motion_two) plug(1); if (three) plug(2); }
     const int code = rrhk_main(&machine, "Gun game", 2);
     if (light_case) CHECK(step == 6);
-    else if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 37));
+    else if (geometry_case) CHECK(step == 1);
+    else if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 38));
     else if (choice) CHECK(step >= 5);
     else if (three) CHECK(step >= 10);
     else if (absolute) CHECK(step == 9);
@@ -689,7 +721,7 @@ int main(int argc, char **argv) {
     }
     printf("{\"case\":\"%s\",\"exit\":%d,\"frames\":%llu,\"checks\":%d,\"failures\":%d,\"failed\":\"%s\",\"reached\":%llu,"
            "\"hlatch\":%d,\"plain\":%d,\"precise\":%d,\"dpad\":%d,\"mouse_moved\":%d,\"fraction_moved\":%d,\"step\":%d}\n",
-           motion_case || light_case ? name : choice ? "choice" : three ? "three" : two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
+           motion_case || light_case || geometry_case ? name : choice ? "choice" : three ? "three" : two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
            hlatch, plain_moved, precise_moved, dpad_moved, mouse_moved, fraction_moved, step);
     return 0;
 }
