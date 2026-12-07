@@ -220,13 +220,18 @@ bool rrhk_set_filter(RrhkRun *run, int filter) {
  * next (step 1) or previous (-1) one this machine offers, a CRT look with its style. False when the picture's texture fails. */
 bool rrhk_step_look(RrhkRun *run, int step) {
     const RrhkMachine *m = run->machine;
+    /* the LCD grid, a choice of the « LCD style » row only, is kept: F3 shows it as one LCD stop and never sets the soft or the
+     * real screen over it (review of 7 December 2026) */
+    const bool grid = rrhk.lcd_style == RR_LCD_GRID;
     int look = rr_menu_look_at(rrhk.filter, rrhk.crt_style, rrhk.lcd_style);
     for (int turn = 0; turn < RR_MENU_LOOKS; ++turn) {
         look = rr_menu_look_step(look, step, m->lcd_screen);
-        if (rrhk_filter_offered(rr_menu_look_filter(look))) break;
+        if (!rrhk_filter_offered(rr_menu_look_filter(look))) continue;
+        if (grid && rr_menu_look_filter(look) == RR_FILTER_LCD && rrhk.filter == RR_FILTER_LCD) continue;   /* one grid stop */
+        break;
     }
-    if (rr_menu_look_filter(look) == RR_FILTER_LCD) rrhk_lcd_style_set(rr_menu_look_style(look));
-    else rrhk_crt_style_set(rr_menu_look_style(look));
+    if (rr_menu_look_filter(look) != RR_FILTER_LCD) rrhk_crt_style_set(rr_menu_look_style(look));
+    else if (!grid) rrhk_lcd_style_set(rr_menu_look_style(look));
     return rrhk_set_filter(run, rr_menu_look_filter(look));
 }
 

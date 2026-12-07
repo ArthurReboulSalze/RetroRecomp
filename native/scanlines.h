@@ -150,8 +150,10 @@ static uint32_t rr_lcd_texel(int x, int y, int dst_w, int dst_h, int src_w, int 
  * The response (ghost) is a share of the last shown picture kept in the next, once per game frame: rr_lcd_ghost_pixel.
  * A panel key is the panel for the real screen, the panel + RR_PANELS for its soft screen (rr_lcd_kind gives the panel back).
  * The real screen of the colour panels was calmed on 7 December 2026 (Arthur: « un peu hardcore », the colours damaged): a lighter
- * matrix and columns and a smaller added copy, about 77 % of the light kept instead of 70 % at three window pixels a cell, half
- * the tint; the soft screen is his pick C: about 30 % of the former real screen, the added copy giving the light back (93 %). */
+ * matrix and columns and a smaller added copy, half the tint; the soft screen is his pick C: about 30 % of the former real
+ * screen, the added copy giving the light back. The light kept depends on the picture (the added copy clips the light parts),
+ * at three window pixels a cell: real screen 70 % before, 77 % now, soft 93 % of Mario Kart Super Circuit's title screen (the
+ * shell's drawing, .build/lcd-soft); on white 57 %, 70 % and 86 %; on mid grey 81 %, 80 % and 96 % (docs/HOST_KIT.md D35). */
 #define RR_LCD_STYLES 3
 enum { RR_LCD_REAL, RR_LCD_GRID, RR_LCD_SOFT };
 enum { RR_PANEL_TFT, RR_PANEL_STN, RR_PANEL_DMG, RR_PANELS };

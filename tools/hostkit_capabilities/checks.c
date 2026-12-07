@@ -3577,6 +3577,53 @@ static void look_order_script(void) {
     ++order_move;
 }
 
+/* The review of 7 December 2026: the LCD grid, chosen on the « LCD style » row, is kept by F3: one LCD stop showing the grid,
+ * then sharp pixels, the grid still saved. The run puts the LCD and CRT styles back where they were. */
+static int grid_phase, grid_moves, grid_start_filter, grid_start_lcd, grid_start_crt;
+static void grid_kept_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 0) {
+        grid_start_filter = ui->filter; grid_start_lcd = ui->lcd_style; grid_start_crt = ui->crt_style; grid_phase = 0; grid_moves = 0;
+        if (ui->menu) key(SDL_SCANCODE_ESCAPE);
+        return;
+    }
+    switch (grid_phase) {
+    case 0:     /* the LCD style row to the grid */
+        if (ui->lcd_style == RR_LCD_GRID) { if (ui->menu) key(SDL_SCANCODE_ESCAPE); grid_phase = 1; grid_moves = 0; return; }
+        CHECK(grid_moves++ <= RR_LCD_STYLES);
+        ui->menu = RRHK_MENU_OPTIONS; option_to(RRHK_KEY_LCD_STYLE); key(SDL_SCANCODE_RETURN);
+        return;
+    case 1:     /* F3 up to the LCD look: it shows the grid, still saved */
+        if (ui->filter == RR_FILTER_LCD) {
+            CHECK(ui->lcd_style == RR_LCD_GRID && ini(L"Test3D.Video", L"lcd_style") == RR_LCD_GRID);
+            key(SDL_SCANCODE_F3); grid_phase = 2;
+            return;
+        }
+        CHECK(ui->menu == 0 && grid_moves++ < RR_MENU_LOOKS);
+        key(SDL_SCANCODE_F3);
+        return;
+    case 2:     /* one press more: sharp pixels, not a second LCD stop; the grid still saved */
+        CHECK(ui->filter == 0 && ui->lcd_style == RR_LCD_GRID && ini(L"Test3D.Video", L"lcd_style") == RR_LCD_GRID);
+        grid_phase = 3; grid_moves = 0;
+        return;
+    case 3:     /* the LCD style back */
+        if (ui->lcd_style == grid_start_lcd) { grid_phase = 4; grid_moves = 0; return; }
+        CHECK(grid_moves++ <= RR_LCD_STYLES);
+        ui->menu = RRHK_MENU_OPTIONS; option_to(RRHK_KEY_LCD_STYLE); key(SDL_SCANCODE_RETURN);
+        return;
+    case 4:     /* the CRT style back (F3 went through the CRT looks) */
+        if (ui->crt_style == grid_start_crt) { if (ui->menu) key(SDL_SCANCODE_ESCAPE); grid_phase = 5; return; }
+        CHECK(grid_moves++ <= RR_CRT_STYLES);
+        ui->menu = RRHK_MENU_OPTIONS; option_to(RRHK_KEY_CRT_STYLE); key(SDL_SCANCODE_RETURN);
+        return;
+    default:
+        CHECK(ui->menu == 0 && ui->filter == grid_start_filter && ui->lcd_style == grid_start_lcd && ui->crt_style == grid_start_crt);
+        stop = true;
+        return;
+    }
+}
+
 static void stop_at_once(void) { stop = true; }
 
 /* 3 December 2026: a test run that plays a script of the controls (RETRORECOMP_HOST_TEST_INPUT), and its timing report. */
@@ -3907,6 +3954,9 @@ int main(int argc, char **argv) {
     begin(look_order_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step > 2 * RR_MENU_LOOKS);
+    begin(grid_kept_script);           /* the LCD grid kept by F3 (review of 7 December 2026) */
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step > RR_MENU_LOOKS);
     plain.lcd_screen = false;
     current = &full; order_machine = &full;
     begin(look_order_script);
