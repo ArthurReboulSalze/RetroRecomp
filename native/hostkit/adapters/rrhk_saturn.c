@@ -34,8 +34,14 @@ static void reset(void) { rr_saturn_restart(); rrhk_autofire_reset(); }
 static void pause_machine(bool paused) { (void)paused; }
 static bool run_frame(uint16_t p1, uint16_t p2) { return rr_saturn_frame(p1, p2); }
 static const uint32_t *pixels(void) { int w, h; return rr_saturn_pixels(&w, &h); }
-static int visible_width(void) { int w, h; rr_saturn_pixels(&w, &h); return w; }
-static int visible_height(void) { int w, h; rr_saturn_pixels(&w, &h); return h; }
+/* Before the first frame is drawn the machine has no picture yet (0 x 0): the window opens at the Saturn's usual 320 x 224, blank,
+   and the host kit follows the game's own size from its first frame on. */
+static void picture_size(int *w, int *h) {
+    rr_saturn_pixels(w, h);
+    if (*w <= 0 || *h <= 0) { *w = 320; *h = 224; }
+}
+static int visible_width(void) { int w, h; picture_size(&w, &h); return w; }
+static int visible_height(void) { int w, h; picture_size(&w, &h); return h; }
 static int raster_height(void) { return visible_height(); }
 /* Shown at 4:3 whatever the resolution (320 to 704 pixels across, 224 to 512 lines). */
 static int display_width(void) { return visible_height() * 4 / 3; }
