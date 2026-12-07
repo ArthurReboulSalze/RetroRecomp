@@ -649,8 +649,8 @@ const char *rrhk_ctrl_keys(const char *text, char *out, size_t size) {
     out[used < size ? used : size - 1] = 0;
     return out;
 }
-enum { HELP_ITEMS = 40, HELP_HALF = 110, HELP_RIGHT = 130 };     /* two columns of 110 units, the second at x 130: 6 apart at least */
-typedef struct { RrhkHelpCap cap; char text[100]; int width; } HelpItem;
+enum { HELP_ITEMS = 40, HELP_HALF = 112, HELP_RIGHT = 128 };     /* two columns of 112 units, the second at x 128: 2 apart at least */
+typedef struct { RrhkHelpCap cap; char text[100]; int width; bool fkey; } HelpItem;   /* fkey: F1 ... F12, first (help_order) */
 typedef char rrhk_help_cap_holds_the_longest_key[sizeof ((HelpItem *)0)->cap == RRHK_HELP_CAP_MAX + 1 ? 1 : -1];
 static int cap_width(const char *cap) { return rr_menu_keycap_width(cap); }
 /* The parts of one translated line, appended to `items` from `n`; returns the new count. */
@@ -705,26 +705,47 @@ const char *rrhk_help_key_of(const char *line, RrhkHelpCap cap) {
 }
 /* Two items a line, in their order; an item wider than a column takes the whole line, and the next narrow item fills the first
  * line left with a free column (first fit). Returns the y under the last line. */
+/* The items in their order, read across each line, two a line (Arthur, 7 December 2026: F1, F2 ... F12 in sequence, then the
+ * other keys): an item wider than a column takes a line of its own in its turn, nothing comes back to fill a place above, so the
+ * order reads straight. The lines are help_pitch apart (RR_MENU_LINE, more where the page has room: help_page). Returns the y
+ * under the last line. */
+static int help_pitch = RR_MENU_LINE, help_grid_lines;
 static int help_grid(const RrhkMenuCtx *c, int y, const HelpItem *items, int n) {
-    bool open[HELP_ITEMS];
-    int lines = 0;
+    int line = 0, column = 0;
     for (int i = 0; i < n; ++i) {
         const bool wide = items[i].width > HELP_HALF;
         if (wide && help_measuring && getenv("RR_HELP_FITS"))       /* on request: the items that take a whole line */
             fprintf(stderr, "[help] whole line: %s (%d of %d)\n", items[i].text, items[i].width, (int)HELP_HALF);
-        int line = -1;
-        for (int l = 0; !wide && l < lines; ++l) if (open[l]) { line = l; break; }
-        if (line >= 0) {
-            open[line] = false;
-            help_item(c, HELP_RIGHT, y + line * RR_MENU_LINE, HELP_HALF, &items[i]);
-            continue;
-        }
-        if (lines >= HELP_ITEMS) break;
-        open[lines] = !wide;
-        help_item(c, 14, y + lines * RR_MENU_LINE, wide ? 228 : HELP_HALF, &items[i]);
-        ++lines;
+        if ((wide || (i > 0 && items[i - 1].fkey && !items[i].fkey)) && column) { ++line; column = 0; }   /* the other keys: a line of their own */
+        if (line >= HELP_ITEMS) break;
+        help_item(c, column ? HELP_RIGHT : 14, y + line * help_pitch, wide ? 228 : HELP_HALF, &items[i]);
+        if (wide || column) { ++line; column = 0; } else column = 1;
     }
-    return y + lines * RR_MENU_LINE;
+    if (column) ++line;
+    help_grid_lines = line;
+    return y + line * help_pitch;
+}
+/* An item's place in the order: a function key by its number (« F5 », a computer's « Ctrl+F5 »), first; every other key after them,
+ * in the order the page's lines give (Shift+F1 Restart, Alt+Enter Fullscreen, Tab, `, M, a chat key, Esc last). */
+static int help_rank(const HelpItem *item, int source) {
+    const char *k = item->cap;
+    if (!strncmp(k, "Ctrl+", 5)) k += 5;
+    if (k[0] == 'F' && isdigit((unsigned char)k[1])) {
+        int number = 0;
+        const char *q = k + 1;
+        while (isdigit((unsigned char)*q)) number = number * 10 + (*q++ - '0');
+        if (!*q) return number;
+    }
+    return 100 + source;
+}
+static void help_order(HelpItem *items, int n) {
+    int rank[HELP_ITEMS];
+    for (int i = 0; i < n; ++i) { rank[i] = help_rank(&items[i], i); items[i].fkey = rank[i] < 100; }
+    for (int i = 1; i < n; ++i)                          /* stable: equal ranks keep the order of the lines */
+        for (int j = i; j > 0 && rank[j - 1] > rank[j]; --j) {
+            const HelpItem t = items[j]; items[j] = items[j - 1]; items[j - 1] = t;
+            const int r = rank[j]; rank[j] = rank[j - 1]; rank[j - 1] = r;
+        }
 }
 
 /* G11 (D50): « In this game »: how each gun the game reads is aimed now, the wheel and the pedals, where the coins go (player 1's
@@ -842,7 +863,17 @@ static void help_page(const RrhkMenuCtx *c, const HelpItem *items, int n) {
     measure.renderer = NULL;
     rr_menu_extent_reset();
     help_measuring = true; help_squeezed = 0;
+    help_pitch = RR_MENU_LINE;
     help_body(&measure, HELP_TOP, items, n);
+    {   /* the page's room left under it shared between the keys' lines, three units each at most (Arthur: use the height) */
+        const int spare = HELP_BOTTOM - rr_menu_extent();
+        const int more = help_grid_lines > 0 && spare > 0 ? spare / help_grid_lines : 0;
+        if (more > 0) {
+            help_pitch = RR_MENU_LINE + (more < 3 ? more : 3);
+            rr_menu_extent_reset();
+            help_body(&measure, HELP_TOP, items, n);
+        }
+    }
     help_measuring = false;
     help_height = rr_menu_extent() > HELP_TOP ? rr_menu_extent() - HELP_TOP : 0;
     help_lines = rr_menu_extent_lines(help_tops, 64);
@@ -986,7 +1017,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         lines[count++] = kit_keys_line(rr_tr(rrhk_session_on ? "M  Mute | Y  Chat" : "Tab  Fast-forward | `  Max speed | M  Mute"),
                                        m->keyboard_pad != NULL, m->kit_keys_alt, kit_line, sizeof kit_line);
         if (rrhk_session_on && !m->keyboard_pad) lines[count++] = rr_tr("R3+Select  Chat on the gamepad");
-        lines[count++] = rr_feedback_label();
+        lines[count++] = rr_tr("F12  Fallback hints");     /* short on this page (its state is the options list's) */
         lines[count++] = rr_tr("Esc  Close / Quit");       /* short (Arthur, 7 December 2026): two to a line in every language */
         HelpItem items[HELP_ITEMS];
         int n = 0;
@@ -994,6 +1025,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
             char under_ctrl[160];      /* a computer: Ctrl+ before each Retro-Recomp function key (R26, rrhk_ctrl_keys) */
             n = help_items(rrhk_ctrl_keys(rr_tr(lines[i]), under_ctrl, sizeof under_ctrl), items, n);
         }
+        help_order(items, n);                              /* F1 ... F12, then the other keys (Arthur, 7 December 2026) */
         help_page(&ctx, items, n);
     } else if (rrhk.menu == RRHK_MENU_CONTROLS && key_grid.open) grid_draw(&ctx);
     else if (rrhk.menu == RRHK_MENU_CONTROLS) {

@@ -171,6 +171,7 @@ static const char *const rr_translations[][5] = {
     {"F11 Arcade MVS -> Console AES","F11 Arcade MVS -> Console AES","F11 Arcade MVS -> Console AES","F11 Arcade MVS -> Consola AES","F11 Arcade MVS -> Konsole AES"},
     {"F11 Console AES -> Arcade MVS","F11 Console AES -> Arcade MVS","F11 Console AES -> Arcade MVS","F11 Consola AES -> Arcade MVS","F11 Konsole AES -> Arcade MVS"},
     {"F11 Pause","F11 Pause","F11 Pausa","F11 Pausa","F11 Pause"},
+    {"F12  Fallback hints","F12  Noter les recours","F12  Indizi fallback","F12  Pistas fallback","F12  Fallback-Hinweise"},
     {"F12 Record fallback hints: OFF","F12 Enregistrer les recours : NON","F12 Registra fallback: OFF","F12 Registrar fallback: NO","F12 Fallback aufzeichnen: AUS"},
     {"F12 Record fallback hints: ON","F12 Enregistrer les recours : OUI","F12 Registra fallback: ON","F12 Registrar fallback: SI","F12 Fallback aufzeichnen: AN"},
     {"F1: help | Enter: pause","F1 : aide | Entree : pause","F1: guida | Invio: pausa","F1: ayuda | Enter: pausa","F1: Hilfe | Enter: Pause"},
