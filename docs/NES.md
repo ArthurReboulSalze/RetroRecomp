@@ -222,6 +222,12 @@ tile and the empty or visible sprite slots of the deferred PPU run in registers,
 (`native/nes_ppu_lazy.inc`), and the usual CPU cycle takes a short path (`nes_machine.py`). The notes and their limits
 are in [UPGRADES.md](UPGRADES.md); no speed figure is claimed here.
 
+**MMC3 on the deferred clock (next release).** Mapper 4 now defers its PPU dots like mappers 0, 1 and 2. Its scanline
+counter listens to the PPU's address line 12, so every pending dot keeps the CPU cycle it belongs to, and while the
+counter's interrupt is enabled the CPU is never let past the earliest cycle that could raise it
+(`native/nes_ppu_lazy.inc`). `--exact` keeps the tick by tick clock. The other boards that watch that line (118, 119 and
+the rest) are unchanged.
+
 ### The reference machine: `--exact`
 
 Every fast path of the machine can be put back to the engine's own code (rule 13 of the project's standards), so that a game has an
