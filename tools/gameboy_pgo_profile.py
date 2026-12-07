@@ -16,7 +16,8 @@ headers it copies): `retrorecomp/gameboy_pgo.py` ignores a profile that no longe
 stale and every conversion would build plain). Run it on a fresh conversion before a release. A conversion also writes the outcome in its report (`runtime_profile`).
 
 `check` builds the project twice (plain and with the profile) and compares, over the CHECK route (another route than the training one), the picture, the sound
-and the machine state of every frame (`--frame-trace`, native/gb_frame_trace.h) and the final machine dump: they must be identical. It prints the cost of both builds
+and the machine state of every frame (`--frame-trace`, native/gb_frame_trace.h), the final machine dump and the counted interpreter fallback: they must be
+identical. It prints the cost of both builds
 (executable size, compile seconds). It does not time anything: the owner of timings is the performance specialist, on a quiet PC.
 
 No ROM is read or written by this tool beyond what the kept project already holds; the profile is counters of code blocks, not data of a game.
@@ -39,6 +40,7 @@ os.environ.setdefault('RETRO_RECOMP_TESTING', '1')
 
 from retrorecomp import gameboy_pgo                      # noqa: E402
 from retrorecomp.core import run                          # noqa: E402
+from retrorecomp.gameboy import SUMMARY                    # noqa: E402
 from retrorecomp.paths import data_directory              # noqa: E402
 from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install   # noqa: E402
 from retrorecomp import toolchain                         # noqa: E402
@@ -110,7 +112,8 @@ def build(project: Path, *, instrument: bool = False, profile: Path | None = Non
     return build_executable(project / 'build', 'game'), time.perf_counter() - started
 
 
-def launch(executable: Path, folder: Path, frames: int, route: str, *extra: str, environment: dict | None = None) -> None:
+def launch(executable: Path, folder: Path, frames: int, route: str, *extra: str, environment: dict | None = None) -> str:
+    """Runs a copy of the executable headless in an empty folder; returns what it printed."""
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     copy = folder / executable.name
@@ -120,6 +123,7 @@ def launch(executable: Path, folder: Path, frames: int, route: str, *extra: str,
                           cwd=folder, env=env, capture_output=True, timeout=1800)
     if done.returncode not in (0,):
         raise SystemExit(f'{executable.name} ended with {done.returncode}: {done.stdout[-300:]!r} {done.stderr[-300:]!r}')
+    return (done.stdout + done.stderr).decode('utf-8', 'replace')
 
 
 def record(model: str, projects: list[Path], work: Path) -> None:
@@ -148,12 +152,22 @@ def record(model: str, projects: list[Path], work: Path) -> None:
     print(f'wrote {target.name} ({target.stat().st_size} bytes) and {record_file.name}')
 
 
-def fingerprint(executable: Path, folder: Path, frames: int) -> tuple[str, str]:
-    launch(executable, folder, frames, check_route(), '--frame-trace', 'trace.csv', '--dump-state', 'state.json')
+def interpreter_count(output: str) -> str:
+    """The counted interpreter fallback of a run made with --report-interpreter-hotspots (the lines the conversion reads)."""
+    if found := SUMMARY.search(output):
+        return '{} handoffs, {} entries, {} instructions, {} cycles'.format(*found.groups())
+    if '[INTERP] No interpreter fallback recorded.' in output:
+        return 'none'
+    raise SystemExit('the run did not report its interpreter fallback: nothing to compare')
+
+
+def fingerprint(executable: Path, folder: Path, frames: int) -> tuple[str, str, str]:
+    output = launch(executable, folder, frames, check_route(), '--frame-trace', 'trace.csv', '--dump-state', 'state.json',
+                    '--report-interpreter-hotspots')
     trace = hashlib.sha256((folder / 'trace.csv').read_bytes()).hexdigest()
     state = json.loads((folder / 'state.json').read_text(encoding='utf-8'))
     state.pop('host_configuration', None)
-    return trace, hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+    return trace, hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest(), interpreter_count(output)
 
 
 def check(model: str, project: Path, work: Path, frames: int) -> int:
@@ -174,7 +188,9 @@ def check(model: str, project: Path, work: Path, frames: int) -> int:
     print(f'executables differ: plain {hashlib.sha256(plain.read_bytes()).hexdigest()[:16]}, profile {hashlib.sha256(guided.read_bytes()).hexdigest()[:16]}')
     print(f'plain  : {plain.stat().st_size} bytes, {plain_seconds:.0f} s, frame trace {a[0][:16]}, final state {a[1][:16]}')
     print(f'profile: {guided.stat().st_size} bytes, {guided_seconds:.0f} s, frame trace {b[0][:16]}, final state {b[1][:16]}')
-    print('IDENTICAL (picture, sound, RAM and program counter of every frame, final machine state)' if a == b else 'DIFFERENT: do not ship this profile')
+    print(f'interpreter fallback: plain {a[2]}; profile {b[2]}')
+    print('IDENTICAL (picture, sound, RAM and program counter of every frame, final machine state, interpreter fallback)' if a == b
+          else 'DIFFERENT: do not ship this profile')
     return 0 if a == b else 1
 
 

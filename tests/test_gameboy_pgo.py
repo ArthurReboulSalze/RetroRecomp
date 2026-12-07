@@ -200,6 +200,16 @@ class ProfileForTests(unittest.TestCase):
         self.assertFalse(copy.exists())
 
 
+class RecorderTests(unittest.TestCase):
+    def test_the_check_reads_the_counted_interpreter_fallback_and_refuses_a_run_without_it(self):
+        from tools import gameboy_pgo_profile as tool
+        line = '[INTERP] Summary: fallbacks=3 interpreter_entries=2 interpreter_instructions=40 interpreter_cycles=160'
+        self.assertEqual(tool.interpreter_count(line), '3 handoffs, 2 entries, 40 instructions, 160 cycles')
+        self.assertEqual(tool.interpreter_count('[INTERP] No interpreter fallback recorded.'), 'none')
+        with self.assertRaisesRegex(SystemExit, 'nothing to compare'):
+            tool.interpreter_count('[LIMIT] Reached frame limit 3000')
+
+
 class CMakeTests(unittest.TestCase):
     def test_the_option_is_off_by_default_and_only_for_clang_and_the_runtimes_own_c_files(self):
         text = pgo.adapt_cmake('project(x)\n')
