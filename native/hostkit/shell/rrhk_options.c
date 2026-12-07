@@ -448,8 +448,8 @@ static RrhkOptionRows option_rows(void) {
     /* Arthur, 7 December 2026 (neither earlier name was plain enough): an ON / OFF row, what each means said under it, one line
      * each; not where the row can do nothing (Wayland) */
     if (d.count && d.keys[d.count - 1] == RRHK_KEY_SCREEN_RATE && rrhk_refresh_offered()) {
-        d.note[d.count - 1] = "Off: borderless window.";
-        d.note2[d.count - 1] = "On: screen switches to the game's rate.";
+        d.note[d.count - 1] = "Off: borderless.";          /* short (Arthur, 7 December 2026): the rest in HOST_KIT D54 */
+        d.note2[d.count - 1] = "On: the game's rate.";
     }
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
@@ -485,7 +485,7 @@ static RrhkOptionRows option_rows(void) {
      * Near the end of Misc, after the sound's rows (Arthur's look at Alex Kidd's page, the same day), its note under it. */
     rrhk_option_row(&d, RRHK_KEY_PAD_LIGHT, "Pad light: %s", rrhk_pad_light_value());
     if (d.count && d.keys[d.count - 1] == RRHK_KEY_PAD_LIGHT && rrhk_pad_light_full())
-        d.note[d.count - 1] = rr_tr("Kept after the game closes. Bluetooth: full mode");
+        d.note[d.count - 1] = rr_tr("Kept after the game.")     /* short (Arthur, 7 December 2026): Bluetooth's full mode is said in HOST_KIT D61 */;
     /* 1.7.4: the plates of the first seconds (F1, F2, Esc, the gamepad's combinations, a computer's keyboard) may be turned off. */
     rrhk_option_row(&d, RRHK_KEY_START_HELP, "Start-up reminders: %s", rr_tr(rrhk_start_help() ? "ON" : "OFF"));
     /* 1.9.0: in a session, the plate that names who holds the controls in turns may be hidden ([Interface] turn_badge). */
@@ -669,6 +669,13 @@ static char hint_shown[120];
 const char *rrhk_option_hint_shown(void) { return hint_shown; }
 static bool option_footer_one;       /* the last drawing put the footer's hints on one line (the checks read it) */
 bool rrhk_option_footer_one(void) { return option_footer_one; }
+/* The footer on one line, in this language: the three with the arrows written « </> » (the word Left/Right is what made the line
+ * too long in four of the five languages); a computer's row hint is its own, longer one (always two lines so far). */
+void rrhk_option_footer_text(bool computer, char *out, size_t size) {
+    if (computer) snprintf(out, size, "%s | %s", rr_tr("Ctrl+F1-F12: Retro-Recomp shortcuts"), rr_tr("Left/Right: page | Esc: close"));
+    else snprintf(out, size, "%s", rr_tr("Enter / A: change | </>: page | Esc: close"));
+}
+bool rrhk_option_footer_fits(const char *text) { return rr_menu_hints_width(text) <= 228; }    /* measured as drawn */
 /* A way into the list that clears nothing itself (a computer's Ctrl+Alt+O): a notice the game showed before is not the list's. */
 void rrhk_option_list_opened(void) { rrhk.status[0] = 0; rrhk.status_until = 0; }
 void rrhk_option_page_draw(SDL_Renderer *renderer) {
@@ -729,12 +736,11 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
      * three fit in its 228 units in this language (measured as drawn); else on two lines as before. The line above keeps the notices. */
     const char *hint = rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change");
     const char *page = rr_tr("Left/Right: page | Esc: close");
-    /* one line: the three with the arrows written « </> » (the word Left/Right is what made the line too long in four of the five
-     * languages); a computer's row hint is its own, longer one */
+    /* The same footer whether a notice or a row's hint stands on the line above or not (review c, 7 December 2026): the last
+     * line never changes under the player's eyes. */
     char both[200];
-    if (computer) snprintf(both, sizeof both, "%s | %s", hint, page);
-    else snprintf(both, sizeof both, "%s", rr_tr("Enter / A: change | </>: page | Esc: close"));
-    option_footer_one = rr_menu_hints_width(both) <= 228;
+    rrhk_option_footer_text(computer, both, sizeof both);
+    option_footer_one = rrhk_option_footer_fits(both);
     if (!rr_options.status[0] && !hint_drawn) {
         if (!option_footer_one) rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
         snprintf(hint_shown, sizeof hint_shown, "%s", hint);

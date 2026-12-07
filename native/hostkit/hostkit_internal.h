@@ -512,6 +512,8 @@ int rrhk_option_index(int key);             /* the row of the options list whose
 int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
 const char *rrhk_option_note(int row);      /* the note under a row (English), NULL: none */
 const char *rrhk_option_note2(int row);     /* its second line (English), NULL: none */
+/* The F1 page's texts wider than their room at its last drawing (squeezed), and the first of them; 0: every one fits. */
+int rrhk_help_overflow(char *first, size_t size);
 enum { RRHK_PART_GRAPHICS, RRHK_PART_MISC, RRHK_PART_OPTIMISATIONS, RRHK_PARTS };
 int rrhk_combo_rows(void);
 void rrhk_combo_start(int index, bool gamepad);
@@ -528,7 +530,9 @@ const char *rrhk_display_name(int mode);    /* "Windowed", "Pixel perfect", "Fit
 int rrhk_option_scroll(void);               /* the first line the options list shows (its parts' titles and notes are lines too) */
 int rrhk_option_selected_key(void);          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
 const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */
-bool rrhk_option_footer_one(void);          /* the options list's last drawing: its footer's hints on one line */
+bool rrhk_option_footer_one(void);
+void rrhk_option_footer_text(bool computer, char *out, size_t size);   /* the footer on one line, in this language */
+bool rrhk_option_footer_fits(const char *text);                          /* it fits the last line (228 units, as drawn) */          /* the options list's last drawing: its footer's hints on one line */
 int rrhk_option_selected(void);             /* the selected row of the options page */
 
 /* audio.c */
