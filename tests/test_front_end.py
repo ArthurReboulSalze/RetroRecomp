@@ -877,6 +877,13 @@ class HiddenView(unittest.TestCase):
         self.assertIn('+', shown)
         self.assertGreater(shown['front_end_consoles'], shown['front_end_search'])      # after the others, rightmost
         self.assertLess(shown['+'], shown['front_end_consoles'])
+        # apart from the others (Arthur, 7 December 2026): a divider and a wider gap before it
+        gap = self.view.details.find_withtag('chord_gap')
+        self.assertEqual(len(gap), 1)
+        divider = self.view.details.coords(gap[0])[0]
+        search_end = shown['front_end_search'] + self.view.font_hint.measure('front_end_search')
+        self.assertGreater(divider, search_end)
+        self.assertLess(divider, shown['+'])
         self.view.force_pad_hints = False
         self.view.draw_details()
         self.assertNotIn('front_end_consoles', [text for _, text in texts()])
