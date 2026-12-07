@@ -151,6 +151,44 @@ def parse_key(text, tests: bool = False) -> NetInvitation:
     return NetInvitation(tuple(str(ip) for ip in addresses), port, secret)
 
 
+def key_payload(text, tests: bool = False) -> bytes:
+    """The binary form of a key (version, flags, addresses, port, secret and check: at most 42 bytes), the plaintext the online
+    list seals for an accepted player (netplay/online_list.seal_key); InvitationError for a text that is not a key."""
+    parse_key(text, tests)
+    body = _clean(text)[len(PREFIX):]
+    for size in (2 + 4 + 2 + SECRET_BYTES, 2 + 2 + SECRET_BYTES + 16, 2 + 4 + 2 + SECRET_BYTES + 16):
+        size += CHECK_BYTES
+        if len(body) == -(-size * 8 // 5):
+            return _unbase32(body, size)
+    raise _error('bad')
+
+
+def key_from_payload(data: bytes, tests: bool = False) -> NetInvitation:
+    """The room of a key's binary form (`key_payload`), checked as a typed key is; InvitationError otherwise."""
+    if not isinstance(data, (bytes, bytearray)) or not 2 + 2 + SECRET_BYTES + CHECK_BYTES <= len(data) <= 64:
+        raise _error('bad')
+    return parse_key(PREFIX + _base32(bytes(data)), tests)
+
+
+PASS_BYTES = 16
+
+
+def online_payload(text, passcode: bytes, tests: bool = False) -> bytes:
+    """What the online list seals for ONE accepted ask (online_list.seal_key): the key's binary form, then that ask's own
+    pass, `PASS_BYTES` random bytes. The member shows the pass in its HELLO; the host's room knows by it which ask, so which
+    account and which role (play or watch), let it in (review B4, 7 Dec 2026). At most 58 bytes."""
+    if not isinstance(passcode, (bytes, bytearray)) or len(passcode) != PASS_BYTES:
+        raise _error('bad')
+    return key_payload(text, tests) + bytes(passcode)
+
+
+def online_from_payload(data: bytes, tests: bool = False):
+    """(the room, the pass) of `online_payload`'s bytes; InvitationError otherwise."""
+    if not isinstance(data, (bytes, bytearray)) or len(data) <= PASS_BYTES:
+        raise _error('bad')
+    return key_from_payload(bytes(data[:-PASS_BYTES]), tests), bytes(data[-PASS_BYTES:])
+
+
 def parse_any(text, tests: bool = False):
     """A pasted text: an Internet room's key (RR2-...) or a local room's invitation (rr1:lan:...), or InvitationError."""
     head = text.strip()[:3].upper() if isinstance(text, str) else ''

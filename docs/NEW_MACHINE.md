@@ -125,10 +125,12 @@ The registration steps below have the detail; this is the list a reviewer ticks 
 - [ ] **A value that differs per machine goes on its profile**, never into a shared table (a ZIP size limit added to a shared
   table once moved every game stamp; it is now `archived_rom_limits` on the profile). The
   `PathSpec` order is a new number, reserved for the machine.
-- [ ] **The hints of a play (F12) need a record format, not a new number.** A kind number belongs to its machine's own file: the header of a `.rrfb` names
-  the machine and `feedback.decode` refuses another's. So a new machine uses numbers that exist, with a format written down, and joins the table of families in
-  `tests/test_system_profiles.py` (`FEEDBACK_FAMILIES`). `native/runtime_feedback.h` is not edited: it is in the game stamp of every machine. A board on the
-  arcade player takes « arcade places » (`native/arcade_player/arcade_hints.h`).
+- [ ] **The hints of a play (F12) need a record format; a number is the machine's own.** A kind number belongs to its machine's own file: the header of
+  a `.rrfb` names the machine and `feedback.decode` refuses another's. So a new machine either uses numbers that exist, with the same format written down, and
+  joins the table of families in `tests/test_system_profiles.py` (`FEEDBACK_FAMILIES`), or declares a number of its own between 32 and 255 in its profile's
+  `feedback_kinds` and names it in its own files (since 1.15.0, `RR_FB_MAX_KIND` is 255). `native/runtime_feedback.h` is not edited: it is in the game stamp
+  of every machine (`tests/test_stamp_growth.py` fails on a new name there). A board on the arcade player takes « arcade places »
+  (`native/arcade_player/arcade_hints.h`).
 - [ ] **An audit of every list** the machine touches, beyond the registry test: the build cleanup, the credits grouping, the
   firmware messages in eight languages, the firmware flags of `campaign.py` and `ab_conversion.py` with their help text.
 - [ ] **Builds that travel**: text scripts in LF, a Linux link that groups its archives (GNU ld), resources written only when
@@ -456,7 +458,7 @@ file, test and tool.
 
 **2. Profile.** `retrorecomp/systems/<module>.py` (a `SystemProfile` v2: `id`, `name`, `extensions`, `export_folder`,
 `video_modes`, `status='experimental'`, `cpus` with their unit, `media_kinds`, `firmware`, `quick_state_family`,
-`capabilities`, `feedback_kinds` (numbers of a record format, see the checklist above: never a new number in `runtime_feedback.h`), `default_frames`, `quick_frames`,
+`capabilities`, `feedback_kinds` (numbers of a record format, see the checklist above: never a new name in `runtime_feedback.h`), `default_frames`, `quick_frames`,
 `fallback_display`, `linux`, `option_keys`) and its registration in `retrorecomp/systems/registry.py` (one import and one
 name in the registration list; that module is not an input of any stamp). The profile also carries what the registries
 used to hold: `path_spec`, `report_shape`, `catalogues`, `library_layout`, `input_layout`, `shared_knowledge`, `host_adapter`,

@@ -21,7 +21,8 @@ typedef char rrhk_menu_numbers_follow_game_options[
  * that scroll with the rows. Past RRHK_OPTION_ROWS a row is not shown, and stderr says so once. */
 #define RRHK_OPTION_ROWS 48
 /* icons: -1 by key. run: the row changes the run (multiplayer: the host sets it for everyone, the row is faded and its key
- * refused during a match). part: RRHK_PART_*. note: a line under the row (English, translated when drawn), or NULL. */
+ * refused during a match). part: RRHK_PART_*. note: a line under the row (English, translated when drawn), or NULL: only where
+ * the row alone would mislead (Arthur, 7 December 2026: no note under a row that says what it does). */
 struct RrhkOptionRows { char text[RRHK_OPTION_ROWS][80]; int keys[RRHK_OPTION_ROWS], icons[RRHK_OPTION_ROWS], count;
                         bool run[RRHK_OPTION_ROWS]; unsigned char part[RRHK_OPTION_ROWS]; const char *note[RRHK_OPTION_ROWS];
                         int part_now; };
@@ -145,8 +146,27 @@ static void host_actions_start(void) {
 void rrhk_pad_hide(int p, unsigned pad) {
     if (p >= 0 && p < RRHK_MAX_PLAYERS && (pad & (pad - 1))) hidden[p] |= pad;
 }
+/* D54: every button and trigger of the player's pad that is down now, hidden from the game until all are let go (a press made for
+ * the screen-mode question is never the game's). */
+static unsigned question_hidden[RRHK_MAX_PLAYERS];      /* D54: hidden button by button, each until its own release */
+/* What the pad itself holds now (its buttons, and its triggers past their step), not what the events told: the screen-mode
+ * question takes the button events it answers or drops, so the events never saw them (the third review's B1). */
+static unsigned pad_down(int p, bool release) {
+    SDL_GameController *pad = rrhk.pads[p];
+    unsigned down = 0;
+    if (!pad || !SDL_GameControllerGetAttached(pad)) return 0;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b)
+        if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) down |= 1u << b;
+    if (rr_trigger_step(release, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT))) down |= RR_PAD_L2;
+    if (rr_trigger_step(release, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT))) down |= RR_PAD_R2;
+    return down;
+}
+void rrhk_pad_hide_held(int p) {
+    /* taken as the game reads a trigger (pressed past its step): one resting a little open is not held for ever */
+    if (p >= 0 && p < RRHK_MAX_PLAYERS) question_hidden[p] = pad_down(p, false);
+}
 /* Another pad, or none, in the player's hands: nothing of the former one's is kept back. */
-void rrhk_pad_unhide(int p) { if (p >= 0 && p < RRHK_MAX_PLAYERS) hidden[p] = 0; }
+void rrhk_pad_unhide(int p) { if (p >= 0 && p < RRHK_MAX_PLAYERS) hidden[p] = question_hidden[p] = 0; }
 /* As the pad itself says, not as the events told: a window that lost the focus forgets what is held, the player still holds it. */
 static bool hidden_down(int p) {
     SDL_GameController *pad = rrhk.pads[p];
@@ -164,14 +184,16 @@ bool rrhk_combo_busy(void) { return rr_options.capture || rr_options.move_to; }
 /* 1.9.0: a pad button (or trigger) of the Options combination that opened or closed the menu: hidden from the game until every
  * button of that combination is released, on every pad. */
 bool rrhk_options_hidden(int p, int button) {
-    if (!rr_options.menu_hold && !hidden[p]) return false;
+    if (p < 0 || p >= RRHK_MAX_PLAYERS) return false;        /* public (hostkit.h): an adapter's player number */
+    if (!rr_options.menu_hold && !hidden[p] && !question_hidden[p]) return false;
     const Uint32 bit = button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX ? 1u << button :
         button == RRHK_PAD_LEFT_TRIGGER ? RR_PAD_L2 : button == RRHK_PAD_RIGHT_TRIGGER ? RR_PAD_R2 : 0;
     Uint32 held = 0;
     for (int i = 0; i < 4; ++i) held |= rr_options.pads[i].mask;
     if (!(held & rr_options.menu_hold)) rr_options.menu_hold = 0;
     if (hidden[p] && !hidden_down(p)) hidden[p] = 0;       /* D44: that player's pad alone */
-    return (bit & (rr_options.menu_hold | hidden[p])) != 0;
+    if (question_hidden[p]) question_hidden[p] &= pad_down(p, true);     /* D54: each button the game's again once let go */
+    return (bit & (rr_options.menu_hold | hidden[p] | question_hidden[p])) != 0;
 }
 /* The gamepad Quit and Restart combinations are held on player 1's pad only, as the F2 capture takes the selected player's:
  * on an arcade board Start+Coin is any player's normal play, and another player's hold must not restart or quit the game for
@@ -334,6 +356,7 @@ int rrhk_option_icon(int key) {
     case SDL_SCANCODE_M: return RR_ICON_ROW_SOUND;
     case SDL_SCANCODE_GRAVE: return RR_ICON_ROW_MAXSPEED;
     case RRHK_KEY_RUMBLE: return RR_ICON_ROW_RUMBLE;
+    case RRHK_KEY_PAD_LIGHT: return RR_ICON_ROW_GAMEPAD;
     case RRHK_KEY_SYNC: return RR_ICON_ROW_SYNC;
     case RRHK_KEY_SCREEN_RATE: return RR_ICON_ROW_DISPLAY;
     case RRHK_KEY_START_HELP: return RR_ICON_ROW_REMINDER;
@@ -418,8 +441,11 @@ static RrhkOptionRows option_rows(void) {
     }
     if (m->lcd_screen) rrhk_option_row_icon(&d, RRHK_KEY_LCD_STYLE, RR_ICON_ROW_FILTER, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
     rrhk_option_row(&d, SDL_SCANCODE_F4, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
-    /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC */
-    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Screen refresh: %s", rrhk_refresh_value());
+    /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC.
+     * Named for what the player sees (Arthur, 7 December 2026, who looked for it in vain on Alex Kidd): borderless, or real. */
+    /* An ON / OFF row (Arthur, 7 December 2026), with no note: it says what it does; OFF borderless, ON the game's rate are said
+     * in CONTROLS and HOST_KIT D54. */
+    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Real full screen: %s", rrhk_refresh_value());
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
     {   /* 1.7.7 (D30): Sync to display, kept for this machine */
@@ -450,6 +476,10 @@ static RrhkOptionRows option_rows(void) {
     for (int i = 0; i < shared.count; ++i)      /* review N7: a shared row added later, not placed above, is never lost */
         if (shared.keys[i] != SDL_SCANCODE_M && shared.keys[i] != RR_ROW_VOLUME && shared.keys[i] != RR_ROW_AUDIO &&
             shared.keys[i] != RR_ROW_DEVICE && shared.keys[i] != RR_ROW_FKEYS) add_row(&d, shared.keys[i], shared.text[i]);
+    /* D61 (Arthur, 7 December 2026): the light of a pad that has one (DualShock 4, DualSense), on every machine; this PC's choice.
+     * Near the end of Misc, after the sound's rows (Arthur's look at Alex Kidd's page, the same day); no note (the same day: the
+     * colour kept after the game and Bluetooth's full mode are said in CONTROLS and HOST_KIT D61). */
+    rrhk_option_row(&d, RRHK_KEY_PAD_LIGHT, "Pad light: %s", rrhk_pad_light_value());
     /* 1.7.4: the plates of the first seconds (F1, F2, Esc, the gamepad's combinations, a computer's keyboard) may be turned off. */
     rrhk_option_row(&d, RRHK_KEY_START_HELP, "Start-up reminders: %s", rr_tr(rrhk_start_help() ? "ON" : "OFF"));
     /* 1.9.0: in a session, the plate that names who holds the controls in turns may be hidden ([Interface] turn_badge). */
@@ -464,7 +494,7 @@ static RrhkOptionRows option_rows(void) {
     /* G10: the machine's exact paths instead of its shortcuts, where it can select them; the unlocks stay rows of their own */
     if (m->precision) {
         rrhk_option_row_run(&d, RRHK_KEY_PRECISION, RR_ICON_ROW_SPEED, "Precision mode: %s", rr_tr(m->precision(-1) ? "ON" : "OFF"));
-        if (d.count && d.keys[d.count - 1] == RRHK_KEY_PRECISION) d.note[d.count - 1] = "Everything exact, without the shortcuts.";
+        if (d.count && d.keys[d.count - 1] == RRHK_KEY_PRECISION) d.note[d.count - 1] = m->precision_note ? m->precision_note : "Everything exact, without the shortcuts.";
     }
     machine_rows(&d, &own, RRHK_PART_OPTIMISATIONS);
     rrhk_option_row(&d, SDL_SCANCODE_GRAVE, "` Max speed: %s", rr_tr(rrhk.max_speed ? "ON" : "OFF"));
@@ -486,6 +516,10 @@ int rrhk_option_index(int key) {
     for (int i = 0; i < all.count; ++i) if (all.keys[i] == key) return i;
     return -1;
 }
+const char *rrhk_option_note(int row) {   /* the note under a row, NULL: none (a self-test reads the Precision row's) */
+    RrhkOptionRows all = option_rows();
+    return row >= 0 && row < all.count ? all.note[row] : NULL;
+}
 int rrhk_option_part(int row) {
     RrhkOptionRows all = option_rows();
     return row >= 0 && row < all.count ? all.part[row] : -1;
@@ -506,14 +540,15 @@ static int option_lines(const RrhkOptionRows *all, OptionLine *lines) {
 }
 #define OPTION_LINES (RRHK_OPTION_ROWS * 2 + RRHK_PARTS)
 enum { OPTION_SHOWN = 13 };      /* from RRHK_TITLE_BODY, thirteen lines of ten units end above the hint line */
-/* The first line shown: it moves only when the selected row (with its part's title just above it, and its note) would leave. */
+/* The first line shown: it moves only when the selected row (with its part's title just above it, and its notes) would leave. */
 static int option_first;
 static int option_scroll_in(const RrhkOptionRows *all, const OptionLine *lines, int n) {
     if (rr_options.row < 0 || rr_options.row >= all->count) rr_options.row = 0;
     int at = 0;
     while (at < n && !(lines[at].kind == LINE_ROW && lines[at].row == rr_options.row)) ++at;
     const int top = at > 0 && lines[at - 1].kind == LINE_TITLE ? at - 1 : at;
-    const int bottom = at + 1 < n && lines[at + 1].kind == LINE_NOTE ? at + 1 : at;
+    int bottom = at;
+    while (bottom + 1 < n && lines[bottom + 1].kind == LINE_NOTE) ++bottom;
     if (n <= OPTION_SHOWN) return option_first = 0;
     if (top < option_first) option_first = top;
     if (bottom >= option_first + OPTION_SHOWN) option_first = bottom - OPTION_SHOWN + 1;
@@ -621,6 +656,15 @@ static bool faded(const RrhkOptionRows *all, int row) {
 /* NEW-A (6 December 2026): the hint line as the list drew it last, for the self-test. */
 static char hint_shown[120];
 const char *rrhk_option_hint_shown(void) { return hint_shown; }
+static bool option_footer_one;       /* the last drawing put the footer's hints on one line (the checks read it) */
+bool rrhk_option_footer_one(void) { return option_footer_one; }
+/* The footer on one line, in this language: the three with the arrows written « </> » (the word Left/Right is what made the line
+ * too long in four of the five languages); a computer's row hint is its own, longer one (always two lines so far). */
+void rrhk_option_footer_text(bool computer, char *out, size_t size) {
+    if (computer) snprintf(out, size, "%s | %s", rr_tr("Ctrl+F1-F12: Retro-Recomp shortcuts"), rr_tr("Left/Right: page | Esc: close"));
+    else snprintf(out, size, "%s", rr_tr("Enter / A: change | </>: page | Esc: close"));
+}
+bool rrhk_option_footer_fits(const char *text) { return rr_menu_hints_width(text) <= 228; }    /* measured as drawn */
 /* A way into the list that clears nothing itself (a computer's Ctrl+Alt+O): a notice the game showed before is not the list's. */
 void rrhk_option_list_opened(void) { rrhk.status[0] = 0; rrhk.status_until = 0; }
 void rrhk_option_page_draw(SDL_Renderer *renderer) {
@@ -677,12 +721,20 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         snprintf(hint_shown, sizeof hint_shown, "%s", rrhk.status);
         hint_drawn = true;
     }
+    /* The footer (Arthur, 7 December 2026: « two lines for nothing »): the row's hint and the page's on one line, the last, when the
+     * three fit in its 228 units in this language (measured as drawn); else on two lines as before. The line above keeps the notices. */
+    const char *hint = rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change");
+    const char *page = rr_tr("Left/Right: page | Esc: close");
+    /* The same footer whether a notice or a row's hint stands on the line above or not (review c, 7 December 2026): the last
+     * line never changes under the player's eyes. */
+    char both[200];
+    rrhk_option_footer_text(computer, both, sizeof both);
+    option_footer_one = rrhk_option_footer_fits(both);
     if (!rr_options.status[0] && !hint_drawn) {
-        const char *hint = rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change");
-        rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
+        if (!option_footer_one) rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
         snprintf(hint_shown, sizeof hint_shown, "%s", hint);
     } else if (rr_options.status[0]) snprintf(hint_shown, sizeof hint_shown, "%s", rr_options.status);
-    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
+    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, option_footer_one ? both : page, RR_MENU_HINT);
     rr_menu_end(renderer);
 }
 
@@ -748,7 +800,7 @@ const char *rrhk_crt_picture_name(int picture) {
     return rr_tr(names[picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : 0]);
 }
 const char *rrhk_lcd_style_name(int style) {
-    static const char *const names[RR_LCD_STYLES] = {"Real screen", "Grid"};
+    static const char *const names[RR_LCD_STYLES] = {"Real screen", "Grid", "Soft screen"};
     return rr_tr(names[style >= 0 && style < RR_LCD_STYLES ? style : 0]);
 }
 const char *rrhk_display_name(int mode) { return rr_option_mode_name(mode); }

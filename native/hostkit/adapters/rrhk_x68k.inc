@@ -68,6 +68,21 @@ static struct {
    size_t audio_count, audio_capacity, audio_taken;
 } xa;
 
+/* The keys this PC sends in a session: those of x_session_keys, read through this player's layout and sent at the
+ * US places (key_places.h), so that every seat, whatever its layout, gives the X68000 the same keys (input_state, session_key).
+ * An AZERTY player's A goes as the US A; a sign the layout cannot type goes from its US place, as alone (key_scan).
+ * Same bytes as before, new meaning for the X68000, and RRHK_SESSION_ABI stays 11: ABI 11 was never released (1.15.0's), and an
+ * X68000 build from before is refused by the lobby's engine identity (key_places.h, reference_host.c). The lead, 7 December 2026. */
+#ifdef RR_X68000_LINKED
+static bool x68_session_keys(uint8_t *bits) {
+   static Uint8 state[SDL_NUM_SCANCODES], places[SDL_NUM_SCANCODES];
+   if (!x_session_keys(bits)) return false;
+   rrhk_keys_unpack(bits, state);
+   key_places_of(state, places, SDL_GetScancodeFromKey, SDL_GetKeyFromScancode);
+   rrhk_keys_pack(places, bits);
+   return true;
+}
+#endif
 
 
 /* Whether a pad holds this libretro key (D48). The host key of a letter follows the layout when the player types (key_scan), the pad's
@@ -549,7 +564,7 @@ const RrhkMachine *rrhk_adapter(void) {
          .help_page = x_help_page, .action_held = x_action_held, .combo_actions = 1u << RRC_PAUSE,
 #ifdef RR_X68000_LINKED
          .snap_bound = x_snap_bound, .snap_save = x_snap_save, .snap_load = x_snap_load,
-         .digest = x_digest, .session_begin = x_session_begin, .session_keys = x_session_keys, .session_mouse = x_session_mouse,
+         .digest = x_digest, .session_begin = x_session_begin, .session_keys = x68_session_keys, .session_mouse = x_session_mouse,
          .session_save = x_session_save, .session_save_put = x_session_save_put, .session_save_commit = x_session_save_commit,
 #endif
       };

@@ -204,9 +204,8 @@ class OptionsMixin:
         self.option_tooltips_start = len(self.tooltips)
         for widget in self.compiler_widgets:
             widget.grid_remove()
-        self.queue_actions.pack_forget()
-        self.body.rowconfigure(1, weight=1, minsize=100)
-        self.body.rowconfigure(7, weight=0, minsize=0)
+        self.queue_actions_show(False)
+        self.body_rows_queue()
         # Same side margins as the queue table and the log below it.
         panel.grid(row=1, column=0, rowspan=7, sticky='nsew', padx=EDGE, pady=(0, 12))
         try:
@@ -276,6 +275,7 @@ class OptionsMixin:
             checkbox(left, key, variable, hint)
         self.front_end_start_options(left, checkbox)
         self.front_end_menu_row(left)
+        self.pad_light_row(left)
         separator(left)
 
         for key, variable, hint, note in (('overwrite', self.overwrite, 'tip_overwrite', None),
@@ -440,6 +440,11 @@ class OptionsMixin:
     PICKER_ROWS = 20
     PICKER_NOTCH = 5
 
+    def options_console_order(self):
+        """The machines' pages in the alphabetical order of their translated title (U9; Arthur, 7 December 2026)."""
+        from .console_menu import alphabetical
+        return alphabetical(PROFILES, lambda profile: self.tr(profile.options_tab))
+
     def build_console_pages(self, holder, checkbox):
         """The machines column: a read-only list of the machines (sorted by their title in the interface's language), then the
         options page of the one chosen. The list opens on the machine chosen in the queue's system list (else the last page
@@ -452,7 +457,7 @@ class OptionsMixin:
         # (profile id, page title key, frame), sorted by the translated title. A machine's page is built the first time it is
         # shown (build_console_page): building all 27 when Options opened took about a second and a half on the owner's PC
         # (27 November 2026), and closing Options destroyed them all again.
-        ordered = sorted(PROFILES, key=lambda profile: self.tr(profile.options_tab).casefold())
+        ordered = self.options_console_order()
         profiles = {profile.id: profile for profile in ordered}
         pages = [(profile.id, profile.options_tab, ttk.Frame(stack)) for profile in ordered]
         built = set()
@@ -647,8 +652,10 @@ class OptionsMixin:
             state.update(key=text_key, values=values)
 
         def worker():
+            from .core import outside_conversions
             try:
-                state.update(key=profile.run_option_action(key.name, step), values={}, phase='done')
+                with outside_conversions():     # the window's own work: a batch's Pause and Stop leave it alone (R3)
+                    state.update(key=profile.run_option_action(key.name, step), values={}, phase='done')
             except Exception as exc:         # the window says what stopped it: never a worker that ends in silence
                 state.update(error=str(exc) or type(exc).__name__, phase='failed')
 
@@ -1232,11 +1239,10 @@ class OptionsMixin:
         self.options_panel = None
         self.output_field = self.output_browse = None
         self.option_controls = []
-        self.body.rowconfigure(1, weight=4, minsize=100)
-        self.body.rowconfigure(7, weight=2, minsize=52)
+        self.body_rows_queue()
         for widget in self.compiler_widgets:
             widget.grid()
-        self.queue_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
+        self.queue_actions_show(True)
         self.selection_changed()     # the queue's estimate follows the levels and numbers chosen
         try:
             self.options_button.state(['!selected'])

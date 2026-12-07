@@ -538,5 +538,61 @@ class MegaDriveLateJoinImageTests(unittest.TestCase):
         self.assertIn('.snap_load = rr_s32x_snap_load,', patched)
 
 
+class MegaDrivePrecisionModeTests(unittest.TestCase):
+    """Precision mode (HOST_KIT G10, rule 13): one run-time switch, rr_md_exact, puts back the per-pixel picture and the sound
+    CPU's immediate rendezvous; it changes between two frames with nothing deferred. The Mega-CD runs its own engine's Z80 and
+    VDP (megacd_engine.py), which have none of these shortcuts: it offers no row."""
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def read(self, name):
+        return (self.ROOT / name).read_text(encoding='utf-8')
+
+    def test_the_adapter_offers_the_row_and_the_backend_applies_it_at_a_frame_start(self):
+        adapter = self.read('native/hostkit/adapters/rrhk_md.c')
+        self.assertEqual(adapter.count('.precision = precision, .settings_loaded = settings_loaded,'), 1)
+        # the kit's contract: -1 reads, 0/1 sets and saves, 2/3 sets for a match only and never saves
+        body = adapter.split('static bool precision(int set) {', 1)[1].split('\n}', 1)[0]
+        self.assertIn('rr16_md_precision(set & 1)', body)
+        self.assertIn('if (set < 2 && preferences', body)
+        self.assertIn('L"precision"', adapter.split('static void settings_loaded(RrhkUi *ui) {', 1)[1].split('\n}', 1)[0])
+        backend = self.read('native/md_backend.c')
+        self.assertIn('rr_md_exact_switchable()', backend.split('static void precision_apply(void)', 1)[1].split('\n}', 1)[0])
+        frame = backend.split('bool rr16_frame(uint16_t p1, uint16_t p2) {', 1)[1].split('\n}', 1)[0]
+        self.assertLess(frame.index('precision_apply();'), frame.index('genesis_sim_step('))
+        self.assertIn('getenv("RETRO_RECOMP_MD_EXACT")', backend)
+
+    def test_the_sound_cpu_switch_waits_for_an_empty_deferral_queue(self):
+        bus = self.read('native/md_z80_bus.inc')
+        self.assertIn('#define RR_MD_LAZY_Z80 (!genesis_force_interp() && !rr_md_exact)', bus)
+        guard = bus.split('int rr_md_exact_switchable(void) {', 1)[1].split('\n}', 1)[0]
+        for part in ('!rr_lazy_points', '!rr_lazy_replaying', '!rr_lazy_flushing', '!rr_md_bus_busy()'):
+            self.assertIn(part, guard)
+        self.assertIn('\nint rr_md_exact;', self.read('native/md_vdp_pixels.inc'))
+
+    def test_the_picture_takes_the_reference_paths_at_run_time(self):
+        from retrorecomp import megadrive_video
+        engine = self.ROOT / '.deps/segagenesisrecomp/runner/video/genesis_vdp.c'
+        if not engine.is_file():
+            self.skipTest('the pinned Mega Drive engine is not fetched')
+        source = megadrive_video.optimize(engine.read_text(encoding='utf-8'))
+        self.assertIn('if (RR_MD_REFERENCE_PIXELS || rr_md_exact) {', source)
+        self.assertIn('if(!s_ws_bgdiag && !rr_md_exact)composed=rr_md_compose_pixels(', source)
+
+    def test_the_32x_row_says_it_covers_the_mega_drive_side_only(self):
+        from retrorecomp import s32x_patch
+        note = 'Exact paths on the Mega Drive side; the SH-2 unchanged.'
+        patched = s32x_patch.adapter(self.read('native/hostkit/adapters/rrhk_md.c'))
+        self.assertIn(f'.precision_note = "{note}",', patched)
+        self.assertNotIn('precision_note', self.read('native/hostkit/adapters/rrhk_md.c'))   # the Mega Drive keeps the shell's
+        self.assertIn('m->precision_note ? m->precision_note : "Everything exact, without the shortcuts."',
+                      self.read('native/hostkit/shell/rrhk_options.c'))
+        self.assertIn('{"' + note + '",', self.read('native/runtime_catalog.inc'))
+
+    def test_the_mega_cd_offers_no_precision_row(self):
+        self.assertNotIn('.precision', self.read('native/hostkit/adapters/rrhk_megacd.c'))
+        from retrorecomp import megacd_engine
+        self.assertFalse(any('md_z80_bus' in name or 'md_vdp_pixels' in name for name in megacd_engine.COMPILED + megacd_engine.READ))
+
+
 if __name__ == '__main__':
     unittest.main()

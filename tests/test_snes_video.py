@@ -33,4 +33,31 @@ class SnesVideoTests(unittest.TestCase):
         for adapt in (snes_video.legacy,snes_video.ppu,snes_video.frame_driver,snes_video.bus):
             with self.assertRaises(ConversionError):adapt('unknown engine source')
 
+class PrecisionModeTests(unittest.TestCase):
+    """G10, rule 13: each PPU shortcut keeps its pinned version, chosen at run time by rr_sn_exact (no build define)."""
+    def adapted(self):
+        pinned=Path(__file__).resolve().parents[1]/'.deps/snesrecomp/runner/src/snes/ppu_legacy.c'
+        if not pinned.exists():self.skipTest('pinned SNES engine not present')
+        return snes_video.legacy(pinned.read_text(encoding='utf-8'))
+    def test_one_runtime_switch_replaces_the_build_defines(self):
+        text=self.adapted()
+        self.assertNotIn('RR_SN_BG_CACHE_REFERENCE',text);self.assertNotIn('RR_SN_LINE_REFERENCE',text)
+        self.assertEqual(text.count('bool rr_sn_exact;'),1)
+        self.assertIn('return rr_sn_exact ? rr_sn_sample_bg_reference(',text)
+        self.assertIn('if (!rr_sn_exact) rr_sn_line_begin(ppu, line);',text)
+    def test_the_pinned_resolver_is_in_every_build_and_never_calls_a_shortcut(self):
+        text=self.adapted()
+        self.assertIn('if (rr_sn_exact) return rr_sn_resolve_reference(ppu, x, y, sub, r, g, b);',text)
+        body=text[text.index('static int rr_sn_resolve_reference(Ppu *ppu'):]
+        body=body[:body.index('\n}\n')]
+        for shortcut in ('rr_sn_layers','rr_sn_line','rr_sn_sample_bg_cached','ppu_sample_bg(','ppu_resolve_pixel('):
+            self.assertNotIn(shortcut,body)
+        self.assertIn('IS_SCREEN_ENABLED(ppu, sub, curLayer)',body)
+    def test_the_palette_bus_winner_is_recorded_by_both_resolvers(self):
+        from retrorecomp import snes_ppu_bus
+        text=snes_ppu_bus.legacy(self.adapted())   # in the conversion's order
+        body=text[text.index('static int rr_sn_resolve_reference(Ppu *ppu'):]
+        self.assertIn('rr_sn_resolved_palette=pixel&255;',body[:body.index('\n}\n')])
+        self.assertEqual(text.count('rr_sn_resolved_palette=pixel&255;'),2)
+
 if __name__=='__main__':unittest.main()

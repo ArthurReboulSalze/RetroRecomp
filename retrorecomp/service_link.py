@@ -31,6 +31,7 @@ import time
 import urllib.error
 import urllib.request
 
+IPV4 = socket.AF_INET   # `exchange(family=IPV4)`: IPv4 addresses only (the online list's Public rooms)
 TRIES = 3
 CONNECT = 4.0           # seconds for one try's connection, all addresses together (and, for a GET, for its TLS handshake)
 STAGGER = 0.3           # between the starts of two addresses of one try
@@ -51,10 +52,10 @@ def in_turn(addresses: list, first: int = 0) -> list:
     return mixed[start:] + mixed[:start]
 
 
-def dial(host: str, port: int, limit: float, first: int = 0) -> socket.socket:
-    """A connected socket to `host`, within `limit` seconds for all its addresses. TimeoutError when none answered, the
-    last refusal when all of them refused."""
-    waiting_addresses = in_turn(socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM), first)
+def dial(host: str, port: int, limit: float, first: int = 0, family: int = 0) -> socket.socket:
+    """A connected socket to `host`, within `limit` seconds for all its addresses (of `family` only, when one is given).
+    TimeoutError when none answered, the last refusal when all of them refused."""
+    waiting_addresses = in_turn(socket.getaddrinfo(host, port, family, socket.SOCK_STREAM), first)
     start = time.monotonic()
     deadline, next_start, refusal = start + limit, start, None
     poll = selectors.DefaultSelector()
@@ -99,12 +100,12 @@ def dial(host: str, port: int, limit: float, first: int = 0) -> socket.socket:
 class Line:
     """One try's connection: how long it may take, which address starts, and whether it was made."""
 
-    def __init__(self, first: int, limit: float, quick_handshake: bool):
-        self.first, self.limit, self.quick_handshake = first, limit, quick_handshake
+    def __init__(self, first: int, limit: float, quick_handshake: bool, family: int = 0):
+        self.first, self.limit, self.quick_handshake, self.family = first, limit, quick_handshake, family
         self.connected = False
 
     def create_connection(self, address, timeout, source_address=None):
-        link = dial(*address[:2], self.limit, self.first)
+        link = dial(*address[:2], self.limit, self.first, *((self.family,) if self.family else ()))
         self.connected = True
         link.settimeout(CONNECT if self.quick_handshake else timeout)     # what follows here is the TLS handshake
         return link
@@ -171,9 +172,10 @@ def lost(error: BaseException) -> bool:
                               http.client.IncompleteRead))
 
 
-def exchange(opener, make, timeout: float, read, *, retry: bool = True):
+def exchange(opener, make, timeout: float, read, *, retry: bool = True, family=None):
     """`read(response)` of the answer to the request `make()` builds (a new one at each try); an HTTP error's response is
-    read too (it carries `code`). What the last try raised when none went through (OSError or IncompleteRead)."""
+    read too (it carries `code`). What the last try raised when none went through (OSError or IncompleteRead). `family`
+    (socket.AF_INET): that family's addresses only, with or without retries."""
     started = time.monotonic()
     for number in range(1, TRIES + 1):
         request = make()
@@ -181,7 +183,9 @@ def exchange(opener, make, timeout: float, read, *, retry: bool = True):
         if retry:
             left = timeout - (time.monotonic() - started)
             # The last try gives a slow line the caller's own time for the TLS handshake.
-            line = request.line = Line(number - 1, min(CONNECT, max(1.0, left)), repeatable and number < TRIES)
+            line = request.line = Line(number - 1, min(CONNECT, max(1.0, left)), repeatable and number < TRIES, family or 0)
+        elif family:
+            request.line = Line(0, timeout, False, family)      # one plain try, on that family
         try:
             try:
                 response = opener.open(request, timeout=timeout)

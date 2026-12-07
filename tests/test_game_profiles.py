@@ -24,6 +24,7 @@ BASE = ('[Interface]\nlanguage=fr\nstart_help=0\n\n'
         '[MasterSystem.Options]\naudio_device=Speakers\naudio_volume=80\n\n'
         '[NeoGeo.Runtime]\naes=1\nenhanced=1\n\n'
         '[FallbackRecording]\nabc=1\n\n'
+        '[Manettes]\npad_light=off\nrumble=0\n\n'
         '[MasterSystem.Video]\nfilter=2\n')
 
 
@@ -120,10 +121,11 @@ class Fixture(unittest.TestCase):
 class Copy(Fixture):
     def test_the_copy_leaves_out_the_base_only_keys_and_nothing_else(self):
         text = game_profiles.strip_base_only(BASE)
-        for gone in ('language', 'device=', 'name=', 'audio_device', 'aes', 'FallbackRecording', 'abc'):
+        for gone in ('language', 'device=', 'name=', 'audio_device', 'aes', 'FallbackRecording', 'abc', 'pad_light'):
             self.assertNotIn(gone, text)
         for kept in ('start_help=0', 'deadzone=10', '[MasterSystem.Keyboard.Player1]\nup=82', 'audio_volume=80',
-                     'enhanced=1', '[MasterSystem.Video]\nfilter=2', '[MasterSystem.Options]', '[MasterSystem.Gamepad.Player1]'):
+                     'enhanced=1', '[MasterSystem.Video]\nfilter=2', '[MasterSystem.Options]', '[MasterSystem.Gamepad.Player1]',
+                     '[Manettes]\nrumble=0'):
             self.assertIn(kept, text)
         self.assertNotIn('[FallbackRecording]', text)
         self.assertEqual(game_profiles.strip_base_only('[Interface]\nlanguage=en\n'), '')     # a section left empty goes

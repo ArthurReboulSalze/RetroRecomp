@@ -134,6 +134,11 @@ buttons, Mode and Start.
 - **Display**: the picture is 256 or 320 wide and 224 or 240 high (448/480 rows in interlace mode 2, kept whole with the
   right aspect); the window opens for 320 x 240. The scanline filter works on the displayed height and leaves the guest
   image untouched. Only presentation changes; game pixels and timing are not touched.
+- **Precision mode** (F2, first row of Optimisations, Off by default, kept per game): the exact paths instead of two
+  shortcuts, which are the per-pixel picture and the sound CPU's immediate rendezvous with the 68000 (no deferral and replay). It
+  applies from the next frame where nothing is deferred. On Sonic 2, Streets of Rage 2 and Gunstar Heroes (3,600 frames),
+  the pictures and sound are the same with it On, with it Off, and on the interpreted reference. In a match the host's value
+  is used. See [UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release).
 - **Sound**: the engine opens its own audio device; volume, mute, audio filter and output device are host-kit options
   ([HOST_KIT.md](HOST_KIT.md), [AUDIO.md](AUDIO.md)).
 - **Scan level** (Options tab of the console, or `--scan-level quick|standard|extended|thorough`; `--md-advanced-scan`

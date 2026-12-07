@@ -8,7 +8,9 @@ unsigned machine_vdp_phase(void) { return 0; }
 static unsigned checks;
 #define CHECK(ok) do { ++checks; if(!(ok)){fprintf(stderr,"FAIL %d: %s\n",__LINE__,#ok);exit(1);} }while(0)
 static uint8_t out[GVDP_MAX_WIDTH];
+extern int rr_md_exact;   /* Precision mode (md_vdp_pixels.inc): RETRO_RECOMP_MD_EXACT=1 sets it, as md_backend.c does */
 int main(void) {
+ if(getenv("RETRO_RECOMP_MD_EXACT"))rr_md_exact=1;
  for(unsigned h40=0;h40<2;++h40) for(unsigned im2=0;im2<2;++im2) for(unsigned plane=0;plane<2;++plane) {
   GVDP v;gvdp_init(&v);unsigned density=im2?2:1,rows=8*density,width=h40?320:256;
   v.reg[1]=0x40;v.reg[12]=(h40?0x81:0)|(im2?6:0);

@@ -8,22 +8,20 @@ from .snes_timing import replace
 FLAG = 0x80000000
 
 
-def legacy(source, *, checks=False):
+def legacy(source):
     # Presentation state is immutable during a line. Decode each row once,
     # preserving the scalar sampler for differential diagnostics.
+    # Precision mode (G10, rule 13): rr_sn_exact, set from the player's row at run time, draws with the pinned per-dot
+    # resolver and sampler instead of these shortcuts, from the next line on. Both are in every build; neither changes a pixel.
     marker = 'void ppu_draw_whole_line_legacy(Ppu *ppu, int line) {'
-    source = replace(source, marker, '#include "snes_ppu_cache.inc"\n' + marker +
+    source = replace(source, marker, '#include "snes_ppu_cache.inc"\nbool rr_sn_exact;\n' + marker +
                      '\n  rr_sn_bg_cache_reset();\n  rr_sn_prepare_layers(ppu);')
     marker = 'static int ppu_sample_bg(Ppu *ppu, int x, int y, int layer, bool priority) {'
     source = replace(source, marker,
         '''static int rr_sn_sample_bg_reference(Ppu *ppu, int x, int y, int layer, bool priority) {''')
     source += '''
 static int ppu_sample_bg(Ppu *ppu,int x,int y,int layer,bool priority) {
-#ifdef RR_SN_BG_CACHE_REFERENCE
-  return rr_sn_sample_bg_reference(ppu,x,y,layer,priority);
-#else
-  return rr_sn_sample_bg_cached(ppu,x,y,layer,priority);
-#endif
+  return rr_sn_exact ? rr_sn_sample_bg_reference(ppu,x,y,layer,priority) : rr_sn_sample_bg_cached(ppu,x,y,layer,priority);
 }
 '''
     # Screen enables and priority order are constant in this presentation
@@ -49,9 +47,7 @@ static int ppu_sample_bg(Ppu *ppu,int x,int y,int layer,bool priority) {
     source = replace(source, '''  for (int x = left; x < right; x++) {
     ppu_render_pixel(ppu, x, line);
   }
-}''', '''#ifndef RR_SN_LINE_REFERENCE
-  rr_sn_line_begin(ppu, line);
-#endif
+}''', '''  if (!rr_sn_exact) rr_sn_line_begin(ppu, line);
   for (int x = left; x < right; x++) {
     ppu_render_pixel(ppu, x, line);
   }
@@ -66,8 +62,12 @@ static int ppu_sample_bg(Ppu *ppu,int x,int y,int layer,bool priority) {
     rr_sn_render_pair(ppu,x,y,0,0,0,0,0,0);
     return;
   }''')
-    if checks:
-        source += '\n' + reference
+    # The per-line layer list (rr_sn_layers) is a shortcut too: Precision takes the pinned resolver whole.
+    source = replace(source, 'static int ppu_resolve_pixel(Ppu *ppu, int x, int y, bool sub,\n'
+                     '                             int *r, int *g, int *b) {',
+                     'static int ppu_resolve_pixel(Ppu *ppu, int x, int y, bool sub,\n'
+                     '                             int *r, int *g, int *b) {\n'
+                     '  if (rr_sn_exact) return rr_sn_resolve_reference(ppu, x, y, sub, r, g, b);')
     # A dedicated flag keeps upstream clients' narrow buffers safe.
     source = replace(source, '  int row = y - 1;', '''  if (ppu->renderFlags & 0x80000000u) {
     rr_sn_render_pair(ppu, x, y, r, g, b, r2, g2, b2);
@@ -77,8 +77,9 @@ static int ppu_sample_bg(Ppu *ppu,int x,int y,int layer,bool priority) {
     marker = 'static void ppu_render_pixel(Ppu *ppu, int x, int y);'
     source = replace(source, marker, marker + '''
 static void rr_sn_render_pair(Ppu *, int, int, int, int, int, int, int, int);
+static int rr_sn_resolve_reference(Ppu *, int, int, bool, int *, int *, int *);
 ''')
-    return source + '''
+    return source + '\n' + reference + '''
 /* The DAC emits subscreen then main-screen dots at twice the normal rate.
  * Color math on a subscreen dot uses the preceding main dot's state.
  * Reference contract: ares/sfc/ppu/dac.cpp (ISC); original implementation. */

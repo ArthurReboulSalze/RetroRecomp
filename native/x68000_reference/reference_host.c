@@ -316,7 +316,8 @@ static size_t audio_batch(const int16_t *samples, size_t count) {
    return count;
 }
 static void audio_sample(int16_t left,int16_t right) { int16_t v[2]={left,right}; audio_batch(v,1); }
-static unsigned key_scan(unsigned id) {
+/* The PC key of a libretro key id: named keys at fixed places, a printable one through the layout given (key_places.h). */
+static unsigned key_scan_by(unsigned id,RrX68kScanOfKey scan_of,RrX68kKeyOfScan key_of) {
    switch(id) {
    case RETROK_UP:return SDL_SCANCODE_UP; case RETROK_DOWN:return SDL_SCANCODE_DOWN;
    case RETROK_LEFT:return SDL_SCANCODE_LEFT; case RETROK_RIGHT:return SDL_SCANCODE_RIGHT;
@@ -343,8 +344,30 @@ static unsigned key_scan(unsigned id) {
    case RETROK_INSERT:return SDL_SCANCODE_INSERT; case RETROK_DELETE:return SDL_SCANCODE_DELETE;
    case RETROK_PAGEUP:return SDL_SCANCODE_PAGEUP; case RETROK_PAGEDOWN:return SDL_SCANCODE_PAGEDOWN;
    /* A printable key through the layout; a sign it cannot type without Shift at its US place (key_places.h). */
-   default: return id<128?rr_x68k_printable_scan(id,SDL_GetScancodeFromKey,SDL_GetKeyFromScancode):SDL_SCANCODE_UNKNOWN;
+   default: return id<128?rr_x68k_printable_scan(id,scan_of,key_of):SDL_SCANCODE_UNKNOWN;
    }
+}
+/* This PC's key for an id, through the player's layout. */
+static unsigned key_scan(unsigned id) { return key_scan_by(id,SDL_GetScancodeFromKey,SDL_GetKeyFromScancode); }
+/* The same key on the fixed US layout: the place a session carries, the same on every seat. */
+static unsigned key_place(unsigned id) { return key_scan_by(id,rr_x68k_us_scan_of,rr_x68k_us_key_of); }
+/* What the seat that presses sends in a session (rrhk_x68k.inc): `state` read through its own layout, written at the US places.
+ * A key no X68000 key reads through that layout is left out; the named keys (arrows, keypad, modifiers...) are already places. */
+#if defined(RR_X68000_LINKED) || defined(RR_X68K_SESSION_KEYS_CHECK)
+static void key_places_of(const Uint8 *state,Uint8 *places,RrX68kScanOfKey scan_of,RrX68kKeyOfScan key_of) {
+   unsigned id,local,place;
+   memcpy(places,state,SDL_NUM_SCANCODES);
+   for(id=0;id<128;id++){place=key_scan_by(id,rr_x68k_us_scan_of,rr_x68k_us_key_of);if(place!=SDL_SCANCODE_UNKNOWN)places[place]=0;}
+   for(id=0;id<128;id++){
+      place=key_scan_by(id,rr_x68k_us_scan_of,rr_x68k_us_key_of);local=key_scan_by(id,scan_of,key_of);
+      if(place!=SDL_SCANCODE_UNKNOWN&&local!=SDL_SCANCODE_UNKNOWN&&state[local])places[place]=1;
+   }
+}
+#endif
+/* An X68000 key in a session, on every seat: the session's keys are places, read as they are, never through this seat's layout. */
+static int session_key(unsigned id,const Uint8 *state) {
+   unsigned place=key_place(id);
+   return place!=SDL_SCANCODE_UNKNOWN&&state&&state[place]!=0;
 }
 /* The keyboard and the mouse of this frame; the events themselves are the kit's (rrhk_x68k.inc). */
 static void input_poll(void) {
@@ -353,6 +376,7 @@ static void input_poll(void) {
    if(headless) return;
    player_poll();
 }
+static bool rrc_kit_taken(int k, SDL_Keymod mod);   /* D55, rrhk_computer.inc (included below with the adapter) */
 static int16_t input_state(unsigned port,unsigned device,unsigned index,unsigned id) {
    unsigned i; int value=0;
    (void)index;
@@ -364,7 +388,7 @@ static int16_t input_state(unsigned port,unsigned device,unsigned index,unsigned
       if(device==RETRO_DEVICE_KEYBOARD){
          if(port||id==RETROK_F12)return 0;
          if(x_pad_key(id))return 1;      /* a key on a control of the pad, the same on every seat (HOST_KIT D48) */
-         if(guest_keyboard){SDL_Scancode scan=key_scan(id);return (int16_t)(scan!=SDL_SCANCODE_UNKNOWN&&keys&&keys[scan]!=0);}
+         if(guest_keyboard)return (int16_t)session_key(id,keys);   /* US places, the same on every seat (key_places.h) */
          return (int16_t)(id==RETROK_RETURN&&player_start()>0);
       }
       if(device==RETRO_DEVICE_MOUSE)return (int16_t)(port==0?player_mouse(id,0):0);
@@ -377,6 +401,8 @@ static int16_t input_state(unsigned port,unsigned device,unsigned index,unsigned
       if(port||id==RETROK_F12||(id>=RETROK_F1&&id<=RETROK_F11&&
             player_host_fkey((int)key_scan(id),SDL_GetModState())))return 0;
       if(id==RETROK_ESCAPE&&(!guest_keyboard||player_escape_held()))return 0;
+      /* D55: a key the kit took with a chord (Ctrl+M Mute...) and that chord's Ctrl are up for the X68000 until each is let go */
+      if(key_scan(id)!=SDL_SCANCODE_UNKNOWN&&rrc_kit_taken((int)key_scan(id),SDL_GetModState()))return 0;
       if(keys&&input_focus&&!(SDL_GetModState()&KMOD_CTRL&&SDL_GetModState()&KMOD_ALT)&&key_scan(id)!=SDL_SCANCODE_UNKNOWN)value=keys[key_scan(id)]!=0;
       if(id==RETROK_RETURN&&input_focus&&player_pad_start())value=1;
       if(id==RETROK_RETURN&&!guest_keyboard){int start=player_start();if(start>=0)value=start;}

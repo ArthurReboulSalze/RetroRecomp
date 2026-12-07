@@ -595,7 +595,12 @@ class FrontEndView(FrontEndDrawing, FrontEndActions, ActionsMenu, tk.Frame):
         elif not self.editing:
             for left, right, index in getattr(self, 'tab_boxes', []):
                 if left <= event.x <= right:
-                    self.select_shelf(index)
+                    # U7 (Arthur, 6 December 2026): a click on the console already chosen opens the consoles menu, as
+                    # X + Y does on the pad (Q9); a click on another one chooses it
+                    if index == self.shelf:
+                        self.open_consoles_menu()
+                    else:
+                        self.select_shelf(index)
                     break
         self.wall.focus_set()
 
@@ -615,8 +620,8 @@ class FrontEndView(FrontEndDrawing, FrontEndActions, ActionsMenu, tk.Frame):
         if self.controller is not None:
             return
         try:
-            from .player_gamepad import Controller
-            self.controller = Controller()
+            from .player_gamepad import Controller, light_choice
+            self.controller = Controller(light=light_choice(self.owner))
         except (OSError, AttributeError):
             self.controller = None
             return

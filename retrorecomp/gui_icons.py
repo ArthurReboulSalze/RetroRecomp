@@ -554,6 +554,15 @@ def _network(p):
         p.polygon([(24 - x, y) for x, y in fold])
 
 
+@_glyph('visible')
+def _visible(p):
+    """« Visible » (Arthur, 7 December 2026): this PC seen on the network, a dot sending two waves to each side."""
+    p.ring(12, 12, 2.5, 2.5)
+    for radius in (6.5, 10.5):
+        p.arc(12, 12, radius, 2, -42, 42)
+        p.arc(12, 12, radius, 2, 138, 222)
+
+
 @_glyph('options')
 def _options(p):
     """A light gear: a two-pixel ring, eight square teeth, a small hub ring."""
@@ -610,6 +619,19 @@ def _book_in(p):
 @_glyph('stop')
 def _stop(p):
     p.rect(5, 5, 19, 19, r=2)
+
+
+@_glyph('pause')
+def _pause(p):
+    """Pause the running conversions (U13, 7 December 2026): two bars, as on a player."""
+    p.rect(5, 4, 10, 20, r=1)
+    p.rect(14, 4, 19, 20, r=1)
+
+
+@_glyph('resume')
+def _resume(p):
+    """Resume them: the triangle of a player."""
+    p.polygon([(6, 3), (20, 12), (6, 21)], r=0.5)
 
 
 @_glyph('memory_chip')

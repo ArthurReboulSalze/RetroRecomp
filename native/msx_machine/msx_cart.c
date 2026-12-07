@@ -24,6 +24,7 @@
 #include <string.h>
 
 static int blocks8(const MsxDevice *d) { return (int)(d->size / 0x2000u); }
+static void scci_map(MsxDevice *d);                /* the Sound Cartridge's banks (below) */
 
 static int16_t resolve(int count, int mask, int block)
 {
@@ -82,6 +83,7 @@ void msx_cart_reset(MsxDevice *d)
         d->block[i] = -1;
     d->scc_on = 0;
     memset(&d->scc, 0, sizeof d->scc);
+    d->scc.own5 = d->mapper == MSX_MAPPER_SCCPLUS;
     for (int c = 0; c < 5; ++c)
         d->scc.volume[c] = d->scc.volume_now[c] = 15;          /* wave RAM 0, so every latched output is 0 */
     switch (d->mapper) {
@@ -115,6 +117,12 @@ void msx_cart_reset(MsxDevice *d)
         ascii16_switch(d, 1, 0x0F);
         ascii16_switch(d, 2, 0);
         break;
+    case MSX_MAPPER_SCCPLUS:                      /* mode 00h (bank select, SCC mode), banks 0-3 */
+        d->scci_mode = 0;
+        for (int k = 0; k < 4; ++k)
+            d->scci_bank[k] = (uint8_t)k;
+        scci_map(d);
+        break;
     case MSX_MAPPER_DISK:                         /* the disk ROM in page 1; page 2 has only the registers' mirror */
         d->block[2] = 0;
         d->block[3] = 1;
@@ -126,27 +134,130 @@ void msx_cart_reset(MsxDevice *d)
     }
 }
 
-static void scc_write(MsxScc *s, uint8_t address, uint8_t value)
+/* The sample a channel plays now: channels 4 and 5 share channel 4's waveform unless the chip has a fifth of its own. */
+static int8_t scc_sample(const MsxScc *s, int c)
 {
-    if (address < 0x80) {
-        s->wave[address >> 5][address & 31] = (int8_t)value;
-        return;
-    }
-    if (address >= 0xA0)
-        return;                                   /* A0h-DFh nothing; E0h-FFh deformation: not modelled */
-    unsigned r = address & 0x0F;
+    return c == 4 && s->own5 ? s->wave5[s->pos[4]] : s->wave[c < 4 ? c : 3][s->pos[c]];
+}
+
+/* The registers common to both decodes: `r` 0-9 the five periods, 10-14 the volumes, 15 the channels' switches. */
+static void scc_register(MsxScc *s, unsigned r, uint8_t value)
+{
     if (r < 10) {
         unsigned c = r >> 1;
         s->period[c] = (uint16_t)((r & 1) ? ((s->period[c] & 0x0FF) | ((value & 0x0F) << 8))
                                           : ((s->period[c] & 0xF00) | value));
         s->count[c] = 0;                          /* a period write restarts the current sample, at the new volume */
         s->volume_now[c] = s->volume[c];
-        s->out[c] = (int16_t)((s->wave[c < 4 ? c : 3][s->pos[c]] * s->volume_now[c]) >> 4);
+        s->out[c] = (int16_t)((scc_sample(s, (int)c) * s->volume_now[c]) >> 4);
     } else if (r < 15) {
         s->volume[r - 10] = value & 15;
     } else {
         s->enable = value & 0x1F;
     }
+}
+
+static void scc_write(MsxScc *s, uint8_t address, uint8_t value)
+{
+    if (address < 0x80) {
+        s->wave[address >> 5][address & 31] = (int8_t)value;
+        if (s->own5 && address >> 5 == 3)
+            s->wave5[address & 31] = (int8_t)value;   /* the SCC's mode: a write to channel 4's waveform reaches channel 5's too */
+        return;
+    }
+    if (address >= 0xA0)
+        return;                                   /* A0h-DFh nothing; E0h-FFh deformation: not modelled */
+    scc_register(s, address & 0x0F, value);
+}
+
+/* The SCC+ decode (B800h-BFDFh of the Sound Cartridge): five waveforms of their own at +00h, the registers from +A0h (periods, +AAh
+ * volumes, +AFh switches, mirrored at +B0h), the test register at +C0h not modelled. */
+static void sccplus_write(MsxScc *s, uint8_t address, uint8_t value)
+{
+    if (address < 0xA0) {
+        if (address >> 5 == 4)
+            s->wave5[address & 31] = (int8_t)value;
+        else
+            s->wave[address >> 5][address & 31] = (int8_t)value;
+        return;
+    }
+    if (address < 0xC0)
+        scc_register(s, address & 0x0F, value);
+}
+
+/* Konami's Sound Cartridge (SCC-I, "SCC+"), from BiFi's description of the cartridge (the MSX Resource Center's copy), and from what SD
+ * Snatcher does with it (traced on the reference); the corners the description leaves open are listed in docs/MSX.md. Four 8 KB banks at
+ * 4000h-BFFFh whose registers are written anywhere in 5000h-57FFh, 7000h-77FFh, 9000h-97FFh and B000h-B7FFh; a bank value's low four bits
+ * pick one of sixteen 8 KB areas of a 128 KB space of which the 64 KB of RAM fills one half (`scci_layout`). The memory behaves as a
+ * ROM until the mode register (BFFEh/BFFFh, write only, a read gives the memory) says otherwise: it is written only in a bank that is
+ * "RAM" - every bank with bit 4, or bank 1, 2 or 3 with bits 0-2 (bank 3's only with bit 5) - and the register of a bank that is
+ * RAM stops answering (its write is data; the bank keeps the area it showed). Bit 5 moves the sound chip: an SCC at 9800h-9FDFh (bank 3's value xx111111) when clear, an SCC+
+ * at B800h-BFDFh (bank 4's value with bit 7 set) when set. In a RAM bank the chip's registers read but a write goes to the RAM. */
+static int scci_writable(const MsxDevice *d, int bank)
+{
+    uint8_t m = d->scci_mode;
+    if (m & 0x10)
+        return 1;
+    if (bank < 2)
+        return (m >> bank) & 1;
+    return bank == 2 && (m & 4) && (m & 0x20);
+}
+
+static void scci_map(MsxDevice *d)
+{
+    for (int i = 0; i < 8; ++i)
+        d->block[i] = -1;
+    for (int bank = 0; bank < 4; ++bank) {
+        int area = d->scci_bank[bank] & 15;
+        d->block[bank + 2] = (int16_t)(d->scci_layout == MSX_SCCI_LOW ? (area < 8 ? area : -1) : (area >= 8 ? area - 8 : -1));
+    }
+}
+
+int msx_scci_window(const MsxDevice *d, int plus)
+{
+    if (plus)
+        return (d->scci_mode & 0x20) && (d->scci_bank[3] & 0x80);
+    return !(d->scci_mode & 0x20) && (d->scci_bank[2] & 0x3F) == 0x3F;
+}
+
+static int scci_write(MsxDevice *d, uint16_t address, uint8_t value)
+{
+    if (address < 0x4000 || address >= 0xC000)
+        return 0;
+    int bank = (address - 0x4000) >> 13, changed = 0;
+    if (address >= 0xBFFE) {                      /* the mode register: the RAM under it cannot be changed */
+        d->scci_mode = value;
+        scci_map(d);
+        return 1;
+    }
+    int writable = scci_writable(d, bank);
+    if (!writable) {                              /* a RAM bank only reads the sound chip's registers */
+        if (address >= 0x9800 && address < 0x9FE0 && msx_scci_window(d, 0)) { scc_write(&d->scc, (uint8_t)address, value); return 0; }
+        if (address >= 0xB800 && address < 0xBFE0 && msx_scci_window(d, 1)) { sccplus_write(&d->scc, (uint8_t)address, value); return 0; }
+    }
+    int16_t block = d->block[address >> 13];
+    if (writable && block >= 0)
+        d->ram[(uint32_t)block * 0x2000u + (address & 0x1FFF)] = value;
+    if (!writable && (address & 0x1800) == 0x1000) {                 /* a bank that is RAM takes the write as data: its register stays */
+        d->scci_bank[bank] = value;
+        scci_map(d);
+        changed = 1;
+    }
+    return changed;
+}
+
+static uint8_t scci_read(const MsxDevice *d, uint16_t address)
+{
+    if (address >= 0x9800 && address < 0x9FE0 && msx_scci_window(d, 0)) {
+        uint8_t a = (uint8_t)address;
+        return a < 0x80 ? (uint8_t)d->scc.wave[a >> 5][a & 31] : a >= 0xA0 && a < 0xC0 ? (uint8_t)d->scc.wave5[a & 31] : 0xFF;
+    }
+    if (address >= 0xB800 && address < 0xBFE0 && msx_scci_window(d, 1)) {
+        uint8_t a = (uint8_t)address;
+        return a < 0xA0 ? (a >> 5 == 4 ? (uint8_t)d->scc.wave5[a & 31] : (uint8_t)d->scc.wave[a >> 5][a & 31]) : 0xFF;
+    }
+    int16_t block = address >= 0x4000 && address < 0xC000 ? d->block[address >> 13] : -1;
+    return block < 0 ? 0xFF : d->ram[(uint32_t)block * 0x2000u + (address & 0x1FFF)];
 }
 
 int msx_cart_write(MsxDevice *d, uint16_t address, uint8_t value)
@@ -156,6 +267,8 @@ int msx_cart_write(MsxDevice *d, uint16_t address, uint8_t value)
         if (d->fdc && (address & 0x3FFC) == 0x3FF8 && address >= 0x4000 && address < 0xC000)
             msx_fdc_write(d->fdc, address & 3, value);
         return 0;
+    case MSX_MAPPER_SCCPLUS:
+        return scci_write(d, address, value);
     case MSX_MAPPER_KONAMI:
         if (address >= 0x6000 && address < 0xC000) {
             konami_switch(d, address >> 13, value);
@@ -210,6 +323,8 @@ int msx_cart_write(MsxDevice *d, uint16_t address, uint8_t value)
 
 uint8_t msx_cart_read(const MsxDevice *d, uint16_t address)
 {
+    if (d->mapper == MSX_MAPPER_SCCPLUS)
+        return scci_read(d, address);
     if (d->mapper == MSX_MAPPER_DISK && d->fdc && (address & 0x3FFC) == 0x3FF8 && address >= 0x4000 && address < 0xC000)
         return msx_fdc_read(d->fdc, address & 3);
     if (d->mapper == MSX_MAPPER_KONAMI_SCC && d->scc_on && address >= 0x9800 && address < 0xA000) {
@@ -237,7 +352,7 @@ int msx_scc_step(MsxScc *s, unsigned cycles)
             }
             if (stepped) {                        /* the sample and the volume are taken when the channel steps */
                 s->volume_now[c] = s->volume[c];
-                s->out[c] = (int16_t)((s->wave[c < 4 ? c : 3][s->pos[c]] * s->volume_now[c]) >> 4);
+                s->out[c] = (int16_t)((scc_sample(s, c) * s->volume_now[c]) >> 4);
             }
         }
         if (s->enable & (1u << c))

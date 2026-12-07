@@ -34,9 +34,10 @@ import threading
 import time
 from typing import Callable
 
-from . import adapters, control, datagram, handshake, invitation, limits, lobby as lobbies, seat_map
+from . import adapters, control, datagram, handshake, invitation, limits, lobby as lobbies, ping_probe, seat_map
 from . import input_records as wire
 from .lan_late import GuestLate, HostLate
+from .lan_online import HostOnline
 from .launch import Refusal
 from .limits import FRAME_BURST, FRAME_RATE, Admission, Counters, NonceMemory, TokenBucket
 from .room_log import RoomLog
@@ -51,7 +52,8 @@ CAPACITY_MIN, CAPACITY_MAX = 2, 4
 NO_ANSWER = 'no answer: check the invitation, or the host\'s firewall'
 PORT_CLOSED = 'no answer: the host\'s port is closed (its box or its firewall)'      # an Internet room's guest
 REJECTIONS = {control.REJECT_FULL: 'the room is full', control.REJECT_VERSION: 'update Retro-Recomp on both PCs',
-              control.REJECT_BUSY: 'a match is running in that room', control.REJECT_KICKED: 'the host removed you'}
+              control.REJECT_BUSY: 'a match is running in that room', control.REJECT_KICKED: 'the host removed you',
+              control.REJECT_PING: 'the link to this room is above its max ping'}
 BYE_LEFT, BYE_CLOSED, BYE_KICKED = 1, 2, 3          # the control stream's BYE reasons
 PENDING_LIMIT = 64 * 1024           # bytes waiting on one control connection: past this the peer does not read, it is closed (N4)
 CLOSING_SECONDS = 2.0               # a peer being turned away keeps its place this long, whatever waits to be sent (N4)
@@ -67,7 +69,8 @@ def room_code(reason: str) -> str:
         return 'port'
     known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', REJECTIONS[control.REJECT_FULL]: 'full',
              REJECTIONS[control.REJECT_VERSION]: 'other_version', REJECTIONS[control.REJECT_BUSY]: 'match_running',
-             REJECTIONS[control.REJECT_KICKED]: 'kicked', 'this invitation is not for a room on a local network': 'bad_invitation',
+             REJECTIONS[control.REJECT_KICKED]: 'kicked', REJECTIONS[control.REJECT_PING]: 'too_far',
+             'this invitation is not for a room on a local network': 'bad_invitation',
              'this PC reaches that room through an address that is not on a local network': 'not_local',
              'the host closed the room': 'closed', 'the host closed the connection': 'closed',
              'the host was silent for ten seconds': 'timeout'}
@@ -80,10 +83,11 @@ class RoomError(Exception):
     """The room could not be opened or joined; `reason` is a sentence for the player, free of anything secret, and `code`
     the same in a word (`room_code`)."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, figure: int = 0):
         super().__init__(reason)
         self.reason = reason
         self.code = room_code(reason)
+        self.figure = figure                # REJECT_PING: the link the host measured, in ms (M2's max ping)
 
 
 # ---- this PC's addresses ----
@@ -265,7 +269,7 @@ class _HostLink:
         self._room._link_closed(self._match, self._outcome)
 
 
-class RoomHost(HostLate):
+class RoomHost(HostOnline, HostLate):
     PENDING_LIMIT_BASE = PENDING_LIMIT
 
     def __init__(self, address: str, port: int = invitation.DEFAULT_PORT, secret: bytes | None = None, capacity: int = 4, *,
@@ -565,12 +569,15 @@ class RoomHost(HostLate):
                 return
             others = [other.name for other in self._peers if other.name] + [self.name]
             fallback = f'Player {peer.guest_id + 1}'
-            peer.name = control.unique_name(control.display_name(message.name, fallback), others)
+            listed, watch_only, tag = self._let_in_by(message.passcode)     # an online ask's pass (lan_online, review B4)
+            peer.name = control.unique_name(control.display_name(listed or message.name, fallback), others)
             peer.version = message.version
             self.log.joined(peer.name, peer.ip)
             self._emit({'event': 'joined', 'guest': peer.guest_id, 'name': peer.name, 'address': peer.ip,
                         'version': list(peer.version)})
-            self._act(self.lobby.joined(peer.guest_id, peer.name, now))
+            if tag:
+                self._emit({'event': 'listed', 'guest': peer.guest_id, 'tag': tag, 'watch': watch_only})
+            self._act(self.lobby.joined(peer.guest_id, peer.name, now, watch_only=watch_only))
         elif isinstance(message, (control.Say, control.Ready, control.Answer, control.Ask)):
             self._act(self.lobby.on_message(peer.guest_id, message, now))
         elif isinstance(message, control.Launched):
@@ -581,6 +588,8 @@ class RoomHost(HostLate):
                 self._inject(match, peer.seat, message.reason, message.who)
         elif isinstance(message, control.Ping):
             peer.send(control.Pong(message.time_ms))
+        elif isinstance(message, control.Pong):
+            self._pong(peer, message, now)
         elif isinstance(message, control.Bye):
             self._close(peer, 'left the room')
 
@@ -821,10 +830,20 @@ class RoomHost(HostLate):
             except OSError:         # ConnectionResetError after a datagram sent to a closed port; 10040 for a long one
                 self._counters.count('receive_error')
                 continue
+            if ping_probe.looks_like_probe(data):       # the online list's probe (M2): never a match datagram (< 40 bytes)
+                self._probe(data, source, now)
+                continue
             accepted = self._receiver.receive(source, data, now)
             if accepted is not None:
                 self.stats['datagrams_in'] += 1
                 self._outbox.append(('sink', self._match, accepted.seat, accepted.packet))
+
+    def _send_echo(self, echo: bytes, source) -> None:
+        """A ping probe's echo (lan_online._probe) to the address the probe came from."""
+        try:
+            self._udp.sendto(echo, source)
+        except (OSError, AttributeError):
+            self._counters.count('send_error')
 
     def _send_datagram(self, match: _HostMatch, to_seat: int, data: bytes) -> None:
         with self._lock:
@@ -1003,7 +1022,7 @@ class RoomGuest(GuestLate):
 
     def __init__(self, invited: invitation.Invitation, name: str, *, tests: bool = False, version: tuple = (0, 0, 0),
                  on_event: Callable[[dict], None] | None = None, on_launch: Callable[[control.Launch], None] | None = None,
-                 late_proven: frozenset | None = None,
+                 late_proven: frozenset | None = None, passcode: bytes = b'',
                  clock: Callable[[], float] = time.monotonic, rng: Callable[[int], bytes] = secrets.token_bytes):
         # An Internet room's key (`internet_key.NetInvitation`, kind 'net') may name any public IPv4 address; the guest then
         # connects out as on a local network, with a longer deadline. Only IPv4 for now: the host binds one IPv4 address.
@@ -1018,6 +1037,7 @@ class RoomGuest(GuestLate):
                                              for part in self.version):
             raise ValueError('a version of three numbers')       # the HELLO carries three 16-bit numbers (L7)
         self.name = control.display_name(name, 'Guest')
+        self.passcode = bytes(passcode) if isinstance(passcode, (bytes, bytearray)) and len(passcode) == control.PASS_BYTES else b''
         self.lobby = lobbies.GuestLobby(self.name)
         self._on_event, self._on_launch, self._clock, self._rng = on_event, on_launch, clock, rng
         self._lock = threading.RLock()
@@ -1086,7 +1106,7 @@ class RoomGuest(GuestLate):
                 raise RoomError(NO_ANSWER) from None
             first = messages[0]
             if isinstance(first, control.Reject):
-                raise RoomError(REJECTIONS[first.reason])
+                raise RoomError(REJECTIONS[first.reason], first.figure)
             if not isinstance(first, control.Welcome):
                 raise RoomError(NO_ANSWER)
             local_ip = sock.getsockname()[0]
@@ -1109,7 +1129,7 @@ class RoomGuest(GuestLate):
         self._stream, self._udp, self._session = stream, udp, shake.session
         self.guest_id, self.capacity = first.guest_id, first.capacity
         self.lobby.me = first.guest_id
-        stream.send(control.Hello(self.version, self.name))
+        stream.send(control.Hello(self.version, self.name, self.passcode))
         self._selector = selectors.DefaultSelector()
         self._selector.register(sock, selectors.EVENT_READ, 'tcp')
         self._selector.register(udp, selectors.EVENT_READ, 'udp')
@@ -1223,7 +1243,7 @@ class RoomGuest(GuestLate):
             if match is not None and match.launch.match_id == message.match_id:
                 self._outbox.append(('sink', match, 0, wire.encode_bye(0, message.reason, 0, message.who)))
         elif isinstance(message, control.Reject):
-            self._host_gone(REJECTIONS[message.reason])
+            self._host_gone(REJECTIONS[message.reason], figure=message.figure)
         elif isinstance(message, control.Bye):
             self._host_gone('the host closed the room')
 
@@ -1363,7 +1383,7 @@ class RoomGuest(GuestLate):
             stream.last_ping = now
             stream.send(control.Ping(int(now * 1000) & 0xffffffff))
 
-    def _host_gone(self, reason: str, event: bool = True) -> None:
+    def _host_gone(self, reason: str, event: bool = True, figure: int = 0) -> None:
         """The control connection is over: for the driver, the host is gone at once (no ten-second wait)."""
         if self._gone:
             return
@@ -1372,7 +1392,10 @@ class RoomGuest(GuestLate):
         if match is not None:
             self._outbox.append(('sink', match, 0, wire.encode_bye(0, wire.BYE_HOST_CLOSED, 0)))
         if event:
-            self._emit({'event': 'host_gone', 'detail': reason, 'code': room_code(reason)})
+            gone = {'event': 'host_gone', 'detail': reason, 'code': room_code(reason)}
+            if figure:
+                gone['ping'] = figure               # REJECT_PING: the link the host measured (M2's max ping)
+            self._emit(gone)
 
     def _emit(self, event: dict) -> None:
         self._outbox.append(('event', event))

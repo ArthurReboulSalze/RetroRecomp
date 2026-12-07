@@ -767,7 +767,8 @@ class MissingCoversMixin:
             lock = type(self)._cover_apply_lock = threading.Lock()
 
         def worker():
-            with lock:
+            from .core import outside_conversions
+            with lock, outside_conversions():       # the window's own work: a batch's Pause and Stop leave its UPX alone (R3)
                 applied, refused = 0, 0
                 for game, image in jobs:
                     if image is None:

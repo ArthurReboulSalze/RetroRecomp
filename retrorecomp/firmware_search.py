@@ -347,13 +347,17 @@ RECOGNISERS = {
 
 
 def path_options(everything: bool = False) -> tuple:
-    """The firmware options of the registered profiles, in registration order: (option name, OptionKey, machine names).
-    Those of machines in development only are left out, except with `everything` (the registry's own check)."""
+    """The firmware options of the registered profiles, in registration order: (option name, OptionKey, machine labels, in the
+    alphabetical order every list of the window shows, console_menu). Those of machines in development only are left out,
+    except with `everything` (the registry's own check)."""
+    from .console_menu import alphabetical, menu_label
     from .systems import ALL_PROFILES
     from .systems.registry import in_development
     from .paths import console_options
     shown = [profile for profile in ALL_PROFILES if everything or not in_development(profile)]
-    found = ((key.name, key, tuple(p.name for p in shown if key.name in p.option_key_names)) for _, key in console_options('path'))
+    shown = alphabetical(shown)
+    found = ((key.name, key, tuple(menu_label(p) for p in shown if key.name in p.option_key_names))
+             for _, key in console_options('path'))
     return tuple(entry for entry in found if entry[2])
 
 

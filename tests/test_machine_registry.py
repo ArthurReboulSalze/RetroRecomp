@@ -99,10 +99,10 @@ DECLINED = {
     # Family 2,158 s to 1,710 s), and no path format can carry it yet: a disc's code runs from the CD RAM, which the PC Engine's records (offsets in the card)
     # do not name, and its bytes cannot travel (QUALIFICATION.md, "PC Engine CD, the exit"), with G16 `-`.
     'path_sharing': {'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd'},
-    # A runtime-feedback kind (native/runtime_feedback.h): a machine in development that records nothing yet may wait for it. The
-    # lead reserves the new machines' kinds in one change, with the release that first needs one, so that the game stamps of
-    # every machine move once, not once per new machine (21 Nov 2026). Empty since 1.10.0: the ZX Spectrum, SG-1000, ColecoVision
-    # and Amstrad CPC hold 28 to 31, reserved together (a kind obliges no record: the MSX family records nothing under 26 and 27).
+    # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
+    # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
+    # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to
+    # 31, reserved together in 1.10.0 (a kind obliges no record: the MSX family records nothing under 26 and 27).
     # A kind number belongs to its machine's own file, so a new machine needs a record format, not a new number (docs/NEW_MACHINE.md): the eight boards of the
     # arcade player share one since 3 December 2026 (tests/test_system_profiles.py, FEEDBACK_FAMILIES).
     # The Sega 32X (in development): its format is chosen, nothing is recorded yet.

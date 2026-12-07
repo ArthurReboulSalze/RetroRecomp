@@ -9,6 +9,7 @@
 #include "hostkit/hostkit_session.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
+#include "hostkit/words/amiga.inc"   /* its own game-menu words (rr_words_add) */
 #include "display_settings.h"
 #include <math.h>
 
@@ -485,6 +486,7 @@ const RrhkMachine *rrhk_adapter(void) {
    if (!machine.actions) {
       memset(&machine, 0, sizeof machine);
       machine.ini_section = L"Amiga"; machine.console_name = "Amiga";
+      machine.words = RR_WORDS_AMIGA_ROWS; machine.word_count = RR_WORDS_AMIGA_COUNT;
       machine.table_players = 2; machine.players = a_players;
       machine.actions = cd32_pad ? a_cd32_actions : a_actions; machine.action_count = cd32_pad ? A_CD32_ACTIONS : A_ACTIONS;
       machine.up = A_UP; machine.down = A_DOWN; machine.left = A_LEFT; machine.right = A_RIGHT; machine.start = A_START;

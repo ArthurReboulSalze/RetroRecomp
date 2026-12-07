@@ -403,8 +403,8 @@ static void settings_loaded(RrhkUi *ui) {
     ui->filter = filter >= 0 && filter < RR_FILTERS ? filter : 0;
     ui->fullscreen = mode >= 0 && mode < 3 ? mode : 0;
     /* Light Phaser: [LightPhaser] dot_size 1..5, shape cross|dot, color red|white|green. */
-    int dot = (int)rr_ini_int(L"LightPhaser", L"dot_size", 1, file);
-    ui->pointer_size = dot >= 1 && dot <= 5 ? dot : 1;
+    int dot = (int)rr_ini_int(L"LightPhaser", L"dot_size", 0, file);
+    if (dot >= 1 && dot <= 5) ui->pointer_size = dot;     /* none there: the kit's default (3), not the former 1 (7 December 2026) */
     read_text(file, L"LightPhaser", L"shape", value, sizeof value);
     ui->pointer_shape = !strcmp(value, "dot");
     read_text(file, L"LightPhaser", L"color", value, sizeof value);

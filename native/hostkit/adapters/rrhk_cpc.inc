@@ -25,6 +25,7 @@
 #include "hostkit/hostkit.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
+#include "hostkit/words/cpc.inc"   /* its own game-menu words (rr_words_add) */
 #include "display_settings.h"
 #include "rrhk_boot_keys.h"
 #include "rrhk_cpc_keys.h"
@@ -249,10 +250,11 @@ static bool c_state_path(wchar_t *path, size_t capacity) { return cpc_game_state
 
 static void c_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    (void)ui;
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; D: fire (and SPACE), S: second fire; player 2's pad: keys 6 5 R T G F",
-                                  "Fleches : manette 1 ; D : tir (et ESPACE), S : second tir ; manette 2 : touches 6 5 R T G F"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter: SPACE; right Shift: RETURN; Ctrl+Alt+K: the CPC keyboard (and ESC)",
-                                                 "Entree : ESPACE ; Maj droite : RETURN ; Ctrl+Alt+K : le clavier CPC (et ESC)"));
+   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; Enter: SPACE", "Fleches : manette 1 ; Entree : ESPACE"));
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("D: fire (and SPACE); S: second fire", "D : tir (et ESPACE) ; S : second tir"));
+   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Right Shift: RETURN; Ctrl+Alt+K: keyboard", "Maj droite : RETURN ; Ctrl+Alt+K : clavier"));
+   rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr("Pad 2: keys 6 5 R T G F", "Manette 2 : touches 6 5 R T G F"));
 }
 
 /* The CPC's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
@@ -284,6 +286,7 @@ const RrhkMachine *rrhk_adapter(void) {
       RrhkMachine *t = &machine_table;
       memset(t, 0, sizeof *t);
       t->ini_section = L"CPC"; t->console_name = "Amstrad CPC";
+      t->words = RR_WORDS_CPC_ROWS; t->word_count = RR_WORDS_CPC_COUNT;
       t->table_players = 2; t->players = c_players;
       t->actions = c_actions; t->action_count = C_ACTIONS;
       t->up = C_UP; t->down = C_DOWN; t->left = C_LEFT; t->right = C_RIGHT; t->start = C_START;

@@ -133,10 +133,13 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # Conversion time estimates (gui_estimates.py): what a first use still needs (None until looked at), the batch clock.
         self.first_use_state, self.batch_started, self.batch_estimate, self.job_started = None, None, None, {}
         preferences = load_preferences()
+        self.start_preferences = preferences      # read by what is built from them (the log's split, gui_panel)
         self.language = language_code(preferences.get('language'))
         self.multiplayer_auto_ready = preferences.get('multiplayer_auto_ready') is True
         friends = preferences.get('nearby_friends')
         self.nearby_friends = tuple(str(item) for item in friends[:16]) if isinstance(friends, list) else ()
+        blocked = preferences.get('online_blocked')
+        self.online_blocked = tuple(item for item in blocked[-150:] if isinstance(item, str)) if isinstance(blocked, list) else ()
         app.title(APP_NAME)
         # Sizes are written for 96 dpi and follow the screen's scaling (1.0 on Windows), never beyond the room of the screen it opens
         # on (the work area, taskbar excluded): centred there, title bar and bottom on the screen (dialogs.place_window). Every window
@@ -254,6 +257,12 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.start_front_end_fullscreen = tk.BooleanVar(value=preferences.get('start_front_end_fullscreen') is True)
         # The front-end's actions menu: a wheel around the chosen row (the default) or the whole list (front_end_menu.py).
         self.front_end_menu = tk.StringVar(value='list' if preferences.get('front_end_menu') == 'list' else 'wheel')
+        size = preferences.get('help_window_size')        # the Help window's size the player set (gui_window.show_help)
+        self.help_size = (tuple(int(v) for v in size) if isinstance(size, (list, tuple)) and len(size) == 2
+                          and all(isinstance(v, int) and 100 <= v <= 10000 for v in size) else None)
+        # « Pad light » (HOST_KIT D61): a DualShock 4's or a DualSense's light in the front-end, copied into the games' settings.
+        from .paths import pad_light_choice
+        self.pad_light = tk.StringVar(value=pad_light_choice(preferences))
         saved_check = preferences.get('last_update_check')
         self.last_update_check = (saved_check if isinstance(saved_check, (int, float))
                                   and not isinstance(saved_check, bool) else None)
@@ -396,7 +405,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         body.bind('<Configure>', self.draw_background)
         body.pack(fill='both', expand=True)
         body.columnconfigure(0, weight=1)
-        body.rowconfigure(1, weight=1, minsize=100)       # the queue area: the left panel, the list over the log (gui_panel)
+        self.body_rows_queue()              # row 1, the queue area (the left panel, the list over the log), takes the height
         toolbar = ttk.Frame(body)
         self.toolbar = toolbar
         toolbar.grid(row=0, column=0, sticky='ew', padx=EDGE, pady=(16, 10))
@@ -438,11 +447,14 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.report_button = self.icon_button(toolbar, 'report_title', 'tip_report_problem',
                                               lambda: self.report_problem('manual'), 'report', managed=False)
         self.plain_picture(self.report_button, 'report')       # a plain pictogram with no frame, never the accent (U2)
+        # The right-hand group stands against the window's edge (the toolbar's own margin, as Play on the left), with the
+        # same small gap of 8 between all its pictures (Arthur, 7 Dec 2026): the frameless report button has no side padding
+        # (Plain.Toolbar.TButton), its picture's own margin of 5 and these 3 make the 8 its framed neighbours show.
         if SENDING_AVAILABLE:
-            self.report_button.pack(side='right', padx=(0, 12))
+            self.report_button.pack(side='right')
         self.credits_button = self.button(toolbar, self.tr('credits'), self.show_credits, 'tip_credits')
         self.credits_button.configure(compound='image')
-        self.credits_button.pack(side='right', padx=(0, 12))
+        self.credits_button.pack(side='right', padx=(0, 3 if SENDING_AVAILABLE else 0))
         # Help: how Retro-Recomp works, left of the credits and information.
         # A picture like the others of the row (smooth, gui_icons); its text stays « ? » for the screen reader.
         self.help_button = ttk.Button(toolbar, text='?', style='Toolbar.TButton', command=self.show_help)
@@ -479,6 +491,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.visible_switch_create(self.toolbar_centre).pack(side='left', padx=(6, 0))
 
         list_pane = self.queue_area_create(body)
+        self.video_box_create(self.side_panel)      # the selected game's video timing, at the foot of the left panel (gui_panel)
         table_frame = ttk.Frame(list_pane)
         table_frame.pack(fill='both', expand=True)
         self.table = ttk.Treeview(table_frame, columns=('title', 'system', 'video', 'size', 'cover', 'status'), show='headings', selectmode='extended', height=3)
@@ -512,23 +525,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.update_empty_state()
         self.table.bind('<Configure>', self.layout_empty_state, add='+')
 
-        # Under the list, the video timing of the selected game (its other controls moved: the cover into a row's right-click
-        # menu, Game memory into the Knowledge menu, Play out of this mode, Open folder to the toolbar).
-        selection = ttk.Frame(list_pane)
-        selection.pack(fill='x', pady=(8, 0))
-        # The video timing: a small screen in front of its list, carrying the hint the word used to.
-        self.video_icon = gui_icons.pixel_picture(app, 'screen', COLORS['muted'])   # kept: Tk drops a picture nobody holds
-        self.video_label = ttk.Label(selection, text=self.tr('video_timing'), compound='image', image=self.video_icon)
-        self.name_picture(self.video_label, 'video_timing')
-        self.video_label.pack(side='left', padx=(0, 6))
-        self.hint(self.video_label, 'tip_video_timing', 'video_timing')
-        self.video_name = tk.StringVar(value=self.tr('auto'))
-        self.video_field = ttk.Combobox(selection, textvariable=self.video_name,
-                                        values=(self.tr('auto'), 'PAL', 'NTSC'), width=8, state='disabled')
-        self.video_field.pack(side='left')
-        self.video_field.bind('<<ComboboxSelected>>', self.change_video)
         self.controls.append(self.video_field)
-        self.hint(self.video_field, 'tip_video_timing')
 
         # The left panel's big drawn buttons (Arthur's sheet 01 C): every row of the queue against the selected rows, then Stop and
         # Retry. Their word is drawn under their picture (gui_panel.panel_faces_update); the hint keeps the full name.
@@ -538,17 +535,24 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.selected_button = self.icon_button(panel, 'start_selected', 'tip_start_selected',
                                                 lambda: self.start(selected=True), 'convert_one', managed=False, hero=True)
         self.selected_button.configure(state='disabled')
+        # Pause (U13, 7 December 2026): the running conversions wait, their memory kept, and go on at once (conversion_pause).
+        self.pause_button = self.icon_button(panel, 'pause_word', 'tip_pause', self.toggle_pause, 'pause', managed=False)
+        self.pause_button.configure(state='disabled')
+        for hint in self.tooltips:
+            if hint.widget is self.pause_button:     # its hint follows what a click does
+                hint.text = lambda: (self.tr('resume_word') + '\n' + self.tr('tip_resume') if self.conversions_paused()
+                                     else self.tr('pause_word') + '\n' + self.tr('tip_pause'))
         self.stop_button = self.icon_button(panel, 'stop', 'tip_stop', self.stop, 'stop', managed=False)
         self.stop_button.configure(state='disabled')
         # Retry: the rows that failed or were stopped, as one more batch.
         self.retry_button = self.icon_button(panel, 'retry', 'tip_retry', self.retry_failed, 'retry_failed', managed=False)
         self.retry_button.configure(state='disabled')
         for button, word in ((self.start_button, 'start_all_word'), (self.selected_button, 'start_word'),
-                             (self.stop_button, 'stop'), (self.retry_button, 'retry_word')):
+                             (self.pause_button, 'pause_word'), (self.stop_button, 'stop'), (self.retry_button, 'retry_word')):
             self.name_picture(button, word)
         self.panel_buttons_create()
         self.panel_faces_update()
-        # The log (the terminal), folded to its caption: the player pulls it open (gui_panel.log_pane_create).
+        # The log (the terminal), under the handle that moves the split (gui_panel.log_pane_create), never folded.
         log_pane = self.log_pane_create(self.queue_split)
         log_frame = tk.Frame(log_pane, bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['border'])
         log_frame.pack(fill='both', expand=True)
@@ -621,7 +625,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         if self.busy:
             # A recompile chosen on the closing card runs to its end first;
             # otherwise closing means stopping now, once confirmed.
-            if not self.closing_after_recompile and not self.cancel.is_set() and not self.stop():
+            if self.closing_after_recompile:
+                self.resume_conversions()       # the recompile chosen on the closing card runs to its end: never paused
+            elif not self.cancel.is_set() and not self.stop():
                 return
             self.close_when_idle = True
             return
@@ -715,264 +721,43 @@ def serve_instance(server, application):
     threading.Thread(target=listen, daemon=True, name='retro-recomp-instance').start()
 
 
-def close_splash():
-    """The start-up picture shown by the packaged converter while it unpacks."""
-    try:
-        import pyi_splash
-        if pyi_splash.is_alive():
-            pyi_splash.close()
-    except Exception:
-        pass
+from .splash import (  # noqa: F401  (the start-up picture, its names kept here for the tools and tests that use them)
+    SPLASH_BACK, SPLASH_BOUNCE, SPLASH_CART_TOP, SPLASH_GOLD, SPLASH_RING, SPLASH_RING_TOP, SPLASH_SIZE, SPLASH_STEPS,
+    SPLASH_TEXT_TOP, SPLASH_WORD_TOP, StartupSplash, close_splash, splash_bounce, startup_picture)
 
 
-SPLASH_STEPS = 4
-SPLASH_SIZE = 200       # the start-up square (Arthur's 04 quater A, 6 December 2026)
-SPLASH_GOLD = (224, 177, 63)
-SPLASH_BACK = (27, 27, 27)
-# Where things sit on the square (pixels from its top): the cartridge at rest, the wordmark, the circle, the step's text.
-# The block is centred on the square, the cartridge's whole bounce included (Arthur, 6 December 2026: the two lines of text a
-# third smaller, then a tenth bigger again: his final splash).
-SPLASH_CART_TOP, SPLASH_WORD_TOP, SPLASH_RING_TOP, SPLASH_TEXT_TOP, SPLASH_RING = 31, 113, 139, 160, 16
-SPLASH_RAIN_CELL = 11
-SPLASH_RAIN_SPEEDS = (18, 30, 46)        # pixels a second of the three layers of falling 0 and 1
-SPLASH_BOUNCE = 1.3                      # seconds of one bounce
-
-
-def splash_bounce(seconds):
-    """The cartridge's height above its rest at `seconds` (Arthur, 6 December 2026): it rises, falls, settles a pixel lower as it
-    lands, makes a small second bounce, then rests; one loop every SPLASH_BOUNCE seconds. Whole pixels, so the art stays crisp:
-    negative is up."""
-    import math
-    t = seconds % SPLASH_BOUNCE
-    if t < 0.30:                                    # up, slowing
-        return -round(14 * math.sin(t / 0.30 * math.pi / 2))
-    if t < 0.60:                                    # down, faster and faster
-        return -round(14 * math.cos((t - 0.30) / 0.30 * math.pi / 2))
-    if t < 0.68:                                    # it lands: a pixel lower for a moment
-        return 1
-    if t < 0.86:                                    # the small second bounce
-        return -round(4 * math.sin((t - 0.68) / 0.18 * math.pi))
-    return 0
-
-
-_SPLASH_GLYPHS = {}
-
-
-def _splash_glyph(glyph, bright, level):
-    """A 0 or a 1 of the rain, in gold or bright gold, at one of 16 levels of opacity: drawn once, pasted many times (drawing every
-    glyph cost about 0.14 s at each start, 6 December 2026)."""
-    key = (glyph, bright, level)
-    if key not in _SPLASH_GLYPHS:
-        from PIL import Image, ImageDraw, ImageFont
-        cell = SPLASH_RAIN_CELL
-        sprite = Image.new('RGBA', (cell, cell), (0, 0, 0, 0))
-        mono = ImageFont.truetype(str(ASSETS / 'assets/RetroRecomp-Mono.ttf'), 9)
-        colour = (255, 213, 74) if bright else (212, 167, 55)
-        ImageDraw.Draw(sprite).text((cell // 2, cell // 2), glyph, font=mono, fill=colour + (min(255, level * 8 + 8),), anchor='mm')
-        _SPLASH_GLYPHS[key] = sprite
-    return _SPLASH_GLYPHS[key]
-
-
-@functools.lru_cache(maxsize=None)
-def _splash_rain(column):
-    """One column of the falling 0 and 1, opaque on the square's colour (a partly transparent picture costs Tk about 30 ms to
-    take), twice the square's height so it scrolls without a seam: a bright head, a fading tail, the rest faint. Its speed is its
-    layer's (every third column), SPLASH_RAIN_SPEEDS. Made once per run."""
-    from PIL import Image
-    size, cell = SPLASH_SIZE, SPLASH_RAIN_CELL
-    rows = size // cell + 1
-    strip = Image.new('RGBA', (cell, rows * cell), SPLASH_BACK + (255,))
-    seed = (column * 2654435761) & 0xffffffff
-    length, head = 5 + (seed >> 8) % 8, (seed >> 16) % rows
-    for row in range(rows):
-        back = (head - row) % rows
-        alpha = 14 + (seed >> (row % 24)) % 10
-        if back < length:
-            alpha += int(100 * (1 - back / length))
-        glyph = '1' if ((seed >> (row % 31)) ^ (row * 7)) & 1 else '0'
-        strip.alpha_composite(_splash_glyph(glyph, back == 0, max(0, min(15, (alpha - 8) // 8))), (0, row * cell))
-    image = Image.new('RGB', (cell, 2 * rows * cell))
-    image.paste(strip.convert('RGB'), (0, 0))
-    image.paste(strip.convert('RGB'), (0, rows * cell))
-    return image
-
-
-SPLASH_COLUMNS = SPLASH_SIZE // SPLASH_RAIN_CELL + 1
-SPLASH_OUTLINE = (10, 10, 10)
-
-
-def _splash_front(text, version, language):
-    """What does not move, over the rain (Arthur, 6 December 2026: the 0 and 1 show everywhere, never a box around the content):
-    the wordmark, the step's text and the version, each with a one-pixel dark outline so it reads over the rain, and the circle's
-    grey ring. RGBA, the square's size, transparent elsewhere."""
-    from PIL import Image, ImageDraw, ImageFont
-    from .branding import wordmark_rectangles
-    size = SPLASH_SIZE
-    image = Image.new('RGBA', (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    rectangles = list(wordmark_rectangles(0, 0, 2))
-    width = max(box[2] for box, _ in rectangles)
-    x = (size - width) // 2
-    outline = SPLASH_OUTLINE + (255,)
-    for (x0, y0, x1, y1), _colour in rectangles:                      # the outline first, a pixel around each block
-        draw.rectangle((x + x0 - 1, SPLASH_WORD_TOP + y0 - 1, x + x1, SPLASH_WORD_TOP + y1), fill=outline)
-    for (x0, y0, x1, y1), colour in rectangles:
-        draw.rectangle((x + x0, SPLASH_WORD_TOP + y0, x + x1 - 1, SPLASH_WORD_TOP + y1 - 1), fill=colour)
-    face = 'SC' if language_code(language) == 'zh' else 'JP'
-    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 9)
-    if text:
-        draw.text((size // 2, SPLASH_TEXT_TOP + 7), text, font=font, fill=(235, 235, 235, 255), anchor='mm',
-                  stroke_width=1, stroke_fill=outline)
-    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 8)
-    draw.text((size // 2, SPLASH_TEXT_TOP + 19), 'v' + version, font=small, fill=(196, 158, 62, 255), anchor='mm',
-              stroke_width=1, stroke_fill=outline)
-    box = ((size - SPLASH_RING) // 2, SPLASH_RING_TOP, (size + SPLASH_RING) // 2, SPLASH_RING_TOP + SPLASH_RING)
-    draw.ellipse(box, outline=(58, 58, 58, 255), width=3)
-    return image
-
-
-@functools.lru_cache(maxsize=None)
-def _splash_cartridge():
-    """The cartridge's own pixels (its edges are whole: shown or not), RGBA: nothing around it covers the rain."""
-    from PIL import Image
-    return Image.open(ASSETS / 'assets/Retro-Recomp-splash.png').convert('RGBA')
-
-
-def _splash_frame(seconds, front):
-    """One frame at `seconds`: the rain (opaque columns pasted, C), the still content (`front`, RGBA) and the cartridge at its
-    height in the bounce composited over it, the gold edge and the turning arc. Opaque RGB: Tk takes it fast."""
-    from PIL import Image, ImageDraw
-    size, cell = SPLASH_SIZE, SPLASH_RAIN_CELL
-    image = Image.new('RGBA', (size, size), SPLASH_BACK + (255,))
-    for column in range(SPLASH_COLUMNS):
-        rain = _splash_rain(column)
-        period = rain.height // 2
-        offset = int(seconds * SPLASH_RAIN_SPEEDS[column % 3]) % period
-        image.paste(rain.crop((0, period - offset, cell, period - offset + size)), (column * cell, 0))
-    image.alpha_composite(front)
-    cartridge = _splash_cartridge()
-    image.alpha_composite(cartridge, ((size - cartridge.width) // 2, SPLASH_CART_TOP + splash_bounce(seconds)))
-    draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, size - 1, 2), fill=SPLASH_GOLD)
-    box = ((size - SPLASH_RING) // 2, SPLASH_RING_TOP, (size + SPLASH_RING) // 2, SPLASH_RING_TOP + SPLASH_RING)
-    begin = int(seconds * 400) % 360
-    draw.arc(box, begin - 90, begin, fill=SPLASH_GOLD, width=3)
-    return image.convert('RGB')
-
-
-def startup_picture(step, text, version, transparent=False, language='en', seconds=None):
-    """The start-up picture (Arthur's 04 quater A, 6 December 2026, and his bounce of the same evening) at one moment: a 200-pixel
-    square with a gold top edge, the falling 0 and 1 (the website's look) in three speeds and behind everything, the pixel-art RR
-    cartridge (assets/Retro-Recomp-splash.png, tools/prepare_logo.py --splash) at its height in the bounce, the banner's wordmark,
-    the loading circle, the step's text and the version. The same on Windows and Linux (`transparent` is kept for the callers and
-    ignored). `seconds` is the moment (by default one per step, so each step differs): StartupSplash shows the same frames; the
-    packaged converter's unpacking picture (tools/build_splash.py) is step 1."""
-    seconds = step * 0.37 if seconds is None else seconds
-    return _splash_frame(seconds, _splash_front(text, version, language)).convert('RGBA')
-
-
-class StartupSplash:
-    """The start-up window once Python runs: the frames of startup_picture, the cartridge bouncing, the rain falling and the circle
-    turning, from the clock. Each frame is composed in PIL and given to Tk as one opaque picture (about a millisecond). While the
-    window builds, the build gives the beats (splash_tick: each import, skin picture and icon); once Tk's loop runs, a timer does.
-    A beat draws nothing while one of the window's own idle calls waits (update_idletasks would run it before the window is whole):
-    the motion holds a moment, the window never changes."""
-    def __init__(self, app, language):
-        import time
-        from PIL import ImageTk
-        self.app, self.language = app, language
-        self.transparent = False
-        self.started = time.perf_counter()
-        window = self.window = tk.Toplevel(app)
-        window.overrideredirect(True)
-        window.attributes('-topmost', True)
-        back = '#%02x%02x%02x' % SPLASH_BACK
-        window.configure(bg=back)
-        size = SPLASH_SIZE
-        canvas = self.canvas = tk.Canvas(window, width=size, height=size, bg=back, highlightthickness=0, borderwidth=0)
-        canvas.pack()
-        left, top, right, bottom = work_area(app)          # the screen it opens on, taskbar excluded
-        window.geometry(f'{size}x{size}+{(left + right - size) // 2}+{(top + bottom - size) // 2}')
-        self.front = _splash_front('', __version__, language)
-        self.photo = ImageTk.PhotoImage(_splash_frame(0.0, self.front), master=window)
-        canvas.create_image(0, 0, image=self.photo, anchor='nw')
-        self.closed = False
-
-    def draw(self, seconds):
-        """The frame at `seconds`, into the one picture Tk shows."""
-        self.photo.paste(_splash_frame(seconds, self.front))
-
-    # Idle calls a beat may run before the window is whole: they only place things and run again when it shows (<Configure>).
-    IDLE_SAFE = ('layout_header',)
-
-    def idle_calls_waiting(self):
-        try:
-            tcl = self.app.tk
-            for job in tcl.splitlist(tcl.call('after', 'info')):
-                script, kind = tcl.splitlist(tcl.call('after', 'info', job))[-2:]
-                if kind == 'idle' and str(script).lstrip('0123456789') not in self.IDLE_SAFE:
-                    return True
-        except tk.TclError:
-            return True
-        return False
-
-    def beat(self):
-        """A beat from the build (splash_tick): the next frame, unless one of the window's idle calls waits."""
-        import time
-        if self.closed or self.idle_calls_waiting():
-            return
-        self.draw(time.perf_counter() - self.started)
-        self.window.update_idletasks()
-
-    def loop(self):
-        """Once Tk's loop runs: a frame every 33 ms until the window shows."""
-        import time
-        if self.closed:
-            return
-        self.draw(time.perf_counter() - self.started)
-        tk_later.later(self.window, 33, self.loop)
-
-    def step(self, step, key):
-        import time
-        self.front = _splash_front(tr(key, self.language), __version__, self.language)
-        self.draw(time.perf_counter() - self.started)
-        self.window.update()
-
-    def close(self):
-        from . import splash_tick
-        splash_tick.stop()
-        self.closed = True
-        try:
-            self.window.destroy()
-        except tk.TclError:
-            pass
-
-
-def launch(update_error: str | None = None):
+def launch(update_error: str | None = None, early=None):
+    """The window. `early` (splash.EarlyStart): Tk's root and the moving picture RetroRecomp.py opened before the converter was
+    imported, taken over here; without it, both are made here, as before."""
     from .updater import use_installed_tools
     use_installed_tools()
     server = claim_instance()
     if server is None:
+        if early:
+            early.close()
         close_splash()
         return
-    set_converter_identity()
-    load_fonts()
-    # The class name is what Linux desktops match the launcher's
-    # StartupWMClass against, to stop their "starting" cursor.
-    # A Tk variable or image freed in a batch or download thread is released on this thread instead (no Tcl abort).
-    from . import tk_threads
-    tk_threads.install()
-    app = tk.Tk(className='Retro-Recomp')
-    app.withdraw()
-    tk_threads.keep_draining(app)
-    splash = None
-    try:
-        splash = StartupSplash(app, load_preferences().get('language', 'en'))
-        splash.step(2, 'splash_starting')
-    except Exception:
+    if early:
+        app, splash = early.root, (None if early.splash.closed else early.splash)
+    else:
+        set_converter_identity()
+        load_fonts()
+        # The class name is what Linux desktops match the launcher's
+        # StartupWMClass against, to stop their "starting" cursor.
+        # A Tk variable or image freed in a batch or download thread is released on this thread instead (no Tcl abort).
+        from . import tk_threads
+        tk_threads.install()
+        app = tk.Tk(className='Retro-Recomp')
+        app.withdraw()
+        tk_threads.keep_draining(app)
         splash = None
-    # Our own picture is up at the same place: the unpacking one can go.
-    close_splash()
+        try:
+            splash = StartupSplash(app, load_preferences().get('language', 'en'))
+            splash.step(2, 'splash_starting')
+        except Exception:
+            splash = None
+        # Our own picture is up at the same place: the unpacking one can go.
+        close_splash()
     if splash:
         splash.step(3, 'splash_interface')
         from . import splash_tick
@@ -1001,4 +786,9 @@ def launch(update_error: str | None = None):
         app.after(250, lambda: (splash.close(), app.deiconify()))
     else:
         app.deiconify()
-    app.mainloop()
+    try:
+        app.mainloop()
+    finally:
+        # U13: a pause never outlives the window, whatever ended its loop (an exception included; atexit covers the rest)
+        from .conversion_pause import resume_all
+        resume_all()

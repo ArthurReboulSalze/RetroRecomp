@@ -26,6 +26,16 @@ def game(title, system='sms', *, favorite=False, status='no_hints', modified=0):
                 favorite=favorite, modified=modified)
 
 
+def pad_light_in(path):
+    """[Manettes] pad_light of a settings file as a game reads it (Windows writes it in the file's own encoding)."""
+    import configparser
+    data = Path(path).read_bytes()
+    text = data.decode('utf-16') if data[:2] in (b'\xff\xfe', b'\xfe\xff') else data.decode('utf-8')
+    parser = configparser.ConfigParser(interpolation=None, strict=False)
+    parser.read_string(text.lstrip('﻿'))
+    return parser.get('Manettes', 'pad_light', fallback=None)
+
+
 def mask(*names):
     value = 0
     for name in names:
@@ -34,15 +44,17 @@ def mask(*names):
 
 
 class Shelves(unittest.TestCase):
-    def test_consoles_in_registry_order_and_missing_games_left_out(self):
+    def test_consoles_in_alphabetical_order_and_missing_games_left_out(self):
+        # Arthur, 7 December 2026: every list of consoles the window shows is alphabetical (was the registry's order)
+        from retrorecomp.console_menu import label_key
         profiles = available_profiles()
-        games = [game('Sonic', 'md'), game('Alex Kidd', 'sms'), game('Gone', 'sms', status='missing')]
+        games = [game('Sonic', 'md'), game('Alex Kidd', 'sms'), game('Gone', 'sms', status='missing'), game('Tetris', 'gb')]
         result = fe.shelves(games, profiles)
-        ids = [profile.id for profile, _ in result]
-        order = [profile.id for profile in profiles]
-        self.assertEqual(ids, sorted(ids, key=order.index))
+        names = [profile.name for profile, _ in result]
+        self.assertEqual(names, sorted(names, key=label_key))
+        self.assertEqual(len(names), 3)
         self.assertEqual({profile.id: [g.title for g in found] for profile, found in result},
-                         {'sms': ['Alex Kidd'], 'md': ['Sonic']})
+                         {'sms': ['Alex Kidd'], 'md': ['Sonic'], 'gb': ['Tetris']})
 
     def test_orders(self):
         a, b, c = game('beta', modified=3), game('Alpha', modified=1), game('gamma', modified=2)
@@ -851,6 +863,55 @@ class HiddenView(unittest.TestCase):
         self.assertFalse(self.view.search_queue)
         self.assertTrue(self.view.search_stop.is_set())
 
+    def test_the_pad_footer_ends_with_x_and_y_together_for_the_consoles(self):
+        # Arthur, 7 December 2026: « X+Y  Consoles », after the other pad hints; not shown for the keyboard
+        def texts():
+            canvas = self.view.details
+            return [(canvas.coords(item)[0], canvas.itemcget(item, 'text')) for item in canvas.find_all()
+                    if canvas.type(item) == 'text']
+        self.view.details.winfo_width = lambda: 1400
+        self.view.force_pad_hints = True
+        self.view.draw_details()
+        shown = dict((text, x) for x, text in texts())
+        self.assertIn('front_end_consoles', shown)
+        self.assertIn('+', shown)
+        self.assertGreater(shown['front_end_consoles'], shown['front_end_search'])      # after Search
+        self.assertLess(shown['+'], shown['front_end_consoles'])
+        self.assertGreater(shown['front_end_density'], shown['front_end_consoles'])     # the covers per line last, at the edge
+        self.view.force_pad_hints = False
+        self.view.draw_details()
+        self.assertNotIn('front_end_consoles', [text for _, text in texts()])
+
+    def test_u14_the_menu_has_no_columns_items_and_hosts_a_room_instead_of_a_later_network_play(self):
+        # Arthur, 6 December 2026: more / fewer covers are on the pad and the strip's tools; network play exists now
+        from retrorecomp.netplay.lobby_check import session_capable
+        self.view.select_shelf(self.view.index_of('sms'), slide=False)
+        game = self.view.games[0]
+        items = {key: (action, enabled) for key, action, enabled in self.view.actions()}
+        for gone in ('front_end_more_covers', 'front_end_fewer_covers', 'front_end_network_later'):
+            self.assertNotIn(gone, items)
+        action, enabled = items['mp_host_game']
+        self.assertEqual(enabled, session_capable(game.system))
+        action()
+        self.owner.show_multiplayer.assert_called_once_with(pick=game)
+        self.assertEqual(self.view.tr('front_end_more_covers'), 'front_end_more_covers')     # the tools keep their hints
+
+    def test_u7_a_click_on_the_chosen_console_opens_the_consoles_menu_another_chooses_it(self):
+        self.view.select_shelf(self.view.index_of('sms'), slide=False)
+        self.view.draw_tabs()
+        boxes = {index: (left, right) for left, right, index in self.view.tab_boxes}
+        chosen = self.view.shelf
+        left, right = boxes[chosen]
+        self.view.tab_clicked(Mock(x=(left + right) // 2))
+        self.assertEqual(self.view.menu_heading, self.view.tr('front_end_consoles'))
+        self.assertEqual(self.view.shelf, chosen)
+        self.view.close_menu()
+        other = next(index for index in boxes if index != chosen)
+        left, right = boxes[other]
+        self.view.tab_clicked(Mock(x=(left + right) // 2))
+        self.assertIsNone(self.view.menu_items)
+        self.assertEqual(self.view.shelf, other)
+
     def test_open_folder_leaves_full_screen_first_and_is_only_in_the_single_game_menu(self):
         from unittest.mock import patch
         game = self.view.games[0]
@@ -1059,6 +1120,10 @@ class Window(unittest.TestCase):
         owner.compiled_button.pack(side='left')
         owner.queue_actions = tk.Frame(owner.toolbar)
         owner.queue_actions.pack(side='left')
+        # gui_panel.queue_actions_show: the queue's buttons (and its video timing, not in this stub) shown or hidden at once
+        owner.queue_actions_show = lambda shown: (owner.queue_actions.pack(side='left', padx=(12, 0), after=owner.compiled_button)
+                                                  if shown else owner.queue_actions.pack_forget())
+        owner.body_rows_queue = Mock()      # gui_panel.body_rows_queue: the body's rows as gui.py lays them (window-tips, 7 Dec 2026)
         owner.credits_button = ttk.Button(owner.toolbar)
         owner.credits_button.pack(side='right')
         owner.count_label = ttk.Label(owner.toolbar)
@@ -1190,6 +1255,37 @@ class Window(unittest.TestCase):
         from retrorecomp.gui_common import INTERFACE_PREFERENCES
         self.assertIn('front_end_menu', INTERFACE_PREFERENCES)
 
+    def test_the_pad_light_row_lights_the_pads_held_and_the_games_folders(self):
+        """HOST_KIT D61: Options › Common, « Pad light »: the front-end's pads take it at once, and every console folder that exists
+        keeps it in its shared settings file (the key F2 › Options writes too)."""
+        import tkinter as tk
+        from retrorecomp.batch import system_output
+        owner = self.owner
+        owner.pad_light = tk.StringVar(master=self.root, value='orange')
+        owner.option_controls = []
+        owner.wheel_guard = Mock()
+        held = Mock()
+        owner.front_end_view = SimpleNamespace(controller=held)
+        owner.compiled_view = SimpleNamespace(controller=None)
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            converted, never = system_output(output, 'sms'), system_output(output, 'nes')
+            converted.mkdir(parents=True)
+            owner.output = tk.StringVar(master=self.root, value=str(output))
+            box = owner.pad_light_row(tk.Frame(self.root))
+            self.assertEqual(box.get(), 'pad_light_orange')
+            self.assertEqual(list(box['values']), ['pad_light_orange', 'pad_light_off', 'pad_light_leave'])
+            box.set('pad_light_off')
+            box.event_generate('<<ComboboxSelected>>')
+            self.assertEqual(owner.pad_light.get(), 'off')
+            held.light.assert_called_once_with('off')
+            self.assertEqual(pad_light_in(converted / 'datas' / 'Retro-Recomp.ini'), 'off')
+            self.assertFalse(never.exists())                 # a console with no games gets no folder
+        self.assertIn((box, 'readonly'), owner.option_controls)
+        owner.hint.assert_any_call(box, 'tip_pad_light')
+        from retrorecomp.gui_common import INTERFACE_PREFERENCES
+        self.assertIn('pad_light', INTERFACE_PREFERENCES)
+
     def test_the_start_options_are_window_preferences_never_given_to_a_converter(self):
         from retrorecomp.gui_common import INTERFACE_PREFERENCES
         self.assertIn('start_front_end', INTERFACE_PREFERENCES)
@@ -1206,6 +1302,53 @@ class CoverActions(unittest.TestCase):
         MissingCoversMixin.card_cover_shown(owner, request, 'cover_ask_ready')
         owner.front_end_view.cover_changed.assert_called_once_with(request.game)
 
+
+class PadLight(unittest.TestCase):
+    """HOST_KIT D61 on the converter's side: the choice, its copy into a console's settings file, the bridge's call."""
+
+    def test_the_choice_defaults_to_dim_orange(self):
+        from retrorecomp.paths import pad_light_choice
+        self.assertEqual(pad_light_choice({}), 'orange')
+        self.assertEqual(pad_light_choice({'pad_light': 'off'}), 'off')
+        self.assertEqual(pad_light_choice({'pad_light': 'leave'}), 'leave')
+        self.assertEqual(pad_light_choice({'pad_light': 'blue'}), 'orange')
+
+    def test_a_conversion_keeps_a_choice_made_in_a_game(self):
+        from retrorecomp.paths import save_game_pad_light
+        with tempfile.TemporaryDirectory() as folder:
+            games = Path(folder)
+            base = games / 'datas' / 'Retro-Recomp.ini'
+            save_game_pad_light(games, 'leave', keep=True)       # a new folder: the converter's choice
+            self.assertEqual(pad_light_in(base), 'leave')
+            save_game_pad_light(games, 'off', keep=True)         # after a conversion: the folder's own stays
+            self.assertEqual(pad_light_in(base), 'leave')
+            save_game_pad_light(games, 'off')                    # chosen again in the converter: written
+            self.assertEqual(pad_light_in(base), 'off')
+
+    def test_the_bridge_is_given_the_choice_when_it_has_the_function(self):
+        from retrorecomp.player_gamepad import Controller, light_choice
+        controller = object.__new__(Controller)
+        controller.handle = 7
+        controller.lib = SimpleNamespace(rr_player_pads_light=Mock(return_value=1))
+        self.assertEqual(controller.light('off'), 1)
+        controller.lib.rr_player_pads_light.assert_called_once_with(7, 1)     # RR_PAD_LIGHT_OFF
+        self.assertEqual(controller.light('purple'), -1)
+        controller.lib = SimpleNamespace()                                    # a bridge built before D61
+        self.assertEqual(controller.light('orange'), -1)
+        self.assertEqual(light_choice(SimpleNamespace(pad_light=SimpleNamespace(get=lambda: 'leave'))), 'leave')
+        self.assertEqual(light_choice(SimpleNamespace()), 'orange')
+
+    def test_the_bridge_and_the_kit_share_one_file_and_one_order(self):
+        import re
+        root = Path(__file__).resolve().parents[1]
+        light = (root / 'native/hostkit/shell/rrhk_light.inc').read_text(encoding='utf-8')
+        keys = re.search(r'rr_pad_light_keys\[RR_PAD_LIGHT_MODES\] = \{([^}]*)\}', light).group(1)
+        from retrorecomp.paths import PAD_LIGHTS
+        self.assertEqual(tuple(re.findall(r'"(\w+)"', keys)), PAD_LIGHTS)
+        for user in ('native/player_gamepad.c', 'native/hostkit/shell/rrhk_input.c'):
+            self.assertIn('rrhk_light.inc"', (root / user).read_text(encoding='utf-8'), user)
+        bridge = (root / 'native/player_gamepad.c').read_text(encoding='utf-8')
+        self.assertNotIn('SDL_GameControllerSetLED', bridge)                  # no second copy of the call
 
 if __name__ == '__main__':
     unittest.main()

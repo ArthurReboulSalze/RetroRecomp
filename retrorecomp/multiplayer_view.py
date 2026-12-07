@@ -45,9 +45,10 @@ from .multiplayer_common import (  # noqa: F401
 from .multiplayer_setup import MultiplayerSetup
 from .multiplayer_lobby import MultiplayerLobby
 from .multiplayer_nearby import MultiplayerNearby
+from .multiplayer_online import MultiplayerOnline
 
 
-class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby):
+class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, MultiplayerOnline):
     """One room at most. `app` is the converter's Application (tr, ui_font, the Tk root as app.app); `library` is this PC's
     `LocalLibrary`; `configs` (host_config, guest_config, start, close), `controller_class`, `addresses()` and `internet`
     (None: ask lobby_client) can be replaced (galleries, tests)."""
@@ -115,7 +116,9 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby):
         self.build_host()
         self.build_join()
         self.build_nearby()
+        self.build_online()
         self.build_lobby()
+        self.build_online_publish(self.invite_card.master, self.invite_card)
         self.show('host' if pick is not None else 'entry')
         self.load_games()
         tk_later.later(self.window, POLL_MS, self.poll)
@@ -149,6 +152,10 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby):
         style.configure('MpCard.TCheckbutton', background=CARD, foreground=c['text'], indicatorbackground=DEEP,
                         indicatorforeground=c['gold_text'], focuscolor=c['gold'])
         style.map('MpCard.TCheckbutton', background=[('active', CARD), ('disabled', CARD)],
+                  foreground=[('disabled', c['disabled'])], indicatorbackground=[('selected', c['gold'])])
+        style.configure('MpBg.TCheckbutton', background=BG, foreground=c['text'], indicatorbackground=DEEP,
+                        indicatorforeground=c['gold_text'], focuscolor=c['gold'])
+        style.map('MpBg.TCheckbutton', background=[('active', BG), ('disabled', BG)],
                   foreground=[('disabled', c['disabled'])], indicatorbackground=[('selected', c['gold'])])
 
     def picture(self, kind, *args):
@@ -322,6 +329,11 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby):
         """Close this PC's room (a host closes it for everyone; a guest leaves it). The worker stops on a thread."""
         controller, self.controller, self.role = self.controller, None, None
         self.invitation_text = ''
+        if hasattr(self, 'publish_on'):         # the online list: a closed room is withdrawn, and the next room starts unpublished
+            self.publish_on.set(False)
+            if self.online is not None:
+                self.online.unpublish()
+            self.online_accepted = None
         if controller is not None:
             close_room = self.configs[3]
             threading.Thread(target=close_room, args=(controller,), name='multiplayer-close', daemon=True).start()
@@ -336,7 +348,10 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby):
         page = 'host' if self.role == 'host' else 'join'
         was_in = self.current == 'lobby'
         self.leave_room()
-        reason = self.tr('mp_error_' + code) if code and 'mp_error_' + code in STRINGS else detail or self.tr('mp_error_other')
+        if code == 'too_far':
+            reason = self.tr('mp_error_too_far', ping=detail if str(detail).isdigit() else '?')
+        else:
+            reason = self.tr('mp_error_' + code) if code and 'mp_error_' + code in STRINGS else detail or self.tr('mp_error_other')
         if gone and code == 'closed':
             text = self.tr('mp_host_closed_room')
         elif gone or was_in:
@@ -389,6 +404,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby):
             return
         if self.current == 'lobby':
             self.draw_lobby(model)
+        if self.role == 'host':
+            self.publish_draw()
 
     # ---- leaving and closing ----
 
@@ -410,6 +427,7 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby):
             return
         self.closing = True
         self.leave_room()
+        self.online_close()
         try:
             self.window.destroy()
         except tk.TclError:

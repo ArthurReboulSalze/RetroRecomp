@@ -217,6 +217,8 @@ def find_geometry(game, mame, minimum: float = MIN_GEOMETRY_SHARE, probes: int =
     ours = GAME_LUT[game]
     theirs = MAME_LUT[mame]
     packed = theirs[..., 0].astype(numpy.int32) * 64 + theirs[..., 1] * 8 + theirs[..., 2]
+    # One number a pixel on both sides (levels 0..7): the search compares one value where it compared three, the same answers.
+    ours_packed = ours[..., 0].astype(numpy.int32) * 64 + ours[..., 1] * 8 + ours[..., 2]
     colours = [len(numpy.unique(ours[r].reshape(-1, 3), axis=0)) for r in range(height)]
     order = sorted(range(height), key=lambda r: -colours[r])[:probes]
     if colours[order[0]] < 2:
@@ -234,7 +236,7 @@ def find_geometry(game, mame, minimum: float = MIN_GEOMETRY_SHARE, probes: int =
             score, used = numpy.zeros(len(lefts)), 0
             for r in order:
                 if 0 <= r + top < MAME_HEIGHT:
-                    score += (theirs[r + top][index] == ours[r][None]).all(axis=2).mean(axis=1)
+                    score += (packed[r + top][index] == ours_packed[r][None]).mean(axis=1)
                     used += 1
             if used:
                 for slot in numpy.argsort(score)[-3:]:

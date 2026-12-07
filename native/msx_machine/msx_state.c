@@ -60,6 +60,8 @@ static void signed16(RetroStateIO *io, int16_t *p, size_t n)
 static void scc_state(RetroStateIO *io, MsxScc *s)
 {
     rr_state_bytes(io, s->wave, sizeof s->wave);
+    rr_state_bytes(io, s->wave5, sizeof s->wave5);
+    W(s->own5, 1, 1);
     words16(io, s->period, 5, 0xFFFF);
     rr_state_bytes(io, s->volume, sizeof s->volume);
     rr_state_bytes(io, s->volume_now, sizeof s->volume_now);
@@ -116,6 +118,14 @@ static void slots_state(MsxMachine *m, RetroStateIO *io)
             if (d->sram)
                 rr_state_bytes(io, d->sram, d->sram_size);
             B(d->bank_high);
+            if (d->mapper == MSX_MAPPER_SCCPLUS) {                /* the Sound Cartridge: its registers and its 64 KB */
+                same(io, d->scci_layout, 1);                      /* the cartridge's wiring is configuration */
+                B(d->scci_mode);
+                rr_state_bytes(io, d->scci_bank, sizeof d->scci_bank);
+                same(io, d->ram ? 0x10000u : 0u, 4);
+                if (d->ram)
+                    rr_state_bytes(io, d->ram, 0x10000);
+            }
             same(io, d->fdc != NULL, 1);
             if (d->fdc)
                 fdc_state(io, d->fdc);
@@ -216,8 +226,10 @@ static int consistent(const MsxMachine *m, const uint8_t *ram64)
             const MsxDevice *d = &m->slot[p][s];
             if (d->kind != MSX_DEV_ROM)
                 continue;
+            /* A Sound Cartridge has no ROM: its blocks name the 8 KB pieces of its 64 KB of RAM. */
+            int blocks = d->mapper == MSX_MAPPER_SCCPLUS ? (d->ram ? 8 : 0) : (int)(d->size / 0x2000u);
             for (int i = 0; i < 8; ++i)
-                if (d->block[i] < -1 || d->block[i] >= (int)(d->size / 0x2000u))
+                if (d->block[i] < -1 || d->block[i] >= blocks)
                     if (!(d->block[i] == MSX_BLOCK_SRAM && d->sram))
                         return 0;
         }

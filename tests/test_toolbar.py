@@ -36,8 +36,10 @@ class ToolbarWindow(unittest.TestCase):
             self.skipTest('no display')
         self.root.withdraw()
         with patch_gui('load_preferences', return_value={'language': 'en'}), \
-                patch_gui('preferred_games_root', return_value=(folder / 'exports', False)):
+                patch_gui('preferred_games_root', return_value=(folder / 'exports', False)), \
+                patch.object(Application, 'tip_first', return_value=0) as tip_first:      # the start's tip, fixed: layouts repeat
             self.app = Application(self.root)
+        self.tip_first = tip_first
         self.root.update_idletasks()
         self.addCleanup(self.close_window)
 
@@ -256,6 +258,35 @@ class PicturesOnly(ToolbarWindow):
         browser.assert_called_once_with(MULTIPLAYER_URL)
         self.assertTrue(MULTIPLAYER_URL.endswith('/docs/MULTIPLAYER.md'))
 
+    def test_help_opens_at_most_three_fifths_of_the_screen_and_keeps_the_player_s_size(self):
+        # Arthur, 7 December 2026: it opened as tall as the screen; its content scrolls
+        from retrorecomp.dialogs import screen_room
+        from retrorecomp.gui_window import HELP_SCREEN_SHARE
+        app = self.app
+        app.help_size = None
+        self.root.deiconify()                     # mapped (invisible: keep_windows_invisible), so the dialog has a size
+        self.addCleanup(self.root.withdraw)
+        app.show_help()
+        window = app.help_window
+        self.root.update()
+        _room_width, room_height = screen_room(app.app)
+        self.assertLessEqual(window.winfo_height(), round(room_height * HELP_SCREEN_SHARE) + 4)
+        self.assertIsNone(app.help_size)                                      # the opening size is not the player's
+        window.geometry(f'{window.winfo_width() + 30}x{window.winfo_height() - 40}')
+        self.root.update()
+        wanted = (window.winfo_width(), window.winfo_height())
+        self.assertEqual(app.help_size, wanted)
+        with patch('retrorecomp.gui_window.save_preferences') as saved:
+            window.destroy()
+            self.root.update()
+        saved.assert_called_once()
+        self.assertEqual(saved.call_args[0][0]['help_window_size'], list(wanted))
+        app.show_help()                                                       # it opens again at the player's size
+        self.addCleanup(lambda: app.help_window.winfo_exists() and app.help_window.destroy())
+        self.root.update()
+        self.assertEqual((app.help_window.winfo_width(), app.help_window.winfo_height()), wanted)
+        app.help_size = None
+
     def test_the_main_buttons_of_a_row_share_one_style_and_play_keeps_its_neighbours_size(self):
         app = self.app
         with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
@@ -320,10 +351,12 @@ class PicturesOnly(ToolbarWindow):
                     continue
                 self.assertEqual((picture.width(), picture.height()), (24, 24), symbol)
         small = [app.new_paths_buttons[0], app.add_folder_button, app.options_button, app.knowledge_button, app.discord_button,
-                 app.update_button, app.credits_button, app.help_button, app.report_button, app.open_folder_button]
+                 app.update_button, app.credits_button, app.help_button, app.open_folder_button]
         sizes = {(button.winfo_reqwidth(), button.winfo_reqheight()) for button in small}
         self.assertEqual(len(sizes), 1, sizes)                       # one size for the whole set, as before (36 x 34)
         width, height = sizes.pop()
+        # The frameless report button (no frame, no side padding, Arthur 7 Dec 2026): the set's height, 6 narrower.
+        self.assertEqual((app.report_button.winfo_reqwidth(), app.report_button.winfo_reqheight()), (width - 6, height))
         self.assertLessEqual(height, 36)
         self.assertEqual(app.add_roms_button.winfo_reqheight(), height)
         self.assertEqual(str(app.help_button.cget('compound')), 'image')
@@ -349,6 +382,37 @@ class PicturesOnly(ToolbarWindow):
             self.assertEqual(app.selected_button.cget('text'), app.tr('start_word'), code)
             self.assertEqual(app.retry_button.cget('text'), app.tr('retry_word'), code)
             self.assertEqual(app.video_label.cget('text'), app.tr('video_timing'), code)
+
+    def test_pause_stop_and_retry_show_a_bigger_picture_alone_with_their_name_in_the_hint(self):
+        # Arthur, 7 December 2026: no word under the three small buttons, their picture bigger, filling the button; the name
+        # stays the button's text (screen reader) and starts its hint, in every interface language; a greyed face when disabled.
+        from retrorecomp.gui_panel import PANEL_BUTTONS, PANEL_MIN, scaled
+        from retrorecomp.ui_fonts import toolbar_scale
+        app = self.app
+        sizes = {attribute: (size, worded) for attribute, _n, _w, size, _g, worded in PANEL_BUTTONS}
+        self.assertEqual({a for a, (_s, worded) in sizes.items() if not worded}, {'pause_button', 'stop_button', 'retry_button'})
+        side = round(26 * toolbar_scale(app.app))
+        for code in ('en', 'fr', 'de', 'ja'):
+            app.language = code
+            app.refresh_language()
+            app.app.update_idletasks()        # the panel keeps its least width: its text never narrower than before
+            self.assertGreaterEqual(app.panel_big.winfo_reqwidth() + app.panel_small.winfo_reqwidth(),
+                                    scaled(app.app, PANEL_MIN) - scaled(app.app, 6), code)
+            for button, symbol, word, name in ((app.pause_button, 'pause', 'pause_word', 'pause_word'),
+                                               (app.stop_button, 'stop', 'stop', 'stop'),
+                                               (app.retry_button, 'retry_failed', 'retry_word', 'retry')):
+                normal, disabled = app.button_images[(symbol, 'panel')]
+                for picture in (normal, disabled):          # the picture alone: as high as wide, no word under it
+                    self.assertEqual((picture.width(), picture.height()), (side, side), (code, symbol))
+                self.assertGreater(side, round(18 * toolbar_scale(app.app)))          # bigger than with its word (18)
+                self.assertEqual(str(button.cget('compound')), 'image')
+                self.assertEqual(button.cget('text'), app.tr(word), code)
+                self.assertTrue(next(h for h in app.tooltips if h.widget is button).text().startswith(app.tr(name)), (code, symbol))
+        self.assertNotEqual(app.start_button.cget('text'), '')
+        convert = app.button_images[('convert_fan', 'panel')][0]
+        self.assertGreater(convert.height(), round(38 * toolbar_scale(app.app)) + 8)     # Convert all keeps its word under it
+        app.language = 'en'
+        app.refresh_language()
 
     def test_the_full_screen_button_is_a_picture_whose_hint_follows_its_state(self):
         app = self.app
@@ -644,7 +708,7 @@ class HeroPictures(unittest.TestCase):
                 for name in gui_icons.GLYPHS:
                     picture = gui_icons.draw_glyph(name, colour)
                     self.assertEqual(picture.size, (24, 24), name)
-                    colours = {picture.getpixel((x, y))[:3] for x in range(24) for y in range(24) if picture.getpixel((x, y))[3]}
+                    colours = {pixel[:3] for pixel in picture.getdata() if pixel[3]}     # every pixel (getpixel each: 15 s)
                     self.assertEqual(colours, {rgb(colour)}, (preset, name))
                     self.assertIn(255, picture.getchannel('A').tobytes(), name)
                     left, top, right, bottom = picture.getchannel('A').getbbox()
@@ -653,7 +717,7 @@ class HeroPictures(unittest.TestCase):
         self.assertEqual(len(set(pictures)), len(pictures))
         for name in ('new_paths', 'download'):
             dotted = gui_icons.draw_glyph(name, '#e8e8e8', badge=BADGE_COLOR)
-            solid = {dotted.getpixel((x, y))[:3] for x in range(24) for y in range(24) if dotted.getpixel((x, y))[3] == 255}
+            solid = {pixel[:3] for pixel in dotted.getdata() if pixel[3] == 255}
             self.assertEqual(solid, {rgb('#e8e8e8'), rgb(BADGE_COLOR)}, name)
             for x, y in ((x, y) for x in range(14, 24) for y in range(10)):            # around the dot: no dark fringe
                 red, green, blue, alpha = dotted.getpixel((x, y))
@@ -800,6 +864,14 @@ class ReportButton(ToolbarWindow):
         slaves = app.toolbar.pack_slaves()
         if app.report_button.winfo_manager():
             self.assertLess(slaves.index(app.report_button), slaves.index(app.credits_button))   # packed first: more right
+        def gaps(button):                     # pack_info gives 0, (0, 3) or '0 3' depending on Tk
+            return [int(gap) for gap in str(button.pack_info()['padx']).strip('()').replace(',', ' ').split()]
+        if app.report_button.winfo_manager():
+            # Against the window's edge, its picture 8 from the credits' frame as between the others (Arthur, 7 Dec 2026).
+            self.assertIn(gaps(app.report_button), ([0], [0, 0]))
+            self.assertEqual(gaps(app.credits_button), [0, 3])
+        else:
+            self.assertIn(gaps(app.credits_button), ([0], [0, 0]))
         self.assertEqual(str(app.report_button.cget('compound')), 'image')
 
     def test_the_report_button_stays_available_while_a_conversion_runs(self):

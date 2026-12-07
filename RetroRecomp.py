@@ -15,6 +15,14 @@ if sys.argv[1:2] == ['_netplay-room']:
     # The command line of the two-PC test (retrorecomp/netplay/room_cli.py): hosts or joins a room with no window.
     from retrorecomp.netplay.room_cli import main as _netplay_room
     sys.exit(_netplay_room(sys.argv[2:]))
+# The window's start (Arthur, 7 December 2026: the start-up picture stood still a few seconds): the moving picture opens now,
+# with Tk and Pillow only, and the converter below is imported while it moves (retrorecomp/splash.py).
+from retrorecomp.splash import early_start as _early_start
+_EARLY = _early_start(sys.argv)
+if _EARLY:
+    _EARLY.preload(('retrorecomp.core', 'retrorecomp.library', 'retrorecomp.batch', 'retrorecomp.systems',
+                    'retrorecomp.systems.registry', 'retrorecomp.cli_support', 'retrorecomp.cli_commands',
+                    'retrorecomp.cli_doctor', 'retrorecomp.gui'))
 from retrorecomp.core import ConversionError, convert, dependencies, read_rom
 from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
@@ -54,7 +62,8 @@ _PATH_HELP = {
     'msx2plus_ram': 'MSX2+ memory mapper RAM in KiB.',
     'msx2plus_diskrom': 'MSX2+: your own disk ROM (16 KiB, the Panasonic TC8566AF interface), needed for disk games with --msx2plus-bios and --msx2plus-subrom; never shipped.',
     'msx2plus_fmbios': 'MSX, MSX2, MSX2+: your own MSX-MUSIC BIOS (16 KiB with the APRLOPLL signature); without it C-BIOS\'s music ROM is used; never shipped.',
-    'msx2plus_kanji': 'MSX2+: your own kanji font ROM (128 KiB JIS level 1, or 256 KiB with level 2) for Japanese games that draw kanji; C-BIOS has none; never shipped.',
+    'msx2plus_soundcart': "MSX2+: Konami's Sound Cartridge (SCC+, 64 KB of RAM) in slot 1 of a disk game: auto (only the games a reviewed list knows need it: SD Snatcher), none, snatcher or sd-snatcher (always, with that layout of the RAM).",
+    'msx2plus_kanji':'MSX2+: your own kanji font ROM (128 KiB JIS level 1, or 256 KiB with level 2) for Japanese games that draw kanji; C-BIOS has none; never shipped.',
     'zxs_rom48': 'ZX Spectrum: your own 48K ROM (16 KiB, accepted when it is the original image); without it the Amstrad ROM is fetched from its pinned source.',
     'coleco_bios': 'ColecoVision: your own BIOS (8 KiB, the image of the common sets), required to convert a cartridge; never shipped.',
     'zxs_rom128': 'ZX Spectrum: your own 128K ROM (one 32 KiB image, or the editor ROM with the BASIC ROM beside it); without it the Amstrad ROMs are fetched from their pinned source.',
@@ -164,11 +173,13 @@ def main() -> int:
     os.environ.setdefault('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1')
     if len(sys.argv)==3 and sys.argv[1] in ('_compilation-stamps','_compilation-inputs'):
         # Package qualification only: no ROM access, GUI or compiler launch.
+        from retrorecomp.compatibility import stamp_keys
         from retrorecomp.compilation_inputs import engine_stamp,input_fingerprints
         from retrorecomp.library import atomic_json
         describe=input_fingerprints if sys.argv[1]=='_compilation-inputs' else engine_stamp
         from retrorecomp.systems import system_ids
-        atomic_json(Path(sys.argv[2]),{s:describe(s) for s in system_ids()})
+        # One key per machine, or per stamp unit ('machine/unit') of a machine that has units (retrorecomp/stamp_units.py).
+        atomic_json(Path(sys.argv[2]),{key:describe(*key.split('/',1)) for s in system_ids() for key in stamp_keys(s)})
         return 0
     if sys.argv[1:] == ['_install-launcher'] and sys.platform == 'linux':
         from retrorecomp.linux_desktop import publish_converter_launcher
@@ -413,7 +424,7 @@ def main() -> int:
     try:
         if args.command in (None, "gui"):
             from retrorecomp.gui import launch
-            launch()
+            launch(early=_EARLY)
         elif args.command in ("games", "play", "covers", "sync", "profile", "doctor"):
             return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "covers": cli_commands.cmd_covers,
                     "sync": cli_commands.cmd_sync, "profile": cli_commands.cmd_profile,

@@ -79,7 +79,7 @@ static int attach_disk(MsxMachine *m, long (*loader)(const char *, uint8_t *, lo
 
 int main(int argc, char **argv)
 {
-    const char *main_rom = NULL, *logo_rom = NULL, *sub_rom = NULL, *cart_rom = NULL, *layout = "basic";
+    const char *main_rom = NULL, *logo_rom = NULL, *sub_rom = NULL, *cart_rom = NULL, *layout = "basic", *soundcart = NULL;
     unsigned long mapper_kib = 256;
     unsigned long cart_base = 0x4000, sram_bit = 0;
     int msx2plus = 0, pal = 0, mirrored = 0, route_result;
@@ -104,6 +104,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--cart-base")) cart_base = strtoul(v, NULL, 16);
         else if (!strcmp(a, "--sram-bit")) sram_bit = strtoul(v, NULL, 10) < 8 ? 1ul << strtoul(v, NULL, 10) : 0;
         else if (!strcmp(a, "--layout")) layout = v;
+        else if (!strcmp(a, "--soundcart")) soundcart = v;
         else if (!strcmp(a, "--learn")) learn_out = v;
         else if (!strcmp(a, "--mapper")) {
             int found = -1;
@@ -165,6 +166,10 @@ int main(int argc, char **argv)
             device.sram_bit = (uint8_t)sram_bit;
         }
         msx_set_device(&machine, 1, 0, device);
+    }
+    if (soundcart) {                             /* Konami's Sound Cartridge: slot 1 of a disk game (the empty cartridge given to the run is replaced), slot 2 beside a cartridge */
+        if (strcmp(soundcart, "low") && strcmp(soundcart, "high")) { fprintf(stderr, "--soundcart is low or high\n"); return 2; }
+        msx_set_sound_cartridge(&machine, cart_rom && !disk_files ? 2 : 1, 0, sound_cartridge_ram, !strcmp(soundcart, "high") ? MSX_SCCI_HIGH : MSX_SCCI_LOW);
     }
     machine.line_hook = msx_route_line;
     memset(&g_z80, 0, sizeof g_z80);

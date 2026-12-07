@@ -6,9 +6,10 @@ switches, not a list of qualified games. The reading of the JSON is the Capcom c
 from functools import lru_cache
 
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
+from . import catalogue_pins
 
 RESOURCE = 'assets/gx400-catalogue.json'
-SHA256 = '70b7d9dae00e6d2361622d7c8c0856a50a1fed4a754f8332e9a17da8730ab9fe'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 1024 * 1024
 LABEL = 'Konami GX400'

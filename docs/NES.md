@@ -225,12 +225,23 @@ are in [UPGRADES.md](UPGRADES.md); no speed figure is claimed here.
 ### The reference machine: `--exact`
 
 Every fast path of the machine can be put back to the engine's own code (rule 13 of the project's standards), so that a game has an
-oracle of its own and a fast path that misleads can be set aside for one game. Two ways, the same code in the end:
+oracle of its own and a fast path that misleads can be set aside for one game. Three ways, the same code in the end:
 
 - **At run time**, `Game.exe --exact` (set before the machine powers on; a headless run takes it like `--interp-only`). The deferred PPU clock
   (`rr_ppu_lazy`), the settled-dot path (`rr_ppu_can_steady`), the batched APU cycles (`rr_apu_horizon` is 0, so every cycle goes through
   `apu_cycle()`), the cached mix level and the MMC1 A12 shortcut give way to the engine's per-cycle code. The game starts and plays the
   same; it is slower, and no speed figure is kept for that mode.
+- **In the player's options**, the row **Precision mode** (F2, first of Optimisations; G10 and [D57](HOST_KIT.md#d57) of the host kit, added on 7 December
+  2026) is the same switch with the game running. A toggle applies at once and loses nothing: `rrhk_nes.c` saves the machine's in-process snapshot
+  (the one a rewind and a multiplayer rollback use; the pending PPU and APU cycles run first), flips `rr_nes_exact`, and loads the snapshot back,
+  which sets the machine up for the new mode (`rr_ppu_lazy_reset`, the batched APU cycles restart at zero). The game goes on from the same state:
+  no reset. A snapshot that cannot be made or is refused leaves the machine and the setting as they were. The choice is kept with the game's
+  settings (`[NES.Machine] precision_mode`); a game started with `--exact` stays exact whatever the setting says. The kit's value for a match (`precision(2)` and `precision(3)`, the host's) applies at once and is never kept. The F5 extra sprites are a row
+  of their own and stay as the player left them in both modes. In a multiplayer match no seat changes it (the shell's rule). In a reference
+  conversion (below) every shortcut is already absent, so the row changes nothing there.
+  `tools/nes_precision_selftest.py` proves the switch: the machine digest and the sound are the same, frame by frame, in a run that switches
+  in the middle (normal to exact to normal, exact to normal to exact, and at the very first frame) as in the runs that do not, and the deferred PPU
+  clock is off after a switch to exact; a mutant of the switch (the flag flips, the snapshot is not loaded back) is caught.
 - **At conversion time**, the environment variable `RETRO_RECOMP_NES_EXACT=1` converts the game on a machine built without any of them
   (`prepare_machine(..., fast_ppu=False, fast_audio=False, fast_mmc1=False, fast_apu=False)`, the oracle `tools/nes_ppu_selftest.py`
   already used), in its own project folder (`nes_..._exact`). It is a diagnostic build, never what a player is given.

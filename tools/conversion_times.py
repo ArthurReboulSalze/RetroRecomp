@@ -43,7 +43,9 @@ def report_row(data: dict) -> dict | None:
     if not isinstance(data, dict):
         return None
     figures = data.get('timings') if isinstance(data.get('timings'), dict) else {}
-    total = figures.get('total') or data.get('conversion_wall_seconds')
+    total = figures.get('total')
+    if total is None and not data.get('paused_seconds'):     # a paused conversion's wall seconds include its pause (U13)
+        total = data.get('conversion_wall_seconds')
     system = data.get('system')
     system = system.get('id') if isinstance(system, dict) else system
     if not isinstance(total, (int, float)) or not isinstance(system, str):

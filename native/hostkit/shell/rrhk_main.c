@@ -52,6 +52,7 @@ static void remember_window(void) {
 
 static void restore_window(void) {
     if (!run.win || !saved_window.w) return;
+    rrhk_window_kit_resize(false);          /* D63: the remembered size is the kit's, kept as it is */
     SDL_SetWindowPosition(run.win, saved_window.x, saved_window.y);
     SDL_SetWindowSize(run.win, saved_window.w, saved_window.h);
 }
@@ -311,6 +312,12 @@ static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_
         fprintf(stderr, "[host] video driver %s: no window (SDL: %s)\n", video_driver(), SDL_GetError());
         return false;
     }
+    {   /* a test run's capture at a given size (RETRORECOMP_HOST_TEST_WINDOW=<w>x<h>): the same output for every machine compared */
+        const char *size = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_WINDOW") : NULL;
+        int w = 0, h = 0;
+        if (size && sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) SDL_SetWindowSize(r->win, w, h);
+        rrhk_window_kit_resize(true);       /* D63: the opening; the window takes the picture's shape at its first frames */
+    }
     if (m->window_icon) m->window_icon(r->win); else rr_set_window_icon(r->win);
     if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
     restore_window();
@@ -423,6 +430,10 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     if (r->test_frames && !rrhk_script_open(m)) return false;
     const char *test_no_audio = getenv("RETRORECOMP_HOST_TEST_NO_AUDIO");
     r->video_clock_test = r->test_frames && test_no_audio && test_no_audio[0] == '1';
+    /* A self-test's scripted run may ask for its frames back to back (every frame still run and presented): nothing it checks
+     * is the 60 Hz wait, which made the host kit's self-tests most of the suite's time. Never read outside a test run. */
+    const char *test_unpaced = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_UNPACED") : NULL;
+    r->unpaced_test = test_unpaced && test_unpaced[0] == '1';
     if (m->state_path) m->state_path(r->state_path, 32768);
     if (scale < 1) scale = 3;
     rrhk_sync_load(r->test_frames != 0);     /* 1.7.7 (D30): before the renderer, whose driver Variable refresh chooses */
@@ -491,6 +502,10 @@ static uint64_t now_ticks(void) { return SDL_GetPerformanceCounter(); }
 /* D53 (rrhk_rewind.inc, below): a resumed session and the settings reload forget or read the rewind copies again. */
 static void rewind_forget(void);
 static void rewind_reload(void);
+/* A state was loaded (F9, a deferred machine's report, a resumed session, the save menu): the sound and the pacing start again
+ * from now, and no rewind copy from before it is kept. */
+static void state_loaded(RrhkRun *r) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
+#include "rrhk_pack.inc"          /* deflate for the screenshots, the quick states and the save menu's pictures */
 #include "rrhk_resume.inc"
 
 /* D36's F2 switch: what the loop itself reads from the settings at start (the reminders, the turn badge, « Resume last session »),
@@ -505,6 +520,7 @@ void rrhk_main_settings_reload(void) {
 #include "rrhk_shot.inc"          /* D43: screenshots */
 #include "rrhk_rewind.inc"        /* D53: rewind */
 #include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
+#include "rrhk_saves.inc"         /* the save menu: slots with their pictures, undo and redo (the first F2 tile) */
 
 /* ---- Notices over the game (1.7.4) ----
  * A notice is a dark plate at the bottom of the menu grid, drawn on the window after the picture (never in the machine's
@@ -547,9 +563,9 @@ static void draw_notices(RrhkRun *r) {
         char line[200], quit[48], restart[48];
         const bool computer = m->keyboard_pad != NULL, guest_keyboard = computer && !m->keyboard_pad();
         const bool own_f1 = guest_keyboard || !rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false);
-        const char *escape = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");
+        const char *escape = rr_tr("Esc  Close / Quit");
         int used = snprintf(line, sizeof line, "%s: %s | %s: %s", own_f1 ? "Ctrl+F1" : "F1", rr_tr("Help"),
-                            own_f1 ? "Ctrl+F2" : "F2", rr_tr("Controls"));
+                            own_f1 ? "Ctrl+F2" : "F2", rr_tr("Menu"));
         if (!guest_keyboard && used > 0 && used < (int)sizeof line)
             snprintf(line + used, sizeof line - (size_t)used, " | %.*s: %s", (int)strcspn(escape, " "), escape, rr_tr("Quit"));
         rr_menu_plate(r->ren, ox, oy, unit, y, line, -1);
@@ -609,10 +625,11 @@ static bool begin_frame(RrhkRun *r) {
      * watched every frame, so that a hold begun in a menu is never taken for a new one; they act in play only. */
     if (!rrhk_session_on) rrhk_speed_combos();      /* 1.7.6: Fast forward and Max speed, player 1's pad combinations */
     const bool quick_save = rrhk_options_quick_save(rrhk.menu), quick_load = rrhk_options_quick_load(rrhk.menu);
-    if (!rrhk.menu && !r->pending_state && !resume.closing && (quick_save || quick_load)) r->pending_state = quick_load ? 2 : 1;
+    if (!rrhk.menu && !rrhk_refresh_asking() && !r->pending_state && !resume.closing && (quick_save || quick_load))
+        r->pending_state = quick_load ? 2 : 1;
     rrhk_options_let_go(!rrhk.menu && !rrhk.paused);
-    if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !resume.closing) shot.wanted = true;
-    if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu) rrhk_toggle_autofire();      /* D44: as F6 */
+    if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking() && !resume.closing) shot.wanted = true;
+    if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu && !rrhk_refresh_asking()) rrhk_toggle_autofire();      /* D44: as F6 */
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_test_quit(r);
     if (!r->running && !resume_hold_stop(r)) return false;
@@ -628,7 +645,7 @@ static bool begin_frame(RrhkRun *r) {
     if (fast != r->fast) { r->fast = fast; r->next = now_ticks(); rrhk_audio_pause_output(r); }
     if (r->pending_state && m->state_ready()) {
         bool load = r->pending_state == 2;
-        bool ok = m->state_file(r->state_path, load);
+        bool ok = rrhk_state_file_ex(m, r->state_path, load, !load);      /* a large F8 state packs behind the game (review S4) */
         r->pending_state = 0;
         if (m->state_deferred) {
             /* The machine services the request at its own safe boundary and reports with rrhk_state_done. */
@@ -640,9 +657,13 @@ static bool begin_frame(RrhkRun *r) {
                  m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"));
             rrhk_notice(message, 1800);
             if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
-            if (ok && load) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
+            if (ok && load) state_loaded(r);
+            if (ok && !load) saves_quick_saved();      /* the save menu shows the quick save with its picture */
+            pack_behind_start();
         }
     }
+    saves_serve(r);                    /* the save menu's request, at the same safe boundary */
+    pack_behind_poll();                /* F8's packing behind the game: a failure said as soon as it ends */
     resume_closing(r);
     if (!r->running) return false;
     resume_start(r);
@@ -664,7 +685,13 @@ static bool begin_frame(RrhkRun *r) {
     /* A quick-state request waits for the machine's safe boundary, so a menu lets a machine that the kit drives frame by frame run
      * on until then. A machine whose guest owns the loop (Game Boy, Master System, Game Gear) never does: its guest would keep
      * running, and receive the pad, behind the menu; the request stays pending until the menu is closed and a boundary comes. */
-    bool idle = (rrhk.menu != 0 || rrhk.paused) && (!r->pending_state || r->driven);
+    /* A menu just closed into the game: the key or button that closed it (Enter on a save, A, Esc) stays the menu's until let go. */
+    static int menu_before;
+    if (menu_before && !rrhk.menu) rrhk_keep_held_keys(); else rrhk_kept_update();
+    menu_before = rrhk.menu;
+    bool idle = (rrhk.menu != 0 || rrhk.paused) && (!r->pending_state || r->driven) && (!saves.ask || r->driven);   /* the save menu's too */
+    /* D54: while « Keep 50 Hz? » is up the machine waits, as behind a menu: no press made for the question reaches the game */
+    if (rrhk_refresh_asking() && !rrhk_session_on) idle = true;
     /* Multiplayer: the worker says when the live frame runs (a menu or the Pause key asks everyone to pause instead of
      * stopping this PC alone); silent frames run inside rrhk_session_frame, a driven machine's in its guest (2: the guest runs
      * one silent frame, then calls rrhk_frame_done, which ends it without a picture). */
@@ -683,7 +710,10 @@ static bool begin_frame(RrhkRun *r) {
      * drawing and Present, but exclude intentional pacing/menu waits. */
     r->work_started = m->cost_enabled && m->cost_enabled() && !rrhk.menu && !rrhk.paused ? now_ticks() : 0;
     uint64_t input_frame = m->input_frame ? m->input_frame() : r->frame;
-    uint16_t pad1 = rewound ? 0 : rrhk_pad_word(0, input_frame);
+    /* No input reaches a frame run behind an open menu (a quick-state or save request waiting for a machine that cannot save at
+     * this boundary, the Mega Drive's busy bus): the press that asked is the menu's (the save menu's review, S2). */
+    const bool held = rewound || (!rrhk_session_on && (rrhk_refresh_asking() || rrhk.menu));
+    uint16_t pad1 = held ? 0 : rrhk_pad_word(0, input_frame);
     rrhk_motion_sync();                                         /* D47: the gyros on or off, before the guns and the mice read them */
     if (!rrhk_gun_plugged()) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
     else if (!rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1, input_frame);
@@ -696,7 +726,7 @@ static bool begin_frame(RrhkRun *r) {
             m->before_frame(&probe, input_frame);
         }
         const Uint64 session_started = session ? now_ticks() : 0;
-        if (!m->run_frame(pad1, reads_port2(m) && !rewound ? rrhk_pad_word(1, input_frame) : 0)) { r->running = false; return false; }
+        if (!m->run_frame(pad1, reads_port2(m) && !held ? rrhk_pad_word(1, input_frame) : 0)) { r->running = false; return false; }
         if (session == 1) rrhk_session_frame_done(r, now_ticks() - session_started);
         if (!silent) {
             ++r->frame;
@@ -845,10 +875,19 @@ static void end_frame(RrhkRun *r) {
     if (rrhk.menu) start_until = 0;
     else draw_notices(r);
     rrhk_border_draw(r->ren);         /* a camera gun's border, over the menus too: the gun keeps finding the screen */
+    /* D54: « Keep 50 Hz? » over the picture, the menus, the tiles and the notices (only the ColecoVision's keypad, in its corner,
+     * comes after it); before before_present, which is also where the kit's checks read the frame that is presented */
+    if (shown) rrhk_refresh_draw(r->ren);
+    if (shown) rrhk_test_capture(r, r->ren);      /* a test run's before/after picture (D62), nothing in play */
     if (m->before_present) m->before_present(r->ren);
     Uint64 present_started = r->work_started ? now_ticks() : 0;
     if (r->timing_enabled) r->ticks[4] = now_ticks();
-    if (shown) SDL_RenderPresent(r->ren);
+    if (shown) {
+        SDL_RenderPresent(r->ren);
+        const Uint32 flags = SDL_GetWindowFlags(r->win);
+        rrhk_refresh_presented(r->test_frames || (!(flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) &&
+                                                  (flags & SDL_WINDOW_INPUT_FOCUS)));
+    }
     shot_step(r);
     Uint64 now = now_ticks();
     r->ticks[5] = now;
@@ -870,7 +909,7 @@ static void end_frame(RrhkRun *r) {
         return;
     }
     r->presented = now;
-    if (r->fast) { r->next = now; return; }
+    if (r->fast || r->unpaced_test) { r->next = now; return; }
     Uint64 period = (Uint64)(m->frame_seconds * r->frequency);
     if (r->speed != 100) period = period * 100 / (Uint64)r->speed;
     if (rrhk_session_on) period = rrhk_session_period(period);
@@ -913,6 +952,8 @@ static void close_run(RrhkRun *r) {
     rr_feedback_close_screen(r->ren);
     remember_window();
     shot_close();
+    pack_wait();                     /* F8's packing behind the game, whole before the game ends */
+    saves_close();
     rrhk_audio_close(r);
     rrhk_rumble_stop();
     rrhk_close_pads();
@@ -983,12 +1024,20 @@ bool rrhk_picture_limit(int *width, int *height) {
 static void display_mode(int wanted) {
     bool leaving_window = rrhk.fullscreen == 0, entering_window = wanted == 0;
     if (leaving_window) remember_window();
+    if (leaving_window || entering_window) rrhk_window_kit_resize(false);     /* D63: the kit's own resize, never reshaped */
     if ((leaving_window || entering_window) &&
         SDL_SetWindowFullscreen(run.win, wanted ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) return;
     rrhk.fullscreen = wanted;
     if (wanted) rrhk.fullscreen_last = wanted;
     if (entering_window) restore_window();
-    rrhk_notice(rrhk_display_name(wanted), 1800);       /* 1.7.4: the mode is named, as F3 names the filter */
+    /* 1.7.4: the mode is named, as F3 names the filter. D54: after F4 or Alt+Enter refused the screen-mode question (the same
+     * press, just before), both are said: the refusal first, then the mode. */
+    const char *refused = rr_tr("Real full screen: OFF");
+    if (SDL_GetTicks64() < rrhk.status_until && strcmp(rrhk.status, refused) == 0) {
+        char both[sizeof rrhk.status];
+        snprintf(both, sizeof both, "%s - %s", refused, rrhk_display_name(wanted));
+        rrhk_notice(both, 3000);
+    } else rrhk_notice(rrhk_display_name(wanted), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"display_mode", wanted) ||
         (wanted && !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"fullscreen_mode", wanted)))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
@@ -1009,7 +1058,7 @@ void rrhk_state_done(bool load, int result) {
     if (resume_report(load, result)) return;     /* this game's .last: rrhk_resume.inc */
     if (result == 0) {
         rrhk_notice(load ? rrhk_tr("Quick state loaded", "Partie chargee") : rrhk_tr("Quick state saved", "Partie sauvegardee"), 1800);
-        if (load) { rrhk_audio_pause_output(&run); run.next = now_ticks(); rewind_forget(); }
+        if (load) state_loaded(&run);
     } else if (load) rrhk_notice(rrhk_tr("No compatible quick state to load", "Aucune sauvegarde compatible"), 1800);
     else rrhk_notice(m && m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rrhk_tr("Cannot save game state", "Impossible de sauvegarder"), 1800);
 }

@@ -86,8 +86,13 @@ class MegaCdProfile(SystemProfile):
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix not in self.extensions or selected_system != self.id and not self.available():
+        if suffix not in self.extensions + ('.zip',) or selected_system != self.id and not self.available():
             return None
+        if suffix == '.zip':
+            from ..disc_zip import disc_view
+            path, suffix = disc_view(path, suffix)      # a zipped CUE sheet and its BIN files: read as the sheet unpacked
+            if suffix not in self.extensions:
+                return None
         from ..megacd import recognise
         verdict = recognise(path)
         if verdict is None:
@@ -101,16 +106,19 @@ class MegaCdProfile(SystemProfile):
         return self
 
     def read_rom(self, path: Path):
+        from ..disc_zip import disc_path
         from ..megacd import read_input
-        return read_input(path)
+        return read_input(disc_path(path))
 
     def default_video_mode(self, path: Path) -> str:
+        from ..disc_zip import disc_path
         from ..megacd import video_mode
-        return video_mode(path)
+        return video_mode(disc_path(path))
 
     def convert(self, path, **options):
+        from ..disc_zip import disc_path
         from ..megacd_conversion import convert
-        return convert(path, **options)
+        return convert(disc_path(path), **options)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..megacd import machine_identity

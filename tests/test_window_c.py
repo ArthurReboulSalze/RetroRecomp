@@ -1,5 +1,5 @@
 """Conversion mode's window, as Arthur chose it on 6 December 2026 (sheet 01, version C): the left panel with its big drawn buttons,
-the one place of the window's information text, the small spinning circle (the same in Play mode), the log folded by default, and the
+the one place of the window's information text, the small spinning circle (the same in Play mode), the log under a handle, and the
 « Visible » toggle beside Multiplayer. The real window is built withdrawn, its data in a temporary folder: no ROM, no game."""
 import time
 import tkinter as tk
@@ -52,31 +52,129 @@ class ConversionPanel(ToolbarWindow):
         show(self.root, app)
         self.assertIs(app.side_panel.master, app.queue_area)
         self.assertLess(app.side_panel.winfo_rootx(), app.table.winfo_rootx())
-        for button in (app.start_button, app.selected_button, app.stop_button, app.retry_button):
+        for button in (app.start_button, app.selected_button, app.pause_button, app.stop_button, app.retry_button):
             self.assertTrue(button.winfo_ismapped())
             self.assertLess(button.winfo_rootx(), app.table.winfo_rootx())
         self.assertGreater(app.start_button.winfo_reqheight(), app.selected_button.winfo_reqheight())
         self.assertGreater(app.log_pane.winfo_rooty(), app.table.winfo_rooty())
 
-    def test_the_log_is_folded_by_default_and_the_player_pulls_it_open(self):
+    def test_pause_stop_and_retry_are_one_compact_column_beside_the_convert_buttons(self):
+        """Arthur, 7 December 2026: Convert all and Convert narrower, Pause, Stop and Retry stacked beside them."""
+        app = self.app
+        show(self.root, app)
+        column = [app.pause_button, app.stop_button, app.retry_button]
+        lefts = {button.winfo_rootx() for button in column}
+        self.assertEqual(len(lefts), 1)                                         # one column
+        self.assertGreater(lefts.pop(), app.start_button.winfo_rootx() + app.start_button.winfo_width() - 1)
+        tops = [button.winfo_rooty() for button in column]
+        self.assertEqual(tops, sorted(tops))                                    # Pause, Stop, Retry from the top
+        self.assertGreaterEqual(tops[0], app.start_button.winfo_rooty() - 1)
+        bottom = app.retry_button.winfo_rooty() + app.retry_button.winfo_height()
+        self.assertLessEqual(abs(bottom - app.selected_button.winfo_rooty() - app.selected_button.winfo_height()), 2)   # level
+        self.assertLess(app.side_panel.winfo_width(), 200)                      # the panel is tighter than its 214 of 6 December
+        self.assertEqual(str(app.pause_button.cget('state')), 'disabled')       # nothing runs: nothing to pause
+
+    def test_the_video_timing_and_a_tip_are_at_the_foot_of_the_left_panel(self):
+        """Arthur's window of 7 December 2026: the video timing left the toolbar for the foot of the left panel, under its text, and
+        a tip stands just above it: one of twenty, picked at random at each start, the arrow shows the next."""
+        app = self.app
+        show(self.root, app)
+        self.assertIs(app.video_box.master, app.side_panel)
+        self.assertNotIn(app.video_box, app.toolbar.pack_slaves())
+        self.assertIs(app.video_field.master, app.video_box)
+        panel_bottom = app.side_panel.winfo_rooty() + app.side_panel.winfo_height()
+        self.assertGreater(app.video_box.winfo_rooty(), app.info_label.winfo_rooty())
+        self.assertLessEqual(panel_bottom - (app.video_box.winfo_rooty() + app.video_box.winfo_height()), 2)   # at the very foot
+        self.assertLess(app.video_box.winfo_rootx() - app.side_panel.winfo_rootx(), 4)                         # on the left
+        cell = app.tips_cell
+        self.assertTrue(cell.winfo_ismapped())
+        self.assertLessEqual(cell.winfo_rooty() + cell.winfo_height(), app.video_box.winfo_rooty())           # just above it
+        self.assertGreater(cell.winfo_rooty(), app.info_label.winfo_rooty())
+        self.assertLessEqual(cell.winfo_width(), app.side_panel.winfo_width())                                 # never wider
+        from retrorecomp.gui_panel import DAILY_TIPS
+        self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
+        first = app.tip_index
+        arrow = app.tip_arrow                                              # named, focusable, a gold ring on focus
+        self.assertEqual(arrow.cget('text'), app.tr('daily_tip_next'))
+        self.assertEqual(app.icon_names.get(arrow), 'daily_tip_next')
+        self.assertTrue(int(arrow.cget('takefocus')) and int(arrow.cget('highlightthickness')) == 1)
+        self.assertEqual(str(arrow.cget('highlightcolor')), __import__("retrorecomp.themes", fromlist=["PALETTE"]).PALETTE["gold"])
+        arrow.event_generate('<Button-1>', x=2, y=2)
+        self.root.update()
+        self.assertEqual(app.tip_index, (first + 1) % DAILY_TIPS)
+        self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
+        # the start drew its tip once (tip_first, fixed here by the fixture), and the real draw varies, on a generator of its own
+        self.assertEqual(self.tip_first.call_count, 1)
+        from retrorecomp.gui_panel import ConversionPanelMixin
+        with patch('random.Random.randrange', wraps=None) as draw:
+            draw.side_effect = [3, 11]
+            self.assertEqual([ConversionPanelMixin.tip_first(app) for _ in range(2)], [3, 11])
+        self.assertTrue(all(0 <= ConversionPanelMixin.tip_first(app) < DAILY_TIPS for _ in range(20)))
+        with __import__('unittest.mock', fromlist=['patch']).patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()                                         # Compiled Games: the queue's foot goes with it
+            self.root.update()
+            self.assertFalse(app.video_box.winfo_ismapped() or cell.winfo_ismapped())
+            app.toggle_compiled_games()
+            self.root.update()
+        self.assertTrue(app.video_box.winfo_ismapped() and cell.winfo_ismapped())
+
+    def test_the_tips_exist_in_the_eight_languages_and_name_real_keys(self):
+        from retrorecomp.gui_panel import DAILY_TIPS
+        for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            for n in range(1, DAILY_TIPS + 1):
+                text = tr(f'daily_tip_{n}', code)
+                self.assertNotEqual(text, f'daily_tip_{n}', (code, n))
+                self.assertLessEqual(len(text), 130, (code, n))                 # short: a few lines at the panel's width
+            self.assertNotEqual(tr('daily_tip_next', code), 'daily_tip_next')
+        self.assertIn('F2 > Options > Real full screen', tr('daily_tip_20', 'en'))   # the row's name in the game (D54)
+        self.assertIn('F2 > Options > Plein écran réel', tr('daily_tip_20', 'fr'))
+
+    def test_the_log_is_never_folded_and_a_handle_moves_the_split(self):
+        """No « Conversion log » caption nor toggle: a small handle between the list and the log, half and half by default,
+        dragged up and down, remembered (log_split)."""
         app = self.app
         show(self.root, app)
         for _ in range(3):
             self.root.update()
-        self.assertTrue(app.log_is_folded())
-        self.assertTrue(app.log_handle.winfo_ismapped())            # its caption stays
-        app.log_toggle()
-        self.root.update()
-        self.assertFalse(app.log_is_folded())
-        self.assertGreater(app.log_height(), 80)
+        self.assertFalse(hasattr(app, 'log_caption'))
+        self.assertFalse(hasattr(app, 'log_toggle'))
         self.assertTrue(app.log.winfo_ismapped())
-        app.log_toggle()
+        handle = app.log_handle
+        self.assertTrue(handle.winfo_ismapped())
+        self.assertLessEqual(handle.winfo_height(), 14)
+        self.assertTrue(handle.find_withtag('grip'))
+        list_height, log_height = app.list_pane.winfo_height(), app.log_pane.winfo_height()
+        self.assertLess(abs(list_height - log_height), 4)                       # half and half
+        self.assertGreater(handle.winfo_rooty(), app.table.winfo_rooty())
+        self.assertLess(handle.winfo_rooty(), app.log.winfo_rooty())
+        # dragged up by 120 pixels: the log grows by as much, and the window remembers the share
+        saved = {}
+        with patch('retrorecomp.paths.save_preferences', side_effect=lambda value: saved.update(value)):
+            y = handle.winfo_rooty() + handle.winfo_height() // 2
+            self.assertTrue(handle.bind('<B1-Motion>') and handle.bind('<ButtonRelease-1>'))
+            app.log_drag(SimpleNamespace(y_root=y - 120))                      # what the drag's binding calls
+            self.root.update()
+            app.log_drag_end()
+            self.root.update()
+        self.assertGreater(app.log_pane.winfo_height(), log_height + 100)
+        self.assertLess(app.list_pane.winfo_height(), list_height - 100)
+        self.assertAlmostEqual(saved['log_split'], app.log_share, places=3)
+        self.assertLess(saved['log_split'], 0.45)
+        self.assertEqual(app.preferences()['log_split'], round(app.log_share, 3))
+        # never past the least each keeps
+        app.log_drag(SimpleNamespace(y_root=-5000))
         self.root.update()
-        self.assertTrue(app.log_is_folded())
-        # a click on the caption does the same
-        app.log_caption.event_generate('<Button-1>', x=2, y=2)
-        self.root.update()
-        self.assertFalse(app.log_is_folded())
+        self.assertGreaterEqual(app.list_pane.winfo_height(), 110)
+        app.log_share = 0.5
+        app.log_place()
+
+    def test_a_saved_split_is_read_back_and_kept_in_bounds(self):
+        app = self.app
+        for saved, read in ((0.3, 0.3), (0.99, 0.85), ('x', 0.5), (None, 0.5)):
+            app.start_preferences = {'log_split': saved}
+            self.assertAlmostEqual(app.saved_log_split(), read, msg=saved)
+        app.start_preferences = {}
+        self.assertEqual(app.saved_log_split(), 0.5)
 
     def test_the_circle_replaces_the_bar_in_both_modes_at_the_same_kind_of_place(self):
         app = self.app
@@ -148,8 +246,205 @@ class ConversionPanel(ToolbarWindow):
         app.language = 'fr'
         app.refresh_language()
         self.assertEqual(app.start_button.cget('text'), 'Tout convertir')
-        self.assertEqual(app.log_caption.cget('text'), app.tr('log_pane'))
+        self.assertEqual(app.pause_button.cget('text'), 'Pause')
         self.assertEqual(app.visible_switch.cget('text'), app.tr('mp_visible'))
+
+
+class PanelFoot(ToolbarWindow):
+    """The window-tips review: the tip never widens the panel (S2), and on the smallest window the video timing stays reachable,
+    the tip giving way first (S1)."""
+
+    def test_no_tip_in_no_language_moves_the_list(self):
+        app = self.app
+        show(self.root, app)
+        self.root.update()
+        from retrorecomp.gui_panel import DAILY_TIPS
+        width, left = app.side_panel.winfo_reqwidth(), app.table.winfo_rootx()
+        for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            app.language = code
+            for n in range(DAILY_TIPS):
+                app.tip_show(n)
+                self.root.update_idletasks()
+                self.assertEqual(app.side_panel.winfo_reqwidth(), width, (code, n + 1))
+        app.language = 'en'
+        app.tip_show(0)
+        self.root.update()
+        self.assertEqual(app.table.winfo_rootx(), left)
+
+    def test_on_the_smallest_window_the_video_timing_stays_and_the_tip_gives_way(self):
+        app = self.app
+        show(self.root, app)
+        self.root.geometry('1060x640+0+0')
+        app.language = 'de'
+        app.tip_show(18)                                                  # among the longest
+        app.status.set(app.tr('batch_running', completed=6, total=11, active=3))
+        app.detail.set('Wonder Boy III - The Dragon\'s Trap · Master System · NTSC · 256 Ko · ' * 2)
+        app.show_queue_pill('Pause · 3 en cours · 6/11 · Pause · 3 en cours')
+        for _ in range(4):
+            self.root.update()
+        area_bottom = app.queue_area.winfo_rooty() + app.queue_area.winfo_height()
+        self.assertTrue(app.video_box.winfo_ismapped())
+        self.assertLessEqual(app.video_box.winfo_rooty() + app.video_box.winfo_height(), area_bottom)
+        self.assertFalse(app.tips_cell.winfo_ismapped())                  # the tip gave way
+        self.root.geometry('1300x900+0+0')                                # room again: the tip is back
+        app.detail.set('')
+        app.show_queue_pill('')
+        for _ in range(4):
+            self.root.update()
+        self.assertTrue(app.tips_cell.winfo_ismapped() and app.video_box.winfo_ismapped())
+
+
+class SplitThroughModes(ToolbarWindow):
+    """Arthur's window of 7 December 2026: the handle moved, then Compiled Games, Options or the front-end and back, the list, the
+    handle and the log stand exactly where they were (a band appeared under the list, the handle moved); a resize there and back
+    too."""
+
+    def places(self):
+        app = self.app
+        self.root.update()
+        return (app.queue_area.winfo_height(), app.queue_split.winfo_height(), app.list_pane.winfo_height(),
+                app.log_handle.winfo_y(), app.log_pane.winfo_y(), app.log_pane.winfo_height())
+
+    def test_the_split_survives_every_mode_switch_and_a_resize(self):
+        app = self.app
+        show(self.root, app)
+        for _ in range(3):
+            self.root.update()
+        handle = app.log_handle
+        with patch('retrorecomp.paths.save_preferences'):
+            app.log_drag(SimpleNamespace(y_root=handle.winfo_rooty() + handle.winfo_height() // 2 - 90))
+            self.root.update()
+            app.log_drag_end()
+        before = self.places()
+        self.assertGreater(before[0], 300)
+        app.toggle_compiled_games(); self.root.update()
+        app.toggle_compiled_games()
+        self.assertEqual(self.places(), before, 'Compiled Games and back')
+        with patch.object(type(app), 'busy', False, create=True):
+            app.show_options(); self.root.update()
+            app.close_options()
+        self.assertEqual(self.places(), before, 'Options and back')
+        try:
+            app.enter_front_end(); self.root.update()
+            app.leave_front_end()
+        except Exception as error:          # the front-end needs the collection's pictures: said, never silent
+            self.fail(f'the front-end could not be opened here: {error!r}')
+        self.assertEqual(self.places(), before, 'the front-end and back')
+        self.root.geometry('1100x650'); self.root.update()
+        self.root.geometry('1300x800'); self.root.update()
+        self.assertEqual(self.places(), before, 'a resize there and back')
+
+
+class PauseButton(ToolbarWindow):
+    """U13 (7 December 2026): Pause suspends the running conversions (conversion_pause), the button becomes Resume, the
+    indicator and the log say it, Stop and the line's end resume first. No process here: the pause's roots are empty."""
+
+    def running_line(self):
+        app = self.app
+        line = Mock()
+        line.pending_tasks.return_value = 0
+        line.pending_rows.return_value = {0, 1}
+        line.task_counts.return_value = (0, 0, 0)
+        app.line, app.active_rows, app.busy = line, ['a', 'b'], True
+        app.running_jobs, app.completed_jobs = {0}, 0
+        app.cancel.clear()
+        self.addCleanup(setattr, app, 'line', None)
+        self.addCleanup(setattr, app, 'busy', False)
+        self.addCleanup(app.resume_conversions)
+        return line
+
+    def test_pause_then_resume(self):
+        app = self.app
+        self.running_line()
+        app.pause_button_update()
+        self.assertEqual(str(app.pause_button.cget('state')), 'normal')
+        with patch('retrorecomp.conversion_pause._roots', return_value=set()),                 patch.object(type(app), 'queue_counts', return_value=(2, 0)):
+            app.pause_button.invoke()
+            self.assertTrue(app.conversions_paused())
+            from retrorecomp import core_budget
+            self.assertTrue(core_budget.paused())
+            self.assertEqual(app.pause_button.cget('text'), app.tr('resume_word'))
+            self.assertTrue(app.queue_pill_text.startswith(app.tr('paused_word')))
+            self.assertIn(app.tr('paused_log'), app.log.get('1.0', 'end'))
+            hint = next(h for h in app.tooltips if h.widget is app.pause_button)
+            self.assertIn(app.tr('tip_resume'), hint.text())
+            app.pause_button.invoke()
+            self.assertFalse(app.conversions_paused())
+            self.assertFalse(core_budget.paused())
+        self.assertEqual(app.pause_button.cget('text'), app.tr('pause_word'))
+        self.assertIn(app.tr('resumed_log'), app.log.get('1.0', 'end'))
+        self.assertIn(app.tr('tip_pause'), next(h for h in app.tooltips if h.widget is app.pause_button).text())
+
+    def test_stop_sets_the_stop_before_it_resumes_and_a_cancelled_stop_stays_paused(self):
+        """The review's S1: what waited for the resume must see the stop, or a game that never ran starts."""
+        app = self.app
+        line = self.running_line()
+        for choice in ('wait', 'now'):
+            seen = []
+            real = app.resume_conversions
+            with patch('retrorecomp.conversion_pause._roots', return_value=set()),                     patch('retrorecomp.core.stop_processes') as killed:
+                app.cancel.clear()
+                app.toggle_pause()
+                with patch.object(app, 'stop_dialog', return_value=None):
+                    self.assertFalse(app.stop())                               # closed the dialog: nothing changes
+                self.assertTrue(app.conversions_paused())
+                def resume():
+                    seen.append((app.cancel.is_set(), killed.called))
+                    real()
+                with patch.object(app, 'stop_dialog', return_value=choice), patch.object(app, 'resume_conversions', resume):
+                    self.assertTrue(app.stop())
+            self.assertEqual(seen, [(True, choice == 'now')], choice)         # stopped (and killed) first, then resumed
+            self.assertFalse(app.conversions_paused())
+        self.assertEqual(line.wake.call_count, 2)
+        self.assertEqual(str(app.pause_button.cget('state')), 'disabled')      # after Stop, nothing to pause
+        app.toggle_pause()
+        self.assertFalse(app.conversions_paused())
+
+    def test_closing_the_window_while_paused_asks_and_resumes(self):
+        app = self.app
+        self.running_line()
+        self.addCleanup(setattr, app, 'close_when_idle', False)
+        with patch('retrorecomp.conversion_pause._roots', return_value=set()):
+            app.toggle_pause()
+            with patch.object(app, 'stop_dialog', return_value=None):
+                app.close()                                                    # the same question as for a running batch
+            self.assertTrue(app.conversions_paused() and not app.close_when_idle)
+            with patch.object(app, 'stop_dialog', return_value='wait'):
+                app.close()
+            self.assertFalse(app.conversions_paused())
+            self.assertTrue(app.close_when_idle)
+
+    def test_pausing_until_every_conversion_process_is_suspended(self):
+        app = self.app
+        self.running_line()
+        with patch('retrorecomp.conversion_pause._roots', return_value=set()),                 patch.object(type(app), 'queue_counts', return_value=(2, 0)):
+            with patch('retrorecomp.conversion_pause.Pause.settled', return_value=False):
+                app.toggle_pause()
+                self.assertTrue(app.queue_pill_text.startswith(app.tr('pausing_word')))      # a process not suspended yet
+            # R2: the real sweep found nothing to take, while a conversion is in its own Python code (one running, none at a
+            # gate): « Paused » by suspension. Waiting for every conversion at a gate (the base's rule) kept « Pausing… ».
+            with patch('retrorecomp.core_budget.held', return_value=(1, 0)):
+                app.update_queue_pill()
+                self.assertTrue(app.queue_pill_text.startswith(app.tr('paused_word')))
+            app.toggle_pause()
+
+    def test_the_lines_end_never_leaves_a_pause_behind(self):
+        app = self.app
+        self.running_line()
+        with patch('retrorecomp.conversion_pause._roots', return_value=set()):
+            app.toggle_pause()
+            self.assertTrue(app.conversions_paused())
+            app.line_finished(queue_rows=False, counts={'success': 0, 'failed': 0})
+        self.assertFalse(app.conversions_paused())
+        from retrorecomp import core_budget
+        self.assertFalse(core_budget.paused())
+
+    def test_the_words_exist_in_the_eight_languages(self):
+        for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            for key in ('pause_word', 'resume_word', 'paused_word', 'pausing_word', 'tip_pause', 'tip_resume', 'paused_log',
+                        'resumed_log'):
+                self.assertNotEqual(tr(key, code), key, (key, code))
+        self.assertEqual(tr('resume_word', 'fr'), 'Reprendre')
 
 
 class VisibleToggle(ToolbarWindow):
@@ -192,15 +487,49 @@ class VisibleToggle(ToolbarWindow):
         self.assertFalse(app.visible_var.get())
         told.assert_called_once()
 
-    def test_its_knob_moves_to_the_right_when_on(self):
+    def test_its_knob_goes_up_when_on(self):
+        # Arthur, 7 December 2026: the toggle turned upright, on = up
         app = self.app
         switch = app.visible_switch
-        knob = lambda: max(switch.track.coords(item)[0] for item in switch.track.find_all() if switch.track.type(item) == 'oval')
+        knob = lambda: switch.track.coords(switch.track.find_all()[-1])[1]          # the knob is drawn last
         off = knob()
         app.visible_var.set(True)
-        self.assertGreater(knob(), off)
+        self.assertLess(knob(), off)
         app.visible_var.set(False)
         self.assertEqual(knob(), off)
+
+    def test_it_stands_upright_as_high_as_the_buttons_with_a_picture_and_no_word(self):
+        # Arthur, 7 December 2026: no « Visible » beside it, a small picture greyed while off; the hint says what it does
+        app = self.app
+        switch = app.visible_switch
+        self.assertEqual(int(switch.track.cget('height')), app.multiplayer_button.winfo_reqheight())
+        self.assertGreater(int(switch.track.cget('height')), int(switch.track.cget('width')))
+        self.assertFalse([w for w in switch.winfo_children() if isinstance(w, tk.Label) and w.cget('text')])
+        self.assertEqual(switch.cget('text'), app.tr('mp_visible'))                  # still its name, for the screen reader
+        off = str(switch.icon.cget('image'))
+        self.assertTrue(off)
+        app.visible_var.set(True)
+        self.assertNotEqual(str(switch.icon.cget('image')), off)                    # gold while on, grey while off
+        app.visible_var.set(False)
+        self.assertEqual(str(switch.icon.cget('image')), off)
+        switch.configure(state='disabled')
+        self.assertNotEqual(str(switch.icon.cget('image')), off)
+        switch.configure(state='normal')
+        hint = next(h for h in app.tooltips if h.widget is switch)
+        for code in ('en', 'fr'):
+            app.language = code
+            self.assertEqual(hint.text(), app.tr('tip_visible'))
+            self.assertIn('VPN', hint.text())
+        app.language = 'en'
+        from retrorecomp import themes                    # on: the theme's accent, read when drawn, never a fixed gold
+        with patch.dict(themes.PALETTE, {'gold': themes.PRESETS['ocean']['gold']}):
+            app.visible_var.set(True)
+            self.assertEqual(switch.picture_colour(), themes.PRESETS['ocean']['gold'])
+            app.visible_var.set(False)
+            self.assertEqual(switch.picture_colour(), themes.PALETTE['muted'])
+        self.assertTrue(switch.bind('<space>'))                                     # the keyboard still turns it
+        self.assertEqual(str(switch.cget('takefocus')), '1')
+        self.assertEqual(str(switch.cget('highlightcolor')), __import__('retrorecomp.themes', fromlist=['PALETTE']).PALETTE['gold'])         # its gold ring when it has the focus
 
     def test_the_count_badge_stays_on_the_multiplayer_button(self):
         app = self.app
@@ -452,6 +781,34 @@ class KnowledgeBook(ToolbarWindow):
         self.assertNotIn(gold, seen)
         hint = next(h for h in app.tooltips if h.widget is button)
         self.assertEqual(hint.text(), app.tr('report_title') + '\n' + app.tr('tip_report_problem'))
+
+
+class CompiledGamesConsoleFilter(ToolbarWindow):
+    def test_a_console_chosen_by_its_label_shows_its_games_only(self):
+        # review of 7 December 2026: the list is alphabetical, the filter must find the machine by its label, never its position
+        from retrorecomp.compiled_games import Game
+        from retrorecomp.console_menu import menu_label
+        from retrorecomp.gui_common import PROFILES
+        app = self.app
+        fake = [Game(f'C:/games/{p.id}/{p.id}.exe', p.id, f'{i:064x}', f'Game of {p.id}')
+                for i, p in enumerate(PROFILES)]
+        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()
+            self.root.update()
+            view = app.compiled_view
+            try:
+                with patch.object(view.inventory, 'snapshot', return_value=list(fake)):
+                    for profile in (next(p for p in PROFILES if p.id == 'psx'), next(p for p in PROFILES if p.id == 'sms'), PROFILES[0]):
+                        view.consoles.set(menu_label(profile))
+                        view.render()
+                        self.assertEqual({view.rows[row].system for row in view.rows}, {profile.id}, menu_label(profile))
+                    view.consoles.current(0)                                      # all consoles
+                    view.render()
+                    self.assertEqual(len(view.rows), len(PROFILES))
+            finally:
+                app.toggle_compiled_games()
+                self.root.update()
+
 
 if __name__ == '__main__':
     unittest.main()

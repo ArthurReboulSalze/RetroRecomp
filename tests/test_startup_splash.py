@@ -72,6 +72,56 @@ class TickTests(unittest.TestCase):
         splash_tick.tick()                                                   # never raises into the build
         self.assertIsNone(splash_tick._callback)
 
+    def test_a_beat_comes_only_from_the_thread_that_owns_tk(self):
+        import threading
+        beats = []
+        splash_tick.start(lambda: beats.append(1))
+        with mock.patch('time.perf_counter', return_value=9.0):
+            worker = threading.Thread(target=splash_tick.tick)
+            worker.start(); worker.join()
+        self.assertEqual(beats, [])
+        with mock.patch('time.perf_counter', return_value=9.0):
+            splash_tick.tick()
+        self.assertEqual(beats, [1])
+
+
+class EarlyStartTests(unittest.TestCase):
+    """Arthur, 7 December 2026: the picture moves before the converter is imported (retrorecomp/splash.py, RetroRecomp.py)."""
+
+    def test_only_the_window_s_command_line_opens_it_never_a_test(self):
+        from retrorecomp.splash import early_start
+        with mock.patch('tkinter.Tk') as tk_root:
+            for argv in (['RetroRecomp.py', 'games'], ['RetroRecomp.py', '_restart', '12'], ['RetroRecomp.py', 'gui', '--json']):
+                self.assertIsNone(early_start(argv, {'DISPLAY': ':0'}), argv)
+            self.assertIsNone(early_start(['RetroRecomp.py'], {'RETRO_RECOMP_TESTING': '1', 'DISPLAY': ':0'}))
+            tk_root.assert_not_called()
+
+    def test_the_imports_give_beats_and_a_failing_one_is_left_for_the_real_import(self):
+        from retrorecomp.splash import EarlyStart
+        picture = mock.Mock(closed=False)
+        early = EarlyStart(mock.Mock(), picture)
+        seen = []
+        real = __import__('importlib').import_module
+
+        def importing(name):
+            seen.append((name, splash_tick._callback is picture.beat))
+            if name == 'retrorecomp.no_such_module':
+                raise ImportError(name)
+            return real(name)
+        with mock.patch('importlib.import_module', side_effect=importing):
+            early.preload(('json', 'retrorecomp.no_such_module', 'csv'))
+        self.assertEqual(seen, [('json', True), ('retrorecomp.no_such_module', True)])     # stops at the failure, no raise
+        self.assertIsNone(splash_tick._callback)                                            # the beats stop with it
+
+    def test_the_window_takes_the_early_root_and_a_second_converter_closes_it(self):
+        from retrorecomp import gui
+        early = mock.Mock()
+        with mock.patch('retrorecomp.updater.use_installed_tools'), mock.patch.object(gui, 'claim_instance', return_value=None), \
+                mock.patch.object(gui.tk, 'Tk') as tk_root:
+            gui.launch(early=early)
+        early.close.assert_called_once_with()
+        tk_root.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -20,7 +20,7 @@ from .systems.registry import discover_games, folder_profiles
 from .themes import PALETTE as COLORS
 from .platforms import open_local
 from .gui_common import PROFILES
-from .console_menu import menu_label, profile_for_label
+from .console_menu import alphabetical, menu_label, profile_for_label
 
 
 # Shapes a dump can come in besides a machine's own extension (an archive, a raw dump, a Game Boy Color cartridge).
@@ -28,6 +28,15 @@ GENERIC_ROM_EXTENSIONS = ('.zip', '.bin', '.rom', '.gbc', '.sc')
 # The queue's columns and the keys of their captions (None: « ROM », the same in every language).
 QUEUE_CAPTIONS = (('title', 'game'), ('system', 'console'), ('video', 'video_timing'), ('size', None),
                   ('cover', 'cover'), ('status', 'conversion'))
+
+
+def _zipped_disc(path: Path) -> bool:
+    """A ZIP holding a CUE sheet (disc_zip): read from its directory only; one it refuses is still a disc."""
+    from .disc_zip import DiscZipError, sheet_in
+    try:
+        return sheet_in(path) is not None
+    except DiscZipError:
+        return True
 
 
 def rom_patterns() -> str:
@@ -141,8 +150,9 @@ class QueueMixin:
             self.messages.put(('log', self.tr('drop_unreadable')))
 
     def system_choices(self):
-        # The short menu label of each machine (console_menu.py), never its long name.
-        return (self.tr('automatic'), *(menu_label(profile) for profile in PROFILES))
+        # The short menu label of each machine (console_menu.py), never its long name; « Automatic » first, then the
+        # machines in the alphabetical order of their label.
+        return (self.tr('automatic'), *(menu_label(profile) for profile in alphabetical(PROFILES)))
 
     def system_display(self):
         return self.tr('automatic') if self.system_mode == 'auto' else menu_label(get_profile(self.system_mode))
@@ -407,6 +417,11 @@ class QueueMixin:
             return
         slow = any(getattr(profile, 'slow_to_identify', lambda path: False)(path)
                    for profile in folder_profiles() for path in paths[:8])
+        # A CHD is read through the converter's reader, built at its first use under the shared-setup lock, which a paused
+        # conversion may hold: never on the window's thread, always on the scan's worker (the Pause's fourth review, N1).
+        slow = slow or any(path.suffix.lower() == '.chd' for path in paths)
+        # A zipped disc is unpacked before it is recognised (disc_zip): never on the window's thread either.
+        slow = slow or any(path.suffix.lower() == '.zip' and _zipped_disc(path) for path in paths)
         if len(paths) <= 8 and not slow and not any(path.is_dir() for path in paths):
             before = len(self.items)
             self.add_paths(paths)
@@ -435,6 +450,11 @@ class QueueMixin:
             self.messages.put(('log', self.tr(key)))
 
         def worker():
+            from .core import outside_conversions
+            with outside_conversions():     # the window's own work: a batch's Pause and Stop leave the scan alone (S2)
+                scan()
+
+        def scan():
             try:
                 suspects, refused = [], set()
                 files, logs = self._expand_paths(paths, lambda count: state.update(found=count), self.cancel, notice,

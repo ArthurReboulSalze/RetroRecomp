@@ -6,9 +6,19 @@
 #include <SDL.h>
 #define main rr_unused_frontend_main
 #define RR_X68K_PAD_KEYS_CHECK 1     /* compile the adapter's reader of a game's reviewed pad keys (Pinball Pinball) */
+#define RR_X68K_SESSION_KEYS_CHECK 1 /* compile what a seat sends in a session (key_places_of), for the layout checks */
+/* The seat's keyboard layout. SDL 2 has no public call to change it, so every layout call of the frontend and its adapter goes
+ * through these two: SDL's own answer, unless a check puts in a layout of its own (seat_layout_on), so that the real code reads
+ * as on a US or an AZERTY seat (independent review of spec/x68-session-keys, 7 December 2026). */
+static SDL_Scancode harness_scan_of(SDL_Keycode key);
+static SDL_Keycode harness_key_of(SDL_Scancode scan);
+#define SDL_GetScancodeFromKey harness_scan_of
+#define SDL_GetKeyFromScancode harness_key_of
 #include "../native/x68000_reference/reference_host.c"
 /* The kit functions the harness drives directly (clang refuses implicit declarations). */
 #include "hostkit/hostkit_internal.h"
+#undef SDL_GetScancodeFromKey
+#undef SDL_GetKeyFromScancode
 #undef main
 static unsigned checks,failures;
 static bool harness_running=true;
@@ -46,6 +56,9 @@ static void layout_us(void){
     for(i=0;i<9;i++)key_at[SDL_SCANCODE_1+i]='1'+i;
     key_at[SDL_SCANCODE_0]='0';
     for(i=0;i<sizeof signs/sizeof signs[0];i++)key_at[signs[i].scan]=signs[i].key;
+    /* the keys every layout keeps (SDL gives them the same keycode everywhere) */
+    key_at[SDL_SCANCODE_RETURN]=SDLK_RETURN;key_at[SDL_SCANCODE_ESCAPE]=SDLK_ESCAPE;key_at[SDL_SCANCODE_BACKSPACE]=SDLK_BACKSPACE;
+    key_at[SDL_SCANCODE_TAB]=SDLK_TAB;key_at[SDL_SCANCODE_SPACE]=SDLK_SPACE;
 }
 static void layout_fr(void){
     layout_us();
@@ -59,6 +72,9 @@ static SDL_Scancode fake_scan_of(SDL_Keycode key){
     int scan;for(scan=1;scan<SDL_NUM_SCANCODES;scan++)if(key_at[scan]==key)return (SDL_Scancode)scan;
     return SDL_SCANCODE_UNKNOWN;
 }
+static int seat_layout_on;
+static SDL_Scancode harness_scan_of(SDL_Keycode key){return seat_layout_on?fake_scan_of(key):SDL_GetScancodeFromKey(key);}
+static SDL_Keycode harness_key_of(SDL_Scancode scan){return seat_layout_on?fake_key_of(scan):SDL_GetKeyFromScancode(scan);}
 static SDL_Scancode printable(unsigned id){return rr_x68k_printable_scan(id,fake_scan_of,fake_key_of);}
 static void sign_place_checks(void){
     layout_us();
@@ -96,6 +112,60 @@ static void pinball_pad_key_checks(void){
     ca.pad_key[SDL_SCANCODE_INTERNATIONAL1]=1;
     check(guest_key(RETROK_UNDERSCORE)&&!guest_key(RETROK_SLASH),"a control holding « _ » presses the X68000's « _ » and nothing else");
     memset(ca.pad_key,0,sizeof ca.pad_key);
+}
+/* A multiplayer session (independent review of spec/refresh-letters, 7 December 2026): the keys travel as places, so a QWERTY
+ * seat and an AZERTY seat that type the same text send the same bits, and every seat reads the same X68000 keys from them. */
+static void sent_by(void(*layout)(void),const SDL_Scancode*down,unsigned count,uint8_t*bits){
+    static Uint8 state[SDL_NUM_SCANCODES],places[SDL_NUM_SCANCODES];unsigned i;
+    layout();memset(state,0,sizeof state);
+    for(i=0;i<count;i++)state[down[i]]=1;
+    key_places_of(state,places,fake_scan_of,fake_key_of);rrhk_keys_pack(places,bits);
+}
+/* The X68000's 320 keys as a seat with this layout reads them from the session's keys, through the frontend's own code with the
+ * seat's layout in place: its session reader (session_key), or the old reading through the seat's layout (key_scan). */
+static void seat_matrix(void(*layout)(void),const Uint8*session,Uint8*matrix,int by_layout){
+    unsigned id,scan;layout();seat_layout_on=1;
+    for(id=0;id<320;id++){
+        scan=key_scan(id);
+        matrix[id]=(Uint8)(by_layout?scan!=SDL_SCANCODE_UNKNOWN&&session[scan]!=0:session_key(id,session));
+    }
+    seat_layout_on=0;
+}
+static void session_layout_checks(void){
+    /* « a », « m », « ; », « / », « 1 », Return, the space, the left arrow, the left Shift and the keypad's « - »: where each layout has them */
+    static const SDL_Scancode us[]={SDL_SCANCODE_A,SDL_SCANCODE_M,SDL_SCANCODE_SEMICOLON,SDL_SCANCODE_SLASH,SDL_SCANCODE_1,SDL_SCANCODE_RETURN,
+        SDL_SCANCODE_SPACE,SDL_SCANCODE_LEFT,SDL_SCANCODE_LSHIFT,SDL_SCANCODE_KP_MINUS};
+    static const SDL_Scancode fr[]={SDL_SCANCODE_Q,SDL_SCANCODE_SEMICOLON,SDL_SCANCODE_COMMA,SDL_SCANCODE_SLASH,SDL_SCANCODE_1,SDL_SCANCODE_RETURN,
+        SDL_SCANCODE_SPACE,SDL_SCANCODE_LEFT,SDL_SCANCODE_LSHIFT,SDL_SCANCODE_KP_MINUS};
+    static const unsigned typed[]={RETROK_a,RETROK_m,RETROK_SEMICOLON,RETROK_SLASH,RETROK_1,RETROK_RETURN,RETROK_SPACE,RETROK_LEFT,RETROK_LSHIFT,RETROK_KP_MINUS};
+    static Uint8 session[SDL_NUM_SCANCODES],seat_us[320],seat_fr[320],old_us[320],old_fr[320],all[SDL_NUM_SCANCODES],places[SDL_NUM_SCANCODES];
+    uint8_t bits_us[RRHK_SESSION_KEY_BYTES],bits_fr[RRHK_SESSION_KEY_BYTES];unsigned i,down=0,right=1;
+    sent_by(layout_us,us,sizeof us/sizeof us[0],bits_us);
+    sent_by(layout_fr,fr,sizeof fr/sizeof fr[0],bits_fr);
+    check(!memcmp(bits_us,bits_fr,sizeof bits_us),"session: a QWERTY seat and an AZERTY seat typing the same text send the same keys");
+    rrhk_keys_unpack(bits_fr,session);
+    /* the seat's layout reaches the frontend's code: on the AZERTY seat its own reading of « a » is the Q key */
+    layout_us();seat_layout_on=1;right=key_scan(RETROK_a)==SDL_SCANCODE_A;
+    layout_fr();right&=key_scan(RETROK_a)==SDL_SCANCODE_Q&&key_scan(RETROK_m)==SDL_SCANCODE_SEMICOLON;seat_layout_on=0;
+    check(right,"session: the frontend reads a US seat's and an AZERTY seat's own layout (the harness's seat layout)");
+    right=1;
+    seat_matrix(layout_us,session,seat_us,0);seat_matrix(layout_fr,session,seat_fr,0);
+    check(!memcmp(seat_us,seat_fr,sizeof seat_us),"session: a QWERTY seat and an AZERTY seat give the X68000 the same 320 keys");
+    for(i=0;i<sizeof typed/sizeof typed[0];i++)right&=seat_us[typed[i]];
+    for(i=0;i<320;i++)down+=seat_us[i];
+    check(right&&down==sizeof typed/sizeof typed[0],"session: the X68000 gets « a m ; / 1 », Return, space, left, Shift and keypad « - », nothing else");
+    seat_matrix(layout_us,session,old_us,1);seat_matrix(layout_fr,session,old_fr,1);
+    check(memcmp(old_us,old_fr,sizeof old_us)!=0,"session: read through each seat's own layout the two seats would differ (the fault this fixes)");
+    layout_us();
+    for(i=1,right=1;i<320;i++)right&=key_place(i)==key_scan_by(i,fake_scan_of,fake_key_of);   /* id 0: the fake layout's empty places */
+    check(right,"session: every seat reads the X68000's keys at the US places, its own layout aside");
+    /* A US seat sends its keyboard unchanged: the places are the US layout's own keys. */
+    layout_us();memset(all,0,sizeof all);
+    for(i=4;i<=100;i++)all[i]=1;
+    for(i=224;i<=231;i++)all[i]=1;
+    key_places_of(all,places,fake_scan_of,fake_key_of);
+    check(!memcmp(all,places,sizeof all),"session: a US seat's keys go as they are");
+    layout_us();
 }
 int main(void){
     int first,second;SDL_Joystick*virtual_pad[2]={0};SDL_JoystickID ids[2];unsigned i;
@@ -155,6 +225,18 @@ int main(void){
     SDL_SetModState(KMOD_LCTRL);
     check(!guest_key(RETROK_F8)&&!guest_key(RETROK_F9),"Ctrl+F8 and Ctrl+F9 are the host's save/load");
     SDL_SetModState(KMOD_NONE);
+    /* D55 (7 December 2026, Pinball Pinball): the bare M is the X68000's; Ctrl+M is the kit's Mute, and neither the M nor that Ctrl
+     * reaches the X68000, even with Ctrl let go first; once M is let go and pressed again it is the X68000's */
+    release_all();held()[SDL_SCANCODE_M]=1;
+    check(guest_key(RETROK_m)==1,"the bare M reaches the X68000");
+    release_all();held()[SDL_SCANCODE_LCTRL]=1;SDL_SetModState(KMOD_LCTRL);key_event(SDLK_m,KMOD_LCTRL);held()[SDL_SCANCODE_M]=1;
+    check(!guest_key(RETROK_m)&&!guest_key(RETROK_LCTRL),"Ctrl+M reaches neither the X68000's M nor its Ctrl");
+    held()[SDL_SCANCODE_LCTRL]=0;SDL_SetModState(KMOD_NONE);
+    check(!guest_key(RETROK_m),"Ctrl let go first: M stays the kit's until let go");
+    {SDL_Event up;memset(&up,0,sizeof up);up.type=SDL_KEYUP;up.key.keysym.scancode=SDL_SCANCODE_M;up.key.keysym.sym=SDLK_m;SDL_PushEvent(&up);}
+    held()[SDL_SCANCODE_M]=0;next();held()[SDL_SCANCODE_M]=1;
+    check(guest_key(RETROK_m)==1,"M let go and pressed again is the X68000's");
+    release_all();held()[SDL_SCANCODE_F8]=held()[SDL_SCANCODE_F9]=1;      /* as the checks below expect them */
     held()[SDL_SCANCODE_ESCAPE]=1;
     check(!guest_key(RETROK_ESCAPE),"frontend Escape cannot pause a game after a menu closes");
     key_event(SDLK_k,(SDL_Keymod)(KMOD_CTRL|KMOD_ALT));
@@ -297,7 +379,7 @@ int main(void){
     rrhk_close_pads();
     SDL_JoystickClose(virtual_pad[1]);SDL_JoystickDetachVirtual(second);
     SDL_JoystickClose(virtual_pad[0]);SDL_JoystickDetachVirtual(first);
-    sign_place_checks();pinball_pad_key_checks();
+    sign_place_checks();pinball_pad_key_checks();session_layout_checks();
     SDL_DestroyWindow(probe);SDL_Quit();
     printf("{\"suite\":\"SDL virtual controller and frontend callbacks\",\"checks\":%u,\"failures\":%u,\"keyboard_boundary_injection\":true}\n",checks,failures);
     return failures?1:0;

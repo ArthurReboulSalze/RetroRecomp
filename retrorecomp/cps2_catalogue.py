@@ -6,9 +6,10 @@ ROM region), recognised here only by its name, size and hashes. The CPS-B board 
 """
 from functools import lru_cache
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
+from . import catalogue_pins
 
 RESOURCE = 'assets/cps2-catalogue.json'
-SHA256 = 'cde0590fb55a434f2db90e71041722be2f27a850d38ab3405148a9e10c8da24e'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 4 * 1024 * 1024
 KEY_BYTES = 20
@@ -58,3 +59,9 @@ def supported(game: dict) -> bool:
 
 def unsupported_reason(game: dict) -> str:
     return '' if supported(game) else REASONS.get(game['reason'], 'This CPS-2 set is not supported yet.')
+
+
+def shared_catalogues() -> tuple:
+    """The catalogues whose tables a CPS-2 set names: the CPS-1's boards and mappers (cps1_board.descriptor)."""
+    from . import cps1_catalogue
+    return (cps1_catalogue,)

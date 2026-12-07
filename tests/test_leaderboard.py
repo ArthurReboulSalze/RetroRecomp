@@ -596,5 +596,47 @@ class SimpleEvent:
         self.widget = widget
 
 
+
+class UnsharedNumbers(OnACanvas):
+    """Arthur, 7 December 2026: a player who does not share their numbers (the service sends numbers = false and 0 games) shows
+    « – » in the Games column, with a « Not shared » hint; a sharer's real 0 stays 0."""
+
+    def test_a_dash_for_an_unshared_player_and_a_zero_for_a_sharer(self):
+        board = rows(900, 800)
+        board[0][0].update(games=0, numbers=True)          # shares, converted nothing yet
+        board[1][0].update(games=0, numbers=False)         # does not share: the service forced 0
+        self.app.draw_board_rows(self.canvas, board, 760, 'P1', {})
+        dashes = self.texts('board_unshared')
+        self.assertEqual(dashes, ['–'])
+        texts = [self.canvas.itemcget(item, 'text') for item in self.canvas.find_all() if self.canvas.type(item) == 'text']
+        self.assertEqual(texts.count('–'), 1)
+        self.assertIn(self.app.count_text(0), texts)                       # the sharer's 0
+        hint = self.canvas.tag_bind('board_unshared', '<Enter>')
+        self.assertTrue(hint)                                              # the hint
+        self.assertEqual(self.app.tr('board_not_shared'), 'Non partagé')
+        self.app.draw_board_rows(self.canvas, board, 760, 'P1', {})        # drawn again: one hint, not two
+        self.assertEqual(self.canvas.tag_bind('board_unshared', '<Enter>'), hint)
+
+
+    def test_the_hint_shows_under_the_hovered_row_of_a_scrolled_board(self):
+        board = rows(*range(990, 890, -10))                 # ten rows, two non-sharers far apart
+        for index in (1, 8):
+            board[index][0].update(games=0, numbers=False)
+        self.canvas.configure(height=120)
+        self.canvas.pack()
+        self.root.update()
+        self.app.draw_board_rows(self.canvas, board, 760, 'P1', {})
+        self.canvas.yview_moveto(0.5)                        # scrolled: the second non-sharer in view
+        self.root.update()
+        dashes = [item for item in self.canvas.find_withtag('board_unshared') if self.canvas.type(item) == 'text']
+        self.assertEqual(len(dashes), 2)
+        tip, real = self.canvas._unshared_hint, self.canvas.find_withtag
+        with patch.object(self.canvas, 'find_withtag', side_effect=lambda tag: (dashes[1],) if tag == 'current' else real(tag)):
+            left, top, height = tip.anchor()
+        box = self.canvas.bbox(dashes[1])
+        self.assertEqual(top, round(self.canvas.winfo_rooty() + box[1] - self.canvas.canvasy(0)))   # that row, where it shows
+        self.assertLess(height, 30)                                                                    # one row, not the union
+
+
 if __name__ == '__main__':
     unittest.main()

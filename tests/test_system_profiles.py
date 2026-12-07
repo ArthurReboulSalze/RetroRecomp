@@ -178,7 +178,7 @@ class ProfileDataTests(unittest.TestCase):
         self.assertTrue(get_profile('x68').capabilities.mouse and get_profile('x68').capabilities.keyboard)
         self.assertFalse(get_profile('cps1').capabilities.battery)
         self.assertEqual(get_profile('md').capabilities.guns, ('menacer', 'justifier'))
-        self.assertEqual(get_profile('snes').capabilities.guns, ('super_scope',))
+        self.assertEqual(get_profile('snes').capabilities.guns, ('super_scope', 'justifier'))   # Lethal Enforcers' Justifier (guns16, metadata)
         # The shared 16-bit host writes one quick-state family.
         self.assertEqual({get_profile(system).quick_state_family for system in ('md', 'snes', 'ng', 'cps1')},
                          {'rr16'})

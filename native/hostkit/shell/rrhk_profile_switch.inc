@@ -82,6 +82,7 @@ static bool base_only_key(const char *section, const char *key) {
     if (!strcmp(section, "fallbackrecording") || !strcmp(section, "mice") || !strcmp(section, "lightgun") || !strncmp(section, "wheel.", 6))
         return true;
     if (!strcmp(section, "neogeo.runtime")) return !strcmp(key, "aes");
+    if (!strcmp(section, "manettes")) return !strcmp(key, "pad_light");     /* D61: this PC's pads */
     const char *dot = strchr(section, '.');
     if (dot && dot > section && !strcmp(dot, ".options")) return !strcmp(key, "audio_device");
     /* [^.]+\.gamepad\.player\d+ */

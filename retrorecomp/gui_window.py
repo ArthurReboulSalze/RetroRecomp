@@ -32,6 +32,7 @@ from .gui_drawing import (
 )
 from . import tk_later
 
+HELP_SCREEN_SHARE = 0.6        # the Help window's height at most, of the screen's usable height (Arthur, 7 December 2026)
 
 
 class WindowMixin:
@@ -314,7 +315,6 @@ class WindowMixin:
             except tk.TclError:
                 pass
         self.panel_faces_update()           # the panel buttons' words are drawn in their pictures
-        self.log_caption.configure(text=self.tr('log_pane'))
         self.visible_switch.configure(text=self.tr('mp_visible'))
         # After the fonts followed the language: the fields keep room for their longest entry.
         self.size_header_fields()
@@ -793,12 +793,45 @@ class WindowMixin:
         width, height = body.winfo_reqwidth() + 2, body.winfo_reqheight() + 2
         for widget in (*rows, keys, players, foot, faq):
             widget.pack_forget()
+        # Arthur, 7 December 2026: it opened as tall as the screen. It opens at most 60 % of the screen's usable height (its content
+        # scrolls), centred on the window; resized, it keeps the player's size for the next time (help_window_size).
         room_width, room_height = screen_room(self.app)
-        if height > room_height:
+        shown = min(height, max(scaled(window, 320), round(room_height * HELP_SCREEN_SHARE)))
+        saved = getattr(self, 'help_size', None)
+        if saved:
+            width = max(scaled(window, 420), min(int(saved[0]), room_width))
+            shown = max(scaled(window, 320), min(int(saved[1]), room_height))
+        scroller.configure(width=body.winfo_reqwidth(), height=shown)
+        def fit_bar(event=None):
+            """The scroll bar only when the page is taller than the window shows."""
+            if not window.winfo_exists():
+                return
+            if body.winfo_reqheight() + 2 > scroller.winfo_height() > 1:
+                if not bar.winfo_ismapped():
+                    bar.pack(side='right', fill='y')
+            elif bar.winfo_ismapped():
+                bar.pack_forget()
+        def remember(event):
+            opened = getattr(window, 'opened_size', None)
+            size = (window.winfo_width(), window.winfo_height())
+            if event.widget is window and opened and size != opened:      # the player's own size, never the one it opened at
+                self.help_size = size
+            fit_bar()
+        if height > shown:
             bar.pack(side='right', fill='y')
-            width += bar.winfo_reqwidth()
-        scroller.configure(width=body.winfo_reqwidth(), height=min(height, room_height))
-        center_dialog(window, self.app, width, height, measured=True)
-        window.minsize(min(width, scaled(window, 420)), min(height, scaled(window, 320)))
+            if not saved:
+                width += bar.winfo_reqwidth()
+        center_dialog(window, self.app, width, shown, measured=True)
+        window.minsize(min(width, scaled(window, 420)), min(shown, scaled(window, 320)))
+        window.bind('<Configure>', remember, add='+')
+        def closed(event):
+            if event.widget is window and getattr(self, 'help_size', None):
+                try:
+                    save_preferences(self.preferences())
+                except (OSError, ValueError):
+                    pass
+        window.bind('<Destroy>', closed, add='+')
         window.deiconify()
+        window.update_idletasks()
+        window.opened_size = (window.winfo_width(), window.winfo_height())
         reveal()

@@ -280,8 +280,21 @@ class LeaderboardMixin:
             if title:
                 canvas.create_text(x, middle, text=elide(small_measure, title, right - x), anchor='w',
                                    fill=COLORS['muted'], font=small, tags=('board_title', *tags))
-        canvas.create_text(spans['games'][1] - round(10 * k), middle, text=self.count_text(entry.get('games', 0)), anchor='e',
-                           fill=colour, font=font, tags=tags)
+        # A player who does not share their numbers (the service sends numbers = false and 0 games): « – », with a hint, never a
+        # 0 that reads as « converted nothing » (Arthur, 7 December 2026); a sharer's real 0 stays 0.
+        shared = entry.get('numbers', True) is not False
+        if not shared:          # the whole cell carries the hint, not only the dash (5 px): the same colour as the pill under it
+            canvas.create_rectangle(spans['games'][0] + round(4 * k), middle - round(9 * k), spans['games'][1] - round(4 * k),
+                                    middle + round(9 * k), width=0,
+                                    fill=COLORS['selected'] if you else BOARD_ROW_FILL if index % 2 else canvas.cget('background'),
+                                    tags=('board_unshared', *tags))
+        canvas.create_text(spans['games'][1] - round(10 * k), middle, text=self.count_text(entry.get('games', 0)) if shared else '–',
+                           anchor='e', fill=colour if shared else COLORS['muted'], font=font,
+                           tags=tags if shared else ('board_unshared', *tags))
+        if not shared and not getattr(canvas, '_unshared_hint', False):
+            from .tooltips import Tooltip
+            # one hint per canvas: its tag outlives the redrawn rows; it shows under the hovered row (Tooltip.anchor)
+            canvas._unshared_hint = Tooltip(canvas, lambda: self.tr('board_not_shared'), item='board_unshared')
         for kind in ('gold', 'platinum', 'diamond'):
             x = spans[kind][0] + round(8 * k)
             picture = (pictures or {}).get('gem-' + kind)

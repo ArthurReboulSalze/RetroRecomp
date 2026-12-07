@@ -21,7 +21,7 @@ import subprocess
 from typing import Callable
 
 from . import disc_pack
-from .core import ASSETS, ROOT, ConversionError, follow_pin, run, serialized_setup, toolchain
+from .core import ASSETS, ROOT, ConversionError, core_process, follow_pin, run, serialized_setup, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args
 
 # The tag 1.4.3, the one the ScummVM runtime is built from (scummvm_build.FLAC_REV; tests/test_disc_encoder.py keeps the two equal): written here so that neither machine's stamp follows the other's file.
@@ -77,6 +77,7 @@ class Encoder:
                 process = subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
                 self._all.append(process)
+                core_process(process)         # the window's Pause and Stop reach it (U13)
                 line = process.stdout.readline().decode('ascii', 'replace').strip()
                 if not line.startswith(FORMAT_LINE):
                     raise ConversionError('The disc encoder does not answer.')
@@ -100,12 +101,14 @@ class Encoder:
         return self._ask(struct.pack('<Ii', 1 << 31 | len(block), sector) + block)
 
     def _ask(self, request: bytes) -> bytes:
+        from .core_budget import parked
         process = self._idle.get()
         try:
-            process.stdin.write(request)
-            process.stdin.flush()
-            length = process.stdout.read(4)
-            answer = process.stdout.read(struct.unpack('<I', length)[0]) if len(length) == 4 else b''
+            with parked():                  # the window's Pause suspends the worker: this conversion is held meanwhile
+                process.stdin.write(request)
+                process.stdin.flush()
+                length = process.stdout.read(4)
+                answer = process.stdout.read(struct.unpack('<I', length)[0]) if len(length) == 4 else b''
             if len(length) != 4 or len(answer) != struct.unpack('<I', length)[0]:
                 raise ConversionError('The disc encoder stopped.')
             return answer
@@ -126,4 +129,5 @@ class Encoder:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+            core_process(process, False)
         self._all = []

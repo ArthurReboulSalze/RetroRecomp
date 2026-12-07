@@ -78,6 +78,13 @@ python -B tools/prepare_publication.py --tracked
 python -B tools/check_doc_links.py --public
 ```
 
+`python -B tools/run_tests.py` runs the same unittest suite in parallel (one process per
+module, several at once): minutes instead of tens of minutes. A test that fails is run once
+more alone at the end; one that then passes is named as failing under load only. It runs below
+normal priority (`--normal-priority` to keep the normal class) and every process it starts is a
+test run with its own scratch data folder. It takes half the logical cores (`-j` or
+`RETRO_RECOMP_TEST_JOBS` for another number): a full run is a heavy job.
+
 Run `python -B tools/gui_smoke.py` after interface changes. Native changes
 require the relevant CPU, input and host self-tests (`tools/*_selftest.py`);
 some need a compiler or locally supplied ROMs and cannot run in the public CI

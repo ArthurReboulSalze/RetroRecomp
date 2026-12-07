@@ -19,10 +19,15 @@ void rr_menu_hints(SDL_Renderer *r,int ox,int oy,int unit,int x,int y,int availa
     {rr_menu_text_fit(r,ox,oy,unit,x,y,available,text,red,green,blue);}
 void rr_menu_header_compact(SDL_Renderer *r,int ox,int oy,int unit,const char *title,int icon)
     {(void)r;(void)ox;(void)oy;(void)unit;(void)title;(void)icon;}
+/* rrhk_bind registers the machine's own word table (native/retro_menu.c, rr_words_add): no table in a check */
+void rr_words_add(const char *const *rows,size_t count) {(void)rows;(void)count;}
 #endif
 void rrhk_notice(const char *text,Uint64 milliseconds) {(void)text;(void)milliseconds;}
 void rrhk_pad_unhide(int p) {(void)p;}
 bool rrhk_options_hidden(int p,int button) {(void)p;(void)button;return false;}
+void rrhk_pad_hide_held(int p) {(void)p;}                       /* D54: the screen-mode question hides what is held (rrhk_options.c) */
+void rrhk_pointer_hide_buttons(void) {}                           /* D54, rrhk_pointer.c */
+Uint32 rrhk_mouse_shown(Uint32 buttons) {return buttons;}        /* D54: no hidden mouse button in a check (rrhk_pointer.c) */
 void rrhk_combo_restore(bool gamepad) {(void)gamepad;}
 unsigned rrhk_combo_buttons(void) {return 0;}
 static int rrhk_stub_fullscreens;      /* Alt+Enter (D45) */

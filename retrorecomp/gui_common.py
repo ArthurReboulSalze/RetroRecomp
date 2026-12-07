@@ -168,6 +168,12 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'start_front_end', 'start_front_end_fullscreen',
                          # The front-end's actions menu, a wheel or the whole list: read by the front-end as it draws it.
                          'front_end_menu',
+                         # « Pad light » (HOST_KIT D61): the window lights its pads and copies it into the games' settings files.
+                         'pad_light',
+                         # Where the player left the handle between the list and the log (gui_panel), the list's share.
+                         'log_split',
+                         # The Help window's size the player left it at (gui_window.show_help), read when it opens again.
+                         'help_window_size',
                          # The « Box art not found » window (gui_covers): asked by the window, never by a converter.
                          'ask_missing_cover',
                          # « Convert at low priority » (run_priority): the window lowers the process while its line runs.
@@ -180,6 +186,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'multiplayer_auto_ready',
                          # The addresses added by hand on the Multiplayer window's Nearby page, never read by a converter.
                          'nearby_friends',
+                         # The online list's block list (tags of accounts, per host), never read by a converter.
+                         'online_blocked',
                          # Rounded corners of the window (Options), applied live by the window, never read by a converter.
                          'rounded_corners',
                          # The window's colour theme (Options, themes.py), read when the interface modules are imported.

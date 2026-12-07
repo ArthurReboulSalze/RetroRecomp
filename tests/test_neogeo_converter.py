@@ -112,7 +112,7 @@ class NeoGeoConverterTests(unittest.TestCase):
                 if '-9' in command:Path(command[-1]).write_bytes(b'UPX! packed')
                 return SimpleNamespace(returncode=1 if failure and '-t' in command else 0,stdout='',
                                        stderr='upx: packed-game.exe: Exception: compressed data violation')
-            with patch('retrorecomp.packing.subprocess.run',side_effect=run),patch('retrorecomp.packing.os',POSIX_OS),\
+            with patch('retrorecomp.packing._run_registered',side_effect=run),patch('retrorecomp.packing.os',POSIX_OS),\
                     patch('retrorecomp.packing.platform.machine',return_value='x86_64'):
                 notice=packing.compact_executable(game,log.append)
             return game,notice,log,record_candidate_validation(project,game,notice,rows)

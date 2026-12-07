@@ -20,6 +20,8 @@
  *   - "choice": a one-gun machine whose port 1 holds the gun or the pad (pointer_active): with the pad plugged the gun gets nothing, its
  *     page is not offered, the stick and A are the pad word's and port 2 is read; the gun plugged again, everything is back.
  *   - "gyro", "gyro2", "optional", "bluetooth", "pointer", "pictures": a pad's gyro and touchpad (D47, motion.inc beside this file).
+ *   - "light": a pad's light (D61), below motion.inc.
+ *   - "geometry": a gyro's degree and a touchpad's swipe the same on the screen across and down, and the reticle's size, on four machines.
  * Each case prints one JSON line; the Python side reads it with the [host] lines of stderr. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -333,7 +335,18 @@ static void three_script(void) {
     case 4: CHECK(!seen[2].fire && seen[2].start && rrhk_pad_word(2, frames) == 32); button(2, SDL_CONTROLLER_BUTTON_START, false);
         for (int d = 401; d < 404; ++d) { rrhk_mice_event(d, "Mouse", 0, 0, 1, 0); rrhk_mice_event(d, NULL, 0, 0, 0, 1); }
         at[2] = seen[2].x; rrhk_mice_event(403, NULL, 40, 0, 0, 0); break;
-    case 5: CHECK(seen[2].x == at[2] && calls[2] > 20); break;
+    case 5: CHECK(seen[2].x == at[2] && calls[2] > 20); button(2, SDL_CONTROLLER_BUTTON_A, true); button(2, SDL_CONTROLLER_BUTTON_START, true); break;
+    /* D54 (the fourth review's R2): the screen-mode question ends with the trigger and Start held (they answered it): neither is
+     * the gun's until let go, then a fresh press is */
+    case 6: CHECK(seen[2].fire && seen[2].start); rrhk_pad_hide_held(2); break;
+    case 7: CHECK(!seen[2].fire && !seen[2].start); button(2, SDL_CONTROLLER_BUTTON_A, false); button(2, SDL_CONTROLLER_BUTTON_START, false); break;
+    case 8: CHECK(!seen[2].fire && !seen[2].start); button(2, SDL_CONTROLLER_BUTTON_A, true); button(2, SDL_CONTROLLER_BUTTON_START, true); break;
+    case 9: CHECK(seen[2].fire && seen[2].start); button(2, SDL_CONTROLLER_BUTTON_A, false); button(2, SDL_CONTROLLER_BUTTON_START, false);
+        /* and the mouse's: a button down when the question ended is no one's until released */
+        rrhk_mouse_hide(SDL_BUTTON_LMASK);
+        CHECK(rrhk_mouse_shown(SDL_BUTTON_LMASK | SDL_BUTTON_RMASK) == SDL_BUTTON_RMASK);
+        CHECK(rrhk_mouse_shown(0) == 0 && rrhk_mouse_shown(SDL_BUTTON_LMASK) == SDL_BUTTON_LMASK);
+        break;
     default: break;
     }
 }
@@ -418,6 +431,112 @@ static bool border;
 static int border_menu, border_wait;
 static RrhkMachine machine;
 #include "motion.inc"
+
+/* "light" (D61, rrhk_light.inc): a pad's light, this run's choice forced to Dim orange. Pad 1 has a light (SDL's virtual SetLED, counted
+ * here): the kit sets it once as it opens the pad, never again each frame; Off sends 0,0,0; « Leave as it is » sends nothing, neither to
+ * the pads open nor to one plugged then (a DualShock 4 stand-in without a light: SDL refuses, the log says it waits for the full mode);
+ * Dim orange again lights them; a pad of Steam Input (vendor 0x28DE) is never sent a colour. The Bluetooth hint follows the choice. */
+static bool light_case;
+typedef struct { int calls; Uint8 rgb[3]; } LightSeen;
+static LightSeen light_seen[2];
+static int SDLCALL record_light(void *userdata, Uint8 red, Uint8 green, Uint8 blue) {
+    LightSeen *seen = userdata;
+    ++seen->calls; seen->rgb[0] = red; seen->rgb[1] = green; seen->rgb[2] = blue;
+    return 0;
+}
+static void plug_light(int k, Uint16 vendor, Uint16 product, LightSeen *seen) {
+    SDL_VirtualJoystickDesc desc;
+    SDL_zero(desc);
+    desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+    desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+    desc.naxes = SDL_CONTROLLER_AXIS_MAX; desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+    desc.vendor_id = vendor; desc.product_id = product;
+    desc.name = seen ? "Light pad" : "Unlit pad";
+    desc.userdata = seen;
+    if (seen) desc.SetLED = record_light;
+    const int index = SDL_JoystickAttachVirtualEx(&desc);
+    CHECK(index >= 0);
+    if (index < 0) return;
+    pad[k] = SDL_GameControllerOpen(index);
+    stick[k] = pad[k] ? SDL_GameControllerGetJoystick(pad[k]) : NULL;
+    CHECK(pad[k] != NULL);
+}
+static bool lit(const LightSeen *seen, int r, int g, int b) { return seen->rgb[0] == r && seen->rgb[1] == g && seen->rgb[2] == b; }
+static bool hint_on(void) { const char *hint = SDL_GetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE); return hint && !strcmp(hint, "1"); }
+
+static void light_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step) {
+    case 0:   /* opened by the kit at the start: lit once, the Bluetooth hint asked */
+        if (!wait_frames(2)) break;
+        CHECK(ui->pads[0] != NULL);
+        CHECK(light_seen[0].calls == 1 && lit(&light_seen[0], 13, 4, 0));
+        CHECK(hint_on() && rrhk_pad_light_full());
+        CHECK(!strcmp(rrhk_pad_light_value(), "Dim orange"));
+        ++step; break;
+    case 1:   /* thirty frames on: never sent again; then Off */
+        if (!wait_frames(30)) break;
+        CHECK(light_seen[0].calls == 1);
+        rrhk_pad_light_cycle();
+        CHECK(light_seen[0].calls == 2 && lit(&light_seen[0], 0, 0, 0));
+        CHECK(!strcmp(rrhk_pad_light_value(), "Off"));
+        ++step; break;
+    case 2:   /* Leave as it is: nothing sent; a DualShock 4 stand-in plugged now is opened and left alone */
+        rrhk_pad_light_cycle();
+        CHECK(light_seen[0].calls == 2 && !rrhk_pad_light_full());
+        CHECK(!strcmp(rrhk_pad_light_value(), "Leave as it is"));
+        plug_light(1, 0x054C, 0x09CC, NULL);
+        ++step; break;
+    case 3:
+        if (!wait_frames(3)) break;
+        CHECK(ui->pads[1] != NULL && SDL_GameControllerGetType(ui->pads[1]) == SDL_CONTROLLER_TYPE_PS4);
+        CHECK(light_seen[0].calls == 2);
+        CHECK(!hint_on());                                   /* the frame's sync no longer asks for the full mode */
+        rrhk_pad_light_cycle();                              /* Dim orange again: the pads open now take it */
+        CHECK(light_seen[0].calls == 3 && lit(&light_seen[0], 13, 4, 0));
+        CHECK(hint_on());
+        ++step; break;
+    case 4:   /* the stand-in goes; a pad of Steam Input takes its place */
+        if (!wait_frames(2)) break;
+        detach(1);
+        plug_light(1, 0x28DE, 0x11FF, &light_seen[1]);
+        ++step; break;
+    case 5:
+        if (!wait_frames(3)) break;
+        CHECK(ui->pads[1] != NULL);
+        CHECK(light_seen[1].calls == 0 && light_seen[0].calls == 3);
+        ++step; break;
+    default: break;
+    }
+}
+/* "geometry" (7 December 2026, the same rules on every gun machine): a degree of the gyro and a swipe of the touchpad move the same
+ * distance on the screen across and down, and the reticle is the same size on the screen, for a 2D machine with square pixels (a
+ * Master System, 256 x 192), one without (the NES, 256 x 240), a high-resolution one (640 x 480) and a 3D one (a PlayStation's 320 x 240
+ * aim, its picture drawn at 4x), each on a 16:9 screen with bars, in a 4:3 window and stretched. */
+static bool geometry_case;
+static void geometry_checks(void) {
+    static const int machines[][2] = {{256, 192}, {256, 240}, {640, 480}, {320, 240}};
+    static const SDL_Rect shown[] = {{240, 0, 1440, 1080}, {0, 0, 1024, 768}, {0, 0, 1920, 1080}};
+    for (size_t a = 0; a < sizeof machines / sizeof machines[0]; ++a)
+        for (size_t s = 0; s < sizeof shown / sizeof shown[0]; ++s) {
+            const int w = machines[a][0], h = machines[a][1];
+            const SDL_Rect *rect = &shown[s];
+            double dx, dy;
+            rrhk_motion_to_picture(0.01, 0.01, 0, 0, w, h, rect, &dx, &dy);          /* a gyro's 0.57 degree both ways */
+            const double across = dx * rect->w / w, down = dy * rect->h / h;     /* on the screen */
+            CHECK(SDL_fabs(across - down) < 1e-9);
+            CHECK(SDL_fabs(down - 0.01 / 0.262 * rect->h) < 1e-6);
+            rrhk_motion_to_picture(0, 0, 0.1, 0.1, w, h, rect, &dx, &dy);            /* a tenth of the touchpad both ways */
+            CHECK(SDL_fabs(dx * rect->w / w - dy * rect->h / h) < 1e-9);
+        }
+    int arm, width;
+    rrhk_reticle_size(3, 1080, &arm, &width); CHECK(arm == 24 && width == 3);    /* the default: 2.2 % of the height */
+    rrhk_reticle_size(3, 720, &arm, &width); CHECK(arm == 16 && width == 2);
+    rrhk_reticle_size(1, 1080, &arm, &width); CHECK(arm == 8 && width == 2);
+    rrhk_reticle_size(12, 1080, &arm, &width); CHECK(arm == 96 && width == 12);
+    rrhk_reticle_size(1, 200, &arm, &width); CHECK(arm == 1 && width == 1);      /* below 3 pixels long: 1 wide */
+    rrhk_reticle_size(1, 400, &arm, &width); CHECK(arm == 3 && width == 2);      /* from 3 pixels long: 2 wide (Arthur) */
+}
 static uint32_t drawn[2048 * 2048];
 static bool frame_at(SDL_Renderer *renderer, int *w, int *h) {
     SDL_GetRendererOutputSize(renderer, w, h);
@@ -462,25 +581,20 @@ static void border_tick(SDL_Renderer *renderer) {
         ui->border = 0; ++step; break;
     }
     case 4: { const SDL_Rect now = rrhk_game_rect(renderer); CHECK(SDL_RectEquals(&now, &plain[3])); ui->border = 3; border_wait = 0; axes(0, 32767, 0); ++step; break; }
-    /* Only while a gun aims: not while the pad does; back with the gun's trigger; and in a game whose gun is an option not once player 1
-     * plays with the pad, until a gun is taken up again. */
+    /* Set, it is drawn whatever aims (Arthur, 7 December 2026): while the pad aims, and in a game whose gun is an option while player 1
+     * plays with the pad. Until then it went away in both. */
     case 5:
         if (++border_wait < 4) break;
-        CHECK(!rrhk_border_room(1000)); axes(0, 0, 0);
-        rrhk_mice_event(301, "Gun A", 0, 0, 1, 0); rrhk_mice_event(302, "Gun B", 0, 0, 1, 0); border_wait = 0; ++step; break;
-    case 6:
+        CHECK(rrhk_border_room(1000) > 0); axes(0, 0, 0);                              /* the pad aims: the border stays */
+        machine.pointer_optional = true; ui->pointer_speed = 0; border_wait = 0; ++step; break;
+    case 6: if (++border_wait < 4) break; CHECK(rrhk_border_room(1000) > 0); button(0, SDL_CONTROLLER_BUTTON_A, true); border_wait = 0; ++step; break;
+    case 7:
         if (++border_wait < 4) break;
-        CHECK(rrhk_border_room(1000) > 0);
-        rrhk_mice_removed(301); rrhk_mice_removed(302); machine.pointer_optional = true; ui->pointer_speed = 0; border_wait = 0; ++step; break;
-    case 7: if (++border_wait < 4) break; CHECK(rrhk_border_room(1000) > 0); button(0, SDL_CONTROLLER_BUTTON_A, true); border_wait = 0; ++step; break;
-    case 8:
-        if (++border_wait < 4) break;
-        CHECK(!rrhk_border_room(1000)); button(0, SDL_CONTROLLER_BUTTON_A, false);
-        rrhk_mice_event(301, "Gun A", 0, 0, 1, 0); rrhk_mice_event(302, "Gun B", 0, 0, 1, 0); border_wait = 0; ++step; break;
+        CHECK(rrhk_border_room(1000) > 0); button(0, SDL_CONTROLLER_BUTTON_A, false);  /* the pad plays the game: it stays */
+        border_wait = 0; ++step; break;
+    case 8: ++step; break;
     case 9:
-        if (++border_wait < 4) break;
-        CHECK(rrhk_border_room(1000) > 0);
-        rrhk_mice_removed(301); rrhk_mice_removed(302); machine.pointer_optional = false; ui->pointer_speed = 5;
+        machine.pointer_optional = false; ui->pointer_speed = 5;
         ui->border = 0; ui->fullscreen = 0; ++step; break;
     case 10:  /* the page: thirteen rows at most, all reached, the choice kept in the base file */
         ui->menu = RRHK_MENU_PAGE; ui->row = 0;
@@ -496,6 +610,8 @@ static void border_tick(SDL_Renderer *renderer) {
 
 static bool run_frame(uint16_t p1, uint16_t p2) {
     last_p1 = p1;
+    if (light_case) { light_script(); ++frames; return true; }
+    if (geometry_case) { if (!step) { geometry_checks(); step = 1; } ++frames; return true; }
     if (choice) { choice_script(p1, p2); ++frames; return true; }
     if (three) { three_script(); ++frames; return true; }
     if (motion_case) {
@@ -538,6 +654,15 @@ int main(int argc, char **argv) {
     motion_two = !strcmp(name, "gyro2"); motion_optional = !strcmp(name, "optional"); bluetooth = !strcmp(name, "bluetooth");
     mouse_case = !strcmp(name, "pointer"); pictures = !strcmp(name, "pictures"); lone = !strcmp(name, "lone");
     motion_case = motion_two || motion_optional || bluetooth || mouse_case || pictures || lone || !strcmp(name, "gyro");
+    light_case = !strcmp(name, "light");
+    geometry_case = !strcmp(name, "geometry");
+    if (light_case) {   /* the choice of this run, as a player's (a test run leaves the pads alone otherwise) */
+#ifdef _WIN32
+        _putenv("RETRORECOMP_HOST_PAD_LIGHT=orange");
+#else
+        setenv("RETRORECOMP_HOST_PAD_LIGHT", "orange", 1);
+#endif
+    }
     if (motion_case) {   /* a GunCon (its second button its own), the gyro and touchpad of motion.inc's stand-in */
         machine.pointer = RRHK_POINTER_GUNCON; machine.pointer_trigger_only = false; machine.pointer_keeps_player2 = false;
         if (motion_two || lone) { machine.pointer = RRHK_POINTER_JUSTIFIER; machine.pointer_players = 2; }
@@ -547,11 +672,14 @@ int main(int argc, char **argv) {
     }
     lightphaser_reset(!two && !reload && !choice && !three && !motion_case, PHASER_OFFSET);
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");     /* a hidden window has no focus */
-    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two || choice || three || motion_two) plug(1); if (three) plug(2); }
+    if (light_case) { if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) plug_light(0, 0x2222, 1, &light_seen[0]); }
+    else if (SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) == 0) { plug(0); if (two || choice || three || motion_two) plug(1); if (three) plug(2); }
     const int code = rrhk_main(&machine, "Gun game", 2);
-    if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 37));
+    if (light_case) CHECK(step == 6);
+    else if (geometry_case) CHECK(step == 1);
+    else if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 38));
     else if (choice) CHECK(step >= 5);
-    else if (three) CHECK(step >= 6);
+    else if (three) CHECK(step >= 10);
     else if (absolute) CHECK(step == 9);
     else if (border) CHECK(step == 12);
     else if (two) {
@@ -588,7 +716,7 @@ int main(int argc, char **argv) {
     }
     printf("{\"case\":\"%s\",\"exit\":%d,\"frames\":%llu,\"checks\":%d,\"failures\":%d,\"failed\":\"%s\",\"reached\":%llu,"
            "\"hlatch\":%d,\"plain\":%d,\"precise\":%d,\"dpad\":%d,\"mouse_moved\":%d,\"fraction_moved\":%d,\"step\":%d}\n",
-           motion_case ? name : choice ? "choice" : three ? "three" : two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
+           motion_case || light_case || geometry_case ? name : choice ? "choice" : three ? "three" : two ? "two" : reload ? "reload" : "phaser", code, (unsigned long long)frames, checks, failures, failed, (unsigned long long)reached_frame,
            hlatch, plain_moved, precise_moved, dpad_moved, mouse_moved, fraction_moved, step);
     return 0;
 }

@@ -83,6 +83,47 @@ class FrontEndMixin:
         self.front_end_menu_control = box
         return box
 
+    def pad_light_row(self, parent):
+        """Options › Common: « Pad light » (HOST_KIT D61), Dim orange, Off or Leave as it is. Applied at once to the pads the
+        front-end and the converted-games list hold, and copied into every console folder's settings file, where F2 › Options
+        changes it too."""
+        from .paths import PAD_LIGHTS
+        row = ttk.Frame(parent)
+        row.pack(anchor='w', pady=(0, 8))
+        ttk.Label(row, text=self.tr('pad_light'), wraplength=260, justify='left').pack(anchor='w', pady=(0, 4))
+        names = {choice: self.tr('pad_light_' + choice) for choice in PAD_LIGHTS}
+        shown = tk.StringVar(value=names.get(self.pad_light.get(), names['orange']))
+        from .gui_options import fit_combobox
+        box = fit_combobox(ttk.Combobox(row, textvariable=shown, values=list(names.values()), width=18, state='readonly'))
+        box.pack(anchor='w')
+        self.wheel_guard(box)
+        box.bind('<<ComboboxSelected>>', lambda _event: self.change_pad_light(
+            next(choice for choice, text in names.items() if text == shown.get())))
+        self.option_controls.append((box, 'readonly'))
+        self.hint(box, 'tip_pad_light')
+        self.pad_light_control = box
+        return box
+
+    def change_pad_light(self, choice):
+        """The pads open now take it, and every console folder of the games keeps it (as the language is kept)."""
+        self.pad_light.set(choice)
+        for view in (getattr(self, 'front_end_view', None), getattr(self, 'compiled_view', None)):
+            controller = getattr(view, 'controller', None)
+            if controller is not None:
+                controller.light(choice)
+        from pathlib import Path
+        from .batch import system_output
+        from .gui_common import PROFILES
+        from .paths import save_game_pad_light
+        try:
+            output = Path(self.output.get()).expanduser()
+            for profile in PROFILES:
+                folder = system_output(output, profile.id)
+                if folder.is_dir():
+                    save_game_pad_light(folder, choice)
+        except (OSError, ValueError, tk.TclError):
+            pass        # a folder that cannot be written keeps its choice; the front-end's pads have the new one
+
     def played_memory(self):
         if getattr(self, 'front_end_memory', None) is None:
             from .front_end import Memory
@@ -203,10 +244,9 @@ class FrontEndMixin:
             self.front_end_view = FrontEndView(self, self.body)
         for widget in self.compiler_widgets:
             widget.grid_remove()
-        self.queue_actions.pack_forget()
+        self.queue_actions_show(False)
         self.count_label.pack_forget()
-        self.body.rowconfigure(1, weight=1, minsize=100)
-        self.body.rowconfigure(7, weight=0, minsize=0)
+        self.body_rows_queue()
         self.front_end_view.grid(row=1, column=0, rowspan=7, sticky='nsew')
         self.front_end_visible = True
         self.front_end_button.state(['pressed'])
@@ -230,11 +270,10 @@ class FrontEndMixin:
         self.front_end_visible = False
         self.front_end_button.state(['!pressed'])
         self.front_end_screen_button.pack_forget()
-        self.body.rowconfigure(1, weight=4, minsize=100)
-        self.body.rowconfigure(7, weight=2, minsize=52)
+        self.body_rows_queue()
         for widget in self.compiler_widgets:
             widget.grid()
-        self.queue_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
+        self.queue_actions_show(True)
         self.place_count_label()
         if (then or self.front_end_after) == 'collection':
             self.toggle_compiled_games()

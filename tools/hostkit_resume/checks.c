@@ -194,7 +194,20 @@ static int run(const RrhkMachine *m, const char *quit_at) {
     set_env("RETRORECOMP_HOST_RESUME_QUIT", quit_at);
     return rrhk_main(m, "Resume", 1);
 }
-static uint64_t file_value(const wchar_t *path) { uint64_t v = 0; return read_state(path, &v) == 0 ? v : (uint64_t)-1; }
+/* A state's value as the file holds it: the machine's own text, or that text packed by the kit (« RRZS », rrhk_pack.inc). */
+static uint64_t file_value(const wchar_t *path) {
+    uint8_t head[12];
+    FILE *f = rr_fopen(path, L"rb");
+    const bool packed = f && fread(head, 1, sizeof head, f) == sizeof head && !memcmp(head, "RRZS", 4);
+    if (f) fclose(f);
+    uint64_t v = 0;
+    if (!packed) return read_state(path, &v) == 0 ? v : (uint64_t)-1;
+    const size_t size = (size_t)head[8] | (size_t)head[9] << 8 | (size_t)head[10] << 16 | (size_t)head[11] << 24;
+    char text[64] = {0};
+    unsigned long long value = 0;
+    if (size >= sizeof text || !rrhk_unpack_file(path, sizeof head, text, size) || sscanf(text, "RRSTATE1 %llu", &value) != 1) return (uint64_t)-1;
+    return value;
+}
 
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
@@ -279,7 +292,12 @@ int main(int argc, char **argv) {
     /* 7. A deferred machine: requests reported by rrhk_state_done; a second close while saving does not cut the save. */
     {   RrhkMachine deferred = machine;
         deferred.state_file = deferred_file; deferred.state_deferred = true;
-        CHECK(run(&deferred, "30") == 0);                 /* loads the .last of scenario 6's machine (kept) */
+        /* the .last scenario 6's machine packed is refused (D60, the save menu's review S3: such a machine's runtime reads only
+         * its own file): nothing loaded, the game starts afresh */
+        CHECK(run(&deferred, "30") == 0);
+        CHECK(loads == 0);
+        CHECK(write_state(LAST, kept));                   /* the .last as such a machine writes it: unpacked */
+        CHECK(run(&deferred, "30") == 0);
         CHECK(loads == 1 && loaded_from == kept);
         const uint64_t deferred_saved = file_value(LAST);
         CHECK(deferred_saved == counter);

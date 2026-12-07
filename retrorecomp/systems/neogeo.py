@@ -104,6 +104,13 @@ class NeoGeoProfile(SystemProfile):
         from ..neogeo import validate_bios
         from ..paths import selected_bios_path
         settings['bios'] = validate_bios(selected_bios_path(options.get('ng_bios') or options.get('bios')))
+        # A MAME set's own catalogue record (a set added to the catalogue moves no other set: catalogue_record); a .neo
+        # cartridge is read without the catalogue.
+        if Path(item.path).suffix.casefold() != '.neo':
+            from .. import neogeo_catalogue
+            from ..catalogue_record import request_record
+            from ..neogeo import identify_set
+            request_record(settings, neogeo_catalogue, lambda path: identify_set(path, neogeo_catalogue.catalogue()), item.path)
 
     def knowledge_identity(self, item, settings: dict) -> str:
         # key(prepared cartridge, BIOS): a ZIP set not prepared yet has none, and so no record.

@@ -1,0 +1,30 @@
+diff --git a/backends/fs/packed/packed-options.cpp b/backends/fs/packed/packed-options.cpp
+index 837810e..8f77dd3 100644
+--- a/backends/fs/packed/packed-options.cpp
++++ b/backends/fs/packed/packed-options.cpp
+@@ -182,10 +182,10 @@ const Effect kPictureEffects[] = {
+ enum { kEffectSharp, kEffectScale2x, kEffectHq2x, kEffectLightScanlines, kEffectStrongScanlines, kEffectCrtFlat, kEffectCrtCurved };
+ 
+ // Ctrl+F3's looks, the kit's F3 (native/retro_menu.h rr_menu_look_*): an effect and, for a CRT look, the style it sets (the ids of
+-// native/scanlines.h: 0 soft, 1 sharp, 2 arcade, 3 light), from the lightest to the strongest, each flat then curved; -1 keeps the style.
++// native/scanlines.h: 0 soft, 1 sharp, 2 arcade, 3 light), light, soft, sharp, arcade (Arthur, 7 December 2026), each flat then curved; -1 keeps the style.
+ const struct { int effect, style; } kLooks[] = {
+ 	{kEffectSharp, -1}, {kEffectScale2x, -1}, {kEffectHq2x, -1}, {kEffectLightScanlines, -1}, {kEffectStrongScanlines, -1},
+-	{kEffectCrtFlat, 3}, {kEffectCrtCurved, 3}, {kEffectCrtFlat, 1}, {kEffectCrtCurved, 1}, {kEffectCrtFlat, 0}, {kEffectCrtCurved, 0},
++	{kEffectCrtFlat, 3}, {kEffectCrtCurved, 3}, {kEffectCrtFlat, 0}, {kEffectCrtCurved, 0}, {kEffectCrtFlat, 1}, {kEffectCrtCurved, 1},
+ 	{kEffectCrtFlat, 2}, {kEffectCrtCurved, 2}
+ };
+ 
+@@ -345,10 +345,11 @@ RetroRecompOptionsWidget::RetroRecompOptionsWidget(GUI::GuiObject *boss, const C
+ 
+ 	_crtStyleDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.CrtStyleText", text(kCrtStyle));
+ 	_crtStylePopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.CrtStyle");
++	// The kit's order (Arthur, 7 December 2026): Light, Soft, Sharp, Arcade, as Ctrl+F3 meets them; the tags stay the stored numbers
++	_crtStylePopUp->appendEntry(text(kStyleLight), 3);
+ 	_crtStylePopUp->appendEntry(text(kStyleSoft), 0);
+ 	_crtStylePopUp->appendEntry(text(kStyleSharp), 1);
+ 	_crtStylePopUp->appendEntry(text(kStyleArcade), 2);
+-	_crtStylePopUp->appendEntry(text(kStyleLight), 3);
+ 
+ 	_musicDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.MusicText", text(kMusic));
+ 	_music = new GUI::SliderWidget(widgetsBoss(), "RetroRecompOptions.Music", Common::U32String(), kMusicCmd);

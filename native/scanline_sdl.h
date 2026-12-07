@@ -180,7 +180,7 @@ static bool rr_look_lcd(SDL_Renderer *renderer, RrLook *look, SDL_Texture *textu
                         int kind, int panel) {
     if (!rr_look_lcd_fits(dst, source->w, source->h)) return false;
     const int key = kind == RR_LOOK_LCD ? -1 : panel;
-    const bool light = key == RR_PANEL_DMG;
+    const bool light = key >= 0 && rr_lcd_kind(key) == RR_PANEL_DMG;
     if (!look->grid || look->grid_w != dst->w || look->grid_h != dst->h || look->grid_sw != source->w || look->grid_sh != source->h ||
         look->grid_kind != key) {
         const int args[5] = {dst->w, dst->h, source->w, source->h, panel};

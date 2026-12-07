@@ -7,11 +7,12 @@ only by their names, sizes and hashes.
 from functools import lru_cache
 
 from .capcom_catalogue import files as capcom_files, load_catalogue
+from . import catalogue_pins
 
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 4 * 1024 * 1024
 RESOURCE = 'assets/sys24-catalogue.json'
-SHA256 = '3a0bf5228fbd5f62b64b3169fc6b36d15624dbff10032eae48f2f59ff4c3cac2'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 REASONS = {
     'bootleg_or_hack': 'Bootleg, modified and decrypted sets are outside the System 24 scope.',
     'not_working': 'This set is not working in its reference description.',

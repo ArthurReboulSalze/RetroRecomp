@@ -25,7 +25,7 @@ CHECKS = ('none', 'asking', 'same', 'other', 'missing', 'failed', 'no_report', '
 BLOCKING_CHECKS = ('other', 'missing', 'failed', 'no_report', 'rebuilt')   # a guest with one of these cannot be ready
 BACKS = ('ended', 'game_closed', 'pipe_lost', 'left', 'seat_left', 'seat_silent', 'host_closed', 'desync', 'boot_mismatch',
          'error', 'launch_failed', 'relaunch')     # relaunch: the host changed an option, the match starts again (ABI 9)
-NOTICES = ('chat_too_fast', 'bad_text', 'busy', 'bad_pick', 'wrong_key_attempts', 'firewall_blocked')
+NOTICES = ('chat_too_fast', 'bad_text', 'busy', 'bad_pick', 'wrong_key_attempts', 'firewall_blocked', 'ping_refused')
 # A game that refused one of the host's options (RRHK_REFUSED_OPTION, its text the option key), as the match driver says it
 # (lockstep.py: « the game refused (1): <key> »), in a match_over or a launch event's detail.
 REFUSED_OPTION = re.compile(r'the game refused \(1\): (\S+)')

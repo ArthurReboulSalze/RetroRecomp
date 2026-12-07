@@ -20,6 +20,8 @@
 #include "hostkit/hostkit_session.h"
 
 RrhkUi rrhk;
+#include "rrhk_light.inc"     /* D61: a pad's light, set once as it opens (shared with the converter's bridge, player_gamepad.c) */
+static int pad_light = RR_PAD_LIGHT_ORANGE;     /* [Manettes] pad_light in the base file: this PC's choice */
 static RrAutofire fire_state[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
 
 RrhkUi *rrhk_ui(void) { return &rrhk; }
@@ -121,6 +123,7 @@ static void default_letters(const RrhkMachine *m) {
 
 void rrhk_bind(const RrhkMachine *machine) {
     rrhk.machine = machine;
+    rr_words_add(machine->words, machine->word_count);      /* its own words, after the shell's catalogue (P4) */
     default_bindings(machine);
     if (machine->video_section) swprintf(rrhk.video_section, 64, L"%ls", machine->video_section);
     else swprintf(rrhk.video_section, 64, L"%ls.Video", machine->ini_section);
@@ -445,6 +448,18 @@ void rrhk_load_bindings(void) {
     rr_ini_get(options, L"audio_device", fallback, device, 300, base_read);     /* base-only (D36): this PC's output */
     if (rr_to_utf8(device, text, sizeof text)) snprintf(rrhk.audio_device, sizeof rrhk.audio_device, "%s", text);
     load_capabilities();
+    {   /* D61: base-only, this PC's choice; a test run leaves the real pads of the PC alone unless it asks for a choice */
+        const char *forced = getenv("RETRORECOMP_HOST_PAD_LIGHT");
+        wchar_t wide[16];
+        char value[16];
+        if (forced) pad_light = rr_pad_light_mode(forced);
+        else if (getenv("RETRORECOMP_HOST_TEST_FRAMES")) pad_light = RR_PAD_LIGHT_LEAVE;
+        else {
+            rr_ini_get(L"Manettes", L"pad_light", L"orange", wide, 16, base_read);
+            pad_light = rr_pad_light_mode(rr_to_utf8(wide, value, sizeof value) ? value : NULL);
+        }
+        rr_pad_light_hint(pad_light);
+    }
 }
 
 /* D48: the « Key » rows came after players had bound their pads. A default button of theirs that another control of this player has, or that a
@@ -629,6 +644,19 @@ static bool same_model(const char *a, const char *b) {
 /* The model of the pad each player held when it was unplugged, while that player stays free (its pad takes it back). */
 static char left_by[RRHK_MAX_PLAYERS][GUID_SIZE];
 
+/* D61: a pad the kit opens gets this PC's light at once; never again each frame. */
+static void pad_light_set(SDL_GameController *pad, int p) {
+    if (!pad || pad_light == RR_PAD_LIGHT_LEAVE) return;
+    const int outcome = rr_pad_light_apply(pad, pad_light);
+    if (outcome != RR_LIGHT_NONE)       /* an Xbox pad has none: nothing to say */
+        fprintf(stderr, "[host] pad %d light %s: %s\n", p + 1, rr_pad_light_keys[pad_light], rr_pad_light_said(outcome));
+}
+static SDL_GameController *open_pad(int index, int p) {
+    SDL_GameController *pad = SDL_GameControllerOpen(index);
+    pad_light_set(pad, p);
+    return pad;
+}
+
 void rrhk_open_pads(void) {
     const RrhkMachine *m = rrhk.machine;
     wheel_map_known();       /* a wheel that was set up is a pad too */
@@ -682,7 +710,7 @@ void rrhk_open_pads(void) {
     for (int p = 0; p < players; ++p) if (target[p] >= 0) {
         for (int q = 0; q < m->table_players && !now[p]; ++q)
             if (old[q] && SDL_GameControllerGetAttached(old[q]) && pad_id(old[q]) == list[target[p]].id) now[p] = old[q];
-        if (!now[p]) now[p] = SDL_GameControllerOpen(list[target[p]].index);
+        if (!now[p]) now[p] = open_pad(list[target[p]].index, p);
     }
     for (int q = 0; q < m->table_players; ++q) if (old[q]) {
         bool kept = false;
@@ -742,7 +770,7 @@ static void pin_pad(int p, const PadInfo *info) {
             rrhk.pads[q] = NULL;
             if (choice[q].mode == PAD_PINNED) { memset(&choice[q], 0, sizeof choice[q]); store_choice(q); }
         }
-    if (!chosen) chosen = SDL_GameControllerOpen(info->index);
+    if (!chosen) chosen = open_pad(info->index, p);
     if (rrhk.pads[p] && rrhk.pads[p] != chosen) SDL_GameControllerClose(rrhk.pads[p]);
     rrhk.pads[p] = chosen;
     choice[p].mode = PAD_PINNED;
@@ -863,14 +891,50 @@ uint16_t rrhk_pad_word(int p, uint64_t frame) {
  * kit's there). AltGr, which Windows says as Ctrl+Alt, is not Alt. */
 static bool alt_enter;
 static const SDL_Scancode alt_enter_keys[4] = {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT};
+/* D54: the keys down when the screen-mode question ended, each hidden from the game until it is let go (rrhk_hold_input). */
+static Uint8 held_back[SDL_NUM_SCANCODES];
+static bool any_held_back;
+/* The keys held as a menu closed into the game (the Enter that loaded a save, the Esc that closed a page): the menu's, kept
+ * from the game until each is let go. Port onto wave3: the same keys as D54's question (held_back), one array. */
+void rrhk_keep_held_keys(void) {
+    int count = 0;
+    const Uint8 *state = SDL_GetKeyboardState(&count);
+    for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { held_back[k] = 1; any_held_back = true; }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
+}
+const Uint8 *rrhk_keyboard_state(void);
+/* Every frame, read or not by the game: what was let go is the game's again, so a new press after it is never kept back. */
+void rrhk_kept_update(void) {
+    (void)rrhk_keyboard_state();
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) (void)rrhk_options_hidden(p, -1);
+}
 const Uint8 *rrhk_keyboard_state(void) {
     static Uint8 without[SDL_NUM_SCANCODES];
     const Uint8 *state = SDL_GetKeyboardState(NULL);
-    if (!alt_enter) return state;
-    if (!(state[alt_enter_keys[0]] | state[alt_enter_keys[1]] | state[alt_enter_keys[2]] | state[alt_enter_keys[3]])) { alt_enter = false; return state; }
+    if (alt_enter && !(state[alt_enter_keys[0]] | state[alt_enter_keys[1]] | state[alt_enter_keys[2]] | state[alt_enter_keys[3]]))
+        alt_enter = false;
+    if (any_held_back) {
+        any_held_back = false;
+        for (int k = 0; k < SDL_NUM_SCANCODES; ++k) {
+            if (held_back[k] && !state[k]) held_back[k] = 0;       /* let go: the game's again at its next press */
+            if (held_back[k]) any_held_back = true;
+        }
+    }
+    if (!alt_enter && !any_held_back) return state;
     memcpy(without, state, sizeof without);
-    for (int i = 0; i < 4; ++i) without[alt_enter_keys[i]] = 0;
+    if (alt_enter) for (int i = 0; i < 4; ++i) without[alt_enter_keys[i]] = 0;
+    if (any_held_back) for (int k = 0; k < SDL_NUM_SCANCODES; ++k) if (held_back[k]) without[k] = 0;
     return without;
+}
+/* D54: the screen-mode question ended: every key, pad button and mouse button down now was pressed for it (or held through it), never
+ * for the game: each is hidden from the machine until let go. */
+void rrhk_hold_input(void) {
+    int count = 0;
+    const Uint8 *state = SDL_GetKeyboardState(&count);
+    for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { held_back[k] = 1; any_held_back = true; }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
+    rrhk_pointer_hide_buttons();
+    SDL_GetRelativeMouseState(NULL, NULL);      /* a captured mouse's movement during the question is not the game's */
 }
 bool rrhk_alt_enter(const SDL_Event *event) {
     const RrhkMachine *m = rrhk.machine;
@@ -1013,6 +1077,23 @@ void rrhk_rumble_stop(void) {
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (rrhk.pads[p]) SDL_GameControllerRumble(rrhk.pads[p], 0, 0, 0);
 }
 
+/* D61: the « Pad light » row of F2 › Options: Dim orange, Off, Leave as it is, then Dim orange again. Kept in the base file (every
+ * game of this folder); the pads open now take it at once. « Leave as it is » touches nothing, the colour shown stays. */
+void rrhk_pad_light_cycle(void) {
+    pad_light = (pad_light + 1) % RR_PAD_LIGHT_MODES;
+    rr_pad_light_hint(pad_light);
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (rrhk.pads[p]) pad_light_set(rrhk.pads[p], p);
+    wchar_t wide[16];
+    if (!rrhk_base_write_ready() || !rr_from_utf8(rr_pad_light_keys[pad_light], wide, 16) ||
+        !rr_ini_set(L"Manettes", L"pad_light", wide, base_file))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+const char *rrhk_pad_light_value(void) {
+    static const char *const shown[RR_PAD_LIGHT_MODES] = {"Dim orange", "Off", "Leave as it is"};
+    return rr_tr(shown[pad_light]);
+}
+bool rrhk_pad_light_full(void) { return pad_light != RR_PAD_LIGHT_LEAVE; }
+
 void rrhk_toggle_rumble(void) {
     rrhk.rumble = !rrhk.rumble;
     if (!rrhk.rumble) rrhk_rumble_stop();
@@ -1070,11 +1151,12 @@ void rrhk_widescreen_toggle(void) {
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 
-/* D35: the CRT or LCD style's next value, named and kept in [<Console>.Video] crt_style / lcd_style. */
+/* D35: the CRT or LCD style's next (step 1) or previous (-1) value, named and kept in [<Console>.Video] crt_style / lcd_style.
+ * Both in F3's order (retro_menu.h rr_menu_style_step: light, soft, sharp, arcade; the soft LCD screen, the real one, the grid;
+ * Arthur, 7 December 2026). */
 void rrhk_look_style_next(bool lcd, int step) {
     int *value = lcd ? &rrhk.lcd_style : &rrhk.crt_style;
-    const int count = lcd ? RR_LCD_STYLES : RR_CRT_STYLES;
-    *value = ((*value + step) % count + count) % count;
+    *value = rr_menu_style_step(*value, step, lcd, lcd ? RR_LCD_STYLES : RR_CRT_STYLES);
     rrhk_notice(lcd ? rrhk_lcd_style_name(*value) : rrhk_crt_style_name(*value), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, lcd ? L"lcd_style" : L"crt_style", *value))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
@@ -1085,6 +1167,13 @@ void rrhk_crt_style_set(int style) {
     if (style < 0 || style >= RR_CRT_STYLES || style == rrhk.crt_style) return;
     rrhk.crt_style = style;
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_style", style))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+/* The LCD style an F3 look sets (the soft or the real screen), kept like the row's; F3 names the look itself. */
+void rrhk_lcd_style_set(int style) {
+    if (style < 0 || style >= RR_LCD_STYLES || style == rrhk.lcd_style) return;
+    rrhk.lcd_style = style;
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"lcd_style", style))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 
@@ -1109,7 +1198,8 @@ bool rrhk_filter_offered(int filter) {
 /* The style of the look the filter shows (rrhk_video.c): the CRT style, the panel of the LCD's real screen, -1 for the grid. */
 int rrhk_look_style(void) {
     const RrhkMachine *m = rrhk.machine;
-    if (rrhk.filter == RR_FILTER_LCD) return rrhk.lcd_style == RR_LCD_GRID ? -1 : m->lcd_panel ? m->lcd_panel() : RR_PANEL_TFT;
+    if (rrhk.filter == RR_FILTER_LCD)    /* a panel key (scanlines.h): the soft screen's is the panel + RR_PANELS */
+        return rrhk.lcd_style == RR_LCD_GRID ? -1 : (m->lcd_panel ? m->lcd_panel() : RR_PANEL_TFT) + (rrhk.lcd_style == RR_LCD_SOFT ? RR_PANELS : 0);
     return rrhk.crt_style;
 }
 

@@ -263,6 +263,11 @@ variables below, and the script needs a hidden-window test run besides. Host CPU
   words and sticks come from it alone (no keyboard, pad or autofire). A control the machine does not have, or a wrong line, refuses the run. A preference key that holds a blank (the Amiga's and the Atari ST's « Button A », the MSX's « Trigger A ») cannot be named here:
   give the pad word instead. Not covered: a computer's
   keyboard, a gun, a mouse, and the host-side actions (bit 0).
+* **An unpaced test run** (`RETRORECOMP_HOST_TEST_UNPACED=1`, with `RETRORECOMP_HOST_TEST_FRAMES`): the frames run back to back, each
+  one still run and presented; only the wait for the next 60 Hz period goes. The host kit's self-tests ask for it, because their
+  scripts count frames, not seconds. A check that measures the pacing (the timing report's `work_ms` in the capabilities
+  self-test) turns it off for its own run. Never read outside a test run. The session's ending message (3.5 s) can be shortened
+  only at build time (`RRHK_SESSION_ENDING_MS`): the session self-test's fake builds with 200 ms.
 
 ROM-free check: `tools/hostkit_capabilities_selftest.py` (a scene on the fake machine, thirteen scripts refused, the thread's CPU with and without waits, the percentiles).
 
@@ -331,6 +336,18 @@ merge, as on the real keypad), the open row's bit is bit 11, and the machine mas
 An adapter's own words are in the catalogue like the kit's: a row in `assets/locales/*.json` (`runtime`), `tools/build_languages.py`, then `rr_tr`. The
 rows some adapters kept in their own file, so that a new word moved no other machine's host stamp (`rrhk_text.h`, 22 November 2026, and the
 Amiga's own table), joined it in the release after 1.12.1.
+
+**A machine added after 1.15.0 keeps its own words apart** (stamps after 1.15.0, P4; Arthur, 7 December 2026). The shell's catalogue
+(`native/runtime_catalog.inc`) is a host input of every machine, so a word added there moves every host stamp. A word only one
+machine's adapter uses goes in the locales' section `runtime:<group>` (the group is the adapter's name), which
+`tools/build_languages.py` writes to `native/hostkit/words/<group>.inc`; the adapter `rrhk_<group>` includes
+`"hostkit/words/<group>.inc"` (`hostkit.stage` copies the table named after the adapter), names it in its `RrhkMachine` (`.words = RR_WORDS_<GROUP>_ROWS, .word_count =
+RR_WORDS_<GROUP>_COUNT`), and `rr_tr` searches it after the shell's catalogue: one lookup, two tables (`rr_words_add`,
+`native/retro_menu.c`), never a second lookup. The table is a host input of the machines that include it only. A word both the
+shell and a group would hold is refused by the generator, and a group's word named by any other file fails
+`tests/test_languages.py` (it would stay in English there). The Amiga, ColecoVision, Amstrad CPC and MSX adapters' own words
+(3 December) are in their groups since 1.15.0; a word several adapters share (the keypad, the computers' pieces) stays in
+the shell's catalogue.
 
 ## 3. Behaviour: one rule per divergence
 
@@ -487,8 +504,13 @@ X68000 too, without asking again**.
   tiles goes back to where F2 was pressed (the game, or the Pause menu); F2 closes everything at once. Under the tiles the kit
   names the selected one and, for a gamepad, the controller that player has. The pages themselves are unchanged in what they
   do (rows, bindings, combinations, the Gamepad row); Left/Right, Tab and the shoulder buttons still turn them. A page opened
-  another way (a computer's Ctrl+Alt+O) closes as before; since D31 the pad's Options button (Guide) opens the tiles. Five tiles
-  a line: a machine with three or four players gets two lines, and past two lines the tiles scroll (D31).
+  another way (a computer's Ctrl+Alt+O) closes as before; since D31 the pad's Options button (Guide) opens the tiles. **The main
+  page since 7 December 2026** (Arthur, on a NES: five tiles and one under them): **Controls, Display, Options**, the machine's own
+  pages (its DIP switches), **Saves** (D60), a match's tiles (Chat, Pass, Give, Sharing), **Restart, Quit**; F2 opens on Controls;
+  the lines balanced and centred: one line up to three tiles, else as few lines of at most five as hold them, at least two, the
+  first ones as full as the tiles allow (6: 3 + 3, 4: 2 + 2, 5: 3 + 2, 7: 4 + 3, 8: 4 + 4); past two lines the tiles scroll (D31).
+  The Controls sub-page keeps four tiles a line (two players a line). The capabilities self-test checks the order and the lines on
+  three machines (`hub_order_and_lines`).
 * <a id="d16"></a>**D16 — "Quit?" before the game closes** (owner's decision of 13 November 2026, 1.7.4), on every machine.
   **Esc in play** and the **Quit combination** (L3+R3 held one second by default, or the player's own) no longer close the game
   at once: the kit asks **Quit? No / Yes** in its own menu, drawn like every menu (never a window of the system), with **No**
@@ -810,12 +832,15 @@ X68000 too, without asking again**.
       his pick of 6 December 2026) (`rr_scanline_alpha_at`; the same formula at 85 gives the
       shell's strong scanlines exactly, 6 pictures of three games at 1080p and 4K, 0 pixel apart). F3 walks **looks**
       (`retro_menu.h` `rr_menu_look_*`), each a filter and, for a CRT look, the style it sets, in Arthur's order: sharp,
-      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles from the lightest to the strongest, each flat then
-      curved (Light, Sharp, Soft, Arcade: the plain picture's mean brightness kept on the three games, 91-96 %, 68-77 %,
-      66-75 %, and Arcade with the strongest mask and gaps), then the LCD screen on a handheld, then sharp again. The 3D
+      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles, each flat then curved, in the order Arthur set on
+      7 December 2026: Light, Soft, Sharp, Arcade (the plain picture's mean brightness kept on the three games: Light 91-96 %,
+      Soft 66-75 %, Sharp 68-77 %, Arcade with the strongest mask and gaps), then the LCD screen on a handheld, then sharp again. The 3D
       machines' Filter row walks the same looks without Scale2x and xBR. The CRT style row stays; the look F3 stands on is
-      found from the filter and the style (`rr_menu_look_at`), so a style chosen on the row is kept until F3 moves on. Filter 7
-      is unknown to an earlier export, which shows sharp pixels.
+      found from the filter and the style (`rr_menu_look_at`), so a style chosen on the row is kept until F3 moves on. Since
+      7 December 2026 (Arthur, on Alex Kidd) the row walks the styles in F3's order too, Light, Soft, Sharp, Arcade (it went
+      by the stored numbers, Light last): `rr_menu_style_step` reads that order from the same table, no list of its own. The
+      self-test's look-order script walks F3, the Filter row and the style row, both ways where they have two, on a 2D machine,
+      a handheld and a 3D machine. Filter 7 is unknown to an earlier export, which shows sharp pixels.
     * **LCD style** (`lcd_style`: 0 real screen, 1 grid), a row on the handhelds only. Filter 6 is now named « LCD screen ».
       **Real screen** draws the machine's panel (`RrhkMachine.lcd_panel`, `RRHK_PANEL_*`): a colour TFT (Game Boy Color,
       Game Boy Advance; the default when a machine names none) with a dark matrix and R G B columns in each cell; the Game
@@ -824,6 +849,20 @@ X68000 too, without asking again**.
       keeps a share of the last one shown (TFT 1/4, STN 0.45, DMG 1/2), once per game frame (`rrhk_video.c` `lcd_response`,
       a buffer of the kit's; the machine's picture is only read). It is drawn by stage 1 on every renderer (an overlay per
       size and a boost), so the LCD looks need no pass of their own. The grid is unchanged and has no slow response.
+    * **Soft screen** (`lcd_style` 2; Arthur, 7 December 2026: the real screen was « vachement hardcore », its tint and its
+      clipped boost damaging the colours). Each panel has a soft screen, its own row of `rr_lcd_panels` (a panel key: the
+      panel + `RR_PANELS`, `rr_lcd_kind` gives the panel back): about 30 % of the former real screen's matrix, columns and
+      slow response, with a small boost giving the light back, the colours almost untouched (Arthur's pick C of three). The
+      real screen of the colour panels was calmed the same day, still the strongest: TFT matrix 0.60, columns 0.84, boost 40
+      (were 0.50, 0.68, 110), half the tint; STN in the same proportions; DMG unchanged. The light kept depends on the picture,
+      because the boost clips the light parts. At three window pixels a cell, the mean of the shell's own drawing against the
+      plain picture (`.build/lcd-soft`): on Mario Kart Super Circuit's title screen, the real screen 70 % before and 77 % now,
+      the soft screen 93 % (the figures Arthur was shown); on white, 57 %, 70 % and 86 %; on mid grey, 81 %, 80 % and 96 %.
+      The review's 73 % and 89 % were the table's own reckoning for white, without the clipped boost. F3 walks the soft screen, then the real one (`retro_menu.h`: an LCD look sets its LCD style
+      as a CRT look its CRT style); the « LCD style » row goes soft screen, real screen, grid (`rr_menu_style_step`, from the
+      same table). The grid stays a choice of the row; F3 walks the table as it is and sets the soft or the real screen when it
+      reaches the LCD look, a saved grid included (Arthur, 7 December 2026: the plain order rather than a special case).
+      `lcd_style` 2 is unknown to an earlier export, which shows the real screen.
     * F3's notice names the look with its style (« CRT curved - Arcade »). Presentation only, as before: the session
       self-test now runs its look scenario in the arcade style. `RETRORECOMP_HOST_TEST_CRT_STYLE` and `_LCD_STYLE` set a
       hidden-window test run's styles. Checks: `tools/crt_look_selftest.py` (the soft numbers are the merged ones, each style
@@ -1132,9 +1171,11 @@ X68000 too, without asking again**.
     default. `rrhk_game_rect` places the picture in what remains, so the display modes, the machines' own placement, the looks,
     rotated cabinets, the aim and the reticle follow, and the machine's picture and digests do not move. The frame is drawn last
     (`rrhk_border_draw`), menus included, so that the gun keeps finding the screen. `[LightGun] border`, `border_color`, base-only.
-  * **Only while a gun aims** (review of 3 December 2026). Player 1's gun counts until its pad aims, or, in a game whose gun is an option, until a direction or a
-    fire button of the game is used; a movement or a click of the gun brings the border back. It is there at the start: a camera gun sees nothing
-    before it. The page says « while a gun aims » when the border is away for that reason.
+  * **Set, it is drawn whatever aims** (Arthur, 7 December 2026: he set the border, aimed with his pad's gyro, and saw none; « set to ON, the border
+    must show whatever is plugged in »). There is no detection of a camera gun: the row is the player's word. In fullscreen only (the row says
+    « (in fullscreen) » in a window), and only in a game whose gun is plugged (a pad in the gun's port: no gun, no border). From the review of
+    3 December 2026 to then it went away while the pad aimed, or while player 1 played a game whose gun is an option with the pad, and the row said
+    « while a gun aims ».
   * **An X11 device that gives positions without their limits** moves by their difference, as a mouse: where it points is not known.
   * **No vendor's software, driver or protocol**: recoil stays the gun's own.
   * **Set up once, for every console**: before Retro-Recomp starts a game, its console's base file receives the `[Wheel.<device>]` and `[LightGun]` sections it
@@ -1236,27 +1277,50 @@ X68000 too, without asking again**.
     the CPS-2 dial boards, horizontally) adds `rrhk_motion_mouse`'s whole counts and buttons to its mouse, captured or in its mouse-game profile. The SNES, Mega Drive,
     PlayStation and MSX mice are modelled by no machine yet: they get it the day one sets `session_mouse`. Both become this PC's aim or mouse counts before a match's
     LOCAL: every seat gets the same values and the session carries nothing new.
-  * **The gyro:** SDL's sensor events, integrated on the pad's own clock; turning left and right moves x, tilting up and down moves y. The average while the pad has been
-    still for half a second is taken off the next readings (the page: « Put the pad down a second to calibrate it »). On only while its row is on, a gun this pad aims
+  * **The gyro:** SDL's sensor events, integrated on the pad's own clock; turning left and right (yaw) or tilting to a side (roll) moves x, tilting up and down (pitch) moves
+    y. The roll since 7 December 2026: Arthur tilted the pad left and right and the crosshair hardly moved across, only the yaw being read; up and down was right.
+    SDL's axes: counter-clockwise around each axis seen from its positive end (y up, z toward the player), so a turn or a tilt to the left is positive and across is
+    `-(yaw + roll)`. The average while the pad has been still for half a second is taken off the next readings (the page: « Set the pad down a second to calibrate it »). On only while its row is on, a gun this pad aims
     or the game's mouse reads it, the window has the focus and no menu or pause is up. A pad changed or plugged back starts again and calibrates again.
   * **The touchpad** (DualShock 4, DualSense): a finger's movement moves the pointer, as a laptop's does; a finger put down moves nothing. Pressing it clicks: one finger the
     left button (a gun's trigger), two fingers the right one (a gun's second button). A touchpad button bound to one of the game's controls stays that control. No tap.
   * **Rows** (the end of the gun page; a mouse game's « Pointer » page, which joins the page ring and the tiles when player 1's pad has a gyro or a touchpad), kept in the
-    pointer section: Gyro (Off, 1 to 10; Off), Gyro while (Always, or a shoulder or stick button held), Gyro vertical (Not inverted, Inverted), Recentre (guns: a button that puts
-    the crosshair in the middle; none), Touchpad (Off, 1 to 10; 5). The gyro's rows show only where a pad has one, the touchpad's where a pad has one. In a game whose gun
+    pointer section: Gyro sensitivity (Off, 1 to 10; Off), Gyro while (Always, or a shoulder or stick button held), Gyro vertical (Not inverted, Inverted), Recentre (guns: a
+    button that puts the crosshair in the middle; none), Touchpad sensitivity (Off, 1 to 10; 5). Since 7 December 2026 (Arthur: « the numbers 1 to 9 mean nothing ») the
+    two speed rows are named sensitivity and their help line says what a higher one does: « Higher: less tilt needed », « Higher: shorter swipe. 2 fingers:
+    right »; the other gyro rows say « Set the pad down a second to calibrate it ». Every help line of these rows fits 42 characters in the five game
+    languages (Arthur, 7 December 2026: every pad text short; the long explanations are here and in CONTROLS.md). The gyro's rows show only where a pad has one, the touchpad's where a pad has one. In a game whose gun
     is an option, turning the gyro on turns the pad's aim on at its usual speed, and turning it off gives back what the player had. The precision button slows both.
     A gun takes the hold and recentre buttons and the touchpad's click from the pad, as its other buttons; a mouse game takes nothing from the pad, so a hold button
     there is still the game's too.
   * **Bluetooth:** a DualShock 4 or a DualSense shows neither until SDL puts it in its full mode, which takes a hint (`SDL_JOYSTICK_HIDAPI_PS4_RUMBLE`, `_PS5_RUMBLE`). The
-    rows show on such a pad, the touchpad as Off; the hint is set only once the player turns a row on (`full_mode`), and reset when both rows are off. SDL cannot put a
-    pad back: it stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects; the page says so. A pad behind Steam Input or
+    rows show on such a pad, the touchpad as Off; the hint is set once the player turns a row on (`full_mode`), and reset when both rows are off
+    (unless the pad light asks for it, [D61](#d61)). SDL cannot put a
+    pad back: it stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects; the page says so (« Bluetooth: turns on full mode »,
+    then « DirectInput loses the pad until reconnect »). A pad behind Steam Input or
     DS4Windows is an Xbox pad to SDL: no gyro, no touchpad, no row.
-  * **Scale** (guesses until a hand tries them): gyro 5, a turn of 20 degrees crosses the picture, or 10 mouse counts a degree; touchpad 5, a swipe across moves half the
-    picture, or 320 counts.
+  * **Scale, on the screen** (guesses until a hand tries them; `rrhk_motion_to_picture`): gyro 5, 15 degrees cross the shown picture's height and a degree moves as many
+    screen pixels across (20 degrees the width of a 4:3 picture), or 10 mouse counts a degree; touchpad 5, a full swipe moves 5/3 of the picture's height, so four
+    fifths of the touchpad cross a 4:3 picture (half a picture a swipe until Arthur's Shooting Gallery, 7 December 2026, made him swipe twice), or 320 counts.
+    **Why on the screen** (Arthur, 7 December 2026: « up-down is right, left-right too slow » on a 16:9 screen): before, both axes were a share of the picture's width
+    in the machine's pixels. On a Master System (256 x 192 at 4:3, square pixels) that was already the same distance on the screen both ways, so the screen's 16:9 and
+    the bars at its sides were not his cause: the yaw-only reading above was. But on a machine whose pixels are not square it was not: the NES (256 x 240 at 4:3) moved a
+    fifth less down than across, a stretched picture or a 4:3 window changed it again. Now the movement is reckoned in screen pixels, a share of the height the picture is
+    shown at (`rrhk_game_rect`), then turned into the machine's pixels by each axis's own scale: one degree, or one width of the touchpad, is the same distance on the
+    screen across and down whatever the machine, the screen's shape, a window, a stretch or the bars. No separate across/down balance is needed after that; none is
+    offered. **Smooth** (7 December 2026, the same try: the crosshair moved by jerks): the touchpad scans at its own rate, not the frames', so one frame got two
+    readings and the next none; each frame now gives the average of its movement and the frame before's (`rrhk_motion_sync`): the same distance, evenly,
+    half a frame later (about 8 ms at 60 frames a second). The gyro (250 readings a second) is given as read: 4 or 5 readings a frame, each timed on the pad's clock.
+    **The gyro's hops** (7 December 2026, Arthur after the touchpad's fix): no threshold and no rounding in the gyro's path (the crosshair is kept in fractions of the
+    machine's pixels), but the reticle was drawn at whole pixels of the machine, about 5.6 screen pixels on a 1080-line screen for a Master System: a slow turn of a third
+    of a pixel a frame showed a jump every third frame. The reticle of a pad's crosshair is now drawn between pixels (display only, `fine` in `rrhk_pointer.c`); the
+    machine is still given whole pixels, the Light Phaser's own grain, so the shot lands where it did. No smoothing was added to the gyro: no lag.
   * **The stick as a pointer, one function** (`rrhk_stick_travel`, hostkit.h): nothing inside D1's threshold, then the travel past it, round, in integers so that every seat of
     a match agrees. The gun page, the computers' pad-as-mouse and the CD-i's pointer read it; before, there were three copies, the computers' per
     axis (a square). No rest calibration of the stick: the threshold is half the travel, far above a worn stick's offset. **Proof:** `tools/hostkit_guns_selftest.py`, cases `gyro`, `gyro2`, `optional`, `bluetooth`, `pointer` (SDL's events pushed for virtual pads,
-    the pads' gyro and touchpad stood in for). Not proved: that SDL turns a real sensor on, the axes' signs, the feel. The pads tried by a hand are named in CONTROLS.md.
+    the pads' gyro and touchpad stood in for; `gyro` also checks a tilt to the right moving across as far as a turn), `geometry` (a degree and a swipe the same distance
+    on the screen both ways, and the reticle's size, for a Master System, the NES, a 640 x 480 machine and a PlayStation's 320 x 240 aim, each on a 16:9 screen with
+    bars, a 4:3 window and stretched). Not proved: that SDL turns a real sensor on, the axes' signs, the feel. The pads tried by a hand are named in CONTROLS.md.
 * <a id="d48"></a>**D48 — A key of the machine on a control of the pad** (a player's request, Arthur, 3 December 2026). On the computers (ZX Spectrum, Amstrad CPC, MSX, MSX2, MSX2+,
   Amiga, Atari ST, X68000) each control of a player presses the joystick, as ever, or one key of the machine. `native/hostkit/shell/rrhk_padkeys.inc`, included by `rrhk_menu.c`.
   * **Two links, not one.** F2's binding (a button, or a PC key, presses a control) does not change. What the control presses is new: `rrhk_pad_keys` gives a frame's pad word without
@@ -1350,8 +1414,13 @@ X68000 too, without asking again**.
     one after a copy was loaded: a load put the PPU back but not the raster journal the picture is drawn from (the sprite-overflow
     flags the drawing walk writes came from the same wrong field). Since the SNES fix (`rr_sn_raster_rebase`, « Super Nintendo: the
     first picture after a state load » in UPGRADES) the same smoke shows 0 differing pictures, and `rrhk_snes.c` offers rewind.
-* <a id="d54"></a>**D54 — Screen refresh: the desktop's or the game's** (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
-  row name B). An options row after F4, « Screen refresh: The desktop's / The game's », one choice for every game of this PC
+* <a id="d54"></a>**D54 — Real full screen: ON / OFF** (first named « Screen refresh: the desktop's or the game's », then « Full screen: Borderless / Real (the game's rate) ») (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
+  row name B; renamed twice on 7 December 2026: Arthur looked for it in vain on Alex Kidd, then found neither name plain enough). An
+  options row of the Graphics part, right after F4 Display, « Real full screen: ON / OFF » (French « Plein écran réel : OUI / NON »,
+  the ON / OFF words of every other row; OFF is borderless, the desktop's rate; ON, the game's rate), with no note under it (Arthur,
+  7 December 2026: a row that says what it does has none; a note only where the row alone would mislead, as short as can be). Wayland
+  keeps « Not on this system ». Its notices say the same words: « Real full screen: OFF » (a refusal, followed by the display mode
+  F4 or Alt+Enter then gives) and « Real full screen: ON, kept ». Offered on every machine with the kit, one choice for every game of this PC
   (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, so one choice for the games of a games folder,
   never in a game's own settings). With « the
   game's », full screen (F4, Alt+Enter, a saved mode) sets the screen to the desktop's resolution at the game's rate (50 Hz for a PAL
@@ -1361,7 +1430,25 @@ X68000 too, without asking again**.
   one seat), nor with Sync to display on Variable refresh (the screen already follows the game; the row says « Not with Variable
   refresh »). 59 and 60 are one family (Windows reports a 59.94 Hz mode as 59). A mode this games folder never kept asks for any key
   or button within 10 s and otherwise goes back to the desktop's by itself (the player may see nothing); a kept mode is remembered
-  (`[Interface] screen_rate_ok`). Windows gives the desktop's mode back when the program ends, a crash or a kill included; X11 keeps
+  (`[Interface] screen_rate_seen`). The question has its own two plates in the middle of the screen, drawn over the picture, the
+  menus, the F2 tiles and the notices at every frame while it waits (`rrhk_refresh_draw`, just before the present), and its 10 s
+  start with the first presented frame that shows it (Arthur's first try, 7 December 2026: he never saw it; the cause is not
+  established, and both suspects are closed; his base file then held a kept mode no question was ever seen for, case (a)). No
+  press counts before the question was presented 3 times and for 1.5 s (a screen takes 1 to 3 s to lock on a new mode), and only
+  frames of a window neither hidden nor minimised and holding the keyboard count: SDL 2 stamps an event when it pumps it, not when it
+  was pressed, so what was pressed during the black screen of the change is dropped, a key already down then counts only once let
+  go and pressed again, a repeat and a modifier alone (Alt, Ctrl, Shift, the Windows key) never count. Escape, F4, Alt+Enter and
+  Alt+F4 mean « the desktop's rate, now » at any moment, say it (« Full screen: back to borderless ») and then do what
+  they always do (Alt+F4 only closes the window: it no longer cycles a display mode on the way out); only another key or a pad
+  button keeps the mode. While the question is up the machine waits as behind a menu: no pad word, no key, the computers' player
+  blocked (their mouse's movement drained), the pad's speed, rewind and quick-state combinations closed; so no press made for it
+  reaches the game. When it ends, every key, pad button (read from the pad itself, each given back once let go) and mouse button
+  still down is hidden from the game until let go, and a captured mouse's movement is dropped (`rrhk_hold_input`). The press that answers goes no further (the Enter that keeps the mode does
+  not flip the row back). A question never presented goes back to the desktop's by itself 15 s after its own 10 s. One log line says
+  when it was shown and one how it ended (kept by which key, refused by which key, not answered in time, never shown, cancelled and
+  why). A question never outlives its mode: F4, a session, another display, another mode (a kept one included) or a mode that could
+  not be set takes it off. The mode kept is remembered as `screen_rate_seen` (not the earlier `screen_rate_ok`, which a build whose
+  question could be answered unseen wrote; D54 was never released, so that key is simply not read). **Off by default, never by itself**: only the row turns it on. Windows gives the desktop's mode back when the program ends, a crash or a kill included; X11 keeps
   a changed mode after a crash (a guard follows the Linux check). Sync to display (D30) then measures the
   screen again and locks a 50 Hz game it could not lock on a 60 Hz desktop. Named by what it gives rather than « exclusive »: on Windows
   SDL changes the monitor's mode and keeps the flip presents of the borderless window, so no latency is promised and none was measured.
@@ -1370,14 +1457,19 @@ X68000 too, without asking again**.
   on this system »), and
   in a hidden-window test run. The desktop's mode comes back with the window, with « the desktop's », when the game closes, and when it
   loses the keyboard (SDL minimizes it). `native/hostkit/shell/rrhk_refresh.inc`. Self-test: `tools/hostkit_capabilities_selftest.py`
-  (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back).
+  (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back;
+  `refresh_countdown_checks` and `refresh_confirm_script`: the countdown; the question's gold counted in the frame being presented
+  and gone with it; a press pushed through SDL's queue before the question was seen dropped, a repeat refused, a fresh press kept;
+  the way back 1.5 s after the first frame that showed it).
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
-* <a id="d56"></a>**D56 — The F1 page: the function first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
-  6 December 2026; D55 is held by the bundle branch's « Switch game » tile). The head is centred, RETRO-RECOMP in block letters and
-  « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « Function [key] » (G4: the key's cap at the end), two
+* <a id="d56"></a>**D56 — The F1 page: the key first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
+  6 December 2026; the key first since 7 December 2026, Arthur on a NES's page: « F1 Help », « Shift+F1 Restart »; the options list
+  keeps its rows' name first, the key at the end). The head is centred, RETRO-RECOMP in block letters and
+  « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « [key] Function », two
   items a line in two columns; an item wider than a column takes the whole line and the next narrow one fills a line left with a
-  free column. The lines keep their catalogue form (« F5  Reduce sprite flicker », several keys joined by « | »), so the machines'
+  free column; the items stay short enough for half a line in the five game languages (« F5  Flicker reduction », its state on the
+  options list). The lines keep their catalogue form (« F5  Flicker reduction », several keys joined by « | »), so the machines'
   `help_lines` and their translations are read as before. Under the keys, **IN THIS GAME** (only when there is something to say):
   each gun the game reads and what aims it now, the wheel and the pedals of a cabinet (D50, `rrhk_special_now`), where the coins go
   (player 1's key and button of the control named « Coin ») and, on a computer, « Whole keyboard to the game: Ctrl+Alt+K »
@@ -1409,7 +1501,7 @@ X68000 too, without asking again**.
     plates, notices, the chat and a computer's keypad keep their size. `retro_menu.c` keeps the font of the unit used before, so
     a frame that draws at both sizes swaps two textures instead of building one.
   * **One list (G2, G3, G4).** The options are one list in three titled parts, GRAPHICS, MISC, OPTIMISATIONS, with RETRO-RECOMP
-    centred over « Options » (`rrhk_menu_title`). Graphics: F3's Filter, CRT style, LCD style, F4 Display, Screen refresh (D54),
+    centred over « Options » (`rrhk_menu_title`). Graphics: F3's Filter, CRT style, LCD style, F4 Display, Full screen (D54),
     Screen format, Sync to display; on a machine with graphics options (D14) the machine's options, Filter, CRT style and CRT picture
     come first and Restore defaults closes the part (no graphics page, tile or place in the ring any more; F3 opens the list on
     its first row and closes it). Misc: Settings (D36), Language, Autofire, Vibration, Sound, Volume, Audio filter, Output device, a
@@ -1426,9 +1518,19 @@ X68000 too, without asking again**.
   * **Precision (G10).** `RrhkMachine.precision`: a machine whose exact paths are selectable (rule 13) sets it; the row « Precision
     mode », first of Optimisations, with « Everything exact, without the shortcuts. » under it, changes the run: in a match no
     seat changes it (a guest: « Set by the host in multiplayer »; the host: « Not during a multiplayer game », until the first
-    machine that sets it brings the host's relaunch). It never undoes an unlock: those stay rows of their own. **No machine sets it yet**: the precision inventory
-    (6 December 2026) finds no exact path a player could select today but the Atari ST's timer D row, which stays its machine's own;
+    machine that sets it brings the host's relaunch). It never undoes an unlock: those stay rows of their own. The precision inventory
+    (6 December 2026) found no exact path a player could select then but the Atari ST's timer D row, which stays its machine's own;
     each machine joins with its specialist when its exact path is behind a runtime option.
+    - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
+      game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
+    - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,
+      so « everything exact » is never claimed where it is not; NULL keeps the shell's. The 32X says « Exact paths on the Mega Drive
+      side; the SH-2 unchanged. » (`retrorecomp/s32x_patch.py`). `tools/hostkit_capabilities` checks both notes.
+    - **The NES** (7 December 2026, `rrhk_nes.c`: its `--exact`, `rr_nes_exact`): a toggle applies at once and loses nothing, through
+      the machine's in-process snapshot (saved, the flag flipped, loaded back; no reset), and is kept in the game's settings
+      (`[NES.Machine] precision_mode`; [NES.md](NES.md#the-reference-machine---exact)).
+    - **The Super Nintendo** (7 December 2026, kept in `[SNES] precision`): its PPU's pinned resolver and sampler, and its APU's
+      clock-by-clock time. Neither changes a picture or a sample, so on that machine a seat's choice cannot part a match.
   * **A key fixed on the way.** The MSX family's « Sprite flicker reduction » row (`RRHK_ROW_SPRITES`) had the key of the kit's CRT
     style row (D35, `SDL_NUM_SCANCODES + 22`) since 27 November 2026, so the row changed the CRT style; it is `+ 3` now.
   * Self-tests: `tools/hostkit_capabilities_selftest.py` (`full_script`: the graphics rows in the list, their values, Restore
@@ -1436,6 +1538,7 @@ X68000 too, without asking again**.
     graphics page; `precision_script`: the Precision row, and the panel at 66 % of a 1536 x 1152 window drawn on a software
     renderer, the game untouched around it), `tools/hostkit_profiles_selftest.py` (Settings, first row of Misc),
     `tools/hostkit_guns_selftest.py` (the ring's pictures).
+  The options list's footer (Arthur, 7 December 2026: « two lines for nothing ») puts its three hints on one line, « Enter / A: change | </>: page | Esc: close », the arrows written « </> » in every language, when that line fits the list's 228 units in the language shown (all five game languages do at release, German the tightest at 222); otherwise the two former lines. The line above keeps the page's notices; the footer stays the same whether a notice or a row's hint stands there or not, so the last line never changes under the player's eyes. A computer's row of function keys has its own, longer hint: two lines in every language. The capabilities self-test checks each case in the five languages (short texts). The F1 page measures every text against the room it is drawn in (a key's column, the whole line, « In this game », a machine's own lines) and the self-test fails on one that would be squeezed, in the five languages, on a console with a gun, an arcade board and a computer (Arthur, 7 December 2026: lines ran into the second column). Its long items were shortened so they sit two to a line: « Esc  Close / Quit », F2 in French, Spanish and German, F6 in Italian and Spanish, F8 and F9 in German.
 * <a id="d58"></a>**D58 — The ring goes through the F1 page** (Arthur's G5, RECAP « En jeu » C, 6 December 2026: « Gauche/Droite fait le
   tour de toutes les pages utiles : les joueurs, le volant, le pistolet quand il est actif, les pages de la machine, les options et la
   page F1 »). The ring of Left/Right, LB/RB and the D-pad is each player's keyboard and gamepad, the wheel and pedals where offered (D46),
@@ -1475,6 +1578,25 @@ X68000 too, without asking again**.
     the Spectrum, CTRL at an MSX boot, a fire key elsewhere). The few frames between the Ctrl press and the F key cannot be taken back: Ctrl is the
     guest's own key and a game may read it in that time. Ctrl is taken only when it is what made the key the host's: on the Spectrum (whose F keys are the host's with or without Ctrl) a
     SYMBOL SHIFT held while F8 is tapped stays held.
+  * **The kit's own keys under Ctrl too** (the lead's decision of 7 December 2026, after Arthur's X68000 Pinball, where M muted the
+    sound and the review of that change). With the game's controls on the keyboard, every key no control takes reaches the computer
+    (`rrc_guest_key`), so in play on a computer (`keyboard_pad`) the bare M, backquote, Tab and Backspace are the computer's, and the
+    kit's are **Ctrl+M** (Mute), **Ctrl+`** (Max speed), **Ctrl+Tab held** (Fast-forward) and **Ctrl+Backspace held** (Rewind, and
+    taken from the guest only where the machine offers Rewind): `rrhk_kit_chord` (`hostkit.h`), one definition for the kit
+    (`rrhk_kit_press`, `rrhk_events.c`) and the adapter. On a machine whose keyboard uses Ctrl itself (`kit_keys_alt`: the ZX
+    Spectrum, where Ctrl is SYMBOL SHIFT and Right Ctrl the default Fire) they are **Ctrl+Alt+S** (sound), **Ctrl+Alt+`**,
+    **Ctrl+Alt+T held** (turbo) and **Ctrl+Alt+R held**, letters no Ctrl+Alt chord of the computers uses (H, O, Q, K, F, M, Y,
+    Enter, PageUp, PageDown and Backspace are taken; `hostkit_padkeys` checks no kit chord meets one), and the plain Ctrl chords
+    are the guest's. The computer's adapter keeps such a key and its Ctrl from the
+    guest until each is let go (`kit_key_host`, `rrc_kit_taken`, as the function keys' latch); the X68000's own keyboard
+    (`reference_host.c`) reads the same latch. In a menu, where the guest reads no key, the bare M and backquote act as well; with
+    full typing (Ctrl+Alt+K) the whole keyboard, Ctrl included, is the guest's. In a multiplayer session on a computer the Ctrl forms
+    apply too (the « sessions unchanged » of the first version meant the consoles and the arcade boards). The help says the forms of
+    the machine (and Ctrl+Alt+Y for the chat in a session). The other plain letters of the kit were looked at: K and Delete act only in
+    the Controls page, P only in a quit combination the player sets, and no computer binds Pause to a key by default. The consoles and
+    the arcade boards keep the bare keys. Self-tests: `bare_keys_script` (a computer and a console: bare, with Ctrl, in a menu);
+    `tools/hostkit_padkeys_selftest.py` (the chord never reaches the guest, Ctrl let go first; Ctrl+M on the Spectrum and
+    Ctrl+Backspace without Rewind are the guest's); `tests/x68000_controls_harness.c` (the same on the X68000).
   * **The same words everywhere.** `rrhk_ctrl_keys` puts `Ctrl+` before the function keys a text names (help page, options rows, the notice of the
     fallback hints) while `rrhk_fkeys_guest()` holds; it holds with the row on the computer's keys and also with full typing (Ctrl+Alt+K), where
     F1-F10 are the guest's whatever the row says. F12 acts as the menu only from a real key press, never from an options row: the row « F12 Record
@@ -1494,6 +1616,123 @@ X68000 too, without asking again**.
     host shortcut and the guest's Ctrl; `computer_fkeys_script` also checks the row « F12 Record fallback hints » (`feedback_row_script`).
   * **Not decided here.** In full typing (Ctrl+Alt+K) Ctrl+F1-F12 still reach the kit, so a game that reads Ctrl+F keys itself cannot
     have them; if Arthur wants those to reach the guest in full typing, the host would then have F12 and the Ctrl+Alt chords only.
+* <a id="d60"></a>**D60 — The save menu** (a player's request, 6 December 2026, popcar2's pull request 15, ported on 7 December). A tile of F2's main page, « Saves »,
+  after Controls, Display, Options and the machine's own pages (Arthur's order of 7 December 2026, D15; it was the first tile, the
+  one F2 selected as it opened: F2 now opens on Controls); the opening plate says « F2: Menu ». A row of tiles at the bottom: the quick save first (« Q »: loaded there, never written, so F8's
+  file is only F8's), then ten numbered slots, five shown at once; the selected one also shown large, with its date and time. Each picture's
+  frame takes that picture's own shape, so no bar is drawn beside it (an empty slot: the game's picture shape as shown now). Left/Right choose; Enter (A) loads, or saves in an empty numbered slot; S (X) saves; Delete (Y) deletes a numbered slot (its files kept by an Undo step, as a save's); Up reaches Undo and Redo, above the row on
+  the left, whose line says what the focused one would do. Every slot is written and read by the machine's own `state_file`, so a
+  slot is exactly what F8 writes and F9 reads (`<state>.slot<N>`), served at the same safe boundary as F8/F9 (`saves_serve`, divergence
+  12). Its picture (`<state>.slot<N>.shot`; F8 writes `<state>.shot`) is the machine's own frame as `pixels()` gives it, at its
+  visible size, never the window, a filter or a scale: « RRSS », version 3, width, height, the shape the player saw (×10000), the time,
+  its state's tag (the state file's size and its last four bytes), then 0xFFRRGGBB words, little-endian, packed as a zlib stream; a
+  picture whose tag is not its state's (another save's, after a crash between the two renames) is shown as « No picture » (versions
+  2 and 1, without a tag, are still read). Every state the kit saves (F8,
+  the slots, Undo's, the last session) is packed the same way (`native/hostkit/shell/rrhk_pack.inc`, the screenshots' deflate with
+  fixed codes and its reader): « RRZS », version 1, the machine's own state's size, then the machine's own file as a zlib stream,
+  unpacked beside the state for a load (`<state>.raw`) and checked by its Adler-32. A file without « RRZS » (saved before) is read
+  as it is; a machine whose state is served later (`state_deferred`: the Master System, the Game Gear) writes its own file unpacked and
+  refuses a packed one before its runtime reads anything (its runtime keeps its own quick file and ignores the path it is given). A 264 KB NES state becomes about
+  5 KB, a 1.3 MB Super Nintendo state about 170 KB, a picture about 15 KB. The packing takes a few milliseconds for a small state
+  and grows with its size and content: on a development bench (a busy PC, not an official figure), 1.3 MB in 2 to 30 ms and 8 MB
+  in 15 to 200 ms. So F8 in play packs a state or a picture of 1 MB or more on a thread of its own (the game's frame pays only the
+  machine's own write and a copy); F9, the menu, the last session and the game's end wait for it first, and a crash before it is
+  written keeps the former quick save. A load's Undo step keeps no picture (none is shown). The packer looks at 24 earlier places
+  for each match, as the screenshots always did. The menu draws it with nearest-neighbour scaling and that shape. Undo and Redo hold up to
+  sixteen steps of the run, each its own inverse: a save's step swaps the slot's files with the ones it replaced (files only, at once);
+  a load's step saves the game as it is now and loads the one kept before the load (`<state>.undo<N>`; served at the boundary, then
+  back to the game like F9). A new step drops what Redo held; Undo's files are removed when the game ends (not when a machine reopens in the same process). A slot is whole at every moment of a save, an Undo or a Redo (the review's S1): the new state is written beside it, the former one copied for Undo, then the new one renamed over the slot, so a crash or a kill leaves its former state or its new one. What a run that ended early left (a step's state, a new state not yet renamed in) is sorted at the next run's first step: removed when a slot holds the same bytes, else kept aside as `<state>.kept<N>`; the spare copies go. The kit keeps the newest eight
+  (`kept0` the oldest, `kept7` the newest, the oldest dropped past eight) and the page says once « Kept a save from an interrupted
+  session: kept<N> », first on its line (rename one to `.slot<N>` to load it). Every rename is tried again a few times a few milliseconds apart
+  (a program holding the file for a moment: an antivirus, an indexer, a sync client), an Undo or a Redo stopped after half its swap is
+  finished at the next press, never erased, and every file the kit writes (states, pictures, Undo's copies) is flushed before its
+  rename, so a power cut leaves the former file or the new one, never an empty one (about 1.5 to 4 ms more a file on the development
+  PC's SSD). A packing behind the game that fails says « Cannot save game state » as soon as it ends. Offered out
+  of a session and where state requests are served at once: not on a `state_deferred` machine (the Master System, the Game Gear). A
+  machine whose guest owns the loop (`driven`) closes the menu as it asks, as F8/F9 wait for the menus to close there. For every
+  menu, not this one alone: the keys and pad buttons held as a menu closes into the game (the Enter or A that loaded a slot, which is
+  Start in most games) stay the menu's until each is let go (`rrhk_keep_held_keys`, on D54's hold of the keys and pad buttons
+  pressed for the screen-mode question, beside D45's Alt+Enter and the Options combination's hold).
+  `native/hostkit/shell/rrhk_saves.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`saves_script`: a save with its
+  picture's size and pixels, Undo and Redo of a save, a load, Undo and Redo of the load, the quick save neither written nor loaded
+  when empty, the page's notice drawn on its hint line, no Saves on a `state_deferred` machine, a packed state whose size its file
+  could not give refused, F1 over the page). The page is drawn in the 66 % panel (D57) and says its own notices on its last line
+  while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
+* <a id="d63"></a>**D63 — In a window, the picture fills it, at whole pixels** (Arthur, 7 December 2026, Mario Kart Super Circuit
+  in a 1041 x 661 window: « quand je suis en mode fenetre ... le jeu colle a la fenetre ... sur toutes les consoles ... si je resize la
+  fenetre, ca marche, mais j'ai toujours ce bord »; his choice among three: the window fitted to the game; then: the nearest
+  pixel-perfect size). In the window the picture keeps the whole pixels of D2, placed as full screen's Pixel mode places it (the
+  same rule in both, computers' non-square pixels included), and the **window is sized to a whole multiple of it**, so the picture
+  fills it with no band:
+  * **the sizes** are found by asking the placement itself (`placed_mode`, mode 0): its rectangle in a very large output and in one a
+    pixel short of it give the step (the picture at 1x); each multiple that the screen's usable area holds (the frame counted) is a
+    size, the smallest output that gives it (a Master System keeping its scale from its full 256 columns while a game blanks the left
+    one: that column is counted, a few pixels of band then remain on its sides);
+  * **after the player's resize**, once it is over: `SDL_WINDOWEVENT_RESIZED` only notes that one happened, the frame loop snaps the
+    window 250 ms after the last one, on its real size (`SDL_GetWindowSize`, never an event's payload: Windows queues a drag's
+    events, each with the dragged side moved and the other at its start). The side that moved most against the size the window
+    had settled at before the drag (a corner: the larger change) chooses the nearest multiple; never under 1x; when the next one
+    does not fit, the largest that does;
+  * **when the picture's shape changes** (a game's own video mode, the Master System crop, the 16:9 option), once the new shape has
+    held half a second: the multiple of the new picture nearest the window's height (the same multiple when the picture's height is
+    the same: a Mega Drive at 256 or 320, 16:9; a picture twice as tall, a PlayStation's 640 x 480, half as many, so the window
+    keeps its size);
+  * **at the opening**, the largest multiple whose height the opening size holds;
+  * moved back inside the usable area when it would pass its edge;
+  * **on another screen** (`SDL_WINDOWEVENT_DISPLAY_CHANGED`), the multiple nearest its height that this one holds;
+  * the refit key is the picture's shape **and its step at 1x**, so an interlaced mode (the same shape, twice the step: a PlayStation,
+    a Mega Drive) refits too; the window's minimum is lowered to 1x where a machine set a larger one (the computers' 400 x 340);
+  * the sizes are output pixels turned into the window's own units (a scaled Wayland or macOS screen: two output pixels to one);
+  * a drag that pauses with the button still held (systems that send a drag's events live) is not snapped until it is let go.
+  The kit's own sizes are kept as they are (a remembered size, back from full screen, a computer's `player.cfg`):
+  `rrhk_window_kit_resize` makes the RESIZED events they bring only record the size. A picture larger than the usable area at 1x
+  is not snapped. Nothing changes in full screen, in a maximised window (its size is the screen's: bands remain on two sides), or in
+  a test run at a fixed size (`RETRORECOMP_HOST_TEST_WINDOW`); a window snapped to half the screen by Windows is resized to a
+  multiple (and so leaves the snap) once the snap's resize is over. **Proof:** the capabilities self-test, `window_fit_script`
+  (drags played as Windows reports them, a 320 x 240 picture: from 2x, the right edge past half a step to 3x, 960 x 720; the bottom
+  edge to 2x; a corner to 3x; past the screen, the largest multiple a 1024 x 768 area holds, 3x; below 1x, 1x; a size the kit sets
+  kept as it is) and `window_shape_script` (16:9 read back at the opening: 854 x 480, 2x; back to 4:3: 640 x 480, the same 2x), the
+  picture filling the window each time; then another screen (back to the nearest multiple), 1x under a larger minimum, twice
+  the step (a 3x window to 1x of the doubled picture). The scaled screens and the held button are not reached by the self-test.
+* <a id="d62"></a>**D62 — The reticle, the same size on every screen** (Arthur, 7 December 2026, Shooting Gallery: « tiny »; « the same size on screen on every machine
+  that has a gun, whatever its resolution »; « from 3 pixels long, 2 wide »). `rrhk_reticle_size` (`rrhk_pointer.c`): the arms are a share of the height the picture is
+  shown at, 7.4 thousandths a step of the gun page's Size row (its default 3: 2.2 %, 24 screen pixels on a 1080-line picture; 1 is 8, 12 is 96), never the machine's
+  pixels, so a Master System, a NES, a PlayStation at 640 x 480 or drawn at 4x, and an arcade board show it alike. The arms are 1 pixel wide below 3 pixels long, then
+  2, then one more every 8 (24 long: 3 wide). The dot is two thirds of an arm across. The Size row keeps its ranges (Master System 1 to 5, NES 1 to 8, others 1 to 12)
+  and its saved values, now as this scale. The Master System's former-file reader no longer sets size 1 when the former file names no dot size (it made every new
+  player's Light Phaser reticle 1). Every gun machine: the Master System's Light Phaser, the NES Zapper, the SNES Super Scope and Justifier, the Mega Drive's and
+  Mega-CD's Menacer and Justifier, the PlayStation's GunCon and Justifier, the arcade boards' guns (System 16/18, System 24, System 32, the X and Y Boards,
+  Konami), and the Sinden copies. **Test runs only:** `RETRORECOMP_HOST_TEST_WINDOW=<w>x<h>`, `RETRORECOMP_HOST_TEST_AIM=<x>,<y>` or `centre` (gun 1's reticle there)
+  and `RETRORECOMP_HOST_TEST_CAPTURE=<file.bmp>` (the output as drawn, reticle included, the last 16 frames) give before/after pictures. **Proof:**
+  `tools/hostkit_guns_selftest.py`, case `geometry`; captures of Shooting Gallery and Die Hard Trilogy 2 before and after.
+* <a id="d61"></a>**D61 — A pad's light** (Arthur, 7 December 2026: a DualShock 4 stayed Sony's white; « a very dim orange, to save the
+  battery and to show it is in Retro-Recomp; off if that cannot be »). **Pad light: Dim orange** (the default) **/ Off / Leave as it is**, a row of
+  F2 › Options on every machine, near the end of Misc after the sound's rows (moved there on 7 December after Arthur's look at Alex
+  Kidd's page); one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
+  a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › Common for its front-end and its converted-games list, and
+  copies it into every console folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
+  a game stays.
+  * **One file** (`shell/rrhk_light.inc`, SDL only): the kit (`rrhk_input.c`, at each pad it opens) and the converter's bridge
+    (`native/player_gamepad.c`, `rr_player_pads_light`) include it. Set once as a pad opens and again when the choice changes, never each
+    frame. A pad SDL gives a light (`SDL_GameControllerHasLED`) or a Sony pad (`SDL_CONTROLLER_TYPE_PS4`, `_PS5`) is sent the colour:
+    13, 4, 0 (about 5 % of full; Arthur's DualShock 4 showed 32, 10, 0 with the right hue but far too bright), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
+  * **Bluetooth:** SDL lights a DualShock 4 only in its full mode, so the choice (other than « Leave as it is ») asks for D47's hint; SDL
+    keeps the colour asked before and gives it as the mode turns on, and a DualSense gets it after its own connection animation. The cost is
+    D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row has no
+    note (Arthur, 7 December 2026: no note under a row that says what it does); this page, CONTROLS and the converter's help say both
+    in full.
+  * **Not given back on exit:** SDL cannot read a pad's colour, so the one before is unknown; the pad keeps ours until it is switched off or
+    unplugged, or another program sets its own.
+  * **Steam Input, DS4Windows:** a pad Steam Input holds is Steam's virtual pad (vendor 0x28DE): no colour is sent, and stderr says
+    « not ours: a Steam pad, or Steam Input holds it » (the vendor is also a Steam Deck's or Steam Controller's), never an error; a pad
+    in DS4Windows' Xbox mode has no light to SDL, and a pad without one is not logged.
+  * **Matches:** each seat lights its own local pads with its own choice; colours per player are a later idea, not planned.
+  * **A test run** (`RETRORECOMP_HOST_TEST_FRAMES`) leaves the PC's pads alone unless `RETRORECOMP_HOST_PAD_LIGHT` names a choice.
+  * **Proof:** `tools/hostkit_guns_selftest.py`, case `light` (SDL virtual pads whose SetLED is counted: once at the open, never again in
+    sixty frames, Off, nothing for « Leave as it is » even for a pad plugged then, a DualShock 4 stand-in said to wait for its full mode, a
+    Steam Input pad never sent a colour, the hint following the choice, the base file); `tests/test_front_end.py` (the Options row, the copy
+    into the folders, the bridge's call). Not proved: a real pad's light, how dim it looks, Bluetooth, Steam's hold. Arthur's DualShock 4 is
+    the proof.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
@@ -2012,7 +2251,7 @@ Divergences, for this family:
 | 4 audio open flags and period | **pending**: the stereo ring opens as before (48,000 Hz, 256 samples, format and frequency change allowed) |
 | 5 callback ring | decided (D5): it was one; see above for the two implementations |
 | 6, 7, 8 Windows set, vsync, window rectangle | decided (D3), **applied to every kit console** in this phase: the hints of the Master System host (render scale, XInput, per-monitor DPI — on a Windows display scaled above 100 % a kit window is no longer enlarged by Windows, so it opens physically smaller than in 1.6.2 at the same integer scale, a visible change on every kit console, Direct3D 11 and the joystick thread on Windows, the vsync hint elsewhere) before `SDL_Init`, the renderer line on stderr, the window position and size kept when going fullscreen and back and across a restart of the guest. F4 from Pixel to Fit no longer calls `SDL_SetWindowFullscreen` (it was a no-op). Not persisted across runs (open question 7). Not measured on a real display |
-| 9 integer scaling | decided (D2), **applied to every kit console** in this phase: whole pixels, centred, in the window and in Pixel mode; only Fit stretches (to the largest size that keeps the aspect). The Master System and the Game Gear already did it (their own `game_rect` keeps its scale from the full picture when a game blanks the left column). The X68000's own placement follows the rule in the window too. **Opening size:** so that a game does not open smaller with borders (the Mega Drive engine reports 256 until its first frame, most games are 320 wide: 768 x 672 would show them at 2x), the window opens at the largest integer multiple of the machine's native picture that fits comfortably in the display's usable area (`opening_size` in `rrhk_main.c`; a machine states its usual picture with `open_width`/`open_height`, the Mega Drive 320 x 240; one whose size is already an exact multiple of the picture it reports keeps it, as every other console, the Master System and the Game Gear do). A remembered window rectangle wins, and resizing keeps the whole-pixel rule |
+| 9 integer scaling | decided (D2), **applied to every kit console** in this phase: whole pixels, centred, in the window and in Pixel mode; only Fit stretches (since [D63](#d63) the window is sized to a whole multiple of the picture, so it fills it) (to the largest size that keeps the aspect). The Master System and the Game Gear already did it (their own `game_rect` keeps its scale from the full picture when a game blanks the left column). The X68000's own placement follows the rule in the window too. **Opening size:** so that a game does not open smaller with borders (the Mega Drive engine reports 256 until its first frame, most games are 320 wide: 768 x 672 would show them at 2x), the window opens at the largest integer multiple of the machine's native picture that fits comfortably in the display's usable area (`opening_size` in `rrhk_main.c`; a machine states its usual picture with `open_width`/`open_height`, the Mega Drive 320 x 240; one whose size is already an exact multiple of the picture it reports keeps it, as every other console, the Master System and the Game Gear do). A remembered window rectangle wins, and resizing keeps the whole-pixel rule |
 | 10 pad slots | decided (D11), applied: Automatic by default and a Gamepad row per player; the first-player preference (`[Manettes] premier_joueur`) is ignored and the C swap is gone |
 | 11 autofire notice | decided (D10), applied: "Autofire ON" / "Autofire OFF" from the catalogue; the "Tir auto" toast retires |
 | 12 F8/F9 deferred | decided (D6): the Master System already asked the guest for a state at a safe boundary; the kit now owns the request and its notices (they say "Quick state saved / loaded", and one message for a state that cannot be loaded) |

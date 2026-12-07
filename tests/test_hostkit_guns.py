@@ -67,7 +67,7 @@ class GunSourceTests(unittest.TestCase):
         self.assertIn('s.aim_shown = mine; s.aim_local = !neutral;', session)
         self.assertIn('if (s.sharing == RRHK_SHARING_TURNS) return s.holder >= 0 && s.holder == s.seat ? 0 : -1;', session)
         pointer = read(KIT / 'shell/rrhk_pointer.c')
-        self.assertIn('const RrhkPointer reticle = rrhk_pointer_reticle(p), *g = &reticle;', pointer)
+        self.assertIn('RrhkPointer reticle = rrhk_pointer_reticle(p);', pointer)      # a test run's capture may move gun 1's (D62)
         self.assertIn('for (int p = 0; p < RRHK_GUNS; ++p) shown_local[p] = false;', pointer)
         draw = pointer[pointer.index('void rrhk_pointer_draw('):pointer.index('/* ---- the gun page of F2 ---- */')]
         self.assertNotIn('rrhk.gun[', draw)

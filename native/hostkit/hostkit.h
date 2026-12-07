@@ -66,6 +66,7 @@ extern "C" {
 #define RRHK_MENU_QUIT 8           /* 1.7.4: "Quit?" Yes / No, asked by Esc in play and by the Quit combination */
 #define RRHK_MENU_GIVE 9           /* 1.9.0: multiplayer, turns: the host gives the controller to a seat (from the F2 tiles) */
 #define RRHK_MENU_WHEEL 10         /* D40: wheels and pedals (from the F2 Controls tiles) */
+#define RRHK_MENU_SAVES 11         /* the save menu: numbered slots with their pictures, undo and redo (the first F2 tile) */
 
 /* The sticks of a player (RrhkMachine.analog_sticks, rrhk_pad_axes): -32767..32767 since 1.7.6 (SDL's -32768 is given as -32767, a
  * recorded replay's axes as recorded), centre 0, SDL's axes (Y down positive). */
@@ -285,6 +286,10 @@ typedef struct RrhkMachine {
     const wchar_t *autofire_section;  /* section of the autofire key, NULL: Manettes */
     bool indexed_bindings;            /* bindings are [<ini_section>] p<player>_key<action index> / p<player>_pad<action index> */
     int machine_fkeys;                /* a computer's own F1..Fn: the options page offers to hand them to the guest, 0: none */
+    /* D55: the kit's own keys on a computer whose keyboard uses Ctrl as a guest key (the Spectrum: SYMBOL SHIFT, Right Ctrl the
+     * default Fire): Ctrl+Alt+S (sound), Ctrl+Alt+`, Ctrl+Alt+T held (turbo), Ctrl+Alt+R held instead of the Ctrl forms
+     * (rrhk_kit_chord; letters no Ctrl+Alt chord of the computers uses: H O Q K F M Y are taken) */
+    bool kit_keys_alt;
     bool audio_chunked;               /* queue model: the machine may hold more than one buffer of sound per frame */
     /* The guest owns the loop (Master System, Game Gear: the recompiled code calls the host once per frame). The adapter
      * does not call rrhk_main: it calls rrhk_open, then rrhk_frame_done from the guest's frame callback, then rrhk_close.
@@ -504,9 +509,19 @@ typedef struct RrhkMachine {
      * graphics rows stay their own rows). set -1 reads it; 0 or 1 sets it, kept by the machine, and returns the value now. Only a
      * machine whose exact paths are selectable sets it (docs/HOST_KIT.md D57); NULL: no Precision row. */
     bool (*precision)(int set);
+    /* The note under the Precision row (English, translated by the catalogue). NULL: the shell's « Everything exact, without the
+     * shortcuts. ». A machine whose row leaves part of it on its shortcuts says what the row covers (the 32X: its Mega Drive
+     * side, the SH-2 unchanged): « everything exact » is never claimed where it is not. */
+    const char *precision_note;
     /* The coins of a control named « Coin » count now (the F1 page's « Coins: » line, G11). NULL: they do; the Neo Geo as an AES
      * console says false (its Coin drives nothing there). */
     bool (*coin_slot)(void);
+    /* The machine's own game-menu words (stamps after 1.15.0, P4): `word_count` rows of RR_LANGUAGE_COUNT texts sorted by the
+     * English one, from native/hostkit/words/<group>.inc (tools/build_languages.py, the locales' section runtime:<group>; the
+     * adapter includes it as "hostkit/words/<group>.inc" and hostkit.stage copies it). rr_tr searches them after the shell's
+     * catalogue, so a new machine's words move no other machine's stamp. NULL: all its words are in the shell's catalogue. */
+    const char *const *words;
+    size_t word_count;
 } RrhkMachine;
 
 /* The loop of every windowed game: returns the process exit status. */
@@ -571,6 +586,11 @@ bool rrhk_action_held(int player, int action);
  * keys they hold added to `held` (SDL_NUM_SCANCODES bytes). */
 int rrhk_pad_key(int player, int action);
 uint16_t rrhk_pad_keys(int player, uint16_t word, uint8_t *held);
+/* For an adapter that reads a pad button or the mouse itself (the computers' Start as Return, their captured mouse): a pad button
+ * the kit keeps back (the Options combination, a press that answered the screen-mode question) until let go; and the mouse buttons
+ * `buttons` without those down when that question ended (D54), each the game's again once released. */
+bool rrhk_options_hidden(int player, int button);
+Uint32 rrhk_mouse_shown(Uint32 buttons);
 /* SDL's array of the keys held, for an adapter that reads the keyboard itself (the computers): without the keys of an Alt+Enter the kit took,
  * until they are let go (D45). Never SDL_GetKeyboardState. */
 const Uint8 *rrhk_keyboard_state(void);
@@ -588,6 +608,8 @@ void rrhk_autofire_reset(void);
 void rrhk_notice(const char *text, Uint64 milliseconds);
 const char *rrhk_tr(const char *english, const char *french);
 SDL_Window *rrhk_window(void);
+/* D63: a machine that sizes the window itself (a computer's player.cfg) says so first: its size is kept, never snapped. */
+void rrhk_window_kit_resize(bool refit_shape);
 void rrhk_cycle_display(void);                     /* F4 */
 bool rrhk_write_ready(void);                       /* before a write to the preferences: the folder exists, and the machine's former file is copied if it was the only one */
 /* Custom settings per game (docs/HOST_KIT.md D36): RETRO_RECOMP_SETTINGS=<bare file name> in datas/profiles/, set only by
@@ -609,7 +631,22 @@ bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu);
 /* NEW-A: a machine that opens the options list itself (a computer's Ctrl+Alt+O) calls this first: the notice the game showed before
  * (« Mouse captured ») is not the list's, whose hint line then reads its own hint. */
 void rrhk_option_list_opened(void);
+bool rrhk_refresh_asking(void);   /* D54: « Keep 50 Hz? » is up: the machine waits and its player too, as behind a menu */
 bool rrhk_fkeys_guest(void);       /* R26: a computer whose F1-F10 the guest has (the row, or full typing): Retro-Recomp's keys are under Ctrl, F12 opens the menu */
+/* D55: the kit's own keys on a computer, in play, as a chord: Ctrl+M Mute, Ctrl+` Max speed, Ctrl+Tab held Fast-forward,
+ * Ctrl+Backspace held Rewind (only where the machine offers Rewind); with `kit_keys_alt`, Ctrl+Alt+S, Ctrl+Alt+`, Ctrl+Alt+T and
+ * Ctrl+Alt+R. One definition for the kit (rrhk_kit_press) and the computer's adapter, which keeps such a key and its Ctrl from the
+ * guest (rrhk_computer.inc). 0: not a chord of the kit. */
+enum { RRHK_KIT_NONE, RRHK_KIT_MUTE, RRHK_KIT_MAX, RRHK_KIT_FAST, RRHK_KIT_REWIND };
+static inline int rrhk_kit_chord(const RrhkMachine *m, int key, Uint16 mod) {
+    const bool alt = m && m->kit_keys_alt;
+    if (!(mod & KMOD_CTRL) || (alt ? !(mod & KMOD_ALT) : (mod & KMOD_ALT) != 0)) return RRHK_KIT_NONE;
+    if (key == (alt ? SDL_SCANCODE_S : SDL_SCANCODE_M)) return RRHK_KIT_MUTE;
+    if (key == SDL_SCANCODE_GRAVE) return RRHK_KIT_MAX;
+    if (key == (alt ? SDL_SCANCODE_T : SDL_SCANCODE_TAB)) return RRHK_KIT_FAST;
+    if (key == (alt ? SDL_SCANCODE_R : SDL_SCANCODE_BACKSPACE) && m && m->rewind) return RRHK_KIT_REWIND;
+    return RRHK_KIT_NONE;
+}
 void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text);
 /* Row icons (1.7.5): a 9 x 9 pictogram drawn at (x, y) in menu units, at the left of a menu row: one of retro_menu.h's
  * RR_ICON_ROW_*. A page an adapter draws itself puts one before each of its rows; RR_ICON_ROW_GENERIC is the one for a row with

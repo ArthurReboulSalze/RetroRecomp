@@ -521,7 +521,7 @@ class MultiplayerLobby:
         for notice in notices[self.notices_seen:]:
             code = notice.get('code')
             if code in NOTICES:
-                self.chat_text.insert('end', self.tr('mp_notice_' + code) + '\n', 'note')
+                self.chat_text.insert('end', self.tr('mp_notice_' + code, **(notice.get('words') or {})) + '\n', 'note')
         self.notices_seen = len(notices)
         self.chat_text.configure(state='disabled')
         self.chat_text.see('end')
@@ -556,7 +556,7 @@ class MultiplayerLobby:
                 self.ready.set(True)
                 self.controller.ready(True)
             self.draw_guest_action(phase=phase, usable=phase == 'lobby' and check == 'same', check=check,
-                                   detail=checks.get(me))
+                                   detail=checks.get(me), watching=phase == 'lobby' and mine.get('role') == 'watching')
             self.launch_hint.configure(text=self.tr('mp_wait_host') if phase == 'lobby' else '')
 
     def show_banner(self, text, colour):
@@ -661,7 +661,8 @@ class MultiplayerLobby:
     def draw_seats(self, players, me, seats_max, checks, host, phase):
         """One rounded row per player: a coloured disc, P1.., the name, the check, the state; the host's moves in the fold.
         Built again only when what they show changed (a chat line redrew them all before)."""
-        drawn = repr((players, me, seats_max, checks, host, phase, self.late_view))
+        listed = self.online_listed() if host and hasattr(self, 'online_listed') else {}      # let in from the online list
+        drawn = repr((players, me, seats_max, checks, host, phase, self.late_view, listed))
         if drawn == self.seats_drawn:
             return
         self.seats_drawn = drawn
@@ -685,6 +686,8 @@ class MultiplayerLobby:
                 kind = 'waiting'
             elif seat == 0:
                 state, kind = self.tr('mp_state_host'), 'host'
+            elif phase == 'lobby' and player.get('role') == 'watching':      # let in from the online list to watch only
+                state, kind = self.tr('mp_late_watching'), 'waiting'
             elif player.get('check') in BLOCKING_CHECKS:
                 state, kind = self.tr('mp_state_waiting'), 'other'
             elif player.get('ready'):
@@ -731,6 +734,16 @@ class MultiplayerLobby:
                 if role == 'waiting' and self.late_view['watchers'] < late_join.MAX_WATCHERS:
                     ttk.Button(actions, text=self.tr('mp_let_watch'), style='MpSoft.TButton',
                                command=lambda g=guest: self.let_watch(g)).pack(side='left', padx=(8, 0))   # two pills, read as two
+            if host and guest and (phase == 'lobby' and player.get('role') == 'watching' or guest in listed):
+                online = tk.Frame(row, bg=CARD2)          # the online list's members: invite one who watches, block an account
+                online.pack(side='right', padx=(0, 10))
+                if phase == 'lobby' and player.get('role') == 'watching':
+                    ttk.Button(online, text=self.tr('mp_invite_play'), style='MpGold.TButton',
+                               command=lambda g=guest: self.invite_to_play(g)).pack(side='left')
+                if guest in listed:
+                    ttk.Button(online, text=self.tr('mp_online_block'), style='MpSoft.TButton',
+                               command=lambda g=guest, n=player.get('name', ''): self.online_block_member(g, n)).pack(
+                        side='left', padx=(8, 0))
             if host and seat and phase == 'lobby' and len(guests) > 1:     # the host's moves, once two guests can swap
                 moves = tk.Frame(row, bg=CARD2)
                 moves.pack(side='right', padx=(0, 10))
@@ -777,8 +790,10 @@ class MultiplayerLobby:
                        else self.tr('mp_wait_for', names=', '.join(waiting)) if waiting else self.tr('mp_launch_wait_ready'))
             self.action.set(look='grey', icon='wait', text=self.tr('mp_launch'), caption=caption)
 
-    def draw_guest_action(self, *, phase, usable, check, detail=None):
-        if phase in ('launching', 'playing'):
+    def draw_guest_action(self, *, phase, usable, check, detail=None, watching=False):
+        if watching:                # admitted to watch from the online list (M2): « Ready » waits for the host's invitation
+            self.action.set(look='grey', icon='wait', text=self.tr('mp_ready_go'), caption=self.tr('mp_watch_only_note'))
+        elif phase in ('launching', 'playing'):
             self.action.set(look='grey', icon='play', text=self.tr('mp_state_playing'), caption=self.tr('mp_match_running'))
         elif check in BLOCKING_CHECKS:
             self.action.set(look='refused', icon='stop', text=self.tr('mp_blocked'), caption=self.tr('mp_ready_blocked'))

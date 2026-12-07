@@ -66,6 +66,7 @@ static void turn_right(int k) { gyro(k, BIAS_PITCH, BIAS_YAW - 1.0f, BIAS_ROLL, 
 static void tilt_up(int k) { gyro(k, BIAS_PITCH + 0.5f, BIAS_YAW, BIAS_ROLL, 22); }       /* 2.5 degrees up: 32 pixels */
 
 static int waited;
+static int touch_half = -1;        /* case 15: the crosshair's move on the first frame after a swipe */
 static void aim_tile_check(const RrhkPage *expected);   /* the Controls sub-page's tile of the gun or pointer page, below */
 static bool wait_frames(int n) { if (++waited < n) return false; waited = 0; return true; }
 
@@ -146,13 +147,14 @@ static void gyro_script(void) {
         CHECK(g.x == W / 2 && g.y == H / 2);
         button(0, SDL_CONTROLLER_BUTTON_RIGHTSTICK, false); ui->gyro_recentre = -1;
         sx = g.x; sy = g.y; finger(0, 0, SDL_CONTROLLERTOUCHPADDOWN, 0.5f, 0.5f); ++step; break;
-    case 14:  /* a finger put down moves nothing; slid a fifth of the pad: a tenth of the picture */
+    case 14:  /* a finger put down moves nothing; slid a fifth of the pad: a quarter of the picture (TOUCH_PICTURE 1.25), over two frames */
         if (!wait_frames(2)) break;
         CHECK(g.x == sx && g.y == sy);
         finger(0, 0, SDL_CONTROLLERTOUCHPADMOTION, 0.7f, 0.5f); ++step; break;
-    case 15:
-        if (!wait_frames(2)) break;
-        CHECK(g.x - sx >= 24 && g.x - sx <= 27); CHECK(g.y == sy);
+    case 15:  /* the swipe came between two frames: half on the first, the rest on the next, never all at once (7 December 2026) */
+        if (!wait_frames(2)) { touch_half = g.x - sx; break; }
+        CHECK(touch_half >= 31 && touch_half <= 33);
+        CHECK(g.x - sx >= 63 && g.x - sx <= 65); CHECK(g.y == sy);
         sx = g.x; finger(0, 0, SDL_CONTROLLERTOUCHPADUP, 0.7f, 0.5f); finger(0, 0, SDL_CONTROLLERTOUCHPADDOWN, 0.1f, 0.5f); ++step; break;
     case 16:  /* lifted and put down elsewhere: no jump; a click with one finger is the trigger */
         if (!wait_frames(2)) break;
@@ -218,6 +220,10 @@ static void gyro_script(void) {
     case 36:
         if (!wait_frames(2)) break;
         CHECK(sx - g.x >= 60);
+        sx = g.x; sy = g.y; gyro(1, BIAS_PITCH, BIAS_YAW, BIAS_ROLL - 1.0f, 22); ++step; break;      /* tilted to the right (roll) */
+    case 37:  /* 7 December 2026: a tilt to a side moves across as far as a turn (SDL: a tilt to the right is a negative roll) */
+        if (!wait_frames(2)) break;
+        CHECK(g.x - sx >= 60 && g.x - sx <= 69); CHECK(abs(g.y - sy) <= 1);
         ++step; break;
     default: break;
     }

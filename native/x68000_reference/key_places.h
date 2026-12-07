@@ -5,7 +5,7 @@
  * French AZERTY keyboard, « - » and « ' » when the digit row stays digits. Such a sign is read where a US keyboard has it, the
  * place the X68000's own keyboard has it too, unless the key there types something the X68000 already reads through the layout
  * (a letter, a digit or one of these signs). Pinball Pinball's right flipper is « / » (Arthur's play test, 7 December 2026).
- * Header only, so that a test can give it a layout of its own (tests/x68000_keyboard_harness.c). */
+ * Header only, so that a test can give it a layout of its own (tests/x68000_controls_harness.c). */
 #ifndef RR_X68000_KEY_PLACES_H
 #define RR_X68000_KEY_PLACES_H
 
@@ -38,6 +38,32 @@ static SDL_Scancode rr_x68k_printable_scan(unsigned id, RrX68kScanOfKey scan_of,
    for (n = 0; n < sizeof rr_x68k_sign_places / sizeof rr_x68k_sign_places[0]; n++)
       if (rr_x68k_sign_places[n].id == id) return rr_x68k_read_by_layout(key_of(rr_x68k_sign_places[n].scan)) ? SDL_SCANCODE_UNKNOWN : rr_x68k_sign_places[n].scan;
    return SDL_SCANCODE_UNKNOWN;
+}
+
+/* A US layout of our own, the same on every PC: in a multiplayer session the keys travel as the places a US keyboard would press
+ * (the X68000's own keyboard has its keys there too), so every seat reads the same X68000 keys whatever its own layout. The seat
+ * that presses turns its layout into these places; the others read them as they are (rrhk_x68k.inc, reference_host.c). */
+static SDL_Scancode rr_x68k_us_scan_of(SDL_Keycode key) {
+   unsigned n;
+   if (key >= 'a' && key <= 'z') return (SDL_Scancode)(SDL_SCANCODE_A + (key - 'a'));
+   if (key >= '1' && key <= '9') return (SDL_Scancode)(SDL_SCANCODE_1 + (key - '1'));
+   if (key == '0') return SDL_SCANCODE_0;
+   for (n = 0; n < sizeof rr_x68k_sign_places / sizeof rr_x68k_sign_places[0]; n++)
+      if ((SDL_Keycode)rr_x68k_sign_places[n].id == key) return rr_x68k_sign_places[n].scan;
+   switch (key) {
+   case SDLK_RETURN: return SDL_SCANCODE_RETURN; case SDLK_ESCAPE: return SDL_SCANCODE_ESCAPE;
+   case SDLK_BACKSPACE: return SDL_SCANCODE_BACKSPACE; case SDLK_TAB: return SDL_SCANCODE_TAB; case SDLK_SPACE: return SDL_SCANCODE_SPACE;
+   default: return SDL_SCANCODE_UNKNOWN;
+   }
+}
+static SDL_Keycode rr_x68k_us_key_of(SDL_Scancode scan) {
+   unsigned n;
+   if (scan >= SDL_SCANCODE_A && scan <= SDL_SCANCODE_Z) return 'a' + (scan - SDL_SCANCODE_A);
+   if (scan >= SDL_SCANCODE_1 && scan <= SDL_SCANCODE_9) return '1' + (scan - SDL_SCANCODE_1);
+   if (scan == SDL_SCANCODE_0) return '0';
+   for (n = 0; n < sizeof rr_x68k_sign_places / sizeof rr_x68k_sign_places[0]; n++)
+      if (rr_x68k_sign_places[n].scan == scan) return (SDL_Keycode)rr_x68k_sign_places[n].id;
+   return SDLK_UNKNOWN;
 }
 
 #endif

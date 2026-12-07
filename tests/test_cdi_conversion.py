@@ -192,6 +192,22 @@ class ProjectTests(unittest.TestCase):
                     self.assertLessEqual(len(text), cdi_build.HELP_WIDTH, text)
                     self.assertRegex(text, r'^[ -~]+$')          # letters of the menu font, no accent
 
+    def test_the_press_that_answered_the_kit_reaches_no_button_of_the_game(self):
+        """D54: a mouse click that answered the screen-mode question (or closed a menu) is hidden until let go
+        (rrhk_mouse_shown); the pad's buttons and directions reach the game only through the kit's word, which hides
+        theirs (rrhk_options_hidden). Only the input log reads the pad itself."""
+        adapter = (ROOT / 'native/hostkit/adapters/rrhk_cdi.c').read_text(encoding='utf-8')
+        calls = re.findall(r'^(.*?)SDL_Get(?:Relative)?MouseState\(', adapter, re.M)
+        self.assertTrue(calls)
+        for before in calls:
+            if before.strip():                                  # its buttons are used, not only a movement dropped
+                self.assertTrue(before.endswith('rrhk_mouse_shown('), before)
+        log = re.search(r'\nstatic void input_log_field\(.*?\n}\n', adapter, re.S)
+        self.assertIsNotNone(log)
+        play = adapter.replace(log.group(0), '\n')
+        for reader in ('SDL_GameControllerGetButton', 'SDL_JoystickGetButton', 'SDL_JoystickGetHat', 'SDL_GetMouseState'):
+            self.assertNotIn(reader + '(', play.replace('rrhk_mouse_shown(SDL_GetMouseState(', ''), reader)
+
     def test_the_state_lists_no_member_twice(self):
         listed = re.findall(r'S\((\w+(?:\.\w+)?)\)', (ROOT / 'native/cdi_machine/cdi_access.inc').read_text(encoding='utf-8'))
         self.assertGreater(len(listed), 140)

@@ -17,6 +17,9 @@ from .front_end_common import (BADGE_SPIN_MS, BADGE_IDLE_MS, BADGE_STEP, BADGE_D
                                KEEP_PHOTOS, FAVORITES, SEARCH, rounded)
 
 
+CHORD = '&'          # in a footer hint's glyphs: the buttons around it are pressed together (drawn as « + »)
+
+
 class FrontEndDrawing:
     """The layout and drawing of `FrontEndView`."""
 
@@ -249,7 +252,9 @@ class FrontEndDrawing:
         return icon + font.measure(self.entry_label(entry)) + caret + self.font_count.measure(f'  {len(games)}')
 
     def entry_label(self, entry):
-        return (self.query or entry.name) if entry.id == SEARCH else entry.name
+        """A console by the label every list of the window shows (console_menu.menu_label: « PlayStation », « Amiga 500 »)."""
+        from .console_menu import MENU_LABELS
+        return (self.query or entry.name) if entry.id == SEARCH else MENU_LABELS.get(entry.id, entry.name)
 
     def draw_entry(self, x, middle, index, distance):
         """One entry of the strip from `x`: its picture (favourites, search), its name and its number of games."""
@@ -516,12 +521,14 @@ class FrontEndDrawing:
             hints = [((self.tr('front_end_key_enter'),), 'front_end_kb_done'),
                      ((self.tr('front_end_key_escape'),), 'front_end_cancel')]
         elif pads:
+            # X and Y together: the consoles menu (Q9), after Search (Arthur, 7 December 2026: « X+Y  Consoles »); the covers per
+            # line last, at the right edge (Arthur, the same day), as on the keyboard
             hints = [(('A',), 'play'), (('B',), 'front_end_back'), (('X',), screen), (('Y',), 'front_end_actions'),
-                     (('L2', 'R2'), 'front_end_density'), (('VIEW',), 'front_end_search')]
+                     (('VIEW',), 'front_end_search'), (('X', CHORD, 'Y'), 'front_end_consoles'), (('L2', 'R2'), 'front_end_density')]
         else:
             hints = [((self.tr('front_end_key_enter'),), 'play'), ((self.tr('front_end_key_escape'),), 'front_end_back'),
                      (('F11',), screen), ((self.tr('front_end_key_space'),), 'front_end_actions'),
-                     (('-', '+'), 'front_end_density'), (('Ctrl+F',), 'front_end_search')]
+                     (('Ctrl+F',), 'front_end_search'), (('-', '+'), 'front_end_density')]
         colors = gui_icons.PAD_FACES
         x = width - self.cx(14)
         for glyphs, key in reversed(hints):
@@ -530,6 +537,11 @@ class FrontEndDrawing:
             canvas.create_text(x, height // 2, text=label, anchor='w', font=self.font_hint, fill=COLORS['muted'])
             x -= self.cx(6)
             for glyph in reversed(glyphs):
+                if glyph == CHORD:              # buttons pressed together: a small « + » between their pills
+                    plus = self.font_hint.measure('+')
+                    canvas.create_text(x - plus, height // 2, text='+', anchor='w', font=self.font_hint, fill=COLORS['muted'])
+                    x -= plus + self.cx(3)
+                    continue
                 size = self.pill_size(glyph)[0]
                 self.pill(canvas, x - size, height // 2, glyph, colors.get(glyph))
                 x -= size + self.cx(3)

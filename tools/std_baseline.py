@@ -140,7 +140,10 @@ def _owners_section() -> dict:
                              capture_output=True).stdout.decode('utf-8').split('\0')
     owners = {}
     for system in SYSTEMS:
-        for name in compilation_inputs.manifest_names(system):
+        # A machine with stamp units owns what any of its units owns (names, not stamps: the photograph's owners column).
+        names = {name for unit in (compilation_inputs.stamp_units(system) or ('',))
+                 for name in compilation_inputs.manifest_names(system, unit)}
+        for name in sorted(names):
             owners.setdefault(name, []).append(system)
     section = {}
     for path in sorted(name for name in tracked if name):
@@ -166,9 +169,13 @@ def build_baseline(with_snapshot: bool = False) -> dict:
                     'snapshot_sha256': None}
         request_section = _request_section(fixture)
         for system in SYSTEMS:
+            units = compilation_inputs.stamp_units(system)
             document['consoles'][system] = {
-                'role_stamps': compilation_inputs.role_stamps(system),
-                'engine_stamp': compilation_inputs.engine_stamp(system),
+                # A machine with stamp units has no whole-machine stamp: one per unit.
+                'role_stamps': ({unit: compilation_inputs.role_stamps(system, unit) for unit in units} if units
+                                else compilation_inputs.role_stamps(system)),
+                'engine_stamp': ({unit: compilation_inputs.engine_stamp(system, unit) for unit in units} if units
+                                 else compilation_inputs.engine_stamp(system)),
                 'request_parts': request_section[system],
             }
         if with_snapshot:

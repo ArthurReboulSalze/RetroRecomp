@@ -243,6 +243,44 @@ def save_game_language(output: Path, language: str) -> None:
     write_ini_entries(directory / 'Retro-Recomp.ini', {'Interface': {'language': language}})
 
 
+# « Pad light » (docs/HOST_KIT.md D61): the light of a DualShock 4 or a DualSense, in the order of the kit's RR_PAD_LIGHT_*
+# (native/hostkit/shell/rrhk_light.inc). The converter's choice lights the pads of its front-end and is copied into the games'
+# shared settings file ([Manettes] pad_light), the key F2 › Options writes too.
+PAD_LIGHTS = ('orange', 'off', 'leave')
+
+
+def pad_light_choice(preferences: dict | None = None) -> str:
+    value = (load_preferences() if preferences is None else preferences).get('pad_light')
+    return value if value in PAD_LIGHTS else 'orange'
+
+
+def _ini_has(path: Path, section: str, key: str) -> bool:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return False
+    text = data.decode('utf-16') if data[:2] in (b'\xff\xfe', b'\xfe\xff') else data.decode('utf-8-sig', 'replace')
+    current = None
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith('[') and line.endswith(']'):
+            current = line[1:-1].strip().lower()
+        elif current == section.lower() and '=' in line and line.split('=', 1)[0].strip().lower() == key.lower():
+            return True
+    return False
+
+
+def save_game_pad_light(output: Path, choice: str | None = None, *, keep: bool = False) -> None:
+    """The converter's « Pad light » in the shared settings file of the games in `output`. keep: only where that file has no
+    choice yet (after a conversion: one made in a game's F2 stays)."""
+    choice = choice if choice in PAD_LIGHTS else pad_light_choice()
+    target = data_directory(output.resolve()) / 'Retro-Recomp.ini'
+    if keep and _ini_has(target, 'Manettes', 'pad_light'):
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    write_ini_entries(target, {'Manettes': {'pad_light': choice}})
+
+
 def write_ini_entries(destination: Path, sections: dict[str, dict[str, str]]) -> None:
     """Set these entries of a console's settings file and nothing else, the way a game writes it (Windows' own functions there;
     elsewhere under the lock the games take, a whole new file moved over the old one)."""

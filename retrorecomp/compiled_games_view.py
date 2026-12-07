@@ -10,6 +10,7 @@ import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
+from .console_menu import console_names, profile_for_label
 from .dialogs import center_dialog, popup_menu
 from . import themes
 from .themes import PALETTE as COLORS
@@ -218,8 +219,8 @@ class CompiledGamesView(ttk.Frame):
 
     def start_controller(self):
         try:
-            from .player_gamepad import Controller
-            self.controller = Controller()
+            from .player_gamepad import Controller, light_choice
+            self.controller = Controller(light=light_choice(self.owner))
         except (OSError, AttributeError):
             # Mouse and keyboard remain available on hosts with no controller
             # backend. A packaged app supplies the small native SDL bridge.
@@ -288,7 +289,7 @@ class CompiledGamesView(ttk.Frame):
         self.stop_button.configure(text=self.tr('stop'))
         self.card.localize()
         self.favorite_filter.configure(text=self.tr('favorites_only'))
-        self.consoles.configure(values=[self.tr('all_consoles'),*[p.name for p in PROFILES]])
+        self.consoles.configure(values=[self.tr('all_consoles'), *console_names(PROFILES)])
         self.consoles.current(0)
         self.states.configure(values=[self.tr(k) for k in STATES])
         self.states.current(0)
@@ -304,6 +305,11 @@ class CompiledGamesView(ttk.Frame):
         tk_later.cancel(self,self.search_after)
         self.search_after = tk_later.later(self,160,self.render)
 
+    def console_filter(self):
+        """The machine the console filter shows (its id), found by the label chosen; None: all consoles."""
+        profile = profile_for_label(PROFILES, self.consoles.get())
+        return profile.id if profile else None
+
     def render(self):
         self.search_after = None
         self.conversion_state()
@@ -317,11 +323,11 @@ class CompiledGamesView(ttk.Frame):
             attention=sum(attention(g) for g in all_games),
             hints=sum(g.hints for g in all_games)))
         self.owner.update_new_paths()
-        system = self.consoles.current()-1
+        system = self.console_filter()
         state = self.states.current()
         text = self.search.get().casefold().strip()
         explored = (self.explored or {}).get('games') or {}
-        games = [g for g in all_games if (system<0 or g.system==PROFILES[system].id)
+        games = [g for g in all_games if (system is None or g.system==system)
             and (not self.favorites.get() or g.favorite)
             and (state!=1 or attention(g)) and (state!=2 or g.hints)
             and (state!=3 or g.status=='missing')

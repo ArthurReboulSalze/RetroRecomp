@@ -41,13 +41,15 @@ def game_key(game) -> str:
 
 
 def shelves(games, profiles):
-    """The consoles that have at least one game, in the registry's order, each with its games:
-    [(profile, [games])]. Games whose executable is gone are left out (Compiled Games still lists them)."""
+    """The consoles that have at least one game, in the alphabetical order of their name (Arthur, 7 December 2026: every list
+    of consoles the window shows), each with its games: [(profile, [games])]. Games whose executable is gone are left out
+    (Compiled Games still lists them)."""
+    from .console_menu import alphabetical
     found = {}
     for game in games:
         if game.status not in HIDDEN_STATUSES:
             found.setdefault(game.system, []).append(game)
-    return [(profile, found[profile.id]) for profile in profiles if profile.id in found]
+    return [(profile, found[profile.id]) for profile in alphabetical(profiles) if profile.id in found]
 
 
 def searchable(text) -> str:

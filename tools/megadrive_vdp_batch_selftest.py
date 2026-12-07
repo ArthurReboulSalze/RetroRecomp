@@ -1,5 +1,6 @@
 """Compare production scalar/batched VDP pixels and flags on authored data."""
 import json
+import os
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,10 +56,21 @@ endforeach()
             data['authored_benchmark']=json.loads(run([
                 build_executable(work/'build',f'vdp_batch_{pal}_{batch}'),'--benchmark']).strip())
             variants.append(data)
+        # Precision mode (HOST_KIT G10): the packed SSE2 build with rr_md_exact set at run time gives the reference's pixels.
+        os.environ['RETRO_RECOMP_MD_EXACT'] = '1'
+        try:
+            data = {name: json.loads(run([build_executable(work/'build', f'{name}_{pal}_2')]).strip())
+                    for name in ('vdp_batch', 'raster')}
+            data['authored_benchmark']=json.loads(run([
+                build_executable(work/'build',f'vdp_batch_{pal}_2'),'--benchmark']).strip())
+        finally:
+            del os.environ['RETRO_RECOMP_MD_EXACT']
+        variants.append(data)
         assert len({v['vdp_batch']['hash'] for v in variants})==1, variants
         assert all(v['raster']==variants[0]['raster'] for v in variants), variants
         assert len({v['authored_benchmark']['sample'] for v in variants})==1, variants
-        results.append(dict(standard='PAL' if pal else 'NTSC', scalar=variants[0], batched=variants[1], packed_sse2=variants[2]))
+        results.append(dict(standard='PAL' if pal else 'NTSC', scalar=variants[0], batched=variants[1], packed_sse2=variants[2],
+                            packed_sse2_precision=variants[3]))
     result = dict(passed=True, pixels_and_flags_equal=True, results=results, gameplay_tested=False)
     (work/'results.json').write_text(json.dumps(result, indent=2)+'\n', encoding='utf-8')
     print(json.dumps(result))

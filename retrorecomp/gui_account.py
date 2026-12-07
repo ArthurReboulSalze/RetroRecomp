@@ -25,7 +25,8 @@ class AccountMixin:
         if not messagebox.askyesno(APP_NAME, self.tr('account_sign_out_confirm', email=signed.get('email', '')),
                                    icon='question', default='no', parent=self.app):
             return
-        self.knowledge_task(lambda:(online.sign_out(), ('signed_out', None))[1], 'knowledge_working')
+        withdraw = self.multiplayer_signing_out() if hasattr(self, 'multiplayer_signing_out') else None
+        self.knowledge_task(lambda:(withdraw and withdraw(), online.sign_out(), ('signed_out', None))[2], 'knowledge_working')
 
     # --- The player's corner of the header ---------------------------------
 

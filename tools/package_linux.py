@@ -15,7 +15,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.prepare_publication import BUNDLED_FILES, PACKER, audit_sources, audit_executable, write_module_hook
+from tools.prepare_publication import (BUNDLED_FILES, PACKER, PYINSTALLER_VERSION, audit_sources, audit_executable, packaging_exclude_args,
+                                      write_module_forms, write_module_hook)
 from retrorecomp import __version__
 
 
@@ -25,7 +26,7 @@ def main():
     args = parser.parse_args()
     if platform.system() != 'Linux' or platform.machine() != 'x86_64':
         parser.error('This first package is qualified on native Linux x86-64 only.')
-    for name, version in [('PyInstaller','6.22.3'), ('tkinterdnd2','0.6.4'), ('SecretStorage','3.5.0')]:
+    for name, version in [('PyInstaller', PYINSTALLER_VERSION), ('tkinterdnd2','0.6.4'), ('SecretStorage','3.5.0')]:
         if importlib.metadata.version(name) != version:
             parser.error(f'Install {name}=={version} in the build venv.')
     audit_sources(ROOT)
@@ -48,7 +49,7 @@ datas = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.tcl")]
 binaries = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.so")]
 ''', encoding='utf-8')
     command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onefile',
-        '--name', 'Retro-Recomp', '--exclude-module', 'numpy', '--exclude-module', 'pytest',
+        '--name', 'Retro-Recomp', *packaging_exclude_args(), '--exclude-module', 'pytest',
         '--splash', str(build_splash(stage/'splash.png', __version__)),
         '--distpath', str(stage/'dist'), '--workpath', str(stage/'work'),
         '--specpath', str(stage), '--additional-hooks-dir', str(hooks),
@@ -63,6 +64,8 @@ binaries = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.so")]
     # Public modules no application path imports yet must still be frozen
     # (hook-retrorecomp.py in the same hooks folder).
     write_module_hook(hooks)
+    # The modules' forms its stamps read (stamp label v4): written from the same public sources, bundled at the root.
+    command += ['--add-data', str(write_module_forms(stage/'forms', ROOT))+':.']
     # Preserve the actual dependency notices, including cryptography's bundled
     # OpenSSL notices, in the binary alongside our hand-maintained attributions.
     notices = {}

@@ -123,7 +123,7 @@ saves). Nothing is written anywhere else.
   three seconds as soon as the game is running. Alt+Enter switches to full screen, Ctrl+U mutes, Ctrl+Z or Alt+F4 quits on Windows (Ctrl+Q on Linux). **Ctrl+F4** switches
   full screen with integer (pixel-perfect) scaling on and off, and **Ctrl+F3** walks the looks of the host kit's F3, in its order
   (patch 0009, Arthur's of 6 December 2026): sharp pixels, Scale2x, HQ2x, light scanlines, strong scanlines, then CRT flat and CRT
-  curved in each style from the lightest to the strongest (light, sharp, soft, arcade), a CRT look setting its style. The first three are ScummVM's own software scalers (no OpenGL); the scanlines and
+  curved in each style (light, soft, sharp, arcade: patch 0010, Arthur's order of 7 December 2026), a CRT look setting its style; the Retro-Recomp page's CRT style list is in the same order. The first three are ScummVM's own software scalers (no OpenGL); the scanlines and
   the CRT looks are the host kit's (see "The CRT looks" below), drawn from the finished picture, never over the menus. Both are remembered. The plain host shortcuts of the other machines (F1 to F4, F8, F9, Tab, backquote)
   do not exist here (the Ctrl+ keys above stand in for them): F1 to F12, Esc and Tab belong to the games, and typing reaches text parsers.
 * **Languages**: the five game-menu languages (English, French, Italian, Spanish, German). The interface language of

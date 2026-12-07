@@ -360,3 +360,50 @@ class MapperProbeChoiceTests(unittest.TestCase):
 
     def test_no_credible_run_gives_no_choice(self):
         self.assertIsNone(self.choose('konami', konami=(0, 30, 10), ascii8=(5, 0, 900000)))
+
+
+class SoundCartridgeTests(unittest.TestCase):
+    """Konami's Sound Cartridge in a disk game: the reviewed table, the player's choice and what the build writes (no disk)."""
+    JAPAN = '67813a6136950794ca6ef6554f2457d0af5b1b5fb443158e9fd943e8ad190cbf'
+
+    def test_auto_reads_the_reviewed_table_by_the_first_disk_and_nothing_else_gets_a_cartridge(self):
+        rom = module()
+        self.assertEqual(rom.sound_cartridge('auto', self.JAPAN), 'sd-snatcher')
+        self.assertEqual(rom.sound_cartridge(None, self.JAPAN), 'sd-snatcher')
+        self.assertIsNone(rom.sound_cartridge('auto', '00' * 32))
+        self.assertIsNone(rom.sound_cartridge('auto', None))
+
+    def test_the_melancholia_translation_reported_in_issue_14_gets_the_cartridge(self):
+        rom = module()
+        self.assertEqual(rom.sound_cartridge('auto', '45b78ba6753c0b9c41ff0601f392700190d2b4cb94d8a278d7320a81b84ae8ed'), 'sd-snatcher')
+
+    def test_the_players_choice_overrides_the_table_either_way(self):
+        rom = module()
+        self.assertIsNone(rom.sound_cartridge('none', self.JAPAN))
+        self.assertEqual(rom.sound_cartridge('snatcher', '00' * 32), 'snatcher')
+        self.assertEqual(rom.sound_cartridge('sd-snatcher', None), 'sd-snatcher')
+
+    def test_every_table_entry_names_a_layout_the_runtime_knows(self):
+        rom = module()
+        from retrorecomp import msx_conversion
+        for sha, layout in rom.SOUND_CARTRIDGE.items():
+            self.assertRegex(sha, r'^[0-9a-f]{64}$')
+            self.assertIn(layout, rom.SOUND_CARTRIDGE_LAYOUTS)
+        self.assertEqual(set(msx_conversion.SOUND_CARTRIDGE_ARGUMENT), set(rom.SOUND_CARTRIDGE_LAYOUTS))
+        self.assertEqual(set(msx_conversion.SOUND_CARTRIDGE_DEFINE), set(rom.SOUND_CARTRIDGE_LAYOUTS))
+
+    def test_the_cartridge_is_a_counted_device_of_the_report_and_moves_the_quick_state_binding(self):
+        from retrorecomp import msx_conversion as conversion
+        from retrorecomp.msx_rom import Guess
+        guess = Guess('plain', base=0x4000, mirrored=False, reason='test')
+        self.assertEqual(conversion.sound_cartridge_devices(None), [])
+        unit = conversion.sound_cartridge_devices('sd-snatcher')[0]
+        self.assertEqual((unit['id'], unit['kind'], unit['mode']), ('scc-plus-cartridge', 'audio_unit', 'c_model'))
+        self.assertFalse(unit['details']['hardware_fidelity_validated'])
+        none = conversion.hardware_devices(guess, True, True, 3, music=True)
+        both = conversion.hardware_devices(guess, True, True, 3, music=True, soundcart='sd-snatcher')
+        self.assertEqual(both[:len(none)], none)
+        self.assertEqual(both[len(none):], [unit])
+        bios = bytes(16)
+        bindings = {conversion.state_binding(bios, guess, 'ntsc', 'msx2plus', 256, layout) for layout in (None, 'snatcher', 'sd-snatcher')}
+        self.assertEqual(len(bindings), 3)

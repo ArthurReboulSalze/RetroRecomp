@@ -39,12 +39,24 @@ typedef enum {
     MSX_MAPPER_COUNT,
     /* Not a cartridge mapper: the disk interface of the Panasonic MSX2+ (msx_fdc.h), its 16 KB disk ROM at 4000h-7FFFh and
      * the controller's registers at 7FF8h-7FFBh and BFF8h-BFFBh. Outside the mappers the runners name. */
-    MSX_MAPPER_DISK = 16
+    MSX_MAPPER_DISK = 16,
+    /* Not a cartridge mapper either: Konami's Sound Cartridge (the SCC-I the community calls SCC+), which holds no ROM at all: an SCC
+     * with its own fifth waveform, 64 KB of RAM behind four bank registers and a mode register at BFFEh/BFFFh (msx_cart.c). The RAM is
+     * the device's `ram`; `scci_layout` says where in the cartridge's 128 KB space it sits. */
+    MSX_MAPPER_SCCPLUS = 17
 } MsxMapper;
 
-/* The Konami SCC (K051649): five channels of 32 signed 8-bit samples, channels 4 and 5 sharing one waveform. */
+/* Where the Sound Cartridge's 64 KB of RAM sits in its 128 KB address space (sixteen 8 KB areas, a bank value's low four bits):
+ * the Snatcher cartridge has it at areas 0-7, the SD Snatcher cartridge at areas 8-15 (and nothing at 0-7, so after a reset its banks
+ * show nothing). SD Snatcher uses the second; the Konami Game Collections and Snatcher the first. */
+enum { MSX_SCCI_LOW = 0, MSX_SCCI_HIGH = 1 };
+
+/* The Konami SCC (K051649): five channels of 32 signed 8-bit samples. In the SCC's own mode (and on every Konami SCC cartridge)
+ * channels 4 and 5 share one waveform; the Sound Cartridge's chip keeps a fifth one of its own (`own5`, `wave5`). */
 typedef struct {
     int8_t wave[4][32];
+    int8_t wave5[32];          /* the Sound Cartridge's channel 5 (own5 set); in the SCC's mode a write to channel 4's waveform fills it too */
+    uint8_t own5;
     uint16_t period[5];
     uint8_t volume[5];         /* as written; the channel takes it at its next sample (volume_now) */
     uint8_t volume_now[5];
@@ -78,6 +90,10 @@ typedef struct {
     uint8_t sram_bit;
     uint8_t bank_high;
     MsxFdc *fdc;           /* MSX_MAPPER_DISK: the floppy controller, storage owned by the program */
+    /* MSX_MAPPER_SCCPLUS (the Sound Cartridge): `ram` is its 64 KB, `block[2..5]` the 8 KB RAM block (0-7) each bank shows or -1. */
+    uint8_t scci_layout;   /* MSX_SCCI_LOW or MSX_SCCI_HIGH */
+    uint8_t scci_mode;     /* the mode register (BFFEh/BFFFh): bit 5 SCC+ registers, bit 4 all RAM, bits 0-2 banks 1-3 RAM */
+    uint8_t scci_bank[4];  /* the four bank registers, as written (bits 7-4 kept: bit 7 of bank 4 and the 3Fh of bank 3 open the registers) */
 } MsxDevice;
 
 enum { MSX_BLOCK_SRAM = -2 };    /* a region of a cartridge that shows its SRAM */
@@ -296,6 +312,11 @@ void msx_set_disk_interface(MsxMachine *m, int primary, const uint8_t *rom, MsxF
  * the MSX2 and MSX2+ boards, 2 on the MSX1's, whose slot 3 is not expanded), translated as part of the BIOS source from its 8 KB
  * bank `bank_base`, and the chip `fm`. */
 void msx_set_music(MsxMachine *m, int primary, int secondary, const uint8_t *rom, uint8_t bank_base, MsxFm *fm);
+/* Konami's Sound Cartridge (SCC+ with 64 KB of RAM, no ROM) in slot `primary`-`secondary`: `ram` is its 64 KB (owned by the program,
+ * cleared here), `layout` MSX_SCCI_LOW or MSX_SCCI_HIGH. Its sound joins the PSG's like a Konami SCC cartridge's. */
+void msx_set_sound_cartridge(MsxMachine *m, int primary, int secondary, uint8_t *ram, int layout);
+/* The device's views the register decode shares (msx_cart.c): is the SCC's register window (9800h-9FDFh) or the SCC+'s (B800h-BFDFh) open? */
+int msx_scci_window(const MsxDevice *d, int plus);
 /* The kanji font ROM on I/O ports D8h-DBh: `size` 128 KiB (JIS level 1 only) or 256 KiB (level 2 on DAh-DBh); never shipped, the
  * player's own. Ports D8h/DAh set address bits 5-10 and D9h/DBh bits 11-16, a read of D9h/DBh returns the byte and steps the
  * low five bits (the 32 bytes of a 16 x 16 glyph), as openMSX's kanji device does. */
