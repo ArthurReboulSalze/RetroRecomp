@@ -51,12 +51,15 @@ def record() -> dict:
     return pgo_guard.load_record(RECORD_FILE)
 
 
-def install_profile(game: Path, native: Path, engine: Path, compiler: str | None = ...) -> tuple[Path | None, str]:
+def install_profile(game: Path, native: Path, engine: Path, compiler: str | None = ..., *, banked: bool = True) -> tuple[Path | None, str]:
     """(the profile copied into the game folder, or None; the message for the conversion log, empty when there is nothing to say).
 
-    A copy an earlier conversion left is removed when the profile no longer fits."""
+    A copy an earlier conversion left is removed when the profile no longer fits, and by a build that takes none: the "functions"
+    backend (`banked=False`) was not profiled."""
     copy = game / PROJECT_PROFILE
     pgo_guard.place_profile(copy, None)
+    if not banked:
+        return None, ''
     if compiler is ...:
         compiler = active_compiler()
     if compiler is None:

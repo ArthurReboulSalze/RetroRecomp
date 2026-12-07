@@ -78,6 +78,11 @@ class GuardTests(unittest.TestCase):
         sega8_pgo.RECORD_FILE.write_text('[]', encoding='utf-8')
         self.refused('no recorded profile')
 
+    def test_the_functions_backend_takes_none_and_removes_a_copy_a_banked_conversion_left(self):
+        self.install()
+        self.assertEqual(sega8_pgo.install_profile(self.game, self.native, self.engine, 'llvm-mingw 1', banked=False), (None, ''))
+        self.assertFalse((self.game / sega8_pgo.PROJECT_PROFILE).exists())
+
     def test_silent_without_the_portable_clang_and_switchable(self):
         self.assertEqual(self.install(compiler=None), (None, ''))
         with mock.patch.dict('os.environ', {'SMSRECOMP_PGO': 'off'}):
