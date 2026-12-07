@@ -1184,6 +1184,13 @@ class PixelButtonTests(unittest.TestCase):
                     self.assertLessEqual(label[3], under[1], where)
                     self.assertLessEqual(under[3], height, where)
                     self.assertEqual(int(button['height']), height, 'the room never jumps between states')
+                # a check's detail (check_text) can be far longer: cut to the three reserved lines, with « … »
+                joiner = '' if language in ('ja', 'zh') else ' '
+                button.set(look='refused', icon='stop', text=tr('mp_blocked', language), caption=joiner.join(
+                    [tr('mp_ready_blocked', language)] * 4))
+                root.update_idletasks()
+                self.assertLessEqual(button.bbox('caption')[3], height, (diameter, language, 'long caption'))
+                self.assertTrue(button.texts()[1].endswith('…'), (diameter, language))
                 button.destroy()
 
     def test_only_a_press_on_the_face_of_a_pressable_state_counts(self):
