@@ -167,6 +167,9 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`,
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
 - **Options page:** the rows after F4 Display move down by one; nothing saved changes place (`[Interface] screen_rate` is new).
+- **7 December 2026:** the « Keep 50 Hz? » question runs on the clock alone and one loop iteration takes at most 1024 events
+  (`rrhk_refresh.inc`, `rrhk_events.c`, `hostkit_internal.h`); on the computers, M, the backquote, Tab and Backspace are the
+  computer's own keys in play (D55). Host stamps of every machine again, no game stamp.
 
 ## Every machine with the host kit: the F1 page (next release)
 

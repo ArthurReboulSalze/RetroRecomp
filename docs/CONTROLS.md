@@ -276,6 +276,10 @@ the Game Boy's own):
 - **Backspace, held**: rewinds, on a console where F2 › Options › **Rewind** is on (off by default; 30 s or 1 min). A pad combination can do it too
   (the « Rewind » row of player 1's gamepad page, no button by default). It goes back no further than the game's own last save, and never in a
   multiplayer match.
+- **On a computer** (X68000, Amiga, Atari ST, MSX, ZX Spectrum, Amstrad CPC), M, the backquote, Tab and Backspace are the computer's
+  own keys in play (since 7 December 2026: with the game's controls on the keyboard, every key no control takes reaches the
+  computer, and M also muted X68000 Pinball). Mute and maximum speed stay rows of the options page (M and the backquote still act
+  there and in the other menus), and fast loading is Ctrl+F5.
 - Options page of F2: **Volume** (0 to 200%, steps of 10, 100% leaves the sound as the machine made it), **M Sound** (ON, OFF
   when muted), **Output device** (the system default, then each output device SDL lists; the sound moves to the new device at
   once) and **` Max speed**.

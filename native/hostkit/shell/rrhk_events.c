@@ -290,6 +290,15 @@ static bool sound_keys_open(void) {
     return !rrhk.menu || rrhk.menu == RRHK_MENU_HELP || rrhk.menu == RRHK_MENU_PAUSE || rrhk.menu == RRHK_MENU_OPTIONS;
 }
 
+/* R26 (lead, 7 December 2026, after Arthur's X68000 Pinball, where M muted the sound): in play on a computer, every key no control
+ * takes reaches the guest (rrc_guest_key), so a bare key of the kit (M Mute, ` Max speed, Tab Fast-forward, Backspace Rewind) would
+ * act on both sides. There they are the computer's alone, as F1-F10 are (D55); the menus, where the guest reads no key, keep them,
+ * and so do the options list's rows. A multiplayer session gives the guest no key of this PC but the host's typing (which takes the
+ * keyboard before the kit, rrhk_computer.inc): unchanged there. The consoles and the arcade boards are unchanged. */
+static bool bare_keys_host(void) {
+    return !(rrhk.machine->keyboard_pad && !rrhk.menu && !rrhk.paused && !rrhk_session_on);
+}
+
 static void toggle_max_speed(void) {
     rrhk.max_speed = !rrhk.max_speed;
     rrhk_notice(rr_tr(rrhk.max_speed ? "Maximum speed ON" : "Maximum speed OFF"), 1800);
@@ -326,7 +335,8 @@ void rrhk_speed_combos(void) {
 static void speed_event(const SDL_Event *event) {
     if (event->type == SDL_KEYUP && event->key.keysym.scancode == SDL_SCANCODE_TAB) rrhk.fast_hold &= ~HOLD_KEY;
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_TAB &&
-             !rrhk.menu && !rrhk_session_on && sound_keys_open() && !key_bound(SDL_SCANCODE_TAB) && !rrhk_options_component(SDL_SCANCODE_TAB, -1))
+             !rrhk.menu && !rrhk_session_on && sound_keys_open() && bare_keys_host() && !key_bound(SDL_SCANCODE_TAB) &&
+             !rrhk_options_component(SDL_SCANCODE_TAB, -1))
         rrhk.fast_hold |= HOLD_KEY;
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) rrhk.fast_hold = rrhk.rewind_hold = 0;
     /* D54: back from Alt+Tab, the changed mode is set again by SDL; Sync to display measures it */
@@ -335,7 +345,8 @@ static void speed_event(const SDL_Event *event) {
     /* D53: Backspace held rewinds, where it is on and the key is no game control */
     if (event->type == SDL_KEYUP && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE) rrhk.rewind_hold &= ~HOLD_KEY;
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_BACKSPACE &&
-             !rrhk.menu && rrhk_rewind_on() && !key_bound(SDL_SCANCODE_BACKSPACE) && !rrhk_options_component(SDL_SCANCODE_BACKSPACE, -1))
+             !rrhk.menu && rrhk_rewind_on() && bare_keys_host() && !key_bound(SDL_SCANCODE_BACKSPACE) &&
+             !rrhk_options_component(SDL_SCANCODE_BACKSPACE, -1))
         rrhk.rewind_hold |= HOLD_KEY;
     /* 1.7.7 (D30): another display, another refresh: measured again, the decision said again */
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && rrhk_sync.active) {
@@ -353,7 +364,8 @@ void rrhk_toggle_menu(int kind) {
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
-    for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event); host_press_step()) {
+    int budget = RRHK_EVENTS_PER_ITERATION;      /* a flood waits for the next iterations: the loop and its clocks go on */
+    for (host_press_step(); budget-- > 0 && (SDL_PollEvent(&event) || host_press_next(&event)); host_press_step()) {
         speed_event(&event);
         rrhk_refresh_event(&event);                    /* D54: a key confirms a new screen mode; the event goes on */
         rrhk_pointer_event(&event);                    /* D49: the mouse's wheel, a gun's shot off the screen; the event goes on */
@@ -607,7 +619,8 @@ void rrhk_poll_events(RrhkRun *run) {
                 rr_ini_set(L"Interface", L"language", rr_language_wide(rrhk.language), rrhk_base_file());
         } else if (key == SDL_SCANCODE_F8 || key == SDL_SCANCODE_F9) {
             run->pending_state = key == SDL_SCANCODE_F9 ? 2 : 1;
-        } else if ((key == SDL_SCANCODE_M || key == SDL_SCANCODE_GRAVE) && (from_row || (sound_keys_open() && !key_bound(key) && !rrhk_options_component(key, -1)))) {
+        } else if ((key == SDL_SCANCODE_M || key == SDL_SCANCODE_GRAVE) &&
+                   (from_row || (sound_keys_open() && bare_keys_host() && !key_bound(key) && !rrhk_options_component(key, -1)))) {
             if (key == SDL_SCANCODE_M) toggle_mute(); else toggle_max_speed();
         } else if (rrhk.menu == RRHK_MENU_HELP && (key == SDL_SCANCODE_UP || key == SDL_SCANCODE_DOWN)) {
             rrhk_help_scroll(key == SDL_SCANCODE_DOWN ? 1 : -1);      /* review B1: a page taller than the panel */

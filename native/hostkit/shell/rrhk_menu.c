@@ -876,7 +876,9 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         snprintf(states, sizeof states, "%s | %s", rr_tr("F8  Save game state"), rr_tr("F9  Load game state"));
         if (!rrhk_session_on || rrhk_session_states()) lines[count++] = states;     /* in a session: the host's, for everyone */
         if (m->help_lines) m->help_lines(1, lines, &count);
-        lines[count++] = rr_tr(rrhk_session_on ? "M  Mute | Y  Chat" : "Tab  Fast-forward | `  Max speed | M  Mute");   /* D12 */
+        /* D12; a computer's M, ` and Tab are its own in play (R26, 7 December 2026): its options list keeps Sound and Max speed */
+        if (rrhk_session_on) lines[count++] = rr_tr("M  Mute | Y  Chat");
+        else if (!m->keyboard_pad) lines[count++] = rr_tr("Tab  Fast-forward | `  Max speed | M  Mute");
         if (rrhk_session_on && !m->keyboard_pad) lines[count++] = rr_tr("R3+Select  Chat on the gamepad");
         lines[count++] = rr_feedback_label();
         lines[count++] = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");

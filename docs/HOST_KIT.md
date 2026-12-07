@@ -1361,7 +1361,12 @@ X68000 too, without asking again**.
   one seat), nor with Sync to display on Variable refresh (the screen already follows the game; the row says « Not with Variable
   refresh »). 59 and 60 are one family (Windows reports a 59.94 Hz mode as 59). A mode this games folder never kept asks for any key
   or button within 10 s and otherwise goes back to the desktop's by itself (the player may see nothing); a kept mode is remembered
-  (`[Interface] screen_rate_ok`). Windows gives the desktop's mode back when the program ends, a crash or a kill included; X11 keeps
+  (`[Interface] screen_rate_ok`). The question runs on the clock alone (Arthur's first try, 7 December 2026: it stayed past its 10 s):
+  the loop counts it down first at every iteration (`rrhk_refresh_countdown`), before anything that hangs on the window, the focus,
+  a menu or the machine's rate, and one iteration takes at most `RRHK_EVENTS_PER_ITERATION` (1024) events, so a flood of window
+  events (a focus or full-screen fight) never holds the loop back; the rest waits for the next iteration. A key repeat (the Enter
+  that chose the row, held) and an event queued before the question are no answer. A question that ends without one (F4, a session,
+  another display) leaves the screen with its mode. **Off by default, never by itself**: only the row turns it on. Windows gives the desktop's mode back when the program ends, a crash or a kill included; X11 keeps
   a changed mode after a crash (a guard follows the Linux check). Sync to display (D30) then measures the
   screen again and locks a 50 Hz game it could not lock on a 60 Hz desktop. Named by what it gives rather than « exclusive »: on Windows
   SDL changes the monitor's mode and keeps the flip presents of the borderless window, so no latency is promised and none was measured.
@@ -1370,7 +1375,9 @@ X68000 too, without asking again**.
   on this system »), and
   in a hidden-window test run. The desktop's mode comes back with the window, with « the desktop's », when the game closes, and when it
   loses the keyboard (SDL minimizes it). `native/hostkit/shell/rrhk_refresh.inc`. Self-test: `tools/hostkit_capabilities_selftest.py`
-  (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back).
+  (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back;
+  `refresh_countdown_checks` and `refresh_confirm_script`: the countdown, the way back after 1.5 s through a flood of events, the
+  answers that count and those that do not).
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
 * <a id="d56"></a>**D56 — The F1 page: the function first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
@@ -1475,6 +1482,16 @@ X68000 too, without asking again**.
     the Spectrum, CTRL at an MSX boot, a fire key elsewhere). The few frames between the Ctrl press and the F key cannot be taken back: Ctrl is the
     guest's own key and a game may read it in that time. Ctrl is taken only when it is what made the key the host's: on the Spectrum (whose F keys are the host's with or without Ctrl) a
     SYMBOL SHIFT held while F8 is tapped stays held.
+  * **No bare key of the kit in play** (lead, 7 December 2026, after Arthur's X68000 Pinball, where M muted the sound). With the game's
+    controls on the keyboard, every key no control takes reaches the computer (`rrc_guest_key`), so the kit's own bare keys acted on both
+    sides: M (Mute), the backquote (Max speed), Tab held (Fast-forward) and Backspace held (Rewind, offered on no computer yet). In play on
+    a computer (`keyboard_pad`) they are the computer's alone (`bare_keys_host` in `rrhk_events.c`); in a menu or the Pause, where the
+    guest reads no key, M and the backquote act as before, and the options list keeps Sound and Max speed (fast loading stays Ctrl+F5).
+    In a multiplayer session nothing changes (no key of this PC reaches the guest but the host's typing, which the computer takes first).
+    The help's « Tab Fast-forward | ` Max speed | M Mute » line is left out on a computer. The other plain letters of the kit were looked
+    at: the chat's Y is Ctrl+Alt+Y on a computer, K and Delete act only in the Controls page, P only in a quit combination the player
+    sets, and no computer binds Pause to a key by default. The consoles and the arcade boards are unchanged. Self-test:
+    `bare_keys_script` (a computer and a console, in play and in the options list).
   * **The same words everywhere.** `rrhk_ctrl_keys` puts `Ctrl+` before the function keys a text names (help page, options rows, the notice of the
     fallback hints) while `rrhk_fkeys_guest()` holds; it holds with the row on the computer's keys and also with full typing (Ctrl+Alt+K), where
     F1-F10 are the guest's whatever the row says. F12 acts as the menu only from a real key press, never from an options row: the row « F12 Record
