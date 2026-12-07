@@ -15,7 +15,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.prepare_publication import BUNDLED_FILES, PACKER, audit_sources, audit_executable, write_module_forms, write_module_hook
+from tools.prepare_publication import (BUNDLED_FILES, PACKER, audit_sources, audit_executable, packaging_exclude_args,
+                                      write_module_forms, write_module_hook)
 from retrorecomp import __version__
 
 
@@ -48,7 +49,7 @@ datas = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.tcl")]
 binaries = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.so")]
 ''', encoding='utf-8')
     command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onefile',
-        '--name', 'Retro-Recomp', '--exclude-module', 'numpy', '--exclude-module', 'pytest',
+        '--name', 'Retro-Recomp', *packaging_exclude_args(), '--exclude-module', 'pytest',
         '--splash', str(build_splash(stage/'splash.png', __version__)),
         '--distpath', str(stage/'dist'), '--workpath', str(stage/'work'),
         '--specpath', str(stage), '--additional-hooks-dir', str(hooks),

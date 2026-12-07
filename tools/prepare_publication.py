@@ -279,7 +279,7 @@ retrorecomp/gui_panel.py retrorecomp/gui_spinner.py retrorecomp/gui_toggle.py re
 retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py retrorecomp/device_settings.py tests/test_device_settings.py tests/test_gun_declarations.py tests/test_game_profiles.py
 retrorecomp/cli_support.py retrorecomp/cli_commands.py retrorecomp/cli_doctor.py retrorecomp/base_sync.py tests/test_cli.py docs/COMMAND_LINE.md
 retrorecomp/closing_card_view.py tests/test_closing_card.py
-retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py retrorecomp/splash.py retrorecomp/splash_tick.py retrorecomp/themes.py tests/test_themes.py tests/test_console_order.py tests/test_f1_lines.py tests/test_options_restart.py
+retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py retrorecomp/splash.py retrorecomp/splash_tick.py retrorecomp/themes.py tests/test_themes.py tests/test_console_order.py tests/test_f1_lines.py tests/test_packaging_excludes.py tests/test_options_restart.py
 retrorecomp/i18n.py retrorecomp/updater.py
 retrorecomp/nes_build.py tests/test_nes_build.py
 retrorecomp/library.py retrorecomp/knowledge.py tests/test_imported_store.py retrorecomp/paths.py retrorecomp/publishing.py retrorecomp/packing.py tests/test_packing.py tests/test_compress_option.py tests/test_options_columns.py tests/test_console_menu.py
@@ -680,11 +680,52 @@ def write_module_forms(directory: Path, source: Path = None) -> Path:
     return path
 
 
+# The start (Arthur, 7 December 2026: the packed converter's picture stood still about 4 s, most of it the onefile unpack writing
+# 2025 files at each start, .build/splash-timeline/REPORT.md): what the converter never uses is left out of the executable, only
+# where nothing changes how it is packed. Tcl's time zones and its own message catalogues (the clock command's, never called:
+# the converter's dates are Python's; Tk's dialogs keep _tk_data/msgs), 736 files; Pillow's AVIF codec (no cover source serves
+# AVIF; a picture it cannot read is a cover not found), 7.9 MB. audit_executable refuses an executable that carries them.
+PACKAGING_EXCLUDED_MODULES = ("numpy", "PIL.AvifImagePlugin", "PIL._avif")
+PACKAGING_EXCLUDED_PAYLOAD = ("_tcl_data/tzdata/", "_tcl_data/msgs/", "PIL/_avif")
+
+
+def packaging_exclude_args() -> list:
+    """PyInstaller's arguments leaving PACKAGING_EXCLUDED_MODULES out (both packaging scripts)."""
+    return [part for module in PACKAGING_EXCLUDED_MODULES for part in ("--exclude-module", module)]
+
+
+def excluded_payload(name: str) -> bool:
+    """True for a file of the executable that PACKAGING_EXCLUDED_PAYLOAD leaves out."""
+    return name.replace("\\", "/").startswith(PACKAGING_EXCLUDED_PAYLOAD)
+
+
+# PyInstaller's own hook for _tkinter (6.x: every Tcl/Tk data file, TclTkInfo.data_files) with Tcl's time zones and message
+# catalogues left out; a hook in --additional-hooks-dir is used before PyInstaller's.
+TKINTER_HOOK = """from PyInstaller.utils.hooks.tcl_tk import tcltk_info
+
+LEFT_OUT = %r
+
+
+def keep(destination):
+    return not destination.replace("\\\\", "/").startswith(LEFT_OUT)
+
+
+def hook(hook_api):
+    if tcltk_info.tcl_data_missing:
+        raise SystemExit(f"ERROR: Tcl data/library directory ({tcltk_info.tcl_data_dir!r}) could not be collected!")
+    if tcltk_info.tk_data_missing:
+        raise SystemExit(f"ERROR: Tk data/library directory ({tcltk_info.tk_data_dir!r}) could not be collected!")
+    hook_api.add_datas([entry for entry in tcltk_info.data_files if keep(entry[0])])
+""" % (tuple(prefix for prefix in PACKAGING_EXCLUDED_PAYLOAD if prefix.startswith("_tcl_data/")),)
+
+
 def write_module_hook(directory: Path) -> Path:
-    """PyInstaller hook listing PUBLIC_MODULES (a command line would be too long on Windows)."""
+    """PyInstaller hook listing PUBLIC_MODULES (a command line would be too long on Windows), and the _tkinter hook that leaves
+    Tcl's unused data out (TKINTER_HOOK), in the same folder."""
     directory.mkdir(parents=True, exist_ok=True)
     hook = directory / "hook-retrorecomp.py"
     hook.write_text("hiddenimports = " + repr(list(PUBLIC_MODULES) + list(RUNTIME_MODULES)) + "\n", encoding="utf-8")
+    (directory / "hook-_tkinter.py").write_text(TKINTER_HOOK, encoding="utf-8")
     return hook
 # Each converter carries only the UPX build that packs its own games
 # (retrorecomp/packing.py): the Windows one, or the Linux x86-64 one.
@@ -818,6 +859,8 @@ def audit_executable(executable: Path, source: Path) -> dict:
     gamepads = []
     for original in archive.toc:
         name = original.replace("\\", "/")
+        if excluded_payload(name):
+            raise ValueError(f"The executable carries a file it leaves out (PACKAGING_EXCLUDED_PAYLOAD): {name}")
         if name.startswith('player-runtime/'):
             leaf = Path(name).name
             if leaf not in ('retro_gamepad.dll', 'libretro_gamepad.so'):
@@ -855,6 +898,9 @@ def audit_executable(executable: Path, source: Path) -> dict:
     if len(gamepads) != 1:
         raise ValueError('The executable needs exactly one controller bridge.')
     pyz = archive.open_embedded_archive("PYZ.pyz")
+    for module in PACKAGING_EXCLUDED_MODULES:
+        if module in pyz.toc:
+            raise ValueError(f"The executable carries a module it leaves out (PACKAGING_EXCLUDED_MODULES): {module}")
     modules = []
     for module in PUBLIC_MODULES:
         name = module.replace(".", "/") + ("/__init__.py" if (source / module.replace(".", "/")).is_dir() else ".py")
