@@ -172,15 +172,15 @@ static int hub_aim_page(void) {
  * the extras; the Controls sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then
  * the gun or pointer page: the ring's order. The gun or pointer page has its tile in Controls only (Arthur, 4 December 2026). */
 static int hub_main_pages(void) { return rrhk_hub_pages_count() - hub_control_pages() - (hub_aim_page() >= 0 ? 1 : 0); }
-/* The save menu's tile comes first, at the far left of the main page, where the machine's states can be kept in slots
- * (rrhk_saves_offered); Controls stays the tile F2 selects. */
+/* D60: the save menu's tile comes first, at the far left of the main page, where the machine's states can be kept in slots
+ * (rrhk_saves_offered); F2 opens on it (rrhk_toggle_settings), Esc from the Controls sub-page comes back to Controls. */
 static int hub_lead(void) { return rrhk_saves_offered() ? 1 : 0; }
 static int hub_tiles(void) {
     if (hub_controls) return hub_control_pages() + (rrhk_wheel_offered() ? 1 : 0) + (hub_aim_page() >= 0 ? 1 : 0);
     int kinds[HUB_EXTRAS];
     return hub_lead() + 1 + hub_main_pages() + hub_extras(kinds);
 }
-/* The tile F2 selects: Controls (the first tile of the Controls sub-page). */
+/* The home tile, where a tile out of range or Esc from the Controls sub-page lands: Controls (the first tile of that sub-page). */
 static int hub_home(void) { return hub_controls ? 0 : hub_lead(); }
 /* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's pages, then the options); the main
  * page steps over the gun or pointer page. */

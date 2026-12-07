@@ -163,7 +163,7 @@ int rrhk_kit_press(SDL_Scancode key, Uint16 mod);  /* D55: which of the kit's Mu
 void rrhk_refresh_draw(SDL_Renderer *renderer);   /* just before a present: the question's plates over everything */
 void rrhk_refresh_presented(bool visible);   /* just after it: a frame that showed the question counts, if it could be seen */
 void rrhk_hold_input(void);               /* every key, pad and mouse button down now is hidden from the game until let go */
-void rrhk_pad_hide_held(int p);
+void rrhk_pad_hide_held(int p);           /* the buttons that player's pad holds now, kept from the game, each until let go */
 void rrhk_pointer_hide_buttons(void);
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
@@ -460,10 +460,9 @@ bool rrhk_pad_taken(int player, unsigned pad);
 bool rrhk_alt_enter(const SDL_Event *event);        /* input.c, D45: the event is an Alt+Enter's; its press toggled the fullscreen */
 void rrhk_toggle_fullscreen(void);
 void rrhk_pad_unhide(int player);                    /* the player holds another pad now, or none */
-void rrhk_pad_hide_held(int player);                /* a menu closed into the game: the buttons held now, kept from it until all are up */
-void rrhk_keep_held_keys(void);
-void rrhk_kept_update(void);
-bool rrhk_unpack_file(const wchar_t *path, size_t skip, void *out, size_t size);   /* pack.inc: a packed file's content (self-tests) */                        /* input.c: each frame, what was let go since is the game's again */                     /* input.c: a menu closed into the game: the keys and buttons held now are the menu's */
+void rrhk_keep_held_keys(void);                     /* input.c: a menu closed into the game: the keys and buttons held now are the menu's */
+void rrhk_kept_update(void);                        /* input.c: each frame, what was let go since is the game's again */
+bool rrhk_unpack_file(const wchar_t *path, size_t skip, void *out, size_t size);   /* pack.inc: a packed file's content (self-tests) */
 void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
 void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
 void rrhk_pad_names(char *out, size_t size, unsigned pad);

@@ -324,8 +324,8 @@ static void option_to(int which) {
     for (int k = rrhk_option_selected(); k > target; --k) key(SDL_SCANCODE_UP);
     for (int k = rrhk_option_selected(); k < target; ++k) key(SDL_SCANCODE_DOWN);
 }
-/* The save menu's tile comes first on F2's main page where the machine keeps quick states (rrhk_saves_offered); F2 selects
- * Controls, the tile after it. home_tile: Controls' place. */
+/* D60: the save menu's tile comes first on F2's main page where the machine keeps quick states (rrhk_saves_offered), and F2
+ * selects it; Controls is the tile after it. home_tile: Controls' place. */
 static int home_tile(void) { return rrhk_saves_offered() ? 1 : 0; }
 /* F2 opens on the first tile (the save menu's where it is offered); then Right to Controls. */
 static void to_controls(void) { key(SDL_SCANCODE_F2); if (rrhk_saves_offered()) key(SDL_SCANCODE_RIGHT); }

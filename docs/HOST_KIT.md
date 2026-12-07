@@ -1395,7 +1395,7 @@ X68000 too, without asking again**.
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
 * <a id="d56"></a>**D56 — The F1 page: the function first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
-  6 December 2026; D55 is held by the bundle branch's « Switch game » tile). The head is centred, RETRO-RECOMP in block letters and
+  6 December 2026). The head is centred, RETRO-RECOMP in block letters and
   « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « Function [key] » (G4: the key's cap at the end), two
   items a line in two columns; an item wider than a column takes the whole line and the next narrow one fills a line left with a
   free column. The lines keep their catalogue form (« F5  Reduce sprite flicker », several keys joined by « | »), so the machines'
@@ -1534,7 +1534,7 @@ X68000 too, without asking again**.
     host shortcut and the guest's Ctrl; `computer_fkeys_script` also checks the row « F12 Record fallback hints » (`feedback_row_script`).
   * **Not decided here.** In full typing (Ctrl+Alt+K) Ctrl+F1-F12 still reach the kit, so a game that reads Ctrl+F keys itself cannot
     have them; if Arthur wants those to reach the guest in full typing, the host would then have F12 and the Ctrl+Alt chords only.
-* <a id="d55"></a>**D55 — The save menu** (a player's request, 6 December 2026). The first tile of F2's main page, « Saves », the one F2
+* <a id="d60"></a>**D60 — The save menu** (a player's request, 6 December 2026, popcar2's pull request 15, ported on 7 December). The first tile of F2's main page, « Saves », the one F2
   selects as it opens (Esc from the Controls tiles still comes back to Controls); the opening plate says « F2: Menu ». A row of tiles at the bottom: the quick save first (« Q »: loaded there, never written, so F8's
   file is only F8's), then ten numbered slots, five shown at once; the selected one also shown large, with its date and time. Each picture's
   frame takes that picture's own shape, so no bar is drawn beside it (an empty slot: the game's picture shape as shown now). Left/Right choose; Enter (A) loads, or saves in an empty numbered slot; S (X) saves; Delete (Y) deletes a numbered slot (its files kept by an Undo step, as a save's); Up reaches Undo and Redo, above the row on
@@ -1554,8 +1554,8 @@ X68000 too, without asking again**.
   of a session and where state requests are served at once: not on a `state_deferred` machine (the Master System, the Game Gear). A
   machine whose guest owns the loop (`driven`) closes the menu as it asks, as F8/F9 wait for the menus to close there. For every
   menu, not this one alone: the keys and pad buttons held as a menu closes into the game (the Enter or A that loaded a slot, which is
-  Start in most games) stay the menu's until each is let go (`rrhk_keep_held_keys`, beside D45's Alt+Enter and the Options
-  combination's hold).
+  Start in most games) stay the menu's until each is let go (`rrhk_keep_held_keys`, on D54's hold of the keys and pad buttons
+  pressed for the screen-mode question, beside D45's Alt+Enter and the Options combination's hold).
   `native/hostkit/shell/rrhk_saves.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`saves_script`: a save with its
   picture's size and pixels, Undo and Redo of a save, a load, Undo and Redo of the load, the quick save neither written nor loaded
   when empty).

@@ -242,11 +242,11 @@ there, never written) then ten numbered slots, each with the picture the game sh
 own size (never the window, a filter or a scale). Left and Right choose, Enter (A) loads (an empty slot is saved instead), S (X) saves, Delete (Y) deletes;
 Undo and Redo above the row, on the left, take back the last saves and loads of the run, sixteen deep, and give them again. Offered out
 of a session, where the machine's state requests are served at once (every machine on the kit but the Master System and the Game Gear;
-HOST_KIT [D55](HOST_KIT.md#d55)). On every menu, a key or button still held as the menu closes into the game (Enter on a slot is Start
+HOST_KIT [D60](HOST_KIT.md#d60)). On every menu, a key or button still held as the menu closes into the game (Enter on a slot is Start
 in most games) reaches the game only once it has been let go and pressed again.
 
-- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_saves.inc`, `rrhk_main.c`, `rrhk_events.c`, `rrhk_menu.c`,
-  `rrhk_input.c`, `rrhk_options.c`, `rrhk_resume.inc`,
+- **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_saves.inc`, `rrhk_pack.inc`, `rrhk_shot.inc`, `rrhk_main.c`,
+  `rrhk_events.c`, `rrhk_menu.c`, `rrhk_input.c`, `rrhk_options.c`, `rrhk_resume.inc`,
   `hostkit.h`, `hostkit_internal.h`, `native/retro_menu.c` and `.h` for the tile's icon, the runtime catalogue): every export is
   outdated once. No game stamp moves.
 - **Files:** beside the quick state, `<state>.slot1` to `.slot10`, each with its `.shot` picture; F8 now writes `<state>.shot` too.
@@ -255,6 +255,8 @@ in most games) reaches the game only once it has been let go and pressed again.
   saved by this release is not read by an earlier one. The Master System and the Game Gear keep their unpacked states.
   `<state>.undo<N>` hold what Undo and Redo put back, for the run only: removed when the game ends. Nothing saved before changes place.
 - **F2 main page:** where the tile is offered, every other tile moves one place to the right.
+- **Screenshots:** F10's pictures are packed by the same deflate, which now searches further back: the same pixels, smaller files, other
+  bytes than before.
 
 ## Every machine with the host kit: Screen refresh (next release)
 
