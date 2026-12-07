@@ -398,26 +398,52 @@ void rrhk_pointer_sample(SDL_Window *window, SDL_Renderer *renderer, uint16_t pa
     rrhk_pointer_cursor(window);
 }
 
+/* The reticle's size on the screen (Arthur, 7 December 2026: « tiny » in Shooting Gallery; « the same size on screen on every machine
+ * that has a gun, whatever its resolution »). Sized from the shown picture's height, never the machine's pixels: the size row's
+ * default 3 gives arms of RETICLE_UNIT_PERMILLE * 3 thousandths of it (24 screen pixels on a 1080-line picture), each step a third
+ * more or less. The arms' width follows their length: 1 pixel below 3, then 2, then one more every 8 (a 24-pixel arm is 3 wide). */
+#define RETICLE_UNIT_PERMILLE 7.4          /* thousandths of the picture's height a size step adds to an arm */
+void rrhk_reticle_size(int size, int picture_height, int *arm, int *width) {
+    int a = (int)(size * picture_height * RETICLE_UNIT_PERMILLE / 1000.0 + 0.5);
+    if (a < 1) a = 1;
+    *arm = a;
+    *width = a < 3 ? 1 : SDL_max(2, (a + 4) / 8);
+}
+
+/* A test run's capture (RETRORECOMP_HOST_TEST_AIM=x,y in the machine's pixels): gun 1's reticle drawn there, whatever aims it. */
+static bool test_aim(RrhkPointer *at) {
+    static int known = -1, x, y;
+    if (known < 0) {
+        const char *text = getenv("RETRORECOMP_HOST_TEST_FRAMES") ? getenv("RETRORECOMP_HOST_TEST_AIM") : NULL;
+        known = text && sscanf(text, "%d,%d", &x, &y) == 2;
+    }
+    if (!known) return false;
+    *at = (RrhkPointer){.x = x, .y = y};
+    return true;
+}
+
 /* The reticle of each gun in the picture: player 1's in the colour chosen, player 2's in the next one. */
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
     const RrhkMachine *m = rrhk.machine;
     if (!rrhk_gun_plugged() || rrhk.menu || rrhk.pointer_shape == 2) return;
+    int arm, width;
+    rrhk_reticle_size(rrhk.pointer_size, dst->h, &arm, &width);
     for (int p = 0; p < guns(); ++p) {
-        const RrhkPointer reticle = rrhk_pointer_reticle(p), *g = &reticle;
+        RrhkPointer reticle = rrhk_pointer_reticle(p);
+        if (p == 0) test_aim(&reticle);
+        const RrhkPointer *g = &reticle;
         if (g->offscreen) continue;
         const int color = (rrhk.pointer_color + p) % 3;
         int x = dst->x + (int)((g->x + 0.5) * dst->w / m->display_width());
         int y = dst->y + (int)((g->y + 0.5) * dst->h / m->raster_height());
-        int sx = (int)((double)rrhk.pointer_size * dst->w / m->display_width());
-        int sy = (int)((double)rrhk.pointer_size * dst->h / m->raster_height());
-        if (sx < 1) sx = 1; if (sy < 1) sy = 1;
         SDL_RenderSetClipRect(renderer, dst);
         SDL_SetRenderDrawColor(renderer, color == 2 ? 0 : 255, color ? 255 : 0, color == 1 ? 255 : 0, 255);
         if (rrhk.pointer_shape == 1) {
-            SDL_Rect dot = {x - sx / 2, y - sy / 2, sx, sy}; SDL_RenderFillRect(renderer, &dot);
+            const int side = SDL_max(2, arm * 2 / 3);         /* the dot: two thirds of a cross's arm across */
+            SDL_Rect dot = {x - side / 2, y - side / 2, side, side}; SDL_RenderFillRect(renderer, &dot);
         } else {
-            SDL_Rect horizontal = {x - sx, y - 1, sx * 2 + 1, 2};
-            SDL_Rect vertical = {x - 1, y - sy, 2, sy * 2 + 1};
+            SDL_Rect horizontal = {x - arm, y - width / 2, arm * 2 + 1, width};
+            SDL_Rect vertical = {x - width / 2, y - arm, width, arm * 2 + 1};
             SDL_RenderFillRect(renderer, &horizontal);
             SDL_RenderFillRect(renderer, &vertical);
         }
