@@ -207,6 +207,35 @@ class ControllerTests(unittest.TestCase):
         other.apply({'event': 'joined', 'guest': 1, 'name': 'A', 'address': '192.168.1.18', 'version': [1, 15, 0]})
         self.assertEqual(other.firewall, fw.OPEN, 'any guest disproves « no rule »')
 
+    def test_a_blocked_room_is_read_again_until_the_rule_is_there(self):
+        """Arthur, 7 Dec 2026: he set his firewall up during the test; the warning was true, then stale. While the room is
+        open and the reading says blocked, it is read again (every FIREWALL_RECHECK s, or soon after the window comes back to
+        the front); the first open reading clears it and says so once."""
+        from retrorecomp.netplay import lobby_client
+        verdicts = [fw.Verdict(fw.BLOCKED, 'no rule', 'no_rule', 'private')] * 2 + [OPEN]
+        controller, asked = self.controller(None)
+        controller.firewall = lambda *args: (asked.append(args), verdicts[min(len(asked), len(verdicts)) - 1])[1]
+        clock = {'now': 100.0}
+        controller._clock = lambda: clock['now']
+        controller._firewall_where = ('192.168.1.20', 24611)
+        controller._firewall('192.168.1.20', 24611)
+        self.assertEqual(controller.model.firewall, fw.BLOCKED)
+        started = []
+        with unittest.mock.patch.object(lobby_client.threading, 'Thread',
+                                        lambda target, args, **kw: unittest.mock.Mock(start=lambda: started.append(target(*args)))):
+            self.assertFalse(controller.recheck_firewall(), 'not before FIREWALL_RECHECK')
+            clock['now'] += lobby_client.FIREWALL_SOON
+            self.assertTrue(controller.recheck_firewall(soon=True), 'the window came back to the front')
+            self.assertEqual(controller.model.firewall, fw.BLOCKED)
+            clock['now'] += lobby_client.FIREWALL_RECHECK
+            self.assertTrue(controller.recheck_firewall())
+            self.assertEqual(controller.model.firewall, fw.OPEN)
+            clock['now'] += lobby_client.FIREWALL_RECHECK
+            self.assertFalse(controller.recheck_firewall(), 'open: not read again')
+        self.assertEqual(len(asked), 3)
+        self.assertEqual([notice['code'] for notice in controller.model.notices], ['firewall_blocked', 'firewall_ok'],
+                         'said once each: the blocked reading read again says nothing')
+
     def test_room_open_starts_the_check_for_a_host_only_outside_tests(self):
         controller, asked = self.controller((fw.OPEN, ''), tests=True)
         controller.on_event({'event': 'room_open', 'role': 'host', 'address': '127.0.0.1', 'port': 24611})
