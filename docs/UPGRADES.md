@@ -338,7 +338,8 @@ machine's (compared with the branch's base, lead/wave3 1bdd0758).
 SD Snatcher (Konami, 1990) will not start without Konami's Sound Cartridge (the SCC+, "SCC-I": the 052539 sound chip and 64 KB of RAM, no ROM): it
 detects it, then loads its own programs and data into its RAM. A disk game now gets that cartridge in slot 1 when the **reviewed table**
 (`msx_rom.SOUND_CARTRIDGE`, by the SHA-256 of the game's first disk, numbers about a file and no disk byte) lists it: the Japanese set and the
-English set of SD Snatcher, both with the RAM at bank values 8-15. No other game gets one. **Options > MSX2+ > Konami Sound Cartridge**
+English set of SD Snatcher, and Project Melancholia's English translation v0.92 (its disk 1's SHA-256 as its player reported it, issue 14;
+that set was not run here), all with the RAM at bank values 8-15. No other game gets one. **Options > MSX2+ > Konami Sound Cartridge**
 (`--msx2plus-soundcart auto|none|snatcher|sd-snatcher`) overrides the table either way; `snatcher` is the other layout (RAM at bank values 0-7).
 
 - **What moves:** the **game stamps of the MSX, the MSX2 and the MSX2+** (`native/msx_machine/` is shared by the three, and `retrorecomp/msx_conversion.py`,

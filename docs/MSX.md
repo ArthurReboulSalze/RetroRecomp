@@ -337,7 +337,7 @@ mode 20h again); under the wrong layout the game says "INSERT SOUND CARTRIDGE" (
 logo and its title. Later it alternates modes 20h and 3Fh every frame to stream data into the RAM.
 
 **Which game gets it:** none by default. A reviewed table (`msx_rom.SOUND_CARTRIDGE`) lists the **first disk's SHA-256** of the Japanese and of the English set
-of SD Snatcher (numbers about a file, no disk byte); **Options > MSX2+ > Konami Sound Cartridge** (`--msx2plus-soundcart auto|none|snatcher|sd-snatcher`) overrides it. The
+of SD Snatcher, and of Project Melancholia's English translation v0.92 as its player reported its disk 1 (issue 14; that set was not run here) (numbers about a file, no disk byte); **Options > MSX2+ > Konami Sound Cartridge** (`--msx2plus-soundcart auto|none|snatcher|sd-snatcher`) overrides it. The
 option exists for the MSX2+ only, which is where disk games are (an MSX1 or MSX2 disk game goes to the MSX2+). The report lists the cartridge under
 `hardware_devices`; code run from its RAM is learned and translated with byte guards like any RAM code, and what the routes did not reach is the counted
 interpreter fallback, shown per game as always. Quick states are `msx-state-8`: the mode, the banks and the 64 KB are in the state.
