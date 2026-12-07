@@ -1547,7 +1547,7 @@
     "mp_online_refuse_block": "Ablehnen und sperren",
     "mp_online_block": "Sperren",
     "mp_online_block_confirm": "{name} sperren? Dieses Konto kann nicht mehr fragen, deinen Räumen beizutreten.",
-    "mp_online_unnamed": "(kein sichtbarer Name)"
+    "mp_online_unnamed": "(ohne Namen)"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

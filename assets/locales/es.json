@@ -1547,7 +1547,7 @@
     "mp_online_refuse_block": "Rechazar y bloquear",
     "mp_online_block": "Bloquear",
     "mp_online_block_confirm": "¿Bloquear a {name}? Esta cuenta ya no podrá pedir entrar en tus salas.",
-    "mp_online_unnamed": "(nombre invisible)"
+    "mp_online_unnamed": "(sin nombre)"
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

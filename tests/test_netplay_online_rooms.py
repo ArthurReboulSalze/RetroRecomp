@@ -351,6 +351,102 @@ class ReviewBackOffTests(Base):
         self.assertLessEqual(pace.next_at, rules.ROOM_BACKOFF * 1.25)
 
 
+class SecondReviewTests(Base):
+    """The second pass of 7 December 2026 (.build/reviews/m2-converter-security-review2.md)."""
+
+    def test_public_then_on_request_withdraws_at_once_and_the_address_leaves_the_list(self):
+        """F1: what only a publish says (the kind, the port, the watch slots, the max ping, the block list) changing
+        withdraws the room and publishes it again; the address never stays in the list of a room now « On request »."""
+        self.site.source = '81.2.69.160'
+        kind = {'public': True}
+
+        def describe():
+            if kind['public']:
+                return offer(kind='public', port=24611, spectators=8, watching=0)
+            return offer()
+        listing = online_rooms.HostListing(self.host, describe, jitter=lambda: 0.5)
+        listing.start()
+        listing.step(0.0)
+        self.assertEqual([room.get('port') for room in self.site.rooms.values()], [24611])
+        kind['public'] = False
+        listing.step(1.0)
+        self.assertEqual((self.site.counts['withdraw'], self.site.rooms), (1, {}), 'withdrawn at once')
+        self.run_for(30, listing.step, start=2.0)
+        self.assertEqual(self.site.counts['publish'], 2, 'published again at the publish pace')
+        (room,) = self.site.rooms.values()
+        self.assertEqual((room['kind'], room.get('port')), ('on_request', None))
+        reader = online_rooms.ListReader(online_rooms.Site(token=lambda: None))
+        reader.step(0.0, True)
+        self.assertEqual([(r.kind, r.address) for r in reader.view.rooms], [('on_request', None)])
+        self.assertNotIn(b'81.2.69.160', self.site.statics['/netplay/rooms-v1.json'][0])
+        self.run_for(MINUTES * 60, listing.step, start=32.0)
+        self.assertEqual((self.site.counts['publish'], self.site.counts['withdraw']), (2, 1), 'nothing changed since')
+
+    def test_a_new_block_or_max_ping_republishes_but_the_beat_fields_do_not(self):
+        state = {'free': 1, 'blocked': (), 'ping': 80}
+        listing = online_rooms.HostListing(self.host, lambda: offer(seats_total=4, seats_free=state['free'],
+                                                                    blocked=state['blocked'], ping_max_ms=state['ping']))
+        listing.start()
+        listing.step(0.0)
+        state['free'] = 2
+        self.run_for(30, listing.step, start=1.0)
+        self.assertEqual((self.site.counts['publish'], self.site.counts['withdraw']), (1, 0), 'a seat is a beat, not a publish')
+        state['blocked'] = ('ab' * 8,)
+        self.run_for(30, listing.step, start=31.0)
+        self.assertEqual((self.site.counts['publish'], self.site.counts['withdraw']), (2, 1))
+        self.assertEqual(next(iter(self.site.rooms.values()))['blocked'], ['ab' * 8], 'the site has the block at once')
+        state['ping'] = 120
+        self.run_for(30, listing.step, start=61.0)
+        self.assertEqual((self.site.counts['publish'], self.site.counts['withdraw']), (3, 2))
+
+    def test_an_ask_that_raises_ends_after_two_tries(self):
+        """F2: an exception in the ask's own step never keeps it « asking » for ever."""
+        listing = online_rooms.HostListing(self.host, lambda: offer())
+        listing.start()
+        listing.step(0.0)
+        reader = online_rooms.ListReader(online_rooms.Site(token=lambda: None))
+        reader.step(0.0, True)
+        flow = online_rooms.AskFlow(self.asker, reader.view.rooms[0], 'play', secrets.token_bytes(32), time.time,
+                                    jitter=lambda: 0.5)
+        from unittest.mock import patch
+        self.site.counts.clear()
+        with patch.object(rules, 'parse_ask_answer', side_effect=ValueError('a bug')):
+            self.run_for(MINUTES * 60, flow.step, start=1.0)
+        self.assertEqual((flow.state, flow.last), ('failed', 'refused'))
+        self.assertEqual(self.site.counts['ask'], 2)
+        self.assertIsNone(flow.key, 'the private half is forgotten')
+
+    def test_an_ask_not_sent_waits_before_the_next_try_and_already_asked_ends_it(self):
+        """S3: 5 s × 2^failures (10 s with no jitter's spread), never at once; `already_asked` ends the ask."""
+        listing = online_rooms.HostListing(self.host, lambda: offer())
+        listing.start()
+        listing.step(0.0)
+        reader = online_rooms.ListReader(online_rooms.Site(token=lambda: None))
+        reader.step(0.0, True)
+        room = reader.view.rooms[0]
+        self.site.override['ask'] = (429, {'error': 'slow_down'}, {})
+        flow = online_rooms.AskFlow(self.asker, room, 'play', secrets.token_bytes(32), time.time, jitter=lambda: 0.5)
+        self.site.counts.clear()
+        self.run_for(10, flow.step, start=0.0)
+        self.assertEqual(self.site.counts['ask'], 1, 'no second POST within 10 s')
+        self.run_for(2, flow.step, start=10.0)
+        self.assertEqual(self.site.counts['ask'], 2)
+        self.site.override['ask'] = (409, {'error': 'already_asked'}, {})
+        flow = online_rooms.AskFlow(self.asker, room, 'play', secrets.token_bytes(32), time.time)
+        flow.step(100.0)
+        self.assertEqual((flow.state, flow.last), ('failed', 'busy'))
+
+    def test_a_bad_inbox_file_beats_once_until_a_good_read(self):
+        """F4: a file that does not parse resyncs with ONE beat, not one per failed read."""
+        listing = online_rooms.HostListing(self.host, lambda: offer(), jitter=lambda: 0.5)
+        listing.start()
+        listing.step(0.0)
+        self.site.override['inbox'] = (200, b'not json', {})
+        beats = self.site.counts['beat']
+        self.run_for(MINUTES * 60, listing.step, start=1.0)
+        self.assertLessEqual(self.site.counts['beat'] - beats, MINUTES + 1, 'the keep-alive, plus one')
+
+
 class ReviewHostileRowTests(Base):
     """Review B3: one hostile room or answer never freezes the list; a step that raises ends its request as a failure."""
 
@@ -416,6 +512,7 @@ class ReviewExitTests(Base):
         service = OnlineService(site=self.host)
         service.publish(lambda: offer())
         service.listing.step(0.0)
+        self.site.delay['withdraw'] = 0.8               # a slow line: without the wait, close would return before it lands
         service.close()
         self.assertEqual((self.site.counts['withdraw'], self.site.rooms), (1, {}), 'withdrawn before close returns')
 
@@ -432,6 +529,24 @@ class ReviewExitTests(Base):
         self.assertEqual((self.site.counts['withdraw'], self.site.rooms, service.listing), (1, {}, None))
         self.assertIsNone(MultiplayerMixin.multiplayer_signing_out(SimpleNamespace(multiplayer_window=None)))
         service.close()
+
+    def test_a_publish_in_flight_at_sign_out_is_withdrawn_with_the_token_read_then(self):
+        """Second review F5: the token is gone when the publish lands; the withdraw uses the one withdraw_now read."""
+        token = {'value': 'rr1_host'}
+        site = online_rooms.Site(token=lambda: token['value'])
+        listing = online_rooms.HostListing(site, lambda: offer())
+        listing.start()
+        real = site.api
+
+        def landing(method, route, payload=None, **keywords):
+            answer = real(method, route, payload, **keywords)
+            if method == 'POST' and route == 'netplay/rooms':
+                listing.withdraw_now()          # sign-out: while the token still exists
+                token['value'] = None           # then the token goes, before the publish's answer is handled
+            return answer
+        site.api = landing
+        listing.step(0.0)
+        self.assertEqual((self.site.counts['publish'], self.site.counts['withdraw'], self.site.rooms), (1, 1, {}))
 
     def test_public_calls_go_over_ipv4_only(self):
         from unittest.mock import patch

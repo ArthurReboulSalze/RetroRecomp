@@ -155,6 +155,7 @@ class OnlinePageTests(unittest.TestCase):
 
 
 class PublishTests(unittest.TestCase):
+    page = OnlinePageTests.page
     setUp = base.MultiplayerWindowTest.setUp
     tearDown = base.MultiplayerWindowTest.tearDown
     window = base.MultiplayerWindowTest.window
@@ -313,6 +314,106 @@ class PublishTests(unittest.TestCase):
         with patch('retrorecomp.multiplayer_online.messagebox.askyesno', return_value=True):
             buttons[tr('mp_online_block', 'fr')].invoke()
         self.assertEqual(view.app.online_blocked, ('cd' * 8,))
+
+    def test_an_unnamed_asker_is_named_in_words_in_the_room_too(self):
+        """F6: the pass names the member « (invisible name) », as the list does; it fits a room's 16 characters."""
+        view, _answers = self.asks_view()
+        with patch.object(type(view), 'online_question', lambda self, name: 'accept'):
+            view.online_heard(self.ask(name=rules.UNNAMED))
+        (admit,) = self.admitted(view)
+        self.assertEqual(admit['pseudonym'], tr('mp_online_unnamed', 'fr'))
+        from retrorecomp.i18n import LANGUAGES
+        from retrorecomp.netplay import control
+        for language in LANGUAGES:
+            words = tr('mp_online_unnamed', language)
+            self.assertEqual(control.display_name(words), words, language)
+        self.assertEqual(view.online_name('Lucas'), 'Lucas')
+
+    def test_a_hand_edited_block_list_sends_tags_only(self):
+        """F13: an entry that is not a tag never reaches the publish body (which would refuse the room)."""
+        view, _answers = self.asks_view()
+        view.app.online_blocked = ('ab' * 8, 'Lucas', 42, 'AB' * 8, 'cd' * 8)
+        self.assertEqual(view.online_blocked(), ('ab' * 8, 'cd' * 8))
+
+    def test_signed_in_again_with_the_box_ticked_publishes_again(self):
+        """F11: a sign-out drops the listing; the next sign-in publishes the ticked room without a toggle."""
+        view, _answers = self.asks_view()
+        view.online.listing = None
+        view.online.published.clear()
+        with patch('retrorecomp.multiplayer_online.MultiplayerOnline.online_pseudonym', staticmethod(lambda: '')):
+            view.publish_on.set(True)
+            view.publish_draw()
+        self.assertEqual(view.online.published, [], 'signed out: nothing published')
+        with patch('retrorecomp.multiplayer_online.MultiplayerOnline.online_pseudonym', staticmethod(lambda: 'Arthur')):
+            view.publish_draw()
+        self.assertEqual(len(view.online.published), 1)
+
+    def test_an_accepted_ask_joins_with_its_pass_and_only_for_its_key(self):
+        """F3: the guest's half of the pass, from the accepted ask to the worker's room config."""
+        view = self.window(internet=True)
+        view.mode.set('internet')
+        view.confirm_internet()
+        for key, carried in ((base.KEY, True), (base.KEY, False)):
+            view.role = None
+            view.show('join')
+            view.join_by.set('key')
+            view.invite.set(base.KEY)
+            view.online_pass = (key if carried else 'RR2-SOMETHING-ELSE', bytes(range(16)))
+            view.join_room()
+            room = self.started[-1]['room']
+            self.assertEqual(room.get('pass'), bytes(range(16)).hex() if carried else None)
+            self.assertIsNone(view.online_pass, 'used once')
+            view.leave_room()
+
+    def test_probes_one_per_address_at_the_lists_pace_and_never_once_left(self):
+        """S5 and F9: one probe per address, a round per `refresh`, at most PINGS_AT_ONCE with a turning start, and the
+        round stops when the page is left."""
+        from retrorecomp import multiplayer_online as online
+        rooms = [room(room=f'{n:022d}', kind='public', spectators=8, watching=0, address=(f'81.2.69.{n % 20 + 1}', 24611))
+                 for n in range(40)]
+        service = FakeService(rooms)
+        probed, left = [], []
+
+        class Now:
+            def __init__(self, target, name=None, daemon=None):
+                self.target = target
+
+            def start(self):
+                self.target()
+
+        def measure(address, timeout=1.0):
+            probed.append(address)
+            if len(probed) == 5 and not left:
+                left.append(True)
+                service.shown = False             # the page is left during the first round
+            return 30
+        clock = {'now': 1000.0}
+        import time as real_time
+        with patch.object(online, 'measure_ping', measure), patch.object(online, 'threading', SimpleNamespace(Thread=Now)), \
+                patch.object(online, 'time', SimpleNamespace(monotonic=lambda: clock['now'], time=real_time.time)):
+            view = self.page(service)           # (never a real probe: measure_ping is the test's from here on)
+            view.online_mine.set(False)
+            probed.clear()
+            left.clear()                        # (the page's own first poll ran a round already)
+            service.shown = True
+            view.online_ping_at = 0.0
+            view.online_measure()
+            self.assertEqual(len(probed), 5, 'stopped when the page was left')
+            service.shown = True
+            probed.clear()
+            clock['now'] += 5
+            view.online_measure()
+            self.assertEqual(probed, [], 'not before the list\'s refresh (20 s)')
+            clock['now'] += 20
+            view.online_measure()
+            self.assertEqual(len(probed), online.PINGS_AT_ONCE)
+            self.assertEqual(len(set(probed)), len(probed), 'one probe per address')
+            first = list(probed)
+            probed.clear()
+            clock['now'] += 20
+            view.online_measure()
+            self.assertNotEqual(probed[0], first[0], 'the next round starts further on')
+        self.assertEqual(service.pings.get(rooms[0].room), 30)
 
     def test_the_guest_turned_away_hears_the_figure(self):
         view = self.window()

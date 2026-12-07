@@ -1547,7 +1547,7 @@
     "mp_online_refuse_block": "Rifiuta e blocca",
     "mp_online_block": "Blocca",
     "mp_online_block_confirm": "Bloccare {name}? Questo account non potrà più chiedere di entrare nelle tue stanze.",
-    "mp_online_unnamed": "(nome invisibile)"
+    "mp_online_unnamed": "(senza nome)"
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",

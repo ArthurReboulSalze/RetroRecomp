@@ -45,6 +45,7 @@ class FakeSite:
         self.beat_seconds, self.look_inbox, self.look_watch, self.refresh = 60, 10, 5, 20
         self.date = None                    # the Date header's Unix time (None: the real time)
         self.source = None                  # the publish's source address as the site sees it (None: the real one, 127.0.0.1)
+        self.delay = {}                     # kind -> seconds the answer waits (a slow line)
         self._write_list()
         site = self
 
@@ -145,6 +146,9 @@ class FakeSite:
             self.counts[kind] += 1
             self.log.append((kind, method, path))
             override = self.override.get(kind)
+            delay = self.delay.get(kind)
+        if delay:
+            time.sleep(delay)
         if override is not None:
             status, body, headers = override
             return self._send(handler, status, body, headers)

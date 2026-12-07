@@ -257,6 +257,52 @@ class PassTests(unittest.TestCase):
         model.apply({'event': 'listed', 'guest': True, 'tag': 'cd' * 8})
         self.assertEqual(model.listed, {3: 'ab' * 8})
 
+    def test_the_worker_carries_the_pass_both_ways(self):
+        """F3: the host's online_admit call reaches the room; a guest's room config carries its pass into RoomGuest."""
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from retrorecomp.netplay import room_worker
+        admitted = []
+        worker = room_worker.RoomWorker.__new__(room_worker.RoomWorker)
+        worker.role, worker.match = 'host', None
+        worker.room = SimpleNamespace(admit=lambda *args: admitted.append(args))
+        worker.call({'call': 'online_admit', 'pass': self.PASS.hex(), 'pseudonym': 'Lucas', 'role': 'watch', 'tag': 'ab' * 8,
+                     'auto': True})
+        worker.call({'call': 'online_admit', 'pass': 'zz', 'pseudonym': 'X', 'role': 'play'})
+        self.assertEqual(admitted, [(self.PASS, 'Lucas', 'watch', 'ab' * 8, True)])
+        made = []
+
+        class Guest:
+            def __init__(self, invited, name, **keywords):
+                made.append(keywords.get('passcode'))
+
+            def connect(self):
+                pass
+        from retrorecomp.netplay import internet_key
+        key = internet_key.format_key(24611, bytes(16), ipv4='81.2.69.160')
+        for room, expected in (({'pass': self.PASS.hex()}, self.PASS), ({}, b''), ({'pass': 'short'}, b'')):
+            guest = room_worker.RoomWorker.__new__(room_worker.RoomWorker)
+            guest.role, guest.tests, guest.emit = 'guest', False, lambda event: None
+            guest.room_config = dict(role='guest', invitation=key, name='Mallory', version=[1, 15, 0], **room)
+            with patch.object(room_worker, 'RoomGuest', Guest):
+                self.assertTrue(guest.open_room())
+            self.assertEqual(made[-1], expected)
+
+    def test_sign_out_withdraws_before_the_token_goes(self):
+        """F3: gui_account.sign_out runs the published room's withdraw first, then online.sign_out."""
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from retrorecomp import gui_account
+        order = []
+        app = SimpleNamespace(busy=False, updating=False, app=None, tr=lambda key, **values: key,
+                              multiplayer_signing_out=lambda: (lambda: order.append('withdraw')),
+                              knowledge_task=lambda work, key: work())
+        with patch.object(gui_account.messagebox, 'askyesno', return_value=True), \
+                patch.object(gui_account.online, 'sign_out', lambda: order.append('sign_out')), \
+                patch.object(gui_account.online, 'account', lambda: {'email': ''}):
+            gui_account.AccountMixin.sign_out(app)
+        self.assertEqual(order, ['withdraw', 'sign_out'])
+
     def test_let_in_during_a_match_is_the_hosts_invite(self):
         room = lobbies.HostLobby('Arthur', 4)
         room.joined(1, 'Lucas', 0.0, watch_only=True)

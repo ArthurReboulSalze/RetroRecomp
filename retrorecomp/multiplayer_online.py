@@ -16,7 +16,8 @@ and the window is not minimised; a published room lives while the window's Inter
   a watch ask is answered alone while a watch slot is free. Each accepted ask gets its own pass, sealed with the room's key
   for that asker alone: the room names the member by the asking account's pseudonym and, for a watch ask, lets it watch
   only, until the host invites it to play (netplay/lan_online, review B4). An account the host blocked is refused without
-  a question; the site learns the block list at the next publish.
+  a question; the room is then published again at once with the new block list (online_rooms: a change of what a publish
+  says withdraws and republishes the room).
 
 Nothing from the site is shown but the pseudonym and the game's name, as plain text, after online_list's filter. Threads write
 plain attributes; Tk reads them in its own timer. Nothing here changes a firewall or a system setting.
@@ -161,6 +162,7 @@ class MultiplayerOnline:
     online_pinging = False
     online_ping_at = 0.0
     online_pending_watch = ()               # when each watch ask answered yes was answered (PENDING_WATCH)
+    online_ping_round = 0
     online_pass = None                      # (the key, the pass) of an accepted ask, for join_room
     publish_snapshot = None                 # the card's choices, copied on Tk's thread for the listing's thread
 
@@ -371,10 +373,14 @@ class MultiplayerOnline:
             return
         self.online_pinging, self.online_ping_at = True, now
         pings = service.pings
+        order = list(targets.items())           # a different start each round: past PINGS_AT_ONCE, every room gets a turn (F9)
+        start = self.online_ping_round % len(order)
+        self.online_ping_round += 1
+        round_targets = (order[start:] + order[:start])[:PINGS_AT_ONCE]
 
         def work():
             try:
-                for address, rooms in list(targets.items())[:PINGS_AT_ONCE]:
+                for address, rooms in round_targets:
                     if not service.shown:
                         break
                     figure = measure_ping(address)
@@ -567,7 +573,9 @@ class MultiplayerOnline:
                 self.publish_card.pack_forget()
             return
         reason = self.publish_reason(model)
-        self.publish_copy(model)                # a room that stopped being reachable, a late join now offered...
+        on = self.publish_copy(model)           # a room that stopped being reachable, a late join now offered...
+        if on and (self.online is None or self.online.listing is None):
+            self.online_service().publish(self.publish_describe)   # signed in again with the box still ticked (F11)
         self.publish_box.state(['disabled'] if reason else ['!disabled'])
         listing = self.online.listing if self.online is not None else None
         if reason:
@@ -657,7 +665,8 @@ class MultiplayerOnline:
         if sealed is None or worker is None:
             listing.answer(ask.ask, online_list.answer_body(accept=False, reason='closed'))
             return
-        worker.call('online_admit', **{'pass': passcode.hex()}, pseudonym=ask.name, role=ask.role, tag=ask.tag, auto=auto)
+        worker.call('online_admit', **{'pass': passcode.hex()}, pseudonym=self.online_name(ask.name), role=ask.role, tag=ask.tag,
+                    auto=auto)       # « (no visible name) » in the roster too (F6)
         if ask.role == 'watch':
             self.online_pending_watch = tuple(self.online_pending_watch) + (time.monotonic(),)
         listing.answer(ask.ask, online_list.answer_body(accept=True, sealed=sealed))
@@ -674,8 +683,10 @@ class MultiplayerOnline:
     # ---- the host's block list (review S4) ----
 
     def online_blocked(self) -> tuple:
+        """The block list as kept: a hand-edited entry that is not a tag is left out, never sent (F13)."""
+        from .netplay import online_list
         blocked = getattr(self.app, 'online_blocked', ()) or ()
-        return tuple(tag for tag in blocked if isinstance(tag, str))[-BLOCKED_KEPT:]
+        return tuple(tag for tag in blocked if online_list._match(tag, online_list.TAG))[-BLOCKED_KEPT:]
 
     def online_block(self, tag) -> None:
         """Blocks an account (its tag for this host's rooms): asked again, it is refused without a question; the site learns

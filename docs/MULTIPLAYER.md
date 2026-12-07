@@ -148,8 +148,8 @@ The online list is for finding a game with people you do not know. It is not ope
   one click in the room. A spectator never takes a seat by itself, neither by « Ready » nor at your next launch.
   You can set a maximum ping. A player whose link is slower is turned away, and both of you see the number.
 - **Blocking.** « Block » on a member who came from the list, or « Refuse and block » when someone asks, refuses that
-  account from then on, without asking you again. The list of blocked accounts stays on your PC; the site learns it the
-  next time your room is published. It holds no name, only a code that is different for every host.
+  account from then on, without asking you again. The list of blocked accounts stays on your PC; your room is published
+  again at once to tell the site. It holds no name, only a code that is different for every host.
 - **The limit.** Between strangers, the site introduces you; there is no number to compare. A site that lied could read a
   key meant for someone else. What protects you: you accept each person by their account name, you can block an account,
   and a room gives access to the match only, nothing else of your PC.

@@ -296,8 +296,11 @@ class HostListing:
         self.beat_ok_at = None
         self.want_withdraw = False
         self.public = False                 # the room was published Public: its calls go over IPv4 (contract §9)
-        self.inbox_missing = False          # the inbox read 404 and one beat was sent for it: the next 404s send none
+        self.inbox_missing = False          # the inbox read failed (404, or a file that does not parse) and one beat was sent
+                                            # for it: the next failures send none, until a good read
         self.closed = False                 # withdraw_now ran: a publish that lands after it is withdrawn at once
+        self.closed_token = None            # the token withdraw_now read (a sign-out drops it before the publish lands)
+        self.listed_as = None               # what the publish told the site beyond the beat's fields (kind, port, ...)
 
     # ---- the caller's side ----
 
@@ -315,6 +318,7 @@ class HostListing:
         """The converter exits, or the account signs out (its token, read before it is dropped): one withdraw, the short
         exit timeout, no retry (expiry is the backstop). A publish still in flight is withdrawn when it lands."""
         self.closed = True
+        self.closed_token = token = token or self.site.token()
         room, self.room = self.room, None
         self.state, self.want_withdraw = 'idle', False
         if room is not None:
@@ -347,6 +351,8 @@ class HostListing:
             return False
         if self.room is None:
             return self._publish(now, fields) if self.publish.due(now) else False
+        if self._listed_fields(fields) != self.listed_as:
+            return self._republish(now)
         if self.answers and self.answering.due(now):
             return self._answer(now)
         if self.beat_ok_at is not None and now - self.beat_ok_at > 2.5 * self.beat.interval:
@@ -372,6 +378,28 @@ class HostListing:
     def _beat_fields(fields):
         return (fields.get('seats_free'), fields.get('state'), fields.get('watching'))
 
+    @staticmethod
+    def _listed_fields(fields):
+        """What only a publish tells the site (the kind, the port, the watch slots, the max ping, the block list...): when it
+        changes, the room is withdrawn at once and published again (second review F1: a room switched from Public to « On
+        request » kept its address in the list)."""
+        try:
+            body = rules.publish_body(**fields)
+        except ValueError:
+            return None
+        return tuple(sorted((name, repr(value)) for name, value in body.items() if name not in ('seats_free', 'state', 'watching')))
+
+    def _republish(self, now) -> bool:
+        """The room as listed is no longer the room: one withdraw now; the publish follows at the publish's own pace."""
+        room, self.room = self.room, None
+        self.inbox = self.sent = self.beat_ok_at = self.listed_as = None
+        self.state = 'publishing'
+        try:
+            self.site.api('DELETE', f'netplay/rooms/{room}', ipv4=self.public)
+        except (SiteDown, SiteRefused):
+            pass                                # expiry is the backstop
+        return True
+
     def _publish(self, now, fields) -> bool:
         if self.state == 'idle':
             return False
@@ -390,9 +418,10 @@ class HostListing:
             return self._refused(now, self.publish, error)
         if self.closed:                     # the converter closed while this publish was in flight (review S2)
             self.publish.ok(now)
-            _api_quick(self.site, 'DELETE', f'netplay/rooms/{answer["room"]}', None, public)
+            _api_quick(self.site, 'DELETE', f'netplay/rooms/{answer["room"]}', self.closed_token, public)
             return True
         self.room, self.inbox, self.public = answer['room'], answer['inbox'], public
+        self.listed_as = self._listed_fields(fields)
         self.inbox_since, self.inbox_n, self.seen, self.inbox_missing = None, None, set(), False
         self.sent = self._beat_fields(fields)
         self.state, self.last = 'listed', None
@@ -445,17 +474,20 @@ class HostListing:
                 self.beat.soon(now)
             self.look.failed(now)
             return True
-        self.inbox_missing = False
         if status == 304:
+            self.inbox_missing = False
             self.look.ok(now)
             return True
         found = rules.parse_inbox(data) if status == 200 else None
         if found is None:
             self.inbox_since = None
             self.look.failed(now)
-            self.beat.soon(now)                 # resync with one beat
+            if not self.inbox_missing:          # resync with ONE beat while the file stays bad (second review F4)
+                self.inbox_missing = True
+                self.beat.soon(now)
             return True
         count, paused = found
+        self.inbox_missing = False
         self.inbox_since = modified
         # `n` is a change marker, not a count (contract draft 7): any value other than the last one seen is a move, a
         # smaller one too (the site's file writes may land out of order). The first read beats once, so that an ask that
@@ -614,7 +646,10 @@ class AskFlow:
         try:
             return self._step(now)
         except Exception:
-            return _escaped(self, now)
+            _escaped(self, now)
+            if self.state == 'asking' and self.pace.failures >= 2:     # an ask has no deadline yet: bounded here (F2)
+                self._end('failed', last='refused')
+            return True
 
     def _step(self, now: float) -> bool:
         if self.state in self.ENDS:

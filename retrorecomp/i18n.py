@@ -184,7 +184,7 @@ STRINGS = {
     'mp_online_refuse': ('Refuse', 'Refuser'),
     'mp_online_refuse_block': ('Refuse and block', 'Refuser et bloquer'),
     'mp_online_block': ('Block', 'Bloquer'),
-    'mp_online_unnamed': ('(no visible name)', '(nom invisible)'),
+    'mp_online_unnamed': ('(invisible name)', '(nom invisible)'),
     'mp_online_block_confirm': ('Block {name}? This account will no longer be able to ask to join your rooms.', 'Bloquer {name} ? Ce compte ne pourra plus demander à entrer dans tes salons.'),
     'mp_notice_ping_refused': ('{name} was turned away: link {ping} ms, above your max of {max} ms.', '{name} a été refusé : lien de {ping} ms, au-dessus de ton maximum de {max} ms.'),
     'mp_error_too_far': ('your link to this room ({ping} ms) is above its max ping', 'ton lien vers ce salon ({ping} ms) dépasse son ping max'),
