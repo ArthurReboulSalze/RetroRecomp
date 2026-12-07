@@ -393,7 +393,7 @@ inlining of the same code change; the picture, the sound and the machine state o
 routes). A converted game is a little faster on the host; no timing is promised here. The profile is used only when the runtime it was recorded on is exactly the
 one of the project, and the conversion log says which case applies. The game stamp of the Game Boy moves (its profile and the new module are inputs), and that of the Color
 moves with its own profile: exports of both are upgraded, their paths are kept, and a quick state of an earlier export is refused cleanly as with any move
-of a game stamp; saves are kept. Any later change to the runtime code means recording the profile again (the conversion warns, and builds without it, until then).
+of a game stamp; saves are kept. Any later change to the runtime code those files are built from, and any change of the pinned llvm-mingw, means recording the profile again (the conversion says so in its log and report, `runtime_profile`, and builds without it, until then; `tools/gameboy_pgo_profile.py verify` tells it before a release). The profile exists on Windows with the portable clang only; with another compiler the build is the plain one and nothing is said.
 
 ## Smaller lookup tables in the generated code (next release)
 

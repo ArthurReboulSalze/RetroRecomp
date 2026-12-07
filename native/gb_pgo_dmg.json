@@ -1,6 +1,7 @@
 {
- "profile_sha256": "1923f4e06dd960e0c1255c11d6b4f1573f9480295ea42e2cadc607a7e7655392",
- "runtime_sha256": "0d7488fd53473788ac9ba10f3b7879422d28599b2c759afed727f18e4dc15bd6",
+ "compiler": "llvm-mingw 20261006",
+ "profile_sha256": "ca74217273d1bf1e8c18c8c93a4e68abf46e5ed7e1dc2993bae513ab13749afc",
+ "runtime_sha256": "8b823ea1e5b475f55697ebd8d60729c6b6dfa0ba0240c4ecb31c6189296a98dc",
  "trained_on": [
   "gb_Super_Mario_Land_470d6c45c9bc_9150f87d",
   "gb_Pokemon_Red_Version_5ca7ba01642a_9150f87d",
