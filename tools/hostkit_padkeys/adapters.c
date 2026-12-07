@@ -45,6 +45,7 @@ static Uint8 host_keys[SDL_NUM_SCANCODES];
 static Uint32 harness_buttons;
 static Uint32 harness_mouse(int *x, int *y) { if (x) *x = 0; if (y) *y = 0; return harness_buttons; }
 #define SDL_GetMouseState harness_mouse
+void rrhk_mouse_hide(Uint32 buttons);       /* the kit's (rrhk_pointer.c): the buttons down when the screen-mode question ended */
 bool harness_session_active(void) { return in_session; }
 bool harness_session_keys(uint8_t *state) { memcpy(state, host_keys, SDL_NUM_SCANCODES); return host_types; }
 bool harness_session_pointer(int port, RrhkPointer *pointer) { (void)port; memset(pointer, 0, sizeof *pointer); pointer->offscreen = true; return false; }
@@ -375,6 +376,20 @@ static int check(Uint8 *held) {
             if (memcmp(given, rest, sizeof given)) { fprintf(stderr, "FAIL %s: still held\n", key->label); ++failures; }
         }
     }
+    /* D54 (the fourth review's R2): the captured mouse's button that answered the screen-mode question is not the guest's until
+     * released; a fresh click is */
+    mouse_game = mouse_grab = true;
+    harness_buttons = SDL_BUTTON_LMASK;
+    rrhk_mouse_hide(SDL_BUTTON_LMASK);
+    player_poll();
+    if (mouse_buttons) { fprintf(stderr, "FAIL the click that answered the question reached the guest\n"); ++failures; }
+    harness_buttons = 0;
+    player_poll();
+    harness_buttons = SDL_BUTTON_LMASK;
+    player_poll();
+    if (mouse_buttons != SDL_BUTTON_LMASK) { fprintf(stderr, "FAIL a fresh click is lost\n"); ++failures; }
+    harness_buttons = 0; mouse_game = mouse_grab = false;
+    player_poll();
 #if defined(PADKEYS_AMIGA)
     /* a mouse game, its mouse captured: the left click stays the mouse's while Button A holds a key, and the click types nothing */
     mouse_game = mouse_grab = true;

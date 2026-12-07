@@ -576,6 +576,11 @@ bool rrhk_action_held(int player, int action);
  * keys they hold added to `held` (SDL_NUM_SCANCODES bytes). */
 int rrhk_pad_key(int player, int action);
 uint16_t rrhk_pad_keys(int player, uint16_t word, uint8_t *held);
+/* For an adapter that reads a pad button or the mouse itself (the computers' Start as Return, their captured mouse): a pad button
+ * the kit keeps back (the Options combination, a press that answered the screen-mode question) until let go; and the mouse buttons
+ * `buttons` without those down when that question ended (D54), each the game's again once released. */
+bool rrhk_options_hidden(int player, int button);
+Uint32 rrhk_mouse_shown(Uint32 buttons);
 /* SDL's array of the keys held, for an adapter that reads the keyboard itself (the computers): without the keys of an Alt+Enter the kit took,
  * until they are let go (D45). Never SDL_GetKeyboardState. */
 const Uint8 *rrhk_keyboard_state(void);

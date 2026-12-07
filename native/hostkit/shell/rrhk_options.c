@@ -150,18 +150,19 @@ void rrhk_pad_hide(int p, unsigned pad) {
 static unsigned question_hidden[RRHK_MAX_PLAYERS];      /* D54: hidden button by button, each until its own release */
 /* What the pad itself holds now (its buttons, and its triggers past their step), not what the events told: the screen-mode
  * question takes the button events it answers or drops, so the events never saw them (the third review's B1). */
-static unsigned pad_down(int p) {
+static unsigned pad_down(int p, bool release) {
     SDL_GameController *pad = rrhk.pads[p];
     unsigned down = 0;
     if (!pad || !SDL_GameControllerGetAttached(pad)) return 0;
     for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b)
         if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) down |= 1u << b;
-    if (rr_trigger_step(true, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT))) down |= RR_PAD_L2;
-    if (rr_trigger_step(true, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT))) down |= RR_PAD_R2;
+    if (rr_trigger_step(release, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT))) down |= RR_PAD_L2;
+    if (rr_trigger_step(release, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT))) down |= RR_PAD_R2;
     return down;
 }
 void rrhk_pad_hide_held(int p) {
-    if (p >= 0 && p < RRHK_MAX_PLAYERS) question_hidden[p] = pad_down(p);
+    /* taken as the game reads a trigger (pressed past its step): one resting a little open is not held for ever */
+    if (p >= 0 && p < RRHK_MAX_PLAYERS) question_hidden[p] = pad_down(p, false);
 }
 /* Another pad, or none, in the player's hands: nothing of the former one's is kept back. */
 void rrhk_pad_unhide(int p) { if (p >= 0 && p < RRHK_MAX_PLAYERS) hidden[p] = question_hidden[p] = 0; }
@@ -189,7 +190,7 @@ bool rrhk_options_hidden(int p, int button) {
     for (int i = 0; i < 4; ++i) held |= rr_options.pads[i].mask;
     if (!(held & rr_options.menu_hold)) rr_options.menu_hold = 0;
     if (hidden[p] && !hidden_down(p)) hidden[p] = 0;       /* D44: that player's pad alone */
-    if (question_hidden[p]) question_hidden[p] &= pad_down(p);     /* D54: each button the game's again once let go */
+    if (question_hidden[p]) question_hidden[p] &= pad_down(p, true);     /* D54: each button the game's again once let go */
     return (bit & (rr_options.menu_hold | hidden[p] | question_hidden[p])) != 0;
 }
 /* The gamepad Quit and Restart combinations are held on player 1's pad only, as the F2 capture takes the selected player's:

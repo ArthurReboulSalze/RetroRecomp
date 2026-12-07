@@ -94,9 +94,10 @@ bool rrhk_gun_button(int p, int button) {
     return motion_button(button);       /* the gyro's hold and recentre buttons, the touchpad's click */
 }
 
-static bool held(SDL_GameController *pad, int role) {
+/* D54: a button that answered the screen-mode question (or opened the menu) is not the gun's until let go (rrhk_options_hidden). */
+static bool held(int player, SDL_GameController *pad, int role) {
     const int button = role_button(role);
-    return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX &&
+    return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && !rrhk_options_hidden(player, button) &&
            SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)button);
 }
 
@@ -137,26 +138,26 @@ static RrhkPointer pad_aim(int player, SDL_GameController *pad, uint16_t word, u
         if (travel <= 0) { aim[player].held = 0; break; }
         if (aim[player].held < GUN_ACCEL_FRAMES) ++aim[player].held;
         double speed = rrhk.pointer_speed * w / GUN_SPEED_DIVISOR * travel * (1 + GUN_ACCEL_MAX * aim[player].held / GUN_ACCEL_FRAMES);
-        if (held(pad, RRHK_GUN_PAD_PRECISE)) speed *= GUN_PRECISE;
+        if (held(player, pad, RRHK_GUN_PAD_PRECISE)) speed *= GUN_PRECISE;
         aim[player].x += dx * speed; aim[player].y += dy * speed;
     }
     /* D47: the gyro and the touchpad add their movement since the last sample, slower too while the precision button is held */
     double turned_x, turned_y;
     motion_aim(player, w, &turned_x, &turned_y);
-    if (held(pad, RRHK_GUN_PAD_PRECISE)) { turned_x *= GUN_PRECISE; turned_y *= GUN_PRECISE; }
+    if (held(player, pad, RRHK_GUN_PAD_PRECISE)) { turned_x *= GUN_PRECISE; turned_y *= GUN_PRECISE; }
     aim[player].x += turned_x; aim[player].y += turned_y;
     if (motion_recentre(player)) { aim[player].x = w / 2.0; aim[player].y = h / 2.0; }
     if (aim[player].x < 0) aim[player].x = 0; if (aim[player].x > w - 1) aim[player].x = w - 1;
     if (aim[player].y < 0) aim[player].y = 0; if (aim[player].y > h - 1) aim[player].y = h - 1;
     RrhkPointer in = {.x = (int)(aim[player].x + 0.5), .y = (int)(aim[player].y + 0.5)};
     const int click = motion_click(player);           /* the touchpad: one finger the trigger, two the second button */
-    in.fire = held(pad, RRHK_GUN_PAD_FIRE) || click == 1;
-    in.aux = held(pad, RRHK_GUN_PAD_AUX) || click == 2;
-    in.secondary = held(pad, RRHK_GUN_PAD_SECONDARY);
+    in.fire = held(player, pad, RRHK_GUN_PAD_FIRE) || click == 1;
+    in.aux = held(player, pad, RRHK_GUN_PAD_AUX) || click == 2;
+    in.secondary = held(player, pad, RRHK_GUN_PAD_SECONDARY);
     in.start = (word & m->actions[m->start].bit) != 0;
     in.pause = in.secondary || in.start;
     in.turbo = rrhk.pointer_turbo != 0;
-    return off_screen_shot(in, held(pad, RRHK_GUN_PAD_RELOAD));
+    return off_screen_shot(in, held(player, pad, RRHK_GUN_PAD_RELOAD));
 }
 
 /* The pad was used this sample: its stick or d-pad pushed, a gun button pressed, its gyro turned or its touchpad touched (D47). */
@@ -164,7 +165,7 @@ static bool pad_used(int player, SDL_GameController *pad) {
     double dx, dy;
     if (!pad || !SDL_GameControllerGetAttached(pad)) return false;
     if (pad_travel(pad, &dx, &dy) > 0) return true;
-    for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) if (held(pad, r)) return true;
+    for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) if (held(player, pad, r)) return true;
     return motion_used(player);
 }
 
@@ -194,16 +195,19 @@ void rrhk_special_now(RrhkSpecialNow *out) {
 
 /* D54: the mouse buttons down when the screen-mode question ended: never the game's, until let go. */
 static Uint32 mouse_hidden;
-void rrhk_pointer_hide_buttons(void) { mouse_hidden = SDL_GetMouseState(NULL, NULL); }
+void rrhk_mouse_hide(Uint32 buttons) { mouse_hidden = buttons; }
+void rrhk_pointer_hide_buttons(void) { rrhk_mouse_hide(SDL_GetMouseState(NULL, NULL)); }
+Uint32 rrhk_mouse_shown(Uint32 buttons) {
+    mouse_hidden &= buttons;
+    return buttons & ~mouse_hidden;
+}
 
 /* The mouse, as before the pad (1.6.x): its position in the picture, the buttons, Start from the pad word. */
 static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, bool *used) {
     const RrhkMachine *m = rrhk.machine;
     RrhkPointer in = {.x = -1, .y = -1, .offscreen = true};
     int x, y, w, h, rw, rh;
-    Uint32 buttons = SDL_GetMouseState(&x, &y);
-    mouse_hidden &= buttons;
-    buttons &= ~mouse_hidden;
+    Uint32 buttons = rrhk_mouse_shown(SDL_GetMouseState(&x, &y));
     *used = false;
     if (!window || !renderer) return in;
     SDL_GetWindowSize(window, &w, &h);
@@ -238,7 +242,7 @@ static uint16_t start_word(int player) {
     const RrhkMachine *m = rrhk.machine;
     SDL_GameController *pad = rrhk.pads[player];
     const int button = rrhk.buttons[player][m->start];
-    return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX &&
+    return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && !rrhk_options_hidden(player, button) &&
            SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)button) ? m->actions[m->start].bit : 0;
 }
 

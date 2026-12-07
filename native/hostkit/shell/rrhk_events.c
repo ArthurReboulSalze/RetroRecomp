@@ -294,7 +294,7 @@ static bool sound_keys_open(void) {
 /* D55 (R26; the lead's decision of 7 December 2026, after Arthur's X68000 Pinball, where M muted the sound): in play on a computer,
  * every key no control takes reaches the guest (rrc_guest_key), so the kit's own keys move under Ctrl there, as its function keys
  * did: Ctrl+M Mute, Ctrl+` Max speed, Ctrl+Tab held Fast-forward, Ctrl+Backspace held Rewind; on a machine whose keyboard uses Ctrl
- * itself (`kit_keys_alt`: the Spectrum), Ctrl+Alt+M, Ctrl+Alt+`, Ctrl+Alt+F and Ctrl+Alt+R (rrhk_kit_chord, hostkit.h). The computer's
+ * itself (`kit_keys_alt`: the Spectrum), Ctrl+Alt+S, Ctrl+Alt+`, Ctrl+Alt+T and Ctrl+Alt+R (rrhk_kit_chord, hostkit.h). The computer's
  * adapter keeps the key and that Ctrl from the guest (rrhk_computer.inc). The bare key stays the guest's in play and the pause, in a
  * session too; in a menu, where the guest reads no key, the bare key works as well. The consoles and the arcade boards keep the bare
  * keys. Which of the kit's four this press is (RRHK_KIT_*), 0: none. */

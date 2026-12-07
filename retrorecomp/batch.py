@@ -702,7 +702,14 @@ def _convert_admitted(parallel_games, *args):
     item, emit = args[1], args[8]
     # The conversion waits for room in memory (and on the graphics card) first.
     with core_budget.admission(item.system or '', stop_requested), compilation_budget(parallel_games):
+        paused_before = core_budget.paused_seconds()
         result = _convert_one(*args)
+        # U13, the lead's R4 (7 December 2026): a conversion that failed after the window's Pause held it may have failed for the
+        # pause alone (a server that closed a transfer frozen mid-way): converted again once, unchanged (same inputs, imported
+        # discoveries kept). Only a second failure goes on to the retry below.
+        if result['status'] == 'error' and core_budget.paused_seconds() > paused_before and not stop_requested():
+            emit(f'{item.title}: failed after a pause; converting it again once, unchanged.')
+            result = _convert_one(*args)
         if recipe_directory() is not None:
             # Recipe mode (multiplayer): the paths are the host's record; without them it would be another game.
             return result

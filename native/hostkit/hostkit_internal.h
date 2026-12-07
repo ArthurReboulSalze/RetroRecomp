@@ -157,14 +157,15 @@ void rrhk_refresh_focus(void);            /* back from Alt+Tab: Sync to display 
 bool rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s); true: the question's */
 int rrhk_refresh_countdown(Uint64 now, Uint64 until, int *shown);   /* -1 the time is up, the seconds to say when new, else 0 */
 void rrhk_refresh_ask(const SDL_DisplayMode *mode, Uint32 ms);      /* keep `mode`? asked now, back to the desktop's after `ms` */
-bool rrhk_refresh_answerable(void);
-int rrhk_refresh_seen_frames(void);        /* the presented frames that showed the question (the kit's checks) */       /* it was presented long enough: a fresh press answers it */
+bool rrhk_refresh_answerable(void);       /* it was presented long enough: a fresh press answers it */
+int rrhk_refresh_seen_frames(void);        /* the presented frames that showed the question (the kit's checks) */
 int rrhk_kit_press(SDL_Scancode key, Uint16 mod);  /* D55: which of the kit's Mute, Max speed, Fast-forward, Rewind a press is */
 void rrhk_refresh_draw(SDL_Renderer *renderer);   /* just before a present: the question's plates over everything */
 void rrhk_refresh_presented(bool visible);   /* just after it: a frame that showed the question counts, if it could be seen */
 void rrhk_hold_input(void);               /* every key, pad and mouse button down now is hidden from the game until let go */
 void rrhk_pad_hide_held(int p);           /* the buttons that player's pad holds now, kept from the game, each until let go */
 void rrhk_pointer_hide_buttons(void);
+void rrhk_mouse_hide(Uint32 buttons);       /* those buttons are no one's until released (rrhk_mouse_shown) */
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
 bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */

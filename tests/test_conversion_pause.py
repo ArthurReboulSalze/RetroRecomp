@@ -276,6 +276,25 @@ HELPER = textwrap.dedent(r'''
     pause.start()
     time.sleep(0.4)
     print(writer.pid, flush=True)
+    if sys.argv[4] == 'twice':           # a second pause of the same converter (the second review's R1): the same job
+        pause.stop()
+        time.sleep(0.3)
+        # A newer process with a lower pid: the sweep takes pids in order, so it enters the job before the older one, the
+        # order in which a second job refused the older process (error 5) and a hard kill left it frozen.
+        for attempt in range(40):
+            newer = subprocess.Popen([sys.executable, '-I', sys.argv[2], 'newer', sys.argv[3] + '.newer', '4000'],
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if newer.pid < writer.pid or attempt == 39:
+                break
+            newer.kill()
+            newer.wait()
+        with core._PROCESSES_LOCK:
+            core._PROCESSES.add(newer)
+        time.sleep(0.4)
+        pause = conversion_pause.Pause()
+        pause.start()
+        time.sleep(0.4)
+        print(writer.pid, newer.pid, newer.pid < writer.pid, flush=True)
     if sys.argv[4] == 'exit':
         sys.exit(0)                      # atexit resumes it
     time.sleep(120)                      # the test kills this process hard meanwhile
@@ -289,7 +308,7 @@ class NothingLeftFrozen(Folder):
         out = self.folder / 'held.bin'
         process = subprocess.Popen([sys.executable, '-B', str(script), str(ROOT), str(self.script), str(out), mode],
                                    stdout=subprocess.PIPE, text=True)
-        self.addCleanup(lambda: (process.poll() is None and process.kill(), process.wait()))
+        self.addCleanup(lambda: (process.poll() is None and process.kill(), process.wait(), process.stdout.close()))
         pid = int(process.stdout.readline())
         self.addCleanup(self.end, pid)                       # a writer left frozen (the failure this class looks for) ends here
         return process, pid, out
@@ -313,6 +332,63 @@ class NothingLeftFrozen(Folder):
         self.assertFalse(self.alive(pid))
         self.assertEqual(out.read_bytes(), expected('held', 4000))                 # resumed, not killed: it wrote it all
 
+    @unittest.skipUnless(os.name == 'nt', 'the job object is Windows only (Linux has the watcher)')
+    def test_every_pause_of_a_converter_uses_its_one_job(self):
+        # R1: a process once in a job stays in it; a new job at a later pause could refuse it (error 5 measured by the review).
+        # The job outlives the resume with its process in it (a job closed at each resume, its handle value given again to the
+        # next one, failed here), and the next pause puts its new process in that same job.
+        import ctypes
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.IsProcessInJob.argtypes = [wintypes.HANDLE, wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
+        kernel.IsProcessInJob.restype = wintypes.BOOL
+
+        def in_job(process, job):
+            inside = wintypes.BOOL()
+            return bool(kernel.IsProcessInJob(int(process._handle), job, ctypes.byref(inside))) and bool(inside.value)
+
+        def held(pause, *processes):
+            until = time.monotonic() + 10
+            while any(process.pid not in pause.suspended() for process in processes) and time.monotonic() < until:
+                time.sleep(0.05)
+            self.assertTrue(all(process.pid in pause.suspended() for process in processes))
+
+        older, _ = self.writer('older', count=4000)
+        first = conversion_pause.Pause()
+        first.start()
+        try:
+            held(first, older)
+            job = first._job
+        finally:
+            first.stop()
+        self.assertTrue(job)
+        self.assertTrue(in_job(older, job), 'the job did not outlive the resume')
+        newer, _ = self.writer('newer', count=4000)
+        second = conversion_pause.Pause()
+        second.start()
+        try:
+            held(second, older, newer)
+            self.assertEqual(second._job, job)
+            self.assertTrue(in_job(older, job) and in_job(newer, job))
+        finally:
+            second.stop()
+
+    def test_a_converter_killed_hard_in_its_second_pause_leaves_nothing_frozen(self):
+        process, pid, out = self.helper('twice')
+        again, newer, lower = process.stdout.readline().split()           # held again by the second pause, with a newer one
+        newer = int(newer)
+        self.addCleanup(self.end, newer)
+        self.assertEqual(int(again), pid)
+        self.assertTrue(self.alive(pid) and self.alive(newer))
+        process.kill()
+        process.wait(30)
+        until = time.monotonic() + 15
+        while (self.alive(pid) or self.alive(newer)) and time.monotonic() < until:
+            time.sleep(0.1)
+        self.assertFalse(self.alive(pid), 'the older writer held by the second pause was left frozen'
+                         + ('' if lower == 'True' else ' (the newer writer got no lower pid)'))
+        self.assertFalse(self.alive(newer), 'the newer writer was left frozen')
+
     def test_a_converter_killed_hard_while_paused_leaves_nothing_frozen(self):
         process, pid, out = self.helper('kill')
         self.assertTrue(self.alive(pid))
@@ -322,6 +398,255 @@ class NothingLeftFrozen(Folder):
         while self.alive(pid) and time.monotonic() < until:
             time.sleep(0.1)
         self.assertFalse(self.alive(pid), 'the suspended writer was left frozen')
+
+
+class OnlyTheBatchsConversions(Folder):
+    """The second review's R3: the window's own work (a cover applied, the ScummVM pack from Options) is no conversion's: Pause and
+    Stop leave its processes alone, even while a batch converts."""
+
+    def test_the_windows_own_work_runs_through_a_pause(self):
+        from unittest import mock
+        with mock.patch('retrorecomp.core_budget.counted', return_value=True):     # a batch converts meanwhile
+            core_budget.pause()
+            try:
+                done = []
+                def own_work():
+                    with core.outside_conversions():
+                        done.append(core.conversion_run([sys.executable, '-I', '-c', 'print(7)'], capture_output=True, timeout=30))
+                def conversion_step():
+                    done.append(core.conversion_run([sys.executable, '-I', '-c', 'print(8)'], capture_output=True, timeout=30))
+                outside, inside = threading.Thread(target=own_work), threading.Thread(target=conversion_step)
+                outside.start(); inside.start()
+                outside.join(20)
+                inside.join(1.0)
+                self.assertFalse(outside.is_alive())
+                self.assertEqual(done[0].stdout.strip(), b'7')                 # ran through the pause
+                self.assertTrue(inside.is_alive())                            # a conversion's step waits for the resume
+            finally:
+                core_budget.resume()
+            inside.join(20)
+            self.assertEqual(len(done), 2)
+
+    def test_stop_never_kills_the_windows_own_work(self):
+        from unittest import mock
+        with mock.patch('retrorecomp.core_budget.counted', return_value=True):
+            result = {}
+            def own_work():
+                with core.outside_conversions():
+                    result['done'] = core.conversion_run([sys.executable, '-I', '-c', 'import time; time.sleep(1.5); print(9)'],
+                                                         capture_output=True, timeout=30)
+            worker = threading.Thread(target=own_work)
+            worker.start()
+            time.sleep(0.4)
+            try:
+                core.stop_processes()                                       # « Stop now » of the batch
+            finally:
+                worker.join(20)
+                core.reset_stop()
+            self.assertEqual(result['done'].stdout.strip(), b'9')
+
+    def test_a_helper_outside_the_conversions_is_not_registered(self):
+        process = subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(5)'])
+        self.addCleanup(lambda: (process.kill(), process.wait()))
+        core.core_process(process)                                          # no batch converting: not a conversion's
+        self.assertNotIn(process, core._PROCESSES)
+        from unittest import mock
+        with mock.patch('retrorecomp.core_budget.counted', return_value=True):
+            got = []
+            worker = threading.Thread(target=lambda: (core.core_process(process), got.append(process in core._PROCESSES)))
+            worker.start(); worker.join(5)                                  # a pool's thread of a conversion: registered (R2)
+        self.assertEqual(got, [True])
+        core.core_process(process, False)
+
+    def test_the_windows_thread_never_registers_a_helper(self):
+        # The third review's B1: a disc identified on the window's thread (its CHD reader) while a batch converts would be
+        # frozen by the Pause with the window waiting on its pipe, and nothing could resume it.
+        from unittest import mock
+        process = subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(5)'])
+        self.addCleanup(lambda: (process.kill(), process.wait()))
+        with mock.patch('retrorecomp.core_budget.counted', return_value=True):          # a batch converts meanwhile
+            core.core_process(process)
+            self.assertNotIn(process, core._PROCESSES)
+        core.core_process(process, False)
+
+    def test_a_helper_started_on_the_windows_thread_during_a_pause_runs_to_completion(self):
+        from unittest import mock
+        with mock.patch('retrorecomp.core_budget.counted', return_value=True):
+            pause = conversion_pause.Pause()
+            pause.start()
+            ending = threading.Timer(8.0, pause.stop)      # a helper frozen by the pause would only finish after this
+            ending.start()
+            try:
+                started = time.monotonic()
+                done = core.run_process([sys.executable, '-I', '-c', 'import time; time.sleep(1.0); print(5)'],
+                                        capture_output=True, timeout=30)
+                took = time.monotonic() - started
+                again = core.conversion_run([sys.executable, '-I', '-c', 'print(6)'], capture_output=True, timeout=30,
+                                            progress=True)
+            finally:
+                ending.cancel()
+                pause.stop()
+        self.assertEqual((done.stdout.strip(), again.stdout.strip()), (b'5', b'6'))
+        self.assertLess(took, 6.0, 'the window\'s own helper was held by the pause')
+
+    def test_the_windows_marked_work_passes_the_gate_and_a_stop(self):
+        # S1: the ScummVM pack from Options builds its SDL step through core.run, so run_process itself: on a marked thread it
+        # is a plain run, through a pause and after « Stop now », and never registered.
+        core_budget.pause()
+        core.stop_processes()
+        try:
+            result, seen = {}, []
+            def own_work():
+                with core.outside_conversions():
+                    try:
+                        result['done'] = core.run_process([sys.executable, '-I', '-c', 'import time; time.sleep(0.5); print(4)'],
+                                                          capture_output=True, timeout=30, progress=True)
+                    except BaseException as error:
+                        result['error'] = error
+            watcher = threading.Thread(target=lambda: [seen.append(bool(core._PROCESSES)) or time.sleep(0.05)
+                                                       for _ in range(8)])
+            worker = threading.Thread(target=own_work)
+            worker.start(); watcher.start()
+            worker.join(20); watcher.join(5)
+            self.assertFalse(worker.is_alive(), 'held at the pause\'s gate')
+        finally:
+            core.reset_stop()
+            core_budget.resume()
+        self.assertNotIn('error', result, result.get('error'))
+        self.assertEqual(result['done'].stdout.strip(), b'4')
+        self.assertNotIn(True, seen)
+
+
+class TheWindowsWorkersAreMarked(unittest.TestCase):
+    """R3 and S2: the window's three workers (a cover applied, an Options action such as the ScummVM pack, the import scan and
+    its first detection build) run with the outside mark. Taking the `with` out of any of them fails its test."""
+
+    @staticmethod
+    def mark():
+        return getattr(core._OUTSIDE, 'on', False)
+
+    def test_the_cover_worker(self):
+        import queue
+        from unittest import mock
+        from retrorecomp import cover_apply, gui_covers
+        seen = []
+
+        class Covers(gui_covers.MissingCoversMixin):
+            def __init__(self):
+                self.messages = queue.Queue()
+            def tr(self, key, **values):
+                return key
+            def cover_game_busy(self, game):
+                return False
+            def cover_apply_reason(self, outcome):
+                return ''
+
+        window = Covers()
+        def apply(game, image, **options):
+            seen.append(self.mark())
+            return cover_apply.Outcome(game, True)
+        with mock.patch('retrorecomp.cover_apply.apply_cover', side_effect=apply):
+            window.start_cover_apply([('game', b'image')])
+            until = time.monotonic() + 10
+            while ('collection_changed',) not in list(window.messages.queue) and time.monotonic() < until:
+                time.sleep(0.02)
+        self.assertEqual(seen, [True])
+
+    def test_the_options_action_worker(self):
+        import queue
+        from types import SimpleNamespace
+        from retrorecomp import gui_options
+        seen = []
+
+        class Options(gui_options.OptionsMixin):
+            busy = updating = False
+            def __init__(self):
+                self.option_actions, self.messages = {}, queue.Queue()
+                self.app = SimpleNamespace(after=lambda *args: None)
+            def ensure_build_tools(self, again):
+                return True
+            def option_action_text(self, state):
+                return ''
+            def render_option_actions(self):
+                pass
+
+        window = Options()
+        profile = SimpleNamespace(run_option_action=lambda name, step: seen.append(self.mark()) or 'done_key')
+        window.start_option_action(profile, SimpleNamespace(name='pack', label='pack'))
+        until = time.monotonic() + 10
+        while window.option_actions['pack']['phase'] == 'working' and time.monotonic() < until:
+            time.sleep(0.02)
+        self.assertEqual(seen, [True])
+
+    def test_the_import_scan_worker(self):
+        import queue
+        from types import SimpleNamespace
+        from retrorecomp import gui_queue
+        seen, folder = [], Path(tempfile.mkdtemp(prefix='rr-scan-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+
+        class Queue(gui_queue.QueueMixin):
+            items, line, system_mode = {}, None, 'auto'
+            def __init__(self):
+                self.cancel, self.messages = threading.Event(), queue.Queue()
+                self.progress = SimpleNamespace(start=lambda: None, stop=lambda: None)
+                self.output = SimpleNamespace(get=lambda: str(folder))
+                self.app = SimpleNamespace(after=lambda *args: None)
+            def may_add(self):
+                return True
+            def set_controls(self, on):
+                pass
+            def set_status(self, *args, **values):
+                pass
+            def tr(self, key, **values):
+                return key
+            def _finish_adding(self):
+                pass
+            def offer_compiled(self, added):
+                pass
+            def _expand_paths(self, paths, found, cancel, notice, suspects):
+                seen.append(TheWindowsWorkersAreMarked.mark())        # where the scan builds a detection runtime
+                return [], []
+
+        Queue().import_paths([folder])                     # a folder: the scan goes to its worker
+        until = time.monotonic() + 10
+        while not seen and time.monotonic() < until:
+            time.sleep(0.02)
+        self.assertEqual(seen, [True])
+
+
+class RunAgainAfterAPause(unittest.TestCase):
+    """The lead's R4: a conversion that failed after a pause held it is converted again once, unchanged, its imported discoveries
+    kept; a second failure goes on to the usual retry."""
+
+    def admitted(self, outcomes, paused):
+        from unittest import mock
+        from retrorecomp import batch
+        calls = []
+        def convert_one(*args):
+            calls.append(args)
+            if paused and len(calls) == 1:
+                core_budget.pause(); core_budget.resume()                   # a pause during the first conversion
+            return dict(outcomes[len(calls) - 1])
+        item = mock.Mock(system='nes', sha256='ab' * 32, title='Game')
+        args = (0, item, 1, None, None, None, None, None, lambda text: None)
+        with mock.patch.object(batch, '_convert_one', convert_one), \
+                mock.patch('retrorecomp.knowledge.recipe_directory', return_value=None), \
+                mock.patch('retrorecomp.knowledge.imported_record', return_value=None), \
+                mock.patch('retrorecomp.knowledge.imported_observations', return_value=None), \
+                mock.patch('retrorecomp.knowledge.imported_game', return_value=None):
+            result = batch._convert_admitted(1, *args)
+        return result, calls
+
+    def test_a_failure_after_a_pause_is_converted_again_once_unchanged(self):
+        result, calls = self.admitted([{'status': 'error'}, {'status': 'success'}], paused=True)
+        self.assertEqual(result['status'], 'success')
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0], calls[1])                                 # the same inputs
+
+    def test_a_failure_without_a_pause_is_not_converted_again(self):
+        result, calls = self.admitted([{'status': 'error'}, {'status': 'success'}], paused=False)
+        self.assertEqual((result['status'], len(calls)), ('error', 1))
 
 
 # A step that prints a long deterministic stream for about a second: run under core.run_process with a 2 s limit, held 3 s by

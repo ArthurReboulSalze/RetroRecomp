@@ -111,7 +111,7 @@ static int player_pad_start(void) {
       for (a = 0; a < rrhk_ui()->machine->action_count; a++)
          if (rrhk_ui()->buttons[0][a] == SDL_CONTROLLER_BUTTON_START && rrhk_pad_key(0, a)) return 0;
    SDL_GameController *pad = ca.windowed && !rrc_session() ? rrhk_ui()->pads[0] : NULL;
-   return pad && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START);
+   return pad && !rrhk_options_hidden(0, SDL_CONTROLLER_BUTTON_START) && SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_START);
 }
 
 /* A key bound to a button of player 1 is that button (decision of 28 October 2026, "same rules on every machine"): while
@@ -213,7 +213,7 @@ static void player_poll(void) {
    keys = rrhk_keyboard_state();
    /* In a session the movement is read once, for the LOCAL (x_session_mouse): a second read here would take some of it. */
    if (rrc_session()) { mouse_dx = mouse_dy = 0; mouse_buttons = 0; }
-   else mouse_buttons = SDL_GetRelativeMouseState(&mouse_dx, &mouse_dy);
+   else mouse_buttons = rrhk_mouse_shown(SDL_GetRelativeMouseState(&mouse_dx, &mouse_dy));     /* D54: not the answer's click */
    if (!mouse_grab || !input_focus || rrc_session()) { mouse_dx = mouse_dy = 0; mouse_buttons = 0; }
    /* D47: the pad's gyro and touchpad move the mouse while the game holds it (captured, or a mouse game), as the mouse does; read every
     * frame, so nothing piles up while it does not. In a session the LOCAL reads them (x_session_mouse). */
@@ -443,7 +443,7 @@ static bool x_event(const SDL_Event *e, bool *running) {
    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
       memset(fkey_host, 0, sizeof fkey_host); memset(kit_key_host, 0, sizeof kit_key_host); ctrl_taken = false;
    }
-   /* D55: a chord of the kit (Ctrl+M, Ctrl+`, Ctrl+Tab, Ctrl+Backspace where Rewind is offered; Ctrl+Alt+M, `, F, R on a machine with
+   /* D55: a chord of the kit (Ctrl+M, Ctrl+`, Ctrl+Tab, Ctrl+Backspace where Rewind is offered; Ctrl+Alt+S, `, T, R on a machine with
     * `kit_keys_alt`) is the kit's while the game's controls are on the keyboard (full typing gives the whole keyboard, Ctrl
     * included, to the guest): the key and that Ctrl never reach the guest, until each is let go. */
    const bool kit_chord = key && rrhk_kit_chord(rrhk_ui()->machine, key, (Uint16)mod) && !(rrc_session() ? session_typing : guest_keyboard);
