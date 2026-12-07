@@ -1585,7 +1585,7 @@ X68000 too, without asking again**.
   * **One file** (`shell/rrhk_light.inc`, SDL only): the kit (`rrhk_input.c`, at each pad it opens) and the converter's bridge
     (`native/player_gamepad.c`, `rr_player_pads_light`) include it. Set once as a pad opens and again when the choice changes, never each
     frame. A pad SDL gives a light (`SDL_GameControllerHasLED`) or a Sony pad (`SDL_CONTROLLER_TYPE_PS4`, `_PS5`) is sent the colour:
-    32, 10, 0 (half of SDL's own player colours, a guess until a hand sees it), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
+    13, 4, 0 (about 5 % of full; Arthur's DualShock 4 showed 32, 10, 0 with the right hue but far too bright), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
   * **Bluetooth:** SDL lights a DualShock 4 only in its full mode, so the choice (other than « Leave as it is ») asks for D47's hint; SDL
     keeps the colour asked before and gives it as the mode turns on, and a DualSense gets it after its own connection animation. The cost is
     D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row's note says
