@@ -903,6 +903,53 @@ static void stretched_script(void) {
     }
 }
 
+/* D63 (Arthur, 7 December 2026: « le jeu colle a la fenetre »): in a window the picture fills it, its shape kept, and a window the
+ * player resizes takes the picture's shape: first a wider window (the width kept, the height follows), then a taller one (the
+ * height kept, the width follows); each time the picture fills the output, no band, one pixel of rounding at most. */
+static void resized(int w, int h) {
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    SDL_SetWindowSize(rrhk_window(), w, h);
+    event.type = SDL_WINDOWEVENT; event.window.event = SDL_WINDOWEVENT_RESIZED;
+    event.window.windowID = SDL_GetWindowID(rrhk_window()); event.window.data1 = w; event.window.data2 = h;
+    SDL_PushEvent(&event);
+}
+static void picture_fills(const char *when, int want_w, int want_h) {
+    SDL_Renderer *renderer = SDL_GetRenderer(rrhk_window());
+    int w = 0, h = 0, ow = 0, oh = 0;
+    SDL_GetWindowSize(rrhk_window(), &w, &h);
+    SDL_GetRendererOutputSize(renderer, &ow, &oh);
+    const SDL_Rect r = rrhk_game_rect(renderer);
+    fprintf(stderr, "[check] window fit, %s: window %dx%d, picture %dx%d at %d,%d\n", when, w, h, r.w, r.h, r.x, r.y);
+    CHECK((want_w <= 0 || w == want_w) && (want_h <= 0 || h == want_h));
+    CHECK(abs(r.w - ow) <= 1 && abs(r.h - oh) <= 1 && r.x <= 1 && r.y <= 1);
+}
+static void window_fit_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    static int start_w, start_h, after_w, after_h;
+    switch (step++) {
+    case 0:      /* the player drags the right edge: only the width changes, the height follows */
+        CHECK(ui->fullscreen == 0);
+        SDL_GetWindowSize(rrhk_window(), &start_w, &start_h);
+        resized(start_w + 120, start_h);
+        break;
+    case 3:
+        picture_fills("wider", start_w + 120, -1);
+        SDL_GetWindowSize(rrhk_window(), &after_w, &after_h);
+        CHECK(after_h > start_h);
+        break;
+    case 4: resized(after_w, after_h - 90); break;      /* then the bottom edge: only the height changes, the width follows */
+    case 7: {
+        picture_fills("shorter", -1, after_h - 90);
+        int w, h; SDL_GetWindowSize(rrhk_window(), &w, &h);
+        CHECK(w < after_w);
+        SDL_SetWindowSize(rrhk_window(), start_w, start_h);     /* the next runs open at the size they always had */
+        break; }
+    case 8: stop = true; break;
+    default: break;
+    }
+}
+
 /* D45: Alt+Enter: the last fullscreen mode the player used, the window from any of them; nothing in a menu or the chat reads its Enter, and a
  * computer with the whole keyboard keeps it. */
 static void alt_enter(void) {
@@ -3905,6 +3952,10 @@ int main(int argc, char **argv) {
     begin(stretched_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 3);
+    /* 5a bis. D63: the picture fills the window, the window takes its shape when resized */
+    begin(window_fit_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 8);
     /* 5b. D45: Alt+Enter. */
     plain.settings_loaded = NULL; plain.keyboard_pad = keyboard_pad;
     CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"0", rrhk_ui()->ini_file));      /* (the runs before used F4); no mode: the pixel-perfect one */

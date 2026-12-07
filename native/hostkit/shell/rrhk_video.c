@@ -36,11 +36,15 @@ void rrhk_scale2x(const uint32_t *source, uint32_t *target) {
 static SDL_Rect placed(int w, int h) {
     const RrhkMachine *m = rrhk.machine;
     SDL_Rect own;
+    /* D63 (Arthur, 7 December 2026: « le jeu colle a la fenetre ... sur toutes les consoles »): in a window the picture fills it,
+     * its shape kept, as Fit does in full screen (mode 2); the window takes the picture's shape when the player resizes it
+     * (rrhk_window_fit), so no band is left. It opens at a whole multiple, so at its first size the pixels are whole. */
+    const int mode = rrhk.fullscreen ? rrhk.fullscreen : 2;
     /* 1.7.4: the stretched mode fills the whole output, the aspect ignored, on every machine. It comes before the machine's own
      * placement (Master System and Game Gear crops, computers' aspect): what the machine shows of its picture is unchanged, the
      * rectangle it is drawn into is the screen. */
     if (rrhk.fullscreen == 3) return (SDL_Rect){0, 0, w, h};
-    if (m->game_rect && m->game_rect(w, h, rrhk.fullscreen, &own)) return own;
+    if (m->game_rect && m->game_rect(w, h, mode, &own)) return own;
     int density = m->visible_height() / m->raster_height();
     int horizontal = m->visible_width() / m->display_width();
     if (horizontal > density) density = horizontal;
@@ -50,9 +54,44 @@ static SDL_Rect placed(int w, int h) {
      * fullscreen mode (Fit) stretches to the largest size that keeps the aspect. */
     /* 1.7.6: a game shown at 16:9 (its own anamorphic widescreen option, RrhkMachine.widescreen) is 16 wide for 9 high */
     const int display_width = m->widescreen && rrhk.widescreen ? (m->raster_height() * 16 + 4) / 9 : m->display_width();
-    Rr16Rect r = rr16_video_rect(w, h, display_width, m->raster_height(), density, rrhk.fullscreen != 2);
+    Rr16Rect r = rr16_video_rect(w, h, display_width, m->raster_height(), density, mode != 2);
     SDL_Rect rect = {r.x, r.y, r.w, r.h};
     return rect;
+}
+
+/* D63: the window resized by the player takes the picture's shape, so the picture fills it with no band. The side the player
+ * moved most keeps its size, the other follows (the border, D49, included); a shape that would not fit the screen's usable room
+ * shrinks the window to the picture instead. Nothing in full screen, maximised, or in a test run at a fixed size
+ * (RETRORECOMP_HOST_TEST_WINDOW). Our own resize brings the same size back: no loop. */
+static int fit_w, fit_h;          /* the size the window had after the last fit */
+void rrhk_window_fit(SDL_Window *win, SDL_Renderer *renderer, int w, int h) {
+    if (!win || !renderer || w <= 0 || h <= 0 || rrhk.fullscreen || getenv("RETRORECOMP_HOST_TEST_WINDOW") ||
+        (SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED))) {
+        fit_w = w; fit_h = h;
+        return;
+    }
+    const double shape = rrhk_picture_shape();
+    int ow = 0, oh = 0;
+    if (shape <= 0.0 || SDL_GetRendererOutputSize(renderer, &ow, &oh) != 0 || ow <= 0 || oh <= 0) return;
+    const double scale = (double)ow / w;                               /* output pixels per window pixel (a high-DPI window) */
+    const int room = (int)(rrhk_border_room(oh) / scale + 0.5);
+    /* the side that changed most, relative to its size; the width when nothing is known yet */
+    const bool keep_width = !fit_w || !fit_h || (long long)abs(w - fit_w) * fit_h >= (long long)abs(h - fit_h) * fit_w;
+    int tw = w, th = h;
+    if (keep_width) th = (int)((w - 2 * room) / shape + 0.5) + 2 * room;
+    else tw = (int)((h - 2 * room) * shape + 0.5) + 2 * room;
+    SDL_Rect usable;
+    const int display = SDL_GetWindowDisplayIndex(win);
+    int top = 0, left = 0, bottom = 0, right = 0;
+    SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
+    if (display >= 0 && SDL_GetDisplayUsableBounds(display, &usable) == 0 &&
+        (tw + left + right > usable.w || th + top + bottom > usable.h)) {
+        const SDL_Rect picture = rrhk_game_rect(renderer);              /* too big for the screen: the window shrinks to the picture */
+        tw = (int)(picture.w / scale + 0.5) + 2 * room;
+        th = (int)(picture.h / scale + 0.5) + 2 * room;
+    }
+    fit_w = tw; fit_h = th;
+    if (tw != w || th != h) SDL_SetWindowSize(win, tw, th);
 }
 
 /* The picture's shape as Fit shows it, width over height (the screenshots, D43). */

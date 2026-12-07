@@ -388,6 +388,13 @@ in most games) reaches the game only once it has been let go and pressed again.
 - **F8 on a large machine** (a state or a picture of 1 MB or more: Nintendo 64, PlayStation, X68000, Amiga, Mega-CD, a 3D machine's
   picture) packs on a thread of its own, so the frame does not wait for it; the next F9 or the menu waits for it if needed.
 
+## Every machine with the host kit: the picture fills the window (next release)
+
+In a window the picture now fills it, its shape kept, as Fit does in full screen, and a window the player resizes takes the game's
+shape, so no black band is left around the game (HOST_KIT D63, Arthur's choice of 7 December 2026). The window still opens at a
+whole multiple of the picture. A maximised window keeps bands on two sides (its size is the screen's). Changed: `rrhk_video.c`,
+`rrhk_events.c`, `hostkit_internal.h`: the host stamps of every machine move, nothing else.
+
 ## Every machine with the host kit: Real full screen, ON or OFF (next release)
 
 F2 › Options gets a **Real full screen** row in its Graphics part, after F4 Display, OFF (borderless) by default: ON puts
