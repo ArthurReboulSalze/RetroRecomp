@@ -160,7 +160,7 @@ class NearbyService:
         tr = self.app.tr
         text = tr('mp_call_ask', name=call.shown_name(), pc=call.pc_name or '?', address=call.source)
         # No is the default: the dialog comes when another PC chooses, and a key pressed at that moment must not let it in.
-        yes = messagebox.askyesno(tr('mp_call_title'), text, parent=self.app.app, default='no')
+        yes = messagebox.askyesno(tr('mp_call_title'), text, parent=self.parent(), default='no')
         visible = self.visible
         if visible is None or not visible.is_ringing(call):
             return                                  # the caller gave up, or the ring ran out, while the question was open
@@ -170,7 +170,7 @@ class NearbyService:
         model, _window = self.room()
         if model is not None:
             if not self.give(call, model):
-                messagebox.showinfo(tr('mp_call_title'), tr('mp_call_other_network'), parent=self.app.app)
+                messagebox.showinfo(tr('mp_call_title'), tr('mp_call_other_network'), parent=self.parent())
             return
         visible.prepare(call)
         self.pending = call
@@ -181,6 +181,16 @@ class NearbyService:
             window.host_status.configure(text=tr('mp_call_open_room', name=call.shown_name()), fg=COLORS['gold_hover'])
         except (AttributeError, tk.TclError):
             pass
+
+    def parent(self):
+        """Where a call's question shows: over the Multiplayer window when it is open, else over the converter."""
+        window = getattr(self.app, 'multiplayer_window', None)
+        try:
+            if window is not None and not getattr(window, 'closing', True) and window.window.winfo_exists():
+                return window.window
+        except (AttributeError, tk.TclError):
+            pass
+        return self.app.app
 
     def give(self, call, model) -> bool:
         """The room's invitation to the caller, when the room is on the network the call came from."""
@@ -204,7 +214,7 @@ class NearbyService:
         if model is not None:
             self.pending = None
             if not self.give(call, model):
-                messagebox.showinfo(self.app.tr('mp_call_title'), self.app.tr('mp_call_other_network'), parent=self.app.app)
+                messagebox.showinfo(self.app.tr('mp_call_title'), self.app.tr('mp_call_other_network'), parent=self.parent())
 
 
 class MultiplayerNearby:

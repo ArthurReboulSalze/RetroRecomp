@@ -109,5 +109,18 @@ class HandOverTests(unittest.TestCase):
         self.assertIsNone(service.pending)
 
 
+
+class ParentTests(unittest.TestCase):
+    def test_a_call_shows_over_the_multiplayer_window_when_it_is_open_else_over_the_converter(self):
+        root = object()
+        app = types.SimpleNamespace(multiplayer_window=None, tr=lambda key, **values: key, app=root)
+        service = multiplayer_nearby.NearbyService(app, addresses=lambda: [], transport=object())
+        self.assertIs(service.parent(), root)
+        shown = types.SimpleNamespace(winfo_exists=lambda: True)
+        app.multiplayer_window = types.SimpleNamespace(closing=False, window=shown)
+        self.assertIs(service.parent(), shown)
+        app.multiplayer_window.closing = True
+        self.assertIs(service.parent(), root)
+
 if __name__ == '__main__':
     unittest.main()

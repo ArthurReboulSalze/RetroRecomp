@@ -48,7 +48,7 @@ REACH = {'probing': ('mp_reach_probing', 'muted'), 'upnp': ('mp_reach_upnp', 'gr
 PATHS = ('lan', 'ipv4', 'ipv6')
 KEY_ERRORS = {'typo': 'mp_error_key_typo', 'other_version': 'mp_error_key_version', 'code_typo': 'mp_error_code_typo'}
 
-WIDTH, HEIGHT = 940, 740
+WIDTH, HEIGHT = 900, 740         # the room with two players, unscrolled (its natural height is about 732 px)
 CARD, CARD2, DEEP = COLORS['card'], COLORS['card2'], COLORS['field']
 BG = COLORS['background']
 # The Internet warnings' box: the default look keeps its warm brown; another theme washes its own accent faintly into the

@@ -226,6 +226,39 @@ class PublishTests(unittest.TestCase):
             model.key = base.KEY
             self.assertIsNone(view.publish_reason(model))
 
+    def test_the_play_question_opens_over_the_multiplayer_window(self):
+        """Arthur, 7 Dec 2026: the ask's popup opened at the top left corner of the screen."""
+        view = self.window(internet=True)
+        view.window.deiconify()
+        view.window.geometry('900x740+400+200')
+        self.root.update()
+        seen = {}
+
+        def look(dialog):
+            dialog.update()
+            seen['box'] = (dialog.winfo_rootx(), dialog.winfo_rooty(), dialog.winfo_width(), dialog.winfo_height())
+            dialog.destroy()
+        with patch.object(view.window, 'wait_window', look):
+            self.assertEqual(view.online_question('Lucas'), 'refuse')
+        x, y, width, height = seen['box']
+        left, top = view.window.winfo_rootx(), view.window.winfo_rooty()
+        middle = (x + width / 2, y + height / 2)
+        window_middle = (left + view.window.winfo_width() / 2, top + view.window.winfo_height() / 2)
+        self.assertLess(abs(middle[0] - window_middle[0]), 40, seen)
+        self.assertLess(abs(middle[1] - window_middle[1]), 60, seen)
+
+    def test_every_multiplayer_message_box_names_its_window(self):
+        """Each native box (proximity call, refusal, leave, block, publish) has a parent: Windows shows it over that window."""
+        import ast
+        from pathlib import Path
+        folder = Path(__file__).resolve().parents[1] / 'retrorecomp'
+        for name in ('multiplayer_view', 'multiplayer_setup', 'multiplayer_lobby', 'multiplayer_nearby', 'multiplayer_online',
+                     'gui_multiplayer'):
+            tree = ast.parse((folder / f'{name}.py').read_text(encoding='utf-8'))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and                         isinstance(node.func.value, ast.Name) and node.func.value.id == 'messagebox':
+                    self.assertIn('parent', [keyword.arg for keyword in node.keywords], f'{name}.py:{node.lineno}')
+
     def asks_view(self):
         from retrorecomp.netplay import internet_key
         view = self.host()
@@ -309,6 +342,9 @@ class PublishTests(unittest.TestCase):
         walk(view.seat_box)
         self.assertIn(tr('mp_invite_play', 'fr'), buttons)
         self.assertIn(tr('mp_online_block', 'fr'), buttons)
+        # a row's small buttons: their corners are the row's colour, never the card's (Arthur, 7 Dec 2026)
+        self.assertEqual({buttons[tr(key, 'fr')].cget('style') for key in ('mp_invite_play', 'mp_online_block')},
+                         {'MpRowGold.TButton', 'MpRowSoft.TButton'})
         buttons[tr('mp_invite_play', 'fr')].invoke()
         self.assertIn(('invite_to_play', 1), view.controller.calls)
         with patch('retrorecomp.multiplayer_online.messagebox.askyesno', return_value=True):

@@ -31,10 +31,15 @@ class MultiplayerLobby:
         # a match that runs: its open seats and spectators, plain muted text beside the title (lobby 7)
         self.late_count = self.label(room_row, text='', muted=True, size=10)
         self.late_count.pack(side='left', padx=(12, 0), pady=(4, 0))
-        self.banner_card = ttk.Frame(page, style='MpBanner.TFrame', padding=(14, 8))
+        # the room's notice (« the match is over »...) sits in the title row, between the title and the mode chip: it takes
+        # no height from the columns, so the players and the chat stay whole (interface review, 7 Dec 2026); a long one wraps
+        # at the room it has there
+        self.banner_card = ttk.Frame(room_row, style='MpBanner.TFrame', padding=(12, 5))
         self.banner = tk.Label(self.banner_card, text='', bg=COLORS['selected'], fg=COLORS['text'],
-                               font=(self.font, 10, 'bold'), anchor='w', justify='left', wraplength=scaled(page, 820))
+                               font=(self.font, 10, 'bold'), anchor='w', justify='left', wraplength=scaled(page, 360))
         self.banner.pack(fill='x')
+        self.banner_card.bind('<Configure>', lambda event: self.banner.configure(
+            wraplength=max(scaled(page, 120), event.width - 2 * scaled(page, 12))), add='+')
         # Arthur's room window (7 Dec 2026): the game cell smaller with the round button smaller at its right; the key at
         # the top of the right column; every column scrolls rather than cutting anything off
         columns = self.lobby_columns = tk.Frame(page, bg=BG)
@@ -49,14 +54,21 @@ class MultiplayerLobby:
         self.right_scroller = scroller
         left = tk.Frame(columns, bg=BG)
         left.pack(side='left', fill='both', expand=True)
-        top = tk.Frame(left, bg=BG)
+        # The chat is packed first, at the bottom: it always keeps its messages, its entry and Send. A short window takes its
+        # height from the game and the players, which scroll (Arthur, 7 Dec 2026: the « match over » notice had squeezed the
+        # chat to a strip and cut its entry). At 900 x 740 two players show whole; a third or a fourth scrolls the column,
+        # on purpose.
+        self.build_chat_card(left)
+        scroller, upper = scroll_column(left, BG, max_height=scaled(left, 2000))     # as tall as its content, or scrolls
+        scroller.pack(side='top', fill='both')
+        self.left_scroller = scroller
+        top = tk.Frame(upper, bg=BG)
         top.pack(fill='x')
         action = tk.Frame(top, bg=BG)
         action.pack(side='right', fill='y', padx=(10, 0))
         self.build_action_card(action)
         self.build_game_card(top)
-        self.build_players_card(left)
-        self.build_chat_card(left)
+        self.build_players_card(upper)
         self.build_invite_card(column)
 
     def build_game_card(self, parent):
@@ -90,7 +102,7 @@ class MultiplayerLobby:
         choices.pack(anchor='w', fill='x', pady=(2, 0))
         self.lobby_sharing = tk.StringVar(value='per_player')
         self.lobby_sharing_buttons, self.lobby_sharing_note = self.sharing_choice(
-            choices, self.lobby_sharing, command=lambda: self.set_sharing(self.lobby_sharing.get()), wrap=250)
+            choices, self.lobby_sharing, command=lambda: self.set_sharing(self.lobby_sharing.get()), wrap=scaled(card, 215))
         self.mode_line = line
         # a light-gun game: how its guns are played (gun_modes.py), and the host's own choice for a game the table does not know
         self.gun_frame = tk.Frame(card, bg=CARD)
@@ -127,7 +139,7 @@ class MultiplayerLobby:
 
     def build_chat_card(self, parent):
         card = self.card(parent)
-        card.pack(fill='both', expand=True, pady=(10, 0))
+        card.pack(side='bottom', fill='both', expand=True, pady=(10, 0))   # packed first: its own height, always, and the rest
         self.heading(card, 'mp_chat').pack(anchor='w', pady=(0, 6))
         say = tk.Frame(card, bg=CARD)
         say.pack(side='bottom', fill='x', pady=(8, 0))
@@ -572,7 +584,7 @@ class MultiplayerLobby:
 
     def show_banner(self, text, colour):
         self.banner.configure(text=text)
-        self.banner_card.pack(fill='x', pady=(10, 0), before=self.lobby_columns)
+        self.banner_card.pack(side='left', fill='x', expand=True, padx=(16, 12))
 
     def draw_game(self, game, sharing, phase, seats_max, host):
         title = (game or {}).get('title') or self.tr('mp_no_game')
@@ -741,18 +753,18 @@ class MultiplayerLobby:
                 actions.pack(side='right', padx=(0, 10))
                 if self.late_view['free'] > 0:
                     ttk.Button(actions, text=self.tr('mp_let_in' if role == 'waiting' else 'mp_invite_play'),
-                               style='MpGold.TButton', command=lambda g=guest: self.let_in(g)).pack(side='left')
+                               style='MpRowGold.TButton', command=lambda g=guest: self.let_in(g)).pack(side='left')
                 if role == 'waiting' and self.late_view['watchers'] < late_join.MAX_WATCHERS:
-                    ttk.Button(actions, text=self.tr('mp_let_watch'), style='MpSoft.TButton',
+                    ttk.Button(actions, text=self.tr('mp_let_watch'), style='MpRowSoft.TButton',
                                command=lambda g=guest: self.let_watch(g)).pack(side='left', padx=(8, 0))   # two pills, read as two
             if host and guest and (phase == 'lobby' and player.get('role') == 'watching' or guest in listed):
                 online = tk.Frame(row, bg=CARD2)          # the online list's members: invite one who watches, block an account
                 online.pack(side='right', padx=(0, 10))
                 if phase == 'lobby' and player.get('role') == 'watching':
-                    ttk.Button(online, text=self.tr('mp_invite_play'), style='MpGold.TButton',
+                    ttk.Button(online, text=self.tr('mp_invite_play'), style='MpRowGold.TButton',
                                command=lambda g=guest: self.invite_to_play(g)).pack(side='left')
                 if guest in listed:
-                    ttk.Button(online, text=self.tr('mp_online_block'), style='MpSoft.TButton',
+                    ttk.Button(online, text=self.tr('mp_online_block'), style='MpRowSoft.TButton',
                                command=lambda g=guest, n=player.get('name', ''): self.online_block_member(g, n)).pack(
                         side='left', padx=(8, 0))
             if host and seat and phase == 'lobby' and len(guests) > 1:     # the host's moves, once two guests can swap
