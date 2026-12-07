@@ -159,7 +159,80 @@ class RefusalTests(ZippedDiscs):
         self.assertEqual(profile_for_path(archive).id, 'cdi')
 
 
+    def test_an_adventure_zip_holding_a_cd_image_is_not_a_disc_and_is_not_unpacked(self):
+        sheet = self.sheet('pcecd')
+        archive = zip_disc(sheet, self.player / 'adventure.zip', extra={'GAME/RESOURCE.001': b'data', 'GAME/SCUMM.EXE': b'MZ'})
+        self.assertIsNone(disc_zip.sheet_in(archive))
+        self.assertEqual(disc_zip.disc_view(archive), (archive, '.zip'))
+        self.assertFalse(self.cache.exists() and any(self.cache.iterdir()))
+
+    def test_a_sheet_whose_only_file_was_renamed_finds_its_twin_as_unzipped(self):
+        sheet = self.sheet('cdi')
+        renamed = sheet.read_text(encoding='utf-8').replace('"cdigame.bin"', '"SCUS-94424.bin"')
+        archive = self.player / 'twin.zip'
+        with zipfile.ZipFile(archive, 'w') as out:
+            out.writestr('cdigame.cue', renamed)
+            out.write(self.loose / 'cdigame.bin', 'cdigame.bin')
+        self.assertEqual(profile_for_path(archive).read_rom(archive).sha256, get_profile('cdi').read_rom(sheet).sha256)
+
+    def test_a_sheet_with_lone_carriage_returns_is_read(self):
+        sheet = self.sheet('psx')
+        archive = self.player / 'mac.zip'
+        with zipfile.ZipFile(archive, 'w') as out:
+            out.writestr('psxgame.cue', sheet.read_text(encoding='ascii').replace('\n', '\r'))
+            out.write(self.loose / 'psxgame.bin', 'psxgame.bin')
+        self.assertTrue(disc_zip.unpacked(archive).with_name('psxgame.bin').is_file())
+
+    def test_a_device_name_of_windows_is_refused(self):
+        archive = self.player / 'device.zip'
+        with zipfile.ZipFile(archive, 'w') as out:
+            out.writestr('game.cue', 'FILE "NUL.bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n')
+            out.writestr('NUL.bin', bytes(2352))
+        with self.assertRaisesRegex(UnsupportedConsoleError, 'Windows cannot hold'):
+            disc_zip.unpacked(archive)
+
+    def central_field(self, archive: Path, member: str, offset: int, value: int) -> None:
+        """Rewrite one 16-bit field of a member's central directory record (the general flags at 8, the method at 10)."""
+        blob = bytearray(archive.read_bytes())
+        central = b'PK\x01\x02'
+        at = blob.index(central)
+        while True:
+            name_length = int.from_bytes(blob[at + 28:at + 30], 'little')
+            if blob[at + 46:at + 46 + name_length].decode() == member:
+                blob[at + offset:at + offset + 2] = value.to_bytes(2, 'little')
+                archive.write_bytes(bytes(blob))
+                return
+            at = blob.index(central, at + 4)
+
+    def test_an_encrypted_member_is_refused(self):
+        archive = zip_disc(self.sheet('cdi'), self.player / 'locked.zip')
+        self.central_field(archive, 'cdigame.bin', 8, 1)
+        with self.assertRaisesRegex(UnsupportedConsoleError, 'is encrypted'):
+            disc_zip.unpacked(archive)
+
+    def test_a_compression_python_cannot_read_is_refused(self):
+        archive = zip_disc(self.sheet('cdi'), self.player / 'ppmd.zip')
+        self.central_field(archive, 'cdigame.bin', 10, 98)
+        with self.assertRaisesRegex(UnsupportedConsoleError, 'compression the converter cannot read'):
+            disc_zip.unpacked(archive)
+
+
 class CacheTests(ZippedDiscs):
+    def test_a_complete_copy_another_process_made_meanwhile_is_kept(self):
+        archive = zip_disc(self.sheet('psx'), self.player / 'game.zip')
+        first = disc_zip.unpacked(archive)
+        written = first.with_name('psxgame.bin').stat().st_mtime_ns
+        real, calls = disc_zip._complete, []
+
+        def seen_incomplete_first(folder, sizes):
+            calls.append(folder)
+            return False if len(calls) == 1 else real(folder, sizes)
+        with patch.object(disc_zip, '_complete', seen_incomplete_first):
+            self.assertEqual(disc_zip.unpacked(archive), first)
+        self.assertEqual(first.with_name('psxgame.bin').stat().st_mtime_ns, written)
+        self.assertEqual([folder for folder in self.cache.iterdir() if folder.name.startswith('.')], [])
+
+
     def test_the_copy_is_reused_while_the_zip_is_unchanged_and_made_again_after(self):
         archive = zip_disc(self.sheet('psx'), self.player / 'game.zip')
         first = disc_zip.unpacked(archive)

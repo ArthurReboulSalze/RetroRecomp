@@ -6,12 +6,15 @@ there the machine reads the disc exactly as a loose CUE sheet: the same reader, 
 unzipped are one game (same paths, same report key).
 
 * A ZIP without a ``.cue`` member is not a disc: ``disc_view`` hands it back unchanged, and the cartridge readers see it as before.
+  Nor is a ZIP holding files other than a disc's and its notes (an adventure's folder with a CD image in it): nothing is unpacked.
+* The sheet is read as the CUE reader reads it (``psx_disc.read_cue``: its tokens, a file named with another computer's path found
+  beside the sheet, the only file of a sheet renamed), so a disc that is read unzipped is read zipped.
 * A ZIP with several sheets, a sheet that names a file the ZIP does not hold, an encrypted member or a compression Python cannot read
   is refused with a sentence (``DiscZipError``, an ``UnsupportedConsoleError``: the row says why).
 * Only the sheet and the files it names are written (a readme beside them is left in the ZIP); each is streamed, its size checked
   against the one the ZIP announces and its CRC by ``zipfile``. The unpacked copy is reused while the ZIP is unchanged (its path,
   size and modification time are the key) and the least recently used copies are removed past ``CACHE_BYTES``, never one used in
-  the last ``KEEP_SECONDS`` (a conversion may still be reading it).
+  the last ``KEEP_SECONDS`` (a conversion may still be reading it). A complete copy is never replaced: another process may be reading it.
 
 Game input of the machines that call it (``stamp_inputs``): it decides which bytes a disc conversion reads.
 """
@@ -28,6 +31,7 @@ import zlib
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
+from .psx_disc import _cue_tokens
 from .systems import UnsupportedConsoleError
 
 SHEET_SUFFIX = '.cue'
@@ -42,7 +46,13 @@ MARKER = 'disc-zip.json'
 SCHEMA = 1
 CHUNK = 1 << 20
 
-_FILE_LINE = re.compile(r'^\s*FILE\s+(?:"([^"\r\n]*)"|(\S+))', re.IGNORECASE | re.MULTILINE)
+# What a zipped disc holds: its sheet, its track files, and notes or pictures beside them. A ZIP holding anything else (an adventure's
+# game folder with a CD image in it, a romset) is not one disc: it is handed back unchanged, unread and never unpacked.
+DISC_SUFFIXES = frozenset(('.cue', '.bin', '.img', '.iso', '.wav', '.sub'))
+NOTE_SUFFIXES = frozenset(('.txt', '.nfo', '.diz', '.pdf', '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp', '.sfv', '.md5', '.sha1',
+                           '.dat', '.xml', '.m3u', '.htm', '.html', '.url'))
+# Names Windows gives to devices, whatever their extension: a file named so cannot be written.
+_RESERVED = re.compile(r'^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$', re.IGNORECASE)
 _SHEETS: dict[tuple, str | None] = {}
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -74,10 +84,13 @@ def sheet_in(path) -> str | None:
     if key not in _SHEETS:
         try:
             with ZipFile(path) as archive:
-                sheets = [entry.filename for entry in archive.infolist()
-                          if not entry.is_dir() and _posix(entry.filename).casefold().endswith(SHEET_SUFFIX)
-                          and not _posix(entry.filename).startswith('__MACOSX/')]
+                names = [_posix(entry.filename) for entry in archive.infolist()
+                         if not entry.is_dir() and not _posix(entry.filename).startswith('__MACOSX/')]
         except (BadZipFile, OSError, RuntimeError, ValueError):
+            names = []
+        suffixes = [os.path.splitext(name)[1].casefold() for name in names]
+        sheets = [name for name, suffix in zip(names, suffixes) if suffix == SHEET_SUFFIX]
+        if any(suffix not in DISC_SUFFIXES | NOTE_SUFFIXES for suffix in suffixes):
             sheets = []
         if len(sheets) > 1:
             raise DiscZipError(f'{path.name} holds {len(sheets)} CUE sheets: one disc per ZIP (unzip it and add each .cue).')
@@ -96,6 +109,11 @@ def _safe_relative(name: str) -> str | None:
     return '/'.join(parts)
 
 
+def _writable(target: str) -> bool:
+    """A relative name every system can hold: no device name of Windows, no part ending with a dot or a space."""
+    return all(part and not _RESERVED.match(part) and part[-1] not in '. ' for part in target.split('/'))
+
+
 def _plan(archive: ZipFile, path: Path, sheet: str) -> list[tuple[str, object]]:
     """[(where to write it below the unpacked folder, the ZIP entry)]: the sheet first, then each file it names once."""
     entries = {_posix(entry.filename).casefold(): entry for entry in archive.infolist() if not entry.is_dir()}
@@ -107,9 +125,13 @@ def _plan(archive: ZipFile, path: Path, sheet: str) -> list[tuple[str, object]]:
     folder = _posix(sheet).rpartition('/')[0]
     prefix = folder + '/' if folder else ''
     sheet_name = _posix(sheet).rpartition('/')[2]
-    plan, seen = [(sheet_name, sheet_entry)], {sheet_name.casefold()}
-    for match in _FILE_LINE.finditer(text):
-        named = match.group(1) if match.group(1) is not None else match.group(2)
+    if not _writable(sheet_name):
+        raise DiscZipError(f'{path.name}: its CUE sheet has a name Windows cannot hold ({sheet_name!r}).')
+    plan, seen, missing = [(sheet_name, sheet_entry)], {sheet_name.casefold()}, []
+    # The lines and tokens as the CUE reader reads them (psx_disc.read_cue), so a sheet it accepts unzipped is accepted zipped.
+    named_files = [tokens[1] for tokens in map(_cue_tokens, text.splitlines())
+                   if len(tokens) >= 2 and tokens[0].upper() == 'FILE']
+    for named in named_files:
         relative = _safe_relative(named)
         base = _posix(named).rpartition('/')[2]
         # The file as the sheet names it below the sheet's folder, else its name alone beside the sheet: the CUE reader accepts both
@@ -119,10 +141,25 @@ def _plan(archive: ZipFile, path: Path, sheet: str) -> list[tuple[str, object]]:
         if entry is None:
             entry, target = entries.get((prefix + base).casefold()), base
         if entry is None or not base:
-            raise DiscZipError(f'{path.name}: its CUE sheet names {named!r}, which the ZIP does not hold.')
+            missing.append(named)
+            continue
+        if not _writable(target):
+            raise DiscZipError(f'{path.name}: its CUE sheet names a file Windows cannot hold ({named!r}).')
         if target.casefold() not in seen:
             seen.add(target.casefold())
             plan.append((target, entry))
+    if len(named_files) == 1 and missing:
+        # A sheet whose only file was renamed: the image beside it that carries the sheet's own name stands for it, as the CUE
+        # reader allows (psx_disc.read_cue). It is written under its own name, where that reader looks for it.
+        stem = os.path.splitext(sheet_name)[0].casefold()
+        twins = [name for name in entries if name.startswith(prefix.casefold()) and '/' not in name[len(prefix):]
+                 and os.path.splitext(name[len(prefix):])[0] == stem and os.path.splitext(name)[1] in ('.bin', '.img')]
+        twin = entries[twins[0]] if len(twins) == 1 else None
+        if twin is not None and _writable(_posix(twin.filename).rpartition('/')[2]):
+            plan.append((_posix(twin.filename).rpartition('/')[2], twin))
+            missing = []
+    if missing:
+        raise DiscZipError(f'{path.name}: its CUE sheet names {missing[0]!r}, which the ZIP does not hold.')
     if len(plan) == 1:
         raise DiscZipError(f'{path.name}: its CUE sheet names no track file.')
     if len(plan) > MAX_FILES + 1:
@@ -238,14 +275,16 @@ def unpacked(path) -> Path:
                         _write(archive, path, plan, staging)
                         (staging / MARKER).write_text(json.dumps({'schema': SCHEMA, 'source': path.name, 'files': sizes},
                                                                  indent=1) + '\n', encoding='utf-8')
-                        if folder.exists():
-                            _remove(folder)
-                        try:
-                            os.replace(staging, folder)
-                        except OSError:
-                            # Another process unpacked the same ZIP meanwhile: its copy is the same bytes.
-                            if not _complete(folder, sizes):
-                                raise
+                        # Another process may have unpacked the same ZIP meanwhile (the lock above is this process's only): its
+                        # copy is the same bytes and may be in use, so a complete copy is kept and only an incomplete one removed.
+                        if not _complete(folder, sizes):
+                            if folder.exists():
+                                _remove(folder)
+                            try:
+                                os.replace(staging, folder)
+                            except OSError:
+                                if not _complete(folder, sizes):
+                                    raise
                     finally:
                         shutil.rmtree(staging, ignore_errors=True)
                     _prune(root, folder)

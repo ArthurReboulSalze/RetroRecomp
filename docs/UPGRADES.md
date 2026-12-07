@@ -1133,7 +1133,8 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
   an encrypted member or a damaged one is refused with its reason.
 - **The same game as unzipped.** The machine reads the unpacked sheet with its usual reader, so the disc's identity, its paths
   and its report key are those of the same disc as a loose `.cue`.
-- **A ZIP without a `.cue` is read as before** (cartridges, romsets, disks, adventure folders).
+- **A ZIP without a `.cue` is read as before** (cartridges, romsets, disks, adventure folders), and so is a ZIP that holds
+  other files than a disc's tracks and notes (an adventure's folder with a CD image in it): nothing is unpacked for it.
 - **Stamps.** The game stamps of the PlayStation, the PC Engine CD, the Mega-CD and the CD-i move: their profiles and the new
   module are game inputs of these four machines. No other stamp moves. An existing export of these machines is upgraded at
   its next conversion, as for any game-stamp change.
