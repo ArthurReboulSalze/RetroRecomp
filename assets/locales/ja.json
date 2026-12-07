@@ -1483,7 +1483,7 @@
     "pad_light_orange": "弱いオレンジ",
     "pad_light_off": "オフ",
     "pad_light_leave": "変更しない",
-    "tip_pad_light": "PlayStationコントローラーのライトバー。フロントエンドとすべてのゲームで使われます (F2メニューでも変更できます)。弱いオレンジはバッテリーを長持ちさせます。「変更しない」はコントローラーに何もしません。Bluetoothではコントローラーがフルモードになり、DirectInputで読むプログラムは再接続まで使えなくなります。Steam Input経由のコントローラーはSteamの色のままです。"
+    "tip_pad_light": "PlayStationコントローラーのライトバー。フロントエンドとすべてのゲームで使われます (F2メニューでも変更できます)。弱いオレンジはバッテリーを長持ちさせます。「変更しない」はコントローラーに何もしません。Bluetoothではコントローラーがフルモードになり、DirectInputで読むプログラムは再接続まで使えなくなります。Steam Input経由のコントローラーはSteamの色のままです。ゲームを終了しても、コントローラーはこの色のままです。"
   },
   "runtime": {
     "Internal resolution": "内部解像度",
@@ -2154,6 +2154,7 @@
     "Kept a save from an interrupted session: kept%d": "中断したセッションのセーブを残しました: kept%d",
     "Pad light: %s": "コントローラーのライト: %s",
     "Dim orange": "弱いオレンジ",
-    "Leave as it is": "変更しない"
+    "Leave as it is": "変更しない",
+    "Kept after the game closes. Bluetooth: full mode": "ゲーム後も残ります。Bluetooth: フルモード"
   }
 }

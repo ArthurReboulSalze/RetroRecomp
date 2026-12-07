@@ -465,7 +465,7 @@ static RrhkOptionRows option_rows(void) {
     /* D61 (Arthur, 7 December 2026): the light of a pad that has one (DualShock 4, DualSense), on every machine; this PC's choice */
     rrhk_option_row(&d, RRHK_KEY_PAD_LIGHT, "Pad light: %s", rrhk_pad_light_value());
     if (d.count && d.keys[d.count - 1] == RRHK_KEY_PAD_LIGHT && rrhk_pad_light_full())
-        d.note[d.count - 1] = rr_tr("Over Bluetooth this turns on the pad's full mode");
+        d.note[d.count - 1] = rr_tr("Kept after the game closes. Bluetooth: full mode");
     RrOptionRows shared; shared.count = 0;
     rr_option_shared_rows(&shared);
     shared_row(&d, &shared, SDL_SCANCODE_M);

@@ -1483,7 +1483,7 @@
     "pad_light_orange": "Gedimmtes Orange",
     "pad_light_off": "Aus",
     "pad_light_leave": "Nicht ändern",
-    "tip_pad_light": "Die Lichtleiste eines PlayStation-Controllers, im Front-end und in jedem Spiel (auch im F2-Menü). Gedimmtes Orange schont den Akku; „Nicht ändern“ lässt den Controller unberührt. Über Bluetooth schaltet dies den vollen Modus des Controllers ein: Programme, die ihn über DirectInput lesen, verlieren ihn bis zur erneuten Verbindung. Ein Controller unter Steam Input behält die Farbe von Steam."
+    "tip_pad_light": "Die Lichtleiste eines PlayStation-Controllers, im Front-end und in jedem Spiel (auch im F2-Menü). Gedimmtes Orange schont den Akku; „Nicht ändern“ lässt den Controller unberührt. Über Bluetooth schaltet dies den vollen Modus des Controllers ein: Programme, die ihn über DirectInput lesen, verlieren ihn bis zur erneuten Verbindung. Ein Controller unter Steam Input behält die Farbe von Steam. Der Controller behält die Farbe nach dem Spiel, bis er ausgeschaltet oder getrennt wird."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",
@@ -2154,6 +2154,7 @@
     "Kept a save from an interrupted session: kept%d": "Spielstand einer abgebrochenen Sitzung behalten: kept%d",
     "Pad light: %s": "Controller-Licht: %s",
     "Dim orange": "Gedimmtes Orange",
-    "Leave as it is": "Nicht ändern"
+    "Leave as it is": "Nicht ändern",
+    "Kept after the game closes. Bluetooth: full mode": "Bleibt nach dem Spiel. Bluetooth: voller Modus"
   }
 }

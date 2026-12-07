@@ -646,7 +646,9 @@ static char left_by[RRHK_MAX_PLAYERS][GUID_SIZE];
 /* D61: a pad the kit opens gets this PC's light at once; never again each frame. */
 static void pad_light_set(SDL_GameController *pad, int p) {
     if (!pad || pad_light == RR_PAD_LIGHT_LEAVE) return;
-    fprintf(stderr, "[host] pad %d light %s: %s\n", p + 1, rr_pad_light_keys[pad_light], rr_pad_light_said(rr_pad_light_apply(pad, pad_light)));
+    const int outcome = rr_pad_light_apply(pad, pad_light);
+    if (outcome != RR_LIGHT_NONE)       /* an Xbox pad has none: nothing to say */
+        fprintf(stderr, "[host] pad %d light %s: %s\n", p + 1, rr_pad_light_keys[pad_light], rr_pad_light_said(outcome));
 }
 static SDL_GameController *open_pad(int index, int p) {
     SDL_GameController *pad = SDL_GameControllerOpen(index);

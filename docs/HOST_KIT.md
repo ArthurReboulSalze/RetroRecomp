@@ -1579,7 +1579,7 @@ X68000 too, without asking again**.
 * <a id="d61"></a>**D61 — A pad's light** (Arthur, 7 December 2026: a DualShock 4 stayed Sony's white; « a very dim orange, to save the
   battery and to show it is in Retro-Recomp; off if that cannot be »). **Pad light: Dim orange** (the default) **/ Off / Leave as it is**, a row of
   F2 › Options on every machine, below Vibration; one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
-  never a game's own settings). The converter has the same choice in Options › Common for its front-end and its converted-games list, and
+  a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › Common for its front-end and its converted-games list, and
   copies it into every console folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
   a game stays.
   * **One file** (`shell/rrhk_light.inc`, SDL only): the kit (`rrhk_input.c`, at each pad it opens) and the converter's bridge
@@ -1588,11 +1588,13 @@ X68000 too, without asking again**.
     32, 10, 0 (half of SDL's own player colours, a guess until a hand sees it), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
   * **Bluetooth:** SDL lights a DualShock 4 only in its full mode, so the choice (other than « Leave as it is ») asks for D47's hint; SDL
     keeps the colour asked before and gives it as the mode turns on, and a DualSense gets it after its own connection animation. The cost is
-    D47's: the pad stays in its full mode, lost to programs that read it through DirectInput, until it reconnects; the row's note says so.
+    D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row's note says
+    « Kept after the game closes. Bluetooth: full mode »; the converter's help says both in full.
   * **Not given back on exit:** SDL cannot read a pad's colour, so the one before is unknown; the pad keeps ours until it is switched off or
     unplugged, or another program sets its own.
   * **Steam Input, DS4Windows:** a pad Steam Input holds is Steam's virtual pad (vendor 0x28DE): no colour is sent, and stderr says
-    « not ours: Steam Input holds this pad », never an error; a pad in DS4Windows' Xbox mode has no light to SDL.
+    « not ours: a Steam pad, or Steam Input holds it » (the vendor is also a Steam Deck's or Steam Controller's), never an error; a pad
+    in DS4Windows' Xbox mode has no light to SDL, and a pad without one is not logged.
   * **Matches:** each seat lights its own local pads with its own choice; colours per player are a later idea, not planned.
   * **A test run** (`RETRORECOMP_HOST_TEST_FRAMES`) leaves the PC's pads alone unless `RETRORECOMP_HOST_PAD_LIGHT` names a choice.
   * **Proof:** `tools/hostkit_guns_selftest.py`, case `light` (SDL virtual pads whose SetLED is counted: once at the open, never again in

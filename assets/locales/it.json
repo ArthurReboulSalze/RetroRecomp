@@ -1483,7 +1483,7 @@
     "pad_light_orange": "Arancione tenue",
     "pad_light_off": "Spenta",
     "pad_light_leave": "Non toccare",
-    "tip_pad_light": "La barra luminosa di un pad PlayStation, nel front-end e in ogni gioco (anche nel menu F2). L’arancione tenue risparmia la batteria; «Non toccare» lascia il pad com’è. Via Bluetooth attiva la modalità completa del pad: i programmi che lo leggono tramite DirectInput lo perdono finché non si riconnette. Un pad sotto Steam Input mantiene il colore di Steam."
+    "tip_pad_light": "La barra luminosa di un pad PlayStation, nel front-end e in ogni gioco (anche nel menu F2). L’arancione tenue risparmia la batteria; «Non toccare» lascia il pad com’è. Via Bluetooth attiva la modalità completa del pad: i programmi che lo leggono tramite DirectInput lo perdono finché non si riconnette. Un pad sotto Steam Input mantiene il colore di Steam. Il pad mantiene il colore dopo la chiusura del gioco, finché non viene spento o scollegato."
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",
@@ -2154,6 +2154,7 @@
     "Kept a save from an interrupted session: kept%d": "Salvataggio di una sessione interrotta tenuto: kept%d",
     "Pad light: %s": "Luce del pad: %s",
     "Dim orange": "Arancione tenue",
-    "Leave as it is": "Non toccare"
+    "Leave as it is": "Non toccare",
+    "Kept after the game closes. Bluetooth: full mode": "Resta dopo il gioco. Bluetooth: modalità completa"
   }
 }

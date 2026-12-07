@@ -1251,10 +1251,6 @@ class CoverActions(unittest.TestCase):
         owner.front_end_view.cover_changed.assert_called_once_with(request.game)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class PadLight(unittest.TestCase):
     """HOST_KIT D61 on the converter's side: the choice, its copy into a console's settings file, the bridge's call."""
 
@@ -1301,3 +1297,6 @@ class PadLight(unittest.TestCase):
             self.assertIn('rrhk_light.inc"', (root / user).read_text(encoding='utf-8'), user)
         bridge = (root / 'native/player_gamepad.c').read_text(encoding='utf-8')
         self.assertNotIn('SDL_GameControllerSetLED', bridge)                  # no second copy of the call
+
+if __name__ == '__main__':
+    unittest.main()

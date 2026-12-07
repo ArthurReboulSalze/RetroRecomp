@@ -154,7 +154,7 @@ def check_cases(executable: Path) -> tuple[bool, dict]:
                    'the light is set as the pad opens and again for Off, logged')
             expect(name, "[host] pad 2 light orange: asked, waits for the pad's full mode (Bluetooth)" in text,
                    'a DualShock 4 that refuses is said to wait for its full mode, never an error')
-            expect(name, '[host] pad 2 light orange: not ours: Steam Input holds this pad' in text, "a pad of Steam Input is said to be Steam's")
+            expect(name, '[host] pad 2 light orange: not ours: a Steam pad, or Steam Input holds it' in text, "a pad of Steam Input is said to be Steam's")
             expect(name, text.count('[host] pad 1 light') == 3, 'three settings in sixty frames: never one a frame')
             normalized = settings.replace(' = ', '=')
             expect(name, '[Manettes]' in normalized and 'pad_light=orange' in normalized, 'the choice is kept in the base file')

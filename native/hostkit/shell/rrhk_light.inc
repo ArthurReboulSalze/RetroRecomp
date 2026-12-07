@@ -9,8 +9,8 @@
  *   here unless the choice is « Leave as it is ». SDL keeps the colour asked before and gives it as the mode turns on; a DualSense on
  *   Bluetooth gets it once its own connection animation is over (SDL waits). Same cost as D47's: the pad stays in its full mode,
  *   lost to the programs that read it through DirectInput, until it reconnects.
- * - A pad behind Steam Input is Steam's virtual pad to SDL (vendor 0x28DE): no light of ours, and the log says so (never an error);
- *   a pad behind DS4Windows' Xbox mode shows no light at all. */
+ * - A pad behind Steam Input is Steam's virtual pad to SDL (vendor 0x28DE, a Steam Deck's or Steam Controller's too): no light of ours,
+ *   and the log says so (never an error); a pad behind DS4Windows' Xbox mode shows no light at all, and a pad without one is not logged. */
 
 #if defined(__GNUC__) || defined(__clang__)
 #define RR_PAD_LIGHT_SHARED __attribute__((unused))     /* each includer uses its own part */
@@ -56,7 +56,7 @@ RR_PAD_LIGHT_SHARED static const char *rr_pad_light_said(int outcome) {
     switch (outcome) {
     case RR_LIGHT_SET: return "set";
     case RR_LIGHT_WAITING: return "asked, waits for the pad's full mode (Bluetooth)";
-    case RR_LIGHT_STEAM: return "not ours: Steam Input holds this pad";
+    case RR_LIGHT_STEAM: return "not ours: a Steam pad, or Steam Input holds it";
     case RR_LIGHT_NONE: return "none SDL can set";
     default: return "left as it is";
     }

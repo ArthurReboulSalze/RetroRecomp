@@ -72,6 +72,10 @@ RR_PAD_API int rr_player_pads_light(RrPlayerPads *p, int mode) {
     if (!p || mode < 0 || mode >= RR_PAD_LIGHT_MODES) return -1;
     p->light = mode;
     rr_pad_light_hint(mode);
+    if (mode == RR_PAD_LIGHT_LEAVE) {     /* asked no more (a pad already in its full mode stays there until it reconnects) */
+        SDL_ResetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE);
+        SDL_ResetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE);
+    }
     int set = 0;
     for (int i = 0; i < 4; ++i) {
         const int outcome = rr_pad_light_apply(p->pad[i], mode);

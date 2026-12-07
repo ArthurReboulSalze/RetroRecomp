@@ -291,6 +291,7 @@ static const char *const rr_translations[][5] = {
     {"Joystick","Joystick","Joystick","Joystick","Joystick"},
     {"Keep %d Hz? Any key keeps it, else the desktop's in %d s","Garder %d Hz ? Une touche le garde, sinon le bureau dans %d s","Tenere %d Hz? Un tasto lo tiene, altrimenti il desktop tra %d s","Mantener %d Hz? Una tecla lo mantiene; si no, el escritorio en %d s","%d Hz behalten? Eine Taste behaelt es, sonst der Desktop in %d s"},
     {"Kept a save from an interrupted session: kept%d","Sauvegarde d'une session interrompue gardee : kept%d","Salvataggio di una sessione interrotta tenuto: kept%d","Partida de una sesion interrumpida guardada: kept%d","Spielstand einer abgebrochenen Sitzung behalten: kept%d"},
+    {"Kept after the game closes. Bluetooth: full mode","Gardee apres le jeu. Bluetooth : mode complet","Resta dopo il gioco. Bluetooth: modalita completa","Se queda tras el juego. Bluetooth: modo completo","Bleibt nach dem Spiel. Bluetooth: voller Modus"},
     {"Kept for the chat (R3 + Select)","Reserve au chat (R3 + Select)","Riservato alla chat (R3 + Select)","Reservado para el chat (R3 + Select)","Fuer den Chat reserviert (R3 + Select)"},
     {"Key 1","Touche 1","Tasto 1","Tecla 1","Taste 1"},
     {"Key 2","Touche 2","Tasto 2","Tecla 2","Taste 2"},

@@ -668,6 +668,7 @@
     "Kept a save from an interrupted session: kept%d": "Sauvegarde d'une session interrompue gardée : kept%d",
     "Pad light: %s": "Lumière de la manette : %s",
     "Dim orange": "Orange très faible",
-    "Leave as it is": "Ne pas toucher"
+    "Leave as it is": "Ne pas toucher",
+    "Kept after the game closes. Bluetooth: full mode": "Gardée après le jeu. Bluetooth : mode complet"
   }
 }

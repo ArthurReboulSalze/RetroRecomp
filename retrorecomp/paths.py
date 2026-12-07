@@ -259,7 +259,7 @@ def _ini_has(path: Path, section: str, key: str) -> bool:
         data = path.read_bytes()
     except OSError:
         return False
-    text = data.decode('utf-16') if data[:2] in (b'\xff\xfe', b'\xfe\xff') else data.decode('utf-8', 'replace')
+    text = data.decode('utf-16') if data[:2] in (b'\xff\xfe', b'\xfe\xff') else data.decode('utf-8-sig', 'replace')
     current = None
     for line in text.splitlines():
         line = line.strip()
