@@ -197,13 +197,17 @@ read different letters from the same keys, so a match could split or press the w
 - **The seat that types** reads its keys through its own layout, as alone (signs at their US place included), and sends them
   at the places of a US keyboard, the X68000's own places (`x68_session_keys` in `rrhk_x68k.inc`, `key_places_of`).
 - **Every seat**, the host included, reads the session's keys at those places, with no layout (`session_key`).
-- The session's format does not change: the same scancode bits (session ABI 9).
+- The session's bytes do not change, their meaning does for the X68000, and `RRHK_SESSION_ABI` stays 11: ABI 11 has never
+  been released (it is 1.15.0's), and an X68000 build from before this change is refused by the lobby, whose engine identity
+  covers `key_places.h` and `reference_host.c` (the lead's decision, 7 December 2026).
 - **Checked:** `tests/x68000_controls_harness.c`, with a US and an AZERTY layout of our own:
   - the same text typed on either sends the same bits;
-  - two seats read the same 320 X68000 keys from them;
+  - two seats read the same 320 X68000 keys from them, through the frontend's own code with each seat's layout in place (the
+    harness puts its layout behind the frontend's two SDL layout calls; SDL 2 cannot change the real one);
   - a US seat's keys go unchanged;
   - read the old way, through each seat's layout, the two seats differ.
-  The first check fails when the sender does not turn its keys into places. Pinball Pinball converted again with the branch.
+  The first check fails when the sender does not turn its keys into places, the second when the reader uses the seat's own
+  layout again. Pinball Pinball converted again with the branch.
 
 **What moves:** the X68000's game and host stamps (`reference_host.c`, `key_places.h`, `rrhk_x68k.inc`), and no other
 machine's (compared with the branch's base, lead/wave3 1bdd0758).

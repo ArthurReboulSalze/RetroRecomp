@@ -68,9 +68,11 @@ static struct {
    size_t audio_count, audio_capacity, audio_taken;
 } xa;
 
-/* The keys this PC sends in a session (session ABI 9): those of x_session_keys, read through this player's layout and sent at the
+/* The keys this PC sends in a session: those of x_session_keys, read through this player's layout and sent at the
  * US places (key_places.h), so that every seat, whatever its layout, gives the X68000 the same keys (input_state, session_key).
- * An AZERTY player's A goes as the US A; a sign the layout cannot type goes from its US place, as alone (key_scan). */
+ * An AZERTY player's A goes as the US A; a sign the layout cannot type goes from its US place, as alone (key_scan).
+ * Same bytes as before, new meaning for the X68000, and RRHK_SESSION_ABI stays 11: ABI 11 was never released (1.15.0's), and an
+ * X68000 build from before is refused by the lobby's engine identity (key_places.h, reference_host.c). The lead, 7 December 2026. */
 #ifdef RR_X68000_LINKED
 static bool x68_session_keys(uint8_t *bits) {
    static Uint8 state[SDL_NUM_SCANCODES], places[SDL_NUM_SCANCODES];
