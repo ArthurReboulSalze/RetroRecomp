@@ -93,10 +93,10 @@ def host_cmake(host: Path) -> str:
 
 
 def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,
-                roots: dict | None = None, sound_ranges: list = ()) -> Path:
+                roots=(), overlays=(), sound_ranges: list = ()) -> Path:
     """The title folder of the game (rewritten only where it changes, so the engine's build keeps its receipts)."""
     title = project / 'title'
-    write_if_changed(title / 'title.json', (json.dumps(saturn_title.manifest(identity, roots=roots, sound_ranges=sound_ranges), indent=2) + '\n').encode('utf-8'))
+    write_if_changed(title / 'title.json', (json.dumps(saturn_title.manifest(identity, roots=roots, overlays=overlays, sound_ranges=sound_ranges), indent=2) + '\n').encode('utf-8'))
     write_if_changed(title / 'CMakeLists.txt', (
         'cmake_minimum_required(VERSION 3.20)\n'
         'project(RetroRecompSaturn LANGUAGES C CXX)\n'
@@ -154,7 +154,7 @@ def _configure_values() -> list[str]:
 
 
 def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest: str, bios: Path, *,
-          profile: str = 'release', roots: dict | None = None, sound_ranges: list = (), name: str = 'saturn',
+          profile: str = 'release', roots=(), overlays=(), sound_ranges: list = (), name: str = 'saturn',
           emit: Callable[[str], None] = print) -> Path:
     """The game's executable, built by the engine's title build. Returns its path in the build folder."""
     if getattr(sys, 'frozen', False):
@@ -167,7 +167,7 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
     host = stage_host(project, digest, engine, name)
-    title = write_title(project, identity, engine, host, roots=roots, sound_ranges=sound_ranges)
+    title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, sound_ranges=sound_ranges)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
@@ -181,11 +181,40 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         _, sdl, _, _ = core.dependencies(emit)
     for value in (*_configure_values(), f'-DCMAKE_PREFIX_PATH={Path(sdl).as_posix()}'):
         command.append('--rr-configure=' + value)       # the equals form: the value itself starts with a dash
-    core.run(command, cwd=project, log=project / 'build.log', emit=emit, timeout=BUILD_TIMEOUT)
+    for name in ('prepare.log', 'prepare-images.log'):     # an earlier build's verdict must not be read as this one's
+        (project / 'build' / 'native-inputs' / name).unlink(missing_ok=True)
+    try:
+        core.run(command, cwd=project, log=project / 'build.log', emit=emit, timeout=BUILD_TIMEOUT)
+    except ConversionError:
+        missed = captures_not_reached(project)
+        if missed:
+            raise CaptureNotReached(missed) from None
+        raise
     exe = project / 'build' / 'saturnllr' / ('game.exe' if sys.platform == 'win32' else 'game')
     if not exe.is_file():
         raise ConversionError(f'The Sega Saturn build left no game at {exe}.')
     return exe
+
+
+class CaptureNotReached(ConversionError):
+    """The preparation run never reached a capture module's entry from its field on: the conversion drops that capture and builds
+    again (`entries`: the entries named)."""
+    def __init__(self, entries):
+        self.entries = sorted(entries)
+        super().__init__('The Sega Saturn preparation run never reached ' + ', '.join(f'{e:08x}' for e in self.entries) + '.')
+
+
+NOT_REACHED = re.compile(r'^Declared code entry ([0-9a-f]+) was not reached', re.M)
+
+
+def captures_not_reached(project: Path) -> set[int]:
+    """The capture entries the engine's preparation runs report as never reached (its two logs)."""
+    found: set[int] = set()
+    for name in ('prepare.log', 'prepare-images.log'):
+        path = project / 'build' / 'native-inputs' / name
+        if path.is_file():
+            found |= {int(value, 16) for value in NOT_REACHED.findall(path.read_text(encoding='utf-8', errors='replace'))}
+    return found
 
 
 PROBE_TIMEOUT = 1800
@@ -193,7 +222,7 @@ PROBE_TIMEOUT = 1800
 # the page of its running code (the interpreter goes back to native code only on a branch to an entry, so a loop with no call that
 # was left there would stay interpreted for good). An overlay that differs from the captured code (module-mismatch) is not one.
 RESTARTS = ('no-entry', 'code-write')
-MISS = re.compile(r'^native_miss processor=(\S+) target=([0-9a-f]+) source=[0-9a-f]+ reason=(\S+) first_field=\d+ hits=(\d+)', re.M)
+MISS = re.compile(r'^native_miss processor=(\S+) target=([0-9a-f]+) source=[0-9a-f]+ reason=(\S+) first_field=(\d+) hits=(\d+)', re.M)
 SHARE = re.compile(r'^native_share processor=(\S+) native=(\d+) interpreted=(\d+) percent=\S+ active=(\d)', re.M)
 
 
@@ -218,9 +247,21 @@ def read_run(text: str, code: int, log: Path) -> dict:
         raise ConversionError(f'The Sega Saturn game stopped in its check run (exit {code}): {log}')
     if not int(result.group(1)):
         raise ConversionError(f'The Sega Saturn game never left its boot in its check run (no interrupt served): {log}')
+    rows = [{'processor': processor, 'target': int(target, 16), 'reason': reason, 'first_field': int(field), 'hits': int(hits)}
+            for processor, target, reason, field, hits in MISS.findall(text)]
     return {'shares': {name: {'native': int(native), 'interpreted': int(interpreted), 'active': active == '1'}
                        for name, native, interpreted, active in SHARE.findall(text)},
-            'misses': sorted({int(target, 16) for _, target, reason, _ in MISS.findall(text) if reason in RESTARTS})}
+            'misses': sorted({row['target'] for row in rows if row['reason'] in RESTARTS}), 'rows': rows}
+
+
+def executed_ranges(project: Path) -> list[tuple[int, int]]:
+    """The work-RAM ranges the last preparation run executed (the engine's execution map beside the native inputs), end exclusive."""
+    path = project / 'build' / 'native-inputs' / 'execution.json'
+    try:
+        table = json.loads(path.read_text(encoding='utf-8'))['executed_ranges_end_exclusive']
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return [(int(first, 16), int(end, 16)) for bank in ('low_wram', 'high_wram') for first, end in table.get(bank, ())]
 
 
 def prepared_sound_ram(project: Path) -> bytes:

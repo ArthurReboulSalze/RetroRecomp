@@ -121,14 +121,26 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
     project = Path(work) if work else ROOT / '.build' / 'saturn' / item.sha256[:12]
     project.mkdir(parents=True, exist_ok=True)
     check_frames = max(600, min(int(frames or CHECK_FRAMES), 20000))
-    roots: dict[str, list[int]] = {}
+    roots: list[int] = []
+    overlays: list[dict] = []
     sound: list[dict] = []
     history, timings = [], {}
     exe = result = None
     for attempt in range(max(1, min(int(passes or 1), 5))):
         phase = time.perf_counter()
         emit(f'Sega Saturn: building {title} (pass {attempt + 1}; the engine\'s preparation run, then the game).')
-        exe = saturn_build.build(project, item.identity, item.path, item.sha256, bios, roots=roots, sound_ranges=sound, name=name, emit=emit)
+        for _ in range(saturn_title.CAPTURES_TOTAL + 1):
+            try:
+                exe = saturn_build.build(project, item.identity, item.path, item.sha256, bios, roots=roots, overlays=overlays,
+                                         sound_ranges=sound, name=name, emit=emit)
+                break
+            except saturn_build.CaptureNotReached as missed:
+                # The preparation run never met that place from that field on (its clock and route differ a little from the release
+                # run's): the span keeps its other modules and the capture goes.
+                emit(f'Sega Saturn: {missed} Building without that capture.')
+                overlays = [{**span, 'captures': [c for c in span['captures'] if c['entry'] not in missed.entries]} for span in overlays]
+        else:
+            raise ConversionError('The Sega Saturn preparation run kept missing its captures.')
         timings[f'build_{attempt + 1}'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         result = saturn_build.probe(exe, bios, project / 'disc' / 'disc.cue', check_frames, log=project / f'check-{attempt + 1}.log')
@@ -139,14 +151,12 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
         emit(f'Sega Saturn: pass {attempt + 1}: master {_percent(*_share(result["shares"], MASTER))}, slave '
              f'{_percent(*_share(result["shares"], SLAVE))}, sound CPU {_percent(*_share(result["shares"], SOUND))} native; '
              f'{len(result["misses"])} places re-entered without an entry.')
-        found = saturn_title.discovered_roots(item.identity, result['misses'])
-        more = {symbol: sorted(set(roots.get(symbol, ())) | set(addresses)) for symbol, addresses in found.items()}
-        grown = any(len(more[symbol]) > len(roots.get(symbol, ())) for symbol in more)
+        more = sorted(set(roots) | set(saturn_title.discovered_roots(item.identity, result['misses'])))
+        spans = saturn_title.learn_overlays(item.identity, result['rows'], overlays, saturn_build.executed_ranges(project))
         program = sound or saturn_title.sound_program(saturn_build.prepared_sound_ram(project))
-        if not grown and program == sound:
+        if more == roots and spans == overlays and program == sound:
             break
-        roots.update(more)
-        sound = program
+        roots, overlays, sound = more, spans, program
     phase = time.perf_counter()
     data = output.parent.parent
     folder = place_game_data(data, item.sha256, bios, project)
@@ -166,7 +176,12 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
         'compiler': {'engine': 'a private whole-machine Saturn engine shared with us by its author (licences in the game\'s notices)',
                      'engine_identity': saturn_engine.identity(), 'native_cpu': 'both SH-2 from native functions the engine\'s build '
                      'generated from a preparation run; the sound 68000 from a guarded catalog of the sound driver\'s span'},
-        'saturn_checks': {'passes': len(history), 'pass_history': history, 'declared_entries': {k: len(v) for k, v in roots.items()},
+        'saturn_checks': {'passes': len(history), 'pass_history': history, 'declared_entries': {module['symbol']: len(module['roots'])
+                                                                                   for module in saturn_title.modules(item.identity, roots, overlays)
+                                                                                   if module.get('roots')},
+                          'learned_spans': [{'base': f'{span["base"]:08x}', 'size': span['size'],
+                                             'captures': [{'entry': f'{c["entry"]:08x}', 'after_field': c['after_field']}
+                                                          for c in span['captures']]} for span in overlays],
                           'sound_program': sound, 'window': window},
         'final_checks': [final],
         # No reference run is compared with the native one yet: neither passed nor failed (report_schema reads "not reported").

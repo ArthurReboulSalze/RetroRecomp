@@ -58,10 +58,12 @@ ADAPTATIONS = (
         # No byte-code cache in the staged engine.
         ("        command=[sys.executable,'-I',ENGINE/'tools/function-inputs.py',",
          "        command=[sys.executable,'-I','-B',ENGINE/'tools/function-inputs.py',"),
-        # A disc's IP whose code only passes through has no entry to compile: left out, as the build leaves an unused span.
+        # A disc's IP whose code only passes through has no entry to compile: left out, as the build leaves an unused span. So is a piece
+        # a learned span cut a module into (`cut`, saturn_title.modules) that the run entered only by a jump: no observed entry (exit 2).
         ("            run(command)\n            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n",
-         "            try:\n                run(command)\n            except subprocess.CalledProcessError:\n"
-         "                if module['source']!='ip' or module.get('roots'):\n                    raise\n"
+         "            try:\n                run(command)\n            except subprocess.CalledProcessError as error:\n"
+         "                if not (module['source']=='ip' or (module.get('cut') and error.returncode==2)) or module.get('roots'):\n"
+         "                    raise\n"
          "                print('Unentered native image:',symbol,flush=True)\n                continue\n"
          "            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n"),
         # The game runs headless under our shell: software video, no launcher window (no SDL3, no recomp-ui).
@@ -78,6 +80,15 @@ ADAPTATIONS = (
          "'sound_ranges':data['prepare']['sound_ranges'],"),
         ("    capture_keys=('schema','bios','disc','tracks','frames','engine')\n",
          "    capture_keys=('schema','bios','disc','tracks','frames','engine','sound_ranges')\n"),
+        # A capture module may be taken from a given field on (`after_field`, engine.patch's --capture-code-image-after): the code a
+        # game loads later over an earlier image, or rewrites in place (saturn_title.overlay_modules). Each capture carries its option.
+        ("            capture_images.append((path,spec))\n",
+         "            capture_images.append((path,('--capture-code-image-after',hex(item['after_field'])+':'+spec)"
+         " if item.get('after_field') else ('--capture-code-image',spec)))\n"),
+        ("    capture_args=[value for _,spec in capture_images for value in ('--capture-code-image',spec)]\n",
+         "    capture_args=[value for _,spec in capture_images for value in spec]\n"),
+        ("                 *[value for spec in missing for value in ('--capture-code-image',spec)]],\n",
+         "                 *[value for spec in missing for value in spec]],\n"),
     )),
     ('cmake/SaturnTitle.cmake', (
         ('        execute_process(COMMAND git -C "${component_root}" rev-parse HEAD\n'

@@ -65,8 +65,32 @@ index 6386585..1481e0a 100644
          (size + DataSector{}.size() - 1) / DataSector{}.size() > tracks().front().end_lba)
          throw std::runtime_error("Invalid Saturn Initial Program size");
      return {field(sector, 0x20, 10), field(sector, 0x2a, 6),
+diff --git a/engine/execution_map.h b/engine/execution_map.h
+index 68e2417..593e301 100644
+--- a/engine/execution_map.h
++++ b/engine/execution_map.h
+@@ -28,8 +28,10 @@ typedef struct {
+         size_t size;
+         uint8_t *bytes;
+         bool *captured;
++        uint64_t not_before;  /* the first field at which the image may be taken (0: the entry's first reach) */
+     } images[16];
+     unsigned image_count;
++    uint64_t field;           /* the machine's field count, for images taken from a given field on */
+     uint8_t rom_bits[SATURN_EXEC_ROM_BYTES / 16];
+     uint8_t low_bits[SATURN_EXEC_RAM_BYTES / 16], high_bits[SATURN_EXEC_RAM_BYTES / 16];
+     bool low_seen[SATURN_EXEC_RAM_BYTES / SATURN_EXEC_PAGE_BYTES];
+@@ -56,7 +58,7 @@ static inline void saturn_execution_mark(SaturnExecutionMap *map, uint32_t physi
+ {
+ #if SATURNLLR_DEBUG_RINGS
+     for (unsigned i=0;i<map->image_count;++i) {
+-        if (physical==map->images[i].entry && !*map->images[i].captured) {
++        if (physical==map->images[i].entry && !*map->images[i].captured && map->field>=map->images[i].not_before) {
+             const uint32_t base=map->images[i].base;
+             const uint8_t *bank=base>=0x06000000 ? high_ram : low_ram;
+             memcpy(map->images[i].bytes,bank+(base & (SATURN_EXEC_RAM_BYTES-1)),map->images[i].size);
 diff --git a/engine/machine.c b/engine/machine.c
-index 9cf3acb..025131f 100644
+index 9cf3acb..56a7c51 100644
 --- a/engine/machine.c
 +++ b/engine/machine.c
 @@ -379,6 +379,36 @@ static bool park_slave_wait(SaturnMachine *machine, SaturnCpu *cpu)
@@ -138,7 +162,44 @@ index 9cf3acb..025131f 100644
      return false;
  }
  
-@@ -2530,3 +2571,452 @@ bool saturn_machine_render_wide_frame(const SaturnMachine *machine, unsigned mar
+@@ -1363,6 +1404,9 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+     if (video_edges & SATURN_VBLANK_OUT) {
+         machine->vblank = false;
+         ++machine->frames;
++#if SATURNLLR_DEBUG_RINGS
++        machine->execution->field = machine->frames;
++#endif
+         machine->scu.irq_pending |= SCU_IRQ_VBLANK_OUT;
+     }
+     if (video_edges & SATURN_HBLANK_IN)
+@@ -2151,6 +2195,12 @@ bool saturn_machine_write_execution_map(const SaturnMachine *machine, FILE *outp
+ 
+ bool saturn_machine_capture_code_image(SaturnMachine *machine, uint32_t entry, uint32_t base,
+                                       size_t size, uint8_t *bytes, bool *captured)
++{
++    return saturn_machine_capture_code_image_after(machine, entry, base, size, bytes, captured, 0);
++}
++
++bool saturn_machine_capture_code_image_after(SaturnMachine *machine, uint32_t entry, uint32_t base,
++                                            size_t size, uint8_t *bytes, bool *captured, uint64_t not_before)
+ {
+ #if SATURNLLR_DEBUG_RINGS
+     const bool low=base>=0x00200000 && base<0x00300000;
+@@ -2162,11 +2212,11 @@ bool saturn_machine_capture_code_image(SaturnMachine *machine, uint32_t entry, u
+     SaturnExecutionMap *map=machine->execution;
+     const unsigned i=map->image_count++;
+     map->images[i].entry=entry;map->images[i].base=base;map->images[i].size=size;
+-    map->images[i].bytes=bytes;map->images[i].captured=captured;
++    map->images[i].bytes=bytes;map->images[i].captured=captured;map->images[i].not_before=not_before;
+     *captured=false;
+     return true;
+ #else
+-    (void)machine;(void)entry;(void)base;(void)size;(void)bytes;(void)captured;
++    (void)machine;(void)entry;(void)base;(void)size;(void)bytes;(void)captured;(void)not_before;
+     return false;
+ #endif
+ }
+@@ -2530,3 +2580,452 @@ bool saturn_machine_render_wide_frame(const SaturnMachine *machine, unsigned mar
      saturn_machine_perf_frontend(machine, SATURN_PERF_COMPOSE, saturn_perf_now() - start);
      return ok;
  }
@@ -869,7 +930,7 @@ index e792ab1..aa7f786 100644
              }
              if (scene.sprites_enabled) {
 diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
-index ae8bc50..b5ed84a 100644
+index ae8bc50..49c0a8b 100644
 --- a/include/saturnllr/machine.h
 +++ b/include/saturnllr/machine.h
 @@ -1,6 +1,7 @@
@@ -914,8 +975,19 @@ index ae8bc50..b5ed84a 100644
  /* Advance the next eligible SH-2 and any due machine events. */
  Sh2StepResult saturn_machine_step(SaturnMachine *machine);
  Sh2StepResult saturn_machine_run_frame(SaturnMachine *machine);
+@@ -164,6 +183,10 @@ const uint8_t *saturn_machine_low_ram(const SaturnMachine *machine, size_t *byte
+    Caller owns the output buffer and captured flag until the machine stops. */
+ bool saturn_machine_capture_code_image(SaturnMachine *, uint32_t entry, uint32_t base,
+                                       size_t size, uint8_t *bytes, bool *captured);
++/* The same, taken at the entry's first reach on or after a given field: the code a game loads later over an earlier image at the same
++   place, or rewrites in place. */
++bool saturn_machine_capture_code_image_after(SaturnMachine *, uint32_t entry, uint32_t base,
++                                            size_t size, uint8_t *bytes, bool *captured, uint64_t not_before);
+ const uint8_t *saturn_machine_vdp1_ram(const SaturnMachine *machine, size_t *bytes,
+                                       uint32_t *command_offset);
+ const uint8_t *saturn_machine_vdp1_framebuffers(const SaturnMachine *machine, size_t *bytes,
 diff --git a/runner/bios.c b/runner/bios.c
-index ae54d0f..bd07fc5 100644
+index ae54d0f..37d5fea 100644
 --- a/runner/bios.c
 +++ b/runner/bios.c
 @@ -87,6 +87,12 @@ extern const struct SaturnScuDspCatalog saturn_scu_dsp_catalog;
@@ -1000,7 +1072,15 @@ index ae54d0f..bd07fc5 100644
  #ifdef SATURNLLR_DESKTOP
  typedef struct {
      FrameImage *image;
-@@ -441,6 +509,11 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -429,6 +497,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+         const char *path;
+         uint8_t *bytes;
+         bool captured;
++        uint64_t not_before;
+     } code_images[16] = {0};
+     unsigned code_image_count=0;
+     SaturnPerfWindow perf_window = {0};
+@@ -441,6 +510,11 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
      const char *miss_path = NULL;
  #endif
      uint64_t capture_period = 0, capture_first = 0;
@@ -1012,7 +1092,7 @@ index ae54d0f..bd07fc5 100644
      PadPulse pads[2][32];
      unsigned pad_count[2] = {0};
      bool fit_to_screen = false;
-@@ -537,6 +610,39 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -537,12 +611,59 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
          }
          else if (strcmp(argv[i], "--frame") == 0 && !frame_path && i + 1 < argc)
              frame_path = argv[++i];
@@ -1052,7 +1132,39 @@ index ae54d0f..bd07fc5 100644
          else if (strcmp(argv[i], "--frame-times") == 0 && !times_path && i + 1 < argc)
              times_path = argv[++i];
          else if (strcmp(argv[i], "--perf") == 0 && !perf_path && i + 1 < argc)
-@@ -1021,6 +1127,15 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             perf_path = argv[++i];
+-        else if (strcmp(argv[i], "--capture-code-image") == 0 && code_image_count<16 && i+1<argc) {
++        else if ((strcmp(argv[i], "--capture-code-image") == 0 || strcmp(argv[i], "--capture-code-image-after") == 0) &&
++                 code_image_count<16 && i+1<argc) {
++            /* --capture-code-image-after field:entry:base:size:new-file takes the image at the entry's first reach on or after
++               that field. */
+             const char *part=argv[++i];
++            if (argv[i-1][strlen("--capture-code-image")]) {
++                char *end;
++                errno=0;
++                const unsigned long long field=strtoull(part,&end,0);
++                if (errno || end==part || *end!=':') {
++                    fputs("Expected field:entry:base:size:new-file for a later code image\n",stderr);
++                    return 2;
++                }
++                code_images[code_image_count].not_before=field;
++                part=end+1;
++            }
+             uint32_t values[3];
+             for (unsigned v=0;v<3;++v) {
+                 char *end;
+@@ -923,8 +1044,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     saturn_machine_set_video_target(machine, fit_width, fit_height);
+     for (unsigned c=0;c<code_image_count;++c) {
+         code_images[c].bytes=malloc(code_images[c].size);
+-        if (!saturn_machine_capture_code_image(machine,code_images[c].entry,code_images[c].base,
+-                code_images[c].size,code_images[c].bytes,&code_images[c].captured)) {
++        if (!saturn_machine_capture_code_image_after(machine,code_images[c].entry,code_images[c].base,
++                code_images[c].size,code_images[c].bytes,&code_images[c].captured,code_images[c].not_before)) {
+             fputs("Invalid code image preparation span\n",stderr);
+             for (unsigned image=0;image<=c;++image) free(code_images[image].bytes);
+             saturn_machine_destroy(machine);
+@@ -1021,6 +1142,15 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
      }
      if (pad_ok && (pad_replay_path || pad_record_path))
          saturn_machine_set_pad_poll(machine, saturn_pad_replay_poll, &pad_replay);
@@ -1068,7 +1180,7 @@ index ae54d0f..bd07fc5 100644
      printf("reset pc=%08" PRIx32 " sp=%08" PRIx32 " sr=%08" PRIx32 "\n",
             state->pc, state->r[15], state->sr);
      unsigned pulse[2] = {0};
-@@ -1172,6 +1287,46 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+@@ -1172,6 +1302,46 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
                  ++failed_frames;
              }
          }
@@ -1115,7 +1227,7 @@ index ae54d0f..bd07fc5 100644
      }
  #ifdef SATURNLLR_DESKTOP
  review_finished:
-@@ -1295,7 +1450,7 @@ review_finished:
+@@ -1295,7 +1465,7 @@ review_finished:
                     (unsigned)irq, (unsigned)mask);
          }
      }
