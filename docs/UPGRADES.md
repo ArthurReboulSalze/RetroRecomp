@@ -626,6 +626,29 @@ for 1.15.0. Proof:
 `tools/language_selftest.py` (a group's word translated after the shell's, added once, the shell's words first),
 `tests/test_languages.py`, `tests/test_stamp_growth.py` (a new machine's word table moves no other stamp).
 
+## Every machine: stamp label v4, a module is hashed by its syntax tree (next release)
+
+The stamp algorithm moves to **label v4** (`compilation_inputs.STAMP_LABEL`; stamps after 1.15.0, P6; the lead's go of 7
+December 2026). A converter module is no longer hashed by its compiled bytecode but by its source's syntax tree without
+line or column, every docstring left out (`compilation_inputs.source_form`):
+
+- a comment, a blank line, a docstring or a function moved within a module moves no stamp; any change of what the code does
+  still moves its owners' stamps;
+- the form was the same on Python 3.13.5 and 3.14.5 for all 516 converter modules, so the Windows converter (Python 3.14)
+  and the Linux one (Python 3.13) give one stamp per machine, where bytecode gave two (`LEGACY_GAME_STAMPS` listed both);
+- the frozen converter carries bytecode only: packaging writes the forms of every public module from the same public
+  sources into `module-forms.json` (schema 1, with the label), bundled at the executable's root
+  (`tools/prepare_publication.write_module_forms`, called by `tools/package.ps1` and `tools/package_linux.py`), and
+  `audit_executable` fails when it is missing or differs from the sources. A frozen module missing from the table is
+  refused, never hashed otherwise.
+
+**Moves:** every stamp of every machine once (the label is in every seed), as 1.15.0 allows. No generated code or
+executable changes. Proof: `tests/test_module_forms.py` (comments, blank lines and docstrings move no form, a code change
+does; through the real stamps, a comment in a Mega Drive module moves nothing and a code change moves the Mega Drive's game
+stamp only; the table packaging writes gives, read as the frozen converter reads it, the same stamps as the sources for
+every machine), the pinned synthetic stamps of `tests/test_stamp_inputs.py`. The proof on a built executable (its
+`_compilation-stamps` equal to the sources') is made on the release build.
+
 ## Arcade families: stamp units inside a machine (next release)
 
 A machine may now be cut into **stamp units** (Arthur, 7 December 2026; stamps after 1.15.0, P1): a board family whose boards

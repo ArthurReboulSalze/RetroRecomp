@@ -17,9 +17,10 @@ CONSOLES = ('sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1')
 # Output of the algorithm on the synthetic input of AlgorithmTests. If it changes, the stamps of every
 # game change: bump compilation_inputs.STAMP_LABEL on purpose, then update these values.
 PINNED_SYNTHETIC = {
-    'game': 'c28e85c1a849433969cafc2ac1bbf9c48a143458c979250475879ab64c3d4c34',
-    'host': '7f5dc712f15fe12d761a74a768971c8659100883861e66592f9d58a76bdd6f9d',
-    'build': '454774802a6ae6e416f21f2dd553f0f0bfbd0d80100a40254742cf28264d2f09',
+    # Label v4 (7 December 2026, stamps after 1.15.0 P6: modules hashed by their syntax tree); the seed names the label.
+    'game': '00eb88cd64e160963a1ff07b0e911e6555f9429ef347241da67e220f564292a7',
+    'host': 'b53e84bd338d5d992269664223204fd6be0c31145f419803126f8c8b2745aa52',
+    'build': '799527dd96ef4ca8e2801435c3bbd0f52d2d3969870656db2116ff4fb3533810',
 }
 
 
@@ -375,7 +376,7 @@ class AlgorithmTests(unittest.TestCase):
             (root / 'assets/neogeo-catalogue.json').write_bytes(b'{"a":1}\n')
             self.assertNotEqual(inputs.role_stamps('sms')['game'], stamps['game'])
             (root / 'assets/neogeo-catalogue.json').write_bytes(b'{"a":1}\r\n')
-        self.assertEqual(inputs.STAMP_LABEL, 'v3')
+        self.assertEqual(inputs.STAMP_LABEL, 'v4')
         self.assertEqual(stamps, PINNED_SYNTHETIC, 'the algorithm changed: bump STAMP_LABEL and update the pinned values')
 
 

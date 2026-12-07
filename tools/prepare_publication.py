@@ -409,7 +409,7 @@ tools/neogeo_persistence_selftest.py
 tools/neogeo_state_selftest.py tools/neogeo_host_selftest.py tools/neogeo_controls_selftest.py tools/hostkit_shell_stubs.h
 tools/neogeo_m68000_selftest.py tools/neogeo_z80_selftest.py tests/test_neogeo_native.py
 retrorecomp/cps1.py retrorecomp/cps1_catalogue.py assets/cps1-catalogue.json
-retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py retrorecomp/catalogue_record.py retrorecomp/catalogue_pins.py tests/test_sliced_files.py tests/test_shared_names_no_machine.py
+retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py retrorecomp/catalogue_record.py retrorecomp/catalogue_pins.py tests/test_sliced_files.py tests/test_shared_names_no_machine.py tests/test_module_forms.py
 retrorecomp/systems/konami.py retrorecomp/konami_sets.py retrorecomp/konami_catalogue.py retrorecomp/konami_machine.py native/konami_machine/konami_arcade.c assets/konami-catalogue.json
 tools/build_konami_catalogue.py licenses/konami-machine.md docs/KONAMI.md tests/test_konami.py
 retrorecomp/systems/konami_gx400.py retrorecomp/gx400.py retrorecomp/konami_routes.py retrorecomp/gx400_board.py retrorecomp/gx400_catalogue.py assets/gx400-catalogue.json tools/build_gx400_catalogue.py
@@ -666,6 +666,17 @@ PUBLIC_MODULES = tuple(sorted(name[:-3].replace("/", ".").removesuffix(".__init_
 RUNTIME_MODULES = ("PIL._tkinter_finder", "PIL.ImageTk")
 
 
+def write_module_forms(directory: Path, source: Path = None) -> Path:
+    """The table of module forms the frozen converter reads for its stamps (compilation_inputs.FORMS_RESOURCE, stamp label
+    v4): every public module's form, from the public sources. Packaging bundles it at the executable's root."""
+    from retrorecomp.compilation_inputs import FORMS_RESOURCE, forms_table
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / FORMS_RESOURCE
+    table = forms_table(source or Path(__file__).resolve().parents[1], PUBLIC_MODULES)
+    path.write_bytes((json.dumps(table, indent=0, sort_keys=True) + "\n").encode("ascii"))
+    return path
+
+
 def write_module_hook(directory: Path) -> Path:
     """PyInstaller hook listing PUBLIC_MODULES (a command line would be too long on Windows)."""
     directory.mkdir(parents=True, exist_ok=True)
@@ -850,6 +861,14 @@ def audit_executable(executable: Path, source: Path) -> dict:
         if actual != expected:
             raise ValueError(f"Frozen Python differs from public source: {module}")
         modules.append(module)
+    # The forms its stamps read (stamp label v4) are those of the public sources, for every public module.
+    from retrorecomp.compilation_inputs import FORMS_RESOURCE, forms_table
+    try:
+        carried = json.loads(archive.extract(FORMS_RESOURCE))
+    except Exception as error:
+        raise ValueError(f"The executable lacks its module forms ({FORMS_RESOURCE}).") from error
+    if carried != forms_table(source, PUBLIC_MODULES):
+        raise ValueError(f"The executable's module forms ({FORMS_RESOURCE}) differ from the public sources.")
     for module in RUNTIME_MODULES:
         try:
             pyz.extract(module)

@@ -8,6 +8,7 @@ line ends. This module and `stamp_inputs` define the stamps and are themselves
 interface modules that no stamp hashes (see the docstring of `stamp_inputs`).
 The application version is presentation metadata, not a runtime ABI version.
 """
+import ast
 import dataclasses
 import hashlib
 import importlib
@@ -31,7 +32,13 @@ SYSTEMS = frozenset(system_ids())
 # Names the algorithm in the seed of every stamp. A change of what a stamp
 # hashes, or of how, must bump it (a test pins the output on a synthetic input).
 # v3 (1 December 2026): judge modules leave the stamps, the profile modules are hashed by value, owners follow the builds.
-STAMP_LABEL = 'v3'
+# v4 (stamps after 1.15.0, P6; 7 December 2026): a module is hashed by its source's syntax tree (`source_form`), not by its
+# bytecode: a comment, a blank line or a moved line changes nothing, and Python 3.13 (Linux) and 3.14 (Windows) give the
+# same stamp. The frozen converter, which ships bytecode only, reads the forms packaging wrote from the same sources.
+STAMP_LABEL = 'v4'
+# The table of forms a frozen converter carries beside its bytecode (tools/prepare_publication.write_module_forms).
+FORMS_RESOURCE = 'module-forms.json'
+FORMS_SCHEMA = 1
 
 
 def stamp_units(system) -> tuple:
@@ -108,19 +115,52 @@ def code_fingerprint(code):
                                     separators=(',',':')).encode('ascii')).hexdigest()
 
 
+def source_form(source: bytes) -> str:
+    """The fingerprint of a module's source (stamp label v4): its syntax tree without line or column, every docstring left out
+    (module, class, function). Comments, blank lines and where a function sits change nothing; the form was the same on
+    Python 3.13.5 and 3.14.5 for all 516 converter modules (7 December 2026). Any change of what the code does changes it."""
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                node.body = node.body[1:] or [ast.Pass()]
+    return hashlib.sha256(ast.dump(tree, annotate_fields=True, include_attributes=False).encode('utf-8')).hexdigest()
+
+
+def module_source(root: Path, name: str) -> Path:
+    """The source file of module `name` below `root` (a package's is its __init__.py)."""
+    base = Path(root) / name.replace('.', '/')
+    return base / '__init__.py' if base.is_dir() else base.with_suffix('.py')
+
+
+@lru_cache(maxsize=1)
+def bundled_forms() -> dict:
+    """{module: form} the frozen converter carries (FORMS_RESOURCE); refused when absent or of another schema or label."""
+    from .paths import ASSETS
+    data = json.loads((ASSETS / FORMS_RESOURCE).read_text(encoding='utf-8'))
+    if data.get('schema') != FORMS_SCHEMA or data.get('label') != STAMP_LABEL or not isinstance(data.get('forms'), dict):
+        raise ValueError('Invalid module forms table: ' + FORMS_RESOURCE)
+    return data['forms']
+
+
+def forms_table(root: Path, modules) -> dict:
+    """The table packaging writes (FORMS_RESOURCE) from the public sources below `root`."""
+    return {'schema': FORMS_SCHEMA, 'label': STAMP_LABEL,
+            'forms': {name: source_form(module_source(root, name).read_bytes()) for name in sorted(modules)}}
+
+
 @lru_cache(maxsize=512)
 def _code_digest(name, size, modified):
     spec = importlib.util.find_spec(name)
     path = Path(spec.origin) if spec and spec.origin else None
-    # A source file can change twice within a pyc timestamp's one-second
-    # granularity. Compile the source bytes directly rather than trust pyc.
+    # From sources, the form of the file itself (never a pyc); frozen, the form packaging wrote from the same source.
     if path and path.is_file() and path.suffix == '.py':
-        code = compile(path.read_bytes(), '', 'exec', dont_inherit=True, optimize=0)
-    else:
-        code = spec.loader.get_code(name) if spec and hasattr(spec.loader, 'get_code') else None
-    if not isinstance(code, CodeType):
-        raise ValueError('Cannot fingerprint the compiler module: ' + name)
-    return code_fingerprint(code)
+        return source_form(path.read_bytes())
+    form = bundled_forms().get(name)
+    if not isinstance(form, str):
+        raise ValueError('Cannot fingerprint the compiler module (no source, not in the bundled forms): ' + name)
+    return form
 
 
 def manifest_names(system=None, unit=''):
