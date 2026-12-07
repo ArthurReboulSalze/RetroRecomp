@@ -578,6 +578,16 @@ class MegaDrivePrecisionModeTests(unittest.TestCase):
         self.assertIn('if (RR_MD_REFERENCE_PIXELS || rr_md_exact) {', source)
         self.assertIn('if(!s_ws_bgdiag && !rr_md_exact)composed=rr_md_compose_pixels(', source)
 
+    def test_the_32x_row_says_it_covers_the_mega_drive_side_only(self):
+        from retrorecomp import s32x_patch
+        note = 'Exact paths on the Mega Drive side; the SH-2 unchanged.'
+        patched = s32x_patch.adapter(self.read('native/hostkit/adapters/rrhk_md.c'))
+        self.assertIn(f'.precision_note = "{note}",', patched)
+        self.assertNotIn('precision_note', self.read('native/hostkit/adapters/rrhk_md.c'))   # the Mega Drive keeps the shell's
+        self.assertIn('m->precision_note ? m->precision_note : "Everything exact, without the shortcuts."',
+                      self.read('native/hostkit/shell/rrhk_options.c'))
+        self.assertIn('{"' + note + '",', self.read('native/runtime_catalog.inc'))
+
     def test_the_mega_cd_offers_no_precision_row(self):
         self.assertNotIn('.precision', self.read('native/hostkit/adapters/rrhk_megacd.c'))
         from retrorecomp import megacd_engine

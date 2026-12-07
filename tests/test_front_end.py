@@ -1072,6 +1072,7 @@ class Window(unittest.TestCase):
         # gui_panel.queue_actions_show: the queue's buttons (and its video timing, not in this stub) shown or hidden at once
         owner.queue_actions_show = lambda shown: (owner.queue_actions.pack(side='left', padx=(12, 0), after=owner.compiled_button)
                                                   if shown else owner.queue_actions.pack_forget())
+        owner.body_rows_queue = Mock()      # gui_panel.body_rows_queue: the body's rows as gui.py lays them (window-tips, 7 Dec 2026)
         owner.credits_button = ttk.Button(owner.toolbar)
         owner.credits_button.pack(side='right')
         owner.count_label = ttk.Label(owner.toolbar)

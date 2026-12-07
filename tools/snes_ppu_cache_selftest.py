@@ -21,7 +21,7 @@ def main():
         target = project / header_path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(header_path, target)
-    (staged / 'ppu_legacy.c').write_text(legacy((source / 'snes/ppu_legacy.c').read_text(), checks=True), encoding='utf-8')
+    (staged / 'ppu_legacy.c').write_text(legacy((source / 'snes/ppu_legacy.c').read_text()), encoding='utf-8')
     (staged / 'ppu.h').write_text(snes_ppu_header((source / 'snes/ppu.h').read_text()), encoding='utf-8')
     for name in ('snes_ppu_cache.inc', 'snes_ppu_cache_checks.c', 'planar_rows.h'):
         shutil.copy2(ROOT / 'native' / name, project / name)

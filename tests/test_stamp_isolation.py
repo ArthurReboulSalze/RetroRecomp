@@ -57,6 +57,9 @@ BRANCH_FILES = {
         'native/runtime_feedback_sdl.h')     # stage() runs for the machines built on the player shell only
 }
 BRANCH_FILES.update({
+    # The recorded runtime profiles: the Game Boy reads the monochrome pair, the Game Boy Color the colour pair (profile_for picks the model's own).
+    **{('retrorecomp.gameboy_pgo', name): {'gbc'} for name in ('native/gb_pgo_dmg.json', 'native/gb_pgo_dmg.profdata')},
+    **{('retrorecomp.gameboy_pgo', name): {'gb'} for name in ('native/gb_pgo_cgb.json', 'native/gb_pgo_cgb.profdata')},
     ('retrorecomp.sega8_conversion', 'native/gg_link.inc'): {'sms'},            # the Game Gear's link cable only
     ('retrorecomp.z80_chain', 'native/banked_reference_state.inc'): {'sms', 'gg'},   # machines with reference_state only
     # The Mega Drive profile's simulation sources name its build project's copy (a glob), not a read of native/.

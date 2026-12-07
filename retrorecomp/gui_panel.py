@@ -140,18 +140,25 @@ class ConversionPanelMixin:
         pad_x, pad_y, gap, size = scaled(self.app, 8), scaled(self.app, 6), scaled(self.app, 6), scaled(self.app, 12)
         cell = self.tips_cell = tk.Frame(panel, bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['subtle_border'],
                                          padx=pad_x, pady=pad_y)
-        # the text has no padding of its own: the cell's width is its wrap plus these fixed parts, never more (review S2)
-        self.tip_chrome = 2 * 1 + 2 * pad_x + gap + size
+        # the text has no padding of its own: the cell's width is its wrap plus these fixed parts, never more (review S2): the ring,
+        # the padding, the gap, the arrow and its own focus ring
+        self.tip_chrome = 2 * 1 + 2 * pad_x + gap + size + 2 * 1
         self.tip_label = tk.Label(cell, text='', bg=COLORS['field'], fg=COLORS['muted'], font=(self.ui_font, 9), justify='left',
                                   anchor='nw', wraplength=scaled(self.app, 120), padx=0, pady=0, bd=0, highlightthickness=0)
         self.tip_label.pack(side='left', fill='both', expand=True)
-        # the arrow to the next tip, drawn (« › » is in no font subset the window ships)
-        arrow = self.tip_arrow = tk.Canvas(cell, width=size, height=size, bg=COLORS['field'], highlightthickness=0, cursor='hand2')
-        arrow.create_line(size * 0.3, size * 0.15, size * 0.75, size * 0.5, size * 0.3, size * 0.85, fill=COLORS['gold'],
-                          width=max(2, scaled(self.app, 2)), capstyle='round', joinstyle='round')
+        # the arrow to the next tip: a drawn chevron (« › » is in no font subset the window ships) on a label named « Next tip » (its
+        # text, kept in the interface language like the picture buttons'), focusable, a gold ring while it has the focus
+        from PIL import Image, ImageDraw, ImageTk
+        picture = Image.new('RGBA', (size * 4, size * 4), (0, 0, 0, 0))
+        ImageDraw.Draw(picture).line([(size * 1.2, size * 0.6), (size * 3.0, size * 2.0), (size * 1.2, size * 3.4)],
+                                     fill=COLORS['gold'], width=max(6, size // 2), joint='curve')
+        self.tip_arrow_picture = ImageTk.PhotoImage(picture.resize((size, size), Image.LANCZOS), master=self.app)
+        arrow = self.tip_arrow = tk.Label(cell, text=self.tr('daily_tip_next'), image=self.tip_arrow_picture, compound='none',
+                                          bg=COLORS['field'], cursor='hand2', bd=0, padx=0, pady=0, takefocus=1,
+                                          highlightthickness=1, highlightbackground=COLORS['field'], highlightcolor=COLORS['gold'])
+        self.name_picture(arrow, 'daily_tip_next')
         arrow.pack(side='right', anchor='s', padx=(gap, 0))
         arrow.bind('<Button-1>', lambda event: self.tip_show(self.tip_index + 1))
-        arrow.configure(takefocus=1)                    # the keyboard reaches it too (Tab, then Enter or Space)
         for key in ('<Return>', '<space>'):
             arrow.bind(key, lambda event: self.tip_show(self.tip_index + 1))
         self.hint(arrow, 'daily_tip_next')

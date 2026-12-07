@@ -509,6 +509,7 @@ void rrhk_option_select(int row);           /* the options list's selected row (
 int rrhk_option_count(void);                /* the rows of the options list */
 int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
 int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
+const char *rrhk_option_note(int row);      /* the note under a row (English), NULL: none */
 enum { RRHK_PART_GRAPHICS, RRHK_PART_MISC, RRHK_PART_OPTIMISATIONS, RRHK_PARTS };
 int rrhk_combo_rows(void);
 void rrhk_combo_start(int index, bool gamepad);
@@ -523,8 +524,9 @@ void rrhk_menu_page_header(const RrhkMenuCtx *ctx, const char *title);
 const char *rrhk_filter_name(int filter);
 const char *rrhk_display_name(int mode);    /* "Windowed", "Pixel perfect", "Fit to screen", "Stretched" (translated) */   /* the translated name of a picture filter, as the options page shows it */
 int rrhk_option_scroll(void);               /* the first line the options list shows (its parts' titles and notes are lines too) */
-int rrhk_option_selected_key(void);
-const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
+int rrhk_option_selected_key(void);          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
+const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */
+bool rrhk_option_footer_one(void);          /* the options list's last drawing: its footer's hints on one line */
 int rrhk_option_selected(void);             /* the selected row of the options page */
 
 /* audio.c */

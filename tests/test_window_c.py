@@ -94,7 +94,12 @@ class ConversionPanel(ToolbarWindow):
         from retrorecomp.gui_panel import DAILY_TIPS
         self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
         first = app.tip_index
-        app.tip_arrow.event_generate('<Button-1>', x=2, y=2)
+        arrow = app.tip_arrow                                              # named, focusable, a gold ring on focus
+        self.assertEqual(arrow.cget('text'), app.tr('daily_tip_next'))
+        self.assertEqual(app.icon_names.get(arrow), 'daily_tip_next')
+        self.assertTrue(int(arrow.cget('takefocus')) and int(arrow.cget('highlightthickness')) == 1)
+        self.assertEqual(str(arrow.cget('highlightcolor')), __import__("retrorecomp.themes", fromlist=["PALETTE"]).PALETTE["gold"])
+        arrow.event_generate('<Button-1>', x=2, y=2)
         self.root.update()
         self.assertEqual(app.tip_index, (first + 1) % DAILY_TIPS)
         self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))

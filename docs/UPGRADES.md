@@ -148,6 +148,18 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
+
+The 32X's Precision row switches only its Mega Drive half, so its note no longer says « Everything exact, without the
+shortcuts. ». It says « Exact paths on the Mega Drive side; the SH-2 unchanged. ». The kit takes an optional
+`RrhkMachine.precision_note`, and NULL keeps the shell's text. The 32X sets it in `retrorecomp/s32x_patch.py`.
+
+**Checked:** `tools/hostkit_capabilities` (a machine without a note shows the shell's, one with a note shows its own),
+`tests/test_megadrive.py`, `tests/test_languages.py` (the new string in the five game-menu languages and the seven locales).
+
+**What moves:** the host stamp of every machine with the host kit (`hostkit.h`, `rrhk_options.c`, the catalogue and the
+locales), and the 32X's game stamp (`s32x_patch.py`). Nothing changes in a game's run.
+
 ## Mega Drive: Precision mode (next release)
 
 The F2 row « Precision mode » (HOST_KIT G10) now exists on the Mega Drive, and on the 32X for its Mega Drive half. It
@@ -178,6 +190,38 @@ used for that match only and is never saved. `RETRO_RECOMP_MD_EXACT=1` starts a 
 **What moves:** the Mega Drive's and the 32X's game stamps (`md_backend.c`, `md_vdp_pixels.inc`, `md_z80_bus.inc`,
 `megadrive_video.py`) and host stamps (`rrhk_md.c`). The default stays Off. The bench above shows the same hashes with it Off
 as with the earlier code's paths. The Mega-CD does not move. Quick states keep their format.
+
+## Game Boy and Game Boy Color: the Precision mode row (next release)
+
+F2 › Options offers a **Precision** row on the Game Boy and the Game Boy Color (G10, [HOST_KIT D57](HOST_KIT.md#d57)): the machine's exact paths instead of its shortcuts. On, every
+tick of the clock goes through the pinned runtime's own `gb_tick` (the scalar timer and the audio stepped at once, the two switches the upstream runtime keeps for its tests:
+`gbrt_force_scalar_timer`, `gbrt_force_eager_audio`), and on the Game Boy a line that has sprites is drawn one dot at a time again (the sprite spans of 1.6.x are the one
+shortcut that is a generation-time adaptation). It does not change what the machine computes: the identity bench (`.build/glm-gb/precision_check.py`: the picture, the sound
+and the machine state of every frame, the final dump and the score of the test ROMs) gives the same hashes on and off; it costs host time, nothing else. A speed measure, not a
+fidelity measure (the five measures stay apart); the interpreter fallback count is unchanged by it.
+
+- **What moves:** the host stamp of the Game Boy and of the Game Boy Color (`native/hostkit/adapters/rrhk_gb.inc`, the row) and their game stamps (`native/gb_ppu_object_span.h`,
+  `retrorecomp/gameboy_hardware.py`: the sprite spans read one run-time flag). Exports of both are upgraded once; paths are kept; saves are kept.
+- **The row** is off by default and kept in the game's settings (`GameBoy.Machine`, `precision_mode`). It takes effect at once, between two frames: nothing is reset and no state is
+  saved or loaded (the eager audio synchronises what the batches had pending first). In a match the host's value is the same on every seat (the kit sets it for the match only,
+  never saved). `RETRO_RECOMP_GB_EXACT=1` starts a launch in Precision mode (the tests, the bench).
+
+## Multiplayer: the online games list (next release)
+
+- **Online games**, a new page of the Multiplayer window, lists the rooms their host published on retro-recomp.com. You ask
+  to enter, and the host accepts you by your account name. See docs/MULTIPLAYER.md « Online games ».
+- **An Internet room can be published.** It is off every time you open a room. There are two kinds: « On request » (your
+  address stays hidden) or « Public » (your address and ping are in the list). You can also set a maximum ping.
+- **No stamp moves.** All of it lives in the converter and in the room's transport. No export needs to be converted again.
+- **The lobby.** A refusal now carries the measured ping (REJECT_PING). A Public room answers a 32-byte ping probe on its
+  own port with 13 bytes. A converter of the same release from before this change cannot read the new refusal and shows
+  « the host is gone ».
+- **A pass per accepted ask** (the security review of 7 December 2026). The sealed answer carries the room's key and a pass
+  for that ask alone; the HELLO shows it (lobby 7, extended before its release). The room names the member by the asking
+  account and keeps a member let in to watch from taking a seat; the host invites it with one click. A converter of the same
+  release from before this change joins without a pass, so it is a plain member, or a spectator in a room that let anyone
+  in to watch without the host's click.
+- **The host's block list** is kept in Retro-Recomp.json (`online_blocked`: per-host codes, no account name).
 
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
@@ -406,6 +450,18 @@ R26 choice D; HOST_KIT D55). The consoles and the arcade boards keep their keys.
   offered it, off); a player who had chosen Retro-Recomp's keys keeps that choice, and the CPC and the MSX (F1-F10 and no longer F1-F5) offer the row too (the Spectrum does not: it has no function key, and its F keys stay Retro-Recomp's).
   A host shortcut no longer hands its F key to the game when Ctrl is let go first, and its Ctrl is not the game's Ctrl while it is held. A habit of F2 or F8/F9 on a computer needs Ctrl now, or F12 for the menu; the help and the start-up reminder say so.
 
+## Super Nintendo: Precision mode (next release)
+
+The F2 row « Precision mode » (G10, [HOST_KIT.md](HOST_KIT.md) D57) now exists on the Super Nintendo, off by default and kept in
+`[SNES] precision` of the preferences. On, the PPU draws with the pinned per-dot resolver and tile sampler instead of the tile-row cache,
+the line walk and the per-line layer list, and the APU's time runs one clock at a time instead of in spans. All of these were already
+compiled in; one run-time switch (`rr_sn_exact`) replaces the two build defines `RR_SN_BG_CACHE_REFERENCE` and `RR_SN_LINE_REFERENCE`.
+The pictures and the sound are the same either way, so a quick state, a rollback snapshot or a digest does not depend on it.
+
+- **What moves:** the `snes` game stamp and the quick-state key (`native/snes_backend.c`, `retrorecomp/snes_video.py`,
+  `retrorecomp/snes_timing.py`), and the SNES adapter (`native/hostkit/adapters/rrhk_snes.c`); a Super Nintendo quick state of the
+  earlier build is refused cleanly.
+
 ## Super Nintendo: the first picture after a state load (next release)
 
 Our PPU replays each field from a journal: the register file, palette, OAM, VRAM and ports at the field's start, then the writes made
@@ -511,6 +567,16 @@ look before you press.
   export is outdated at its next conversion and its quick states of the earlier build are refused cleanly. No other machine moves (checked with
   `.build/stamp-guard/stamps.py` against lead/wave3).
 - **Also:** `tools/hostkit_shell_stubs.h` gets the no-op `rrhk_motion_load` the gyro merge left out; the controls self-test links again.
+
+## Game Boy and Game Boy Color: the runtime built with a recorded profile (next release)
+
+The C runtime library of a Game Boy or Color game (picture chip, clock, sound) is built by clang with a profile recorded once from real runs
+(`native/gb_pgo_dmg.profdata` and `native/gb_pgo_cgb.profdata`, each with its record; `retrorecomp/gameboy_pgo.py`, `tools/gameboy_pgo_profile.py`). Only the layout and the
+inlining of the same code change; the picture, the sound and the machine state of a game are identical with and without it (checked per kept change on fixed
+routes). A converted game is a little faster on the host; no timing is promised here. The profile is used only when the runtime it was recorded on is exactly the
+one of the project, and the conversion log says which case applies. The game stamp of the Game Boy moves (its profile and the new module are inputs), and that of the Color
+moves with its own profile: exports of both are upgraded, their paths are kept, and a quick state of an earlier export is refused cleanly as with any move
+of a game stamp; saves are kept. Any later change to the runtime code those files are built from, and any change of the pinned llvm-mingw, means recording the profile again (the conversion says so in its log and report, `runtime_profile`, and builds without it, until then; `tools/gameboy_pgo_profile.py verify` tells it before a release). The profile exists on Windows with the portable clang only; with another compiler the build is the plain one and nothing is said.
 
 ## Smaller lookup tables in the generated code (next release)
 
@@ -691,6 +757,13 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
 
+## Adventure (ScummVM): the CRT styles in the kit's order (next release)
+
+Ctrl+F3's CRT looks and the Retro-Recomp page's **CRT style** list now go Light, Soft, Sharp, Arcade, as the kit's F3 and « CRT style »
+row (Arthur, 7 December 2026: the same order everywhere). A tenth patch, `0010-retrorecomp-style-order.patch`;
+`rr_crt_style` keeps its numbers. **Stamps:** the patch moves the **game** stamp of Adventure (ScummVM) only: its runtimes are built
+again.
+
 ## Every machine on the kit: the screenshot as you see it (next release)
 
 F10 now writes the picture the player sees: the game's area of the window, at its size on the screen, with the F3 look (Arthur, G7;
@@ -698,11 +771,18 @@ F10 now writes the picture the player sees: the game's area of the window, at it
 read its frame back, and the only way in a build with `RRHK_SHOT_RAW`. `rrhk_shot.inc`, `rrhk_video.c` and `hostkit_internal.h` move the **host**
 stamp of every machine on the kit.
 
+## Every machine on the kit: the CRT style row in F3's order (next release)
+
+F3's CRT styles and the options' **CRT style** row now go Light, Soft, Sharp, Arcade, both ways (Arthur, 7 December 2026;
+[HOST_KIT D35](HOST_KIT.md#d35)): F3 had Sharp before Soft, and the row went by the stored numbers, Light last. Presentation only:
+`filter` and `crt_style` keep their numbers, so a saved style means the same style; quick states hold neither.
+**Stamps:** `retro_menu.h` and the shell (`rrhk_input.c`, `rrhk_events.c`) move the **host** stamp of every machine on the kit.
+
 ## Every machine on the kit: light scanlines, and F3 in a new order (next release)
 
 F3 gains **Light scanlines**, the scanlines at a third of their darkness (filter 7); the scanlines of before are named **Strong
 scanlines**. F3 now goes: sharp, Scale2x, xBR, light scanlines, strong scanlines, then CRT flat and CRT curved in each style from
-the lightest to the strongest (Light, Sharp, Soft, Arcade), then the LCD screen on a handheld (Arthur's order; [VIDEO.md](VIDEO.md#shared-f3-filters),
+the lightest to the strongest (Light, Sharp, Soft, Arcade; Light, Soft, Sharp, Arcade since 7 December 2026, below), then the LCD screen on a handheld (Arthur's order; [VIDEO.md](VIDEO.md#shared-f3-filters),
 [HOST_KIT D35](HOST_KIT.md#d35)). Presentation only.
 
 - **Saved settings keep their meaning:** `[<Console>.Video] filter` keeps its numbers; 7 is new, and an earlier export reads it as sharp

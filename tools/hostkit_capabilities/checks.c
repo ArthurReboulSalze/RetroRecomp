@@ -525,7 +525,8 @@ static void full_script(void) {
         break;
     case 27:
         CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 0);
-        /* scanlines; the CRT style row: soft back to light, the last one (D35); the CRT picture row: Console resolution (D35, 30 Nov 2026) */
+        /* scanlines; the CRT style row: soft back to light, the first one (F3's order, Arthur 7 Dec 2026); the CRT picture row:
+         * Console resolution (D35, 30 Nov 2026) */
         key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
         break;
     case 28:
@@ -698,9 +699,12 @@ static void full_script(void) {
         ui->menu = RRHK_MENU_OPTIONS;
         option_rows_total = rrhk_option_count();
         /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Full screen, Sync, Restore), Misc (Settings, F7, F6,
-         * the machine's four plain rows, Vibration, Pad light (D61) and its note, M Sound, Volume, Audio filter, Output device, Start-up
-         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows, three titles and a note, 31 lines */
+         * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Pad light (D61) and its note, Start-up
+         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows, three titles and a note, 31 lines.
+         * Pad light near the end of Misc, after the sound's rows (Arthur, 7 December 2026) */
         CHECK(option_rows_total == 27);
+        CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) == rrhk_option_index(RRHK_KEY_START_HELP) - 1);
+        CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) > rrhk_option_index(SDL_SCANCODE_M) + 3);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY)) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 3)) == RRHK_PART_OPTIMISATIONS);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY + 1)) == RRHK_PART_MISC && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 5)) == RRHK_PART_MISC);
         CHECK(rrhk_option_index(SDL_SCANCODE_F12) == option_rows_total - 1 && rrhk_option_index(SDL_SCANCODE_GRAVE) == option_rows_total - 2);
@@ -725,9 +729,10 @@ static void full_script(void) {
         CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 5);
         for (int k = 0; k < 6; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 71:    /* Output device, row 21, line 24 (the Pad light's note above it) */
-        CHECK(rrhk_option_selected() == 21 && rrhk_option_scroll() == 12);
-        key(SDL_SCANCODE_UP);       /* Audio filter: still inside the window, which does not move */
+    case 71:    /* Pad light, row 21, line 23, its note under it on line 24 */
+        CHECK(rrhk_option_selected() == 21 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 12);
+        CHECK(rrhk_option_footer_one());               /* English: the three hints on one line */
+        key(SDL_SCANCODE_UP);       /* Output device: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, two rows down, is kept in [Interface] start_help */
         CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 12);
@@ -2424,8 +2429,21 @@ static void saves_shot_script(void) {
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(rrhk_option_index(RRHK_KEY_SCREEN_RATE));
         break;
     case 33: saves_shot("options-full-screen-en"); rr_language_set(1); ui->language = 1; break;
-    case 35: saves_shot("options-full-screen-fr"); rr_language_set(0); ui->language = 0; ui->menu = 0; break;
-    case 37: saves_shots_clean(); stop = true; break;
+    case 35: saves_shot("options-full-screen-fr"); rr_language_set(0); ui->language = 0;
+        rrhk_option_select(rrhk_option_index(RRHK_KEY_PAD_LIGHT)); break;      /* Misc's end: Pad light and its note (D61) */
+    case 37: saves_shot("options-pad-light-en"); rr_language_set(1); ui->language = 1; break;
+    case 39: saves_shot("options-pad-light-fr"); rr_language_set(0); ui->language = 0; step = 50; break;
+    /* the footer on one line or two in each game language, as drawn at 1080p: a language set, a frame drawn, then read */
+    case 50: case 52: case 54: case 56: case 58: rr_language_set((step - 50) / 2); ui->language = (step - 50) / 2; break;
+    case 51: case 53: case 55: case 57: case 59: {
+        static const char *const names[5] = {"en", "fr", "it", "es", "de"};
+        char both[200];
+        snprintf(both, sizeof both, "%s", rr_tr("Enter / A: change | </>: page | Esc: close"));
+        fprintf(stderr, "[check] options footer %s: %s (%d of 228: %s)\n", names[(step - 51) / 2],
+                rrhk_option_footer_one() ? "one line" : "two lines", rr_menu_hints_width(both), both);
+        break;
+    }
+    case 60: rr_language_set(0); ui->language = 0; ui->menu = 0; saves_shots_clean(); stop = true; break;
     case 42: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;                        /* a computer: « Ctrl+F8 » */
     case 44: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
     case 46: saves_shots_clean(); stop = true; break;
@@ -2493,6 +2511,8 @@ static void precision_script(void) {
         const int row = rrhk_option_index(RRHK_KEY_PRECISION);
         CHECK(row > 0 && rrhk_option_part(row) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(row - 1) == RRHK_PART_MISC);
         CHECK(rrhk_option_index(SDL_SCANCODE_GRAVE) > row);       /* Max speed, an unlock: a row of its own after it */
+        /* the note under it: the machine's own (the 32X: its Mega Drive side), else the shell's; never « everything exact » where it is not */
+        CHECK(rrhk_option_note(row) && !strcmp(rrhk_option_note(row), rrhk.machine->precision_note ? rrhk.machine->precision_note : "Everything exact, without the shortcuts."));
         option_to(RRHK_KEY_PRECISION);
         key(SDL_SCANCODE_RETURN);
         break; }
@@ -3410,6 +3430,90 @@ static void set_env(const char *name, const char *value) {
 
 static void begin(void (*next)(void)) { script = next; step = 0; stop = false; apply_count = 0; }
 
+/* Arthur, 7 December 2026: every way through the looks follows F3's one table (retro_menu.h), in both directions where it has
+ * two: F3 itself, the options' Filter row (F3 Filter, or the graphics page's Filter), and the « CRT style » row, whose styles
+ * come in the order F3 meets them (light, soft, sharp, arcade). On a 2D machine, a handheld with an LCD screen and a 3D machine
+ * with a graphics page (F3 opens it there). The walk expected is worked out here from the table and the machine. */
+static const RrhkMachine *order_machine;
+typedef struct { int kind, row, dir, moves; } OrderPhase;     /* kind 0: the F3 key, 1: a Filter row, 2: the CRT style row, 3: that
+                                                               * row again, to the style the run began with (F3 changed it) */
+static OrderPhase order_phases[7];
+static int order_count, order_at, order_move, order_look, order_style, order_looks_seen, order_styles_seen;
+static int order_start_filter, order_start_style;
+static bool order_offered(int filter) {
+    if (filter == RR_FILTER_LCD) return order_machine->lcd_screen;
+    return !(order_machine->gfx_option_count > 0 && (filter == 1 || filter == 2));   /* no xBR nor Scale2x with a graphics page */
+}
+static int order_next_look(int look, int dir) {
+    do look = (look + (dir < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS; while (!order_offered(rr_menu_look_filter(look)));
+    return look;
+}
+static int order_next_style(int style, int dir) {
+    static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE};
+    int at = 0;
+    while (at < RR_CRT_STYLES - 1 && order[at] != style) ++at;
+    return order[(at + (dir < 0 ? RR_CRT_STYLES - 1 : 1)) % RR_CRT_STYLES];
+}
+static void look_order_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 0) {
+        int offered = 0;
+        for (int look = 0; look < RR_MENU_LOOKS; ++look) offered += order_offered(rr_menu_look_filter(look));
+        const bool page = order_machine->gfx_option_count > 0;
+        const int filter_row = page ? RRHK_KEY_GFX_ROW + rrhk_graphics_rows() - 4 : SDL_SCANCODE_F3;
+        const int style_row = page ? filter_row + 1 : RRHK_KEY_CRT_STYLE;
+        order_count = 0;
+        if (!page) order_phases[order_count++] = (OrderPhase){0, 0, 1, offered};
+        order_phases[order_count++] = (OrderPhase){1, filter_row, 1, offered};
+        if (page) order_phases[order_count++] = (OrderPhase){1, filter_row, -1, offered};   /* a 2D row only goes on */
+        order_phases[order_count++] = (OrderPhase){2, style_row, 1, RR_CRT_STYLES};
+        if (page) order_phases[order_count++] = (OrderPhase){2, style_row, -1, RR_CRT_STYLES};
+        order_phases[order_count++] = (OrderPhase){3, style_row, 1, 0};
+        order_at = 0; order_move = -1; order_looks_seen = order_styles_seen = 0;
+        order_start_filter = ui->filter; order_start_style = ui->crt_style;
+        if (ui->menu) key(SDL_SCANCODE_ESCAPE);
+        return;
+    }
+    if (order_at >= order_count) {
+        int moves = 0;
+        for (int i = 0; i < order_count; ++i) moves += order_phases[i].moves;
+        CHECK(ui->menu == 0 && order_looks_seen + order_styles_seen == moves);     /* every move was checked */
+        CHECK(ui->filter == order_start_filter && ui->crt_style == order_start_style);
+        stop = true;
+        return;
+    }
+    OrderPhase *phase = &order_phases[order_at];
+    if (order_move > 0) {           /* what the last move gave */
+        const int filter = rr_menu_look_filter(order_look), style = rr_menu_look_style(order_look);
+        const bool ok = phase->kind >= 2 ? ui->crt_style == order_style && ini(L"Test3D.Video", L"crt_style") == order_style
+                                         : ui->filter == filter && (style < 0 || ui->crt_style == style);
+        CHECK(ok);
+        if (!ok) fprintf(stderr, "look order: phase %d move %d: filter %d style %d, expected filter %d style %d\n", order_at, order_move,
+                         ui->filter, ui->crt_style, phase->kind >= 2 ? ui->filter : filter, phase->kind >= 2 ? order_style : style);
+        if (phase->kind >= 2) ++order_styles_seen; else ++order_looks_seen;
+    }
+    if (order_move < 0) {           /* the phase's start: the F3 key in play, or the options list on the row */
+        order_look = rr_menu_look_at(ui->filter, ui->crt_style); order_style = ui->crt_style;
+        if (phase->kind == 3)
+            for (int style = order_style; style != order_start_style && phase->moves < RR_CRT_STYLES; style = order_next_style(style, 1)) ++phase->moves;
+        if (phase->kind == 0) { if (ui->menu) key(SDL_SCANCODE_ESCAPE); }
+        else { ui->menu = RRHK_MENU_OPTIONS; option_to(phase->row); }
+        order_move = 0;
+        return;
+    }
+    if (order_move == phase->moves) {   /* a whole cycle, back where it began (the runs after this one keep their looks) */
+        if (ui->menu) key(SDL_SCANCODE_ESCAPE);
+        ++order_at; order_move = -1;
+        return;
+    }
+    if (phase->kind >= 2) order_style = order_next_style(order_style, phase->dir);
+    else { order_look = order_next_look(order_look, phase->dir); if (rr_menu_look_style(order_look) >= 0) order_style = rr_menu_look_style(order_look); }
+    if (phase->kind == 0) { CHECK(ui->menu == 0); key(SDL_SCANCODE_F3); }
+    else key(phase->dir < 0 ? SDL_SCANCODE_MINUS : SDL_SCANCODE_RETURN);
+    ++order_move;
+}
+
 static void stop_at_once(void) { stop = true; }
 
 /* 3 December 2026: a test run that plays a script of the controls (RETRORECOMP_HOST_TEST_INPUT), and its timing report. */
@@ -3730,6 +3834,22 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= RR_MENU_LOOKS + 2);
     smaller = false; draw_picture();
+    /* 4b. Arthur, 7 December 2026: F3, the Filter rows and the CRT style row walk one order, on a 2D machine, a handheld with an
+     * LCD screen and the 3D machine */
+    order_machine = &plain;
+    begin(look_order_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step > 2 * RR_MENU_LOOKS);
+    plain.lcd_screen = true;
+    begin(look_order_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step > 2 * RR_MENU_LOOKS);
+    plain.lcd_screen = false;
+    current = &full; order_machine = &full;
+    begin(look_order_script);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step > 2 * RR_MENU_LOOKS);
+    current = &plain; scale = 1; draw_picture();     /* the 3D machine's start applied its resolution */
     /* the software fallback is said on a real screen, never under the diagnostics' dummy driver */
     CHECK(rrhk_software_fallback("software", "windows") && rrhk_software_fallback("software", "x11"));
     CHECK(!rrhk_software_fallback("software", "dummy") && !rrhk_software_fallback("direct3d11", "windows"));
@@ -4001,6 +4121,11 @@ int main(int argc, char **argv) {
     /* 10e. G10 and G1: the Precision row, the panel at 66 %. */
     {   RrhkMachine exact = full;
         exact.precision = precision;
+        begin(precision_script);
+        CHECK(rrhk_main(&exact, "Capabilities", 2) == 0);
+        CHECK(step >= 4);
+        /* a machine whose row covers part of it (the 32X, retrorecomp/s32x_patch.py) shows its own note */
+        exact.precision_note = "Exact paths on the Mega Drive side; the SH-2 unchanged."; precise = 0;
         begin(precision_script);
         CHECK(rrhk_main(&exact, "Capabilities", 2) == 0);
         CHECK(step >= 4); }

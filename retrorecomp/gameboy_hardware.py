@@ -50,7 +50,7 @@ def adapt_ppu_object_spans(source: str) -> str:
     source = replace_once(source, 'static uint32_t ppu_draw_stable_span(GBPPU* ppu,',
         '#include "gb_ppu_object_span.h"\n\nstatic uint32_t ppu_draw_stable_span(GBPPU* ppu,')
     source = replace_once(source, '        ppu->visible_sprite_count != 0u ||\n        ctx->ppu_trace_file != NULL ||',
-        '        (ppu->visible_sprite_count != 0u && ctx->config.model == GB_MODEL_CGB) ||   /* the colour hardware keeps the dot path */\n'
+        '        (ppu->visible_sprite_count != 0u && (ctx->config.model == GB_MODEL_CGB || rr_gb_object_spans_exact)) ||   /* the colour hardware keeps the dot path, and so does Precision mode */\n'
         '        ctx->ppu_trace_file != NULL ||')
     return replace_once(source,
         '    if (span > until_tile_boundary) {\n        span = until_tile_boundary;\n    }\n    if (span < 2u) {\n        return 0;\n    }\n\n'

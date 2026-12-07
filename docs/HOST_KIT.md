@@ -810,12 +810,15 @@ X68000 too, without asking again**.
       his pick of 6 December 2026) (`rr_scanline_alpha_at`; the same formula at 85 gives the
       shell's strong scanlines exactly, 6 pictures of three games at 1080p and 4K, 0 pixel apart). F3 walks **looks**
       (`retro_menu.h` `rr_menu_look_*`), each a filter and, for a CRT look, the style it sets, in Arthur's order: sharp,
-      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles from the lightest to the strongest, each flat then
-      curved (Light, Sharp, Soft, Arcade: the plain picture's mean brightness kept on the three games, 91-96 %, 68-77 %,
-      66-75 %, and Arcade with the strongest mask and gaps), then the LCD screen on a handheld, then sharp again. The 3D
+      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles, each flat then curved, in the order Arthur set on
+      7 December 2026: Light, Soft, Sharp, Arcade (the plain picture's mean brightness kept on the three games: Light 91-96 %,
+      Soft 66-75 %, Sharp 68-77 %, Arcade with the strongest mask and gaps), then the LCD screen on a handheld, then sharp again. The 3D
       machines' Filter row walks the same looks without Scale2x and xBR. The CRT style row stays; the look F3 stands on is
-      found from the filter and the style (`rr_menu_look_at`), so a style chosen on the row is kept until F3 moves on. Filter 7
-      is unknown to an earlier export, which shows sharp pixels.
+      found from the filter and the style (`rr_menu_look_at`), so a style chosen on the row is kept until F3 moves on. Since
+      7 December 2026 (Arthur, on Alex Kidd) the row walks the styles in F3's order too, Light, Soft, Sharp, Arcade (it went
+      by the stored numbers, Light last): `rr_menu_style_step` reads that order from the same table, no list of its own. The
+      self-test's look-order script walks F3, the Filter row and the style row, both ways where they have two, on a 2D machine,
+      a handheld and a 3D machine. Filter 7 is unknown to an earlier export, which shows sharp pixels.
     * **LCD style** (`lcd_style`: 0 real screen, 1 grid), a row on the handhelds only. Filter 6 is now named « LCD screen ».
       **Real screen** draws the machine's panel (`RrhkMachine.lcd_panel`, `RRHK_PANEL_*`): a colour TFT (Game Boy Color,
       Game Boy Advance; the default when a machine names none) with a dark matrix and R G B columns in each cell; the Game
@@ -1475,9 +1478,14 @@ X68000 too, without asking again**.
     each machine joins with its specialist when its exact path is behind a runtime option.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
+    - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,
+      so « everything exact » is never claimed where it is not; NULL keeps the shell's. The 32X says « Exact paths on the Mega Drive
+      side; the SH-2 unchanged. » (`retrorecomp/s32x_patch.py`). `tools/hostkit_capabilities` checks both notes.
     - **The NES** (7 December 2026, `rrhk_nes.c`: its `--exact`, `rr_nes_exact`): a toggle applies at once and loses nothing, through
       the machine's in-process snapshot (saved, the flag flipped, loaded back; no reset), and is kept in the game's settings
       (`[NES.Machine] precision_mode`; [NES.md](NES.md#the-reference-machine---exact)).
+    - **The Super Nintendo** (7 December 2026, kept in `[SNES] precision`): its PPU's pinned resolver and sampler, and its APU's
+      clock-by-clock time. Neither changes a picture or a sample, so on that machine a seat's choice cannot part a match.
   * **A key fixed on the way.** The MSX family's « Sprite flicker reduction » row (`RRHK_ROW_SPRITES`) had the key of the kit's CRT
     style row (D35, `SDL_NUM_SCANCODES + 22`) since 27 November 2026, so the row changed the CRT style; it is `+ 3` now.
   * Self-tests: `tools/hostkit_capabilities_selftest.py` (`full_script`: the graphics rows in the list, their values, Restore
@@ -1485,6 +1493,7 @@ X68000 too, without asking again**.
     graphics page; `precision_script`: the Precision row, and the panel at 66 % of a 1536 x 1152 window drawn on a software
     renderer, the game untouched around it), `tools/hostkit_profiles_selftest.py` (Settings, first row of Misc),
     `tools/hostkit_guns_selftest.py` (the ring's pictures).
+  The options list's footer (Arthur, 7 December 2026: « two lines for nothing ») puts its three hints on one line, « Enter / A: change | </>: page | Esc: close », the arrows written « </> » in every language, when that line fits the list's 228 units in the language shown (all five game languages do at release, German the tightest at 222); otherwise the two former lines. The line above keeps the page's notices.
 * <a id="d58"></a>**D58 — The ring goes through the F1 page** (Arthur's G5, RECAP « En jeu » C, 6 December 2026: « Gauche/Droite fait le
   tour de toutes les pages utiles : les joueurs, le volant, le pistolet quand il est actif, les pages de la machine, les options et la
   page F1 »). The ring of Left/Right, LB/RB and the D-pad is each player's keyboard and gamepad, the wheel and pedals where offered (D46),
@@ -1616,14 +1625,15 @@ X68000 too, without asking again**.
   `tools/hostkit_guns_selftest.py`, case `geometry`; captures of Shooting Gallery and Die Hard Trilogy 2 before and after.
 * <a id="d61"></a>**D61 — A pad's light** (Arthur, 7 December 2026: a DualShock 4 stayed Sony's white; « a very dim orange, to save the
   battery and to show it is in Retro-Recomp; off if that cannot be »). **Pad light: Dim orange** (the default) **/ Off / Leave as it is**, a row of
-  F2 › Options on every machine, below Vibration; one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
+  F2 › Options on every machine, near the end of Misc after the sound's rows (moved there on 7 December after Arthur's look at Alex
+  Kidd's page); one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
   a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › Common for its front-end and its converted-games list, and
   copies it into every console folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
   a game stays.
   * **One file** (`shell/rrhk_light.inc`, SDL only): the kit (`rrhk_input.c`, at each pad it opens) and the converter's bridge
     (`native/player_gamepad.c`, `rr_player_pads_light`) include it. Set once as a pad opens and again when the choice changes, never each
     frame. A pad SDL gives a light (`SDL_GameControllerHasLED`) or a Sony pad (`SDL_CONTROLLER_TYPE_PS4`, `_PS5`) is sent the colour:
-    32, 10, 0 (half of SDL's own player colours, a guess until a hand sees it), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
+    13, 4, 0 (about 5 % of full; Arthur's DualShock 4 showed 32, 10, 0 with the right hue but far too bright), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
   * **Bluetooth:** SDL lights a DualShock 4 only in its full mode, so the choice (other than « Leave as it is ») asks for D47's hint; SDL
     keeps the colour asked before and gives it as the mode turns on, and a DualSense gets it after its own connection animation. The cost is
     D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row's note says

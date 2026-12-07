@@ -470,7 +470,7 @@ static void light_script(void) {
     case 0:   /* opened by the kit at the start: lit once, the Bluetooth hint asked */
         if (!wait_frames(2)) break;
         CHECK(ui->pads[0] != NULL);
-        CHECK(light_seen[0].calls == 1 && lit(&light_seen[0], 32, 10, 0));
+        CHECK(light_seen[0].calls == 1 && lit(&light_seen[0], 13, 4, 0));
         CHECK(hint_on() && rrhk_pad_light_full());
         CHECK(!strcmp(rrhk_pad_light_value(), "Dim orange"));
         ++step; break;
@@ -493,7 +493,7 @@ static void light_script(void) {
         CHECK(light_seen[0].calls == 2);
         CHECK(!hint_on());                                   /* the frame's sync no longer asks for the full mode */
         rrhk_pad_light_cycle();                              /* Dim orange again: the pads open now take it */
-        CHECK(light_seen[0].calls == 3 && lit(&light_seen[0], 32, 10, 0));
+        CHECK(light_seen[0].calls == 3 && lit(&light_seen[0], 13, 4, 0));
         CHECK(hint_on());
         ++step; break;
     case 4:   /* the stand-in goes; a pad of Steam Input takes its place */

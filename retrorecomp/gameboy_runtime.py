@@ -552,6 +552,8 @@ static void rr_gb_feedback(GBContext *ctx) {
     from .gameboy_host import kit_cmake
     if model == 'cgb':                  # the adapter (rrhk_gb.inc) names the machine and keeps its own settings section
         source += '\ntarget_compile_definitions(gbrt PRIVATE RR_GB_COLOR=1)\n'
+    from .gameboy_pgo import adapt_cmake as adapt_profile_option
+    source = adapt_profile_option(source)   # inert until the converter passes a recorded profile (gameboy_pgo.py)
     cmake.write_text(kit_cmake(source, system_id), encoding="utf-8")   # the host kit's shell, beside the platform layer
     from .feedback import stage
     stage(project, system_id, rom_sha256, target='gbrt')

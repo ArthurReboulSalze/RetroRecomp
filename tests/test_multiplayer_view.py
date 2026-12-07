@@ -88,6 +88,9 @@ class Controller:
     def watch(self, guest):
         self.calls.append(('watch', guest))
 
+    def invite_to_play(self, guest):
+        self.calls.append(('invite_to_play', guest))
+
     def ask(self, want):
         self.calls.append(('ask', want))
 
