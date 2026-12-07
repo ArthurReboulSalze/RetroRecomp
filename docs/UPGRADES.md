@@ -262,8 +262,9 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   Ctrl+Alt+M and Ctrl+Alt+F stay the mouse's and rapid fire's (D55, `rrhk_computer.inc`, `rrhk_zxs.inc`, `rrhk_menu.c`). A refusal
   (Escape, F4, Alt+Enter, Alt+F4) says « Screen refresh: back to the desktop's rate », a pad's answer is hidden from the game until
   let go (from the gun's pad buttons and the computers' Start and captured mouse too, a mouse game's Button A and B
-  included), and Alt+F4 no longer cycles the display.
-  Host stamps of every machine again; the **X68000's game stamp** too (`native/x68000_reference/reference_host.c` reads the latch).
+  included, and the CPS-1 spinner's fire on the mouse's left button, alone and in a session: `rrhk_cps1.c`, checked by
+  `tools/hostkit_players/dial.c`), and Alt+F4 no longer cycles the display.
+  Host stamps of every machine again (the spinner's fire moves only the CPS-1's and CPS-2's, which share that adapter); the **X68000's game stamp** too (`native/x68000_reference/reference_host.c` reads the latch).
 
 ## Every machine with the host kit: the F1 page (next release)
 
