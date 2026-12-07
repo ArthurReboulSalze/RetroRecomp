@@ -79,6 +79,7 @@ class ConversionMixin:
             start_front_end_fullscreen=self.start_front_end_fullscreen.get(),
             front_end_menu=self.front_end_menu.get(), pad_light=self.pad_light.get(),
             log_split=round(getattr(self, 'log_share', 0.5), 3),
+            help_window_size=list(self.help_size) if getattr(self, 'help_size', None) else None,
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
             nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
             online_blocked=list(getattr(self, 'online_blocked', ()) or ()),
