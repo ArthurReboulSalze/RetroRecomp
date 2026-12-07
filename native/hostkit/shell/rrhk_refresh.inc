@@ -1,4 +1,4 @@
-/* ---- HOST_KIT D54 (6 December 2026, Arthur): « Full screen: Borderless / Real (the game's rate) » (first « Screen refresh ») ----
+/* ---- HOST_KIT D54 (6 December 2026, Arthur): « Real full screen: ON / OFF » (first « Screen refresh », then « Full screen ») ----
  * Included by rrhk_main.c after rrhk_shot.inc. In full screen, « the game's » changes the screen's mode to the desktop's
  * resolution at the game's own rate (50 Hz for a PAL game): SDL_WINDOW_FULLSCREEN with that display mode. On Windows SDL changes the
  * monitor's mode (ChangeDisplaySettingsEx) and keeps the same flip presents as the borderless window: the gain is the rate (Sync to
@@ -309,7 +309,7 @@ bool rrhk_refresh_event(const SDL_Event *event) {
             refresh_end();
             screen_rate = 0;
             if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file());
-            rrhk_notice(rr_tr("Full screen: back to borderless"), 3000);     /* said, so a refusal is never silent */
+            rrhk_notice(rr_tr("Real full screen: OFF"), 3000);     /* said, so a refusal is never silent */
             return false;
         }
         /* a modifier alone is never an answer (Alt of Alt+Tab, Ctrl, Shift, the Windows key) */
@@ -327,15 +327,16 @@ bool rrhk_refresh_event(const SDL_Event *event) {
     refresh_question_log(how);
     refresh_end();
     if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate_seen", refresh.key, rrhk_base_file());
-    rrhk_notice(rr_tr("Full screen: real, kept"), 1500);
+    rrhk_notice(rr_tr("Real full screen: ON, kept"), 1500);
     return true;
 }
 bool rrhk_refresh_game(void) { return screen_rate != 0; }
 const char *rrhk_refresh_value(void) {
     if (refresh_wayland()) return rr_tr("Not on this system");
     if (screen_rate && rrhk_sync.mode == RRHK_SYNC_VARIABLE) return rr_tr("Not with Variable refresh");
-    return rr_tr(screen_rate ? "Real (the game's rate)" : "Borderless");
+    return rr_tr(screen_rate ? "ON" : "OFF");
 }
+bool rrhk_refresh_offered(void) { return !refresh_wayland(); }
 /* The row pressed: kept in the base file (this PC), never in a game's own settings (D36). */
 void rrhk_refresh_cycle(void) {
     if (refresh_wayland()) {

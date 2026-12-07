@@ -126,7 +126,8 @@ class ConversionPanel(ToolbarWindow):
                 self.assertNotEqual(text, f'daily_tip_{n}', (code, n))
                 self.assertLessEqual(len(text), 130, (code, n))                 # short: a few lines at the panel's width
             self.assertNotEqual(tr('daily_tip_next', code), 'daily_tip_next')
-        self.assertIn('F2 > Options > Full screen', tr('daily_tip_20', 'en'))   # the row's name in the game (D54)
+        self.assertIn('F2 > Options > Real full screen', tr('daily_tip_20', 'en'))   # the row's name in the game (D54)
+        self.assertIn('F2 > Options > Plein écran réel', tr('daily_tip_20', 'fr'))
 
     def test_the_log_is_never_folded_and_a_handle_moves_the_split(self):
         """No « Conversion log » caption nor toggle: a small handle between the list and the log, half and half by default,

@@ -352,6 +352,37 @@ class PicturesOnly(ToolbarWindow):
             self.assertEqual(app.retry_button.cget('text'), app.tr('retry_word'), code)
             self.assertEqual(app.video_label.cget('text'), app.tr('video_timing'), code)
 
+    def test_pause_stop_and_retry_show_a_bigger_picture_alone_with_their_name_in_the_hint(self):
+        # Arthur, 7 December 2026: no word under the three small buttons, their picture bigger, filling the button; the name
+        # stays the button's text (screen reader) and starts its hint, in every interface language; a greyed face when disabled.
+        from retrorecomp.gui_panel import PANEL_BUTTONS, PANEL_MIN, scaled
+        from retrorecomp.ui_fonts import toolbar_scale
+        app = self.app
+        sizes = {attribute: (size, worded) for attribute, _n, _w, size, _g, worded in PANEL_BUTTONS}
+        self.assertEqual({a for a, (_s, worded) in sizes.items() if not worded}, {'pause_button', 'stop_button', 'retry_button'})
+        side = round(26 * toolbar_scale(app.app))
+        for code in ('en', 'fr', 'de', 'ja'):
+            app.language = code
+            app.refresh_language()
+            app.app.update_idletasks()        # the panel keeps its least width: its text never narrower than before
+            self.assertGreaterEqual(app.panel_big.winfo_reqwidth() + app.panel_small.winfo_reqwidth(),
+                                    scaled(app.app, PANEL_MIN) - scaled(app.app, 6), code)
+            for button, symbol, word, name in ((app.pause_button, 'pause', 'pause_word', 'pause_word'),
+                                               (app.stop_button, 'stop', 'stop', 'stop'),
+                                               (app.retry_button, 'retry_failed', 'retry_word', 'retry')):
+                normal, disabled = app.button_images[(symbol, 'panel')]
+                for picture in (normal, disabled):          # the picture alone: as high as wide, no word under it
+                    self.assertEqual((picture.width(), picture.height()), (side, side), (code, symbol))
+                self.assertGreater(side, round(18 * toolbar_scale(app.app)))          # bigger than with its word (18)
+                self.assertEqual(str(button.cget('compound')), 'image')
+                self.assertEqual(button.cget('text'), app.tr(word), code)
+                self.assertTrue(next(h for h in app.tooltips if h.widget is button).text().startswith(app.tr(name)), (code, symbol))
+        self.assertNotEqual(app.start_button.cget('text'), '')
+        convert = app.button_images[('convert_fan', 'panel')][0]
+        self.assertGreater(convert.height(), round(38 * toolbar_scale(app.app)) + 8)     # Convert all keeps its word under it
+        app.language = 'en'
+        app.refresh_language()
+
     def test_the_full_screen_button_is_a_picture_whose_hint_follows_its_state(self):
         app = self.app
         button = app.front_end_screen_button
