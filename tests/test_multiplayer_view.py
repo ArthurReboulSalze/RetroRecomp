@@ -273,6 +273,55 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.feed(view, {'event': 'lobby_back', 'match_id': 1, 'reason': 'desync'}, self.roster([host, guest]))
         self.assertEqual(view.banner.cget('text'), tr('mp_back_desync', 'fr'))
 
+    def test_after_a_match_the_picker_offers_every_game_and_one_of_an_earlier_version_is_reconverted_from_the_room(self):
+        """Arthur, 7 Dec 2026: after his Contra match the room's picker offered « Nintendo NES › Contra » only. His other exports
+        carried an identity of an earlier version and were left out of the list: they are listed « (to reconvert) », and
+        picking one reconverts it with the room open, then picks it."""
+        from retrorecomp.netplay import lobby_check
+        library = Library([entry('Contra'), entry('Bomberman II'), entry('Sonic', 'md')])
+        stale = library.entries[1]
+        library.hostable = lambda: [(item, lobby_check.Stale(item.system, item.title) if item is stale
+                                     else SimpleNamespace(title=item.title, machine=item.system)) for item in library.entries]
+        view = self.window()
+        view.loaded = False
+        view.found = (library.hostable(), ['192.168.1.20'])
+        self.settle(view)
+        view.show('host')
+        view.open_room()
+        host = {'seat': 0, 'guest': 0, 'name': 'Arthur', 'ready': False, 'in_match': False, 'check': 'none'}
+        guest = {'seat': 1, 'guest': 1, 'name': 'popcar2', 'ready': True, 'in_match': False, 'check': 'same'}
+        self.feed(view, {'event': 'room_open', 'address': '192.168.1.20', 'port': 24611},
+                  {'event': 'lobby_selection', 'selection': 1, 'game': {'title': 'Contra', 'machine': 'nes'}},
+                  self.roster([dict(host, in_match=True), dict(guest, in_match=True)], phase='playing'))
+        self.assertIn('disabled', view.lobby_game_box.state())          # during the match: the pick waits
+        self.feed(view, {'event': 'lobby_back', 'match_id': 1, 'reason': 'game_closed'}, self.roster([host, guest]))
+        self.assertNotIn('disabled', view.lobby_game_box.state())       # match over: the picker is the host's again
+        self.assertEqual(list(view.lobby_console_box.cget('values')), [view.console_name('md'), view.console_name('nes')])
+        view.lobby_console.set(view.console_name('nes'))
+        view.fill_games(view.lobby_game_box, view.lobby_game, 'nes')
+        tag = tr('mp_game_stale_tag', 'fr')
+        self.assertEqual(sorted(view.lobby_game_box.cget('values')), ['Bomberman II ' + tag, 'Contra'])
+        # picking the one of an earlier version: asked, reconverted with the room open, picked once written again
+        report = self.log_folder / 'bomberman-report.json'
+        report.write_text('{}', encoding='utf-8')
+        stale.report = str(report)
+        asked, picks = [], []
+        view.app.reconvert_games = asked.append
+        view.app.busy = False
+        view.controller.pick = lambda chosen, options='': picks.append(chosen) or ('' if len(picks) > 1 else 'older')
+        with patch('retrorecomp.multiplayer_lobby.messagebox.askyesno', return_value=True) as question:
+            view.pick(stale)
+        self.assertEqual(question.call_args.args[1], tr('mp_pick_stale_ask', 'fr', title='Bomberman II'))
+        self.assertEqual(asked, [[stale]])
+        view.watch_stale()
+        self.assertEqual(len(picks), 1)                                 # not written again yet
+        import os
+        stat = report.stat()
+        os.utime(report, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        view.watch_stale()
+        self.assertEqual(picks, [stale, stale])                         # picked again, now of this version
+        self.assertEqual(view.game_label(stale), 'Bomberman II')
+
     def test_a_match_that_runs_shows_who_waits_who_watches_and_lets_them_in(self):
         """Lobby 7, as the interface specialist placed it: the state in a muted label (the ask in parentheses), « Faire entrer »
         gold and « Regarder » soft right-aligned, « Inviter à jouer » on a spectator, a button that cannot act hidden, the
