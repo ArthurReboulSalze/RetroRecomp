@@ -1461,6 +1461,8 @@ X68000 too, without asking again**.
     - **The NES** (7 December 2026, `rrhk_nes.c`: its `--exact`, `rr_nes_exact`): a toggle applies at once and loses nothing, through
       the machine's in-process snapshot (saved, the flag flipped, loaded back; no reset), and is kept in the game's settings
       (`[NES.Machine] precision_mode`; [NES.md](NES.md#the-reference-machine---exact)).
+    - **The Super Nintendo** (7 December 2026, kept in `[SNES] precision`): its PPU's pinned resolver and sampler, and its APU's
+      clock-by-clock time. Neither changes a picture or a sample, so on that machine a seat's choice cannot part a match.
   * **A key fixed on the way.** The MSX family's « Sprite flicker reduction » row (`RRHK_ROW_SPRITES`) had the key of the kit's CRT
     style row (D35, `SDL_NUM_SCANCODES + 22`) since 27 November 2026, so the row changed the CRT style; it is `+ 3` now.
   * Self-tests: `tools/hostkit_capabilities_selftest.py` (`full_script`: the graphics rows in the list, their values, Restore

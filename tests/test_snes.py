@@ -504,5 +504,27 @@ class RasterJournalStateLoadTests(unittest.TestCase):
         self.assertLess(body.index('if (!loaded_execution_ok) return;'), body.index('rr_sn_raster_rebase();'))
 
 
+class PrecisionRowTests(unittest.TestCase):
+    """G10: the adapter fills RrhkMachine.precision, kept in [SNES] precision, over the backend's one switch."""
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def test_the_adapter_offers_the_row_and_keeps_it(self):
+        adapter = (self.ROOT / 'native/hostkit/adapters/rrhk_snes.c').read_text(encoding='utf-8')
+        self.assertIn('.settings_loaded = settings_loaded, .precision = precision,', adapter)
+        self.assertIn('rr_ini_int(RR16_SECTION, L"precision", 0, ui->ini_file) == 1', adapter)
+        self.assertIn('RR16_SECTION, L"precision", set != 0', adapter)
+        # 2 / 3: the host's value for this match only, never written to the preferences
+        body = adapter[adapter.index('static bool precision(int set) {'):]
+        body = body[:body.index('\n}\n')]
+        self.assertLess(body.index('if (set >= 2) return rr16_snes_precision(set == 3);'), body.index('rr_display_save('))
+
+    def test_the_backend_sets_the_engine_switch(self):
+        backend = (self.ROOT / 'native/snes_backend.c').read_text(encoding='utf-8')
+        self.assertIn('extern bool rr_sn_exact;', backend)
+        body = backend[backend.index('bool rr16_snes_precision(int set) {'):]
+        self.assertIn('if (set >= 0) rr_sn_exact = set != 0;', body[:body.index('\n}\n')])
+        self.assertIn('getenv("RR_SNES_PRECISION")', backend)
+
+
 if __name__ == '__main__':
     unittest.main()

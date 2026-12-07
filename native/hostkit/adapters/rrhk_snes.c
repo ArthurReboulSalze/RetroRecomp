@@ -9,6 +9,7 @@
 #include "console16_state.h"
 #include "retro_menu.h"
 #include "hostkit/hostkit.h"
+#include "display_settings.h"
 
 enum { A, B, X, Y, L, R, SELECT, START, UP, DOWN, LEFT, RIGHT, ACTIONS };
 static const RrhkAction actions[ACTIONS] = {
@@ -110,6 +111,24 @@ static void pointer_input(int player, RrhkPointer p) {
                                   .player = (unsigned char)player});
 }
 
+/* Precision mode (G10, HOST_KIT D57): kept in [SNES] precision of the preferences, off by default. It changes no picture and no
+ * sound, only how they are computed (snes_backend.c rr16_snes_precision), so a seat's choice cannot part a match. */
+bool rr16_snes_precision(int set);
+static RrhkUi *preferences;
+static void settings_loaded(RrhkUi *ui) {
+    preferences = ui;
+    rr16_snes_precision(rr_ini_int(RR16_SECTION, L"precision", 0, ui->ini_file) == 1);
+}
+/* set: -1 reads; 0 / 1 sets and keeps it (the row's press); 2 / 3 sets 0 / 1 for this match only, never kept (the host's value,
+ * applied by the kit in a session). */
+static bool precision(int set) {
+    if (set < 0) return rr16_snes_precision(-1);
+    if (set >= 2) return rr16_snes_precision(set == 3);
+    if ((set != 0) != rr16_snes_precision(-1) && preferences && rrhk_write_ready())
+        rr_display_save(preferences->ini_file, preferences->data_dir, RR16_SECTION, L"precision", set != 0);   /* unwritten: still this run's */
+    return rr16_snes_precision(set != 0);
+}
+
 #ifndef RR16_GUN_OPTIONAL
 #define RR16_GUN_OPTIONAL 0   /* the catalogue's word that the gun is only an option (guns16.GunGame.optional) */
 #endif
@@ -145,6 +164,7 @@ const RrhkMachine *rrhk_adapter(void) {
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .help_controls = help_controls, .help_lines = help_lines, .before_frame = before_frame,
+            .settings_loaded = settings_loaded, .precision = precision,
         };
     }
     return &machine;
