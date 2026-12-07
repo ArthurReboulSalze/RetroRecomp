@@ -399,23 +399,55 @@ def start_sparkle(canvas):
 
 
 # The site's pin: a small pixel trophy in its tier's colour.
+# The medal pins (bronze, silver, gold: no pixel art of their own) are this glyph in their tier's colour.
 PIN = ('X.XXX.X', 'X.XXX.X', '.XXXXX.', '..XXX..', '...X...', '..XXX..', '.XXXXX.')
 PIN_CELL = 2
-PIN_SIZE = len(PIN) * PIN_CELL
+# The pin's box: the shop's pixel art fits it at a whole number of pixels per cell (a 16 x 16 pin at 1, an 8 x 8 one at 2), never
+# resampled, so it stays crisp; a smaller one is centred in it (Arthur, 8 Dec 2026: his circuit pin was drawn as this glyph).
+PIN_SIZE = 16
+PIN_GRID_LIMIT = 32
 PIN_COLOURS = {'bronze': '#cd7f32', 'silver': '#c0c7d1', 'gold': '#ffd24a'}
 
 
+def pin_pixels(data):
+    """The pin's own pixel art from the shop (`pixels`: rows of palette letters, '.' clear; `palette`: letter -> '#rrggbb'),
+    as (rows, cell); None for a pin without one (the medal pins) or with a malformed one."""
+    pixels, palette = data.get('pixels'), data.get('palette')
+    if (not isinstance(pixels, list) or not pixels or not isinstance(palette, dict) or len(pixels) > PIN_GRID_LIMIT
+            or not all(isinstance(row, str) and len(row) <= PIN_GRID_LIMIT for row in pixels)):
+        return None
+    colours = {letter: _colour(value, None) for letter, value in palette.items() if isinstance(letter, str)}
+    rows = [[colours.get(letter) for letter in row] for row in pixels]
+    if not any(any(row) for row in rows):
+        return None
+    return rows, max(1, PIN_SIZE // max(len(rows), max(len(row) for row in rows)))
+
+
 def draw_pin(canvas, x, y, pin, tags=()):
-    """The equipped pin with its top-left corner at (x, y); its width."""
+    """The equipped pin in its PIN_SIZE box, top-left corner at (x, y); its width. The shop's pixel art when the pin has one,
+    else the medal glyph in the tier's colour."""
     data = pin.get('data') if isinstance(pin, dict) else None
     if not isinstance(data, dict):
         return 0
+    art = pin_pixels(data)
+    if art is not None:
+        rows, cell = art
+        width, height = max(len(row) for row in rows) * cell, len(rows) * cell
+        left, top = x + (PIN_SIZE - width) // 2, y + (PIN_SIZE - height) // 2
+        for row, line in enumerate(rows):
+            for column, colour in enumerate(line):
+                if colour:
+                    canvas.create_rectangle(left + column * cell, top + row * cell, left + (column + 1) * cell,
+                                            top + (row + 1) * cell, fill=colour, outline='', tags=tags)
+        return PIN_SIZE
     colour = _colour(data.get('color'), PIN_COLOURS.get(data.get('tier'), COLORS['gold']))
+    offset = (PIN_SIZE - len(PIN) * PIN_CELL) // 2
     for row, line in enumerate(PIN):
         for column, cell in enumerate(line):
             if cell == 'X':
-                canvas.create_rectangle(x + column * PIN_CELL, y + row * PIN_CELL, x + (column + 1) * PIN_CELL,
-                                        y + (row + 1) * PIN_CELL, fill=colour, outline='', tags=tags)
+                canvas.create_rectangle(x + offset + column * PIN_CELL, y + offset + row * PIN_CELL,
+                                        x + offset + (column + 1) * PIN_CELL, y + offset + (row + 1) * PIN_CELL,
+                                        fill=colour, outline='', tags=tags)
     return PIN_SIZE
 
 
