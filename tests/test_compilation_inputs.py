@@ -233,7 +233,7 @@ class InputRoleTests(unittest.TestCase):
 
     def test_role_stamps_move_independently(self):
         names = [('native/retro_menu.c', 'a'), ('native/launcher.c', 'b')]
-        with patch('retrorecomp.compilation_inputs.input_fingerprints', side_effect=lambda system: list(names)):
+        with patch('retrorecomp.compilation_inputs.input_fingerprints', side_effect=lambda system, unit='': list(names)):
             before = inputs.role_stamps('sms')
             names[0] = ('native/retro_menu.c', 'changed menu')
             menu = inputs.role_stamps('sms')

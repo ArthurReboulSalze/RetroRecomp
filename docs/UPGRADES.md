@@ -514,6 +514,30 @@ for 1.15.0. Proof:
 `tools/language_selftest.py` (a group's word translated after the shell's, added once, the shell's words first),
 `tests/test_languages.py`, `tests/test_stamp_growth.py` (a new machine's word table moves no other stamp).
 
+## Arcade families: stamp units inside a machine (next release)
+
+A machine may now be cut into **stamp units** (Arthur, 7 December 2026; stamps after 1.15.0, P1): a board family whose boards
+are built from files of their own. The machinery ships in 1.15.0 and moves no stamp by itself (every machine's stamps are
+byte-identical before and after it); Konami (units at its four model files) and System 16/18 (16A, 16B, System 18) take
+units when their builds compile a unit's files only, each by its specialist.
+
+- `stamp_inputs.INPUTS` takes an owner `'machine/unit'` (`unit_owner`) beside a machine id: a file owned by the machine is
+  in every unit's stamps, one owned by `'konami/tmnt2'` in that unit's only, a chip shared with another machine lists both
+  (`('konami/base', 'gx400')`).
+- The profile lists its units in `stamp_units` and names each game's unit with an optional method `stamp_unit(item)`
+  (`freshness.request_parts` uses that unit's stamps and its `LEGACY_GAME_STAMPS` entry `'machine/unit'`). The unit list is
+  in no stamp (`stamp_inputs.UNHASHED_PROFILE_FIELDS`), so a new unit moves none of the others; where a family keeps the
+  map from a set to its unit must be data a new board does not edit in a file every unit owns.
+- `compilation_inputs.role_stamps(system, unit)` (and `engine_stamp`, `manifest_names`, `input_fingerprints`): a machine
+  with units has no whole-machine stamp, and asking for one, or for an undeclared unit, is refused with the units named.
+- `assets/release-stamps.json` schema 2: one key per machine, or `'machine/unit'` per unit (`compatibility.stamp_keys`);
+  schema 1 (1.12.1) is still read. An export of a machine with units shows « compatible » only when every unit is.
+  `tools/release_stamps.py` and `tools/std_baseline.py` write per unit.
+
+Proof: `tests/test_stamp_growth.py` (a dummy machine with units: no whole-machine stamp, a unit hashes the machine's files
+and its own, a new unit moves no existing unit nor another machine, an edit moves exactly its owners, the request takes its
+unit's stamp, the release table holds one key per unit); every machine's stamps compared before and after.
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).

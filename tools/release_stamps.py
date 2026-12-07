@@ -23,13 +23,15 @@ MOVES = ROOT / 'tests' / 'stamp_moves.json'
 sys.path.insert(0, str(ROOT))
 
 from retrorecomp import __version__  # noqa: E402
-from retrorecomp.compatibility import RESOURCE, ROLES, load, record  # noqa: E402
+from retrorecomp.compatibility import RESOURCE, ROLES, load, record, stamp_keys  # noqa: E402
 from retrorecomp.compilation_inputs import role_stamps  # noqa: E402
 from retrorecomp.systems import system_ids  # noqa: E402
 
 
 def tree_stamps() -> dict:
-    return {system: {role: role_stamps(system)[role] for role in ROLES} for system in sorted(system_ids())}
+    """{key: {role: stamp}}: one key per machine, or one 'machine/unit' per stamp unit of a machine that has units."""
+    return {key: {role: role_stamps(*key.split('/', 1))[role] for role in ROLES}
+            for system in sorted(system_ids()) for key in stamp_keys(system)}
 
 
 def main(argv=None) -> int:

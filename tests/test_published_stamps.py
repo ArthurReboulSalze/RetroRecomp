@@ -63,7 +63,12 @@ class PublishedStampTests(unittest.TestCase):
         if '%d.%d' % sys.version_info[:2] != self.data['python']:
             self.skipTest('the recorded stamps were computed with Python ' + self.data['python'])
         self.version, self.recorded = last_release()
-        self.now = {key: inputs.role_stamps(*key.split('/', 1)) for key in self.recorded if key.split('/', 1)[0] in inputs.SYSTEMS}
+        self.now = {}
+        for key in self.recorded:
+            try:
+                self.now[key] = inputs.role_stamps(*key.split('/', 1))
+            except ValueError:
+                pass        # a machine published whole that has stamp units now: every role of it moved
 
     def moved(self) -> set:
         return {(key, role) for key, stamps in self.recorded.items() for role in compatibility.ROLES

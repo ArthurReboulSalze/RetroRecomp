@@ -45,6 +45,11 @@ RR16_FAMILY = tuple(profile.id for profile in ALL_PROFILES if profile.quick_stat
 HOST_KIT_FAMILY = tuple(profile.id for profile in ALL_PROFILES if profile.host_adapter)
 
 
+def unit_owner(machine: str, unit: str) -> str:
+    """The owner name of one stamp unit of a machine (`SystemProfile.stamp_units`), as an owner tuple holds it: 'konami/tmnt2'."""
+    return f'{machine}/{unit}'
+
+
 def sharing(group: str) -> tuple:
     """The machines whose profile reuses one shared group of files (`SystemProfile.stamp_groups`)."""
     return tuple(profile.id for profile in ALL_PROFILES if group in profile.stamp_groups)
@@ -239,6 +244,10 @@ JUDGE_MODULES = frozenset((
 # constants of the module only (its data types are hashed through the profile values that use them). Their behaviour
 # lives in `systems/hooks.py` and `systems/lookup.py`, hashed as code.
 VALUE_MODULES = {'retrorecomp.systems': 'profile', 'retrorecomp.systems.specs': 'constants'}
+# Profile fields no stamp hashes: they say which stamps exist, not what a game is. `stamp_units` (stamps after 1.15.0, P1):
+# a board added to a machine adds a unit name, and must move none of the existing units (each unit's stamp hashes its own
+# files and the machine's).
+UNHASHED_PROFILE_FIELDS = frozenset(('stamp_units',))
 
 # Build (how a game is compiled) versus game: see docs/COMPILATION_LIBRARY.md.
 # A build input chooses and drives the C toolchain (portable llvm-mingw or Visual
@@ -477,7 +486,9 @@ def _resolve(entries: dict) -> dict:
         elif isinstance(key, tuple) and any(':' in part for part in key):
             # A union of console ids and family or group names: in registration order.
             members = {member for part in key for member in ((part,) if ':' not in part else expand(part))}
-            owners = tuple(system for system in order if system in members)
+            # A stamp unit ('machine/unit') is kept, after its machine's place in the registration order.
+            owners = tuple(sorted(members, key=lambda member: (order.index(member.partition('/')[0])
+                                                               if member.partition('/')[0] in order else len(order), member)))
         elif isinstance(key, tuple):
             owners = key
         else:

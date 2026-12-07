@@ -225,3 +225,122 @@ class NewSetGrowthTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class StampUnitTests(unittest.TestCase):
+    """The machinery of stamp units (P1): a dummy machine with units 'a' and 'b', registered for the test, whose files exist
+    only in a stand-in manifest. Konami and System 16/18 take units when their builds follow (docs/UPGRADES.md)."""
+
+    def setUp(self):
+        from retrorecomp.systems import Cpu, SystemProfile, registry
+
+        class Dummy(SystemProfile):
+            id = 'dummyu'
+            name = 'Dummy units'
+            extensions = ('.dummyu',)
+            export_folder = 'DummyU'
+            video_modes = ('arcade',)
+            status = 'experimental'
+            cpus = (Cpu('z80', 'main', 'instructions'),)
+            stamp_units = ('a', 'b')
+
+            def stamp_unit(self, item):
+                return 'b' if item.path.stem.startswith('b') else 'a'
+
+            def read_rom(self, path):
+                raise NotImplementedError
+
+            def default_video_mode(self, path):
+                return 'arcade'
+
+            def convert(self, path, **options):
+                raise NotImplementedError
+
+        registry.register(Dummy())
+        self.addCleanup(registry.unregister, 'dummyu')
+        for item in (patch.object(inputs, 'SYSTEMS', inputs.SYSTEMS | {'dummyu'}),):
+            item.start()
+            self.addCleanup(item.stop)
+        self.files = {('dummyu',): ('native/dummyu_trunk.c',), ('dummyu/a',): ('native/dummyu_a.c',),
+                      ('dummyu/b',): ('native/dummyu_b.c',), ('dummyu/a', 'gx400'): ('native/dummyu_chip.c',)}
+
+    def stamps(self, names=(), added=None, units=('a', 'b')):
+        manifest, fingerprints = simulation(names, {**self.files, **(added or {})})
+        with patch.object(inputs, 'INPUTS', manifest), patch.object(inputs, 'input_fingerprints', fingerprints):
+            out = {('dummyu', unit): inputs.role_stamps('dummyu', unit) for unit in units}
+            out.update({(system, ''): inputs.role_stamps(system) for system in ('gx400', 'konami', 'md')})
+            names_a = inputs.manifest_names('dummyu', 'a')
+        return out, names_a
+
+    def test_a_machine_with_units_has_no_whole_machine_stamp(self):
+        with self.assertRaisesRegex(ValueError, 'dummyu has stamp units a, b'):
+            inputs.role_stamps('dummyu')
+        with self.assertRaisesRegex(ValueError, 'name one'):
+            inputs.role_stamps('dummyu', 'zz')
+        with self.assertRaisesRegex(ValueError, 'no stamp units'):
+            inputs.role_stamps('md', 'a')
+        # A machine without units hashes what it hashed before units existed: its seed names the machine alone.
+        self.assertEqual(inputs.role_stamps('md'), inputs.role_stamps('md', ''))
+        # Every machine with units names each game's unit, and its unit list is in no stamp (stamp_inputs.UNHASHED_PROFILE_FIELDS).
+        for profile in ALL_PROFILES:
+            if profile.stamp_units:
+                self.assertTrue(callable(getattr(profile, 'stamp_unit', None)), profile.id)
+        self.assertIn('stamp_units', stamp_inputs.UNHASHED_PROFILE_FIELDS)
+
+    def test_a_unit_hashes_the_machine_s_files_and_its_own(self):
+        _, names = self.stamps()
+        self.assertTrue({'native/dummyu_trunk.c', 'native/dummyu_a.c', 'native/dummyu_chip.c'} <= set(names))
+        self.assertNotIn('native/dummyu_b.c', names)
+
+    def test_a_new_unit_moves_no_existing_unit_or_machine(self):
+        before, _ = self.stamps()
+        with patch.object(get_profile('dummyu'), 'stamp_units', ('a', 'b', 'c')):
+            after, _ = self.stamps(added={('dummyu/c',): ('native/dummyu_c.c',)}, units=('a', 'b', 'c'))
+            manifest, _ = simulation((), {**self.files, ('dummyu/c',): ('native/dummyu_c.c',)})
+            with patch.object(inputs, 'INPUTS', manifest):
+                self.assertIn('native/dummyu_c.c', inputs.manifest_names('dummyu', 'c'))
+                self.assertNotIn('native/dummyu_c.c', inputs.manifest_names('dummyu', 'a'))
+        self.assertEqual({key: after[key] for key in before}, before)
+
+    def test_an_edit_moves_its_owners_only(self):
+        before, _ = self.stamps()
+        edits = {'native/dummyu_a.c': {('dummyu', 'a')}, 'native/dummyu_trunk.c': {('dummyu', 'a'), ('dummyu', 'b')},
+                 'native/dummyu_chip.c': {('dummyu', 'a'), ('gx400', '')}}
+        for name, owners in edits.items():
+            with self.subTest(name):
+                manifest, fingerprints = simulation((), self.files)
+
+                def edited(system, *rest, fingerprints=fingerprints):
+                    return [(n, 'edited' if n == name else value) for n, value in fingerprints(system, *rest)]
+                with patch.object(inputs, 'INPUTS', manifest), patch.object(inputs, 'input_fingerprints', edited):
+                    after = {key: inputs.role_stamps(key[0], *([key[1]] if key[1] else [])) for key in before}
+                self.assertEqual({key for key in before if before[key] != after[key]}, owners)
+
+    def test_the_request_takes_its_unit_s_stamp(self):
+        from types import SimpleNamespace
+        from retrorecomp import freshness
+        stamps, _ = self.stamps()
+        manifest, fingerprints = simulation((), self.files)
+        with patch.object(inputs, 'INPUTS', manifest), patch.object(inputs, 'input_fingerprints', fingerprints):
+            for stem, unit in (('a-game', 'a'), ('b-game', 'b')):
+                item = SimpleNamespace(system='dummyu', path=Path(stem + '.dummyu'), sha256='e' * 64, title='Game', cover=None)
+                parts = freshness.request_parts(item, {'use_cover': False, 'passes': 3, 'frames': 1200})
+                self.assertEqual(parts['game'], freshness.request_parts(item, {'use_cover': False, 'passes': 3,
+                                                                                'frames': 1200})['game'])
+                with patch.object(inputs, 'role_stamps', lambda system, unit='': stamps[(system, unit)]):
+                    self.assertEqual(parts, freshness.request_parts(item, {'use_cover': False, 'passes': 3, 'frames': 1200}))
+
+    def test_the_release_table_holds_one_key_per_unit(self):
+        from retrorecomp import compatibility
+        self.assertEqual(compatibility.stamp_keys('dummyu'), ['dummyu/a', 'dummyu/b'])
+        self.assertEqual(compatibility.stamp_keys('md'), ['md'])
+        now = {'dummyu/a': ('A',) * 3, 'dummyu/b': ('B',) * 3}
+        table = {'1.15.0': {key: dict(zip(compatibility.ROLES, value)) for key, value in now.items()}}
+        check = lambda table: compatibility.compatible_version('1.15.0', 'dummyu', table, now.__getitem__, '1.15.1')  # noqa: E731
+        self.assertEqual(check(table), '1.15.1')
+        # One unit moved, or missing from the table: the machine's rows are not vouched for.
+        self.assertEqual(check({'1.15.0': {**table['1.15.0'], 'dummyu/b': {'game': 'X', 'host': 'B', 'build': 'B'}}}), '')
+        self.assertEqual(check({'1.15.0': {'dummyu/a': table['1.15.0']['dummyu/a']}}), '')
+        # Schema 1 (up to 1.12.1) is still read; this release writes schema 2.
+        self.assertEqual(compatibility.SCHEMA, 2)
+        self.assertIn(1, compatibility.READ_SCHEMAS)

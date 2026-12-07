@@ -98,7 +98,11 @@ def request_parts(item, options):
                                     prefer3d=settings['prefer_3d']) if not item.cover else None)
         settings['cover_reference'] = reference['revision'] if reference else None
     from .compilation_inputs import knowledge_stamp, legacy_game_stamps, role_stamps
-    stamps = role_stamps(item.system)
+    # A machine with stamp units (SystemProfile.stamp_units) names this game's unit (its optional `stamp_unit`): the stamps
+    # are that unit's, so a new board of the machine moves no other board's games. A file that is none of its games is refused
+    # here, as its conversion would refuse it.
+    unit = profile.stamp_unit(item) if profile.stamp_units else ''
+    stamps = role_stamps(item.system, unit) if unit else role_stamps(item.system)
     settings['knowledge'] = knowledge_stamp(item.system, profile.knowledge_identity(item, settings))
     settings.update(engine=stamps['game'], host_inputs=stamps['host'], build_inputs=stamps.get('build', ''),
                     title=item.title, system=item.system, rom=item.sha256,
@@ -122,7 +126,8 @@ def request_parts(item, options):
             # The game part an earlier release would have written for this same request: its listed game stamp, what the console
             # derives from it (legacy, above) and the keys that release wrote (GAME_KEYS_ADDED). Only a listed stamp is ever
             # accepted, so each form belongs to one release.
-            'legacy_games': list(dict.fromkeys(legacy(stamp, shape) for stamp in legacy_game_stamps(item.system)
+            'legacy_games': list(dict.fromkeys(legacy(stamp, shape) for stamp in (legacy_game_stamps(item.system, unit) if unit
+                                                                                  else legacy_game_stamps(item.system))
                                                for shape in legacy_shapes(game)))}
 
 

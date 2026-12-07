@@ -56,7 +56,7 @@ class FromTheStampsOnly(unittest.TestCase):
     def test_the_shipped_table_is_read_and_an_unknown_file_counts_as_empty(self):
         self.assertIsInstance(compatibility.load(), dict)
         folder = Path(tempfile.mkdtemp())
-        (folder / 'other.json').write_text(json.dumps({'schema': 2, 'releases': TABLE}), encoding='utf-8')
+        (folder / 'other.json').write_text(json.dumps({'schema': 3, 'releases': TABLE}), encoding='utf-8')
         self.assertEqual(compatibility.load(folder / 'other.json'), {})
         self.assertEqual(compatibility.load(folder / 'missing.json'), {})
 

@@ -21,7 +21,8 @@ from functools import lru_cache
 
 from .stamp_inputs import (  # noqa: F401  (re-exported: the tables used to live here)
     ALL, BINARY_SUFFIXES, BUILD_MODULES, HOST_FILES, HOST_MODULES, HOST_NATIVE, HOST_NATIVE_PREFIXES, HOST_PREFIXES,
-    INPUTS, INTERFACE_MODULES, JUDGE_MODULES, LEGACY_GAME_STAMPS, RAW_FILES, TEXT_SUFFIXES, VALUE_MODULES)
+    INPUTS, INTERFACE_MODULES, JUDGE_MODULES, LEGACY_GAME_STAMPS, RAW_FILES, TEXT_SUFFIXES, UNHASHED_PROFILE_FIELDS,
+    VALUE_MODULES)
 from .systems import system_ids
 
 # Every console the converter knows: the profiles' list.
@@ -33,8 +34,28 @@ SYSTEMS = frozenset(system_ids())
 STAMP_LABEL = 'v3'
 
 
-def legacy_game_stamps(system):
-    return tuple(LEGACY_GAME_STAMPS.get(system, ()))
+def stamp_units(system) -> tuple:
+    """The stamp units of one machine (`SystemProfile.stamp_units`); () for a machine that is one unit."""
+    from .systems import get_profile
+    try:
+        return tuple(get_profile(system).stamp_units)
+    except (KeyError, ValueError):          # not a registered machine: one unit, its id
+        return ()
+
+
+def _unit(system, unit) -> str:
+    """The owner name a stamp of `system` (and its `unit`) is computed for. A machine with units has no whole-machine stamp:
+    asking for one, or for a unit it does not declare, is refused with the units named (a wrong stamp never passes quietly)."""
+    units = stamp_units(system)
+    if units and unit not in units:
+        raise ValueError(f'{system} has stamp units {", ".join(units)}: name one (got {unit or "none"})')
+    if not units and unit:
+        raise ValueError(f'{system} has no stamp units (got {unit})')
+    return f'{system}/{unit}' if unit else system
+
+
+def legacy_game_stamps(system, unit=''):
+    return tuple(LEGACY_GAME_STAMPS.get(_unit(system, unit), ()))
 
 
 def role(name):
@@ -102,11 +123,13 @@ def _code_digest(name, size, modified):
     return code_fingerprint(code)
 
 
-def manifest_names(system=None):
-    """The listed inputs (module names and file paths), all of them or one console's."""
+def manifest_names(system=None, unit=''):
+    """The listed inputs (module names and file paths), all of them or one console's (and, on a machine with stamp units,
+    one unit's: the machine's own inputs and that unit's)."""
+    own = _unit(system, unit) if system is not None else None
     names = set()
     for owner, listed in INPUTS.items():
-        if system is None or owner == ALL or system in owner:
+        if system is None or owner == ALL or system in owner or own in owner:
             names.update(listed)
     return sorted(names)
 
@@ -163,6 +186,8 @@ def profile_values(profile) -> list:
             declared[name] = cls
     out = []
     for name in sorted(declared):
+        if name in UNHASHED_PROFILE_FIELDS:
+            continue
         default = declared[name].__dict__.get(name, dataclasses.MISSING)
         try:
             value = getattr(profile, name)
@@ -200,8 +225,8 @@ def value_fingerprint(name: str, system: str) -> str:
                                      separators=(',', ':')).encode('ascii')).hexdigest()
 
 
-def _module_inputs(system):
-    for name in manifest_names(system):
+def _module_inputs(system, unit=''):
+    for name in manifest_names(system, unit):
         if not name.startswith('retrorecomp'):
             continue
         if name.rsplit('.', 1)[-1] in INTERFACE_MODULES | JUDGE_MODULES:
@@ -217,8 +242,8 @@ def _module_inputs(system):
         yield name, _code_digest(name, stat.st_size if stat else 0, stat.st_mtime_ns if stat else 0)
 
 
-def _resource_names(system):
-    return [name for name in manifest_names(system) if not name.startswith('retrorecomp')]
+def _resource_names(system, unit=''):
+    return [name for name in manifest_names(system, unit) if not name.startswith('retrorecomp')]
 
 
 def _file_kind(name):
@@ -245,12 +270,12 @@ def _file_digest(path, size, modified, kind):
     return hashlib.sha256(_normalized(Path(path).read_bytes(), kind)).hexdigest()
 
 
-def state_native_files(system):
+def state_native_files(system, unit=''):
     """The files directly below native/ that fix one console's save-state layout or
     build signature: the listed ones it owns, nothing found on disk. Returns paths."""
     from .paths import ASSETS
     paths = []
-    for name in manifest_names(system):
+    for name in manifest_names(system, unit):
         if name.startswith('native/') and '/' not in name[len('native/'):]:
             path = ASSETS / name
             if not path.is_file():
@@ -259,12 +284,12 @@ def state_native_files(system):
     return paths
 
 
-def input_fingerprints(system):
+def input_fingerprints(system, unit=''):
     if system not in SYSTEMS:
         raise ValueError('Unknown compilation profile: ' + system)
     from .paths import ASSETS
-    inputs = list(_module_inputs(system))
-    for name in _resource_names(system):
+    inputs = list(_module_inputs(system, unit))
+    for name in _resource_names(system, unit):
         path = ASSETS / name
         if not path.is_file():
             raise ValueError('Missing listed compilation input: ' + name)
@@ -273,18 +298,19 @@ def input_fingerprints(system):
     return sorted(inputs)
 
 
-def engine_stamp(system):
-    value = hashlib.sha256(('console-inputs-%s:%s' % (STAMP_LABEL, system)).encode())
-    for name, fingerprint in input_fingerprints(system):
+def engine_stamp(system, unit=''):
+    value = hashlib.sha256(('console-inputs-%s:%s' % (STAMP_LABEL, _unit(system, unit))).encode())
+    for name, fingerprint in input_fingerprints(system, unit):
         value.update(name.encode('utf-8') + b'\0' + fingerprint.encode('ascii') + b'\0')
     return value.hexdigest()
 
 
-def role_stamps(system):
-    """Separate stamps of one console's game-side, host and build inputs."""
-    values = {part: hashlib.sha256(f'console-{part}-inputs-{STAMP_LABEL}:{system}'.encode())
+def role_stamps(system, unit=''):
+    """Separate stamps of one console's game-side, host and build inputs (of one of its stamp units, when it has units: the
+    seed then names 'machine/unit'; a machine without units hashes exactly what it did before units existed)."""
+    values = {part: hashlib.sha256(f'console-{part}-inputs-{STAMP_LABEL}:{_unit(system, unit)}'.encode())
               for part in ('game', 'host', 'build')}
-    for name, fingerprint in input_fingerprints(system):
+    for name, fingerprint in input_fingerprints(system, unit):
         values[role(name)].update(name.encode('utf-8') + b'\0' + fingerprint.encode('ascii') + b'\0')
     return {part: value.hexdigest() for part, value in values.items()}
 
