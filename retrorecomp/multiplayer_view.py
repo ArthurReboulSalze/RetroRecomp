@@ -105,6 +105,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         # the smallest size at which nothing of the room is cut off (its columns scroll below it): Arthur's room, 7 Dec 2026
         window.minsize(*fit_size(window, 880, 700))
         window.protocol('WM_DELETE_WINDOW', self.ask_close)
+        # back to the front (from Windows' firewall page, say): a firewall read as blocking is read again soon
+        window.bind('<FocusIn>', lambda event: self.firewall_focus(event), add='+')
         self.make_styles()
         self.mode = tk.StringVar(value='local')
         tk_later.follow(window, self.mode, lambda *unused: self.mode_changed())
@@ -364,6 +366,11 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
             self.firewall_row.pack(fill='x', pady=(8, 0))
         self.show(page)
 
+    def firewall_focus(self, event):
+        controller = self.controller
+        if event.widget is self.window and self.role == 'host' and hasattr(controller, 'recheck_firewall'):
+            controller.recheck_firewall(soon=True)
+
     def poll(self):
         """Tk's thread: redraw from the model when it changed; the room's own moves (open, joined, error, gone)."""
         if self.closing or not self.window.winfo_exists():
@@ -377,6 +384,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
             controller = self.controller
             if controller is not None:
                 model = controller.model
+                if self.role == 'host' and hasattr(controller, 'recheck_firewall'):
+                    controller.recheck_firewall()      # a firewall read as blocking is read again while the room is open
                 if model.version != self.version:
                     self.version = model.version
                     self.model_changed(model)
