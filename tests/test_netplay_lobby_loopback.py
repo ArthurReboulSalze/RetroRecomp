@@ -720,8 +720,11 @@ class LateJoinMatchTests(unittest.TestCase):
                       self, frames)
         self.assertTrue(host.until(waiting('Karl')), host.controller.model.players)
         host.controller.watch(2)
+        # Suite 45 (7 Dec 2026, heavy load): Karl was dropped, « the player left before playing », with nothing to say why. A
+        # failure now says what Karl's own side saw (a game that did not say HELLO in time, a gate missed, an end).
         self.assertTrue(host.until(lambda m: any(e['guest'] == 2 and e['what'] == 'watching' for e in m.late)),
-                        list(host.controller.model.late))
+                        (list(host.controller.model.late), karl.worker.events[-12:], karl.worker.results,
+                         host.worker.status.get('next_run')))
 
         for player in (host, nadia, karl):
             self.assertTrue(player.worker.wait_for(lambda w: len(w.results) == 1, 120), player.worker.summary())

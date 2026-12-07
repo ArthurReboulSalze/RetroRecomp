@@ -450,10 +450,17 @@ class LockstepDriver(LateJoin):
                     self._round_left = self._events.qsize()
                     self._progress.notify_all()
         except Exception as error:      # a fault of the driver ends the match for everyone, it is not hidden
-            self.outcome, self.detail = 'error', f'{type(error).__name__}: {error}'
-            for seat in self.peers:
-                self.link.send(seat, wire.encode_bye(self.seat, wire.BYE_HOST_CLOSED if self.seat == HOST else wire.BYE_LEFT, 0))
-            self._finalize()
+            if self.outcome is None:
+                self.outcome, self.detail = 'error', f'{type(error).__name__}: {error}'
+                for seat in self.peers:
+                    self.link.send(seat, wire.encode_bye(self.seat, wire.BYE_HOST_CLOSED if self.seat == HOST else wire.BYE_LEFT, 0))
+            else:
+                # The match was over already (its outcome decided and told): a fault while closing changes neither the
+                # outcome nor what the other seats were told (suite 45, 7 Dec 2026: a guest's slow game made the host's
+                # match « seat_left » after it had ended).
+                self.detail = self.detail or f'{type(error).__name__} while closing: {error}'
+            if self._phase != 'done':
+                self._finalize()
             raise
         finally:
             with self._progress:
@@ -1326,7 +1333,11 @@ class LockstepDriver(LateJoin):
         self._deadline = now + CLOSE_WITHIN
 
     def _finalize(self):
-        self.exit_code = self.game.finish(timeout=5.0)
+        try:
+            self.exit_code = self.game.finish(timeout=5.0)
+        except Exception as error:      # the link is closed and the room told whatever the game did
+            self.exit_code = None
+            self.detail = self.detail or f'the game did not close ({type(error).__name__})'
         setter = getattr(self.link, 'set_outcome', None)     # the host's link tells the guests' lobby why (a relaunch, a desync)
         if setter is not None:
             setter(self.outcome)

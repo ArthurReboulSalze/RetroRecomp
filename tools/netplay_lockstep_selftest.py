@@ -625,9 +625,14 @@ def run_checks(out: Path, only: str | None = None) -> tuple[int, str, float]:
     return run_scenarios(SCENARIOS, out, only)
 
 
+TIMING_RUNS = 3          # a scenario that misses a wall-clock check runs at most this many times
+
+
 def run_scenarios(scenarios, out: Path, only: str | None = None) -> tuple[int, str, float]:
     """The runner of this check and of the rollback tier's (tools/netplay_rollback_selftest.py): each scenario in order; one
-    that missed a wall-clock check (TimingMiss) runs once more and the report says so; any other failure stops at once."""
+    that missed a wall-clock check (TimingMiss) runs again, up to TIMING_RUNS in all, and the report says so; any other failure
+    stops at once. Three runs, not two, since full suite 45 (7 Dec 2026): under a night's heavy load the slow scenario's
+    measure missed its script's jitter twice in a row, and passed alone three times out of three."""
     started = time.perf_counter()
     lines, retried = [], []
     try:
@@ -635,16 +640,24 @@ def run_scenarios(scenarios, out: Path, only: str | None = None) -> tuple[int, s
         for name, _limit, scenario in scenarios:
             if only and only not in name:
                 continue
-            try:
-                line = scenario(executable, out)
-            except TimingMiss as first:          # the wall clock only: run it once more, and say so; anything else fails at once
-                line = f'{scenario(executable, out)} (second run: the first missed a timing check on a busy PC: {first})'
+            misses = []
+            while True:
+                try:
+                    line = scenario(executable, out)
+                    break
+                except TimingMiss as miss:       # the wall clock only: run it again, and say so; anything else fails at once
+                    misses.append(miss)
+                    if len(misses) >= TIMING_RUNS:
+                        raise
+            if misses:
+                line += (f' (run {len(misses) + 1}: the earlier ones missed a timing check on a busy PC: '
+                         f'{"; ".join(str(miss) for miss in misses)})')
                 retried.append(name)
             lines.append(f'{name}: {line}')
     except Exception as error:   # report, do not hide
         import traceback
         return 1, '\n'.join(lines) + f'\nFAIL: {error}\n{traceback.format_exc()}', time.perf_counter() - started
-    again = f' ({len(retried)} run twice after a timing miss: {", ".join(retried)})' if retried else ''
+    again = f' ({len(retried)} run again after a timing miss: {", ".join(retried)})' if retried else ''
     return 0, '\n'.join(lines) + f'\nPASS: {len(lines)} scenarios{again}', time.perf_counter() - started
 
 
