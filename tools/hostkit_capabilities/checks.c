@@ -1536,12 +1536,17 @@ static int slot_wait;              /* frames waited for the pad's event */
 static bool slot_fail_writes;       /* D60, review S5: the machine cannot write its state */
 static int slot_rewinding;          /* D60, review S5: states written or read while a rewind had the side effects off */
 static bool rewind_effects = true;
+static bool slot_big;               /* D60, review S4: a 2 MiB state, which F8 packs behind the game */
 static bool slot_file(const wchar_t *path, bool load) {
     if (!rewind_effects) ++slot_rewinding;
     if (!load && slot_fail_writes) return false;
     FILE *file = rr_fopen(path, load ? L"rb" : L"wb");
     if (!file) return false;
     bool ok = load ? fread(&slot_value, sizeof slot_value, 1, file) == 1 : fwrite(&slot_value, sizeof slot_value, 1, file) == 1;
+    for (uint32_t i = 0; ok && !load && slot_big && i < (2u << 20) / 4 - 1; ++i) {      /* the rest: sparse, as a machine's memory */
+        const uint32_t word = i % 7 ? 0 : i * 2654435761u;
+        ok = fwrite(&word, sizeof word, 1, file) == 1;
+    }
     ok = fclose(file) == 0 && ok;
     if (ok && load) ++slot_loads;
     return ok;
@@ -1733,6 +1738,24 @@ static void rewind_save_script(void) {
         CHECK(slot_read(L"capabilities.state.slot1") == 4 && slot_rewinding == 0);
         ui->rewind_hold = 0; key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
     } else if (s == 84) { saves_shots_clean(); stop = true; }
+}
+/* D60, the review's S4: F8 packs a large state behind the game; F9 at the next frame waits for it and loads it; F8 then the game's
+ * end at once still leaves the packed state whole (the next run loads it). */
+static void big_state_script(void) {
+    switch (step++) {
+    case 0: saves_shots_clean(); slot_big = true; slot_value = 11; key(SDL_SCANCODE_F8); break;
+    case 2: slot_value = 22; key(SDL_SCANCODE_F9); break;
+    case 5: CHECK(slot_value == 11); slot_value = 33; key(SDL_SCANCODE_F8); break;
+    case 7: stop = true; break;                      /* the game ends while the state may still be packing */
+    default: break;
+    }
+}
+static void big_state_after(void) {
+    switch (step++) {
+    case 0: slot_value = 44; key(SDL_SCANCODE_F9); break;
+    case 3: CHECK(slot_value == 33); slot_big = false; saves_shots_clean(); stop = true; break;
+    default: break;
+    }
 }
 static void saves_script(void) {
     RrhkUi *ui = rrhk_ui();
@@ -3562,6 +3585,12 @@ int main(int argc, char **argv) {
     begin(s5_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 12);
+    begin(big_state_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 8);
+    begin(big_state_after);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 4);
     plain.state_file = quick_file;
 
     /* 11. 1.7.6: a stick direction bound to a game row. */

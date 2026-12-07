@@ -266,8 +266,9 @@ in most games) reaches the game only once it has been let go and pressed again.
   saved by this release is not read by an earlier one. The Master System and the Game Gear keep their unpacked states, and refuse a packed one.
   `<state>.undo<N>` hold what Undo and Redo put back, for the run only: removed when the game ends. Nothing saved before changes place.
 - **F2 main page:** where the tile is offered, every other tile moves one place to the right.
-- **Screenshots:** F10's pictures are packed by the same deflate, which now searches further back: the same pixels, smaller files, other
-  bytes than before.
+- **Screenshots:** F10's pictures are packed by the same deflate, now shared with the states: the same bytes as before.
+- **F8 on a large machine** (a state or a picture of 1 MB or more: Nintendo 64, PlayStation, X68000, Amiga, Mega-CD, a 3D machine's
+  picture) packs on a thread of its own, so the frame does not wait for it; the next F9 or the menu waits for it if needed.
 
 ## Every machine with the host kit: Screen refresh (next release)
 

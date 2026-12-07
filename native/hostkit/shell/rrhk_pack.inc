@@ -11,23 +11,46 @@
  * as it is. All little-endian. MIT, Retro-Recomp. */
 
 /* ---- deflate with the fixed codes: what a game's picture and a machine's state need, and short ---- */
-typedef struct { uint8_t *out; size_t at; uint32_t bits; int count; } PackBits;
+typedef struct { uint8_t *out; size_t at; uint64_t bits; int count; } PackBits;
 static void pack_bits(PackBits *b, uint32_t value, int count) {
-    b->bits |= value << b->count; b->count += count;
-    while (b->count >= 8) { b->out[b->at++] = (uint8_t)b->bits; b->bits >>= 8; b->count -= 8; }
+    b->bits |= (uint64_t)value << b->count; b->count += count;
+    if (b->count >= 32) { for (int i = 0; i < 4; ++i) b->out[b->at++] = (uint8_t)(b->bits >> 8 * i); b->bits >>= 32; b->count -= 32; }
 }
-/* Huffman codes go most significant bit first. */
-static void pack_code(PackBits *b, uint32_t code, int count) {
-    uint32_t turned = 0;
-    for (int i = 0; i < count; ++i) turned |= (code >> i & 1u) << (count - 1 - i);
-    pack_bits(b, turned, count);
-}
-static void pack_symbol(PackBits *b, int symbol) {
-    if (symbol < 144) pack_code(b, 0x30u + (uint32_t)symbol, 8);
-    else if (symbol < 256) pack_code(b, 0x190u + (uint32_t)(symbol - 144), 9);
-    else if (symbol < 280) pack_code(b, (uint32_t)(symbol - 256), 7);
-    else pack_code(b, 0xC0u + (uint32_t)(symbol - 280), 8);
-}
+/* Huffman codes go most significant bit first: each fixed code turned once (the save menu's review, S4: the same bits, faster).
+ * 0-287 the literal/length codes, 288-319 the five-bit distance codes. */
+static const uint16_t pack_turned[288 + 32] = {
+    12, 140, 76, 204, 44, 172, 108, 236, 28, 156, 92, 220, 60, 188, 124, 252,
+    2, 130, 66, 194, 34, 162, 98, 226, 18, 146, 82, 210, 50, 178, 114, 242,
+    10, 138, 74, 202, 42, 170, 106, 234, 26, 154, 90, 218, 58, 186, 122, 250,
+    6, 134, 70, 198, 38, 166, 102, 230, 22, 150, 86, 214, 54, 182, 118, 246,
+    14, 142, 78, 206, 46, 174, 110, 238, 30, 158, 94, 222, 62, 190, 126, 254,
+    1, 129, 65, 193, 33, 161, 97, 225, 17, 145, 81, 209, 49, 177, 113, 241,
+    9, 137, 73, 201, 41, 169, 105, 233, 25, 153, 89, 217, 57, 185, 121, 249,
+    5, 133, 69, 197, 37, 165, 101, 229, 21, 149, 85, 213, 53, 181, 117, 245,
+    13, 141, 77, 205, 45, 173, 109, 237, 29, 157, 93, 221, 61, 189, 125, 253,
+    19, 275, 147, 403, 83, 339, 211, 467, 51, 307, 179, 435, 115, 371, 243, 499,
+    11, 267, 139, 395, 75, 331, 203, 459, 43, 299, 171, 427, 107, 363, 235, 491,
+    27, 283, 155, 411, 91, 347, 219, 475, 59, 315, 187, 443, 123, 379, 251, 507,
+    7, 263, 135, 391, 71, 327, 199, 455, 39, 295, 167, 423, 103, 359, 231, 487,
+    23, 279, 151, 407, 87, 343, 215, 471, 55, 311, 183, 439, 119, 375, 247, 503,
+    15, 271, 143, 399, 79, 335, 207, 463, 47, 303, 175, 431, 111, 367, 239, 495,
+    31, 287, 159, 415, 95, 351, 223, 479, 63, 319, 191, 447, 127, 383, 255, 511,
+    0, 64, 32, 96, 16, 80, 48, 112, 8, 72, 40, 104, 24, 88, 56, 120,
+    4, 68, 36, 100, 20, 84, 52, 116, 3, 131, 67, 195, 35, 163, 99, 227,
+    0, 16, 8, 24, 4, 20, 12, 28, 2, 18, 10, 26, 6, 22, 14, 30,
+    1, 17, 9, 25, 5, 21, 13, 29, 3, 19, 11, 27, 7, 23, 15, 31};
+static const uint8_t pack_turned_bits[288 + 32] = {
+    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8,
+    8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+    9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+    9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+    9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9,
+    7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8, 8, 8, 8, 8, 8, 8, 8,
+    5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5};
+static void pack_symbol(PackBits *b, int symbol) { pack_bits(b, pack_turned[symbol], pack_turned_bits[symbol]); }
 static void pack_match(PackBits *b, int length, int distance) {
     static const uint16_t lengths[30] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 259};
     static const uint8_t length_bits[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
@@ -38,12 +61,15 @@ static void pack_match(PackBits *b, int length, int distance) {
     pack_symbol(b, 257 + l);
     if (length_bits[l]) pack_bits(b, (uint32_t)(length - lengths[l]), length_bits[l]);
     while (distance >= distances[d + 1]) ++d;
-    pack_code(b, (uint32_t)d, 5);
+    pack_symbol(b, 288 + d);                  /* its five bits, turned */
     if (d >= 4) pack_bits(b, (uint32_t)(distance - distances[d]), d / 2 - 1);
 }
 /* A zlib stream of `size` bytes into `out`, which holds size * 9 / 8 + 64. Returns its length, 0 without memory. */
+/* CHAIN: 24 candidates, as the screenshots always had (their PNG bytes are the same as before 1.15); 256 packed a sparse state a few
+ * per cent smaller in four times longer (the save menu's review, S4). A development bench of this function, a busy PC, not official:
+ * 8 MiB in 13 ms (zeros) to 225 ms (slowly varying bytes), 1.3 MiB in 2 to 30 ms. */
 static size_t pack_zlib(const uint8_t *in, size_t size, uint8_t *out) {
-    enum { WINDOW = 32768, HASH = 32768, CHAIN = 256, LONGEST = 258 };   /* 256 candidates: a 1.3 MB state in about 30 ms */
+    enum { WINDOW = 32768, HASH = 32768, CHAIN = 24, LONGEST = 258 };
     int32_t *head = (int32_t *)malloc((HASH + WINDOW) * sizeof *head), *before;
     if (!head) return 0;
     before = head + HASH;
@@ -58,9 +84,12 @@ static size_t pack_zlib(const uint8_t *in, size_t size, uint8_t *out) {
             const size_t most = size - at < LONGEST ? size - at : LONGEST;
             int32_t candidate = head[key];
             for (int turn = 0; turn < CHAIN && candidate >= 0 && at - (size_t)candidate <= WINDOW; ++turn) {
-                size_t same = 0;
-                while (same < most && in[(size_t)candidate + same] == in[at + same]) ++same;
-                if (same > best) { best = same; from = (size_t)candidate; if (same == most) break; }
+                const uint8_t *was = in + candidate, *now = in + at;
+                if (was[best] == now[best]) {          /* one that cannot beat the best so far is not compared byte by byte */
+                    size_t same = 0;
+                    while (same < most && was[same] == now[same]) ++same;
+                    if (same > best) { best = same; from = (size_t)candidate; if (same == most) break; }
+                }
                 const int32_t next = before[candidate & (WINDOW - 1)];
                 if (next >= candidate) break;
                 candidate = next;
@@ -74,10 +103,15 @@ static size_t pack_zlib(const uint8_t *in, size_t size, uint8_t *out) {
         }
     }
     pack_symbol(&b, 256);
-    if (b.count) pack_bits(&b, 0, 8 - b.count);
+    while (b.count > 0) { b.out[b.at++] = (uint8_t)b.bits; b.bits >>= 8; b.count -= 8; }
     free(head);
-    uint32_t low = 1, high = 0;
-    for (size_t i = 0; i < size; ++i) { low = (low + in[i]) % 65521; high = (high + low) % 65521; }
+    uint32_t low = 1, high = 0;                /* Adler-32, its sums reduced every 5552 bytes as zlib does */
+    for (size_t left = size, i = 0; left;) {
+        size_t run = left < 5552 ? left : 5552;
+        left -= run;
+        while (run--) { low += in[i++]; high += low; }
+        low %= 65521; high %= 65521;
+    }
     const uint32_t sum = high << 16 | low;
     for (int i = 3; i >= 0; --i) out[b.at++] = (uint8_t)(sum >> 8 * i);
     return b.at;
@@ -165,9 +199,8 @@ static uint8_t *pack_read_file(const wchar_t *path, size_t most, size_t *size) {
     return data;
 }
 /* `parts` written to `path` through a temporary beside it, then put in its place: a failure leaves the old file whole. */
-static bool pack_write_file(const wchar_t *path, const void *const *parts, const size_t *sizes, int count) {
-    static wchar_t spare[PACK_PATH];
-    if (rr_wide_copy(spare, sizeof spare / sizeof *spare, path) || rr_wide_append(spare, sizeof spare / sizeof *spare, L".tmp")) return false;
+static bool pack_write_with(wchar_t *spare, const wchar_t *path, const void *const *parts, const size_t *sizes, int count) {
+    if (rr_wide_copy(spare, PACK_PATH, path) || rr_wide_append(spare, PACK_PATH, L".tmp")) return false;
     FILE *file = rr_fopen(spare, L"wb");
     bool ok = file != NULL;
     for (int i = 0; ok && i < count; ++i) ok = !sizes[i] || fwrite(parts[i], 1, sizes[i], file) == sizes[i];
@@ -175,6 +208,61 @@ static bool pack_write_file(const wchar_t *path, const void *const *parts, const
     if (ok && rr_replace(spare, path)) return true;
     rr_remove(spare);
     return false;
+}
+
+static bool pack_write_file(const wchar_t *path, const void *const *parts, const size_t *sizes, int count) {
+    static wchar_t spare[PACK_PATH];
+    return pack_write_with(spare, path, parts, sizes, count);
+}
+
+/* ---- packing behind the game (the save menu's review, S4) ----
+ * F8 in play: a state or a picture of PACK_BEHIND_BYTES or more is packed on a thread of its own, so the game's frame pays only the
+ * machine's own write and a copy. One run at a time; everything else that reads or writes the kit's states and pictures (F9, the
+ * save menu, the last session, the game's end) waits for it first (pack_wait). Until it is done the file holds the former quick
+ * save: a crash meanwhile keeps that one. */
+enum { PACK_BEHIND_BYTES = 1u << 20, PACK_BEHIND_ITEMS = 2 };
+typedef struct { uint8_t *data; size_t size; uint8_t head[28]; size_t head_size; } PackItem;
+static struct {
+    PackItem item[PACK_BEHIND_ITEMS];
+    wchar_t path[PACK_BEHIND_ITEMS][PACK_PATH];
+    int count;
+    SDL_Thread *thread;
+} pack_behind;
+static int SDLCALL pack_behind_run(void *unused) {
+    static wchar_t spare[PACK_PATH];
+    (void)unused;
+    for (int i = 0; i < pack_behind.count; ++i) {
+        PackItem *item = &pack_behind.item[i];
+        uint8_t *packed = (uint8_t *)malloc(item->size + item->size / 8 + 64);
+        const size_t length = packed ? pack_zlib(item->data, item->size, packed) : 0;
+        const void *parts[2] = {item->head, packed};
+        const size_t sizes[2] = {item->head_size, length};
+        if (!length || !pack_write_with(spare, pack_behind.path[i], parts, sizes, 2))
+            fprintf(stderr, "[host] states: a state or picture could not be packed (the former file is kept)\n");
+        free(packed); free(item->data); item->data = NULL;
+    }
+    return 0;
+}
+/* What F8 left to pack is written: the files are whole after it. */
+static void pack_wait(void) {
+    if (pack_behind.thread) { SDL_WaitThread(pack_behind.thread, NULL); pack_behind.thread = NULL; }
+    else if (pack_behind.count) pack_behind_run(NULL);       /* queued and never started: here */
+    pack_behind.count = 0;
+}
+void rrhk_pack_wait(void) { pack_wait(); }       /* the self-tests, before they read a file F8 wrote */
+/* One file to pack behind the game: `head`, then `data` packed (taken: freed once written). false: not queued, `data` still the caller's. */
+static bool pack_behind_add(const uint8_t *head, size_t head_size, uint8_t *data, size_t size, const wchar_t *path) {
+    if (pack_behind.thread) pack_wait();
+    if (pack_behind.count == PACK_BEHIND_ITEMS || head_size > sizeof pack_behind.item[0].head ||
+        rr_wide_copy(pack_behind.path[pack_behind.count], PACK_PATH, path))
+        return false;
+    PackItem *item = &pack_behind.item[pack_behind.count++];
+    memcpy(item->head, head, head_size); item->head_size = head_size; item->data = data; item->size = size;
+    return true;
+}
+static void pack_behind_start(void) {
+    if (!pack_behind.count || pack_behind.thread) return;
+    if (!(pack_behind.thread = SDL_CreateThread(pack_behind_run, "rrhk-pack", NULL))) pack_wait();     /* no thread: here, now */
 }
 
 /* The packed part of a file, after its `skip` bytes of header, into exactly `size` bytes of `out` (the self-tests read the
@@ -204,21 +292,26 @@ static bool pack_raw_name(wchar_t *raw, size_t capacity, const wchar_t *path) {
  * (`state_deferred`: the Master System and the Game Gear, whose runtime keeps its own quick file and ignores a path it is given)
  * writes its own file as it is and refuses a packed one, which it could only read as its own quick file (the save menu's review,
  * S3): no kit writes one for it, and a packed file that reaches it is never taken for another state. */
-static bool rrhk_state_file(const RrhkMachine *m, const wchar_t *path, bool load) {
+static bool rrhk_state_file_ex(const RrhkMachine *m, const wchar_t *path, bool load, bool behind) {
     static wchar_t raw[PACK_PATH];
+    pack_wait();                                     /* what F8 left to pack is whole first */
     if (!pack_raw_name(raw, sizeof raw / sizeof *raw, path) || (m->state_deferred && !load)) return m->state_file(path, load);
     if (!load) {
         if (!m->state_file(raw, false)) { rr_remove(raw); return false; }
         if (!rr_exists(raw)) return true;            /* saved, and kept its own way: nothing to pack */
         size_t size = 0;
         uint8_t *state = pack_read_file(raw, PACK_STATE_MOST, &size);
+        uint8_t head[PACK_HEAD];
+        memcpy(head, pack_magic, 4);
+        for (int i = 0; i < 4; ++i) { head[4 + i] = (uint8_t)(1u >> 8 * i); head[8 + i] = (uint8_t)((uint32_t)size >> 8 * i); }
+        if (state && behind && size >= PACK_BEHIND_BYTES && pack_behind_add(head, sizeof head, state, size, path)) {
+            rr_remove(raw);                          /* its bytes are in memory: packed and written behind the game */
+            return true;
+        }
         uint8_t *packed = state ? (uint8_t *)malloc(size + size / 8 + 64) : NULL;
         const size_t length = packed ? pack_zlib(state, size, packed) : 0;
         bool ok = false;
         if (length) {
-            uint8_t head[PACK_HEAD];
-            memcpy(head, pack_magic, 4);
-            for (int i = 0; i < 4; ++i) { head[4 + i] = (uint8_t)(1u >> 8 * i); head[8 + i] = (uint8_t)((uint32_t)size >> 8 * i); }
             const void *parts[2] = {head, packed};
             const size_t sizes[2] = {sizeof head, length};
             ok = pack_write_file(path, parts, sizes, 2);
@@ -251,3 +344,4 @@ static bool rrhk_state_file(const RrhkMachine *m, const wchar_t *path, bool load
     free(state);
     return ok;                                       /* damaged or cut: refused, as the machine refuses its own */
 }
+static bool rrhk_state_file(const RrhkMachine *m, const wchar_t *path, bool load) { return rrhk_state_file_ex(m, path, load, false); }

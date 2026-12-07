@@ -113,8 +113,9 @@ static bool saves_swap(const wchar_t *a_state, const wchar_t *a_shot, const wcha
 static void saves_put32(uint8_t *at, uint32_t value) { value = SDL_SwapLE32(value); memcpy(at, &value, 4); }
 static uint32_t saves_get32(const uint8_t *at) { uint32_t value; memcpy(&value, at, 4); return SDL_SwapLE32(value); }
 
-/* The picture the machine shows now, as it made it, packed and written atomically beside a state. false: no picture, the file goes. */
-static bool saves_picture_write(const wchar_t *path) {
+/* The picture the machine shows now, as it made it, packed and written atomically beside a state (behind the game when `behind`
+ * and large, after F8). false: no picture, the file goes. */
+static bool saves_picture_write_ex(const wchar_t *path, bool behind) {
     const RrhkMachine *m = run.machine;
     const uint32_t *pixels = m->pixels ? m->pixels() : NULL;
     const int w = pixels ? m->visible_width() : 0, h = pixels ? m->visible_height() : 0;
@@ -122,15 +123,11 @@ static bool saves_picture_write(const wchar_t *path) {
     if (!pixels || w <= 0 || h <= 0 || w > SAVES_PICTURE_MAX || h > SAVES_PICTURE_MAX || pitch < w) { rr_remove(path); return false; }
     const size_t size = (size_t)w * h * 4;
     uint32_t *flat = (uint32_t *)malloc(size);
-    uint8_t *packed = flat ? (uint8_t *)malloc(size + size / 8 + 64) : NULL;
-    size_t length = 0;
-    if (packed) {
-        for (int y = 0; y < h; ++y) {
-            const uint32_t *in = pixels + (size_t)y * pitch;
-            uint32_t *out = flat + (size_t)y * w;
-            for (int x = 0; x < w; ++x) out[x] = SDL_SwapLE32(in[x] | 0xFF000000u);    /* the alpha byte, never read, packs as one value */
-        }
-        length = pack_zlib((const uint8_t *)flat, size, packed);
+    if (!flat) { rr_remove(path); return false; }
+    for (int y = 0; y < h; ++y) {
+        const uint32_t *in = pixels + (size_t)y * pitch;
+        uint32_t *out = flat + (size_t)y * w;
+        for (int x = 0; x < w; ++x) out[x] = SDL_SwapLE32(in[x] | 0xFF000000u);    /* the alpha byte, never read, packs as one value */
     }
     uint8_t head[28];
     const double shape = rrhk_picture_shape() > 0.0 ? rrhk_picture_shape() : (double)w / h;
@@ -139,6 +136,9 @@ static bool saves_picture_write(const wchar_t *path) {
     saves_put32(head + 4, 2); saves_put32(head + 8, (uint32_t)w); saves_put32(head + 12, (uint32_t)h);
     saves_put32(head + 16, (uint32_t)(shape * 10000.0 + 0.5));
     saves_put32(head + 20, (uint32_t)now); saves_put32(head + 24, (uint32_t)(now >> 32));
+    if (behind && size >= PACK_BEHIND_BYTES && pack_behind_add(head, sizeof head, (uint8_t *)flat, size, path)) return true;
+    uint8_t *packed = (uint8_t *)malloc(size + size / 8 + 64);
+    const size_t length = packed ? pack_zlib((const uint8_t *)flat, size, packed) : 0;
     const void *parts[2] = {head, packed};
     const size_t sizes[2] = {sizeof head, length};
     const bool ok = length && pack_write_file(path, parts, sizes, 2);
@@ -146,9 +146,11 @@ static bool saves_picture_write(const wchar_t *path) {
     if (!ok) rr_remove(path);
     return ok;
 }
+static bool saves_picture_write(const wchar_t *path) { return saves_picture_write_ex(path, false); }
 
 /* A slot as the disk has it now: whether a state is there, and its picture as a texture of the menu's renderer. */
 static void saves_read(SDL_Renderer *ren, int index) {
+    pack_wait();                                    /* F8's quick save and picture, whole first */
     SavesSlot *s = &saves.slot[index];
     static wchar_t path[SAVES_PATH];
     s->read = true; s->state = false; s->w = s->h = 0; s->shape = 0.0; s->time = 0;
@@ -242,6 +244,7 @@ static void saves_leftover(const wchar_t *state, const wchar_t *shot) {
  * spare copies and the machine's unpacked files are only copies, and go. */
 static void saves_clean(void) {
     static wchar_t a[SAVES_PATH], b[SAVES_PATH], c[SAVES_PATH], d[SAVES_PATH];
+    pack_wait();
     static const wchar_t *const spares[] = {L".copy", L".tmp", L".raw", L".new.tmp", L".new.raw", L".new.copy"};
     if (saves.cleaned) return;
     saves.cleaned = true;
@@ -373,8 +376,7 @@ static void saves_load(RrhkRun *r, int slot) {
     const int id = saves_new_id();
     if (!saves_slot_name(state, slot, NULL) || !saves_step_name(kept, id, NULL) || !saves_step_name(kept_shot, id, L".shot")) return;
     if (!rr_exists(state)) { rrhk_notice(rr_tr("Empty slot: nothing to load"), 1800); return; }
-    const bool undoable = rrhk_state_file(m, kept, false);              /* the game as it is now, for Undo */
-    if (undoable) saves_picture_write(kept_shot);
+    const bool undoable = rrhk_state_file(m, kept, false);              /* the game as it is now, for Undo (no picture: none is shown) */
     if (!rrhk_state_file(m, state, true)) {
         saves_step_remove(id);
         rrhk_notice(rr_tr("No compatible quick state to load"), 1800);
@@ -402,7 +404,6 @@ static bool saves_apply(RrhkRun *r, const SavesStep *step) {
     }
     if (!saves_step_name(state, step->id, L".swap") || !saves_step_name(shot, step->id, L".shot.swap")) return false;
     if (!rrhk_state_file(m, state, false)) { rr_remove(state); return false; }      /* the game now: the step's other side */
-    saves_picture_write(shot);
     if (!rrhk_state_file(m, kept, true)) { rr_remove(state); rr_remove(shot); return false; }
     saves_move(state, kept); saves_move(shot, kept_shot);
     saves_loaded(r);
@@ -442,7 +443,7 @@ static void saves_serve(RrhkRun *r) {
 /* F8 wrote the quick save: its picture beside it, for this menu. */
 static void saves_quick_saved(void) {
     static wchar_t shot[SAVES_PATH];
-    if (rrhk_saves_offered() && saves_slot_name(shot, 0, L".shot")) saves_picture_write(shot);
+    if (rrhk_saves_offered() && saves_slot_name(shot, 0, L".shot")) saves_picture_write_ex(shot, true);
     saves_forget(0);
 }
 

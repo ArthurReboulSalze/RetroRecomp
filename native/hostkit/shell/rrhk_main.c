@@ -634,7 +634,7 @@ static bool begin_frame(RrhkRun *r) {
     if (fast != r->fast) { r->fast = fast; r->next = now_ticks(); rrhk_audio_pause_output(r); }
     if (r->pending_state && m->state_ready()) {
         bool load = r->pending_state == 2;
-        bool ok = rrhk_state_file(m, r->state_path, load);
+        bool ok = rrhk_state_file_ex(m, r->state_path, load, !load);      /* a large F8 state packs behind the game (review S4) */
         r->pending_state = 0;
         if (m->state_deferred) {
             /* The machine services the request at its own safe boundary and reports with rrhk_state_done. */
@@ -648,6 +648,7 @@ static bool begin_frame(RrhkRun *r) {
             if (ok) { rrhk.menu = rrhk.parent_menu = 0; rrhk.capturing = 0; }
             if (ok && load) state_loaded(r);
             if (ok && !load) saves_quick_saved();      /* the save menu shows the quick save with its picture */
+            pack_behind_start();
         }
     }
     saves_serve(r);                    /* the save menu's request, at the same safe boundary */
@@ -938,6 +939,7 @@ static void close_run(RrhkRun *r) {
     rr_feedback_close_screen(r->ren);
     remember_window();
     shot_close();
+    pack_wait();                     /* F8's packing behind the game, whole before the game ends */
     saves_close();
     rrhk_audio_close(r);
     rrhk_rumble_stop();

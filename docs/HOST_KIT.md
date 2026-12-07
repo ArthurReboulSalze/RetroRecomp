@@ -1548,7 +1548,12 @@ X68000 too, without asking again**.
   unpacked beside the state for a load (`<state>.raw`) and checked by its Adler-32. A file without « RRZS » (saved before) is read
   as it is; a machine whose state is served later (`state_deferred`: the Master System, the Game Gear) writes its own file unpacked and
   refuses a packed one before its runtime reads anything (its runtime keeps its own quick file and ignores the path it is given). A 264 KB NES state becomes about
-  5 KB, a 1.3 MB Super Nintendo state about 170 KB, a picture about 15 KB, in tens of milliseconds at most. The menu draws it with nearest-neighbour scaling and that shape. Undo and Redo hold up to
+  5 KB, a 1.3 MB Super Nintendo state about 170 KB, a picture about 15 KB. The packing takes a few milliseconds for a small state
+  and grows with its size and content: on a development bench (a busy PC, not an official figure), 1.3 MB in 2 to 30 ms and 8 MB
+  in 15 to 200 ms. So F8 in play packs a state or a picture of 1 MB or more on a thread of its own (the game's frame pays only the
+  machine's own write and a copy); F9, the menu, the last session and the game's end wait for it first, and a crash before it is
+  written keeps the former quick save. A load's Undo step keeps no picture (none is shown). The packer looks at 24 earlier places
+  for each match, as the screenshots always did. The menu draws it with nearest-neighbour scaling and that shape. Undo and Redo hold up to
   sixteen steps of the run, each its own inverse: a save's step swaps the slot's files with the ones it replaced (files only, at once);
   a load's step saves the game as it is now and loads the one kept before the load (`<state>.undo<N>`; served at the boundary, then
   back to the game like F9). A new step drops what Redo held; Undo's files are removed when the game ends (not when a machine reopens in the same process). A slot is whole at every moment of a save, an Undo or a Redo (the review's S1): the new state is written beside it, the former one copied for Undo, then the new one renamed over the slot, so a crash or a kill leaves its former state or its new one. What a run that ended early left (a step's state, a new state not yet renamed in) is sorted at the next run's first step: removed when a slot holds the same bytes, else kept aside as `<state>.kept<N>`, never removed by the kit; the spare copies go. Offered out
