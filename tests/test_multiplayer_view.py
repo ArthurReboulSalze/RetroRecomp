@@ -466,7 +466,7 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertEqual(view.launch_hint.cget('text'), tr('mp_wait_host', 'fr'))
         view.action.press()
         self.assertEqual(view.controller.calls[-1], ('ready', True))
-        self.assertEqual((view.action.state_['look'], view.action.texts()[0]), ('green', tr('mp_ready_on', 'fr').upper()))
+        self.assertEqual((view.action.state_['look'], view.action.texts()[0]), ('green', tr('mp_ready_on', 'fr').upper().replace(' !', '!')))
         self.feed(view, self.roster([host, dict(me, ready=True)], me=2))
         self.assertEqual(view.action.texts()[1], tr('mp_ready_cancel_note', 'fr'))
         view.action.press()
@@ -476,7 +476,7 @@ class MultiplayerWindowTest(unittest.TestCase):
         calls = len(view.controller.calls)
         self.feed(view, self.roster([host, dict(me, check='other')], me=2))
         self.assertEqual((view.action.state_['look'], view.action.texts()),
-                         ('refused', (tr('mp_blocked', 'fr'), tr('mp_ready_blocked', 'fr'))))
+                         ('refused', (tr('mp_blocked', 'fr').upper(), tr('mp_ready_blocked', 'fr'))))   # every Latin word in capitals
         view.action.press()
         self.assertEqual(len(view.controller.calls), calls)
         self.feed(view, {'event': 'host_gone', 'detail': 'the host closed the room', 'code': 'closed'})
@@ -1106,6 +1106,112 @@ class MultiplayerWindowTest(unittest.TestCase):
         repaint(top)
         self.assertEqual(str(canvas.cget('bg')), '#123456')
         top.destroy()
+
+
+class PixelButtonTests(unittest.TestCase):
+    """The room's big button in pixel art (Arthur's pick A, 7 Dec 2026), checked with the interface specialist: whole pixels at any
+    scale, the theme's own colours, every word readable, a focus ring, every script."""
+
+    def setUp(self):
+        from retrorecomp import themes
+        self.addCleanup(themes.select, themes.select('retro'))
+
+    def test_the_face_is_a_whole_multiple_of_its_grid_never_a_fraction(self):
+        from retrorecomp.rounded_ui import PIXEL_GRID, pixel_face
+        for unit in (2, 3, 4):
+            picture = pixel_face(unit, 'gold', 'play', '#2a2a2a', False)
+            self.assertEqual(picture.size, (PIXEL_GRID * unit,) * 2)
+            for y in range(0, picture.height, unit):         # every grid pixel is a unit x unit block of one colour
+                for x in range(0, picture.width, unit):
+                    block = {picture.getpixel((x + dx, y + dy)) for dx in range(unit) for dy in range(unit)}
+                    self.assertEqual(len(block), 1, (unit, x, y))
+
+    def test_the_states_take_the_themes_colours_and_every_word_reads(self):
+        from retrorecomp import themes
+        from retrorecomp.rounded_ui import PIXEL_GRID, pixel_face, rgb, state_colours
+        centre = PIXEL_GRID // 2
+        for name in themes.PRESETS:
+            themes.select(name)
+            palette = themes.PALETTE
+            for look, key in (('gold', 'gold'), ('green', 'green'), ('grey', 'disabled'), ('refused', 'error')):
+                face, _ink, word = state_colours(look)
+                self.assertEqual(face, palette[key], (name, look))
+                picture = pixel_face(1, look, 'play', palette['card'], False)
+                self.assertEqual(picture.getpixel((centre + 8, centre + 8)), rgb(palette[key]), (name, look))
+                self.assertGreaterEqual(themes.contrast_ratio(word, palette['card']), 4.5, (name, look))
+            self.assertEqual(state_colours('grey')[2], palette['muted'], 'waiting is information: the muted text colour')
+
+    def test_the_focus_is_a_one_pixel_ring_in_the_themes_text_colour(self):
+        from retrorecomp import themes
+        from retrorecomp.rounded_ui import PIXEL_GRID, pixel_face, rgb
+        ring = (PIXEL_GRID // 2, 0)
+        self.assertEqual(pixel_face(1, 'gold', 'play', '#2a2a2a', True).getpixel(ring), rgb(themes.PALETTE['text']))
+        self.assertEqual(pixel_face(1, 'gold', 'play', '#2a2a2a', False).getpixel(ring), rgb('#2a2a2a'))
+
+    def test_a_latin_word_in_capitals_another_script_as_the_catalogue_writes_it(self):
+        from retrorecomp.rounded_ui import shown_word
+        self.assertEqual(shown_word('Prêt !'), 'PRÊT!', 'no hole before « ! » in the fixed-width pixel font')
+        self.assertEqual(shown_word('Запустить'), 'Запустить', 'the font subsets hold the catalogue\'s own characters')
+        self.assertEqual(shown_word('準備OK'), '準備OK')
+
+    def test_no_word_runs_into_its_caption_in_any_language_or_state(self):
+        """The interface specialist's check (7 Dec 2026): « JE SUIS PRÊT », « IN THE MATCH », « ICH BIN BEREIT » wrapped into the
+        caption, and a 3-line Japanese caption ran past the canvas. Every language, every state the room shows, at 100 % and
+        150 % (Linux): the word above its caption, the caption inside the canvas, and one height for every state."""
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest('no display')
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        from retrorecomp import ui_fonts
+        from retrorecomp.i18n import LANGUAGES
+        from retrorecomp.rounded_ui import RoundButton
+        ui_fonts.load_fonts()
+        states = (('gold', 'play', 'mp_launch', 'mp_go_note'), ('gold', 'tick', 'mp_ready_go', 'mp_ready_note'),
+                  ('green', 'tick', 'mp_ready_on', 'mp_ready_cancel_note'), ('refused', 'stop', 'mp_blocked', 'mp_ready_blocked'),
+                  ('grey', 'play', 'mp_state_playing', 'mp_launch_wait_ready'))
+        for diameter in (132, 198):
+            for language in LANGUAGES:
+                button = RoundButton(root, diameter=diameter, bg='#2a2a2a', font=ui_fonts.family(language),
+                                     caption_width=190 * diameter // 132)
+                height = int(button['height'])
+                for look, icon, word, caption in states:
+                    button.set(look=look, icon=icon, text=tr(word, language), caption=tr(caption, language, names='ThinkPad'))
+                    root.update_idletasks()
+                    label, under = button.bbox('label'), button.bbox('caption')
+                    where = (diameter, language, word)
+                    self.assertLessEqual(label[3], under[1], where)
+                    self.assertLessEqual(under[3], height, where)
+                    self.assertEqual(int(button['height']), height, 'the room never jumps between states')
+                # a check's detail (check_text) can be far longer: cut to the three reserved lines, with « … »
+                joiner = '' if language in ('ja', 'zh') else ' '
+                button.set(look='refused', icon='stop', text=tr('mp_blocked', language), caption=joiner.join(
+                    [tr('mp_ready_blocked', language)] * 4))
+                root.update_idletasks()
+                self.assertLessEqual(button.bbox('caption')[3], height, (diameter, language, 'long caption'))
+                self.assertTrue(button.texts()[1].endswith('…'), (diameter, language))
+                button.destroy()
+
+    def test_only_a_press_on_the_face_of_a_pressable_state_counts(self):
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest('no display')
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        from retrorecomp.rounded_ui import RoundButton
+        pressed = []
+        button = RoundButton(root, diameter=132, bg='#2a2a2a', font='Segoe UI', command=lambda: pressed.append(1))
+        self.assertEqual((button.unit, button.d), (3, 132))
+        button.set(look='grey', icon='wait', text='Lancer')
+        button.press()
+        button.set(look='gold', icon='play', text='Lancer')
+        centre = (int(button['width']) // 2, button.margin + button.d // 2)
+        button.click(type('Event', (), {'x': centre[0], 'y': centre[1]}))
+        button.click(type('Event', (), {'x': 0, 'y': 0}))
+        self.assertEqual(pressed, [1])
+        self.assertEqual(button.texts()[0], 'LANCER')
 
 
 if __name__ == '__main__':

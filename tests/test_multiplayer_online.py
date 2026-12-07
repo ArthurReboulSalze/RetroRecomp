@@ -415,6 +415,29 @@ class PublishTests(unittest.TestCase):
             self.assertNotEqual(probed[0], first[0], 'the next round starts further on')
         self.assertEqual(service.pings.get(rooms[0].room), 30)
 
+    def test_the_publish_card_comes_back_and_the_right_column_scrolls_rather_than_cutting(self):
+        """Arthur's room window (7 Dec 2026): the card hidden once (the room was not an Internet one yet) comes back under the
+        key; the right column shows its scrollbar when its cards are taller than the window, never cuts them off."""
+        view = self.host()
+        view.controller.model.internet = False
+        view.publish_draw()
+        self.assertFalse(view.publish_card.winfo_manager())
+        view.controller.model.internet = True
+        view.publish_draw()
+        self.assertEqual(view.publish_card.winfo_manager(), 'pack')
+        self.assertEqual(view.publish_card.pack_info()['in'], view.invite_card.master)
+        view.window.deiconify()
+        view.show('lobby')
+        view.window.minsize(1, 1)                       # below the window's own minimum, to make it overflow
+        view.window.geometry('900x420')
+        self.root.update()
+        bar = view.right_scroller.scroll_bar
+        self.assertTrue(bar.winfo_ismapped(), 'too short for the key and the publish card: a scrollbar')
+        view.window.geometry('900x1400')
+        self.root.update()
+        self.root.update()
+        self.assertFalse(bar.winfo_ismapped(), 'room for everything: no scrollbar')
+
     def test_the_guest_turned_away_hears_the_figure(self):
         view = self.window()
         view.show('join')

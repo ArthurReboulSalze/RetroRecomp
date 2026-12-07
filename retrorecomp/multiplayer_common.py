@@ -48,7 +48,7 @@ REACH = {'probing': ('mp_reach_probing', 'muted'), 'upnp': ('mp_reach_upnp', 'gr
 PATHS = ('lan', 'ipv4', 'ipv6')
 KEY_ERRORS = {'typo': 'mp_error_key_typo', 'other_version': 'mp_error_key_version', 'code_typo': 'mp_error_code_typo'}
 
-WIDTH, HEIGHT = 900, 660
+WIDTH, HEIGHT = 940, 740
 CARD, CARD2, DEEP = COLORS['card'], COLORS['card2'], COLORS['field']
 BG = COLORS['background']
 # The Internet warnings' box: the default look keeps its warm brown; another theme washes its own accent faintly into the
@@ -71,6 +71,54 @@ def internet_ready():
     """True once the netplay package says its Internet room works (`lobby_client.INTERNET`)."""
     from .netplay import lobby_client
     return getattr(lobby_client, 'INTERNET', False) is True
+
+
+def scroll_column(parent, bg, max_height=None):
+    """A frame that scrolls vertically once its content is taller than its room (Arthur's room window, 7 Dec 2026: nothing
+    cut off). A thin scrollbar shows only then; the wheel scrolls it while the pointer is over it. `max_height`: the column
+    is as tall as its content up to that, then scrolls (a list that grows). Returns (outer frame to pack, inner frame to fill)."""
+    from tkinter import ttk
+    import tkinter as tk
+    outer = tk.Frame(parent, bg=bg)
+    canvas = tk.Canvas(outer, bg=bg, highlightthickness=0, borderwidth=0, yscrollincrement=20)
+    bar = ttk.Scrollbar(outer, orient='vertical', command=canvas.yview, style='Slim.Vertical.TScrollbar')
+    canvas.configure(yscrollcommand=bar.set)
+    canvas.pack(side='left', fill='both', expand=True)
+    inner = tk.Frame(canvas, bg=bg)
+    item = canvas.create_window(0, 0, window=inner, anchor='nw')
+
+    def fit(event=None):
+        try:
+            need = inner.winfo_reqheight()
+            if max_height is not None and int(canvas.cget('height')) != min(need, max_height):
+                canvas.configure(height=min(need, max_height))
+            width, room = canvas.winfo_width(), canvas.winfo_height()
+            canvas.itemconfigure(item, width=width)
+            canvas.configure(scrollregion=(0, 0, width, need))
+            if need <= room + 1:
+                if bar.winfo_ismapped():
+                    bar.pack_forget()
+                canvas.yview_moveto(0)
+            elif not bar.winfo_ismapped() and room > 1:
+                bar.pack(side='right', fill='y', padx=(4, 0), before=canvas)
+        except tk.TclError:
+            pass
+
+    def wheel(event):
+        try:
+            widget = outer.winfo_containing(event.x_root, event.y_root)
+        except (KeyError, tk.TclError):
+            return
+        while widget is not None and widget is not outer:
+            widget = getattr(widget, 'master', None)
+        if widget is outer and bar.winfo_ismapped():
+            canvas.yview_scroll(-3 if event.delta > 0 else 3, 'units')
+
+    canvas.bind('<Configure>', fit)
+    inner.bind('<Configure>', fit)
+    outer.winfo_toplevel().bind('<MouseWheel>', wheel, add='+')
+    outer.scroll_canvas, outer.scroll_bar = canvas, bar
+    return outer, inner
 
 
 def open_firewall_settings():

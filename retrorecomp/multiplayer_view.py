@@ -102,7 +102,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         window.title(self.tr('mp_title'))
         window.configure(bg=BG)
         center_dialog(window, app.app, WIDTH, HEIGHT)
-        window.minsize(*fit_size(window, 820, 600))
+        # the smallest size at which nothing of the room is cut off (its columns scroll below it): Arthur's room, 7 Dec 2026
+        window.minsize(*fit_size(window, 880, 700))
         window.protocol('WM_DELETE_WINDOW', self.ask_close)
         # back to the front (from Windows' firewall page, say): a firewall read as blocking is read again soon
         window.bind('<FocusIn>', lambda event: self.firewall_focus(event), add='+')

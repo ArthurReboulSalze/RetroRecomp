@@ -454,15 +454,15 @@ class MultiplayerOnline:
         for kind, key in (('on_request', 'mp_publish_request'), ('public', 'mp_publish_public')):
             ttk.Radiobutton(kinds, text=self.tr(key), value=kind, variable=self.publish_kind, style='MpCard.TRadiobutton',
                             command=self.publish_kind_changed).pack(side='left', padx=(0, 10))
-        options = tk.Frame(card, bg=bg)
-        options.pack(anchor='w', pady=(4, 0))
+        options = tk.Frame(card, bg=bg)                         # one choice a line: nothing cut off at the column's width
+        options.pack(anchor='w', fill='x', pady=(4, 0))
         self.label(options, 'mp_publish_max_ping', muted=True, size=9, bg=bg).pack(side='left')
         self.publish_ping = tk.StringVar()
-        ttk.Entry(options, textvariable=self.publish_ping, width=6).pack(side='left', padx=(6, 12))
+        ttk.Entry(options, textvariable=self.publish_ping, width=6).pack(side='left', padx=(6, 0))
         self.publish_watch = tk.BooleanVar(value=True)
-        self.publish_watch_box = ttk.Checkbutton(options, text=self.tr('mp_publish_spectators'), variable=self.publish_watch,
+        self.publish_watch_box = ttk.Checkbutton(card, text=self.tr('mp_publish_spectators'), variable=self.publish_watch,
                                                  style='MpCard.TCheckbutton')
-        self.publish_watch_box.pack(side='left')
+        self.publish_watch_box.pack(anchor='w', pady=(4, 0))
         self.publish_note = self.label(card, text='', muted=True, size=9, bg=bg, wrap=240)
         self.publish_note.pack(anchor='w', pady=(4, 0))
         tk_later.follow(self.window, self.publish_ping, lambda *unused: self.publish_apply())
@@ -572,6 +572,8 @@ class MultiplayerOnline:
             if self.publish_card.winfo_ismapped():
                 self.publish_card.pack_forget()
             return
+        if not self.publish_card.winfo_manager():       # hidden once (the room was not an Internet one yet): back under the key
+            self.publish_card.pack(fill='x', pady=(10, 0), after=self.invite_card)
         reason = self.publish_reason(model)
         on = self.publish_copy(model)           # a room that stopped being reachable, a late join now offered...
         if on and (self.online is None or self.online.listing is None):
