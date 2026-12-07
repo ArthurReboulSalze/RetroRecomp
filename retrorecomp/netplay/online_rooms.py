@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import email.utils
 import http.client
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -300,6 +301,7 @@ class HostListing:
                                             # for it: the next failures send none, until a good read
         self.closed = False                 # withdraw_now ran: a publish that lands after it is withdrawn at once
         self.closed_token = None            # the token withdraw_now read (a sign-out drops it before the publish lands)
+        self.handover = threading.Lock()    # `closed` and `room` change together: withdraw_now runs on another thread
         self.listed_as = None               # what the publish told the site beyond the beat's fields (kind, port, ...)
 
     # ---- the caller's side ----
@@ -317,9 +319,10 @@ class HostListing:
     def withdraw_now(self, token: str | None = None) -> None:
         """The converter exits, or the account signs out (its token, read before it is dropped): one withdraw, the short
         exit timeout, no retry (expiry is the backstop). A publish still in flight is withdrawn when it lands."""
-        self.closed = True
-        self.closed_token = token = token or self.site.token()
-        room, self.room = self.room, None
+        token = token or self.site.token()
+        with self.handover:
+            self.closed, self.closed_token = True, token
+            room, self.room = self.room, None
         self.state, self.want_withdraw = 'idle', False
         if room is not None:
             _api_quick(self.site, 'DELETE', f'netplay/rooms/{room}', token, self.public)
@@ -416,11 +419,15 @@ class HostListing:
                 raise SiteRefused(200, 'bad_answer')
         except (SiteDown, SiteRefused) as error:
             return self._refused(now, self.publish, error)
-        if self.closed:                     # the converter closed while this publish was in flight (review S2)
+        with self.handover:                 # the room is set only if withdraw_now has not run: one of the two withdraws it
+            closed = self.closed
+            if not closed:
+                self.room = answer['room']
+        if closed:                          # the converter closed while this publish was in flight (review S2, third pass a)
             self.publish.ok(now)
             _api_quick(self.site, 'DELETE', f'netplay/rooms/{answer["room"]}', self.closed_token, public)
             return True
-        self.room, self.inbox, self.public = answer['room'], answer['inbox'], public
+        self.inbox, self.public = answer['inbox'], public
         self.listed_as = self._listed_fields(fields)
         self.inbox_since, self.inbox_n, self.seen, self.inbox_missing = None, None, set(), False
         self.sent = self._beat_fields(fields)

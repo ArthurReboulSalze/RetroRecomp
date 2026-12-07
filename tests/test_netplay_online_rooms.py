@@ -437,14 +437,51 @@ class SecondReviewTests(Base):
         self.assertEqual((flow.state, flow.last), ('failed', 'busy'))
 
     def test_a_bad_inbox_file_beats_once_until_a_good_read(self):
-        """F4: a file that does not parse resyncs with ONE beat, not one per failed read."""
+        """F4: a file that does not parse resyncs with ONE beat, not one per failed read. The keep-alive is the sparsest the
+        contract allows (240 s), so that a beat per failed read (every 60 s at most, once backed off) cannot hide in it."""
+        self.site.beat_seconds = 240
         listing = online_rooms.HostListing(self.host, lambda: offer(), jitter=lambda: 0.5)
         listing.start()
         listing.step(0.0)
+        self.assertEqual(listing.beat.interval, 240)
         self.site.override['inbox'] = (200, b'not json', {})
         beats = self.site.counts['beat']
         self.run_for(MINUTES * 60, listing.step, start=1.0)
-        self.assertLessEqual(self.site.counts['beat'] - beats, MINUTES + 1, 'the keep-alive, plus one')
+        bad = self.site.counts['inbox']
+        self.assertGreaterEqual(bad, 8, 'the bad file was read again and again')
+        self.assertLessEqual(self.site.counts['beat'] - beats, 1 + MINUTES * 60 // 240, 'one resync beat, then the keep-alive')
+        del self.site.override['inbox']                 # a good read ends it; the next bad file resyncs once more
+        self.run_for(120, listing.step, start=MINUTES * 60.0 + 1)
+        self.assertFalse(listing.inbox_missing)
+        self.site.override['inbox'] = (200, b'not json', {})
+        beats = self.site.counts['beat']
+        self.run_for(120, listing.step, start=MINUTES * 60.0 + 121)
+        self.assertEqual(self.site.counts['beat'] - beats, 1)
+
+    def test_a_publish_that_lands_with_a_withdraw_on_another_thread_leaves_no_room(self):
+        """Third pass (a): withdraw_now on the sign-out's thread, between the publish's answer and the room being set."""
+        listing = online_rooms.HostListing(self.host, lambda: offer())
+        listing.start()
+        real = listing.handover
+
+        class Race:
+            """The handover lock, with the other thread's withdraw_now run just before the publish takes it."""
+            first = True
+
+            def __enter__(self):
+                if Race.first:
+                    Race.first = False
+                    listing.handover = real
+                    listing.withdraw_now()
+                    listing.handover = self
+                return real.__enter__()
+
+            def __exit__(self, *exc):
+                return real.__exit__(*exc)
+        listing.handover = Race()
+        listing.step(0.0)
+        self.assertIsNone(listing.room)
+        self.assertEqual((self.site.counts['publish'], self.site.counts['withdraw'], self.site.rooms), (1, 1, {}))
 
 
 class ReviewHostileRowTests(Base):
