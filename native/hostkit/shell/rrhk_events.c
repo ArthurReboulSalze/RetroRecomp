@@ -615,8 +615,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_rewind_cycle();                 /* D53 */
         } else if (key == RRHK_KEY_START_HELP && from_row) {
             rrhk_toggle_start_help();
-        } else if (key == SDL_SCANCODE_F4) {
-            rrhk_cycle_display();
+        } else if (key == SDL_SCANCODE_F4 && (from_row || !(event.key.keysym.mod & KMOD_ALT))) {
+            rrhk_cycle_display();       /* never Alt+F4: that closes the window (SDL queues the close first), nothing else */
         } else if (m->key_event && m->key_event(&rrhk, key, &run->running)) {
             /* a machine key (Neo Geo F5, F11) */
         } else if (key == SDL_SCANCODE_F6) {

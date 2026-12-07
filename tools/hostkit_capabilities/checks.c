@@ -899,7 +899,16 @@ static void alt_enter_script(void) {
     case 5: CHECK(ui->menu == RRHK_MENU_HUB); alt_enter(); break;
     case 6: CHECK(ui->menu == RRHK_MENU_HUB && ui->fullscreen == 2); alt_enter(); key(SDL_SCANCODE_F2); break;      /* Fit again, no tile opened */
     case 7: CHECK(ui->menu == 0 && ui->fullscreen == 0); whole_keyboard = true; alt_enter(); break;
-    case 8: CHECK(ui->fullscreen == 0); whole_keyboard = false; stop = true; break;
+    case 8: {   /* Alt+F4 closes the window and does nothing else: never a display mode cycled and saved on the way out */
+        CHECK(ui->fullscreen == 0); whole_keyboard = false;
+        SDL_Event event;
+        memset(&event, 0, sizeof event);
+        event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED; event.key.keysym.scancode = SDL_SCANCODE_F4;
+        event.key.keysym.sym = SDLK_F4; event.key.keysym.mod = KMOD_LALT;
+        SDL_PushEvent(&event);
+        break;
+    }
+    case 9: CHECK(ui->fullscreen == 0 && ini(L"Test3D.Video", L"fullscreen_mode") == 2); stop = true; break;
     default: break;
     }
 }
@@ -2985,7 +2994,7 @@ int main(int argc, char **argv) {
     CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"0", rrhk_ui()->ini_file));      /* (the runs before used F4); no mode: the pixel-perfect one */
     begin(alt_enter_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 9);
+    CHECK(step >= 10);
     begin(alt_enter_again);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     rrhk_bind(&plain); rrhk_load_bindings();
