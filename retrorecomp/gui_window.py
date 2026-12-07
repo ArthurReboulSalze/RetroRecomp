@@ -32,6 +32,7 @@ from .gui_drawing import (
 )
 from . import tk_later
 
+LEAST_HEIGHT = 530             # the main window's least height, 96 dpi (was 640; Arthur, 7 December 2026)
 HELP_SCREEN_SHARE = 0.6        # the Help window's height at most, of the screen's usable height (Arthur, 7 December 2026)
 
 
@@ -45,7 +46,12 @@ class WindowMixin:
         # window's edge off it.
         room_width, room_height = screen_room(app)
         width = min(max(fit_screen(app, 1060, room_width), self.toolbar.winfo_reqwidth() + 72), room_width)
-        app.minsize(width, fit_screen(app, 640, room_height))
+        app.minsize(width, self.least_height())
+
+    def least_height(self):
+        """The window's least height: LEAST_HEIGHT (Arthur, 7 December 2026: about 17 % under the former 640), scaled, never beyond
+        the screen's room. On the way down the left panel's tip goes first, then the log gives way (gui_panel.TALL_AREA)."""
+        return fit_screen(self.app, LEAST_HEIGHT, screen_room(self.app)[1])
 
     def layout_empty_state(self, event):
         # Keep the empty-list hint below the heading even on small screens.

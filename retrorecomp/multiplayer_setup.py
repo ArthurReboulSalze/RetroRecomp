@@ -11,6 +11,7 @@ from tkinter import ttk
 
 from .themes import PALETTE as COLORS
 from . import tk_later
+from .ui_fonts import scaled
 from .multiplayer_common import (INTROS, SHARINGS, LINK, ADDRESSES_S, ADAPTER_KINDS, KEY_ERRORS, CARD, DEEP, BG, WARN,
                                  open_firewall_settings, handheld)
 
@@ -73,8 +74,13 @@ class MultiplayerSetup:
             card = self.card(cards, padding=20)
             card.grid(row=0, column=column, sticky='nsew', padx=(0, 10) if column < len(choices) - 1 else 0)
             tk.Label(card, image=self.picture('icon', icon, COLORS['gold_hover'], CARD, 34), bg=CARD).pack(anchor='w')
-            self.label(card, title, size=14, bold=True, bg=CARD).pack(anchor='w', pady=(10, 4))
-            self.label(card, note, muted=True, bg=CARD, wrap=240).pack(anchor='w')
+            heading = self.label(card, title, size=14, bold=True, bg=CARD, wrap=200)
+            heading.pack(anchor='w', pady=(10, 4))
+            line = self.label(card, note, muted=True, bg=CARD, wrap=200)
+            line.pack(anchor='w')
+            # the four cells share the window's width: their title and line wrap at the cell's own width, never cut off
+            card.bind('<Configure>', lambda event, labels=(heading, line): [
+                label.configure(wraplength=max(1, event.width - 2 * scaled(event.widget, 20))) for label in labels], add='+')
             bar = tk.Frame(card, bg=CARD)
             bar.pack(anchor='w', pady=(14, 0))
             action = ttk.Button(bar, text=self.tr(button), style='MpGold.TButton', command=command)

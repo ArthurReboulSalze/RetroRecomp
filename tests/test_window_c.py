@@ -1,6 +1,7 @@
 """Conversion mode's window, as Arthur chose it on 6 December 2026 (sheet 01, version C): the left panel with its big drawn buttons,
 the one place of the window's information text, the small spinning circle (the same in Play mode), the log under a handle, and the
 « Visible » toggle beside Multiplayer. The real window is built withdrawn, its data in a temporary folder: no ROM, no game."""
+import sys
 import time
 import tkinter as tk
 import unittest
@@ -33,8 +34,8 @@ class ConversionPanel(ToolbarWindow):
                     if str(widget.cget('textvariable') if 'textvariable' in widget.keys() else '') in (str(app.status), str(app.detail))]
         self.assertEqual(carriers, [])                          # neither the status line nor the game's line has a label of its own
         shown = [widget for widget in all_widgets(self.root)
-                 if 'textvariable' in widget.keys() and str(widget.cget('textvariable')) == str(app.info)]
-        self.assertEqual(shown, [app.info_label])
+                 if 'textvariable' in widget.keys() and str(widget.cget('textvariable')) in (str(app.info), str(app.info_shown))]
+        self.assertEqual(shown, [app.info_label])              # it shows the text whole, or cut with « … » on a short window
         # just below the conversions count (the indicator), in the left panel
         self.assertIs(app.info_label.master, app.side_panel)
         self.assertIs(app.queue_pill.master, app.side_panel)
@@ -292,6 +293,126 @@ class PanelFoot(ToolbarWindow):
         for _ in range(4):
             self.root.update()
         self.assertTrue(app.tips_cell.winfo_ismapped() and app.video_box.winfo_ismapped())
+
+
+class ShortWindow(ToolbarWindow):
+    """Arthur, 7 December 2026: the window's least height about 15-20 % under the former 640. On the way down the left panel's
+    tip goes first, then the log gives way (the list keeping its share), then the window stops; nothing overlaps or is cut, in
+    the eight languages (a long text at the left keeps its first lines and « … »)."""
+
+    LONG = ('Wonder Boy III - The Dragon\'s Trap · Master System · NTSC · 256 Ko. ' * 6).strip()
+
+    def at(self, height, width=1100):
+        self.root.geometry(f'{width}x{height}+0+0')
+        for _ in range(4):
+            self.root.update()
+        app = self.app
+        def bottom(widget):
+            return widget.winfo_rooty() + widget.winfo_height()
+        return SimpleNamespace(
+            height=self.root.winfo_height(), tips=bool(app.tips_cell.winfo_ismapped()), log=app.log_height(),
+            list=app.list_pane.winfo_height(), area_bottom=bottom(app.queue_area), video_top=app.video_box.winfo_rooty(),
+            video_bottom=bottom(app.video_box), info_bottom=bottom(app.info_label), info_height=app.info_label.winfo_height(),
+            footer_bottom=bottom(app.footer_bar), window_bottom=self.root.winfo_rooty() + self.root.winfo_height())
+
+    def test_the_least_height_is_about_a_sixth_under_640_and_the_window_stops_there(self):
+        from retrorecomp.gui_window import LEAST_HEIGHT
+        from retrorecomp.ui_fonts import scaled
+        app = self.app
+        show(self.root, app)
+        app.fit_minimum_width()
+        self.assertTrue(0.80 * 640 <= LEAST_HEIGHT <= 0.85 * 640, LEAST_HEIGHT)
+        self.assertEqual(app.least_height(), scaled(self.root, LEAST_HEIGHT))
+        self.assertEqual(self.root.wm_minsize()[1], app.least_height())
+        if sys.platform == 'win32':                     # a window manager holds the minimum (a bare X server may not)
+            self.assertEqual(self.at(300).height, app.least_height())       # asked smaller: it stops at its least
+
+    def test_the_tip_goes_first_then_the_log_gives_way(self):
+        from retrorecomp.gui_panel import LOG_MIN
+        from retrorecomp.gui_window import LEAST_HEIGHT
+        from retrorecomp.ui_fonts import scaled
+        app = self.app
+        show(self.root, app)
+        app.selection_changed = lambda *args, **kwargs: None     # the queue's own line never replaces the test's
+        app.detail.set('One game line')                         # a short text: the tip would fit beside it
+        app.log_share = 0.5
+        tall = self.at(940)
+        self.assertTrue(tall.tips)
+        self.assertAlmostEqual(tall.list, tall.log, delta=2)                  # the share, as the player left it
+        tip_gone = None
+        for height in range(900, scaled(self.root, LEAST_HEIGHT) - 1, -10):
+            step = self.at(height)
+            if not step.tips and tip_gone is None:
+                tip_gone = height
+            if tip_gone is not None:
+                self.assertFalse(step.tips, height)                           # gone, it stays gone on the way down
+            if step.log < step.list - 2:                                      # the log gave way (below its share)...
+                self.assertIsNotNone(tip_gone, height)                        # ...only once the tip had gone
+            self.assertLessEqual(step.video_bottom, step.area_bottom, height)
+            self.assertLessEqual(step.info_bottom, step.video_top, height)
+            self.assertLessEqual(step.footer_bottom, step.window_bottom, height)
+        least = self.at(300)
+        self.assertLess(least.log, least.list)                                # the log gave way, the list kept its share
+        self.assertGreaterEqual(least.log, scaled(self.root, LOG_MIN))
+        back = self.at(940)                                                   # room again: all comes back
+        self.assertTrue(back.tips)
+        self.assertAlmostEqual(back.list, back.log, delta=2)
+
+    def test_at_the_least_height_nothing_is_cut_in_the_eight_languages(self):
+        from retrorecomp.languages import LANGUAGES, LANGUAGE_NAMES
+        app = self.app
+        show(self.root, app)
+        app.selection_changed = lambda *args, **kwargs: None
+        for code in LANGUAGES:
+            app.language_name.set(LANGUAGE_NAMES[LANGUAGES.index(code)])
+            with patch('retrorecomp.gui_window.save_preferences'), patch('retrorecomp.gui_window.save_game_language'):
+                app.change_language()                   # the whole window in that language: buttons, indicator, video timing
+            self.assertEqual(app.language, code)
+            app.set_status('batch_running', completed=6, total=11, active=3)
+            app.detail.set(self.LONG)
+            app.show_queue_pill('Pause · 3 en cours · 6/11')
+            step = self.at(300)
+            self.assertFalse(step.tips, code)
+            self.assertLessEqual(step.video_bottom, step.area_bottom, code)
+            self.assertLessEqual(step.info_bottom, step.video_top, code)
+            self.assertGreater(step.info_height, 0, code)
+            self.assertLessEqual(step.footer_bottom, step.window_bottom, code)
+            self.assertTrue(app.info_elided and app.info_shown.get().endswith('…'), code)   # the long text cut, whole on hover
+            app.show_queue_pill('')
+        app.detail.set('')
+        self.at(940)
+        self.assertFalse(app.info_elided)
+        self.assertEqual(app.info_shown.get(), app.info.get())
+
+    def test_a_click_on_the_handle_keeps_the_share_and_a_drag_on_a_short_window_keeps_the_pointer_s(self):
+        app = self.app
+        show(self.root, app)
+        app.log_share = 0.5
+        self.at(560)
+        handle = app.log_handle
+        handle.event_generate('<ButtonPress-1>', x=5, y=2)
+        app.log_drag_end()                                              # a click, no move: nothing changes
+        self.assertEqual(app.log_share, 0.5)
+        app.log_drag(SimpleNamespace(y_root=app.queue_split.winfo_rooty() + app.queue_split.winfo_height()))  # to the bottom
+        self.root.update()                                              # as between the motion and the release
+        pointer = app.log_share
+        held = app.list_pane.winfo_height() / app.split_reference(app.queue_split.winfo_height() - app.log_handle.winfo_height())
+        app.log_drag_end()
+        self.assertGreater(pointer, held + 0.05)                        # the log is held at LOG_MIN: the list could not follow
+        self.assertAlmostEqual(app.log_share, min(0.85, pointer))       # the pointer's share is kept, not the held list's
+
+    def test_the_game_card_keeps_its_buttons_at_the_least_height(self):
+        app = self.app
+        show(self.root, app)
+        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()
+            self.at(300)
+            card = app.compiled_view.card
+            bottom = card.winfo_rooty() + card.winfo_height()
+            for button in (card.choose, card.find, card.fetch):
+                self.assertTrue(button.winfo_ismapped())
+                self.assertLessEqual(button.winfo_rooty() + button.winfo_height(), bottom)
+            app.toggle_compiled_games()
 
 
 class SplitThroughModes(ToolbarWindow):

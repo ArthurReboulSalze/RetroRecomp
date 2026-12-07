@@ -48,7 +48,7 @@ REACH = {'probing': ('mp_reach_probing', 'muted'), 'upnp': ('mp_reach_upnp', 'gr
 PATHS = ('lan', 'ipv4', 'ipv6')
 KEY_ERRORS = {'typo': 'mp_error_key_typo', 'other_version': 'mp_error_key_version', 'code_typo': 'mp_error_code_typo'}
 
-WIDTH, HEIGHT = 940, 740
+WIDTH, HEIGHT = 900, 740         # the room with two players, unscrolled (its natural height is about 732 px)
 CARD, CARD2, DEEP = COLORS['card'], COLORS['card2'], COLORS['field']
 BG = COLORS['background']
 # The Internet warnings' box: the default look keeps its warm brown; another theme washes its own accent faintly into the
@@ -73,10 +73,11 @@ def internet_ready():
     return getattr(lobby_client, 'INTERNET', False) is True
 
 
-def scroll_column(parent, bg, max_height=None):
+def scroll_column(parent, bg, max_height=None, fill=False):
     """A frame that scrolls vertically once its content is taller than its room (Arthur's room window, 7 Dec 2026: nothing
     cut off). A thin scrollbar shows only then; the wheel scrolls it while the pointer is over it. `max_height`: the column
-    is as tall as its content up to that, then scrolls (a list that grows). Returns (outer frame to pack, inner frame to fill)."""
+    is as tall as its content up to that, then scrolls (a list that grows). `fill`: a column taller than its content stretches
+it, so a child packed with expand takes the extra height. Returns (outer frame to pack, inner frame to fill)."""
     from tkinter import ttk
     import tkinter as tk
     outer = tk.Frame(parent, bg=bg)
@@ -93,7 +94,7 @@ def scroll_column(parent, bg, max_height=None):
             if max_height is not None and int(canvas.cget('height')) != min(need, max_height):
                 canvas.configure(height=min(need, max_height))
             width, room = canvas.winfo_width(), canvas.winfo_height()
-            canvas.itemconfigure(item, width=width)
+            canvas.itemconfigure(item, width=width, **({'height': max(need, room)} if fill else {}))
             canvas.configure(scrollregion=(0, 0, width, need))
             if need <= room + 1:
                 if bar.winfo_ismapped():

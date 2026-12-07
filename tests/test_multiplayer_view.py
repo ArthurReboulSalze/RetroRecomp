@@ -314,15 +314,15 @@ class MultiplayerWindowTest(unittest.TestCase):
 
             def walk(widget):
                 for child in widget.winfo_children():
-                    if isinstance(child, ttk.Button) and child.cget('style') in ('MpGold.TButton', 'MpSoft.TButton'):
+                    if isinstance(child, ttk.Button) and child.cget('style') in ('MpRowGold.TButton', 'MpRowSoft.TButton'):
                         found.append((child.cget('text'), child.cget('style'), child))
                     walk(child)
             walk(row)
             return found
         nadia_buttons, karl_buttons = buttons('Nadia'), buttons('Karl')
         self.assertEqual([(text, style) for text, style, _ in nadia_buttons],
-                         [(tr('mp_let_in', 'fr'), 'MpGold.TButton'), (tr('mp_let_watch', 'fr'), 'MpSoft.TButton')])
-        self.assertEqual([(text, style) for text, style, _ in karl_buttons], [(tr('mp_invite_play', 'fr'), 'MpGold.TButton')])
+                         [(tr('mp_let_in', 'fr'), 'MpRowGold.TButton'), (tr('mp_let_watch', 'fr'), 'MpRowSoft.TButton')])
+        self.assertEqual([(text, style) for text, style, _ in karl_buttons], [(tr('mp_invite_play', 'fr'), 'MpRowGold.TButton')])
         nadia_buttons[0][2].invoke()
         nadia_buttons[1][2].invoke()
         karl_buttons[0][2].invoke()
@@ -608,6 +608,21 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertFalse(view.warn_card.winfo_manager())
         self.assertTrue(view.internet_confirmed)
         self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons if button is not view.nearby_button))
+
+    def test_the_first_page_cells_wrap_their_title_and_line_at_the_smallest_width(self):
+        """At 880 px the four cells' titles (« Héberger une partie ») were cut at the cell's edge."""
+        for language in ('fr', 'de', 'ru'):
+            view = self.window(language=language)
+            view.window.deiconify()
+            view.window.geometry('{}x{}'.format(*view.window.wm_minsize()))
+            for _ in range(3):
+                self.root.update()
+            for card in view.choice_cards.winfo_children():
+                for label in card.winfo_children():
+                    if isinstance(label, tk.Label) and label.cget('text'):
+                        right = label.winfo_x() + label.winfo_reqwidth()
+                        self.assertLessEqual(right, card.winfo_width(), (language, label.cget('text')))
+            view.close()
 
     def test_the_first_page_explains_both_modes_and_does_not_move(self):
         """Arthur, 20 Nov 2026: Internet had no sentence under the title; each mode has its own, the page stays still."""
