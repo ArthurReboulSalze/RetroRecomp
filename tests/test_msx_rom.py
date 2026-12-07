@@ -373,6 +373,10 @@ class SoundCartridgeTests(unittest.TestCase):
         self.assertIsNone(rom.sound_cartridge('auto', '00' * 32))
         self.assertIsNone(rom.sound_cartridge('auto', None))
 
+    def test_the_melancholia_translation_reported_in_issue_14_gets_the_cartridge(self):
+        rom = module()
+        self.assertEqual(rom.sound_cartridge('auto', '45b78ba6753c0b9c41ff0601f392700190d2b4cb94d8a278d7320a81b84ae8ed'), 'sd-snatcher')
+
     def test_the_players_choice_overrides_the_table_either_way(self):
         rom = module()
         self.assertIsNone(rom.sound_cartridge('none', self.JAPAN))

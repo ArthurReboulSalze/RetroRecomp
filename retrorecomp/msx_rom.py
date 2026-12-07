@@ -215,11 +215,14 @@ FM_KEPT_ON_PSG: dict[str, str] = {}
 # SHA-256 of its first disk (numbers about a file, no disk byte), with the layout its RAM answers at: 'snatcher' (the RAM at bank
 # values 0-7) or 'sd-snatcher' (8-15). Reviewed on the owner's two sets, 7 December 2026: the Japanese set (three SCC+ disks) and the
 # English one (disks 1 and 3 SCC+, disk 2 a hack for the plain SCC): SD Snatcher's detection tries bank values 8 to 15 in turn. The
-# player's choice in Options (none, snatcher, sd-snatcher) overrides this table either way.
+# player's choice in Options (none, snatcher, sd-snatcher) overrides this table either way. Project Melancholia's English translation
+# v0.92 is listed from its disk 1's SHA-256 as its player reported it (issue 14 of the project's tracker, 7 December 2026): the owner
+# has not played that set here.
 SOUND_CARTRIDGE_LAYOUTS = ('snatcher', 'sd-snatcher')
 SOUND_CARTRIDGE: dict[str, str] = {
     '67813a6136950794ca6ef6554f2457d0af5b1b5fb443158e9fd943e8ad190cbf': 'sd-snatcher',      # SD Snatcher (Japan), disk 1
     '0efe03a6ea9e1b9a32d9727bd4af3e461c1fdee7e66bf481e3ed3126c649300b': 'sd-snatcher',      # SD Snatcher (English), disk 1
+    '45b78ba6753c0b9c41ff0601f392700190d2b4cb94d8a278d7320a81b84ae8ed': 'sd-snatcher',      # SD Snatcher (English v0.92, Melancholia), disk 1: issue 14
 }
 
 
