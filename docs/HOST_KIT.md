@@ -1377,10 +1377,9 @@ X68000 too, without asking again**.
 * <a id="d54"></a>**D54 — Real full screen: ON / OFF** (first named « Screen refresh: the desktop's or the game's », then « Full screen: Borderless / Real (the game's rate) ») (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
   row name B; renamed twice on 7 December 2026: Arthur looked for it in vain on Alex Kidd, then found neither name plain enough). An
   options row of the Graphics part, right after F4 Display, « Real full screen: ON / OFF » (French « Plein écran réel : OUI / NON »,
-  the ON / OFF words of every other row; OFF is borderless, the desktop's rate), with two note lines under it, one per value:
-  « Off: borderless. » and « On: the game's rate. » (short, Arthur's 7 December 2026; `note2` of the options rows: each line drawn whole,
-  never squeezed, at most 42 characters, checked in the five game languages; no note where the row can do nothing, Wayland, which
-  keeps « Not on this system »). Its notices say the same words: « Real full screen: OFF » (a refusal, followed by the display mode
+  the ON / OFF words of every other row; OFF is borderless, the desktop's rate; ON, the game's rate), with no note under it (Arthur,
+  7 December 2026: a row that says what it does has none; a note only where the row alone would mislead, as short as can be). Wayland
+  keeps « Not on this system ». Its notices say the same words: « Real full screen: OFF » (a refusal, followed by the display mode
   F4 or Alt+Enter then gives) and « Real full screen: ON, kept ». Offered on every machine with the kit, one choice for every game of this PC
   (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, so one choice for the games of a games folder,
   never in a game's own settings). With « the
@@ -1640,9 +1639,9 @@ X68000 too, without asking again**.
     13, 4, 0 (about 5 % of full; Arthur's DualShock 4 showed 32, 10, 0 with the right hue but far too bright), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
   * **Bluetooth:** SDL lights a DualShock 4 only in its full mode, so the choice (other than « Leave as it is ») asks for D47's hint; SDL
     keeps the colour asked before and gives it as the mode turns on, and a DualSense gets it after its own connection animation. The cost is
-    D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row's note says
-    « Kept after the game. » (short, Arthur's 7 December 2026: the menu says what it must, this page the rest: the Bluetooth full
-    mode above, and that the colour stays once the game closes); the converter's help says both in full.
+    D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row has no
+    note (Arthur, 7 December 2026: no note under a row that says what it does); this page, CONTROLS and the converter's help say both
+    in full.
   * **Not given back on exit:** SDL cannot read a pad's colour, so the one before is unknown; the pad keeps ours until it is switched off or
     unplugged, or another program sets its own.
   * **Steam Input, DS4Windows:** a pad Steam Input holds is Steam's virtual pad (vendor 0x28DE): no colour is sent, and stderr says

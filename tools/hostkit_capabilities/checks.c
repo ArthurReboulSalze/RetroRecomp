@@ -699,9 +699,9 @@ static void full_script(void) {
         ui->menu = RRHK_MENU_OPTIONS;
         option_rows_total = rrhk_option_count();
         /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Real full screen, Sync, Restore), Misc (Settings, F7, F6,
-         * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Pad light (D61) and its note, Start-up
-         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows, three titles, Pad light's note
-         * and Real full screen's two (D54, one per value), 33 lines.
+         * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Pad light (D61), Start-up
+         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows and three titles, 30 lines:
+         * no row has a note here (Arthur, 7 December 2026).
          * Pad light near the end of Misc, after the sound's rows (Arthur, 7 December 2026) */
         CHECK(option_rows_total == 27);
         CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) == rrhk_option_index(RRHK_KEY_START_HELP) - 1);
@@ -713,7 +713,7 @@ static void full_script(void) {
         for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 67:    /* the last row (F12) is reached, the list scrolled to its end; ` Max speed, just above, runs with Enter */
-        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 33 - 13);
+        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 30 - 13);
         key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);
         break;
     case 68:
@@ -726,17 +726,17 @@ static void full_script(void) {
         option_to(EXTRA_KEY + 5);                  /* the machine's third row of slot 1, a plain one: Misc */
         key(SDL_SCANCODE_RETURN);
         break;
-    case 70:    /* row 15, line 19: the list moved down by seven lines */
-        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 7);
+    case 70:    /* row 15, line 17: the list moved down by five lines */
+        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 5);
         for (int k = 0; k < 6; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 71:    /* Pad light, row 21, line 25, its note under it on line 26 */
-        CHECK(rrhk_option_selected() == 21 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 14);
+    case 71:    /* Pad light, row 21, line 23, at the window's foot */
+        CHECK(rrhk_option_selected() == 21 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 11);
         CHECK(rrhk_option_footer_one());               /* English: the three hints on one line */
         key(SDL_SCANCODE_UP);       /* Output device: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, two rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 14);
+        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 11);
         CHECK(ini(L"Interface", L"start_help") == -1000);
         option_to(RRHK_KEY_START_HELP); key(SDL_SCANCODE_RETURN);
         break;
@@ -750,7 +750,7 @@ static void full_script(void) {
         option_to(RRHK_KEY_PROFILE);
         break;
     case 75:
-        CHECK(rrhk_option_selected() == 9 && rrhk_option_scroll() == 12);     /* MISC's title, line 12, at the top */
+        CHECK(rrhk_option_selected() == 9 && rrhk_option_scroll() == 10);     /* MISC's title, line 10, at the top */
         key(SDL_SCANCODE_ESCAPE);
         break;
     case 76:
@@ -2483,12 +2483,6 @@ static void saves_shot_script(void) {
         snprintf(both, sizeof both, "%s", rr_tr("Enter / A: change | </>: page | Esc: close"));
         fprintf(stderr, "[check] options footer %s: %s (%d of 228: %s)\n", names[(step - 51) / 2],
                 rrhk_option_footer_one() ? "one line" : "two lines", rr_menu_hints_width(both), both);
-        /* D54's two note lines, each drawn whole (never squeezed) in every game language: 210 units from x 32 */
-        const int rate = rrhk_option_index(RRHK_KEY_SCREEN_RATE);
-        const char *off = rr_tr(rrhk_option_note(rate)), *on = rr_tr(rrhk_option_note2(rate));
-        CHECK(rr_menu_text_width(off) <= 210 && rr_menu_text_width(on) <= 210);
-        fprintf(stderr, "[check] real full screen notes %s: %d and %d of 210 (%s / %s)\n", names[(step - 51) / 2],
-                rr_menu_text_width(off), rr_menu_text_width(on), off, on);
         break;
     }
     case 60: rr_language_set(0); ui->language = 0; ui->menu = 0; saves_shots_clean(); stop = true; break;
@@ -2971,12 +2965,9 @@ static void refresh_row_script(void) {
         CHECK(!rrhk_refresh_game() && !strcmp(rrhk_refresh_value(), rr_tr("OFF")));
         ui->menu = RRHK_MENU_OPTIONS;
         option_to(RRHK_KEY_SCREEN_RATE);
-        {   /* what each value means, one line each under the row (Arthur, 7 December 2026) */
-            const int rate = rrhk_option_index(RRHK_KEY_SCREEN_RATE);
-            CHECK(rrhk_option_note(rate) && !strcmp(rrhk_option_note(rate), "Off: borderless."));
-            CHECK(rrhk_option_note2(rate) && !strcmp(rrhk_option_note2(rate), "On: the game's rate."));
-            CHECK(rrhk_option_note2(rate - 1) == NULL && rrhk_option_note2(rate + 1) == NULL);
-        }
+        /* no note under the row, nor under Pad light (Arthur, 7 December 2026: a row that says what it does has none) */
+        CHECK(rrhk_option_note(rrhk_option_index(RRHK_KEY_SCREEN_RATE)) == NULL);
+        CHECK(rrhk_option_note(rrhk_option_index(RRHK_KEY_PAD_LIGHT)) == NULL);
         key(SDL_SCANCODE_RETURN);
         break;
     case 1: {   /* the game's, kept for every game of this PC; a hidden-window run keeps the desktop's mode */
