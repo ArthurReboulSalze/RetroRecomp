@@ -1454,6 +1454,9 @@ X68000 too, without asking again**.
     each machine joins with its specialist when its exact path is behind a runtime option.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
+    - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,
+      so « everything exact » is never claimed where it is not; NULL keeps the shell's. The 32X says « Exact paths on the Mega Drive
+      side; the SH-2 unchanged. » (`retrorecomp/s32x_patch.py`). `tools/hostkit_capabilities` checks both notes.
     - **The NES** (7 December 2026, `rrhk_nes.c`: its `--exact`, `rr_nes_exact`): a toggle applies at once and loses nothing, through
       the machine's in-process snapshot (saved, the flag flipped, loaded back; no reset), and is kept in the game's settings
       (`[NES.Machine] precision_mode`; [NES.md](NES.md#the-reference-machine---exact)).

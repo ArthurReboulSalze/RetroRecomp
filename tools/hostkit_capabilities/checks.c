@@ -2493,6 +2493,8 @@ static void precision_script(void) {
         const int row = rrhk_option_index(RRHK_KEY_PRECISION);
         CHECK(row > 0 && rrhk_option_part(row) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(row - 1) == RRHK_PART_MISC);
         CHECK(rrhk_option_index(SDL_SCANCODE_GRAVE) > row);       /* Max speed, an unlock: a row of its own after it */
+        /* the note under it: the machine's own (the 32X: its Mega Drive side), else the shell's; never « everything exact » where it is not */
+        CHECK(rrhk_option_note(row) && !strcmp(rrhk_option_note(row), rrhk.machine->precision_note ? rrhk.machine->precision_note : "Everything exact, without the shortcuts."));
         option_to(RRHK_KEY_PRECISION);
         key(SDL_SCANCODE_RETURN);
         break; }
@@ -4001,6 +4003,11 @@ int main(int argc, char **argv) {
     /* 10e. G10 and G1: the Precision row, the panel at 66 %. */
     {   RrhkMachine exact = full;
         exact.precision = precision;
+        begin(precision_script);
+        CHECK(rrhk_main(&exact, "Capabilities", 2) == 0);
+        CHECK(step >= 4);
+        /* a machine whose row covers part of it (the 32X, retrorecomp/s32x_patch.py) shows its own note */
+        exact.precision_note = "Exact paths on the Mega Drive side; the SH-2 unchanged."; precise = 0;
         begin(precision_script);
         CHECK(rrhk_main(&exact, "Capabilities", 2) == 0);
         CHECK(step >= 4); }

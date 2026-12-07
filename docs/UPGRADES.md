@@ -148,6 +148,18 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
+
+The 32X's Precision row switches only its Mega Drive half, so its note no longer says « Everything exact, without the
+shortcuts. ». It says « Exact paths on the Mega Drive side; the SH-2 unchanged. ». The kit takes an optional
+`RrhkMachine.precision_note`, and NULL keeps the shell's text. The 32X sets it in `retrorecomp/s32x_patch.py`.
+
+**Checked:** `tools/hostkit_capabilities` (a machine without a note shows the shell's, one with a note shows its own),
+`tests/test_megadrive.py`, `tests/test_languages.py` (the new string in the five game-menu languages and the seven locales).
+
+**What moves:** the host stamp of every machine with the host kit (`hostkit.h`, `rrhk_options.c`, the catalogue and the
+locales), and the 32X's game stamp (`s32x_patch.py`). Nothing changes in a game's run.
+
 ## Mega Drive: Precision mode (next release)
 
 The F2 row « Precision mode » (HOST_KIT G10) now exists on the Mega Drive, and on the 32X for its Mega Drive half. It
