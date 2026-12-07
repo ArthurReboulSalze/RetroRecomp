@@ -196,6 +196,9 @@ if os.name == 'nt':
         with _JOB_LOCK:
             if _JOB is None:
                 _JOB = _api()[0].CreateJobObjectW(None, None) or 0
+                if not _JOB:
+                    print('[pause] no job object: a crash of the converter during a pause would leave its processes frozen',
+                          file=sys.stderr)
             return _JOB
 
     def _job_kill(job, kill: bool) -> bool:
@@ -341,12 +344,13 @@ class Pause:
                 sweeper.join(timeout=5)
             with self._lock:
                 held, self._held = self._held, {}
+            # a normal resume kills nothing: the flag goes first (kept while another pause holds); the job itself lives on.
+            # Under the lock, once out of _ACTIVE: two pauses ending together, or one starting meanwhile, never lose the flag.
             with _ACTIVE_LOCK:
-                others = any(pause is not self for pause in _ACTIVE)
-            # a normal resume kills nothing: the flag goes first (kept while another pause holds); the job itself lives on
-            if self._job and not others and not _job_kill(self._job, False):
-                print('[pause] the job\'s kill flag could not be cleared: a crash of the converter would end these processes',
-                      file=sys.stderr)
+                _ACTIVE.discard(self)
+                if self._job and not _ACTIVE and not _job_kill(self._job, False):
+                    print('[pause] the job\'s kill flag could not be cleared: even a normal exit of the converter would end '
+                          'these processes', file=sys.stderr)
             if self._watcher is not None:
                 _watcher_resume(self._watcher)  # « resume » first: nothing between can make the watcher kill them
             for handle, _ in reversed(list(held.values())):     # children first, then their parents

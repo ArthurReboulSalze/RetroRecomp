@@ -90,8 +90,8 @@ down (half and half the first time, remembered afterwards). **Pause** suspends e
 validations, packing, helpers; they keep their memory and go on at once with **Resume**, the same button), and nothing new starts
 meanwhile. The indicator says « Pausing… » until every process of the conversions is suspended, then « Paused » (a conversion
 inside its own code generation goes on until its next step, which then waits). A game that fails after a pause is converted again
-once, unchanged, before anything else is tried. Applying a cover or building the ScummVM pack from Options is never paused nor
-stopped. The time paused
+once, unchanged, before anything else is tried. Adding games, applying a cover or building the ScummVM pack from Options is never
+paused nor stopped (the pack may wait while a paused conversion prepares the shared tools it needs too). The time paused
 counts in no step's time limit and in no conversion timing, however long the pause (a report says `paused_seconds`). Only the
 conversions' processes are touched, never your games or other programs. Stop and closing the window ask as usual, and stop
 before they resume. If the converter is killed while paused, the frozen processes are ended with it (those conversions are

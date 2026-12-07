@@ -197,7 +197,9 @@ wait skips it too (`library.entry_lock`), a new step and the batch's next game w
 pause says `paused_seconds`. Within a batch's conversions the converters' own helpers go through `core.run_process` too
 (`core.conversion_run`: the Z80 chain's and the MSX's runs, the Game Boy's state checks, the ScummVM build, UPX), and the disc
 encoder and the CHD reader are registered, from a pool's thread too, so Pause suspends them and Stop kills them as well; the
-window's own work (a cover applied to an export, the ScummVM pack built from Options) is left alone by both. Three short helpers
+window's own work (a cover applied to an export, the ScummVM pack built from Options with its SDL step, the scan of dropped games
+and its first build of ScummVM's detection) is left alone by both, and nothing the window's own thread starts (a disc identified
+there) is ever held; the pack may only wait for the shared tools while a paused conversion is preparing them. Three helpers
 still start their process directly and are never suspended (ScummVM's game detection, curl for a cover, ccache); their own
 limits see no pause. One job object serves every pause of a converter (a process once in a job stays in it). A conversion that
 fails after a pause held it is converted again once, unchanged (same inputs, imported discoveries kept); only a second failure

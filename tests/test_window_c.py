@@ -299,7 +299,9 @@ class PauseButton(ToolbarWindow):
             with patch('retrorecomp.conversion_pause.Pause.settled', return_value=False):
                 app.toggle_pause()
                 self.assertTrue(app.queue_pill_text.startswith(app.tr('pausing_word')))      # a process not suspended yet
-            with patch('retrorecomp.conversion_pause.Pause.settled', return_value=True):
+            # R2: the real sweep found nothing to take, while a conversion is in its own Python code (one running, none at a
+            # gate): « Paused » by suspension. Waiting for every conversion at a gate (the base's rule) kept « Pausing… ».
+            with patch('retrorecomp.core_budget.held', return_value=(1, 0)):
                 app.update_queue_pill()
                 self.assertTrue(app.queue_pill_text.startswith(app.tr('paused_word')))
             app.toggle_pause()
