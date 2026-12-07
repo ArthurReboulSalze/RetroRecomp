@@ -59,7 +59,9 @@ static void rr_bus_cpu_until(GenesisMachine *,unsigned,uint32_t,unsigned,unsigne
  * no longer be the exact model the native run is compared with. */
 #ifndef RR_MD_LAZY_Z80
 int genesis_force_interp(void);
-#define RR_MD_LAZY_Z80 (!genesis_force_interp())
+/* Precision mode (G10, md_vdp_pixels.inc) keeps the immediate rendezvous too, with the native CPUs. */
+extern int rr_md_exact;
+#define RR_MD_LAZY_Z80 (!genesis_force_interp() && !rr_md_exact)
 #endif
 #define RR_LAZY_POINTS 256u
 #define RR_LAZY_UNDO 1024u
@@ -293,6 +295,12 @@ static void rr_lazy_flush(GenesisMachine *m,unsigned final_target) {
 bool rr_md_bus_busy(void) {
     return rr16_md_instruction_busy() || rr_z80_busy ||
         (g_machine.bus.z80_busreq && g_machine.bus.z80_reset_off && !rr_local_ack);
+}
+/* Precision mode changes the rendezvous only where nothing is deferred: no queued point, no replay or payment running, the
+ * bus free. An open instruction without points is safe either way: the switch only decides whether its next rendezvous
+ * queues. md_backend.c asks at the start of each frame and keeps the wish until this holds. */
+int rr_md_exact_switchable(void) {
+    return !rr_lazy_points && !rr_lazy_replaying && !rr_lazy_flushing && !rr_md_bus_busy();
 }
 void rr_md_z80_bus_reset(void) {
     if(rr_z80_fiber)fiber_destroy(rr_z80_fiber);

@@ -141,6 +141,8 @@ bool rr16_md_snap_load(const void *buffer, size_t size);
 size_t rr16_md_image_bound(void);
 size_t rr16_md_image_save(void *buffer, size_t capacity);
 bool rr16_md_image_load(const void *buffer, size_t size);
+/* Precision mode (G10): the per-pixel picture and the sound CPU's immediate rendezvous (md_backend.c), from the next frame. */
+bool rr16_md_precision(int set);
 static void pointer_input(int player, RrhkPointer p) {
     /* Player 1 is the second Konami Justifier: the shell reads it only in a game with two guns. */
     rr16_gun_input((Rr16GunInput){.x = p.x, .y = p.y, .fire = p.fire, .aux = p.aux, .secondary = p.secondary,
@@ -186,7 +188,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .help_controls = help_controls, .timing_report = timing_report,
             .sound_ready = sound_ready, .audio_reopen = audio_reopen, .audio_device_id = audio_device_id,
-            .audio_ratio = rr_md_audio_base,
+            .audio_ratio = rr_md_audio_base, .precision = rr16_md_precision,
         };
     }
     return &machine;
