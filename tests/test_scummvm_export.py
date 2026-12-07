@@ -1751,7 +1751,16 @@ class F3Looks(unittest.TestCase):
         effects = {'kEffectSharp': '0', 'kEffectScale2x': '2', 'kEffectHq2x': '1', 'kEffectLightScanlines': '7',
                    'kEffectStrongScanlines': '3', 'kEffectCrtFlat': '4', 'kEffectCrtCurved': '5'}   # the kit's filter numbers
         table = self.added[self.added.index('kLooks[] = {'):]
-        looks = [(effects[e], s) for e, s in re.findall(r'\{(kEffect\w+), (-?\d)\}', table[:table.index('};')])]
+        table = table[:table.index('};')]
+        for later in sorted(scummvm_build.PATCH_DIRECTORY.glob('*.patch')):     # a later patch's lines of the table (0010)
+            if later.name[:4] <= '0009':
+                continue
+            lines = later.read_text(encoding='utf-8').splitlines()
+            removed = [line[1:] for line in lines if line.startswith('-\t{kEffect')]
+            added = [line[1:] for line in lines if line.startswith('+\t{kEffect')]
+            for old, new in zip(removed, added):
+                table = table.replace(old, new)
+        looks = [(effects[e], s) for e, s in re.findall(r'\{(kEffect\w+), (-?\d)\}', table)]
         self.assertEqual(looks, [look for look in kit if look[0] != '6'])         # the same looks, without the LCD
         self.assertIn('rr_scanlines_draw_at(renderer, &g_scanlines, dst, rows, light ? RR_SCANLINES_LIGHT : RR_SCANLINES_STRONG);', self.added)
         self.assertIn('rrCrtScanlines(_renderer, &viewport, _videoMode.screenHeight, packedScanlinesLight());', self.added)
@@ -1802,8 +1811,8 @@ class PatchLineEndings(unittest.TestCase):
 
 
 class StyleOrder(unittest.TestCase):
-    """Patch 0010 (Arthur, 7 December 2026): the page's CRT style list in the order Ctrl+F3 and the kit's « CRT style » row walk
-    the styles: Light, Sharp, Soft, Arcade, read from the kit's looks table; the tags stay the stored numbers."""
+    """Patch 0010 (Arthur, 7 December 2026): the page's CRT style list, and Ctrl+F3's looks, in the order the kit's F3 and « CRT
+    style » row walk the styles: Light, Soft, Sharp, Arcade, read from the kit's looks table; the tags stay the stored numbers."""
 
     def test_the_list_follows_the_kits_looks(self):
         import re
@@ -1814,7 +1823,7 @@ class StyleOrder(unittest.TestCase):
         for _, style in kit:
             if style != '-1' and style not in order:
                 order.append(style)
-        self.assertEqual(order, ['3', '1', '0', '2'])          # Light, Sharp, Soft, Arcade
+        self.assertEqual(order, ['3', '0', '1', '2'])          # Light, Soft, Sharp, Arcade
         patch = (scummvm_build.PATCH_DIRECTORY / '0010-retrorecomp-style-order.patch').read_text(encoding='utf-8')
         names = {'0': 'Soft', '1': 'Sharp', '2': 'Arcade', '3': 'Light'}
         lines = [line[1:] for line in patch.splitlines() if line[:1] in ' +' and 'appendEntry(text(kStyle' in line]

@@ -675,10 +675,10 @@ F10 now writes the picture the player sees: the game's area of the window, at it
 read its frame back, and the only way in a build with `RRHK_SHOT_RAW`. `rrhk_shot.inc`, `rrhk_video.c` and `hostkit_internal.h` move the **host**
 stamp of every machine on the kit.
 
-## Adventure (ScummVM): the CRT style list in the kit's order (next release)
+## Adventure (ScummVM): the CRT styles in the kit's order (next release)
 
-The Retro-Recomp page's **CRT style** list now reads Light, Sharp, Soft, Arcade, the order Ctrl+F3 meets the styles in and the kit's own
-« CRT style » row walks them (Arthur, 7 December 2026: the same order everywhere). A tenth patch, `0010-retrorecomp-style-order.patch`;
+Ctrl+F3's CRT looks and the Retro-Recomp page's **CRT style** list now go Light, Soft, Sharp, Arcade, as the kit's F3 and « CRT style »
+row (Arthur, 7 December 2026: the same order everywhere). A tenth patch, `0010-retrorecomp-style-order.patch`;
 `rr_crt_style` keeps its numbers. **Stamps:** the patch moves the **game** stamp of Adventure (ScummVM) only: its runtimes are built
 again.
 
