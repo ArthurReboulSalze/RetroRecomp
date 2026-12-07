@@ -142,6 +142,27 @@ class ContentTests(unittest.TestCase):
             self.assertIn(name, shell)
 
 
+class TestRunSwitchTests(unittest.TestCase):
+    """The switches that speed up the self-tests (popcar2's pull request 16) change nothing in a game a player runs."""
+
+    def test_the_unpaced_switch_is_read_only_in_a_scripted_test_run(self):
+        main = (ROOT / 'native/hostkit/shell/rrhk_main.c').read_text(encoding='utf-8')
+        # Read once, and only when the run plays a test script (RETRORECOMP_HOST_TEST_FRAMES): a game never drops its pacing.
+        self.assertEqual(main.count('"RETRORECOMP_HOST_TEST_UNPACED"'), 1)
+        self.assertIn('const char *test_unpaced = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_UNPACED") : NULL;', main)
+        self.assertIn('if (r->fast || r->unpaced_test) { r->next = now; return; }', main)
+
+    def test_a_game_keeps_its_three_and_a_half_second_ending(self):
+        session = (ROOT / 'native/hostkit/shell/rrhk_session.inc').read_text(encoding='utf-8')
+        self.assertRegex(session, r'#ifndef RRHK_SESSION_ENDING_MS[^\n]*\n#define RRHK_SESSION_ENDING_MS 3500\n#endif')
+        # Only the session self-test's fake is built with a shorter one; no game build defines it.
+        defining = sorted(str(path.relative_to(ROOT)) for folder in ('retrorecomp', 'native')
+                          for path in (ROOT / folder).rglob('*') if path.is_file() and path.suffix in ('.py', '.c', '.h', '.inc',
+                                                                                                    '.txt', '.cmake')
+                          and 'RRHK_SESSION_ENDING_MS=' in path.read_text(encoding='utf-8', errors='replace'))
+        self.assertEqual(defining, [])
+
+
 class GameBoyTests(unittest.TestCase):
     """The Game Boy (phase 5): the runtime's platform file keeps the loop and calls the kit; its adapter is included by it."""
 
