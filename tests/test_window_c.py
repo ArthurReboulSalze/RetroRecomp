@@ -521,6 +521,12 @@ class VisibleToggle(ToolbarWindow):
             self.assertEqual(hint.text(), app.tr('tip_visible'))
             self.assertIn('VPN', hint.text())
         app.language = 'en'
+        from retrorecomp import themes                    # on: the theme's accent, read when drawn, never a fixed gold
+        with patch.dict(themes.PALETTE, {'gold': themes.PRESETS['ocean']['gold']}):
+            app.visible_var.set(True)
+            self.assertEqual(switch.picture_colour(), themes.PRESETS['ocean']['gold'])
+            app.visible_var.set(False)
+            self.assertEqual(switch.picture_colour(), themes.PALETTE['muted'])
         self.assertTrue(switch.bind('<space>'))                                     # the keyboard still turns it
         self.assertEqual(str(switch.cget('takefocus')), '1')
         self.assertEqual(str(switch.cget('highlightcolor')), __import__('retrorecomp.themes', fromlist=['PALETTE']).PALETTE['gold'])         # its gold ring when it has the focus
