@@ -1,4 +1,4 @@
-"""The start-up picture (Arthur's 04 quater A, 6 December 2026, and his bounce of the same evening): an opaque 200-pixel square,
+"""The start-up picture (Arthur's 04 quater A, 6 December 2026, and his bounce of the same evening): an opaque square (1.5 times the 6 December 200 pixels since 8 December 2026),
 the same on Windows and Linux, with the cartridge, the wordmark, the step's text and the version; the cartridge rises, falls,
 lands a pixel low and bounces again, in whole pixels; the build gives the splash its beats (splash_tick)."""
 import unittest
@@ -17,11 +17,24 @@ class StartupPictureTests(unittest.TestCase):
 
     def test_gold_top_edge_cartridge_and_wordmark(self):
         picture = startup_picture(1, '', '9.9.9', seconds=0)
-        self.assertEqual(picture.getpixel((100, 1))[:3], (224, 177, 63))
-        middle = [picture.getpixel((x, 60))[:3] for x in range(60, 140)]
+        from retrorecomp.splash import _s
+        self.assertEqual(picture.getpixel((_s(100), 1))[:3], (224, 177, 63))
+        middle = [picture.getpixel((x, _s(60)))[:3] for x in range(_s(60), _s(140))]
         self.assertTrue(any(max(pixel) > 150 for pixel in middle))          # the cartridge's light edges
-        word = [picture.getpixel((x, SPLASH_WORD_TOP + 4))[:3] for x in range(30, 170)]
+        word = [picture.getpixel((x, SPLASH_WORD_TOP + _s(4)))[:3] for x in range(_s(30), _s(170))]
         self.assertTrue(any(min(pixel) > 200 for pixel in word))            # the wordmark's white letters
+
+    def test_one_and_a_half_times_the_6_december_square_drawn_at_its_size(self):
+        """Arthur, 8 Dec 2026: 50 % bigger, crisp. Every dimension is the former one times 1.5, drawn at that size: the
+        cartridge is made at 132 pixels (never an enlarged 88), the wordmark at 3 pixels per cell."""
+        from PIL import Image
+        from retrorecomp.paths import ASSETS
+        from retrorecomp.splash import SPLASH_CART_TOP, SPLASH_RING, SPLASH_WORD_CELL
+        self.assertEqual(SPLASH_SIZE, 300)
+        self.assertEqual((SPLASH_CART_TOP, SPLASH_WORD_TOP, SPLASH_RING, SPLASH_WORD_CELL), (47, 170, 24, 3))
+        with Image.open(ASSETS / 'assets/Retro-Recomp-splash.png') as cartridge:
+            self.assertEqual(cartridge.width, 132)
+            self.assertEqual(set(cartridge.getchannel('A').getdata()) - {0, 255}, set())      # whole edges, no fringe
 
     def test_each_step_differs(self):
         pictures = [startup_picture(step, '', '9.9.9').tobytes() for step in range(1, SPLASH_STEPS + 1)]
@@ -32,10 +45,10 @@ class BounceTests(unittest.TestCase):
     def test_whole_pixels_a_rise_a_landing_and_a_second_smaller_bounce(self):
         heights = [splash_bounce(i / 100) for i in range(int(SPLASH_BOUNCE * 100))]
         self.assertTrue(all(isinstance(h, int) for h in heights))
-        self.assertEqual(min(heights), -14)                                  # the first bounce's top
-        self.assertIn(1, heights)                                            # it lands a pixel low
-        second = heights[heights.index(1):]
-        self.assertEqual(min(second), -4)                                    # the second bounce, smaller
+        self.assertEqual(min(heights), -21)                                  # the first bounce's top (14 x 1.5)
+        self.assertIn(2, heights)                                            # it lands a little low (1 x 1.5)
+        second = heights[heights.index(2):]
+        self.assertEqual(min(second), -6)                                    # the second bounce, smaller (4 x 1.5)
         self.assertEqual(heights[-1], 0)                                     # then it rests
         self.assertEqual(splash_bounce(0.2), splash_bounce(0.2 + SPLASH_BOUNCE))   # a loop
 

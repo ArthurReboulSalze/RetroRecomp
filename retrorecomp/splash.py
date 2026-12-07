@@ -34,15 +34,27 @@ def close_splash():
 
 
 SPLASH_STEPS = 4
-SPLASH_SIZE = 200       # the start-up square (Arthur's 04 quater A, 6 December 2026)
+# Every dimension of the start-up square at 1.5 times the size Arthur chose on 6 December 2026 (his ask of 8 December 2026): each
+# one drawn at its own size (fonts, wordmark at 3 pixels per cell, the cartridge made at 132 pixels), never a picture enlarged.
+SPLASH_SCALE = 1.5
+
+
+def _s(value):
+    """A dimension of the 6 December square at SPLASH_SCALE, in whole pixels (halves round up)."""
+    return int(value * SPLASH_SCALE + 0.5)
+
+
+SPLASH_SIZE = _s(200)   # the start-up square (Arthur's 04 quater A, 6 December 2026): 300
 SPLASH_GOLD = (224, 177, 63)
 SPLASH_BACK = (27, 27, 27)
 # Where things sit on the square (pixels from its top): the cartridge at rest, the wordmark, the circle, the step's text.
 # The block is centred on the square, the cartridge's whole bounce included (Arthur, 6 December 2026: the two lines of text a
 # third smaller, then a tenth bigger again: his final splash).
-SPLASH_CART_TOP, SPLASH_WORD_TOP, SPLASH_RING_TOP, SPLASH_TEXT_TOP, SPLASH_RING = 31, 113, 139, 160, 16
-SPLASH_RAIN_CELL = 11
-SPLASH_RAIN_SPEEDS = (18, 30, 46)        # pixels a second of the three layers of falling 0 and 1
+SPLASH_CART_TOP, SPLASH_WORD_TOP, SPLASH_RING_TOP, SPLASH_TEXT_TOP, SPLASH_RING = (_s(value) for value in (31, 113, 139, 160, 16))
+SPLASH_RAIN_CELL = _s(11)
+SPLASH_RAIN_SPEEDS = tuple(_s(speed) for speed in (18, 30, 46))   # pixels a second of the three layers of falling 0 and 1
+SPLASH_LINE = _s(3)                      # the gold top edge, the circle's ring and its turning arc
+SPLASH_WORD_CELL = 3                     # the wordmark's pixels (2 on the 6 December square)
 SPLASH_BOUNCE = 1.3                      # seconds of one bounce
 
 
@@ -52,14 +64,15 @@ def splash_bounce(seconds):
     negative is up."""
     import math
     t = seconds % SPLASH_BOUNCE
+    high, low, landing = _s(14), _s(4), _s(1)
     if t < 0.30:                                    # up, slowing
-        return -round(14 * math.sin(t / 0.30 * math.pi / 2))
+        return -round(high * math.sin(t / 0.30 * math.pi / 2))
     if t < 0.60:                                    # down, faster and faster
-        return -round(14 * math.cos((t - 0.30) / 0.30 * math.pi / 2))
-    if t < 0.68:                                    # it lands: a pixel lower for a moment
-        return 1
+        return -round(high * math.cos((t - 0.30) / 0.30 * math.pi / 2))
+    if t < 0.68:                                    # it lands: a little lower for a moment
+        return landing
     if t < 0.86:                                    # the small second bounce
-        return -round(4 * math.sin((t - 0.68) / 0.18 * math.pi))
+        return -round(low * math.sin((t - 0.68) / 0.18 * math.pi))
     return 0
 
 
@@ -74,7 +87,7 @@ def _splash_glyph(glyph, bright, level):
         from PIL import Image, ImageDraw, ImageFont
         cell = SPLASH_RAIN_CELL
         sprite = Image.new('RGBA', (cell, cell), (0, 0, 0, 0))
-        mono = ImageFont.truetype(str(ASSETS / 'assets/RetroRecomp-Mono.ttf'), 9)
+        mono = ImageFont.truetype(str(ASSETS / 'assets/RetroRecomp-Mono.ttf'), _s(9))
         colour = (255, 213, 74) if bright else (212, 167, 55)
         ImageDraw.Draw(sprite).text((cell // 2, cell // 2), glyph, font=mono, fill=colour + (min(255, level * 8 + 8),), anchor='mm')
         _SPLASH_GLYPHS[key] = sprite
@@ -118,24 +131,26 @@ def _splash_front(text, version, language):
     size = SPLASH_SIZE
     image = Image.new('RGBA', (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
-    rectangles = list(wordmark_rectangles(0, 0, 2))
+    rectangles = list(wordmark_rectangles(0, 0, SPLASH_WORD_CELL))
     width = max(box[2] for box, _ in rectangles)
     x = (size - width) // 2
     outline = SPLASH_OUTLINE + (255,)
-    for (x0, y0, x1, y1), _colour in rectangles:                      # the outline first, a pixel around each block
-        draw.rectangle((x + x0 - 1, SPLASH_WORD_TOP + y0 - 1, x + x1, SPLASH_WORD_TOP + y1), fill=outline)
+    edge = _s(1)
+    for (x0, y0, x1, y1), _colour in rectangles:                      # the outline first, `edge` pixels around each block
+        draw.rectangle((x + x0 - edge, SPLASH_WORD_TOP + y0 - edge, x + x1 - 1 + edge, SPLASH_WORD_TOP + y1 - 1 + edge),
+                       fill=outline)
     for (x0, y0, x1, y1), colour in rectangles:
         draw.rectangle((x + x0, SPLASH_WORD_TOP + y0, x + x1 - 1, SPLASH_WORD_TOP + y1 - 1), fill=colour)
     face = 'SC' if language_code(language) == 'zh' else 'JP'
-    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 9)
+    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), _s(9))
     if text:
-        draw.text((size // 2, SPLASH_TEXT_TOP + 7), text, font=font, fill=(235, 235, 235, 255), anchor='mm',
-                  stroke_width=1, stroke_fill=outline)
-    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 8)
-    draw.text((size // 2, SPLASH_TEXT_TOP + 19), 'v' + version, font=small, fill=(196, 158, 62, 255), anchor='mm',
-              stroke_width=1, stroke_fill=outline)
+        draw.text((size // 2, SPLASH_TEXT_TOP + _s(7)), text, font=font, fill=(235, 235, 235, 255), anchor='mm',
+                  stroke_width=edge, stroke_fill=outline)
+    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), _s(8))
+    draw.text((size // 2, SPLASH_TEXT_TOP + _s(19)), 'v' + version, font=small, fill=(196, 158, 62, 255), anchor='mm',
+              stroke_width=edge, stroke_fill=outline)
     box = ((size - SPLASH_RING) // 2, SPLASH_RING_TOP, (size + SPLASH_RING) // 2, SPLASH_RING_TOP + SPLASH_RING)
-    draw.ellipse(box, outline=(58, 58, 58, 255), width=3)
+    draw.ellipse(box, outline=(58, 58, 58, 255), width=SPLASH_LINE)
     return image
 
 
@@ -161,16 +176,16 @@ def _splash_frame(seconds, front):
     cartridge = _splash_cartridge()
     image.alpha_composite(cartridge, ((size - cartridge.width) // 2, SPLASH_CART_TOP + splash_bounce(seconds)))
     draw = ImageDraw.Draw(image)
-    draw.rectangle((0, 0, size - 1, 2), fill=SPLASH_GOLD)
+    draw.rectangle((0, 0, size - 1, SPLASH_LINE - 1), fill=SPLASH_GOLD)
     box = ((size - SPLASH_RING) // 2, SPLASH_RING_TOP, (size + SPLASH_RING) // 2, SPLASH_RING_TOP + SPLASH_RING)
     begin = int(seconds * 400) % 360
-    draw.arc(box, begin - 90, begin, fill=SPLASH_GOLD, width=3)
+    draw.arc(box, begin - 90, begin, fill=SPLASH_GOLD, width=SPLASH_LINE)
     return image.convert('RGB')
 
 
 def startup_picture(step, text, version, transparent=False, language='en', seconds=None):
-    """The start-up picture (Arthur's 04 quater A, 6 December 2026, and his bounce of the same evening) at one moment: a 200-pixel
-    square with a gold top edge, the falling 0 and 1 (the website's look) in three speeds and behind everything, the pixel-art RR
+    """The start-up picture (Arthur's 04 quater A, 6 December 2026, and his bounce of the same evening) at one moment: a square
+    (SPLASH_SIZE) with a gold top edge, the falling 0 and 1 (the website's look) in three speeds and behind everything, the pixel-art RR
     cartridge (assets/Retro-Recomp-splash.png, tools/prepare_logo.py --splash) at its height in the bounce, the banner's wordmark,
     the loading circle, the step's text and the version. The same on Windows and Linux (`transparent` is kept for the callers and
     ignored). `seconds` is the moment (by default one per step, so each step differs): StartupSplash shows the same frames; the
@@ -200,7 +215,8 @@ class StartupSplash:
         canvas = self.canvas = tk.Canvas(window, width=size, height=size, bg=back, highlightthickness=0, borderwidth=0)
         canvas.pack()
         left, top, right, bottom = work_area(app)          # the screen it opens on, taskbar excluded
-        window.geometry(f'{size}x{size}+{(left + right - size) // 2}+{(top + bottom - size) // 2}')
+        # centred there; on a screen smaller than the square, its top left corner stays on the screen
+        window.geometry(f'{size}x{size}+{max(left, (left + right - size) // 2)}+{max(top, (top + bottom - size) // 2)}')
         self.front = _splash_front('', __version__, language)
         self.photo = ImageTk.PhotoImage(_splash_frame(0.0, self.front), master=window)
         canvas.create_image(0, 0, image=self.photo, anchor='nw')
