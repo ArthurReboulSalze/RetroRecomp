@@ -1499,7 +1499,8 @@
     "daily_tip_18": "Kompilierte Spiele listet deine umgewandelten Spiele: Doppelklick auf eines startet es.",
     "daily_tip_19": "Auf einem Computer, dessen F-Tasten dem Spiel gehören, liegen die von Retro-Recomp unter Strg: Strg+F2 oder F12 öffnet das Menü.",
     "daily_tip_20": "Im Spiel wählt F2 > Optionen > Vollbild randlos oder echtes Vollbild mit der Bildrate des Spiels.",
-    "daily_tip_next": "Nächster Tipp"
+    "daily_tip_next": "Nächster Tipp",
+    "board_not_shared": "Nicht geteilt"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

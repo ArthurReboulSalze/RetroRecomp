@@ -280,8 +280,16 @@ class LeaderboardMixin:
             if title:
                 canvas.create_text(x, middle, text=elide(small_measure, title, right - x), anchor='w',
                                    fill=COLORS['muted'], font=small, tags=('board_title', *tags))
-        canvas.create_text(spans['games'][1] - round(10 * k), middle, text=self.count_text(entry.get('games', 0)), anchor='e',
-                           fill=colour, font=font, tags=tags)
+        # A player who does not share their numbers (the service sends numbers = false and 0 games): « – », with a hint, never a
+        # 0 that reads as « converted nothing » (Arthur, 7 December 2026); a sharer's real 0 stays 0.
+        shared = entry.get('numbers', True) is not False
+        canvas.create_text(spans['games'][1] - round(10 * k), middle, text=self.count_text(entry.get('games', 0)) if shared else '–',
+                           anchor='e', fill=colour if shared else COLORS['muted'], font=font,
+                           tags=tags if shared else ('board_unshared', *tags))
+        if not shared and not getattr(canvas, '_unshared_hint', False):
+            from .tooltips import Tooltip
+            canvas._unshared_hint = True            # one hint per canvas: its tag outlives the redrawn rows
+            Tooltip(canvas, lambda: self.tr('board_not_shared'), item='board_unshared')
         for kind in ('gold', 'platinum', 'diamond'):
             x = spans[kind][0] + round(8 * k)
             picture = (pictures or {}).get('gem-' + kind)

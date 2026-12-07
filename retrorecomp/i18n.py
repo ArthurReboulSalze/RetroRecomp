@@ -1627,6 +1627,8 @@ STRINGS = {
     'daily_tip_19': ("On a computer whose F keys are the game's, Retro-Recomp's keys move under Ctrl: Ctrl+F2 or F12 opens the menu.", 'Sur un ordinateur dont les touches F sont au jeu, celles de Retro-Recomp passent sous Ctrl : Ctrl+F2 ou F12 ouvre le menu.'),
     'daily_tip_20': ("In a game, F2 > Options > Full screen chooses borderless, or real full screen at the game's rate.", 'En jeu, F2 > Options > Plein écran choisit sans bordure, ou le vrai plein écran au rythme du jeu.'),
     'daily_tip_next': ('Next tip', 'Astuce suivante'),
+    # The leaderboard's Games column of a player who does not share their numbers (gui_leaderboard): the dash's hint.
+    'board_not_shared': ('Not shared', 'Non partagé'),
 }
 
 

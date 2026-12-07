@@ -1499,7 +1499,8 @@
     "daily_tip_18": "Giochi ricompilati elenca i giochi che hai convertito: fai doppio clic su uno per giocarci.",
     "daily_tip_19": "Su un computer i cui tasti F sono del gioco, quelli di Retro-Recomp passano sotto Ctrl: Ctrl+F2 o F12 apre il menu.",
     "daily_tip_20": "Nel gioco, F2 > Opzioni > Schermo intero sceglie senza bordi, o il vero schermo intero alla frequenza del gioco.",
-    "daily_tip_next": "Suggerimento successivo"
+    "daily_tip_next": "Suggerimento successivo",
+    "board_not_shared": "Non condiviso"
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",

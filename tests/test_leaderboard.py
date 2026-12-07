@@ -596,5 +596,27 @@ class SimpleEvent:
         self.widget = widget
 
 
+
+class UnsharedNumbers(OnACanvas):
+    """Arthur, 7 December 2026: a player who does not share their numbers (the service sends numbers = false and 0 games) shows
+    « – » in the Games column, with a « Not shared » hint; a sharer's real 0 stays 0."""
+
+    def test_a_dash_for_an_unshared_player_and_a_zero_for_a_sharer(self):
+        board = rows(900, 800)
+        board[0][0].update(games=0, numbers=True)          # shares, converted nothing yet
+        board[1][0].update(games=0, numbers=False)         # does not share: the service forced 0
+        self.app.draw_board_rows(self.canvas, board, 760, 'P1', {})
+        dashes = self.texts('board_unshared')
+        self.assertEqual(dashes, ['–'])
+        texts = [self.canvas.itemcget(item, 'text') for item in self.canvas.find_all() if self.canvas.type(item) == 'text']
+        self.assertEqual(texts.count('–'), 1)
+        self.assertIn(self.app.count_text(0), texts)                       # the sharer's 0
+        hint = self.canvas.tag_bind('board_unshared', '<Enter>')
+        self.assertTrue(hint)                                              # the hint
+        self.assertEqual(self.app.tr('board_not_shared'), 'Non partagé')
+        self.app.draw_board_rows(self.canvas, board, 760, 'P1', {})        # drawn again: one hint, not two
+        self.assertEqual(self.canvas.tag_bind('board_unshared', '<Enter>'), hint)
+
+
 if __name__ == '__main__':
     unittest.main()

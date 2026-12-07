@@ -1499,7 +1499,8 @@
     "daily_tip_18": "コンパイル済みゲームは変換したゲームの一覧です。ダブルクリックで遊べます。",
     "daily_tip_19": "F キーをゲームが使うコンピューターでは、Retro-Recomp のキーは Ctrl 付きになります。Ctrl+F2 か F12 でメニューを開きます。",
     "daily_tip_20": "ゲーム中は F2 > Options > Full screen で、ボーダーレスか、ゲームのリフレッシュレートでの本当の全画面を選べます。",
-    "daily_tip_next": "次のヒント"
+    "daily_tip_next": "次のヒント",
+    "board_not_shared": "非公開"
   },
   "runtime": {
     "Internal resolution": "内部解像度",
