@@ -514,6 +514,10 @@ class ReconvertSide:
             # « forced NTSC »: Arthur's Contra against an Auto export, 7 Dec 2026).
             from .simulation_identity import forced_in
             forced = forced_in(report)
+            # « Reconvert in NTSC » from the multiplayer room: this game takes the host's standard (None: Auto), once
+            asked = getattr(window, 'reconvert_standard', None) or {}
+            if game.identity in asked:
+                forced = asked.pop(game.identity)
             if forced in get_profile(item.system).video_modes:item.standard_override = forced
             folder = target.parent/'datas/reports'/item.key
             folder.mkdir(parents=True,exist_ok=True)

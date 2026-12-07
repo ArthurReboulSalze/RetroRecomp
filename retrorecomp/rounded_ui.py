@@ -339,8 +339,10 @@ class RoundButton(tk.Canvas):
         word_room = max(self.tk_font(MONO_FAMILY, self.unit * 9).metrics('linespace'),
                         2 * self.tk_font(MONO_FAMILY, self.unit * 7).metrics('linespace'),
                         2 * self.tk_font(self.font, self.unit * 6).metrics('linespace'))
-        caption_line = self.caption_line = self.tk_font(self.font, 9, points=True).metrics('linespace')
-        self.configure(height=self.margin + self.d + self.unit + word_room + 6 + 3 * caption_line + 4)
+        self.caption_line = self.tk_font(self.font, 9, points=True).metrics('linespace')
+        self.word_room = word_room
+        self.caption_lines = 3
+        self.configure(height=self.room_height())
         self.picture = None
         self.state_ = dict(look='grey', icon='wait', text='', caption='')
         self.focused = False
@@ -350,6 +352,17 @@ class RoundButton(tk.Canvas):
         self.bind('<FocusIn>', lambda e: self.focus_changed(True))
         self.bind('<FocusOut>', lambda e: self.focus_changed(False))
         self.draw()
+
+    def room_height(self):
+        return self.margin + self.d + self.unit + self.word_room + 6 + self.caption_lines * self.caption_line + 4
+
+    def set_caption_lines(self, lines):
+        """The caption's reserved lines: three, or two when something stands right under the button (the room's
+        « Reconvertir en … », whose caption is one or two lines: interface review, 7 Dec 2026)."""
+        if lines != self.caption_lines:
+            self.caption_lines = lines
+            self.configure(height=self.room_height())
+            self.draw()
 
     @property
     def pressable(self):
@@ -413,10 +426,10 @@ class RoundButton(tk.Canvas):
         self.create_text(cx, (below[3] if below else top) + 6, text=caption, fill=self.caption_colour or PALETTE['muted'],
                          font=self.tk_font(self.font, 9, points=True), width=self.caption_width - 8, justify='center',
                          anchor='n', tags=('caption',))
-        # three lines at most (the room reserved them): a longer one (a check's detail) is cut at a word, or at a character
-        # in a script without spaces (Japanese, Chinese), with « … »
+        # the reserved lines at most (three, or two): a longer one (a check's detail) is cut at a word, or at a character in a
+        # script without spaces (Japanese, Chinese), with « … »
         words, joiner = (caption.split(), ' ') if ' ' in caption.strip() else (list(caption), '')
-        while len(words) > 1 and self.bbox('caption')[3] - self.bbox('caption')[1] > 3 * self.caption_line + 2:
+        while len(words) > 1 and self.bbox('caption')[3] - self.bbox('caption')[1] > self.caption_lines * self.caption_line + 2:
             words.pop()
             self.itemconfigure('caption', text=joiner.join(words) + joiner + '…')
         self.configure(cursor='hand2' if self.pressable else '')

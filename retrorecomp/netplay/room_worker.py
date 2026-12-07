@@ -585,8 +585,10 @@ class RoomWorker:
             elif self.role == 'guest' and name == 'lobby_ready':
                 self.room.lobby_ready(bool(message.get('ready')))
             elif self.role == 'guest' and name == 'lobby_answer':
+                run_options = message.get('run_options', '')
                 self.room.lobby_answer(int(message['selection']), int(message['status']), int(message.get('reasons', 0)),
-                                       tuple(int(number) for number in message.get('version', (0, 0, 0))))
+                                       tuple(int(number) for number in message.get('version', (0, 0, 0))),
+                                       run_options if isinstance(run_options, str) else '')
             else:
                 self.emit({'event': 'lobby_error', 'call': name, 'detail': 'a lobby call this seat does not take'})
         except (KeyError, ValueError, TypeError) as error:
