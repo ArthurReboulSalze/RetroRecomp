@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from retrorecomp.i18n import tr
 from retrorecomp.netplay import invitation
@@ -903,6 +903,23 @@ class MultiplayerWindowTest(unittest.TestCase):
         with patch('retrorecomp.multiplayer_view.messagebox.askyesno', return_value=True):
             self.assertTrue(view.ask_close())
         self.assertEqual(len(self.closed), 1)
+
+    def test_closing_the_converter_says_so_in_the_room_question(self):
+        """Arthur, 8 Dec 2026: the converter's X with a room open asked « Close the room? », read as closing this window only;
+        he went on to the closing card and the converter closed. Asked from the converter, the question names it."""
+        for role, key, own in (('host', 'mp_ask_close_app_host', 'mp_ask_leave_host'),):
+            view = self.window()
+            view.show('host')
+            view.open_room()
+            self.assertEqual(view.role, role)
+            with patch('retrorecomp.multiplayer_view.messagebox.askyesno', return_value=False) as asked:
+                self.assertFalse(view.ask_close(app_closing=True))
+                self.assertFalse(view.ask_close())
+            self.assertEqual([call.args[1] for call in asked.call_args_list], [view.tr(key), view.tr(own)])
+        app = Mock(multiplayer_window=Mock(closing=False))
+        from retrorecomp.gui_multiplayer import MultiplayerMixin
+        MultiplayerMixin.multiplayer_room_may_close(app)
+        app.multiplayer_window.ask_close.assert_called_once_with(app_closing=True)
 
     def test_the_console_first_then_its_games_in_the_form_and_in_the_lobby(self):
         # Arthur, 19 Nov 2026: « on est censé pouvoir choisir la console. Ça évitera de lister tous les jeux »
