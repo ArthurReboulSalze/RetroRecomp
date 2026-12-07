@@ -700,8 +700,15 @@ def excluded_payload(name: str) -> bool:
 
 
 # PyInstaller's own hook for _tkinter (6.x: every Tcl/Tk data file, TclTkInfo.data_files) with Tcl's time zones and message
-# catalogues left out; a hook in --additional-hooks-dir is used before PyInstaller's.
-TKINTER_HOOK = """from PyInstaller.utils.hooks.tcl_tk import tcltk_info
+# catalogues left out; a hook in --additional-hooks-dir is used before PyInstaller's. It is a copy of PYINSTALLER_VERSION's: with
+# any other PyInstaller the build stops (review F1 of spec/lighter-bundle), so a newer hook is never shadowed unseen.
+PYINSTALLER_VERSION = "6.22.3"
+TKINTER_HOOK = """import PyInstaller
+from PyInstaller.utils.hooks.tcl_tk import tcltk_info
+
+if PyInstaller.__version__ != %r:
+    raise SystemExit(f"ERROR: Retro-Recomp's _tkinter hook copies PyInstaller %s's; this is {PyInstaller.__version__}: "
+                     "compare it with PyInstaller's own hook-_tkinter.py, then raise PYINSTALLER_VERSION (tools/prepare_publication.py)")
 
 LEFT_OUT = %r
 
@@ -716,7 +723,7 @@ def hook(hook_api):
     if tcltk_info.tk_data_missing:
         raise SystemExit(f"ERROR: Tk data/library directory ({tcltk_info.tk_data_dir!r}) could not be collected!")
     hook_api.add_datas([entry for entry in tcltk_info.data_files if keep(entry[0])])
-""" % (tuple(prefix for prefix in PACKAGING_EXCLUDED_PAYLOAD if prefix.startswith("_tcl_data/")),)
+""" % (PYINSTALLER_VERSION, PYINSTALLER_VERSION, tuple(prefix for prefix in PACKAGING_EXCLUDED_PAYLOAD if prefix.startswith("_tcl_data/")))
 
 
 def write_module_hook(directory: Path) -> Path:

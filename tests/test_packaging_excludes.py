@@ -27,7 +27,9 @@ class PackagingExcludes(unittest.TestCase):
         module = types.ModuleType('PyInstaller.utils.hooks.tcl_tk')
         module.tcltk_info = fake
         added = []
-        with mock.patch.dict(sys.modules, {'PyInstaller': types.ModuleType('PyInstaller'),
+        installer = types.ModuleType('PyInstaller')
+        installer.__version__ = publication.PYINSTALLER_VERSION
+        with mock.patch.dict(sys.modules, {'PyInstaller': installer,
                                            'PyInstaller.utils': types.ModuleType('PyInstaller.utils'),
                                            'PyInstaller.utils.hooks': types.ModuleType('PyInstaller.utils.hooks'),
                                            'PyInstaller.utils.hooks.tcl_tk': module}):
@@ -36,6 +38,15 @@ class PackagingExcludes(unittest.TestCase):
             namespace['hook'](types.SimpleNamespace(add_datas=added.extend))
         self.assertEqual([entry[0] for entry in added],
                          ['_tcl_data/init.tcl', '_tcl_data/encoding/cp1252.enc', '_tk_data/msgs/fr.msg', '_tk_data/ttk/ttk.tcl'])
+        # with another PyInstaller the copy refuses to stand in for its hook (review F1)
+        installer.__version__ = '6.99.0'
+        with mock.patch.dict(sys.modules, {'PyInstaller': installer, 'PyInstaller.utils.hooks.tcl_tk': module}), \
+                self.assertRaises(SystemExit) as stopped:
+            exec(compile(code, 'hook-_tkinter.py', 'exec'), {})
+        self.assertIn('6.99.0', str(stopped.exception))
+        windows = (ROOT / 'tools/package.ps1').read_text(encoding='utf-8')
+        self.assertIn('PYINSTALLER_VERSION', windows)                        # package.ps1 checks it before building
+        self.assertIn("('PyInstaller', PYINSTALLER_VERSION)", (ROOT / 'tools/package_linux.py').read_text(encoding='utf-8'))
 
     def test_the_payload_check_and_the_packaging_arguments(self):
         for name in ('_tcl_data/tzdata/Europe/Paris', '_tcl_data\\msgs\\fr.msg', 'PIL/_avif.cp314-win_amd64.pyd'):
@@ -56,12 +67,28 @@ class PackagingExcludes(unittest.TestCase):
         self.assertIn('PACKAGING_EXCLUDED_MODULES', audit[audit.index('def audit_executable'):])
 
     def test_the_converter_needs_none_of_them(self):
-        # Tcl's clock is only read for seconds and milliseconds (no time zone, no catalogue); nothing reads AVIF
+        # Tcl's clock is only read for seconds and milliseconds (no time zone, no catalogue); nothing reads AVIF. Every form
+        # reaches Tcl: call('clock', ...) over several lines, a script given to eval, a Tcl string naming clock format or
+        # scan, msgcat (review F3).
+        reading = ('seconds', 'milliseconds', 'clicks', 'microseconds')
         for path in sorted((ROOT / 'retrorecomp').rglob('*.py')):
             text = path.read_text(encoding='utf-8')
-            for call in re.findall(r"""call\(\s*['"]clock['"]\s*,\s*['"](\w+)['"]""", text):
-                self.assertIn(call, ('seconds', 'milliseconds', 'clicks', 'microseconds'), path.name)
+            for call in re.findall(r"""call\(\s*['"]clock['"]\s*,\s*['"](\w+)['"]""", text, re.S):
+                self.assertIn(call, reading, path.name)
+            self.assertEqual(re.findall(r"""call\(\s*['"]clock['"]\s*\)""", text), [], path.name)   # an empty clock call
+            for script in re.findall(r"""\.eval\(\s*(?:[rfbu]*)(['"]{1,3})(.*?)\1""", text, re.S):
+                for sub in re.findall(r'\bclock\s+(\w+)', script[1]):
+                    self.assertIn(sub, reading, path.name)
+            self.assertNotRegex(text, r'\bclock\s+(format|scan|add)\b', path.name)      # in a Tcl string or a comment
+            self.assertNotRegex(text, r'msgcat|mcload|::mc\b', path.name)
             self.assertNotRegex(text.lower(), r'\bavif\b', path.name)
+
+    def test_the_scan_sees_what_it_must(self):
+        # the patterns above, on made-up sources: each form is caught
+        self.assertRegex("root.tk.eval('clock format [clock seconds]')", r'\bclock\s+(format|scan|add)\b')
+        self.assertRegex("tk.call('::msgcat::mcload', d)", r'msgcat|mcload|::mc\b')
+        found = re.findall(r"""call\(\s*['"]clock['"]\s*,\s*['"](\w+)['"]""", "tk.call(\n  'clock',\n  'format', 0)", re.S)
+        self.assertEqual(found, ['format'])
 
 
 if __name__ == '__main__':
