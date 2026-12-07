@@ -568,8 +568,6 @@
     "Inverted": "Inversé",
     "Not inverted": "Non inversé",
     "Recentre: %s": "Recentrer : %s",
-    "Over Bluetooth this turns on the pad's full mode": "En Bluetooth, active le mode complet de la manette",
-    "DirectInput programs lose the pad until it reconnects": "Les programmes DirectInput perdent la manette jusqu'à sa reconnexion",
     "Setting the guns, once only... %d%%": "Réglage des pistolets, une seule fois... %d%%",
     "Guns set": "Pistolets réglés",
     "Guns not set: the game asks for it": "Pistolets non réglés : le jeu le demande",
@@ -674,8 +672,10 @@
     "F5  Fast loading (hold)": "F5  Chargement rapide (maintenu)",
     "Gyro sensitivity: %s": "Sensibilité du gyroscope : %s",
     "Touchpad sensitivity: %s": "Sensibilité du pavé tactile : %s",
-    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "Plus haut = moins d'inclinaison pour traverser l'écran. Posez la manette pour la calibrer",
-    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "Plus haut = un balayage plus court traverse l'écran. Clic = gauche, deux doigts = droit",
-    "Set the pad down a second to calibrate it": "Posez la manette une seconde pour la calibrer"
+    "Set the pad down a second to calibrate it": "Posez la manette 1 s pour la calibrer",
+    "Higher: less tilt needed": "Plus haut : moins d'inclinaison",
+    "Higher: shorter swipe. 2 fingers: right": "Plus haut : geste court. 2 doigts : droit",
+    "Bluetooth: turns on full mode": "Bluetooth : active le mode complet",
+    "DirectInput loses the pad until reconnect": "DirectInput la perd jusqu'à reconnexion"
   }
 }

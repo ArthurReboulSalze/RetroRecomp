@@ -1249,15 +1249,17 @@ X68000 too, without asking again**.
   * **Rows** (the end of the gun page; a mouse game's « Pointer » page, which joins the page ring and the tiles when player 1's pad has a gyro or a touchpad), kept in the
     pointer section: Gyro sensitivity (Off, 1 to 10; Off), Gyro while (Always, or a shoulder or stick button held), Gyro vertical (Not inverted, Inverted), Recentre (guns: a
     button that puts the crosshair in the middle; none), Touchpad sensitivity (Off, 1 to 10; 5). Since 7 December 2026 (Arthur: « the numbers 1 to 9 mean nothing ») the
-    two speed rows are named sensitivity and their help line says what a higher one does: « Higher = less tilt to cross the screen » (and how to calibrate),
-    « Higher = a shorter swipe crosses the screen » (and the clicks). The gyro's rows show only where a pad has one, the touchpad's where a pad has one. In a game whose gun
+    two speed rows are named sensitivity and their help line says what a higher one does: « Higher: less tilt needed », « Higher: shorter swipe. 2 fingers:
+    right »; the other gyro rows say « Set the pad down a second to calibrate it ». Every help line of these rows fits 42 characters in the five game
+    languages (Arthur, 7 December 2026: every pad text short; the long explanations are here and in CONTROLS.md). The gyro's rows show only where a pad has one, the touchpad's where a pad has one. In a game whose gun
     is an option, turning the gyro on turns the pad's aim on at its usual speed, and turning it off gives back what the player had. The precision button slows both.
     A gun takes the hold and recentre buttons and the touchpad's click from the pad, as its other buttons; a mouse game takes nothing from the pad, so a hold button
     there is still the game's too.
   * **Bluetooth:** a DualShock 4 or a DualSense shows neither until SDL puts it in its full mode, which takes a hint (`SDL_JOYSTICK_HIDAPI_PS4_RUMBLE`, `_PS5_RUMBLE`). The
     rows show on such a pad, the touchpad as Off; the hint is set once the player turns a row on (`full_mode`), and reset when both rows are off
     (unless the pad light asks for it, [D61](#d61)). SDL cannot put a
-    pad back: it stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects; the page says so. A pad behind Steam Input or
+    pad back: it stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects; the page says so (« Bluetooth: turns on full mode »,
+    then « DirectInput loses the pad until reconnect »). A pad behind Steam Input or
     DS4Windows is an Xbox pad to SDL: no gyro, no touchpad, no row.
   * **Scale, on the screen** (guesses until a hand tries them; `rrhk_motion_to_picture`): gyro 5, 15 degrees cross the shown picture's height and a degree moves as many
     screen pixels across (20 degrees the width of a 4:3 picture), or 10 mouse counts a degree; touchpad 5, a full swipe moves 5/3 of the picture's height, so four
