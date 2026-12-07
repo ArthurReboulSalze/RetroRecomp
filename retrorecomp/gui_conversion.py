@@ -489,12 +489,11 @@ class ConversionMixin:
             self.pause_conversions()
 
     def conversions_held(self):
-        """Every running conversion waits for the resume: the sweep found nothing more to suspend, and each conversion has a
-        thread at a gate or on a suspended process (core_budget.held). Until then the indicator says « Pausing… »."""
-        from . import core_budget
+        """« Paused » (the lead's definition after the second review, R2): every process of the conversions is suspended (the
+        last sweep found nothing more to take) and nothing new can start (core_budget holds the gates). A conversion inside its
+        own Python code meanwhile (code generation) goes on until its next step, which then waits. Until then « Pausing… »."""
         pause = getattr(self, 'conversion_pause', None)
-        running, parked = core_budget.held()
-        return pause is not None and pause.settled() and parked >= running
+        return pause is not None and pause.settled()
 
     def pause_conversions(self):
         from .conversion_pause import Pause

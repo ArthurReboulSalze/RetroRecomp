@@ -112,9 +112,9 @@ NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
 def _run_registered(*args, **kwargs):
-    """subprocess.run through core.run_process: the window's Pause suspends it and its limit skips the pause, Stop kills it (U13)."""
-    from .core import run_process
-    return run_process(*args, **kwargs)
+    """core.conversion_run (the tests stand in for it here)."""
+    from .core import conversion_run
+    return conversion_run(*args, **kwargs)
 
 
 

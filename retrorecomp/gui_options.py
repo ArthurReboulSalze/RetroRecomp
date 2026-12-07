@@ -647,8 +647,10 @@ class OptionsMixin:
             state.update(key=text_key, values=values)
 
         def worker():
+            from .core import outside_conversions
             try:
-                state.update(key=profile.run_option_action(key.name, step), values={}, phase='done')
+                with outside_conversions():     # the window's own work: a batch's Pause and Stop leave it alone (R3)
+                    state.update(key=profile.run_option_action(key.name, step), values={}, phase='done')
             except Exception as exc:         # the window says what stopped it: never a worker that ends in silence
                 state.update(error=str(exc) or type(exc).__name__, phase='failed')
 

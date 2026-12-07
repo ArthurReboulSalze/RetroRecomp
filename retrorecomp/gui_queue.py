@@ -435,6 +435,11 @@ class QueueMixin:
             self.messages.put(('log', self.tr(key)))
 
         def worker():
+            from .core import outside_conversions
+            with outside_conversions():     # the window's own work: a batch's Pause and Stop leave the scan alone (S2)
+                scan()
+
+        def scan():
             try:
                 suspects, refused = [], set()
                 files, logs = self._expand_paths(paths, lambda count: state.update(found=count), self.cancel, notice,

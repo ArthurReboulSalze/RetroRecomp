@@ -6,10 +6,12 @@ import os
 import re
 import shutil
 import subprocess
+from contextlib import contextmanager
 import sys
 import csv
 import unicodedata
 import zlib
+import threading
 import time
 from functools import wraps
 from threading import Event, Lock, RLock, Thread
@@ -110,12 +112,50 @@ def stop_processes() -> int:
 PROGRESS_LIMIT_FACTOR = 4
 
 
+# Work of the window's own that is no batch's conversion (a cover applied to an export, the ScummVM pack built from Options): its
+# processes are left alone by the Pause and by Stop (the second review's R3). Marked on the thread that does it.
+_OUTSIDE = threading.local()
+
+
+@contextmanager
+def outside_conversions():
+    """Around work of the window's own: the processes it starts are plain ones (conversion_run), never held nor stopped."""
+    before = getattr(_OUTSIDE, 'on', False)
+    _OUTSIDE.on = True
+    try:
+        yield
+    finally:
+        _OUTSIDE.on = before
+
+
+def _window_own() -> bool:
+    """What this thread starts is the window's own, never a conversion's: the window's thread itself (the third review's B1: a
+    disc identified there while a batch converts must never be frozen under it), or a thread marked by outside_conversions."""
+    return threading.current_thread() is threading.main_thread() or getattr(_OUTSIDE, 'on', False)
+
+
+def _in_conversions() -> bool:
+    """A batch's conversion may own what this thread starts: a conversion is counted and the thread is not the window's own."""
+    from . import core_budget
+    return core_budget.counted() and not _window_own()
+
+
+def conversion_run(*args, **kwargs):
+    """subprocess.run for a converter's helper (the Z80 chain's and the MSX's runs, the Game Boy's state checks, the ScummVM
+    build, UPX): through run_process within a batch's conversions, so the window's Pause suspends it, its limit skips the pause
+    and Stop kills it; a plain subprocess.run otherwise (R3). One place for what five modules did (their `_run_registered`)."""
+    if _in_conversions():
+        return run_process(*args, **kwargs)
+    kwargs.pop('progress', None)
+    return subprocess.run(*args, **kwargs)       # no batch converting, or the window's own thread: a plain run
+
+
 def core_process(process: subprocess.Popen, add: bool = True) -> None:
-    """A helper process a converter keeps open (a pipe worker: the disc encoder, the CHD reader). Within a counted conversion it is
-    registered as a step's is, so the window's Pause suspends it and Stop kills it (U13); outside one (identifying a file) it is
-    not. `add` False: it is closed."""
-    from . import timings
-    if add and timings.current() is None:
+    """A helper process a converter keeps open (a pipe worker: the disc encoder, the CHD reader). Within a batch's conversions it
+    is registered as a step's is, so the window's Pause suspends it and Stop kills it (U13), from a pool's thread too (R2);
+    outside them, and always on the window's thread or its marked workers (identifying a file, a cover, the ScummVM pack), it
+    is not. `add` False: it is closed."""
+    if add and not _in_conversions():
         return
     with _PROCESSES_LOCK:
         if add:
@@ -150,15 +190,16 @@ def _drain(descriptor: int, chunks: list, seen: list) -> None:
         os.close(descriptor)
 
 
-def _run_with_progress(args, timeout, kwargs) -> subprocess.CompletedProcess:
+def _run_with_progress(args, timeout, kwargs, owned=True) -> subprocess.CompletedProcess:
     """run_process for piped output in bytes or with a named encoding, when a limit is set (see PROGRESS_LIMIT_FACTOR)."""
     encoding, errors = kwargs.pop('encoding', None), kwargs.pop('errors', None) or 'strict'
     text = encoding is not None
     kwargs.pop('text', None)
     kwargs.pop('universal_newlines', None)
     with subprocess.Popen(args, **kwargs) as process:
-        with _PROCESSES_LOCK:
-            _PROCESSES.add(process)
+        if owned:
+            with _PROCESSES_LOCK:
+                _PROCESSES.add(process)
         try:
             started = _work_clock()
             seen = [started]
@@ -215,11 +256,18 @@ def run_process(args, *, timeout=None, capture_output=False, input=None, progres
     """subprocess.run for the conversion path, interruptible by Stop.
 
     With `progress` (the build and generation steps of `run`), a step still writing goes past its limit (see above). Replays and
-    probes keep their fixed limit: a game that loops printing warnings must not run four times longer."""
+    probes keep their fixed limit: a game that loops printing warnings must not run four times longer.
+
+    On a thread of the window's own work (outside_conversions: a cover, the ScummVM pack and its SDL step, the scan's first
+    detection build) it is a plain run: no Pause gate, never registered, never refused by Stop (the third review's S1). On the
+    window's thread itself it is never registered either (B1): the Pause can never freeze what the window waits for."""
+    if getattr(_OUTSIDE, 'on', False):
+        return subprocess.run(args, timeout=timeout, capture_output=capture_output, input=input, **kwargs)
     if _STOP.is_set():
         raise StopRequested('Arrêt demandé.')
     from .core_budget import wait_resumed
-    wait_resumed()          # the window's Pause: no new step starts until the resume
+    wait_resumed()          # the window's Pause: no new step starts until the resume (never on the window's thread)
+    owned = not _window_own()
     if capture_output:
         kwargs['stdout'] = kwargs['stderr'] = subprocess.PIPE
     if input is not None:
@@ -227,10 +275,11 @@ def run_process(args, *, timeout=None, capture_output=False, input=None, progres
     piped = subprocess.PIPE in (kwargs.get('stdout'), kwargs.get('stderr'))
     plain = not (kwargs.get('text') or kwargs.get('universal_newlines') or kwargs.get('errors')) or kwargs.get('encoding')
     if progress and timeout is not None and input is None and piped and plain and kwargs.get('stdin') != subprocess.PIPE:
-        return _run_with_progress(args, timeout, kwargs)
+        return _run_with_progress(args, timeout, kwargs, owned)
     with subprocess.Popen(args, **kwargs) as process:
-        with _PROCESSES_LOCK:
-            _PROCESSES.add(process)
+        if owned:
+            with _PROCESSES_LOCK:
+                _PROCESSES.add(process)
         try:
             deadline = None if timeout is None else _work_clock() + timeout
             while True:
@@ -244,7 +293,7 @@ def run_process(args, *, timeout=None, capture_output=False, input=None, progres
                         continue            # paused meanwhile: the step has its time back
                     process.kill()
                     process.communicate()
-                    raise
+                    raise subprocess.TimeoutExpired(args, timeout)      # the step's own limit, not the last slice waited
         finally:
             with _PROCESSES_LOCK:
                 _PROCESSES.discard(process)
