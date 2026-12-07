@@ -55,10 +55,13 @@ def build_and_run(nmi: bool, folder: Path) -> tuple[int, str]:
 
 def main() -> int:
     build = ROOT / '.build' / 'z80-nmi-selftest'
+    from concurrent.futures import ThreadPoolExecutor
     status = 0
-    for nmi, label in ((True, 'corrected interpreter (nmi=True): every case must agree'),
-                       (False, 'pinned interpreter (nmi=False): the check must fail (positive control)')):
-        code, text = build_and_run(nmi, build / ('nmi' if nmi else 'pinned'))
+    cases = ((True, 'corrected interpreter (nmi=True): every case must agree'),
+             (False, 'pinned interpreter (nmi=False): the check must fail (positive control)'))
+    with ThreadPoolExecutor(len(cases)) as pool:      # the two builds side by side: separate folders, one compiler each
+        results = list(pool.map(lambda case: build_and_run(case[0], build / ('nmi' if case[0] else 'pinned')), cases))
+    for (_nmi, label), (code, text) in zip(cases, results):
         print(f'{label}: {text}  ->  {"ok" if code == 0 else "FAILED"}')
         status |= code
     return status

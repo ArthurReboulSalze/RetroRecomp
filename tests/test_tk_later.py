@@ -56,7 +56,9 @@ class Later(unittest.TestCase):
         tk_later.later(widget, 'idle', calls.append, 'idle')
         tk_later.later(widget, 10, calls.append, 'timer')
         self.settle()
-        self.assertEqual(calls, ['idle', 'timer'])
+        # Both ran, each with its argument. Their order is Tk's: when the first update() comes after the 10 ms (every core
+        # busy), Tk runs the overdue timer before the idle job.
+        self.assertEqual(sorted(calls), ['idle', 'timer'])
 
     def test_a_job_of_a_destroyed_widget_does_nothing_and_leaves_no_orphan(self):
         calls, errors = [], []

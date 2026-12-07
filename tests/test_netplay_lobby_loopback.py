@@ -25,6 +25,7 @@ import unittest
 
 from unittest import mock
 
+from retrorecomp.library import entry_lock
 from retrorecomp.netplay import WorkerProcess, control, invitation, limits, lobby_check, lobby_client
 from retrorecomp.netplay.lan_transport import RoomError, RoomGuest, RoomHost
 from tests.test_netplay_lobby import ENGINE, Scratch, game, report
@@ -35,6 +36,15 @@ selftest = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(selftest)
 
 FRAMES, DELAY = 120, 4
+FAKE_BUILD = ROOT / '.build/netplay-lobby-loopback-fake'
+
+
+def fake_game() -> Path:
+    """The fake game, built in this module's own folder (not hostkit-session-selftest's, whose executable that self-test runs
+    from its folder: a relink there while it starts it was « Text file busy »), under a lock: tools/run_tests.py runs this
+    module's long tests side by side, each in its own process. Every test copies the executable into its own library."""
+    with entry_lock(FAKE_BUILD, timeout=600):
+        return selftest.fake.build(FAKE_BUILD)
 
 
 def loopback_refused() -> str | None:
@@ -564,7 +574,7 @@ class LobbyMatchTests(unittest.TestCase):
         reason = selftest.fake.ready() or loopback_refused()
         if reason:
             self.skipTest(reason)
-        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        executable = fake_game()
         out = Path(tempfile.mkdtemp(prefix='lobby-', dir=ROOT / '.build'))
         secret = invitation.new_secret()
         frames = {'last': FRAMES}
@@ -688,7 +698,7 @@ class LateJoinMatchTests(unittest.TestCase):
         reason = selftest.fake.ready() or loopback_refused()
         if reason:
             self.skipTest(reason)
-        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        executable = fake_game()
         out = Path(tempfile.mkdtemp(prefix='lobby-late-', dir=ROOT / '.build'))
         secret = invitation.new_secret()
         frames = {'last': LATE_FRAMES}
@@ -753,7 +763,7 @@ class LateJoinMatchTests(unittest.TestCase):
         reason = selftest.fake.ready() or loopback_refused()
         if reason:
             self.skipTest(reason)
-        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        executable = fake_game()
         out = Path(tempfile.mkdtemp(prefix='lobby-invite-', dir=ROOT / '.build'))
         secret = invitation.new_secret()
         frames = {'last': INVITE_FRAMES}
@@ -827,7 +837,7 @@ class LateJoinMatchTests(unittest.TestCase):
         reason = selftest.fake.ready() or loopback_refused()
         if reason:
             self.skipTest(reason)
-        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        executable = fake_game()
         out = Path(tempfile.mkdtemp(prefix='lobby-full-watch-', dir=ROOT / '.build'))
         frames = {'last': 1500}
         libraries = [FakeLibrary(self, executable) for _ in range(3)]
@@ -869,7 +879,7 @@ class LateJoinMatchTests(unittest.TestCase):
         reason = selftest.fake.ready() or loopback_refused()
         if reason:
             self.skipTest(reason)
-        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        executable = fake_game()
         out = Path(tempfile.mkdtemp(prefix='lobby-relaunch-seats-', dir=ROOT / '.build'))
         frames = {'last': 2400}
         libraries = [FakeLibrary(self, executable) for _ in range(4)]
@@ -923,7 +933,7 @@ class LobbyTierTests(unittest.TestCase):
         reason = selftest.fake.ready() or loopback_refused()
         if reason:
             self.skipTest(reason)
-        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        executable = fake_game()
         out = Path(tempfile.mkdtemp(prefix='tier-', dir=ROOT / '.build'))
         secret = invitation.new_secret()
         frames = {'last': FRAMES}
@@ -1039,7 +1049,7 @@ class RelaunchTests(unittest.TestCase):
         reason = selftest.fake.ready() or loopback_refused()
         if reason:
             self.skipTest(reason)
-        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        executable = fake_game()
         out = Path(tempfile.mkdtemp(prefix='relaunch-', dir=ROOT / '.build'))
         secret = invitation.new_secret()
         frames = {'last': FRAMES}
@@ -1091,7 +1101,7 @@ class TurnsTests(unittest.TestCase):
         reason = selftest.fake.ready() or loopback_refused()
         if reason:
             self.skipTest(reason)
-        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        executable = fake_game()
         out = Path(tempfile.mkdtemp(prefix='turns-', dir=ROOT / '.build'))
         secret = invitation.new_secret()
         frames = {'last': FRAMES}

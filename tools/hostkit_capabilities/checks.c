@@ -3599,6 +3599,10 @@ static void check_test_input(void) {
     fclose(file);
     remove(report);
     set_env("RETRORECOMP_TIMING_REPORT", report);
+    /* This report measures the loop as a player runs it: paced, even when the self-test runs the others unpaced. */
+    char unpaced[8];
+    snprintf(unpaced, sizeof unpaced, "%s", getenv("RETRORECOMP_HOST_TEST_UNPACED") ? getenv("RETRORECOMP_HOST_TEST_UNPACED") : "");
+    set_env("RETRORECOMP_HOST_TEST_UNPACED", "");
     const bool was_scripted = scripted;
     const uint64_t before = frames;
     frames = 0; scripted = false; measured = true;
@@ -3606,6 +3610,7 @@ static void check_test_input(void) {
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step >= 20 && frames == 20);
     frames = before; scripted = was_scripted; measured = false;
+    set_env("RETRORECOMP_HOST_TEST_UNPACED", unpaced);
     set_env("RETRORECOMP_TIMING_REPORT", "");
     file = fopen(report, "rb");
     CHECK(file != NULL);
