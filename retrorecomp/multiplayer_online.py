@@ -399,7 +399,7 @@ class MultiplayerOnline:
         threading.Thread(target=work, name='online-ping', daemon=True).start()
 
     def online_ask(self, room, role):
-        if not self.internet_confirmed:             # the Internet warnings come first, as for a pasted key
+        if not self.internet_ok():                  # the Internet warnings come first, as for a pasted key
             self.mode.set('internet')
             self.show('entry')
             return

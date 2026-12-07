@@ -205,6 +205,13 @@ def draw_icon(draw, kind, cx, cy, r, colour, width):
         draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=colour, width=thin)
         draw.ellipse((cx - r * 0.45, cy - r, cx + r * 0.45, cy + r), outline=colour, width=thin)
         draw.line([(cx - r, cy), (cx + r, cy)], fill=colour, width=thin)
+    elif kind == 'nearby':         # the PCs nearby: a dot and two waves either side (the « Visible » switch's sign)
+        dot = r * 0.18
+        draw.ellipse((cx - dot, cy - dot, cx + dot, cy + dot), fill=colour)
+        for scale in (0.5, 0.9):
+            box = (cx - r * scale, cy - r * scale, cx + r * scale, cy + r * scale)
+            draw.arc(box, 140, 220, fill=colour, width=thin)
+            draw.arc(box, -40, 40, fill=colour, width=thin)
     elif kind == 'home':
         draw.polygon([(cx - r * 0.9, cy - r * 0.05), (cx, cy - r * 0.85), (cx + r * 0.9, cy - r * 0.05)], outline=colour,
                      width=thin)

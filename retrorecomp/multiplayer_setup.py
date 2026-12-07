@@ -67,7 +67,7 @@ class MultiplayerSetup:
         self.choice_buttons = []
         choices = (('mp_host_card', 'mp_host_card_note', 'mp_host', 'home', lambda: self.show('host')),
                    ('mp_join_card', 'mp_join_card_note', 'mp_join', 'globe', lambda: self.show('join')),
-                   ('mp_nearby_card', 'mp_nearby_card_short', 'mp_nearby_open', 'network', self.nearby_open),
+                   ('mp_nearby_card', 'mp_nearby_card_short', 'mp_nearby_open', 'nearby', self.nearby_open),
                    ('mp_online_card', 'mp_online_card_short', 'mp_online_open', 'globe', self.online_open))
         for column, (title, note, button, icon, command) in enumerate(choices):
             cards.columnconfigure(column, weight=1, uniform='choice')
@@ -84,16 +84,33 @@ class MultiplayerSetup:
             bar = tk.Frame(card, bg=CARD)
             bar.pack(anchor='w', pady=(14, 0))
             action = ttk.Button(bar, text=self.tr(button), style='MpGold.TButton', command=command)
-            action.pack(side='left')
+            action.grid(row=0, column=0, sticky='ew')
             self.choice_buttons.append(action)
         self.nearby_button = self.choice_buttons[2]
         # « Online games »: Browse, and Create beside it (Arthur, 7 Dec 2026): a room opened from here is published to the
         # list as soon as it can be. Internet only: in Local both are greyed, with a short hint (Local players use Nearby).
-        create = ttk.Button(self.choice_buttons[3].master, text=self.tr('mp_online_create'), style='MpSoft.TButton',
-                            command=self.online_create)
-        create.pack(side='left', padx=(8, 0))
+        browse = self.choice_buttons[3]
+        bar = browse.master
+        create = ttk.Button(bar, text=self.tr('mp_online_create'), style='MpSoft.TButton', command=self.online_create)
+        # the same size as Browse (one uniform column width); side by side while the cell holds both, else under it
+        bar.columnconfigure(0, uniform='online')
+        bar.columnconfigure(1, uniform='online')
+        browse.grid_configure(padx=(0, 4))     # the gap split between the two: both keep the column's width
+        create.grid(row=0, column=1, sticky='ew', padx=(4, 0))
         self.choice_buttons.append(create)
-        self.online_buttons = (self.choice_buttons[3], create)
+        self.online_buttons = (browse, create)
+
+        def place_create(event, bar=bar, browse=browse, create=create):
+            room = event.width - 2 * scaled(event.widget, 20)
+            pair = 2 * max(browse.winfo_reqwidth(), create.winfo_reqwidth()) + scaled(event.widget, 8)
+            stacked = pair > room
+            if stacked != getattr(bar, 'stacked', None):
+                bar.stacked = stacked
+                browse.grid_configure(padx=0 if stacked else (0, 4))
+                create.grid_configure(row=1 if stacked else 0, column=0 if stacked else 1,
+                                      padx=0 if stacked else (4, 0), pady=(6, 0) if stacked else 0)
+                bar.columnconfigure(1, uniform='' if stacked else 'online')
+        bar.master.bind('<Configure>', place_create, add='+')
         from .tooltips import Tooltip
         self.online_hints = [Tooltip(widget, lambda: self.tr('mp_internet_only') if self.mode.get() != 'internet' else '')
                              for widget in self.online_buttons]
@@ -107,7 +124,7 @@ class MultiplayerSetup:
         if internet and not self.internet_ready:
             self.mode.set('local')
             return
-        asking = internet and not self.internet_confirmed
+        asking = internet and not self.internet_ok()
         if asking:
             self.warn_card.pack(fill='x', pady=(14, 0), after=self.where_row)
         else:
@@ -131,6 +148,13 @@ class MultiplayerSetup:
             self.draw_join_form()
         self.draw_chips()
         self.repaint()
+
+    def internet_ok(self) -> bool:
+        """Internet may go on: its three warnings were confirmed in this window, or Options › « Internet warning » is off
+        (read now, so a change in Options counts at the next click, the window open or not)."""
+        warning = getattr(self.app, 'internet_warning', None)
+        off = warning is not None and not (warning.get() if hasattr(warning, 'get') else warning)
+        return self.internet_confirmed or off
 
     def confirm_internet(self):
         self.internet_confirmed = True
@@ -402,7 +426,7 @@ class MultiplayerSetup:
         if entry is None:
             return
         host_config, _guest, start, _close_room = self.configs
-        internet = self.mode.get() == 'internet' and self.internet_confirmed
+        internet = self.mode.get() == 'internet' and self.internet_ok()
         try:
             self.log_dir.mkdir(parents=True, exist_ok=True)
             arguments = (self.networks[self.address.get()], port, self.player_name(), self.sharing.get(), self.log_dir)
@@ -570,7 +594,7 @@ class MultiplayerSetup:
     def join_room(self):
         from .netplay import invitation
         _host, guest_config, _start_room, _close_room = self.configs
-        internet = self.mode.get() == 'internet' and self.internet_confirmed
+        internet = self.mode.get() == 'internet' and self.internet_ok()
         key = self.invite.get().strip()
         try:
             self.log_dir.mkdir(parents=True, exist_ok=True)

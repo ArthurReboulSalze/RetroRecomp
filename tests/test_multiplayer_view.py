@@ -611,7 +611,14 @@ class MultiplayerWindowTest(unittest.TestCase):
         view.mode.set('internet')
         self.root.update()
         self.assertFalse(view.warn_card.winfo_manager())
-        self.assertTrue(view.internet_confirmed)
+        self.assertTrue(view.internet_ok())
+        view.close()
+        # read at the click: turned off in Options with the window open, the next Internet goes straight on
+        view = self.window(internet=True, warning=True)
+        view.app.internet_warning.set(False)
+        view.mode.set('internet')
+        self.root.update()
+        self.assertFalse(view.warn_card.winfo_manager())
         self.assertFalse(any(button.instate(['disabled']) for button in view.choice_buttons if button is not view.nearby_button))
 
     def test_the_first_page_cells_wrap_their_title_and_line_at_the_smallest_width(self):
@@ -627,6 +634,25 @@ class MultiplayerWindowTest(unittest.TestCase):
                     if isinstance(label, tk.Label) and label.cget('text'):
                         right = label.winfo_x() + label.winfo_reqwidth()
                         self.assertLessEqual(right, card.winfo_width(), (language, label.cget('text')))
+            view.close()
+
+    def test_browse_and_create_are_the_same_size_and_never_leave_their_cell(self):
+        """Interface review, 7 Dec 2026: « Créer » beside « Parcourir », the same size; under it when the cell is too narrow."""
+        for language in ('fr', 'de', 'ru', 'it'):
+            view = self.window(language=language, internet=True)
+            view.window.deiconify()
+            view.mode.set('internet')
+            view.confirm_internet()
+            for size in (view.window.wm_minsize(), (900, 740), (1300, 740)):
+                view.window.geometry('{}x{}'.format(*size))
+                for _ in range(3):
+                    self.root.update()
+                browse, create = view.online_buttons
+                self.assertEqual(browse.winfo_width(), create.winfo_width(), (language, size))
+                cell = browse.master.master
+                for button in (browse, create):
+                    right = button.winfo_rootx() + button.winfo_width()
+                    self.assertLessEqual(right, cell.winfo_rootx() + cell.winfo_width(), (language, size, button.cget('text')))
             view.close()
 
     def test_the_first_page_explains_both_modes_and_does_not_move(self):

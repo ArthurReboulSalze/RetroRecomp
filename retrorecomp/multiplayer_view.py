@@ -85,10 +85,7 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         self.refusals_seen = set()          # the matches whose refused option is already in the chat
         self.current = 'entry'
         self.closing = False
-        # the three warnings, confirmed in this window (Local again at every opening); Options › « Internet warning » off:
-        # confirmed already, choosing Internet goes straight on
-        warning = getattr(app, 'internet_warning', None)
-        self.internet_confirmed = warning is not None and not (warning.get() if hasattr(warning, 'get') else warning)
+        self.internet_confirmed = False     # the three warnings, confirmed in this window (Local again at every opening)
         self.code_shown = False
         self.details_open = False
         self.help_open = False
