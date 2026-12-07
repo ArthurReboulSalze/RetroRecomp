@@ -568,6 +568,18 @@ A match that runs takes a player or a spectator (session ABI 11, lobby 7, datagr
   watched waits to be let in again. An export of the previous release plays in a room of the previous release only (another
   session ABI and lobby version refuse each other with a reason: « update Retro-Recomp on both PCs »).
 
+## NES: MMC3 games on the deferred PPU clock (next release)
+
+Games on mapper 4 (MMC3) ran their PPU tick by tick, because the cartridge counts scanlines on the PPU's address line 12. They
+now run it in catch-up like mappers 0, 1 and 2: each pending dot keeps its own CPU cycle for the line's filter, and a deadline in
+CPU cycles makes the PPU catch up before the counter could interrupt. The NES game stamp moves (every NES export counts as made by
+an older converter), no other machine's; only MMC3 games run differently, so those are the ones worth converting again.
+
+Compared with the previous clock on authored activity (`tools/nes_ppu_selftest.py`, `tools/nes_precision_selftest.py`) and on
+converted games: the same per-frame picture, sound and state hashes over 2,400 frames of input for Super Mario Bros. 3, Kirby's
+Adventure and Mega Man 2. This is a comparison with our own reference path, not a measure of hardware fidelity. Speed measured on
+a PC in use, for development only: about 45 % less time per frame on the two MMC3 games, no change on Mega Man 2 (mapper 1).
+
 ## NES: a snapshot that goes to another process (next release)
 
 The NES kept the multiplayer snapshot (the rollback ring, and since session ABI 11 the state a player takes when joining a match that

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 AUTHORED = (0, 1, 2, 4, 69, 85)
-LAZY_AUTHORED = (0, 1, 2)       # boards whose PPU clock is deferred in this engine: the positive control of "the switch took effect"
+LAZY_AUTHORED = (0, 1, 2, 4)    # boards whose PPU clock is deferred in this engine: the positive control of "the switch took effect"
 
 
 def plans(frames: int) -> dict[str, str]:
