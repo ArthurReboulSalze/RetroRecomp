@@ -166,6 +166,7 @@ void rrhk_saves_open(void) {
     saves.on_buttons = false; saves.button = 0;          /* the slots have the focus; Up reaches Undo */
     if (saves.selected < 0 || saves.selected > SAVES_SLOTS) saves.selected = 1;
     rrhk.menu = RRHK_MENU_SAVES; rrhk.parent_menu = RRHK_MENU_HUB; rrhk.capturing = 0;
+    rrhk.status[0] = 0;                 /* the page's hint line says only what happens on it */
 }
 
 /* ---- the history ---- */
@@ -505,8 +506,12 @@ void rrhk_saves_draw(SDL_Renderer *ren) {
         const SavesColour c = lit ? accent : gold;
         rr_menu_text_plain(ren, ox, oy, unit, px + 2, py, plate, label, c.r, c.g, c.b);
     }
-    rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, 228,
-                  rr_tr(saves.on_buttons ? "Enter: do it" : saves.selected ? "Enter: load | S: save | Del: delete" : "Enter: load | Esc: back"),
-                  RR_MENU_HINT);
+    /* D57: the notices are not drawn over a menu, so the page says its own (« Saved in slot 3 », « Nothing to undo ») on its hint
+     * line while they last, then its keys again. A notice of the game from before the page opened never shows here. */
+    if (rrhk.status[0] && SDL_GetTicks64() < rrhk.status_until)
+        rr_menu_text_fit(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, 228, rrhk.status, RR_MENU_GOLD);
+    else rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_LAST_LINE, 228,
+                       rr_tr(saves.on_buttons ? "Enter: do it" : saves.selected ? "Enter: load | S: save | Del: delete" : "Enter: load | Esc: back"),
+                       RR_MENU_HINT);
     rr_menu_end(ren);
 }
