@@ -447,11 +447,14 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.report_button = self.icon_button(toolbar, 'report_title', 'tip_report_problem',
                                               lambda: self.report_problem('manual'), 'report', managed=False)
         self.plain_picture(self.report_button, 'report')       # a plain pictogram with no frame, never the accent (U2)
+        # The right-hand group stands against the window's edge (the toolbar's own margin, as Play on the left), with the
+        # same small gap of 8 between all its pictures (Arthur, 7 Dec 2026): the frameless report button has no side padding
+        # (Plain.Toolbar.TButton), its picture's own margin of 5 and these 3 make the 8 its framed neighbours show.
         if SENDING_AVAILABLE:
-            self.report_button.pack(side='right', padx=(0, 12))
+            self.report_button.pack(side='right')
         self.credits_button = self.button(toolbar, self.tr('credits'), self.show_credits, 'tip_credits')
         self.credits_button.configure(compound='image')
-        self.credits_button.pack(side='right', padx=(0, 12))
+        self.credits_button.pack(side='right', padx=(0, 3 if SENDING_AVAILABLE else 0))
         # Help: how Retro-Recomp works, left of the credits and information.
         # A picture like the others of the row (smooth, gui_icons); its text stays « ? » for the screen reader.
         self.help_button = ttk.Button(toolbar, text='?', style='Toolbar.TButton', command=self.show_help)

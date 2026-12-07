@@ -351,10 +351,12 @@ class PicturesOnly(ToolbarWindow):
                     continue
                 self.assertEqual((picture.width(), picture.height()), (24, 24), symbol)
         small = [app.new_paths_buttons[0], app.add_folder_button, app.options_button, app.knowledge_button, app.discord_button,
-                 app.update_button, app.credits_button, app.help_button, app.report_button, app.open_folder_button]
+                 app.update_button, app.credits_button, app.help_button, app.open_folder_button]
         sizes = {(button.winfo_reqwidth(), button.winfo_reqheight()) for button in small}
         self.assertEqual(len(sizes), 1, sizes)                       # one size for the whole set, as before (36 x 34)
         width, height = sizes.pop()
+        # The frameless report button (no frame, no side padding, Arthur 7 Dec 2026): the set's height, 6 narrower.
+        self.assertEqual((app.report_button.winfo_reqwidth(), app.report_button.winfo_reqheight()), (width - 6, height))
         self.assertLessEqual(height, 36)
         self.assertEqual(app.add_roms_button.winfo_reqheight(), height)
         self.assertEqual(str(app.help_button.cget('compound')), 'image')
@@ -862,6 +864,14 @@ class ReportButton(ToolbarWindow):
         slaves = app.toolbar.pack_slaves()
         if app.report_button.winfo_manager():
             self.assertLess(slaves.index(app.report_button), slaves.index(app.credits_button))   # packed first: more right
+        def gaps(button):                     # pack_info gives 0, (0, 3) or '0 3' depending on Tk
+            return [int(gap) for gap in str(button.pack_info()['padx']).strip('()').replace(',', ' ').split()]
+        if app.report_button.winfo_manager():
+            # Against the window's edge, its picture 8 from the credits' frame as between the others (Arthur, 7 Dec 2026).
+            self.assertIn(gaps(app.report_button), ([0], [0, 0]))
+            self.assertEqual(gaps(app.credits_button), [0, 3])
+        else:
+            self.assertIn(gaps(app.credits_button), ([0], [0, 0]))
         self.assertEqual(str(app.report_button.cget('compound')), 'image')
 
     def test_the_report_button_stays_available_while_a_conversion_runs(self):
