@@ -108,6 +108,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'live_queue',
                                # « Convert at low priority »: the window lowers its process while the line runs.
                                'run_priority',
+                               # The window's Pause (U13): suspends the conversions' processes and resumes them; changes nothing
+                               # a process computes, only when it runs.
+                               'conversion_pause',
                                # A cover applied to an export's executable and its start check (never a reconversion); the readable
                                # title of a dump (its fingerprint in a DAT, its media, a typed one).
                                'cover_apply', 'cover_start', 'game_titles', 'gui_titles', 'gui_cover_search',

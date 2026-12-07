@@ -204,7 +204,7 @@ class OptionsMixin:
         self.option_tooltips_start = len(self.tooltips)
         for widget in self.compiler_widgets:
             widget.grid_remove()
-        self.queue_actions.pack_forget()
+        self.queue_actions_show(False)
         self.body.rowconfigure(1, weight=1, minsize=100)
         self.body.rowconfigure(7, weight=0, minsize=0)
         # Same side margins as the queue table and the log below it.
@@ -1236,7 +1236,7 @@ class OptionsMixin:
         self.body.rowconfigure(7, weight=2, minsize=52)
         for widget in self.compiler_widgets:
             widget.grid()
-        self.queue_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
+        self.queue_actions_show(True)
         self.selection_changed()     # the queue's estimate follows the levels and numbers chosen
         try:
             self.options_button.state(['!selected'])

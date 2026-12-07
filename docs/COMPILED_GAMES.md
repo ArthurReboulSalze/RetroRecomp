@@ -80,12 +80,15 @@ it: **Add ROMs…**, then pictures for Add games ROM folder (a folder with a
 cartridge), Remove and Clear list in the queue; **Play game**, then pictures
 for Scan games, Add games exe folder (a folder with a play sign) and Stop in
 the collection. A picture's hover hint names it first. **Open folder** and **New paths (N)**
-come next in both views. **Multiplayer** (with its small **Visible** toggle) and **Front-end**, in gold, stand apart in the middle of the bar. The
+come next in both views, then, in the queue, the selected game's **video timing** (a small screen and Auto / PAL / NTSC). **Multiplayer** (with its small **Visible** toggle) and **Front-end**, in gold, stand apart in the middle of the bar. The
 **Knowledge** book (a book with an arrow going in; a click shows four choices: import the base, export the base, update the base,
 Game memory), Options, updates, credits and **Report a problem** (a plain pictogram, no frame) stay on the right. Every language fits at the default window
-width. In the conversion queue the big drawn buttons (Convert all, Convert, Stop, Retry) stand in a panel at the left of the list; under
-them a small spinning circle and « 3 running · 7/11 » count the conversions, the window's one information text is just below, and the
-log is folded to its caption (a click or a drag pulls it open). The cover that goes into an exe is chosen from the right-click menu
+width. In the conversion queue Convert all and Convert stand in a narrow panel at the left of the list, with **Pause**, Stop and Retry
+stacked in a small column beside them; under them a small spinning circle and « 3 running · 7/11 » count the conversions, and the
+window's one information text is just below. The log is never folded: a small handle between the list and it moves the split up and
+down (half and half the first time, remembered afterwards). **Pause** suspends the running conversions' build and validation processes
+(they keep their memory and go on at once with **Resume**, the same button) and starts no new game meanwhile; a pause longer than a
+running step's time limit can make that game fail at the resume, and Retry converts it again. Stop and closing the window resume first. The cover that goes into an exe is chosen from the right-click menu
 of a row. While games are being reconverted, the last two converter lines appear
 quietly under the status line, beside the same small spinning circle.
 

@@ -1,5 +1,5 @@
 """Conversion mode's window, as Arthur chose it on 6 December 2026 (sheet 01, version C): the left panel with its big drawn buttons,
-the one place of the window's information text, the small spinning circle (the same in Play mode), the log folded by default, and the
+the one place of the window's information text, the small spinning circle (the same in Play mode), the log under a handle, and the
 « Visible » toggle beside Multiplayer. The real window is built withdrawn, its data in a temporary folder: no ROM, no game."""
 import time
 import tkinter as tk
@@ -52,31 +52,92 @@ class ConversionPanel(ToolbarWindow):
         show(self.root, app)
         self.assertIs(app.side_panel.master, app.queue_area)
         self.assertLess(app.side_panel.winfo_rootx(), app.table.winfo_rootx())
-        for button in (app.start_button, app.selected_button, app.stop_button, app.retry_button):
+        for button in (app.start_button, app.selected_button, app.pause_button, app.stop_button, app.retry_button):
             self.assertTrue(button.winfo_ismapped())
             self.assertLess(button.winfo_rootx(), app.table.winfo_rootx())
         self.assertGreater(app.start_button.winfo_reqheight(), app.selected_button.winfo_reqheight())
         self.assertGreater(app.log_pane.winfo_rooty(), app.table.winfo_rooty())
 
-    def test_the_log_is_folded_by_default_and_the_player_pulls_it_open(self):
+    def test_pause_stop_and_retry_are_one_compact_column_beside_the_convert_buttons(self):
+        """Arthur, 7 December 2026: Convert all and Convert narrower, Pause, Stop and Retry stacked beside them."""
+        app = self.app
+        show(self.root, app)
+        column = [app.pause_button, app.stop_button, app.retry_button]
+        lefts = {button.winfo_rootx() for button in column}
+        self.assertEqual(len(lefts), 1)                                         # one column
+        self.assertGreater(lefts.pop(), app.start_button.winfo_rootx() + app.start_button.winfo_width() - 1)
+        tops = [button.winfo_rooty() for button in column]
+        self.assertEqual(tops, sorted(tops))                                    # Pause, Stop, Retry from the top
+        self.assertGreaterEqual(tops[0], app.start_button.winfo_rooty() - 1)
+        bottom = app.retry_button.winfo_rooty() + app.retry_button.winfo_height()
+        self.assertLessEqual(abs(bottom - app.selected_button.winfo_rooty() - app.selected_button.winfo_height()), 2)   # level
+        self.assertLess(app.side_panel.winfo_width(), 200)                      # the panel is tighter than its 214 of 6 December
+        self.assertEqual(str(app.pause_button.cget('state')), 'disabled')       # nothing runs: nothing to pause
+
+    def test_the_video_timing_is_right_of_new_paths_in_the_toolbar(self):
+        app = self.app
+        show(self.root, app)
+        self.assertIs(app.video_box.master, app.toolbar)
+        slaves = app.toolbar.pack_slaves()
+        self.assertEqual(slaves.index(app.video_box), slaves.index(app.new_paths_buttons[0]) + 1)
+        self.assertIs(app.video_field.master, app.video_box)
+        self.assertGreater(app.video_field.winfo_rootx(), app.new_paths_buttons[0].winfo_rootx())
+        self.assertLess(app.video_field.winfo_rooty(), app.table.winfo_rooty())
+        with __import__('unittest.mock', fromlist=['patch']).patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()                                         # Compiled Games: the queue's video timing goes
+            self.root.update()
+            self.assertFalse(app.video_box.winfo_ismapped())
+            app.toggle_compiled_games()
+            self.root.update()
+        self.assertTrue(app.video_box.winfo_ismapped())
+        self.assertEqual(app.toolbar.pack_slaves().index(app.video_box), app.toolbar.pack_slaves().index(app.new_paths_buttons[0]) + 1)
+
+    def test_the_log_is_never_folded_and_a_handle_moves_the_split(self):
+        """No « Conversion log » caption nor toggle: a small handle between the list and the log, half and half by default,
+        dragged up and down, remembered (log_split)."""
         app = self.app
         show(self.root, app)
         for _ in range(3):
             self.root.update()
-        self.assertTrue(app.log_is_folded())
-        self.assertTrue(app.log_handle.winfo_ismapped())            # its caption stays
-        app.log_toggle()
-        self.root.update()
-        self.assertFalse(app.log_is_folded())
-        self.assertGreater(app.log_height(), 80)
+        self.assertFalse(hasattr(app, 'log_caption'))
+        self.assertFalse(hasattr(app, 'log_toggle'))
         self.assertTrue(app.log.winfo_ismapped())
-        app.log_toggle()
+        handle = app.log_handle
+        self.assertTrue(handle.winfo_ismapped())
+        self.assertLessEqual(handle.winfo_height(), 14)
+        self.assertTrue(handle.find_withtag('grip'))
+        list_height, log_height = app.list_pane.winfo_height(), app.log_pane.winfo_height()
+        self.assertLess(abs(list_height - log_height), 4)                       # half and half
+        self.assertGreater(handle.winfo_rooty(), app.table.winfo_rooty())
+        self.assertLess(handle.winfo_rooty(), app.log.winfo_rooty())
+        # dragged up by 120 pixels: the log grows by as much, and the window remembers the share
+        saved = {}
+        with patch('retrorecomp.paths.save_preferences', side_effect=lambda value: saved.update(value)):
+            y = handle.winfo_rooty() + handle.winfo_height() // 2
+            self.assertTrue(handle.bind('<B1-Motion>') and handle.bind('<ButtonRelease-1>'))
+            app.log_drag(SimpleNamespace(y_root=y - 120))                      # what the drag's binding calls
+            self.root.update()
+            app.log_drag_end()
+            self.root.update()
+        self.assertGreater(app.log_pane.winfo_height(), log_height + 100)
+        self.assertLess(app.list_pane.winfo_height(), list_height - 100)
+        self.assertAlmostEqual(saved['log_split'], app.log_share, places=3)
+        self.assertLess(saved['log_split'], 0.45)
+        self.assertEqual(app.preferences()['log_split'], round(app.log_share, 3))
+        # never past the least each keeps
+        app.log_drag(SimpleNamespace(y_root=-5000))
         self.root.update()
-        self.assertTrue(app.log_is_folded())
-        # a click on the caption does the same
-        app.log_caption.event_generate('<Button-1>', x=2, y=2)
-        self.root.update()
-        self.assertFalse(app.log_is_folded())
+        self.assertGreaterEqual(app.list_pane.winfo_height(), 110)
+        app.log_share = 0.5
+        app.log_place()
+
+    def test_a_saved_split_is_read_back_and_kept_in_bounds(self):
+        app = self.app
+        for saved, read in ((0.3, 0.3), (0.99, 0.85), ('x', 0.5), (None, 0.5)):
+            app.start_preferences = {'log_split': saved}
+            self.assertAlmostEqual(app.saved_log_split(), read, msg=saved)
+        app.start_preferences = {}
+        self.assertEqual(app.saved_log_split(), 0.5)
 
     def test_the_circle_replaces_the_bar_in_both_modes_at_the_same_kind_of_place(self):
         app = self.app
@@ -148,8 +209,82 @@ class ConversionPanel(ToolbarWindow):
         app.language = 'fr'
         app.refresh_language()
         self.assertEqual(app.start_button.cget('text'), 'Tout convertir')
-        self.assertEqual(app.log_caption.cget('text'), app.tr('log_pane'))
+        self.assertEqual(app.pause_button.cget('text'), 'Pause')
         self.assertEqual(app.visible_switch.cget('text'), app.tr('mp_visible'))
+
+
+class PauseButton(ToolbarWindow):
+    """U13 (7 December 2026): Pause suspends the running conversions (conversion_pause), the button becomes Resume, the
+    indicator and the log say it, Stop and the line's end resume first. No process here: the pause's roots are empty."""
+
+    def running_line(self):
+        app = self.app
+        line = Mock()
+        line.pending_tasks.return_value = 0
+        line.pending_rows.return_value = {0, 1}
+        line.task_counts.return_value = (0, 0, 0)
+        app.line, app.active_rows, app.busy = line, ['a', 'b'], True
+        app.running_jobs, app.completed_jobs = {0}, 0
+        app.cancel.clear()
+        self.addCleanup(setattr, app, 'line', None)
+        self.addCleanup(setattr, app, 'busy', False)
+        self.addCleanup(app.resume_conversions)
+        return line
+
+    def test_pause_then_resume(self):
+        app = self.app
+        self.running_line()
+        app.pause_button_update()
+        self.assertEqual(str(app.pause_button.cget('state')), 'normal')
+        with patch('retrorecomp.conversion_pause._roots', return_value=set()),                 patch.object(type(app), 'queue_counts', return_value=(2, 0)):
+            app.pause_button.invoke()
+            self.assertTrue(app.conversions_paused())
+            from retrorecomp import core_budget
+            self.assertTrue(core_budget.paused())
+            self.assertEqual(app.pause_button.cget('text'), app.tr('resume_word'))
+            self.assertTrue(app.queue_pill_text.startswith(app.tr('paused_word')))
+            self.assertIn(app.tr('paused_log'), app.log.get('1.0', 'end'))
+            hint = next(h for h in app.tooltips if h.widget is app.pause_button)
+            self.assertIn(app.tr('tip_resume'), hint.text())
+            app.pause_button.invoke()
+            self.assertFalse(app.conversions_paused())
+            self.assertFalse(core_budget.paused())
+        self.assertEqual(app.pause_button.cget('text'), app.tr('pause_word'))
+        self.assertIn(app.tr('resumed_log'), app.log.get('1.0', 'end'))
+        self.assertIn(app.tr('tip_pause'), next(h for h in app.tooltips if h.widget is app.pause_button).text())
+
+    def test_stop_and_closing_resume_first_and_a_cancelled_stop_stays_paused(self):
+        app = self.app
+        line = self.running_line()
+        with patch('retrorecomp.conversion_pause._roots', return_value=set()):
+            app.toggle_pause()
+            with patch.object(app, 'stop_dialog', return_value=None):
+                self.assertFalse(app.stop())                                   # closed the dialog: nothing changes
+            self.assertTrue(app.conversions_paused())
+            with patch.object(app, 'stop_dialog', return_value='wait'):
+                self.assertTrue(app.stop())
+            self.assertFalse(app.conversions_paused())
+            line.wake.assert_called_once()
+            self.assertEqual(str(app.pause_button.cget('state')), 'disabled')    # after Stop, nothing to pause
+            app.toggle_pause()
+            self.assertFalse(app.conversions_paused())
+
+    def test_the_lines_end_never_leaves_a_pause_behind(self):
+        app = self.app
+        self.running_line()
+        with patch('retrorecomp.conversion_pause._roots', return_value=set()):
+            app.toggle_pause()
+            self.assertTrue(app.conversions_paused())
+            app.line_finished(queue_rows=False, counts={'success': 0, 'failed': 0})
+        self.assertFalse(app.conversions_paused())
+        from retrorecomp import core_budget
+        self.assertFalse(core_budget.paused())
+
+    def test_the_words_exist_in_the_eight_languages(self):
+        for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            for key in ('pause_word', 'resume_word', 'paused_word', 'tip_pause', 'tip_resume', 'paused_log', 'resumed_log'):
+                self.assertNotEqual(tr(key, code), key, (key, code))
+        self.assertEqual(tr('resume_word', 'fr'), 'Reprendre')
 
 
 class VisibleToggle(ToolbarWindow):

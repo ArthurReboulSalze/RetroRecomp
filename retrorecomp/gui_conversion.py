@@ -78,6 +78,7 @@ class ConversionMixin:
             start_front_end=self.start_front_end.get(),
             start_front_end_fullscreen=self.start_front_end_fullscreen.get(),
             front_end_menu=self.front_end_menu.get(),
+            log_split=round(getattr(self, 'log_share', 0.5), 3),
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
             nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
             discoveries_waiting=self.discoveries_waiting,
@@ -383,6 +384,7 @@ class ConversionMixin:
         the window closed (close after the running games)."""
         self.line = None
         self.busy = self.converting = False
+        self.resume_conversions()       # never a suspended process left behind the line (and core_budget open again)
         if getattr(self, 'looking_up', False):
             self.busy = True            # a ROM lookup asked during the line still runs: it unlocks at its end
         self.progress_rest()
@@ -467,7 +469,54 @@ class ConversionMixin:
         else:
             counted = self.tr('queue_pill', count=games) if games else ''
         parts = ([counted] if counted else []) + ([self.tr('queue_pill_covers', count=covers)] if covers else [])
+        if self.conversions_paused():
+            parts.insert(0, self.tr('paused_word'))      # U13: the indicator says it first, the circle stands still
         self.show_queue_pill(' · '.join(parts))
+
+    # --- Pause (U13, Arthur's Q8; the lead's way of 7 December 2026: conversion_pause, no checkpoint, no stamp) ------------
+
+    def conversions_paused(self):
+        pause = getattr(self, 'conversion_pause', None)
+        return pause is not None and pause.active
+
+    def toggle_pause(self):
+        """The panel's Pause button, then Resume: the running conversions' processes wait, their memory kept, and go on at
+        once; no new game starts meanwhile. A minimised window changes nothing."""
+        if self.conversions_paused():
+            self.resume_conversions()
+        elif self.busy and getattr(self, 'line', None) is not None and not self.cancel.is_set():
+            self.pause_conversions()
+
+    def pause_conversions(self):
+        from .conversion_pause import Pause
+        self.conversion_pause = Pause()
+        self.conversion_pause.start()
+        self.progress_rest()
+        self.write_log([self.tr('paused_log')])
+        self.pause_button_update()
+        self.update_queue_pill()
+
+    def resume_conversions(self):
+        """Resume (the button, Stop, closing the window, the line's end): everything the pause suspended goes on."""
+        pause, self.conversion_pause = getattr(self, 'conversion_pause', None), None
+        if pause is None:
+            return
+        pause.stop()
+        if getattr(self, 'line', None) is not None:
+            self.progress.start()
+            self.write_log([self.tr('resumed_log')])
+        self.pause_button_update()
+        self.update_queue_pill()
+
+    def pause_button_update(self):
+        """Pause while a line converts and Stop has not been asked, Resume while paused; its face and word follow."""
+        button = getattr(self, 'pause_button', None)
+        if button is None:
+            return
+        line = getattr(self, 'line', None)
+        on = self.conversions_paused() or (line is not None and self.busy and not self.cancel.is_set())
+        button.configure(state='normal' if on else 'disabled')
+        self.panel_faces_update()
 
     def set_controls(self, enabled):
         line = getattr(self, 'line', None)
@@ -489,6 +538,7 @@ class ConversionMixin:
         self.stop_button.configure(state='disabled' if enabled or (line is not None and self.cancel.is_set())
                                    else 'normal')
         self.update_retry_button()
+        self.pause_button_update()
         self.language_field.configure(state='readonly' if enabled else 'disabled')
         self.system_field.configure(state='readonly' if enabled else 'disabled')
         self.update_output_controls()
@@ -519,7 +569,8 @@ class ConversionMixin:
             return False
         choice = self.stop_dialog()
         if choice not in ('now', 'wait') or not self.busy:
-            return False
+            return False                # closing the dialog changes nothing: a paused batch stays paused
+        self.resume_conversions()       # stopping now kills processes that run; letting the games finish needs them running
         if choice == 'now' and getattr(self, 'stop_now', None) is not None:
             self.stop_now.set()
         self.cancel.set()
@@ -527,6 +578,7 @@ class ConversionMixin:
             from .core import stop_processes
             stop_processes()
         self.stop_button.configure(state='disabled')
+        self.pause_button_update()
         line = getattr(self, 'line', None)
         if line is not None:
             line.wake()             # no unit or reconversion starts after this; rows not started stay waiting

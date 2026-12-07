@@ -1059,6 +1059,9 @@ class Window(unittest.TestCase):
         owner.compiled_button.pack(side='left')
         owner.queue_actions = tk.Frame(owner.toolbar)
         owner.queue_actions.pack(side='left')
+        # gui_panel.queue_actions_show: the queue's buttons (and its video timing, not in this stub) shown or hidden at once
+        owner.queue_actions_show = lambda shown: (owner.queue_actions.pack(side='left', padx=(12, 0), after=owner.compiled_button)
+                                                  if shown else owner.queue_actions.pack_forget())
         owner.credits_button = ttk.Button(owner.toolbar)
         owner.credits_button.pack(side='right')
         owner.count_label = ttk.Label(owner.toolbar)

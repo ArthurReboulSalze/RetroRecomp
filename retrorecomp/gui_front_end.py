@@ -203,7 +203,7 @@ class FrontEndMixin:
             self.front_end_view = FrontEndView(self, self.body)
         for widget in self.compiler_widgets:
             widget.grid_remove()
-        self.queue_actions.pack_forget()
+        self.queue_actions_show(False)
         self.count_label.pack_forget()
         self.body.rowconfigure(1, weight=1, minsize=100)
         self.body.rowconfigure(7, weight=0, minsize=0)
@@ -234,7 +234,7 @@ class FrontEndMixin:
         self.body.rowconfigure(7, weight=2, minsize=52)
         for widget in self.compiler_widgets:
             widget.grid()
-        self.queue_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
+        self.queue_actions_show(True)
         self.place_count_label()
         if (then or self.front_end_after) == 'collection':
             self.toggle_compiled_games()

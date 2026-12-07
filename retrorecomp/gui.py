@@ -133,6 +133,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # Conversion time estimates (gui_estimates.py): what a first use still needs (None until looked at), the batch clock.
         self.first_use_state, self.batch_started, self.batch_estimate, self.job_started = None, None, None, {}
         preferences = load_preferences()
+        self.start_preferences = preferences      # read by what is built from them (the log's split, gui_panel)
         self.language = language_code(preferences.get('language'))
         self.multiplayer_auto_ready = preferences.get('multiplayer_auto_ready') is True
         friends = preferences.get('nearby_friends')
@@ -432,6 +433,21 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.open_folder_button.pack(side='left', padx=(12, 0))
         self.new_paths_buttons = []
         self.new_paths_button(toolbar).pack(side='left', padx=(8, 0))
+        # The selected game's video timing, right of New paths (Arthur, 7 December 2026; it stood under the list): a small screen
+        # in front of its list, carrying the hint the word used to. Shown with the queue only (queue_actions_show).
+        video = self.video_box = ttk.Frame(toolbar)
+        video.pack(side='left', padx=(10, 0))
+        self.video_icon = gui_icons.pixel_picture(app, 'screen', COLORS['muted'])   # kept: Tk drops a picture nobody holds
+        self.video_label = ttk.Label(video, text=self.tr('video_timing'), compound='image', image=self.video_icon)
+        self.name_picture(self.video_label, 'video_timing')
+        self.video_label.pack(side='left', padx=(0, 6))
+        self.hint(self.video_label, 'tip_video_timing', 'video_timing')
+        self.video_name = tk.StringVar(value=self.tr('auto'))
+        self.video_field = ttk.Combobox(video, textvariable=self.video_name,
+                                        values=(self.tr('auto'), 'PAL', 'NTSC'), width=8, state='disabled')
+        self.video_field.pack(side='left')
+        self.video_field.bind('<<ComboboxSelected>>', self.change_video)
+        self.hint(self.video_field, 'tip_video_timing')
         # Pictures only, with their hover hints, so the bar fits every language; the right-hand end, from the edge:
         # a problem report (an account needed, like the one of the Help window), then the rarely used buttons. (The
         # ROM count moved to the middle of the status line, 20 Nov 2026.)
@@ -512,23 +528,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.update_empty_state()
         self.table.bind('<Configure>', self.layout_empty_state, add='+')
 
-        # Under the list, the video timing of the selected game (its other controls moved: the cover into a row's right-click
-        # menu, Game memory into the Knowledge menu, Play out of this mode, Open folder to the toolbar).
-        selection = ttk.Frame(list_pane)
-        selection.pack(fill='x', pady=(8, 0))
-        # The video timing: a small screen in front of its list, carrying the hint the word used to.
-        self.video_icon = gui_icons.pixel_picture(app, 'screen', COLORS['muted'])   # kept: Tk drops a picture nobody holds
-        self.video_label = ttk.Label(selection, text=self.tr('video_timing'), compound='image', image=self.video_icon)
-        self.name_picture(self.video_label, 'video_timing')
-        self.video_label.pack(side='left', padx=(0, 6))
-        self.hint(self.video_label, 'tip_video_timing', 'video_timing')
-        self.video_name = tk.StringVar(value=self.tr('auto'))
-        self.video_field = ttk.Combobox(selection, textvariable=self.video_name,
-                                        values=(self.tr('auto'), 'PAL', 'NTSC'), width=8, state='disabled')
-        self.video_field.pack(side='left')
-        self.video_field.bind('<<ComboboxSelected>>', self.change_video)
         self.controls.append(self.video_field)
-        self.hint(self.video_field, 'tip_video_timing')
 
         # The left panel's big drawn buttons (Arthur's sheet 01 C): every row of the queue against the selected rows, then Stop and
         # Retry. Their word is drawn under their picture (gui_panel.panel_faces_update); the hint keeps the full name.
@@ -538,17 +538,24 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.selected_button = self.icon_button(panel, 'start_selected', 'tip_start_selected',
                                                 lambda: self.start(selected=True), 'convert_one', managed=False, hero=True)
         self.selected_button.configure(state='disabled')
+        # Pause (U13, 7 December 2026): the running conversions wait, their memory kept, and go on at once (conversion_pause).
+        self.pause_button = self.icon_button(panel, 'pause_word', 'tip_pause', self.toggle_pause, 'pause', managed=False)
+        self.pause_button.configure(state='disabled')
+        for hint in self.tooltips:
+            if hint.widget is self.pause_button:     # its hint follows what a click does
+                hint.text = lambda: (self.tr('resume_word') + '\n' + self.tr('tip_resume') if self.conversions_paused()
+                                     else self.tr('pause_word') + '\n' + self.tr('tip_pause'))
         self.stop_button = self.icon_button(panel, 'stop', 'tip_stop', self.stop, 'stop', managed=False)
         self.stop_button.configure(state='disabled')
         # Retry: the rows that failed or were stopped, as one more batch.
         self.retry_button = self.icon_button(panel, 'retry', 'tip_retry', self.retry_failed, 'retry_failed', managed=False)
         self.retry_button.configure(state='disabled')
         for button, word in ((self.start_button, 'start_all_word'), (self.selected_button, 'start_word'),
-                             (self.stop_button, 'stop'), (self.retry_button, 'retry_word')):
+                             (self.pause_button, 'pause_word'), (self.stop_button, 'stop'), (self.retry_button, 'retry_word')):
             self.name_picture(button, word)
         self.panel_buttons_create()
         self.panel_faces_update()
-        # The log (the terminal), folded to its caption: the player pulls it open (gui_panel.log_pane_create).
+        # The log (the terminal), under the handle that moves the split (gui_panel.log_pane_create), never folded.
         log_pane = self.log_pane_create(self.queue_split)
         log_frame = tk.Frame(log_pane, bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['border'])
         log_frame.pack(fill='both', expand=True)
