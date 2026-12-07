@@ -117,12 +117,30 @@ class RecorderTests(unittest.TestCase):
             sega8_pgo_profile.interpreter_count('no such line')
 
 
+    def test_a_game_argument_may_carry_its_weight(self):
+        from tools import sega8_pgo_profile
+        for argument, name, weight in (('games/sonic@4', 'sonic', 4), ('games/sonic', 'sonic', 1), ('games/a@b', 'a@b', 1), ('games/x@0', 'x@0', 1)):
+            with self.subTest(argument=argument):
+                self.assertEqual(sega8_pgo_profile.weighted(argument), (Path(argument.removesuffix('@4')).resolve(), weight))
+                self.assertEqual(sega8_pgo_profile.weighted(argument)[0].name, name)
+
+
 class ShippedTests(unittest.TestCase):
     def test_the_shipped_profile_is_the_recorded_one_for_the_pinned_compiler(self):
         entry = sega8_pgo.record()
         self.assertEqual(entry.get('profile_sha256'), hashlib.sha256(sega8_pgo.PROFILE_FILE.read_bytes()).hexdigest())
         self.assertEqual(entry.get('compiler'), f'llvm-mingw {toolchain.LLVM_MINGW_VERSION}')
         self.assertEqual(sorted(entry.get('runtime_sha256', {})), sorted('-'.join(v) for v in sega8_pgo.VARIANTS))
+
+    def test_the_profile_was_trained_on_every_variant_but_the_one_without_a_game(self):
+        from tools import sega8_pgo_profile
+        self.assertEqual(sorted({'-'.join(v) for v in sega8_pgo.VARIANTS} - set(sega8_pgo_profile.MUST_TRAIN)), ['gg-ntsc-codemasters'])
+        self.assertLessEqual(set(sega8_pgo_profile.MUST_TRAIN), set(sega8_pgo.record().get('trained_variants', ())))
+
+    def test_the_variants_are_the_ones_a_conversion_can_build(self):
+        from retrorecomp import core
+        self.assertEqual({(v[0], v[1]) for v in sega8_pgo.VARIANTS},
+                         {(system, standard) for system in ('sms', 'gg') for standard in core.find_profile(system).video_modes})
 
     def test_the_build_gives_the_profile_to_the_listed_files(self):
         text = (ASSETS / 'native' / 'CMakeLists.txt').read_text(encoding='utf-8')

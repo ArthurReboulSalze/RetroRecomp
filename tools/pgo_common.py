@@ -36,9 +36,11 @@ def counters_of(folder: Path, pattern: str, game: str) -> Path:
     return found[0]
 
 
-def merge(target: Path, raw_files: list[Path], log: Path) -> None:
+def merge(target: Path, raw_files: list[Path], log: Path, weights: list[int] | None = None) -> None:
+    """`weights`, one per file, make a run count that many times (an integer, llvm-profdata's --weighted-input)."""
     profdata = toolchain.tools_directory() / 'llvm-mingw' / 'bin' / ('llvm-profdata.exe' if os.name == 'nt' else 'llvm-profdata')
-    run([profdata, 'merge', '-o', target, *raw_files], log=log, timeout=600)
+    inputs = raw_files if weights is None else [f'--weighted-input={weight},{path}' for weight, path in zip(weights, raw_files, strict=True)]
+    run([profdata, 'merge', '-o', target, *inputs], log=log, timeout=600)
 
 
 def write_record(path: Path, profile: Path, compiler: str, runtime_sha256, trained_on: list[str], training_frames: int, **extra) -> None:

@@ -34,7 +34,9 @@ PROJECT_PROFILE = 'runtime_pgo.profdata'        # the copy inside a game folder,
 # The same list as RR_PGO_FILES in native/CMakeLists.txt (tests/test_sega8_pgo.py compares them).
 PROFILED = ('runtime_glue.c', 'runtime_video.c', 'runtime_audio.c', 'runtime_reference.c', 'banked_dispatch.c')
 PER_GAME = ('game_banked.h', 'game_layout.h', 'runtime_feedback_config.h')
-VARIANTS = tuple((system, standard, mapper) for system in ('sms', 'gg') for standard in ('ntsc', 'pal') for mapper in ('sega', 'codemasters'))
+# Every runtime a conversion can build: console, video standard (the Game Gear has one), mapper.
+VARIANTS = tuple((system, standard, mapper) for system, standards in (('sms', ('ntsc', 'pal')), ('gg', ('ntsc',)))
+                 for standard in standards for mapper in ('sega', 'codemasters'))
 
 
 def runtime_digest(game: Path, native: Path, engine: Path) -> str:
