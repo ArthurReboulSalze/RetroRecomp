@@ -335,6 +335,14 @@ class MultiplayerSetup:
         self.addresses_loaded(found)
         self.update_open_button()
 
+    def choose_address(self, address):
+        """The host's page offers `address` (the network a nearby call came over), when it is one of this PC's."""
+        label = next((label for label, value in self.networks.items() if value == address), None)
+        if label is not None:
+            self.address.set(label)
+            self.address_automatic = False
+        return label is not None
+
     def update_open_button(self):
         ready = bool(self.games) and bool(self.address.get()) and self.role is None
         self.open_button.state(['!disabled'] if ready else ['disabled'])

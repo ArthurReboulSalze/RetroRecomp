@@ -113,9 +113,15 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 - **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
   whether a room is open there, with its console and free seats. A PC answers only PCs on a local network or a VPN. Its
   answer never holds its PC's name, an account, the game's title or the room's invitation.
-- **Call** asks to join. The other PC shows the name you gave, your PC's name and your address, and its player accepts or
-  refuses. A PC with no room that accepts opens one: you enter as soon as it is open. Accepted, your converter receives the
-  room's invitation, encrypted for this call only, and joins as if you had pasted it.
+- **Call** asks first: **Host** (chosen) with one of your games, or **Join**. The other PC shows the name you gave, your
+  PC's name and your address, and its player says yes or no; nothing opens on either side before that yes.
+  - **Host:** « Arthur invites you to play Contra » (the game's title goes to the PC you call, and only to it). On its yes
+    your room opens by itself, on the network of the call, and goes to that PC encrypted for this call only; it joins it
+    with the usual game and stamp check. Nobody in it after a minute: the room closes and the call ends as « No answer ».
+  - **Join:** « Arthur wants to join your game », on a PC with a game ready: a room open, or a game chosen on its host's
+    page (its room then opens by itself). A PC with none says so to both players. Accepted, your converter receives the
+    room's invitation, encrypted for this call only, and joins as if you had pasted it.
+  - A no, or no answer within 30 seconds, ends the call: « said no » or « No answer ».
 - **The risk.** Acceptance is by name, a choice made on purpose: anyone on the same network can give the name « Lucas ».
   Check the PC's name and its address before you accept, and accept only a PC you know. Someone let in this way gets
   what any guest gets: a seat in the room, the chat and the match, nothing else of your PC. The host can still remove

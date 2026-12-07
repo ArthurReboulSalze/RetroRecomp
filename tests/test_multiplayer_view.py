@@ -560,6 +560,31 @@ class MultiplayerWindowTest(unittest.TestCase):
         again = self.window(internet=True)
         self.assertEqual((again.mode.get(), again.internet_confirmed), ('local', False))
 
+    def test_the_call_dialog_hosts_by_default_with_the_chosen_game_or_joins(self):
+        """Arthur, 7 Dec 2026: calling a PC nearby asks « Héberger » (chosen) or « Rejoindre »."""
+        from retrorecomp.netplay import nearby
+        view = self.window(games=('Contra', 'Bomberman II', ('Sonic', 'megadrive')))
+        view.console_choice.set(view.console_name('nes'))
+        view.fill_games(view.game_box, view.game_choice, 'nes', view.games_of('nes')[1][0])
+        placed = []
+        view.nearby_place = lambda address, presence, entry=None: placed.append((address, entry))
+        presence = nearby.Presence(b'', 'Lucas')
+        dialog = view.nearby_call('192.168.1.30', presence)
+        self.root.update()
+        self.assertEqual(dialog.title(), tr('mp_call_dialog_title', 'fr', name='Lucas'))
+        self.assertEqual((dialog.role.get(), dialog.game.get()), ('host', view.game_label(view.games_of('nes')[1][0])))
+        dialog.go()
+        self.assertEqual(placed, [('192.168.1.30', view.games_of('nes')[1][0])])
+        self.assertFalse(dialog.winfo_exists())
+        dialog = view.nearby_call('192.168.1.30', presence)
+        dialog.role.set('join')
+        dialog.go()
+        self.assertEqual(placed[-1], ('192.168.1.30', None))
+        empty = self.window(games=())
+        dialog = empty.nearby_call('192.168.1.30', presence)
+        self.assertEqual(dialog.role.get(), 'join')                     # nothing to host: « Héberger » is greyed
+        dialog.destroy()
+
     def test_the_first_page_explains_both_modes_and_does_not_move(self):
         """Arthur, 20 Nov 2026: Internet had no sentence under the title; each mode has its own, the page stays still."""
         for language in ('fr', 'de', 'ja'):
