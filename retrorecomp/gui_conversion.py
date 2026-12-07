@@ -81,6 +81,7 @@ class ConversionMixin:
             log_split=round(getattr(self, 'log_share', 0.5), 3),
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
             nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
+            online_blocked=list(getattr(self, 'online_blocked', ()) or ()),
             discoveries_waiting=self.discoveries_waiting,
             overwrite=self.overwrite.get(), force=self.force.get(),
             **{key.name: getattr(self, key.name).get() for _, key in console_options('path', 'choice')},

@@ -82,6 +82,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
                                # multiplayer_view.py's parts (rule 12): what they share, the first pages, the lobby.
                                'multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby', 'multiplayer_nearby',
+                               # the « Online games » page and the lobby's « Publish » card (M2)
+                               'multiplayer_online',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
                                # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
@@ -151,6 +153,11 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'room_worker', 'room_cli', 'lag_link',
                                # Finding the PCs nearby and calling one (M1): the pure packets and answers, and their sockets.
                                'nearby', 'nearby_transport',
+                               # The online games list (M2): the contract's bounds, files, answers and sealing, and the
+                               # converter's side of the site's five calls (paced by the site, never faster).
+                               'online_list', 'online_rooms',
+                               # The room's side of the list: the Public room's ping probe and the max ping at entry.
+                               'ping_probe', 'lan_online',
                                # The lobby: its rules (a pure state machine for the host and one for each guest), the check of
                                # the host's game against the player's own compiled games, and the converter's side of it (the model
                                # the window draws and the controller that answers from the library). They read the inventory

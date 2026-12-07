@@ -256,6 +256,9 @@ class HostLobby:
         self.match_id = 0
         self.vacant = 0                    # the running match's seats nobody holds (lobby 7)
         self.last_seated: tuple = ()        # the guests of the match that ended last (a relaunch seats them)
+        # Members who only watch until the host invites them (M2: a Public room's members admitted to watch; the host's side
+        # only, the lead's word of 7 Dec 2026): never seated by a launch; in the lobby the roster shows them watching.
+        self.watch_only: set = set()
         self._members: dict[int, _Member] = {}
         self._order: list[int] = []        # guest ids in seat order, seat 1 first
         self._host = _Member(name, 0.0)
@@ -346,12 +349,17 @@ class HostLobby:
 
     # ---- the room's comings and goings ----
 
-    def joined(self, guest: int, name: str, now: float) -> list:
-        """A guest said HELLO: it gets the roster and the pick at once, the others in the next roster."""
+    def joined(self, guest: int, name: str, now: float, watch_only: bool = False) -> list:
+        """A guest said HELLO: it gets the roster and the pick at once, the others in the next roster. `watch_only`: let in
+        from the online list to watch (lan_online), it watches from its first roster."""
         if guest in self._members or len(self._order) + 1 >= self.capacity + control.MAX_WATCHERS:
             return []
         member = self._members[guest] = _Member(name, now)
         member.check = CHECK_ASKING if self.game is not None else CHECK_NONE
+        if watch_only:
+            self.watch_only.add(guest)
+            if self.phase == PHASE_LOBBY:
+                member.role = control.ROLE_WATCHING
         if self.phase != PHASE_LOBBY:
             member.role = control.ROLE_WAITING          # arrived during a match: nothing happens without the host's click
         self._order.append(guest)
@@ -364,10 +372,28 @@ class HostLobby:
     def left(self, guest: int) -> list:
         if guest not in self._members:
             return []
+        self.watch_only.discard(guest)
         del self._members[guest]
         self._order.remove(guest)
         self._touch()
         return []
+
+    def set_watch_only(self, guest: int, on: bool) -> bool:
+        """The host's converter marks a member as watching only (admitted to watch from the online list), or invites it to
+        play (off). In the lobby the roster shows it watching and a launch does not seat it; during a match it waits like any
+        member outside the match (the host lets it watch or play). False for a member the room does not have."""
+        member = self._members.get(guest)
+        if member is None:
+            return False
+        if on:
+            self.watch_only.add(guest)
+            member.ready = False
+        else:
+            self.watch_only.discard(guest)
+        if self.phase == PHASE_LOBBY:
+            member.role = control.ROLE_WATCHING if on else control.ROLE_NONE
+        self._touch()
+        return True
 
     def move(self, guest: int, seat: int) -> Refusal | None:
         """The host puts a guest at `seat` (1 is the first after the host). Only in the lobby."""
@@ -436,6 +462,7 @@ class HostLobby:
     def letting_in(self, guest: int) -> None:
         member = self._members.get(guest)
         if member is not None:
+            self.watch_only.discard(guest)              # the host's explicit invite: it plays from now on
             member.role, member.asked = control.ROLE_JOINING, control.ASK_NONE
             self._touch()
 
@@ -499,6 +526,9 @@ class HostLobby:
     def _ready(self, guest: int, member: _Member, ready: bool, now: float) -> list:
         if self.phase != PHASE_LOBBY:
             return self._notice(guest, control.NOTICE_BUSY, now)
+        if guest in self.watch_only:        # « Ready » does nothing until the host invites it to play
+            self._ignored += 1
+            return []
         if not member.changes.take(now):
             self._ignored += 1
             return []
@@ -550,6 +580,7 @@ class HostLobby:
         for guest in self._order:
             member = self._members[guest]
             reason = ('was not playing in the match that ended' if only is not None and guest not in only else
+                      'watches only (the host can invite them to play)' if guest in self.watch_only else
                       'has not answered yet' if member.check == CHECK_ASKING else
                       'does not have the game' if member.check != CHECK_SAME else
                       'is not ready' if need_ready and not member.ready else
@@ -591,9 +622,10 @@ class HostLobby:
             return []
         self.last_seated = self.seated()        # a relaunch seats them again (the match may end before the worker asks)
         self.phase, self.vacant = PHASE_LOBBY, 0
-        for member in self._members.values():
+        for guest, member in self._members.items():
             member.in_match, member.ready = False, False
-            member.role, member.asked = control.ROLE_NONE, control.ASK_NONE
+            member.role = control.ROLE_WATCHING if guest in self.watch_only else control.ROLE_NONE
+            member.asked = control.ASK_NONE
         self._touch()
         code = BACK_CODES.get(reason, BACK_CODES['error'])
         return [Send(None, control.Back(match_id, code)),

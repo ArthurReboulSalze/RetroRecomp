@@ -206,6 +206,23 @@ fidelity measure (the five measures stay apart); the interpreter fallback count 
   saved or loaded (the eager audio synchronises what the batches had pending first). In a match the host's value is the same on every seat (the kit sets it for the match only,
   never saved). `RETRO_RECOMP_GB_EXACT=1` starts a launch in Precision mode (the tests, the bench).
 
+## Multiplayer: the online games list (next release)
+
+- **Online games**, a new page of the Multiplayer window, lists the rooms their host published on retro-recomp.com. You ask
+  to enter, and the host accepts you by your account name. See docs/MULTIPLAYER.md « Online games ».
+- **An Internet room can be published.** It is off every time you open a room. There are two kinds: « On request » (your
+  address stays hidden) or « Public » (your address and ping are in the list). You can also set a maximum ping.
+- **No stamp moves.** All of it lives in the converter and in the room's transport. No export needs to be converted again.
+- **The lobby.** A refusal now carries the measured ping (REJECT_PING). A Public room answers a 32-byte ping probe on its
+  own port with 13 bytes. A converter of the same release from before this change cannot read the new refusal and shows
+  « the host is gone ».
+- **A pass per accepted ask** (the security review of 7 December 2026). The sealed answer carries the room's key and a pass
+  for that ask alone; the HELLO shows it (lobby 7, extended before its release). The room names the member by the asking
+  account and keeps a member let in to watch from taking a seat; the host invites it with one click. A converter of the same
+  release from before this change joins without a pass, so it is a plain member, or a spectator in a room that let anyone
+  in to watch without the host's click.
+- **The host's block list** is kept in Retro-Recomp.json (`online_blocked`: per-host codes, no account name).
+
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
 Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.
