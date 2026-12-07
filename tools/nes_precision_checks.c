@@ -7,7 +7,7 @@
  * machine powers on in (a host started with --exact: only valid first). "f120" is a plain run, "E120" a run of --exact, "f20,e40,f30"
  * two switches in the middle of a game. One run per process (the sound mixer keeps leftovers of an earlier boot in the digests).
  * The cartridge plays on the interpreter alone (the oracle), with a fixed input, so a real game needs no generated code. It prints
- * one JSON line: per frame the digest of the machine and the hash of the frame's sound, per segment whether the deferred PPU clock
+ * one JSON line (no path): per frame the digest of the machine and the hash of the frame's sound, per segment whether the deferred PPU clock
  * (rr_ppu_lazy) runs after the switch, and the final hashes. Nothing of the cartridge's bytes is printed. */
 #include <stdbool.h>
 #include <stdint.h>
@@ -141,7 +141,7 @@ int main(int argc, char **argv) {
             sound[frame] = audio_hash();
         }
     }
-    printf("{\"cartridge\":\"%s\",\"plan\":\"%s\",\"pal\":%d,\"frames\":%u,\"hw\":\"%016llx\",\"mem\":\"%016llx\",\"lazy\":[", argv[1], argv[2], RR_NES_PAL,
+    printf("{\"plan\":\"%s\",\"pal\":%d,\"frames\":%u,\"hw\":\"%016llx\",\"mem\":\"%016llx\",\"lazy\":[", argv[2], RR_NES_PAL,
            total, (unsigned long long)cyc_hw_state_hash(), (unsigned long long)cyc_mem_state_hash());
     for (unsigned s = 0; s < count; s++) printf("%s%d", s ? "," : "", lazy[s] ? 1 : 0);
     printf("],\"exact\":[");
