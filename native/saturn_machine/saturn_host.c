@@ -8,6 +8,7 @@
 
 #include "platform_io.h"
 #include "saturn_title_build.h"
+#include "saturn_game_config.h"
 #include "battery.h"
 
 #ifndef SATURNLLR_TITLE_NAME
@@ -91,7 +92,7 @@ void rr_saturn_restart(void) {
 static const SaturnStateIdentity identity = {SATURN_TITLE_ENGINE_COMMIT, SATURN_TITLE_SOURCE_COMMIT, "retrorecomp-saturn-shell-1"};
 
 bool rr_saturn_state_path(wchar_t *path, size_t capacity) {
-    return rr_game_data_file(path, capacity, "states", SATURNLLR_TITLE_NAME, SATURN_TITLE_SOURCE_COMMIT, ".rrstate") != 0;   /* non-zero: done */
+    return rr_game_data_file(path, capacity, "states", RR_SATURN_GAME_NAME, RR_SATURN_DISC_SHA, ".rrstate") != 0;   /* non-zero: done */
 }
 
 /* F8 writes the whole machine to a new file beside the old one, then puts it in place (as console16_state.c); F9 reads one back, or

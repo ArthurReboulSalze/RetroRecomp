@@ -1,5 +1,5 @@
 diff --git a/engine/boot_direct.c b/engine/boot_direct.c
-index e490b89..7bbdd5d 100644
+index e490b89..1c0ff6c 100644
 --- a/engine/boot_direct.c
 +++ b/engine/boot_direct.c
 @@ -46,7 +46,12 @@ static bool copy_data(const SaturnDiscSource *disc, uint32_t fad, uint8_t *out,
@@ -16,6 +16,17 @@ index e490b89..7bbdd5d 100644
          return "invalid first-read destination";
      SaturnDiscFileInfo files[SATURN_DISC_DIRECTORY_WINDOW];
      unsigned count;
+@@ -80,7 +85,9 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+     if (!memchr(ip + 0x40, SATURN_SMPC_NORTH_AMERICA_AREA, 10))
+         return "disc region does not match the North American console";
+     const uint32_t ip_size = saturn_read_be(ip + 0xe0, 4);
+-    if (ip_size < 0x1000 || ip_size > 0x8000 || (ip_size & 3) ||
++    /* The smallest Initial Program holds the System ID, the security code and one area code
++       (0xe20 bytes; Power Slave declares 0xe2c): the application test below checks the rest. */
++    if (ip_size < SYSTEM_ID_BYTES + SECURITY_BYTES + AREA_BYTES || ip_size > 0x8000 || (ip_size & 3) ||
+         !copy_data(disc, fad + 1, ip + DATA_BYTES, ip_size - DATA_BYTES))
+         return "invalid or unreadable Saturn Initial Program";
+     if (fingerprint(ip + SYSTEM_ID_BYTES, SECURITY_BYTES) != UINT64_C(0xe056f7985d43eb3c))
 diff --git a/engine/cd_block.c b/engine/cd_block.c
 index 229f129..0e3c1b7 100644
 --- a/engine/cd_block.c
@@ -40,8 +51,22 @@ index caf53c9..34396e5 100644
  #else
      uint8_t audio[SATURN_CD_AUDIO_SECTORS][SATURN_CD_RAW_BYTES];
  #endif
+diff --git a/engine/disc.cpp b/engine/disc.cpp
+index 6386585..1481e0a 100644
+--- a/engine/disc.cpp
++++ b/engine/disc.cpp
+@@ -31,7 +31,8 @@ DiscHeader Disc::read_saturn_header()
+     if (field(sector, 0, 16) != "SEGA SEGASATURN")
+         throw std::runtime_error("Missing Saturn System ID on track 1");
+     const auto size = big_endian_word(sector, 0xe0);
+-    if (size < 0x1000 || size > 0x8000 || (size & 3) ||
++    /* System ID, security code and one area code at least (Power Slave declares 0xe2c). */
++    if (size < 0xe20 || size > 0x8000 || (size & 3) ||
+         (size + DataSector{}.size() - 1) / DataSector{}.size() > tracks().front().end_lba)
+         throw std::runtime_error("Invalid Saturn Initial Program size");
+     return {field(sector, 0x20, 10), field(sector, 0x2a, 6),
 diff --git a/engine/machine.c b/engine/machine.c
-index 9cf3acb..eee7785 100644
+index 9cf3acb..025131f 100644
 --- a/engine/machine.c
 +++ b/engine/machine.c
 @@ -379,6 +379,36 @@ static bool park_slave_wait(SaturnMachine *machine, SaturnCpu *cpu)
@@ -104,7 +129,7 @@ index 9cf3acb..eee7785 100644
      }
 +    /* A word written to the 8-bit on-chip module area (0xFFFFFE00-0xFFFFFEFF), e.g. Guardian Heroes (MK-81035) writing
 +       0x0000 to CCR at 0xFFFFFE92 at boot: the bus carries it as two bytes, the even address taking the high byte (MAME's
-+       sh7604 map). A byte with no register there is ignored, as a byte write to it already is not. */
++       sh7604 map). A byte with no register there is ignored, as a byte write to it already is. */
 +    if (size == 2 && !(address & 1) && address - UINT32_C(0xFFFFFE00) < 0x100) {
 +        const bool high = write_internal(cpu, address, 1, (value >> 8) & 0xff);
 +        const bool low = write_internal(cpu, address + 1, 1, value & 0xff);
@@ -844,7 +869,7 @@ index e792ab1..aa7f786 100644
              }
              if (scene.sprites_enabled) {
 diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
-index ae8bc50..4e90959 100644
+index ae8bc50..b5ed84a 100644
 --- a/include/saturnllr/machine.h
 +++ b/include/saturnllr/machine.h
 @@ -1,6 +1,7 @@
@@ -855,6 +880,15 @@ index ae8bc50..4e90959 100644
  #include "saturnllr/disc_layout.h"
  #include "sh2_recomp/step.h"
  #ifdef SATURNLLR_FUNCTION_CPU
+@@ -51,7 +52,7 @@ typedef enum {
+     SATURN_MISS_MODULE_MISMATCH, SATURN_MISS_UNIMPLEMENTED, SATURN_MISS_CODE_WRITE,
+     SATURN_MISS_SOUND_CPU
+ } SaturnNativeMissReason;
+-enum { SATURN_NATIVE_MISS_ROWS = 32 };
++enum { SATURN_NATIVE_MISS_ROWS = 512 };   /* room for the late hot places after the boot's one-off misses */
+ typedef struct {
+     uint32_t target_pc, source_pc;
+     SaturnNativeMissReason reason;
 @@ -134,6 +135,24 @@ const char *saturn_machine_boot_error(const SaturnMachine *machine);
  /* Apply persistent data immediately after power-on, before executing guest code. */
  bool saturn_machine_load_battery(SaturnMachine *machine, const SaturnBattery *battery);

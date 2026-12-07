@@ -12,6 +12,7 @@ developer only (docs: private burndown).
 from __future__ import annotations
 
 import json
+import re
 import struct
 import sys
 import zlib
@@ -45,7 +46,7 @@ def _png_1x1() -> bytes:
             chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00')) + chunk(b'IEND', b''))
 
 
-def stage_host(project: Path, digest: str) -> Path:
+def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn') -> Path:
     """The player shell of the game, below `host/`: our game entry and host (native/saturn_machine), the host kit with the Saturn
     adapter, the shared menu and the exit-only recorder, the notices and the export marker as resources. Unchanged files keep
     their timestamps."""
@@ -53,12 +54,16 @@ def stage_host(project: Path, digest: str) -> Path:
     from .conversion_common import export_identity_marker
     from .notices import notice_text
     host = project / 'host'
-    for name in HOST_FILES:
-        write_if_changed(host / Path(name).name, (ASSETS / 'native' / name).read_bytes())
+    for file in HOST_FILES:
+        write_if_changed(host / Path(file).name, (ASSETS / 'native' / file).read_bytes())
     hostkit.stage(host, 'saturn')
     feedback.stage(host, 'saturn', digest, cmake=False)
-    write_if_changed(host / 'notices.txt', notice_text('saturn').encode('utf-8'))
+    # The full terms of the engine's parts, read from the staged engine (saturn_engine.LICENCE_FILES).
+    write_if_changed(host / 'notices.txt', notice_text('saturn', extra=saturn_engine.licence_texts(engine)).encode('utf-8'))
     write_if_changed(host / 'export-identity.bin', export_identity_marker(digest))
+    # The game's name and disc (its data folder, its saves and states: native/saturn_machine/saturn_game.c).
+    write_if_changed(host / 'saturn_game_config.h', (f'#pragma once\n#define RR_SATURN_GAME_NAME {json.dumps(name)}\n'
+                                                     f'#define RR_SATURN_DISC_SHA {json.dumps(digest)}\n').encode('utf-8'))
     write_if_changed(host / 'content.rc', b'#pragma code_page(65001)\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n')
     return host
 
@@ -87,10 +92,11 @@ def host_cmake(host: Path) -> str:
         'endif()', ''))
 
 
-def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None) -> Path:
+def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,
+                roots: dict | None = None, sound_ranges: list = ()) -> Path:
     """The title folder of the game (rewritten only where it changes, so the engine's build keeps its receipts)."""
     title = project / 'title'
-    write_if_changed(title / 'title.json', (json.dumps(saturn_title.manifest(identity), indent=2) + '\n').encode('utf-8'))
+    write_if_changed(title / 'title.json', (json.dumps(saturn_title.manifest(identity, roots=roots, sound_ranges=sound_ranges), indent=2) + '\n').encode('utf-8'))
     write_if_changed(title / 'CMakeLists.txt', (
         'cmake_minimum_required(VERSION 3.20)\n'
         'project(RetroRecompSaturn LANGUAGES C CXX)\n'
@@ -148,7 +154,8 @@ def _configure_values() -> list[str]:
 
 
 def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest: str, bios: Path, *,
-          profile: str = 'release', emit: Callable[[str], None] = print) -> Path:
+          profile: str = 'release', roots: dict | None = None, sound_ranges: list = (), name: str = 'saturn',
+          emit: Callable[[str], None] = print) -> Path:
     """The game's executable, built by the engine's title build. Returns its path in the build folder."""
     if getattr(sys, 'frozen', False):
         raise ConversionError('The Sega Saturn build runs Python scripts: it needs a developer install of Retro-Recomp for now.')
@@ -159,8 +166,8 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         engine = saturn_engine.stage(engine_cache())
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
-    host = stage_host(project, digest)
-    title = write_title(project, identity, engine, host)
+    host = stage_host(project, digest, engine, name)
+    title = write_title(project, identity, engine, host, roots=roots, sound_ranges=sound_ranges)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
@@ -179,3 +186,44 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     if not exe.is_file():
         raise ConversionError(f'The Sega Saturn build left no game at {exe}.')
     return exe
+
+
+PROBE_TIMEOUT = 1800
+# The misses whose place becomes a declared entry: a restart that found none, and the place a CPU was left at when the game wrote into
+# the page of its running code (the interpreter goes back to native code only on a branch to an entry, so a loop with no call that
+# was left there would stay interpreted for good). An overlay that differs from the captured code (module-mismatch) is not one.
+RESTARTS = ('no-entry', 'code-write')
+MISS = re.compile(r'^native_miss processor=(\S+) target=([0-9a-f]+) source=[0-9a-f]+ reason=(\S+) first_field=\d+ hits=(\d+)', re.M)
+SHARE = re.compile(r'^native_share processor=(\S+) native=(\d+) interpreted=(\d+) percent=\S+ active=(\d)', re.M)
+
+
+def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path) -> dict:
+    """A headless release run of the built game (the runner's own options): each CPU's native and interpreted counts, and the restarts
+    that found no native entry (`saturn_title.discovered_roots`)."""
+    import subprocess
+    with open(log, 'w', encoding='utf-8', errors='replace') as out:
+        code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue)], stdout=out,
+                              stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode   # the converter's priority, inherited
+    return read_run(log.read_text(encoding='utf-8', errors='replace'), code, log)
+
+
+RESULT = re.compile(r'^result=ok .* interrupts=(\d+)', re.M)
+
+
+def read_run(text: str, code: int, log: Path) -> dict:
+    """The check run's log read: refused when the run failed, or when the master SH-2 took no interrupt in the whole run (a game stopped
+    at boot on a black screen, as PowerSlave on this engine: no vertical blank ever served, no pad read, no sound)."""
+    result = RESULT.search(text)
+    if code != 0 or result is None:
+        raise ConversionError(f'The Sega Saturn game stopped in its check run (exit {code}): {log}')
+    if not int(result.group(1)):
+        raise ConversionError(f'The Sega Saturn game never left its boot in its check run (no interrupt served): {log}')
+    return {'shares': {name: {'native': int(native), 'interpreted': int(interpreted), 'active': active == '1'}
+                       for name, native, interpreted, active in SHARE.findall(text)},
+            'misses': sorted({int(target, 16) for _, target, reason, _ in MISS.findall(text) if reason in RESTARTS})}
+
+
+def prepared_sound_ram(project: Path) -> bytes:
+    """The sound RAM the preparation run left (the engine's build keeps it beside the native inputs)."""
+    path = project / 'build' / 'native-inputs' / 'sound.ram'
+    return path.read_bytes() if path.is_file() else b''

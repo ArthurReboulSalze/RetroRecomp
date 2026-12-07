@@ -71,6 +71,13 @@ ADAPTATIONS = (
          "'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=ON','-DRR_SATURN_HOST=ON',"),
         ("'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick',",
          "'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick','-DRR_SATURN_HOST=OFF',"),
+        # The sound driver's spans are compiled from the captured sound RAM only when the capture runs: a new span (the conversion's second
+        # pass, saturn_title.sound_program) must run it again, or the old catalogs stay (ledger: offered back to the engine's author).
+        ("    identity={'schema':2,'title':digest(args.title_root/'title.json'),'frames':data['prepare']['frames'],'bios':digest(args.bios),",
+         "    identity={'schema':2,'title':digest(args.title_root/'title.json'),'frames':data['prepare']['frames'],'bios':digest(args.bios),"
+         "'sound_ranges':data['prepare']['sound_ranges'],"),
+        ("    capture_keys=('schema','bios','disc','tracks','frames','engine')\n",
+         "    capture_keys=('schema','bios','disc','tracks','frames','engine','sound_ranges')\n"),
     )),
     ('cmake/SaturnTitle.cmake', (
         ('        execute_process(COMMAND git -C "${component_root}" rev-parse HEAD\n'
@@ -85,6 +92,27 @@ ADAPTATIONS = (
          '        endif()\n'),
     )),
 )
+
+
+# The licence files of the parts compiled into a game, read from the staged engine at its pinned revision (the full terms go into the
+# game's notices; none is copied into this repository). Globs below the staged tree, in this order; a pattern that finds nothing is an
+# error, so that a moved file never drops a notice silently.
+LICENCE_FILES = ('THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
+                 'external/m68k-recomp-core/LICENSE', 'external/m68k-recomp-core/LICENSE-SCOPE.md', 'external/m68k-recomp-core/LICENSES/*',
+                 'external/shared-cores/*/LICENSE', 'external/shared-cores/*/LICENSE-SCOPE.md', 'external/shared-cores/*/[Ll][Ii][Cc][Ee][Nn][Ss][Ee][Ss]/*',
+                 'external/musashi/readme.txt')
+
+
+def licence_texts(staged: Path) -> list[tuple[str, str]]:
+    """(title, text) of each licence file of the staged engine, for `notices.notice_text(extra=...)`."""
+    out = []
+    for pattern in LICENCE_FILES:
+        found = sorted(path for path in staged.glob(pattern) if path.is_file())
+        if not found:
+            raise EngineError(f'The staged Saturn engine has no {pattern}: its notices cannot be written.')
+        out += [(f'Sega Saturn engine: {path.relative_to(staged).as_posix()}', path.read_text(encoding='utf-8', errors='replace'))
+                for path in found]
+    return out
 
 
 class EngineError(RuntimeError):

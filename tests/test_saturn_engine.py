@@ -106,15 +106,38 @@ class ProjectTests(unittest.TestCase):
         self.assertIn('include("C:/engine/cmake/SaturnTitle.cmake")', (title / 'CMakeLists.txt').read_text(encoding='ascii'))
         self.assertEqual((title / 'assets' / 'cover.png').read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
 
+    def _licensed_engine(self) -> Path:
+        engine = self.root / 'engine'
+        for name in ('THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
+                     'external/m68k-recomp-core/LICENSE', 'external/m68k-recomp-core/LICENSE-SCOPE.md', 'external/m68k-recomp-core/LICENSES/a.txt',
+                     'external/shared-cores/x/LICENSE', 'external/shared-cores/x/LICENSE-SCOPE.md', 'external/shared-cores/x/licenses/b',
+                     'external/musashi/readme.txt'):
+            (engine / name).parent.mkdir(parents=True, exist_ok=True)
+            (engine / name).write_text(f'terms of {name}', encoding='utf-8')
+        return engine
+
+    def test_the_engine_licences_go_whole_into_the_notices_and_a_missing_one_is_an_error(self):
+        engine = self._licensed_engine()
+        host = saturn_build.stage_host(self.root / 'project', 'cd' * 32, engine, 'GAME')
+        notices = (host / 'notices.txt').read_text(encoding='utf-8')
+        for name in ('external/m68k-recomp-core/LICENSES/a.txt', 'external/shared-cores/x/licenses/b', 'external/musashi/readme.txt'):
+            self.assertIn(f'terms of {name}', notices)
+        config = (host / 'saturn_game_config.h').read_text(encoding='utf-8')
+        self.assertIn('#define RR_SATURN_GAME_NAME "GAME"', config)
+        self.assertIn('#define RR_SATURN_DISC_SHA "' + 'cd' * 32 + '"', config)
+        (engine / 'external/musashi/readme.txt').unlink()
+        with self.assertRaisesRegex(saturn_engine.EngineError, 'musashi'):
+            saturn_engine.licence_texts(engine)
+
     def test_the_player_shell_is_staged_and_joins_the_game_only(self):
         digest = 'ab' * 32
-        host = saturn_build.stage_host(self.root / 'project', digest)
+        host = saturn_build.stage_host(self.root / 'project', digest, self._licensed_engine())
         for name in (*saturn_build.HOST_SOURCES, 'saturn_host.h', 'hostkit/hostkit.h', 'hostkit/adapters/rrhk_saturn.c',
                      'runtime_feedback_config.h', 'notices.txt', 'content.rc'):
             self.assertTrue((host / name).is_file(), name)
         self.assertIn(digest.encode(), (host / 'export-identity.bin').read_bytes())
         before = (host / 'saturn_host.c').stat().st_mtime_ns
-        saturn_build.stage_host(self.root / 'project', digest)
+        saturn_build.stage_host(self.root / 'project', digest, self.root / 'engine')
         self.assertEqual((host / 'saturn_host.c').stat().st_mtime_ns, before, 'an unchanged file keeps its time')
         disc = write_disc(self.root, 'disc', header())
         title = saturn_build.write_title(self.root / 'project', saturn.read_input(disc).identity, Path('C:/engine'), host)
