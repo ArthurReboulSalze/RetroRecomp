@@ -86,7 +86,11 @@ class ChdHunks:
     def __init__(self, path: Path, emit: Callable[[str], None] = print):
         self.path = Path(path)
         try:
-            exe = ensure_tool(emit)
+            # Built already (every use but the first): no shared-setup lock to take, which a conversion's setup step may hold for
+            # a long time, held longer still by the window's Pause (the fourth review's N1).
+            exe = tool_path()
+            if not exe.is_file():
+                exe = ensure_tool(emit)
         except ConversionError as error:
             raise ChdError(f'{self.path.name}: {error}') from None
         self._process = subprocess.Popen([str(exe), str(self.path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,

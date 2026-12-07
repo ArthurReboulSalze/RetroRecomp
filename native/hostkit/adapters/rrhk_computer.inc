@@ -339,7 +339,7 @@ static bool x_session_keys(uint8_t *bits) {
 static bool x_action_held(int player, int action) {
    Uint32 buttons;
    if (player || rrhk_pad_key(0, action) || !mouse_game || !mouse_grab || !input_focus || rrhk_ui()->menu || rrhk_ui()->paused) return false;
-   buttons = SDL_GetMouseState(NULL, NULL);
+   buttons = rrhk_mouse_shown(SDL_GetMouseState(NULL, NULL));     /* D54: not the click that answered the screen-mode question */
    return action == RRC_BUTTON_A ? (buttons & SDL_BUTTON_LMASK) != 0 : action == RRC_BUTTON_B && (buttons & SDL_BUTTON_RMASK) != 0;
 }
 

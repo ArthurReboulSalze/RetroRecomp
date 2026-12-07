@@ -379,15 +379,19 @@ static int check(Uint8 *held) {
     /* D54 (the fourth review's R2): the captured mouse's button that answered the screen-mode question is not the guest's until
      * released; a fresh click is */
     mouse_game = mouse_grab = true;
+    map_one(0, RRC_BUTTON_A, 0);                    /* Button A without a key: the left click is it */
     harness_buttons = SDL_BUTTON_LMASK;
     rrhk_mouse_hide(SDL_BUTTON_LMASK);
     player_poll();
     if (mouse_buttons) { fprintf(stderr, "FAIL the click that answered the question reached the guest\n"); ++failures; }
+    /* a mouse game reads its buttons as Button A and B too (x_action_held, the pad word): not that click either */
+    if (x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL the click that answered the question is Button A\n"); ++failures; }
     harness_buttons = 0;
     player_poll();
     harness_buttons = SDL_BUTTON_LMASK;
     player_poll();
     if (mouse_buttons != SDL_BUTTON_LMASK) { fprintf(stderr, "FAIL a fresh click is lost\n"); ++failures; }
+    if (!x_action_held(0, RRC_BUTTON_A)) { fprintf(stderr, "FAIL a fresh click is not Button A\n"); ++failures; }
     harness_buttons = 0; mouse_game = mouse_grab = false;
     player_poll();
 #if defined(PADKEYS_AMIGA)

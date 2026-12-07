@@ -183,6 +183,7 @@ bool rrhk_combo_busy(void) { return rr_options.capture || rr_options.move_to; }
 /* 1.9.0: a pad button (or trigger) of the Options combination that opened or closed the menu: hidden from the game until every
  * button of that combination is released, on every pad. */
 bool rrhk_options_hidden(int p, int button) {
+    if (p < 0 || p >= RRHK_MAX_PLAYERS) return false;        /* public (hostkit.h): an adapter's player number */
     if (!rr_options.menu_hold && !hidden[p] && !question_hidden[p]) return false;
     const Uint32 bit = button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX ? 1u << button :
         button == RRHK_PAD_LEFT_TRIGGER ? RR_PAD_L2 : button == RRHK_PAD_RIGHT_TRIGGER ? RR_PAD_R2 : 0;

@@ -517,6 +517,47 @@ class OnlyTheBatchsConversions(Folder):
         self.assertNotIn(True, seen)
 
 
+class TheWindowsOwnWorkDuringAPause(unittest.TestCase):
+    """The fourth review's N2 and N3: the window's own work never waits for the batch's share of the cores, and its build steps
+    keep the « still writing » extension of the conversions' (a slow PC's long build)."""
+
+    def test_a_marked_thread_takes_its_share_through_a_pause(self):
+        core_budget.pause()
+        try:
+            got = []
+            def own_work():
+                with core.outside_conversions():
+                    got.append(core_budget.compile_jobs())
+            worker = threading.Thread(target=own_work)
+            worker.start()
+            worker.join(5)
+            self.assertFalse(worker.is_alive(), 'the window\'s own build waited for the resume')
+        finally:
+            core_budget.resume()
+            worker.join(10)
+        self.assertGreaterEqual(got[0], 1)
+
+    def test_a_marked_build_step_still_writing_goes_past_its_limit_and_no_stop_ends_it(self):
+        writer = 'import sys, time\nfor n in range(6):\n    print(n, flush=True); time.sleep(0.2)\nprint("done")'
+        result = {}
+        def own_work():
+            with core.outside_conversions():
+                try:
+                    result['done'] = core.run_process([sys.executable, '-I', '-c', writer], stdout=subprocess.PIPE,
+                                                      stderr=subprocess.STDOUT, encoding='utf-8', timeout=0.5, progress=True)
+                except BaseException as error:
+                    result['error'] = error
+        core.stop_processes()                               # a « Stop now » of the batch meanwhile
+        try:
+            worker = threading.Thread(target=own_work)
+            worker.start()
+            worker.join(30)
+        finally:
+            core.reset_stop()
+        self.assertNotIn('error', result, result.get('error'))
+        self.assertEqual(result['done'].stdout.split(), ['0', '1', '2', '3', '4', '5', 'done'])
+
+
 class TheWindowsWorkersAreMarked(unittest.TestCase):
     """R3 and S2: the window's three workers (a cover applied, an Options action such as the ScummVM pack, the import scan and
     its first detection build) run with the outside mark. Taking the `with` out of any of them fails its test."""
@@ -578,12 +619,12 @@ class TheWindowsWorkersAreMarked(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual(seen, [True])
 
-    def test_the_import_scan_worker(self):
+    def scanned(self, paths, folder):
+        """What the import scan saw: (marked, on the window's thread), once per scan; the window's own reading is a fake."""
         import queue
         from types import SimpleNamespace
         from retrorecomp import gui_queue
-        seen, folder = [], Path(tempfile.mkdtemp(prefix='rr-scan-'))
-        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        seen = []
 
         class Queue(gui_queue.QueueMixin):
             items, line, system_mode = {}, None, 'auto'
@@ -605,14 +646,41 @@ class TheWindowsWorkersAreMarked(unittest.TestCase):
             def offer_compiled(self, added):
                 pass
             def _expand_paths(self, paths, found, cancel, notice, suspects):
-                seen.append(TheWindowsWorkersAreMarked.mark())        # where the scan builds a detection runtime
-                return [], []
+                seen.append((TheWindowsWorkersAreMarked.mark(), threading.current_thread() is threading.main_thread()))
+                return [], []                                  # where the scan builds a detection runtime
 
-        Queue().import_paths([folder])                     # a folder: the scan goes to its worker
+        Queue().import_paths(paths)
         until = time.monotonic() + 10
         while not seen and time.monotonic() < until:
             time.sleep(0.02)
-        self.assertEqual(seen, [True])
+        return seen
+
+    def test_the_import_scan_worker(self):
+        folder = Path(tempfile.mkdtemp(prefix='rr-scan-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        self.assertEqual(self.scanned([folder], folder), [(True, False)])     # a folder: the scan goes to its worker
+
+    def test_a_dropped_chd_is_read_on_the_scans_worker(self):
+        # The fourth review's N1: a CHD's reader is built under the shared-setup lock, which a paused conversion may hold; read
+        # on the window's thread it would freeze the window. One plain CHD goes to the worker, as a folder does.
+        folder = Path(tempfile.mkdtemp(prefix='rr-scan-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        disc = folder / 'Game (Europe).chd'
+        disc.write_bytes(b'MComprHD')
+        self.assertEqual(self.scanned([disc], folder), [(True, False)])
+
+    def test_a_built_chd_reader_takes_no_setup_lock(self):
+        from unittest import mock
+        from retrorecomp import chd_native
+        folder = Path(tempfile.mkdtemp(prefix='rr-chd-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        reader = folder / 'reader.exe'
+        reader.write_bytes(b'')
+        with mock.patch.object(chd_native, 'tool_path', return_value=reader), \
+             mock.patch.object(chd_native, 'ensure_tool', side_effect=AssertionError('the setup lock was taken')), \
+             mock.patch.object(chd_native.subprocess, 'Popen', side_effect=OSError('no reader here')):
+            with self.assertRaises(OSError):              # reached the reader's start, never ensure_tool
+                chd_native.ChdHunks(folder / 'Game.chd', emit=lambda text: None)
 
 
 class RunAgainAfterAPause(unittest.TestCase):
