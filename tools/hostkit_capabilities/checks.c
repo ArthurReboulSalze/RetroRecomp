@@ -525,8 +525,10 @@ static void full_script(void) {
         break;
     case 27:
         CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 0);
-        /* scanlines; the CRT style row: soft back to light, the last one (D35); the CRT picture row: Console resolution (D35, 30 Nov 2026) */
-        key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
+        /* scanlines; the CRT style row: soft back to sharp, then light, the first one (F3's order, Arthur 7 Dec 2026); the CRT picture
+         * row: Console resolution (D35, 30 Nov 2026) */
+        key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_DOWN);
+        key(SDL_SCANCODE_RETURN);
         break;
     case 28:
         CHECK(ui->crt_style == 3 && ini(L"Test3D.Video", L"crt_style") == 3);
@@ -3404,6 +3406,90 @@ static void set_env(const char *name, const char *value) {
 
 static void begin(void (*next)(void)) { script = next; step = 0; stop = false; apply_count = 0; }
 
+/* Arthur, 7 December 2026: every way through the looks follows F3's one table (retro_menu.h), in both directions where it has
+ * two: F3 itself, the options' Filter row (F3 Filter, or the graphics page's Filter), and the « CRT style » row, whose styles
+ * come in the order F3 meets them (light, sharp, soft, arcade). On a 2D machine, a handheld with an LCD screen and a 3D machine
+ * with a graphics page (F3 opens it there). The walk expected is worked out here from the table and the machine. */
+static const RrhkMachine *order_machine;
+typedef struct { int kind, row, dir, moves; } OrderPhase;     /* kind 0: the F3 key, 1: a Filter row, 2: the CRT style row, 3: that
+                                                               * row again, to the style the run began with (F3 changed it) */
+static OrderPhase order_phases[7];
+static int order_count, order_at, order_move, order_look, order_style, order_looks_seen, order_styles_seen;
+static int order_start_filter, order_start_style;
+static bool order_offered(int filter) {
+    if (filter == RR_FILTER_LCD) return order_machine->lcd_screen;
+    return !(order_machine->gfx_option_count > 0 && (filter == 1 || filter == 2));   /* no xBR nor Scale2x with a graphics page */
+}
+static int order_next_look(int look, int dir) {
+    do look = (look + (dir < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS; while (!order_offered(rr_menu_look_filter(look)));
+    return look;
+}
+static int order_next_style(int style, int dir) {
+    static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SHARP, RR_CRT_SOFT, RR_CRT_ARCADE};
+    int at = 0;
+    while (at < RR_CRT_STYLES - 1 && order[at] != style) ++at;
+    return order[(at + (dir < 0 ? RR_CRT_STYLES - 1 : 1)) % RR_CRT_STYLES];
+}
+static void look_order_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 0) {
+        int offered = 0;
+        for (int look = 0; look < RR_MENU_LOOKS; ++look) offered += order_offered(rr_menu_look_filter(look));
+        const bool page = order_machine->gfx_option_count > 0;
+        const int filter_row = page ? RRHK_KEY_GFX_ROW + rrhk_graphics_rows() - 4 : SDL_SCANCODE_F3;
+        const int style_row = page ? filter_row + 1 : RRHK_KEY_CRT_STYLE;
+        order_count = 0;
+        if (!page) order_phases[order_count++] = (OrderPhase){0, 0, 1, offered};
+        order_phases[order_count++] = (OrderPhase){1, filter_row, 1, offered};
+        if (page) order_phases[order_count++] = (OrderPhase){1, filter_row, -1, offered};   /* a 2D row only goes on */
+        order_phases[order_count++] = (OrderPhase){2, style_row, 1, RR_CRT_STYLES};
+        if (page) order_phases[order_count++] = (OrderPhase){2, style_row, -1, RR_CRT_STYLES};
+        order_phases[order_count++] = (OrderPhase){3, style_row, 1, 0};
+        order_at = 0; order_move = -1; order_looks_seen = order_styles_seen = 0;
+        order_start_filter = ui->filter; order_start_style = ui->crt_style;
+        if (ui->menu) key(SDL_SCANCODE_ESCAPE);
+        return;
+    }
+    if (order_at >= order_count) {
+        int moves = 0;
+        for (int i = 0; i < order_count; ++i) moves += order_phases[i].moves;
+        CHECK(ui->menu == 0 && order_looks_seen + order_styles_seen == moves);     /* every move was checked */
+        CHECK(ui->filter == order_start_filter && ui->crt_style == order_start_style);
+        stop = true;
+        return;
+    }
+    OrderPhase *phase = &order_phases[order_at];
+    if (order_move > 0) {           /* what the last move gave */
+        const int filter = rr_menu_look_filter(order_look), style = rr_menu_look_style(order_look);
+        const bool ok = phase->kind >= 2 ? ui->crt_style == order_style && ini(L"Test3D.Video", L"crt_style") == order_style
+                                         : ui->filter == filter && (style < 0 || ui->crt_style == style);
+        CHECK(ok);
+        if (!ok) fprintf(stderr, "look order: phase %d move %d: filter %d style %d, expected filter %d style %d\n", order_at, order_move,
+                         ui->filter, ui->crt_style, phase->kind >= 2 ? ui->filter : filter, phase->kind >= 2 ? order_style : style);
+        if (phase->kind >= 2) ++order_styles_seen; else ++order_looks_seen;
+    }
+    if (order_move < 0) {           /* the phase's start: the F3 key in play, or the options list on the row */
+        order_look = rr_menu_look_at(ui->filter, ui->crt_style); order_style = ui->crt_style;
+        if (phase->kind == 3)
+            for (int style = order_style; style != order_start_style && phase->moves < RR_CRT_STYLES; style = order_next_style(style, 1)) ++phase->moves;
+        if (phase->kind == 0) { if (ui->menu) key(SDL_SCANCODE_ESCAPE); }
+        else { ui->menu = RRHK_MENU_OPTIONS; option_to(phase->row); }
+        order_move = 0;
+        return;
+    }
+    if (order_move == phase->moves) {   /* a whole cycle, back where it began (the runs after this one keep their looks) */
+        if (ui->menu) key(SDL_SCANCODE_ESCAPE);
+        ++order_at; order_move = -1;
+        return;
+    }
+    if (phase->kind >= 2) order_style = order_next_style(order_style, phase->dir);
+    else { order_look = order_next_look(order_look, phase->dir); if (rr_menu_look_style(order_look) >= 0) order_style = rr_menu_look_style(order_look); }
+    if (phase->kind == 0) { CHECK(ui->menu == 0); key(SDL_SCANCODE_F3); }
+    else key(phase->dir < 0 ? SDL_SCANCODE_MINUS : SDL_SCANCODE_RETURN);
+    ++order_move;
+}
+
 static void stop_at_once(void) { stop = true; }
 
 /* 3 December 2026: a test run that plays a script of the controls (RETRORECOMP_HOST_TEST_INPUT), and its timing report. */
@@ -3724,6 +3810,22 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= RR_MENU_LOOKS + 2);
     smaller = false; draw_picture();
+    /* 4b. Arthur, 7 December 2026: F3, the Filter rows and the CRT style row walk one order, on a 2D machine, a handheld with an
+     * LCD screen and the 3D machine */
+    order_machine = &plain;
+    begin(look_order_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step > 2 * RR_MENU_LOOKS);
+    plain.lcd_screen = true;
+    begin(look_order_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step > 2 * RR_MENU_LOOKS);
+    plain.lcd_screen = false;
+    current = &full; order_machine = &full;
+    begin(look_order_script);
+    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
+    CHECK(step > 2 * RR_MENU_LOOKS);
+    current = &plain; scale = 1; draw_picture();     /* the 3D machine's start applied its resolution */
     /* the software fallback is said on a real screen, never under the diagnostics' dummy driver */
     CHECK(rrhk_software_fallback("software", "windows") && rrhk_software_fallback("software", "x11"));
     CHECK(!rrhk_software_fallback("software", "dummy") && !rrhk_software_fallback("direct3d11", "windows"));

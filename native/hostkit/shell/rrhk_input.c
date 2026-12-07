@@ -1106,11 +1106,12 @@ void rrhk_widescreen_toggle(void) {
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 
-/* D35: the CRT or LCD style's next value, named and kept in [<Console>.Video] crt_style / lcd_style. */
+/* D35: the CRT or LCD style's next (step 1) or previous (-1) value, named and kept in [<Console>.Video] crt_style / lcd_style.
+ * The CRT styles in F3's order (retro_menu.h rr_menu_style_step: light, sharp, soft, arcade; Arthur, 7 December 2026). */
 void rrhk_look_style_next(bool lcd, int step) {
     int *value = lcd ? &rrhk.lcd_style : &rrhk.crt_style;
-    const int count = lcd ? RR_LCD_STYLES : RR_CRT_STYLES;
-    *value = ((*value + step) % count + count) % count;
+    if (lcd) *value = ((*value + (step < 0 ? -1 : 1)) % RR_LCD_STYLES + RR_LCD_STYLES) % RR_LCD_STYLES;
+    else *value = rr_menu_style_step(*value, step);
     rrhk_notice(lcd ? rrhk_lcd_style_name(*value) : rrhk_crt_style_name(*value), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, lcd ? L"lcd_style" : L"crt_style", *value))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));

@@ -189,6 +189,20 @@ static void cycle_checks(void) {
     CHECK(rr_menu_look_step(0, -1, 0) == RR_MENU_LOOKS - 2 && rr_menu_look_step(0, -1, 1) == RR_MENU_LOOKS - 1);
     CHECK(rr_menu_look_at(99, 0) == 0 && rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT) == RR_MENU_LOOKS - 1);
     CHECK(rr_menu_look_filter(-1) == 0 && rr_menu_look_filter(RR_MENU_LOOKS) == 0);
+    /* Arthur, 7 December 2026: the « CRT style » row walks the styles as F3 meets them (light, sharp, soft, arcade), both ways */
+    static const int styles[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SHARP, RR_CRT_SOFT, RR_CRT_ARCADE};
+    int met[RR_CRT_STYLES], count = 0;
+    for (int look = 0, length = 0; length < RR_MENU_LOOKS; look = rr_menu_look_step(look, 1, 1), ++length) {
+        const int style = rr_menu_look_style(look);
+        if (style >= 0 && (count == 0 || met[count - 1] != style)) { CHECK(count < RR_CRT_STYLES); if (count < RR_CRT_STYLES) met[count++] = style; }
+    }
+    CHECK(count == RR_CRT_STYLES);
+    for (int i = 0; i < RR_CRT_STYLES; ++i) {
+        CHECK(met[i] == styles[i]);
+        CHECK(rr_menu_style_step(met[i], 1) == met[(i + 1) % RR_CRT_STYLES]);
+        CHECK(rr_menu_style_step(met[i], -1) == met[(i + RR_CRT_STYLES - 1) % RR_CRT_STYLES]);
+    }
+    CHECK(rr_menu_style_step(-1, 1) == RR_CRT_LIGHT && rr_menu_style_step(RR_CRT_STYLES, -1) == RR_CRT_LIGHT);   /* unknown: the first */
 }
 
 /* A test picture: 256 x 192, bars, a white line every 8 rows, alpha 0 like some machines' pictures (the looks must not care). */

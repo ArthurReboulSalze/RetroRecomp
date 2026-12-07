@@ -814,8 +814,11 @@ X68000 too, without asking again**.
       curved (Light, Sharp, Soft, Arcade: the plain picture's mean brightness kept on the three games, 91-96 %, 68-77 %,
       66-75 %, and Arcade with the strongest mask and gaps), then the LCD screen on a handheld, then sharp again. The 3D
       machines' Filter row walks the same looks without Scale2x and xBR. The CRT style row stays; the look F3 stands on is
-      found from the filter and the style (`rr_menu_look_at`), so a style chosen on the row is kept until F3 moves on. Filter 7
-      is unknown to an earlier export, which shows sharp pixels.
+      found from the filter and the style (`rr_menu_look_at`), so a style chosen on the row is kept until F3 moves on. Since
+      7 December 2026 (Arthur, on Alex Kidd) the row walks the styles in F3's order too, Light, Sharp, Soft, Arcade (it went
+      by the stored numbers, Light last): `rr_menu_style_step` reads that order from the same table, no list of its own. The
+      self-test's look-order script walks F3, the Filter row and the style row, both ways where they have two, on a 2D machine,
+      a handheld and a 3D machine. Filter 7 is unknown to an earlier export, which shows sharp pixels.
     * **LCD style** (`lcd_style`: 0 real screen, 1 grid), a row on the handhelds only. Filter 6 is now named « LCD screen ».
       **Real screen** draws the machine's panel (`RrhkMachine.lcd_panel`, `RRHK_PANEL_*`): a colour TFT (Game Boy Color,
       Game Boy Advance; the default when a machine names none) with a dark matrix and R G B columns in each cell; the Game

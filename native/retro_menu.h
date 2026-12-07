@@ -49,6 +49,22 @@ static inline int rr_menu_look_step(int look, int step, int lcd) {
     do look = (look + (step < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS; while (rr_menu_look_filter(look) == 6 && !lcd);
     return look;
 }
+/* The « CRT style » row walks the styles in the order F3's looks meet them (Arthur, 7 December 2026: light, sharp, soft, arcade),
+ * read from the table above, never from a list of its own: the next style (step 1) or the one before (-1); an unknown style
+ * gives the first. */
+static inline int rr_menu_style_step(int style, int step) {
+    int order[RR_MENU_LOOKS], count = 0, at = -1;
+    for (int look = 0; look < RR_MENU_LOOKS; ++look) {
+        const int s = rr_menu_look_style(look);
+        int seen = s < 0;
+        for (int i = 0; i < count && !seen; ++i) seen = order[i] == s;
+        if (seen) continue;
+        if (s == style) at = count;
+        order[count++] = s;
+    }
+    if (at < 0) return order[0];
+    return order[(at + (step < 0 ? count - 1 : 1)) % count];
+}
 bool rr_menu_init(SDL_Renderer *renderer);
 void rr_menu_shutdown(void);
 void rr_menu_layout(SDL_Renderer *renderer, int *x, int *y, int *scale);
