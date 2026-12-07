@@ -87,6 +87,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
                                # multiplayer_view.py's parts (rule 12): what they share, the first pages, the lobby.
                                'multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby', 'multiplayer_nearby',
+                               # the « Online games » page and the lobby's « Publish » card (M2)
+                               'multiplayer_online',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
                                # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
@@ -156,6 +158,11 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'room_worker', 'room_cli', 'lag_link',
                                # Finding the PCs nearby and calling one (M1): the pure packets and answers, and their sockets.
                                'nearby', 'nearby_transport',
+                               # The online games list (M2): the contract's bounds, files, answers and sealing, and the
+                               # converter's side of the site's five calls (paced by the site, never faster).
+                               'online_list', 'online_rooms',
+                               # The room's side of the list: the Public room's ping probe and the max ping at entry.
+                               'ping_probe', 'lan_online',
                                # The lobby: its rules (a pure state machine for the host and one for each guest), the check of
                                # the host's game against the player's own compiled games, and the converter's side of it (the model
                                # the window draws and the controller that answers from the library). They read the inventory
@@ -399,7 +406,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -423,7 +430,7 @@ HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.
 # `.gitattributes` also pins LF for these types. Binary files are hashed as is.
 # A listed file whose type is in neither set is an error: classify it here.
 TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc', '.json', '.md', '.py', '.rc', '.toml', '.txt'))
-BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
+BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.profdata', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
 RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
@@ -542,6 +549,7 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_resume.inc',
         'native/hostkit/shell/rrhk_script.inc',
         'native/hostkit/shell/rrhk_wheel.inc',
+        'native/hostkit/shell/rrhk_light.inc',
         'native/hostkit/shell/rrhk_padkeys.inc',
         'native/hostkit/shell/rrhk_profile_switch.inc',
         'native/hostkit/shell/rrhk_refresh.inc',
@@ -667,9 +675,17 @@ INPUTS = _resolve({
         'retrorecomp.gameboy_delivery',
         'retrorecomp.gameboy_hardware',
         'retrorecomp.gameboy_host',
+        'retrorecomp.gameboy_pgo',
         'retrorecomp.gameboy_runtime',
     ),
+    # The recorded clang profile of the runtime, one per machine (retrorecomp/gameboy_pgo.py): a new profile moves only its own stamp.
+    ('gb',): (
+        'native/gb_pgo_dmg.json',
+        'native/gb_pgo_dmg.profdata',
+    ),
     ('gbc',): (
+        'native/gb_pgo_cgb.json',
+        'native/gb_pgo_cgb.profdata',
         'native/gbc_link_checks.c',
         'retrorecomp.gbc_knowledge',
     ),

@@ -140,14 +140,15 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_RESUME (SDL_NUM_SCANCODES + 24)       /* the "Resume last session" row (D38) */
 #define RRHK_KEY_PROFILE (SDL_NUM_SCANCODES + 25)      /* the "Settings: Shared / This game" row (D36, 3 December 2026) */
 #define RRHK_KEY_REWIND (SDL_NUM_SCANCODES + 26)       /* the "Rewind: Off / 30 s / 1 min" row (D53, 6 December 2026) */
-#define RRHK_KEY_SCREEN_RATE (SDL_NUM_SCANCODES + 27)  /* the "Screen refresh" row (D54; + 26 is rewind's, D53) */
+#define RRHK_KEY_SCREEN_RATE (SDL_NUM_SCANCODES + 27)  /* the "Full screen" row (D54; + 26 is rewind's, D53) */
 #define RRHK_KEY_PRECISION (SDL_NUM_SCANCODES + 28)    /* the "Precision mode" row (G10, D57) */
+#define RRHK_KEY_PAD_LIGHT (SDL_NUM_SCANCODES + 29)    /* the "Pad light" row (D61, 7 December 2026) */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
 #define RRHK_PANEL_PERCENT 66
 
-/* D54 (rrhk_refresh.inc): « Screen refresh: the desktop's / the game's », in full screen, for every game of this PC. */
+/* D54 (rrhk_refresh.inc): « Full screen: Borderless / Real (the game's rate) », for every game of this PC. */
 #define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
 int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out);
 bool rrhk_refresh_game(void);             /* the row says « the game's » */
@@ -231,6 +232,10 @@ void rrhk_gfx_set(int option, int value);   /* the page: apply and keep */
 void rrhk_gfx_defaults(void);            /* the page's Restore defaults: every option to its default, applied and kept */
 void rrhk_toggle_rumble(void);           /* the Vibration row: flip, keep, stop a vibration in progress */
 void rrhk_rumble_stop(void);
+/* D61 (rrhk_light.inc, rrhk_input.c): a pad's light, this PC's choice ([Manettes] pad_light in the base file), set as a pad opens. */
+void rrhk_pad_light_cycle(void);         /* the row: Dim orange, Off, Leave as it is; kept, and given to the pads open now */
+const char *rrhk_pad_light_value(void);  /* the row's value as shown */
+bool rrhk_pad_light_full(void);          /* the choice asks Sony pads on Bluetooth for their full mode (rrhk_motion_sync keeps the hint) */
 int rrhk_pad_rows_here(void);            /* the machine's own rows at the top of the page shown (RrhkMachine.pad_rows) */
 const RrhkPadRow *rrhk_pad_row_at(int row);   /* the machine row at this page row, NULL for a row of the kit */
 int rrhk_action_row(void);               /* the selected row as an action / combination index (the machine rows come first) */
@@ -331,6 +336,9 @@ void rrhk_border_draw(SDL_Renderer *renderer);
  * gun's pointer again; rrhk_pointer_reticle is where it is drawn. Playing alone, rrhk_pointer_sample shows each gun's own. */
 void rrhk_pointer_show(int player, const RrhkPointer *pointer);
 RrhkPointer rrhk_pointer_reticle(int player);
+/* The reticle on the screen (rrhk_pointer.c): its arms' length and width in screen pixels for a size of the gun page's row and the
+ * height the picture is shown at, the same share of it on every machine. */
+void rrhk_reticle_size(int size, int picture_height, int *arm, int *width);
 /* D47, rrhk_motion.inc: a pad's gyro and touchpad as a gun's aim or a game's mouse. The loop hands every event to rrhk_motion_event
  * and calls rrhk_motion_sync once a frame (the sensors on or off, the Bluetooth hint); rrhk_motion_load reads the rows' values.
  * A mouse game adds rrhk_motion_mouse's counts (whole, remainders kept) and buttons (1 left, 2 right) to its mouse;
@@ -497,6 +505,7 @@ void rrhk_option_select(int row);           /* the options list's selected row (
 int rrhk_option_count(void);                /* the rows of the options list */
 int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
 int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
+const char *rrhk_option_note(int row);      /* the note under a row (English), NULL: none */
 enum { RRHK_PART_GRAPHICS, RRHK_PART_MISC, RRHK_PART_OPTIMISATIONS, RRHK_PARTS };
 int rrhk_combo_rows(void);
 void rrhk_combo_start(int index, bool gamepad);

@@ -205,8 +205,7 @@ class OptionsMixin:
         for widget in self.compiler_widgets:
             widget.grid_remove()
         self.queue_actions_show(False)
-        self.body.rowconfigure(1, weight=1, minsize=100)
-        self.body.rowconfigure(7, weight=0, minsize=0)
+        self.body_rows_queue()
         # Same side margins as the queue table and the log below it.
         panel.grid(row=1, column=0, rowspan=7, sticky='nsew', padx=EDGE, pady=(0, 12))
         try:
@@ -276,6 +275,7 @@ class OptionsMixin:
             checkbox(left, key, variable, hint)
         self.front_end_start_options(left, checkbox)
         self.front_end_menu_row(left)
+        self.pad_light_row(left)
         separator(left)
 
         for key, variable, hint, note in (('overwrite', self.overwrite, 'tip_overwrite', None),
@@ -1234,8 +1234,7 @@ class OptionsMixin:
         self.options_panel = None
         self.output_field = self.output_browse = None
         self.option_controls = []
-        self.body.rowconfigure(1, weight=4, minsize=100)
-        self.body.rowconfigure(7, weight=2, minsize=52)
+        self.body_rows_queue()
         for widget in self.compiler_widgets:
             widget.grid()
         self.queue_actions_show(True)

@@ -22,7 +22,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | F2 | Settings: a menu of tiles (1.7.4), one per page: each player's keyboard and gamepad, the gun or DIP page, the options. Enter opens a page, Esc comes back |
 | F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style from the lightest to the strongest (light, sharp, soft, arcade), and LCD screen on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (soft, sharp, arcade, light) and the LCD style (real screen, grid) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the graphics page, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
 | Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
-| F4 | Window → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › Screen refresh may put the screen at the game's rate (D54) |
+| F4 | Window → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › **Full screen** (Graphics) chooses Borderless or Real (the game's rate) (D54) |
 | F5 | Master System, Game Gear, SG-1000, ColecoVision and NES: toggle extra sprites (flicker reduction); Neo Geo: toggle enhanced mode; on the computers (MSX included) F5 held is fast loading, and the MSX's sprite flicker reduction is a row of the F2 options page. On the Game Gear the option exists from 1.6.5 on (before, F5 answered "Config unavailable", since 0.25.0) |
 | F6 | Keyboard/gamepad autofire on/off for mapped fire buttons |
 | F7 | Next menu language: EN → FR → IT → ES → DE |
@@ -316,6 +316,10 @@ first). No console of this release declares any of them, so nothing below appear
   picture has no dark lines); otherwise the Filter row says "(not at this size)" and the picture is shown without the filter.
 - **Vibration**: a row **Vibration: ON/OFF** of the options page, on by default, the same setting for every such machine
   (`[Manettes] rumble`).
+- **Pad light** (next release, every machine): the light of a DualShock 4 or a DualSense, **Dim orange** (the default), **Off** or
+  **Leave as it is**, one choice for every game of the folder (`[Manettes] pad_light`); the converter's Options set it for the
+  front-end and its games. Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's
+  colour ([HOST_KIT D61](HOST_KIT.md#d61)).
 - **F3, the Graphics part of the options**: F3 opens the options list on it (since the next release; before, a page of its own).
   One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row,
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under

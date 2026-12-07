@@ -10,6 +10,7 @@ class MultiplayerMixin:
     multiplayer_auto_ready = False      # a guest's « Ready automatically » (Retro-Recomp.json, multiplayer_auto_ready)
     nearby = None                       # « Visible » (multiplayer_nearby.NearbyService), off at every start
     nearby_friends: tuple = ()          # addresses added by hand on the Nearby page (Retro-Recomp.json, nearby_friends)
+    online_blocked: tuple = ()          # tags of the accounts the host blocked on the online list (Retro-Recomp.json)
     nearby_badge = None
 
     def remember_multiplayer(self, auto_ready):
@@ -89,6 +90,23 @@ class MultiplayerMixin:
             save_preferences(self.preferences())
         except (OSError, ValueError, tk.TclError):
             pass
+
+    def remember_online_blocked(self, tags):
+        """The online list's block list (per-host tags, no account id or name), saved at once."""
+        import tkinter as tk
+        from .paths import save_preferences
+        self.online_blocked = tuple(tags)
+        try:
+            save_preferences(self.preferences())
+        except (OSError, ValueError, tk.TclError):
+            pass
+
+    def multiplayer_signing_out(self):
+        """Before the account's token goes (gui_account.sign_out, on its worker thread): the room published on the online
+        list is withdrawn with it (2 s at most). The callable is taken on Tk's thread; None when nothing is published."""
+        window = self.multiplayer_window
+        service = getattr(window, 'online', None) if window is not None else None
+        return service.sign_out if service is not None else None
 
     def multiplayer_name(self):
         """The nickname a room starts with: the retro-recomp.com pseudonym when signed in, else empty."""

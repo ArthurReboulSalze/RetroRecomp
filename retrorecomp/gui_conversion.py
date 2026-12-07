@@ -17,7 +17,7 @@ from .batch import convert_batch
 from .packing import set_compression
 from .publishing import is_pending
 from .paths import (
-    APP_NAME, save_preferences, save_game_language, selected_bios_path, data_directory, console_options,
+    APP_NAME, save_preferences, save_game_language, save_game_pad_light, selected_bios_path, data_directory, console_options,
 )
 from .i18n import log_text
 from .themes import PALETTE as COLORS
@@ -77,10 +77,11 @@ class ConversionMixin:
             startup_update_check=self.check_at_startup.get(), last_update_check=self.last_update_check,
             start_front_end=self.start_front_end.get(),
             start_front_end_fullscreen=self.start_front_end_fullscreen.get(),
-            front_end_menu=self.front_end_menu.get(),
+            front_end_menu=self.front_end_menu.get(), pad_light=self.pad_light.get(),
             log_split=round(getattr(self, 'log_share', 0.5), 3),
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
             nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
+            online_blocked=list(getattr(self, 'online_blocked', ()) or ()),
             discoveries_waiting=self.discoveries_waiting,
             overwrite=self.overwrite.get(), force=self.force.get(),
             **{key.name: getattr(self, key.name).get() for _, key in console_options('path', 'choice')},
@@ -1122,6 +1123,7 @@ class BatchSide:
             for folder in {Path(game['executable']).parent for game in record['games']
                            if game['status'] == 'success'}:
                 save_game_language(folder, window.language)
+                save_game_pad_light(folder, window.pad_light.get(), keep=True)   # D61: a choice made in a game's F2 stays
             return record
         finally:
             if self.journal is not None:

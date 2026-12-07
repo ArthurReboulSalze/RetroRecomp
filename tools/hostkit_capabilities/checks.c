@@ -502,7 +502,7 @@ static void full_script(void) {
         CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0 && rrhk_option_index(RRHK_KEY_GFX_ROW) == 0);
         CHECK(rrhk_graphics_rows() == 6);      /* two options, Filter, CRT style and CRT picture (D35), Restore defaults */
         for (int r = 0; r < 5; ++r) CHECK(rrhk_option_index(RRHK_KEY_GFX_ROW + r) == r && rrhk_option_part(r) == RRHK_PART_GRAPHICS);
-        /* Restore defaults closes the Graphics part, after F4 Display, Screen refresh (D54) and Sync to display */
+        /* Restore defaults closes the Graphics part, after F4 Display, Full screen (D54) and Sync to display */
         CHECK(rrhk_option_index(RRHK_KEY_GFX_ROW + 5) == rrhk_option_index(RRHK_KEY_SYNC) + 1);
         CHECK(rrhk_option_part(rrhk_option_index(RRHK_KEY_GFX_ROW + 5) + 1) == RRHK_PART_MISC);
         CHECK(rrhk_option_index(SDL_SCANCODE_F3) < 0);       /* no « F3 Graphics » row: the rows are here */
@@ -697,10 +697,10 @@ static void full_script(void) {
         extra_rows = true;
         ui->menu = RRHK_MENU_OPTIONS;
         option_rows_total = rrhk_option_count();
-        /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Screen refresh, Sync, Restore), Misc (Settings, F7, F6,
-         * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Start-up reminders), Optimisations
-         * (the machine's two CPU-speed rows, ` Max speed, F12): 26 rows and three titles, 29 lines */
-        CHECK(option_rows_total == 26);
+        /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Full screen, Sync, Restore), Misc (Settings, F7, F6,
+         * the machine's four plain rows, Vibration, Pad light (D61) and its note, M Sound, Volume, Audio filter, Output device, Start-up
+         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows, three titles and a note, 31 lines */
+        CHECK(option_rows_total == 27);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY)) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 3)) == RRHK_PART_OPTIMISATIONS);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY + 1)) == RRHK_PART_MISC && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 5)) == RRHK_PART_MISC);
         CHECK(rrhk_option_index(SDL_SCANCODE_F12) == option_rows_total - 1 && rrhk_option_index(SDL_SCANCODE_GRAVE) == option_rows_total - 2);
@@ -708,7 +708,7 @@ static void full_script(void) {
         for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 67:    /* the last row (F12) is reached, the list scrolled to its end; ` Max speed, just above, runs with Enter */
-        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 29 - 13);
+        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 31 - 13);
         key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);
         break;
     case 68:
@@ -723,19 +723,19 @@ static void full_script(void) {
         break;
     case 70:    /* row 15, line 17: the list moved down by five lines */
         CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 5);
-        for (int k = 0; k < 5; ++k) key(SDL_SCANCODE_DOWN);
+        for (int k = 0; k < 6; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 71:    /* Output device, row 20, line 22 */
-        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 10);
+    case 71:    /* Output device, row 21, line 24 (the Pad light's note above it) */
+        CHECK(rrhk_option_selected() == 21 && rrhk_option_scroll() == 12);
         key(SDL_SCANCODE_UP);       /* Audio filter: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, two rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 19 && rrhk_option_scroll() == 10);
+        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 12);
         CHECK(ini(L"Interface", L"start_help") == -1000);
         option_to(RRHK_KEY_START_HELP); key(SDL_SCANCODE_RETURN);
         break;
     case 73:
-        CHECK(rrhk_option_selected() == 21 && ini(L"Interface", L"start_help") == 0);
+        CHECK(rrhk_option_selected() == 22 && ini(L"Interface", L"start_help") == 0);
         key(SDL_SCANCODE_RETURN);
         break;
     case 74:
@@ -2378,7 +2378,7 @@ static void help_shot_script(void) {
 
 /* D60's pictures (only with RR_SAVES_SHOTS=<folder>: saves-<name>.bmp there, nothing checked by them): the page at 1920 x 1080 with
  * the quick save and three slots filled, one slot without a picture, Undo focused with its line, the notice after a save, English
- * and German, then at 1280 x 720, the tiles with Saves first; on a computer, the quick save's « Ctrl+F8 ». */
+ * and German, then at 1280 x 720, the tiles with Saves first; on a computer, the quick save's « Ctrl+F8 »; and D54's « Full screen » row selected in the options list, English and French. */
 static const char *saves_shots_dir, *saves_shots_kind;
 static void saves_shot(const char *name) {
     char path[600];
@@ -2419,7 +2419,13 @@ static void saves_shot_script(void) {
     case 24: saves_shot("slot3-en-720"); key(SDL_SCANCODE_HOME); break;
     case 26: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;
     case 28: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
-    case 30: saves_shots_clean(); stop = true; break;
+    case 30:     /* D54's row, renamed « Full screen » (7 December 2026), in the options list's Graphics part, selected */
+        SDL_SetWindowSize(rrhk_window(), 1920, 1080);
+        ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(rrhk_option_index(RRHK_KEY_SCREEN_RATE));
+        break;
+    case 33: saves_shot("options-full-screen-en"); rr_language_set(1); ui->language = 1; break;
+    case 35: saves_shot("options-full-screen-fr"); rr_language_set(0); ui->language = 0; ui->menu = 0; break;
+    case 37: saves_shots_clean(); stop = true; break;
     case 42: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;                        /* a computer: « Ctrl+F8 » */
     case 44: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
     case 46: saves_shots_clean(); stop = true; break;
@@ -2487,6 +2493,8 @@ static void precision_script(void) {
         const int row = rrhk_option_index(RRHK_KEY_PRECISION);
         CHECK(row > 0 && rrhk_option_part(row) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(row - 1) == RRHK_PART_MISC);
         CHECK(rrhk_option_index(SDL_SCANCODE_GRAVE) > row);       /* Max speed, an unlock: a row of its own after it */
+        /* the note under it: the machine's own (the 32X: its Mega Drive side), else the shell's; never « everything exact » where it is not */
+        CHECK(rrhk_option_note(row) && !strcmp(rrhk_option_note(row), rrhk.machine->precision_note ? rrhk.machine->precision_note : "Everything exact, without the shortcuts."));
         option_to(RRHK_KEY_PRECISION);
         key(SDL_SCANCODE_RETURN);
         break; }
@@ -2716,7 +2724,7 @@ static void widescreen_script(void) {
         key(SDL_SCANCODE_RETURN);   /* the options tile: before Display mode (1.9.0), Restart and Quit */
         break;
     }
-    case 1:     /* Graphics (D57): F3 Filter, CRT style (D35: this machine has no graphics options), F4 Display, Screen refresh (D54),
+    case 1:     /* Graphics (D57): F3 Filter, CRT style (D35: this machine has no graphics options), F4 Display, Full screen (D54),
                  * then Screen format */
         CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_index(RRHK_KEY_WIDESCREEN) == 4);
         key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
@@ -2852,7 +2860,7 @@ static void sync_pure_checks(void) {
     }
 }
 
-/* D54 (6 December 2026): « Screen refresh: the desktop's / the game's ». The mode chosen for a game's rate among made-up lists of a
+/* D54 (6 December 2026): « Full screen: Borderless / Real (the game's rate) ». The mode chosen for a game's rate among made-up lists of a
  * screen's modes (no display changes here); then the row, through the real loop: it cycles, is kept in [Interface] screen_rate for
  * every game of this PC, names its value, and in a hidden-window test run the window keeps its mode. */
 static SDL_DisplayMode mode_of(int w, int h, int hz) { SDL_DisplayMode m; memset(&m, 0, sizeof m); m.w = w; m.h = h; m.refresh_rate = hz; m.format = SDL_PIXELFORMAT_RGB888; return m; }
@@ -2894,7 +2902,7 @@ static void refresh_row_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
     case 0:
-        CHECK(!rrhk_refresh_game() && !strcmp(rrhk_refresh_value(), rr_tr("The desktop's")));
+        CHECK(!rrhk_refresh_game() && !strcmp(rrhk_refresh_value(), rr_tr("Borderless")));
         ui->menu = RRHK_MENU_OPTIONS;
         option_to(RRHK_KEY_SCREEN_RATE);
         key(SDL_SCANCODE_RETURN);
@@ -2902,7 +2910,7 @@ static void refresh_row_script(void) {
     case 1: {   /* the game's, kept for every game of this PC; a hidden-window run keeps the desktop's mode */
         wchar_t value[16];
         rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, rrhk_base_file());     /* this PC's base file */
-        CHECK(rrhk_refresh_game() && !wcscmp(value, L"game") && !strcmp(rrhk_refresh_value(), rr_tr("The game's")));
+        CHECK(rrhk_refresh_game() && !wcscmp(value, L"game") && !strcmp(rrhk_refresh_value(), rr_tr("Real (the game's rate)")));
         CHECK(!(SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN) || (SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP);
         key(SDL_SCANCODE_RETURN);
         break;
@@ -2974,9 +2982,9 @@ static void alt_key(SDL_Scancode code) {           /* a press with Alt held (Alt
     event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code);
     SDL_PushEvent(&event);
 }
-/* D54: a refusal by F4 or Alt+Enter is said with the display mode that key then gives: « Screen refresh: ... - <mode> ». */
+/* D54: a refusal by F4 or Alt+Enter is said with the display mode that key then gives: « Full screen: back to borderless - <mode> ». */
 static bool refusal_and_mode(const char *status) {
-    const char *refused = rr_tr("Screen refresh: back to the desktop's rate");
+    const char *refused = rr_tr("Full screen: back to borderless");
     const size_t length = strlen(refused);
     return !strncmp(status, refused, length) && !strncmp(status + length, " - ", 3) && status[length + 3] != 0;
 }
@@ -3025,7 +3033,7 @@ static void refresh_confirm_script(void) {
     case 5: {   /* kept under the new key; the machine runs again, but the key held through the question is not the game's */
         wchar_t value[16];
         rr_ini_get(L"Interface", L"screen_rate_seen", L"", value, 16, rrhk_base_file());
-        CHECK(!rrhk_refresh_asking() && !wcscmp(value, L"1920x1080@50") && !strcmp(ui->status, rr_tr("Screen refresh kept")));
+        CHECK(!rrhk_refresh_asking() && !wcscmp(value, L"1920x1080@50") && !strcmp(ui->status, rr_tr("Full screen: real, kept")));
         CHECK(rrhk_refresh_game());
         break;
     }
@@ -3072,7 +3080,7 @@ static void refresh_confirm_script(void) {
         wchar_t value[16];
         rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, rrhk_base_file());
         CHECK(now - asked_at >= 1500 && !rrhk_refresh_game() && !wcscmp(value, L"desktop"));
-        CHECK(!strcmp(ui->status, rr_tr("No key pressed: back to the desktop's rate")));
+        CHECK(!strcmp(ui->status, rr_tr("No key pressed: back to borderless")));
         want_question = true;
         break;
     }
@@ -3085,7 +3093,7 @@ static void refresh_confirm_script(void) {
         break;
     case 16:
         CHECK(!rrhk_refresh_asking() && !rrhk_refresh_game());
-        CHECK(!strcmp(ui->status, rr_tr("Screen refresh: back to the desktop's rate")));
+        CHECK(!strcmp(ui->status, rr_tr("Full screen: back to borderless")));
         CHECK(ui->menu == RRHK_MENU_QUIT);       /* and Escape did what it always does */
         ui->menu = 0;
         rrhk_refresh_cycle();                     /* Alt+F4: refused, and nothing else on the way out (no display mode cycled) */
@@ -3919,7 +3927,7 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step >= 8 * 4 + 2 + 3);      /* the four filters of the F3 page twice, then the picture again */
     graphics_page = false;
-    /* 14 bis. D54: Screen refresh, the desktop's or the game's */
+    /* 14 bis. D54: Full screen, borderless or real (the game's rate) */
     refresh_pure_checks();
     CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file()));   /* whatever an earlier run left */
     begin(refresh_row_script);
@@ -3995,6 +4003,11 @@ int main(int argc, char **argv) {
     /* 10e. G10 and G1: the Precision row, the panel at 66 %. */
     {   RrhkMachine exact = full;
         exact.precision = precision;
+        begin(precision_script);
+        CHECK(rrhk_main(&exact, "Capabilities", 2) == 0);
+        CHECK(step >= 4);
+        /* a machine whose row covers part of it (the 32X, retrorecomp/s32x_patch.py) shows its own note */
+        exact.precision_note = "Exact paths on the Mega Drive side; the SH-2 unchanged."; precise = 0;
         begin(precision_script);
         CHECK(rrhk_main(&exact, "Capabilities", 2) == 0);
         CHECK(step >= 4); }

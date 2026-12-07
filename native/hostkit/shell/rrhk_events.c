@@ -603,6 +603,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_notice(named, 1800);
         } else if (key == RRHK_KEY_RUMBLE && from_row) {
             rrhk_toggle_rumble();
+        } else if (key == RRHK_KEY_PAD_LIGHT && from_row) {
+            rrhk_pad_light_cycle();
         } else if (key == RRHK_KEY_PROFILE && from_row) {
             settings_switch(run);
         } else if (key == RRHK_KEY_RESUME && from_row) {

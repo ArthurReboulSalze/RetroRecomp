@@ -8,6 +8,7 @@
 #include "retro_console16.h"
 #include "console16_state.h"
 #include "retro_menu.h"
+#include "display_settings.h"
 #include "hostkit/hostkit.h"
 #ifndef RR_MD_PLAYERS
 #define RR_MD_PLAYERS 2
@@ -141,6 +142,23 @@ bool rr16_md_snap_load(const void *buffer, size_t size);
 size_t rr16_md_image_bound(void);
 size_t rr16_md_image_save(void *buffer, size_t capacity);
 bool rr16_md_image_load(const void *buffer, size_t size);
+/* Precision mode (G10): the per-pixel picture and the sound CPU's immediate rendezvous (md_backend.c), from the next frame where
+ * nothing is deferred. Kept per game under [<section>.Runtime] precision; the kit's contract: -1 reads, 0/1 sets and saves (the
+ * row), 2/3 sets 0/1 for a match only (the host's value, sent to every seat), never saved. */
+bool rr16_md_precision(int set);
+static RrhkUi *preferences;
+static void settings_loaded(RrhkUi *ui) {
+    preferences = ui;
+    rr16_md_precision(rr_ini_int(RR16_SECTION L".Runtime", L"precision", rr16_md_precision(-1) ? 1 : 0, ui->ini_file) == 1);
+}
+static bool precision(int set) {
+    if (set < 0) return rr16_md_precision(-1);
+    const bool on = rr16_md_precision(set & 1);
+    if (set < 2 && preferences && !(rrhk_write_ready() &&
+        rr_display_save(preferences->ini_file, preferences->data_dir, RR16_SECTION L".Runtime", L"precision", on ? 1 : 0)))
+        snprintf(preferences->status, sizeof preferences->status, "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
+    return on;
+}
 static void pointer_input(int player, RrhkPointer p) {
     /* Player 1 is the second Konami Justifier: the shell reads it only in a game with two guns. */
     rr16_gun_input((Rr16GunInput){.x = p.x, .y = p.y, .fire = p.fire, .aux = p.aux, .secondary = p.secondary,
@@ -186,7 +204,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .help_controls = help_controls, .timing_report = timing_report,
             .sound_ready = sound_ready, .audio_reopen = audio_reopen, .audio_device_id = audio_device_id,
-            .audio_ratio = rr_md_audio_base,
+            .audio_ratio = rr_md_audio_base, .precision = precision, .settings_loaded = settings_loaded,
         };
     }
     return &machine;

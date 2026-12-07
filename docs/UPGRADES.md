@@ -157,6 +157,81 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
+
+The 32X's Precision row switches only its Mega Drive half, so its note no longer says « Everything exact, without the
+shortcuts. ». It says « Exact paths on the Mega Drive side; the SH-2 unchanged. ». The kit takes an optional
+`RrhkMachine.precision_note`, and NULL keeps the shell's text. The 32X sets it in `retrorecomp/s32x_patch.py`.
+
+**Checked:** `tools/hostkit_capabilities` (a machine without a note shows the shell's, one with a note shows its own),
+`tests/test_megadrive.py`, `tests/test_languages.py` (the new string in the five game-menu languages and the seven locales).
+
+**What moves:** the host stamp of every machine with the host kit (`hostkit.h`, `rrhk_options.c`, the catalogue and the
+locales), and the 32X's game stamp (`s32x_patch.py`). Nothing changes in a game's run.
+
+## Mega Drive: Precision mode (next release)
+
+The F2 row « Precision mode » (HOST_KIT G10) now exists on the Mega Drive, and on the 32X for its Mega Drive half. It
+puts back the exact paths that two shortcuts replace (rule 13), with one switch, `rr_md_exact` (`native/md_vdp_pixels.inc`):
+
+- **The picture:** the per-pixel tile rows and the scalar composition, instead of the packed rows and the SSE2 step. The
+  build define `RR_MD_REFERENCE_PIXELS` still builds only those.
+- **The sound CPU:** the immediate rendezvous with the 68000, instead of the deferred one and its replays
+  (`RR_MD_LAZY_Z80`, `native/md_z80_bus.inc`). The native CPUs stay; only the interpreted reference
+  (`GENESIS_FORCE_INTERP`) had that schedule before.
+
+**When it applies.** The change takes effect at the start of the next frame where nothing is deferred: no queued
+rendezvous, no replay, the bus free (`rr_md_exact_switchable`). A frame never runs half in one mode.
+
+**Where it is kept.** The setting is saved per game under `[MegaDrive.Runtime] precision`. In a match the host's value is
+used for that match only and is never saved. `RETRO_RECOMP_MD_EXACT=1` starts a run with it, which the bench uses.
+
+**The Mega-CD** has no row: its own engine's Z80 and VDP have neither shortcut (`megacd_engine.py`).
+
+**Checked:**
+- `tools/megadrive_vdp_batch_selftest.py`: the packed SSE2 build, with the switch set at run time, gives the reference's
+  pixels and flags (NTSC and PAL).
+- The bench: Sonic 2, Streets of Rage 2 and Gunstar Heroes, 3,600 frames with the same fixed input, run three ways (off,
+  Precision, interpreted reference). On all three games, all three ways give the same picture chain, audio chain, FM, PSG,
+  Z80 and 68000 hashes. Precision runs 0 deferred rollbacks, against 11, 27,735 and 26,092 without it.
+- `tests/test_megadrive.py` (`MegaDrivePrecisionModeTests`).
+
+**What moves:** the Mega Drive's and the 32X's game stamps (`md_backend.c`, `md_vdp_pixels.inc`, `md_z80_bus.inc`,
+`megadrive_video.py`) and host stamps (`rrhk_md.c`). The default stays Off. The bench above shows the same hashes with it Off
+as with the earlier code's paths. The Mega-CD does not move. Quick states keep their format.
+
+## Game Boy and Game Boy Color: the Precision mode row (next release)
+
+F2 › Options offers a **Precision** row on the Game Boy and the Game Boy Color (G10, [HOST_KIT D57](HOST_KIT.md#d57)): the machine's exact paths instead of its shortcuts. On, every
+tick of the clock goes through the pinned runtime's own `gb_tick` (the scalar timer and the audio stepped at once, the two switches the upstream runtime keeps for its tests:
+`gbrt_force_scalar_timer`, `gbrt_force_eager_audio`), and on the Game Boy a line that has sprites is drawn one dot at a time again (the sprite spans of 1.6.x are the one
+shortcut that is a generation-time adaptation). It does not change what the machine computes: the identity bench (`.build/glm-gb/precision_check.py`: the picture, the sound
+and the machine state of every frame, the final dump and the score of the test ROMs) gives the same hashes on and off; it costs host time, nothing else. A speed measure, not a
+fidelity measure (the five measures stay apart); the interpreter fallback count is unchanged by it.
+
+- **What moves:** the host stamp of the Game Boy and of the Game Boy Color (`native/hostkit/adapters/rrhk_gb.inc`, the row) and their game stamps (`native/gb_ppu_object_span.h`,
+  `retrorecomp/gameboy_hardware.py`: the sprite spans read one run-time flag). Exports of both are upgraded once; paths are kept; saves are kept.
+- **The row** is off by default and kept in the game's settings (`GameBoy.Machine`, `precision_mode`). It takes effect at once, between two frames: nothing is reset and no state is
+  saved or loaded (the eager audio synchronises what the batches had pending first). In a match the host's value is the same on every seat (the kit sets it for the match only,
+  never saved). `RETRO_RECOMP_GB_EXACT=1` starts a launch in Precision mode (the tests, the bench).
+
+## Multiplayer: the online games list (next release)
+
+- **Online games**, a new page of the Multiplayer window, lists the rooms their host published on retro-recomp.com. You ask
+  to enter, and the host accepts you by your account name. See docs/MULTIPLAYER.md « Online games ».
+- **An Internet room can be published.** It is off every time you open a room. There are two kinds: « On request » (your
+  address stays hidden) or « Public » (your address and ping are in the list). You can also set a maximum ping.
+- **No stamp moves.** All of it lives in the converter and in the room's transport. No export needs to be converted again.
+- **The lobby.** A refusal now carries the measured ping (REJECT_PING). A Public room answers a 32-byte ping probe on its
+  own port with 13 bytes. A converter of the same release from before this change cannot read the new refusal and shows
+  « the host is gone ».
+- **A pass per accepted ask** (the security review of 7 December 2026). The sealed answer carries the room's key and a pass
+  for that ask alone; the HELLO shows it (lobby 7, extended before its release). The room names the member by the asking
+  account and keeps a member let in to watch from taking a seat; the host invites it with one click. A converter of the same
+  release from before this change joins without a pass, so it is a plain member, or a spectator in a room that let anyone
+  in to watch without the host's click.
+- **The host's block list** is kept in Retro-Recomp.json (`online_blocked`: per-host codes, no account name).
+
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
 Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.
@@ -305,10 +380,14 @@ in most games) reaches the game only once it has been let go and pressed again.
 - **F8 on a large machine** (a state or a picture of 1 MB or more: Nintendo 64, PlayStation, X68000, Amiga, Mega-CD, a 3D machine's
   picture) packs on a thread of its own, so the frame does not wait for it; the next F9 or the menu waits for it if needed.
 
-## Every machine with the host kit: Screen refresh (next release)
+## Every machine with the host kit: Full screen, borderless or real (next release)
 
-F2 › Options gets a **Screen refresh** row after F4 Display, « The desktop's » by default: « The game's » puts the screen, in full screen
-only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54).
+F2 › Options gets a **Full screen** row in its Graphics part, after F4 Display, « Borderless » by default: « Real (the game's rate) » puts
+the screen, in full screen only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54). To go back to
+borderless: the same row, or Escape, F4 or Alt+Enter while the « Keep 50 Hz? » question is up.
+- **7 December 2026, the row renamed:** « Screen refresh: The desktop's / The game's » became « Full screen: Borderless / Real (the
+  game's rate) », and its notices say « borderless » and « real » too (`rrhk_options.c`, `rrhk_refresh.inc`, `rrhk_main.c`, the
+  runtime catalogue): the host stamps of every machine move once more, nothing else.
 
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`,
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
@@ -319,7 +398,7 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   `hostkit.h`, `hostkit_internal.h`); on the computers the kit's M, backquote, Tab and Backspace are Ctrl+M, Ctrl+`, Ctrl+Tab and
   Ctrl+Backspace in play, Ctrl+Alt+S (Mute), Ctrl+Alt+`, Ctrl+Alt+T (Fast-forward), Ctrl+Alt+R on the ZX Spectrum, whose own
   Ctrl+Alt+M and Ctrl+Alt+F stay the mouse's and rapid fire's (D55, `rrhk_computer.inc`, `rrhk_zxs.inc`, `rrhk_menu.c`). A refusal
-  (Escape, F4, Alt+Enter, Alt+F4) says « Screen refresh: back to the desktop's rate », a pad's answer is hidden from the game until
+  (Escape, F4, Alt+Enter, Alt+F4) says « Full screen: back to borderless », a pad's answer is hidden from the game until
   let go (from the gun's pad buttons and the computers' Start and captured mouse too, a mouse game's Button A and B
   included, and the CPS-1 spinner's fire on the mouse's left button, alone and in a session: `rrhk_cps1.c`, checked by
   `tools/hostkit_players/dial.c`), and Alt+F4 no longer cycles the display.
@@ -379,6 +458,18 @@ R26 choice D; HOST_KIT D55). The consoles and the arcade boards keep their keys.
 - **For a player:** the options row « F1-F10 keys » now reads « the computer » at the first start (the X68000, the Amiga, the Atari ST and the MSX
   offered it, off); a player who had chosen Retro-Recomp's keys keeps that choice, and the CPC and the MSX (F1-F10 and no longer F1-F5) offer the row too (the Spectrum does not: it has no function key, and its F keys stay Retro-Recomp's).
   A host shortcut no longer hands its F key to the game when Ctrl is let go first, and its Ctrl is not the game's Ctrl while it is held. A habit of F2 or F8/F9 on a computer needs Ctrl now, or F12 for the menu; the help and the start-up reminder say so.
+
+## Super Nintendo: Precision mode (next release)
+
+The F2 row « Precision mode » (G10, [HOST_KIT.md](HOST_KIT.md) D57) now exists on the Super Nintendo, off by default and kept in
+`[SNES] precision` of the preferences. On, the PPU draws with the pinned per-dot resolver and tile sampler instead of the tile-row cache,
+the line walk and the per-line layer list, and the APU's time runs one clock at a time instead of in spans. All of these were already
+compiled in; one run-time switch (`rr_sn_exact`) replaces the two build defines `RR_SN_BG_CACHE_REFERENCE` and `RR_SN_LINE_REFERENCE`.
+The pictures and the sound are the same either way, so a quick state, a rollback snapshot or a digest does not depend on it.
+
+- **What moves:** the `snes` game stamp and the quick-state key (`native/snes_backend.c`, `retrorecomp/snes_video.py`,
+  `retrorecomp/snes_timing.py`), and the SNES adapter (`native/hostkit/adapters/rrhk_snes.c`); a Super Nintendo quick state of the
+  earlier build is refused cleanly.
 
 ## Super Nintendo: the first picture after a state load (next release)
 
@@ -568,6 +659,16 @@ look before you press.
   `.build/stamp-guard/stamps.py` against lead/wave3).
 - **Also:** `tools/hostkit_shell_stubs.h` gets the no-op `rrhk_motion_load` the gyro merge left out; the controls self-test links again.
 
+## Game Boy and Game Boy Color: the runtime built with a recorded profile (next release)
+
+The C runtime library of a Game Boy or Color game (picture chip, clock, sound) is built by clang with a profile recorded once from real runs
+(`native/gb_pgo_dmg.profdata` and `native/gb_pgo_cgb.profdata`, each with its record; `retrorecomp/gameboy_pgo.py`, `tools/gameboy_pgo_profile.py`). Only the layout and the
+inlining of the same code change; the picture, the sound and the machine state of a game are identical with and without it (checked per kept change on fixed
+routes). A converted game is a little faster on the host; no timing is promised here. The profile is used only when the runtime it was recorded on is exactly the
+one of the project, and the conversion log says which case applies. The game stamp of the Game Boy moves (its profile and the new module are inputs), and that of the Color
+moves with its own profile: exports of both are upgraded, their paths are kept, and a quick state of an earlier export is refused cleanly as with any move
+of a game stamp; saves are kept. Any later change to the runtime code those files are built from, and any change of the pinned llvm-mingw, means recording the profile again (the conversion says so in its log and report, `runtime_profile`, and builds without it, until then; `tools/gameboy_pgo_profile.py verify` tells it before a release). The profile exists on Windows with the portable clang only; with another compiler the build is the plain one and nothing is said.
+
 ## Smaller lookup tables in the generated code (next release)
 
 The maps a conversion writes from each ROM position to its native step or function are written by one shared helper, `retrorecomp/dense_tables.py`: the narrowest
@@ -670,6 +771,21 @@ An arcade cabinet with analogue controls starts with a 15 % stick dead zone, MAM
 keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone the player saved is kept.
 In a racing cabinet, a pad's R2 accelerates and L2 brakes, in proportion, and are no speed keys there ([HOST_KIT D52](HOST_KIT.md#d52));
 `rrhk_wheel.inc`, `rrhk_input.c`: host stamps. A trigger the player bound to a control keeps it.
+
+## Every machine: the touchpad aims a gun faster and evenly (next release)
+
+A swipe across four fifths of a DualShock 4's or DualSense's touchpad now crosses the picture at the default speed (half the picture before), and the
+crosshair moves evenly: each frame gives the average of its movement and the frame before's, half a frame later ([HOST_KIT D47](HOST_KIT.md#d47)).
+The F2 speed row (1 to 10) tunes it as before; a mouse game's counts and the gyro are unchanged. `rrhk_motion.inc`: **host stamps of every machine**.
+
+## Every machine: a PlayStation pad's light, dim orange by default (next release)
+
+A DualShock 4's or a DualSense's light is set when a game opens the pad: dim orange by default, Off, or « Leave as it is », a row of
+F2 › Options kept for every game of the folder (`[Manettes] pad_light` in the base file) and the same choice in the converter's Options for
+its front-end ([HOST_KIT D61](HOST_KIT.md#d61)). Over Bluetooth this turns on the pad's full mode, as the gyro's rows already did: a program
+that reads the pad through DirectInput loses it until it reconnects; « Leave as it is » touches nothing. `rrhk_light.inc` (new), `rrhk_input.c`,
+`rrhk_options.c`, `rrhk_events.c`, `rrhk_motion.inc`, `hostkit_internal.h`, the game strings: **host stamps of every machine** (one big
+release: allowed). The converter's controller bridge (`player_gamepad.c`) needs a rebuild of the converter; an older bridge lights nothing.
 
 ## Arcade boards: a gun game starts calibrated (next release)
 
@@ -1482,6 +1598,14 @@ pcecd, psx, s32x, snes, sys16, sys18, sys24, sys32, x68, xboard and yboard; thos
 Mega Drive's (and the 32X's Mega Drive side's) generated sources change. The include line moves the others once; later
 Mega Drive build settings go in `machine.cmake` and move only the owners of `megadrive_codegen.py`. No pinned generator
 source changes (`tests/cps1_generator_pins.json`, `tests/x68_generator_pins.json`).
+
+## NES: the Precision mode row (next release)
+
+The player's options list gets its **Precision mode** row on the NES (G10, [D57](HOST_KIT.md#d57)): the host's `--exact` below, switchable while the game
+runs and kept with the game's settings. **Only the NES host stamp moves**: `native/hostkit/adapters/rrhk_nes.c` is the only file of the game's
+build that changes; no game file, converter module or machine source does, so the NES game stamp and every game part stay as they were, and an
+export is upgraded without rediscovery (the rule above). With the row OFF, which is how every game starts, the machine does exactly what it did.
+([NES.md](NES.md#the-reference-machine---exact).)
 
 ## NES: a reference machine to compare with, `--exact` (next release)
 

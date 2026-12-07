@@ -1257,11 +1257,16 @@ X68000 too, without asking again**.
     A gun takes the hold and recentre buttons and the touchpad's click from the pad, as its other buttons; a mouse game takes nothing from the pad, so a hold button
     there is still the game's too.
   * **Bluetooth:** a DualShock 4 or a DualSense shows neither until SDL puts it in its full mode, which takes a hint (`SDL_JOYSTICK_HIDAPI_PS4_RUMBLE`, `_PS5_RUMBLE`). The
-    rows show on such a pad, the touchpad as Off; the hint is set only once the player turns a row on (`full_mode`), and reset when both rows are off. SDL cannot put a
+    rows show on such a pad, the touchpad as Off; the hint is set once the player turns a row on (`full_mode`), and reset when both rows are off
+    (unless the pad light asks for it, [D61](#d61)). SDL cannot put a
     pad back: it stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects; the page says so. A pad behind Steam Input or
     DS4Windows is an Xbox pad to SDL: no gyro, no touchpad, no row.
-  * **Scale** (guesses until a hand tries them): gyro 5, a turn of 20 degrees crosses the picture, or 10 mouse counts a degree; touchpad 5, a swipe across moves half the
-    picture, or 320 counts.
+  * **Scale** (guesses until a hand tries them): gyro 5, a turn of 20 degrees crosses the picture, or 10 mouse counts a degree; touchpad 5, a swipe across four fifths
+    of the touchpad crosses the picture (1.25 pictures a full swipe; half a picture until Arthur's Shooting Gallery, 7 December 2026, made him swipe twice), or 320
+    counts. **Smooth** (7 December 2026, the same try: the crosshair moved by jerks): the touchpad scans at its own rate, not the frames', so one frame got two
+    readings and the next none; each frame now gives the average of its movement and the frame before's (`rrhk_motion_sync`): the same distance, evenly,
+    half a frame later (about 8 ms at 60 frames a second). The gyro (250 readings a second) is given as read. A crosshair still moves by whole pixels of the
+    machine (4 screen pixels a step on a 1080-line screen for a Master System), the Light Phaser's own grain.
   * **The stick as a pointer, one function** (`rrhk_stick_travel`, hostkit.h): nothing inside D1's threshold, then the travel past it, round, in integers so that every seat of
     a match agrees. The gun page, the computers' pad-as-mouse and the CD-i's pointer read it; before, there were three copies, the computers' per
     axis (a square). No rest calibration of the stick: the threshold is half the travel, far above a worn stick's offset. **Proof:** `tools/hostkit_guns_selftest.py`, cases `gyro`, `gyro2`, `optional`, `bluetooth`, `pointer` (SDL's events pushed for virtual pads,
@@ -1359,8 +1364,10 @@ X68000 too, without asking again**.
     one after a copy was loaded: a load put the PPU back but not the raster journal the picture is drawn from (the sprite-overflow
     flags the drawing walk writes came from the same wrong field). Since the SNES fix (`rr_sn_raster_rebase`, « Super Nintendo: the
     first picture after a state load » in UPGRADES) the same smoke shows 0 differing pictures, and `rrhk_snes.c` offers rewind.
-* <a id="d54"></a>**D54 — Screen refresh: the desktop's or the game's** (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
-  row name B). An options row after F4, « Screen refresh: The desktop's / The game's », one choice for every game of this PC
+* <a id="d54"></a>**D54 — Full screen: borderless or real (the game's rate)** (first named « Screen refresh: the desktop's or the game's ») (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
+  row name B; renamed on 7 December 2026 after Arthur looked for it in vain on Alex Kidd). An options row of the Graphics part, right
+  after F4 Display, « Full screen: Borderless / Real (the game's rate) » (until then « Screen refresh: The desktop's / The game's »),
+  offered on every machine with the kit, one choice for every game of this PC
   (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, so one choice for the games of a games folder,
   never in a game's own settings). With « the
   game's », full screen (F4, Alt+Enter, a saved mode) sets the screen to the desktop's resolution at the game's rate (50 Hz for a PAL
@@ -1378,7 +1385,7 @@ X68000 too, without asking again**.
   frames of a window neither hidden nor minimised and holding the keyboard count: SDL 2 stamps an event when it pumps it, not when it
   was pressed, so what was pressed during the black screen of the change is dropped, a key already down then counts only once let
   go and pressed again, a repeat and a modifier alone (Alt, Ctrl, Shift, the Windows key) never count. Escape, F4, Alt+Enter and
-  Alt+F4 mean « the desktop's rate, now » at any moment, say it (« Screen refresh: back to the desktop's rate ») and then do what
+  Alt+F4 mean « the desktop's rate, now » at any moment, say it (« Full screen: back to borderless ») and then do what
   they always do (Alt+F4 only closes the window: it no longer cycles a display mode on the way out); only another key or a pad
   button keeps the mode. While the question is up the machine waits as behind a menu: no pad word, no key, the computers' player
   blocked (their mouse's movement drained), the pad's speed, rewind and quick-state combinations closed; so no press made for it
@@ -1439,7 +1446,7 @@ X68000 too, without asking again**.
     plates, notices, the chat and a computer's keypad keep their size. `retro_menu.c` keeps the font of the unit used before, so
     a frame that draws at both sizes swaps two textures instead of building one.
   * **One list (G2, G3, G4).** The options are one list in three titled parts, GRAPHICS, MISC, OPTIMISATIONS, with RETRO-RECOMP
-    centred over « Options » (`rrhk_menu_title`). Graphics: F3's Filter, CRT style, LCD style, F4 Display, Screen refresh (D54),
+    centred over « Options » (`rrhk_menu_title`). Graphics: F3's Filter, CRT style, LCD style, F4 Display, Full screen (D54),
     Screen format, Sync to display; on a machine with graphics options (D14) the machine's options, Filter, CRT style and CRT picture
     come first and Restore defaults closes the part (no graphics page, tile or place in the ring any more; F3 opens the list on
     its first row and closes it). Misc: Settings (D36), Language, Autofire, Vibration, Sound, Volume, Audio filter, Output device, a
@@ -1456,9 +1463,19 @@ X68000 too, without asking again**.
   * **Precision (G10).** `RrhkMachine.precision`: a machine whose exact paths are selectable (rule 13) sets it; the row « Precision
     mode », first of Optimisations, with « Everything exact, without the shortcuts. » under it, changes the run: in a match no
     seat changes it (a guest: « Set by the host in multiplayer »; the host: « Not during a multiplayer game », until the first
-    machine that sets it brings the host's relaunch). It never undoes an unlock: those stay rows of their own. **No machine sets it yet**: the precision inventory
-    (6 December 2026) finds no exact path a player could select today but the Atari ST's timer D row, which stays its machine's own;
+    machine that sets it brings the host's relaunch). It never undoes an unlock: those stay rows of their own. The precision inventory
+    (6 December 2026) found no exact path a player could select then but the Atari ST's timer D row, which stays its machine's own;
     each machine joins with its specialist when its exact path is behind a runtime option.
+    - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
+      game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
+    - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,
+      so « everything exact » is never claimed where it is not; NULL keeps the shell's. The 32X says « Exact paths on the Mega Drive
+      side; the SH-2 unchanged. » (`retrorecomp/s32x_patch.py`). `tools/hostkit_capabilities` checks both notes.
+    - **The NES** (7 December 2026, `rrhk_nes.c`: its `--exact`, `rr_nes_exact`): a toggle applies at once and loses nothing, through
+      the machine's in-process snapshot (saved, the flag flipped, loaded back; no reset), and is kept in the game's settings
+      (`[NES.Machine] precision_mode`; [NES.md](NES.md#the-reference-machine---exact)).
+    - **The Super Nintendo** (7 December 2026, kept in `[SNES] precision`): its PPU's pinned resolver and sampler, and its APU's
+      clock-by-clock time. Neither changes a picture or a sample, so on that machine a seat's choice cannot part a match.
   * **A key fixed on the way.** The MSX family's « Sprite flicker reduction » row (`RRHK_ROW_SPRITES`) had the key of the kit's CRT
     style row (D35, `SDL_NUM_SCANCODES + 22`) since 27 November 2026, so the row changed the CRT style; it is `+ 3` now.
   * Self-tests: `tools/hostkit_capabilities_selftest.py` (`full_script`: the graphics rows in the list, their values, Restore
@@ -1584,6 +1601,32 @@ X68000 too, without asking again**.
   when empty, the page's notice drawn on its hint line, no Saves on a `state_deferred` machine, a packed state whose size its file
   could not give refused, F1 over the page). The page is drawn in the 66 % panel (D57) and says its own notices on its last line
   while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
+* <a id="d61"></a>**D61 — A pad's light** (Arthur, 7 December 2026: a DualShock 4 stayed Sony's white; « a very dim orange, to save the
+  battery and to show it is in Retro-Recomp; off if that cannot be »). **Pad light: Dim orange** (the default) **/ Off / Leave as it is**, a row of
+  F2 › Options on every machine, below Vibration; one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
+  a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › Common for its front-end and its converted-games list, and
+  copies it into every console folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
+  a game stays.
+  * **One file** (`shell/rrhk_light.inc`, SDL only): the kit (`rrhk_input.c`, at each pad it opens) and the converter's bridge
+    (`native/player_gamepad.c`, `rr_player_pads_light`) include it. Set once as a pad opens and again when the choice changes, never each
+    frame. A pad SDL gives a light (`SDL_GameControllerHasLED`) or a Sony pad (`SDL_CONTROLLER_TYPE_PS4`, `_PS5`) is sent the colour:
+    13, 4, 0 (about 5 % of full; Arthur's DualShock 4 showed 32, 10, 0 with the right hue but far too bright), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
+  * **Bluetooth:** SDL lights a DualShock 4 only in its full mode, so the choice (other than « Leave as it is ») asks for D47's hint; SDL
+    keeps the colour asked before and gives it as the mode turns on, and a DualSense gets it after its own connection animation. The cost is
+    D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row's note says
+    « Kept after the game closes. Bluetooth: full mode »; the converter's help says both in full.
+  * **Not given back on exit:** SDL cannot read a pad's colour, so the one before is unknown; the pad keeps ours until it is switched off or
+    unplugged, or another program sets its own.
+  * **Steam Input, DS4Windows:** a pad Steam Input holds is Steam's virtual pad (vendor 0x28DE): no colour is sent, and stderr says
+    « not ours: a Steam pad, or Steam Input holds it » (the vendor is also a Steam Deck's or Steam Controller's), never an error; a pad
+    in DS4Windows' Xbox mode has no light to SDL, and a pad without one is not logged.
+  * **Matches:** each seat lights its own local pads with its own choice; colours per player are a later idea, not planned.
+  * **A test run** (`RETRORECOMP_HOST_TEST_FRAMES`) leaves the PC's pads alone unless `RETRORECOMP_HOST_PAD_LIGHT` names a choice.
+  * **Proof:** `tools/hostkit_guns_selftest.py`, case `light` (SDL virtual pads whose SetLED is counted: once at the open, never again in
+    sixty frames, Off, nothing for « Leave as it is » even for a pad plugged then, a DualShock 4 stand-in said to wait for its full mode, a
+    Steam Input pad never sent a colour, the hint following the choice, the base file); `tests/test_front_end.py` (the Options row, the copy
+    into the folders, the bridge's call). Not proved: a real pad's light, how dim it looks, Bluetooth, Steam's hold. Arthur's DualShock 4 is
+    the proof.
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and

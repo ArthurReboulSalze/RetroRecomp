@@ -152,6 +152,22 @@ static const uint32_t *lcd_response(RrhkRun *run, const uint32_t *pixels, int wi
     return run->ghost;
 }
 
+/* A test run's capture (RETRORECOMP_HOST_TEST_CAPTURE=<file.bmp>): the output as drawn, reticle included, on the last two frames
+ * (the last one written wins). For the before/after pictures of a change to what the kit draws over the game; never in play. */
+static void test_capture(RrhkRun *run, SDL_Renderer *ren) {
+    static const char *path;
+    static int known;
+    if (!known) { known = 1; path = run->test_frames ? getenv("RETRORECOMP_HOST_TEST_CAPTURE") : NULL; }
+    if (!path || run->frame + 2 < run->test_frames) return;
+    int w, h;
+    if (SDL_GetRendererOutputSize(ren, &w, &h) != 0) return;
+    SDL_Surface *shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!shot) return;
+    if (SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0 && SDL_SaveBMP(shot, path) == 0)
+        fprintf(stderr, "[host] test capture %dx%d: %s\n", w, h, path);
+    SDL_FreeSurface(shot);
+}
+
 /* Draw the last picture, with the filter and the reticle, into the back buffer. */
 void rrhk_present_picture(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
@@ -187,6 +203,7 @@ void rrhk_present_picture(RrhkRun *run) {
         if (rrhk_crt_pass_draw(ren, pixels, width, height, rows, &dst, m->raster_height(), rrhk.filter == RR_FILTER_CRT_CURVED, style)) {
             rrhk_shot_grab(run, ren, &dst);       /* G7: a screenshot is this, before the reticle */
             rrhk_pointer_draw(ren, &dst);
+            test_capture(run, ren);
             return;
         }
     }
@@ -236,6 +253,7 @@ void rrhk_present_picture(RrhkRun *run) {
                              rrhk.filter == RR_FILTER_SCANLINES ? RR_SCANLINES_STRONG : RR_SCANLINES_LIGHT);
     rrhk_shot_grab(run, ren, &dst);               /* G7: a screenshot is this, before the reticle */
     rrhk_pointer_draw(ren, &dst);
+    test_capture(run, ren);
 }
 
 /* ---- 1.7.7 (HOST_KIT D30): Sync to display. The row, its preference, the decision and the notices; the measurement of the

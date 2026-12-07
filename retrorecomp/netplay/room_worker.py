@@ -28,8 +28,14 @@ and gets a `launch` call back. No path, no file name and no command line ever cr
             {"call": "lobby_let_in", "guest": n}      host: the member takes the lowest vacant seat (a spectator too: invited)
             {"call": "lobby_watch", "guest": n}       host: the member watches (the next free id above the seats)
             {"call": "lobby_ask", "want": "play" | "watch" | "none"}                          guest: shown to the host only
+            the online list (M2, lan_online): {"call": "online_probes", "on": bool}  {"call": "online_max_ping", "ms": n | null}
+            {"call": "lobby_watch_only", "guest": n, "on": bool}      host: a member admitted to watch, or invited to play
+            {"call": "online_admit", "pass": hex, "pseudonym", "role": "play"|"watch", "tag", "auto": bool}   host: an accepted ask's
+                pass (lan_online.admit); a guest's room may carry "pass": hex (the HELLO shows it)
             a host's launch call may say "keep_open": true (seats kept open, only on a proven machine: late_join.offers_late_join)
     EVENT   late_join {guest, seat, what: exported | joined | watching | dropped | left | refused, reason}, lobby_ask
+    EVENT   ping_refused {guest, name, ping, max} (host: a member above the room's max ping); host_gone may carry "ping"
+    EVENT   listed {guest, tag, watch} (host: a member let in by an online ask's pass: its account's tag, to block it)
     EVENT   room_open, joined_room, joined, left, launching, launch_request, launch_failed, launch_error,
             launch_refused, slow_link, seat_dropped, host_gone, match_over, room_error, room_closed, and the lobby's
             (`lobby.EVENTS`): lobby_roster, lobby_selection, lobby_check_request, lobby_check, lobby_chat, lobby_notice,
@@ -162,8 +168,10 @@ class RoomWorker:
             else:
                 invited = internet_key.parse_any(room['invitation'], self.tests)
                 named = room.get('late_join_machines') if self.tests else None       # tests only: their own proven list
+                passcode = room.get('pass')
+                passcode = bytes.fromhex(passcode) if isinstance(passcode, str) and len(passcode) == 2 * control.PASS_BYTES else b''
                 guest = RoomGuest(invited, room.get('name', 'Guest'), tests=self.tests, version=tuple(room.get('version', (0, 0, 0))),
-                                  on_event=self._room_event, on_launch=self._room_launch,
+                                  on_event=self._room_event, on_launch=self._room_launch, passcode=passcode,
                                   late_proven=frozenset(named) if isinstance(named, list) else None)
                 guest.connect()
                 self.room = guest
@@ -414,6 +422,15 @@ class RoomWorker:
             match.driver.close_game_pipe()
         elif name == 'launch':
             (self._host_launch if self.role == 'host' else self._guest_launch)(message)
+        elif name == 'online_probes' and self.role == 'host':
+            self.room.answer_probes(message.get('on') is True)
+        elif name == 'online_max_ping' and self.role == 'host':
+            self.room.set_max_ping(message.get('ms'))
+        elif name == 'online_admit' and self.role == 'host':
+            passcode = message.get('pass')
+            if isinstance(passcode, str) and len(passcode) == 2 * control.PASS_BYTES:
+                self.room.admit(bytes.fromhex(passcode), str(message.get('pseudonym') or ''), message.get('role'),
+                                str(message.get('tag') or ''), message.get('auto') is True)
         elif isinstance(name, str) and name.startswith('lobby_') and name not in ('lobby_let_in', 'lobby_watch', 'lobby_ask'):
             self._lobby_call(name, message)
         elif name in ('lobby_let_in', 'lobby_watch') and self.role == 'host':
@@ -562,6 +579,9 @@ class RoomWorker:
                     self.emit({'event': 'lobby_error', 'call': name, 'detail': refusal.reason})
             elif self.role == 'host' and name == 'lobby_launch':
                 self._lobby_launch(message)
+            elif self.role == 'host' and name == 'lobby_watch_only':
+                if not self.room.lobby_watch_only(int(message['guest']), message.get('on') is True):
+                    self.emit({'event': 'lobby_error', 'call': name, 'detail': 'no such member'})
             elif self.role == 'guest' and name == 'lobby_ready':
                 self.room.lobby_ready(bool(message.get('ready')))
             elif self.role == 'guest' and name == 'lobby_answer':

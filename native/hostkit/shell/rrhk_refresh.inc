@@ -1,4 +1,4 @@
-/* ---- HOST_KIT D54 (6 December 2026, Arthur): « Screen refresh: the desktop's / the game's » ----
+/* ---- HOST_KIT D54 (6 December 2026, Arthur): « Full screen: Borderless / Real (the game's rate) » (first « Screen refresh ») ----
  * Included by rrhk_main.c after rrhk_shot.inc. In full screen, « the game's » changes the screen's mode to the desktop's
  * resolution at the game's own rate (50 Hz for a PAL game): SDL_WINDOW_FULLSCREEN with that display mode. On Windows SDL changes the
  * monitor's mode (ChangeDisplaySettingsEx) and keeps the same flip presents as the borderless window: the gain is the rate (Sync to
@@ -165,7 +165,7 @@ static void refresh_confirm_tick(Uint64 now) {
     refresh_end();
     screen_rate = 0;
     if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file());
-    rrhk_notice(rr_tr("No key pressed: back to the desktop's rate"), 4000);
+    rrhk_notice(rr_tr("No key pressed: back to borderless"), 4000);
 }
 /* Just before each present: the question's plate over everything, with the seconds left (the whole time until it was seen). */
 void rrhk_refresh_draw(SDL_Renderer *renderer) {
@@ -175,7 +175,7 @@ void rrhk_refresh_draw(SDL_Renderer *renderer) {
     int left = until > now ? (int)((until - now + 999) / 1000) : 1;      /* never a wrapped number at the very end */
     if (left < 1) left = 1;
     char text[160];
-    snprintf(text, sizeof text, rr_tr("Keep %d Hz? Any key keeps it, else the desktop's in %d s"), refresh.confirm_hz, left);
+    snprintf(text, sizeof text, rr_tr("Keep %d Hz? Any key keeps it, else borderless in %d s"), refresh.confirm_hz, left);
     /* two plates in the middle of the screen, the question over its answer (one line would be cut in some languages) */
     char *rest = strchr(text, '?');
     int ox, oy, unit;
@@ -241,7 +241,7 @@ static void refresh_follow(RrhkRun *r) {
         if (pick < 0 && refresh.told_hz != rounded) {
             char text[96];
             refresh.told_hz = rounded;
-            snprintf(text, sizeof text, rr_tr("No %d Hz mode on this screen: the desktop's"), rounded);
+            snprintf(text, sizeof text, rr_tr("No %d Hz mode on this screen: borderless"), rounded);
             rrhk_notice(text, 3500);
             refresh_log("no mode at the game's rate, the desktop's kept", NULL, game_hz);
         }
@@ -309,7 +309,7 @@ bool rrhk_refresh_event(const SDL_Event *event) {
             refresh_end();
             screen_rate = 0;
             if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file());
-            rrhk_notice(rr_tr("Screen refresh: back to the desktop's rate"), 3000);     /* said, so a refusal is never silent */
+            rrhk_notice(rr_tr("Full screen: back to borderless"), 3000);     /* said, so a refusal is never silent */
             return false;
         }
         /* a modifier alone is never an answer (Alt of Alt+Tab, Ctrl, Shift, the Windows key) */
@@ -327,14 +327,14 @@ bool rrhk_refresh_event(const SDL_Event *event) {
     refresh_question_log(how);
     refresh_end();
     if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate_seen", refresh.key, rrhk_base_file());
-    rrhk_notice(rr_tr("Screen refresh kept"), 1500);
+    rrhk_notice(rr_tr("Full screen: real, kept"), 1500);
     return true;
 }
 bool rrhk_refresh_game(void) { return screen_rate != 0; }
 const char *rrhk_refresh_value(void) {
     if (refresh_wayland()) return rr_tr("Not on this system");
     if (screen_rate && rrhk_sync.mode == RRHK_SYNC_VARIABLE) return rr_tr("Not with Variable refresh");
-    return rr_tr(screen_rate ? "The game's" : "The desktop's");
+    return rr_tr(screen_rate ? "Real (the game's rate)" : "Borderless");
 }
 /* The row pressed: kept in the base file (this PC), never in a game's own settings (D36). */
 void rrhk_refresh_cycle(void) {

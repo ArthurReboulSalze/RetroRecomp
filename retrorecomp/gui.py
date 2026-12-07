@@ -138,6 +138,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.multiplayer_auto_ready = preferences.get('multiplayer_auto_ready') is True
         friends = preferences.get('nearby_friends')
         self.nearby_friends = tuple(str(item) for item in friends[:16]) if isinstance(friends, list) else ()
+        blocked = preferences.get('online_blocked')
+        self.online_blocked = tuple(item for item in blocked[-150:] if isinstance(item, str)) if isinstance(blocked, list) else ()
         app.title(APP_NAME)
         # Sizes are written for 96 dpi and follow the screen's scaling (1.0 on Windows), never beyond the room of the screen it opens
         # on (the work area, taskbar excluded): centred there, title bar and bottom on the screen (dialogs.place_window). Every window
@@ -255,6 +257,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.start_front_end_fullscreen = tk.BooleanVar(value=preferences.get('start_front_end_fullscreen') is True)
         # The front-end's actions menu: a wheel around the chosen row (the default) or the whole list (front_end_menu.py).
         self.front_end_menu = tk.StringVar(value='list' if preferences.get('front_end_menu') == 'list' else 'wheel')
+        # « Pad light » (HOST_KIT D61): a DualShock 4's or a DualSense's light in the front-end, copied into the games' settings.
+        from .paths import pad_light_choice
+        self.pad_light = tk.StringVar(value=pad_light_choice(preferences))
         saved_check = preferences.get('last_update_check')
         self.last_update_check = (saved_check if isinstance(saved_check, (int, float))
                                   and not isinstance(saved_check, bool) else None)
@@ -397,7 +402,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         body.bind('<Configure>', self.draw_background)
         body.pack(fill='both', expand=True)
         body.columnconfigure(0, weight=1)
-        body.rowconfigure(1, weight=1, minsize=100)       # the queue area: the left panel, the list over the log (gui_panel)
+        self.body_rows_queue()              # row 1, the queue area (the left panel, the list over the log), takes the height
         toolbar = ttk.Frame(body)
         self.toolbar = toolbar
         toolbar.grid(row=0, column=0, sticky='ew', padx=EDGE, pady=(16, 10))
@@ -433,21 +438,6 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.open_folder_button.pack(side='left', padx=(12, 0))
         self.new_paths_buttons = []
         self.new_paths_button(toolbar).pack(side='left', padx=(8, 0))
-        # The selected game's video timing, right of New paths (Arthur, 7 December 2026; it stood under the list): a small screen
-        # in front of its list, carrying the hint the word used to. Shown with the queue only (queue_actions_show).
-        video = self.video_box = ttk.Frame(toolbar)
-        video.pack(side='left', padx=(10, 0))
-        self.video_icon = gui_icons.pixel_picture(app, 'screen', COLORS['muted'])   # kept: Tk drops a picture nobody holds
-        self.video_label = ttk.Label(video, text=self.tr('video_timing'), compound='image', image=self.video_icon)
-        self.name_picture(self.video_label, 'video_timing')
-        self.video_label.pack(side='left', padx=(0, 6))
-        self.hint(self.video_label, 'tip_video_timing', 'video_timing')
-        self.video_name = tk.StringVar(value=self.tr('auto'))
-        self.video_field = ttk.Combobox(video, textvariable=self.video_name,
-                                        values=(self.tr('auto'), 'PAL', 'NTSC'), width=8, state='disabled')
-        self.video_field.pack(side='left')
-        self.video_field.bind('<<ComboboxSelected>>', self.change_video)
-        self.hint(self.video_field, 'tip_video_timing')
         # Pictures only, with their hover hints, so the bar fits every language; the right-hand end, from the edge:
         # a problem report (an account needed, like the one of the Help window), then the rarely used buttons. (The
         # ROM count moved to the middle of the status line, 20 Nov 2026.)
@@ -495,6 +485,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.visible_switch_create(self.toolbar_centre).pack(side='left', padx=(6, 0))
 
         list_pane = self.queue_area_create(body)
+        self.video_box_create(self.side_panel)      # the selected game's video timing, at the foot of the left panel (gui_panel)
         table_frame = ttk.Frame(list_pane)
         table_frame.pack(fill='both', expand=True)
         self.table = ttk.Treeview(table_frame, columns=('title', 'system', 'video', 'size', 'cover', 'status'), show='headings', selectmode='extended', height=3)

@@ -21,6 +21,7 @@ from .themes import PALETTE as COLORS
 from .ui_fonts import font_file, scaled, toolbar_scale, ui_scale
 
 PANEL_GAP = 6                # between the big buttons and the small column, design pixels
+DAILY_TIPS = 20             # daily_tip_1 to daily_tip_20 (i18n): the tips at the foot of the left panel
 SPLIT_DEFAULT = 0.5          # the list's share of the area above the handle, the first time
 HANDLE = 9                   # the handle's height, design pixels; its grip is a short line in its middle
 GRIP = 36                    # the grip's length
@@ -94,6 +95,13 @@ class ConversionPanelMixin:
         label = self.info_label = ttk.Label(panel, textvariable=self.info, wraplength=scaled(self.app, 150),
                                             justify='left', anchor='nw')
         label.grid(row=3, column=0, columnspan=2, sticky='new', pady=(8, 0))
+        # At the foot of the panel, under its text and the room it keeps (row 4 stretches), Arthur's window of 7 December 2026: a tip,
+        # then the selected game's video timing (it stood in the toolbar).
+        self.tips_create(panel).grid(row=5, column=0, columnspan=2, sticky='sew', pady=(scaled(self.app, 8), 0))
+        # the foot is fitted again whenever the area, the text or the indicator changes height (S1)
+        self.queue_area.bind('<Configure>', lambda event: self.tips_fit_later(), add='+')
+        label.bind('<Configure>', lambda event: self.tips_fit_later(), add='+')
+        self.video_box.grid(in_=panel, row=6, column=0, columnspan=2, sticky='sw', pady=(8, 0))
         tk_later.follow(label, self.status, lambda *_: self.info_refresh())
         tk_later.follow(label, self.detail, lambda *_: self.info_refresh())
         # the text wraps at the buttons' width: they set the panel's, never the text
@@ -102,18 +110,90 @@ class ConversionPanelMixin:
         self.info_refresh()
 
     def queue_actions_show(self, shown):
-        """The queue's toolbar buttons and, right of New paths, its video timing (Arthur, 7 December 2026): shown with the queue,
-        hidden with Compiled Games, the front-end and Options."""
+        """The queue's toolbar buttons: shown with the queue, hidden with Compiled Games, the front-end and Options (the video
+        timing and the tip, at the foot of the left panel, go with the queue area)."""
         if shown:
             self.queue_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
-            self.video_box.pack(side='left', padx=(10, 0), after=self.new_paths_buttons[0])
         else:
             self.queue_actions.pack_forget()
-            self.video_box.pack_forget()
+
+    def video_box_create(self, panel):
+        """The selected game's video timing: a small screen in front of its list (Auto, PAL, NTSC), with the hint the word used
+        to carry. Made here, placed at the foot of the panel by panel_buttons_create (Arthur, 7 December 2026)."""
+        video = self.video_box = ttk.Frame(panel)
+        self.video_icon = gui_icons.pixel_picture(self.app, 'screen', COLORS['muted'])   # kept: Tk drops a picture nobody holds
+        self.video_label = ttk.Label(video, text=self.tr('video_timing'), compound='image', image=self.video_icon)
+        self.name_picture(self.video_label, 'video_timing')
+        self.video_label.pack(side='left', padx=(0, 6))
+        self.hint(self.video_label, 'tip_video_timing', 'video_timing')
+        self.video_name = tk.StringVar(value=self.tr('auto'))
+        self.video_field = ttk.Combobox(video, textvariable=self.video_name,
+                                        values=(self.tr('auto'), 'PAL', 'NTSC'), width=8, state='disabled')
+        self.video_field.pack(side='left')
+        self.video_field.bind('<<ComboboxSelected>>', self.change_video)
+        self.hint(self.video_field, 'tip_video_timing')
+        return video
+
+    def tips_create(self, panel):
+        """A tip, always there, never asking anything: one picked at random at each start, « › » shows the next. Its text follows
+        the language with the window's others (refresh_language finds it by its caption)."""
+        pad_x, pad_y, gap, size = scaled(self.app, 8), scaled(self.app, 6), scaled(self.app, 6), scaled(self.app, 12)
+        cell = self.tips_cell = tk.Frame(panel, bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['subtle_border'],
+                                         padx=pad_x, pady=pad_y)
+        # the text has no padding of its own: the cell's width is its wrap plus these fixed parts, never more (review S2)
+        self.tip_chrome = 2 * 1 + 2 * pad_x + gap + size
+        self.tip_label = tk.Label(cell, text='', bg=COLORS['field'], fg=COLORS['muted'], font=(self.ui_font, 9), justify='left',
+                                  anchor='nw', wraplength=scaled(self.app, 120), padx=0, pady=0, bd=0, highlightthickness=0)
+        self.tip_label.pack(side='left', fill='both', expand=True)
+        # the arrow to the next tip, drawn (« › » is in no font subset the window ships)
+        arrow = self.tip_arrow = tk.Canvas(cell, width=size, height=size, bg=COLORS['field'], highlightthickness=0, cursor='hand2')
+        arrow.create_line(size * 0.3, size * 0.15, size * 0.75, size * 0.5, size * 0.3, size * 0.85, fill=COLORS['gold'],
+                          width=max(2, scaled(self.app, 2)), capstyle='round', joinstyle='round')
+        arrow.pack(side='right', anchor='s', padx=(gap, 0))
+        arrow.bind('<Button-1>', lambda event: self.tip_show(self.tip_index + 1))
+        arrow.configure(takefocus=1)                    # the keyboard reaches it too (Tab, then Enter or Space)
+        for key in ('<Return>', '<space>'):
+            arrow.bind(key, lambda event: self.tip_show(self.tip_index + 1))
+        self.hint(arrow, 'daily_tip_next')
+        self.tip_show(self.tip_first())
+        return cell
+
+    def tip_first(self):
+        """The start's tip, at random (one place, so the window tests can fix it, review S5)."""
+        import random
+        return random.Random().randrange(DAILY_TIPS)
+
+    def tips_fit(self):
+        """The panel's foot on a short window (review S1): the video timing must stay reachable, so the tip gives way first. It is
+        hidden while the panel, with it, would be taller than the queue area, and shown again once it fits."""
+        cell, area = getattr(self, 'tips_cell', None), getattr(self, 'queue_area', None)
+        if cell is None or area is None:
+            return
+        available = area.winfo_height()
+        if available <= 1:
+            return
+        room = cell.winfo_reqheight() + scaled(self.app, 8)            # the cell and its gap above
+        shown = cell.winfo_manager() == 'grid'
+        without = self.side_panel.winfo_reqheight() - (room if shown else 0)
+        if shown and without + room > available:
+            cell.grid_remove()
+        elif not shown and without + room <= available:
+            cell.grid()
+
+    def tips_fit_later(self):
+        tk_later.later(self.side_panel, 'idle', self.tips_fit)
+
+    def tip_show(self, index):
+        self.tip_index = index % DAILY_TIPS
+        self.tip_label.configure(text=self.tr(f'daily_tip_{self.tip_index + 1}'))
+        self.tips_fit_later()
 
     def info_wrap(self):
         width = self.panel_big.winfo_reqwidth() + self.panel_small.winfo_reqwidth() + scaled(self.app, PANEL_GAP)
         self.info_label.configure(wraplength=max(60, width - 2))
+        tip = getattr(self, 'tip_label', None)            # the tip wraps inside its cell, beside its arrow: never wider (S2)
+        if tip is not None:
+            tip.configure(wraplength=max(60, width - self.tip_chrome - 1))
         # the indicator too: « Paused · 3 running · 6/11 » wraps rather than widening the panel (the list never moves)
         label = getattr(self, 'queue_pill_label', None)
         if label is not None:
@@ -194,6 +274,8 @@ class ConversionPanelMixin:
                 pill.grid()
         else:
             pill.grid_remove()
+        if hasattr(self, 'tips_cell'):
+            self.tips_fit_later()
 
     def show_queue_pill(self, text):
         """Write the indicator's text; nothing is redrawn when the text is the same."""
@@ -203,6 +285,14 @@ class ConversionPanelMixin:
         self.queue_pill_text = text
         self.queue_pill_label.configure(text=text)
         self.queue_pill_sync()
+
+    def body_rows_queue(self):
+        """The body's rows as the window makes them (gui.py): row 1 (the queue area, or the view put in its place) takes the
+        height. Every mode switch sets them so, there and back, so the queue area, and the split inside it, come back to the very
+        size they had (Arthur's window of 7 December 2026: the rows of the former layout, a log in row 7, came back and moved the
+        handle, leaving a band under the list)."""
+        self.body.rowconfigure(1, weight=1, minsize=100)
+        self.body.rowconfigure(7, weight=0, minsize=0)
 
     # --- the log, under a handle -----------------------------------------------------------------------------------------
 

@@ -355,6 +355,7 @@ int rrhk_option_icon(int key) {
     case SDL_SCANCODE_M: return RR_ICON_ROW_SOUND;
     case SDL_SCANCODE_GRAVE: return RR_ICON_ROW_MAXSPEED;
     case RRHK_KEY_RUMBLE: return RR_ICON_ROW_RUMBLE;
+    case RRHK_KEY_PAD_LIGHT: return RR_ICON_ROW_GAMEPAD;
     case RRHK_KEY_SYNC: return RR_ICON_ROW_SYNC;
     case RRHK_KEY_SCREEN_RATE: return RR_ICON_ROW_DISPLAY;
     case RRHK_KEY_START_HELP: return RR_ICON_ROW_REMINDER;
@@ -439,8 +440,9 @@ static RrhkOptionRows option_rows(void) {
     }
     if (m->lcd_screen) rrhk_option_row_icon(&d, RRHK_KEY_LCD_STYLE, RR_ICON_ROW_FILTER, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
     rrhk_option_row(&d, SDL_SCANCODE_F4, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
-    /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC */
-    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Screen refresh: %s", rrhk_refresh_value());
+    /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC.
+     * Named for what the player sees (Arthur, 7 December 2026, who looked for it in vain on Alex Kidd): borderless, or real. */
+    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Full screen: %s", rrhk_refresh_value());
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
     {   /* 1.7.7 (D30): Sync to display, kept for this machine */
@@ -461,6 +463,10 @@ static RrhkOptionRows option_rows(void) {
     machine_rows(&d, &own, RRHK_PART_MISC);
     /* The shared Vibration row, on a machine that vibrates (1.7.0): [Manettes] rumble. */
     if (m->rumble) rrhk_option_row(&d, RRHK_KEY_RUMBLE, "Vibration: %s", rr_tr(rrhk.rumble ? "ON" : "OFF"));
+    /* D61 (Arthur, 7 December 2026): the light of a pad that has one (DualShock 4, DualSense), on every machine; this PC's choice */
+    rrhk_option_row(&d, RRHK_KEY_PAD_LIGHT, "Pad light: %s", rrhk_pad_light_value());
+    if (d.count && d.keys[d.count - 1] == RRHK_KEY_PAD_LIGHT && rrhk_pad_light_full())
+        d.note[d.count - 1] = rr_tr("Kept after the game closes. Bluetooth: full mode");
     RrOptionRows shared; shared.count = 0;
     rr_option_shared_rows(&shared);
     shared_row(&d, &shared, SDL_SCANCODE_M);
@@ -485,7 +491,7 @@ static RrhkOptionRows option_rows(void) {
     /* G10: the machine's exact paths instead of its shortcuts, where it can select them; the unlocks stay rows of their own */
     if (m->precision) {
         rrhk_option_row_run(&d, RRHK_KEY_PRECISION, RR_ICON_ROW_SPEED, "Precision mode: %s", rr_tr(m->precision(-1) ? "ON" : "OFF"));
-        if (d.count && d.keys[d.count - 1] == RRHK_KEY_PRECISION) d.note[d.count - 1] = "Everything exact, without the shortcuts.";
+        if (d.count && d.keys[d.count - 1] == RRHK_KEY_PRECISION) d.note[d.count - 1] = m->precision_note ? m->precision_note : "Everything exact, without the shortcuts.";
     }
     machine_rows(&d, &own, RRHK_PART_OPTIMISATIONS);
     rrhk_option_row(&d, SDL_SCANCODE_GRAVE, "` Max speed: %s", rr_tr(rrhk.max_speed ? "ON" : "OFF"));
@@ -506,6 +512,10 @@ int rrhk_option_index(int key) {
     RrhkOptionRows all = option_rows();
     for (int i = 0; i < all.count; ++i) if (all.keys[i] == key) return i;
     return -1;
+}
+const char *rrhk_option_note(int row) {   /* the note under a row, NULL: none (a self-test reads the Precision row's) */
+    RrhkOptionRows all = option_rows();
+    return row >= 0 && row < all.count ? all.note[row] : NULL;
 }
 int rrhk_option_part(int row) {
     RrhkOptionRows all = option_rows();

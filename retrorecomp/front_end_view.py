@@ -615,8 +615,8 @@ class FrontEndView(FrontEndDrawing, FrontEndActions, ActionsMenu, tk.Frame):
         if self.controller is not None:
             return
         try:
-            from .player_gamepad import Controller
-            self.controller = Controller()
+            from .player_gamepad import Controller, light_choice
+            self.controller = Controller(light=light_choice(self.owner))
         except (OSError, AttributeError):
             self.controller = None
             return

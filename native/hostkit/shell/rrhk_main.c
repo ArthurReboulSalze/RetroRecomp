@@ -311,6 +311,11 @@ static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_
         fprintf(stderr, "[host] video driver %s: no window (SDL: %s)\n", video_driver(), SDL_GetError());
         return false;
     }
+    {   /* a test run's capture at a given size (RETRORECOMP_HOST_TEST_WINDOW=<w>x<h>): the same output for every machine compared */
+        const char *size = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_WINDOW") : NULL;
+        int w = 0, h = 0;
+        if (size && sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) SDL_SetWindowSize(r->win, w, h);
+    }
     if (m->window_icon) m->window_icon(r->win); else rr_set_window_icon(r->win);
     if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
     restore_window();
@@ -1019,7 +1024,7 @@ static void display_mode(int wanted) {
     if (entering_window) restore_window();
     /* 1.7.4: the mode is named, as F3 names the filter. D54: after F4 or Alt+Enter refused the screen-mode question (the same
      * press, just before), both are said: the refusal first, then the mode. */
-    const char *refused = rr_tr("Screen refresh: back to the desktop's rate");
+    const char *refused = rr_tr("Full screen: back to borderless");
     if (SDL_GetTicks64() < rrhk.status_until && strcmp(rrhk.status, refused) == 0) {
         char both[sizeof rrhk.status];
         snprintf(both, sizeof both, "%s - %s", refused, rrhk_display_name(wanted));

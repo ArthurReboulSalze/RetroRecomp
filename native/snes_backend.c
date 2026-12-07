@@ -153,6 +153,14 @@ void rr16_snes_extra_pads(uint16_t third, uint16_t fourth) {
     RtlSetPadState(3, fourth);
 }
 uint64_t rr16_snes_frame(void) { return run_frames; }
+/* Precision mode (G10, rule 13; snes_video.legacy, snes_timing.apu): the pinned PPU resolver and sampler instead of the tile-row
+ * and line caches, and the APU's clock-by-clock executor instead of its spans. Same pictures and samples, so nothing a snapshot,
+ * a digest or a match carries depends on it. The APU runs on the game's thread here (RtlApuLock is empty). set -1 reads it. */
+extern bool rr_sn_exact;
+bool rr16_snes_precision(int set) {
+    if (set >= 0) rr_sn_exact = set != 0;
+    return rr_sn_exact;
+}
 bool rr16_init(bool headless) {
     headless_mode = headless;
     ram_variant_count=0;ram_observation_overflows=0;
@@ -164,6 +172,8 @@ bool rr16_init(bool headless) {
     rr_spc_reset_evidence();
     rr_spc_set_mode(native, headless);
     rr_snes_native_set_enabled(native);
+    const char *precision = getenv("RR_SNES_PRECISION");   /* the identity bench's Precision run, headless (the player's: the F2 row) */
+    if (precision && precision[0] == '1') rr_sn_exact = true;
     size_t resource_size=0; const uint8_t *rom=rr_resource(103,&resource_size);
     if(!rom || resource_size!=RR_SN_ROM_BYTES)return false;
     RtlRegisterGame(&game_info);
