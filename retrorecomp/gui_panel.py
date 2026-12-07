@@ -30,6 +30,7 @@ LIST_MIN, LOG_MIN = 120, 60  # the least the list and the log keep, design pixel
 # A shorter window (Arthur, 7 December 2026): below this height of the queue area (the window at about 700), the tip at the foot
 # of the left panel is hidden first, and the log gives way, the list keeping its share of this height (gui_window.LEAST_HEIGHT).
 TALL_AREA = 520
+TIP_AREA = 560               # the tip's own threshold, above TALL_AREA: it is gone before the log starts giving way
 
 # The panel's buttons: attribute, their drawn picture, their word, the picture's size (design pixels at 100 %), whether the
 # picture is the gold of Convert (the others are light), whether the word is drawn under it. Convert all and Convert in the first
@@ -68,6 +69,7 @@ class ConversionPanelMixin:
         self.log_share = self.saved_log_split()
         self.list_pane = top
         handle.bind('<Configure>', lambda event: self.log_grip_draw(), add='+')
+        handle.bind('<ButtonPress-1>', lambda event: setattr(self, 'log_moved', False), add='+')
         handle.bind('<B1-Motion>', self.log_drag, add='+')
         handle.bind('<ButtonRelease-1>', lambda event: self.log_drag_end(), add='+')
         handle.bind('<Enter>', lambda event: self.log_grip_draw(lit=True), add='+')
@@ -182,7 +184,7 @@ class ConversionPanelMixin:
 
     def tips_fit(self):
         """The panel's foot on a short window (review S1; Arthur, 7 December 2026): the video timing must stay reachable. First the
-        tip gives way: hidden below TALL_AREA (before the log gives way) or while the panel, with it, would be taller than the queue
+        tip gives way: hidden below TIP_AREA (before the log gives way, below TALL_AREA) or while the panel, with it, would be taller than the queue
         area; shown again once there is room. Then a long information text keeps its first lines and « … », the whole text in its
         hover hint. Measured from the rows' own requests, never the panel's (laid out later)."""
         cell, area = getattr(self, 'tips_cell', None), getattr(self, 'queue_area', None)
@@ -198,7 +200,7 @@ class ConversionPanelMixin:
         others = self.panel_rows_height(skip=(label, cell))
         text = scaled(self.app, 8) + label.winfo_reqheight()               # the text and its gap above
         tip = cell.winfo_reqheight() + scaled(self.app, 8)                 # the tip and its gap above
-        if others + text + tip <= available and available >= scaled(self.app, TALL_AREA):
+        if others + text + tip <= available and available >= scaled(self.app, TIP_AREA):
             if cell.winfo_manager() != 'grid':
                 cell.grid()
             return
@@ -239,9 +241,11 @@ class ConversionPanelMixin:
         self.info_elided = True
 
     def info_changed(self):
-        """The information text changed: shown whole at once, cut again at idle if the panel has no room for it."""
+        """The information text changed: fitted at once (never a frame of the whole text over the video timing), and again at
+        idle once the rows are laid out."""
         self.info_shown.set(self.info.get())
         self.info_elided = False
+        self.tips_fit()
         self.tips_fit_later()
 
     def tips_fit_later(self):
@@ -408,15 +412,24 @@ class ConversionPanelMixin:
         if total <= 1:
             return
         top = event.y_root - split.winfo_rooty() - scaled(self.app, HANDLE) // 2
+        self.log_moved = True
         self.log_share = min(0.95, max(0.05, top / self.split_reference(total)))
         self.log_place()
 
     def log_drag_end(self):
-        """Let go: the share as placed (bounds applied) is what the window remembers."""
+        """Let go: the share as placed (bounds applied) is what the window remembers; a click that did not move the handle changes
+        nothing. On a short window where the log is held at LOG_MIN, the pointer's share is kept, not the list's held height (it
+        would shrink the list the player chose once the window is taller again)."""
+        if not getattr(self, 'log_moved', False):
+            return
+        self.log_moved = False
         split = self.queue_split
         total = split.winfo_height() - scaled(self.app, HANDLE)
         if total > 1:
-            self.log_share = min(0.85, max(0.15, self.list_pane.winfo_height() / self.split_reference(total)))
+            reference = self.split_reference(total)
+            held = total < reference and self.log_height() <= scaled(self.app, LOG_MIN)
+            share = self.log_share if held else self.list_pane.winfo_height() / reference
+            self.log_share = min(0.85, max(0.15, share))
         self.log_place()
         try:
             from .paths import save_preferences

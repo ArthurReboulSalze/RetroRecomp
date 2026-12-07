@@ -1,6 +1,7 @@
 """Conversion mode's window, as Arthur chose it on 6 December 2026 (sheet 01, version C): the left panel with its big drawn buttons,
 the one place of the window's information text, the small spinning circle (the same in Play mode), the log under a handle, and the
 « Visible » toggle beside Multiplayer. The real window is built withdrawn, its data in a temporary folder: no ROM, no game."""
+import sys
 import time
 import tkinter as tk
 import unittest
@@ -321,8 +322,10 @@ class ShortWindow(ToolbarWindow):
         show(self.root, app)
         app.fit_minimum_width()
         self.assertTrue(0.80 * 640 <= LEAST_HEIGHT <= 0.85 * 640, LEAST_HEIGHT)
-        self.assertEqual(self.root.wm_minsize()[1], scaled(self.root, LEAST_HEIGHT))
-        self.assertEqual(self.at(300).height, scaled(self.root, LEAST_HEIGHT))    # asked smaller: it stops at its least
+        self.assertEqual(app.least_height(), scaled(self.root, LEAST_HEIGHT))
+        self.assertEqual(self.root.wm_minsize()[1], app.least_height())
+        if sys.platform == 'win32':                     # a window manager holds the minimum (a bare X server may not)
+            self.assertEqual(self.at(300).height, app.least_height())       # asked smaller: it stops at its least
 
     def test_the_tip_goes_first_then_the_log_gives_way(self):
         from retrorecomp.gui_panel import LOG_MIN
@@ -356,12 +359,15 @@ class ShortWindow(ToolbarWindow):
         self.assertAlmostEqual(back.list, back.log, delta=2)
 
     def test_at_the_least_height_nothing_is_cut_in_the_eight_languages(self):
-        from retrorecomp.languages import LANGUAGES
+        from retrorecomp.languages import LANGUAGES, LANGUAGE_NAMES
         app = self.app
         show(self.root, app)
         app.selection_changed = lambda *args, **kwargs: None
         for code in LANGUAGES:
-            app.language = code
+            app.language_name.set(LANGUAGE_NAMES[LANGUAGES.index(code)])
+            with patch('retrorecomp.gui_window.save_preferences'), patch('retrorecomp.gui_window.save_game_language'):
+                app.change_language()                   # the whole window in that language: buttons, indicator, video timing
+            self.assertEqual(app.language, code)
             app.set_status('batch_running', completed=6, total=11, active=3)
             app.detail.set(self.LONG)
             app.show_queue_pill('Pause · 3 en cours · 6/11')
@@ -377,6 +383,23 @@ class ShortWindow(ToolbarWindow):
         self.at(940)
         self.assertFalse(app.info_elided)
         self.assertEqual(app.info_shown.get(), app.info.get())
+
+    def test_a_click_on_the_handle_keeps_the_share_and_a_drag_on_a_short_window_keeps_the_pointer_s(self):
+        app = self.app
+        show(self.root, app)
+        app.log_share = 0.5
+        self.at(560)
+        handle = app.log_handle
+        handle.event_generate('<ButtonPress-1>', x=5, y=2)
+        app.log_drag_end()                                              # a click, no move: nothing changes
+        self.assertEqual(app.log_share, 0.5)
+        app.log_drag(SimpleNamespace(y_root=app.queue_split.winfo_rooty() + app.queue_split.winfo_height()))  # to the bottom
+        self.root.update()                                              # as between the motion and the release
+        pointer = app.log_share
+        held = app.list_pane.winfo_height() / app.split_reference(app.queue_split.winfo_height() - app.log_handle.winfo_height())
+        app.log_drag_end()
+        self.assertGreater(pointer, held + 0.05)                        # the log is held at LOG_MIN: the list could not follow
+        self.assertAlmostEqual(app.log_share, min(0.85, pointer))       # the pointer's share is kept, not the held list's
 
     def test_the_game_card_keeps_its_buttons_at_the_least_height(self):
         app = self.app
