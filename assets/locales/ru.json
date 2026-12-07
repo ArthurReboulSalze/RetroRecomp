@@ -1449,7 +1449,29 @@
     "log_pane": "Журнал конвертации",
     "start_all_word": "Конвертировать всё",
     "retry_word": "Повторить",
-    "cover_into_exe": "Обложка для exe…"
+    "cover_into_exe": "Обложка для exe…",
+    "mp_keep_open": "Оставить места свободными",
+    "mp_go_alone_note": "Вы начинаете один: одно место остаётся свободным для друга.",
+    "mp_late_waiting": "Ждёт",
+    "mp_late_asks_play": "(просит играть)",
+    "mp_late_asks_watch": "(просит смотреть)",
+    "mp_late_joining": "Входит в игру…",
+    "mp_late_watching": "Смотрит",
+    "mp_let_in": "Впустить",
+    "mp_let_watch": "Смотреть",
+    "mp_invite_play": "Пригласить играть",
+    "mp_late_open": "Свободных мест: {n}",
+    "mp_late_watchers": "Зрителей: {n}",
+    "mp_late_full": "мест нет",
+    "mp_late_next_start": "новые игроки войдут при следующем запуске",
+    "mp_late_dropped": "Войти не удалось.",
+    "mp_late_wait_host": "Ждём хозяина",
+    "mp_late_joining_you": "Вы входите в игру…",
+    "mp_late_watching_you": "Вы смотрите игру",
+    "mp_ask_play": "Попросить играть",
+    "mp_ask_watch": "Попросить смотреть",
+    "mp_late_open_one": "Свободное место: 1",
+    "mp_late_watchers_one": "Зритель: 1"
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",
@@ -2078,6 +2100,10 @@
     "Precision mode OFF": "Режим точности ВЫКЛ",
     "Everything exact, without the shortcuts.": "Всё точно, без упрощений.",
     "Left/Right: page": "Влево/вправо: страница",
-    "Restore graphics defaults": "Графика по умолчанию"
+    "Restore graphics defaults": "Графика по умолчанию",
+    "Joining the match": "Вы входите в игру",
+    "Watching the match": "Вы смотрите игру",
+    "You are player %s now": "Теперь вы игрок %s",
+    "The host restarts the game for everyone": "Хост перезапускает игру для всех"
   }
 }

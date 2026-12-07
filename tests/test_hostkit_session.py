@@ -21,7 +21,7 @@ class SessionThroughTheLoopTests(unittest.TestCase):
             self.skipTest(reason)
         code, output, seconds = selftest.run_checks(ROOT / '.build/hostkit-session-selftest')
         self.assertEqual(code, 0, output)
-        self.assertIn('PASS: 39 scenarios', output)       # restart alone, host, guest, unknown flag (ABI 2); chat x2 (ABI 3);
+        self.assertIn('PASS: 46 scenarios', output)       # restart alone, host, guest, unknown flag (ABI 2); chat x2 (ABI 3);
                                                          # the match's state: host, guest, a load with nothing saved (ABI 4);
                                                          # a driven machine's rollback, state and restart (ABI 5);
                                                          # the sticks (ABI 7); the host's save, guest, broken, written back (ABI 8);
@@ -30,6 +30,7 @@ class SessionThroughTheLoopTests(unittest.TestCase):
                                                          # the guns, and the guns with this PC's menu open (ABI 10);
                                                          # a seat without a gun plays with its pad, three guns are two in a match (third gun);
                                                          # the keys of the pad on a computer, six (HOST_KIT D48)
+                                                         # joining late, crafted images, a ring export, watching (ABI 11)
         self.assertLess(seconds, selftest.HANG_SECONDS, output)     # a hang, not a speed (30 game starts, a busy PC)
 
 

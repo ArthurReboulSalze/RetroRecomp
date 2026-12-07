@@ -1449,7 +1449,29 @@
     "log_pane": "转换记录",
     "start_all_word": "全部转换",
     "retry_word": "重试",
-    "cover_into_exe": "放入 exe 的封面…"
+    "cover_into_exe": "放入 exe 的封面…",
+    "mp_keep_open": "保留空位",
+    "mp_go_alone_note": "你一个人开始：为另一位玩家保留一个空位。",
+    "mp_late_waiting": "等待中",
+    "mp_late_asks_play": "（要玩）",
+    "mp_late_asks_watch": "（要观看）",
+    "mp_late_joining": "正在加入游戏…",
+    "mp_late_watching": "观看中",
+    "mp_let_in": "让他加入",
+    "mp_let_watch": "观看",
+    "mp_invite_play": "请他一起玩",
+    "mp_late_open": "空位 {n} 个",
+    "mp_late_watchers": "观看 {n} 人",
+    "mp_late_full": "已没有空位",
+    "mp_late_next_start": "新玩家可在下次开始时加入",
+    "mp_late_dropped": "没能加入。",
+    "mp_late_wait_host": "等待主持人",
+    "mp_late_joining_you": "正在加入游戏…",
+    "mp_late_watching_you": "正在观看游戏",
+    "mp_ask_play": "请求游戏",
+    "mp_ask_watch": "请求观看",
+    "mp_late_open_one": "空位 1 个",
+    "mp_late_watchers_one": "观看 1 人"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",
@@ -2078,6 +2100,10 @@
     "Precision mode OFF": "精确模式 关",
     "Everything exact, without the shortcuts.": "全部精确，不走捷径。",
     "Left/Right: page": "左/右：翻页",
-    "Restore graphics defaults": "恢复默认图形设置"
+    "Restore graphics defaults": "恢复默认图形设置",
+    "Joining the match": "正在加入游戏",
+    "Watching the match": "正在观看游戏",
+    "You are player %s now": "你现在是玩家 %s",
+    "The host restarts the game for everyone": "主机为所有人重新开始游戏"
   }
 }

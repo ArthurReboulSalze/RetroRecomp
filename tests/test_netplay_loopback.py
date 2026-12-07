@@ -116,10 +116,11 @@ class LoopbackTests(unittest.TestCase):
             self.assertIsNotNone(launch(1, FRAMES), host.events)
             self.assertTrue(host.reached(60, 60), host.summary())
 
-            # a second guest, with the right secret, while a match runs: the handshake succeeds and the room says why not
-            with self.assertRaises(RoomError) as busy:
-                RoomGuest(invitation.parse(text, tests=True), 'Late', tests=True).connect(timeout=5.0)
-            self.assertIn('match is running', busy.exception.reason)
+            # a second guest, with the right secret, while a match runs: since lobby 7 it is let into the room and waits (only the
+            # host's click lets it into the match); the match goes on
+            late = RoomGuest(invitation.parse(text, tests=True), 'Late', tests=True)
+            late.connect(timeout=5.0)
+            late.close()
 
             # a stranger's datagrams while the match runs: from the one address the room knows, so they pass the first
             # step and die at the head or the tag. Nothing comes back, and the match goes on.
@@ -156,10 +157,11 @@ class LoopbackTests(unittest.TestCase):
             self.assertGreater(counters.get('format', 0) + counters.get('tag', 0), 0, counters)        # the stranger's datagrams
             self.assertEqual(counters.get('handshake_magic', 0) + counters.get('handshake_tag', 0), 2)
 
-            # the match is over and the room is still there with its one guest: a second guest finds it full
-            with self.assertRaises(RoomError) as full:
-                RoomGuest(invitation.parse(text, tests=True), 'Late', tests=True).connect(timeout=5.0)
-            self.assertIn('full', full.exception.reason)
+            # the match is over and the room is still there with its one guest: since lobby 7 a room of two still takes a second
+            # member (it may watch a match; the room is full past its capacity plus MAX_WATCHERS)
+            again = RoomGuest(invitation.parse(text, tests=True), 'Late again', tests=True)
+            again.connect(timeout=5.0)
+            again.close()
 
             # the worker lives as long as the room: a second match in it, with new keys, and the same checks
             self.assertEqual(len(host.results), 1)

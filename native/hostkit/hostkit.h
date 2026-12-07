@@ -436,11 +436,20 @@ typedef struct RrhkMachine {
     int (*media_current)(void);       /* 0-based */
     bool (*media_select)(int index);  /* false: refused (the notice then names the disc in place) */
     /* Multiplayer (hostkit_session.h). Every field is NULL when left out, and none is called outside a session. */
-    /* An in-process snapshot for rollback: never a file, never sent, no envelope, no allocation per call, valid after any
-     * run_frame. NULL: the machine plays on the delay tier only. snap_save returns the bytes written, 0 on failure. */
+    /* A snapshot for rollback: never a file, no envelope, no allocation per call, valid after any run_frame. NULL: the machine
+     * plays on the delay tier only. snap_save returns the bytes written, 0 on failure. Since session ABI 11 it is also the state a
+     * player let in late loads in ANOTHER process (unless image_* below are set): no host pointer in it, and snap_load takes it as
+     * untrusted input (range checks before it replaces the machine; a refusal returns false and leaves the machine as it was). */
     size_t (*snap_bound)(void);
     size_t (*snap_save)(void *buffer, size_t capacity);
     bool (*snap_load)(const void *buffer, size_t size);
+    /* Session ABI 11, optional: the state a match joined late hands to ANOTHER process (EXPORT, STATE_IN). NULL: snap_* is that
+     * state already (no host pointer, no fiber stack, nothing tied to this process), and every machine without these behaves
+     * as before. Set: image_save writes the portable state of now (0: not at this frame end, the export is asked again later),
+     * image_load takes it after the kit checked the image's header and checksum; image_bound is its largest size. */
+    size_t (*image_bound)(void);
+    size_t (*image_save)(void *buffer, size_t capacity);
+    bool (*image_load)(const void *buffer, size_t size);
     /* The guest's deterministic state after the last frame, as named fields in a fixed byte order (never a raw struct), the
      * same on Windows and Linux. A machine without it is not offered in multiplayer. */
     uint64_t (*digest)(void);

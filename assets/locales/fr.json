@@ -626,6 +626,10 @@
     "Precision mode OFF": "Mode précision NON",
     "Everything exact, without the shortcuts.": "Tout en exact, sans les raccourcis.",
     "Left/Right: page": "Gauche/Droite : page",
-    "Restore graphics defaults": "Graphismes par défaut"
+    "Restore graphics defaults": "Graphismes par défaut",
+    "Joining the match": "Tu rejoins la partie",
+    "Watching the match": "Tu regardes la partie",
+    "You are player %s now": "Tu es le joueur %s",
+    "The host restarts the game for everyone": "L'hôte redémarre la partie pour tout le monde"
   }
 }

@@ -257,6 +257,20 @@ static bool snap_load(const void *buffer, size_t size) {
     memcpy(&state, buffer, sizeof state);
     return true;
 }
+/* SESSION_FAKE_IMAGE=1: a machine whose late-join state is not its snapshot (session ABI 11, image_*): the image is its own
+ * format ("IMG1" and the state), which snap_load refuses, so a join that loads through snap_load instead of image_load fails. */
+static size_t image_bound(void) { return 4 + sizeof state; }
+static size_t image_save(void *buffer, size_t capacity) {
+    if (capacity < 4 + sizeof state) return 0;
+    memcpy(buffer, "IMG1", 4);
+    memcpy((uint8_t *)buffer + 4, &state, sizeof state);
+    return 4 + sizeof state;
+}
+static bool image_load(const void *buffer, size_t size) {
+    if (size != 4 + sizeof state || memcmp(buffer, "IMG1", 4)) return false;
+    memcpy(&state, (const uint8_t *)buffer + 4, sizeof state);
+    return true;
+}
 static uint64_t digest(void) { return state.acc ^ state.frames; }
 static void side_effects(bool allowed) { effects_allowed = allowed; }
 static bool session_option(const char *key, const char *value) {
@@ -328,6 +342,10 @@ int main(int argc, char **argv) {
      * where the input delay is counted in frames of a real machine). */
     /* SESSION_FAKE_NO_SNAPSHOT=1: a machine that keeps no snapshot (as the Mega Drive and the Master System today): its HELLO
      * reports none, and a worker asked for rollback must keep it on the delay tier. */
+    const char *portable = getenv("SESSION_FAKE_IMAGE");
+    if (portable && *portable == '1') {
+        machine.image_bound = image_bound; machine.image_save = image_save; machine.image_load = image_load;
+    }
     const char *plain = getenv("SESSION_FAKE_NO_SNAPSHOT");
     if (plain && *plain == '1') machine.snap_bound = NULL;
     const char *hz = getenv("SESSION_FAKE_HZ");

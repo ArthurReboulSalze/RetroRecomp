@@ -1449,7 +1449,29 @@
     "log_pane": "Konvertierungsprotokoll",
     "start_all_word": "Alle konvertieren",
     "retry_word": "Erneut",
-    "cover_into_exe": "Das Cover für die Exe…"
+    "cover_into_exe": "Das Cover für die Exe…",
+    "mp_keep_open": "Plätze offen halten",
+    "mp_go_alone_note": "Du startest allein: Ein Platz bleibt für einen Freund offen.",
+    "mp_late_waiting": "Wartet",
+    "mp_late_asks_play": "(möchte spielen)",
+    "mp_late_asks_watch": "(möchte zuschauen)",
+    "mp_late_joining": "Tritt dem Spiel bei…",
+    "mp_late_watching": "Schaut zu",
+    "mp_let_in": "Hereinlassen",
+    "mp_let_watch": "Zuschauen",
+    "mp_invite_play": "Zum Spielen einladen",
+    "mp_late_open": "{n} freie Plätze",
+    "mp_late_watchers": "{n} Zuschauer",
+    "mp_late_full": "voll",
+    "mp_late_next_start": "dieses Spiel nimmt Neue beim nächsten Start auf",
+    "mp_late_dropped": "Der Beitritt hat nicht geklappt.",
+    "mp_late_wait_host": "Warte auf den Gastgeber",
+    "mp_late_joining_you": "Du trittst dem Spiel bei…",
+    "mp_late_watching_you": "Du schaust dem Spiel zu",
+    "mp_ask_play": "Mitspielen fragen",
+    "mp_ask_watch": "Zuschauen fragen",
+    "mp_late_open_one": "1 freier Platz",
+    "mp_late_watchers_one": "1 Zuschauer"
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",
@@ -2078,6 +2100,10 @@
     "Precision mode OFF": "Präzisionsmodus AUS",
     "Everything exact, without the shortcuts.": "Alles exakt, ohne Abkürzungen.",
     "Left/Right: page": "Links/Rechts: Seite",
-    "Restore graphics defaults": "Grafik-Standardwerte"
+    "Restore graphics defaults": "Grafik-Standardwerte",
+    "Joining the match": "Du trittst dem Spiel bei",
+    "Watching the match": "Du schaust dem Spiel zu",
+    "You are player %s now": "Du bist jetzt Spieler %s",
+    "The host restarts the game for everyone": "Der Host startet das Spiel für alle neu"
   }
 }
