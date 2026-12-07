@@ -2136,8 +2136,6 @@
     "Inverted": "反転",
     "Not inverted": "標準",
     "Recentre: %s": "中央に戻す: %s",
-    "Over Bluetooth this turns on the pad's full mode": "Bluetoothではパッドのフルモードを有効化",
-    "DirectInput programs lose the pad until it reconnects": "再接続までDirectInputのソフトはパッドを使えません",
     "Setting the guns, once only... %d%%": "ガンを調整中（初回のみ）... %d%%",
     "Guns set": "ガン調整完了",
     "Guns not set: the game asks for it": "ガン未調整：ゲームが調整を求めます",
@@ -2239,9 +2237,11 @@
     "F5  Fast loading (hold)": "F5  高速ロード（押し続ける）",
     "Gyro sensitivity: %s": "ジャイロ感度: %s",
     "Touchpad sensitivity: %s": "タッチパッド感度: %s",
-    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "高いほど少ない傾きで画面を横切ります。置くと校正します",
-    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "高いほど短いスワイプで画面を横切ります。クリック = 左、二本指 = 右",
-    "Set the pad down a second to calibrate it": "コントローラーを一秒置くと校正します"
+    "Set the pad down a second to calibrate it": "コントローラーを一秒置くと校正します",
+    "Higher: less tilt needed": "高いほど少ない傾きで済む",
+    "Higher: shorter swipe. 2 fingers: right": "高いほど短いスワイプ。二本指 = 右",
+    "Bluetooth: turns on full mode": "Bluetooth: フルモードになります",
+    "DirectInput loses the pad until reconnect": "再接続までDirectInputで使えません"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",

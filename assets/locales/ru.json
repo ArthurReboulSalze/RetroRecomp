@@ -2136,8 +2136,6 @@
     "Inverted": "Инверсия",
     "Not inverted": "Обычно",
     "Recentre: %s": "Центрировать: %s",
-    "Over Bluetooth this turns on the pad's full mode": "По Bluetooth включает полный режим геймпада",
-    "DirectInput programs lose the pad until it reconnects": "Программы DirectInput теряют геймпад до переподключения",
     "Setting the guns, once only... %d%%": "Настройка пистолетов, только один раз... %d%%",
     "Guns set": "Пистолеты настроены",
     "Guns not set: the game asks for it": "Пистолеты не настроены: игра попросит",
@@ -2239,9 +2237,11 @@
     "F5  Fast loading (hold)": "F5  Быстрая загрузка (удерживать)",
     "Gyro sensitivity: %s": "Чувствительность гироскопа: %s",
     "Touchpad sensitivity: %s": "Чувствительность тачпада: %s",
-    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "Выше = меньше наклона, чтобы пересечь экран. Положите геймпад для калибровки",
-    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "Выше = хватает более короткого свайпа. Нажатие = левая, два пальца = правая",
-    "Set the pad down a second to calibrate it": "Положите геймпад на секунду для калибровки"
+    "Set the pad down a second to calibrate it": "Положите геймпад на секунду для калибровки",
+    "Higher: less tilt needed": "Выше: меньше наклона",
+    "Higher: shorter swipe. 2 fingers: right": "Выше: короче свайп. 2 пальца: правая",
+    "Bluetooth: turns on full mode": "Bluetooth: включает полный режим",
+    "DirectInput loses the pad until reconnect": "DirectInput теряет его до переподключения"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",

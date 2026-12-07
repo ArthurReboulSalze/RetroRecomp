@@ -2136,8 +2136,6 @@
     "Inverted": "Invertido",
     "Not inverted": "No invertido",
     "Recentre: %s": "Recentrar: %s",
-    "Over Bluetooth this turns on the pad's full mode": "Por Bluetooth activa el modo completo del mando",
-    "DirectInput programs lose the pad until it reconnects": "Los programas DirectInput pierden el mando hasta que se reconecte",
     "Setting the guns, once only... %d%%": "Ajustando las pistolas, solo una vez... %d%%",
     "Guns set": "Pistolas ajustadas",
     "Guns not set: the game asks for it": "Pistolas sin ajustar: el juego lo pide",
@@ -2239,9 +2237,11 @@
     "F5  Fast loading (hold)": "F5  Carga rápida (mantener)",
     "Gyro sensitivity: %s": "Sensibilidad del giroscopio: %s",
     "Touchpad sensitivity: %s": "Sensibilidad del panel táctil: %s",
-    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "Más alto = menos inclinación para cruzar la pantalla. Deja el mando quieto para calibrarlo",
-    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "Más alto = basta un deslizamiento más corto. Clic = izquierdo, dos dedos = derecho",
-    "Set the pad down a second to calibrate it": "Deja el mando quieto un segundo para calibrarlo"
+    "Set the pad down a second to calibrate it": "Deja el mando quieto 1 s para calibrarlo",
+    "Higher: less tilt needed": "Más alto: menos inclinación",
+    "Higher: shorter swipe. 2 fingers: right": "Más alto: gesto corto. 2 dedos: derecho",
+    "Bluetooth: turns on full mode": "Bluetooth: activa el modo completo",
+    "DirectInput loses the pad until reconnect": "DirectInput lo pierde hasta reconectar"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",

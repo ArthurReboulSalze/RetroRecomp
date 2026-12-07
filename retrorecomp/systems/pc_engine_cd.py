@@ -78,6 +78,9 @@ class PcEngineCdProfile(SystemProfile):
         return converter_available()
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
+        if suffix == '.zip':
+            from ..disc_zip import disc_view
+            path, suffix = disc_view(path, suffix)      # a zipped CUE sheet and its BIN files: read as the sheet unpacked
         if suffix not in self.extensions:
             return None
         from ..pcecd import recognise
@@ -90,15 +93,17 @@ class PcEngineCdProfile(SystemProfile):
         return self
 
     def read_rom(self, path: Path):
+        from ..disc_zip import disc_path
         from ..pcecd import read_input
-        return read_input(path)
+        return read_input(disc_path(path))
 
     def default_video_mode(self, path):
         return 'ntsc'
 
     def convert(self, path, **options):
+        from ..disc_zip import disc_path
         from ..pcecd_conversion import convert
-        return convert(path, **options)
+        return convert(disc_path(path), **options)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..pcecd import machine_identity

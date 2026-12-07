@@ -1663,6 +1663,11 @@ INPUTS = _resolve({
         'retrorecomp.chd_native',
         'retrorecomp.psx_disc',
     ),
+    # A disc kept zipped (a CUE sheet and its BIN files in one ZIP): the one reader that unpacks it for every machine that takes
+    # discs (retrorecomp/disc_zip.py). It decides which bytes a disc conversion reads. Game role.
+    ('psx', 'pcecd', 'cdi', 'megacd'): (
+        'retrorecomp.disc_zip',
+    ),
     ('psx', 'pcecd'): (
         # the pure-Python CHD reader and its numbering of sectors (moved from pcecd_chd for the PlayStation's CHD discs)
     ),
