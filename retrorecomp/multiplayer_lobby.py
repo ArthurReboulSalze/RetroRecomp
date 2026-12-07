@@ -31,10 +31,15 @@ class MultiplayerLobby:
         # a match that runs: its open seats and spectators, plain muted text beside the title (lobby 7)
         self.late_count = self.label(room_row, text='', muted=True, size=10)
         self.late_count.pack(side='left', padx=(12, 0), pady=(4, 0))
-        self.banner_card = ttk.Frame(page, style='MpBanner.TFrame', padding=(14, 8))
+        # the room's notice (« the match is over »...) sits in the title row, between the title and the mode chip: it takes
+        # no height from the columns, so the players and the chat stay whole (interface review, 7 Dec 2026); a long one wraps
+        # at the room it has there
+        self.banner_card = ttk.Frame(room_row, style='MpBanner.TFrame', padding=(12, 5))
         self.banner = tk.Label(self.banner_card, text='', bg=COLORS['selected'], fg=COLORS['text'],
-                               font=(self.font, 10, 'bold'), anchor='w', justify='left', wraplength=scaled(page, 820))
+                               font=(self.font, 10, 'bold'), anchor='w', justify='left', wraplength=scaled(page, 360))
         self.banner.pack(fill='x')
+        self.banner_card.bind('<Configure>', lambda event: self.banner.configure(
+            wraplength=max(scaled(page, 120), event.width - 2 * scaled(page, 12))), add='+')
         # Arthur's room window (7 Dec 2026): the game cell smaller with the round button smaller at its right; the key at
         # the top of the right column; every column scrolls rather than cutting anything off
         columns = self.lobby_columns = tk.Frame(page, bg=BG)
@@ -49,9 +54,10 @@ class MultiplayerLobby:
         self.right_scroller = scroller
         left = tk.Frame(columns, bg=BG)
         left.pack(side='left', fill='both', expand=True)
-        # The chat is packed first, at the bottom: it always keeps its messages, its entry and Send. A notice above the
-        # columns, or a short window, takes its height from the game and the players, which scroll (Arthur, 7 Dec 2026:
-        # the « match over » notice had squeezed the chat to a strip and cut its entry).
+        # The chat is packed first, at the bottom: it always keeps its messages, its entry and Send. A short window takes its
+        # height from the game and the players, which scroll (Arthur, 7 Dec 2026: the « match over » notice had squeezed the
+        # chat to a strip and cut its entry). At 900 x 740 two players show whole; a third or a fourth scrolls the column,
+        # on purpose.
         self.build_chat_card(left)
         scroller, upper = scroll_column(left, BG, max_height=scaled(left, 2000))     # as tall as its content, or scrolls
         scroller.pack(side='top', fill='both')
@@ -578,7 +584,7 @@ class MultiplayerLobby:
 
     def show_banner(self, text, colour):
         self.banner.configure(text=text)
-        self.banner_card.pack(fill='x', pady=(10, 0), before=self.lobby_columns)
+        self.banner_card.pack(side='left', fill='x', expand=True, padx=(16, 12))
 
     def draw_game(self, game, sharing, phase, seats_max, host):
         title = (game or {}).get('title') or self.tr('mp_no_game')

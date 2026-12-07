@@ -275,7 +275,9 @@ class ScaledMultiplayerWindow(unittest.TestCase):
 
     def test_a_notice_never_squeezes_the_chat_or_pushes_its_entry_out(self):
         """Arthur, 7 Dec 2026: after « the match is over » the chat shrank to a strip and its entry and Send were cut. With
-        a notice, at the smallest size and every factor: three lines of messages, the entry and Send inside the window."""
+        a notice, at the smallest size and every factor: three lines of messages, the entry and Send inside the window; at the
+        default size, both players' rows whole too (the notice sits in the title row). A third or fourth player scrolls the
+        column, on purpose."""
         from tkinter import font as tkfont
         for factor in FACTORS:
             with self.subTest(factor=factor):
@@ -303,6 +305,13 @@ class ScaledMultiplayerWindow(unittest.TestCase):
                         self.assertGreater(widget.winfo_height(), 1)
                         self.assertLessEqual(widget.winfo_rooty() + widget.winfo_height(), bottom, size)
                         self.assertGreaterEqual(widget.winfo_rooty(), window.winfo_rooty(), size)
+                    self.assertTrue(view.banner_card.winfo_ismapped())
+                    if size[1] >= scaled(self.root, 740):    # the default size: both players' rows whole, unscrolled
+                        canvas = view.left_scroller.scroll_canvas
+                        seen = canvas.winfo_rooty() + canvas.winfo_height()
+                        self.assertEqual(len(view.seat_rows), 2)
+                        for row in view.seat_rows:
+                            self.assertLessEqual(row.winfo_rooty() + row.winfo_height(), seen, (factor, size))
                 view.close()
 
     def test_scaled_window_stays_on_a_small_screen(self):
