@@ -184,11 +184,20 @@ def current(item, target, report_path, signature, emit):
         receipt = report['export_receipt']
         # Only the receipt this release writes (schema 3): those of releases before 1.6.0 are not current.
         if (receipt.get('schema') != 3 or
-                receipt['request'] != signature or not _own_export(item, target, report, receipt)):
+                receipt['request'] != signature or not _own_export(item, target, report, receipt)
+                or not _identity_current(report)):
             return None
         return report if _no_new_hints(item, report, report_path, emit) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def _identity_current(report) -> bool:
+    """False for an export whose simulation identity follows older rules (simulation_identity.SCHEMA): the multiplayer
+    room could never match it with a new export, so it is converted again. A report without the record is as before."""
+    from .simulation_identity import REPORT_KEY, SCHEMA
+    record = report.get(REPORT_KEY)
+    return not isinstance(record, dict) or record.get('schema') == SCHEMA
 
 
 def upgradable(item, target, report_path, parts, emit):
@@ -205,7 +214,7 @@ def upgradable(item, target, report_path, parts, emit):
         legacy = receipt.get('game') in parts.get('legacy_games', ())
         if (receipt.get('schema') != 3 or not (receipt.get('game') == parts['game'] or legacy)
                 or (receipt.get('host') == parts['host'] and not legacy)
-                or not _own_export(item, target, report, receipt)
+                or not _own_export(item, target, report, receipt) or not _identity_current(report)
                 or report.get('native_validation', {}).get('passed') is False):
             return None
         if not _no_new_hints(item, report, report_path, emit):

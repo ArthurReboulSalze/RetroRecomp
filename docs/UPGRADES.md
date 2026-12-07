@@ -278,6 +278,24 @@ fidelity measure (the five measures stay apart); the interpreter fallback count 
   in to watch without the host's click.
 - **The host's block list** is kept in Retro-Recomp.json (`online_blocked`: per-host codes, no account name).
 
+## Multiplayer: the video standard a game runs at, not whether it was forced (next release)
+
+- **The simulation identity** (the report's `simulation_identity`, which the room compares) records the video standard the
+  game runs at, `standard` (the report's `video_model.standard`), instead of the forced setting `standard_override`. A game
+  forced to NTSC and the same game left on Auto, which picks NTSC for it, are now the same game in a room (Arthur and a
+  player on Linux, 7 December 2026: Contra (USA) was refused as « another version (options) »). Forced PAL on an NTSC dump
+  is still another game.
+- **Every export's identity changes**, on every machine (identity schema 3). An export from before is converted again by
+  a plain Convert (it is no longer « up to date »), and the room says « reconvert it with this version » until it is.
+  No game, build or host stamp moves (the identity is computed by the converter, which no stamp hashes).
+- **Reconvert keeps the player's choice, not Auto's.** Reconverting from the converted games used to write the standard
+  Auto had picked as a forced one (Arthur's Contra: « forced NTSC » though he never chose it). The record now keeps
+  what the player forced (`forced`, never hashed), and a reconversion reuses only that.
+- **Recipes:** a host record from before is refused at once (the host converts the game again); the guest's conversion
+  forces the standard the host's game runs at when the machine takes it (`video_modes`), else leaves Auto.
+- Still to do: the Atari ST's timer D and the MSX2+ sound cartridge have an « auto » choice whose result is not recorded,
+  so « auto » and the value it picks still count as two options.
+
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
 Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.
