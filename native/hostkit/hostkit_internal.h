@@ -502,6 +502,7 @@ void rrhk_option_select(int row);           /* the options list's selected row (
 int rrhk_option_count(void);                /* the rows of the options list */
 int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
 int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
+const char *rrhk_option_note(int row);      /* the note under a row (English), NULL: none */
 enum { RRHK_PART_GRAPHICS, RRHK_PART_MISC, RRHK_PART_OPTIMISATIONS, RRHK_PARTS };
 int rrhk_combo_rows(void);
 void rrhk_combo_start(int index, bool gamepad);

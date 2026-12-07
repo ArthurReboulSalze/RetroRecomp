@@ -491,7 +491,7 @@ static RrhkOptionRows option_rows(void) {
     /* G10: the machine's exact paths instead of its shortcuts, where it can select them; the unlocks stay rows of their own */
     if (m->precision) {
         rrhk_option_row_run(&d, RRHK_KEY_PRECISION, RR_ICON_ROW_SPEED, "Precision mode: %s", rr_tr(m->precision(-1) ? "ON" : "OFF"));
-        if (d.count && d.keys[d.count - 1] == RRHK_KEY_PRECISION) d.note[d.count - 1] = "Everything exact, without the shortcuts.";
+        if (d.count && d.keys[d.count - 1] == RRHK_KEY_PRECISION) d.note[d.count - 1] = m->precision_note ? m->precision_note : "Everything exact, without the shortcuts.";
     }
     machine_rows(&d, &own, RRHK_PART_OPTIMISATIONS);
     rrhk_option_row(&d, SDL_SCANCODE_GRAVE, "` Max speed: %s", rr_tr(rrhk.max_speed ? "ON" : "OFF"));
@@ -512,6 +512,10 @@ int rrhk_option_index(int key) {
     RrhkOptionRows all = option_rows();
     for (int i = 0; i < all.count; ++i) if (all.keys[i] == key) return i;
     return -1;
+}
+const char *rrhk_option_note(int row) {   /* the note under a row, NULL: none (a self-test reads the Precision row's) */
+    RrhkOptionRows all = option_rows();
+    return row >= 0 && row < all.count ? all.note[row] : NULL;
 }
 int rrhk_option_part(int row) {
     RrhkOptionRows all = option_rows();

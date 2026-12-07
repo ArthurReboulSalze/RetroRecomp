@@ -160,6 +160,7 @@ static const char *const rr_translations[][5] = {
     {"Esc: cancel binding","Echap : annuler l'attribution","Esc: annulla assegnazione","Esc: cancelar asignacion","Esc: Belegung abbrechen"},
     {"Everyone at once","Tous en meme temps","Tutti insieme","Todos a la vez","Alle gleichzeitig"},
     {"Everything exact, without the shortcuts.","Tout en exact, sans les raccourcis.","Tutto esatto, senza scorciatoie.","Todo exacto, sin atajos.","Alles exakt, ohne Abkuerzungen."},
+    {"Exact paths on the Mega Drive side; the SH-2 unchanged.","Chemins exacts cote Mega Drive ; les SH-2 inchanges.","Percorsi esatti lato Mega Drive; SH-2 invariati.","Rutas exactas del lado Mega Drive; SH-2 sin cambios.","Exakte Pfade auf der Mega-Drive-Seite; SH-2 unveraendert."},
     {"F1  Help","F1  Aide","F1  Guida","F1  Ayuda","F1  Hilfe"},
     {"F1  Help | Shift+F1 Restart","F1  Aide | Maj+F1 Recommencer","F1  Guida | Maiusc+F1 Riavvia","F1  Ayuda | Mayus+F1 Reiniciar","F1  Hilfe | Umschalt+F1 Neustart"},
     {"F1 / Esc: close","F1 / Echap : fermer","F1 / Esc: chiudi","F1 / Esc: cerrar","F1 / Esc: schliessen"},
