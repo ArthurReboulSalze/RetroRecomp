@@ -2146,6 +2146,6 @@
     "Redo: save, %s": "Rehacer: guardado, %s",
     "Undo: load, %s": "Deshacer: carga, %s",
     "Redo: load, %s": "Rehacer: carga, %s",
-    "A save from a session that ended early was kept as kept%d": "Se conservó una partida de una sesión interrumpida como kept%d"
+    "Kept a save from an interrupted session: kept%d": "Partida de una sesión interrumpida guardada: kept%d"
   }
 }

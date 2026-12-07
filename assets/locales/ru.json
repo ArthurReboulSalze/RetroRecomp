@@ -2146,6 +2146,6 @@
     "Redo: save, %s": "Повторить: сохранение, %s",
     "Undo: load, %s": "Отменить: загрузка, %s",
     "Redo: load, %s": "Повторить: загрузка, %s",
-    "A save from a session that ended early was kept as kept%d": "Сохранение прерванного сеанса оставлено как kept%d"
+    "Kept a save from an interrupted session: kept%d": "Сохранение прерванного сеанса оставлено: kept%d"
   }
 }

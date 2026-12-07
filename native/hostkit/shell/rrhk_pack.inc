@@ -253,13 +253,19 @@ static struct {
     SDL_Thread *thread;
     SDL_atomic_t failed;                 /* A5: a file that could not be written, said at the next pack_wait */
 } pack_behind;
-static SDL_atomic_t pack_behind_ended;          /* the worker's last file is written */
+static SDL_atomic_t pack_behind_ended;          /* the worker's last file is written (reset by pack_behind_start) */
+int rrhk_pack_test_delay_ms;                     /* the self-test: the worker waits this long first (0 in a game) */
 static int SDLCALL pack_behind_run(void *unused) {
     static wchar_t spare[PACK_PATH];
+    bool state_failed = false;
     (void)unused;
-    SDL_AtomicSet(&pack_behind_ended, 0);
+    if (rrhk_pack_test_delay_ms) SDL_Delay((Uint32)rrhk_pack_test_delay_ms);
     for (int i = 0; i < pack_behind.count; ++i) {
         PackItem *item = &pack_behind.item[i];
+        if (item->tag_at && state_failed) {             /* its state was not written: the former picture stays with the former state (N4) */
+            free(item->data); item->data = NULL;
+            continue;
+        }
         if (item->tag_at && i) pack_tag(pack_behind.path[i - 1], item->head + item->tag_at);    /* the state just written */
         uint8_t *packed = (uint8_t *)malloc(item->size + item->size / 8 + 64);
         const size_t length = packed ? pack_zlib(item->data, item->size, packed) : 0;
@@ -268,6 +274,7 @@ static int SDLCALL pack_behind_run(void *unused) {
         if (!length || !pack_write_with(spare, pack_behind.path[i], parts, sizes, 2)) {
             fprintf(stderr, "[host] states: a state or picture could not be packed (the former file is kept)\n");
             SDL_AtomicSet(&pack_behind.failed, 1);
+            state_failed = !item->tag_at;
         }
         free(packed); free(item->data); item->data = NULL;
     }
@@ -285,6 +292,7 @@ static void pack_wait(void) {
 /* Each frame: a packing behind the game that has ended is joined, so its failure is said at once, not at the next F9 (A5). */
 static void pack_behind_poll(void) { if (pack_behind.thread && SDL_AtomicGet(&pack_behind_ended)) pack_wait(); }
 void rrhk_pack_wait(void) { pack_wait(); }       /* the self-tests, before they read a file F8 wrote */
+bool rrhk_pack_pending(void) { return pack_behind.thread != NULL; }      /* the self-tests: a packing behind the game runs */
 /* One file to pack behind the game: `head`, then `data` packed (taken: freed once written). false: not queued, `data` still the caller's. */
 static bool pack_behind_add_tagged(const uint8_t *head, size_t head_size, uint8_t *data, size_t size, const wchar_t *path, size_t tag_at) {
     if (pack_behind.thread) pack_wait();
@@ -300,6 +308,7 @@ static bool pack_behind_add(const uint8_t *head, size_t head_size, uint8_t *data
 }
 static void pack_behind_start(void) {
     if (!pack_behind.count || pack_behind.thread) return;
+    SDL_AtomicSet(&pack_behind_ended, 0);        /* this run's, never an earlier one's: the poll joins only once it has ended (N1) */
     if (!(pack_behind.thread = SDL_CreateThread(pack_behind_run, "rrhk-pack", NULL))) pack_wait();     /* no thread: here, now */
 }
 

@@ -266,7 +266,8 @@ static void saves_leftover(const wchar_t *state, const wchar_t *shot) {
         if (saves_kept_names(have[first], kept, kept_shot)) { rr_remove(kept); rr_remove(kept_shot); }
     for (int i = first; i < count; ++i, ++next) {                     /* kept0, kept1... in their order */
         if (have[i] == next || !saves_kept_names(have[i], older, older_shot) || !saves_kept_names(next, kept, kept_shot)) continue;
-        if (pack_rename(older, kept)) { if (rr_exists(older_shot)) pack_rename(older_shot, kept_shot); else rr_remove(kept_shot); }
+        if (!pack_rename(older, kept)) { next = have[count - 1] + 1; break; }    /* refused: no later one may land on a kept one (N5) */
+        if (rr_exists(older_shot)) pack_rename(older_shot, kept_shot); else rr_remove(kept_shot);
     }
     if (!saves_kept_names(next, kept, kept_shot) || !pack_rename(state, kept)) {
         fprintf(stderr, "[host] saves: a state left by a run that ended early could not be kept aside\n");
@@ -312,8 +313,8 @@ static void saves_clean(void) {
 static void saves_kept_say(void) {
     if (saves_kept_told < 0) return;
     char kept[160], both[sizeof rrhk.status];
-    snprintf(kept, sizeof kept, rr_tr("A save from a session that ended early was kept as kept%d"), saves_kept_told);
-    if (rrhk.status[0] && SDL_GetTicks64() < rrhk.status_until) snprintf(both, sizeof both, "%s - %s", rrhk.status, kept);
+    snprintf(kept, sizeof kept, rr_tr("Kept a save from an interrupted session: kept%d"), saves_kept_told);
+    if (rrhk.status[0] && SDL_GetTicks64() < rrhk.status_until) snprintf(both, sizeof both, "%s - %s", kept, rrhk.status);   /* kept<N> first (N2) */
     else snprintf(both, sizeof both, "%s", kept);
     rrhk_notice(both, 6000);
     saves_kept_told = -1;
