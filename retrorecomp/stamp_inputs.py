@@ -1752,6 +1752,9 @@ INPUTS = _resolve({
         'native/presentation_checks.c',
         'native/psg_runs.inc',
         'native/psg_state.inc',
+        # The recorded profile of the runtime and its record (retrorecomp/sega8_pgo.py).
+        'native/sms_runtime.json',
+        'native/sms_runtime.profdata',
         'native/sms_sprite_probe.c',
         'native/video_frame.h',
         'native/video_probe.c',
@@ -1763,6 +1766,7 @@ INPUTS = _resolve({
         'retrorecomp.sega_evidence',
         # Their converter (moved out of core, which keeps what every machine shares).
         'retrorecomp.sega8_conversion',
+        'retrorecomp.sega8_pgo',
         'retrorecomp.systems.game_gear',
         'retrorecomp.systems.master_system',
         'retrorecomp.validation',
