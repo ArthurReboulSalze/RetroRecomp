@@ -655,7 +655,7 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
     }
     rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE - 12, 228, kinds[ui->row] >= ROW_MOTION ? motion_hint_text(true, kinds[ui->row] - ROW_MOTION) :
                   m->pointer_players > RRHK_MATCH_GUNS && rrhk_session_on ? rr_tr("Player 3 shoots here, but cannot aim") :
-                  ui->pointer_speed > 0 ? (guns() > 2 ? rr_tr("Gun 1: mouse or pad 1; 2 and 3: pads 2, 3") : guns() > 1 ? rr_tr("Mouse or left stick: gun 1; pad 2: gun 2") : rr_tr("Mouse or pad: left stick / d-pad aims"))
+                  ui->pointer_speed > 0 ? (guns() > 2 ? rr_tr("Guns: mouse/pad 1, pads 2 and 3") : guns() > 1 ? rr_tr("Mouse or left stick: gun 1; pad 2: gun 2") : rr_tr("Mouse or pad: left stick / d-pad aims"))
                                         : rr_tr("Pad aiming off: the pad plays the game"), RR_MENU_HINT);
     rr_menu_hints(ren, ox, oy, unit, 14, RR_MENU_HINT_LINE, 228, kinds[ui->row] == ROW_MICE ? rr_tr("Enter: swap the mice | Delete: forget them") :
                   rr_tr("Enter / A / +: next | -: previous"), RR_MENU_HINT);

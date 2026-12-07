@@ -74,6 +74,20 @@ class MachineHelpLines(unittest.TestCase):
                     too_wide.append((language, len(text) * GLYPH, text))
         self.assertEqual(too_wide, [])
 
+    def test_the_gun_and_wheel_pages_plain_lines_fit_in_every_language(self):
+        # their hint lines are plain text across the panel (228 units); a line with « | » is a row of key caps, measured as drawn
+        rows = catalogue()
+        too_wide = []
+        for name in ('rrhk_pointer.c', 'rrhk_wheel.inc'):
+            source = (ROOT / 'native/hostkit/shell' / name).read_text(encoding='utf-8')
+            for key in set(KEY.findall(source)):
+                row = rows.get(key)
+                if not row or '|' in key or '%' in key:
+                    continue
+                too_wide += [(name, language, text) for language, text in zip(('en', 'fr', 'it', 'es', 'de'), row)
+                             if len(text) * GLYPH > 228]
+        self.assertEqual(too_wide, [])
+
     def test_the_measure_sees_a_line_too_wide(self):
         rows = {'Long line': ('Long line', 'x' * 50, 'x', 'x', 'x')}
         found = texts('rrhk_menu_line(ctx, y, rr_tr("Long line"));', rows)

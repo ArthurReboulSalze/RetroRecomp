@@ -2051,7 +2051,7 @@
     "Mouse or pad: left stick / d-pad aims": "鼠标或手柄：左摇杆/十字键瞄准",
     "Mouse or left stick: gun 1; pad 2: gun 2": "枪1：鼠标/摇杆；枪2：手柄2",
     "Player 3 shoots here, but cannot aim": "这里玩家3能射击，但不能瞄准",
-    "Gun 1: mouse or pad 1; 2 and 3: pads 2, 3": "枪1：鼠标/手柄1；枪2、3：手柄2、3",
+    "Guns: mouse/pad 1, pads 2 and 3": "光枪：鼠标/手柄 1，手柄 2 和 3",
     "Pad aiming off: the pad plays the game": "手柄瞄准关闭：手柄用于游戏",
     "F2: aim the gun with the pad": "F2：用手柄瞄准",
     "Mice: gun 1 %s, gun 2 %s": "鼠标：枪1 %s，枪2 %s",

@@ -2051,7 +2051,7 @@
     "Mouse or pad: left stick / d-pad aims": "マウスまたはパッド: 左スティック/十字キーで照準",
     "Mouse or left stick: gun 1; pad 2: gun 2": "ガン1: マウス/スティック、ガン2: パッド2",
     "Player 3 shoots here, but cannot aim": "ここではプレイヤー3は撃てますが、狙えません",
-    "Gun 1: mouse or pad 1; 2 and 3: pads 2, 3": "ガン1: マウス/パッド1、ガン2・3: パッド2・3",
+    "Guns: mouse/pad 1, pads 2 and 3": "銃: マウス/パッド 1、パッド 2 と 3",
     "Pad aiming off: the pad plays the game": "パッド照準オフ: パッドはゲーム操作",
     "F2: aim the gun with the pad": "F2: パッドで照準",
     "Mice: gun 1 %s, gun 2 %s": "マウス: ガン1 %s、ガン2 %s",
