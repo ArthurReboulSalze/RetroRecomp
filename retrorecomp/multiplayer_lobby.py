@@ -120,6 +120,7 @@ class MultiplayerLobby:
         # during a match with shared controls: who holds them (turns), the host's « Give to » and its Everyone / Turns switch
         self.turn_slot = tk.Frame(card, bg=CARD)
         self.turn_slot.pack(side='bottom', fill='x')
+        self.forced_row = tk.Frame(card, bg=CARD)          # the pick's forced standard, said early (draw_forced)
         self.turn_row = tk.Frame(self.turn_slot, bg=CARD)
         self.turn_line = self.label(self.turn_row, text='', size=10, bold=True, bg=CARD, colour=COLORS['gold_hover'])
         self.turn_line.pack(anchor='w')
@@ -366,6 +367,32 @@ class MultiplayerLobby:
         if refusal:
             self.note_line(self.tr('mp_pick_refused'))
             self.drawn_game, self.version = None, -1        # the next poll shows the room's game again
+            return
+        self.draw_forced(entry)
+
+    def forced_of(self, entry):
+        """The video standard this PC's export was forced to when it was converted (None: Auto)."""
+        from .compiled_games import read_json
+        from .simulation_identity import forced_in
+        try:
+            return forced_in(read_json(entry.report)) if getattr(entry, 'report', None) else None
+        except (OSError, ValueError, TypeError):
+            return None
+
+    def draw_forced(self, entry):
+        """Said early (Arthur, 7 Dec 2026): the host's pick was converted with a forced video standard, in one line under the
+        game, with the one click that reconverts it in Auto; nothing when it was converted in Auto."""
+        forced = self.forced_of(entry) if entry is not None and getattr(self, 'reconverting', None) is None else None
+        for child in self.forced_row.winfo_children():
+            child.destroy()
+        if not forced:
+            self.forced_row.pack_forget()
+            return
+        self.label(self.forced_row, text=self.tr('mp_forced_note', value=self.option_value(forced)), muted=True, size=9,
+                   bg=CARD, wrap=230).pack(anchor='w')
+        ttk.Button(self.forced_row, text=self.tr('mp_reconvert_as', value=self.option_value('auto')), style='MpSoft.TButton',
+                   command=lambda: self.reconvert_entry(entry, None, repick=True)).pack(anchor='w', pady=(4, 0))
+        self.forced_row.pack(fill='x', pady=(8, 0), before=self.turn_slot)
 
     def set_sharing(self, mode):
         """The host's control mode for the room: one of SHARINGS ('per_player' on a handheld with a cable is its link cable)."""
@@ -417,8 +444,39 @@ class MultiplayerLobby:
         language = getattr(self.app, 'language', 'en')
         return english if language == 'en' else catalog(language).get('runtime', {}).get(english, english)
 
-    def check_text(self, check, detail=None):
-        """One player's check, worded from the fields (status, reason bits), never from the English log line."""
+    def option_label(self, name, machine=None):
+        """An option of the identity as the player reads it: the video standard, or the label its machine's profile gives it."""
+        if name == 'standard':
+            return self.tr('mp_option_standard')
+        from .systems import ALL_PROFILES
+        for profile in ALL_PROFILES:
+            if machine in (None, profile.id):
+                key = next((key for key in profile.option_keys if key.name == name), None)
+                if key is not None:
+                    return self.tr(key.label) if key.label else name
+        return name
+
+    def option_value(self, value):
+        if value is None or value == 'auto':
+            return self.tr('mp_value_auto')
+        return value.upper() if isinstance(value, str) and len(value) <= 5 else str(value)
+
+    def differences_text(self, differs, machine=None, guest_name=None):
+        """« Standard vidéo : PAL ici, NTSC chez l'hôte » (a guest's own row), « … chez Lucas » (the host's row of a guest)."""
+        key = 'mp_option_differs_guest' if guest_name else 'mp_option_differs_host'
+        return '\n'.join(self.tr(key, option=self.option_label(name, machine), here=self.option_value(here),
+                                  there=self.option_value(there), name=guest_name or '')
+                          for name, here, there in differs)
+
+    def check_text(self, check, detail=None, differs=None, machine=None, guest_name=None):
+        """One player's check, worded from the fields (status, reason bits), never from the English log line. `differs`: the
+        run options that differ, named (lobby 8), said instead of a bare « (options) »."""
+        if check == 'other' and differs:
+            from .netplay.lobby_check import R_OPTIONS, reason_names
+            reasons = (detail or {}).get('reasons') or 0
+            others = [self.tr(REASONS[name]) for name in reason_names(reasons & ~R_OPTIONS) if name in REASONS]
+            named = self.differences_text(differs, machine, guest_name)
+            return (self.tr('mp_check_other', parts=', '.join(others)) + '\n' + named) if others else named
         if check == 'other':
             from .netplay.lobby_check import reason_names
             names = [self.tr(REASONS[name]) for name in reason_names((detail or {}).get('reasons') or 0) if name in REASONS]
@@ -469,6 +527,7 @@ class MultiplayerLobby:
         self.late_count.configure(text=' · '.join(parts))
         self.draw_game(game, sharing, phase, seats_max, host)
         self.draw_gun(game, players, host, phase)
+        self.pick_record = game if isinstance(game, dict) else None     # the pick as the room said it (run options...)
         self.draw_seats(players, me, seats_max, checks, host, phase)
         if host:
             self.auto_ready_box.pack_forget()
@@ -579,7 +638,8 @@ class MultiplayerLobby:
                 self.ready.set(True)
                 self.controller.ready(True)
             self.draw_guest_action(phase=phase, usable=phase == 'lobby' and check == 'same', check=check,
-                                   detail=checks.get(me), watching=phase == 'lobby' and mine.get('role') == 'watching')
+                                   detail=checks.get(me), watching=phase == 'lobby' and mine.get('role') == 'watching',
+                                   differs=self.row_differences(mine, me, me, False, checks))
             self.launch_hint.configure(text=self.tr('mp_wait_host') if phase == 'lobby' else '')
 
     def show_banner(self, text, colour):
@@ -681,11 +741,98 @@ class MultiplayerLobby:
         if self.controller is not None and self.role == 'host':
             self.controller.set_gun_mode(mode)
 
+    def own_answer(self):
+        """A guest's latest answer to the current pick (lobby_client.answers), or None."""
+        controller = self.controller
+        answers = getattr(controller, 'answers', None) if controller is not None else None
+        if not answers:
+            return None
+        record = answers[-1]
+        return record if record.get('selection') == getattr(controller.model, 'selection', None) else None
+
+    def row_differences(self, player, guest, me, host, checks):
+        """The run options that differ for this row, named: the host compares a guest's answer with its own pick, a guest
+        reads its own answer; [] when nothing is known (a converter before lobby 8)."""
+        if player.get('check') != 'other':
+            return []
+        from .netplay import lobby_check
+        game = getattr(self, 'pick_record', None) or {}
+        if host:
+            # « here » is the host's own value: the guest's options stand for « the other side »
+            return lobby_check.option_differences((checks.get(guest) or {}).get('run_options') or '', game.get('run_options') or '')
+        if guest == me:
+            answer = self.own_answer()
+            return list((answer or {}).get('differs') or [])
+        return []
+
+    def reconvert_choice(self, differs):
+        """The standard a « Reconvert » gives this PC's game, as the host's runs (None: no such fix). Only the video standard
+        has a one-click fix; another option is said, not changed."""
+        if getattr(self, 'reconverting', None) is not None:
+            return None
+        there = next((there for name, _here, there in differs if name == 'standard'), 'none')
+        if there == 'none':
+            return None
+        from .systems import get_profile
+        machine = (getattr(self, 'pick_record', None) or {}).get('machine')
+        try:
+            modes = get_profile(machine).video_modes
+        except (KeyError, ValueError):
+            return None
+        return there if there in modes else 'auto' if there is None else None
+
+    def reconvert_like_host(self, standard):
+        """This PC's export of the pick, reconverted with the host's standard (only for this game: the Options stay as they
+        are); the room checks again by itself once it is done (`watch_reconvert`)."""
+        answer = self.own_answer()
+        self.reconvert_entry((answer or {}).get('entry'), None if standard == 'auto' else standard)
+
+    def reconvert_entry(self, entry, standard, repick=False):
+        """Reconvert one export of this PC with `standard` (None: Auto) for this game only; `repick`: the host's pick, taken
+        again once it is done (its identity changed)."""
+        reconvert = getattr(self.app, 'reconvert_games', None)
+        if entry is None or reconvert is None:
+            return
+        from pathlib import Path
+        report = Path(entry.report) if getattr(entry, 'report', None) else None
+        try:
+            stamp = report.stat().st_mtime_ns if report is not None else None
+        except OSError:
+            stamp = None
+        self.app.reconvert_standard = {**(getattr(self.app, 'reconvert_standard', None) or {}), entry.identity: standard}
+        self.reconverting = (report, stamp, entry if repick else None)
+        reconvert([entry])
+        self.seats_drawn = None
+        self.draw_forced(None)
+        self.note_line(self.tr('mp_reconverting'))
+
+    def watch_reconvert(self):
+        """From the window's poll: the reconversion asked from the room ended (its report was written again): the pick is
+        checked again, as the guest's answer must say the new export."""
+        waiting = getattr(self, 'reconverting', None)
+        if waiting is None or self.controller is None:
+            return
+        report, stamp, repick = waiting
+        try:
+            now = report.stat().st_mtime_ns if report is not None else None
+        except OSError:
+            now = None
+        if now is not None and now != stamp and not getattr(self.app, 'busy', False):
+            self.reconverting = None
+            self.seats_drawn = None
+            if repick is not None:                  # the host: its pick again, with the identity of the new export
+                self.pick(repick)
+                return
+            recheck = getattr(self.controller, 'recheck', None)
+            if recheck is not None:
+                recheck()
+
     def draw_seats(self, players, me, seats_max, checks, host, phase):
         """One rounded row per player: a coloured disc, P1.., the name, the check, the state; the host's moves in the fold.
         Built again only when what they show changed (a chat line redrew them all before)."""
         listed = self.online_listed() if host and hasattr(self, 'online_listed') else {}      # let in from the online list
-        drawn = repr((players, me, seats_max, checks, host, phase, self.late_view, listed))
+        drawn = repr((players, me, seats_max, checks, host, phase, self.late_view, listed, self.own_answer(),
+                      (getattr(self, 'pick_record', None) or {}).get('run_options'), getattr(self, 'reconverting', None)))
         if drawn == self.seats_drawn:
             return
         self.seats_drawn = drawn
@@ -717,7 +864,10 @@ class MultiplayerLobby:
                 state, kind = self.tr('mp_state_ready'), 'ready'
             else:
                 state, kind = self.tr('mp_state_waiting'), 'waiting'
-            check = '' if seat == 0 else self.check_text(player.get('check'), checks.get(guest))
+            differs = self.row_differences(player, guest, me, host, checks)
+            machine = (getattr(self, 'pick_record', None) or {}).get('machine')
+            check = '' if seat == 0 else self.check_text(player.get('check'), checks.get(guest), differs, machine,
+                                                         player.get('name', '') if host else None)
             name = player.get('name', '') + ('  ' + self.tr('mp_you') if guest == me or (host and seat == 0) else '')
             seat_text = ('' if role in ('waiting', 'joining', 'watching') else
                          f'P{seat + 1}' if not seats_max or seat < seats_max else self.tr('mp_seat_spare'))
@@ -738,6 +888,10 @@ class MultiplayerLobby:
             if check:
                 tk.Label(text, text=check, bg=CARD2, fg=COLORS['error'] if kind == 'other' else COLORS['muted'],
                          font=(self.font, 9), justify='left', anchor='w', wraplength=scaled(row, 330)).pack(anchor='w')
+            fix = self.reconvert_choice(differs) if guest == me and not host else None
+            if fix is not None:                     # this PC's own row: one click reconverts its game as the host's
+                ttk.Button(row, text=self.tr('mp_reconvert_as', value=self.option_value(fix)), style='MpRowSoft.TButton',
+                           command=lambda value=fix: self.reconvert_like_host(value)).pack(side='right', padx=(0, 10))
             chip = tk.Frame(row, bg=CARD2)
             chip.pack(side='right')
             tk.Label(chip, image=self.picture('dot', STATE_DOTS[kind], CARD2, 12), bg=CARD2).pack(side='left')
@@ -813,7 +967,7 @@ class MultiplayerLobby:
                        else self.tr('mp_wait_for', names=', '.join(waiting)) if waiting else self.tr('mp_launch_wait_ready'))
             self.action.set(look='grey', icon='wait', text=self.tr('mp_launch'), caption=caption)
 
-    def draw_guest_action(self, *, phase, usable, check, detail=None, watching=False):
+    def draw_guest_action(self, *, phase, usable, check, detail=None, watching=False, differs=None):
         if watching:                # admitted to watch from the online list (M2): « Ready » waits for the host's invitation
             self.action.set(look='grey', icon='wait', text=self.tr('mp_ready_go'), caption=self.tr('mp_watch_only_note'))
         elif phase in ('launching', 'playing'):
@@ -821,7 +975,8 @@ class MultiplayerLobby:
         elif check in BLOCKING_CHECKS:
             self.action.set(look='refused', icon='stop', text=self.tr('mp_blocked'), caption=self.tr('mp_ready_blocked'))
         elif not usable:
-            self.action.set(look='grey', icon='wait', text=self.tr('mp_ready_go'), caption=self.check_text(check, detail))
+            self.action.set(look='grey', icon='wait', text=self.tr('mp_ready_go'),
+                            caption=self.check_text(check, detail, differs, (getattr(self, 'pick_record', None) or {}).get('machine')))
         elif self.ready.get():
             self.action.set(look='green', icon='tick', text=self.tr('mp_ready_on'), caption=self.tr('mp_ready_cancel_note'))
         else:

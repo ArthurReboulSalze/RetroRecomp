@@ -426,6 +426,75 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertEqual(row[3], tr('mp_check_other', 'fr', parts=tr('mp_reason_engine', 'fr')))
         self.assertEqual(view.action.texts()[1], tr('mp_launch_wait_guest', 'fr'))
 
+    def test_the_option_that_differs_is_named_on_both_sides_and_one_click_reconverts_like_the_host(self):
+        """Arthur, 7 Dec 2026 (lobby 8): « Standard vidéo : PAL ici, NTSC chez l'hôte » instead of a bare « (options) »; the
+        guest's « Reconvertir en NTSC » reconverts that game only, and the room checks again once it is done."""
+        from retrorecomp.netplay import lobby_check
+        bit = next(bit for bit, name in lobby_check.REASONS.items() if name == 'options')
+        pick = {'title': 'Contra', 'machine': 'nes', 'run_options': '{"standard":"ntsc"}'}
+        # the host's row of a guest
+        view = self.window()
+        view.show('host')
+        view.open_room()
+        host = {'seat': 0, 'guest': 0, 'name': 'Arthur', 'ready': False, 'in_match': False, 'check': 'none'}
+        guest = {'seat': 1, 'guest': 1, 'name': 'Karl', 'ready': False, 'in_match': False, 'check': 'other'}
+        self.feed(view, {'event': 'room_open', 'address': '192.168.1.20', 'port': 24611},
+                  {'event': 'lobby_selection', 'selection': 1, 'game': pick},
+                  {'event': 'lobby_check', 'guest': 1, 'selection': 1, 'status': 1, 'reasons': bit,
+                   'run_options': '{"standard":"pal"}'}, self.roster([host, guest]))
+        self.assertEqual(view.seat_values()[1][3], tr('mp_option_differs_guest', 'fr', option=tr('mp_option_standard', 'fr'),
+                                                      here='NTSC', there='PAL', name='Karl'))
+        view.close()
+        # a guest's own row: named, with its button
+        view = self.window()
+        view.show('join')
+        view.invite.set(INVITE)
+        view.join_room()
+        me = {'seat': 1, 'guest': 2, 'name': 'Karl', 'ready': False, 'in_match': False, 'check': 'other'}
+        report = self.log_folder / 'contra-report.json'
+        report.write_text('{}', encoding='utf-8')
+        entry = SimpleNamespace(identity='26' * 32, report=str(report), title='Contra', system='nes')
+        self.feed(view, {'event': 'joined_room', 'guest': 2}, self.roster([host, me], me=2),
+                  {'event': 'lobby_selection', 'selection': 1, 'game': pick})
+        view.controller.answers = [{'selection': 1, 'status': 3, 'reasons': bit, 'differs': [('standard', 'pal', 'ntsc')],
+                                    'entry': entry, 'run_options': '{"standard":"pal"}'}]
+        view.seats_drawn = None
+        self.feed(view, self.roster([host, me], me=2))
+        mine = next(row for row in view.seat_rows if row.values[1].startswith('Karl'))
+        self.assertEqual(mine.values[3], tr('mp_option_differs_host', 'fr', option=tr('mp_option_standard', 'fr'), here='PAL',
+                                            there='NTSC'))
+        buttons = [child for child in mine.winfo_children() if isinstance(child, ttk.Button)]
+        self.assertEqual([button.cget('text') for button in buttons], [tr('mp_reconvert_as', 'fr', value='NTSC')])
+        asked = []
+        view.app.reconvert_games = asked.append
+        view.app.busy = False
+        rechecked = []
+        view.controller.recheck = lambda: rechecked.append(True)
+        buttons[0].invoke()
+        self.assertEqual((asked, view.app.reconvert_standard), ([[entry]], {'26' * 32: 'ntsc'}))
+        view.watch_reconvert()
+        self.assertEqual(rechecked, [])                 # not done yet: the report is the old one
+        import os
+        stat = report.stat()
+        os.utime(report, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        view.watch_reconvert()
+        self.assertEqual(rechecked, [True])             # the new export: the pick is checked again
+
+    def test_a_pick_converted_with_a_forced_standard_is_said_early_with_its_button(self):
+        view = self.window()
+        view.show('host')
+        view.open_room()
+        report = self.log_folder / 'forced-report.json'
+        report.write_text('{"simulation_identity": {"schema": 3, "forced": {"standard": "ntsc"}}}', encoding='utf-8')
+        entry = SimpleNamespace(identity='26' * 32, report=str(report), title='Contra', system='nes')
+        view.draw_forced(entry)
+        self.assertTrue(view.forced_row.winfo_manager())
+        texts = [child.cget('text') for child in view.forced_row.winfo_children()]
+        self.assertEqual(texts, [tr('mp_forced_note', 'fr', value='NTSC'), tr('mp_reconvert_as', 'fr', value='Auto')])
+        report.write_text('{"simulation_identity": {"schema": 3, "forced": {"standard": null}}}', encoding='utf-8')
+        view.draw_forced(entry)
+        self.assertFalse(view.forced_row.winfo_manager())          # converted in Auto: nothing to say
+
     def test_a_guest_with_the_exe_but_not_its_report_is_told_what_to_copy(self):
         view = self.window()
         view.show('host')

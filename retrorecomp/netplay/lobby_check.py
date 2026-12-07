@@ -155,6 +155,31 @@ def options_digest(options) -> bytes | None:
     return hashlib.sha256(b'lobby-options\0' + text.encode('ascii')).digest()
 
 
+def run_options_text(options) -> str:
+    """A record's run options as the room carries them in clear (lobby 8): ASCII JSON with sorted keys, '' when they are not a
+    record or do not fit control.MAX_RUN_OPTIONS."""
+    if not isinstance(options, dict):
+        return ''
+    try:
+        text = json.dumps(options, sort_keys=True, separators=(',', ':'), ensure_ascii=True)
+    except (TypeError, ValueError):
+        return ''
+    return text if len(text) <= control.MAX_RUN_OPTIONS else ''
+
+
+def option_differences(host: str, mine: str) -> list:
+    """[(name, value here, value on the host's)] of the run options that differ, in name order; [] when either side said none
+    (a converter before lobby 8, or options too long to travel)."""
+    try:
+        theirs, ours = json.loads(host) if host else None, json.loads(mine) if mine else None
+    except ValueError:
+        return []
+    if not isinstance(theirs, dict) or not isinstance(ours, dict):
+        return []
+    return [(name, ours.get(name), theirs.get(name)) for name in sorted(set(theirs) | set(ours))
+            if ours.get(name) != theirs.get(name)]
+
+
 def clean_title(title, machine: str) -> str:
     from .lobby import clean_chat
     line = clean_chat(title if isinstance(title, str) else '', 64)
@@ -208,7 +233,8 @@ def game_from_report(raw, title: str = '', *, seats_max: int | None = None, game
     seats = min(control.MAX_SEATS, (players_in_report(raw) or machine_seats(machine)) if seats_max is None else seats_max)
     return Candidate(control.Game(mode, simulation_identity.SCHEMA, seats, machine, version, rom, engine, options, sources or ZERO,
                                   firmware_digest(raw), clean_title(title or raw.get('title'), machine), game_options,
-                                  gun_modes.of_report(raw, machine), gun_modes.gun_on_port2(raw)), '', version)
+                                  gun_modes.of_report(raw, machine), gun_modes.gun_on_port2(raw),
+                                  run_options_text(record.get('options'))), '', version)
 
 
 def compare(host: control.Game, mine: control.Game) -> int:
@@ -232,6 +258,8 @@ class CheckAnswer:
     version: tuple = (0, 0, 0)
     found: object = None            # the inventory entry (a `compiled_games.Game`) this PC would launch; never sent
     text: str = ''
+    run_options: str = ''           # those of the export compared (lobby 8): the host names an option that differs
+    entry: object = None            # the inventory entry compared, same or not (a « reconvert » acts on it); never sent
 
 
 class LocalLibrary:
@@ -290,20 +318,20 @@ class LocalLibrary:
         best, only_rebuilt = None, True
         for entry, candidate in found:
             if candidate.game is None:
-                outcome = (R_NO_IDENTITY, entry, candidate.version)
+                outcome = (R_NO_IDENTITY, entry, candidate.version, '')
                 only_rebuilt &= candidate.rebuilt
             else:
-                outcome = (compare(game, candidate.game), entry, candidate.version)
+                outcome = (compare(game, candidate.game), entry, candidate.version, candidate.game.run_options)
                 only_rebuilt = False
             if best is None or bin(outcome[0]).count('1') < bin(best[0]).count('1'):
                 best = outcome            # the first of equals is the newest export
             if outcome[0] == 0:
                 break
-        reasons, entry, version = best
+        reasons, entry, version, run_options = best
         if reasons and only_rebuilt:          # nothing but reports rebuilt from executables that do not say what to compare
-            return CheckAnswer(CHECK_REBUILT, 0, version, None, check_text(game, CHECK_REBUILT))
+            return CheckAnswer(CHECK_REBUILT, 0, version, None, check_text(game, CHECK_REBUILT), entry=entry)
         status = CHECK_SAME if reasons == 0 else CHECK_OTHER
-        return CheckAnswer(status, reasons, version, entry, check_text(game, status, reasons, version))
+        return CheckAnswer(status, reasons, version, entry, check_text(game, status, reasons, version), run_options, entry)
 
     def hostable(self) -> list:
         """(inventory entry, control.Game) of every export that could be picked as the host: a second player, an identity."""

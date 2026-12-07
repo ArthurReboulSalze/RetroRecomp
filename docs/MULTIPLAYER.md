@@ -16,7 +16,9 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   friends. The invitation holds the room's secret: share it only with the players.
 - **Join:** **Multiplayer**, then **Join**, then paste the invitation. The room checks that you have the same game in the same
   version (the **Game** column). If yours differs, it names the reason (another converter version, another option, a
-  missing firmware).
+  missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host », and a video
+  standard has a one-click **Reconvert in NTSC** on your row: that game alone is converted again as the host's, and the
+  room checks it again by itself. A host whose pick was converted with a forced standard is told so under the game.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
   its conversion report. For an executable copied alone, the converter recreates a short report from what the executable
   says. That report does not say which version the game is, so the **Game** column asks you to copy the original folder or

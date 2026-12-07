@@ -381,6 +381,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         if self.closing or not self.window.winfo_exists():
             return
         try:
+            if hasattr(self, 'watch_reconvert'):
+                self.watch_reconvert()          # a reconversion asked from the room: checked again once it is done
             if self.found is not None and not self.loaded:
                 self.games_loaded(*self.found)
                 self.addresses_at = self.window.tk.call('clock', 'seconds')

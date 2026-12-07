@@ -296,6 +296,17 @@ fidelity measure (the five measures stay apart); the interpreter fallback count 
 - Still to do: the Atari ST's timer D and the MSX2+ sound cartridge have an « auto » choice whose result is not recorded,
   so « auto » and the value it picks still count as two options.
 
+## Multiplayer: the room names the option that differs (next release)
+
+- **The pick and each answer carry their run options in clear** (lobby 8: `Game.run_options`, `Answer.run_options`, at
+  most 255 bytes of JSON). A guest's row says « Video standard: PAL here, NTSC on the host » instead of « options », and the
+  host's row of that guest says it too.
+- **Reconvert in NTSC**, on the guest's own row: that game alone is converted again with the host's standard (the Options
+  stay as they are), and the room checks it again once the conversion wrote its report.
+- **Said early:** a host whose pick was converted with a forced standard reads it under the game, with « Reconvert in
+  Auto ».
+- **A converter of lobby 7** (from before this change) is refused by the room as « update Retro-Recomp on both PCs ».
+
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
 Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.

@@ -23,7 +23,7 @@ from pathlib import Path
 import threading
 from typing import Callable
 
-from . import control, firewall_check, internet_key, invitation, reach
+from . import control, firewall_check, internet_key, invitation, lobby_check, reach
 from .lobby import game_dict, game_from_dict
 from .lobby_check import LocalLibrary, game_config
 from .worker_client import WorkerProcess, worker_command
@@ -168,7 +168,8 @@ class LobbyModel:
 
     def _on_lobby_check(self, event: dict) -> None:
         if event.get('selection') == self.selection:
-            self.checks[event.get('guest')] = {key: event.get(key) for key in ('name', 'status', 'reasons', 'version', 'text')}
+            self.checks[event.get('guest')] = {key: event.get(key) for key in ('name', 'status', 'reasons', 'version', 'text',
+                                                                                 'run_options')}
 
     def _on_lobby_chat(self, event: dict) -> None:
         line = {key: event.get(key) for key in ('sender', 'name', 'text', 'ascii')}
@@ -448,18 +449,25 @@ class LobbyController:
             game = game_from_dict(event['game'])
             answer = self.library.check(game)
             status, reasons, version, found = answer.status, answer.reasons, answer.version, answer.found
+            run_options, entry = answer.run_options, answer.entry
         except Exception as error:      # said to the host as "could not check"; the converter goes on
             game, found, status, reasons, version = None, None, control.CHECK_FAILED, 0, (0, 0, 0)
+            run_options, entry = '', None
             answer_text = f'could not check ({type(error).__name__})'
         else:
             answer_text = answer.text
         with self._lock:
             self._game, self._selection, self._found = game, selection, found if status == control.CHECK_SAME else None
-        record = {'selection': selection, 'status': status, 'reasons': reasons, 'version': list(version), 'text': answer_text}
+        # lobby 8: what differs, named (« Standard vidéo : PAL ici, NTSC chez l'hôte »), and the export it is about (its
+        # « reconvert » button)
+        differs = lobby_check.option_differences(game.run_options, run_options) if game is not None else []
+        record = {'selection': selection, 'status': status, 'reasons': reasons, 'version': list(version), 'text': answer_text,
+                  'run_options': run_options, 'differs': differs, 'entry': entry}
         self.answers.append(record)
         del self.answers[:-NOTICES_KEPT]
         if self.worker is not None:
-            self.worker.call('lobby_answer', selection=selection, status=status, reasons=reasons, version=list(version))
+            self.worker.call('lobby_answer', selection=selection, status=status, reasons=reasons, version=list(version),
+                             run_options=run_options)
         if self.on_answer is not None:
             self.on_answer(record)
 
