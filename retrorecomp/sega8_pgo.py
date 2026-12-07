@@ -67,7 +67,7 @@ def install_profile(game: Path, native: Path, engine: Path, compiler: str | None
     if os.environ.get('SMSRECOMP_PGO', '').lower() in ('off', '0'):
         return None, 'Runtime profile switched off (SMSRECOMP_PGO): plain build.'
     reason = pgo_guard.why_refused(record(), PROFILE_FILE, compiler,
-                                   lambda recorded: runtime_digest(game, native, engine) in (recorded or {}).values(),
+                                   lambda recorded: isinstance(recorded, dict) and runtime_digest(game, native, engine) in recorded.values(),
                                    'tools/sega8_pgo_profile.py')
     if reason:
         return None, f'Runtime profile NOT used, plain build (slower, same results): {reason}.'

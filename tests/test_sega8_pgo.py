@@ -77,6 +77,13 @@ class GuardTests(unittest.TestCase):
         sega8_pgo.RECORD_FILE.write_text('[]', encoding='utf-8')
         self.refused('no recorded profile')
 
+    def test_a_record_whose_digests_are_not_a_table_is_refused_without_stopping_the_conversion(self):
+        entry = sega8_pgo.record()
+        for value in (None, 'text', [self.digest()]):
+            with self.subTest(value=value):
+                sega8_pgo.RECORD_FILE.write_text(json.dumps({**entry, 'runtime_sha256': value}), encoding='utf-8')
+                self.refused('runtime changed')
+
     def test_the_functions_backend_takes_none_and_removes_a_copy_a_banked_conversion_left(self):
         self.install()
         self.assertEqual(sega8_pgo.install_profile(self.game, self.native, self.engine, 'llvm-mingw 1', banked=False), (None, ''))
