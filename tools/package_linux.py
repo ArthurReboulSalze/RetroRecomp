@@ -15,7 +15,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.prepare_publication import BUNDLED_FILES, PACKER, audit_sources, audit_executable, write_module_hook
+from tools.prepare_publication import BUNDLED_FILES, PACKER, audit_sources, audit_executable, write_module_forms, write_module_hook
 from retrorecomp import __version__
 
 
@@ -63,6 +63,8 @@ binaries = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.so")]
     # Public modules no application path imports yet must still be frozen
     # (hook-retrorecomp.py in the same hooks folder).
     write_module_hook(hooks)
+    # The modules' forms its stamps read (stamp label v4): written from the same public sources, bundled at the root.
+    command += ['--add-data', str(write_module_forms(stage/'forms', ROOT))+':.']
     # Preserve the actual dependency notices, including cryptography's bundled
     # OpenSSL notices, in the binary alongside our hand-maintained attributions.
     notices = {}

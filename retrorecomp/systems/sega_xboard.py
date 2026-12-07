@@ -102,5 +102,12 @@ class SegaXBoardProfile(SystemProfile):
         from ..xboard_board import MACHINE
         return convert(MACHINE, path, **options)
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        # The set's own catalogue record: a set added to the catalogue moves no other set (catalogue_record).
+        from .. import xboard_catalogue
+        from ..catalogue_record import request_record
+        from ..xboard import identify_set
+        request_record(settings, xboard_catalogue, identify_set, item.path)
+
 
 SEGA_XBOARD = SegaXBoardProfile()

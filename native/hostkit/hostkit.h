@@ -516,6 +516,12 @@ typedef struct RrhkMachine {
     /* The coins of a control named « Coin » count now (the F1 page's « Coins: » line, G11). NULL: they do; the Neo Geo as an AES
      * console says false (its Coin drives nothing there). */
     bool (*coin_slot)(void);
+    /* The machine's own game-menu words (stamps after 1.15.0, P4): `word_count` rows of RR_LANGUAGE_COUNT texts sorted by the
+     * English one, from native/hostkit/words/<group>.inc (tools/build_languages.py, the locales' section runtime:<group>; the
+     * adapter includes it as "hostkit/words/<group>.inc" and hostkit.stage copies it). rr_tr searches them after the shell's
+     * catalogue, so a new machine's words move no other machine's stamp. NULL: all its words are in the shell's catalogue. */
+    const char *const *words;
+    size_t word_count;
 } RrhkMachine;
 
 /* The loop of every windowed game: returns the process exit status. */

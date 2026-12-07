@@ -6,9 +6,10 @@ not a list of qualified games.
 """
 from functools import lru_cache
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
+from . import catalogue_pins
 
 RESOURCE = 'assets/cps1-catalogue.json'
-SHA256 = '1465bcc1c3d6b3ddfcb4fec244ecd4363f5e88770bfcb77655ac42245d01c125'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 2 * 1024 * 1024
 # Phase 1 runs standard 10/12 MHz boards: 68000, Z80, YM2151, OKI MSM6295.

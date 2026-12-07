@@ -1916,10 +1916,6 @@
     "Quick save": "Salva stato",
     "Quick load": "Carica stato",
     "F8 and F9: fixed keys": "F8 e F9: tasti fissi",
-    "Mouse port": "Porta del mouse",
-    "Auto (last used)": "Auto (ultimo usato)",
-    "Mouse": "Mouse",
-    "Pad 2": "Pad 2",
     "Quit the game": "Esci dal gioco",
     "Restart the game": "Riavvia il gioco",
     "Menu": "Menu",
@@ -2113,21 +2109,10 @@
     "Press: autofire on/off": "Premi: fuoco automatico sì/no",
     "F6: fixed key": "F6: tasto fisso",
     "Keypad": "Tastierino",
-    "On-screen keypad": "Tastierino a schermo",
     "Gamepad %s  On-screen keypad": "Pad %s  Tastierino",
     "A: press | B: close": "A: premi | B: chiudi",
-    "Player 2: I J K L, U O, numeric pad keys": "Giocatore 2: I J K L, U O, tastierino",
-    "Sound: %s": "Audio: %s",
-    "mono (built-in speaker)": "mono (altoparlante)",
-    "stereo (headphone jack)": "stereo (cuffie)",
-    "Sprite flicker reduction: %s": "Riduci sfarfallio: %s",
-    "F2  Reduce sprite flicker (options)": "F2  Riduci sfarfallio (opzioni)",
-    "Mouse port: mouse": "Porta del mouse: mouse",
-    "Mouse port: pad 2": "Porta del mouse: pad 2",
-    "2 players: game menu | pad 2: mouse port": "2 giocatori: menu del gioco | pad 2: porta mouse",
     "CPU speed: %s": "Velocità della CPU: %s",
     "Normal": "Normale",
-    "Normal (this game)": "Normale (questo gioco)",
     "Light gun": "Pistola ottica",
     "No key": "Nessun tasto",
     "Joystick": "Joystick",
@@ -2175,9 +2160,6 @@
     "No key pressed: back to borderless": "Nessun tasto: di nuovo senza bordi",
     "Keep %d Hz? Any key keeps it, else borderless in %d s": "Tenere %d Hz? Un tasto lo tiene, altrimenti senza bordi tra %d s",
     "Not with Variable refresh": "Non con la frequenza variabile",
-    "Yellow": "Giallo",
-    "Forward": "Avanti",
-    "Reverse": "Indietro",
     "Play": "Play",
     "In this game": "In questo gioco",
     "Gun active: player %d (%s)": "Pistola attiva: giocatore %d (%s)",
@@ -2260,5 +2242,31 @@
     "Higher: shorter swipe. 2 fingers: right": "Più alto: gesto più corto. 2 dita: destro",
     "Bluetooth: turns on full mode": "Bluetooth: attiva la modalità completa",
     "DirectInput loses the pad until reconnect": "DirectInput lo perde fino a riconnessione"
+  },
+  "runtime:amiga": {
+    "2 players: game menu | pad 2: mouse port": "2 giocatori: menu del gioco | pad 2: porta mouse",
+    "Auto (last used)": "Auto (ultimo usato)",
+    "Forward": "Avanti",
+    "Mouse": "Mouse",
+    "Mouse port": "Porta del mouse",
+    "Mouse port: mouse": "Porta del mouse: mouse",
+    "Mouse port: pad 2": "Porta del mouse: pad 2",
+    "Normal (this game)": "Normale (questo gioco)",
+    "Pad 2": "Pad 2",
+    "Reverse": "Indietro",
+    "Yellow": "Giallo"
+  },
+  "runtime:coleco": {
+    "On-screen keypad": "Tastierino a schermo",
+    "Player 2: I J K L, U O, numeric pad keys": "Giocatore 2: I J K L, U O, tastierino"
+  },
+  "runtime:cpc": {
+    "Sound: %s": "Audio: %s",
+    "mono (built-in speaker)": "mono (altoparlante)",
+    "stereo (headphone jack)": "stereo (cuffie)"
+  },
+  "runtime:msx": {
+    "F2  Reduce sprite flicker (options)": "F2  Riduci sfarfallio (opzioni)",
+    "Sprite flicker reduction: %s": "Riduci sfarfallio: %s"
   }
 }

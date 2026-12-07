@@ -3,9 +3,10 @@ from functools import lru_cache
 
 from . import sys16_catalogue
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
+from . import catalogue_pins
 
 RESOURCE = 'assets/sys18-catalogue.json'
-SHA256 = '06ce50960b29edde919aab7186d49d1c98a18ddb210584cbe7b99db560429136'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 supported = sys16_catalogue.supported
 
 

@@ -165,11 +165,13 @@ def main() -> int:
     os.environ.setdefault('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1')
     if len(sys.argv)==3 and sys.argv[1] in ('_compilation-stamps','_compilation-inputs'):
         # Package qualification only: no ROM access, GUI or compiler launch.
+        from retrorecomp.compatibility import stamp_keys
         from retrorecomp.compilation_inputs import engine_stamp,input_fingerprints
         from retrorecomp.library import atomic_json
         describe=input_fingerprints if sys.argv[1]=='_compilation-inputs' else engine_stamp
         from retrorecomp.systems import system_ids
-        atomic_json(Path(sys.argv[2]),{s:describe(s) for s in system_ids()})
+        # One key per machine, or per stamp unit ('machine/unit') of a machine that has units (retrorecomp/stamp_units.py).
+        atomic_json(Path(sys.argv[2]),{key:describe(*key.split('/',1)) for s in system_ids() for key in stamp_keys(s)})
         return 0
     if sys.argv[1:] == ['_install-launcher'] and sys.platform == 'linux':
         from retrorecomp.linux_desktop import publish_converter_launcher

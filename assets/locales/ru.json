@@ -1916,10 +1916,6 @@
     "Quick save": "Быстрое сохранение",
     "Quick load": "Быстрая загрузка",
     "F8 and F9: fixed keys": "F8 и F9: фиксированные клавиши",
-    "Mouse port": "Порт мыши",
-    "Auto (last used)": "Авто (последнее)",
-    "Mouse": "Мышь",
-    "Pad 2": "Геймпад 2",
     "Quit the game": "Выйти из игры",
     "Restart the game": "Перезапустить игру",
     "Menu": "Меню",
@@ -2113,21 +2109,10 @@
     "Press: autofire on/off": "Нажать: автоогонь вкл/выкл",
     "F6: fixed key": "F6: фиксированная клавиша",
     "Keypad": "Клавиатура пульта",
-    "On-screen keypad": "Экранная клавиатура",
     "Gamepad %s  On-screen keypad": "Геймпад %s  Клавиатура",
     "A: press | B: close": "A: нажать | B: закрыть",
-    "Player 2: I J K L, U O, numeric pad keys": "Игрок 2: I J K L, U O, цифровой блок",
-    "Sound: %s": "Звук: %s",
-    "mono (built-in speaker)": "моно (встроенный динамик)",
-    "stereo (headphone jack)": "стерео (наушники)",
-    "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s",
-    "F2  Reduce sprite flicker (options)": "F2  Меньше мерцания (настройки)",
-    "Mouse port: mouse": "Порт мыши: мышь",
-    "Mouse port: pad 2": "Порт мыши: геймпад 2",
-    "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",
     "CPU speed: %s": "Скорость ЦП: %s",
     "Normal": "Обычная",
-    "Normal (this game)": "Обычная (эта игра)",
     "Light gun": "Световой пистолет",
     "No key": "Нет клавиши",
     "Joystick": "Джойстик",
@@ -2175,9 +2160,6 @@
     "No key pressed: back to borderless": "Клавиша не нажата: снова без рамки",
     "Keep %d Hz? Any key keeps it, else borderless in %d s": "Оставить %d Гц? Любая клавиша оставит, иначе без рамки через %d с",
     "Not with Variable refresh": "Не с переменной частотой",
-    "Yellow": "Жёлтая",
-    "Forward": "Вперёд",
-    "Reverse": "Назад",
     "Play": "Play",
     "In this game": "В этой игре",
     "Gun active: player %d (%s)": "Пистолет активен: игрок %d (%s)",
@@ -2260,5 +2242,31 @@
     "Higher: shorter swipe. 2 fingers: right": "Выше: короче свайп. 2 пальца: правая",
     "Bluetooth: turns on full mode": "Bluetooth: включает полный режим",
     "DirectInput loses the pad until reconnect": "DirectInput теряет его до переподключения"
+  },
+  "runtime:amiga": {
+    "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",
+    "Auto (last used)": "Авто (последнее)",
+    "Forward": "Вперёд",
+    "Mouse": "Мышь",
+    "Mouse port": "Порт мыши",
+    "Mouse port: mouse": "Порт мыши: мышь",
+    "Mouse port: pad 2": "Порт мыши: геймпад 2",
+    "Normal (this game)": "Обычная (эта игра)",
+    "Pad 2": "Геймпад 2",
+    "Reverse": "Назад",
+    "Yellow": "Жёлтая"
+  },
+  "runtime:coleco": {
+    "On-screen keypad": "Экранная клавиатура",
+    "Player 2: I J K L, U O, numeric pad keys": "Игрок 2: I J K L, U O, цифровой блок"
+  },
+  "runtime:cpc": {
+    "Sound: %s": "Звук: %s",
+    "mono (built-in speaker)": "моно (встроенный динамик)",
+    "stereo (headphone jack)": "стерео (наушники)"
+  },
+  "runtime:msx": {
+    "F2  Reduce sprite flicker (options)": "F2  Меньше мерцания (настройки)",
+    "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s"
   }
 }

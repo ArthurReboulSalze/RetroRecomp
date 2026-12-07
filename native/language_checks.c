@@ -18,6 +18,17 @@ int main(int argc,char **argv) {
     assert(rr_menu_text_width("\320\257")==5);
     assert(rr_menu_text_width("\303\251")==5);
     assert(rr_menu_text_width("\342")==5);
+    /* A word group's table (rr_words_add, stamps after 1.15.0 P4): searched after the shell's catalogue, once however often
+     * it is added, and the shell's words still found first. */
+    static const char *const group[][RR_LANGUAGE_COUNT]={{"Zz group word","Mot du groupe","Parola del gruppo","Palabra del grupo","Gruppenwort"}};
+    assert(!strcmp(rr_translate(1,"Zz group word",NULL),"Zz group word"));
+    rr_words_add(&group[0][0],1); rr_words_add(&group[0][0],1); rr_words_add(NULL,0);
+    assert(!strcmp(rr_translate(1,"Zz group word",NULL),"Mot du groupe"));
+    assert(!strcmp(rr_translate(4,"Zz group word",NULL),"Gruppenwort"));
+    assert(!strcmp(rr_translate(0,"Zz group word",NULL),"Zz group word"));
+    assert(!strcmp(rr_translate(1,"%s held",NULL),"%s maintenu"));
+    assert(!strcmp(rr_translate(1,"Not a word anywhere","Repli"),"Repli"));
+    rr_language_set(0);
     SDL_SetMainReady();assert(SDL_Init(SDL_INIT_VIDEO)==0);
     SDL_Surface *surface=SDL_CreateRGBSurfaceWithFormat(0,1024,384,32,SDL_PIXELFORMAT_ARGB8888);
     assert(surface);
@@ -32,6 +43,7 @@ int main(int argc,char **argv) {
         rr_language_set(id);
         assert(rr_language_get()==id);
         assert(id==0 || strcmp(rr_tr("Game paused"),"Game paused"));
+        assert(id==0 || strcmp(rr_tr("Zz group word"),"Zz group word"));     /* the group's word, translated as the shell's */
         int x=(id%4)*256,y=(id/4)*192;
         rr_menu_box(renderer,x,y,1,4,4,248,184,7,23,50,255);
         rr_menu_text(renderer,x,y,1,14,15,rr_language_name(id),38,215,255);

@@ -8,6 +8,7 @@ line ends. This module and `stamp_inputs` define the stamps and are themselves
 interface modules that no stamp hashes (see the docstring of `stamp_inputs`).
 The application version is presentation metadata, not a runtime ABI version.
 """
+import ast
 import dataclasses
 import hashlib
 import importlib
@@ -20,7 +21,7 @@ from types import CodeType
 from functools import lru_cache
 
 from .stamp_inputs import (  # noqa: F401  (re-exported: the tables used to live here)
-    ALL, BINARY_SUFFIXES, BUILD_MODULES, HOST_FILES, HOST_MODULES, HOST_NATIVE, HOST_PREFIXES,
+    ALL, BINARY_SUFFIXES, BUILD_MODULES, HOST_FILES, HOST_MODULES, HOST_NATIVE, HOST_NATIVE_PREFIXES, HOST_PREFIXES,
     INPUTS, INTERFACE_MODULES, JUDGE_MODULES, LEGACY_GAME_STAMPS, RAW_FILES, TEXT_SUFFIXES, VALUE_MODULES)
 from .systems import system_ids
 
@@ -30,11 +31,34 @@ SYSTEMS = frozenset(system_ids())
 # Names the algorithm in the seed of every stamp. A change of what a stamp
 # hashes, or of how, must bump it (a test pins the output on a synthetic input).
 # v3 (1 December 2026): judge modules leave the stamps, the profile modules are hashed by value, owners follow the builds.
-STAMP_LABEL = 'v3'
+# v4 (stamps after 1.15.0, P6; 7 December 2026): a module is hashed by its source's syntax tree (`source_form`), not by its
+# bytecode: a comment, a blank line or a moved line changes nothing, and Python 3.13 (Linux) and 3.14 (Windows) give the
+# same stamp. The frozen converter, which ships bytecode only, reads the forms packaging wrote from the same sources.
+STAMP_LABEL = 'v4'
+# The table of forms a frozen converter carries beside its bytecode (tools/prepare_publication.write_module_forms).
+FORMS_RESOURCE = 'module-forms.json'
+FORMS_SCHEMA = 1
 
 
-def legacy_game_stamps(system):
-    return tuple(LEGACY_GAME_STAMPS.get(system, ()))
+def stamp_units(system) -> tuple:
+    """The stamp units of one machine (retrorecomp/stamp_units.py, an interface module); () for a machine that is one unit."""
+    from .stamp_units import units
+    return units(system)
+
+
+def _unit(system, unit) -> str:
+    """The owner name a stamp of `system` (and its `unit`) is computed for. A machine with units has no whole-machine stamp:
+    asking for one, or for a unit it does not declare, is refused with the units named (a wrong stamp never passes quietly)."""
+    units = stamp_units(system)
+    if units and unit not in units:
+        raise ValueError(f'{system} has stamp units {", ".join(units)}: name one (got {unit or "none"})')
+    if not units and unit:
+        raise ValueError(f'{system} has no stamp units (got {unit})')
+    return f'{system}/{unit}' if unit else system
+
+
+def legacy_game_stamps(system, unit=''):
+    return tuple(LEGACY_GAME_STAMPS.get(_unit(system, unit), ()))
 
 
 def role(name):
@@ -43,7 +67,8 @@ def role(name):
         leaf = name.rsplit('.', 1)[-1]
         return 'host' if leaf in HOST_MODULES else 'build' if leaf in BUILD_MODULES else 'game'
     if name.startswith('native/'):
-        return 'host' if name[len('native/'):] in HOST_NATIVE else 'game'
+        native = name[len('native/'):]
+        return 'host' if native in HOST_NATIVE or native.startswith(HOST_NATIVE_PREFIXES) else 'game'
     if name in HOST_FILES or name.startswith(HOST_PREFIXES):
         return 'host'
     return 'game'
@@ -86,26 +111,70 @@ def code_fingerprint(code):
                                     separators=(',',':')).encode('ascii')).hexdigest()
 
 
+def source_form(source: bytes) -> str:
+    """The fingerprint of a module's source (stamp label v4): its syntax tree without line or column, every docstring left out
+    (module, class, function). Comments, blank lines and docstrings change nothing, nor a line that only shifts; the order of
+    statements is code (two functions swapped give another form), and any change of what the code does changes it. Every
+    string constant is written as its ascii() before the tree is dumped, so the running Python's Unicode tables (repr escapes
+    what they call unprintable) never change a form. The forms were the same on Python 3.13.5 and 3.14.5 for all 522
+    converter modules (7 December 2026); a new Python whose syntax tree changes moves every stamp once (docs/UPGRADES.md)."""
+    tree = ast.parse(source)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
+            first = node.body[0]
+            if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
+                node.body = node.body[1:] or [ast.Pass()]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            node.value = ascii(node.value)
+    return hashlib.sha256(ast.dump(tree, annotate_fields=True, include_attributes=False).encode('utf-8')).hexdigest()
+
+
+def module_source(root: Path, name: str) -> Path:
+    """The source file of module `name` below `root` (a package's is its __init__.py)."""
+    base = Path(root) / name.replace('.', '/')
+    return base / '__init__.py' if base.is_dir() else base.with_suffix('.py')
+
+
+@lru_cache(maxsize=1)
+def bundled_forms() -> dict:
+    """{module: form} the frozen converter carries (FORMS_RESOURCE); refused when absent or of another schema or label."""
+    from .paths import ASSETS
+    try:
+        data = json.loads((ASSETS / FORMS_RESOURCE).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise ValueError('Missing or unreadable module forms table: ' + FORMS_RESOURCE) from error
+    if not isinstance(data, dict) or data.get('schema') != FORMS_SCHEMA or data.get('label') != STAMP_LABEL or not isinstance(data.get('forms'), dict):
+        raise ValueError('Invalid module forms table: ' + FORMS_RESOURCE)
+    return data['forms']
+
+
+def forms_table(root: Path, modules) -> dict:
+    """The table packaging writes (FORMS_RESOURCE) from the public sources below `root`."""
+    return {'schema': FORMS_SCHEMA, 'label': STAMP_LABEL,
+            'forms': {name: source_form(module_source(root, name).read_bytes()) for name in sorted(modules)}}
+
+
 @lru_cache(maxsize=512)
 def _code_digest(name, size, modified):
     spec = importlib.util.find_spec(name)
     path = Path(spec.origin) if spec and spec.origin else None
-    # A source file can change twice within a pyc timestamp's one-second
-    # granularity. Compile the source bytes directly rather than trust pyc.
+    # From sources, the form of the file itself (never a pyc); frozen, the form packaging wrote from the same source.
     if path and path.is_file() and path.suffix == '.py':
-        code = compile(path.read_bytes(), '', 'exec', dont_inherit=True, optimize=0)
-    else:
-        code = spec.loader.get_code(name) if spec and hasattr(spec.loader, 'get_code') else None
-    if not isinstance(code, CodeType):
-        raise ValueError('Cannot fingerprint the compiler module: ' + name)
-    return code_fingerprint(code)
+        return source_form(path.read_bytes())
+    form = bundled_forms().get(name)
+    if not isinstance(form, str):
+        raise ValueError('Cannot fingerprint the compiler module (no source, not in the bundled forms): ' + name)
+    return form
 
 
-def manifest_names(system=None):
-    """The listed inputs (module names and file paths), all of them or one console's."""
+def manifest_names(system=None, unit=''):
+    """The listed inputs (module names and file paths), all of them or one console's (and, on a machine with stamp units,
+    one unit's: the machine's own inputs and that unit's)."""
+    own = _unit(system, unit) if system is not None else None
     names = set()
     for owner, listed in INPUTS.items():
-        if system is None or owner == ALL or system in owner:
+        if system is None or owner == ALL or system in owner or own in owner:
             names.update(listed)
     return sorted(names)
 
@@ -199,8 +268,8 @@ def value_fingerprint(name: str, system: str) -> str:
                                      separators=(',', ':')).encode('ascii')).hexdigest()
 
 
-def _module_inputs(system):
-    for name in manifest_names(system):
+def _module_inputs(system, unit=''):
+    for name in manifest_names(system, unit):
         if not name.startswith('retrorecomp'):
             continue
         if name.rsplit('.', 1)[-1] in INTERFACE_MODULES | JUDGE_MODULES:
@@ -216,8 +285,8 @@ def _module_inputs(system):
         yield name, _code_digest(name, stat.st_size if stat else 0, stat.st_mtime_ns if stat else 0)
 
 
-def _resource_names(system):
-    return [name for name in manifest_names(system) if not name.startswith('retrorecomp')]
+def _resource_names(system, unit=''):
+    return [name for name in manifest_names(system, unit) if not name.startswith('retrorecomp')]
 
 
 def _file_kind(name):
@@ -244,12 +313,12 @@ def _file_digest(path, size, modified, kind):
     return hashlib.sha256(_normalized(Path(path).read_bytes(), kind)).hexdigest()
 
 
-def state_native_files(system):
+def state_native_files(system, unit=''):
     """The files directly below native/ that fix one console's save-state layout or
     build signature: the listed ones it owns, nothing found on disk. Returns paths."""
     from .paths import ASSETS
     paths = []
-    for name in manifest_names(system):
+    for name in manifest_names(system, unit):
         if name.startswith('native/') and '/' not in name[len('native/'):]:
             path = ASSETS / name
             if not path.is_file():
@@ -258,12 +327,12 @@ def state_native_files(system):
     return paths
 
 
-def input_fingerprints(system):
+def input_fingerprints(system, unit=''):
     if system not in SYSTEMS:
         raise ValueError('Unknown compilation profile: ' + system)
     from .paths import ASSETS
-    inputs = list(_module_inputs(system))
-    for name in _resource_names(system):
+    inputs = list(_module_inputs(system, unit))
+    for name in _resource_names(system, unit):
         path = ASSETS / name
         if not path.is_file():
             raise ValueError('Missing listed compilation input: ' + name)
@@ -272,18 +341,19 @@ def input_fingerprints(system):
     return sorted(inputs)
 
 
-def engine_stamp(system):
-    value = hashlib.sha256(('console-inputs-%s:%s' % (STAMP_LABEL, system)).encode())
-    for name, fingerprint in input_fingerprints(system):
+def engine_stamp(system, unit=''):
+    value = hashlib.sha256(('console-inputs-%s:%s' % (STAMP_LABEL, _unit(system, unit))).encode())
+    for name, fingerprint in input_fingerprints(system, unit):
         value.update(name.encode('utf-8') + b'\0' + fingerprint.encode('ascii') + b'\0')
     return value.hexdigest()
 
 
-def role_stamps(system):
-    """Separate stamps of one console's game-side, host and build inputs."""
-    values = {part: hashlib.sha256(f'console-{part}-inputs-{STAMP_LABEL}:{system}'.encode())
+def role_stamps(system, unit=''):
+    """Separate stamps of one console's game-side, host and build inputs (of one of its stamp units, when it has units: the
+    seed then names 'machine/unit'; a machine without units hashes exactly what it did before units existed)."""
+    values = {part: hashlib.sha256(f'console-{part}-inputs-{STAMP_LABEL}:{_unit(system, unit)}'.encode())
               for part in ('game', 'host', 'build')}
-    for name, fingerprint in input_fingerprints(system):
+    for name, fingerprint in input_fingerprints(system, unit):
         values[role(name)].update(name.encode('utf-8') + b'\0' + fingerprint.encode('ascii') + b'\0')
     return {part: value.hexdigest() for part, value in values.items()}
 

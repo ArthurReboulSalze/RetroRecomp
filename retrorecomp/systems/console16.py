@@ -107,7 +107,7 @@ class SnesProfile(SystemProfile):
     # Circuits counted apart from the CPUs (snes_chips.py).
     cartridge_devices = ('superfx', 'dsp1', 'cx4', 'sa1', 'sdd1')
     quick_state_family = 'rr16'
-    capabilities = Capabilities(guns=('super_scope',), battery=True)
+    capabilities = Capabilities(guns=('super_scope', 'justifier'), battery=True)   # Lethal Enforcers' Justifier (guns16)
     feedback_kinds = frozenset({8, 9})
     fallback_display = 'opcodes'
     default_frames = 1200

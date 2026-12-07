@@ -5,9 +5,10 @@ inputs and switches, not a list of qualified games. The reading of the JSON is t
 """
 from functools import lru_cache
 from .capcom_catalogue import files as catalogue_files, load_catalogue
+from . import catalogue_pins
 
 RESOURCE = 'assets/konami-catalogue.json'
-SHA256 = 'f6e4ef05f3df2f3b23bc806924e6bbfe4967e9ac8c669f20c6c5c6ac7b3dfaaa'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 1024 * 1024
 LABEL = 'Konami'

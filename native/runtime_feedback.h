@@ -17,9 +17,12 @@ enum {
     RR_FB_ATARIST=24, RR_FB_N64=25, RR_FB_MSX=26, RR_FB_MSX2=27,
     /* Reserved together for 1.10.0, so that this header moves every stamp once: none of the four records yet. */
     RR_FB_ZXS=28, RR_FB_SG1000=29, RR_FB_COLECO=30, RR_FB_CPC=31,
-    /* The largest kind a profile may declare (feedback_kinds); a larger one is refused as garbage.
-     * tests/test_system_profiles.py checks it covers every profile. */
-    RR_FB_MAX_KIND=31
+    /* The largest kind a profile may declare (feedback_kinds); a larger one is refused as garbage. A record's kind is one byte.
+     * The names above are the last this shared header takes (stamps after 1.15.0, P3): a machine added later declares its
+     * numbers, 32 to 255, in its profile's feedback_kinds and names them in its own files, so that no other machine's game
+     * stamp moves. tests/test_system_profiles.py checks every profile fits under it, tests/test_stamp_growth.py that no name
+     * is added here. */
+    RR_FB_MAX_KIND=255
 };
 void rr_feedback_start(int gameplay);
 int rr_feedback_enabled(void);

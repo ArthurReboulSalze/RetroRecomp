@@ -103,7 +103,8 @@ class CompilationInputTests(unittest.TestCase):
         self.assertTrue(kit)
         for name in kit:
             self.assertEqual(inputs.role(name), 'host', name)
-        shell = [name for name in kit if '/adapters/' not in name]
+        # The adapters' word tables (native/hostkit/words) belong to their adapters' machines, not to the shell.
+        shell = [name for name in kit if '/adapters/' not in name and '/words/' not in name]
         # The Master System and the Game Gear share one adapter.
         files = {'x68': 'rrhk_x68k.inc', 'gg': 'rrhk_sms.c', 'gb': 'rrhk_gb.inc'}
         adapters = {system: name for system in shared for name in kit if name.endswith(files.get(system, f'rrhk_{system}.c'))}
@@ -233,7 +234,7 @@ class InputRoleTests(unittest.TestCase):
 
     def test_role_stamps_move_independently(self):
         names = [('native/retro_menu.c', 'a'), ('native/launcher.c', 'b')]
-        with patch('retrorecomp.compilation_inputs.input_fingerprints', side_effect=lambda system: list(names)):
+        with patch('retrorecomp.compilation_inputs.input_fingerprints', side_effect=lambda system, unit='': list(names)):
             before = inputs.role_stamps('sms')
             names[0] = ('native/retro_menu.c', 'changed menu')
             menu = inputs.role_stamps('sms')

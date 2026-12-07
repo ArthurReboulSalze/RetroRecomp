@@ -5,9 +5,10 @@ list of qualified games. The reading of the JSON and of the files a set loads is
 """
 from functools import lru_cache
 from .capcom_catalogue import files as catalogue_files, load_catalogue
+from . import catalogue_pins
 
 RESOURCE = 'assets/sys32-catalogue.json'
-SHA256 = 'c5af5e8734d48b2008eb0e31f97cde64290e9710ca96577f27af2b53423c06f1'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 MAME_REVISION = 'c73201ecb503da24faa6b3492e4353b9765da9d6'
 MAX_BYTES = 4 * 1024 * 1024
 REASONS = {

@@ -143,6 +143,23 @@ default changed on the base class moves the machines that keep it. What a profil
 generic lookups in `systems/lookup.py`, both hashed as code. One limit, by construction: changing a default from one empty
 value to another (None to an empty tuple) moves no stamp; the code that reads the field is where behaviour changes.
 
+**A published stamp moves only when the move is declared** (Arthur, 7 December 2026). `tests/test_published_stamps.py`
+compares the tree's stamps with those of the last release recorded in `assets/release-stamps.json` and fails on any
+(machine, role) that differs unless `tests/stamp_moves.json` lists it, with the release that ships the move, why, and the
+section of this page that tells it. The stamps are compared where the release computed them: schema 2 of the table records
+the platform and the Python per release (`recorded_with`; the releases before it: Windows, Python 3.14), the test is skipped
+on another platform and fails on Windows with another Python, and `tools/release_stamps.py --write` runs on Windows only.
+The arcade sets' catalogue records, in no stamp, are guarded the same way: the release records them in
+`tests/published_sets.json` (first with 1.15.0), and a moved record must be declared too (`sets` in the moves file, or its
+machine's game move). A machine the last release did not
+have is free. The file is the draft of the release's list of reconverted and upgraded machines and of `LEGACY_GAME_STAMPS`;
+`tools/release_stamps.py --write` empties it when it records the release. After 1.15.0, which may move every stamp once,
+adding a machine or a set moves nobody else, and a board added to a family moves no other board **once that family has
+stamp units** (P1: the machinery is in, see « Arcade families: stamp units inside a machine »; Konami and System 16/18 take
+units by their specialists, and until they do a new board of theirs moves every game of its machine).
+`tests/test_stamp_growth.py` adds a dummy of each kind and compares every other stamp; its Konami board test stays an
+expected failure until Konami has units.
+
 Eleven game inputs remain shared by every machine: `core`, `conversion_common`, `feedback`, `knowledge`, `library`,
 `path_profiles`, `resources`, `systems.hooks`, `systems.lookup` as code, `systems` and `systems.specs` by value (64 before).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
@@ -541,6 +558,138 @@ identity does not (the session files are untouched), so its qualified paths stay
 in one process and loads in another that has run no frame, on every authored program (no ROM). Proof on a real IPF game (Bomb Jack):
 the late-join self-test passes on the delay tier and on the rollback tier (3,000 frames: the newcomer's catch-up on this machine takes
 longer than 900), the six damaged images refused. A restart of the match after a late join is the multiplayer specialist's open point.
+
+## Arcade machines: a catalogue is hashed per set (next release)
+
+The eleven arcade catalogues (`assets/*-catalogue.json`: Neo Geo, CPS-1, CPS-2, Konami 68000, Konami GX400, System 16,
+System 18, System 24, System 32, X Board, Y Board) leave the stamps (`stamp_inputs.SLICED_FILES`; Arthur, 7 December 2026).
+Each game's request hashes instead the record of its own set (`retrorecomp/catalogue_record.py`, written by its machine's
+profile as `catalogue`): the set's row, its parent's, the entries of the catalogue's tables they name (boards, mappers,
+switch blocks, Kabuki keys, transitively; a CPS-2 set the CPS-1 boards and mappers it names), and the catalogue's plain values
+but its `source` and `notice`. The catalogues' SHA-256 pins move from the stamped `*_catalogue.py` modules to the unhashed
+`retrorecomp/catalogue_pins.py`; each file is still bundled, byte-pinned and checked when read.
+
+From then on a set added to a catalogue, or another set's row changed, moves no other set's game stamp (before, one set added
+moved every game of the machine twice, the file and the module that pinned it, and the CPS-1 catalogue also every CPS-2
+game, the System 16 and 18 ones each other's). A table entry changed moves the sets that read it (and a few more: the record is wider than what a conversion reads, a clone carries its
+parent's entries, never narrower); a new MAME revision
+still moves its family (the `MAME_REVISION` constant stays in its stamped module). `catalogue` is recorded in
+`freshness.GAME_KEYS_ADDED` (first written after 1.12.1).
+
+A receipt of 1.12.1 or before is compared without `catalogue`, which is right only while its machine's catalogue is the one
+that release had: `tests/test_sliced_files.py` pins the Neo Geo, CPS-1 and CPS-2 catalogues (unchanged since 1.12.0) for as
+long as their 1.12.0 game stamps are listed in `LEGACY_GAME_STAMPS`; changing one of them means dropping that machine from the
+list (its exports reconvert).
+
+**Moves:** the game stamps of the eleven machines once (1.15.0 moves them anyway). No generated code or executable changes.
+Proof: `tests/test_sliced_files.py` (per catalogue: a set appended moves no record, a set changed moves it and its clones, a
+table entry changed moves exactly its users, the pins equal the files and live in no stamped module, what the converter
+reads of a catalogue is a reviewed list), `tests/test_stamp_growth.py` (a set appended to each catalogue moves no other
+set's game stamp or record).
+
+## Every machine on the player shell: a feedback kind belongs to its machine (next release)
+
+`RR_FB_MAX_KIND` (`native/runtime_feedback.h`) goes from 31 to 255, the most a record's one-byte kind holds (Arthur, 7 December
+2026). All 31 numbers were taken, so the next machine with hints of its own would have edited that header, which is in the game
+stamp of every machine on the player shell. From now on the header takes no new name: a machine added later declares its
+numbers, 32 to 255, in its profile's `feedback_kinds` and names them in its own files, or shares a family's numbers and format
+(`FEEDBACK_FAMILIES`). A `.rrfb` file names its machine, and the reader checks a kind against that machine's profile only. The
+site reads each machine's kinds from the generated limits (`feedback.KINDS`), with no bound of its own. `feedback.py` no
+longer lists every machine's kinds in a comment, which a new machine would have edited.
+
+**Moves:** the game stamps of every machine on the player shell, once (the header and `feedback.py`; 1.15.0 moves them anyway).
+What a game records is unchanged. Proof: `tests/test_stamp_growth.py` (a kind above 31 fits, the header names none above 31, a
+record of kind 200 round-trips), `tests/test_system_profiles.py`.
+
+## Every machine on the player shell: a new machine's words and guns stay its own (next release)
+
+Two shared host files a new machine used to edit (Arthur, 7 December 2026; stamps after 1.15.0, P4 and P5):
+
+- **Game-menu words.** `rr_tr` searches the shell's catalogue, then the word tables the game's adapter names in its
+  `RrhkMachine` (`words`, `word_count`, registered by `rrhk_bind` through `rr_words_add`). A machine's own words go in the
+  locales' section `runtime:<group>`, which `tools/build_languages.py` writes to `native/hostkit/words/<group>.inc`, a host
+  input of the machines whose adapter includes it (`hostkit.stage` copies the table named after the adapter;
+  [HOST_KIT.md](HOST_KIT.md)). The 18 words only the Amiga, ColecoVision, Amstrad CPC and MSX adapters use (added on 3
+  December) move to their groups now, so that no later move shakes every host stamp; a test checks that no other file names
+  a group's word. The other words stay in the shell's catalogue.
+- **Guns in the executable's information.** `metadata.py` took the (machine, gun) pairs it accepts from a list that named the
+  Mega Drive, the Super Nintendo and the Mega-CD (5b4ddb7c moved every host stamp to add the Mega-CD); it now reads each
+  profile's `capabilities.guns` (the Super Nintendo's gains the Justifier, which it already took). The same 3,276 cases of
+  machine, gun and flags give the same result or the same refusal as before.
+  `tests/test_shared_names_no_machine.py` fails when a file every machine owns names a machine that the reviewed list (the
+  first consoles' branches) does not hold, and pins the base hooks of `systems/hooks.py`.
+
+**Moves:** every host stamp once (`retro_menu.c`, `runtime_i18n.h`, `runtime_catalog.inc`, `hostkit.h`, `rrhk_input.c`,
+`hostkit.py`, `metadata.py`)
+and the Super Nintendo's game stamp (its profile value); no quick-state key (they hash game-side files only). Already declared
+for 1.15.0. Proof:
+`tools/language_selftest.py` (a group's word translated after the shell's, added once, the shell's words first),
+`tests/test_languages.py`, `tests/test_stamp_growth.py` (a new machine's word table moves no other stamp).
+
+## Every machine: stamp label v4, a module is hashed by its syntax tree (next release)
+
+The stamp algorithm moves to **label v4** (`compilation_inputs.STAMP_LABEL`; stamps after 1.15.0, P6; the lead's go of 7
+December 2026). A converter module is no longer hashed by its compiled bytecode but by its source's syntax tree without
+line or column, every docstring left out (`compilation_inputs.source_form`):
+
+- a comment, a blank line, a docstring or a line that only shifts moves no stamp; the order of statements is code (two
+  functions swapped give another form), and any change of what the code does still moves its owners' stamps;
+- every string constant is written as its `ascii()` before the tree is dumped, so the running Python's Unicode tables (its
+  `repr` escapes what it calls unprintable: a character of Unicode 16 is printed by 3.14, escaped by 3.13) change no form;
+- the forms were the same on Python 3.13.5 and 3.14.5 for all 522 converter modules, so the Windows converter (Python 3.14)
+  and the Linux one (Python 3.13) give one stamp per machine, where bytecode gave two (`LEGACY_GAME_STAMPS` listed both).
+  `assets/release-stamps.json` records each release's platform, Python and label (`recorded_with`), and
+  `tests/test_published_stamps.py` compares a release of label v4 on every platform (a Linux run that disagreed would fail);
+  a new Python whose syntax tree differs moves every stamp once, and the release that changes Python declares it;
+- the frozen converter carries bytecode only: packaging writes the forms of every public module from the same public
+  sources into `module-forms.json` (schema 1, with the label), bundled at the executable's root
+  (`tools/prepare_publication.write_module_forms`, called by `tools/package.ps1` and `tools/package_linux.py`), and
+  `audit_executable` fails when it is missing or differs from the sources. A frozen module missing from the table, or a
+  missing table, is refused (ValueError), never hashed otherwise.
+
+`core.module_fingerprint` (the compiled-code caches and some runtime identities: the CPS-1 and Neo Geo state ABI, the
+16-bit quick-state key's Python part) stays bytecode-based: those identities still differ between the Windows and the Linux
+converters, as before; v4 is about the stamps.
+
+**Moves:** every stamp of every machine once (the label is in every seed), as 1.15.0 allows. No generated code or
+executable changes. Proof: `tests/test_module_forms.py` (comments, blank lines and docstrings move no form, a code change
+does; through the real stamps, a comment in a Mega Drive module moves nothing and a code change moves the Mega Drive's game
+stamp only; the table packaging writes gives, read as the frozen converter reads it, the same stamps as the sources for
+every machine), the pinned synthetic stamps of `tests/test_stamp_inputs.py`. The proof on a built executable (its
+`_compilation-stamps` equal to the sources') is made on the release build.
+
+## Arcade families: stamp units inside a machine (next release)
+
+A machine may now be cut into **stamp units** (Arthur, 7 December 2026; stamps after 1.15.0, P1): a board family whose boards
+are built from files of their own. The machinery ships in 1.15.0 and moves no stamp by itself (every machine's stamps are
+byte-identical before and after it); Konami (units at its four model files) and System 16/18 (16A, 16B, System 18) take
+units when their builds compile a unit's files only, each by its specialist.
+
+- `stamp_inputs.INPUTS` takes an owner `'machine/unit'` (`unit_owner`) beside a machine id: a file owned by the machine is
+  in every unit's stamps, one owned by `'konami/tmnt2'` in that unit's only, a chip shared with another machine lists both
+  (`('konami/base', 'gx400')`).
+- The units are declared in `retrorecomp/stamp_units.py`, an interface module in no stamp, never in the machine's profile
+  module, which is a code input of every unit (a board declared there would move them all): `UNITS[machine]` names the
+  catalogue row field that gives a set's board and maps each board to its unit; `BUILDS[machine]` names the function that
+  lists the native files a unit's build compiles. `freshness.request_parts` takes the unit of the set the request names
+  (`catalogue`: {'set', 'record'}) and that unit's stamps and `LEGACY_GAME_STAMPS` entry `'machine/unit'`; a set whose
+  board has no unit is refused. A new board adds its unit there and its own files: no other unit moves, and a set moved to
+  another unit is converted again, alone.
+- `tests/test_stamp_isolation.py` checks each unit: what its build compiles (with what that includes) is in its stamp, and
+  every file the unit owns is compiled by its build (`UnitCoverageTests`); every `'machine/unit'` owner names a declared unit.
+  `_compilation-stamps`, the quick-state key's files (`console16_state.state_layout_files`) and the multiplayer engine
+  identity (`simulation_identity.engine_files`) take the unit.
+- `compilation_inputs.role_stamps(system, unit)` (and `engine_stamp`, `manifest_names`, `input_fingerprints`): a machine
+  with units has no whole-machine stamp, and asking for one, or for an undeclared unit, is refused with the units named.
+- `assets/release-stamps.json` schema 2: one key per machine, or `'machine/unit'` per unit (`compatibility.stamp_keys`);
+  schema 1 (1.12.1) is still read. An export of a machine with units shows « compatible » only when every unit is.
+  `tools/release_stamps.py` and `tools/std_baseline.py` write per unit.
+
+Proof: `tests/test_stamp_growth.py` (a dummy machine with units: no whole-machine stamp, the units declared where no stamp
+reads them, a unit hashes the machine's files and its own, a new unit declared the real way (its line in `stamp_units.py`
+and its own file) moves no existing unit nor another machine, an edit moves exactly its owners, the request takes its
+unit's stamp and refuses a set without one, the release table holds one key per unit); `tests/test_stamp_isolation.py`
+(the unit coverage check and its negative control); every machine's stamps compared before and after.
 
 ## Konami 68000: the board of Run and Gun (next release)
 

@@ -22,6 +22,7 @@
 #include "hostkit/hostkit.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
+#include "hostkit/words/coleco.inc"   /* its own game-menu words (rr_words_add) */
 #include "display_settings.h"
 #include "hostkit/adapters/rrhk_keypad.inc"
 
@@ -160,6 +161,7 @@ const RrhkMachine *rrhk_adapter(void) {
    if (!adapter.actions) {
       memset(&adapter, 0, sizeof adapter);
       adapter.ini_section = L"ColecoVision"; adapter.console_name = "ColecoVision";
+      adapter.words = RR_WORDS_COLECO_ROWS; adapter.word_count = RR_WORDS_COLECO_COUNT;
       adapter.table_players = 2; adapter.players = s_players;
       adapter.actions = s_actions; adapter.action_count = C_ACTIONS;
       /* No Pause button: `start` names the first fire button, as the keypad's own check does. */

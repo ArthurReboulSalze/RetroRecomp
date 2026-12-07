@@ -45,6 +45,12 @@ RR16_FAMILY = tuple(profile.id for profile in ALL_PROFILES if profile.quick_stat
 HOST_KIT_FAMILY = tuple(profile.id for profile in ALL_PROFILES if profile.host_adapter)
 
 
+def unit_owner(machine: str, unit: str) -> str:
+    """The owner name of one stamp unit of a machine (declared in retrorecomp/stamp_units.py), as an owner tuple holds it:
+    'konami/tmnt2'."""
+    return f'{machine}/{unit}'
+
+
 def sharing(group: str) -> tuple:
     """The machines whose profile reuses one shared group of files (`SystemProfile.stamp_groups`)."""
     return tuple(profile.id for profile in ALL_PROFILES if group in profile.stamp_groups)
@@ -197,7 +203,13 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # no other console's stamp moves (docs/NEW_MACHINE.md).
                                'registry',
                                # The definition of the stamps: see the docstring above.
-                               'compilation_inputs', 'stamp_inputs', 'stamp_exclusions'))
+                               'compilation_inputs', 'stamp_inputs', 'stamp_exclusions',
+                               # The SHA-256 pins of the arcade catalogues (sliced files, see SLICED_FILES): checked when a
+                               # catalogue is read; a set's game stamp hashes its own record, never the whole file's pin.
+                               'catalogue_pins',
+                               # The stamp units of the machines that have them and each set's unit (stamps after 1.15.0, P1):
+                               # which stamps exist, never what a game is; a game's request holds its unit's stamps.
+                               'stamp_units'))
 
 # Modules that judge, never build (docs/UPGRADES.md, "Roles"): they decide whether an export is current, schedule and
 # organise conversions, say where files live, choose how long discovery runs, or record what happened, and put nothing into
@@ -404,6 +416,8 @@ HOST_NATIVE = frozenset((
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
     'hostkit/adapters/rrhk_boot_keys.h', 'hostkit/adapters/rrhk_cpc_keys.h')) | frozenset('hostkit/' + profile.host_adapter for profile in ALL_PROFILES
                                                     if profile.host_adapter)
+# The word tables of the machines' adapters (tools/build_languages.word_file): host, owned by the machines that include them.
+HOST_NATIVE_PREFIXES = ('hostkit/words/',)
 # No file outside the prefixes below is a host input any more: THIRD_PARTY_NOTICES.md, the complete public list of the converter
 # distribution, is embedded in no game since 1.7.3 (each game embeds the notices of its own components, notices.py).
 HOST_FILES = frozenset()
@@ -427,6 +441,13 @@ RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.js
                        'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch', 'native/scummvm/patches/0010-retrorecomp-style-order.patch', 'native/scummvm/LICENSE',
                        # Debian's libmad security patches, pinned by their SHA-256 in scummvm_build.LIBMAD_PATCHES.
                        'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch'))
+
+# Sliced files (stamps after 1.15.0, P2; Arthur, 7 December 2026): the arcade catalogues. A sliced file is in no machine's
+# stamp: each game's request hashes the record of its own set instead (`catalogue_record`: its row, its parent's, the table
+# entries they name; the profile's `request_identity` puts it in as `catalogue`), so a set added to a catalogue, or another
+# set's row changed, moves no other set. The file is still bundled, byte-pinned (RAW_FILES, `catalogue_pins`) and checked when
+# it is read. tests/test_sliced_files.py checks the records; tests/test_stamp_growth.py appends a set to each catalogue.
+SLICED_FILES = frozenset(name for name in RAW_FILES if name.endswith('-catalogue.json'))
 
 # Tracked files deliberately in no stamp: stamp_exclusions.py (an interface module, like this one).
 from .stamp_exclusions import NOT_INPUTS  # noqa: E402,F401
@@ -472,7 +493,9 @@ def _resolve(entries: dict) -> dict:
         elif isinstance(key, tuple) and any(':' in part for part in key):
             # A union of console ids and family or group names: in registration order.
             members = {member for part in key for member in ((part,) if ':' not in part else expand(part))}
-            owners = tuple(system for system in order if system in members)
+            # A stamp unit ('machine/unit') is kept, after its machine's place in the registration order.
+            owners = tuple(sorted(members, key=lambda member: (order.index(member.partition('/')[0])
+                                                               if member.partition('/')[0] in order else len(order), member)))
         elif isinstance(key, tuple):
             owners = key
         else:
@@ -852,7 +875,6 @@ INPUTS = _resolve({
         'retrorecomp.supernintendo',
     ),
     ('ng',): (
-        'assets/neogeo-catalogue.json',
         'native/neogeo_board_checks.c',
         'native/neogeo_code_view.inc',
         'native/neogeo_controls_checks.c',
@@ -909,6 +931,7 @@ INPUTS = _resolve({
         'native/amiga_whdload/rr_resload.c',
         'native/amiga_whdload/rr_resload.h',
         'native/hostkit/adapters/rrhk_amiga.inc',
+        'native/hostkit/words/amiga.inc',
         'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
@@ -963,6 +986,7 @@ INPUTS = _resolve({
         'native/msx_machine/msx_music.h',
         'native/msx_machine/msx_opll_state.inc',
         'native/hostkit/adapters/rrhk_msx.inc',
+        'native/hostkit/words/msx.inc',
         'native/msx_machine/msx_cart.c',
         'native/msx_machine/msx_glue.inc',
         'native/msx_machine/msx_machine.c',
@@ -1039,6 +1063,7 @@ INPUTS = _resolve({
     # The ColecoVision (experimental, developer only, in development): its converter modules, the cartridge reader, the BIOS check and
     # the conversion. Its profile module comes from the profile; the Z80 chain, the TMS9918A, the SN76489A and the gates from stamp_groups.
     ('coleco',): (
+        'native/hostkit/words/coleco.inc',      # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/coleco_machine/coleco_glue.inc',
         'native/coleco_machine/coleco_headless.inc',
         'native/coleco_machine/coleco_machine.c',
@@ -1058,6 +1083,7 @@ INPUTS = _resolve({
     # would make it a shared group). The game (cpc_player.c) is built by developers only so far: these move only the CPC's own
     # stamp.
     ('cpc',): (
+        'native/hostkit/words/cpc.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/cpc_machine/cpc_boot_input.h',
         'native/cpc_machine/cpc_bus.h',
         'native/cpc_machine/cpc_crtc.c',
@@ -1239,7 +1265,6 @@ INPUTS = _resolve({
         'retrorecomp.cps2_catalogue',
         'retrorecomp.cps2_crypt',
         'retrorecomp.cps2_tables',
-        'assets/cps1-catalogue.json',
         'native/cps1_cps2_board.inc',
         'native/cps1_host.c',
         'native/cps1_host.h',
@@ -1272,6 +1297,11 @@ INPUTS = _resolve({
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
+    # The record of one set of an arcade catalogue (its row, its parent's, the table entries they name), hashed in the request of
+    # each game of the machines that read a catalogue (SLICED_FILES).
+    ('ng', 'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+        'retrorecomp.catalogue_record',
+    ),
     # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones, the Sega System 16, 18 and 32 and the X Board.
     ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.capcom_catalogue',
@@ -1288,7 +1318,6 @@ INPUTS = _resolve({
     # Its bounded ZIP reading and its sound Z80 come from the shared groups its profile names (`stamp_groups`), its sound and I/O chips from the
     # neutral chips below.
     ('sys32',): (
-        'assets/sys32-catalogue.json',
         'native/sys32_machine/mame/corefloat.h',
         'native/sys32_machine/mame/emu.h',
         'native/sys32_machine/mame_v25/emu.h',
@@ -1339,8 +1368,6 @@ INPUTS = _resolve({
     # The Sega System 16 and System 18 (experimental, docs/SEGA_SYSTEM16.md): the catalogues and the romset reader. The profiles of both
     # machines and the reader share one module, so both own the two catalogues.
     ('sys16', 'sys18'): (
-        'assets/sys16-catalogue.json',
-        'assets/sys18-catalogue.json',
         'retrorecomp.sys16',
         'retrorecomp.sys16_catalogue',
         'retrorecomp.sys18_catalogue',
@@ -1418,7 +1445,6 @@ INPUTS = _resolve({
     ),
     # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).
     ('sys24',): (
-        'assets/sys24-catalogue.json',
         'native/sega_arcade/sega24_video.c',
         'native/sega_arcade/sega24_video.h',
         'native/sys24_board.c',
@@ -1431,7 +1457,6 @@ INPUTS = _resolve({
     ),
     # The Sega Y Board (in development, docs/SEGA_YBOARD.md).
     ('yboard',): (
-        'assets/yboard-catalogue.json',
         'native/sega_arcade/sega_ysprite.c',
         'native/sega_arcade/sega_ysprite.h',
         'native/yboard_board.c',
@@ -1442,7 +1467,6 @@ INPUTS = _resolve({
         'retrorecomp.yboard_catalogue',
     ),
     ('xboard',): (
-        'assets/xboard-catalogue.json',
         'native/sega_arcade/sega_road.c',
         'native/sega_arcade/sega_road.h',
         'native/sega_arcade/sega_xsprite.c',
@@ -1456,12 +1480,10 @@ INPUTS = _resolve({
     ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.
     ('cps2',): (
-        'assets/cps2-catalogue.json',
         'retrorecomp.cps2_knowledge',
     ),
     # Konami's GX400 family (experimental, in development, docs/KONAMI_GX400.md), and what it shares with the Konami 68000 boards.
     ('gx400',): (
-        'assets/gx400-catalogue.json',
         'native/gx400_machine/gx400_arcade.c',
         'native/gx400_machine/gx400_board.c',
         'native/gx400_machine/gx400_board.h',
@@ -1489,7 +1511,6 @@ INPUTS = _resolve({
     ),
     # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
     ('konami',): (
-        'assets/konami-catalogue.json',
         'native/konami_machine/er5911.c',
         'native/konami_machine/er5911.h',
         'native/konami_machine/k051960.c',

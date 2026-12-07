@@ -115,8 +115,19 @@ NO_BUILD_YET = {profile.id for profile in ALL_PROFILES
                 if profile.status == 'experimental' and profile.developer_only and not profile.host_adapter}
 
 
+def machine_names(system) -> set:
+    """What a machine's stamps list: of every unit of a machine that has units (retrorecomp/stamp_units.py), else its own.
+    Machine-level checks only; a unit's own coverage is checked unit by unit (UnitCoverageTests)."""
+    return {name for unit in (inputs.stamp_units(system) or ('',)) for name in inputs.manifest_names(system, unit)}
+
+
+def unit_stamps(system) -> dict:
+    """{unit: role stamps} of one machine ('' for a machine without units)."""
+    return {unit: inputs.role_stamps(system, unit) for unit in (inputs.stamp_units(system) or ('',))}
+
+
 def owners_of(name) -> set:
-    return {system for system in inputs.SYSTEMS if name in inputs.manifest_names(system)}
+    return {system for system in inputs.SYSTEMS if name in machine_names(system)}
 
 
 def listed_native() -> set:
@@ -235,13 +246,13 @@ def reached(system: str, listed: set) -> set:
     import retrorecomp.hostkit as hostkit
     profile = get_profile(system)
     roots = {name for name, systems in UNNAMED_ROOTS.items() if system in systems}
-    for name in inputs.manifest_names(system):
+    for name in machine_names(system):
         if name.startswith('retrorecomp.') and name not in stamp_inputs.VALUE_MODULES:
             roots |= module_references(name, listed)
     if profile.host_adapter:
         roots.add('native/hostkit/' + profile.host_adapter)
     # Its check harnesses are built by its self-tests: what only they include is still this machine's.
-    roots |= {name for name in inputs.manifest_names(system) if name in listed and '_checks.' in name}
+    roots |= {name for name in machine_names(system) if name in listed and '_checks.' in name}
     seen = _closure(roots, listed)
     if compiles_the_shell(system, seen):
         seen = _closure(seen | {'native/hostkit/' + name for name in (*hostkit.HEADERS, *hostkit.SHELL, *hostkit.SHELL_INCLUDED)},
@@ -339,8 +350,10 @@ class NativeOwnershipTests(unittest.TestCase):
         tree = ast.parse(Path(stamp_inputs.__file__).read_text(encoding='utf-8'))
         call = next(node for node in ast.walk(tree)
                     if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == '_resolve')
-        keys = [ast.unparse(key) for key in call.args[0].keys]
-        self.assertEqual(sorted({key for key in keys if keys.count(key) > 1}), [])
+        # Compared by value, not by spelling: a key written another way that names the same owners (a name and its value,
+        # (*RR16_FAMILY,) and the literal tuple) replaces the first entry just the same.
+        keys = [eval(compile(ast.Expression(key), 'stamp_inputs', 'eval'), vars(stamp_inputs)) for key in call.args[0].keys]
+        self.assertEqual([key for index, key in enumerate(keys) if key in keys[:index]], [])
 
     def test_the_former_shared_runtime_has_its_real_owners(self):
         # The shell family (profiles: every machine but a `standalone_player`) is the set of machines whose build compiles the
@@ -446,11 +459,13 @@ class OneMachineMovesOneStampTests(unittest.TestCase):
         self.addCleanup(patched.stop)
 
     def games(self):
-        return {system: inputs.role_stamps(system)['game'] for system in sorted(inputs.SYSTEMS)}
+        # Keyed by machine, or 'machine/unit' for each unit of a machine that has units.
+        return {f'{system}/{unit}' if unit else system: stamps['game'] for system in sorted(inputs.SYSTEMS)
+                for unit, stamps in unit_stamps(system).items()}
 
     def own_file(self, system):
         """A listed game file only this machine owns, if it has one."""
-        for name in inputs.manifest_names(system):
+        for name in machine_names(system):
             if (not name.startswith('retrorecomp.') and inputs.role(name) == 'game'
                     and owners_of(name) == {system}):
                 return name
@@ -489,7 +504,8 @@ class OneMachineMovesOneStampTests(unittest.TestCase):
 
 class ProfileFieldTests(unittest.TestCase):
     def stamps(self):
-        return {system: inputs.role_stamps(system) for system in sorted(inputs.SYSTEMS)}
+        return {f'{system}/{unit}' if unit else system: stamps for system in sorted(inputs.SYSTEMS)
+                for unit, stamps in unit_stamps(system).items()}
 
     def test_a_field_added_to_the_base_class_with_an_empty_default_moves_no_stamp(self):
         before = self.stamps()
@@ -695,6 +711,47 @@ class SharedByAllTests(unittest.TestCase):
             'retrorecomp.library', 'retrorecomp.path_profiles', 'retrorecomp.resources', 'retrorecomp.systems',
             'retrorecomp.systems.hooks', 'retrorecomp.systems.lookup', 'retrorecomp.systems.specs'})
 
+
+
+def unit_coverage_problems(system: str, build_files) -> list:
+    """For a machine with stamp units: what a unit's build compiles (`build_files(unit)`, the native files it stages or
+    compiles, and what they include) that its stamp does not list, and the files a unit owns that its build never uses.
+    Either would let a unit's game change without its stamp moving, or move a unit for nothing."""
+    listed = listed_native()
+    problems = []
+    for unit in inputs.stamp_units(system):
+        stamp = set(inputs.manifest_names(system, unit))
+        used = _closure(set(build_files(unit)), listed) | {name for name in build_files(unit) if name not in listed}
+        problems += [(system, unit, 'compiled, not in its stamp', name) for name in sorted(used - stamp)]
+        own = {name for owners, names in inputs.INPUTS.items() if isinstance(owners, tuple)
+               and f'{system}/{unit}' in owners for name in names if name.startswith('native/')}
+        problems += [(system, unit, 'owned, never compiled', name) for name in sorted(own - used)]
+    return problems
+
+
+class UnitCoverageTests(unittest.TestCase):
+    def test_every_unit_s_stamp_covers_what_its_build_compiles(self):
+        from retrorecomp import stamp_units
+        for system in stamp_units.UNITS:
+            with self.subTest(system):
+                self.assertIn(system, stamp_units.BUILDS, 'a machine with units names the build of each unit')
+                module, _, function = stamp_units.BUILDS[system].partition(':')
+                self.assertEqual(unit_coverage_problems(system, getattr(importlib.import_module(module), function)), [])
+
+    def test_the_check_sees_a_unit_file_compiled_by_another_unit(self):
+        from retrorecomp import stamp_units
+        files = {('dummyu',): ('native/dummyu_trunk.c',), ('dummyu/a',): ('native/dummyu_a.c',),
+                 ('dummyu/b',): ('native/dummyu_b.c',)}
+        builds = {'a': ['native/dummyu_trunk.c', 'native/dummyu_a.c'], 'b': ['native/dummyu_trunk.c', 'native/dummyu_b.c']}
+        with patch.dict(stamp_units.UNITS, {'dummyu': ('board', {'A': 'a', 'B': 'b'})}), \
+                patch.object(inputs, 'INPUTS', {**inputs.INPUTS, **files}):
+            self.assertEqual(unit_coverage_problems('dummyu', builds.__getitem__), [])
+            builds['a'].append('native/dummyu_b.c')          # unit a's build compiles b's board: its stamp would not see it
+            self.assertEqual(unit_coverage_problems('dummyu', builds.__getitem__),
+                             [('dummyu', 'a', 'compiled, not in its stamp', 'native/dummyu_b.c')])
+            builds['b'].remove('native/dummyu_b.c')
+            self.assertIn(('dummyu', 'b', 'owned, never compiled', 'native/dummyu_b.c'),
+                          unit_coverage_problems('dummyu', builds.__getitem__))
 
 if __name__ == '__main__':
     unittest.main()

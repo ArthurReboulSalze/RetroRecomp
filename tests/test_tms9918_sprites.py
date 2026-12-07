@@ -22,7 +22,8 @@ def native(name: str) -> str:
 class SharedOptionTests(unittest.TestCase):
     def test_one_text_for_the_adapters_that_offer_it(self):
         for machine in MACHINES:
-            self.assertEqual(hostkit.adapter_includes(machine), [PIECE], machine)
+            self.assertEqual([name for name in hostkit.adapter_includes(machine) if not name.startswith('words/')], [PIECE],
+                             machine)
         for adapter in ('rrhk_sms.c', 'rrhk_sg1000.inc', 'rrhk_coleco.inc'):
             text = native(f'hostkit/adapters/{adapter}')
             self.assertIn('#include "hostkit/adapters/rrhk_sprite_option.inc"', text, adapter)

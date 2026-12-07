@@ -57,6 +57,66 @@ class LanguageTests(unittest.TestCase):
         self.assertIn(b'"Schliessen"',catalogue)
         self.assertFalse((ASSETS/'native/runtime_glyphs.inc').exists())
 
+    def test_word_groups_are_generated_from_their_sections(self):
+        # A machine's own game-menu words (stamps after 1.15.0, P4): the locales' section runtime:<group> becomes
+        # native/hostkit/words/<group>.inc, a table of its own, and no file there is anything else.
+        import sys
+        sys.path.insert(0, str(ASSETS / 'tools'))
+        import build_languages
+        data={code:catalog(code) for code in LANGUAGES[1:]}
+        groups=build_languages.word_groups(data)
+        folder=ASSETS/'native/hostkit/words'
+        found=sorted(path.name for path in folder.glob('*')) if folder.is_dir() else []
+        self.assertEqual(found,sorted(Path(build_languages.word_file(group)).name for group in groups))
+        for group in groups:
+            self.assertEqual((ASSETS/build_languages.word_file(group)).read_bytes(),
+                             build_languages.group_table(data,group).encode('ascii'),group)
+        # A group's table: its own rows, sorted, the same shape as the shell's catalogue.
+        sample={code:{**value,'runtime:dummy16':{'Zz group word':'Mot du groupe' if code=='fr' else 'Zz group word'}}
+                for code,value in data.items()}
+        self.assertEqual(build_languages.word_groups(sample),sorted([*groups,'dummy16']))
+        table=build_languages.group_table(sample,'dummy16')
+        self.assertIn('static const char *const rr_words_dummy16[][5] = {',table)
+        self.assertIn('{"Zz group word","Mot du groupe","Zz group word","Zz group word","Zz group word"},',table)
+        clash={code:{**value,'runtime:dummy16':{'Game paused':'x'}} for code,value in data.items()}
+        with self.assertRaises(AssertionError):
+            build_languages.group_table(clash,'dummy16')
+
+    def test_a_group_word_is_used_by_its_adapter_only(self):
+        # A word of a group table is found only once its adapter has registered the table (rrhk_bind): named anywhere else, it
+        # would stay in English there. Each group is named after an adapter (native/hostkit/adapters/rrhk_<group>.*), which
+        # includes its table and registers it, and no other file names one of its words.
+        import sys
+        sys.path.insert(0, str(ASSETS / 'tools'))
+        import build_languages
+        data={code:catalog(code) for code in LANGUAGES[1:]}
+        groups=build_languages.word_groups(data)
+        self.assertEqual(set(groups),{'amiga','coleco','cpc','msx'})
+        sources=[path for path in (*(ASSETS/'native').rglob('*'),*(ASSETS/'retrorecomp').rglob('*.py'),*(ASSETS/'tools').rglob('*.py'))
+                 if path.is_file() and path.suffix in ('.c','.h','.inc','.cpp','.py') and 'words' not in path.parts
+                 and path.name!='runtime_catalog.inc']
+        def code(path):
+            # C comments are not uses (hostkit.h quotes an adapter's values in one).
+            text=path.read_text(encoding='utf-8',errors='replace')
+            return text if path.suffix=='.py' else re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',text,flags=re.S))
+        texts={path:code(path) for path in sources}
+        for group in groups:
+            adapters=sorted((ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'))
+            self.assertEqual(len(adapters),1,group)
+            adapter=texts[adapters[0]]
+            self.assertIn(f'#include "hostkit/words/{group}.inc"',adapter)
+            self.assertIn(f'RR_WORDS_{group.upper()}_ROWS',adapter)
+            self.assertIn(f'RR_WORDS_{group.upper()}_COUNT',adapter)
+            for word in data['fr']['runtime:'+group]:
+                literal=json.dumps(word) if adapters[0].suffix!='.py' else None
+                users=sorted(str(path.relative_to(ASSETS)) for path,text in texts.items()
+                             if literal in text or repr(word) in text)
+                self.assertEqual(users,[str(adapters[0].relative_to(ASSETS))],(group,word))
+        # Every adapter that registers a table registers its own.
+        for path in (ASSETS/'native/hostkit/adapters').glob('rrhk_*'):
+            for group in re.findall(r'RR_WORDS_([A-Z0-9_]+)_ROWS',texts.get(path,'')):
+                self.assertEqual(path.stem,'rrhk_'+group.lower())
+
     def test_process_font_subsets_are_small_and_valid(self):
         coverage=json.loads((ASSETS/'assets/font-coverage.json').read_text(encoding='ascii'))
         text=''.join(LANGUAGE_NAMES)+''.join(''.join(pair) for pair in STRINGS.values())

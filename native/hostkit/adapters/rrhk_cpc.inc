@@ -25,6 +25,7 @@
 #include "hostkit/hostkit.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
+#include "hostkit/words/cpc.inc"   /* its own game-menu words (rr_words_add) */
 #include "display_settings.h"
 #include "rrhk_boot_keys.h"
 #include "rrhk_cpc_keys.h"
@@ -284,6 +285,7 @@ const RrhkMachine *rrhk_adapter(void) {
       RrhkMachine *t = &machine_table;
       memset(t, 0, sizeof *t);
       t->ini_section = L"CPC"; t->console_name = "Amstrad CPC";
+      t->words = RR_WORDS_CPC_ROWS; t->word_count = RR_WORDS_CPC_COUNT;
       t->table_players = 2; t->players = c_players;
       t->actions = c_actions; t->action_count = C_ACTIONS;
       t->up = C_UP; t->down = C_DOWN; t->left = C_LEFT; t->right = C_RIGHT; t->start = C_START;

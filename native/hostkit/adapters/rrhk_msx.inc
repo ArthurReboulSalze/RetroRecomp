@@ -12,6 +12,7 @@
 #include "hostkit/hostkit.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
+#include "hostkit/words/msx.inc"   /* its own game-menu words (rr_words_add) */
 #include "display_settings.h"
 #include <math.h>
 
@@ -294,6 +295,7 @@ const RrhkMachine *rrhk_adapter(void) {
    if (!machine.actions) {
       memset(&machine, 0, sizeof machine);
       machine.ini_section = L"MSX"; machine.console_name = "MSX";
+      machine.words = RR_WORDS_MSX_ROWS; machine.word_count = RR_WORDS_MSX_COUNT;
       machine.table_players = 2; machine.players = m_players;
       machine.actions = m_actions; machine.action_count = M_ACTIONS;
       machine.up = M_UP; machine.down = M_DOWN; machine.left = M_LEFT; machine.right = M_RIGHT; machine.start = M_START;
