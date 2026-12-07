@@ -3,8 +3,8 @@
 ## Shared F3 filters
 
 Every 2D machine on the host kit cycles through **Sharp pixels**, **Scale2x**, **xBR smooth**, **Light scanlines**,
-**Strong scanlines**, then the [CRT and LCD looks](#crt-and-lcd-looks): each CRT style from the lightest to the strongest
-(Light, Sharp, Soft, Arcade), flat then curved, then the LCD screen on a handheld (the order Arthur chose for the next
+**Strong scanlines**, then the [CRT and LCD looks](#crt-and-lcd-looks): each CRT style in Arthur's order
+(Light, Soft, Sharp, Arcade), flat then curved, then the LCD screen on a handheld (the order Arthur chose for the next
 release; before it: sharp, Scale2x, scanlines, xBR, CRT flat, CRT curved, LCD). The 3D machines (PlayStation, Nintendo 64)
 offer the same looks without Scale2x and xBR on their graphics page (since 1.11.1: Scale2x and xBR are pixel-art filters).
 The light scanlines are the strong ones at a third of the darkness. On every machine, the scanlines draw no dark lines on a picture of more than 300 lines (interlaced and high-resolution modes),

@@ -810,12 +810,15 @@ X68000 too, without asking again**.
       his pick of 6 December 2026) (`rr_scanline_alpha_at`; the same formula at 85 gives the
       shell's strong scanlines exactly, 6 pictures of three games at 1080p and 4K, 0 pixel apart). F3 walks **looks**
       (`retro_menu.h` `rr_menu_look_*`), each a filter and, for a CRT look, the style it sets, in Arthur's order: sharp,
-      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles from the lightest to the strongest, each flat then
-      curved (Light, Sharp, Soft, Arcade: the plain picture's mean brightness kept on the three games, 91-96 %, 68-77 %,
-      66-75 %, and Arcade with the strongest mask and gaps), then the LCD screen on a handheld, then sharp again. The 3D
+      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles, each flat then curved, in the order Arthur set on
+      7 December 2026: Light, Soft, Sharp, Arcade (the plain picture's mean brightness kept on the three games: Light 91-96 %,
+      Soft 66-75 %, Sharp 68-77 %, Arcade with the strongest mask and gaps), then the LCD screen on a handheld, then sharp again. The 3D
       machines' Filter row walks the same looks without Scale2x and xBR. The CRT style row stays; the look F3 stands on is
-      found from the filter and the style (`rr_menu_look_at`), so a style chosen on the row is kept until F3 moves on. Filter 7
-      is unknown to an earlier export, which shows sharp pixels.
+      found from the filter and the style (`rr_menu_look_at`), so a style chosen on the row is kept until F3 moves on. Since
+      7 December 2026 (Arthur, on Alex Kidd) the row walks the styles in F3's order too, Light, Soft, Sharp, Arcade (it went
+      by the stored numbers, Light last): `rr_menu_style_step` reads that order from the same table, no list of its own. The
+      self-test's look-order script walks F3, the Filter row and the style row, both ways where they have two, on a 2D machine,
+      a handheld and a 3D machine. Filter 7 is unknown to an earlier export, which shows sharp pixels.
     * **LCD style** (`lcd_style`: 0 real screen, 1 grid), a row on the handhelds only. Filter 6 is now named « LCD screen ».
       **Real screen** draws the machine's panel (`RrhkMachine.lcd_panel`, `RRHK_PANEL_*`): a colour TFT (Game Boy Color,
       Game Boy Advance; the default when a machine names none) with a dark matrix and R G B columns in each cell; the Game

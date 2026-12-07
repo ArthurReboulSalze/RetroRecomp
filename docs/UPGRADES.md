@@ -756,11 +756,18 @@ F10 now writes the picture the player sees: the game's area of the window, at it
 read its frame back, and the only way in a build with `RRHK_SHOT_RAW`. `rrhk_shot.inc`, `rrhk_video.c` and `hostkit_internal.h` move the **host**
 stamp of every machine on the kit.
 
+## Every machine on the kit: the CRT style row in F3's order (next release)
+
+F3's CRT styles and the options' **CRT style** row now go Light, Soft, Sharp, Arcade, both ways (Arthur, 7 December 2026;
+[HOST_KIT D35](HOST_KIT.md#d35)): F3 had Sharp before Soft, and the row went by the stored numbers, Light last. Presentation only:
+`filter` and `crt_style` keep their numbers, so a saved style means the same style; quick states hold neither.
+**Stamps:** `retro_menu.h` and the shell (`rrhk_input.c`, `rrhk_events.c`) move the **host** stamp of every machine on the kit.
+
 ## Every machine on the kit: light scanlines, and F3 in a new order (next release)
 
 F3 gains **Light scanlines**, the scanlines at a third of their darkness (filter 7); the scanlines of before are named **Strong
 scanlines**. F3 now goes: sharp, Scale2x, xBR, light scanlines, strong scanlines, then CRT flat and CRT curved in each style from
-the lightest to the strongest (Light, Sharp, Soft, Arcade), then the LCD screen on a handheld (Arthur's order; [VIDEO.md](VIDEO.md#shared-f3-filters),
+the lightest to the strongest (Light, Sharp, Soft, Arcade; Light, Soft, Sharp, Arcade since 7 December 2026, below), then the LCD screen on a handheld (Arthur's order; [VIDEO.md](VIDEO.md#shared-f3-filters),
 [HOST_KIT D35](HOST_KIT.md#d35)). Presentation only.
 
 - **Saved settings keep their meaning:** `[<Console>.Video] filter` keeps its numbers; 7 is new, and an earlier export reads it as sharp
