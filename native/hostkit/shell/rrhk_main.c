@@ -311,6 +311,11 @@ static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_
         fprintf(stderr, "[host] video driver %s: no window (SDL: %s)\n", video_driver(), SDL_GetError());
         return false;
     }
+    {   /* a test run's capture at a given size (RETRORECOMP_HOST_TEST_WINDOW=<w>x<h>): the same output for every machine compared */
+        const char *size = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_WINDOW") : NULL;
+        int w = 0, h = 0;
+        if (size && sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) SDL_SetWindowSize(r->win, w, h);
+    }
     if (m->window_icon) m->window_icon(r->win); else rr_set_window_icon(r->win);
     if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
     restore_window();

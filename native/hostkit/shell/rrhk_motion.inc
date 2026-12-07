@@ -24,7 +24,8 @@
 #define MOTION_USED_RAD 0.002        /* turned this much since the last read: the gyro was used (not its noise) */
 #define GYRO_PICTURE_RAD 0.349       /* speed 5: a turn of 20 degrees crosses the picture's width */
 #define GYRO_COUNTS_RAD 573.0        /* speed 5: 10 mouse counts a degree */
-#define TOUCH_PICTURE 0.5            /* speed 5: a swipe across the touchpad moves half the picture's width */
+#define TOUCH_PICTURE 1.25           /* speed 5: a swipe across four fifths of the touchpad crosses the picture's width (Arthur, 7 December
+                                      * 2026, Shooting Gallery: half the width a swipe, as before, made him swipe twice) */
 #define TOUCH_COUNTS 320.0           /* speed 5: a swipe across is 320 mouse counts */
 #define TOUCH_ASPECT 0.45            /* a DualShock 4's touchpad: its height over its width (SDL gives both from 0 to 1) */
 
@@ -56,7 +57,9 @@ typedef struct {
     int rest_count;
     bool down[2];                    /* the two fingers a touchpad reports */
     float fx[2], fy[2];
-    double touch_x, touch_y;         /* their movement since the last read, in widths of the touchpad */
+    double touch_x, touch_y;         /* their movement since the last frame, in widths of the touchpad */
+    double touch_prev_x, touch_prev_y;   /* the frame before's (the two frames' average is given: see rrhk_motion_sync) */
+    double touch_ready_x, touch_ready_y; /* given, not read yet */
     int click;                       /* the click going on: 0 none, 1 with one finger, 2 with two */
     double rest_x, rest_y;           /* mouse counts not given yet */
     bool recentre_held;
@@ -184,6 +187,13 @@ void rrhk_motion_sync(void) {
             }
         }
         if (!s->active) { s->yaw = s->pitch = s->touch_x = s->touch_y = 0; s->rest_x = s->rest_y = 0; }
+        /* The touchpad scans at its own rate, not the frames': one frame gets two of its readings, the next none, and the crosshair
+         * moved by jerks (Arthur, 7 December 2026). Each frame gives the average of this frame's movement and the last one's: the same
+         * distance in all, half a frame later (about 8 ms at 60 frames a second), evenly. The gyro, read 250 times a second, is not. */
+        s->touch_ready_x += (s->touch_x + s->touch_prev_x) / 2; s->touch_ready_y += (s->touch_y + s->touch_prev_y) / 2;
+        s->touch_prev_x = s->touch_x; s->touch_prev_y = s->touch_y;
+        s->touch_x = s->touch_y = 0;
+        if (!s->active) s->touch_prev_x = s->touch_prev_y = s->touch_ready_x = s->touch_ready_y = 0;
     }
 }
 
@@ -205,7 +215,7 @@ static bool motion_used(int p) {
     if (p < 0 || p >= RRHK_MAX_PLAYERS || !motion[p].active) return false;
     const Motion *s = &motion[p];
     return (gyro_counts(p) && (SDL_fabs(s->yaw) > MOTION_USED_RAD || SDL_fabs(s->pitch) > MOTION_USED_RAD)) ||
-           (rrhk.touchpad > 0 && (s->touch_x || s->touch_y)) || motion_click(p);
+           (rrhk.touchpad > 0 && (s->touch_ready_x || s->touch_ready_y || s->touch_x || s->touch_y)) || motion_click(p);
 }
 /* The movement since the last read, then forgotten: turned (radians, x to the right and y down on the screen) and slid (touchpad
  * widths), each by its row's speed (5 is 1). */
@@ -217,8 +227,8 @@ static void motion_take(int p, double *turn_x, double *turn_y, double *slide_x, 
         *turn_x = -s->yaw * rrhk.gyro / 5.0;
         *turn_y = (rrhk.gyro_invert ? s->pitch : -s->pitch) * rrhk.gyro / 5.0;
     }
-    if (s->active && rrhk.touchpad > 0) { *slide_x = s->touch_x * rrhk.touchpad / 5.0; *slide_y = s->touch_y * rrhk.touchpad / 5.0; }
-    s->yaw = s->pitch = s->touch_x = s->touch_y = 0;
+    if (s->active && rrhk.touchpad > 0) { *slide_x = s->touch_ready_x * rrhk.touchpad / 5.0; *slide_y = s->touch_ready_y * rrhk.touchpad / 5.0; }
+    s->yaw = s->pitch = s->touch_ready_x = s->touch_ready_y = 0;
 }
 static void motion_drop(int p) { double a, b, c, d; motion_take(p, &a, &b, &c, &d); }
 /* A gun's crosshair: the movement in picture pixels (a picture `width` wide). */
