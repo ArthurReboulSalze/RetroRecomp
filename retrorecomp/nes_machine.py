@@ -121,7 +121,7 @@ def _machine(source: str, *, fast_ppu: bool = True, fast_apu: bool = True) -> st
             '    hw.data_bus = value;\n    hw.internal_bus = value;\n}',
             '    /* $4018-$401F: the 2A03\'s test registers, not connected on a console. */\n'
             '    hw.data_bus = value;\n    hw.internal_bus = value;\n'
-            '    if (addr >= 0x4020 && rr_ppu_lazy) rr_ppu_room_update();\n}')
+            '    if (RR_NES_MAPPER == 4 && addr >= 0x4020 && rr_ppu_lazy) rr_ppu_room_update();\n}')
         source = replace_once(source, '    hw.tick = 1;\n}\n', '    hw.tick = 1;\n    rr_ppu_lazy_reset();\n}\n')
         for signature in ('const uint16_t *cyc_frame_index(void) {', 'const uint32_t *cyc_frame_argb(void)\n{',
                           'uint64_t cyc_mem_state_hash(void)\n{', 'void cyc_mem_state_dump(void *file)\n{',
@@ -136,9 +136,10 @@ def _machine(source: str, *, fast_ppu: bool = True, fast_apu: bool = True) -> st
             'static void hw_cycle_start_loop(uint16_t addr, HwCycleKind kind, bool ticks_done);\n'
             'void hw_cycle_start(uint16_t addr, HwCycleKind kind)\n{\n'
             '    if (!RR_NES_PAL && hw.tick == 1 && rr_ppu_lazy && rr_ppu_due + 6u < rr_ppu_room &&\n'
-            '        hw.cycles < rr_ppu_deadline) {\n'
+            '        (RR_NES_MAPPER != 4 || hw.cycles < rr_ppu_deadline)) {\n'
             '        hw.cpu_addr = addr;\n        hw.cpu_reading = kind == HW_READ;\n        hw_dma_stalls = 0;\n'
-            '        rr_ppu_edges(5u + (hw.align & 1u));   /* (1 + odd) + (2 - odd) + (2 + odd) edges */\n'
+            '        if (RR_NES_MAPPER == 4) rr_ppu_edges(5u + (hw.align & 1u));   /* (1 + odd) + (2 - odd) + (2 + odd) edges */\n'
+            '        else rr_ppu_due += 5u + (hw.align & 1u);\n'
             '        sample_nmi();\n        apu_sample_irq();\n        hw.tick = 0;\n        hw.pal_bus_pending = 1;\n'
             '        if (!dma_wants_cycle()) return;\n        hw_cycle_start_loop(addr, kind, true);\n        return;\n    }\n'
             '    hw_cycle_start_loop(addr, kind, false);\n}\n\n'
@@ -612,11 +613,13 @@ extern uint64_t rr_ppu_edge_cycle[RR_PPU_EDGE_RING];
 extern unsigned rr_ppu_edge_head, rr_ppu_edge_n;
 extern uint64_t rr_ppu_dot_cycle, rr_ppu_deadline;
 static inline void rr_ppu_edges(unsigned n) {
-    if (rr_ppu_edge_n + n > RR_PPU_EDGE_RING) rr_ppu_flush();
-    for (unsigned i = 0; i < n; i++)
-        rr_ppu_edge_cycle[(rr_ppu_edge_head + rr_ppu_edge_n++) & (RR_PPU_EDGE_RING - 1u)] = hw.cycles;
+    if (RR_NES_MAPPER == 4) {
+        if (rr_ppu_edge_n + n > RR_PPU_EDGE_RING) rr_ppu_flush();
+        for (unsigned i = 0; i < n; i++)
+            rr_ppu_edge_cycle[(rr_ppu_edge_head + rr_ppu_edge_n++) & (RR_PPU_EDGE_RING - 1u)] = hw.cycles;
+    }
     rr_ppu_due += n;
-    if (rr_ppu_due >= rr_ppu_room || hw.cycles >= rr_ppu_deadline) rr_ppu_flush();
+    if (rr_ppu_due >= rr_ppu_room || (RR_NES_MAPPER == 4 && hw.cycles >= rr_ppu_deadline)) rr_ppu_flush();
 }
 static inline void rr_ppu_sync(void) { if (rr_ppu_due) rr_ppu_flush(); }
 '''

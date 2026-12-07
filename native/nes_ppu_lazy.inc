@@ -44,28 +44,31 @@ static unsigned rr_ppu_compute_room(void)
     return edges > 2u ? edges - 2u : 1u;
 }
 
-/* One pending edge: its cycle, then the next. */
-static uint64_t rr_ppu_edge_next(void)
+/* The tags exist for mapper 4 only. A converted game knows its mapper at compile
+ * time, so every other board compiles none of this: no tag, no cap, no deadline.
+ *
+ * One pending edge: its cycle becomes the dot's. */
+static void rr_ppu_edge_next(void)
 {
-    const uint64_t cycle = rr_ppu_edge_cycle[rr_ppu_edge_head];
+    if (RR_NES_MAPPER != 4) return;
+    rr_ppu_dot_cycle = rr_ppu_edge_cycle[rr_ppu_edge_head];
     if (rr_ppu_edge_n) {
         rr_ppu_edge_n--;
         rr_ppu_edge_head = (rr_ppu_edge_head + 1u) & (RR_PPU_EDGE_RING - 1u);
     }
-    return cycle;
 }
 
 /* A dot and its half (one pair of edges), tagged with the dot edge's cycle. */
-static uint64_t rr_ppu_edge_next_pair(void)
+static void rr_ppu_edge_next_pair(void)
 {
-    const uint64_t cycle = rr_ppu_edge_cycle[rr_ppu_edge_head];
+    if (RR_NES_MAPPER != 4) return;
+    rr_ppu_dot_cycle = rr_ppu_edge_cycle[rr_ppu_edge_head];
     if (rr_ppu_edge_n >= 2u) {
         rr_ppu_edge_n -= 2u;
         rr_ppu_edge_head = (rr_ppu_edge_head + 2u) & (RR_PPU_EDGE_RING - 1u);
     } else {
         rr_ppu_edge_n = 0;
     }
-    return cycle;
 }
 
 /* Mapper 4: how many filtered A12 rises are still needed before the counter
@@ -107,7 +110,7 @@ static uint64_t rr_ppu_mmc3_deadline(void)
 void rr_ppu_room_update(void)
 {
     unsigned room = rr_ppu_hold || !rr_ppu_lazy ? 1u : rr_ppu_compute_room();
-    if (room > 256u) room = 256u;
+    if (RR_NES_MAPPER == 4 && room > 256u) room = 256u;
     rr_ppu_room = room;
     rr_ppu_deadline = rr_ppu_hold || !rr_ppu_lazy ? UINT64_MAX : rr_ppu_mmc3_deadline();
 }
@@ -117,7 +120,7 @@ void rr_ppu_room_update(void)
  * nothing is blanked. */
 HW_ALWAYS_INLINE void rr_ppu_visible_pair(void)
 {
-    rr_ppu_dot_cycle = rr_ppu_edge_next_pair();
+    rr_ppu_edge_next_pair();
     if (ppu.dot == 256) increment_y();
     else if (ppu.dot == 257) ppu.v = (uint16_t)((ppu.v & 0x7BE0) | (ppu.t & 0x041F));
     advance_dot();
@@ -227,7 +230,7 @@ HW_ALWAYS_INLINE void rr_ppu_bg_pixel(unsigned dot)
  * advances the sprite counters afterwards. */
 HW_ALWAYS_INLINE void rr_ppu_tile_pair(unsigned step, bool sprites, bool prefetch)
 {
-    rr_ppu_dot_cycle = rr_ppu_edge_next_pair();
+    rr_ppu_edge_next_pair();
     advance_dot();
     if (step == 1 && !RR_NES_PAL && ppu.odd_frame && ppu.scanline == 0 && ppu.dot == 2) ppu.skipped_dot = 0;
     unsigned dot = ppu.dot;
@@ -446,7 +449,7 @@ HW_ALWAYS_INLINE uint16_t rr_tile_increment_x(uint16_t v)
 
 HW_ALWAYS_INLINE void rr_tile_step(RrTile *t, unsigned step, unsigned d0, bool bg_on, bool a12_only, bool watch)
 {
-    rr_ppu_dot_cycle = rr_ppu_edge_next_pair();
+    rr_ppu_edge_next_pair();
     advance_dot();                  /* the position, and the status latches of the first half of the dot */
     const unsigned dot = d0 + step + 1;
     const bool h0 = (step & 1) != 0;
@@ -655,7 +658,7 @@ static void rr_ppu_prefetch_tile(void)
  * nametable fetches): the same preconditions as a tile. */
 HW_ALWAYS_INLINE void rr_ppu_slot_pair(unsigned step, unsigned slot)
 {
-    rr_ppu_dot_cycle = rr_ppu_edge_next_pair();
+    rr_ppu_edge_next_pair();
     if (slot == 0 && step == 0) increment_y();
     else if (slot == 0 && step == 1) ppu.v = (uint16_t)((ppu.v & 0x7BE0) | (ppu.t & 0x041F));
     advance_dot();
@@ -763,7 +766,7 @@ typedef struct { uint16_t vbus, par; uint8_t latch, fetch, color[4]; } RrSlotReg
 
 HW_ALWAYS_INLINE void rr_slot_step(RrSlotRegs *t, unsigned step, unsigned slot, unsigned d0, bool watch, bool a12_only)
 {
-    rr_ppu_dot_cycle = rr_ppu_edge_next_pair();
+    rr_ppu_edge_next_pair();
     if (slot == 0 && step == 0) increment_y();
     else if (slot == 0 && step == 1) ppu.v = (uint16_t)((ppu.v & 0x7BE0) | (ppu.t & 0x041F));
     advance_dot();
@@ -917,7 +920,7 @@ void rr_ppu_flush(void)
     unsigned n = rr_ppu_due;
     rr_ppu_due = 0;
     if (n && !rr_ppu_next_dot) {
-        rr_ppu_dot_cycle = rr_ppu_edge_next();
+        rr_ppu_edge_next();
         rr_step_half();
         n--;
         rr_ppu_next_dot = true;
@@ -931,10 +934,10 @@ void rr_ppu_flush(void)
         }
         if (dot_kind == DOT_BLANK) {
             for (; n >= 2; n -= 2) {
-                rr_ppu_dot_cycle = rr_ppu_edge_next();
+                rr_ppu_edge_next();
                 blank_dot();
                 hw_cart_ppu_addr(ppu.vbus);
-                rr_ppu_dot_cycle = rr_ppu_edge_next();
+                rr_ppu_edge_next();
                 blank_half_dot();
             }
         } else if (rr_ppu_steady) {
@@ -946,24 +949,24 @@ void rr_ppu_flush(void)
                 if (ppu.scanline < 240 && ppu.dot != 340) {
                     rr_ppu_visible_pair();
                 } else {
-                    rr_ppu_dot_cycle = rr_ppu_edge_next();
+                    rr_ppu_edge_next();
                     rr_ppu_steady_dot();
                     hw_cart_ppu_addr(ppu.vbus);
-                    rr_ppu_dot_cycle = rr_ppu_edge_next();
+                    rr_ppu_edge_next();
                     rr_ppu_steady_half();
                 }
                 n -= 2;
             }
         } else {
-            rr_ppu_dot_cycle = rr_ppu_edge_next();
+            rr_ppu_edge_next();
             rr_step_dot();
-            rr_ppu_dot_cycle = rr_ppu_edge_next();
+            rr_ppu_edge_next();
             rr_step_half();
             n -= 2;
         }
     }
     if (n) {
-        rr_ppu_dot_cycle = rr_ppu_edge_next();
+        rr_ppu_edge_next();
         rr_step_dot();
         rr_ppu_next_dot = false;
     }
