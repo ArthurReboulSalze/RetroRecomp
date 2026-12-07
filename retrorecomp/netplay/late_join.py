@@ -41,7 +41,8 @@ MAX_WATCHERS = wire.MAX_WATCHERS     # spectators of a match, at most (peer ids 
 # loaded in another ends on equal digests, and damaged images are refused). Only they offer « Keep seats open »; empty until
 # then. A test names its own (`test_settings`).
 # Measured 6 Dec 2026 (.build/next-version/ABI11-late-join.md, « Step 4 results »): every one passed both tiers with a newcomer and a
-# spectator, and refused the six damaged images. The NES and the Mega Drive join on their own branches (their loaders' fixes).
+# spectator, and refused the six damaged images. The NES, the Mega Drive and the Atari ST joined once their loaders were fixed (the
+# three lines under the list).
 # The machines whose restart in a match goes back to a snapshot of their own first frame (the Atari ST's rr_st_snapshot_restart,
 # the Amiga's a_boot, the GBA's g_boot_state): a member let in late took it after the image it loaded, so after a late join the
 # host's restart relaunches the match for everyone instead (the lead's option 3, 6 Dec 2026). The others reset their hardware.
