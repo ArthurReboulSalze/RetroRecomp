@@ -1665,7 +1665,12 @@ X68000 too, without asking again**.
     the same: a Mega Drive at 256 or 320, 16:9; a picture twice as tall, a PlayStation's 640 x 480, half as many, so the window
     keeps its size);
   * **at the opening**, the largest multiple whose height the opening size holds;
-  * moved back inside the usable area when it would pass its edge.
+  * moved back inside the usable area when it would pass its edge;
+  * **on another screen** (`SDL_WINDOWEVENT_DISPLAY_CHANGED`), the multiple nearest its height that this one holds;
+  * the refit key is the picture's shape **and its step at 1x**, so an interlaced mode (the same shape, twice the step: a PlayStation,
+    a Mega Drive) refits too; the window's minimum is lowered to 1x where a machine set a larger one (the computers' 400 x 340);
+  * the sizes are output pixels turned into the window's own units (a scaled Wayland or macOS screen: two output pixels to one);
+  * a drag that pauses with the button still held (systems that send a drag's events live) is not snapped until it is let go.
   The kit's own sizes are kept as they are (a remembered size, back from full screen, a computer's `player.cfg`):
   `rrhk_window_kit_resize` makes the RESIZED events they bring only record the size. A picture larger than the usable area at 1x
   is not snapped. Nothing changes in full screen, in a maximised window (its size is the screen's: bands remain on two sides), or in
@@ -1674,7 +1679,8 @@ X68000 too, without asking again**.
   (drags played as Windows reports them, a 320 x 240 picture: from 2x, the right edge past half a step to 3x, 960 x 720; the bottom
   edge to 2x; a corner to 3x; past the screen, the largest multiple a 1024 x 768 area holds, 3x; below 1x, 1x; a size the kit sets
   kept as it is) and `window_shape_script` (16:9 read back at the opening: 854 x 480, 2x; back to 4:3: 640 x 480, the same 2x), the
-  picture filling the window each time.
+  picture filling the window each time; then another screen (back to the nearest multiple), 1x under a larger minimum, twice
+  the step (a 3x window to 1x of the doubled picture). The scaled screens and the held button are not reached by the self-test.
 * <a id="d62"></a>**D62 — The reticle, the same size on every screen** (Arthur, 7 December 2026, Shooting Gallery: « tiny »; « the same size on screen on every machine
   that has a gun, whatever its resolution »; « from 3 pixels long, 2 wide »). `rrhk_reticle_size` (`rrhk_pointer.c`): the arms are a share of the height the picture is
   shown at, 7.4 thousandths a step of the gun page's Size row (its default 3: 2.2 %, 24 screen pixels on a 1080-line picture; 1 is 8, 12 is 96), never the machine's
