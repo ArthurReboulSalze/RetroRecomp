@@ -439,8 +439,9 @@ static RrhkOptionRows option_rows(void) {
     }
     if (m->lcd_screen) rrhk_option_row_icon(&d, RRHK_KEY_LCD_STYLE, RR_ICON_ROW_FILTER, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
     rrhk_option_row(&d, SDL_SCANCODE_F4, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
-    /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC */
-    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Screen refresh: %s", rrhk_refresh_value());
+    /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC.
+     * Named for what the player sees (Arthur, 7 December 2026, who looked for it in vain on Alex Kidd): borderless, or real. */
+    rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Full screen: %s", rrhk_refresh_value());
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
     {   /* 1.7.7 (D30): Sync to display, kept for this machine */

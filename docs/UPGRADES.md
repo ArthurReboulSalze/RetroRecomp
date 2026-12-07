@@ -280,8 +280,9 @@ in most games) reaches the game only once it has been let go and pressed again.
 
 ## Every machine with the host kit: Screen refresh (next release)
 
-F2 › Options gets a **Screen refresh** row after F4 Display, « The desktop's » by default: « The game's » puts the screen, in full screen
-only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54).
+F2 › Options gets a **Full screen** row in its Graphics part, after F4 Display, « Borderless » by default: « Real (the game's rate) » puts
+the screen, in full screen only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54). To go back to
+borderless: the same row, or Escape, F4 or Alt+Enter while the « Keep 50 Hz? » question is up.
 
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`,
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.

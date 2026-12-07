@@ -1605,6 +1605,28 @@ STRINGS = {
     'patch_applying': ('Applying the patch to a copy of {title}…', 'Application du patch à une copie de {title}…'),
     'patch_kept_aside': ('{title}: the patched copy is ready, but a conversion started meanwhile: add it again from the right-click once it ends.', '{title} : la copie patchée est prête, mais une conversion a démarré entre-temps : réapplique-la par le clic droit une fois finie.'),
     'patch_other_machine': ('This patch says it makes the game a {machine} game (instead of {original}). Convert the patched copy as a {machine} game?', 'Ce patch indique qu’il fait du jeu un jeu {machine} (au lieu de {original}). Convertir la copie patchée comme un jeu {machine} ?'),
+    # The tips at the foot of the left panel (gui_panel.tips_create; Arthur, 7 December 2026): one at random at each start.
+    'daily_tip_1': ("Drop ROM files, ZIPs or whole folders on the window: each game's console is found by itself.", 'Dépose des ROM, des ZIP ou des dossiers entiers sur la fenêtre : la console de chaque jeu est trouvée toute seule.'),
+    'daily_tip_2': ('Right-click a game in the list to choose its cover, or to apply a hack or a translation.', 'Clic droit sur un jeu de la liste pour choisir sa jaquette, ou appliquer un hack ou une traduction.'),
+    'daily_tip_3': ('Delete removes the selected games from the list; your files stay where they are.', 'Suppr retire les jeux sélectionnés de la liste ; tes fichiers restent où ils sont.'),
+    'daily_tip_4': ('Pause holds the running conversions with their memory; the same button resumes them.', 'Pause met les conversions en cours en attente, mémoire gardée ; le même bouton les reprend.'),
+    'daily_tip_5': ('In a game, F1 shows the keys, F2 opens the settings menu and F3 changes the look of the picture.', "En jeu, F1 montre les touches, F2 ouvre le menu des réglages et F3 change le rendu de l'image."),
+    'daily_tip_6': ('In most games, F2 > Saves keeps ten saves with their pictures, and Undo takes back the last ones.', 'Dans la plupart des jeux, F2 > Sauvegardes garde dix sauvegardes avec leur image, et Annuler reprend les dernières.'),
+    'daily_tip_7': ('In a game, F8 saves at once and F9 loads that save back, even after quitting.', 'En jeu, F8 sauvegarde tout de suite et F9 recharge cette sauvegarde, même après avoir quitté.'),
+    'daily_tip_8': ('F4 or Alt+Enter switches a game between its window and full screen.', 'F4 ou Alt+Entrée fait passer un jeu de sa fenêtre au plein écran.'),
+    'daily_tip_9': ('Hold Tab in a game to fast-forward; the ` key toggles the maximum speed.', 'Maintiens Tab en jeu pour accélérer ; la touche ` active la vitesse maximale.'),
+    'daily_tip_10': ('F10 in a game saves a screenshot to your Pictures folder.', "F10 en jeu enregistre une capture d'écran dans ton dossier Images."),
+    'daily_tip_11': ('In a game, Esc asks before quitting, and Shift+F1 restarts it at once.', 'En jeu, Échap demande avant de quitter, et Maj+F1 redémarre tout de suite.'),
+    'daily_tip_12': ('Where it is offered, turn on F2 > Options > Rewind, then hold Backspace to go back in time.', "Là où c'est proposé, active F2 > Options > Rembobiner, puis maintiens Retour arrière pour remonter le temps."),
+    'daily_tip_13': ('Multiplayer: host a room and send the invitation to your friends; each player needs their own export of the game.', "Multijoueur : héberge un salon et envoie l'invitation à tes amis ; chaque joueur a besoin de son propre export du jeu."),
+    'daily_tip_14': ('Visible lets the PCs of your local network find this one; it is off at every start.', 'Visible permet aux PC de ton réseau local de trouver celui-ci ; il est éteint à chaque démarrage.'),
+    'daily_tip_15': ('Right-click a game in Compiled Games to host a multiplayer game with it.', 'Clic droit sur un jeu dans Jeux recompilés pour héberger une partie multijoueur avec lui.'),
+    'daily_tip_16': ('The front-end shows your converted games as a wall of box art.', 'Le front-end montre tes jeux convertis comme un mur de jaquettes.'),
+    'daily_tip_17': ('A new cover goes into an exported game without converting it again: right-click it in Compiled Games.', 'Une nouvelle jaquette entre dans un jeu exporté sans le reconvertir : clic droit dessus dans Jeux recompilés.'),
+    'daily_tip_18': ('Compiled Games lists the games you converted: double-click one to play it.', "Jeux recompilés liste les jeux que tu as convertis : double-clique sur l'un pour y jouer."),
+    'daily_tip_19': ("On a computer whose F keys are the game's, Retro-Recomp's keys move under Ctrl: Ctrl+F2 or F12 opens the menu.", 'Sur un ordinateur dont les touches F sont au jeu, celles de Retro-Recomp passent sous Ctrl : Ctrl+F2 ou F12 ouvre le menu.'),
+    'daily_tip_20': ("In a game, F2 > Options > Full screen chooses borderless, or real full screen at the game's rate.", 'En jeu, F2 > Options > Plein écran choisit sans bordure, ou le vrai plein écran au rythme du jeu.'),
+    'daily_tip_next': ('Next tip', 'Astuce suivante'),
 }
 
 

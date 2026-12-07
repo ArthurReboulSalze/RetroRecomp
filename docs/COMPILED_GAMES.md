@@ -80,13 +80,15 @@ it: **Add ROMs…**, then pictures for Add games ROM folder (a folder with a
 cartridge), Remove and Clear list in the queue; **Play game**, then pictures
 for Scan games, Add games exe folder (a folder with a play sign) and Stop in
 the collection. A picture's hover hint names it first. **Open folder** and **New paths (N)**
-come next in both views, then, in the queue, the selected game's **video timing** (a small screen and Auto / PAL / NTSC). **Multiplayer** (with its small **Visible** toggle) and **Front-end**, in gold, stand apart in the middle of the bar. The
+come next in both views. **Multiplayer** (with its small **Visible** toggle) and **Front-end**, in gold, stand apart in the middle of the bar. The
 **Knowledge** book (a book with an arrow going in; a click shows four choices: import the base, export the base, update the base,
 Game memory), Options, updates, credits and **Report a problem** (a plain pictogram, no frame) stay on the right. Every language fits at the default window
 width. In the conversion queue Convert all and Convert stand in a narrow panel at the left of the list, with **Pause**, Stop and Retry
 stacked in a small column beside them; under them a small spinning circle and « 3 running · 7/11 » count the conversions, and the
-window's one information text is just below. The log is never folded: a small handle between the list and it moves the split up and
-down (half and half the first time, remembered afterwards). **Pause** suspends every process the running conversions started (builds,
+window's one information text is just below. At the foot of that panel stand a tip (one of twenty, picked at random at each start;
+the small arrow shows the next) and, under it, the selected game's **video timing** (a small screen and Auto / PAL / NTSC). The log is
+never folded: a small handle between the list and it moves the split up and down (half and half the first time, remembered
+afterwards, and kept exactly through Compiled Games, Options, the front-end and a resize). **Pause** suspends every process the running conversions started (builds,
 validations, packing, helpers; they keep their memory and go on at once with **Resume**, the same button), and nothing new starts
 meanwhile. The indicator says « Pausing… » until every process of the conversions is suspended, then « Paused » (a conversion
 inside its own code generation goes on until its next step, which then waits). A game that fails after a pause is converted again

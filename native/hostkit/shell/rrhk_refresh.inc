@@ -334,7 +334,7 @@ bool rrhk_refresh_game(void) { return screen_rate != 0; }
 const char *rrhk_refresh_value(void) {
     if (refresh_wayland()) return rr_tr("Not on this system");
     if (screen_rate && rrhk_sync.mode == RRHK_SYNC_VARIABLE) return rr_tr("Not with Variable refresh");
-    return rr_tr(screen_rate ? "The game's" : "The desktop's");
+    return rr_tr(screen_rate ? "Real (the game's rate)" : "Borderless");
 }
 /* The row pressed: kept in the base file (this PC), never in a game's own settings (D36). */
 void rrhk_refresh_cycle(void) {

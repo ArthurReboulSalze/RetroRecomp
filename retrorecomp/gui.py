@@ -433,21 +433,6 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.open_folder_button.pack(side='left', padx=(12, 0))
         self.new_paths_buttons = []
         self.new_paths_button(toolbar).pack(side='left', padx=(8, 0))
-        # The selected game's video timing, right of New paths (Arthur, 7 December 2026; it stood under the list): a small screen
-        # in front of its list, carrying the hint the word used to. Shown with the queue only (queue_actions_show).
-        video = self.video_box = ttk.Frame(toolbar)
-        video.pack(side='left', padx=(10, 0))
-        self.video_icon = gui_icons.pixel_picture(app, 'screen', COLORS['muted'])   # kept: Tk drops a picture nobody holds
-        self.video_label = ttk.Label(video, text=self.tr('video_timing'), compound='image', image=self.video_icon)
-        self.name_picture(self.video_label, 'video_timing')
-        self.video_label.pack(side='left', padx=(0, 6))
-        self.hint(self.video_label, 'tip_video_timing', 'video_timing')
-        self.video_name = tk.StringVar(value=self.tr('auto'))
-        self.video_field = ttk.Combobox(video, textvariable=self.video_name,
-                                        values=(self.tr('auto'), 'PAL', 'NTSC'), width=8, state='disabled')
-        self.video_field.pack(side='left')
-        self.video_field.bind('<<ComboboxSelected>>', self.change_video)
-        self.hint(self.video_field, 'tip_video_timing')
         # Pictures only, with their hover hints, so the bar fits every language; the right-hand end, from the edge:
         # a problem report (an account needed, like the one of the Help window), then the rarely used buttons. (The
         # ROM count moved to the middle of the status line, 20 Nov 2026.)
@@ -495,6 +480,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.visible_switch_create(self.toolbar_centre).pack(side='left', padx=(6, 0))
 
         list_pane = self.queue_area_create(body)
+        self.video_box_create(self.side_panel)      # the selected game's video timing, at the foot of the left panel (gui_panel)
         table_frame = ttk.Frame(list_pane)
         table_frame.pack(fill='both', expand=True)
         self.table = ttk.Treeview(table_frame, columns=('title', 'system', 'video', 'size', 'cover', 'status'), show='headings', selectmode='extended', height=3)

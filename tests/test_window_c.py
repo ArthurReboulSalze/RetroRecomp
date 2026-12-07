@@ -74,23 +74,55 @@ class ConversionPanel(ToolbarWindow):
         self.assertLess(app.side_panel.winfo_width(), 200)                      # the panel is tighter than its 214 of 6 December
         self.assertEqual(str(app.pause_button.cget('state')), 'disabled')       # nothing runs: nothing to pause
 
-    def test_the_video_timing_is_right_of_new_paths_in_the_toolbar(self):
+    def test_the_video_timing_and_a_tip_are_at_the_foot_of_the_left_panel(self):
+        """Arthur's window of 7 December 2026: the video timing left the toolbar for the foot of the left panel, under its text, and
+        a tip stands just above it: one of twenty, picked at random at each start, the arrow shows the next."""
         app = self.app
         show(self.root, app)
-        self.assertIs(app.video_box.master, app.toolbar)
-        slaves = app.toolbar.pack_slaves()
-        self.assertEqual(slaves.index(app.video_box), slaves.index(app.new_paths_buttons[0]) + 1)
+        self.assertIs(app.video_box.master, app.side_panel)
+        self.assertNotIn(app.video_box, app.toolbar.pack_slaves())
         self.assertIs(app.video_field.master, app.video_box)
-        self.assertGreater(app.video_field.winfo_rootx(), app.new_paths_buttons[0].winfo_rootx())
-        self.assertLess(app.video_field.winfo_rooty(), app.table.winfo_rooty())
+        panel_bottom = app.side_panel.winfo_rooty() + app.side_panel.winfo_height()
+        self.assertGreater(app.video_box.winfo_rooty(), app.info_label.winfo_rooty())
+        self.assertLessEqual(panel_bottom - (app.video_box.winfo_rooty() + app.video_box.winfo_height()), 2)   # at the very foot
+        self.assertLess(app.video_box.winfo_rootx() - app.side_panel.winfo_rootx(), 4)                         # on the left
+        cell = app.tips_cell
+        self.assertTrue(cell.winfo_ismapped())
+        self.assertLessEqual(cell.winfo_rooty() + cell.winfo_height(), app.video_box.winfo_rooty())           # just above it
+        self.assertGreater(cell.winfo_rooty(), app.info_label.winfo_rooty())
+        self.assertLessEqual(cell.winfo_width(), app.side_panel.winfo_width())                                 # never wider
+        from retrorecomp.gui_panel import DAILY_TIPS
+        self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
+        first = app.tip_index
+        app.tip_arrow.event_generate('<Button-1>', x=2, y=2)
+        self.root.update()
+        self.assertEqual(app.tip_index, (first + 1) % DAILY_TIPS)
+        self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
+        # at random at each start: a few starts do not all show the same one
+        import random
+        seen = set()
+        for seed in range(6):
+            random.seed(seed)
+            app.tip_show(random.randrange(DAILY_TIPS))
+            seen.add(app.tip_index)
+        self.assertGreater(len(seen), 2)
         with __import__('unittest.mock', fromlist=['patch']).patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
-            app.toggle_compiled_games()                                         # Compiled Games: the queue's video timing goes
+            app.toggle_compiled_games()                                         # Compiled Games: the queue's foot goes with it
             self.root.update()
-            self.assertFalse(app.video_box.winfo_ismapped())
+            self.assertFalse(app.video_box.winfo_ismapped() or cell.winfo_ismapped())
             app.toggle_compiled_games()
             self.root.update()
-        self.assertTrue(app.video_box.winfo_ismapped())
-        self.assertEqual(app.toolbar.pack_slaves().index(app.video_box), app.toolbar.pack_slaves().index(app.new_paths_buttons[0]) + 1)
+        self.assertTrue(app.video_box.winfo_ismapped() and cell.winfo_ismapped())
+
+    def test_the_tips_exist_in_the_eight_languages_and_name_real_keys(self):
+        from retrorecomp.gui_panel import DAILY_TIPS
+        for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            for n in range(1, DAILY_TIPS + 1):
+                text = tr(f'daily_tip_{n}', code)
+                self.assertNotEqual(text, f'daily_tip_{n}', (code, n))
+                self.assertLessEqual(len(text), 130, (code, n))                 # one or two lines
+            self.assertNotEqual(tr('daily_tip_next', code), 'daily_tip_next')
+        self.assertIn('F2 > Options > Full screen', tr('daily_tip_20', 'en'))   # the row's name in the game (D54)
 
     def test_the_log_is_never_folded_and_a_handle_moves_the_split(self):
         """No « Conversion log » caption nor toggle: a small handle between the list and the log, half and half by default,

@@ -2419,7 +2419,13 @@ static void saves_shot_script(void) {
     case 24: saves_shot("slot3-en-720"); key(SDL_SCANCODE_HOME); break;
     case 26: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;
     case 28: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
-    case 30: saves_shots_clean(); stop = true; break;
+    case 30:     /* D54's row, renamed « Full screen » (7 December 2026), in the options list's Graphics part, selected */
+        SDL_SetWindowSize(rrhk_window(), 1920, 1080);
+        ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(rrhk_option_index(RRHK_KEY_SCREEN_RATE));
+        break;
+    case 33: saves_shot("options-full-screen-en"); rr_language_set(1); ui->language = 1; break;
+    case 35: saves_shot("options-full-screen-fr"); rr_language_set(0); ui->language = 0; ui->menu = 0; break;
+    case 37: saves_shots_clean(); stop = true; break;
     case 42: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;                        /* a computer: « Ctrl+F8 » */
     case 44: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
     case 46: saves_shots_clean(); stop = true; break;
@@ -2894,7 +2900,7 @@ static void refresh_row_script(void) {
     RrhkUi *ui = rrhk_ui();
     switch (step++) {
     case 0:
-        CHECK(!rrhk_refresh_game() && !strcmp(rrhk_refresh_value(), rr_tr("The desktop's")));
+        CHECK(!rrhk_refresh_game() && !strcmp(rrhk_refresh_value(), rr_tr("Borderless")));
         ui->menu = RRHK_MENU_OPTIONS;
         option_to(RRHK_KEY_SCREEN_RATE);
         key(SDL_SCANCODE_RETURN);
@@ -2902,7 +2908,7 @@ static void refresh_row_script(void) {
     case 1: {   /* the game's, kept for every game of this PC; a hidden-window run keeps the desktop's mode */
         wchar_t value[16];
         rr_ini_get(L"Interface", L"screen_rate", L"", value, 16, rrhk_base_file());     /* this PC's base file */
-        CHECK(rrhk_refresh_game() && !wcscmp(value, L"game") && !strcmp(rrhk_refresh_value(), rr_tr("The game's")));
+        CHECK(rrhk_refresh_game() && !wcscmp(value, L"game") && !strcmp(rrhk_refresh_value(), rr_tr("Real (the game's rate)")));
         CHECK(!(SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN) || (SDL_GetWindowFlags(rrhk_window()) & SDL_WINDOW_FULLSCREEN_DESKTOP) == SDL_WINDOW_FULLSCREEN_DESKTOP);
         key(SDL_SCANCODE_RETURN);
         break;
