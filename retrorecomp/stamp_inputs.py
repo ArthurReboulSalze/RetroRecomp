@@ -539,12 +539,7 @@ INPUTS = _resolve({
         'native/hostkit/hostkit_internal.h',
         'native/hostkit/hostkit_session.h',
         'native/hostkit/shell/rrhk_audio.c',
-        'native/hostkit/shell/rrhk_events.c',
         'native/hostkit/shell/rrhk_input.c',
-        'native/hostkit/shell/rrhk_main.c',
-        'native/hostkit/shell/rrhk_menu.c',
-        'native/hostkit/shell/rrhk_options.c',
-        'native/hostkit/shell/rrhk_pointer.c',
         'native/hostkit/shell/rrhk_ring.c',
         'native/hostkit/shell/rrhk_session.inc',
         'native/hostkit/shell/rrhk_resume.inc',
@@ -564,17 +559,13 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_mice.inc',
         'native/hostkit/shell/rrhk_motion.inc',
         'native/hostkit/shell/rrhk_timing.c',
-        'native/hostkit/shell/rrhk_video.c',
         'native/audio_checks.c',
         'native/audio_cushion.h',
         'native/audio_filter.h',
-        'native/audio_output.inc',
         'native/autofire.h',
-        'native/display_settings.h',
         'native/display_settings_checks.c',
         'native/font10x20.h',
         'native/font6x10.h',
-        'native/game_options.h',
         'native/game_options_checks.c',
         'native/icon.c',
         'native/icon.h',
@@ -626,6 +617,17 @@ INPUTS = _resolve({
     # platform_io). Owned by every machine but a standalone player (`standalone_player`: Adventure, ScummVM), which compiles
     # no player shell. Game role.
     'family:shell': (
+        # Host files of the player shell that ScummVM, a standalone player, never compiles nor copies (it takes only the CRT
+        # looks, the scanlines, the profile switch and an excerpt of rrhk_input.c: scummvm_build.KIT_FILES and its neighbours,
+        # which stay with every machine). Host role (HOST_NATIVE).
+        'native/display_settings.h',
+        'native/game_options.h',
+        'native/hostkit/shell/rrhk_events.c',
+        'native/hostkit/shell/rrhk_main.c',
+        'native/hostkit/shell/rrhk_menu.c',
+        'native/hostkit/shell/rrhk_options.c',
+        'native/hostkit/shell/rrhk_pointer.c',
+        'native/hostkit/shell/rrhk_video.c',
         'native/console16_video.h',
         'native/embedded_resources.h',
         'native/platform_io.c',
@@ -1953,6 +1955,9 @@ INPUTS = _resolve({
         'retrorecomp.resource_rebuild',
     ),
     'shares:z80_main': (
+        # The host's resampling and callback ring the chain's adapters include (rrhk_sms.c, rrhk_coleco.inc, rrhk_cpc.inc,
+        # rrhk_msx.inc, rrhk_sg1000.inc, rrhk_zxs.inc), with the stereo filter it includes. Host role (HOST_NATIVE).
+        'native/audio_output.inc',
         # The banked Z80 chain's emitter and step loop (z80_chain.banked_emitter, banked_runtime), the learned-window set
         # learning.c and the chain's glue include, and the stereo filter the chain's adapters include through audio_output.inc.
         # Game role.
