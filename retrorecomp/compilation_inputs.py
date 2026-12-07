@@ -20,7 +20,7 @@ from types import CodeType
 from functools import lru_cache
 
 from .stamp_inputs import (  # noqa: F401  (re-exported: the tables used to live here)
-    ALL, BINARY_SUFFIXES, BUILD_MODULES, HOST_FILES, HOST_MODULES, HOST_NATIVE, HOST_PREFIXES,
+    ALL, BINARY_SUFFIXES, BUILD_MODULES, HOST_FILES, HOST_MODULES, HOST_NATIVE, HOST_NATIVE_PREFIXES, HOST_PREFIXES,
     INPUTS, INTERFACE_MODULES, JUDGE_MODULES, LEGACY_GAME_STAMPS, RAW_FILES, TEXT_SUFFIXES, VALUE_MODULES)
 from .systems import system_ids
 
@@ -43,7 +43,8 @@ def role(name):
         leaf = name.rsplit('.', 1)[-1]
         return 'host' if leaf in HOST_MODULES else 'build' if leaf in BUILD_MODULES else 'game'
     if name.startswith('native/'):
-        return 'host' if name[len('native/'):] in HOST_NATIVE else 'game'
+        native = name[len('native/'):]
+        return 'host' if native in HOST_NATIVE or native.startswith(HOST_NATIVE_PREFIXES) else 'game'
     if name in HOST_FILES or name.startswith(HOST_PREFIXES):
         return 'host'
     return 'game'

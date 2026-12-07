@@ -492,6 +492,28 @@ longer lists every machine's kinds in a comment, which a new machine would have 
 What a game records is unchanged. Proof: `tests/test_stamp_growth.py` (a kind above 31 fits, the header names none above 31, a
 record of kind 200 round-trips), `tests/test_system_profiles.py`.
 
+## Every machine on the player shell: a new machine's words and guns stay its own (next release)
+
+Two shared host files a new machine used to edit (Arthur, 7 December 2026; stamps after 1.15.0, P4 and P5):
+
+- **Game-menu words.** `rr_tr` searches the shell's catalogue, then the word tables the game's adapter names in its
+  `RrhkMachine` (`words`, `word_count`, registered by `rrhk_bind` through `rr_words_add`). A machine's own words go in the
+  locales' section `runtime:<group>`, which `tools/build_languages.py` writes to `native/hostkit/words/<group>.inc`, a host
+  input of the machines whose adapter includes it (`hostkit.stage` copies it; [HOST_KIT.md](HOST_KIT.md)). No word moves: the
+  catalogue is byte for byte the same, and no group exists yet.
+- **Guns in the executable's information.** `metadata.py` took the (machine, gun) pairs it accepts from a list that named the
+  Mega Drive, the Super Nintendo and the Mega-CD (5b4ddb7c moved every host stamp to add the Mega-CD); it now reads each
+  profile's `capabilities.guns` (the Super Nintendo's gains the Justifier, which it already took). The same 3,276 cases of
+  machine, gun and flags give the same result or the same refusal as before.
+  `tests/test_shared_names_no_machine.py` fails when a file every machine owns names a machine that the reviewed list (the
+  first consoles' branches) does not hold, and pins the base hooks of `systems/hooks.py`.
+
+**Moves:** every host stamp once (`retro_menu.c`, `runtime_i18n.h`, `hostkit.h`, `rrhk_input.c`, `hostkit.py`, `metadata.py`)
+and the Super Nintendo's game stamp (its profile value); no quick-state key (they hash game-side files only). Already declared
+for 1.15.0. Proof:
+`tools/language_selftest.py` (a group's word translated after the shell's, added once, the shell's words first),
+`tests/test_languages.py`, `tests/test_stamp_growth.py` (a new machine's word table moves no other stamp).
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).

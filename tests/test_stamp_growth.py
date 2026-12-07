@@ -134,7 +134,6 @@ class NewMachineGrowthTests(unittest.TestCase):
         with patch.dict(feedback.KINDS, {'md': {200}}):
             self.assertEqual(feedback.decode(feedback.encode(rows, 'md', identity), 'md', identity)[0], rows)
 
-    @unittest.expectedFailure       # L2: every game-menu word is in native/runtime_catalog.inc (all machines); closed by P4
     def test_a_new_machine_s_words_move_no_other_host_stamp(self):
         # Where the words of a new word group (a new machine's adapter) are written: its own table once the words are
         # split per owner (tools/build_languages.word_file), the shared catalogue before.
@@ -146,6 +145,10 @@ class NewMachineGrowthTests(unittest.TestCase):
         else:
             moved = moved_by(added={('dummy16',): (target,)})
         self.assertEqual(moved, set())
+        # Its table is a host input, staged with the adapter that includes it.
+        from retrorecomp import hostkit
+        self.assertEqual(inputs.role(target), 'host')
+        self.assertEqual(hostkit.WORD_TABLE.findall('#include "hostkit/words/dummy16.inc"' + chr(10)), ['words/dummy16.inc'])
 
 
 class NewBoardGrowthTests(unittest.TestCase):

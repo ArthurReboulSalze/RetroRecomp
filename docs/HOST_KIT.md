@@ -332,6 +332,15 @@ An adapter's own words are in the catalogue like the kit's: a row in `assets/loc
 rows some adapters kept in their own file, so that a new word moved no other machine's host stamp (`rrhk_text.h`, 22 November 2026, and the
 Amiga's own table), joined it in the release after 1.12.1.
 
+**A machine added after 1.15.0 keeps its own words apart** (stamps after 1.15.0, P4; Arthur, 7 December 2026). The shell's catalogue
+(`native/runtime_catalog.inc`) is a host input of every machine, so a word added there moves every host stamp. A word only one
+machine's adapter uses goes in the locales' section `runtime:<group>` (the group is the adapter's name), which
+`tools/build_languages.py` writes to `native/hostkit/words/<group>.inc`; the adapter includes `"hostkit/words/<group>.inc"`
+(`hostkit.stage` copies it), names it in its `RrhkMachine` (`.words = RR_WORDS_<GROUP>_ROWS, .word_count =
+RR_WORDS_<GROUP>_COUNT`), and `rr_tr` searches it after the shell's catalogue: one lookup, two tables (`rr_words_add`,
+`native/retro_menu.c`), never a second lookup. The table is a host input of the machines that include it only. A word both the
+shell and a group would hold is refused by the generator. The words already in the catalogue stay there.
+
 ## 3. Behaviour: one rule per divergence
 
 Decisions (project owner, 27 October 2026; D9, D10 and D11 on 28 October 2026), each applied as contract behaviour. A

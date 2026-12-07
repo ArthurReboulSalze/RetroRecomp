@@ -57,6 +57,31 @@ class LanguageTests(unittest.TestCase):
         self.assertIn(b'"Schliessen"',catalogue)
         self.assertFalse((ASSETS/'native/runtime_glyphs.inc').exists())
 
+    def test_word_groups_are_generated_from_their_sections(self):
+        # A machine's own game-menu words (stamps after 1.15.0, P4): the locales' section runtime:<group> becomes
+        # native/hostkit/words/<group>.inc, a table of its own, and no file there is anything else.
+        import sys
+        sys.path.insert(0, str(ASSETS / 'tools'))
+        import build_languages
+        data={code:catalog(code) for code in LANGUAGES[1:]}
+        groups=build_languages.word_groups(data)
+        folder=ASSETS/'native/hostkit/words'
+        found=sorted(path.name for path in folder.glob('*')) if folder.is_dir() else []
+        self.assertEqual(found,sorted(Path(build_languages.word_file(group)).name for group in groups))
+        for group in groups:
+            self.assertEqual((ASSETS/build_languages.word_file(group)).read_bytes(),
+                             build_languages.group_table(data,group).encode('ascii'),group)
+        # A group's table: its own rows, sorted, the same shape as the shell's catalogue.
+        sample={code:{**value,'runtime:dummy16':{'Zz group word':'Mot du groupe' if code=='fr' else 'Zz group word'}}
+                for code,value in data.items()}
+        self.assertEqual(build_languages.word_groups(sample),[*groups,'dummy16'])
+        table=build_languages.group_table(sample,'dummy16')
+        self.assertIn('static const char *const rr_words_dummy16[][5] = {',table)
+        self.assertIn('{"Zz group word","Mot du groupe","Zz group word","Zz group word","Zz group word"},',table)
+        clash={code:{**value,'runtime:dummy16':{'Game paused':'x'}} for code,value in data.items()}
+        with self.assertRaises(AssertionError):
+            build_languages.group_table(clash,'dummy16')
+
     def test_process_font_subsets_are_small_and_valid(self):
         coverage=json.loads((ASSETS/'assets/font-coverage.json').read_text(encoding='ascii'))
         text=''.join(LANGUAGE_NAMES)+''.join(''.join(pair) for pair in STRINGS.values())

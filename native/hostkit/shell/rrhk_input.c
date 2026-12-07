@@ -121,6 +121,7 @@ static void default_letters(const RrhkMachine *m) {
 
 void rrhk_bind(const RrhkMachine *machine) {
     rrhk.machine = machine;
+    rr_words_add(machine->words, machine->word_count);      /* its own words, after the shell's catalogue (P4) */
     default_bindings(machine);
     if (machine->video_section) swprintf(rrhk.video_section, 64, L"%ls", machine->video_section);
     else swprintf(rrhk.video_section, 64, L"%ls.Video", machine->ini_section);

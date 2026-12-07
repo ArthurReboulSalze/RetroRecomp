@@ -10,6 +10,7 @@ in the kit upgrades an export without rediscovering its code, and the headless
 runs that discover and validate a game never use the shell.
 """
 from pathlib import Path
+import re
 
 from .paths import ASSETS
 from .systems.registry import all_profiles
@@ -46,10 +47,16 @@ def sources(family: str) -> list[str]:
     return ['hostkit/' + name for name in (*SHELL, ADAPTERS[family]) if name.endswith('.c')]
 
 
+# A word group's table the adapter includes (native/hostkit/words/<group>.inc, tools/build_languages.py): the machine's own
+# game-menu words, staged with its adapter (stamps after 1.15.0, P4).
+WORD_TABLE = re.compile(r'^\s*#\s*include\s+"hostkit/(words/[a-z0-9_]+\.inc)"', re.M)
+
+
 def adapter_includes(family: str) -> list[str]:
-    """The shared adapter pieces the machine's adapter includes that are staged with it (ADAPTER_PIECES, below native/hostkit)."""
+    """The shared adapter pieces the machine's adapter includes that are staged with it (ADAPTER_PIECES, below native/hostkit),
+    then the word tables it includes (WORD_TABLE)."""
     adapter = (ASSETS / 'native/hostkit' / ADAPTERS[family]).read_text(encoding='utf-8')
-    return [name for name in ADAPTER_PIECES if f'#include "hostkit/{name}"' in adapter]
+    return [*(name for name in ADAPTER_PIECES if f'#include "hostkit/{name}"' in adapter), *WORD_TABLE.findall(adapter)]
 
 
 def stage(project: Path, family: str) -> list[str]:

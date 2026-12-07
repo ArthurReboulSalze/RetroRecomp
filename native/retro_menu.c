@@ -43,16 +43,31 @@ const char *rr_language_name(int id) { return rr_language_names[id>=0 && id<RR_L
 int rr_language_next(int id) { return id>=0 && id<RR_LANGUAGE_COUNT?(id+1)%RR_LANGUAGE_COUNT:0; }
 void rr_language_set(int id) { language_id=id>=0 && id<RR_LANGUAGE_COUNT?id:0; }
 int rr_language_get(void) { return language_id; }
+/* The owners' word tables (rr_words_add): a game links its machine's, at most a few. */
+enum { RR_WORD_TABLES = 4 };
+static const char *const *word_rows[RR_WORD_TABLES];
+static size_t word_counts[RR_WORD_TABLES], word_tables;
+void rr_words_add(const char *const *rows, size_t count) {
+    if (!rows || !count) return;
+    for (size_t i=0;i<word_tables;++i) if (word_rows[i]==rows) return;
+    if (word_tables<RR_WORD_TABLES) { word_rows[word_tables]=rows; word_counts[word_tables++]=count; }
+}
+/* One table's translation of `en` (rows of RR_LANGUAGE_COUNT texts, sorted by the English one), NULL when it has none. */
+static const char *find_word(const char *const *rows, size_t count, int id, const char *en) {
+    size_t lo=0,hi=count;
+    while(lo<hi) {
+        size_t at=lo+(hi-lo)/2; int cmp=strcmp(en,rows[at*RR_LANGUAGE_COUNT]);
+        if (!cmp) return rows[at*RR_LANGUAGE_COUNT+id];
+        if (cmp>0) lo=at+1; else hi=at;
+    }
+    return NULL;
+}
 const char *rr_translate(int id, const char *en, const char *fr) {
     if (!en) return "";
     if (id<=0 || id>=RR_LANGUAGE_COUNT) return en;
-    size_t lo=0,hi=sizeof(rr_translations)/sizeof(rr_translations[0]);
-    while(lo<hi) {
-        size_t at=lo+(hi-lo)/2; int cmp=strcmp(en,rr_translations[at][0]);
-        if (!cmp) return rr_translations[at][id];
-        if (cmp>0) lo=at+1; else hi=at;
-    }
-    return id==1 && fr?fr:en;
+    const char *found=find_word(&rr_translations[0][0],sizeof(rr_translations)/sizeof(rr_translations[0]),id,en);
+    for (size_t i=0;!found && i<word_tables;++i) found=find_word(word_rows[i],word_counts[i],id,en);
+    return found?found:id==1 && fr?fr:en;
 }
 const char *rr_tr(const char *en) { return rr_translate(language_id,en,NULL); }
 
