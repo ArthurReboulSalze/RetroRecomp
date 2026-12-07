@@ -63,9 +63,32 @@ static void count_cart_write(void *user, uint16_t address, uint8_t value)
         ++cart_writes[address >> 11];
 }
 
+static int trace_sound_cartridge;                     /* --soundcart: the Sound Cartridge's RAM writes are counted, not listed */
+static unsigned long long trace_chip_writes, trace_ram_writes, trace_frame = ~0ull;
+
 static void trace_cart_write(void *user, uint16_t address, uint8_t value)
 {
     const MsxMachine *mm = (const MsxMachine *)user;
+    if (trace_sound_cartridge) {
+        const MsxRegion *region = &mm->region[address >> 13];
+        if (mm->slot[region->primary][region->secondary].mapper != MSX_MAPPER_SCCPLUS)
+            return;                                       /* the disk interface's and the others' writes are not the cartridge's */
+        int registers = ((address & 0x1800) == 0x1000 && address >= 0x5000) || address >= 0xBFFE;
+        int chip = (address >= 0x9800 && address < 0x9FE0) || (address >= 0xB800 && address < 0xBFE0);
+        if (mm->frames != trace_frame && (trace_chip_writes || trace_ram_writes))
+            fprintf(stderr, "frame %llu: %llu sound-chip-window writes, %llu other writes since the last line\n",
+                    trace_frame, trace_chip_writes, trace_ram_writes);
+        if (mm->frames != trace_frame) { trace_frame = mm->frames; trace_chip_writes = trace_ram_writes = 0; }
+        if (registers) {
+            const MsxRegion *r = &mm->region[address >> 13];
+            const MsxDevice *d = &mm->slot[r->primary][r->secondary];
+            fprintf(stderr, "frame %llu line %u: write %04X <- %02X   (mode %02X banks %02X %02X %02X %02X)\n",
+                    (unsigned long long)mm->frames, mm->line, address, value, d->scci_mode, d->scci_bank[0], d->scci_bank[1],
+                    d->scci_bank[2], d->scci_bank[3]);
+        } else if (chip) ++trace_chip_writes;
+        else ++trace_ram_writes;
+        return;
+    }
     if (address < 0x9800 || address >= 0xA000)          /* bank registers, not SCC sound registers */
         fprintf(stderr, "frame %llu line %u: cartridge write %04X <- %02X\n", (unsigned long long)mm->frames, mm->line,
                 address, value);
@@ -161,7 +184,9 @@ int main(int argc, char **argv)
     const char *page3_out = NULL;
     unsigned long long trace_from = 0, trace_to = 0;   /* tools: the instructions that start in a window of machine cycles */                /* tools: the 16 KB the CPU sees at C000h-FFFFh, for oracle comparisons */
     int route_result;
-    const char *layout = "basic", *sub_rom = NULL;
+    const char *layout = "basic", *sub_rom = NULL, *soundcart = NULL;
+    static uint8_t sound_cartridge_ram[0x10000];
+    int soundcart_fill = -1;
     unsigned long frames = 120, cart_base = 0x4000, trace = 0, mapper_kib = 256, sram_bit = 0;
     unsigned watch[32];
     int msx2plus = 0, watches = 0, pal = 0, until_halt = 0, mirrored = 0, trace_mapper = 0, count_writes = 0, sram_probe = 0;
@@ -192,6 +217,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--cart-base")) cart_base = strtoul(v, NULL, 16);
         else if (!strcmp(a, "--sram-bit")) sram_bit = strtoul(v, NULL, 10) < 8 ? 1ul << strtoul(v, NULL, 10) : 0;
         else if (!strcmp(a, "--layout")) layout = v;
+        else if (!strcmp(a, "--soundcart")) { soundcart = v; trace_sound_cartridge = 1; }
+        else if (!strcmp(a, "--soundcart-fill")) soundcart_fill = (int)strtoul(v, NULL, 16);   /* the power-on content of the 64 KB is undefined: a comparison picks one */
         else if (!strcmp(a, "--mapper")) {
             int found = -1;
             for (int k = 0; k < MSX_MAPPER_COUNT; ++k) if (!strcmp(v, mapper_names[k])) found = k;
@@ -269,6 +296,12 @@ int main(int argc, char **argv)
             device.sram_bit = (uint8_t)sram_bit;
         }
         msx_set_device(&machine, 1, 0, device);
+    }
+    if (soundcart) {                             /* Konami's Sound Cartridge: slot 1 of a disk game (the empty cartridge given to the run is replaced), slot 2 beside a cartridge */
+        if (strcmp(soundcart, "low") && strcmp(soundcart, "high")) { fprintf(stderr, "--soundcart is low or high\n"); return 2; }
+        msx_set_sound_cartridge(&machine, cart_rom && !disk_files ? 2 : 1, 0, sound_cartridge_ram, !strcmp(soundcart, "high") ? MSX_SCCI_HIGH : MSX_SCCI_LOW);
+        if (soundcart_fill >= 0)
+            memset(sound_cartridge_ram, soundcart_fill, sizeof sound_cartridge_ram);
     }
 
     z80 z;

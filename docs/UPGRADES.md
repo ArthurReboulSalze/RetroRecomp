@@ -212,6 +212,24 @@ read different letters from the same keys, so a match could split or press the w
 **What moves:** the X68000's game and host stamps (`reference_host.c`, `key_places.h`, `rrhk_x68k.inc`), and no other
 machine's (compared with the branch's base, lead/wave3 1bdd0758).
 
+## MSX2+: Konami's Sound Cartridge for SD Snatcher (next release)
+
+SD Snatcher (Konami, 1990) will not start without Konami's Sound Cartridge (the SCC+, "SCC-I": the 052539 sound chip and 64 KB of RAM, no ROM): it
+detects it, then loads its own programs and data into its RAM. A disk game now gets that cartridge in slot 1 when the **reviewed table**
+(`msx_rom.SOUND_CARTRIDGE`, by the SHA-256 of the game's first disk, numbers about a file and no disk byte) lists it: the Japanese set and the
+English set of SD Snatcher, both with the RAM at bank values 8-15. No other game gets one. **Options > MSX2+ > Konami Sound Cartridge**
+(`--msx2plus-soundcart auto|none|snatcher|sd-snatcher`) overrides the table either way; `snatcher` is the other layout (RAM at bank values 0-7).
+
+- **What moves:** the **game stamps of the MSX, the MSX2 and the MSX2+** (`native/msx_machine/` is shared by the three, and `retrorecomp/msx_conversion.py`,
+  `msx_rom.py` are in them): their exports are outdated once and are upgraded, nothing to learn again. No host or build stamp moves. Nothing
+  else of a game that has no cartridge changes: the new code is on no path of a game without one.
+- **Quick states:** the layout is `msx-state-8` (the cartridge's mode, banks and 64 KB go into the state of a game that has one), so an F8 state saved by an
+  earlier export is refused cleanly by the upgraded one (nothing is overwritten, the game starts as usual).
+- **Request:** the new option is part of the simulation identity (`changes_run`) and of the request signature only when you choose a layout or `none`;
+  `auto` is the table's answer and is fixed by the disks.
+- **Report:** a game with the cartridge lists it in `hardware_devices` (`scc-plus-cartridge`, a C model of the runtime, not validated as hardware). Code run from its
+  RAM is learned and translated like any RAM code; what the routes did not reach is the counted interpreter fallback, as always.
+
 ## Every machine: the conversion window's Pause counts in no step limit (next release)
 
 The window's **Pause** (U13) suspends the running conversions' processes; since 7 December 2026 (the lead's choice B and the
