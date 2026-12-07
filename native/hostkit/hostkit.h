@@ -285,6 +285,9 @@ typedef struct RrhkMachine {
     const wchar_t *autofire_section;  /* section of the autofire key, NULL: Manettes */
     bool indexed_bindings;            /* bindings are [<ini_section>] p<player>_key<action index> / p<player>_pad<action index> */
     int machine_fkeys;                /* a computer's own F1..Fn: the options page offers to hand them to the guest, 0: none */
+    /* D55: the kit's own keys on a computer whose keyboard uses Ctrl as a guest key (the Spectrum: SYMBOL SHIFT, Right Ctrl the
+     * default Fire): Ctrl+Alt+M, Ctrl+Alt+`, Ctrl+Alt+F held, Ctrl+Alt+R held instead of the Ctrl forms (rrhk_kit_chord) */
+    bool kit_keys_alt;
     bool audio_chunked;               /* queue model: the machine may hold more than one buffer of sound per frame */
     /* The guest owns the loop (Master System, Game Gear: the recompiled code calls the host once per frame). The adapter
      * does not call rrhk_main: it calls rrhk_open, then rrhk_frame_done from the guest's frame callback, then rrhk_close.
@@ -610,9 +613,20 @@ bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu);
  * (« Mouse captured ») is not the list's, whose hint line then reads its own hint. */
 void rrhk_option_list_opened(void);
 bool rrhk_fkeys_guest(void);       /* R26: a computer whose F1-F10 the guest has (the row, or full typing): Retro-Recomp's keys are under Ctrl, F12 opens the menu */
-/* D55: the four kit keys a computer gives the kit only with Ctrl (Mute, Max speed, Fast-forward, Rewind); its adapter keeps them
- * and that Ctrl from the guest (rrhk_computer.inc). */
-#define RRHK_CTRL_KIT_KEY(k) ((k) == SDL_SCANCODE_M || (k) == SDL_SCANCODE_GRAVE || (k) == SDL_SCANCODE_TAB || (k) == SDL_SCANCODE_BACKSPACE)
+/* D55: the kit's own keys on a computer, in play, as a chord: Ctrl+M Mute, Ctrl+` Max speed, Ctrl+Tab held Fast-forward,
+ * Ctrl+Backspace held Rewind (only where the machine offers Rewind); with `kit_keys_alt`, Ctrl+Alt+M, Ctrl+Alt+`, Ctrl+Alt+F and
+ * Ctrl+Alt+R. One definition for the kit (rrhk_kit_press) and the computer's adapter, which keeps such a key and its Ctrl from the
+ * guest (rrhk_computer.inc). 0: not a chord of the kit. */
+enum { RRHK_KIT_NONE, RRHK_KIT_MUTE, RRHK_KIT_MAX, RRHK_KIT_FAST, RRHK_KIT_REWIND };
+static inline int rrhk_kit_chord(const RrhkMachine *m, int key, Uint16 mod) {
+    const bool alt = m && m->kit_keys_alt;
+    if (!(mod & KMOD_CTRL) || (alt ? !(mod & KMOD_ALT) : (mod & KMOD_ALT) != 0)) return RRHK_KIT_NONE;
+    if (key == SDL_SCANCODE_M) return RRHK_KIT_MUTE;
+    if (key == SDL_SCANCODE_GRAVE) return RRHK_KIT_MAX;
+    if (key == (alt ? SDL_SCANCODE_F : SDL_SCANCODE_TAB)) return RRHK_KIT_FAST;
+    if (key == (alt ? SDL_SCANCODE_R : SDL_SCANCODE_BACKSPACE) && m && m->rewind) return RRHK_KIT_REWIND;
+    return RRHK_KIT_NONE;
+}
 void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text);
 /* Row icons (1.7.5): a 9 x 9 pictogram drawn at (x, y) in menu units, at the left of a menu row: one of retro_menu.h's
  * RR_ICON_ROW_*. A page an adapter draws itself puts one before each of its rows; RR_ICON_ROW_GENERIC is the one for a row with

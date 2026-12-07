@@ -351,6 +351,7 @@ static void input_poll(void) {
    if(headless) return;
    player_poll();
 }
+static bool rrc_kit_taken(int k, SDL_Keymod mod);   /* D55, rrhk_computer.inc (included below with the adapter) */
 static int16_t input_state(unsigned port,unsigned device,unsigned index,unsigned id) {
    unsigned i; int value=0;
    (void)index;
@@ -375,6 +376,8 @@ static int16_t input_state(unsigned port,unsigned device,unsigned index,unsigned
       if(port||id==RETROK_F12||(id>=RETROK_F1&&id<=RETROK_F11&&
             player_host_fkey((int)key_scan(id),SDL_GetModState())))return 0;
       if(id==RETROK_ESCAPE&&(!guest_keyboard||player_escape_held()))return 0;
+      /* D55: a key the kit took with a chord (Ctrl+M Mute...) and that chord's Ctrl are up for the X68000 until each is let go */
+      if(key_scan(id)!=SDL_SCANCODE_UNKNOWN&&rrc_kit_taken((int)key_scan(id),SDL_GetModState()))return 0;
       if(keys&&input_focus&&!(SDL_GetModState()&KMOD_CTRL&&SDL_GetModState()&KMOD_ALT)&&key_scan(id)!=SDL_SCANCODE_UNKNOWN)value=keys[key_scan(id)]!=0;
       if(id==RETROK_RETURN&&input_focus&&player_pad_start())value=1;
       if(id==RETROK_RETURN&&!guest_keyboard){int start=player_start();if(start>=0)value=start;}

@@ -159,9 +159,12 @@ int rrhk_refresh_countdown(Uint64 now, Uint64 until, int *shown);   /* -1 the ti
 void rrhk_refresh_ask(const SDL_DisplayMode *mode, Uint32 ms);      /* keep `mode`? asked now, back to the desktop's after `ms` */
 bool rrhk_refresh_asking(void);           /* the question waits for its answer */
 bool rrhk_refresh_answerable(void);       /* it was presented long enough: a fresh press answers it */
-bool rrhk_kit_key(SDL_Scancode key, Uint16 mod);   /* D55: M ` Tab Backspace are the kit's (under Ctrl in play on a computer) */
+int rrhk_kit_press(SDL_Scancode key, Uint16 mod);  /* D55: which of the kit's Mute, Max speed, Fast-forward, Rewind a press is */
 void rrhk_refresh_draw(SDL_Renderer *renderer);   /* just before a present: the question's plates over everything */
-void rrhk_refresh_presented(void);        /* just after it: a frame that showed the question counts */
+void rrhk_refresh_presented(bool visible);   /* just after it: a frame that showed the question counts, if it could be seen */
+void rrhk_hold_input(void);               /* every key, pad and mouse button down now is hidden from the game until let go */
+void rrhk_pad_hide_held(int p);
+void rrhk_pointer_hide_buttons(void);
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
 bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */

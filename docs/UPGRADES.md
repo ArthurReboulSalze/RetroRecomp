@@ -168,10 +168,11 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
 - **Options page:** the rows after F4 Display move down by one; nothing saved changes place (`[Interface] screen_rate` is new).
 - **7 December 2026:** the « Keep 50 Hz? » question has its own plates over everything, its time starts when it is first presented,
-  and no press counts before it was seen (`rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`, `hostkit_internal.h`); on the
-  computers the kit's M, backquote, Tab and Backspace are Ctrl+M, Ctrl+`, Ctrl+Tab and Ctrl+Backspace in play (D55,
-  `rrhk_computer.inc`, `rrhk_menu.c`). Host stamps of every machine again, no game stamp.
-Host stamps of every machine again, no game stamp.
+  no press counts before it was seen (1.5 s), the game gets no input while it is up nor the keys held through it, and the kept mode
+  is `screen_rate_seen` (`rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`, `rrhk_input.c`, `rrhk_pointer.c`, `rrhk_options.c`,
+  `hostkit.h`, `hostkit_internal.h`); on the computers the kit's M, backquote, Tab and Backspace are Ctrl+M, Ctrl+`, Ctrl+Tab and
+  Ctrl+Backspace in play, Ctrl+Alt+M, `, F, R on the ZX Spectrum (D55, `rrhk_computer.inc`, `rrhk_zxs.inc`, `rrhk_menu.c`).
+  Host stamps of every machine again; the **X68000's game stamp** too (`native/x68000_reference/reference_host.c` reads the latch).
 
 ## Every machine with the host kit: the F1 page (next release)
 

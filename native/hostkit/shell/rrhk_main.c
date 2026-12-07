@@ -665,6 +665,8 @@ static bool begin_frame(RrhkRun *r) {
      * on until then. A machine whose guest owns the loop (Game Boy, Master System, Game Gear) never does: its guest would keep
      * running, and receive the pad, behind the menu; the request stays pending until the menu is closed and a boundary comes. */
     bool idle = (rrhk.menu != 0 || rrhk.paused) && (!r->pending_state || r->driven);
+    /* D54: while « Keep 50 Hz? » is up the machine waits, as behind a menu: no press made for the question reaches the game */
+    if (rrhk_refresh_asking() && !rrhk_session_on) idle = true;
     /* Multiplayer: the worker says when the live frame runs (a menu or the Pause key asks everyone to pause instead of
      * stopping this PC alone); silent frames run inside rrhk_session_frame, a driven machine's in its guest (2: the guest runs
      * one silent frame, then calls rrhk_frame_done, which ends it without a picture). */
@@ -683,7 +685,7 @@ static bool begin_frame(RrhkRun *r) {
      * drawing and Present, but exclude intentional pacing/menu waits. */
     r->work_started = m->cost_enabled && m->cost_enabled() && !rrhk.menu && !rrhk.paused ? now_ticks() : 0;
     uint64_t input_frame = m->input_frame ? m->input_frame() : r->frame;
-    uint16_t pad1 = rewound ? 0 : rrhk_pad_word(0, input_frame);
+    uint16_t pad1 = rewound || (rrhk_refresh_asking() && !rrhk_session_on) ? 0 : rrhk_pad_word(0, input_frame);
     rrhk_motion_sync();                                         /* D47: the gyros on or off, before the guns and the mice read them */
     if (!rrhk_gun_plugged()) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
     else if (!rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1, input_frame);
@@ -851,7 +853,12 @@ static void end_frame(RrhkRun *r) {
     if (m->before_present) m->before_present(r->ren);
     Uint64 present_started = r->work_started ? now_ticks() : 0;
     if (r->timing_enabled) r->ticks[4] = now_ticks();
-    if (shown) { SDL_RenderPresent(r->ren); rrhk_refresh_presented(); }
+    if (shown) {
+        SDL_RenderPresent(r->ren);
+        const Uint32 flags = SDL_GetWindowFlags(r->win);
+        rrhk_refresh_presented(r->test_frames || (!(flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) &&
+                                                  (flags & SDL_WINDOW_INPUT_FOCUS)));
+    }
     shot_step(r);
     Uint64 now = now_ticks();
     r->ticks[5] = now;

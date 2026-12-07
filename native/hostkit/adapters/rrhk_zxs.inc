@@ -277,6 +277,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.video_section = L"ZXSpectrum"; machine.autofire_section = L"ZXSpectrum"; machine.indexed_bindings = true;
      
       machine.machine_fkeys = 0;          /* the Spectrum has no function key: they all stay Retro-Recomp's, as before R26 */
+      machine.kit_keys_alt = true;        /* D55: Ctrl is SYMBOL SHIFT (and Right Ctrl the default Fire): the kit's chords are Ctrl+Alt */
       machine.reset = z_reset; machine.run_frame = z_run_frame; machine.pause = z_pause;
       machine.pixels = z_pixels; machine.visible_width = z_width; machine.visible_height = z_height; machine.raster_height = z_height;
       machine.display_width = z_display_width;

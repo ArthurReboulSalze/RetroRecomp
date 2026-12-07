@@ -2289,53 +2289,73 @@ static void push_key(SDL_Scancode code, bool repeat) {     /* a real press, thro
  * was presented long enough is dropped (not an answer), a repeat is no answer, a fresh press keeps the mode and goes no further;
  * without one it goes back to the desktop's by itself, its time counted from the first frame that showed it. */
 static int question_baseline;
+static uint64_t question_frames;
+static Uint8 *key_state(void) { return (Uint8 *)SDL_GetKeyboardState(NULL); }
 static void refresh_confirm_script(void) {
     RrhkUi *ui = rrhk_ui();
     SDL_DisplayMode fifty;
     memset(&fifty, 0, sizeof fifty);
     fifty.w = 1920; fifty.h = 1080; fifty.refresh_rate = 50; fifty.format = SDL_PIXELFORMAT_RGB888;
+    const SDL_Scancode held = ui->keys[0][A_CROSS];                     /* a key of the game's controls */
+    const uint16_t bit = (uint16_t)ui->machine->actions[A_CROSS].bit;
     switch (step++) {
     case 0:     /* the player chose « the game's » (the run before); the band without the question first */
-        CHECK(rrhk_refresh_game() && !rrhk_refresh_asking());
+        CHECK(rrhk_refresh_game() && !rrhk_refresh_asking() && held != SDL_SCANCODE_UNKNOWN && bit);
         want_question = true;
         break;
-    case 1:     /* the mode set, the question asked; a key pressed during the black screen reaches the pump after it */
+    case 1:     /* the mode set, the question asked; a key pressed during the black screen reaches the pump after it, and a game key
+                 * is held down meanwhile */
         question_baseline = question_pixels;
         CHECK(question_baseline >= 0);
-        rrhk_refresh_ask(&fifty, 1500);
+        rrhk_refresh_ask(&fifty, 6000);          /* longer than the 1.5 s gate */
         asked_at = SDL_GetTicks64();
         push_key(SDL_SCANCODE_RETURN, false);
+        key_state()[held] = 1;
+        question_frames = frames;
         want_question = true;
         break;
-    case 2:     /* drawn in the frame that was presented, the early press dropped */
+    case 2:     /* drawn in the frame that was presented, the early press dropped; the machine waits (no input reaches it) */
         CHECK(question_pixels > question_baseline + 200);
         CHECK(rrhk_refresh_asking() && !rrhk_refresh_answerable());
+        CHECK(frames == question_frames);
         break;
-    case 3:     /* seen long enough: answerable (three presented frames and 300 ms) */
+    case 3:     /* seen long enough: answerable (three presented frames and 1.5 s); a modifier alone and a repeat are no answer */
         if (!rrhk_refresh_answerable()) {
-            if (SDL_GetTicks64() - asked_at > 4000) { CHECK(0); stop = true; } else step = 3;
+            if (SDL_GetTicks64() - asked_at > 5000) { CHECK(0); stop = true; } else step = 3;
             break;
         }
-        CHECK(SDL_GetTicks64() - asked_at >= 300);
-        push_key(SDL_SCANCODE_RETURN, true);     /* a repeat: no answer */
+        CHECK(SDL_GetTicks64() - asked_at >= 1500 && frames == question_frames);
+        push_key(SDL_SCANCODE_LSHIFT, false);
+        push_key(SDL_SCANCODE_RETURN, true);
         break;
     case 4:
-        CHECK(rrhk_refresh_asking());
+        CHECK(rrhk_refresh_asking() && frames == question_frames);
         push_key(SDL_SCANCODE_RETURN, false);    /* a fresh press: kept */
         break;
-    case 5: {
+    case 5: {   /* kept under the new key; the machine runs again, but the key held through the question is not the game's */
         wchar_t value[16];
-        rr_ini_get(L"Interface", L"screen_rate_ok", L"", value, 16, rrhk_base_file());
+        rr_ini_get(L"Interface", L"screen_rate_seen", L"", value, 16, rrhk_base_file());
         CHECK(!rrhk_refresh_asking() && !wcscmp(value, L"1920x1080@50") && !strcmp(ui->status, rr_tr("Screen refresh kept")));
         CHECK(rrhk_refresh_game());
+        break;
+    }
+    case 6:
+        CHECK(frames > question_frames && !(last_pad[0] & bit));
+        key_state()[held] = 0;                    /* let go */
+        break;
+    case 7:
+        key_state()[held] = 1;                    /* pressed again: the game's */
+        break;
+    case 8:
+        CHECK((last_pad[0] & bit) != 0);
+        key_state()[held] = 0;
         rrhk_refresh_ask(&fifty, 1500);          /* asked again, never answered */
         asked_at = SDL_GetTicks64();
         break;
-    }
-    case 6: {   /* back to the desktop's by itself, 1.5 s after the first frame that showed it */
+    case 9: {   /* back to the desktop's by itself, 1.5 s after the first frame that showed it */
         const Uint64 now = SDL_GetTicks64();
         if (rrhk_refresh_asking()) {
-            if (now - asked_at > 8000) { CHECK(0); stop = true; } else step = 6;
+            if (now - asked_at > 8000) { CHECK(0); stop = true; } else step = 9;
             break;
         }
         wchar_t value[16];
@@ -2345,8 +2365,17 @@ static void refresh_confirm_script(void) {
         want_question = true;
         break;
     }
-    case 7:     /* the plates are gone with the question */
+    case 10:    /* the plates are gone with the question; asked once more, Escape means « the desktop's, now » and goes on */
         CHECK(question_pixels <= question_baseline + 20);
+        rrhk_refresh_cycle();
+        CHECK(rrhk_refresh_game());
+        rrhk_refresh_ask(&fifty, 10000);
+        push_key(SDL_SCANCODE_ESCAPE, false);
+        break;
+    case 11:
+        CHECK(!rrhk_refresh_asking() && !rrhk_refresh_game());
+        CHECK(ui->menu == RRHK_MENU_QUIT);       /* and Escape did what it always does */
+        ui->menu = 0;
         stop = true;
         break;
     default: break;
@@ -3100,11 +3129,11 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step >= 1);
     refresh_countdown_checks();
-    CHECK(rr_ini_set(L"Interface", L"screen_rate_ok", L"", rrhk_base_file()));
+    CHECK(rr_ini_set(L"Interface", L"screen_rate_seen", L"", rrhk_base_file()));
     begin(refresh_confirm_script);                  /* the row still says the game's: the question, then back by itself */
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
-    CHECK(step >= 8);
-    CHECK(rr_ini_set(L"Interface", L"screen_rate_ok", L"", rrhk_base_file()));
+    CHECK(step >= 12);
+    CHECK(rr_ini_set(L"Interface", L"screen_rate_seen", L"", rrhk_base_file()));
     CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file()));
     /* 15. 1.7.7 (HOST_KIT D30): Sync to display (the checks set SDL_RENDER_VSYNC=0, which keeps the kit's vsync as the
      * conversion's runs have it; this run lifts it and stands in for the measured refresh). */

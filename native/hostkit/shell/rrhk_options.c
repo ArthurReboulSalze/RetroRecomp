@@ -145,6 +145,12 @@ static void host_actions_start(void) {
 void rrhk_pad_hide(int p, unsigned pad) {
     if (p >= 0 && p < RRHK_MAX_PLAYERS && (pad & (pad - 1))) hidden[p] |= pad;
 }
+/* D54: every button and trigger of the player's pad that is down now, hidden from the game until all are let go (a press made for
+ * the screen-mode question is never the game's). */
+void rrhk_pad_hide_held(int p) {
+    unsigned held;
+    if (p >= 0 && p < RRHK_MAX_PLAYERS && rrhk_pad_mask(p, &held)) hidden[p] |= held;
+}
 /* Another pad, or none, in the player's hands: nothing of the former one's is kept back. */
 void rrhk_pad_unhide(int p) { if (p >= 0 && p < RRHK_MAX_PLAYERS) hidden[p] = 0; }
 /* As the pad itself says, not as the events told: a window that lost the focus forgets what is held, the player still holds it. */

@@ -273,18 +273,30 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
     }
 #endif
     /* D55 (the lead's decision of 7 December 2026): the bare M is the guest's; Ctrl+M is the kit's (Mute) and neither the M nor that Ctrl
-     * reaches the guest, even when Ctrl is let go first; the same latch serves the backquote, Tab and Backspace (RRHK_CTRL_KIT_KEY) */
+     * reaches the guest, even when Ctrl is let go first; the same latch serves the backquote, Tab and Backspace (rrhk_kit_chord) */
     held[SDL_SCANCODE_M] = 1;
     if (key_event(SDL_KEYDOWN, SDL_SCANCODE_M, KMOD_NONE)) { fprintf(stderr, "FAIL the bare M stops before the kit\n"); ++failures; }
     frame(0, 0);
     if (!memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL the bare M does not reach the guest\n"); ++failures; }
     held[SDL_SCANCODE_M] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_M, KMOD_NONE); frame(0, 0);
-    held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0);
-    key_event(SDL_KEYDOWN, SDL_SCANCODE_M, KMOD_LCTRL); held[SDL_SCANCODE_M] = 1; frame(0, 0);
-    if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL Ctrl+M presses the guest's M or Ctrl\n"); ++failures; }
-    held[SDL_SCANCODE_LCTRL] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
+    /* the kit's chord: Ctrl+M, or Ctrl+Alt+M where Ctrl is the machine's own key (kit_keys_alt: the Spectrum) */
+    const SDL_Keymod chord = rrhk_adapter()->kit_keys_alt ? (SDL_Keymod)(KMOD_LCTRL | KMOD_LALT) : KMOD_LCTRL;
+    held[SDL_SCANCODE_LCTRL] = 1; if (chord & KMOD_LALT) held[SDL_SCANCODE_LALT] = 1;
+    SDL_SetModState(chord); frame(0, 0);
+    key_event(SDL_KEYDOWN, SDL_SCANCODE_M, chord); held[SDL_SCANCODE_M] = 1; frame(0, 0);
+    if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL the kit's chord with M presses the guest's M or Ctrl\n"); ++failures; }
+    held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LALT] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
     if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL Ctrl let go first hands M to the guest\n"); ++failures; }
     held[SDL_SCANCODE_M] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_M, KMOD_NONE); frame(0, 0);
+    /* no chord of the kit, so the guest's: Ctrl+M on the Spectrum (SYMBOL SHIFT and M), Ctrl+Backspace where Rewind is not offered */
+    {   const SDL_Scancode plain = rrhk_adapter()->kit_keys_alt ? SDL_SCANCODE_M : SDL_SCANCODE_BACKSPACE;
+        held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0);
+        key_event(SDL_KEYDOWN, plain, KMOD_LCTRL); held[plain] = 1; frame(0, 0);
+        if (!memcmp(given, base, sizeof given) || rrhk_adapter()->rewind) {
+            fprintf(stderr, "FAIL Ctrl+%s does not reach the guest\n", SDL_GetScancodeName(plain)); ++failures;
+        }
+        held[plain] = held[SDL_SCANCODE_LCTRL] = 0; SDL_SetModState(KMOD_NONE); key_event(SDL_KEYUP, plain, KMOD_NONE); frame(0, 0);
+    }
     if (!GUEST_FKEYS) return;
     /* F12 is never the guest's; Ctrl with F3 is the host's; Ctrl let go first, F3 still down: still the host's; the guest's Ctrl is not pressed */
     held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0);

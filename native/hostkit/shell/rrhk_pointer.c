@@ -192,12 +192,18 @@ void rrhk_special_now(RrhkSpecialNow *out) {
     rrhk_wheel_now(0, &out->wheel_in_use, &out->pedals_in_use);
 }
 
+/* D54: the mouse buttons down when the screen-mode question ended: never the game's, until let go. */
+static Uint32 mouse_hidden;
+void rrhk_pointer_hide_buttons(void) { mouse_hidden = SDL_GetMouseState(NULL, NULL); }
+
 /* The mouse, as before the pad (1.6.x): its position in the picture, the buttons, Start from the pad word. */
 static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_t pad, bool *used) {
     const RrhkMachine *m = rrhk.machine;
     RrhkPointer in = {.x = -1, .y = -1, .offscreen = true};
     int x, y, w, h, rw, rh;
     Uint32 buttons = SDL_GetMouseState(&x, &y);
+    mouse_hidden &= buttons;
+    buttons &= ~mouse_hidden;
     *used = false;
     if (!window || !renderer) return in;
     SDL_GetWindowSize(window, &w, &h);
