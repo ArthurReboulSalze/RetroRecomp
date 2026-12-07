@@ -27,15 +27,17 @@ HANDLE = 9                   # the handle's height, design pixels; its grip is a
 GRIP = 36                    # the grip's length
 LIST_MIN, LOG_MIN = 120, 60  # the least the list and the log keep, design pixels
 
-# The panel's buttons: attribute, their drawn picture, the word under it, the picture's size (design pixels at 100 %), whether
-# the picture is the gold of Convert (the others are light). Convert all and Convert in the first column; the small ones (Pause,
-# Stop, Retry) stacked in the second.
+# The panel's buttons: attribute, their drawn picture, their word, the picture's size (design pixels at 100 %), whether the
+# picture is the gold of Convert (the others are light), whether the word is drawn under it. Convert all and Convert in the first
+# column, with their word; the small ones (Pause, Stop, Retry) stacked in the second, their picture alone and bigger, filling the
+# button (Arthur, 7 December 2026): their name stays the button's text, for the screen reader and the hint.
+PANEL_MIN = 136             # the panel's least width, design pixels: the English panel's when the small buttons had words
 PANEL_BUTTONS = (
-    ('start_button', 'convert_fan', 'start_all_word', 38, True),
-    ('selected_button', 'convert_one', 'start_word', 30, False),
-    ('pause_button', 'pause', 'pause_word', 18, False),
-    ('stop_button', 'stop', 'stop', 18, False),
-    ('retry_button', 'retry_failed', 'retry_word', 18, False),
+    ('start_button', 'convert_fan', 'start_all_word', 38, True, True),
+    ('selected_button', 'convert_one', 'start_word', 30, False, True),
+    ('pause_button', 'pause', 'pause_word', 26, False, False),
+    ('stop_button', 'stop', 'stop', 26, False, False),
+    ('retry_button', 'retry_failed', 'retry_word', 26, False, False),
 )
 
 
@@ -220,16 +222,17 @@ class ConversionPanelMixin:
     # --- the big drawn buttons -----------------------------------------------------------------------------------------
 
     def panel_faces_update(self):
-        """Each panel button's picture with its word under it, in the interface language (gui_icons.convert_face): the gold
-        picture of Convert all, light ones for the others, all greyed when the button is; the text stays the word, for the
-        screen reader and the hint."""
+        """Each panel button's picture, with its word under it for Convert all and Convert, in the interface language
+        (gui_icons.convert_face): the gold picture of Convert all, light ones for the others, all greyed when the button is; the
+        text stays the word, for the screen reader and the hint. The small buttons show their picture alone, all the same size:
+        turning Pause into Resume never moves the list."""
         if getattr(self, 'start_button', None) is None:
             return
         from PIL import ImageTk
         base = toolbar_scale(self.app)
         pixels = round(9 * 96 / 72 * ui_scale(self.app))      # the toolbar's 9 pt
         path = font_file(self.language)
-        for attribute, name, word, size, gold in PANEL_BUTTONS:
+        for attribute, name, word, size, gold, worded in PANEL_BUTTONS:
             button = getattr(self, attribute, None)
             if button is None:
                 continue
@@ -237,7 +240,8 @@ class ConversionPanelMixin:
                 name, word = 'resume', 'resume_word'        # U13: the same button resumes
             text = self.tr(word)
             icon, ink = (COLORS['gold'], COLORS['text']) if gold else (COLORS['text'], COLORS['text'])
-            faces = tuple(ImageTk.PhotoImage(gui_icons.convert_face(text, colour, ink2, path, pixels, round(size * base), name),
+            faces = tuple(ImageTk.PhotoImage(gui_icons.convert_face(text if worded else '', colour, ink2, path, pixels,
+                                                                    round(size * base), name),
                                              master=self.app)
                           for colour, ink2 in ((icon, ink), (COLORS['disabled'], COLORS['disabled'])))
             self.button_images[(name, 'panel')] = faces
@@ -245,17 +249,13 @@ class ConversionPanelMixin:
                 button.configure(image=(faces[0], 'disabled', faces[1]), compound='image', text=text)
             except tk.TclError:
                 pass
-        # The small column as wide as its widest word, « Resume » included: turning Pause into Resume never moves the list.
-        small, pause = getattr(self, 'panel_small', None), getattr(self, 'pause_button', None)
-        if small is not None and pause is not None:
-            size = round(PANEL_BUTTONS[2][3] * base)
-            faces = [gui_icons.convert_face(self.tr(word), COLORS['text'], COLORS['text'], path, pixels, size, name).width
-                     for name, word in (('pause', 'pause_word'), ('resume', 'resume_word'), ('stop', 'stop'),
-                                        ('retry_failed', 'retry_word'))]
+        # The panel never narrower than PANEL_MIN, whatever the language's Convert words: the small column takes the rest, so the
+        # text, the indicator and the tip under the buttons keep their width (« 3 running · 6/11 » on one line).
+        small, big = getattr(self, 'panel_small', None), getattr(self, 'panel_big', None)
+        if small is not None and big is not None:
             self.app.update_idletasks()
-            shown = self.button_images[('resume' if self.conversions_paused() else 'pause', 'panel')][0].width()
-            frame = max(0, pause.winfo_reqwidth() - shown)          # the button's padding and border around its face
-            small.columnconfigure(0, minsize=max(faces) + frame)
+            room = scaled(self.app, PANEL_MIN) - big.winfo_reqwidth() - scaled(self.app, PANEL_GAP)
+            small.columnconfigure(0, minsize=max(0, room))
 
     # --- the indicator (the conversions' count, with the spinner) ---------------------------------------------------------
 
