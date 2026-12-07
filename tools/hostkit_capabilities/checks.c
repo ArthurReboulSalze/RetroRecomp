@@ -1922,6 +1922,57 @@ static void help_shot_script(void) {
     }
 }
 
+/* D60's pictures (only with RR_SAVES_SHOTS=<folder>: saves-<name>.bmp there, nothing checked by them): the page at 1920 x 1080 with
+ * the quick save and three slots filled, one slot without a picture, Undo focused with its line, the notice after a save, English
+ * and German, then at 1280 x 720, the tiles with Saves first; on a computer, the quick save's « Ctrl+F8 ». */
+static const char *saves_shots_dir, *saves_shots_kind;
+static void saves_shot(const char *name) {
+    char path[600];
+    snprintf(path, sizeof path, "%s/saves-%s-%s.bmp", saves_shots_dir, saves_shots_kind, name);
+    save_window(path);
+}
+static void saves_shots_clean(void) {
+    wchar_t name[64];
+    rr_remove(L"capabilities.state"); rr_remove(L"capabilities.state.shot");
+    for (int slot = 1; slot <= 10; ++slot) {
+        swprintf(name, 64, L"capabilities.state.slot%d", slot); rr_remove(name);
+        swprintf(name, 64, L"capabilities.state.slot%d.shot", slot); rr_remove(name);
+    }
+}
+static void saves_shot_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const bool computer = rrhk_fkeys_guest();
+    switch (step++) {
+    case 0:
+        SDL_SetWindowSize(rrhk_window(), 1920, 1080);
+        rr_language_set(0); ui->language = 0;                                                /* English first */
+        saves_shots_clean();
+        slot_value = 1;
+        if (computer) key_with(SDL_SCANCODE_F8, KMOD_LCTRL); else key(SDL_SCANCODE_F8);      /* the quick save, with its picture */
+        break;
+    case 3:
+        if (computer) { open_saves(); key(SDL_SCANCODE_HOME); step = 40; break; }
+        slot_value = 2; open_saves(); key(SDL_SCANCODE_S); break;                           /* slot 1 */
+    case 6: slot_value = 3; key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S); break;              /* slot 2 */
+    case 9: slot_value = 4; key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S); break;              /* slot 3 */
+    case 11: saves_shot("notice-en"); break;
+    case 12: slot_write_raw(L"capabilities.state.slot5", 5); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
+    case 13: if (SDL_GetTicks64() < ui->status_until) --step; break;                          /* the notice gone: the key hints */
+    case 15: saves_shot("no-picture-en"); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_LEFT); key(SDL_SCANCODE_UP); break;
+    case 17: saves_shot("undo-en"); key(SDL_SCANCODE_DOWN); break;
+    case 19: saves_shot("slot3-en"); rr_language_set(4); ui->language = 4; break;
+    case 21: saves_shot("slot3-de"); rr_language_set(0); ui->language = 0; SDL_SetWindowSize(rrhk_window(), 1280, 720); break;
+    case 24: saves_shot("slot3-en-720"); key(SDL_SCANCODE_HOME); break;
+    case 26: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;
+    case 28: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
+    case 30: saves_shots_clean(); stop = true; break;
+    case 42: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;                        /* a computer: « Ctrl+F8 » */
+    case 44: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
+    case 46: saves_shots_clean(); stop = true; break;
+    default: break;
+    }
+}
+
 /* NEW-A (6 December 2026): the options list opened as a computer opens it (Ctrl+Alt+O sets the menu, nothing else) over a notice of
  * the game (« Mouse captured ») shows its own hint; an expired notice is not drawn; a fresh one is, while it lasts. */
 static void stale_status_script(void) {
@@ -3453,7 +3504,15 @@ int main(int argc, char **argv) {
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
         CHECK(step >= 22); }
 
-    /* last: review B1's pictures, on request only (the window grows: nothing after them) */
+    /* last: D60's and review B1's pictures, on request only (the window grows: nothing after them) */
+    if ((saves_shots_dir = getenv("RR_SAVES_SHOTS")) != NULL) {
+        RrhkMachine console = full, computer = full;     /* with quick states, as the saves run's machine */
+        console.state_path = computer.state_path = quick_path; console.state_ready = computer.state_ready = quick_ready;
+        console.state_file = computer.state_file = slot_file;
+        saves_shots_kind = "console"; begin(saves_shot_script); CHECK(rrhk_main(&console, "Capabilities", 2) == 0);
+        computer.keyboard_pad = always; computer.machine_fkeys = 10;
+        saves_shots_kind = "computer"; begin(saves_shot_script); CHECK(rrhk_main(&computer, "Capabilities", 2) == 0);
+    }
     if (getenv("RR_HELP_SHOTS")) {
         RrhkMachine arcade = full, computer = full;
         memcpy(coin_actions, actions, sizeof coin_actions);
