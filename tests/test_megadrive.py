@@ -548,7 +548,13 @@ class MegaDrivePrecisionModeTests(unittest.TestCase):
         return (self.ROOT / name).read_text(encoding='utf-8')
 
     def test_the_adapter_offers_the_row_and_the_backend_applies_it_at_a_frame_start(self):
-        self.assertEqual(self.read('native/hostkit/adapters/rrhk_md.c').count('.precision = rr16_md_precision'), 1)
+        adapter = self.read('native/hostkit/adapters/rrhk_md.c')
+        self.assertEqual(adapter.count('.precision = precision, .settings_loaded = settings_loaded,'), 1)
+        # the kit's contract: -1 reads, 0/1 sets and saves, 2/3 sets for a match only and never saves
+        body = adapter.split('static bool precision(int set) {', 1)[1].split('\n}', 1)[0]
+        self.assertIn('rr16_md_precision(set & 1)', body)
+        self.assertIn('if (set < 2 && preferences', body)
+        self.assertIn('L"precision"', adapter.split('static void settings_loaded(RrhkUi *ui) {', 1)[1].split('\n}', 1)[0])
         backend = self.read('native/md_backend.c')
         self.assertIn('rr_md_exact_switchable()', backend.split('static void precision_apply(void)', 1)[1].split('\n}', 1)[0])
         frame = backend.split('bool rr16_frame(uint16_t p1, uint16_t p2) {', 1)[1].split('\n}', 1)[0]
