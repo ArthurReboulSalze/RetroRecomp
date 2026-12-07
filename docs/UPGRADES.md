@@ -668,19 +668,19 @@ and F10 takes a screenshot ([D43](HOST_KIT.md#d43)). Every host action of a pad 
   release reads it as the cross. `screenshot_key0` to `2`, `screenshot_pad` and `autofire_pad` are new in the options sections. A Pause, Change disc,
   Analog or keypad row on several buttons is a number an earlier release ignores: it keeps its default button. A quick state carries none of it.
 
-## Every machine on the kit: the screenshot as you see it (next release)
-
-F10 now writes the picture the player sees: the game's area of the window, at its size on the screen, with the F3 look (Arthur, G7;
-[HOST_KIT D43](HOST_KIT.md#d43)). No menu, notice or reticle is in it. The machine's raw picture, as before, is the fallback when a driver cannot
-read its frame back, and the only way in a build with `RRHK_SHOT_RAW`. `rrhk_shot.inc`, `rrhk_video.c` and `hostkit_internal.h` move the **host**
-stamp of every machine on the kit.
-
 ## Adventure (ScummVM): the CRT styles in the kit's order (next release)
 
 Ctrl+F3's CRT looks and the Retro-Recomp page's **CRT style** list now go Light, Soft, Sharp, Arcade, as the kit's F3 and « CRT style »
 row (Arthur, 7 December 2026: the same order everywhere). A tenth patch, `0010-retrorecomp-style-order.patch`;
 `rr_crt_style` keeps its numbers. **Stamps:** the patch moves the **game** stamp of Adventure (ScummVM) only: its runtimes are built
 again.
+
+## Every machine on the kit: the screenshot as you see it (next release)
+
+F10 now writes the picture the player sees: the game's area of the window, at its size on the screen, with the F3 look (Arthur, G7;
+[HOST_KIT D43](HOST_KIT.md#d43)). No menu, notice or reticle is in it. The machine's raw picture, as before, is the fallback when a driver cannot
+read its frame back, and the only way in a build with `RRHK_SHOT_RAW`. `rrhk_shot.inc`, `rrhk_video.c` and `hostkit_internal.h` move the **host**
+stamp of every machine on the kit.
 
 ## Every machine on the kit: light scanlines, and F3 in a new order (next release)
 
