@@ -1730,6 +1730,11 @@ INPUTS = _resolve({
     ('sms', 'gg', 'md', 'snes', 's32x', 'megacd'): (
         'retrorecomp.peripherals',
     ),
+    # The guard of a runtime built with a recorded profile (gameboy_pgo.py, sega8_pgo.py): a machine that takes a profile joins
+    # this group, which moves its own stamp only.
+    ('gb', 'gbc', 'sms', 'gg'): (
+        'retrorecomp.pgo_guard',
+    ),
     ('sms', 'gg'): (
         # The Master System and Game Gear build (native/CMakeLists.txt, which refuses any other GAME_SYSTEM) and what only it
         # compiles or reads: the launcher, the learning store, the Light Phaser, the paths, the glue and state pieces

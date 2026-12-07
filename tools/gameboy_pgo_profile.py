@@ -42,6 +42,7 @@ from retrorecomp.core import run                          # noqa: E402
 from retrorecomp.paths import data_directory              # noqa: E402
 from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install   # noqa: E402
 from retrorecomp import toolchain                         # noqa: E402
+from tools import pgo_common                              # noqa: E402
 
 EXCLUDE_DIRS = {'build', 'state-checks', 'checks', '.git'}
 EXCLUDE_SUFFIX = {'.log', '.csv', '.trace', '.jsonl', '.profraw'}
@@ -121,17 +122,11 @@ def launch(executable: Path, folder: Path, frames: int, route: str, *extra: str,
         raise SystemExit(f'{executable.name} ended with {done.returncode}: {done.stdout[-300:]!r} {done.stderr[-300:]!r}')
 
 
-def profdata_tool() -> Path:
-    return toolchain.tools_directory() / 'llvm-mingw' / 'bin' / ('llvm-profdata.exe' if os.name == 'nt' else 'llvm-profdata')
-
-
 def record(model: str, projects: list[Path], work: Path) -> None:
     raw_files: list[Path] = []
     digest = None
-    shutil.rmtree(work / 'raw', ignore_errors=True)     # a profile merges only the runs of this recording, never the leftovers of an earlier one
-    compiler = gameboy_pgo.active_compiler()
-    if compiler is None:
-        raise SystemExit("a profile is recorded with the converter's own clang (llvm-mingw): the active toolchain is another one")
+    raw_root = pgo_common.fresh_raw_folder(work)
+    compiler = pgo_common.recording_compiler()
     for project in projects:
         this = gameboy_pgo.runtime_digest(project)
         if digest and this != digest:
@@ -140,18 +135,16 @@ def record(model: str, projects: list[Path], work: Path) -> None:
         staged = work / 'record' / project.name
         stage(project, staged)
         executable, seconds = build(staged, instrument=True)
-        raw = work / 'raw' / project.name
+        raw = raw_root / project.name
         raw.mkdir(parents=True, exist_ok=True)
         launch(executable, work / 'run' / project.name, TRAIN_FRAMES, training_route(),
                environment={'LLVM_PROFILE_FILE': str(raw / 'train-%p.profraw')})
-        raw_files.extend(raw.glob('*.profraw'))
+        raw_files.append(pgo_common.counters_of(raw, '*.profraw', project.name))
         print(f'trained on {project.name} ({seconds:.0f} s to build)', flush=True)
     target = gameboy_pgo.NATIVE / gameboy_pgo.PROFILE_FILES[model]
-    run([profdata_tool(), 'merge', '-o', target, *raw_files], log=work / 'merge.log', timeout=600)
-    entry = {'compiler': compiler, 'runtime_sha256': digest, 'profile_sha256': hashlib.sha256(target.read_bytes()).hexdigest(),
-             'trained_on': [project.name for project in projects], 'training_frames': TRAIN_FRAMES}
+    pgo_common.merge(target, raw_files, work / 'merge.log')
     record_file = gameboy_pgo.NATIVE / gameboy_pgo.RECORD_FILES[model]
-    record_file.write_bytes((json.dumps(entry, indent=1, sort_keys=True) + '\n').encode('utf-8'))      # LF on every system
+    pgo_common.write_record(record_file, target, compiler, digest, [project.name for project in projects], TRAIN_FRAMES)
     print(f'wrote {target.name} ({target.stat().st_size} bytes) and {record_file.name}')
 
 
@@ -173,8 +166,8 @@ def check(model: str, project: Path, work: Path, frames: int) -> int:
     stage(project, pgo_dir)
     plain, plain_seconds = build(plain_dir)
     guided, guided_seconds = build(pgo_dir, profile=profile)
-    if plain.read_bytes() == guided.read_bytes():       # positive control: two identical executables prove nothing
-        print(f'the two executables are the same file ({hashlib.sha256(plain.read_bytes()).hexdigest()[:16]}): the profile was not applied, nothing is proven')
+    if unproven := pgo_common.not_applied(plain, guided):
+        print(unproven)
         return 3
     a = fingerprint(plain, work / 'run' / 'plain', frames)
     b = fingerprint(guided, work / 'run' / 'pgo', frames)

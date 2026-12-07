@@ -870,7 +870,7 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
     # between Python source and the packaged converter.
     native_source = prepare_native_source()
     from .sega8_pgo import install_profile
-    profile_file, profile_message = install_profile(game, native_source, engine) if banked else (None, "")
+    profile_file, profile_message = install_profile(game, native_source, engine, banked=banked)
     if profile_message:
         emit(profile_message)
     build = game / "build-native"

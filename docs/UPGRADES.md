@@ -189,12 +189,19 @@ the build is the plain one and the conversion log says why. `SMSRECOMP_PGO=off` 
 the runtime, record it again with `tools/sega8_pgo_profile.py` (`tests/test_sega8_pgo.py` fails until then, where the
 engine is installed).
 
-**Checked:** one test program and three games give the same SHA-256 of every picture and of all sound, and the same
-counted interpreter fallback, with and without the profile; the three games used 18 to 21 % fewer CPU cycles
-(development figures, Windows, PC not quiet). Linux builds with the distribution's compiler and gets no profile.
+**What it was trained on:** every runtime a conversion can build, but one: Master System NTSC and PAL with the Sega or
+the Codemasters mapper, and Game Gear with the Sega mapper (the three common games count four times in the merge). No
+Game Gear Codemasters cartridge was at hand: that variant is not trained. Its build with the profile reports no function
+the profile does not fit, checked with a program of ours, but its gain is not measured.
+
+**Checked:** one test program, six games and that program give, with and without the profile, the same per-frame video
+and sound fingerprints, final picture and RAM, and counted interpreter fallback. The three measured games (NTSC, Sega
+mapper) used 18 to 20 % fewer CPU cycles (development figures, Windows, PC not quiet); the PAL and Codemasters gains are
+not measured. Linux builds with the distribution's compiler and gets no profile.
 
 **What moves:** the Master System and Game Gear game stamps (`native/CMakeLists.txt`, `sega8_conversion.py`, the new
-module and the profile).
+module and the profile). The Game Boy and Game Boy Color game stamps move too: the guard of their profile and this one
+are now one module (`retrorecomp/pgo_guard.py`); their profiles, records and builds are unchanged.
 
 ## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
 
