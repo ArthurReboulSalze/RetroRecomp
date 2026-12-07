@@ -1707,7 +1707,7 @@ STRINGS = {
     'daily_tip_17': ('A new cover goes into an exported game without converting it again: right-click it in Compiled Games.', 'Une nouvelle jaquette entre dans un jeu exporté sans le reconvertir : clic droit dessus dans Jeux recompilés.'),
     'daily_tip_18': ('Compiled Games lists the games you converted: double-click one to play it.', "Jeux recompilés liste les jeux que tu as convertis : double-clique sur l'un pour y jouer."),
     'daily_tip_19': ("On a computer whose F keys are the game's, Retro-Recomp's keys move under Ctrl: Ctrl+F2 or F12 opens the menu.", 'Sur un ordinateur dont les touches F sont au jeu, celles de Retro-Recomp passent sous Ctrl : Ctrl+F2 ou F12 ouvre le menu.'),
-    'daily_tip_20': ("In a game, F2 > Options > Full screen chooses borderless, or real full screen at the game's rate.", 'En jeu, F2 > Options > Plein écran choisit sans bordure, ou le vrai plein écran au rythme du jeu.'),
+    'daily_tip_20': ("In a game: F2 > Options > Real full screen. ON: the game's rate, OFF: a borderless window.", 'En jeu : F2 > Options > Plein écran réel. OUI : le rythme du jeu, NON : une fenêtre sans bordure.'),
     'daily_tip_next': ('Next tip', 'Astuce suivante'),
     # The leaderboard's Games column of a player who does not share their numbers (gui_leaderboard): the dash's hint.
     'board_not_shared': ('Not shared', 'Non partagé'),

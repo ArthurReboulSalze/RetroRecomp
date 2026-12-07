@@ -1351,10 +1351,14 @@ X68000 too, without asking again**.
     one after a copy was loaded: a load put the PPU back but not the raster journal the picture is drawn from (the sprite-overflow
     flags the drawing walk writes came from the same wrong field). Since the SNES fix (`rr_sn_raster_rebase`, « Super Nintendo: the
     first picture after a state load » in UPGRADES) the same smoke shows 0 differing pictures, and `rrhk_snes.c` offers rewind.
-* <a id="d54"></a>**D54 — Full screen: borderless or real (the game's rate)** (first named « Screen refresh: the desktop's or the game's ») (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
-  row name B; renamed on 7 December 2026 after Arthur looked for it in vain on Alex Kidd). An options row of the Graphics part, right
-  after F4 Display, « Full screen: Borderless / Real (the game's rate) » (until then « Screen refresh: The desktop's / The game's »),
-  offered on every machine with the kit, one choice for every game of this PC
+* <a id="d54"></a>**D54 — Real full screen: ON / OFF** (first named « Screen refresh: the desktop's or the game's », then « Full screen: Borderless / Real (the game's rate) ») (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
+  row name B; renamed twice on 7 December 2026: Arthur looked for it in vain on Alex Kidd, then found neither name plain enough). An
+  options row of the Graphics part, right after F4 Display, « Real full screen: ON / OFF » (French « Plein écran réel : OUI / NON »,
+  the ON / OFF words of every other row; OFF is borderless, the desktop's rate), with two note lines under it, one per value:
+  « Off: borderless window. » and « On: screen switches to the game's rate. » (`note2` of the options rows: each line drawn whole,
+  never squeezed, at most 42 characters, checked in the five game languages; no note where the row can do nothing, Wayland, which
+  keeps « Not on this system »). Its notices say the same words: « Real full screen: OFF » (a refusal, followed by the display mode
+  F4 or Alt+Enter then gives) and « Real full screen: ON, kept ». Offered on every machine with the kit, one choice for every game of this PC
   (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, so one choice for the games of a games folder,
   never in a game's own settings). With « the
   game's », full screen (F4, Alt+Enter, a saved mode) sets the screen to the desktop's resolution at the game's rate (50 Hz for a PAL

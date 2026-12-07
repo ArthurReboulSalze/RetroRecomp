@@ -1019,7 +1019,7 @@ static void display_mode(int wanted) {
     if (entering_window) restore_window();
     /* 1.7.4: the mode is named, as F3 names the filter. D54: after F4 or Alt+Enter refused the screen-mode question (the same
      * press, just before), both are said: the refusal first, then the mode. */
-    const char *refused = rr_tr("Full screen: back to borderless");
+    const char *refused = rr_tr("Real full screen: OFF");
     if (SDL_GetTicks64() < rrhk.status_until && strcmp(rrhk.status, refused) == 0) {
         char both[sizeof rrhk.status];
         snprintf(both, sizeof both, "%s - %s", refused, rrhk_display_name(wanted));

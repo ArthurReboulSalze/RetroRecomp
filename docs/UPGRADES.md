@@ -371,14 +371,18 @@ in most games) reaches the game only once it has been let go and pressed again.
 - **F8 on a large machine** (a state or a picture of 1 MB or more: Nintendo 64, PlayStation, X68000, Amiga, Mega-CD, a 3D machine's
   picture) packs on a thread of its own, so the frame does not wait for it; the next F9 or the menu waits for it if needed.
 
-## Every machine with the host kit: Full screen, borderless or real (next release)
+## Every machine with the host kit: Real full screen, ON or OFF (next release)
 
-F2 › Options gets a **Full screen** row in its Graphics part, after F4 Display, « Borderless » by default: « Real (the game's rate) » puts
+F2 › Options gets a **Real full screen** row in its Graphics part, after F4 Display, OFF (borderless) by default: ON puts
 the screen, in full screen only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54). To go back to
 borderless: the same row, or Escape, F4 or Alt+Enter while the « Keep 50 Hz? » question is up.
 - **7 December 2026, the row renamed:** « Screen refresh: The desktop's / The game's » became « Full screen: Borderless / Real (the
   game's rate) », and its notices say « borderless » and « real » too (`rrhk_options.c`, `rrhk_refresh.inc`, `rrhk_main.c`, the
   runtime catalogue): the host stamps of every machine move once more, nothing else.
+- **7 December 2026, an ON / OFF row:** it became « Real full screen: ON / OFF » (French « Plein écran réel : OUI / NON »), OFF being
+  borderless, with two short lines under it saying what each value does; its notices became « Real full screen: OFF » and « Real
+  full screen: ON, kept », and the converter's tip names the row the same way. The saved choice (`[Interface] screen_rate`) is
+  unchanged, so a player's earlier choice stays. The host stamps of every machine move, nothing else.
 
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`,
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
