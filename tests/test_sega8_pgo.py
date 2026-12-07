@@ -116,7 +116,6 @@ class RecorderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'nothing to compare'):
             sega8_pgo_profile.interpreter_count('no such line')
 
-
     def test_a_game_argument_may_carry_its_weight(self):
         from tools import sega8_pgo_profile
         for argument, name, weight in (('games/sonic@4', 'sonic', 4), ('games/sonic', 'sonic', 1), ('games/a@b', 'a@b', 1), ('games/x@0', 'x@0', 1)):
