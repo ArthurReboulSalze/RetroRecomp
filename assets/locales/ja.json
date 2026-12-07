@@ -1249,7 +1249,7 @@
     "mp_option_differs_host": "{option}：ここは {here}、作成者は {there}",
     "mp_option_differs_guest": "{option}：ここは {here}、{name} は {there}",
     "mp_reconvert_as": "{value} で再変換",
-    "mp_forced_note": "映像方式を {value} に固定して変換しました。",
+    "mp_forced_note": "映像方式を固定: {value}",
     "mp_reconverting": "ゲームを再変換しています。終わるとルームがもう一度確認します。",
     "mp_check_other_plain": "別のバージョン：再変換",
     "mp_check_missing": "見つかりません：このプレイヤーはゲームを変換するか、datas/reports フォルダーごとコピーする必要があります",

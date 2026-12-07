@@ -319,7 +319,7 @@ STRINGS = {
     'mp_option_differs_host': ('{option}: {here} here, {there} on the host', "{option} : {here} ici, {there} chez l'hôte"),
     'mp_option_differs_guest': ('{option}: {here} here, {there} for {name}', '{option} : {here} ici, {there} chez {name}'),
     'mp_reconvert_as': ('Reconvert in {value}', 'Reconvertir en {value}'),
-    'mp_forced_note': ('Converted with the video standard forced to {value}.', 'Converti avec le standard vidéo forcé en {value}.'),
+    'mp_forced_note': ('Standard forced: {value}', 'Standard forcé : {value}'),
     'mp_reconverting': ('Reconverting this game; the room checks it again when it is done.', 'Reconversion du jeu ; le salon le vérifie à nouveau ensuite.'),
     'mp_check_other_plain': ('Other version: reconvert', 'Autre version : reconvertir'),
     'mp_check_missing': ('Not found: this player must convert the game, or copy it with its datas/reports folder',

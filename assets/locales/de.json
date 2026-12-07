@@ -1249,7 +1249,7 @@
     "mp_option_differs_host": "{option}: {here} hier, {there} beim Host",
     "mp_option_differs_guest": "{option}: {here} hier, {there} bei {name}",
     "mp_reconvert_as": "In {value} neu konvertieren",
-    "mp_forced_note": "Mit erzwungener Videonorm {value} konvertiert.",
+    "mp_forced_note": "Norm erzwungen: {value}",
     "mp_reconverting": "Das Spiel wird neu konvertiert; der Raum prüft es danach erneut.",
     "mp_check_other_plain": "Andere Version: neu konvertieren",
     "mp_check_missing": "Nicht gefunden: dieser Spieler muss das Spiel konvertieren oder es mit seinem Ordner datas/reports kopieren",

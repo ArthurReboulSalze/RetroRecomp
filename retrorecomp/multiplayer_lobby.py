@@ -34,6 +34,8 @@ class MultiplayerLobby:
         # the room's notice (« the match is over »...) sits in the title row, between the title and the mode chip: it takes
         # no height from the columns, so the players and the chat stay whole (interface review, 7 Dec 2026); a long one wraps
         # at the room it has there
+        # the host's pick converted with a forced standard, said early in the title row (draw_forced): no height taken
+        self.forced_row = tk.Frame(room_row, bg=BG)
         self.banner_card = ttk.Frame(room_row, style='MpBanner.TFrame', padding=(12, 5))
         self.banner = tk.Label(self.banner_card, text='', bg=COLORS['selected'], fg=COLORS['text'],
                                font=(self.font, 10, 'bold'), anchor='w', justify='left', wraplength=scaled(page, 360))
@@ -120,7 +122,7 @@ class MultiplayerLobby:
         # during a match with shared controls: who holds them (turns), the host's « Give to » and its Everyone / Turns switch
         self.turn_slot = tk.Frame(card, bg=CARD)
         self.turn_slot.pack(side='bottom', fill='x')
-        self.forced_row = tk.Frame(card, bg=CARD)          # the pick's forced standard, said early (draw_forced)
+
         self.turn_row = tk.Frame(self.turn_slot, bg=CARD)
         self.turn_line = self.label(self.turn_row, text='', size=10, bold=True, bg=CARD, colour=COLORS['gold_hover'])
         self.turn_line.pack(anchor='w')
@@ -162,6 +164,8 @@ class MultiplayerLobby:
         card = self.card(parent, padding=(10, 10))
         card.pack(fill='both', expand=True)
         self.ready = tk.BooleanVar()
+        # a guest blocked by a video standard: the one click that reconverts its game as the host's (draw_fix)
+        self.fix_button = ttk.Button(card, text='', style='MpSoft.TButton')
         # Arthur's pick A (7 Dec 2026): the pixel button, centred in its cell and a bit bigger; the link line at the cell's bottom
         self.action = RoundButton(card, diameter=scaled(card, 132), bg=CARD, font=self.font, caption_width=scaled(card, 190),
                                   command=self.press_action)
@@ -389,10 +393,10 @@ class MultiplayerLobby:
             self.forced_row.pack_forget()
             return
         self.label(self.forced_row, text=self.tr('mp_forced_note', value=self.option_value(forced)), muted=True, size=9,
-                   bg=CARD, wrap=230).pack(anchor='w')
-        ttk.Button(self.forced_row, text=self.tr('mp_reconvert_as', value=self.option_value('auto')), style='MpSoft.TButton',
-                   command=lambda: self.reconvert_entry(entry, None, repick=True)).pack(anchor='w', pady=(4, 0))
-        self.forced_row.pack(fill='x', pady=(8, 0), before=self.turn_slot)
+                   bg=BG).pack(side='left')
+        ttk.Button(self.forced_row, text=self.tr('mp_reconvert_as', value=self.option_value('auto')), style='MpGhostBg.TButton',
+                   command=lambda: self.reconvert_entry(entry, None, repick=True)).pack(side='left', padx=(8, 0))
+        self.forced_row.pack(side='left', padx=(16, 0))
 
     def set_sharing(self, mode):
         """The host's control mode for the room: one of SHARINGS ('per_player' on a handheld with a cable is its link cable)."""
@@ -533,6 +537,7 @@ class MultiplayerLobby:
             self.auto_ready_box.pack_forget()
         elif not self.auto_ready_box.winfo_manager():
             self.auto_ready_box.pack(after=self.action, pady=(4, 0))
+        self.draw_fix(host, players, me, checks)
         machine = (game or {}).get('machine')
         self.keep_open_offered = (host and phase == 'lobby'
                                   and late_join.offers_late_join(machine, seat_map.BY_NAME.get(sharing, seat_map.LINK)))
@@ -781,6 +786,20 @@ class MultiplayerLobby:
             return None
         return there if there in modes else 'auto' if there is None else None
 
+    def draw_fix(self, host, players, me, checks):
+        """A guest whose game runs at another video standard than the host's: « Reconvertir en NTSC » under the round
+        button (Arthur, 7 Dec 2026), hidden otherwise."""
+        mine = next((p for p in players if p.get('guest') == me), {}) if not host else {}
+        fix = self.reconvert_choice(self.row_differences(mine, me, me, False, checks)) if mine else None
+        if fix is None:
+            self.fix_button.pack_forget()
+            return
+        self.fix_button.configure(text=self.tr('mp_reconvert_as', value=self.option_value(fix)),
+                                  command=lambda value=fix: self.reconvert_like_host(value))
+        self.auto_ready_box.pack_forget()           # « ready automatically » cannot act while the game differs
+        if not self.fix_button.winfo_manager():
+            self.fix_button.pack(after=self.action, pady=(6, 0))
+
     def reconvert_like_host(self, standard):
         """This PC's export of the pick, reconverted with the host's standard (only for this game: the Options stay as they
         are); the room checks again by itself once it is done (`watch_reconvert`)."""
@@ -888,10 +907,6 @@ class MultiplayerLobby:
             if check:
                 tk.Label(text, text=check, bg=CARD2, fg=COLORS['error'] if kind == 'other' else COLORS['muted'],
                          font=(self.font, 9), justify='left', anchor='w', wraplength=scaled(row, 330)).pack(anchor='w')
-            fix = self.reconvert_choice(differs) if guest == me and not host else None
-            if fix is not None:                     # this PC's own row: one click reconverts its game as the host's
-                ttk.Button(row, text=self.tr('mp_reconvert_as', value=self.option_value(fix)), style='MpRowSoft.TButton',
-                           command=lambda value=fix: self.reconvert_like_host(value)).pack(side='right', padx=(0, 10))
             chip = tk.Frame(row, bg=CARD2)
             chip.pack(side='right')
             tk.Label(chip, image=self.picture('dot', STATE_DOTS[kind], CARD2, 12), bg=CARD2).pack(side='left')
@@ -973,7 +988,10 @@ class MultiplayerLobby:
         elif phase in ('launching', 'playing'):
             self.action.set(look='grey', icon='play', text=self.tr('mp_state_playing'), caption=self.tr('mp_match_running'))
         elif check in BLOCKING_CHECKS:
-            self.action.set(look='refused', icon='stop', text=self.tr('mp_blocked'), caption=self.tr('mp_ready_blocked'))
+            # an option named (lobby 8): the caption says which and how, right above its « Reconvertir en … »
+            caption = (self.differences_text(differs, (getattr(self, 'pick_record', None) or {}).get('machine'))
+                       if differs else self.tr('mp_ready_blocked'))
+            self.action.set(look='refused', icon='stop', text=self.tr('mp_blocked'), caption=caption)
         elif not usable:
             self.action.set(look='grey', icon='wait', text=self.tr('mp_ready_go'),
                             caption=self.check_text(check, detail, differs, (getattr(self, 'pick_record', None) or {}).get('machine')))

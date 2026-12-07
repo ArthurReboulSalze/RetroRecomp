@@ -463,7 +463,8 @@ class MultiplayerWindowTest(unittest.TestCase):
         mine = next(row for row in view.seat_rows if row.values[1].startswith('Karl'))
         self.assertEqual(mine.values[3], tr('mp_option_differs_host', 'fr', option=tr('mp_option_standard', 'fr'), here='PAL',
                                             there='NTSC'))
-        buttons = [child for child in mine.winfo_children() if isinstance(child, ttk.Button)]
+        self.assertTrue(view.fix_button.winfo_manager())                # under the round button, where a blocked guest looks
+        buttons = [view.fix_button]
         self.assertEqual([button.cget('text') for button in buttons], [tr('mp_reconvert_as', 'fr', value='NTSC')])
         asked = []
         view.app.reconvert_games = asked.append
@@ -479,6 +480,8 @@ class MultiplayerWindowTest(unittest.TestCase):
         os.utime(report, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
         view.watch_reconvert()
         self.assertEqual(rechecked, [True])             # the new export: the pick is checked again
+        self.feed(view, self.roster([host, dict(me, check='same')], me=2))
+        self.assertFalse(view.fix_button.winfo_manager())               # the same game now: no button
 
     def test_a_pick_converted_with_a_forced_standard_is_said_early_with_its_button(self):
         view = self.window()

@@ -1249,7 +1249,7 @@
     "mp_option_differs_host": "{option}: {here} qui, {there} dall'host",
     "mp_option_differs_guest": "{option}: {here} qui, {there} per {name}",
     "mp_reconvert_as": "Riconverti in {value}",
-    "mp_forced_note": "Convertito con lo standard video forzato a {value}.",
+    "mp_forced_note": "Standard forzato: {value}",
     "mp_reconverting": "Riconversione del gioco; la stanza lo ricontrolla dopo.",
     "mp_check_other_plain": "Altra versione: riconvertire",
     "mp_check_missing": "Non trovato: questo giocatore deve convertire il gioco o copiarlo con la sua cartella datas/reports",
