@@ -357,10 +357,10 @@ static const char *motion_hint_text(bool gun, int kind) {
     bool gyro, touchpad, simple;
     motion_pads(gun, &gyro, &touchpad, &simple);
     if ((kind == MOTION_GYRO || kind == MOTION_TOUCHPAD) && simple)
-        return rrhk.full_mode ? rr_tr("DirectInput programs lose the pad until it reconnects") : rr_tr("Over Bluetooth this turns on the pad's full mode");
+        return rrhk.full_mode ? rr_tr("DirectInput loses the pad until reconnect") : rr_tr("Bluetooth: turns on full mode");
     /* Arthur, 7 December 2026: « the numbers 1 to 9 mean nothing » next to a row named Gyro: what a higher one does */
-    if (kind == MOTION_TOUCHPAD) return rr_tr("Higher = a shorter swipe crosses the screen. Click = left, two fingers = right");
-    if (kind == MOTION_GYRO) return rr_tr("Higher = less tilt to cross the screen. Set the pad down to calibrate");
+    if (kind == MOTION_TOUCHPAD) return rr_tr("Higher: shorter swipe. 2 fingers: right");
+    if (kind == MOTION_GYRO) return rr_tr("Higher: less tilt needed");
     return rr_tr("Set the pad down a second to calibrate it");
 }
 

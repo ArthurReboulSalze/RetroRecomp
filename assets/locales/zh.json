@@ -2151,8 +2151,6 @@
     "Inverted": "反转",
     "Not inverted": "正常",
     "Recentre: %s": "回中: %s",
-    "Over Bluetooth this turns on the pad's full mode": "蓝牙连接时开启手柄完整模式",
-    "DirectInput programs lose the pad until it reconnects": "重新连接前，DirectInput 程序无法使用手柄",
     "Setting the guns, once only... %d%%": "正在校准光枪（仅一次）... %d%%",
     "Guns set": "光枪已校准",
     "Guns not set: the game asks for it": "光枪未校准：游戏会要求校准",
@@ -2257,8 +2255,10 @@
     "F5  Fast loading (hold)": "F5  快速加载（按住）",
     "Gyro sensitivity: %s": "陀螺仪灵敏度: %s",
     "Touchpad sensitivity: %s": "触摸板灵敏度: %s",
-    "Higher = less tilt to cross the screen. Set the pad down to calibrate": "越高，越小的倾斜即可穿过屏幕。放下手柄即可校准",
-    "Higher = a shorter swipe crosses the screen. Click = left, two fingers = right": "越高，越短的滑动即可穿过屏幕。按下 = 左键，两指 = 右键",
-    "Set the pad down a second to calibrate it": "放下手柄一秒即可校准"
+    "Set the pad down a second to calibrate it": "放下手柄一秒即可校准",
+    "Higher: less tilt needed": "越高，所需倾斜越小",
+    "Higher: shorter swipe. 2 fingers: right": "越高，滑动越短。两指 = 右键",
+    "Bluetooth: turns on full mode": "Bluetooth：开启完整模式",
+    "DirectInput loses the pad until reconnect": "重新连接前DirectInput无法使用"
   }
 }

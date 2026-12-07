@@ -470,16 +470,21 @@ A pad with a gyro (DualShock 4, DualSense, and any pad SDL gives a gyro) aims a 
 ST, the X68000 and the CD-i (the dial of the CPS-2 boards, left and right). Its rows are at the end of the gun page, and on a page **Pointer** in a
 game with a mouse ([HOST_KIT D47](HOST_KIT.md#d47)). Nobody has tried a real pad with this version yet: the speeds are guesses.
 
-- **Gyro** (Off, 1 to 10; Off): turn the pad left and right, tilt it up and down. It adds to the stick: the gyro for the fine aim, the stick for the long
-  way; the precision button slows both. **Gyro while** keeps it to a held button (let go, the crosshair stays: that is how to re-aim).
+- **Gyro sensitivity** (Off, 1 to 10; Off): turn the pad left and right or tilt it to a side to move across, tilt it up and down to move down. A higher
+  value needs less tilt: at 5, 15 degrees cross the picture's height, and a degree moves as far across as down on the screen, on every machine and
+  screen. The crosshair glides between the console's pixels; the game still gets whole pixels. It adds to the stick: the gyro for the fine aim, the
+  stick for the long way; the precision button slows both. **Gyro while** keeps it to a held button (let go, the crosshair stays: that is how to re-aim).
   **Gyro vertical** inverts the tilt. **Recentre** (guns) gives a button that puts the crosshair in the middle. Put the pad down a second: it
   calibrates itself (a gyro drifts a little). In a game whose gun is an option, turning the gyro on turns the pad's aim on; turning it off gives it back.
-- **Touchpad** (Off, 1 to 10; 5): slide a finger to move, as on a laptop. Press the pad to click: one finger is the left button (a gun's trigger),
-  two fingers the right one. A touchpad button bound to one of the game's controls stays that control.
+- **Touchpad sensitivity** (Off, 1 to 10; 5): slide a finger to move, as on a laptop; a higher value needs a shorter swipe (at 5, four fifths of the
+  touchpad cross a 4:3 picture). Its movement is spread evenly over two frames (half a frame later), the touchpad scanning at its own rate. Press the
+  pad to click: one finger is the left button (a gun's trigger), two fingers the right one. A touchpad button bound to one of the game's controls stays that control.
 - **Bluetooth:** a DualShock 4 or a DualSense shows neither until it is put in its full mode, which the game does only once you turn one of the rows on.
   Other programs that read the pad through DirectInput then lose it until it reconnects. By cable there is no such limit. A pad behind Steam Input or
-  DS4Windows looks like an Xbox pad: no gyro, no touchpad, no row.
-- **Pads tried by a hand:** none yet.
+  DS4Windows looks like an Xbox pad: no gyro, no touchpad, no row. The row's short help says « Bluetooth: turns on full mode », then « DirectInput
+  loses the pad until reconnect ».
+- **Pads tried by a hand:** Arthur's DualShock 4 (7 December 2026, Shooting Gallery): touchpad and gyro aim; the speeds, the gyro's hops and the tilt
+  across were tuned from his tries.
 
 ### Computer function keys (the computers)
 
