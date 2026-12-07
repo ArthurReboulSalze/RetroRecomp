@@ -478,6 +478,20 @@ table entry changed moves exactly its users, the pins equal the files and live i
 reads of a catalogue is a reviewed list), `tests/test_stamp_growth.py` (a set appended to each catalogue moves no other
 set's game stamp or record).
 
+## Every machine on the player shell: a feedback kind belongs to its machine (next release)
+
+`RR_FB_MAX_KIND` (`native/runtime_feedback.h`) goes from 31 to 255, the most a record's one-byte kind holds (Arthur, 7 December
+2026). All 31 numbers were taken, so the next machine with hints of its own would have edited that header, which is in the game
+stamp of every machine on the player shell. From now on the header takes no new name: a machine added later declares its
+numbers, 32 to 255, in its profile's `feedback_kinds` and names them in its own files, or shares a family's numbers and format
+(`FEEDBACK_FAMILIES`). A `.rrfb` file names its machine, and the reader checks a kind against that machine's profile only. The
+site reads each machine's kinds from the generated limits (`feedback.KINDS`), with no bound of its own. `feedback.py` no
+longer lists every machine's kinds in a comment, which a new machine would have edited.
+
+**Moves:** the game stamps of every machine on the player shell, once (the header and `feedback.py`; 1.15.0 moves them anyway).
+What a game records is unchanged. Proof: `tests/test_stamp_growth.py` (a kind above 31 fits, the header names none above 31, a
+record of kind 200 round-trips), `tests/test_system_profiles.py`.
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).

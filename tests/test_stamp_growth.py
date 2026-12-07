@@ -116,7 +116,6 @@ class HarnessTests(unittest.TestCase):
 class NewMachineGrowthTests(unittest.TestCase):
     """What a new machine needs beyond its registration (which tests/test_stamp_isolation.py covers)."""
 
-    @unittest.expectedFailure       # L1: RR_FB_MAX_KIND is 31 and 31 is taken; closed by P3 (a kind belongs to its machine)
     def test_a_new_machine_declares_a_feedback_kind_without_a_shared_edit(self):
         # The runtime recorder refuses a kind above the bound of the shared header: a new machine must find room under it
         # without editing that header (a game input of every machine on the player shell).
@@ -125,6 +124,15 @@ class NewMachineGrowthTests(unittest.TestCase):
         self.assertGreaterEqual(bound, 255)
         taken = {kind for profile in ALL_PROFILES for kind in profile.feedback_kinds}
         self.assertTrue(set(range(32, bound + 1)) - taken)
+        # The header names no kind above 31: a later machine names its own in its own files.
+        named = {name: int(value) for name, value in re.findall(r'(RR_FB_\w+)=(\d+)', header) if name != 'RR_FB_MAX_KIND'}
+        self.assertLessEqual(max(named.values()), 31, named)
+        # A record of a kind above 31 round-trips for the machine that declares it.
+        from retrorecomp import feedback
+        identity = 'a' * 64
+        rows = [feedback.Observation(200, 0x1234, 0, b'')]
+        with patch.dict(feedback.KINDS, {'md': {200}}):
+            self.assertEqual(feedback.decode(feedback.encode(rows, 'md', identity), 'md', identity)[0], rows)
 
     @unittest.expectedFailure       # L2: every game-menu word is in native/runtime_catalog.inc (all machines); closed by P4
     def test_a_new_machine_s_words_move_no_other_host_stamp(self):
