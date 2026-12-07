@@ -842,14 +842,17 @@ X68000 too, without asking again**.
     * **Soft screen** (`lcd_style` 2; Arthur, 7 December 2026: the real screen was « vachement hardcore », its tint and its
       clipped boost damaging the colours). Each panel has a soft screen, its own row of `rr_lcd_panels` (a panel key: the
       panel + `RR_PANELS`, `rr_lcd_kind` gives the panel back): about 30 % of the former real screen's matrix, columns and
-      slow response, with a small boost giving the light back. On Mario Kart Super Circuit at three window pixels a cell
-      (`.build/lcd-soft`, the shell's own drawing): 93 % of the plain picture's light, the colours almost untouched (Arthur's
-      pick C of three). The real screen of the colour panels was calmed the same day, still the strongest: TFT matrix 0.60,
-      columns 0.84, boost 40 (were 0.50, 0.68, 110), 77 % of the light instead of 70 %, half the tint; STN in the same
-      proportions; DMG unchanged. F3 walks the soft screen, then the real one (`retro_menu.h`: an LCD look sets its LCD style
+      slow response, with a small boost giving the light back, the colours almost untouched (Arthur's pick C of three). The
+      real screen of the colour panels was calmed the same day, still the strongest: TFT matrix 0.60, columns 0.84, boost 40
+      (were 0.50, 0.68, 110), half the tint; STN in the same proportions; DMG unchanged. The light kept depends on the picture,
+      because the boost clips the light parts. At three window pixels a cell, the mean of the shell's own drawing against the
+      plain picture (`.build/lcd-soft`): on Mario Kart Super Circuit's title screen, the real screen 70 % before and 77 % now,
+      the soft screen 93 % (the figures Arthur was shown); on white, 57 %, 70 % and 86 %; on mid grey, 81 %, 80 % and 96 %.
+      The review's 73 % and 89 % were the table's own reckoning for white, without the clipped boost. F3 walks the soft screen, then the real one (`retro_menu.h`: an LCD look sets its LCD style
       as a CRT look its CRT style); the « LCD style » row goes soft screen, real screen, grid (`rr_menu_style_step`, from the
-      same table). The grid stays a row choice; from it, F3 goes on to sharp pixels. `lcd_style` 2 is unknown to an earlier
-      export, which shows the real screen.
+      same table). The grid stays a choice of the row; F3 walks the table as it is and sets the soft or the real screen when it
+      reaches the LCD look, a saved grid included (Arthur, 7 December 2026: the plain order rather than a special case).
+      `lcd_style` 2 is unknown to an earlier export, which shows the real screen.
     * F3's notice names the look with its style (« CRT curved - Arcade »). Presentation only, as before: the session
       self-test now runs its look scenario in the arcade style. `RETRORECOMP_HOST_TEST_CRT_STYLE` and `_LCD_STYLE` set a
       hidden-window test run's styles. Checks: `tools/crt_look_selftest.py` (the soft numbers are the merged ones, each style
