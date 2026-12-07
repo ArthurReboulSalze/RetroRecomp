@@ -560,6 +560,21 @@ class MultiplayerWindowTest(unittest.TestCase):
         again = self.window(internet=True)
         self.assertEqual((again.mode.get(), again.internet_confirmed), ('local', False))
 
+    def test_the_first_page_cells_wrap_their_title_and_line_at_the_smallest_width(self):
+        """At 880 px the four cells' titles (« Héberger une partie ») were cut at the cell's edge."""
+        for language in ('fr', 'de', 'ru'):
+            view = self.window(language=language)
+            view.window.deiconify()
+            view.window.geometry('{}x{}'.format(*view.window.wm_minsize()))
+            for _ in range(3):
+                self.root.update()
+            for card in view.choice_cards.winfo_children():
+                for label in card.winfo_children():
+                    if isinstance(label, tk.Label) and label.cget('text'):
+                        right = label.winfo_x() + label.winfo_reqwidth()
+                        self.assertLessEqual(right, card.winfo_width(), (language, label.cget('text')))
+            view.close()
+
     def test_the_first_page_explains_both_modes_and_does_not_move(self):
         """Arthur, 20 Nov 2026: Internet had no sentence under the title; each mode has its own, the page stays still."""
         for language in ('fr', 'de', 'ja'):
