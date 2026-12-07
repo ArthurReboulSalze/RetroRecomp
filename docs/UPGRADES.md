@@ -148,6 +148,37 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Mega Drive: Precision mode (next release)
+
+The F2 row « Precision mode » (HOST_KIT G10) now exists on the Mega Drive, and on the 32X for its Mega Drive half. It
+puts back the exact paths that two shortcuts replace (rule 13), with one switch, `rr_md_exact` (`native/md_vdp_pixels.inc`):
+
+- **The picture:** the per-pixel tile rows and the scalar composition, instead of the packed rows and the SSE2 step. The
+  build define `RR_MD_REFERENCE_PIXELS` still builds only those.
+- **The sound CPU:** the immediate rendezvous with the 68000, instead of the deferred one and its replays
+  (`RR_MD_LAZY_Z80`, `native/md_z80_bus.inc`). The native CPUs stay; only the interpreted reference
+  (`GENESIS_FORCE_INTERP`) had that schedule before.
+
+**When it applies.** The change takes effect at the start of the next frame where nothing is deferred: no queued
+rendezvous, no replay, the bus free (`rr_md_exact_switchable`). A frame never runs half in one mode.
+
+**Where it is kept.** The setting is saved per game under `[MegaDrive.Runtime] precision`. In a match the host's value is
+used for that match only and is never saved. `RETRO_RECOMP_MD_EXACT=1` starts a run with it, which the bench uses.
+
+**The Mega-CD** has no row: its own engine's Z80 and VDP have neither shortcut (`megacd_engine.py`).
+
+**Checked:**
+- `tools/megadrive_vdp_batch_selftest.py`: the packed SSE2 build, with the switch set at run time, gives the reference's
+  pixels and flags (NTSC and PAL).
+- The bench: Sonic 2, Streets of Rage 2 and Gunstar Heroes, 3,600 frames with the same fixed input, run three ways (off,
+  Precision, interpreted reference). On all three games, all three ways give the same picture chain, audio chain, FM, PSG,
+  Z80 and 68000 hashes. Precision runs 0 deferred rollbacks, against 11, 27,735 and 26,092 without it.
+- `tests/test_megadrive.py` (`MegaDrivePrecisionModeTests`).
+
+**What moves:** the Mega Drive's and the 32X's game stamps (`md_backend.c`, `md_vdp_pixels.inc`, `md_z80_bus.inc`,
+`megadrive_video.py`) and host stamps (`rrhk_md.c`). The default stays Off. The bench above shows the same hashes with it Off
+as with the earlier code's paths. The Mega-CD does not move. Quick states keep their format.
+
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
 Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.
