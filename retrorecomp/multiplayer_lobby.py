@@ -149,9 +149,10 @@ class MultiplayerLobby:
         card = self.card(parent, padding=(10, 10))
         card.pack(fill='both', expand=True)
         self.ready = tk.BooleanVar()
-        self.action = RoundButton(card, diameter=scaled(card, 104), bg=CARD, font=self.font, caption_width=scaled(card, 190),
+        # Arthur's pick A (7 Dec 2026): the pixel button, centred in its cell and a bit bigger; the link line at the cell's bottom
+        self.action = RoundButton(card, diameter=scaled(card, 132), bg=CARD, font=self.font, caption_width=scaled(card, 190),
                                   command=self.press_action)
-        self.action.pack()
+        self.action.pack(expand=True)
         # a guest's « Ready automatically »: ready as soon as the host picks a game this PC has (Arthur, 19 Nov 2026),
         # remembered in the converter's preferences
         self.auto_ready = tk.BooleanVar(value=bool(getattr(self.app, 'multiplayer_auto_ready', False)))
@@ -172,7 +173,7 @@ class MultiplayerLobby:
                                                 command=lambda w=want: self.ask_host(w))
         self.late_view = {'vacant': 0, 'watchers': 0, 'notes': set(), 'free': 0, 'offered': False}
         row = tk.Frame(card, bg=CARD)
-        row.pack(anchor='w', fill='x', pady=(2, 0))
+        row.pack(side='bottom', anchor='w', fill='x', pady=(6, 0))
         self.link_bars = tk.Label(row, bg=CARD)
         self.link_bars.pack(side='left', anchor='n', pady=(2, 0))
         self.link_line = self.label(row, text='', muted=True, size=9, bg=CARD, wrap=170)
@@ -180,7 +181,7 @@ class MultiplayerLobby:
 
     def build_invite_card(self, parent):
         card = self.invite_card = self.card(parent)
-        card.pack(fill='x', pady=(10, 0))
+        card.pack(fill='x')                     # its top on the game and button cells' tops (Arthur, 7 Dec 2026)
         # the host: the invitation (the LAN text or the Internet key), Copy, the address and code fold
         host = self.invite_host = tk.Frame(card, bg=CARD)
         self.invite_heading = self.heading(host, 'mp_key', icon='shield')
