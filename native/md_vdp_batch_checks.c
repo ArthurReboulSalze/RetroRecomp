@@ -48,7 +48,9 @@ static int benchmark(void) {
     printf("{\"passed\":true,\"authored_rows\":%u,\"cpu_seconds\":%.6f,\"sample\":\"%016llx\"}\n",
         count,seconds,(unsigned long long)sample);return 0;
 }
+extern int rr_md_exact;   /* Precision mode (md_vdp_pixels.inc): RETRO_RECOMP_MD_EXACT=1 sets it, as md_backend.c does */
 int main(int argc,char **argv) {
+    if(getenv("RETRO_RECOMP_MD_EXACT"))rr_md_exact=1;
     if(argc==2 && !strcmp(argv[1],"--benchmark"))return benchmark();
     clock_t begin=clock();
     for(unsigned mode=0;mode<512;++mode) {

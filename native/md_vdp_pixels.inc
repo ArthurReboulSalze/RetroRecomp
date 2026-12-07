@@ -3,6 +3,10 @@
 #ifndef RR_MD_REFERENCE_PIXELS
 #define RR_MD_REFERENCE_PIXELS 0
 #endif
+/* Precision mode (HOST_KIT G10, rule 13): while set, the per-pixel tile rows and the scalar composition run instead of the
+ * packed rows and the SSE2 step, at run time (RR_MD_REFERENCE_PIXELS builds only those), and the sound CPU takes the
+ * immediate rendezvous (md_z80_bus.inc). md_backend.c changes it between two frames. */
+int rr_md_exact;
 static inline uint64_t rr_md_reverse_bytes(uint64_t v) {
     v=((v>>8)&UINT64_C(0x00ff00ff00ff00ff))|((v&UINT64_C(0x00ff00ff00ff00ff))<<8);
     v=((v>>16)&UINT64_C(0x0000ffff0000ffff))|((v&UINT64_C(0x0000ffff0000ffff))<<16);
