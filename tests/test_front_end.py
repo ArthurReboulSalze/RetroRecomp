@@ -875,8 +875,9 @@ class HiddenView(unittest.TestCase):
         shown = dict((text, x) for x, text in texts())
         self.assertIn('front_end_consoles', shown)
         self.assertIn('+', shown)
-        self.assertGreater(shown['front_end_consoles'], shown['front_end_search'])      # after the others, rightmost
+        self.assertGreater(shown['front_end_consoles'], shown['front_end_search'])      # after Search
         self.assertLess(shown['+'], shown['front_end_consoles'])
+        self.assertGreater(shown['front_end_density'], shown['front_end_consoles'])     # the covers per line last, at the edge
         self.view.force_pad_hints = False
         self.view.draw_details()
         self.assertNotIn('front_end_consoles', [text for _, text in texts()])

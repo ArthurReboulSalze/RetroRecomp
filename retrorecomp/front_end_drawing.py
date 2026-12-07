@@ -521,13 +521,14 @@ class FrontEndDrawing:
             hints = [((self.tr('front_end_key_enter'),), 'front_end_kb_done'),
                      ((self.tr('front_end_key_escape'),), 'front_end_cancel')]
         elif pads:
-            # X and Y together: the consoles menu (Q9), after the others (Arthur, 7 December 2026: « X+Y  Consoles »)
+            # X and Y together: the consoles menu (Q9), after Search (Arthur, 7 December 2026: « X+Y  Consoles »); the covers per
+            # line last, at the right edge (Arthur, the same day), as on the keyboard
             hints = [(('A',), 'play'), (('B',), 'front_end_back'), (('X',), screen), (('Y',), 'front_end_actions'),
-                     (('L2', 'R2'), 'front_end_density'), (('VIEW',), 'front_end_search'), (('X', CHORD, 'Y'), 'front_end_consoles')]
+                     (('VIEW',), 'front_end_search'), (('X', CHORD, 'Y'), 'front_end_consoles'), (('L2', 'R2'), 'front_end_density')]
         else:
             hints = [((self.tr('front_end_key_enter'),), 'play'), ((self.tr('front_end_key_escape'),), 'front_end_back'),
                      (('F11',), screen), ((self.tr('front_end_key_space'),), 'front_end_actions'),
-                     (('-', '+'), 'front_end_density'), (('Ctrl+F',), 'front_end_search')]
+                     (('Ctrl+F',), 'front_end_search'), (('-', '+'), 'front_end_density')]
         colors = gui_icons.PAD_FACES
         x = width - self.cx(14)
         for glyphs, key in reversed(hints):
