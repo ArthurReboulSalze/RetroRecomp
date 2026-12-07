@@ -1426,7 +1426,7 @@
     "apply_patch_on_file": "Applica un hack al file con il suo header (vecchie patch)…",
     "patch_member_ambiguous": "la patch « {file} » non verifica nulla e il suo nome non indica il file del set a cui va: chiamala come quel file (« {example} »).",
     "mp_visible": "Visibile",
-    "tip_visible": "Visibile: i PC della tua rete locale vedono questo PC e possono chiamarlo per entrare nella tua stanza. Spento a ogni avvio.",
+    "tip_visible": "Visibile in rete: i PC della tua rete locale o VPN vedono questo PC e possono chiamarlo per entrare nella tua stanza. Spento a ogni avvio. Online, una stanza si trova solo con « Pubblica nella lista online », nella stanza.",
     "mp_visible_failed": "« Visibile » non è partito: questo PC non è su nessuna rete locale.",
     "mp_nearby_card": "Nelle vicinanze",
     "mp_nearby_card_short": "I PC della tua rete con « Visibile » acceso.",

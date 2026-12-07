@@ -487,15 +487,43 @@ class VisibleToggle(ToolbarWindow):
         self.assertFalse(app.visible_var.get())
         told.assert_called_once()
 
-    def test_its_knob_moves_to_the_right_when_on(self):
+    def test_its_knob_goes_up_when_on(self):
+        # Arthur, 7 December 2026: the toggle turned upright, on = up
         app = self.app
         switch = app.visible_switch
-        knob = lambda: max(switch.track.coords(item)[0] for item in switch.track.find_all() if switch.track.type(item) == 'oval')
+        knob = lambda: switch.track.coords(switch.track.find_all()[-1])[1]          # the knob is drawn last
         off = knob()
         app.visible_var.set(True)
-        self.assertGreater(knob(), off)
+        self.assertLess(knob(), off)
         app.visible_var.set(False)
         self.assertEqual(knob(), off)
+
+    def test_it_stands_upright_as_high_as_the_buttons_with_a_picture_and_no_word(self):
+        # Arthur, 7 December 2026: no « Visible » beside it, a small picture greyed while off; the hint says what it does
+        app = self.app
+        switch = app.visible_switch
+        self.assertEqual(int(switch.track.cget('height')), app.multiplayer_button.winfo_reqheight())
+        self.assertGreater(int(switch.track.cget('height')), int(switch.track.cget('width')))
+        self.assertFalse([w for w in switch.winfo_children() if isinstance(w, tk.Label) and w.cget('text')])
+        self.assertEqual(switch.cget('text'), app.tr('mp_visible'))                  # still its name, for the screen reader
+        off = str(switch.icon.cget('image'))
+        self.assertTrue(off)
+        app.visible_var.set(True)
+        self.assertNotEqual(str(switch.icon.cget('image')), off)                    # gold while on, grey while off
+        app.visible_var.set(False)
+        self.assertEqual(str(switch.icon.cget('image')), off)
+        switch.configure(state='disabled')
+        self.assertNotEqual(str(switch.icon.cget('image')), off)
+        switch.configure(state='normal')
+        hint = next(h for h in app.tooltips if h.widget is switch)
+        for code in ('en', 'fr'):
+            app.language = code
+            self.assertEqual(hint.text(), app.tr('tip_visible'))
+            self.assertIn('VPN', hint.text())
+        app.language = 'en'
+        self.assertTrue(switch.bind('<space>'))                                     # the keyboard still turns it
+        self.assertEqual(str(switch.cget('takefocus')), '1')
+        self.assertEqual(str(switch.cget('highlightcolor')), __import__('retrorecomp.themes', fromlist=['PALETTE']).PALETTE['gold'])         # its gold ring when it has the focus
 
     def test_the_count_badge_stays_on_the_multiplayer_button(self):
         app = self.app

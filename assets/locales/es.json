@@ -1426,7 +1426,7 @@
     "apply_patch_on_file": "Aplicar un hack al archivo con su cabecera (parches antiguos)…",
     "patch_member_ambiguous": "el parche « {file} » no comprueba nada y su nombre no indica el archivo del set al que va: llámalo como ese archivo (« {example} »).",
     "mp_visible": "Visible",
-    "tip_visible": "Visible: los PC de tu red local ven este PC y pueden llamarlo para unirse a tu sala. Apagado en cada inicio.",
+    "tip_visible": "Visible en la red: los PC de tu red local o VPN ven este PC y pueden llamarlo para unirse a tu sala. Apagado en cada inicio. En línea, una sala solo se encuentra con « Publicar en la lista en línea », en la sala.",
     "mp_visible_failed": "« Visible » no pudo iniciarse: este PC no está en ninguna red local.",
     "mp_nearby_card": "Cerca",
     "mp_nearby_card_short": "Los PC de tu red con « Visible » activado.",

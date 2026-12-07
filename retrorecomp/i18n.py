@@ -93,7 +93,7 @@ STRINGS = {
     'mp_no_address': ('No local network address was found on this PC.', "Aucune adresse de réseau local n'a été trouvée sur ce PC."),
     'mp_open_room': ('Open the room', 'Ouvrir le salon'),
     'mp_visible': ('Visible', 'Visible'),
-    'tip_visible': ('Visible: the PCs on your local network can see this PC and call it to join your room. Off at every start.', "Visible : les PC de ton réseau local voient ce PC et peuvent l'appeler pour rejoindre ton salon. Éteint à chaque démarrage."),
+    'tip_visible': ('Visible on the network: the PCs on your local network or VPN see this PC and can call it to join your room. Off at every start. Online, a room is found only with « Publish in the online list », in the room.', "Visible sur le réseau : les PC de ton réseau local ou de ton VPN voient ce PC et peuvent l'appeler pour rejoindre ton salon. Éteint à chaque démarrage. En ligne, un salon n'est trouvé qu'avec « Publier dans la liste en ligne », dans le salon."),
     'mp_visible_failed': ('« Visible » could not start: this PC is on no local network.', "« Visible » n'a pas pu démarrer : ce PC n'est sur aucun réseau local."),
     'mp_nearby_card': ('Nearby', 'À proximité'),
     'mp_nearby_card_short': ('The PCs on your network with « Visible » on.', 'Les PC de ton réseau qui ont « Visible » allumé.'),

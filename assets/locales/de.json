@@ -1426,7 +1426,7 @@
     "apply_patch_on_file": "Hack auf die Datei mit Header anwenden (alte Patches)…",
     "patch_member_ambiguous": "der Patch « {file} » prüft nichts und sein Name nennt nicht die Datei des Sets, für die er ist: benenne ihn nach dieser Datei (« {example} »).",
     "mp_visible": "Sichtbar",
-    "tip_visible": "Sichtbar: Die PCs in deinem lokalen Netzwerk sehen diesen PC und können ihn anrufen, um deinem Raum beizutreten. Bei jedem Start aus.",
+    "tip_visible": "Sichtbar im Netzwerk: Die PCs in deinem lokalen Netzwerk oder VPN sehen diesen PC und können ihn anrufen, um deinem Raum beizutreten. Bei jedem Start aus. Online findet man einen Raum nur mit « In der Online-Liste veröffentlichen », im Raum.",
     "mp_visible_failed": "« Sichtbar » konnte nicht starten: Dieser PC ist in keinem lokalen Netzwerk.",
     "mp_nearby_card": "In der Nähe",
     "mp_nearby_card_short": "Die PCs in deinem Netzwerk mit « Sichtbar » an.",

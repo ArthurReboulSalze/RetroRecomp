@@ -1426,7 +1426,7 @@
     "apply_patch_on_file": "对带文件头的文件应用 hack (旧 patch)…",
     "patch_member_ambiguous": "patch « {file} » 不能检查，名称也没有表示是 set 中哪个文件的：请用那个文件名命名 (« {example} »)。",
     "mp_visible": "可见",
-    "tip_visible": "可见：本地网络上的电脑可以看到这台电脑，并请求加入你的会话。每次启动时关闭。",
+    "tip_visible": "网络上可见：本地网络或 VPN 上的电脑可以看到这台电脑，并请求加入你的会话。每次启动时关闭。在线上，会话需要「在在线列表中公开」才能被找到。",
     "mp_visible_failed": "「可见」无法启动：这台电脑不在任何本地网络上。",
     "mp_nearby_card": "同一网络",
     "mp_nearby_card_short": "你的网络上打开了「可见」的电脑。",
