@@ -253,9 +253,11 @@ static bool rrc_kit_taken(int k, SDL_Keymod mod) {
  * The caller asks in a session always, and alone with the focus and no menu only: in a match nothing of this PC may decide. */
 static int rrc_guest_key(int k, SDL_Keymod mod) {
    if (ca.pad_key[k]) return 1;
-   if (rrc_kit_taken(k, mod)) return 0;
-   if (!keys || !keys[k]) return 0;
+   if (!keys || !keys[k]) { if (!rrc_session()) rrc_kit_taken(k, mod); return 0; }
+   /* in a session every seat reads the host's packed keys: no seat's own latch may hide one of them (the x68 specialist's
+    * finding, 7 December 2026); the host leaves its latched keys out of what it sends (x_session_keys) */
    if (rrc_session()) return guest_keyboard;
+   if (rrc_kit_taken(k, mod)) return 0;
    if ((mod & KMOD_CTRL) && (mod & KMOD_ALT)) return 0;
    if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && (fkey_host[k - SDL_SCANCODE_F1] || player_host_fkey(k, mod))) return 0;
    return guest_keyboard || !(rrc_bound(k) || k == SDL_SCANCODE_ESCAPE);
@@ -318,7 +320,12 @@ static bool x_session_keys(uint8_t *bits) {
    int k;
    if (!session_typing) return false;
    if (!input_focus || !state || ((mod & KMOD_CTRL) && (mod & KMOD_ALT))) { rrhk_keys_pack(NULL, bits); return true; }
-   rrhk_keys_pack(state, bits);
+   {  /* D55: a key the kit took with a chord, and that chord's Ctrl, are left out of what the host sends: every seat the same */
+      static Uint8 sent[SDL_NUM_SCANCODES];
+      memcpy(sent, state, sizeof sent);
+      for (k = 0; k < SDL_NUM_SCANCODES; k++) if (sent[k] && rrc_kit_taken(k, mod)) sent[k] = 0;
+      rrhk_keys_pack(sent, bits);
+   }
    for (k = SDL_SCANCODE_F1; k <= SDL_SCANCODE_F12; k++) bits[(k - 4) >> 3] &= (uint8_t)~(1u << ((k - 4) & 7));
    return true;
 }

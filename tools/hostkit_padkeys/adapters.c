@@ -288,6 +288,21 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
     held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LALT] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
     if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL Ctrl let go first hands M to the guest\n"); ++failures; }
     held[SDL_SCANCODE_M] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_M, KMOD_NONE); frame(0, 0);
+    /* D55 in a session (the x68 specialist's finding): every seat reads the host's packed keys, so no seat's own latch may hide one,
+     * and the host leaves its latched keys out of what it sends */
+    held[SDL_SCANCODE_LCTRL] = 1; if (chord & KMOD_LALT) held[SDL_SCANCODE_LALT] = 1;
+    SDL_SetModState(chord); key_event(SDL_KEYDOWN, SDL_SCANCODE_M, chord); held[SDL_SCANCODE_M] = 1;      /* a latch on this seat */
+    in_session = host_types = true; memset(host_keys, 0, sizeof host_keys); host_keys[SDL_SCANCODE_M] = 1; frame(0, 0);
+    if (!memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL a seat's own latch hides the host's M in a session\n"); ++failures; }
+    {   uint8_t bits[RRHK_SESSION_KEY_BYTES];
+        session_typing = true;
+        x_session_keys(bits);
+        if (bits[(SDL_SCANCODE_M - 4) >> 3] & (1u << ((SDL_SCANCODE_M - 4) & 7))) { fprintf(stderr, "FAIL the host sends a latched M\n"); ++failures; }
+        session_typing = false;
+    }
+    in_session = host_types = false; memset(host_keys, 0, sizeof host_keys);
+    held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LALT] = held[SDL_SCANCODE_M] = 0; SDL_SetModState(KMOD_NONE);
+    key_event(SDL_KEYUP, SDL_SCANCODE_M, KMOD_NONE); frame(0, 0);
     /* no chord of the kit, so the guest's: Ctrl+M on the Spectrum (SYMBOL SHIFT and M), Ctrl+Backspace where Rewind is not offered */
     {   const SDL_Scancode plain = rrhk_adapter()->kit_keys_alt ? SDL_SCANCODE_M : SDL_SCANCODE_BACKSPACE;
         held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0);
