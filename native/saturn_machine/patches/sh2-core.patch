@@ -1,0 +1,120 @@
+diff --git a/include/sh2_recomp/decode.h b/include/sh2_recomp/decode.h
+index 38c19fe..a544630 100644
+--- a/include/sh2_recomp/decode.h
++++ b/include/sh2_recomp/decode.h
+@@ -141,7 +141,11 @@ typedef enum {
+     SH2_OP_MOV_W_LOAD_GBR,
+     SH2_OP_ROTCR,
+     SH2_OP_TAS_B,
+-    SH2_OP_SLEEP
++    SH2_OP_SLEEP,
++    SH2_OP_CMP_STR,
++    SH2_OP_ADDV,
++    SH2_OP_SUBV,
++    SH2_OP_NEGC,
+ } Sh2Opcode;
+ 
+ typedef struct {
+diff --git a/include/sh2_recomp/function_operations.h b/include/sh2_recomp/function_operations.h
+index 18bc676..49e136b 100644
+--- a/include/sh2_recomp/function_operations.h
++++ b/include/sh2_recomp/function_operations.h
+@@ -23,6 +23,10 @@
+ #define sh2_op_rotcr(c, i) sh2_op_t(c, sh2_shift_right_one(&regs.r[i], regs.sr & SH2_SR_T))
+ #define sh2_op_addc(c, i, j) sh2_op_t(c, sh2_add_with_carry(&regs.r[i], regs.r[j], regs.sr & SH2_SR_T))
+ #define sh2_op_subc(c, i, j) sh2_op_t(c, sh2_subtract_with_borrow(&regs.r[i], regs.r[j], regs.sr & SH2_SR_T))
++#define sh2_op_addv(c, i, j) sh2_op_t(c, sh2_add_overflow(&regs.r[i], regs.r[j]))
++#define sh2_op_subv(c, i, j) sh2_op_t(c, sh2_subtract_overflow(&regs.r[i], regs.r[j]))
++#define sh2_op_negc(c, i, j) do { uint32_t negc_result = 0;     const bool negc_borrow = sh2_subtract_with_borrow(&negc_result, regs.r[j], regs.sr & SH2_SR_T);     regs.r[i] = negc_result; sh2_op_t(c, negc_borrow); } while (0)
++#define sh2_op_cmp_str(c, i, j) sh2_op_t(c, sh2_any_byte_equal(regs.r[i], regs.r[j]))
+ #define sh2_op_clrmac(c) (regs.mach = regs.macl = 0)
+ #define sh2_op_muls_w(c, i, j) (regs.macl = sh2_signed_word_product(regs.r[i], regs.r[j]))
+ #define sh2_op_mulu_w(c, i, j) (regs.macl = (regs.r[i] & 0xffffu) * (regs.r[j] & 0xffffu))
+diff --git a/include/sh2_recomp/operations.h b/include/sh2_recomp/operations.h
+index d478d2b..9d33cc8 100644
+--- a/include/sh2_recomp/operations.h
++++ b/include/sh2_recomp/operations.h
+@@ -64,6 +64,53 @@ static inline Sh2StepResult sh2_op_addc(Sh2Context *context, unsigned rn, unsign
+     return sh2_op_t(context, sh2_add_with_carry(&state->r[rn], state->r[rm], state->sr & SH2_SR_T));
+ }
+ 
++/* ADDV, SUBV: T is the signed overflow. NEGC: Rn = 0 - Rm - T, T the borrow. CMP/STR: T when any byte of Rn equals the same byte of Rm.
++   (Hitachi SH-1/SH-2 programming manual, instruction descriptions; added by Retro-Recomp for Guardian Heroes, MK-81035.)
++   The arithmetic is shared with the function route's adapters (function_operations.h). */
++static inline bool sh2_add_overflow(uint32_t *destination, uint32_t operand)
++{
++    const uint32_t a = *destination, sum = a + operand;
++    *destination = sum;
++    return ((~(a ^ operand) & (a ^ sum)) >> 31) != 0;
++}
++
++static inline bool sh2_subtract_overflow(uint32_t *destination, uint32_t operand)
++{
++    const uint32_t a = *destination, difference = a - operand;
++    *destination = difference;
++    return (((a ^ operand) & (a ^ difference)) >> 31) != 0;
++}
++
++static inline bool sh2_any_byte_equal(uint32_t a, uint32_t b)
++{
++    const uint32_t x = a ^ b;
++    return !(x & 0xFF000000u) || !(x & 0x00FF0000u) || !(x & 0x0000FF00u) || !(x & 0x000000FFu);
++}
++
++static inline Sh2StepResult sh2_op_addv(Sh2Context *context, unsigned rn, unsigned rm)
++{
++    return sh2_op_t(context, sh2_add_overflow(&context->state.r[rn], context->state.r[rm]));
++}
++
++static inline Sh2StepResult sh2_op_subv(Sh2Context *context, unsigned rn, unsigned rm)
++{
++    return sh2_op_t(context, sh2_subtract_overflow(&context->state.r[rn], context->state.r[rm]));
++}
++
++static inline Sh2StepResult sh2_op_negc(Sh2Context *context, unsigned rn, unsigned rm)
++{
++    Sh2State *state = &context->state;
++    uint32_t result = 0;
++    const bool borrow = sh2_subtract_with_borrow(&result, state->r[rm], state->sr & SH2_SR_T);
++    state->r[rn] = result;
++    return sh2_op_t(context, borrow);
++}
++
++static inline Sh2StepResult sh2_op_cmp_str(Sh2Context *context, unsigned rn, unsigned rm)
++{
++    return sh2_op_t(context, sh2_any_byte_equal(context->state.r[rn], context->state.r[rm]));
++}
++
+ static inline Sh2StepResult sh2_op_subc(Sh2Context *context, unsigned rn, unsigned rm)
+ {
+     Sh2State *state = &context->state;
+diff --git a/src/decode.c b/src/decode.c
+index d1d1776..c21bdee 100644
+--- a/src/decode.c
++++ b/src/decode.c
+@@ -117,6 +117,10 @@ static const Encoding encodings[] = {
+     {0xF00F, 0x200A, SH2_OP_XOR_REG,    RM_RN, false},
+     {0xF00F, 0x200B, SH2_OP_OR_REG,     RM_RN, false},
+     {0xF00F, 0x200D, SH2_OP_XTRCT,      RM_RN, false},
++    {0xF00F, 0x200C, SH2_OP_CMP_STR,    RM_RN, false},
++    {0xF00F, 0x300F, SH2_OP_ADDV,       RM_RN, false},
++    {0xF00F, 0x300B, SH2_OP_SUBV,       RM_RN, false},
++    {0xF00F, 0x600A, SH2_OP_NEGC,       RM_RN, false},
+     {0xF00F, 0x6007, SH2_OP_NOT,        RM_RN, false},
+     {0xF00F, 0x200F, SH2_OP_MULS_W,     RM_RN, false},
+     {0xF00F, 0x200E, SH2_OP_MULU_W,     RM_RN, false},
+diff --git a/src/operation_cases.inc b/src/operation_cases.inc
+index 43b512b..c31d117 100644
+--- a/src/operation_cases.inc
++++ b/src/operation_cases.inc
+@@ -15,6 +15,10 @@ SH2_OPERATION(ADDC, sh2_op_addc(context, rn, rm))
+ SH2_OPERATION(SUB_REG, sh2_op_register(context, rn, state->r[rn] - state->r[rm]))
+ SH2_OPERATION(SUBC, sh2_op_subc(context, rn, rm))
+ SH2_OPERATION(NEG, sh2_op_register(context, rn, 0u - state->r[rm]))
++SH2_OPERATION(NEGC, sh2_op_negc(context, rn, rm))
++SH2_OPERATION(ADDV, sh2_op_addv(context, rn, rm))
++SH2_OPERATION(SUBV, sh2_op_subv(context, rn, rm))
++SH2_OPERATION(CMP_STR, sh2_op_cmp_str(context, rn, rm))
+ SH2_OPERATION(CMP_EQ_REG, sh2_op_t(context, state->r[rn] == state->r[rm]))
+ SH2_OPERATION(CMP_HS, sh2_op_t(context, state->r[rn] >= state->r[rm]))
+ SH2_OPERATION(CMP_HI, sh2_op_t(context, state->r[rn] > state->r[rm]))

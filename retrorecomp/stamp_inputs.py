@@ -406,7 +406,7 @@ HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.
 TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc', '.json', '.md', '.py', '.rc', '.toml', '.txt'))
 BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
-RAW_FILES = frozenset(('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json',
+RAW_FILES = frozenset(('native/saturn_machine/patches/engine.patch', 'native/saturn_machine/patches/sh2-core.patch', 'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
@@ -1614,11 +1614,14 @@ INPUTS = _resolve({
     ('saturn',): (
         'retrorecomp.saturn',
         'retrorecomp.saturn_bios',
+        'retrorecomp.saturn_build',
         'retrorecomp.saturn_conversion',
         'retrorecomp.saturn_disc',
         'retrorecomp.saturn_engine',
         'retrorecomp.saturn_guns',
         'retrorecomp.saturn_title',
+        'native/saturn_machine/patches/engine.patch',
+        'native/saturn_machine/patches/sh2-core.patch',
     ),
     # The CUE and ISO reader of the PlayStation, which the PC Engine CD, the CD images of adventure games and the CD-i use too.
     ('psx', 'pcecd', 'scummvm', 'cdi', 'megacd', 'saturn'): (
