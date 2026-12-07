@@ -150,9 +150,10 @@ static void s_help_lines(int slot, const char **lines, int *count) {
 
 static void s_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    (void)ui;
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: stick; D, S: fire 1, 2; 1-9, 0: keys; [ ]: * #",
-                                  "Fleches : manette ; D, S : feu 1, 2 ; 1-9, 0 : touches ; [ ] : * #"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rr_tr("Player 2: I J K L, U O, numeric pad keys"));
+   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: stick; D, S: fire 1, 2", "Fleches : manette ; D, S : feu 1, 2"));
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("1-9, 0: keypad; [ ]: * #", "1-9, 0 : clavier ; [ ] : * #"));
+   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rr_tr("Player 2: I J K L, U O, numeric pad keys"));
 }
 
 const RrhkMachine *rrhk_adapter(void) {

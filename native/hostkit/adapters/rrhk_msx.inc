@@ -260,10 +260,10 @@ static void m_help_lines(int slot, const char **lines, int *count) { x_help_line
 
 static void m_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    (void)ui;
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; D: trigger A (and SPACE), S: trigger B",
-                                  "Fleches : manette 1 ; D : bouton A (et ESPACE), S : bouton B"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter: SPACE; right Shift: F1; Ctrl+Alt+K: the MSX keyboard",
-                                                 "Entree : ESPACE ; Maj droite : F1 ; Ctrl+Alt+K : le clavier MSX"));
+   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; Enter: SPACE", "Fleches : manette 1 ; Entree : ESPACE"));
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("D: trigger A (and SPACE); S: trigger B", "D : bouton A (et ESPACE) ; S : bouton B"));
+   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Right Shift: F1; Ctrl+Alt+K: keyboard", "Maj droite : F1 ; Ctrl+Alt+K : clavier"));
 }
 
 /* The MSX's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
