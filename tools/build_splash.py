@@ -1,6 +1,6 @@
 """The start-up picture the packaged converter shows while it unpacks: step 1
 of the start-up window that takes over once Python runs (splash.startup_picture):
-the 200-pixel square with the RR cartridge, the wordmark, the loading circle and
+the start-up square (300 pixels since 8 Dec 2026) with the RR cartridge, the wordmark, the loading circle and
 the version (Arthur's 04 quater A, 6 December 2026), the same on Windows and
 Linux. Packaging writes it next to its work files, so the version always matches."""
 from __future__ import annotations
