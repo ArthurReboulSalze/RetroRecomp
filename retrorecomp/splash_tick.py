@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.abc
 import sys
+import threading
 import time
 
 INTERVAL = 0.033
@@ -20,8 +21,8 @@ _last = 0.0
 def tick() -> None:
     global _last
     callback = _callback
-    if callback is None:
-        return
+    if callback is None or threading.current_thread() is not threading.main_thread():
+        return                  # Tk is this thread's: an import on another thread gives no beat
     now = time.perf_counter()
     if now - _last < INTERVAL:
         return

@@ -1,5 +1,5 @@
 """The start-up picture the packaged converter shows while it unpacks: step 1
-of the start-up window that takes over once Python runs (gui.startup_picture):
+of the start-up window that takes over once Python runs (splash.startup_picture):
 the 200-pixel square with the RR cartridge, the wordmark, the loading circle and
 the version (Arthur's 04 quater A, 6 December 2026), the same on Windows and
 Linux. Packaging writes it next to its work files, so the version always matches."""
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def build(destination: Path, version: str, transparent: bool | None = None) -> Path:
     if str(ROOT) not in sys.path:
         sys.path.insert(0, str(ROOT))
-    from retrorecomp.gui import startup_picture
+    from retrorecomp.splash import startup_picture
     transparent = sys.platform == 'win32' if transparent is None else transparent
     picture = startup_picture(1, '', version, transparent)
     destination.parent.mkdir(parents=True, exist_ok=True)
