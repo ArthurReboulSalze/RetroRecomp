@@ -1580,9 +1580,9 @@ static uint32_t slot_word(const uint8_t *at) { return (uint32_t)at[0] | (uint32_
  * the machine's picture (green, the red corner), stored as they are, not scaled. */
 static bool slot_picture(const wchar_t *path) {
     FILE *file = rr_fopen(path, L"rb");
-    uint8_t head[28];
+    uint8_t head[36];                                /* version 3: its state's tag after the 28 bytes of version 2 */
     if (!file) return false;
-    bool ok = fread(head, 1, sizeof head, file) == sizeof head && !memcmp(head, "RRSS", 4) && slot_word(head + 4) == 2 &&
+    bool ok = fread(head, 1, sizeof head, file) == sizeof head && !memcmp(head, "RRSS", 4) && slot_word(head + 4) == 3 &&
               (int)slot_word(head + 8) == width() && (int)slot_word(head + 12) == height() && slot_word(head + 20) != 0;
     const long packed = ok && fseek(file, 0, SEEK_END) == 0 ? ftell(file) - (long)sizeof head : 0;
     fclose(file);
@@ -1754,6 +1754,233 @@ static void big_state_after(void) {
     switch (step++) {
     case 0: slot_value = 44; key(SDL_SCANCODE_F9); break;
     case 3: CHECK(slot_value == 33); slot_big = false; saves_shots_clean(); stop = true; break;
+    default: break;
+    }
+}
+/* ---- the save-follow review's checks (A1, A2, A4, A5 and S5's three) ---- */
+static void push_key(SDL_Scancode code, bool repeat);
+static Uint8 *key_state(void);
+static void put_file(const wchar_t *path, const void *data, size_t size) {
+    FILE *file = rr_fopen(path, L"wb");
+    if (file) { fwrite(data, 1, size, file); fclose(file); }
+}
+static size_t get_file(const wchar_t *path, uint8_t *data, size_t capacity) {
+    FILE *file = rr_fopen(path, L"rb");
+    if (!file) return 0;
+    const size_t got = fread(data, 1, capacity, file);
+    fclose(file);
+    return got;
+}
+static void copy_file(const wchar_t *from, const wchar_t *to) {
+    static uint8_t data[1 << 16];
+    put_file(to, data, get_file(from, data, sizeof data));
+}
+/* A file held open for `hold_ms` by another thread, as an antivirus or an indexer does for a moment: a rename over it fails. */
+static FILE *held_file;
+static int hold_ms;
+static int SDLCALL let_go(void *unused) { (void)unused; SDL_Delay((Uint32)hold_ms); if (held_file) fclose(held_file); held_file = NULL; return 0; }
+static void hold_file(const wchar_t *path, int ms) {
+    held_file = rr_fopen(path, L"rb");
+    hold_ms = ms;
+    SDL_Thread *thread = held_file ? SDL_CreateThread(let_go, "holder", NULL) : NULL;
+    if (thread) SDL_DetachThread(thread);
+}
+static void step_wait(int frames_more) { static uint64_t until; if (!until) until = frames + (uint64_t)frames_more; if (frames < until) { --step; } else until = 0; }
+
+/* A1: an Undo stopped after the step's state went over the slot (the last rename refused): the slot holds the former save, the new
+ * one only in the step's copy, the step itself gone. The next Undo finishes it (the copy becomes the step), never erases the copy;
+ * a Redo then brings the new save back. And a slot held open for 40 ms is still saved: the rename is tried again. */
+static void broken_swap_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: saves_shots_clean(); slot_value = 7; open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S); break;
+    case 3: slot_value = 9; key(SDL_SCANCODE_S); break;
+    case 6:
+        CHECK(slot_read(L"capabilities.state.slot1") == 9 && slot_read(L"capabilities.state.undo1") == 7);
+        copy_file(L"capabilities.state.slot1", L"capabilities.state.undo1.swap");     /* the copy of the new save (9) */
+        copy_file(L"capabilities.state.undo1", L"capabilities.state.slot1");          /* the step went over the slot (7) */
+        rr_remove(L"capabilities.state.undo1");                                       /* and the copy's rename never came */
+        key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);                               /* Undo again */
+        break;
+    case 9:
+        CHECK(slot_read(L"capabilities.state.slot1") == 7 && slot_read(L"capabilities.state.undo1") == 9);
+        CHECK(!rr_exists(L"capabilities.state.undo1.swap"));
+        key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RETURN);                            /* Redo */
+        break;
+    case 12:
+        CHECK(slot_read(L"capabilities.state.slot1") == 9);
+        key(SDL_SCANCODE_DOWN);
+        hold_file(L"capabilities.state.slot1", 40);                                   /* held for a moment */
+        slot_value = 4; key(SDL_SCANCODE_S);
+        break;
+    case 15:
+        CHECK(slot_read(L"capabilities.state.slot1") == 4 && strcmp(ui->status, rr_tr("Cannot save game state")) != 0);
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+        break;
+    case 18: saves_shots_clean(); stop = true; break;
+    default: break;
+    }
+}
+/* A2: a picture whose state was replaced by another save's (a crash between the two renames) is not shown; the slot's own is. */
+static void picture_tag_script(void) {
+    switch (step++) {
+    case 0: saves_shots_clean(); slot_value = 3; open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S); break;
+    case 3: slot_value = 5; key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S); break;
+    case 6:
+        CHECK(rrhk_saves_slot_shown(1) && rrhk_saves_slot_shown(2));
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+        copy_file(L"capabilities.state.slot2", L"capabilities.state.slot1");      /* slot 1: slot 2's state beside slot 1's picture */
+        break;
+    case 8: stop = true; break;                      /* the next run reads the files as they are */
+    default: break;
+    }
+}
+static void picture_tag_after(void) {
+    switch (step++) {
+    case 0: open_saves(); break;
+    case 3: CHECK(!rrhk_saves_slot_shown(1) && rrhk_saves_slot_shown(2)); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 5: saves_shots_clean(); stop = true; break;
+    default: break;
+    }
+}
+/* A4: eight saves already kept aside (kept0 the oldest) and one more left by a run that ended early: the oldest goes, the others
+ * move down, the new one is kept7, and the page says so once. */
+static void kept_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    wchar_t name[64];
+    switch (step++) {
+    case 0:
+        saves_shots_clean();
+        for (int n = 0; n < 1000; ++n) {               /* what an earlier failed run may have left */
+            swprintf(name, 64, L"capabilities.state.kept%d", n); rr_remove(name);
+            swprintf(name, 64, L"capabilities.state.kept%d.shot", n); rr_remove(name);
+        }
+        for (int n = 0; n < 8; ++n) {
+            slot_value = 100 + n; swprintf(name, 64, L"capabilities.state.kept%d", n);
+            slot_write_raw(name, 100 + n);
+        }
+        slot_write_raw(L"capabilities.state.undo3", 42);                          /* a step left by a run that ended early */
+        slot_value = 1; open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S);
+        break;
+    case 3: {
+        uint8_t bytes[4] = {0};
+        int value = 0;
+        get_file(L"capabilities.state.kept0", bytes, 4); memcpy(&value, bytes, 4);
+        CHECK(value == 101);                                                      /* the oldest went, the others moved down */
+        get_file(L"capabilities.state.kept7", bytes, 4); memcpy(&value, bytes, 4);
+        CHECK(value == 42 && !rr_exists(L"capabilities.state.kept8") && !rr_exists(L"capabilities.state.undo3"));
+        char said[160];
+        snprintf(said, sizeof said, rr_tr("A save from a session that ended early was kept as kept%d"), 7);
+        CHECK(strstr(ui->status, said) != NULL);
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+        break;
+    }
+    case 5:
+        for (int n = 0; n < 8; ++n) { swprintf(name, 64, L"capabilities.state.kept%d", n); rr_remove(name); }
+        saves_shots_clean(); stop = true;
+        break;
+    default: break;
+    }
+}
+/* A5: F8 of a large state whose file is held open: the packing behind the game cannot write it; « Cannot save game state » is said
+ * as soon as the worker ends, and the former quick save is whole. */
+static void behind_fail_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: saves_shots_clean(); slot_big = false; slot_value = 2; key(SDL_SCANCODE_F8); break;
+    case 3:
+        rrhk_pack_wait(); CHECK(slot_read(L"capabilities.state") == 2);
+        hold_file(L"capabilities.state", 1500);                                     /* past the retries */
+        slot_big = true; slot_value = 8; key(SDL_SCANCODE_F8);
+        break;
+    case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11: case 12: case 13: case 14: case 15: case 16: case 17: case 18:
+        if (strcmp(ui->status, rr_tr("Cannot save game state"))) SDL_Delay(20); else step = 30;
+        break;
+    case 19: CHECK(0); stop = true; break;                                           /* never said */
+    case 31: SDL_Delay(1600); slot_big = false; rrhk_pack_wait(); CHECK(slot_read(L"capabilities.state") == 2); saves_shots_clean(); stop = true; break;
+    default: break;
+    }
+}
+/* S5: hostile streams (a cut stream, a match before any byte, a stored block, a picture of version 1), the held Enter as the machine
+ * receives it, the sixteen steps, and a restart in the same process keeping the history. */
+static const uint8_t far_match[21] = {0x52, 0x52, 0x5a, 0x53, 0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x78, 0x01, 0x03,
+                                      0x02, 0x00, 0x00, 0x04, 0x00, 0x01};
+static const uint8_t stored_six[27] = {0x52, 0x52, 0x5a, 0x53, 0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x78, 0x01, 0x01,
+                                       0x04, 0x00, 0xfb, 0xff, 0x06, 0x00, 0x00, 0x00, 0x00, 0x1c, 0x00, 0x07};
+static void to_slot(int slot) { key(SDL_SCANCODE_HOME); for (int i = 0; i < slot; ++i) key(SDL_SCANCODE_RIGHT); }
+static void streams_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    static int loads;
+    switch (step++) {
+    case 0: saves_shots_clean(); slot_value = 3; open_saves(); to_slot(1); key(SDL_SCANCODE_S); break;
+    case 3: {
+        uint8_t bytes[256];
+        const size_t got = get_file(L"capabilities.state.slot1", bytes, sizeof bytes);
+        CHECK(got > 16);
+        put_file(L"capabilities.state.slot2", bytes, got - 3);                     /* a cut stream */
+        put_file(L"capabilities.state.slot3", far_match, sizeof far_match);         /* a match before any byte was written */
+        put_file(L"capabilities.state.slot4", stored_six, sizeof stored_six);       /* a stored block: 6 */
+        static const uint8_t picture[28 + 16] = {'R', 'R', 'S', 'S', 1, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 0x15, 0x34, 0, 0};
+        copy_file(L"capabilities.state.slot1", L"capabilities.state.slot5");
+        put_file(L"capabilities.state.slot5.shot", picture, sizeof picture);        /* version 1: unpacked, no tag */
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+        loads = slot_loads;
+        break;
+    }
+    case 5: stop = true; break;                      /* the next run reads the files as they are */
+    default: break;
+    }
+    (void)ui;
+}
+static void streams_after(void) {
+    RrhkUi *ui = rrhk_ui();
+    static int loads;
+    switch (step++) {
+    case 0: loads = slot_loads; open_saves(); to_slot(2); key(SDL_SCANCODE_RETURN); break;
+    case 3: CHECK(ui->menu == RRHK_MENU_SAVES && slot_loads == loads); to_slot(3); key(SDL_SCANCODE_RETURN); break;     /* cut: refused */
+    case 6: CHECK(ui->menu == RRHK_MENU_SAVES && slot_loads == loads); to_slot(5); break;                               /* far match: refused */
+    case 9: CHECK(rrhk_saves_slot_shown(5)); slot_value = 0; to_slot(4); key(SDL_SCANCODE_RETURN); break;               /* version 1 shown */
+    case 12: CHECK(ui->menu == 0 && slot_loads == loads + 1 && slot_value == 6); break;                                  /* stored: loaded */
+    /* the held Enter: a slot loaded with Enter still held; the machine's next frames get no Start until it is let go */
+    case 13: open_saves(); to_slot(1); break;
+    case 15: key_state()[SDL_SCANCODE_RETURN] = 1; push_key(SDL_SCANCODE_RETURN, false); break;
+    case 19: CHECK(ui->menu == 0 && slot_value == 3 && !(last_pad[0] & 0x4000)); break;
+    case 21: CHECK(!(last_pad[0] & 0x4000)); key_state()[SDL_SCANCODE_RETURN] = 0; break;
+    case 23: key_state()[SDL_SCANCODE_RETURN] = 1; break;
+    case 25: CHECK((last_pad[0] & 0x4000) != 0); key_state()[SDL_SCANCODE_RETURN] = 0; break;
+    case 27: saves_shots_clean(); stop = true; break;
+    default: break;
+    }
+}
+static void steps_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 0) { saves_shots_clean(); open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); }
+    else if (s >= 2 && s < 2 + 17 * 3 && (s - 2) % 3 == 0) { slot_value = (s - 2) / 3 + 1; key(SDL_SCANCODE_S); }    /* 17 saves: 1..17 */
+    else if (s == 2 + 17 * 3) { CHECK(slot_read(L"capabilities.state.slot1") == 17); key(SDL_SCANCODE_UP); }
+    else if (s > 2 + 17 * 3 && s <= 2 + 17 * 3 + 16 * 3 && (s - 2 - 17 * 3) % 3 == 0) key(SDL_SCANCODE_RETURN);   /* 16 Undos */
+    else if (s == 2 + 17 * 3 + 16 * 3 + 3) {
+        CHECK(slot_read(L"capabilities.state.slot1") == 1);                        /* sixteen back: the first save's value */
+        key(SDL_SCANCODE_RETURN);                                                  /* a seventeenth */
+    } else if (s == 2 + 17 * 3 + 16 * 3 + 6) {
+        CHECK(slot_read(L"capabilities.state.slot1") == 1 && !strcmp(ui->status, rr_tr("Nothing to undo")));
+        key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);
+    } else if (s == 2 + 17 * 3 + 16 * 3 + 8) { saves_shots_clean(); stop = true; }
+}
+static void restart_script(void) {
+    switch (step++) {
+    case 0: saves_shots_clean(); slot_value = 5; open_saves(); key(SDL_SCANCODE_HOME); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_S); break;
+    case 3: slot_value = 6; key(SDL_SCANCODE_S); break;
+    case 6: CHECK(slot_read(L"capabilities.state.slot1") == 6); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 8: rrhk_stop(); break;                       /* a reset: the machine reopens in the same process */
+    default: break;
+    }
+}
+static void after_restart_script(void) {
+    switch (step++) {
+    case 0: open_saves(); key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN); break;    /* Undo, in the reopened machine */
+    case 3: CHECK(slot_read(L"capabilities.state.slot1") == 5); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;
+    case 5: stop = true; break;
     default: break;
     }
 }
@@ -3591,6 +3818,19 @@ int main(int argc, char **argv) {
     begin(big_state_after);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 4);
+    /* the save-follow review's checks */
+    begin(broken_swap_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 19);
+    begin(picture_tag_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 9);
+    begin(picture_tag_after); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 6);
+    begin(kept_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 6);
+    begin(behind_fail_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 32);
+    begin(streams_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 6);
+    begin(streams_after); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 28);
+    begin(steps_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 2 + 17 * 3 + 16 * 3 + 9);
+    begin(restart_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 9);
+    begin(after_restart_script); CHECK(rrhk_main(&plain, "Capabilities", 2) == 0); CHECK(step >= 6);
+    CHECK(!rr_exists(L"capabilities.state.undo0") && !rr_exists(L"capabilities.state.undo1"));   /* the game ended: its history went */
+    saves_shots_clean();
     plain.state_file = quick_file;
 
     /* 11. 1.7.6: a stick direction bound to a game row. */

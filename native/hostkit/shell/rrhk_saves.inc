@@ -67,7 +67,7 @@ bool rrhk_saves_offered(void) {
 
 /* `to` takes what `from` holds, or goes when `from` holds nothing. */
 static void saves_move(const wchar_t *from, const wchar_t *to) {
-    if (rr_exists(from)) rr_replace(from, to);
+    if (rr_exists(from)) pack_rename(from, to);
     else rr_remove(to);
 }
 /* The self-test's hook between the stages of a slot's save (it ends the process there, as a crash would); NULL in a game. */
@@ -78,26 +78,34 @@ void (*rrhk_saves_test_stage)(int stage);
 static bool saves_beside(wchar_t *out, const wchar_t *path, const wchar_t *ending) {
     return !rr_wide_copy(out, SAVES_PATH, path) && !rr_wide_append(out, SAVES_PATH, ending);
 }
-/* `to` holds a copy of `from`, or nothing when `from` is empty: written beside it, then renamed over it (never half a file). */
+/* `to` holds a copy of `from`, or nothing when `from` is empty: written beside it, flushed, then renamed over it (never half a
+ * file, and on the disk before its name: A3). */
 static bool saves_copy(const wchar_t *from, const wchar_t *to) {
-    static wchar_t spare[SAVES_PATH];
     if (!rr_exists(from)) { rr_remove(to); return !rr_exists(to); }
-    if (!saves_beside(spare, to, L".copy")) return false;
-    rr_remove(spare);
-    if (rr_copy_new(from, spare) && rr_replace(spare, to)) return true;
-    rr_remove(spare);
-    return false;
+    size_t length = 0;
+    uint8_t *data = pack_read_file(from, PACK_STATE_MOST, &length);
+    const void *parts[1] = {data};
+    const size_t sizes[1] = {length};
+    const bool ok = data && pack_write_file(to, parts, sizes, 1);
+    free(data);
+    return ok;
 }
 /* `a` (a slot's file) takes `b`'s content and `b` (a step's) takes `a`'s, either may be empty, with `a` whole at every moment (the
  * save menu's review, S1): a copy of `a` is made beside `b` first, then `b` is renamed over `a`, then the copy over `b`. */
 static bool saves_swap_one(const wchar_t *a, const wchar_t *b) {
     static wchar_t spare[SAVES_PATH];
-    const bool a_full = rr_exists(a) != 0;
     if (!saves_beside(spare, b, L".swap")) return false;
-    rr_remove(spare);
-    if (a_full && !rr_copy_new(a, spare)) { rr_remove(spare); return false; }
-    if (rr_exists(b) ? !rr_replace(b, a) : (rr_remove(a), rr_exists(a) != 0)) { rr_remove(spare); return false; }
-    if (a_full) return rr_replace(spare, b) != 0;
+    /* A copy beside a missing `b`: an earlier swap stopped after `b` went over `a` (a rename refused even after its retries).
+     * `a` already holds `b`'s side: that swap is finished, never erased (the second review's A1). With `b` there, it is a copy
+     * cut short: `b` is whole. */
+    if (rr_exists(spare)) {
+        if (!rr_exists(b)) return pack_rename(spare, b);
+        rr_remove(spare);
+    }
+    const bool a_full = rr_exists(a) != 0;
+    if (a_full && !saves_copy(a, spare)) { rr_remove(spare); return false; }
+    if (rr_exists(b) ? !pack_rename(b, a) : (rr_remove(a), rr_exists(a) != 0)) { rr_remove(spare); return false; }
+    if (a_full) return pack_rename(spare, b);
     rr_remove(b);
     return true;
 }
@@ -115,7 +123,7 @@ static uint32_t saves_get32(const uint8_t *at) { uint32_t value; memcpy(&value, 
 
 /* The picture the machine shows now, as it made it, packed and written atomically beside a state (behind the game when `behind`
  * and large, after F8). false: no picture, the file goes. */
-static bool saves_picture_write_ex(const wchar_t *path, bool behind) {
+static bool saves_picture_write_ex(const wchar_t *path, const wchar_t *state, bool behind) {
     const RrhkMachine *m = run.machine;
     const uint32_t *pixels = m->pixels ? m->pixels() : NULL;
     const int w = pixels ? m->visible_width() : 0, h = pixels ? m->visible_height() : 0;
@@ -129,14 +137,18 @@ static bool saves_picture_write_ex(const wchar_t *path, bool behind) {
         uint32_t *out = flat + (size_t)y * w;
         for (int x = 0; x < w; ++x) out[x] = SDL_SwapLE32(in[x] | 0xFF000000u);    /* the alpha byte, never read, packs as one value */
     }
-    uint8_t head[28];
+    uint8_t head[36];
     const double shape = rrhk_picture_shape() > 0.0 ? rrhk_picture_shape() : (double)w / h;
     const uint64_t now = (uint64_t)time(NULL);
     memcpy(head, "RRSS", 4);
-    saves_put32(head + 4, 2); saves_put32(head + 8, (uint32_t)w); saves_put32(head + 12, (uint32_t)h);
+    saves_put32(head + 4, 3); saves_put32(head + 8, (uint32_t)w); saves_put32(head + 12, (uint32_t)h);
     saves_put32(head + 16, (uint32_t)(shape * 10000.0 + 0.5));
     saves_put32(head + 20, (uint32_t)now); saves_put32(head + 24, (uint32_t)(now >> 32));
-    if (behind && size >= PACK_BEHIND_BYTES && pack_behind_add(head, sizeof head, (uint8_t *)flat, size, path)) return true;
+    /* its state's tag (A2): read now from the state written before it; behind the game, by the worker once that state is written
+     * (a state queued: the picture goes behind it, whatever its size) */
+    pack_tag(state, head + 28);
+    if (behind && (size >= PACK_BEHIND_BYTES || pack_behind.count) &&
+        pack_behind_add_tagged(head, sizeof head, (uint8_t *)flat, size, path, pack_behind.count ? 28 : 0)) return true;
     uint8_t *packed = (uint8_t *)malloc(size + size / 8 + 64);
     const size_t length = packed ? pack_zlib((const uint8_t *)flat, size, packed) : 0;
     const void *parts[2] = {head, packed};
@@ -146,7 +158,7 @@ static bool saves_picture_write_ex(const wchar_t *path, bool behind) {
     if (!ok) rr_remove(path);
     return ok;
 }
-static bool saves_picture_write(const wchar_t *path) { return saves_picture_write_ex(path, false); }
+static bool saves_picture_write(const wchar_t *path, const wchar_t *state) { return saves_picture_write_ex(path, state, false); }
 
 /* A slot as the disk has it now: whether a state is there, and its picture as a texture of the menu's renderer. */
 static void saves_read(SDL_Renderer *ren, int index) {
@@ -160,16 +172,24 @@ static void saves_read(SDL_Renderer *ren, int index) {
     if (!s->state || !saves_slot_name(path, index, L".shot")) return;
     size_t length = 0;
     uint8_t *file = pack_read_file(path, 64u << 20, &length);
-    const uint32_t version = file && length >= 28 && !memcmp(file, "RRSS", 4) ? saves_get32(file + 4) : 0;
+    uint32_t version = file && length >= 28 && !memcmp(file, "RRSS", 4) ? saves_get32(file + 4) : 0;
+    /* version 3 carries its state's tag after the 28 bytes: another save's picture (a crash between the two renames) is none */
+    const size_t at = version == 3 ? 36 : 28;
+    if (version == 3) {
+        uint8_t tag[8];
+        if (length < 36 || !saves_slot_name(path, index, NULL)) version = 0;
+        else { pack_tag(path, tag); if (memcmp(tag, file + 28, 8)) version = 0; }
+        if (!saves_slot_name(path, index, L".shot")) version = 0;
+    }
     const uint32_t w = version ? saves_get32(file + 8) : 0, h = version ? saves_get32(file + 12) : 0;
     const size_t size = (size_t)w * h * 4;
     /* a size its file could hold: as it is (version 1) or packed (version 2, PACK_RATIO_MOST), checked before the allocation */
-    const bool possible = version == 1 ? length - 28 == size : version == 2 && size <= (uint64_t)(length - 28) * PACK_RATIO_MOST;
-    if (version == 2 && w && h && w <= SAVES_PICTURE_MAX && h <= SAVES_PICTURE_MAX && !possible) ++rrhk_pack_refused;
+    const bool possible = version == 1 ? length - at == size : version >= 2 && size <= (uint64_t)(length - at) * PACK_RATIO_MOST;
+    if (version >= 2 && w && h && w <= SAVES_PICTURE_MAX && h <= SAVES_PICTURE_MAX && !possible) ++rrhk_pack_refused;
     uint32_t *pixels = w && h && w <= SAVES_PICTURE_MAX && h <= SAVES_PICTURE_MAX && possible ? (uint32_t *)malloc(size) : NULL;
     /* version 1 (the first days of the menu): the pixels as they are; 2: packed (rrhk_pack.inc) */
-    const bool whole = pixels && (version == 1 ? length - 28 == size && memcpy(pixels, file + 28, size) :
-                                  version == 2 && unpack_zlib(file + 28, length - 28, (uint8_t *)pixels, size));
+    const bool whole = pixels && (version == 1 ? length - at == size && memcpy(pixels, file + at, size) :
+                                  version >= 2 && unpack_zlib(file + at, length - at, (uint8_t *)pixels, size));
     if (whole) {
         if (SDL_BYTEORDER != SDL_LIL_ENDIAN) for (size_t i = 0; i < (size_t)w * h; ++i) pixels[i] = SDL_SwapLE32(pixels[i]);
         s->texture = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, (int)w, (int)h);
@@ -183,6 +203,8 @@ static void saves_read(SDL_Renderer *ren, int index) {
     }
     free(pixels); free(file);
 }
+/* The self-test: whether the page shows a picture for that slot now (read at its last drawing). */
+bool rrhk_saves_slot_shown(int slot) { return slot >= 0 && slot <= SAVES_SLOTS && saves.slot[slot].read && saves.slot[slot].texture; }
 /* A slot changed on the disk: read again at the next drawing. */
 static void saves_forget(int index) { if (index >= 0 && index <= SAVES_SLOTS) saves.slot[index].read = false; }
 /* Every slot read again; `destroy`: their textures go too (false: they went with their renderer). */
@@ -226,18 +248,33 @@ static bool saves_redundant(const wchar_t *path) {
 }
 /* A state (and its picture) left by a run that ended without its own cleaning (a crash, a kill, the power): removed when a slot
  * holds the same bytes, else kept aside as `<state>.kept<N>`, never removed by the kit (the save menu's review, S1). */
+/* The kept leftovers are `<state>.kept0` (the oldest) up to `kept7` (the newest): past eight the oldest goes (the second review of
+ * the save menu, A4); the numbers stay without gaps, so the newest is always the highest. */
+enum { SAVES_KEPT_MOST = 8, SAVES_KEPT_SCAN = 1000 };
+static int saves_kept_told = -1;                   /* the kept<N> this run's first step made, said once on the page */
+static bool saves_kept_names(int n, wchar_t *state, wchar_t *shot) {
+    return saves_name(state, L"kept", n, NULL) && saves_name(shot, L"kept", n, L".shot");
+}
 static void saves_leftover(const wchar_t *state, const wchar_t *shot) {
-    static wchar_t kept[SAVES_PATH], kept_shot[SAVES_PATH];
+    static wchar_t kept[SAVES_PATH], kept_shot[SAVES_PATH], older[SAVES_PATH], older_shot[SAVES_PATH];
+    static int have[SAVES_KEPT_SCAN];
     if (!rr_exists(state)) { rr_remove(shot); return; }
     if (saves_redundant(state)) { rr_remove(state); rr_remove(shot); return; }
-    for (int n = 0; n < 1000; ++n) {
-        if (!saves_name(kept, L"kept", n, NULL) || !saves_name(kept_shot, L"kept", n, L".shot")) return;
-        if (rr_exists(kept)) continue;
-        rr_replace(state, kept);
-        if (rr_exists(shot)) rr_replace(shot, kept_shot);
-        fprintf(stderr, "[host] saves: a state left by a run that ended early is kept as %ls\n", kept);
+    int count = 0, first = 0, next = 0;
+    for (int n = 0; n < SAVES_KEPT_SCAN; ++n) if (saves_kept_names(n, kept, kept_shot) && rr_exists(kept)) have[count++] = n;
+    for (; count - first >= SAVES_KEPT_MOST; ++first)               /* room for one more: the oldest go */
+        if (saves_kept_names(have[first], kept, kept_shot)) { rr_remove(kept); rr_remove(kept_shot); }
+    for (int i = first; i < count; ++i, ++next) {                     /* kept0, kept1... in their order */
+        if (have[i] == next || !saves_kept_names(have[i], older, older_shot) || !saves_kept_names(next, kept, kept_shot)) continue;
+        if (pack_rename(older, kept)) { if (rr_exists(older_shot)) pack_rename(older_shot, kept_shot); else rr_remove(kept_shot); }
+    }
+    if (!saves_kept_names(next, kept, kept_shot) || !pack_rename(state, kept)) {
+        fprintf(stderr, "[host] saves: a state left by a run that ended early could not be kept aside\n");
         return;
     }
+    if (!rr_exists(shot) || !pack_rename(shot, kept_shot)) rr_remove(kept_shot);
+    fprintf(stderr, "[host] saves: a state left by a run that ended early is kept as %ls\n", kept);
+    saves_kept_told = next;
 }
 /* The first step of this run: what an earlier run left of its history (it ends with the game, or here after a crash). A step's
  * state, a swap's copy of a slot and a slot's new state not yet renamed in are kept unless a slot holds the same bytes; the
@@ -248,6 +285,7 @@ static void saves_clean(void) {
     static const wchar_t *const spares[] = {L".copy", L".tmp", L".raw", L".new.tmp", L".new.raw", L".new.copy"};
     if (saves.cleaned) return;
     saves.cleaned = true;
+    saves_kept_told = -1;
     for (int id = 0; id < 2 * SAVES_STEPS + 1; ++id) {
         if (!saves_step_name(a, id, NULL) || !saves_step_name(b, id, L".shot")) continue;
         if (saves_beside(c, a, L".swap") && saves_beside(d, b, L".swap")) saves_leftover(c, d);
@@ -259,12 +297,26 @@ static void saves_clean(void) {
     }
     for (int slot = 0; slot <= SAVES_SLOTS; ++slot) {
         if (!saves_slot_name(a, slot, NULL) || !saves_slot_name(b, slot, L".shot")) continue;
-        if (slot && saves_beside(c, a, L".new") && saves_beside(d, b, L".new")) saves_leftover(c, d);
+        if (slot && saves_beside(c, a, L".new") && saves_beside(d, b, L".new")) {
+            if (!rr_exists(c) && rr_exists(d)) pack_rename(d, b);     /* the state was renamed in before the end: its picture too (A2) */
+            else saves_leftover(c, d);
+        }
         for (size_t k = 0; k < sizeof spares / sizeof *spares; ++k) {
             if (saves_beside(c, a, spares[k])) rr_remove(c);
             if (saves_beside(c, b, spares[k])) rr_remove(c);
         }
     }
+    for (int slot = 0; slot <= SAVES_SLOTS; ++slot) saves_forget(slot);    /* what the sorting moved is read again */
+}
+/* After the action that sorted the leftovers: what it says, then that a save was kept aside, once, on the page's line (A4). */
+static void saves_kept_say(void) {
+    if (saves_kept_told < 0) return;
+    char kept[160], both[sizeof rrhk.status];
+    snprintf(kept, sizeof kept, rr_tr("A save from a session that ended early was kept as kept%d"), saves_kept_told);
+    if (rrhk.status[0] && SDL_GetTicks64() < rrhk.status_until) snprintf(both, sizeof both, "%s - %s", rrhk.status, kept);
+    else snprintf(both, sizeof both, "%s", kept);
+    rrhk_notice(both, 6000);
+    saves_kept_told = -1;
 }
 /* The window closes: the textures go before their renderer. When the game ends (not a machine reopened in the same process, whose
  * history goes on), Undo's files go with the history: they are this run's alone. */
@@ -328,20 +380,20 @@ static void saves_save(RrhkRun *r, int slot) {
     rr_remove(fresh); rr_remove(fresh_shot);
     const bool saved = rrhk_state_file(m, fresh, false) && rr_exists(fresh);
     SAVES_STAGE(1);
-    const bool pictured = saved && saves_picture_write(fresh_shot);
+    const bool pictured = saved && saves_picture_write(fresh_shot, fresh);      /* tagged with the new state (A2) */
     SAVES_STAGE(2);
     bool ok = saved && saves_copy(state, kept);
     SAVES_STAGE(3);
     ok = ok && saves_copy(shot, kept_shot);
     SAVES_STAGE(4);
-    ok = ok && rr_replace(fresh, state);
+    ok = ok && pack_rename(fresh, state);
     SAVES_STAGE(5);
     if (!ok) {
-        rr_remove(fresh); rr_remove(fresh_shot); saves_step_remove(id);
+        rr_remove(fresh_shot); rr_remove(fresh); saves_step_remove(id);      /* the picture first: a .shot.new alone means « renamed in » */
         rrhk_notice(m->save_failed_en ? rrhk_tr(m->save_failed_en, m->save_failed_fr) : rr_tr("Cannot save game state"), 1800);
         return;
     }
-    if (pictured) rr_replace(fresh_shot, shot); else rr_remove(shot);
+    if (!pictured || !pack_rename(fresh_shot, shot)) { rr_remove(fresh_shot); rr_remove(shot); }    /* no picture rather than another's */
     SAVES_STAGE(6);
     saves_push(SAVES_STEP_SAVE, slot, id);
     saves_forget(slot);
@@ -439,11 +491,14 @@ static void saves_serve(RrhkRun *r) {
     if (ask == SAVES_ASK_SAVE) saves_save(r, slot);
     else if (ask == SAVES_ASK_LOAD) saves_load(r, slot);
     else saves_history(r, ask == SAVES_ASK_UNDO);
+    saves_kept_say();
 }
 /* F8 wrote the quick save: its picture beside it, for this menu. */
 static void saves_quick_saved(void) {
     static wchar_t shot[SAVES_PATH];
-    if (rrhk_saves_offered() && saves_slot_name(shot, 0, L".shot")) saves_picture_write_ex(shot, true);
+    static wchar_t state[SAVES_PATH];
+    if (rrhk_saves_offered() && saves_slot_name(shot, 0, L".shot") && saves_slot_name(state, 0, NULL))
+        saves_picture_write_ex(shot, state, true);
     saves_forget(0);
 }
 
@@ -480,6 +535,7 @@ void rrhk_saves_key(SDL_Scancode key) {
         } else saves_ask(SAVES_ASK_LOAD, slot);
     } else if (key == SDL_SCANCODE_DELETE) {
         saves_delete(slot);
+        saves_kept_say();
     } else if (key == SDL_SCANCODE_S) {
         if (slot) saves_ask(SAVES_ASK_SAVE, slot);
         else rrhk_notice(rr_tr("The quick save cannot be overwritten here"), 1800);

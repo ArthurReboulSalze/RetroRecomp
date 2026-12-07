@@ -1541,8 +1541,10 @@ X68000 too, without asking again**.
   the left, whose line says what the focused one would do. Every slot is written and read by the machine's own `state_file`, so a
   slot is exactly what F8 writes and F9 reads (`<state>.slot<N>`), served at the same safe boundary as F8/F9 (`saves_serve`, divergence
   12). Its picture (`<state>.slot<N>.shot`; F8 writes `<state>.shot`) is the machine's own frame as `pixels()` gives it, at its
-  visible size, never the window, a filter or a scale: « RRSS », version 2, width, height, the shape the player saw (×10000), the time,
-  then 0xFFRRGGBB words, little-endian, packed as a zlib stream (version 1, unpacked, is still read). Every state the kit saves (F8,
+  visible size, never the window, a filter or a scale: « RRSS », version 3, width, height, the shape the player saw (×10000), the time,
+  its state's tag (the state file's size and its last four bytes), then 0xFFRRGGBB words, little-endian, packed as a zlib stream; a
+  picture whose tag is not its state's (another save's, after a crash between the two renames) is shown as « No picture » (versions
+  2 and 1, without a tag, are still read). Every state the kit saves (F8,
   the slots, Undo's, the last session) is packed the same way (`native/hostkit/shell/rrhk_pack.inc`, the screenshots' deflate with
   fixed codes and its reader): « RRZS », version 1, the machine's own state's size, then the machine's own file as a zlib stream,
   unpacked beside the state for a load (`<state>.raw`) and checked by its Adler-32. A file without « RRZS » (saved before) is read
@@ -1556,7 +1558,13 @@ X68000 too, without asking again**.
   for each match, as the screenshots always did. The menu draws it with nearest-neighbour scaling and that shape. Undo and Redo hold up to
   sixteen steps of the run, each its own inverse: a save's step swaps the slot's files with the ones it replaced (files only, at once);
   a load's step saves the game as it is now and loads the one kept before the load (`<state>.undo<N>`; served at the boundary, then
-  back to the game like F9). A new step drops what Redo held; Undo's files are removed when the game ends (not when a machine reopens in the same process). A slot is whole at every moment of a save, an Undo or a Redo (the review's S1): the new state is written beside it, the former one copied for Undo, then the new one renamed over the slot, so a crash or a kill leaves its former state or its new one. What a run that ended early left (a step's state, a new state not yet renamed in) is sorted at the next run's first step: removed when a slot holds the same bytes, else kept aside as `<state>.kept<N>`, never removed by the kit; the spare copies go. Offered out
+  back to the game like F9). A new step drops what Redo held; Undo's files are removed when the game ends (not when a machine reopens in the same process). A slot is whole at every moment of a save, an Undo or a Redo (the review's S1): the new state is written beside it, the former one copied for Undo, then the new one renamed over the slot, so a crash or a kill leaves its former state or its new one. What a run that ended early left (a step's state, a new state not yet renamed in) is sorted at the next run's first step: removed when a slot holds the same bytes, else kept aside as `<state>.kept<N>`; the spare copies go. The kit keeps the newest eight
+  (`kept0` the oldest, `kept7` the newest, the oldest dropped past eight) and the page says once « A save from a session that ended
+  early was kept as kept<N> » (rename one to `.slot<N>` to load it). Every rename is tried again a few times a few milliseconds apart
+  (a program holding the file for a moment: an antivirus, an indexer, a sync client), an Undo or a Redo stopped after half its swap is
+  finished at the next press, never erased, and every file the kit writes (states, pictures, Undo's copies) is flushed before its
+  rename, so a power cut leaves the former file or the new one, never an empty one (about 1.5 to 4 ms more a file on the development
+  PC's SSD). A packing behind the game that fails says « Cannot save game state » as soon as it ends. Offered out
   of a session and where state requests are served at once: not on a `state_deferred` machine (the Master System, the Game Gear). A
   machine whose guest owns the loop (`driven`) closes the menu as it asks, as F8/F9 wait for the menus to close there. For every
   menu, not this one alone: the keys and pad buttons held as a menu closes into the game (the Enter or A that loaded a slot, which is
