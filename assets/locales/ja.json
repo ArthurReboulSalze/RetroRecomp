@@ -1582,6 +1582,7 @@
     "mp_online_unnamed": "（見えない名前）"
   },
   "runtime": {
+    "F5  Flicker reduction": "F5  ちらつき軽減",
     "Internal resolution": "内部解像度",
     "1x (native)": "1x（ネイティブ）",
     "On": "オン",
@@ -1664,7 +1665,6 @@
     "F3  Next filter": "F3  次のフィルター",
     "F4  Window / Pixel / Fit": "F4  ウィンドウ / 整数 / 画面比",
     "F5  Monochrome / classic green": "F5  モノクロ / クラシック緑",
-    "F5  Reduce sprite flicker": "F5  スプライトちらつき軽減",
     "F5 Enhanced Neo Geo: OFF": "F5 Neo Geo 強化：オフ",
     "F5 Enhanced Neo Geo: ON": "F5 Neo Geo 強化：オン",
     "F5 Sprite flicker reduction: %s": "F5 スプライトちらつき軽減：%s",
@@ -2262,7 +2262,7 @@
     "stereo (headphone jack)": "ステレオ (ヘッドホン)"
   },
   "runtime:msx": {
-    "F2  Reduce sprite flicker (options)": "F2  ちらつき軽減 (オプション)",
+    "F2  Flicker reduction": "F2  ちらつき軽減",
     "Sprite flicker reduction: %s": "スプライトのちらつき軽減: %s"
   }
 }

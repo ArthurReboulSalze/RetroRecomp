@@ -2564,15 +2564,23 @@ static void computer_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     rrhk_menu_line(ctx, y, rr_tr("Tab: game / computer shortcuts"));
     rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Ctrl+Alt+K: keyboard only (F1-F10 in game)", "Ctrl+Alt+K : clavier seul (F1-F10 au jeu)"));
 }
+/* The NES's own F1 lines (rrhk_nes.c, as they are): its F5 line, half a line (Arthur, 7 December 2026), and its two control lines. */
+static void nes_lines(int slot, const char **lines, int *count) { if (slot == 0) lines[(*count)++] = rr_tr("F5  Flicker reduction"); }
+static void nes_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
+    (void)ui;
+    rrhk_menu_line(ctx, y, rrhk_tr("NES: arrows + S/D; Enter Start", "NES : fleches + S/D; Entree Start"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Shift Select; two controllers", "Maj Select; deux manettes"));
+}
+static int shot_second_language = 4;     /* German; French for the NES's page */
 static void help_shot_script(void) {
     RrhkUi *ui = rrhk_ui();
     char name[96];
     switch (step++) {
     case 0: SDL_SetWindowSize(rrhk_window(), 1920, 1080); ui->menu = RRHK_MENU_HELP; break;      /* F1, or a computer's Ctrl+F1 */
     case 4: case 9:
-        snprintf(name, sizeof name, "help-%s-%s.bmp", shot_name, step == 5 ? "en" : "de");
+        snprintf(name, sizeof name, "help-%s-%s.bmp", shot_name, step == 5 ? "en" : shot_second_language == 1 ? "fr" : "de");
         save_window(name);
-        if (step == 5) { rr_language_set(4); ui->language = 4; }        /* German */
+        if (step == 5) { rr_language_set(shot_second_language); ui->language = shot_second_language; }
         break;
     case 10: rr_language_set(0); ui->language = 0; key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); break;
     case 13: snprintf(name, sizeof name, "help-%s-en-end.bmp", shot_name); save_window(name); key(SDL_SCANCODE_ESCAPE); break;
@@ -4419,6 +4427,10 @@ int main(int argc, char **argv) {
         computer.machine_fkeys = 10;                /* R26: F1-F10 the computer's, Retro-Recomp's keys under Ctrl (an Amiga) */
         computer.gfx_options = NULL; computer.gfx_option_count = 0;
         shot_name = "computer"; begin(help_shot_script); CHECK(rrhk_main(&computer, "Capabilities", 2) == 0);
+        RrhkMachine nes = full;      /* the kit's page with the NES's own lines, English and French */
+        nes.help_lines = nes_lines; nes.help_controls = nes_controls; nes.gfx_options = NULL; nes.gfx_option_count = 0;
+        shot_name = "nes"; shot_second_language = 1; begin(help_shot_script); CHECK(rrhk_main(&nes, "Capabilities", 2) == 0);
+        shot_second_language = 4;
     }
     if (stick) SDL_JoystickClose(stick);
     SDL_Quit();
