@@ -441,8 +441,8 @@ void rrhk_saves_draw(SDL_Renderer *ren) {
         saves.renderer = ren;
     }
     int ox, oy, unit;
-    rr_menu_layout(ren, &ox, &oy, &unit);
-    rr_menu_begin(ren, ox, oy, unit);
+    rr_menu_panel_layout(ren, RRHK_PANEL_PERCENT, &ox, &oy, &unit);     /* D57 G1: 66 % of the window, centred, as every page */
+    rr_menu_begin_panel(ren, ox, oy, unit);
     rr_menu_header_compact(ren, ox, oy, unit, rr_tr("Retro-Recomp - Saves"), -1);
     const int tiles = SAVES_SLOTS + 1;
     if (saves.selected < 0 || saves.selected >= tiles) saves.selected = 1;
