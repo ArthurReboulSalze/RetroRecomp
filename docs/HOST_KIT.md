@@ -1451,9 +1451,12 @@ X68000 too, without asking again**.
     seat changes it (a guest: « Set by the host in multiplayer »; the host: « Not during a multiplayer game », until the first
     machine that sets it brings the host's relaunch). It never undoes an unlock: those stay rows of their own. The precision inventory
     (6 December 2026) found no exact path a player could select then but the Atari ST's timer D row, which stays its machine's own;
-    each machine joins with its specialist when its exact path is behind a runtime option. **The first is the Mega Drive** (with the
-    32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per game
-    ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
+    each machine joins with its specialist when its exact path is behind a runtime option.
+    - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
+      game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-next-release)).
+    - **The NES** (7 December 2026, `rrhk_nes.c`: its `--exact`, `rr_nes_exact`): a toggle applies at once and loses nothing, through
+      the machine's in-process snapshot (saved, the flag flipped, loaded back; no reset), and is kept in the game's settings
+      (`[NES.Machine] precision_mode`; [NES.md](NES.md#the-reference-machine---exact)).
   * **A key fixed on the way.** The MSX family's « Sprite flicker reduction » row (`RRHK_ROW_SPRITES`) had the key of the kit's CRT
     style row (D35, `SDL_NUM_SCANCODES + 22`) since 27 November 2026, so the row changed the CRT style; it is `+ 3` now.
   * Self-tests: `tools/hostkit_capabilities_selftest.py` (`full_script`: the graphics rows in the list, their values, Restore
