@@ -213,6 +213,47 @@ class ConversionPanel(ToolbarWindow):
         self.assertEqual(app.visible_switch.cget('text'), app.tr('mp_visible'))
 
 
+class SplitThroughModes(ToolbarWindow):
+    """Arthur's window of 7 December 2026: the handle moved, then Compiled Games, Options or the front-end and back, the list, the
+    handle and the log stand exactly where they were (a band appeared under the list, the handle moved); a resize there and back
+    too."""
+
+    def places(self):
+        app = self.app
+        self.root.update()
+        return (app.queue_area.winfo_height(), app.queue_split.winfo_height(), app.list_pane.winfo_height(),
+                app.log_handle.winfo_y(), app.log_pane.winfo_y(), app.log_pane.winfo_height())
+
+    def test_the_split_survives_every_mode_switch_and_a_resize(self):
+        app = self.app
+        show(self.root, app)
+        for _ in range(3):
+            self.root.update()
+        handle = app.log_handle
+        with patch('retrorecomp.paths.save_preferences'):
+            app.log_drag(SimpleNamespace(y_root=handle.winfo_rooty() + handle.winfo_height() // 2 - 90))
+            self.root.update()
+            app.log_drag_end()
+        before = self.places()
+        self.assertGreater(before[0], 300)
+        app.toggle_compiled_games(); self.root.update()
+        app.toggle_compiled_games()
+        self.assertEqual(self.places(), before, 'Compiled Games and back')
+        with patch.object(type(app), 'busy', False, create=True):
+            app.show_options(); self.root.update()
+            app.close_options()
+        self.assertEqual(self.places(), before, 'Options and back')
+        try:
+            app.enter_front_end(); self.root.update()
+            app.leave_front_end()
+        except Exception as error:          # the front-end needs the collection's pictures: said, never silent
+            self.fail(f'the front-end could not be opened here: {error!r}')
+        self.assertEqual(self.places(), before, 'the front-end and back')
+        self.root.geometry('1100x650'); self.root.update()
+        self.root.geometry('1300x800'); self.root.update()
+        self.assertEqual(self.places(), before, 'a resize there and back')
+
+
 class PauseButton(ToolbarWindow):
     """U13 (7 December 2026): Pause suspends the running conversions (conversion_pause), the button becomes Resume, the
     indicator and the log say it, Stop and the line's end resume first. No process here: the pause's roots are empty."""

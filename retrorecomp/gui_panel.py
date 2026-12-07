@@ -204,6 +204,14 @@ class ConversionPanelMixin:
         self.queue_pill_label.configure(text=text)
         self.queue_pill_sync()
 
+    def body_rows_queue(self):
+        """The body's rows as the window makes them (gui.py): row 1 (the queue area, or the view put in its place) takes the
+        height. Every mode switch sets them so, there and back, so the queue area, and the split inside it, come back to the very
+        size they had (Arthur's window of 7 December 2026: the rows of the former layout, a log in row 7, came back and moved the
+        handle, leaving a band under the list)."""
+        self.body.rowconfigure(1, weight=1, minsize=100)
+        self.body.rowconfigure(7, weight=0, minsize=0)
+
     # --- the log, under a handle -----------------------------------------------------------------------------------------
 
     def saved_log_split(self):
