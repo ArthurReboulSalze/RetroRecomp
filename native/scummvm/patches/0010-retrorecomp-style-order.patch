@@ -1,0 +1,18 @@
+diff --git a/backends/fs/packed/packed-options.cpp b/backends/fs/packed/packed-options.cpp
+index 837810e..83b7996 100644
+--- a/backends/fs/packed/packed-options.cpp
++++ b/backends/fs/packed/packed-options.cpp
+@@ -345,10 +345,11 @@ RetroRecompOptionsWidget::RetroRecompOptionsWidget(GUI::GuiObject *boss, const C
+ 
+ 	_crtStyleDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.CrtStyleText", text(kCrtStyle));
+ 	_crtStylePopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.CrtStyle");
+-	_crtStylePopUp->appendEntry(text(kStyleSoft), 0);
++	// The kit's order (Arthur, 7 December 2026): the styles as F3 meets them, Light first; the tags stay the stored numbers
++	_crtStylePopUp->appendEntry(text(kStyleLight), 3);
+ 	_crtStylePopUp->appendEntry(text(kStyleSharp), 1);
++	_crtStylePopUp->appendEntry(text(kStyleSoft), 0);
+ 	_crtStylePopUp->appendEntry(text(kStyleArcade), 2);
+-	_crtStylePopUp->appendEntry(text(kStyleLight), 3);
+ 
+ 	_musicDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.MusicText", text(kMusic));
+ 	_music = new GUI::SliderWidget(widgetsBoss(), "RetroRecompOptions.Music", Common::U32String(), kMusicCmd);

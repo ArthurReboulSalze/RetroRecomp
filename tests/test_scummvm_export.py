@@ -1801,6 +1801,26 @@ class PatchLineEndings(unittest.TestCase):
                 self.assertNotIn(b'\r', blob.stdout, name + ' holds CR upstream: its patches may need them')
 
 
+class StyleOrder(unittest.TestCase):
+    """Patch 0010 (Arthur, 7 December 2026): the page's CRT style list in the order Ctrl+F3 and the kit's « CRT style » row walk
+    the styles: Light, Sharp, Soft, Arcade, read from the kit's looks table; the tags stay the stored numbers."""
+
+    def test_the_list_follows_the_kits_looks(self):
+        import re
+        from retrorecomp.paths import ASSETS
+        menu = (ASSETS / 'native' / 'retro_menu.h').read_text(encoding='utf-8')
+        kit = re.findall(r'\{(\d), (-?\d)\}', menu[menu.index('looks[RR_MENU_LOOKS][2]'):menu.index('return looks')])
+        order = []
+        for _, style in kit:
+            if style != '-1' and style not in order:
+                order.append(style)
+        self.assertEqual(order, ['3', '1', '0', '2'])          # Light, Sharp, Soft, Arcade
+        patch = (scummvm_build.PATCH_DIRECTORY / '0010-retrorecomp-style-order.patch').read_text(encoding='utf-8')
+        names = {'0': 'Soft', '1': 'Sharp', '2': 'Arcade', '3': 'Light'}
+        lines = [line[1:] for line in patch.splitlines() if line[:1] in ' +' and 'appendEntry(text(kStyle' in line]
+        self.assertEqual(re.findall(r'kStyle(\w+)\), (\d)', '\n'.join(lines)), [(names[s], s) for s in order])
+
+
 class OptionsPage(unittest.TestCase):
     """Patch 0002: the Retro-Recomp page of the in-game options and the settings shared through datas/Retro-Recomp.ini
     (checked headless with the real runtime: .build/scummvm-step2/ui_cases.py; here, the text of the patch)."""
@@ -1814,7 +1834,8 @@ class OptionsPage(unittest.TestCase):
                                  '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch',
                                  '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch',
                                  '0007-retrorecomp-crt-light.patch',
-                                 '0008-retrorecomp-settings-switch-row.patch', '0009-retrorecomp-f3-looks.patch'])
+                                 '0008-retrorecomp-settings-switch-row.patch', '0009-retrorecomp-f3-looks.patch',
+                                 '0010-retrorecomp-style-order.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)
