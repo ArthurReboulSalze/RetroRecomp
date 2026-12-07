@@ -149,6 +149,7 @@ static void refresh_end(void) {
     rrhk_hold_input();
 }
 bool rrhk_refresh_answerable(void) { return refresh.confirm_until && refresh.answerable; }
+int rrhk_refresh_seen_frames(void) { return refresh.confirm_until ? refresh.presents : 0; }     /* for the kit's checks */
 /* The question ends without an answer (the mode left by F4, a session, another display, a mode already kept, a mode not set). */
 static void refresh_unask(const char *why) {
     if (!refresh.confirm_until) return;
@@ -308,6 +309,7 @@ bool rrhk_refresh_event(const SDL_Event *event) {
             refresh_end();
             screen_rate = 0;
             if (rrhk_base_write_ready()) rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file());
+            rrhk_notice(rr_tr("Screen refresh: back to the desktop's rate"), 3000);     /* said, so a refusal is never silent */
             return false;
         }
         /* a modifier alone is never an answer (Alt of Alt+Tab, Ctrl, Shift, the Windows key) */
@@ -315,6 +317,7 @@ bool rrhk_refresh_event(const SDL_Event *event) {
             key == SDL_SCANCODE_LALT || key == SDL_SCANCODE_RALT || key == SDL_SCANCODE_LGUI || key == SDL_SCANCODE_RGUI)
             return false;
     }
+    if (event->type == SDL_CONTROLLERBUTTONDOWN) rrhk_options_observe(event);    /* taken, but the pad's held mask stays true */
     if (!refresh.answerable) { ++refresh.dropped; return true; }
     if (event->type == SDL_KEYDOWN && (event->key.repeat || (event->key.keysym.scancode < SDL_NUM_SCANCODES &&
                                                              refresh.keys_down[event->key.keysym.scancode]))) return true;

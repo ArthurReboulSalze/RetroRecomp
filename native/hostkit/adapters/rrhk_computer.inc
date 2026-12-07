@@ -67,7 +67,12 @@ static void rrc_pads(uint16_t p1, uint16_t p2) {
    ca.pad[1] = rrhk_pad_keys(1, p2, ca.pad_key);
 }
 
-static int player_blocked(void) { const RrhkUi *ui = rrhk_ui(); return ca.windowed && !rrc_session() && (ui->menu || ui->paused); }
+/* A menu, the pause or the screen-mode question (D54: its keys, buttons and the mouse's movement are never the guest's): the guest
+ * reads nothing of this PC. */
+static int player_blocked(void) {
+   const RrhkUi *ui = rrhk_ui();
+   return ca.windowed && !rrc_session() && (ui->menu || ui->paused || rrhk_refresh_asking());
+}
 static int player_escape_held(void) { return ca.windowed && ca.escape_held; }
 
 static void player_notice(const char *message) { if (ca.windowed) rrhk_notice(rr_tr(message), 3500); }

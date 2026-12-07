@@ -157,8 +157,8 @@ void rrhk_refresh_focus(void);            /* back from Alt+Tab: Sync to display 
 bool rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s); true: the question's */
 int rrhk_refresh_countdown(Uint64 now, Uint64 until, int *shown);   /* -1 the time is up, the seconds to say when new, else 0 */
 void rrhk_refresh_ask(const SDL_DisplayMode *mode, Uint32 ms);      /* keep `mode`? asked now, back to the desktop's after `ms` */
-bool rrhk_refresh_asking(void);           /* the question waits for its answer */
-bool rrhk_refresh_answerable(void);       /* it was presented long enough: a fresh press answers it */
+bool rrhk_refresh_answerable(void);
+int rrhk_refresh_seen_frames(void);        /* the presented frames that showed the question (the kit's checks) */       /* it was presented long enough: a fresh press answers it */
 int rrhk_kit_press(SDL_Scancode key, Uint16 mod);  /* D55: which of the kit's Mute, Max speed, Fast-forward, Rewind a press is */
 void rrhk_refresh_draw(SDL_Renderer *renderer);   /* just before a present: the question's plates over everything */
 void rrhk_refresh_presented(bool visible);   /* just after it: a frame that showed the question counts, if it could be seen */

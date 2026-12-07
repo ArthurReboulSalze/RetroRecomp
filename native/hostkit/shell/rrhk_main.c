@@ -609,7 +609,8 @@ static bool begin_frame(RrhkRun *r) {
      * watched every frame, so that a hold begun in a menu is never taken for a new one; they act in play only. */
     if (!rrhk_session_on) rrhk_speed_combos();      /* 1.7.6: Fast forward and Max speed, player 1's pad combinations */
     const bool quick_save = rrhk_options_quick_save(rrhk.menu), quick_load = rrhk_options_quick_load(rrhk.menu);
-    if (!rrhk.menu && !r->pending_state && !resume.closing && (quick_save || quick_load)) r->pending_state = quick_load ? 2 : 1;
+    if (!rrhk.menu && !rrhk_refresh_asking() && !r->pending_state && !resume.closing && (quick_save || quick_load))
+        r->pending_state = quick_load ? 2 : 1;
     rrhk_options_let_go(!rrhk.menu && !rrhk.paused);
     if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !resume.closing) shot.wanted = true;
     if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu) rrhk_toggle_autofire();      /* D44: as F6 */

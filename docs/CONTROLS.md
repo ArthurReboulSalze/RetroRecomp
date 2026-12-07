@@ -278,8 +278,9 @@ the Game Boy's own):
   multiplayer match.
 - **On a computer** (X68000, Amiga, Atari ST, MSX, Amstrad CPC) these keys are under Ctrl in play, as the function keys are:
   **Ctrl+M** mutes, **Ctrl+`** toggles the maximum speed, **Ctrl+Tab** held fast-forwards, **Ctrl+Backspace** held rewinds where
-  Rewind is on. On the **ZX Spectrum**, whose Ctrl is SYMBOL SHIFT (and Right Ctrl the Fire), they are **Ctrl+Alt+M**,
-  **Ctrl+Alt+`**, **Ctrl+Alt+F** held and **Ctrl+Alt+R** held. The bare keys are the computer's own (with the game's controls on
+  Rewind is on. On the **ZX Spectrum**, whose Ctrl is SYMBOL SHIFT (and Right Ctrl the Fire), they are **Ctrl+Alt+S** (sound),
+  **Ctrl+Alt+`**, **Ctrl+Alt+T** held (turbo) and **Ctrl+Alt+R** held (Ctrl+Alt+M still releases the mouse, Ctrl+Alt+F still
+  turns rapid fire on and off). The bare keys are the computer's own (with the game's controls on
   the keyboard, every key no control takes reaches it). In the menus the bare M and backquote work too.
 - Options page of F2: **Volume** (0 to 200%, steps of 10, 100% leaves the sound as the machine made it), **M Sound** (ON, OFF
   when muted), **Output device** (the system default, then each output device SDL lists; the sound moves to the new device at

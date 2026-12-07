@@ -503,6 +503,7 @@ static const char *const rr_translations[][5] = {
     {"Screen format: %s","Format d'ecran : %s","Formato schermo: %s","Formato de pantalla: %s","Bildformat: %s"},
     {"Screen refresh kept","Frequence de l'ecran gardee","Frequenza dello schermo mantenuta","Frecuencia de pantalla mantenida","Bildwiederholrate behalten"},
     {"Screen refresh: %s","Frequence de l'ecran : %s","Frequenza dello schermo: %s","Frecuencia de pantalla: %s","Bildwiederholrate: %s"},
+    {"Screen refresh: back to the desktop's rate","Frequence de l'ecran : retour a celle du bureau","Frequenza dello schermo: si torna a quella del desktop","Frecuencia de pantalla: vuelta a la del escritorio","Bildwiederholrate: zurueck zur Rate des Desktops"},
     {"Screenshot","Capture","Schermata","Captura","Screenshot"},
     {"Screenshot not saved","Capture non enregistree","Schermata non salvata","Captura no guardada","Screenshot nicht gespeichert"},
     {"Screenshot saved in Pictures","Capture enregistree dans Images","Schermata salvata in Immagini","Captura guardada en Imagenes","Screenshot in Bilder gespeichert"},

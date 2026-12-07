@@ -147,12 +147,24 @@ void rrhk_pad_hide(int p, unsigned pad) {
 }
 /* D54: every button and trigger of the player's pad that is down now, hidden from the game until all are let go (a press made for
  * the screen-mode question is never the game's). */
+static unsigned question_hidden[RRHK_MAX_PLAYERS];      /* D54: hidden button by button, each until its own release */
+/* What the pad itself holds now (its buttons, and its triggers past their step), not what the events told: the screen-mode
+ * question takes the button events it answers or drops, so the events never saw them (the third review's B1). */
+static unsigned pad_down(int p) {
+    SDL_GameController *pad = rrhk.pads[p];
+    unsigned down = 0;
+    if (!pad || !SDL_GameControllerGetAttached(pad)) return 0;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b)
+        if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) down |= 1u << b;
+    if (rr_trigger_step(true, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT))) down |= RR_PAD_L2;
+    if (rr_trigger_step(true, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT))) down |= RR_PAD_R2;
+    return down;
+}
 void rrhk_pad_hide_held(int p) {
-    unsigned held;
-    if (p >= 0 && p < RRHK_MAX_PLAYERS && rrhk_pad_mask(p, &held)) hidden[p] |= held;
+    if (p >= 0 && p < RRHK_MAX_PLAYERS) question_hidden[p] = pad_down(p);
 }
 /* Another pad, or none, in the player's hands: nothing of the former one's is kept back. */
-void rrhk_pad_unhide(int p) { if (p >= 0 && p < RRHK_MAX_PLAYERS) hidden[p] = 0; }
+void rrhk_pad_unhide(int p) { if (p >= 0 && p < RRHK_MAX_PLAYERS) hidden[p] = question_hidden[p] = 0; }
 /* As the pad itself says, not as the events told: a window that lost the focus forgets what is held, the player still holds it. */
 static bool hidden_down(int p) {
     SDL_GameController *pad = rrhk.pads[p];
@@ -170,14 +182,15 @@ bool rrhk_combo_busy(void) { return rr_options.capture || rr_options.move_to; }
 /* 1.9.0: a pad button (or trigger) of the Options combination that opened or closed the menu: hidden from the game until every
  * button of that combination is released, on every pad. */
 bool rrhk_options_hidden(int p, int button) {
-    if (!rr_options.menu_hold && !hidden[p]) return false;
+    if (!rr_options.menu_hold && !hidden[p] && !question_hidden[p]) return false;
     const Uint32 bit = button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX ? 1u << button :
         button == RRHK_PAD_LEFT_TRIGGER ? RR_PAD_L2 : button == RRHK_PAD_RIGHT_TRIGGER ? RR_PAD_R2 : 0;
     Uint32 held = 0;
     for (int i = 0; i < 4; ++i) held |= rr_options.pads[i].mask;
     if (!(held & rr_options.menu_hold)) rr_options.menu_hold = 0;
     if (hidden[p] && !hidden_down(p)) hidden[p] = 0;       /* D44: that player's pad alone */
-    return (bit & (rr_options.menu_hold | hidden[p])) != 0;
+    if (question_hidden[p]) question_hidden[p] &= pad_down(p);     /* D54: each button the game's again once let go */
+    return (bit & (rr_options.menu_hold | hidden[p] | question_hidden[p])) != 0;
 }
 /* The gamepad Quit and Restart combinations are held on player 1's pad only, as the F2 capture takes the selected player's:
  * on an arcade board Start+Coin is any player's normal play, and another player's hold must not restart or quit the game for

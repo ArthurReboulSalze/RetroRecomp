@@ -892,6 +892,7 @@ void rrhk_hold_input(void) {
     for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { held_back[k] = 1; any_held_back = true; }
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
     rrhk_pointer_hide_buttons();
+    SDL_GetRelativeMouseState(NULL, NULL);      /* a captured mouse's movement during the question is not the game's */
 }
 bool rrhk_alt_enter(const SDL_Event *event) {
     const RrhkMachine *m = rrhk.machine;

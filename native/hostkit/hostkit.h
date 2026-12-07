@@ -286,7 +286,8 @@ typedef struct RrhkMachine {
     bool indexed_bindings;            /* bindings are [<ini_section>] p<player>_key<action index> / p<player>_pad<action index> */
     int machine_fkeys;                /* a computer's own F1..Fn: the options page offers to hand them to the guest, 0: none */
     /* D55: the kit's own keys on a computer whose keyboard uses Ctrl as a guest key (the Spectrum: SYMBOL SHIFT, Right Ctrl the
-     * default Fire): Ctrl+Alt+M, Ctrl+Alt+`, Ctrl+Alt+F held, Ctrl+Alt+R held instead of the Ctrl forms (rrhk_kit_chord) */
+     * default Fire): Ctrl+Alt+S (sound), Ctrl+Alt+`, Ctrl+Alt+T held (turbo), Ctrl+Alt+R held instead of the Ctrl forms
+     * (rrhk_kit_chord; letters no Ctrl+Alt chord of the computers uses: H O Q K F M Y are taken) */
     bool kit_keys_alt;
     bool audio_chunked;               /* queue model: the machine may hold more than one buffer of sound per frame */
     /* The guest owns the loop (Master System, Game Gear: the recompiled code calls the host once per frame). The adapter
@@ -612,18 +613,19 @@ bool rrhk_options_host_fkey(int key, SDL_Keymod mod, bool menu);
 /* NEW-A: a machine that opens the options list itself (a computer's Ctrl+Alt+O) calls this first: the notice the game showed before
  * (« Mouse captured ») is not the list's, whose hint line then reads its own hint. */
 void rrhk_option_list_opened(void);
+bool rrhk_refresh_asking(void);   /* D54: « Keep 50 Hz? » is up: the machine waits and its player too, as behind a menu */
 bool rrhk_fkeys_guest(void);       /* R26: a computer whose F1-F10 the guest has (the row, or full typing): Retro-Recomp's keys are under Ctrl, F12 opens the menu */
 /* D55: the kit's own keys on a computer, in play, as a chord: Ctrl+M Mute, Ctrl+` Max speed, Ctrl+Tab held Fast-forward,
- * Ctrl+Backspace held Rewind (only where the machine offers Rewind); with `kit_keys_alt`, Ctrl+Alt+M, Ctrl+Alt+`, Ctrl+Alt+F and
+ * Ctrl+Backspace held Rewind (only where the machine offers Rewind); with `kit_keys_alt`, Ctrl+Alt+S, Ctrl+Alt+`, Ctrl+Alt+T and
  * Ctrl+Alt+R. One definition for the kit (rrhk_kit_press) and the computer's adapter, which keeps such a key and its Ctrl from the
  * guest (rrhk_computer.inc). 0: not a chord of the kit. */
 enum { RRHK_KIT_NONE, RRHK_KIT_MUTE, RRHK_KIT_MAX, RRHK_KIT_FAST, RRHK_KIT_REWIND };
 static inline int rrhk_kit_chord(const RrhkMachine *m, int key, Uint16 mod) {
     const bool alt = m && m->kit_keys_alt;
     if (!(mod & KMOD_CTRL) || (alt ? !(mod & KMOD_ALT) : (mod & KMOD_ALT) != 0)) return RRHK_KIT_NONE;
-    if (key == SDL_SCANCODE_M) return RRHK_KIT_MUTE;
+    if (key == (alt ? SDL_SCANCODE_S : SDL_SCANCODE_M)) return RRHK_KIT_MUTE;
     if (key == SDL_SCANCODE_GRAVE) return RRHK_KIT_MAX;
-    if (key == (alt ? SDL_SCANCODE_F : SDL_SCANCODE_TAB)) return RRHK_KIT_FAST;
+    if (key == (alt ? SDL_SCANCODE_T : SDL_SCANCODE_TAB)) return RRHK_KIT_FAST;
     if (key == (alt ? SDL_SCANCODE_R : SDL_SCANCODE_BACKSPACE) && m && m->rewind) return RRHK_KIT_REWIND;
     return RRHK_KIT_NONE;
 }

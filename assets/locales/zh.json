@@ -2068,6 +2068,7 @@
     "Not on this system": "此系统不可用",
     "No %d Hz mode on this screen: the desktop's": "此屏幕没有 %d Hz 模式：跟随桌面",
     "No key pressed: back to the desktop's rate": "未按键：恢复桌面刷新率",
+    "Screen refresh: back to the desktop's rate": "屏幕刷新率：恢复桌面刷新率",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "保持 %d Hz？按任意键保持，否则 %d 秒后恢复桌面",
     "Screen refresh kept": "已保持屏幕刷新率",
     "Not with Variable refresh": "可变刷新率下不可用",

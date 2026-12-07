@@ -2068,6 +2068,7 @@
     "Not on this system": "Nicht auf diesem System",
     "No %d Hz mode on this screen: the desktop's": "Kein %d-Hz-Modus auf diesem Bildschirm: die des Desktops",
     "No key pressed: back to the desktop's rate": "Keine Taste gedrückt: zurück zur Rate des Desktops",
+    "Screen refresh: back to the desktop's rate": "Bildwiederholrate: zurück zur Rate des Desktops",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "%d Hz behalten? Eine Taste behält es, sonst der Desktop in %d s",
     "Screen refresh kept": "Bildwiederholrate behalten",
     "Not with Variable refresh": "Nicht mit variabler Bildrate",

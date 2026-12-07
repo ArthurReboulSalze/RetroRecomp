@@ -191,7 +191,7 @@ static void rewind_keep(RrhkRun *r) {
 static int rewind_step(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     if (!rw.ready) rewind_setup(r);
-    const bool held = rw.ring && rrhk.rewind_hold && !rrhk.menu && !rrhk.paused && !rrhk_session_on;
+    const bool held = rw.ring && rrhk.rewind_hold && !rrhk.menu && !rrhk_refresh_asking() && !rrhk.paused && !rrhk_session_on;
     if (!held) {
         if (rw.active) {                                   /* let go: the game plays on from the loaded point */
             rw.active = false;

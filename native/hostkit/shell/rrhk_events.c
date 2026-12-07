@@ -332,11 +332,11 @@ void rrhk_graphics_row(RrhkRun *run, int row, bool back) {      /* D57: a graphi
 }
 void rrhk_speed_combos(void) {
     const bool fast = rrhk_options_fast_forward(rrhk.menu), max = rrhk_options_max_speed(rrhk.menu);
-    const bool open = !rrhk.menu && sound_keys_open();
+    const bool open = !rrhk.menu && !rrhk_refresh_asking() && sound_keys_open();     /* D54: the question is a menu here too */
     if (fast && open && speed_free(RRHK_COMBO_FAST)) { rrhk.fast_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_FAST); } else rrhk.fast_hold &= ~HOLD_PAD;
     if (max && open && speed_free(RRHK_COMBO_MAX)) { toggle_max_speed(); rrhk_combo_hide(RRHK_COMBO_MAX); }
     const bool back = rrhk_rewind_on() && rrhk_options_rewind(rrhk.menu);      /* D53 */
-    if (back && !rrhk.menu && speed_free(RRHK_COMBO_REWIND)) { rrhk.rewind_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_REWIND); }
+    if (back && !rrhk.menu && !rrhk_refresh_asking() && speed_free(RRHK_COMBO_REWIND)) { rrhk.rewind_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_REWIND); }
     else rrhk.rewind_hold &= ~HOLD_PAD;
 }
 

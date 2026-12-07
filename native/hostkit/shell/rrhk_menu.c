@@ -534,8 +534,8 @@ static void ctrl_put(char *out, size_t size, size_t *used, const char *text, siz
  * page, the options rows and the notice of the fallback hints, so the same words name the same keys everywhere. Two keys in a row that follow
  * each other ("F8  Save | F9  Load") share one cap: "Ctrl+F8/F9  Save | Load" (a line holds one cap less, and the German text still fits). */
 /* D55: a translated line of the kit's keys (« Tab  Fast-forward | `  Max speed | M  Mute », « M  Mute | Y  Chat ») as a computer
- * has them: Ctrl+ before each key, Ctrl+Alt+ before the chat's Y; with `alt` (kit_keys_alt: the Spectrum) Ctrl+Alt+ before each, and
- * F for Tab. Unchanged elsewhere. */
+ * has them: Ctrl+ before each key, Ctrl+Alt+ before the chat's Y; with `alt` (kit_keys_alt: the Spectrum) Ctrl+Alt+ before each,
+ * T for Tab and S for M. Unchanged elsewhere. */
 static const char *kit_keys_line(const char *text, bool computer, bool alt, char *out, size_t size) {
     if (!computer || !size) return text;
     size_t used = 0;
@@ -544,7 +544,8 @@ static const char *kit_keys_line(const char *text, bool computer, bool alt, char
         size_t length = end ? (size_t)(end - part) : strlen(part);
         const bool chat = part[0] == 'Y' && part[1] == ' ';
         ctrl_put(out, size, &used, chat || alt ? "Ctrl+Alt+" : "Ctrl+", chat || alt ? 9 : 5);
-        if (alt && !strncmp(part, "Tab ", 4)) { ctrl_put(out, size, &used, "F", 1); part += 3; length -= 3; }
+        if (alt && !strncmp(part, "Tab ", 4)) { ctrl_put(out, size, &used, "T", 1); part += 3; length -= 3; }
+        else if (alt && !chat && !strncmp(part, "M ", 2)) { ctrl_put(out, size, &used, "S", 1); part += 1; length -= 1; }
         ctrl_put(out, size, &used, part, length);
         part += length;
         if (end) { ctrl_put(out, size, &used, " | ", 3); part += 3; }

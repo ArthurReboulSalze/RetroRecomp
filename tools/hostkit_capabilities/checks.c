@@ -2299,13 +2299,22 @@ static void push_key(SDL_Scancode code, bool repeat) {     /* a real press, thro
  * without one it goes back to the desktop's by itself, its time counted from the first frame that showed it. */
 static int question_baseline;
 static uint64_t question_frames;
+static int question_display;
 static Uint8 *key_state(void) { return (Uint8 *)SDL_GetKeyboardState(NULL); }
+static void alt_key(SDL_Scancode code) {           /* a press with Alt held (Alt+F4, Alt+Enter) */
+    SDL_Event event;
+    memset(&event, 0, sizeof event);
+    event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED; event.key.keysym.mod = KMOD_LALT;
+    event.key.keysym.scancode = code; event.key.keysym.sym = SDL_GetKeyFromScancode(code);
+    SDL_PushEvent(&event);
+}
 static void refresh_confirm_script(void) {
     RrhkUi *ui = rrhk_ui();
     SDL_DisplayMode fifty;
     memset(&fifty, 0, sizeof fifty);
     fifty.w = 1920; fifty.h = 1080; fifty.refresh_rate = 50; fifty.format = SDL_PIXELFORMAT_RGB888;
     const SDL_Scancode held = ui->keys[0][A_CROSS];                     /* a key of the game's controls */
+    const SDL_GameControllerButton cross = (SDL_GameControllerButton)ui->buttons[0][A_CROSS];      /* and its pad button */
     const uint16_t bit = (uint16_t)ui->machine->actions[A_CROSS].bit;
     switch (step++) {
     case 0:     /* the player chose « the game's » (the run before); the band without the question first */
@@ -2355,16 +2364,35 @@ static void refresh_confirm_script(void) {
     case 7:
         key_state()[held] = 1;                    /* pressed again: the game's */
         break;
-    case 8:
+    case 8:     /* the key is the game's again; next, a pad button answers and is held through the end of the question */
         CHECK((last_pad[0] & bit) != 0);
         key_state()[held] = 0;
-        rrhk_refresh_ask(&fifty, 1500);          /* asked again, never answered */
+        rrhk_refresh_ask(&fifty, 6000);
         asked_at = SDL_GetTicks64();
         break;
-    case 9: {   /* back to the desktop's by itself, 1.5 s after the first frame that showed it */
+    case 9:
+        if (!rrhk_refresh_answerable()) {
+            if (SDL_GetTicks64() - asked_at > 5000) { CHECK(0); stop = true; } else step = 9;
+            break;
+        }
+        button(cross, true);                      /* a fresh press of the pad: kept */
+        break;
+    case 10: CHECK(!rrhk_refresh_asking() && rrhk_refresh_game()); break;
+    case 11:                                       /* the machine runs, but the button held through the answer is not the game's */
+        CHECK(frames > question_frames && !(last_pad[0] & bit));
+        button(cross, false);
+        break;
+    case 12: button(cross, true); break;           /* pressed again: the game's */
+    case 13:
+        CHECK((last_pad[0] & bit) != 0);
+        button(cross, false);
+        rrhk_refresh_ask(&fifty, 1500);           /* asked again, never answered */
+        asked_at = SDL_GetTicks64();
+        break;
+    case 14: {  /* back to the desktop's by itself, 1.5 s after the first frame that showed it */
         const Uint64 now = SDL_GetTicks64();
         if (rrhk_refresh_asking()) {
-            if (now - asked_at > 8000) { CHECK(0); stop = true; } else step = 9;
+            if (now - asked_at > 8000) { CHECK(0); stop = true; } else step = 14;
             break;
         }
         wchar_t value[16];
@@ -2374,19 +2402,47 @@ static void refresh_confirm_script(void) {
         want_question = true;
         break;
     }
-    case 10:    /* the plates are gone with the question; asked once more, Escape means « the desktop's, now » and goes on */
+    case 15:    /* the plates are gone with the question; asked once more, Escape means « the desktop's, now », says so, goes on */
         CHECK(question_pixels <= question_baseline + 20);
         rrhk_refresh_cycle();
         CHECK(rrhk_refresh_game());
         rrhk_refresh_ask(&fifty, 10000);
         push_key(SDL_SCANCODE_ESCAPE, false);
         break;
-    case 11:
+    case 16:
         CHECK(!rrhk_refresh_asking() && !rrhk_refresh_game());
+        CHECK(!strcmp(ui->status, rr_tr("Screen refresh: back to the desktop's rate")));
         CHECK(ui->menu == RRHK_MENU_QUIT);       /* and Escape did what it always does */
         ui->menu = 0;
+        rrhk_refresh_cycle();                     /* Alt+F4: refused, and nothing else on the way out (no display mode cycled) */
+        rrhk_refresh_ask(&fifty, 10000);
+        question_display = ui->fullscreen;
+        alt_key(SDL_SCANCODE_F4);
+        break;
+    case 17:
+        CHECK(!rrhk_refresh_asking() && !rrhk_refresh_game() && ui->fullscreen == question_display);
+        rrhk_refresh_cycle();                     /* F4: refused, then the display mode as always */
+        rrhk_refresh_ask(&fifty, 10000);
+        push_key(SDL_SCANCODE_F4, false);
+        break;
+    case 18:
+        CHECK(!rrhk_refresh_asking() && !rrhk_refresh_game() && ui->fullscreen != question_display);
+        rrhk_refresh_cycle();                     /* Alt+Enter: refused, then back to the window as always */
+        rrhk_refresh_ask(&fifty, 10000);
+        alt_key(SDL_SCANCODE_RETURN);
+        break;
+    case 19: {
+        CHECK(!rrhk_refresh_asking() && !rrhk_refresh_game() && ui->fullscreen == 0);
+        /* a frame the player cannot see (hidden, minimised, without the keyboard) is not counted as showing the question */
+        SDL_Renderer *renderer = SDL_GetRenderer(rrhk_window());
+        rrhk_refresh_ask(&fifty, 10000);
+        for (int i = 0; i < 5; ++i) { rrhk_refresh_draw(renderer); rrhk_refresh_presented(false); }
+        CHECK(rrhk_refresh_seen_frames() == 0 && !rrhk_refresh_answerable());
+        rrhk_refresh_draw(renderer); rrhk_refresh_presented(true);
+        CHECK(rrhk_refresh_seen_frames() == 1);
         stop = true;
         break;
+    }
     default: break;
     }
 }
@@ -3141,7 +3197,7 @@ int main(int argc, char **argv) {
     CHECK(rr_ini_set(L"Interface", L"screen_rate_seen", L"", rrhk_base_file()));
     begin(refresh_confirm_script);                  /* the row still says the game's: the question, then back by itself */
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
-    CHECK(step >= 12);
+    CHECK(step >= 20);
     CHECK(rr_ini_set(L"Interface", L"screen_rate_seen", L"", rrhk_base_file()));
     CHECK(rr_ini_set(L"Interface", L"screen_rate", L"desktop", rrhk_base_file()));
     /* 15. 1.7.7 (HOST_KIT D30): Sync to display (the checks set SDL_RENDER_VSYNC=0, which keeps the kit's vsync as the

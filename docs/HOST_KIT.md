@@ -1361,7 +1361,7 @@ X68000 too, without asking again**.
   one seat), nor with Sync to display on Variable refresh (the screen already follows the game; the row says « Not with Variable
   refresh »). 59 and 60 are one family (Windows reports a 59.94 Hz mode as 59). A mode this games folder never kept asks for any key
   or button within 10 s and otherwise goes back to the desktop's by itself (the player may see nothing); a kept mode is remembered
-  (`[Interface] screen_rate_ok`). The question has its own two plates in the middle of the screen, drawn over the picture, the
+  (`[Interface] screen_rate_seen`). The question has its own two plates in the middle of the screen, drawn over the picture, the
   menus, the F2 tiles and the notices at every frame while it waits (`rrhk_refresh_draw`, just before the present), and its 10 s
   start with the first presented frame that shows it (Arthur's first try, 7 December 2026: he never saw it; the cause is not
   established, and both suspects are closed; his base file then held a kept mode no question was ever seen for, case (a)). No
@@ -1369,9 +1369,12 @@ X68000 too, without asking again**.
   frames of a window neither hidden nor minimised and holding the keyboard count: SDL 2 stamps an event when it pumps it, not when it
   was pressed, so what was pressed during the black screen of the change is dropped, a key already down then counts only once let
   go and pressed again, a repeat and a modifier alone (Alt, Ctrl, Shift, the Windows key) never count. Escape, F4, Alt+Enter and
-  Alt+F4 mean « the desktop's rate, now » at any moment, then do what they always do. While the question is up the machine waits
-  as behind a menu, so no press made for it reaches the game; when it ends, every key, pad button and mouse button still down is
-  hidden from the game until let go (`rrhk_hold_input`). The press that answers goes no further (the Enter that keeps the mode does
+  Alt+F4 mean « the desktop's rate, now » at any moment, say it (« Screen refresh: back to the desktop's rate ») and then do what
+  they always do (Alt+F4 only closes the window: it no longer cycles a display mode on the way out); only another key or a pad
+  button keeps the mode. While the question is up the machine waits as behind a menu: no pad word, no key, the computers' player
+  blocked (their mouse's movement drained), the pad's speed, rewind and quick-state combinations closed; so no press made for it
+  reaches the game. When it ends, every key, pad button (read from the pad itself, each given back once let go) and mouse button
+  still down is hidden from the game until let go, and a captured mouse's movement is dropped (`rrhk_hold_input`). The press that answers goes no further (the Enter that keeps the mode does
   not flip the row back). A question never presented goes back to the desktop's by itself 15 s after its own 10 s. One log line says
   when it was shown and one how it ended (kept by which key, refused by which key, not answered in time, never shown, cancelled and
   why). A question never outlives its mode: F4, a session, another display, another mode (a kept one included) or a mode that could
@@ -1499,8 +1502,10 @@ X68000 too, without asking again**.
     kit's are **Ctrl+M** (Mute), **Ctrl+`** (Max speed), **Ctrl+Tab held** (Fast-forward) and **Ctrl+Backspace held** (Rewind, and
     taken from the guest only where the machine offers Rewind): `rrhk_kit_chord` (`hostkit.h`), one definition for the kit
     (`rrhk_kit_press`, `rrhk_events.c`) and the adapter. On a machine whose keyboard uses Ctrl itself (`kit_keys_alt`: the ZX
-    Spectrum, where Ctrl is SYMBOL SHIFT and Right Ctrl the default Fire) they are **Ctrl+Alt+M**, **Ctrl+Alt+`**, **Ctrl+Alt+F held**
-    and **Ctrl+Alt+R held**, and the plain Ctrl chords are the guest's. The computer's adapter keeps such a key and its Ctrl from the
+    Spectrum, where Ctrl is SYMBOL SHIFT and Right Ctrl the default Fire) they are **Ctrl+Alt+S** (sound), **Ctrl+Alt+`**,
+    **Ctrl+Alt+T held** (turbo) and **Ctrl+Alt+R held**, letters no Ctrl+Alt chord of the computers uses (H, O, Q, K, F, M, Y,
+    Enter, PageUp, PageDown and Backspace are taken; `hostkit_padkeys` checks no kit chord meets one), and the plain Ctrl chords
+    are the guest's. The computer's adapter keeps such a key and its Ctrl from the
     guest until each is let go (`kit_key_host`, `rrc_kit_taken`, as the function keys' latch); the X68000's own keyboard
     (`reference_host.c`) reads the same latch. In a menu, where the guest reads no key, the bare M and backquote act as well; with
     full typing (Ctrl+Alt+K) the whole keyboard, Ctrl included, is the guest's. In a multiplayer session on a computer the Ctrl forms
