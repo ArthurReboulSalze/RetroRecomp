@@ -1361,7 +1361,25 @@ X68000 too, without asking again**.
   one seat), nor with Sync to display on Variable refresh (the screen already follows the game; the row says « Not with Variable
   refresh »). 59 and 60 are one family (Windows reports a 59.94 Hz mode as 59). A mode this games folder never kept asks for any key
   or button within 10 s and otherwise goes back to the desktop's by itself (the player may see nothing); a kept mode is remembered
-  (`[Interface] screen_rate_ok`). Windows gives the desktop's mode back when the program ends, a crash or a kill included; X11 keeps
+  (`[Interface] screen_rate_seen`). The question has its own two plates in the middle of the screen, drawn over the picture, the
+  menus, the F2 tiles and the notices at every frame while it waits (`rrhk_refresh_draw`, just before the present), and its 10 s
+  start with the first presented frame that shows it (Arthur's first try, 7 December 2026: he never saw it; the cause is not
+  established, and both suspects are closed; his base file then held a kept mode no question was ever seen for, case (a)). No
+  press counts before the question was presented 3 times and for 1.5 s (a screen takes 1 to 3 s to lock on a new mode), and only
+  frames of a window neither hidden nor minimised and holding the keyboard count: SDL 2 stamps an event when it pumps it, not when it
+  was pressed, so what was pressed during the black screen of the change is dropped, a key already down then counts only once let
+  go and pressed again, a repeat and a modifier alone (Alt, Ctrl, Shift, the Windows key) never count. Escape, F4, Alt+Enter and
+  Alt+F4 mean « the desktop's rate, now » at any moment, say it (« Screen refresh: back to the desktop's rate ») and then do what
+  they always do (Alt+F4 only closes the window: it no longer cycles a display mode on the way out); only another key or a pad
+  button keeps the mode. While the question is up the machine waits as behind a menu: no pad word, no key, the computers' player
+  blocked (their mouse's movement drained), the pad's speed, rewind and quick-state combinations closed; so no press made for it
+  reaches the game. When it ends, every key, pad button (read from the pad itself, each given back once let go) and mouse button
+  still down is hidden from the game until let go, and a captured mouse's movement is dropped (`rrhk_hold_input`). The press that answers goes no further (the Enter that keeps the mode does
+  not flip the row back). A question never presented goes back to the desktop's by itself 15 s after its own 10 s. One log line says
+  when it was shown and one how it ended (kept by which key, refused by which key, not answered in time, never shown, cancelled and
+  why). A question never outlives its mode: F4, a session, another display, another mode (a kept one included) or a mode that could
+  not be set takes it off. The mode kept is remembered as `screen_rate_seen` (not the earlier `screen_rate_ok`, which a build whose
+  question could be answered unseen wrote; D54 was never released, so that key is simply not read). **Off by default, never by itself**: only the row turns it on. Windows gives the desktop's mode back when the program ends, a crash or a kill included; X11 keeps
   a changed mode after a crash (a guard follows the Linux check). Sync to display (D30) then measures the
   screen again and locks a 50 Hz game it could not lock on a 60 Hz desktop. Named by what it gives rather than « exclusive »: on Windows
   SDL changes the monitor's mode and keeps the flip presents of the borderless window, so no latency is promised and none was measured.
@@ -1370,7 +1388,10 @@ X68000 too, without asking again**.
   on this system »), and
   in a hidden-window test run. The desktop's mode comes back with the window, with « the desktop's », when the game closes, and when it
   loses the keyboard (SDL minimizes it). `native/hostkit/shell/rrhk_refresh.inc`. Self-test: `tools/hostkit_capabilities_selftest.py`
-  (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back).
+  (`refresh_pure_checks`: made-up mode lists of a television and a 144 Hz monitor; `refresh_row_script`: the row, kept, read back;
+  `refresh_countdown_checks` and `refresh_confirm_script`: the countdown; the question's gold counted in the frame being presented
+  and gone with it; a press pushed through SDL's queue before the question was seen dropped, a repeat refused, a fresh press kept;
+  the way back 1.5 s after the first frame that showed it).
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
 * <a id="d56"></a>**D56 — The F1 page: the function first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
@@ -1475,6 +1496,25 @@ X68000 too, without asking again**.
     the Spectrum, CTRL at an MSX boot, a fire key elsewhere). The few frames between the Ctrl press and the F key cannot be taken back: Ctrl is the
     guest's own key and a game may read it in that time. Ctrl is taken only when it is what made the key the host's: on the Spectrum (whose F keys are the host's with or without Ctrl) a
     SYMBOL SHIFT held while F8 is tapped stays held.
+  * **The kit's own keys under Ctrl too** (the lead's decision of 7 December 2026, after Arthur's X68000 Pinball, where M muted the
+    sound and the review of that change). With the game's controls on the keyboard, every key no control takes reaches the computer
+    (`rrc_guest_key`), so in play on a computer (`keyboard_pad`) the bare M, backquote, Tab and Backspace are the computer's, and the
+    kit's are **Ctrl+M** (Mute), **Ctrl+`** (Max speed), **Ctrl+Tab held** (Fast-forward) and **Ctrl+Backspace held** (Rewind, and
+    taken from the guest only where the machine offers Rewind): `rrhk_kit_chord` (`hostkit.h`), one definition for the kit
+    (`rrhk_kit_press`, `rrhk_events.c`) and the adapter. On a machine whose keyboard uses Ctrl itself (`kit_keys_alt`: the ZX
+    Spectrum, where Ctrl is SYMBOL SHIFT and Right Ctrl the default Fire) they are **Ctrl+Alt+S** (sound), **Ctrl+Alt+`**,
+    **Ctrl+Alt+T held** (turbo) and **Ctrl+Alt+R held**, letters no Ctrl+Alt chord of the computers uses (H, O, Q, K, F, M, Y,
+    Enter, PageUp, PageDown and Backspace are taken; `hostkit_padkeys` checks no kit chord meets one), and the plain Ctrl chords
+    are the guest's. The computer's adapter keeps such a key and its Ctrl from the
+    guest until each is let go (`kit_key_host`, `rrc_kit_taken`, as the function keys' latch); the X68000's own keyboard
+    (`reference_host.c`) reads the same latch. In a menu, where the guest reads no key, the bare M and backquote act as well; with
+    full typing (Ctrl+Alt+K) the whole keyboard, Ctrl included, is the guest's. In a multiplayer session on a computer the Ctrl forms
+    apply too (the « sessions unchanged » of the first version meant the consoles and the arcade boards). The help says the forms of
+    the machine (and Ctrl+Alt+Y for the chat in a session). The other plain letters of the kit were looked at: K and Delete act only in
+    the Controls page, P only in a quit combination the player sets, and no computer binds Pause to a key by default. The consoles and
+    the arcade boards keep the bare keys. Self-tests: `bare_keys_script` (a computer and a console: bare, with Ctrl, in a menu);
+    `tools/hostkit_padkeys_selftest.py` (the chord never reaches the guest, Ctrl let go first; Ctrl+M on the Spectrum and
+    Ctrl+Backspace without Rewind are the guest's); `tests/x68000_controls_harness.c` (the same on the X68000).
   * **The same words everywhere.** `rrhk_ctrl_keys` puts `Ctrl+` before the function keys a text names (help page, options rows, the notice of the
     fallback hints) while `rrhk_fkeys_guest()` holds; it holds with the row on the computer's keys and also with full typing (Ctrl+Alt+K), where
     F1-F10 are the guest's whatever the row says. F12 acts as the menu only from a real key press, never from an options row: the row « F12 Record

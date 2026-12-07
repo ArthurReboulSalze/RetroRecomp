@@ -863,14 +863,36 @@ uint16_t rrhk_pad_word(int p, uint64_t frame) {
  * kit's there). AltGr, which Windows says as Ctrl+Alt, is not Alt. */
 static bool alt_enter;
 static const SDL_Scancode alt_enter_keys[4] = {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT};
+/* D54: the keys down when the screen-mode question ended, each hidden from the game until it is let go (rrhk_hold_input). */
+static Uint8 held_back[SDL_NUM_SCANCODES];
+static bool any_held_back;
 const Uint8 *rrhk_keyboard_state(void) {
     static Uint8 without[SDL_NUM_SCANCODES];
     const Uint8 *state = SDL_GetKeyboardState(NULL);
-    if (!alt_enter) return state;
-    if (!(state[alt_enter_keys[0]] | state[alt_enter_keys[1]] | state[alt_enter_keys[2]] | state[alt_enter_keys[3]])) { alt_enter = false; return state; }
+    if (alt_enter && !(state[alt_enter_keys[0]] | state[alt_enter_keys[1]] | state[alt_enter_keys[2]] | state[alt_enter_keys[3]]))
+        alt_enter = false;
+    if (any_held_back) {
+        any_held_back = false;
+        for (int k = 0; k < SDL_NUM_SCANCODES; ++k) {
+            if (held_back[k] && !state[k]) held_back[k] = 0;       /* let go: the game's again at its next press */
+            if (held_back[k]) any_held_back = true;
+        }
+    }
+    if (!alt_enter && !any_held_back) return state;
     memcpy(without, state, sizeof without);
-    for (int i = 0; i < 4; ++i) without[alt_enter_keys[i]] = 0;
+    if (alt_enter) for (int i = 0; i < 4; ++i) without[alt_enter_keys[i]] = 0;
+    if (any_held_back) for (int k = 0; k < SDL_NUM_SCANCODES; ++k) if (held_back[k]) without[k] = 0;
     return without;
+}
+/* D54: the screen-mode question ended: every key, pad button and mouse button down now was pressed for it (or held through it), never
+ * for the game: each is hidden from the machine until let go. */
+void rrhk_hold_input(void) {
+    int count = 0;
+    const Uint8 *state = SDL_GetKeyboardState(&count);
+    for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { held_back[k] = 1; any_held_back = true; }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
+    rrhk_pointer_hide_buttons();
+    SDL_GetRelativeMouseState(NULL, NULL);      /* a captured mouse's movement during the question is not the game's */
 }
 bool rrhk_alt_enter(const SDL_Event *event) {
     const RrhkMachine *m = rrhk.machine;

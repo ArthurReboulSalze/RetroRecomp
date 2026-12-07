@@ -609,7 +609,8 @@ static bool begin_frame(RrhkRun *r) {
      * watched every frame, so that a hold begun in a menu is never taken for a new one; they act in play only. */
     if (!rrhk_session_on) rrhk_speed_combos();      /* 1.7.6: Fast forward and Max speed, player 1's pad combinations */
     const bool quick_save = rrhk_options_quick_save(rrhk.menu), quick_load = rrhk_options_quick_load(rrhk.menu);
-    if (!rrhk.menu && !r->pending_state && !resume.closing && (quick_save || quick_load)) r->pending_state = quick_load ? 2 : 1;
+    if (!rrhk.menu && !rrhk_refresh_asking() && !r->pending_state && !resume.closing && (quick_save || quick_load))
+        r->pending_state = quick_load ? 2 : 1;
     rrhk_options_let_go(!rrhk.menu && !rrhk.paused);
     if (rrhk_options_screenshot(rrhk.menu) && !rrhk.menu && !resume.closing) shot.wanted = true;
     if (rrhk_options_autofire(rrhk.menu) && !rrhk.menu) rrhk_toggle_autofire();      /* D44: as F6 */
@@ -665,6 +666,8 @@ static bool begin_frame(RrhkRun *r) {
      * on until then. A machine whose guest owns the loop (Game Boy, Master System, Game Gear) never does: its guest would keep
      * running, and receive the pad, behind the menu; the request stays pending until the menu is closed and a boundary comes. */
     bool idle = (rrhk.menu != 0 || rrhk.paused) && (!r->pending_state || r->driven);
+    /* D54: while « Keep 50 Hz? » is up the machine waits, as behind a menu: no press made for the question reaches the game */
+    if (rrhk_refresh_asking() && !rrhk_session_on) idle = true;
     /* Multiplayer: the worker says when the live frame runs (a menu or the Pause key asks everyone to pause instead of
      * stopping this PC alone); silent frames run inside rrhk_session_frame, a driven machine's in its guest (2: the guest runs
      * one silent frame, then calls rrhk_frame_done, which ends it without a picture). */
@@ -683,7 +686,7 @@ static bool begin_frame(RrhkRun *r) {
      * drawing and Present, but exclude intentional pacing/menu waits. */
     r->work_started = m->cost_enabled && m->cost_enabled() && !rrhk.menu && !rrhk.paused ? now_ticks() : 0;
     uint64_t input_frame = m->input_frame ? m->input_frame() : r->frame;
-    uint16_t pad1 = rewound ? 0 : rrhk_pad_word(0, input_frame);
+    uint16_t pad1 = rewound || (rrhk_refresh_asking() && !rrhk_session_on) ? 0 : rrhk_pad_word(0, input_frame);
     rrhk_motion_sync();                                         /* D47: the gyros on or off, before the guns and the mice read them */
     if (!rrhk_gun_plugged()) rrhk_cursor_idle();                 /* a gun game: rrhk_pointer_cursor's rule, here or in the session */
     else if (!rrhk_session_on) rrhk_pointer_sample(r->win, r->ren, pad1, input_frame);
@@ -845,10 +848,18 @@ static void end_frame(RrhkRun *r) {
     if (rrhk.menu) start_until = 0;
     else draw_notices(r);
     rrhk_border_draw(r->ren);         /* a camera gun's border, over the menus too: the gun keeps finding the screen */
+    /* D54: « Keep 50 Hz? » over the picture, the menus, the tiles and the notices (only the ColecoVision's keypad, in its corner,
+     * comes after it); before before_present, which is also where the kit's checks read the frame that is presented */
+    if (shown) rrhk_refresh_draw(r->ren);
     if (m->before_present) m->before_present(r->ren);
     Uint64 present_started = r->work_started ? now_ticks() : 0;
     if (r->timing_enabled) r->ticks[4] = now_ticks();
-    if (shown) SDL_RenderPresent(r->ren);
+    if (shown) {
+        SDL_RenderPresent(r->ren);
+        const Uint32 flags = SDL_GetWindowFlags(r->win);
+        rrhk_refresh_presented(r->test_frames || (!(flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED)) &&
+                                                  (flags & SDL_WINDOW_INPUT_FOCUS)));
+    }
     shot_step(r);
     Uint64 now = now_ticks();
     r->ticks[5] = now;

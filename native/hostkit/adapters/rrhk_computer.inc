@@ -31,6 +31,7 @@
  * few frames between Ctrl and the F key cannot be taken back. */
 static int rrc_fkeys(void) { const RrhkMachine *m = rrhk_ui()->machine; return m ? m->machine_fkeys : 10; }    /* a headless run: ten */
 static Uint8 fkey_host[SDL_SCANCODE_F12 - SDL_SCANCODE_F1 + 1];       /* a function key the host took when it went down */
+static Uint8 kit_key_host[SDL_NUM_SCANCODES];                         /* the kit's chords (D55, rrhk_kit_chord), until let go */
 static bool ctrl_taken;                                               /* the Ctrl of a host shortcut, until Ctrl is let go */
 
 /* The state of the windowed player that the computer's functions keep. */
@@ -66,7 +67,12 @@ static void rrc_pads(uint16_t p1, uint16_t p2) {
    ca.pad[1] = rrhk_pad_keys(1, p2, ca.pad_key);
 }
 
-static int player_blocked(void) { const RrhkUi *ui = rrhk_ui(); return ca.windowed && !rrc_session() && (ui->menu || ui->paused); }
+/* A menu, the pause or the screen-mode question (D54: its keys, buttons and the mouse's movement are never the guest's): the guest
+ * reads nothing of this PC. */
+static int player_blocked(void) {
+   const RrhkUi *ui = rrhk_ui();
+   return ca.windowed && !rrc_session() && (ui->menu || ui->paused || rrhk_refresh_asking());
+}
 static int player_escape_held(void) { return ca.windowed && ca.escape_held; }
 
 static void player_notice(const char *message) { if (ca.windowed) rrhk_notice(rr_tr(message), 3500); }
@@ -239,6 +245,12 @@ static int rrc_bound(int k) {
    for (p = 0; p < 2; p++) for (a = 0; a < ui->machine->action_count; a++) if ((int)ui->keys[p][a] == k && k != SDL_SCANCODE_UNKNOWN) return 1;
    return 0;
 }
+/* D55: a key the kit took with one of its chords, and that chord's Ctrl, are up for the guest until each is let go (also read by the
+ * keyboard of a frontend that reads its keys directly). */
+static bool rrc_kit_taken(int k, SDL_Keymod mod) {
+   if (ctrl_taken && !(mod & KMOD_CTRL)) ctrl_taken = false;
+   return (k > 0 && k < SDL_NUM_SCANCODES && kit_key_host[k]) || ((k == SDL_SCANCODE_LCTRL || k == SDL_SCANCODE_RCTRL) && ctrl_taken);
+}
 /* Whether the guest has host key `k` down this frame, once player_poll read the keyboard: a key a pad holds (D48), always; a key
  * of the PC, every one with full typing, else those no binding takes; never a Ctrl+Alt chord, Escape (full typing only) nor a
  * function key Retro-Recomp keeps. In a session, what the host types. The two add up, on every seat: while the host types, Start's key and the cursor
@@ -246,12 +258,13 @@ static int rrc_bound(int k) {
  * The caller asks in a session always, and alone with the focus and no menu only: in a match nothing of this PC may decide. */
 static int rrc_guest_key(int k, SDL_Keymod mod) {
    if (ca.pad_key[k]) return 1;
-   if (ctrl_taken && !(mod & KMOD_CTRL)) ctrl_taken = false;
-   if (!keys || !keys[k]) return 0;
+   if (!keys || !keys[k]) { if (!rrc_session()) rrc_kit_taken(k, mod); return 0; }
+   /* in a session every seat reads the host's packed keys: no seat's own latch may hide one of them (the x68 specialist's
+    * finding, 7 December 2026); the host leaves its latched keys out of what it sends (x_session_keys) */
    if (rrc_session()) return guest_keyboard;
+   if (rrc_kit_taken(k, mod)) return 0;
    if ((mod & KMOD_CTRL) && (mod & KMOD_ALT)) return 0;
    if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && (fkey_host[k - SDL_SCANCODE_F1] || player_host_fkey(k, mod))) return 0;
-   if ((k == SDL_SCANCODE_LCTRL || k == SDL_SCANCODE_RCTRL) && ctrl_taken) return 0;
    return guest_keyboard || !(rrc_bound(k) || k == SDL_SCANCODE_ESCAPE);
 }
 
@@ -312,7 +325,12 @@ static bool x_session_keys(uint8_t *bits) {
    int k;
    if (!session_typing) return false;
    if (!input_focus || !state || ((mod & KMOD_CTRL) && (mod & KMOD_ALT))) { rrhk_keys_pack(NULL, bits); return true; }
-   rrhk_keys_pack(state, bits);
+   {  /* D55: a key the kit took with a chord, and that chord's Ctrl, are left out of what the host sends: every seat the same */
+      static Uint8 sent[SDL_NUM_SCANCODES];
+      memcpy(sent, state, sizeof sent);
+      for (k = 0; k < SDL_NUM_SCANCODES; k++) if (sent[k] && rrc_kit_taken(k, mod)) sent[k] = 0;
+      rrhk_keys_pack(sent, bits);
+   }
    for (k = SDL_SCANCODE_F1; k <= SDL_SCANCODE_F12; k++) bits[(k - 4) >> 3] &= (uint8_t)~(1u << ((k - 4) & 7));
    return true;
 }
@@ -421,7 +439,18 @@ static bool x_event(const SDL_Event *e, bool *running) {
    if (e->type == SDL_QUIT) return false;
    if (e->type == SDL_KEYUP && e->key.keysym.scancode >= SDL_SCANCODE_F1 && e->key.keysym.scancode <= SDL_SCANCODE_F12)
       fkey_host[e->key.keysym.scancode - SDL_SCANCODE_F1] = 0;
-   if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) { memset(fkey_host, 0, sizeof fkey_host); ctrl_taken = false; }
+   if (e->type == SDL_KEYUP && e->key.keysym.scancode < SDL_NUM_SCANCODES) kit_key_host[e->key.keysym.scancode] = 0;
+   if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+      memset(fkey_host, 0, sizeof fkey_host); memset(kit_key_host, 0, sizeof kit_key_host); ctrl_taken = false;
+   }
+   /* D55: a chord of the kit (Ctrl+M, Ctrl+`, Ctrl+Tab, Ctrl+Backspace where Rewind is offered; Ctrl+Alt+M, `, F, R on a machine with
+    * `kit_keys_alt`) is the kit's while the game's controls are on the keyboard (full typing gives the whole keyboard, Ctrl
+    * included, to the guest): the key and that Ctrl never reach the guest, until each is let go. */
+   const bool kit_chord = key && rrhk_kit_chord(rrhk_ui()->machine, key, (Uint16)mod) && !(rrc_session() ? session_typing : guest_keyboard);
+   if (kit_chord) {
+      kit_key_host[key] = 1;
+      ctrl_taken = true;
+   }
    if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 && player_host_fkey(key, mod)) {
       fkey_host[key - SDL_SCANCODE_F1] = 1;                         /* the host's until it is let go */
       /* only when Ctrl is what made it the host's: a Spectrum's SYMBOL SHIFT held while F8 is tapped stays the guest's */
@@ -453,6 +482,7 @@ static bool x_event(const SDL_Event *e, bool *running) {
        !(key && (mod & KMOD_CTRL) && (mod & KMOD_ALT)) && !(key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12)) {
       rrhk_options_observe(e); return true;
    }
+   if (kit_chord && (mod & KMOD_ALT)) { rrhk_options_observe(e); return false; }    /* the kit's Ctrl+Alt chord: the shell acts on it */
    if (key && (mod & KMOD_CTRL) && (mod & KMOD_ALT)) {
       SDL_Keycode sym = e->key.keysym.sym;
       rrhk_options_observe(e);

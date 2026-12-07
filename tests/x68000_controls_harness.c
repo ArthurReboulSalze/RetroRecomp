@@ -155,6 +155,18 @@ int main(void){
     SDL_SetModState(KMOD_LCTRL);
     check(!guest_key(RETROK_F8)&&!guest_key(RETROK_F9),"Ctrl+F8 and Ctrl+F9 are the host's save/load");
     SDL_SetModState(KMOD_NONE);
+    /* D55 (7 December 2026, Pinball Pinball): the bare M is the X68000's; Ctrl+M is the kit's Mute, and neither the M nor that Ctrl
+     * reaches the X68000, even with Ctrl let go first; once M is let go and pressed again it is the X68000's */
+    release_all();held()[SDL_SCANCODE_M]=1;
+    check(guest_key(RETROK_m)==1,"the bare M reaches the X68000");
+    release_all();held()[SDL_SCANCODE_LCTRL]=1;SDL_SetModState(KMOD_LCTRL);key_event(SDLK_m,KMOD_LCTRL);held()[SDL_SCANCODE_M]=1;
+    check(!guest_key(RETROK_m)&&!guest_key(RETROK_LCTRL),"Ctrl+M reaches neither the X68000's M nor its Ctrl");
+    held()[SDL_SCANCODE_LCTRL]=0;SDL_SetModState(KMOD_NONE);
+    check(!guest_key(RETROK_m),"Ctrl let go first: M stays the kit's until let go");
+    {SDL_Event up;memset(&up,0,sizeof up);up.type=SDL_KEYUP;up.key.keysym.scancode=SDL_SCANCODE_M;up.key.keysym.sym=SDLK_m;SDL_PushEvent(&up);}
+    held()[SDL_SCANCODE_M]=0;next();held()[SDL_SCANCODE_M]=1;
+    check(guest_key(RETROK_m)==1,"M let go and pressed again is the X68000's");
+    release_all();held()[SDL_SCANCODE_F8]=held()[SDL_SCANCODE_F9]=1;      /* as the checks below expect them */
     held()[SDL_SCANCODE_ESCAPE]=1;
     check(!guest_key(RETROK_ESCAPE),"frontend Escape cannot pause a game after a menu closes");
     key_event(SDLK_k,(SDL_Keymod)(KMOD_CTRL|KMOD_ALT));

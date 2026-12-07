@@ -2075,6 +2075,7 @@
     "Not on this system": "Не в этой системе",
     "No %d Hz mode on this screen: the desktop's": "На этом экране нет режима %d Гц: как у рабочего стола",
     "No key pressed: back to the desktop's rate": "Клавиша не нажата: возврат к частоте рабочего стола",
+    "Screen refresh: back to the desktop's rate": "Частота экрана: возврат к частоте рабочего стола",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "Оставить %d Гц? Любая клавиша оставит, иначе рабочий стол через %d с",
     "Screen refresh kept": "Частота экрана сохранена",
     "Not with Variable refresh": "Не с переменной частотой",

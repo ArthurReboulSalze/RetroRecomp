@@ -272,6 +272,61 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
         held[SDL_SCANCODE_LCTRL] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
     }
 #endif
+    /* D55 (the lead's decision of 7 December 2026): the bare M is the guest's; Ctrl+M is the kit's (Mute) and neither the M nor that Ctrl
+     * reaches the guest, even when Ctrl is let go first; the same latch serves the backquote, Tab and Backspace (rrhk_kit_chord) */
+    held[SDL_SCANCODE_M] = 1;
+    if (key_event(SDL_KEYDOWN, SDL_SCANCODE_M, KMOD_NONE)) { fprintf(stderr, "FAIL the bare M stops before the kit\n"); ++failures; }
+    frame(0, 0);
+    if (!memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL the bare M does not reach the guest\n"); ++failures; }
+    held[SDL_SCANCODE_M] = 0; key_event(SDL_KEYUP, SDL_SCANCODE_M, KMOD_NONE); frame(0, 0);
+    /* the kit's chord: Ctrl+M, or Ctrl+Alt+M where Ctrl is the machine's own key (kit_keys_alt: the Spectrum) */
+    const SDL_Keymod chord = rrhk_adapter()->kit_keys_alt ? (SDL_Keymod)(KMOD_LCTRL | KMOD_LALT) : KMOD_LCTRL;
+    held[SDL_SCANCODE_LCTRL] = 1; if (chord & KMOD_LALT) held[SDL_SCANCODE_LALT] = 1;
+    SDL_SetModState(chord); frame(0, 0);
+    const SDL_Scancode mute = rrhk_adapter()->kit_keys_alt ? SDL_SCANCODE_S : SDL_SCANCODE_M;
+    key_event(SDL_KEYDOWN, mute, chord); held[mute] = 1; frame(0, 0);
+    if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL the kit's Mute chord presses the guest's key or Ctrl\n"); ++failures; }
+    held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LALT] = 0; SDL_SetModState(KMOD_NONE); frame(0, 0);
+    if (memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL Ctrl let go first hands the key to the guest\n"); ++failures; }
+    held[mute] = 0; key_event(SDL_KEYUP, mute, KMOD_NONE); frame(0, 0);
+    /* no chord of the kit is one the computers already use (the third review's B2): their Ctrl+Alt chords (x_event), the chat's,
+     * nor a Ctrl+F key (the kit's own shortcuts, R26) */
+    {   static const SDL_Scancode taken[] = {SDL_SCANCODE_H, SDL_SCANCODE_O, SDL_SCANCODE_RETURN, SDL_SCANCODE_Q, SDL_SCANCODE_K,
+                                             SDL_SCANCODE_F, SDL_SCANCODE_M, SDL_SCANCODE_PAGEUP, SDL_SCANCODE_PAGEDOWN,
+                                             SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_Y};
+        for (size_t i = 0; i < sizeof taken / sizeof taken[0]; ++i)
+            if (rrhk_kit_chord(rrhk_adapter(), taken[i], KMOD_LCTRL | KMOD_LALT)) {
+                fprintf(stderr, "FAIL Ctrl+Alt+%s is a chord of the kit and of the computer\n", SDL_GetScancodeName(taken[i])); ++failures;
+            }
+        for (int f = SDL_SCANCODE_F1; f <= SDL_SCANCODE_F12; ++f)
+            if (rrhk_kit_chord(rrhk_adapter(), f, KMOD_LCTRL) || rrhk_kit_chord(rrhk_adapter(), f, KMOD_LCTRL | KMOD_LALT)) {
+                fprintf(stderr, "FAIL a kit chord takes Ctrl+%s\n", SDL_GetScancodeName((SDL_Scancode)f)); ++failures;
+            }
+    }
+    /* D55 in a session (the x68 specialist's finding): every seat reads the host's packed keys, so no seat's own latch may hide one,
+     * and the host leaves its latched keys out of what it sends */
+    held[SDL_SCANCODE_LCTRL] = 1; if (chord & KMOD_LALT) held[SDL_SCANCODE_LALT] = 1;
+    SDL_SetModState(chord); key_event(SDL_KEYDOWN, mute, chord); held[mute] = 1;      /* a latch on this seat */
+    in_session = host_types = true; memset(host_keys, 0, sizeof host_keys); host_keys[mute] = 1; frame(0, 0);
+    if (!memcmp(given, base, sizeof given)) { fprintf(stderr, "FAIL a seat's own latch hides the host's M in a session\n"); ++failures; }
+    {   uint8_t bits[RRHK_SESSION_KEY_BYTES];
+        session_typing = true;
+        x_session_keys(bits);
+        if (bits[(mute - 4) >> 3] & (1u << ((mute - 4) & 7))) { fprintf(stderr, "FAIL the host sends a latched M\n"); ++failures; }
+        session_typing = false;
+    }
+    in_session = host_types = false; memset(host_keys, 0, sizeof host_keys);
+    held[SDL_SCANCODE_LCTRL] = held[SDL_SCANCODE_LALT] = held[mute] = 0; SDL_SetModState(KMOD_NONE);
+    key_event(SDL_KEYUP, mute, KMOD_NONE); frame(0, 0);
+    /* no chord of the kit, so the guest's: Ctrl+M on the Spectrum (SYMBOL SHIFT and M), Ctrl+Backspace where Rewind is not offered */
+    {   const SDL_Scancode plain = rrhk_adapter()->kit_keys_alt ? SDL_SCANCODE_M : SDL_SCANCODE_BACKSPACE;
+        held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0);
+        key_event(SDL_KEYDOWN, plain, KMOD_LCTRL); held[plain] = 1; frame(0, 0);
+        if (!memcmp(given, base, sizeof given) || rrhk_adapter()->rewind) {
+            fprintf(stderr, "FAIL Ctrl+%s does not reach the guest\n", SDL_GetScancodeName(plain)); ++failures;
+        }
+        held[plain] = held[SDL_SCANCODE_LCTRL] = 0; SDL_SetModState(KMOD_NONE); key_event(SDL_KEYUP, plain, KMOD_NONE); frame(0, 0);
+    }
     if (!GUEST_FKEYS) return;
     /* F12 is never the guest's; Ctrl with F3 is the host's; Ctrl let go first, F3 still down: still the host's; the guest's Ctrl is not pressed */
     held[SDL_SCANCODE_LCTRL] = 1; SDL_SetModState(KMOD_LCTRL); frame(0, 0);

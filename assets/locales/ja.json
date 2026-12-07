@@ -2075,6 +2075,7 @@
     "Not on this system": "このシステムでは不可",
     "No %d Hz mode on this screen: the desktop's": "この画面に %d Hz のモードはありません: デスクトップと同じ",
     "No key pressed: back to the desktop's rate": "キー入力なし: デスクトップのレートに戻します",
+    "Screen refresh: back to the desktop's rate": "画面のリフレッシュ: デスクトップのレートに戻します",
     "Keep %d Hz? Any key keeps it, else the desktop's in %d s": "%d Hz を保持しますか? キーで保持、押さなければ %d 秒でデスクトップに戻ります",
     "Screen refresh kept": "リフレッシュレートを保持しました",
     "Not with Variable refresh": "可変リフレッシュでは不可",
