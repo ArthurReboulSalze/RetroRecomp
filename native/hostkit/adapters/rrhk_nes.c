@@ -64,10 +64,11 @@ static bool exact_apply(bool on) {
     return done;
 }
 
-/* The row's own: -1 reads, 0 or 1 sets and returns the value now. Kept in the game's settings (NES.Machine, precision_mode). */
+/* The row's own: -1 reads; 0 or 1 sets it and keeps it in the game's settings (NES.Machine, precision_mode), the row's press; 2 or 3
+ * set 0 or 1 for this match only, never kept (the kit applies the host's value in a session). Returns the value now. The change is at
+ * once in every case, so a match needs no relaunch for it. */
 static bool precision(int set) {
-    const bool was = rr_nes_exact;
-    if (set >= 0 && exact_apply(set != 0) && rr_nes_exact != was) {
+    if (set >= 0 && exact_apply((set & 1) != 0) && set < 2) {
         RrhkUi *ui = rrhk_ui();
         if (!rrhk_write_ready() || !rr_display_save(ui->ini_file, ui->data_dir, L"NES.Machine", L"precision_mode", rr_nes_exact))
             snprintf(ui->status, sizeof ui->status, "%s", rrhk_tr("Config unavailable", "Config inaccessible"));

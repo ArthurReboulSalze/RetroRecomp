@@ -236,7 +236,7 @@ oracle of its own and a fast path that misleads can be set aside for one game. T
   (the one a rewind and a multiplayer rollback use; the pending PPU and APU cycles run first), flips `rr_nes_exact`, and loads the snapshot back,
   which sets the machine up for the new mode (`rr_ppu_lazy_reset`, the batched APU cycles restart at zero). The game goes on from the same state:
   no reset. A snapshot that cannot be made or is refused leaves the machine and the setting as they were. The choice is kept with the game's
-  settings (`[NES.Machine] precision_mode`); a game started with `--exact` stays exact whatever the setting says. The F5 extra sprites are a row
+  settings (`[NES.Machine] precision_mode`); a game started with `--exact` stays exact whatever the setting says. The kit's value for a match (`precision(2)` and `precision(3)`, the host's) applies at once and is never kept. The F5 extra sprites are a row
   of their own and stay as the player left them in both modes. In a multiplayer match no seat changes it (the shell's rule). In a reference
   conversion (below) every shortcut is already absent, so the row changes nothing there.
   `tools/nes_precision_selftest.py` proves the switch: the machine digest and the sound are the same, frame by frame, in a run that switches

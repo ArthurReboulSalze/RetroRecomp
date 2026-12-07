@@ -44,8 +44,14 @@ class PrecisionAdapterTest(unittest.TestCase):
     def test_the_row_is_filled_and_reads_the_machine(self):
         self.assertIn('.precision = precision', ADAPTER)
         body = function(ADAPTER, 'static bool precision(int set) {')
-        self.assertIn('if (set >= 0 && exact_apply(set != 0)', body)
         self.assertTrue(body.rstrip().endswith('return rr_nes_exact;\n}'))
+
+    def test_a_match_value_is_applied_but_never_kept(self):
+        """precision(2) and precision(3) set 0 and 1 for this match only (the kit applies the host's value); 0 and 1 are the row's press, kept."""
+        body = function(ADAPTER, 'static bool precision(int set) {')
+        self.assertIn('if (set >= 0 && exact_apply((set & 1) != 0) && set < 2) {', body)   # 2 and 3: applied, the write below is skipped
+        self.assertEqual(body.count('rr_display_save('), 1)
+        self.assertLess(body.index('set < 2'), body.index('rr_display_save('))
 
     def test_kept_with_the_games_settings_in_one_key(self):
         reads = re.findall(r'rr_ini_int\(L"(NES\.Machine)", L"(precision_mode)"', ADAPTER)
