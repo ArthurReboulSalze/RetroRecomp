@@ -164,11 +164,8 @@ static void option_rows(int slot, RrhkOptionRows *rows) {
 }
 
 static void help_lines(int slot, const char **lines, int *count) {
-    static char sprites[64];
-    if (slot != 0) return;
-    snprintf(sprites, sizeof sprites, rrhk_tr("F5 Sprite flicker reduction: %s", "F5 Reduction scintillement : %s"),
-             extra_sprites ? "ON" : "OFF");
-    lines[(*count)++] = sprites;
+    /* short, half a line like the others (Arthur, 7 December 2026); its state is on the options list */
+    if (slot == 0) lines[(*count)++] = rr_tr("F5  Flicker reduction");
 }
 
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {

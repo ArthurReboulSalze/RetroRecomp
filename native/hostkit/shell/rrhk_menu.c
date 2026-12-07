@@ -527,7 +527,7 @@ void rrhk_menu_part_title(const RrhkMenuCtx *c, int y, const char *translated) {
     rr_menu_box(c->renderer, c->ox, c->oy, c->unit, 18 + width, y + 5, 224 - width, 1, RR_MENU_SHADE, 255);
 }
 
-/* G11: each key of the help is an item, « Function [key] » (G4: the function first, the key at the end). The help's lines keep
+/* G11: each key of the help is an item, « [key] Function » (the key first since 7 December 2026, Arthur). The help's lines keep
  * their catalogue form, « F5  Reduce sprite flicker » or several keys on a line (« P  Pause | Enter  Start »): a part that starts
  * with a key (a function key, a key followed by two spaces, a combination with '+') gives that key its cap; any other part is
  * plain text. */
@@ -650,10 +650,12 @@ static int help_items(const char *text, HelpItem *items, int n) {
 }
 static void help_item(const RrhkMenuCtx *c, int x, int y, int room, const HelpItem *item) {
     help_fits(item->text, item->width, room);
+    /* the key first, then what it does (Arthur, 7 December 2026, on the F1 page: « F1 Help », « Shift+F1 Restart »); the options
+     * list keeps its rows' name first, the key at the end */
     const int cap = cap_width(item->cap), text = room - (cap ? cap + 3 : 0);
-    int width = rr_menu_text_width(item->text); if (width > text) width = text;
-    if (item->text[0]) rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, x, y, text > 0 ? text : 1, item->text, RR_MENU_GOLD);
-    if (cap) rr_menu_keycap(c->renderer, c->ox, c->oy, c->unit, x + width + 3, y, item->cap);
+    if (cap) rr_menu_keycap(c->renderer, c->ox, c->oy, c->unit, x, y, item->cap);
+    if (item->text[0])
+        rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, x + (cap ? cap + 3 : 0), y, text > 0 ? text : 1, item->text, RR_MENU_GOLD);
 }
 const char *rrhk_help_key_of(const char *line, RrhkHelpCap cap) {
     const char *end = strstr(line, " | ");
@@ -916,7 +918,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         rr_menu_header_compact(ren, ox, oy, unit, rrhk_tr("RetroRecomp - Help", "RetroRecomp - Aide"), -1);
     } else if (rrhk.menu == RRHK_MENU_HELP) {
         rrhk_menu_title(&ctx, rr_tr("Help"));
-        /* The kit's keys and the machine's (G11: the function first, its key at the end, two to a line), what this game has
+        /* The kit's keys and the machine's (G11: the key first, then its function, two to a line), what this game has
          * (the special controls, the coins, a computer's keyboard), then the console's own controls. */
         const char *lines[16]; int count = 0;
         char fire[64];

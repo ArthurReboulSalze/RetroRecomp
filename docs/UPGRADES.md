@@ -165,6 +165,35 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## The handhelds: a soft LCD screen, and a calmer real screen (next release)
+
+The LCD look gains a **Soft screen** (Arthur, 7 December 2026): about a third of the real screen's effect, the colours of the picture
+kept. F3 now walks the soft screen, then the real screen, which stays the strongest but is calmer on the colour panels (Game Boy Color,
+Game Boy Advance, Game Gear): less tint, more light kept. The « LCD style » row goes soft screen, real screen, grid ([HOST_KIT D35](HOST_KIT.md#d35)).
+Presentation only.
+
+- **Saved settings keep their meaning:** `lcd_style` 0 and 1 are unchanged; 2 is new, and an earlier export reads it as the real screen.
+  Quick states hold no look.
+- **Stamps:** `scanlines.h`, `scanline_sdl.h`, `retro_menu.h`, the shell (`rrhk_events.c`, `rrhk_input.c`, `rrhk_options.c`,
+  `hostkit_internal.h`) and the game catalogue (`runtime_catalog.inc`) move the **host** stamp of every machine on the kit, and no
+  game or build stamp.
+
+## Master System and Game Gear: the runtime is built with a profile (next release)
+
+With the portable clang, the runtime's five own C files of a Master System or Game Gear game are built with a recorded
+profile (`native/sms_runtime.profdata`; a game's generated code and the host kit are not profiled). It applies only to
+the runtime and the compiler it was recorded with (`retrorecomp/sega8_pgo.py`, `native/sms_runtime.json`); otherwise
+the build is the plain one and the conversion log says why. `SMSRECOMP_PGO=off` builds without it. After a change of
+the runtime, record it again with `tools/sega8_pgo_profile.py` (`tests/test_sega8_pgo.py` fails until then, where the
+engine is installed).
+
+**Checked:** one test program and three games give the same SHA-256 of every picture and of all sound, and the same
+counted interpreter fallback, with and without the profile; the three games used 18 to 21 % fewer CPU cycles
+(development figures, Windows, PC not quiet). Linux builds with the distribution's compiler and gets no profile.
+
+**What moves:** the Master System and Game Gear game stamps (`native/CMakeLists.txt`, `sega8_conversion.py`, the new
+module and the profile).
+
 ## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
 
 The 32X's Precision row switches only its Mega Drive half, so its note no longer says « Everything exact, without the
@@ -387,6 +416,15 @@ in most games) reaches the game only once it has been let go and pressed again.
 - **Screenshots:** F10's pictures are packed by the same deflate, now shared with the states: the same bytes as before.
 - **F8 on a large machine** (a state or a picture of 1 MB or more: Nintendo 64, PlayStation, X68000, Amiga, Mega-CD, a 3D machine's
   picture) packs on a thread of its own, so the frame does not wait for it; the next F9 or the menu waits for it if needed.
+
+## Every machine with the host kit: the picture fills the window (next release)
+
+In a window the picture keeps its whole pixels and the window is sized to a whole multiple of it, so it fills the window with no
+black band (HOST_KIT D63, Arthur's choices of 7 December 2026). When the player lets go of a resize, the window snaps to the nearest
+multiple (never under 1x, never past the screen); a size the converter sets itself (a remembered one) is kept; a game that changes
+its picture's shape gets the multiple nearest the window's height. A maximised window keeps bands on two sides (its size is the
+screen's). Changed: `rrhk_video.c`, `rrhk_events.c`, `rrhk_main.c`, `hostkit_internal.h`, `rrhk_computer.inc`: the host stamps of every
+machine move, nothing else.
 
 ## Every machine with the host kit: Real full screen, ON or OFF (next release)
 

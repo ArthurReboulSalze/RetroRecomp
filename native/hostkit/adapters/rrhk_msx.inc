@@ -251,7 +251,7 @@ static bool m_state_path(wchar_t *path, size_t capacity) { return msx_game_state
  * mode 2), so each player of a match chooses their own and nothing the program reads, no quick state and no digest changes ---- */
 #define RR_SPRITE_OPTION_KEY RRHK_ROW_SPRITES
 #define RR_SPRITE_OPTION_ROW "Sprite flicker reduction: %s"
-#define RR_SPRITE_OPTION_HELP rr_tr("F2  Reduce sprite flicker (options)")
+#define RR_SPRITE_OPTION_HELP rr_tr("F2  Flicker reduction")     /* half a line on F1; it is a row of F2's options */
 #define RR_SPRITE_OPTION_APPLY(on) (tms9918_set_all_sprites(on), msx_v9938_set_all_sprites(on))
 #include "hostkit/adapters/rrhk_sprite_option.inc"
 static void m_settings_loaded(RrhkUi *ui) { x_settings_loaded(ui); rr_sprite_option_load(ui, ui->read_file); }

@@ -52,6 +52,7 @@ static void remember_window(void) {
 
 static void restore_window(void) {
     if (!run.win || !saved_window.w) return;
+    rrhk_window_kit_resize(false);          /* D63: the remembered size is the kit's, kept as it is */
     SDL_SetWindowPosition(run.win, saved_window.x, saved_window.y);
     SDL_SetWindowSize(run.win, saved_window.w, saved_window.h);
 }
@@ -315,6 +316,7 @@ static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_
         const char *size = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_WINDOW") : NULL;
         int w = 0, h = 0;
         if (size && sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) SDL_SetWindowSize(r->win, w, h);
+        rrhk_window_kit_resize(true);       /* D63: the opening; the window takes the picture's shape at its first frames */
     }
     if (m->window_icon) m->window_icon(r->win); else rr_set_window_icon(r->win);
     if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
@@ -1022,6 +1024,7 @@ bool rrhk_picture_limit(int *width, int *height) {
 static void display_mode(int wanted) {
     bool leaving_window = rrhk.fullscreen == 0, entering_window = wanted == 0;
     if (leaving_window) remember_window();
+    if (leaving_window || entering_window) rrhk_window_kit_resize(false);     /* D63: the kit's own resize, never reshaped */
     if ((leaving_window || entering_window) &&
         SDL_SetWindowFullscreen(run.win, wanted ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) != 0) return;
     rrhk.fullscreen = wanted;

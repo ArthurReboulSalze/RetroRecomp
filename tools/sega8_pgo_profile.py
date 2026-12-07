@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Record and check the Master System / Game Gear runtime profile (retrorecomp/sega8_pgo.py).
+
+    python -B tools/sega8_pgo_profile.py record WORK GAME [GAME ...]
+    python -B tools/sega8_pgo_profile.py check  WORK GAME [GAME ...]
+
+GAME is the folder of a kept conversion (it holds generated/, game.toml, rom.sms or rom.gg and build-native/); it is copied below
+WORK, never written. The training and check runs are headless and fixed: 3,600 frames of the same scripted pad.
+
+`record` builds each game instrumented, runs it, merges the counters into native/sms_runtime.profdata and writes
+native/sms_runtime.json (compiler, the profile's SHA-256, the digest of every runtime variant). Record from a game of each console.
+`check` builds each game with and without the profile (a mismatched counter set stops the build), requires two different
+executables and compares the picture, video-memory and sound fingerprints of every frame, and the final picture.
+It needs the engine (.deps), the portable toolchain and your own dumps; it is not part of the ROM-free tests.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault('RETRO_RECOMP_TESTING', '1')
+from retrorecomp import core, sega8_conversion, sega8_pgo, toolchain  # noqa: E402
+
+FRAMES = 3600
+PRESS = ('60:S', '65:', '300:A', '310:', '600:A', '610:', '900:R', '1100:RA', '1120:R', '1700:', '1900:R', '2100:RA', '2130:R',
+         '2500:L', '2700:R', '2900:RA', '2920:R', '3300:')
+
+
+def cache(game: Path) -> dict:
+    text = (game / 'build-native/CMakeCache.txt').read_text(encoding='utf-8')
+    return dict(re.findall(r'^([A-Za-z_]+):[A-Z]+=(.*)$', text, re.M))
+
+
+def prepare(source: Path, work: Path) -> tuple[Path, str, dict]:
+    """A copy of a kept conversion with this tree's runtime: (game folder, console, the kept build's CMake settings)."""
+    system = 'gg' if (source / 'rom.gg').is_file() else 'sms'
+    game = work / 'game'
+    shutil.rmtree(work, ignore_errors=True)
+    shutil.copytree(source, game, ignore=shutil.ignore_patterns('build-native', 'checks', sega8_pgo.PROJECT_PROFILE))
+    kept = cache(source)
+    read = core.read_game_gear_rom if system == 'gg' else core.read_rom
+    title = json.loads(re.search(r'const char sms_game_title\[\] = (".*?");', (game / 'embedded_rom.c').read_text(encoding='utf-8'))[1])
+    import tomllib
+    standard = tomllib.loads((game / 'game.toml').read_text(encoding='utf-8'))['video']['standard']
+    sega8_conversion.prepare_runtime(game, read(game / f'rom.{system}'), title, Path(kept['ENGINE_DIR']), standard)
+    return game, system, kept
+
+
+def build(game: Path, system: str, kept: dict, out: Path, *options: str) -> Path:
+    native = sega8_conversion.prepare_native_source()
+    command = [kept['CMAKE_COMMAND'], '-S', str(native), '-B', str(out), '-G', kept['CMAKE_GENERATOR'], '-DCMAKE_BUILD_TYPE=Release',
+               f'-DGAME_DIR={game.as_posix()}', f'-DGAME_SYSTEM={system}', '-DSMSRECOMP_BANKED_AOT=ON', *options]
+    command += [f'-D{key}={kept[key]}' for key in ('ENGINE_DIR', 'GAME_NAME', 'CMAKE_PREFIX_PATH', 'CMAKE_C_COMPILER',
+                                                  'CMAKE_MAKE_PROGRAM', 'CMAKE_RC_COMPILER') if kept.get(key)]
+    out.mkdir(parents=True, exist_ok=True)
+    log = out / 'build.log'
+    with log.open('w', encoding='utf-8') as sink:
+        for step in (command, [command[0], '--build', str(out), '--target', kept['GAME_NAME'], '--parallel', str(core.build_jobs())]):
+            if subprocess.run(step, stdout=sink, stderr=subprocess.STDOUT).returncode:
+                raise SystemExit(f'build failed: {log}')
+    return core.build_executable(out, kept['GAME_NAME'])
+
+
+def run(exe: Path, work: Path, **extra: str) -> dict:
+    work.mkdir(parents=True, exist_ok=True)
+    args = [str(exe), '--headless', '--frames', str(FRAMES), '--log', str(work / 'run.log'), '--vdp-trace', str(work / 'vdp.csv'),
+            '--dump-frame', str(FRAMES), '--dump-out', str(work / 'last.png')]
+    for value in PRESS:
+        args += ['--press', value]
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SMSRECOMP_LIBRARY_DIR=str(work / 'learning'),
+               RETRO_RECOMP_LIBRARY_DIR=str(work / 'learning'), **extra)
+    env.pop('RETRO_RECOMP_LEARNING', None)
+    if subprocess.run(args, cwd=work, env=env, timeout=1800).returncode:
+        raise SystemExit(f'run failed: {work / "run.log"}')
+    return {name: hashlib.sha256((work / name).read_bytes()).hexdigest() for name in ('vdp.csv', 'last.png', 'last.png.ram')}
+
+
+def record(work: Path, games: list[Path]) -> None:
+    compiler = sega8_pgo.active_compiler()
+    if compiler is None:
+        raise SystemExit('the profile is recorded with the portable clang only (RETRO_RECOMP_TOOLCHAIN=llvm)')
+    raw = work / 'raw'
+    shutil.rmtree(raw, ignore_errors=True)                  # counters of an earlier runtime must not be merged in
+    raw.mkdir(parents=True)
+    engine = None
+    for index, source in enumerate(games):
+        game, system, kept = prepare(source, work / f'train{index}')
+        engine = Path(kept['ENGINE_DIR'])
+        exe = build(game, system, kept, work / f'train{index}/build', '-DSMSRECOMP_PGO_INSTRUMENT=ON')
+        run(exe, work / f'train{index}/run', LLVM_PROFILE_FILE=str(raw / f'{index}.profraw'))
+        print(f'trained on {source.name}', flush=True)
+    profdata = Path(kept['CMAKE_C_COMPILER']).with_name('llvm-profdata.exe' if os.name == 'nt' else 'llvm-profdata')
+    subprocess.run([str(profdata), 'merge', '-o', str(sega8_pgo.PROFILE_FILE), *map(str, sorted(raw.glob('*.profraw')))], check=True)
+    digests = sega8_pgo.variant_digests(work / 'variants', sega8_conversion.prepare_native_source(), engine)
+    entry = {'compiler': compiler, 'profile_sha256': hashlib.sha256(sega8_pgo.PROFILE_FILE.read_bytes()).hexdigest(),
+             'runtime_sha256': digests, 'trained_on': [source.name for source in games], 'training_frames': FRAMES}
+    sega8_pgo.RECORD_FILE.write_text(json.dumps(entry, indent=1) + '\n', encoding='utf-8', newline='\n')
+    print(f'recorded {sega8_pgo.PROFILE_FILE.stat().st_size} bytes with {compiler}, {len(digests)} runtime variants')
+
+
+def check(work: Path, games: list[Path]) -> int:
+    failed = 0
+    for index, source in enumerate(games):
+        game, system, kept = prepare(source, work / f'check{index}')
+        base = work / f'check{index}'
+        profile, message = sega8_pgo.install_profile(game, sega8_conversion.prepare_native_source(), Path(kept['ENGINE_DIR']))
+        if profile is None:
+            raise SystemExit(f'{source.name}: {message or "no profile with this compiler"}')
+        plain = build(game, system, kept, base / 'plain')
+        profiled = build(game, system, kept, base / 'profiled', f'-DSMSRECOMP_PGO_PROFILE={profile.as_posix()}', '-DSMSRECOMP_PGO_STRICT=ON')
+        sizes = plain.stat().st_size, profiled.stat().st_size
+        if plain.read_bytes() == profiled.read_bytes():
+            raise SystemExit(f'{source.name}: the two executables are the same file: the profile was not applied')
+        first, second = run(plain, base / 'run-plain'), run(profiled, base / 'run-profiled')
+        failed += first != second
+        print(f'{source.name}: {"IDENTICAL" if first == second else "DIFFERENT " + str([k for k in first if first[k] != second[k]])}'
+              f' (executables {sizes[0]} and {sizes[1]} bytes)', flush=True)
+    return int(bool(failed))
+
+
+if __name__ == '__main__':
+    if len(sys.argv) < 4 or sys.argv[1] not in ('record', 'check'):
+        raise SystemExit(__doc__)
+    folder, sources = Path(sys.argv[2]).resolve(), [Path(name).resolve() for name in sys.argv[3:]]
+    sys.exit((record if sys.argv[1] == 'record' else check)(folder, sources) or 0)

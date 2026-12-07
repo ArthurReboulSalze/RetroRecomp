@@ -351,7 +351,10 @@ static void player_load(SDL_Window *window) {
       fclose(f);
       if (n == 5 && full < 2 && keyboard < 2 && fire < 2 && w >= 400 && w <= 8192 && h >= 300 && h <= 8192) {
          guest_keyboard = keyboard != 0;
-         if (window && !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP)) SDL_SetWindowSize(window, (int)w, (int)h);
+         if (window && !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN_DESKTOP)) {
+            rrhk_window_kit_resize(false);      /* D63: the player's saved size, kept as it is */
+            SDL_SetWindowSize(window, (int)w, (int)h);
+         }
       }
    }
 }

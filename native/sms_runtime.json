@@ -1,0 +1,21 @@
+{
+ "compiler": "llvm-mingw 20261006",
+ "profile_sha256": "6efcb49142daf83e1d82237b8b4084cf88ae0eecc9a3c9cd560ea882f00522de",
+ "runtime_sha256": {
+  "sms-ntsc-sega": "2fb69c505e064f2bbae0d052db9432727771524fe2fc0bfa8040c00f1590b251",
+  "sms-ntsc-codemasters": "fa8875919865f6b936c04156e84d1aeda3b8bda77cabfe9f0e40d68322c27f12",
+  "sms-pal-sega": "86dabbe1f86abad069e67c477b5b702cf2b9e4e07e125923ea900964d2ec39b9",
+  "sms-pal-codemasters": "1ae1ed277ba159b6e97b8142f016b7dd71b7354d88859d5d88f7392eeed29729",
+  "gg-ntsc-sega": "2c28d0a753016b75b57522115867ba690c4080d1ddd4dad7f49c75ad6c64992f",
+  "gg-ntsc-codemasters": "4cf4d83e601eec92046eff6fea410df48af203e11f3a6c8d48ae2ba1193d3def",
+  "gg-pal-sega": "99eda60a81b586ce2e7d887ba6b030a59e2e5124681dc11f94d21a7264e765a0",
+  "gg-pal-codemasters": "9c1c97a1b1933e28eaa9ffe115d74c32b3a24a32f839475b5b95c3af4911e7c7"
+ },
+ "trained_on": [
+  "sonic",
+  "alexkidd",
+  "sonicgg",
+  "z80doc"
+ ],
+ "training_frames": 3600
+}

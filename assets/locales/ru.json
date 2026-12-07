@@ -1582,6 +1582,7 @@
     "mp_online_unnamed": "(невидимое имя)"
   },
   "runtime": {
+    "F5  Flicker reduction": "F5  Меньше мерцания",
     "Internal resolution": "Внутреннее разрешение",
     "1x (native)": "1x (родное)",
     "On": "Вкл",
@@ -1664,7 +1665,6 @@
     "F3  Next filter": "F3  Следующий фильтр",
     "F4  Window / Pixel / Fit": "F4  Окно / Пиксели / Вписать",
     "F5  Monochrome / classic green": "F5  Чёрно-белый / зелёный",
-    "F5  Reduce sprite flicker": "F5  Уменьшить мерцание спрайтов",
     "F5 Enhanced Neo Geo: OFF": "F5 Улучшенная Neo Geo: ВЫКЛ",
     "F5 Enhanced Neo Geo: ON": "F5 Улучшенная Neo Geo: ВКЛ",
     "F5 Sprite flicker reduction: %s": "F5 Меньше мерцания: %s",
@@ -1767,6 +1767,7 @@
     "Sharp": "Чёткий",
     "Arcade": "Аркадный",
     "Real screen": "Как настоящий",
+    "Soft screen": "Мягкий экран",
     "Grid": "Сетка",
     "Select": "Выбор",
     "Shape": "Форма",
@@ -2261,7 +2262,7 @@
     "stereo (headphone jack)": "стерео (наушники)"
   },
   "runtime:msx": {
-    "F2  Reduce sprite flicker (options)": "F2  Меньше мерцания (настройки)",
+    "F2  Flicker reduction": "F2  Меньше мерцания",
     "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s"
   }
 }

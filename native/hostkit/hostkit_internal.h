@@ -152,6 +152,13 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 /* D54 (rrhk_refresh.inc): « Real full screen: ON / OFF » (OFF: borderless), for every game of this PC. */
 #define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
 int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out);
+/* D63 (video.c): the window snaps to a whole multiple of the picture. RESIZED notes the player's resize; the frame loop snaps it
+ * once over; the kit's own resizes are announced (refit_shape: the opening, the nearest multiple then); the scale, for checks. */
+void rrhk_window_resized(SDL_Window *win);
+void rrhk_window_display_changed(void);
+void rrhk_window_fit_tick(SDL_Window *win);
+void rrhk_window_kit_resize(bool refit_shape);
+int rrhk_window_fit_state(int *w, int *h);
 bool rrhk_refresh_game(void);             /* the row says « ON » (real full screen, the game's rate) */
 const char *rrhk_refresh_value(void);     /* the row's value as shown */
 void rrhk_refresh_cycle(void);            /* the row pressed: saved in the base file's [Interface] screen_rate */
@@ -429,9 +436,10 @@ const char *rrhk_crt_picture_name(int picture);
 void rrhk_crt_picture_next(int step);
 void rrhk_look_style_next(bool lcd, int step);
 void rrhk_crt_style_set(int style);   /* G9: the CRT style an F3 look sets, kept without a notice of its own */
+void rrhk_lcd_style_set(int style);   /* the LCD style an F3 look sets (the soft or the real screen), kept quietly */
 int rrhk_look_style(void);           /* the style of the look the filter shows: the CRT style, the LCD panel, or -1 for the LCD grid */
-bool rrhk_filter_offered(int filter);
-void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
+bool rrhk_filter_offered(int filter);   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
+void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */
 void rrhk_crt_pass_prepare(SDL_Renderer *ren);   /* a run opening on a CRT look compiles the card's pass before its first frame */
 void rrhk_turn_page(int step);
 /* The graphics or wheel page with the focus on its title (rrhk.on_title): a mark each side of the title, the ring's way. */

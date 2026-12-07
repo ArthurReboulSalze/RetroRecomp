@@ -577,7 +577,7 @@ static void full_script(void) {
         /* backwards, eleven steps make the whole cycle (G9: the four CRT styles flat and curved, the two scanlines, sharp; no xBR,
          * no Scale2x) */
         key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
-        for (int turn = 0; turn < RR_MENU_LOOKS - 3; ++turn) key(SDL_SCANCODE_MINUS);
+        for (int turn = 0; turn < RR_MENU_LOOKS - 4; ++turn) key(SDL_SCANCODE_MINUS);     /* no xBR, Scale2x, nor the two LCD looks */
         key(SDL_SCANCODE_ESCAPE);
         break;
     case 41:    /* 4x, sharp pixels */
@@ -803,7 +803,7 @@ static void plain_script(void) {
         key(SDL_SCANCODE_F3);
         break;
     case 4:     /* F3 walks the looks (G9), no page */
-        CHECK(ui->menu == 0 && ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(plain_filter, ui->crt_style), 1, 0)));
+        CHECK(ui->menu == 0 && ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(plain_filter, ui->crt_style, ui->lcd_style), 1, 0)));
         key(SDL_SCANCODE_C);
         rrhk_rumble(0, 9000, 9001, 10000);
         break;
@@ -897,6 +897,164 @@ static void stretched_script(void) {
         CHECK(ui->fullscreen == 0 && ini(L"Test3D.Video", L"display_mode") == 0 && !strcmp(ui->status, "Windowed"));
         break;
     case 2:
+        stop = true;
+        break;
+    default: break;
+    }
+}
+
+/* D63 (Arthur, 7 December 2026: « le jeu colle a la fenetre »): the window takes the picture's shape once the player's resize is
+ * over. A drag is played as Windows reports it (review of spec/window-fit): the window at the dragged size, then a burst of
+ * RESIZED events, each with the dragged side moved and the other at its start; the fit comes once they stop, on the window's real
+ * size: the right edge (the height follows), the bottom edge (the width follows), a corner (the larger change wins), a drag past
+ * the screen (the largest window of that shape it holds, inside its usable area); a size the kit sets itself is kept as it is. */
+static Uint64 fit_wait_until;
+static bool fit_waiting(Uint64 ms) {         /* true while waiting: the script's step stays */
+    const Uint64 now = SDL_GetTicks64();
+    if (!fit_wait_until) fit_wait_until = now + ms;
+    if (now < fit_wait_until) { --step; return true; }
+    fit_wait_until = 0;
+    return false;
+}
+static void drag(int from_w, int from_h, int to_w, int to_h) {
+    SDL_Window *win = rrhk_window();
+    SDL_SetWindowSize(win, to_w, to_h);          /* where the player let go */
+    for (int i = 1; i <= 3; ++i) {               /* the queued events: each side reported as Windows does, the other at its start */
+        SDL_Event event;
+        memset(&event, 0, sizeof event);
+        event.type = SDL_WINDOWEVENT; event.window.event = SDL_WINDOWEVENT_RESIZED; event.window.windowID = SDL_GetWindowID(win);
+        event.window.data1 = to_w != from_w ? from_w + (to_w - from_w) * i / 3 : from_w;
+        event.window.data2 = to_h != from_h ? from_h + (to_h - from_h) * i / 3 : from_h;
+        SDL_PushEvent(&event);
+    }
+}
+static void window_is(const char *when, int want_w, int want_h) {
+    SDL_Window *win = rrhk_window();
+    SDL_Renderer *renderer = SDL_GetRenderer(win);
+    int w = 0, h = 0, ow = 0, oh = 0;
+    SDL_GetWindowSize(win, &w, &h);
+    SDL_GetRendererOutputSize(renderer, &ow, &oh);
+    const SDL_Rect r = rrhk_game_rect(renderer);
+    fprintf(stderr, "[check] window fit, %s: window %dx%d (wanted %dx%d), picture %dx%d at %d,%d\n", when, w, h, want_w, want_h,
+            r.w, r.h, r.x, r.y);
+    CHECK(abs(w - want_w) <= 1 && abs(h - want_h) <= 1);
+    CHECK(abs(r.w - ow) <= 1 && abs(r.h - oh) <= 1 && r.x <= 1 && r.y <= 1);         /* the picture fills it: no band */
+}
+static void window_fit_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    SDL_Window *win = rrhk_window();
+    static int k0, uw, uh, w, h;
+    switch (step++) {
+    case 0: if (fit_waiting(700)) break; {                                 /* the opening's own snap is over */
+        CHECK(ui->fullscreen == 0);
+        SDL_GetWindowSize(win, &w, &h);
+        const int opened = rrhk_window_fit_state(NULL, NULL);
+        CHECK(opened >= 1 && w % opened == 0 && h % opened == 0);
+        uw = w / opened; uh = h / opened;                                   /* the picture at 1x */
+        window_is("opened", opened * uw, opened * uh);
+        k0 = 2;                                                             /* from 2x, so that 3x fits a small test screen */
+        rrhk_window_kit_resize(false);
+        SDL_SetWindowSize(win, k0 * uw, k0 * uh);
+        break; }
+    case 1: if (fit_waiting(600)) break;
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, w + uw * 6 / 10, h);                                     /* the right edge, past half a step: one more */
+        break;
+    case 2: if (fit_waiting(500)) break;
+        window_is("right edge", (k0 + 1) * uw, (k0 + 1) * uh);
+        CHECK(rrhk_window_fit_state(NULL, NULL) == k0 + 1);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, w, h - uh * 7 / 10);                                     /* the bottom edge, past half a step: one fewer */
+        break;
+    case 3: if (fit_waiting(500)) break;
+        window_is("bottom edge", k0 * uw, k0 * uh);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, w + uw * 6 / 10, h + uh / 10);                           /* a corner: the width moved most */
+        break;
+    case 4: if (fit_waiting(500)) break;
+        window_is("corner", (k0 + 1) * uw, (k0 + 1) * uh);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, w * 4, h);                                               /* past the screen: the largest multiple it holds */
+        break;
+    case 5: if (fit_waiting(500)) break; {
+        SDL_Rect usable;
+        int x, y, top = 0, left = 0, bottom = 0, right = 0;
+        SDL_GetWindowPosition(win, &x, &y); SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
+        CHECK(SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(win), &usable) == 0);
+        int most = 1;
+        while ((most + 1) * uw + left + right <= usable.w && (most + 1) * uh + top + bottom <= usable.h) ++most;
+        window_is("past the screen", most * uw, most * uh);
+        CHECK(x - left >= usable.x && y - top >= usable.y && x + most * uw + right <= usable.x + usable.w &&
+              y + most * uh + bottom <= usable.y + usable.h);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, uw / 3, h);                                              /* never under 1x */
+        break; }
+    case 6: if (fit_waiting(500)) break;
+        window_is("never under 1x", uw, uh);
+        rrhk_window_kit_resize(false);                                      /* a size the kit sets itself is kept as it is */
+        SDL_SetWindowSize(win, k0 * uw + 50, k0 * uh);
+        drag(k0 * uw + 50, k0 * uh, k0 * uw + 50, k0 * uh);
+        break;
+    case 7: if (fit_waiting(900)) break;
+        SDL_GetWindowSize(win, &w, &h);
+        fprintf(stderr, "[check] window fit, the kit's own size: window %dx%d\n", w, h);
+        CHECK(w == k0 * uw + 50 && h == k0 * uh);
+        {   /* another screen (review F4): the window snaps again, to the multiple nearest its height */
+            SDL_Event event;
+            memset(&event, 0, sizeof event);
+            event.type = SDL_WINDOWEVENT; event.window.event = SDL_WINDOWEVENT_DISPLAY_CHANGED; event.window.windowID = SDL_GetWindowID(win);
+            SDL_PushEvent(&event);
+        }
+        break;
+    case 8: if (fit_waiting(500)) break;
+        window_is("another screen", k0 * uw, k0 * uh);
+        /* a computer's own minimum above 1x (review F2): 1x is still reached */
+        SDL_SetWindowMinimumSize(win, uw + 80, uh + 100);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, uw / 3, h);
+        break;
+    case 9: if (fit_waiting(500)) break;
+        window_is("1x under a larger minimum", uw, uh);
+        /* the same shape, twice the step (review F1: an interlaced mode): the window snaps again, nearest its height */
+        rrhk_window_kit_resize(false);
+        SDL_SetWindowSize(win, 3 * uw, 3 * uh);
+        break;
+    case 10: if (fit_waiting(600)) break;
+        scale = 2; draw_picture();
+        break;
+    case 11: if (fit_waiting(1200)) break;
+        window_is("twice the step", 2 * uw, 2 * uh);
+        CHECK(rrhk_window_fit_state(NULL, NULL) == 1);              /* 1x of the doubled picture */
+        scale = 1; draw_picture();
+        rrhk_window_kit_resize(false);
+        SDL_SetWindowSize(win, k0 * uw, k0 * uh);                           /* the next runs open at the size they always had */
+        break;
+    case 12: if (fit_waiting(500)) break;
+        stop = true; break;
+    default: break;
+    }
+}
+/* D63: a new picture shape of the same height keeps the multiple: a machine opened at 16:9 (its option read back) gets the largest
+ * multiple of that picture its opening height holds, then the same multiple of its 4:3 picture when the option goes back. */
+static void window_shape_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    SDL_Window *win = rrhk_window();
+    static int k;
+    int w = 0, h = 0;
+    switch (step++) {
+    case 0: if (fit_waiting(900)) break;
+        CHECK(ui->widescreen == 1);
+        k = rrhk_window_fit_state(NULL, NULL);
+        SDL_GetWindowSize(win, &w, &h);
+        CHECK(k >= 1 && w % k == 0 && h % k == 0);
+        window_is("opened at 16:9", w, h);
+        CHECK(abs(w * 9 - h * 16) <= 16 * k);
+        ui->widescreen = 0;
+        break;
+    case 1: if (fit_waiting(1200)) break;
+        SDL_GetWindowSize(win, &w, &h);
+        window_is("back to 4:3, the same multiple", w, h);
+        CHECK(rrhk_window_fit_state(NULL, NULL) == k && w * 3 == h * 4);
         stop = true;
         break;
     default: break;
@@ -2406,15 +2564,23 @@ static void computer_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     rrhk_menu_line(ctx, y, rr_tr("Tab: game / computer shortcuts"));
     rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Ctrl+Alt+K: keyboard only (F1-F10 in game)", "Ctrl+Alt+K : clavier seul (F1-F10 au jeu)"));
 }
+/* The NES's own F1 lines (rrhk_nes.c, as they are): its F5 line, half a line (Arthur, 7 December 2026), and its two control lines. */
+static void nes_lines(int slot, const char **lines, int *count) { if (slot == 0) lines[(*count)++] = rr_tr("F5  Flicker reduction"); }
+static void nes_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
+    (void)ui;
+    rrhk_menu_line(ctx, y, rrhk_tr("NES: arrows + S/D; Enter Start", "NES : fleches + S/D; Entree Start"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Shift Select; two controllers", "Maj Select; deux manettes"));
+}
+static int shot_second_language = 4;     /* German; French for the NES's page */
 static void help_shot_script(void) {
     RrhkUi *ui = rrhk_ui();
     char name[96];
     switch (step++) {
     case 0: SDL_SetWindowSize(rrhk_window(), 1920, 1080); ui->menu = RRHK_MENU_HELP; break;      /* F1, or a computer's Ctrl+F1 */
     case 4: case 9:
-        snprintf(name, sizeof name, "help-%s-%s.bmp", shot_name, step == 5 ? "en" : "de");
+        snprintf(name, sizeof name, "help-%s-%s.bmp", shot_name, step == 5 ? "en" : shot_second_language == 1 ? "fr" : "de");
         save_window(name);
-        if (step == 5) { rr_language_set(4); ui->language = 4; }        /* German */
+        if (step == 5) { rr_language_set(shot_second_language); ui->language = shot_second_language; }
         break;
     case 10: rr_language_set(0); ui->language = 0; key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); break;
     case 13: snprintf(name, sizeof name, "help-%s-en-end.bmp", shot_name); save_window(name); key(SDL_SCANCODE_ESCAPE); break;
@@ -2847,9 +3013,9 @@ static void null_picture_script(void) {
         if (graphics_page) CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 1);
         return;
     }
-    /* every look of F3 (G9: RR_MENU_LOOKS - 1, no LCD here; on the F3 page no xBR nor Scale2x either), three presents or more each:
+    /* every look of F3 (G9: RR_MENU_LOOKS - 2, no LCD look here; on the F3 page no xBR nor Scale2x either), three presents or more each:
      * NULL, then 0 x 0 */
-    const int CYCLE = graphics_page ? RR_MENU_LOOKS - 3 : RR_MENU_LOOKS - 1, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2;
+    const int CYCLE = graphics_page ? RR_MENU_LOOKS - 4 : RR_MENU_LOOKS - 2, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2;
     if ((s >= 1 && s < FIRST) || (s > FIRST && s < SECOND)) { if ((s - (s > FIRST)) % 4 == 0) next_filter(); return; }
     if (s == FIRST || s == SECOND) {
         CHECK(ui->filter == null_filter);                       /* back to the first one */
@@ -3476,15 +3642,17 @@ static void set_env(const char *name, const char *value) {
 static void begin(void (*next)(void)) { script = next; step = 0; stop = false; apply_count = 0; }
 
 /* Arthur, 7 December 2026: every way through the looks follows F3's one table (retro_menu.h), in both directions where it has
- * two: F3 itself, the options' Filter row (F3 Filter, or the graphics page's Filter), and the « CRT style » row, whose styles
- * come in the order F3 meets them (light, soft, sharp, arcade). On a 2D machine, a handheld with an LCD screen and a 3D machine
- * with a graphics page (F3 opens it there). The walk expected is worked out here from the table and the machine. */
+ * two: F3 itself, the options' Filter row (F3 Filter, or the graphics page's Filter), the « CRT style » row, whose styles come in
+ * the order F3 meets them (light, soft, sharp, arcade), and on a handheld the « LCD style » row (the soft screen, the real one,
+ * then the grid). On a 2D machine, a handheld with an LCD screen and a 3D machine with a graphics page (F3 opens it there). The
+ * walk expected is worked out here from the table and the machine; each run ends where it began. */
 static const RrhkMachine *order_machine;
 typedef struct { int kind, row, dir, moves; } OrderPhase;     /* kind 0: the F3 key, 1: a Filter row, 2: the CRT style row, 3: that
-                                                               * row again, to the style the run began with (F3 changed it) */
-static OrderPhase order_phases[7];
-static int order_count, order_at, order_move, order_look, order_style, order_looks_seen, order_styles_seen;
-static int order_start_filter, order_start_style;
+                                                               * row again, to the style the run began with (F3 changed it), 4: the
+                                                               * LCD style row */
+static OrderPhase order_phases[8];
+static int order_count, order_at, order_move, order_look, order_style, order_lcd, order_looks_seen, order_styles_seen;
+static int order_start_filter, order_start_style, order_start_lcd;
 static bool order_offered(int filter) {
     if (filter == RR_FILTER_LCD) return order_machine->lcd_screen;
     return !(order_machine->gfx_option_count > 0 && (filter == 1 || filter == 2));   /* no xBR nor Scale2x with a graphics page */
@@ -3493,11 +3661,18 @@ static int order_next_look(int look, int dir) {
     do look = (look + (dir < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS; while (!order_offered(rr_menu_look_filter(look)));
     return look;
 }
+static int order_next_in(const int *order, int count, int style, int dir) {
+    int at = 0;
+    while (at < count - 1 && order[at] != style) ++at;
+    return order[(at + (dir < 0 ? count - 1 : 1)) % count];
+}
 static int order_next_style(int style, int dir) {
     static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE};
-    int at = 0;
-    while (at < RR_CRT_STYLES - 1 && order[at] != style) ++at;
-    return order[(at + (dir < 0 ? RR_CRT_STYLES - 1 : 1)) % RR_CRT_STYLES];
+    return order_next_in(order, RR_CRT_STYLES, style, dir);
+}
+static int order_next_lcd(int style, int dir) {
+    static const int order[RR_LCD_STYLES] = {RR_LCD_SOFT, RR_LCD_REAL, RR_LCD_GRID};
+    return order_next_in(order, RR_LCD_STYLES, style, dir);
 }
 static void look_order_script(void) {
     RrhkUi *ui = rrhk_ui();
@@ -3515,8 +3690,9 @@ static void look_order_script(void) {
         order_phases[order_count++] = (OrderPhase){2, style_row, 1, RR_CRT_STYLES};
         if (page) order_phases[order_count++] = (OrderPhase){2, style_row, -1, RR_CRT_STYLES};
         order_phases[order_count++] = (OrderPhase){3, style_row, 1, 0};
+        if (order_machine->lcd_screen) order_phases[order_count++] = (OrderPhase){4, RRHK_KEY_LCD_STYLE, 1, RR_LCD_STYLES};
         order_at = 0; order_move = -1; order_looks_seen = order_styles_seen = 0;
-        order_start_filter = ui->filter; order_start_style = ui->crt_style;
+        order_start_filter = ui->filter; order_start_style = ui->crt_style; order_start_lcd = ui->lcd_style;
         if (ui->menu) key(SDL_SCANCODE_ESCAPE);
         return;
     }
@@ -3524,22 +3700,24 @@ static void look_order_script(void) {
         int moves = 0;
         for (int i = 0; i < order_count; ++i) moves += order_phases[i].moves;
         CHECK(ui->menu == 0 && order_looks_seen + order_styles_seen == moves);     /* every move was checked */
-        CHECK(ui->filter == order_start_filter && ui->crt_style == order_start_style);
+        CHECK(ui->filter == order_start_filter && ui->crt_style == order_start_style && ui->lcd_style == order_start_lcd);
         stop = true;
         return;
     }
     OrderPhase *phase = &order_phases[order_at];
     if (order_move > 0) {           /* what the last move gave */
         const int filter = rr_menu_look_filter(order_look), style = rr_menu_look_style(order_look);
-        const bool ok = phase->kind >= 2 ? ui->crt_style == order_style && ini(L"Test3D.Video", L"crt_style") == order_style
-                                         : ui->filter == filter && (style < 0 || ui->crt_style == style);
+        bool ok;
+        if (phase->kind == 4) ok = ui->lcd_style == order_lcd && ini(L"Test3D.Video", L"lcd_style") == order_lcd;
+        else if (phase->kind >= 2) ok = ui->crt_style == order_style && ini(L"Test3D.Video", L"crt_style") == order_style;
+        else ok = ui->filter == filter && (style < 0 || (filter == RR_FILTER_LCD ? ui->lcd_style : ui->crt_style) == style);
         CHECK(ok);
-        if (!ok) fprintf(stderr, "look order: phase %d move %d: filter %d style %d, expected filter %d style %d\n", order_at, order_move,
-                         ui->filter, ui->crt_style, phase->kind >= 2 ? ui->filter : filter, phase->kind >= 2 ? order_style : style);
+        if (!ok) fprintf(stderr, "look order: phase %d move %d: filter %d crt %d lcd %d, expected look %d (filter %d style %d) crt %d lcd %d\n",
+                         order_at, order_move, ui->filter, ui->crt_style, ui->lcd_style, order_look, filter, style, order_style, order_lcd);
         if (phase->kind >= 2) ++order_styles_seen; else ++order_looks_seen;
     }
     if (order_move < 0) {           /* the phase's start: the F3 key in play, or the options list on the row */
-        order_look = rr_menu_look_at(ui->filter, ui->crt_style); order_style = ui->crt_style;
+        order_look = rr_menu_look_at(ui->filter, ui->crt_style, ui->lcd_style); order_style = ui->crt_style; order_lcd = ui->lcd_style;
         if (phase->kind == 3)
             for (int style = order_style; style != order_start_style && phase->moves < RR_CRT_STYLES; style = order_next_style(style, 1)) ++phase->moves;
         if (phase->kind == 0) { if (ui->menu) key(SDL_SCANCODE_ESCAPE); }
@@ -3552,8 +3730,14 @@ static void look_order_script(void) {
         ++order_at; order_move = -1;
         return;
     }
-    if (phase->kind >= 2) order_style = order_next_style(order_style, phase->dir);
-    else { order_look = order_next_look(order_look, phase->dir); if (rr_menu_look_style(order_look) >= 0) order_style = rr_menu_look_style(order_look); }
+    if (phase->kind == 4) order_lcd = order_next_lcd(order_lcd, phase->dir);
+    else if (phase->kind >= 2) order_style = order_next_style(order_style, phase->dir);
+    else {
+        order_look = order_next_look(order_look, phase->dir);
+        const int style = rr_menu_look_style(order_look);
+        if (style >= 0 && rr_menu_look_filter(order_look) == RR_FILTER_LCD) order_lcd = style;
+        else if (style >= 0) order_style = style;
+    }
     if (phase->kind == 0) { CHECK(ui->menu == 0); key(SDL_SCANCODE_F3); }
     else key(phase->dir < 0 ? SDL_SCANCODE_MINUS : SDL_SCANCODE_RETURN);
     ++order_move;
@@ -3910,6 +4094,10 @@ int main(int argc, char **argv) {
     begin(stretched_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 3);
+    /* 5a bis. D63: the picture fills the window, the window takes its shape when resized */
+    begin(window_fit_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 13);
     /* 5b. D45: Alt+Enter. */
     plain.settings_loaded = NULL; plain.keyboard_pad = keyboard_pad;
     CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"0", rrhk_ui()->ini_file));      /* (the runs before used F4); no mode: the pixel-perfect one */
@@ -4076,6 +4264,10 @@ int main(int argc, char **argv) {
     begin(widescreen_again);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 2);
+    /* D63: the window takes the picture's shape when that shape changes (16:9 read back at the opening, then 4:3) */
+    begin(window_shape_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 2);
     plain.widescreen = false;
     /* 13. 1.7.6: clearing any binding, Restore defaults. */
     begin(clear_script);
@@ -4240,6 +4432,10 @@ int main(int argc, char **argv) {
         computer.machine_fkeys = 10;                /* R26: F1-F10 the computer's, Retro-Recomp's keys under Ctrl (an Amiga) */
         computer.gfx_options = NULL; computer.gfx_option_count = 0;
         shot_name = "computer"; begin(help_shot_script); CHECK(rrhk_main(&computer, "Capabilities", 2) == 0);
+        RrhkMachine nes = full;      /* the kit's page with the NES's own lines, English and French */
+        nes.help_lines = nes_lines; nes.help_controls = nes_controls; nes.gfx_options = NULL; nes.gfx_option_count = 0;
+        shot_name = "nes"; shot_second_language = 1; begin(help_shot_script); CHECK(rrhk_main(&nes, "Capabilities", 2) == 0);
+        shot_second_language = 4;
     }
     if (stick) SDL_JoystickClose(stick);
     SDL_Quit();

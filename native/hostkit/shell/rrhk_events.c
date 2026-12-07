@@ -220,12 +220,13 @@ bool rrhk_set_filter(RrhkRun *run, int filter) {
  * next (step 1) or previous (-1) one this machine offers, a CRT look with its style. False when the picture's texture fails. */
 bool rrhk_step_look(RrhkRun *run, int step) {
     const RrhkMachine *m = run->machine;
-    int look = rr_menu_look_at(rrhk.filter, rrhk.crt_style);
+    int look = rr_menu_look_at(rrhk.filter, rrhk.crt_style, rrhk.lcd_style);
     for (int turn = 0; turn < RR_MENU_LOOKS; ++turn) {
         look = rr_menu_look_step(look, step, m->lcd_screen);
         if (rrhk_filter_offered(rr_menu_look_filter(look))) break;
     }
-    rrhk_crt_style_set(rr_menu_look_style(look));
+    if (rr_menu_look_filter(look) == RR_FILTER_LCD) rrhk_lcd_style_set(rr_menu_look_style(look));
+    else rrhk_crt_style_set(rr_menu_look_style(look));
     return rrhk_set_filter(run, rr_menu_look_filter(look));
 }
 
@@ -345,6 +346,8 @@ void rrhk_speed_combos(void) {
 
 /* The speed events that come before everything else, so that a key released in a menu or a lost window never stays held. */
 static void speed_event(const SDL_Event *event) {
+    /* D63: another display, another usable area: the window snaps again (whatever Sync to display does below) */
+    if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED) rrhk_window_display_changed();
     const SDL_Scancode pressed = event->type == SDL_KEYDOWN || event->type == SDL_KEYUP ? event->key.keysym.scancode : SDL_SCANCODE_UNKNOWN;
     if (event->type == SDL_KEYUP && pressed == fast_key) { rrhk.fast_hold &= ~HOLD_KEY; fast_key = SDL_SCANCODE_UNKNOWN; }
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && rrhk_kit_press(pressed, event->key.keysym.mod) == RRHK_KIT_FAST &&
@@ -361,6 +364,9 @@ static void speed_event(const SDL_Event *event) {
              !rrhk.menu && rrhk_rewind_on() && sound_keys_open() && !rrhk_options_component(pressed, -1)) {
         rrhk.rewind_hold |= HOLD_KEY; rewind_key = pressed;
     }
+    /* D63: the window resized by the player takes the picture's shape (no band); RESIZED is the player's or the system's */
+    else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_RESIZED)
+        rrhk_window_resized(SDL_GetWindowFromID(event->window.windowID));
     /* 1.7.7 (D30): another display, another refresh: measured again, the decision said again */
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED && rrhk_sync.active) {
         rrhk_sync.remeasure = true; rrhk_sync.announce = true;
@@ -686,4 +692,5 @@ void rrhk_poll_events(RrhkRun *run) {
             else if (enter) rrhk.capturing = 1;
         }
     }
+    rrhk_window_fit_tick(run->win);      /* D63: the window takes the picture's shape once a resize is over */
 }

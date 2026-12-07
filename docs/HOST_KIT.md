@@ -844,6 +844,20 @@ X68000 too, without asking again**.
       keeps a share of the last one shown (TFT 1/4, STN 0.45, DMG 1/2), once per game frame (`rrhk_video.c` `lcd_response`,
       a buffer of the kit's; the machine's picture is only read). It is drawn by stage 1 on every renderer (an overlay per
       size and a boost), so the LCD looks need no pass of their own. The grid is unchanged and has no slow response.
+    * **Soft screen** (`lcd_style` 2; Arthur, 7 December 2026: the real screen was « vachement hardcore », its tint and its
+      clipped boost damaging the colours). Each panel has a soft screen, its own row of `rr_lcd_panels` (a panel key: the
+      panel + `RR_PANELS`, `rr_lcd_kind` gives the panel back): about 30 % of the former real screen's matrix, columns and
+      slow response, with a small boost giving the light back, the colours almost untouched (Arthur's pick C of three). The
+      real screen of the colour panels was calmed the same day, still the strongest: TFT matrix 0.60, columns 0.84, boost 40
+      (were 0.50, 0.68, 110), half the tint; STN in the same proportions; DMG unchanged. The light kept depends on the picture,
+      because the boost clips the light parts. At three window pixels a cell, the mean of the shell's own drawing against the
+      plain picture (`.build/lcd-soft`): on Mario Kart Super Circuit's title screen, the real screen 70 % before and 77 % now,
+      the soft screen 93 % (the figures Arthur was shown); on white, 57 %, 70 % and 86 %; on mid grey, 81 %, 80 % and 96 %.
+      The review's 73 % and 89 % were the table's own reckoning for white, without the clipped boost. F3 walks the soft screen, then the real one (`retro_menu.h`: an LCD look sets its LCD style
+      as a CRT look its CRT style); the « LCD style » row goes soft screen, real screen, grid (`rr_menu_style_step`, from the
+      same table). The grid stays a choice of the row; F3 walks the table as it is and sets the soft or the real screen when it
+      reaches the LCD look, a saved grid included (Arthur, 7 December 2026: the plain order rather than a special case).
+      `lcd_style` 2 is unknown to an earlier export, which shows the real screen.
     * F3's notice names the look with its style (« CRT curved - Arcade »). Presentation only, as before: the session
       self-test now runs its look scenario in the arcade style. `RETRORECOMP_HOST_TEST_CRT_STYLE` and `_LCD_STYLE` set a
       hidden-window test run's styles. Checks: `tools/crt_look_selftest.py` (the soft numbers are the merged ones, each style
@@ -1444,11 +1458,13 @@ X68000 too, without asking again**.
   the way back 1.5 s after the first frame that showed it).
   Not tried on a real screen yet: a change of mode makes the screen go black a moment, so never while Arthur works; X11 leaves a
   changed mode behind after a crash (to look at with a Linux proof).
-* <a id="d56"></a>**D56 — The F1 page: the function first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
-  6 December 2026). The head is centred, RETRO-RECOMP in block letters and
-  « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « Function [key] » (G4: the key's cap at the end), two
+* <a id="d56"></a>**D56 — The F1 page: the key first, what this game has, the version at the foot** (Arthur's G11, sheet en-jeu/03,
+  6 December 2026; the key first since 7 December 2026, Arthur on a NES's page: « F1 Help », « Shift+F1 Restart »; the options list
+  keeps its rows' name first, the key at the end). The head is centred, RETRO-RECOMP in block letters and
+  « Help » under it (`rrhk_menu_title`, G3). Each key of the page is an item « [key] Function », two
   items a line in two columns; an item wider than a column takes the whole line and the next narrow one fills a line left with a
-  free column. The lines keep their catalogue form (« F5  Reduce sprite flicker », several keys joined by « | »), so the machines'
+  free column; the items stay short enough for half a line in the five game languages (« F5  Flicker reduction », its state on the
+  options list). The lines keep their catalogue form (« F5  Flicker reduction », several keys joined by « | »), so the machines'
   `help_lines` and their translations are read as before. Under the keys, **IN THIS GAME** (only when there is something to say):
   each gun the game reads and what aims it now, the wheel and the pedals of a cabinet (D50, `rrhk_special_now`), where the coins go
   (player 1's key and button of the control named « Coin ») and, on a computer, « Whole keyboard to the game: Ctrl+Alt+K »
@@ -1636,6 +1652,42 @@ X68000 too, without asking again**.
   when empty, the page's notice drawn on its hint line, no Saves on a `state_deferred` machine, a packed state whose size its file
   could not give refused, F1 over the page). The page is drawn in the 66 % panel (D57) and says its own notices on its last line
   while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
+* <a id="d63"></a>**D63 — In a window, the picture fills it, at whole pixels** (Arthur, 7 December 2026, Mario Kart Super Circuit
+  in a 1041 x 661 window: « quand je suis en mode fenetre ... le jeu colle a la fenetre ... sur toutes les consoles ... si je resize la
+  fenetre, ca marche, mais j'ai toujours ce bord »; his choice among three: the window fitted to the game; then: the nearest
+  pixel-perfect size). In the window the picture keeps the whole pixels of D2, placed as full screen's Pixel mode places it (the
+  same rule in both, computers' non-square pixels included), and the **window is sized to a whole multiple of it**, so the picture
+  fills it with no band:
+  * **the sizes** are found by asking the placement itself (`placed_mode`, mode 0): its rectangle in a very large output and in one a
+    pixel short of it give the step (the picture at 1x); each multiple that the screen's usable area holds (the frame counted) is a
+    size, the smallest output that gives it (a Master System keeping its scale from its full 256 columns while a game blanks the left
+    one: that column is counted, a few pixels of band then remain on its sides);
+  * **after the player's resize**, once it is over: `SDL_WINDOWEVENT_RESIZED` only notes that one happened, the frame loop snaps the
+    window 250 ms after the last one, on its real size (`SDL_GetWindowSize`, never an event's payload: Windows queues a drag's
+    events, each with the dragged side moved and the other at its start). The side that moved most against the size the window
+    had settled at before the drag (a corner: the larger change) chooses the nearest multiple; never under 1x; when the next one
+    does not fit, the largest that does;
+  * **when the picture's shape changes** (a game's own video mode, the Master System crop, the 16:9 option), once the new shape has
+    held half a second: the multiple of the new picture nearest the window's height (the same multiple when the picture's height is
+    the same: a Mega Drive at 256 or 320, 16:9; a picture twice as tall, a PlayStation's 640 x 480, half as many, so the window
+    keeps its size);
+  * **at the opening**, the largest multiple whose height the opening size holds;
+  * moved back inside the usable area when it would pass its edge;
+  * **on another screen** (`SDL_WINDOWEVENT_DISPLAY_CHANGED`), the multiple nearest its height that this one holds;
+  * the refit key is the picture's shape **and its step at 1x**, so an interlaced mode (the same shape, twice the step: a PlayStation,
+    a Mega Drive) refits too; the window's minimum is lowered to 1x where a machine set a larger one (the computers' 400 x 340);
+  * the sizes are output pixels turned into the window's own units (a scaled Wayland or macOS screen: two output pixels to one);
+  * a drag that pauses with the button still held (systems that send a drag's events live) is not snapped until it is let go.
+  The kit's own sizes are kept as they are (a remembered size, back from full screen, a computer's `player.cfg`):
+  `rrhk_window_kit_resize` makes the RESIZED events they bring only record the size. A picture larger than the usable area at 1x
+  is not snapped. Nothing changes in full screen, in a maximised window (its size is the screen's: bands remain on two sides), or in
+  a test run at a fixed size (`RETRORECOMP_HOST_TEST_WINDOW`); a window snapped to half the screen by Windows is resized to a
+  multiple (and so leaves the snap) once the snap's resize is over. **Proof:** the capabilities self-test, `window_fit_script`
+  (drags played as Windows reports them, a 320 x 240 picture: from 2x, the right edge past half a step to 3x, 960 x 720; the bottom
+  edge to 2x; a corner to 3x; past the screen, the largest multiple a 1024 x 768 area holds, 3x; below 1x, 1x; a size the kit sets
+  kept as it is) and `window_shape_script` (16:9 read back at the opening: 854 x 480, 2x; back to 4:3: 640 x 480, the same 2x), the
+  picture filling the window each time; then another screen (back to the nearest multiple), 1x under a larger minimum, twice
+  the step (a 3x window to 1x of the doubled picture). The scaled screens and the held button are not reached by the self-test.
 * <a id="d62"></a>**D62 — The reticle, the same size on every screen** (Arthur, 7 December 2026, Shooting Gallery: « tiny »; « the same size on screen on every machine
   that has a gun, whatever its resolution »; « from 3 pixels long, 2 wide »). `rrhk_reticle_size` (`rrhk_pointer.c`): the arms are a share of the height the picture is
   shown at, 7.4 thousandths a step of the gun page's Size row (its default 3: 2.2 %, 24 screen pixels on a 1080-line picture; 1 is 8, 12 is 96), never the machine's
@@ -2193,7 +2245,7 @@ Divergences, for this family:
 | 4 audio open flags and period | **pending**: the stereo ring opens as before (48,000 Hz, 256 samples, format and frequency change allowed) |
 | 5 callback ring | decided (D5): it was one; see above for the two implementations |
 | 6, 7, 8 Windows set, vsync, window rectangle | decided (D3), **applied to every kit console** in this phase: the hints of the Master System host (render scale, XInput, per-monitor DPI — on a Windows display scaled above 100 % a kit window is no longer enlarged by Windows, so it opens physically smaller than in 1.6.2 at the same integer scale, a visible change on every kit console, Direct3D 11 and the joystick thread on Windows, the vsync hint elsewhere) before `SDL_Init`, the renderer line on stderr, the window position and size kept when going fullscreen and back and across a restart of the guest. F4 from Pixel to Fit no longer calls `SDL_SetWindowFullscreen` (it was a no-op). Not persisted across runs (open question 7). Not measured on a real display |
-| 9 integer scaling | decided (D2), **applied to every kit console** in this phase: whole pixels, centred, in the window and in Pixel mode; only Fit stretches (to the largest size that keeps the aspect). The Master System and the Game Gear already did it (their own `game_rect` keeps its scale from the full picture when a game blanks the left column). The X68000's own placement follows the rule in the window too. **Opening size:** so that a game does not open smaller with borders (the Mega Drive engine reports 256 until its first frame, most games are 320 wide: 768 x 672 would show them at 2x), the window opens at the largest integer multiple of the machine's native picture that fits comfortably in the display's usable area (`opening_size` in `rrhk_main.c`; a machine states its usual picture with `open_width`/`open_height`, the Mega Drive 320 x 240; one whose size is already an exact multiple of the picture it reports keeps it, as every other console, the Master System and the Game Gear do). A remembered window rectangle wins, and resizing keeps the whole-pixel rule |
+| 9 integer scaling | decided (D2), **applied to every kit console** in this phase: whole pixels, centred, in the window and in Pixel mode; only Fit stretches (since [D63](#d63) the window is sized to a whole multiple of the picture, so it fills it) (to the largest size that keeps the aspect). The Master System and the Game Gear already did it (their own `game_rect` keeps its scale from the full picture when a game blanks the left column). The X68000's own placement follows the rule in the window too. **Opening size:** so that a game does not open smaller with borders (the Mega Drive engine reports 256 until its first frame, most games are 320 wide: 768 x 672 would show them at 2x), the window opens at the largest integer multiple of the machine's native picture that fits comfortably in the display's usable area (`opening_size` in `rrhk_main.c`; a machine states its usual picture with `open_width`/`open_height`, the Mega Drive 320 x 240; one whose size is already an exact multiple of the picture it reports keeps it, as every other console, the Master System and the Game Gear do). A remembered window rectangle wins, and resizing keeps the whole-pixel rule |
 | 10 pad slots | decided (D11), applied: Automatic by default and a Gamepad row per player; the first-player preference (`[Manettes] premier_joueur`) is ignored and the C swap is gone |
 | 11 autofire notice | decided (D10), applied: "Autofire ON" / "Autofire OFF" from the catalogue; the "Tir auto" toast retires |
 | 12 F8/F9 deferred | decided (D6): the Master System already asked the guest for a state at a safe boundary; the kit now owns the request and its notices (they say "Quick state saved / loaded", and one message for a state that cannot be loaded) |
