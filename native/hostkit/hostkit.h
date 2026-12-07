@@ -506,13 +506,22 @@ typedef struct RrhkMachine {
     bool (*session_mouse)(RrhkPointer *mouse);
     /* G10 (Arthur, 6 December 2026): Precision mode, the machine's exact paths instead of its shortcuts (rule 13: each optimised
      * piece keeps its exact version, selectable), never undoing an unlock (CPU multipliers, extra sprites, the speed keys, the
-     * graphics rows stay their own rows). set -1 reads it; 0 or 1 sets it, kept by the machine, and returns the value now. Only a
-     * machine whose exact paths are selectable sets it (docs/HOST_KIT.md D57); NULL: no Precision row. */
+     * graphics rows stay their own rows). Returns the value now. `set`:
+     *   -1     reads it;
+     *    0, 1  sets it AND keeps it (the machine saves it for the next start): the row's press, alone or by a match's host;
+     *    2, 3  sets 0 or 1 for this run only and NEVER saves it: the kit applies the host's value so in a multiplayer session
+     *          (RRHK_PRECISION_MATCH + value), on every seat, so that a guest's own saved choice is unchanged after the match.
+     * In a session the kit carries the host's value as its own line « precision=0|1 » among the run-changing options (session
+     * ABI 9's text, no new field): the guests' row is faded and says « Set by the host in multiplayer », and the host's change
+     * starts the match again for everyone. It is not in the engine identity. Only a machine whose exact paths are selectable
+     * sets it (docs/HOST_KIT.md D57); NULL: no Precision row. */
     bool (*precision)(int set);
     /* The coins of a control named « Coin » count now (the F1 page's « Coins: » line, G11). NULL: they do; the Neo Geo as an AES
      * console says false (its Coin drives nothing there). */
     bool (*coin_slot)(void);
 } RrhkMachine;
+
+#define RRHK_PRECISION_MATCH 2       /* RrhkMachine.precision(RRHK_PRECISION_MATCH + value): this run only, never saved */
 
 /* The loop of every windowed game: returns the process exit status. */
 int rrhk_main(const RrhkMachine *machine, const char *title, int scale);

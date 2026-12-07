@@ -2497,14 +2497,16 @@ static void precision_script(void) {
         break;
     case 2: {
         CHECK(precise == 0 && !strcmp(ui->status, "Precision mode OFF"));
-        {   /* review S4: in a match no seat changes it alone (a guest: the host's; the host: not yet, until a machine sets it) */
+        {   /* in a match the host's press is kept as alone (the session's option check then relaunches the match for everyone,
+             * tools/hostkit_session_selftest.py « precision »); a guest's is refused there, with the session's own state */
             rrhk_session_on = true;
             rrhk_option_select(rrhk_option_index(RRHK_KEY_PRECISION));
             SDL_Event enter; SDL_zero(enter);
             enter.type = SDL_KEYDOWN; enter.key.state = SDL_PRESSED; enter.key.keysym.scancode = SDL_SCANCODE_RETURN;
             CHECK(rrhk_option_page_event(NULL, &enter) == -1);
             rrhk_session_on = false;
-            CHECK(precise == 0 && !strcmp(ui->status, "Not during a multiplayer game"));
+            CHECK(precise == 1 && !strcmp(ui->status, "Precision mode ON"));
+            precision(0);
         }
         /* review S1: 60 to 75 % of the window where a whole unit lands there (1080p 71 %, 1440p 67 %, 2160p 62 %, 1366 x 768
          * 75 %); 1280 x 720 has none (2 is 53 %, 3 is 80 %): the nearest, 2; a window of 2 or less keeps its own */
