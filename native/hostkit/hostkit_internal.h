@@ -147,7 +147,7 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
 #define RRHK_PANEL_PERCENT 66
 
-/* D54 (rrhk_refresh.inc): « Screen refresh: the desktop's / the game's », in full screen, for every game of this PC. */
+/* D54 (rrhk_refresh.inc): « Full screen: Borderless / Real (the game's rate) », for every game of this PC. */
 #define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
 int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out);
 bool rrhk_refresh_game(void);             /* the row says « the game's » */

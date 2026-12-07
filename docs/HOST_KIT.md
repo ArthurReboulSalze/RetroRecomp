@@ -1350,7 +1350,7 @@ X68000 too, without asking again**.
     one after a copy was loaded: a load put the PPU back but not the raster journal the picture is drawn from (the sprite-overflow
     flags the drawing walk writes came from the same wrong field). Since the SNES fix (`rr_sn_raster_rebase`, « Super Nintendo: the
     first picture after a state load » in UPGRADES) the same smoke shows 0 differing pictures, and `rrhk_snes.c` offers rewind.
-* <a id="d54"></a>**D54 — Screen refresh: the desktop's or the game's** (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
+* <a id="d54"></a>**D54 — Full screen: borderless or real (the game's rate)** (first named « Screen refresh: the desktop's or the game's ») (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
   row name B; renamed on 7 December 2026 after Arthur looked for it in vain on Alex Kidd). An options row of the Graphics part, right
   after F4 Display, « Full screen: Borderless / Real (the game's rate) » (until then « Screen refresh: The desktop's / The game's »),
   offered on every machine with the kit, one choice for every game of this PC
@@ -1371,7 +1371,7 @@ X68000 too, without asking again**.
   frames of a window neither hidden nor minimised and holding the keyboard count: SDL 2 stamps an event when it pumps it, not when it
   was pressed, so what was pressed during the black screen of the change is dropped, a key already down then counts only once let
   go and pressed again, a repeat and a modifier alone (Alt, Ctrl, Shift, the Windows key) never count. Escape, F4, Alt+Enter and
-  Alt+F4 mean « the desktop's rate, now » at any moment, say it (« Screen refresh: back to the desktop's rate ») and then do what
+  Alt+F4 mean « the desktop's rate, now » at any moment, say it (« Full screen: back to borderless ») and then do what
   they always do (Alt+F4 only closes the window: it no longer cycles a display mode on the way out); only another key or a pad
   button keeps the mode. While the question is up the machine waits as behind a menu: no pad word, no key, the computers' player
   blocked (their mouse's movement drained), the pad's speed, rewind and quick-state combinations closed; so no press made for it
