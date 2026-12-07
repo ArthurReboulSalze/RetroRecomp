@@ -1126,6 +1126,23 @@ A Super Nintendo game plays the MSU-1 music and data of the player's own pack ([
   effect any more.
 - A game that is up to date gets its pack too: run its conversion again with the pack beside the ROM, and only the files are placed.
 
+## The disc machines: a zipped CUE sheet and its BIN files (next release)
+
+- **A disc kept zipped is read.** A ZIP holding one `.cue` and the `.bin` files it names (« AX-101 (Japan).zip ») is now a disc
+  of the PlayStation, the PC Engine CD, the Mega-CD or the CD-i, recognised by what it holds, as the same disc unzipped.
+  Before, such a ZIP was refused as an unknown cartridge.
+- **One reader for every disc machine** (`retrorecomp/disc_zip.py`). It unpacks the sheet and the files it names into the data
+  folder (`datas/unzipped-discs/`), never beside the player's file. The copy is reused while the ZIP is unchanged, and the
+  least recently used copies are removed past 8 GiB. A ZIP with several sheets, a sheet naming a file the ZIP does not hold,
+  an encrypted member or a damaged one is refused with its reason.
+- **The same game as unzipped.** The machine reads the unpacked sheet with its usual reader, so the disc's identity, its paths
+  and its report key are those of the same disc as a loose `.cue`.
+- **A ZIP without a `.cue` is read as before** (cartridges, romsets, disks, adventure folders), and so is a ZIP that holds
+  other files than a disc's tracks and notes (an adventure's folder with a CD image in it): nothing is unpacked for it.
+- **Stamps.** The game stamps of the PlayStation, the PC Engine CD, the Mega-CD and the CD-i move: their profiles and the new
+  module are game inputs of these four machines. No other stamp moves. An existing export of these machines is upgraded at
+  its next conversion, as for any game-stamp change.
+
 ## PC Engine: a patch made for the dump without its copier header (next release)
 
 A HuCard dump with a 512-byte copier header now gives the patch code the cartridge as patch authors keep it: the file

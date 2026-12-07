@@ -30,6 +30,15 @@ QUEUE_CAPTIONS = (('title', 'game'), ('system', 'console'), ('video', 'video_tim
                   ('cover', 'cover'), ('status', 'conversion'))
 
 
+def _zipped_disc(path: Path) -> bool:
+    """A ZIP holding a CUE sheet (disc_zip): read from its directory only; one it refuses is still a disc."""
+    from .disc_zip import DiscZipError, sheet_in
+    try:
+        return sheet_in(path) is not None
+    except DiscZipError:
+        return True
+
+
 def rom_patterns() -> str:
     """The ROM picker's filter: the generic shapes and every profile's own extensions, so a new machine is offered
     without touching this list (1.7.0 missed the Amiga's .lha this way)."""
@@ -410,6 +419,8 @@ class QueueMixin:
         # A CHD is read through the converter's reader, built at its first use under the shared-setup lock, which a paused
         # conversion may hold: never on the window's thread, always on the scan's worker (the Pause's fourth review, N1).
         slow = slow or any(path.suffix.lower() == '.chd' for path in paths)
+        # A zipped disc is unpacked before it is recognised (disc_zip): never on the window's thread either.
+        slow = slow or any(path.suffix.lower() == '.zip' and _zipped_disc(path) for path in paths)
         if len(paths) <= 8 and not slow and not any(path.is_dir() for path in paths):
             before = len(self.items)
             self.add_paths(paths)
