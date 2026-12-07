@@ -863,6 +863,24 @@ class HiddenView(unittest.TestCase):
         self.assertFalse(self.view.search_queue)
         self.assertTrue(self.view.search_stop.is_set())
 
+    def test_the_pad_footer_ends_with_x_and_y_together_for_the_consoles(self):
+        # Arthur, 7 December 2026: « X+Y  Consoles », after the other pad hints; not shown for the keyboard
+        def texts():
+            canvas = self.view.details
+            return [(canvas.coords(item)[0], canvas.itemcget(item, 'text')) for item in canvas.find_all()
+                    if canvas.type(item) == 'text']
+        self.view.details.winfo_width = lambda: 1400
+        self.view.force_pad_hints = True
+        self.view.draw_details()
+        shown = dict((text, x) for x, text in texts())
+        self.assertIn('front_end_consoles', shown)
+        self.assertIn('+', shown)
+        self.assertGreater(shown['front_end_consoles'], shown['front_end_search'])      # after the others, rightmost
+        self.assertLess(shown['+'], shown['front_end_consoles'])
+        self.view.force_pad_hints = False
+        self.view.draw_details()
+        self.assertNotIn('front_end_consoles', [text for _, text in texts()])
+
     def test_u14_the_menu_has_no_columns_items_and_hosts_a_room_instead_of_a_later_network_play(self):
         # Arthur, 6 December 2026: more / fewer covers are on the pad and the strip's tools; network play exists now
         from retrorecomp.netplay.lobby_check import session_capable

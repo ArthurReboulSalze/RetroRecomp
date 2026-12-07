@@ -17,6 +17,9 @@ from .front_end_common import (BADGE_SPIN_MS, BADGE_IDLE_MS, BADGE_STEP, BADGE_D
                                KEEP_PHOTOS, FAVORITES, SEARCH, rounded)
 
 
+CHORD = '&'          # in a footer hint's glyphs: the buttons around it are pressed together (drawn as « + »)
+
+
 class FrontEndDrawing:
     """The layout and drawing of `FrontEndView`."""
 
@@ -518,8 +521,9 @@ class FrontEndDrawing:
             hints = [((self.tr('front_end_key_enter'),), 'front_end_kb_done'),
                      ((self.tr('front_end_key_escape'),), 'front_end_cancel')]
         elif pads:
+            # X and Y together: the consoles menu (Q9), after the others (Arthur, 7 December 2026: « X+Y  Consoles »)
             hints = [(('A',), 'play'), (('B',), 'front_end_back'), (('X',), screen), (('Y',), 'front_end_actions'),
-                     (('L2', 'R2'), 'front_end_density'), (('VIEW',), 'front_end_search')]
+                     (('L2', 'R2'), 'front_end_density'), (('VIEW',), 'front_end_search'), (('X', CHORD, 'Y'), 'front_end_consoles')]
         else:
             hints = [((self.tr('front_end_key_enter'),), 'play'), ((self.tr('front_end_key_escape'),), 'front_end_back'),
                      (('F11',), screen), ((self.tr('front_end_key_space'),), 'front_end_actions'),
@@ -532,6 +536,11 @@ class FrontEndDrawing:
             canvas.create_text(x, height // 2, text=label, anchor='w', font=self.font_hint, fill=COLORS['muted'])
             x -= self.cx(6)
             for glyph in reversed(glyphs):
+                if glyph == CHORD:              # buttons pressed together: a small « + » between their pills
+                    plus = self.font_hint.measure('+')
+                    canvas.create_text(x - plus, height // 2, text='+', anchor='w', font=self.font_hint, fill=COLORS['muted'])
+                    x -= plus + self.cx(3)
+                    continue
                 size = self.pill_size(glyph)[0]
                 self.pill(canvas, x - size, height // 2, glyph, colors.get(glyph))
                 x -= size + self.cx(3)
