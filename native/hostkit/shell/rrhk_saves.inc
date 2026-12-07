@@ -331,7 +331,9 @@ static void saves_history(RrhkRun *r, bool back) {
 
 /* The loop, where F8 and F9 are served: a request of the menu, once the machine is at a safe boundary. */
 static void saves_serve(RrhkRun *r) {
-    if (!saves.ask || resume.closing || !r->machine->state_ready()) return;
+    /* D53: never while a rewind runs (its frames have the side effects off): the request waits for the next frame, where the open
+     * menu has stopped the rewind and the game is as the player left it */
+    if (!saves.ask || resume.closing || rw.active || !r->machine->state_ready()) return;
     const int ask = saves.ask, slot = saves.ask_slot;
     saves.ask = SAVES_ASK_NONE;
     if (!rrhk_saves_offered()) return;
