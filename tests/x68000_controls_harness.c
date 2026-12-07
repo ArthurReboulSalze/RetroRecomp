@@ -7,9 +7,18 @@
 #define main rr_unused_frontend_main
 #define RR_X68K_PAD_KEYS_CHECK 1     /* compile the adapter's reader of a game's reviewed pad keys (Pinball Pinball) */
 #define RR_X68K_SESSION_KEYS_CHECK 1 /* compile what a seat sends in a session (key_places_of), for the layout checks */
+/* The seat's keyboard layout. SDL 2 has no public call to change it, so every layout call of the frontend and its adapter goes
+ * through these two: SDL's own answer, unless a check puts in a layout of its own (seat_layout_on), so that the real code reads
+ * as on a US or an AZERTY seat (independent review of spec/x68-session-keys, 7 December 2026). */
+static SDL_Scancode harness_scan_of(SDL_Keycode key);
+static SDL_Keycode harness_key_of(SDL_Scancode scan);
+#define SDL_GetScancodeFromKey harness_scan_of
+#define SDL_GetKeyFromScancode harness_key_of
 #include "../native/x68000_reference/reference_host.c"
 /* The kit functions the harness drives directly (clang refuses implicit declarations). */
 #include "hostkit/hostkit_internal.h"
+#undef SDL_GetScancodeFromKey
+#undef SDL_GetKeyFromScancode
 #undef main
 static unsigned checks,failures;
 static bool harness_running=true;
@@ -63,6 +72,9 @@ static SDL_Scancode fake_scan_of(SDL_Keycode key){
     int scan;for(scan=1;scan<SDL_NUM_SCANCODES;scan++)if(key_at[scan]==key)return (SDL_Scancode)scan;
     return SDL_SCANCODE_UNKNOWN;
 }
+static int seat_layout_on;
+static SDL_Scancode harness_scan_of(SDL_Keycode key){return seat_layout_on?fake_scan_of(key):SDL_GetScancodeFromKey(key);}
+static SDL_Keycode harness_key_of(SDL_Scancode scan){return seat_layout_on?fake_key_of(scan):SDL_GetKeyFromScancode(scan);}
 static SDL_Scancode printable(unsigned id){return rr_x68k_printable_scan(id,fake_scan_of,fake_key_of);}
 static void sign_place_checks(void){
     layout_us();
@@ -109,13 +121,15 @@ static void sent_by(void(*layout)(void),const SDL_Scancode*down,unsigned count,u
     for(i=0;i<count;i++)state[down[i]]=1;
     key_places_of(state,places,fake_scan_of,fake_key_of);rrhk_keys_pack(places,bits);
 }
-/* The X68000's 320 keys as a seat reads them from the session's keys: as places (session_key), or the old way through the seat's layout. */
+/* The X68000's 320 keys as a seat with this layout reads them from the session's keys, through the frontend's own code with the
+ * seat's layout in place: its session reader (session_key), or the old reading through the seat's layout (key_scan). */
 static void seat_matrix(void(*layout)(void),const Uint8*session,Uint8*matrix,int by_layout){
-    unsigned id,scan;layout();
+    unsigned id,scan;layout();seat_layout_on=1;
     for(id=0;id<320;id++){
-        scan=key_scan_by(id,fake_scan_of,fake_key_of);
+        scan=key_scan(id);
         matrix[id]=(Uint8)(by_layout?scan!=SDL_SCANCODE_UNKNOWN&&session[scan]!=0:session_key(id,session));
     }
+    seat_layout_on=0;
 }
 static void session_layout_checks(void){
     /* « a », « m », « ; », « / », « 1 », Return, the space, the left arrow, the left Shift and the keypad's « - »: where each layout has them */
@@ -130,6 +144,11 @@ static void session_layout_checks(void){
     sent_by(layout_fr,fr,sizeof fr/sizeof fr[0],bits_fr);
     check(!memcmp(bits_us,bits_fr,sizeof bits_us),"session: a QWERTY seat and an AZERTY seat typing the same text send the same keys");
     rrhk_keys_unpack(bits_fr,session);
+    /* the seat's layout reaches the frontend's code: on the AZERTY seat its own reading of « a » is the Q key */
+    layout_us();seat_layout_on=1;right=key_scan(RETROK_a)==SDL_SCANCODE_A;
+    layout_fr();right&=key_scan(RETROK_a)==SDL_SCANCODE_Q&&key_scan(RETROK_m)==SDL_SCANCODE_SEMICOLON;seat_layout_on=0;
+    check(right,"session: the frontend reads a US seat's and an AZERTY seat's own layout (the harness's seat layout)");
+    right=1;
     seat_matrix(layout_us,session,seat_us,0);seat_matrix(layout_fr,session,seat_fr,0);
     check(!memcmp(seat_us,seat_fr,sizeof seat_us),"session: a QWERTY seat and an AZERTY seat give the X68000 the same 320 keys");
     for(i=0;i<sizeof typed/sizeof typed[0];i++)right&=seat_us[typed[i]];
