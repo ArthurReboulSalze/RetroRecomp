@@ -160,8 +160,10 @@ units by their specialists, and until they do a new board of theirs moves every 
 `tests/test_stamp_growth.py` adds a dummy of each kind and compares every other stamp; its Konami board test stays an
 expected failure until Konami has units.
 
-Eleven game inputs remain shared by every machine: `core`, `conversion_common`, `feedback`, `knowledge`, `library`,
-`path_profiles`, `resources`, `systems.hooks`, `systems.lookup` as code, `systems` and `systems.specs` by value (64 before).
+Twelve game inputs remain shared by every machine: `core`, `conversion_common`, `feedback`, `knowledge`, `library`,
+`path_profiles`, `resources`, `systems.hooks`, `systems.lookup` as code, `systems` and `systems.specs` by value (64 before),
+and `native/platform_io.h` (every machine on the player shell compiles it; ScummVM copies an excerpt of `rrhk_input.c` that
+includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
@@ -715,13 +717,15 @@ two owners that were wider than the builds, with no missing stamp found:
 
 - `native/audio_output.inc` (the host's resampling and callback ring) moves from every machine to the banked Z80 chain
   (`shares:z80_main`), the only machines whose adapters include it, beside the stereo filter it includes;
-- eight files of the player shell (`rrhk_events.c`, `rrhk_main.c`, `rrhk_menu.c`, `rrhk_options.c`, `rrhk_pointer.c`,
-  `rrhk_video.c`, `display_settings.h`, `game_options.h`) move from every machine to the machines on the shell (`family:shell`):
-  ScummVM, a standalone player, never compiles them. What it copies of the kit (the CRT looks, the scanlines, the profile
-  switch) stays with every machine, and the excerpt it takes of `rrhk_input.c` is reviewed in the test (`EXCERPTED`).
+- seven files of the player shell (`rrhk_events.c`, `rrhk_main.c`, `rrhk_menu.c`, `rrhk_options.c`, `rrhk_pointer.c`,
+  `rrhk_video.c`, `game_options.h`) move from every machine to the machines on the shell (`family:shell`): ScummVM, a standalone
+  player, never compiles them. What it copies of the kit (the CRT looks, the scanlines, the profile switch, an excerpt of
+  `rrhk_input.c`) stays with every machine, and so does what `rrhk_input.c` includes: `display_settings.h` stays with every
+  machine and ScummVM joins the owners of `platform_io.h`. The test has no exemption.
 
-**Moves:** host stamps only: ScummVM's, and those of the 29 machines that never compiled `audio_output.inc`, within 1.15.0's
-one host-stamp move. Negative control: the CPC's word table under the ColecoVision's owners now fails the test.
+**Moves:** the host stamps of the 29 machines that never compiled `audio_output.inc` (ScummVM's among them) and ScummVM's game
+stamp (`platform_io.h`), within 1.15.0's one move of every stamp, declared in `tests/stamp_moves.json`. Negative control: the
+CPC's word table under the ColecoVision's owners now fails the test.
 
 ## Arcade families: stamp units inside a machine (next release)
 
