@@ -145,8 +145,9 @@ class ConversionMixin:
             options.pop(key, None)
         use_shared = options.pop('use_shared_base', False)
         self.check_firmware(rows, options)
+        # Read here, on Tk's thread: the line's thread that ends the run (BatchSide.finish) never touches a Tk variable.
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
-                'use_shared': use_shared}
+                'use_shared': use_shared, 'pad_light': self.pad_light.get()}
 
     def check_firmware(self, rows, options):
         """What the machines of `rows` need before they convert (BIOS, DSP ROM, Kickstart, IPL): ValueError if missing."""
@@ -1123,7 +1124,9 @@ class BatchSide:
             for folder in {Path(game['executable']).parent for game in record['games']
                            if game['status'] == 'success'}:
                 save_game_language(folder, window.language)
-                save_game_pad_light(folder, window.pad_light.get(), keep=True)   # D61: a choice made in a game's F2 stays
+                # D61: a choice made in a game's F2 stays. The window's choice as the run started (run_settings, Tk's
+                # thread): Tk is never called from this thread (« main thread is not in main loop »)
+                save_game_pad_light(folder, settings.get('pad_light'), keep=True)
             return record
         finally:
             if self.journal is not None:
