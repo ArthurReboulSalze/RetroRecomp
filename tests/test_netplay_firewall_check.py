@@ -3,6 +3,7 @@ controller saying a blocked room once (a stand-in check, no worker)."""
 from pathlib import Path
 import tempfile
 import unittest
+import unittest.mock
 
 from retrorecomp.netplay import adapters, firewall_check as fw
 from retrorecomp.netplay.lobby_client import LobbyController, LobbyModel
@@ -121,6 +122,36 @@ class VerdictTests(unittest.TestCase):
             self.assertNotIn(word, fw.SCRIPT)
 
 
+class SymbolicLinkTests(unittest.TestCase):
+    """7 December 2026: the converter started from a folder that is a symbolic link to another drive's,
+    and its rule names the real path. Windows matched the file and let the guest in; the room said « blocked »."""
+
+    LINKED = r'E:\Games\Retro-Recomp\Retro-Recomp.exe'
+    REAL = r'D:\Games\Retro-Recomp\Retro-Recomp.exe'
+
+    def real(self, path):
+        self.read.append(path)
+        return path.replace('E:\\Games', 'D:\\Games')
+
+    def setUp(self):
+        self.read = []
+        patcher = unittest.mock.patch.object(fw, '_real', self.real)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_rule_for_the_real_file_lets_in_the_program_started_through_a_link(self):
+        installer = [rule(256, app=self.REAL, ports=None, profiles=0x7fffffff)]
+        self.assertEqual(fw.evaluate(record(installer), self.LINKED, 24611, True), OPEN)
+        self.assertEqual(fw.evaluate(record([rule(256, app=self.LINKED, ports=None)]), self.REAL, 24611, True), OPEN)
+
+    def test_other_files_are_never_followed_and_other_programs_stay_out(self):
+        others = [rule(256, app=rf'C:\Program Files\App{n}\app.exe', ports=None) for n in range(50)]
+        state = fw.evaluate(record(others), self.LINKED, 24611, False)[0]
+        self.assertEqual(state, fw.BLOCKED)
+        self.assertEqual(self.read, [self.LINKED], 'only this program is resolved: a rule for another file name costs no read')
+        self.assertFalse(fw._same_program(r'C:\Other\Retro-Recomp.exe', self.LINKED))
+
+
 class ControllerTests(unittest.TestCase):
     def controller(self, verdict, tests=False):
         controller = LobbyController(library=None, model=LobbyModel())
@@ -153,6 +184,57 @@ class ControllerTests(unittest.TestCase):
         controller.firewall = broken
         controller._firewall('192.168.1.20', 24611)
         self.assertEqual(controller.model.firewall, fw.UNKNOWN)
+
+    def test_a_guest_who_gets_in_contradicts_the_warning(self):
+        """Never a blocking warning that a successful join contradicts (the lead, 7 December 2026)."""
+        model = LobbyModel()
+        model.set_firewall(fw.BLOCKED, 'no rule lets this program receive tcp on port 24611', 'no_rule', 'private')
+        model.apply({'event': 'joined', 'guest': 1, 'name': 'ThinkPad', 'address': '92.184.109.199', 'version': [1, 15, 0]})
+        self.assertEqual(model.firewall, fw.OPEN)
+        self.assertEqual([notice['code'] for notice in model.notices], ['firewall_blocked', 'firewall_ok'])
+        model.apply({'event': 'joined', 'guest': 2, 'name': 'B', 'address': '92.184.109.200', 'version': [1, 15, 0]})
+        self.assertEqual(len(model.notices), 2, 'said once')
+
+    def test_a_guest_from_this_network_does_not_lift_a_local_only_rule(self):
+        model = LobbyModel()
+        model.set_firewall(fw.BLOCKED, 'tcp from the Internet is limited to the local network', 'remote', 'private')
+        model.apply({'event': 'joined', 'guest': 1, 'name': 'A', 'address': '192.168.1.18', 'version': [1, 15, 0]})
+        self.assertEqual(model.firewall, fw.BLOCKED)
+        model.apply({'event': 'joined', 'guest': 2, 'name': 'B', 'address': '92.184.109.199', 'version': [1, 15, 0]})
+        self.assertEqual(model.firewall, fw.OPEN)
+        other = LobbyModel()
+        other.set_firewall(fw.BLOCKED, 'no rule', 'no_rule', 'private')
+        other.apply({'event': 'joined', 'guest': 1, 'name': 'A', 'address': '192.168.1.18', 'version': [1, 15, 0]})
+        self.assertEqual(other.firewall, fw.OPEN, 'any guest disproves « no rule »')
+
+    def test_a_blocked_room_is_read_again_until_the_rule_is_there(self):
+        """Arthur, 7 Dec 2026: he set his firewall up during the test; the warning was true, then stale. While the room is
+        open and the reading says blocked, it is read again (every FIREWALL_RECHECK s, or soon after the window comes back to
+        the front); the first open reading clears it and says so once."""
+        from retrorecomp.netplay import lobby_client
+        verdicts = [fw.Verdict(fw.BLOCKED, 'no rule', 'no_rule', 'private')] * 2 + [OPEN]
+        controller, asked = self.controller(None)
+        controller.firewall = lambda *args: (asked.append(args), verdicts[min(len(asked), len(verdicts)) - 1])[1]
+        clock = {'now': 100.0}
+        controller._clock = lambda: clock['now']
+        controller._firewall_where = ('192.168.1.20', 24611)
+        controller._firewall('192.168.1.20', 24611)
+        self.assertEqual(controller.model.firewall, fw.BLOCKED)
+        started = []
+        with unittest.mock.patch.object(lobby_client.threading, 'Thread',
+                                        lambda target, args, **kw: unittest.mock.Mock(start=lambda: started.append(target(*args)))):
+            self.assertFalse(controller.recheck_firewall(), 'not before FIREWALL_RECHECK')
+            clock['now'] += lobby_client.FIREWALL_SOON
+            self.assertTrue(controller.recheck_firewall(soon=True), 'the window came back to the front')
+            self.assertEqual(controller.model.firewall, fw.BLOCKED)
+            clock['now'] += lobby_client.FIREWALL_RECHECK
+            self.assertTrue(controller.recheck_firewall())
+            self.assertEqual(controller.model.firewall, fw.OPEN)
+            clock['now'] += lobby_client.FIREWALL_RECHECK
+            self.assertFalse(controller.recheck_firewall(), 'open: not read again')
+        self.assertEqual(len(asked), 3)
+        self.assertEqual([notice['code'] for notice in controller.model.notices], ['firewall_blocked', 'firewall_ok'],
+                         'said once each: the blocked reading read again says nothing')
 
     def test_room_open_starts_the_check_for_a_host_only_outside_tests(self):
         controller, asked = self.controller((fw.OPEN, ''), tests=True)

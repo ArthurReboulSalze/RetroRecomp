@@ -282,6 +282,7 @@ STRINGS = {
     'mp_notice_wrong_key_attempts': ('Someone is trying a wrong key.', "Quelqu'un essaie une mauvaise clé."),
     'mp_back_relaunch': ("The host changed an option: the game starts again for everyone.", "L'hôte a changé une option : la partie redémarre pour tout le monde."),
     'mp_notice_firewall_blocked': ("Windows' firewall blocks guests: nobody can join this room. Let Retro-Recomp receive on this port in the firewall (or allow it when Windows asks).", "Le pare-feu de Windows bloque les invités : personne ne peut rejoindre ce salon. Autorise Retro-Recomp à recevoir sur ce port dans le pare-feu (ou accepte quand Windows le demande)."),
+    'mp_notice_firewall_ok': ('A guest got in: the firewall lets players through.', 'Un invité est entré : le pare-feu laisse passer les joueurs.'),
     'mp_adapter_hotspot': ('hotspot', "point d'accès"),
     'mp_adapter_vpn': ('VPN', 'VPN'),
     'mp_adapter_virtual': ('virtual network', 'réseau virtuel'),
