@@ -37,7 +37,10 @@ PPU = '''static uint32_t ppu_draw_stable_span(GBPPU* ppu,
 class PpuPatchTests(unittest.TestCase):
     def test_a_line_with_sprites_runs_on_the_dmg_hardware_only(self):
         out = hardware.adapt_ppu_object_spans(PPU)
-        self.assertIn('(ppu->visible_sprite_count != 0u && ctx->config.model == GB_MODEL_CGB) ||', out)
+        # the colour hardware keeps the dot path, and so does Precision mode (rr_gb_object_spans_exact)
+        self.assertIn('(ppu->visible_sprite_count != 0u && (ctx->config.model == GB_MODEL_CGB || rr_gb_object_spans_exact)) ||', out)
+        self.assertIn('ctx->config.model == GB_MODEL_CGB', out)
+        self.assertIn('rr_gb_object_spans_exact', out)
         self.assertNotIn('        ppu->visible_sprite_count != 0u ||\n', out)
         self.assertIn('#include "gb_ppu_object_span.h"\n\nstatic uint32_t ppu_draw_stable_span(', out)
 
