@@ -87,6 +87,9 @@ class PlayStationProfile(SystemProfile):
         return converter_available()
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
+        if suffix == '.zip':
+            from ..disc_zip import disc_view
+            path, suffix = disc_view(path, suffix)      # a zipped CUE sheet and its BIN files: read as the sheet unpacked
         if suffix not in self.extensions and suffix not in RAW_EXTENSIONS:
             return None
         from ..psx import recognise
@@ -109,16 +112,19 @@ class PlayStationProfile(SystemProfile):
                                       '(a PlayStation volume and its SYSTEM.CNF, a PC Engine CD boot sector), and this one holds neither.')
 
     def read_rom(self, path: Path):
+        from ..disc_zip import disc_path
         from ..psx import read_input
-        return read_input(path)
+        return read_input(disc_path(path))
 
     def default_video_mode(self, path):
+        from ..disc_zip import disc_path
         from ..psx import video_mode
-        return video_mode(path)
+        return video_mode(disc_path(path))
 
     def convert(self, path, **options):
+        from ..disc_zip import disc_path
         from ..psx_conversion import convert
-        return convert(path, **options)
+        return convert(disc_path(path), **options)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..psx import machine_identity
