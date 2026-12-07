@@ -70,6 +70,37 @@ class RuntimeDigestTests(unittest.TestCase):
             'project(x)\ntarget_compile_definitions(gbrt PUBLIC GB_HAS_SDL2)\ntarget_compile_definitions(gbrt PRIVATE [[RR_RECOMP_VERSION="9.9"]])\n', encoding='utf-8')
         self.assertEqual(self.digest(versioned), base)
 
+    def test_the_global_flags_and_include_folders_and_a_statement_over_several_lines_move_the_digest(self):
+        base = self.digest()
+        for name, extra in (('flag', 'add_compile_options(-O3)\n'),
+                            ('include', 'target_include_directories(gbrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")\n'),
+                            ('option', 'target_compile_options(gbrt PRIVATE -ffast-math)\n'),
+                            ('multi', 'target_compile_definitions(gbrt PUBLIC\n    GB_HAS_SDL2\n    RR_GB_COLOR=1\n)\n')):
+            with self.subTest(name=name):
+                project = make_project(self.root / name)
+                with open(project / 'CMakeLists.txt', 'a', encoding='utf-8') as handle:
+                    handle.write(extra)
+                self.assertNotEqual(self.digest(project), base)
+        first = make_project(self.root / 'first')
+        second = make_project(self.root / 'second')
+        for project, tail in ((first, 'GB_A'), (second, 'GB_B')):
+            with open(project / 'CMakeLists.txt', 'a', encoding='utf-8') as handle:
+                handle.write('target_compile_definitions(gbrt PUBLIC\n    GB_HAS_SDL2\n    ' + tail + '\n)\n')
+        self.assertNotEqual(self.digest(first), self.digest(second))        # the continuation line counts
+
+    def test_what_belongs_to_the_game_and_not_to_the_runtime_does_not_move_the_digest(self):
+        base = self.digest()
+        project = make_project(self.root / 'game')
+        with open(project / 'CMakeLists.txt', 'a', encoding='utf-8') as handle:
+            handle.write('# a comment with add_compile_options(-O3) in it\ntarget_sources(game PRIVATE game_funcs_0.c)\n'
+                         'target_compile_options(game PRIVATE /MP4)\nset(GAME_TITLE "x")\n')
+        self.assertEqual(self.digest(project), base)
+
+    def test_flag_statements_in_file_order_with_the_version_number_left_out(self):
+        text = ('if(X)\n  add_compile_options(-O0   -g)\nendif()\ntarget_compile_definitions(gbrt PUBLIC\n  A\n  B)  # c\n'
+                'target_compile_definitions(gbrt PRIVATE [[RR_RECOMP_VERSION="1.0"]])\n')
+        self.assertEqual(pgo.flag_statements(text), ['add_compile_options(-O0 -g)', 'target_compile_definitions(gbrt PUBLIC A B)'])
+
     def test_files_the_profile_is_not_given_to_do_not_move_it(self):
         """The title of the game, the host kit shell, a menu no profiled source includes: other work, other owners."""
         base = self.digest()

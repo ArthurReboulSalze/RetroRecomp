@@ -14,7 +14,8 @@ fidelity measure: it says nothing about hardware fidelity or gameplay.
 Where it applies: the profile is given to the C files of `runtime/src` listed in PROFILED_SOURCES, and to no other file of the library (the host kit shell,
 the feedback and platform layers are not profiled: they change often and belong to other work). The digest of a project covers what those files are built from:
 the files themselves and every file they include (a menu or a font the profiled code does not include does not move it), the library's CMake file (its sources)
-and the definitions the project's CMake file gives the library, and the list PROFILED_SOURCES itself. Line endings do not count (Windows writes CRLF, Linux LF).
+and the compile flags, definitions and include folders the project's CMake file gives the library (a statement over several lines included), and the list
+PROFILED_SOURCES itself. Line endings do not count (Windows writes CRLF, Linux LF).
 
 When it applies: the compiler is the converter's own clang (llvm-mingw) of the version the profile was recorded with, and the digest of the project is the
 recorded one (`native/gb_pgo_<machine>.json`). With another compiler (Visual Studio, the GCC of a Linux distribution) the measure does not exist and the
@@ -74,6 +75,36 @@ def built_from(project: Path) -> list[Path]:
     return sorted(found)
 
 
+# The statements of the project's CMake file that decide how the profiled sources are compiled: the optimisation and section flags for every target, and what
+# the project gives the library `gbrt` (definitions, options, include folders). The per-game parts (its sources, icon, resources) are not here: they do not move
+# the code of the runtime.
+_FLAG_STATEMENT = re.compile(
+    r'^[ \t]*(?:add_compile_options|add_compile_definitions|add_definitions|target_compile_definitions\(gbrt|target_compile_options\(gbrt'
+    r'|target_include_directories\(gbrt|set\((?:CMAKE_BUILD_TYPE|CMAKE_C_FLAGS))', re.IGNORECASE)
+
+
+def flag_statements(text: str) -> list[str]:
+    """Those statements of a CMake file, in file order, each on one line with its spaces collapsed (a statement may run over several lines). The converter's
+    version number (used by the menu only, not profiled) is left out."""
+    found: list[str] = []
+    current: list[str] | None = None
+    depth = 0
+    for raw in text.split('\n'):
+        line = raw if '[[' in raw else raw.split('#', 1)[0]      # a bracket argument may hold a '#'; a comment is not part of a statement
+        if current is None:
+            if not _FLAG_STATEMENT.match(line):
+                continue
+            current, depth = [], 0
+        current.append(line.strip())
+        depth += line.count('(') - line.count(')')
+        if depth <= 0:
+            statement = ' '.join(' '.join(current).split())
+            if 'RR_RECOMP_VERSION' not in statement:
+                found.append(statement)
+            current = None
+    return found
+
+
 def runtime_digest(project: Path) -> str:
     """SHA-256 of what the profiled sources are built from (see the module's docstring), by relative path and with LF line endings."""
     digest = hashlib.sha256()
@@ -87,10 +118,8 @@ def runtime_digest(project: Path) -> str:
     if cmake.is_file():
         add('runtime/CMakeLists.txt', cmake.read_bytes())
     root = project / 'CMakeLists.txt'
-    if root.is_file():      # the definitions of the library; the converter's version number (used by the menu only, not profiled) is left out
-        wanted = sorted(line.strip() for line in _lines(root.read_bytes()).decode('utf-8', 'replace').split('\n')
-                        if 'target_compile_definitions(gbrt' in line and 'RR_RECOMP_VERSION' not in line)
-        add('definitions', '\n'.join(wanted).encode())
+    if root.is_file():      # the flags, definitions and include folders the project gives the library (see flag_statements)
+        add('flags', '\n'.join(flag_statements(_lines(root.read_bytes()).decode('utf-8', 'replace'))).encode())
     add('profiled sources', '\n'.join(PROFILED_SOURCES).encode())
     return digest.hexdigest()
 
