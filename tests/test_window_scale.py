@@ -181,23 +181,21 @@ class ScaledWindowSizes(unittest.TestCase):
         app = self.main_window(1.0, BIG)
         old_height = max(640, min(940, BIG[1] - 80))
         self.assertEqual(geometry_of(app.app), (1120, old_height))
-        # the least height follows the window's own parts (Arthur, 7 Dec 2026: a 1366 x 768 laptop), well under the old 640
-        self.assertEqual(app.app.wm_minsize(), (max(1060, app.toolbar.winfo_reqwidth() + 72), app.least_height()))
-        self.assertLessEqual(app.least_height(), 440)
+        # the least height is about 17 % under the former 640 (Arthur, 7 Dec 2026)
+        self.assertEqual(app.app.wm_minsize(), (max(1060, app.toolbar.winfo_reqwidth() + 72), 530))
 
     def test_main_window_fits_a_screen_smaller_than_it_at_96_dpi(self):
         app = self.main_window(1.0, (1024, 600))            # smaller than the window: 20 Nov 2026, the room wins (it was not clamped)
         room_width, room_height = dialogs.screen_room(self.root)
         self.assertEqual((room_width, room_height), (1024 - 40, 600 - dialogs.PANEL - 64))
         self.assertEqual(geometry_of(app.app), (room_width, room_height))
-        self.assertEqual(app.app.wm_minsize(), (room_width, min(app.least_height(), room_height)))
+        self.assertEqual(app.app.wm_minsize(), (room_width, min(530, room_height)))
 
     def check_main_window_scaled(self, factor):
         app = self.main_window(factor, BIG)
         self.assertEqual(geometry_of(app.app), (scaled(self.root, 1120), min(scaled(self.root, 940), dialogs.screen_room(self.root)[1])))
         minimum = app.app.wm_minsize()
-        self.assertEqual(minimum[1], min(app.least_height(), dialogs.screen_room(self.root)[1]))
-        self.assertLessEqual(app.least_height(), scaled(self.root, 440))
+        self.assertEqual(minimum[1], min(scaled(self.root, 530), dialogs.screen_room(self.root)[1]))
         self.assertGreaterEqual(minimum[0], scaled(self.root, 1060))
 
     def test_main_window_scales_at_1_5(self):

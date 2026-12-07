@@ -26,11 +26,10 @@ DAILY_TIPS = 20             # daily_tip_1 to daily_tip_20 (i18n): the tips at th
 SPLIT_DEFAULT = 0.5          # the list's share of the area above the handle, the first time
 HANDLE = 9                   # the handle's height, design pixels; its grip is a short line in its middle
 GRIP = 36                    # the grip's length
-LIST_MIN, LOG_MIN = 120, 50  # the least the list and the log keep, design pixels (the log: two lines of its text)
-# A short window (Arthur, 7 December 2026): above this split height the list and the log keep their shares; below it the log gives
-# way first, down to LOG_MIN, the list keeping its share of this height; then the list, down to LIST_MIN.
-SPLIT_REFERENCE = 360
-INFO_LEAST_LINES = 2         # the left panel's text keeps at least its first two lines on the smallest window
+LIST_MIN, LOG_MIN = 120, 60  # the least the list and the log keep, design pixels
+# A shorter window (Arthur, 7 December 2026): below this height of the queue area (the window at about 700), the tip at the foot
+# of the left panel is hidden first, and the log gives way, the list keeping its share of this height (gui_window.LEAST_HEIGHT).
+TALL_AREA = 520
 
 # The panel's buttons: attribute, their drawn picture, their word, the picture's size (design pixels at 100 %), whether the
 # picture is the gold of Convert (the others are light), whether the word is drawn under it. Convert all and Convert in the first
@@ -183,9 +182,9 @@ class ConversionPanelMixin:
 
     def tips_fit(self):
         """The panel's foot on a short window (review S1; Arthur, 7 December 2026): the video timing must stay reachable. First the
-        tip gives way: hidden while the panel, with it, would be taller than the queue area, shown again once it fits. Then the
-        information text keeps its first lines and « … », the whole text in its hover hint (the window's least height,
-        fit_minimum_width, keeps INFO_LEAST_LINES of it). Measured from the rows' own requests, never the panel's (laid out later)."""
+        tip gives way: hidden below TALL_AREA (before the log gives way) or while the panel, with it, would be taller than the queue
+        area; shown again once there is room. Then a long information text keeps its first lines and « … », the whole text in its
+        hover hint. Measured from the rows' own requests, never the panel's (laid out later)."""
         cell, area = getattr(self, 'tips_cell', None), getattr(self, 'queue_area', None)
         if cell is None or area is None or getattr(self, 'info_label', None) is None:
             return
@@ -199,7 +198,7 @@ class ConversionPanelMixin:
         others = self.panel_rows_height(skip=(label, cell))
         text = scaled(self.app, 8) + label.winfo_reqheight()               # the text and its gap above
         tip = cell.winfo_reqheight() + scaled(self.app, 8)                 # the tip and its gap above
-        if others + text + tip <= available:
+        if others + text + tip <= available and available >= scaled(self.app, TALL_AREA):
             if cell.winfo_manager() != 'grid':
                 cell.grid()
             return
@@ -398,9 +397,9 @@ class ConversionPanelMixin:
         pane.place(in_=split, x=0, y=top + handle, rely=0, relwidth=1, relheight=0, height=max(1, total - top - handle))
 
     def split_reference(self, room):
-        """The height the list's share is taken of: the room above and below the handle, never less than SPLIT_REFERENCE, so on a
-        short window the log gives way first (the list keeps its share of that height) until it is down to LOG_MIN."""
-        return max(room, scaled(self.app, SPLIT_REFERENCE))
+        """The height the list's share is taken of: the room above and below the handle, never less than it is when the queue area
+        is TALL_AREA high, so on a shorter window the log gives way (the list keeps its share of that height), down to LOG_MIN."""
+        return max(room, scaled(self.app, TALL_AREA) - scaled(self.app, HANDLE))
 
     def log_drag(self, event):
         """The handle dragged: the share follows the pointer, within the least the list and the log keep."""

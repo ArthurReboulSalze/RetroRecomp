@@ -32,6 +32,7 @@ from .gui_drawing import (
 )
 from . import tk_later
 
+LEAST_HEIGHT = 530             # the main window's least height, 96 dpi (was 640; Arthur, 7 December 2026)
 HELP_SCREEN_SHARE = 0.6        # the Help window's height at most, of the screen's usable height (Arthur, 7 December 2026)
 
 
@@ -45,33 +46,12 @@ class WindowMixin:
         # window's edge off it.
         room_width, room_height = screen_room(app)
         width = min(max(fit_screen(app, 1060, room_width), self.toolbar.winfo_reqwidth() + 72), room_width)
-        app.minsize(width, min(self.least_height(), room_height))
+        app.minsize(width, self.least_height())
 
     def least_height(self):
-        """The window's least height (Arthur, 7 December 2026: usable on a 1366 x 768 laptop): the header, the toolbar and the status
-        line, and under them the queue area at its least. On the way down, the left panel's tip gives way first, then its text keeps
-        its first lines (gui_panel.tips_fit) and the log gives way to LOG_MIN (gui_panel.log_place); here the window stops: the
-        panel's buttons, its indicator's room, INFO_LEAST_LINES of its text and the video timing, or the list and the log at their
-        least, whichever is taller. From the widgets' own requests: it follows the language and the screen's scaling."""
-        from .gui_panel import HANDLE, INFO_LEAST_LINES, LIST_MIN, LOG_MIN
-        app = self.app
-        gap = scaled(app, 8)
-        chrome = (self.header.winfo_reqheight() + self.header_stripe.winfo_reqheight() + self.toolbar.winfo_reqheight() + 16 + 10
-                  + self.footer_bar.winfo_reqheight() + 4 + EDGE - 2)
-        # the text's lines as its label draws them (a ttk label: its style's font, its own padding), measured on a twin
-        twin = ttk.Label(self.side_panel, text='Ag', style=self.info_label.cget('style') or 'TLabel')
-        one = twin.winfo_reqheight()
-        twin.configure(text='Ag\nAg')
-        line = twin.winfo_reqheight() - one
-        twin.destroy()
-        text = one + (INFO_LEAST_LINES - 1) * line
-        # the indicator, while conversions run, on two lines at most (« Paused · 3 running · 6/11 » wraps in the panel)
-        pill_line = tkfont.Font(root=app, font=self.queue_pill_label.cget('font')).metrics('linespace')
-        pill = 2 + 2 * 4 + max(scaled(app, 14), 2 * pill_line)
-        panel = (max(self.panel_big.winfo_reqheight(), self.panel_small.winfo_reqheight())
-                 + scaled(app, 12) + pill + gap + text + gap + self.video_box.winfo_reqheight())
-        split = scaled(app, LIST_MIN + HANDLE + LOG_MIN)
-        return chrome + max(panel, split)
+        """The window's least height: LEAST_HEIGHT (Arthur, 7 December 2026: about 17 % under the former 640), scaled, never beyond
+        the screen's room. On the way down the left panel's tip goes first, then the log gives way (gui_panel.TALL_AREA)."""
+        return fit_screen(self.app, LEAST_HEIGHT, screen_room(self.app)[1])
 
     def layout_empty_state(self, event):
         # Keep the empty-list hint below the heading even on small screens.
