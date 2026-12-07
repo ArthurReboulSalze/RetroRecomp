@@ -148,6 +148,46 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
+
+Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.
+
+- **What the game reads,** found from its code, then each key held on the table of the interpreted reference
+  (4,900 frames, SPACE at frame 3,700 to start a game):
+
+  | Key | What it does |
+  |---|---|
+  | Z | the left flippers |
+  | « _ » and the keypad's « - » | the right flippers |
+  | SHIFT | the plunger |
+  | SPACE | starts a game; held, it nudges the table until TILT |
+
+  The game reads no joystick. « / » and X are read only by another part of the program, which the table did not use.
+- **Why the right flippers had no key.**
+  - « _ » has its place only on a Japanese keyboard.
+  - A laptop has no keypad.
+- **The pad.** A game whose controls are keys now gets the keys of its pad by default (HOST_KIT D48). They come from a reviewed
+  list, `native/x68000_reference/pad_keys.json`, keyed by exact disk set. The converter writes them into the game
+  (`RR_X68K_PAD_KEYS`), and `rrhk_x68k.inc` reads them at start. The report says so: `pad_keys`.
+  - Pinball Pinball: A and L1 are Z, B and R1 are « _ », X is SHIFT, Start is SPACE.
+  - On the PC keyboard, Button B's key D is the right flipper.
+  - The player's own `pad-keys.cfg` still wins.
+- **A French keyboard.** A sign the layout cannot type without Shift is now read at its US place, the X68000's own place
+  for it, when the key there types nothing the X68000 reads (`native/x68000_reference/key_places.h`). On AZERTY, « / » is the
+  « ! » key, « . » the « : » key, « - » and « ' » their places beside the digits. Before, they had no key: a « / » could not
+  be typed in Human68k.
+- **Checked:**
+  - `tests/test_x68000_pad_keys.py`: the list, the names it may use, and the payload's line.
+  - `tests/x68000_controls_harness.c`: the adapter's reader, a pad holding « _ », and the signs on a US and an AZERTY layout
+    of our own.
+  - Pinball Pinball converted again: 0 interpreted instructions on its routes.
+  - The delivered exe, with each key held on the table: Z moves the left flippers, « _ » and the keypad's « - » the right
+    ones, « / » nothing.
+
+**What moves:** the X68000's game and host stamps, and no other machine's (compared with the branch's base, 94d0a8a3). The
+host adapter and `key_places.h` are host files, so every X68000 export takes the layout rule. Only a listed game gets keys
+on its pad.
+
 ## Every machine with the host kit: Rewind (next release)
 
 F2 › Options gets a **Rewind** row (off by default; 30 s or 1 min) on the machines that proved it; held **Backspace** (or a pad combination you bind on the
