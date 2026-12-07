@@ -205,8 +205,7 @@ class FrontEndMixin:
             widget.grid_remove()
         self.queue_actions_show(False)
         self.count_label.pack_forget()
-        self.body.rowconfigure(1, weight=1, minsize=100)
-        self.body.rowconfigure(7, weight=0, minsize=0)
+        self.body_rows_queue()
         self.front_end_view.grid(row=1, column=0, rowspan=7, sticky='nsew')
         self.front_end_visible = True
         self.front_end_button.state(['pressed'])
@@ -230,8 +229,7 @@ class FrontEndMixin:
         self.front_end_visible = False
         self.front_end_button.state(['!pressed'])
         self.front_end_screen_button.pack_forget()
-        self.body.rowconfigure(1, weight=4, minsize=100)
-        self.body.rowconfigure(7, weight=2, minsize=52)
+        self.body_rows_queue()
         for widget in self.compiler_widgets:
             widget.grid()
         self.queue_actions_show(True)

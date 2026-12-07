@@ -296,10 +296,14 @@ in most games) reaches the game only once it has been let go and pressed again.
 - **F8 on a large machine** (a state or a picture of 1 MB or more: Nintendo 64, PlayStation, X68000, Amiga, Mega-CD, a 3D machine's
   picture) packs on a thread of its own, so the frame does not wait for it; the next F9 or the menu waits for it if needed.
 
-## Every machine with the host kit: Screen refresh (next release)
+## Every machine with the host kit: Full screen, borderless or real (next release)
 
-F2 › Options gets a **Screen refresh** row after F4 Display, « The desktop's » by default: « The game's » puts the screen, in full screen
-only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54).
+F2 › Options gets a **Full screen** row in its Graphics part, after F4 Display, « Borderless » by default: « Real (the game's rate) » puts
+the screen, in full screen only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST_KIT D54). To go back to
+borderless: the same row, or Escape, F4 or Alt+Enter while the « Keep 50 Hz? » question is up.
+- **7 December 2026, the row renamed:** « Screen refresh: The desktop's / The game's » became « Full screen: Borderless / Real (the
+  game's rate) », and its notices say « borderless » and « real » too (`rrhk_options.c`, `rrhk_refresh.inc`, `rrhk_main.c`, the
+  runtime catalogue): the host stamps of every machine move once more, nothing else.
 
 - **What moves:** the host stamps of every machine (`native/hostkit/shell/rrhk_refresh.inc`, `rrhk_main.c`, `rrhk_events.c`,
   `rrhk_options.c`, `hostkit_internal.h`, the runtime catalogue): every export is outdated once. No game stamp moves.
@@ -310,7 +314,7 @@ only, at the game's rate (50 Hz for a PAL game) where the screen offers it (HOST
   `hostkit.h`, `hostkit_internal.h`); on the computers the kit's M, backquote, Tab and Backspace are Ctrl+M, Ctrl+`, Ctrl+Tab and
   Ctrl+Backspace in play, Ctrl+Alt+S (Mute), Ctrl+Alt+`, Ctrl+Alt+T (Fast-forward), Ctrl+Alt+R on the ZX Spectrum, whose own
   Ctrl+Alt+M and Ctrl+Alt+F stay the mouse's and rapid fire's (D55, `rrhk_computer.inc`, `rrhk_zxs.inc`, `rrhk_menu.c`). A refusal
-  (Escape, F4, Alt+Enter, Alt+F4) says « Screen refresh: back to the desktop's rate », a pad's answer is hidden from the game until
+  (Escape, F4, Alt+Enter, Alt+F4) says « Full screen: back to borderless », a pad's answer is hidden from the game until
   let go (from the gun's pad buttons and the computers' Start and captured mouse too, a mouse game's Button A and B
   included, and the CPS-1 spinner's fire on the mouse's left button, alone and in a session: `rrhk_cps1.c`, checked by
   `tools/hostkit_players/dial.c`), and Alt+F4 no longer cycles the display.

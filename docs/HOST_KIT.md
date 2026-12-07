@@ -1350,8 +1350,10 @@ X68000 too, without asking again**.
     one after a copy was loaded: a load put the PPU back but not the raster journal the picture is drawn from (the sprite-overflow
     flags the drawing walk writes came from the same wrong field). Since the SNES fix (`rr_sn_raster_rebase`, « Super Nintendo: the
     first picture after a state load » in UPGRADES) the same smoke shows 0 differing pictures, and `rrhk_snes.c` offers rewind.
-* <a id="d54"></a>**D54 — Screen refresh: the desktop's or the game's** (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
-  row name B). An options row after F4, « Screen refresh: The desktop's / The game's », one choice for every game of this PC
+* <a id="d54"></a>**D54 — Full screen: borderless or real (the game's rate)** (first named « Screen refresh: the desktop's or the game's ») (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
+  row name B; renamed on 7 December 2026 after Arthur looked for it in vain on Alex Kidd). An options row of the Graphics part, right
+  after F4 Display, « Full screen: Borderless / Real (the game's rate) » (until then « Screen refresh: The desktop's / The game's »),
+  offered on every machine with the kit, one choice for every game of this PC
   (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, so one choice for the games of a games folder,
   never in a game's own settings). With « the
   game's », full screen (F4, Alt+Enter, a saved mode) sets the screen to the desktop's resolution at the game's rate (50 Hz for a PAL
@@ -1369,7 +1371,7 @@ X68000 too, without asking again**.
   frames of a window neither hidden nor minimised and holding the keyboard count: SDL 2 stamps an event when it pumps it, not when it
   was pressed, so what was pressed during the black screen of the change is dropped, a key already down then counts only once let
   go and pressed again, a repeat and a modifier alone (Alt, Ctrl, Shift, the Windows key) never count. Escape, F4, Alt+Enter and
-  Alt+F4 mean « the desktop's rate, now » at any moment, say it (« Screen refresh: back to the desktop's rate ») and then do what
+  Alt+F4 mean « the desktop's rate, now » at any moment, say it (« Full screen: back to borderless ») and then do what
   they always do (Alt+F4 only closes the window: it no longer cycles a display mode on the way out); only another key or a pad
   button keeps the mode. While the question is up the machine waits as behind a menu: no pad word, no key, the computers' player
   blocked (their mouse's movement drained), the pad's speed, rewind and quick-state combinations closed; so no press made for it
@@ -1430,7 +1432,7 @@ X68000 too, without asking again**.
     plates, notices, the chat and a computer's keypad keep their size. `retro_menu.c` keeps the font of the unit used before, so
     a frame that draws at both sizes swaps two textures instead of building one.
   * **One list (G2, G3, G4).** The options are one list in three titled parts, GRAPHICS, MISC, OPTIMISATIONS, with RETRO-RECOMP
-    centred over « Options » (`rrhk_menu_title`). Graphics: F3's Filter, CRT style, LCD style, F4 Display, Screen refresh (D54),
+    centred over « Options » (`rrhk_menu_title`). Graphics: F3's Filter, CRT style, LCD style, F4 Display, Full screen (D54),
     Screen format, Sync to display; on a machine with graphics options (D14) the machine's options, Filter, CRT style and CRT picture
     come first and Restore defaults closes the part (no graphics page, tile or place in the ring any more; F3 opens the list on
     its first row and closes it). Misc: Settings (D36), Language, Autofire, Vibration, Sound, Volume, Audio filter, Output device, a

@@ -36,8 +36,10 @@ class ToolbarWindow(unittest.TestCase):
             self.skipTest('no display')
         self.root.withdraw()
         with patch_gui('load_preferences', return_value={'language': 'en'}), \
-                patch_gui('preferred_games_root', return_value=(folder / 'exports', False)):
+                patch_gui('preferred_games_root', return_value=(folder / 'exports', False)), \
+                patch.object(Application, 'tip_first', return_value=0) as tip_first:      # the start's tip, fixed: layouts repeat
             self.app = Application(self.root)
+        self.tip_first = tip_first
         self.root.update_idletasks()
         self.addCleanup(self.close_window)
 

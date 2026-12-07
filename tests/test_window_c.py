@@ -74,23 +74,54 @@ class ConversionPanel(ToolbarWindow):
         self.assertLess(app.side_panel.winfo_width(), 200)                      # the panel is tighter than its 214 of 6 December
         self.assertEqual(str(app.pause_button.cget('state')), 'disabled')       # nothing runs: nothing to pause
 
-    def test_the_video_timing_is_right_of_new_paths_in_the_toolbar(self):
+    def test_the_video_timing_and_a_tip_are_at_the_foot_of_the_left_panel(self):
+        """Arthur's window of 7 December 2026: the video timing left the toolbar for the foot of the left panel, under its text, and
+        a tip stands just above it: one of twenty, picked at random at each start, the arrow shows the next."""
         app = self.app
         show(self.root, app)
-        self.assertIs(app.video_box.master, app.toolbar)
-        slaves = app.toolbar.pack_slaves()
-        self.assertEqual(slaves.index(app.video_box), slaves.index(app.new_paths_buttons[0]) + 1)
+        self.assertIs(app.video_box.master, app.side_panel)
+        self.assertNotIn(app.video_box, app.toolbar.pack_slaves())
         self.assertIs(app.video_field.master, app.video_box)
-        self.assertGreater(app.video_field.winfo_rootx(), app.new_paths_buttons[0].winfo_rootx())
-        self.assertLess(app.video_field.winfo_rooty(), app.table.winfo_rooty())
+        panel_bottom = app.side_panel.winfo_rooty() + app.side_panel.winfo_height()
+        self.assertGreater(app.video_box.winfo_rooty(), app.info_label.winfo_rooty())
+        self.assertLessEqual(panel_bottom - (app.video_box.winfo_rooty() + app.video_box.winfo_height()), 2)   # at the very foot
+        self.assertLess(app.video_box.winfo_rootx() - app.side_panel.winfo_rootx(), 4)                         # on the left
+        cell = app.tips_cell
+        self.assertTrue(cell.winfo_ismapped())
+        self.assertLessEqual(cell.winfo_rooty() + cell.winfo_height(), app.video_box.winfo_rooty())           # just above it
+        self.assertGreater(cell.winfo_rooty(), app.info_label.winfo_rooty())
+        self.assertLessEqual(cell.winfo_width(), app.side_panel.winfo_width())                                 # never wider
+        from retrorecomp.gui_panel import DAILY_TIPS
+        self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
+        first = app.tip_index
+        app.tip_arrow.event_generate('<Button-1>', x=2, y=2)
+        self.root.update()
+        self.assertEqual(app.tip_index, (first + 1) % DAILY_TIPS)
+        self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
+        # the start drew its tip once (tip_first, fixed here by the fixture), and the real draw varies, on a generator of its own
+        self.assertEqual(self.tip_first.call_count, 1)
+        from retrorecomp.gui_panel import ConversionPanelMixin
+        with patch('random.Random.randrange', wraps=None) as draw:
+            draw.side_effect = [3, 11]
+            self.assertEqual([ConversionPanelMixin.tip_first(app) for _ in range(2)], [3, 11])
+        self.assertTrue(all(0 <= ConversionPanelMixin.tip_first(app) < DAILY_TIPS for _ in range(20)))
         with __import__('unittest.mock', fromlist=['patch']).patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
-            app.toggle_compiled_games()                                         # Compiled Games: the queue's video timing goes
+            app.toggle_compiled_games()                                         # Compiled Games: the queue's foot goes with it
             self.root.update()
-            self.assertFalse(app.video_box.winfo_ismapped())
+            self.assertFalse(app.video_box.winfo_ismapped() or cell.winfo_ismapped())
             app.toggle_compiled_games()
             self.root.update()
-        self.assertTrue(app.video_box.winfo_ismapped())
-        self.assertEqual(app.toolbar.pack_slaves().index(app.video_box), app.toolbar.pack_slaves().index(app.new_paths_buttons[0]) + 1)
+        self.assertTrue(app.video_box.winfo_ismapped() and cell.winfo_ismapped())
+
+    def test_the_tips_exist_in_the_eight_languages_and_name_real_keys(self):
+        from retrorecomp.gui_panel import DAILY_TIPS
+        for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            for n in range(1, DAILY_TIPS + 1):
+                text = tr(f'daily_tip_{n}', code)
+                self.assertNotEqual(text, f'daily_tip_{n}', (code, n))
+                self.assertLessEqual(len(text), 130, (code, n))                 # short: a few lines at the panel's width
+            self.assertNotEqual(tr('daily_tip_next', code), 'daily_tip_next')
+        self.assertIn('F2 > Options > Full screen', tr('daily_tip_20', 'en'))   # the row's name in the game (D54)
 
     def test_the_log_is_never_folded_and_a_handle_moves_the_split(self):
         """No « Conversion log » caption nor toggle: a small handle between the list and the log, half and half by default,
@@ -211,6 +242,91 @@ class ConversionPanel(ToolbarWindow):
         self.assertEqual(app.start_button.cget('text'), 'Tout convertir')
         self.assertEqual(app.pause_button.cget('text'), 'Pause')
         self.assertEqual(app.visible_switch.cget('text'), app.tr('mp_visible'))
+
+
+class PanelFoot(ToolbarWindow):
+    """The window-tips review: the tip never widens the panel (S2), and on the smallest window the video timing stays reachable,
+    the tip giving way first (S1)."""
+
+    def test_no_tip_in_no_language_moves_the_list(self):
+        app = self.app
+        show(self.root, app)
+        self.root.update()
+        from retrorecomp.gui_panel import DAILY_TIPS
+        width, left = app.side_panel.winfo_reqwidth(), app.table.winfo_rootx()
+        for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            app.language = code
+            for n in range(DAILY_TIPS):
+                app.tip_show(n)
+                self.root.update_idletasks()
+                self.assertEqual(app.side_panel.winfo_reqwidth(), width, (code, n + 1))
+        app.language = 'en'
+        app.tip_show(0)
+        self.root.update()
+        self.assertEqual(app.table.winfo_rootx(), left)
+
+    def test_on_the_smallest_window_the_video_timing_stays_and_the_tip_gives_way(self):
+        app = self.app
+        show(self.root, app)
+        self.root.geometry('1060x640+0+0')
+        app.language = 'de'
+        app.tip_show(18)                                                  # among the longest
+        app.status.set(app.tr('batch_running', completed=6, total=11, active=3))
+        app.detail.set('Wonder Boy III - The Dragon\'s Trap · Master System · NTSC · 256 Ko · ' * 2)
+        app.show_queue_pill('Pause · 3 en cours · 6/11 · Pause · 3 en cours')
+        for _ in range(4):
+            self.root.update()
+        area_bottom = app.queue_area.winfo_rooty() + app.queue_area.winfo_height()
+        self.assertTrue(app.video_box.winfo_ismapped())
+        self.assertLessEqual(app.video_box.winfo_rooty() + app.video_box.winfo_height(), area_bottom)
+        self.assertFalse(app.tips_cell.winfo_ismapped())                  # the tip gave way
+        self.root.geometry('1300x900+0+0')                                # room again: the tip is back
+        app.detail.set('')
+        app.show_queue_pill('')
+        for _ in range(4):
+            self.root.update()
+        self.assertTrue(app.tips_cell.winfo_ismapped() and app.video_box.winfo_ismapped())
+
+
+class SplitThroughModes(ToolbarWindow):
+    """Arthur's window of 7 December 2026: the handle moved, then Compiled Games, Options or the front-end and back, the list, the
+    handle and the log stand exactly where they were (a band appeared under the list, the handle moved); a resize there and back
+    too."""
+
+    def places(self):
+        app = self.app
+        self.root.update()
+        return (app.queue_area.winfo_height(), app.queue_split.winfo_height(), app.list_pane.winfo_height(),
+                app.log_handle.winfo_y(), app.log_pane.winfo_y(), app.log_pane.winfo_height())
+
+    def test_the_split_survives_every_mode_switch_and_a_resize(self):
+        app = self.app
+        show(self.root, app)
+        for _ in range(3):
+            self.root.update()
+        handle = app.log_handle
+        with patch('retrorecomp.paths.save_preferences'):
+            app.log_drag(SimpleNamespace(y_root=handle.winfo_rooty() + handle.winfo_height() // 2 - 90))
+            self.root.update()
+            app.log_drag_end()
+        before = self.places()
+        self.assertGreater(before[0], 300)
+        app.toggle_compiled_games(); self.root.update()
+        app.toggle_compiled_games()
+        self.assertEqual(self.places(), before, 'Compiled Games and back')
+        with patch.object(type(app), 'busy', False, create=True):
+            app.show_options(); self.root.update()
+            app.close_options()
+        self.assertEqual(self.places(), before, 'Options and back')
+        try:
+            app.enter_front_end(); self.root.update()
+            app.leave_front_end()
+        except Exception as error:          # the front-end needs the collection's pictures: said, never silent
+            self.fail(f'the front-end could not be opened here: {error!r}')
+        self.assertEqual(self.places(), before, 'the front-end and back')
+        self.root.geometry('1100x650'); self.root.update()
+        self.root.geometry('1300x800'); self.root.update()
+        self.assertEqual(self.places(), before, 'a resize there and back')
 
 
 class PauseButton(ToolbarWindow):
