@@ -107,6 +107,7 @@ STRINGS = {
     'mp_late_open_one': ('1 open seat', '1 place libre'),
     'mp_late_watchers_one': ('1 watching', '1 spectateur'),
     'mp_late_full': ('full', 'complet'),
+    'mp_late_next_start': ('this game takes newcomers at the next start', 'ce jeu prend les nouveaux au prochain lancement'),
     'mp_late_dropped': ('The join did not go through.', "L'entrée n'a pas abouti."),
     'mp_late_wait_host': ('Waiting for the host', "En attente de l'hôte"),
     'mp_late_joining_you': ('Joining the match…', 'Tu rejoins la partie…'),

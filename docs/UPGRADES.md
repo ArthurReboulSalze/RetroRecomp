@@ -156,9 +156,12 @@ A match that runs takes a player or a spectator (session ABI 11, lobby 7, datagr
   handed over and checked, a late player's catch-up, a spectator), `hostkit_session.h` (the new messages) and `hostkit.h` (three optional
   machine fields, `image_bound` / `image_save` / `image_load`, for a machine whose late-join state is not its snapshot). No machine's
   game stamp moves: a machine that wires the image hook moves its own when it does.
-- **What a player sees:** nothing until a machine's late-join proof passes; then the host's « Keep seats open » at the launch. An
-  export of the previous release plays in a room of the previous release only (another session ABI and lobby version refuse each
-  other with a reason).
+- **What a player sees:** nothing until a machine's late-join proof passes; then the host's « Keep seats open » at the launch,
+  and « Let in » / « Watch » beside a member who arrives with the same game. On a machine that takes nobody during a match the lobby
+  says a newcomer plays from the next start. A match that starts again (an option changed, or the host's restart on a machine
+  whose restart is a boot snapshot) seats the players of the match that ended, late players included; a member who only waited or
+  watched waits to be let in again. An export of the previous release plays in a room of the previous release only (another
+  session ABI and lobby version refuse each other with a reason: « update Retro-Recomp on both PCs »).
 
 ## Konami 68000: the board of Run and Gun (next release)
 

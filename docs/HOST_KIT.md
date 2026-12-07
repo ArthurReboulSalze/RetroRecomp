@@ -304,7 +304,10 @@ state, used for the export and the late load only (rollback keeps `snap_*`). NUL
 same bytes as before; set, HELLO ends with the image's bound (what the room's cap reads), `image_save` may answer 0 at a frame end
 where its state is not ready (the export is asked again at the next frames, up to 30), and the export of an older ring frame goes
 back to that frame's snapshot, saves the image and comes back to the live state exactly, all in the same process. The kit checks
-an image's header and checksum before `image_load` sees a byte, as before `snap_load`. `RRHK_NOTICE_SEAT` (a spectator
+an image's header and checksum before `image_load` sees a byte, as before `snap_load`. The header names the machine, not the
+game: the lobby's check (both PCs answered « same »: stamp and ROM) is what makes it the host's game for an honest host, and the
+checksum is no secret (a hostile host recomputes it), so a machine's loader must take any body that passes the envelope without
+a crash: refused, or loaded and run (the hostile-body cases of the late-join proof). `RRHK_NOTICE_SEAT` (a spectator
 promoted in place) is reserved and **unused**: a spectator invited to play is let in again as that seat (a fresh export and
 catch-up, shown as a short « joining »), so a peer is always one seat.
 

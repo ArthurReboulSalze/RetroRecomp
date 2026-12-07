@@ -1428,6 +1428,7 @@
     "mp_late_open": "空位 {n} 个",
     "mp_late_watchers": "观看 {n} 人",
     "mp_late_full": "已没有空位",
+    "mp_late_next_start": "新玩家可在下次开始时加入",
     "mp_late_dropped": "没能加入。",
     "mp_late_wait_host": "等待主持人",
     "mp_late_joining_you": "正在加入游戏…",

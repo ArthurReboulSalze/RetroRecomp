@@ -212,8 +212,9 @@ def parse_hello(payload: bytes) -> Hello:
                 raise Broken('a HELLO whose guns are not a pointer')
         if len(tail) == 9:
             image = struct.unpack_from('<I', tail, 5)[0]
-            if not 0 < image <= MAX_STATE:
-                raise Broken('a HELLO whose state image is beyond the bound')
+            if image == 0:
+                raise Broken('a HELLO whose state image is empty')
+            # above MAX_STATE the game still plays every session: the driver refuses its joins (late_join's cap), no more
         if any(not (32 <= byte < 127 or byte == 10) for byte in raw):
             raise Broken('HELLO options that are not plain text')
         options = raw.decode('ascii')

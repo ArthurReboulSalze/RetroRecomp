@@ -160,7 +160,7 @@ class MultiplayerLobby:
         for want in ('play', 'watch'):
             self.ask_buttons[want] = ttk.Button(self.ask_row, text=self.tr('mp_ask_' + want), style='MpSoft.TButton',
                                                 command=lambda w=want: self.ask_host(w))
-        self.late_view = {'vacant': 0, 'watchers': 0, 'notes': set(), 'free': 0}
+        self.late_view = {'vacant': 0, 'watchers': 0, 'notes': set(), 'free': 0, 'offered': False}
         row = tk.Frame(card, bg=CARD)
         row.pack(anchor='w', fill='x', pady=(2, 0))
         self.link_bars = tk.Label(row, bg=CARD)
@@ -427,8 +427,15 @@ class MultiplayerLobby:
         host_name = next((p.get('name', '') for p in players if p.get('seat', -1) == 0), '')
         self.room_line.configure(text=self.tr('mp_your_room') if host else self.tr('mp_room_joined', host=host_name))
         self.late_view = self.late_state(players, vacant, late_events)
+        # a machine that takes nobody during a match (not proven, a link cable): no Let in / Watch / Ask, and the lobby says
+        # that a member who arrives plays from the next start
+        self.late_view['offered'] = late_join.offers_late_join((game or {}).get('machine'),
+                                                               seat_map.BY_NAME.get(sharing, seat_map.LINK))
         parts = []
-        if phase == 'playing':
+        if phase == 'playing' and not self.late_view['offered']:
+            if any(p.get('role') == 'waiting' for p in players):
+                parts.append(self.tr('mp_late_next_start'))
+        elif phase == 'playing':
             watchers = self.late_view['watchers']
             if vacant:
                 parts.append(self.tr('mp_late_open_one') if vacant == 1 else self.tr('mp_late_open', n=vacant))
@@ -453,7 +460,7 @@ class MultiplayerLobby:
             self.keep_open_box.pack_forget()
         mine = next((p for p in players if p.get('guest') == me), {}) if not host else {}
         role = mine.get('role', 'none') if phase != 'lobby' else 'none'
-        if role in ('waiting', 'watching'):
+        if role in ('waiting', 'watching') and self.late_view['offered']:
             asked = mine.get('asked', 'none')
             for want, button in self.ask_buttons.items():
                 button.pack_forget()
@@ -713,7 +720,8 @@ class MultiplayerLobby:
             if role in ('waiting', 'watching') and guest in self.late_view['notes']:
                 tk.Label(text, text=self.tr('mp_late_dropped'), bg=CARD2, fg=COLORS['muted'], font=(self.font, 9),
                          anchor='w').pack(anchor='w')
-            if host and phase == 'playing' and role in ('waiting', 'watching'):
+            if host and phase == 'playing' and role in ('waiting', 'watching') and self.late_view['offered'] \
+                    and player.get('check') == 'same':        # only a member that holds the game, in the same version
                 # the one button that moves into play is gold, « Watch » soft; a button that cannot act is hidden
                 actions = tk.Frame(row, bg=CARD2)
                 actions.pack(side='right', padx=(0, 10))

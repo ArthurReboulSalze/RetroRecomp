@@ -255,6 +255,7 @@ class HostLobby:
         self.revision = 0
         self.match_id = 0
         self.vacant = 0                    # the running match's seats nobody holds (lobby 7)
+        self.last_seated: tuple = ()        # the guests of the match that ended last (a relaunch seats them)
         self._members: dict[int, _Member] = {}
         self._order: list[int] = []        # guest ids in seat order, seat 1 first
         self._host = _Member(name, 0.0)
@@ -414,15 +415,16 @@ class HostLobby:
         if isinstance(message, control.Answer):
             return self._answer(guest, member, message, now)
         if isinstance(message, control.Ask):
-            return self._ask(guest, member, message.want)
+            return self._ask(guest, member, message.want, now)
         self._ignored += 1
         return []
 
-    def _ask(self, guest: int, member: _Member, want: int) -> list:
-        """A waiting member asks to play or to watch (a spectator, to play): the host sees it, nothing more happens."""
+    def _ask(self, guest: int, member: _Member, want: int, now: float) -> list:
+        """A waiting member asks to play or to watch (a spectator, to play): the host sees it, nothing more happens. As often
+        as a ready flag changes (`member.changes`): the host's roster is not redrawn twenty times a second."""
         allowed = (member.role == control.ROLE_WAITING or
                    (member.role == control.ROLE_WATCHING and want in (control.ASK_PLAY, control.ASK_NONE)))
-        if self.phase == PHASE_LOBBY or not allowed or want == member.asked:
+        if self.phase == PHASE_LOBBY or not allowed or want == member.asked or not member.changes.take(now):
             self._ignored += 1
             return []
         member.asked = want
@@ -460,6 +462,17 @@ class HostLobby:
     def role_of(self, guest: int) -> int | None:
         member = self._members.get(guest)
         return None if member is None else member.role
+
+    def seated(self) -> tuple:
+        """The guests in the match that runs (in the lobby: in the match that ended last, those still here), in the room's order."""
+        if self.phase == PHASE_LOBBY:
+            return tuple(guest for guest in self.last_seated if guest in self._members)
+        return tuple(guest for guest in self._order if self._members[guest].in_match)
+
+    def holds_the_game(self, guest: int) -> bool:
+        """Whether this member answered « same » to the pick that runs (it may be let in)."""
+        member = self._members.get(guest)
+        return member is not None and member.check == CHECK_SAME
 
     def say(self, sender: int, raw, now: float, phrase: int = 0) -> list:
         """A line of chat from a guest, or from the host (sender 0): free text, or a ready-made phrase by its number (from a
@@ -524,9 +537,10 @@ class HostLobby:
 
     # ---- launching and ending ----
 
-    def plan_launch(self, need_ready: bool = False, keep_open: bool = False) -> LaunchPlan | Refusal:
+    def plan_launch(self, need_ready: bool = False, keep_open: bool = False, only: tuple | None = None) -> LaunchPlan | Refusal:
         """Who a launch would take now. Nothing changes. With `keep_open` (seats kept open for a member who arrives, lobby 7)
-        the host may start alone and wait for a friend."""
+        the host may start alone and wait for a friend. With `only` (a relaunch: the guests seated in the match that ended,
+        the late players included) nobody else is seated: a member the host never let in waits again, a spectator too."""
         if self.phase != PHASE_LOBBY:
             return Refusal('a match is already starting or running')
         game = self.game
@@ -535,7 +549,8 @@ class HostLobby:
         chosen, left_out = [], []
         for guest in self._order:
             member = self._members[guest]
-            reason = ('has not answered yet' if member.check == CHECK_ASKING else
+            reason = ('was not playing in the match that ended' if only is not None and guest not in only else
+                      'has not answered yet' if member.check == CHECK_ASKING else
                       'does not have the game' if member.check != CHECK_SAME else
                       'is not ready' if need_ready and not member.ready else
                       'the game has no more seats' if len(chosen) + 1 >= self.seat_limit() else None)
@@ -574,6 +589,7 @@ class HostLobby:
         """The match is over (or the launch failed): everyone is in the lobby again, ready flags cleared, the pick kept."""
         if self.phase == PHASE_LOBBY:
             return []
+        self.last_seated = self.seated()        # a relaunch seats them again (the match may end before the worker asks)
         self.phase, self.vacant = PHASE_LOBBY, 0
         for member in self._members.values():
             member.in_match, member.ready = False, False

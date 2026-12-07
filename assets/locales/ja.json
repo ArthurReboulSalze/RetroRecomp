@@ -1428,6 +1428,7 @@
     "mp_late_open": "空き {n}",
     "mp_late_watchers": "見ている人 {n}",
     "mp_late_full": "空きなし",
+    "mp_late_next_start": "新しい人は次の開始から参加できます",
     "mp_late_dropped": "参加できませんでした。",
     "mp_late_wait_host": "ルーム作成者を待っています",
     "mp_late_joining_you": "ゲームに参加しています…",

@@ -467,6 +467,74 @@ class HostLobbyTests(unittest.TestCase):
                          'same game, other version (reconvert: firmware, no simulation identity)')
 
 
+class LateReviewLobbyTests(unittest.TestCase):
+    """The review of dba06bb8 on the lobby's side: who may be let in (S2), who a relaunch seats (S4), another lobby version
+    (S7), the seat mapper's holder (N5), ASK's rate (N6), a HELLO's image bound (N7)."""
+
+    def running(self) -> HostLobby:
+        room = HostLobby('Arthur', 6)
+        room.select(game(seats_max=4), 0.0)
+        room.joined(1, 'Nadia', 0.0)
+        room.on_message(1, control.Answer(room.ident, control.CHECK_SAME, 0, (1, 0, 0)), 0.1)
+        room.begin([1], 7, vacant=2)
+        room.playing()
+        for guest, name, check in ((2, 'Karl', control.CHECK_SAME), (3, 'Zoé', control.CHECK_OTHER),
+                                   (4, 'Hélène', control.CHECK_SAME)):
+            room.joined(guest, name, 1.0)
+            room.on_message(guest, control.Answer(room.ident, check, 0, (1, 0, 0)), 1.1)
+        return room
+
+    def test_only_a_member_that_holds_the_same_game_may_be_let_in(self):
+        room = self.running()
+        self.assertEqual([room.holds_the_game(guest) for guest in (1, 2, 3, 4, 9)], [True, True, False, True, False])
+
+    def test_a_relaunch_seats_the_players_of_the_match_that_ended_and_nobody_else(self):
+        room = self.running()
+        room.letting_in(2)
+        room.late_joined(2)                         # Karl was let in and played
+        room.letting_in(4)
+        room.late_watching(4)                       # Hélène watched
+        self.assertEqual(room.seated(), (1, 2))
+        room.finished(7, 'relaunch')
+        plan = room.plan_launch(False, True, only=(1, 2))
+        self.assertEqual(plan.guests, (1, 2))
+        self.assertIn((4, 'Hélène', 'was not playing in the match that ended'), plan.left_out)
+        self.assertIn(4, room.plan_launch(False, True).guests)              # a launch of the host's own seats her again
+
+    def test_a_roster_of_another_lobby_version_says_update_both_pcs(self):
+        from retrorecomp.netplay import lan_transport
+        roster = bytearray(control.encode(MESSAGES[0])[1])
+        for version in (control.LOBBY_VERSION - 1, control.LOBBY_VERSION + 1):
+            roster[0] = version
+            with self.assertRaises(control.OtherVersion):
+                control.decode(control.ROSTER, bytes(roster))
+        self.assertEqual(lan_transport.room_code(lan_transport.REJECTIONS[control.REJECT_VERSION]), 'other_version')
+
+    def test_a_late_launch_names_a_holder_among_its_own_seats(self):
+        late = control.LaunchLate(LATE, 120, 1, False, (0, 1, (0, 0)))
+        payload = bytearray(control.encode(late)[1])
+        self.assertEqual(control.decode(control.LAUNCH_LATE, bytes(payload)), late)
+        payload[-5] = 2                                                     # holder 3 of a two-seat match
+        with self.assertRaises(control.FrameError):
+            control.decode(control.LAUNCH_LATE, bytes(payload))
+
+    def test_asking_is_limited_as_a_ready_flag_is(self):
+        room = self.running()
+        heard = [room.on_message(2, control.Ask(control.ASK_PLAY if step % 2 == 0 else control.ASK_NONE), 2.0 + step * 0.01)
+                 for step in range(20)]
+        self.assertEqual(sum(1 for events in heard if events), lobby.READY_CHANGES)
+
+    def test_a_hello_whose_image_passes_the_cap_still_plays(self):
+        from retrorecomp.netplay import session_pipe as pipe
+        name = b'BIGSTATE'
+        payload = (struct.pack('<HBBIIB', pipe.ABI, 2, pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT, 64, 60000, len(name)) + name
+                   + struct.pack('<HIBI', 0, 0, 0, pipe.MAX_STATE + 1))
+        hello = pipe.parse_hello(payload)
+        self.assertEqual(hello.image_bound, pipe.MAX_STATE + 1)              # the driver refuses its joins, nothing more
+        with self.assertRaises(pipe.Broken):
+            pipe.parse_hello(payload[:-4] + struct.pack('<I', 0))
+
+
 class GuestLobbyTests(unittest.TestCase):
     def test_a_guest_follows_the_host_and_asks_its_library_for_each_pick(self):
         guest = GuestLobby('Nadia')

@@ -312,11 +312,12 @@ class LockstepDriver(LateJoin):
         self._late_own = settings.start_frame is not None and not settings.watch
         self._watchers: set[int] = set()        # the host: spectators watching (past their catch-up)
         self._late_seen = False                 # the host: a member was let in (or watched) since the match began
+        self._joins_at: float | None = None     # the host: when `_joins` last ran (a pause stops a join's clocks)
         self._host_said = -1                    # a spectator catching up: the newest frame the host said it was at
         self._own_from: int | None = None
         self._late_local: tuple | None = None
-        self.stats.update({'joins': 0, 'joins_refused': 0, 'joins_dropped': 0, 'catch_up_frames': 0, 'loads_refused': 0,
-                           'export_retries': 0})
+        self.stats.update({'joins': 0, 'joins_refused': 0, 'joins_dropped': 0, 'joins_out_of_step': 0, 'catch_up_frames': 0,
+                           'loads_refused': 0, 'export_retries': 0})
 
     # ---- for the caller (any thread) ----
 
@@ -581,8 +582,11 @@ class LockstepDriver(LateJoin):
             self._compare(frame)
         elif kind == pipe.MSG_REFUSED:
             code, text = pipe.parse_refused(payload)
-            if self._export is not None and code == pipe.REFUSED_SNAPSHOT and text == 'export':
-                self._export_refused()          # asked again at the next frames, then dropped; the match goes on
+            if code == pipe.REFUSED_SNAPSHOT and text == 'export':
+                if self._export is not None:
+                    self._export_refused()      # asked again at the next frames, then dropped; the match goes on
+                else:
+                    self.stats['packets_ignored'] += 1      # the export it answers was dropped already (a time limit, a cancel)
                 return
             self.detail = f'the game refused ({code}): {text}'
             self._end('refused', None, *self._self_leaving())
@@ -1216,6 +1220,10 @@ class LockstepDriver(LateJoin):
         for seat in self._seat_peers():
             theirs = self._peer_digests[seat].get(frame)
             if theirs is not None and theirs != mine:
+                if seat in self._joining:       # a newcomer out of step: its join ends, never the match (review S1)
+                    self.stats['joins_out_of_step'] += 1
+                    self._drop_join(seat, f'its game went out of step at frame {frame}')
+                    continue
                 self._desync(frame, seat, mine, theirs)
                 return
         final = self.settings.last_frame

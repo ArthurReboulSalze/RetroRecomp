@@ -1428,6 +1428,7 @@
     "mp_late_open": "{n} plazas libres",
     "mp_late_watchers": "{n} espectadores",
     "mp_late_full": "completo",
+    "mp_late_next_start": "este juego acepta a los nuevos en el próximo inicio",
     "mp_late_dropped": "La entrada no se completó.",
     "mp_late_wait_host": "Esperando al anfitrión",
     "mp_late_joining_you": "Te unes a la partida…",

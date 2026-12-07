@@ -1428,6 +1428,7 @@
     "mp_late_open": "Свободных мест: {n}",
     "mp_late_watchers": "Зрителей: {n}",
     "mp_late_full": "мест нет",
+    "mp_late_next_start": "новые игроки войдут при следующем запуске",
     "mp_late_dropped": "Войти не удалось.",
     "mp_late_wait_host": "Ждём хозяина",
     "mp_late_joining_you": "Вы входите в игру…",

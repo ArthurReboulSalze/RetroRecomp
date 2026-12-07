@@ -14,7 +14,11 @@ and ends on the session's STOP. Scripted pads (pseudo-random, fixed by the seat)
    of them hold for the same frame is equal; the match ends for all three.
 2. The six damaged images (a wrong token, a changed byte, a truncated image, random bytes, another machine's name, a length
    beyond the bound) are given to fresh copies of the game: each must refuse them at SETUP (REFUSED_SNAPSHOT « late ») and run
-   no frame.
+   no frame. The kit's envelope stops all six.
+3. The hostile bodies (review B3): the envelope valid (this game's name and bound, the token, the FNV-1a recomputed, as a hostile
+   host can), the body not the game's: random bytes, every byte 0xff, the real body cut in half, the real first half then 0xff
+   (counts and indexes past their range). Each reaches the machine's loader: it must refuse the image at SETUP, or load it and
+   run 60 frames without a crash or a hang.
 It prints the game's snapshot bound (HELLO) and the image's length (the measured size). Counts only, never a duration.
 Exit 0: PASS; 1: FAIL (the reasons are printed); 2: the game could not be run.
 """
@@ -69,6 +73,75 @@ def damaged_images(image: bytes) -> dict:
             'truncated': (image + (bytes(pipe.SAVE_CHUNK) if len(image) <= pipe.SAVE_CHUNK else b''), token, True),
             'random bytes': (bytes((i * 151 + 7) & 0xff for i in range(len(image))), token, False),
             'another machine': (bytes(other), token, False), 'beyond its bound': (bytes(beyond), token, False)}
+
+
+def fnv1a(data: bytes) -> int:
+    value = 2166136261
+    for byte in data:
+        value = ((value ^ byte) * 16777619) & 0xffffffff
+    return value
+
+
+def sealed(image: bytes, body: bytes) -> bytes:
+    """`body` behind `image`'s own header, its length and checksum rewritten: an envelope the kit takes (as a hostile host can
+    build it: the checksum is no secret)."""
+    head = pipe.STATE_HEADER + image[32]
+    header = bytearray(image[:head])
+    struct.pack_into('<I', header, 16, len(body))
+    struct.pack_into('<I', header, 28, fnv1a(body))
+    return bytes(header) + body
+
+
+def hostile_images(image: bytes) -> dict:
+    """label -> an image whose envelope is valid and whose body is not the game's (review B3)."""
+    head = pipe.STATE_HEADER + image[32]
+    body = image[head:]
+    half = body[:max(1, len(body) // 2)]
+    seed, noise = 0x2545f491, bytearray()
+    while len(noise) < len(body):
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff
+        noise += struct.pack('<I', seed)
+    return {'random body': sealed(image, bytes(noise[:len(body)])), 'every byte 0xff': sealed(image, b'\xff' * len(body)),
+            'cut in half': sealed(image, half), 'half then 0xff': sealed(image, half + b'\xff' * (len(body) - len(half)))}
+
+
+def survives(game: SessionGame, image: bytes, token: int, frames: int = 60) -> tuple[str, str]:
+    """(outcome, problem): 'refused' at SETUP, or 'ran' `frames` live frames after loading it; problem '' when one of the two."""
+    messages: queue.Queue = queue.Queue()
+    game.attach(messages.put)
+    ran = 0
+    try:
+        first = messages.get(timeout=WAIT)
+        if not first or first[0] != pipe.MSG_HELLO:
+            return 'none', f'no HELLO ({first})'
+        players = max(1, pipe.parse_hello(first[1]).players)
+        ports = min(2, players)
+        for part in pipe.state_in(image):
+            game.send(part)
+        game.send(pipe.setup(ports - 1, ports, 0, guest=True, late_token=token))
+        deadline = time.monotonic() + WAIT
+        while ran < frames:
+            message = messages.get(timeout=max(0.1, deadline - time.monotonic()))
+            if message is None:
+                return 'crashed', f'the game ended after {ran} frames (exit {game.finish(timeout=10.0)})'
+            kind, payload = message
+            if kind == pipe.MSG_REFUSED:
+                code, text = pipe.parse_refused(payload)
+                if ran == 0 and code == pipe.REFUSED_SNAPSHOT:
+                    return 'refused', ''
+                return 'refused', '' if ran else f'refused with code {code} ({text}), not a snapshot refusal'
+            if kind == pipe.MSG_LOCAL:
+                frame = struct.unpack_from('<I', payload)[0]
+                game.send(pipe.run(frame, [0] * ports))
+                ran += 1
+                deadline = time.monotonic() + WAIT
+        game.send(pipe.stop(pipe.STOP_ENDED))
+        return 'ran', ''
+    except queue.Empty:
+        return 'hung', f'no answer after {ran} frames'
+    finally:
+        game.close_pipe()
+        game.finish(timeout=10.0)
 
 
 def refuses(game: SessionGame, image: bytes, token: int, truncate: bool, seats: int) -> str:
@@ -214,6 +287,13 @@ def main() -> int:
             else:
                 refused.append(label)
         row['damaged_refused'] = len(refused)
+        hostile = {}
+        for label, data in hostile_images(image).items():
+            outcome, why = survives(copy_game(game, out / 'hostile'), data, pipe.state_header(image)['token'])
+            hostile[label] = outcome
+            if why:
+                problems.append(f'hostile body « {label} »: {why}')
+        row['hostile'] = hostile
     else:
         problems.append('no image was exported')
     row['result'] = 'PASS' if not problems else 'FAIL'

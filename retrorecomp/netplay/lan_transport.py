@@ -780,20 +780,21 @@ class RoomHost(HostLate):
             self._act(self.lobby.say(0, text, self._clock(), phrase))
         self._flush()
 
-    def lobby_can_launch(self, need_ready: bool = False, keep_open: bool = False) -> Refusal | None:
+    def lobby_can_launch(self, need_ready: bool = False, keep_open: bool = False, only: tuple | None = None) -> Refusal | None:
         """Why a lobby launch would be refused now, or None (nothing changes: the host asks before it starts its own game)."""
         with self._lock:
-            plan = self.lobby.plan_launch(need_ready, keep_open)
+            plan = self.lobby.plan_launch(need_ready, keep_open, only)
         return plan if isinstance(plan, Refusal) else None
 
     def lobby_launch(self, *, need_ready: bool = False, delay: int = 0, digest_every: int = 60,
                      redundancy: int = 3, rollback: int = 0, options: str | None = None,
-                     save: bytes | None = None, vacant: int = 0) -> LaunchInfo | Refusal:
+                     save: bytes | None = None, vacant: int = 0, only: tuple | None = None) -> LaunchInfo | Refusal:
         """Starts the match of the host's pick with the guests who have the game (and are ready, if `need_ready`). `options`:
-        the run-changing options every seat plays with (the pick's merged with the host game's own); None: the pick's."""
+        the run-changing options every seat plays with (the pick's merged with the host game's own); None: the pick's.
+        `only`: a relaunch takes the guests seated in the match that ended, no other (lobby.plan_launch)."""
         try:
             with self._lock:
-                plan = self.lobby.plan_launch(need_ready, vacant > 0)
+                plan = self.lobby.plan_launch(need_ready, vacant > 0, only)
                 if isinstance(plan, Refusal):
                     return plan
                 try:
@@ -1000,6 +1001,7 @@ class RoomGuest(GuestLate):
 
     def __init__(self, invited: invitation.Invitation, name: str, *, tests: bool = False, version: tuple = (0, 0, 0),
                  on_event: Callable[[dict], None] | None = None, on_launch: Callable[[control.Launch], None] | None = None,
+                 late_proven: frozenset | None = None,
                  clock: Callable[[], float] = time.monotonic, rng: Callable[[int], bytes] = secrets.token_bytes):
         # An Internet room's key (`internet_key.NetInvitation`, kind 'net') may name any public IPv4 address; the guest then
         # connects out as on a local network, with a longer deadline. Only IPv4 for now: the host binds one IPv4 address.
@@ -1032,6 +1034,7 @@ class RoomGuest(GuestLate):
         self._late: dict | None = None          # a LAUNCH_LATE being received: its save, then its state image (lan_late)
         self._states: dict[int, bytes] = {}     # match id -> the checked state image of a LAUNCH_LATE
         self._match_class = _GuestMatch
+        self._late_proven = late_proven         # tests: the machines this guest takes a late state for (None: its own list)
         self.guest_id: int | None = None
         self.capacity = 0
         self.stats: collections.Counter = collections.Counter()
@@ -1075,6 +1078,8 @@ class RoomGuest(GuestLate):
                     if not data:
                         raise RoomError(NO_ANSWER)
                     messages = reader.feed(data)
+            except control.OtherVersion:
+                raise RoomError(REJECTIONS[control.REJECT_VERSION]) from None
             except (OSError, control.FrameError):
                 raise RoomError(NO_ANSWER) from None
             first = messages[0]
@@ -1171,6 +1176,9 @@ class RoomGuest(GuestLate):
             return
         try:
             messages = stream.reader.feed(data)
+        except control.OtherVersion:
+            self._host_gone(REJECTIONS[control.REJECT_VERSION])         # other_version: update on both PCs (review S7)
+            return
         except control.FrameError as error:
             self._host_gone(_frame_error_text(error))
             return
@@ -1205,6 +1213,8 @@ class RoomGuest(GuestLate):
         elif self._late_message(message, now):
             pass
         elif isinstance(message, (control.Roster, control.Chat, control.Select, control.Notice, control.Back)):
+            if isinstance(message, control.Back):
+                self._late_reset()
             self._act(self.lobby.on_message(message, now))
         elif isinstance(message, control.End):
             match = self._match

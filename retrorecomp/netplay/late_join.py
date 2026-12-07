@@ -27,6 +27,8 @@ from . import input_records as wire
 from . import seat_map
 from . import session_pipe as pipe
 
+DROP_BYES = 3           # the BYE to a dropped newcomer, sent as many times as lockstep.BYE_COPIES
+
 HOST = seat_map.HOST                # the host's seat
 JOIN_WITHIN = 30.0           # a player let in whose first own record has not come by then is dropped (the lead's condition 2)
 EXPORT_WITHIN = 10.0         # the host's game hands over its state within this
@@ -122,6 +124,8 @@ class LateJoin:
             return 'a link cable match takes no player while it runs'
         if self._phase != 'play' or self._holding or self.outcome is not None or self.next_run < 1:
             return 'the match is not running'
+        if self.paused is not None:
+            return 'the match is paused'
         if watch:
             if not self.seats <= seat < self.seats + MAX_WATCHERS or seat in self.peers:
                 return 'no room for this spectator'
@@ -145,6 +149,7 @@ class LateJoin:
             return
         first, state = point
         self._exports.append(now)
+        self._late_seen = True                  # a restart from now on relaunches (review S3): the newcomer's boot differs
         self._export = {'seat': seat, 'frame': first, 'token': token & 0xffffffffffffffff, 'parts': bytearray(), 'total': 0,
                         'since': now, 'seat_state': (state.sharing, state.token, list(state.previous))}
         self._add_peer(seat, first, now)
@@ -229,6 +234,9 @@ class LateJoin:
         if self._export is not None and self._export['seat'] == seat:
             self._export = None
         info = self._joining.pop(seat, None)
+        if seat in self.peers:                  # its game is told at once (review N3), not left to wait on a silent host
+            for _copy in range(DROP_BYES):
+                self._send(seat, wire.encode_bye(self.seat, wire.BYE_ENDED, 0))
         with self._admit:
             if seat in self.peers:
                 self.peers.remove(seat)
@@ -278,7 +286,16 @@ class LateJoin:
         self._tell(pipe.export(first, export['token']))
 
     def _joins(self, now: float) -> None:
-        """The host: the JOIN said again, an export asked again, and the limits of a join (`EXPORT_WITHIN`, `JOIN_WITHIN`)."""
+        """The host: the JOIN said again, an export asked again, and the limits of a join (`EXPORT_WITHIN`, `JOIN_WITHIN`).
+        A pause stops a join's clocks (review S8): its records cannot come while nobody runs a frame."""
+        last, self._joins_at = self._joins_at, now
+        if self.paused is not None:
+            if last is not None:
+                for info in self._joining.values():
+                    info['since'] += now - last
+                if self._export is not None:
+                    self._export['since'] += now - last
+            return
         if self._export is not None and self._export.get('retry'):
             self._export_again()
         for seat, info in list(self._joining.items()):

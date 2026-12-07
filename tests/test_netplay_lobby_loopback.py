@@ -311,6 +311,11 @@ class RoomLobbyTests(unittest.TestCase):
         """Lobby 7: a member arriving while a match runs waits; the host lets it in under a vacant seat or a spectator's id;
         the save, LAUNCH_LATE and the image come whole and checked; its datagrams are proven under that id. A wrong image is
         refused by the guest and never fails the match."""
+        from unittest import mock
+        from retrorecomp.netplay import late_join
+        patcher = mock.patch.object(late_join, 'PROVEN_MACHINES', frozenset({'nes'}))     # the guests' own list: this test's machine
+        patcher.start()
+        self.addCleanup(patcher.stop)
         from retrorecomp.netplay import input_records as wire, session_pipe as pipe
         token = 0x5eed_0000_1234_abcd
 
@@ -388,6 +393,64 @@ class RoomLobbyTests(unittest.TestCase):
         self.host.late_settled(zoe.guest_id, 'dropped')
         self.host.end_match('ended')
         self.assertTrue(karl_events.wait(lambda c: bool(c.named('lobby_back'))))
+
+    def test_a_guest_refuses_a_late_state_its_own_lists_do_not_allow_and_stays_in_the_room(self):
+        """Review B1 and S2: the gate is on the guest's side too (a hostile host does not run our window). A machine outside the
+        guest's own PROVEN_MACHINES, then an image above its own MAX_IMAGE: LAUNCHED failed, the image read and dropped without
+        counting against the frame rate (100 chunks), the guest still in the room, the match going on."""
+        from unittest import mock
+        from retrorecomp.netplay import late_join, session_pipe as pipe
+        token = 0x0b0b
+
+        def image(frame):
+            body = bytes(range(256)) * 400              # 102 400 bytes: about a hundred STATE_DATA
+            return (pipe.STATE_MAGIC + struct.pack('<HHIIIQIB', pipe.ABI, pipe.STATE_HEADER + 4, frame, len(body), len(body), token,
+                                                   0, 4) + b'FAKE' + body)
+
+        pick = game(title='Fake Gate')
+        nadia, nadia_events = self.join('Nadia')
+        self.everyone_sees(['Arthur', 'Nadia'])
+        self.host.lobby_select(pick)
+        self.answer_same(nadia, nadia_events)
+        info = self.host.launch(machine=pick.machine, stamp=pick.digest(), rom_sha=pick.rom, delay=2, guests=[1], vacant=1)
+        self.assertTrue(nadia_events.wait(lambda c: bool(c.launches)))
+        nadia.launched(info.match_id, control.LAUNCHED_READY)
+        self.assertTrue(self.host_events.wait(lambda c: bool(c.named('all_launched'))))
+        karl, karl_events = self.join('Karl')
+        self.answer_same(karl, karl_events)
+        self.assertTrue(self.host_events.wait(lambda c: any(
+            player['name'] == 'Karl' and player['role'] == 'waiting' for player in (c.last_roster() or {}).get('players', []))))
+        late = control.LaunchLate(control.Launch(info.match_id, 2, 3, 2, 60, 3, pick.machine, pick.digest(), pick.rom, info.names,
+                                                 '', 0, 0), 120, token, False, (0, 0, (0, 0, 0)))
+        with mock.patch.object(late_join, 'PROVEN_MACHINES', frozenset()):              # Karl's own list: not this machine
+            self.assertIsNone(self.host.let_in(karl.guest_id, late, image(120)))
+            self.assertTrue(self.host_events.wait(lambda c: len(c.named('late_refused')) == 1))
+            self.assertTrue(karl_events.wait(lambda c: any(
+                'does not take a player' in event['detail'] for event in c.named('launch_refused'))))
+        self.host.late_settled(karl.guest_id, 'dropped', 2)
+        with mock.patch.object(late_join, 'PROVEN_MACHINES', frozenset({pick.machine})), \
+                mock.patch.object(late_join, 'MAX_IMAGE', 50_000):                      # proven, but the image is too large
+            self.assertTrue(self.host_events.wait(lambda c: any(
+                player['name'] == 'Karl' and player['role'] == 'waiting' for player in (c.last_roster() or {}).get('players', []))))
+            self.assertIsNone(self.host.let_in(karl.guest_id, late, image(130)))
+            self.assertTrue(self.host_events.wait(lambda c: len(c.named('late_refused')) == 2))
+            self.assertTrue(karl_events.wait(lambda c: any('larger' in event['detail'] for event in c.named('launch_refused'))))
+        self.assertEqual(karl_events.launches, [])
+        self.assertEqual(karl_events.named('host_gone'), [])                             # still in the room: nothing counted
+        self.assertEqual(self.host_events.named('launch_failed'), [])                    # the match goes on
+        karl.lobby_say('still here')
+        self.assertTrue(self.host_events.wait(lambda c: any(line['text'] == 'still here' for line in c.named('lobby_chat'))))
+        zoe, _zoe_events = self.join('Zoé')                         # review S2: no answer « same », no let-in, nothing sent
+        self.assertTrue(self.host_events.wait(lambda c: any(
+            player['name'] == 'Zoé' and player['role'] == 'waiting' for player in (c.last_roster() or {}).get('players', []))))
+        why = 'that member does not hold the game, in the same version'
+        self.assertEqual(self.host.may_let_in(zoe.guest_id), why)
+        self.assertEqual(self.host.let_in(zoe.guest_id, late, image(140)).reason, why)
+        self.host.late_settled(karl.guest_id, 'dropped', 2)
+        self.assertTrue(self.host_events.wait(lambda c: any(
+            player['name'] == 'Karl' and player['role'] == 'waiting' for player in (c.last_roster() or {}).get('players', []))))
+        self.assertIsNone(self.host.may_let_in(karl.guest_id))                           # he holds the game: he may
+        self.host.end_match('ended')
 
     def answer_same(self, guest, events) -> None:
         self.assertTrue(events.wait(lambda c: bool(c.named('lobby_check_request'))))
@@ -609,14 +672,14 @@ class LateJoinMatchTests(unittest.TestCase):
         self.assertEqual(host.controller.launch(settings, keep_open=True), '')          # alone, a seat kept open
         self.assertTrue(host.until(lambda m: m.phase == 'playing' and m.vacant == 1), (host.controller.model.phase, host.worker.events))
 
-        nadia = Player('nadia', nadia_library, {'room': {'role': 'guest', 'invitation': text, 'name': 'Nadia'}, 'tests': True}, out,
+        nadia = Player('nadia', nadia_library, {'room': {'role': 'guest', 'invitation': text, 'name': 'Nadia', 'late_join_machines': ['nes']}, 'tests': True}, out,
                        self, frames)
         waiting = lambda name: lambda m: any(p['name'] == name and p['role'] == 'waiting' and p['check'] == 'same' for p in m.players)
         self.assertTrue(host.until(waiting('Nadia')), host.controller.model.players)
         host.controller.let_in(1)
         self.assertTrue(host.until(lambda m: any(e['guest'] == 1 and e['what'] == 'joined' for e in m.late)),
                         (list(host.controller.model.late), nadia.worker.events[-10:]))
-        karl = Player('karl', karl_library, {'room': {'role': 'guest', 'invitation': text, 'name': 'Karl'}, 'tests': True}, out,
+        karl = Player('karl', karl_library, {'room': {'role': 'guest', 'invitation': text, 'name': 'Karl', 'late_join_machines': ['nes']}, 'tests': True}, out,
                       self, frames)
         self.assertTrue(host.until(waiting('Karl')), host.controller.model.players)
         host.controller.watch(2)
@@ -646,7 +709,65 @@ class LateJoinMatchTests(unittest.TestCase):
         shutil.rmtree(out, ignore_errors=True)
 
 
+    def test_a_spectator_invited_to_play_plays_and_the_match_goes_on_past_a_minute(self):
+        """Review B2: « Invite to play ». Karl watches, then the host invites him: his spectator id leaves the driver at once,
+        the seat he is given stays his (the old id's silence, 10 s later, takes nothing away), and the match runs on well past
+        the 20 s it took the seat-silence rule to end it for everyone; Karl's controls reach the host's game."""
+        reason = selftest.fake.ready() or loopback_refused()
+        if reason:
+            self.skipTest(reason)
+        executable = selftest.fake.build(ROOT / '.build/hostkit-session-selftest')
+        out = Path(tempfile.mkdtemp(prefix='lobby-invite-', dir=ROOT / '.build'))
+        secret = invitation.new_secret()
+        frames = {'last': INVITE_FRAMES}
+        host_library, karl_library = (FakeLibrary(self, executable) for _ in range(2))
+        for library in (host_library, karl_library):
+            library.add(0)
+        host = Player('host', host_library, {'room': {'role': 'host', 'address': '127.0.0.1', 'port': 0, 'secret': secret.hex(),
+                                                       'capacity': 2, 'name': 'Arthur', 'log': str(out / 'room.log'),
+                                                       'late_join_machines': ['nes']}, 'tests': True}, out, self, frames)
+        opened = host.worker.wait_event('room_open', 30)
+        if opened is None and any(bind_refused_now(event.get('detail', '')) for event in host.worker.events):
+            self.skipTest('the system refuses to bind a loopback port right now')
+        self.assertIsNotNone(opened, host.worker.events)
+        text = invitation.format_invitation('127.0.0.1', opened['port'], secret, tests=True)
+        self.assertEqual(host.controller.pick(host_library.entries[0]), '')
+        settings = {'delay': DELAY, 'digest_every': 50, 'redundancy': 3, 'local_source': selftest.script(0), 'keep_history': True,
+                    'last_frame': INVITE_FRAMES}
+        self.assertEqual(host.controller.launch(settings, keep_open=True), '')
+        self.assertTrue(host.until(lambda m: m.phase == 'playing' and m.vacant == 1), (host.controller.model.phase, host.worker.events))
+        karl = Player('karl', karl_library, {'room': {'role': 'guest', 'invitation': text, 'name': 'Karl',
+                                                       'late_join_machines': ['nes']}, 'tests': True}, out, self, frames)
+        self.assertTrue(host.until(lambda m: any(p['name'] == 'Karl' and p['role'] == 'waiting' and p['check'] == 'same'
+                                                 for p in m.players)), host.controller.model.players)
+        host.controller.watch(1)
+        self.assertTrue(host.until(lambda m: any(e['guest'] == 1 and e['what'] == 'watching' for e in m.late)),
+                        list(host.controller.model.late))
+        host.controller.let_in(1)                                   # « Invite to play »
+        self.assertTrue(host.until(lambda m: any(e['guest'] == 1 and e['what'] == 'joined' for e in m.late)),
+                        (list(host.controller.model.late), karl.worker.events[-10:]))
+        joined_at = time.monotonic()
+        self.assertTrue(host.worker.wait_for(lambda w: len(w.results) == 1, INVITE_FRAMES / 60 * 4 + 120), host.worker.summary())
+        self.assertGreater(time.monotonic() - joined_at, 60)        # the match outlived the old id's silence by far
+        self.assertTrue(karl.worker.wait_for(lambda w: len(w.results) >= 2, 120), karl.worker.summary())   # watched, then played
+        played = {player.name: player.worker.results[-1] for player in (host, karl)}
+        for name, result in played.items():
+            self.assertEqual(result['outcome'], 'ended', (name, result.get('detail')))
+        self.assertFalse([e for e in host.controller.model.late if e['guest'] == 1 and e['what'] in ('left', 'dropped')],
+                         list(host.controller.model.late))
+        whole, part = played['host']['history'], played['karl']['history']
+        self.assertEqual(len(whole), INVITE_FRAMES)
+        self.assertTrue(0 < len(part) < INVITE_FRAMES, len(part))
+        self.assertEqual(part, whole[-len(part):])
+        self.assertTrue(any(words[1] for words in whole[-100:]))         # Karl's own controls reach the host's game
+        for player in (host, karl):
+            player.stop()
+            self.assertEqual(player.worker.exit_code_of_process, 0, player.worker.summary())
+        shutil.rmtree(out, ignore_errors=True)
+
+
 LATE_FRAMES = 900
+INVITE_FRAMES = 5400            # 90 s at 60 Hz: the invite comes in the first seconds, the match runs on past a minute
 
 
 class LobbyTierTests(unittest.TestCase):

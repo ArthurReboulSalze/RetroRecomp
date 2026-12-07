@@ -483,8 +483,115 @@ class JoinLimitTests(unittest.TestCase):
         self.assertNotIn(1, room.host.peers)
 
 
+class Deaf:
+    """A link end whose own packets go nowhere (what it hears still comes)."""
+
+    def __init__(self, link):
+        self._link = link
+
+    def send(self, *_args, **_kwargs):
+        return True
+
+    def __getattr__(self, name):
+        return getattr(self._link, name)
+
+
+class JoinReviewTests(unittest.TestCase):
+    """The review of dba06bb8: a newcomer out of step (S1), a pause (S8), a late REFUSED export (N1), a dropped newcomer told
+    so (N3), a restart during a join (S3)."""
+
+    def test_a_newcomer_out_of_step_ends_its_own_join_and_the_match_goes_on(self):
+        with Room(self, last_frame=400, game={'never_export': True}) as room:
+            host = room.host
+            self.assertTrue(host.reached(40, 30))
+            host.let_in(1, TOKEN)                       # its export never comes: seat 2 stays in its join
+            self.assertTrue(host.settle(10))
+
+            def differ():                               # the newcomer's digest of a frame the host has, not the host's
+                frame = max(host.digests)
+                host._peer_digests[1][frame] = host.digests[frame] ^ 1
+                host._compare(frame)
+            host._events.put(('call', differ))
+            self.assertTrue(room.joined.wait(10))
+        self.assertEqual([event for event, _ in room.events[1]], ['dropped'], room.events[1])
+        self.assertIn('out of step', room.events[1][0][1]['reason'])
+        self.assertEqual(host.outcome, 'ended', host.detail)                 # the match was not stopped for everyone
+        self.assertEqual(len(host.history), 400)
+        self.assertEqual(host.stats['joins_out_of_step'], 1)
+        self.assertEqual(host.snapshot()['vacant'], [1])
+
+    def test_a_dropped_newcomer_is_told_at_once(self):
+        with mock.patch.object(late_join, 'JOIN_WITHIN', 1.0):
+            with Room(self, last_frame=900) as room:
+                endpoint = room._driver
+
+                def mute(seat, game, settings):         # the newcomer's game starts and hears the host; the host never hears it
+                    driver = endpoint(seat, game, settings)
+                    driver.link = Deaf(driver.link)
+                    return driver
+                room._driver = mute
+                self.assertTrue(room.host.reached(60, 30))
+                room.host.let_in(1, TOKEN)
+                self.assertTrue(room.joined.wait(30))
+                late = room.drivers[1]
+                self.assertTrue(late.join(8), late.snapshot())      # well before its own silence rule (drop_after, 10 s)
+        self.assertEqual([event for event, _ in room.events[1]], ['exported', 'dropped'])
+        self.assertEqual(late.outcome, 'ended', late.detail)
+        self.assertEqual(room.host.outcome, 'ended', room.host.detail)
+
+    def pause(self, host, on):
+        """A pause nobody resumes until the test says so (a guest's that is not in this test's room)."""
+        def call():
+            if on:
+                host.paused = (host.next_run, [])
+                host.pauses.append((host.next_run, [], None))
+            else:
+                host.paused = None
+        host._events.put(('call', call))
+        self.assertTrue(host.settle(10))
+
+    def test_a_let_in_while_paused_is_refused_and_a_pause_stops_a_joins_clock(self):
+        with mock.patch.object(late_join, 'JOIN_WITHIN', 0.5):
+            with Room(self, last_frame=400) as room:
+                room.host.on_join = lambda seat, event, info: (room.events[seat].append((event, info)),
+                                                               event != 'exported' and room.joined.set())
+                self.assertTrue(room.host.reached(40, 30))
+                self.pause(room.host, True)
+                room.host.let_in(1, TOKEN)
+                self.assertTrue(room.joined.wait(10))
+                self.assertEqual(room.events[1], [('refused', {'reason': 'the match is paused'})])
+                self.pause(room.host, False)
+                room.joined.clear()
+                room.host.let_in(1, TOKEN)                  # its image is never carried: only the clock can drop it
+                self.assertTrue(room.host.settle(10))
+                self.pause(room.host, True)
+                time.sleep(1.5)                             # three times JOIN_WITHIN, paused: the join stays
+                self.assertEqual([event for event, _ in room.events[1]], ['refused', 'exported'])
+                self.pause(room.host, False)
+                self.assertTrue(room.joined.wait(10))
+        self.assertEqual([event for event, _ in room.events[1]], ['refused', 'exported', 'dropped'])
+        self.assertEqual(room.host.outcome, 'ended', room.host.detail)
+
+    def test_a_refused_export_that_comes_after_its_join_was_dropped_ends_nothing(self):
+        with Room(self, last_frame=300, game={'never_export': True}) as room:
+            self.assertTrue(room.host.reached(40, 30))
+            text = b'export'
+            room.host._events.put(('game', (pipe.MSG_REFUSED, struct.pack('<HB', pipe.REFUSED_SNAPSHOT, len(text)) + text)))
+            self.assertTrue(room.host.settle(10))
+        self.assertEqual(room.host.outcome, 'ended', room.host.detail)
+        self.assertEqual(len(room.host.history), 300)
+
+    def test_a_restart_during_a_join_relaunches_where_restart_is_a_boot_snapshot(self):
+        with Room(self, last_frame=600, game={'never_export': True}, restart_relaunches=True) as room:
+            self.assertTrue(room.host.reached(40, 30))
+            room.host.let_in(1, TOKEN)                  # its export never comes: the join is under way
+            self.assertTrue(room.host.settle(10))
+            room.host._events.put(('call', lambda: setattr(room.host, '_request', room.host._request | seat_map.SYS_RESTART)))
+        self.assertEqual(room.host.outcome, 'relaunch', room.host.detail)
+
+
 class SpectatorTests(unittest.TestCase):
-    WATCHER = 2                                 # the first id above the seats of a two-seat match
+    WATCHER = 2                                # the first id above the seats of a two-seat match
 
     def watched_match(self, rollback_cap=0, **room):
         with Room(self, vacant=(), present=(1,), rollback_cap=rollback_cap, **room) as match:
@@ -558,7 +665,9 @@ class ImageBoundTests(unittest.TestCase):
         self.assertEqual((plain.image_bound, plain.image_size), (0, 400_000))         # no hook: the snapshot is the image
         hooked = pipe.parse_hello(head + options + struct.pack('<IBI', 0, 0, 250_000))
         self.assertEqual((hooked.image_bound, hooked.image_size), (250_000, 250_000))
-        for bad in (struct.pack('<IBI', 0, 0, 0), struct.pack('<IBI', 0, 0, pipe.MAX_STATE + 1), struct.pack('<IBH', 0, 0, 1)):
+        beyond = pipe.parse_hello(head + options + struct.pack('<IBI', 0, 0, pipe.MAX_STATE + 1))
+        self.assertEqual(beyond.image_bound, pipe.MAX_STATE + 1)           # review N7: it plays; its joins are refused
+        for bad in (struct.pack('<IBI', 0, 0, 0), struct.pack('<IBH', 0, 0, 1)):
             with self.assertRaises(pipe.Broken):
                 pipe.parse_hello(head + options + bad)
 

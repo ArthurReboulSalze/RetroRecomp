@@ -283,13 +283,15 @@ class MultiplayerWindowTest(unittest.TestCase):
                 'asked': 'none'}
         self.feed(view, {'event': 'lobby_selection', 'selection': 1, 'game': game}, self.roster([host]))
         self.assertFalse(view.keep_open_box.winfo_manager())                # not a proven machine: hidden, not greyed
-        with mock.patch.object(late_join, 'PROVEN_MACHINES', frozenset({'nes'})):
-            self.feed(view, dict(self.roster([host]), revision=2))
-            self.assertTrue(view.keep_open_box.winfo_manager())
-            self.assertTrue(view.action.pressable)                          # alone, a seat kept open: gold
-            self.assertEqual(view.action.texts()[1], tr('mp_go_alone_note', 'fr'))
-            view.action.press()
-            self.assertIn(('launch', True, 'keep_open'), view.controller.calls)
+        patcher = mock.patch.object(late_join, 'PROVEN_MACHINES', frozenset({'nes'}))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.feed(view, dict(self.roster([host]), revision=2))
+        self.assertTrue(view.keep_open_box.winfo_manager())
+        self.assertTrue(view.action.pressable)                              # alone, a seat kept open: gold
+        self.assertEqual(view.action.texts()[1], tr('mp_go_alone_note', 'fr'))
+        view.action.press()
+        self.assertIn(('launch', True, 'keep_open'), view.controller.calls)
         nadia = {'seat': 1, 'guest': 1, 'name': 'Nadia', 'ready': False, 'in_match': False, 'check': 'same', 'role': 'waiting',
                  'asked': 'play'}
         karl = {'seat': 2, 'guest': 2, 'name': 'Karl', 'ready': False, 'in_match': False, 'check': 'same', 'role': 'watching',
@@ -332,6 +334,19 @@ class MultiplayerWindowTest(unittest.TestCase):
         texts = [child.cget('text') for row in view.seat_rows if row.values[1] == 'Nadia' for child in row.winfo_children()[1].winfo_children()
                  if isinstance(child, tk.Label)]
         self.assertIn(tr('mp_late_dropped', 'fr'), texts)
+        # review S2: a member without the same game gets no button (the host's game would spend an export for nothing)
+        zoe = {'seat': 3, 'guest': 3, 'name': 'Zoé', 'ready': False, 'in_match': False, 'check': 'other', 'role': 'waiting',
+               'asked': 'none'}
+        self.feed(view, dict(self.roster([dict(host, in_match=True), dict(nadia, asked='none'), karl, zoe], phase='playing'),
+                             vacant=1, revision=5))
+        self.assertEqual(buttons('Zoé'), [])
+        self.assertTrue(buttons('Nadia'))
+        # review S6: a machine that takes nobody during a match offers no button and says when a newcomer plays
+        patcher.stop()
+        self.feed(view, dict(self.roster([dict(host, in_match=True), dict(nadia, asked='none'), karl], phase='playing'),
+                             vacant=1, revision=6))
+        self.assertEqual((buttons('Nadia'), buttons('Karl')), ([], []))
+        self.assertEqual(view.late_count.cget('text'), tr('mp_late_next_start', 'fr'))
 
     def test_a_guest_who_arrives_during_a_match_waits_for_the_host_and_asks(self):
         view = self.window()
@@ -343,18 +358,27 @@ class MultiplayerWindowTest(unittest.TestCase):
                 'asked': 'none'}
         me = {'seat': 1, 'guest': 1, 'name': 'Nadia', 'ready': False, 'in_match': False, 'check': 'same', 'role': 'waiting',
               'asked': 'none'}
+        from unittest import mock
+        from retrorecomp.netplay import late_join
+        self.feed(view, {'event': 'lobby_selection', 'selection': 1, 'game': {'title': 'Bomberman II', 'machine': 'nes'}})
         self.feed(view, dict(self.roster([host, me], me=1, phase='playing'), vacant=1))
         self.assertEqual(view.banner.cget('text'), tr('mp_late_wait_host', 'fr'))
+        self.assertFalse(view.ask_row.winfo_manager())                      # review S6: nes takes nobody during a match
+        self.assertEqual(view.late_count.cget('text'), tr('mp_late_next_start', 'fr'))
+        patcher = mock.patch.object(late_join, 'PROVEN_MACHINES', frozenset({'nes'}))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.feed(view, dict(self.roster([host, me], me=1, phase='playing'), vacant=1, revision=2))
         self.assertTrue(view.ask_row.winfo_manager())
         view.ask_buttons['play'].invoke()
-        self.feed(view, dict(self.roster([host, dict(me, asked='play')], me=1, phase='playing'), vacant=1, revision=2))
+        self.feed(view, dict(self.roster([host, dict(me, asked='play')], me=1, phase='playing'), vacant=1, revision=3))
         self.assertIn('pressed', view.ask_buttons['play'].state())
         view.ask_buttons['play'].invoke()                                  # the same button withdraws
         self.assertEqual([call for call in view.controller.calls if call[0] == 'ask'], [('ask', 'play'), ('ask', 'none')])
-        self.feed(view, dict(self.roster([host, dict(me, role='watching')], me=1, phase='playing'), vacant=1, revision=3))
+        self.feed(view, dict(self.roster([host, dict(me, role='watching')], me=1, phase='playing'), vacant=1, revision=4))
         self.assertEqual(view.banner.cget('text'), tr('mp_late_watching_you', 'fr'))
         self.assertFalse(view.ask_buttons['watch'].winfo_manager())         # a spectator asks to play only
-        self.feed(view, dict(self.roster([dict(host, in_match=False), dict(me, role='none')], me=1), revision=4))
+        self.feed(view, dict(self.roster([dict(host, in_match=False), dict(me, role='none')], me=1), revision=5))
         self.assertFalse(view.ask_row.winfo_manager())
 
     def test_a_gun_game_offers_only_the_modes_it_can_play_and_says_why(self):

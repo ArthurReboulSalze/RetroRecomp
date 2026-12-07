@@ -100,6 +100,10 @@ class FrameError(ValueError):
     """The stream broke the rules: the connection is closed."""
 
 
+class OtherVersion(FrameError):
+    """A ROSTER of another lobby version: the host runs another Retro-Recomp (the window says « update on both PCs »)."""
+
+
 # ---- the messages ----
 
 @dataclass(frozen=True)
@@ -578,7 +582,9 @@ def _decode_lobby(kind: int, payload: bytes):
     cursor = _Cursor(payload)
     if kind == ROSTER:
         version, revision, phase, seats_max, sharing, selection, count = cursor.unpack('<BHBBBHB')
-        if (version != LOBBY_VERSION or phase not in LOBBY_PHASES or seats_max > MAX_SEATS or sharing not in SHARINGS
+        if version != LOBBY_VERSION:
+            raise OtherVersion('a roster of another lobby version')
+        if (phase not in LOBBY_PHASES or seats_max > MAX_SEATS or sharing not in SHARINGS
                 or not 1 <= count <= MAX_MEMBERS):
             raise FrameError('a roster the rules do not allow')
         players = []
@@ -670,7 +676,7 @@ def _decode_late(payload: bytes) -> LaunchLate:
     offset += 2 * launch.seats
     seated = 1 <= launch.seat < launch.seats if not watch else launch.seats <= launch.seat < launch.seats + MAX_WATCHERS
     if (offset != len(payload) or watch > 1 or not seated or not 2 <= launch.seats <= MAX_SEATS or start_frame == 0
-            or sharing not in SHARINGS or holder >= MAX_SEATS):
+            or sharing not in SHARINGS or holder >= launch.seats):
         raise FrameError('a late launch the rules do not allow')
     return LaunchLate(launch, start_frame, token, bool(watch), (sharing, holder, tuple(previous)))
 
