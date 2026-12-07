@@ -18,8 +18,10 @@
 #define RR_PAD_LIGHT_SHARED
 #endif
 enum { RR_PAD_LIGHT_ORANGE, RR_PAD_LIGHT_OFF, RR_PAD_LIGHT_LEAVE, RR_PAD_LIGHT_MODES };
-/* Very dim: half of SDL's own player colours (0x40), red over green for orange. A guess until Arthur's pad shows it. */
-enum { RR_PAD_LIGHT_RED = 32, RR_PAD_LIGHT_GREEN = 10, RR_PAD_LIGHT_BLUE = 0 };
+/* Very dim: about 5 % of full (13 of 255), red over green as 3.25 to 1 for orange. Arthur, 7 December 2026, on his DualShock 4: the hue of
+ * 32, 10, 0 was right but it shone like the PS4's own light; « barely visible, about 5 %, 10 % at most ». The lowest values that still
+ * keep the hue: 13, 4 (a green of 3 would be 4.3 to 1, redder; the pad's rounding at such values is unmeasured). */
+enum { RR_PAD_LIGHT_RED = 13, RR_PAD_LIGHT_GREEN = 4, RR_PAD_LIGHT_BLUE = 0 };
 /* What happened to one pad, for the log. */
 enum { RR_LIGHT_LEFT, RR_LIGHT_SET, RR_LIGHT_WAITING, RR_LIGHT_STEAM, RR_LIGHT_NONE };
 #define RR_PAD_LIGHT_STEAM_VENDOR 0x28DE
