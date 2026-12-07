@@ -7,7 +7,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import font as tkfont, messagebox, ttk
 
-from . import __version__, online
+from . import __version__, version_text, online
 from .batch import system_output
 from .paths import ASSETS, APP_NAME, save_preferences, save_game_language
 from .i18n import STRINGS, tr
@@ -276,7 +276,7 @@ class WindowMixin:
         self.language_name.set(language_name(self.language))
         self.system_field.configure(values=self.system_choices())
         self.system_name.set(self.system_display())
-        self.version_label.configure(text=f'v{__version__} · {PLATFORMS[self.platform_id]}')
+        self.version_label.configure(text=f'v{version_text()} · {PLATFORMS[self.platform_id]}')
         self.header.itemconfigure(self.brand_tagline, text=self.tr('brand_tagline'))
         self.board_button.configure(text=self.tr('leaderboard'))
         self.render_player()

@@ -74,6 +74,16 @@ class UpdaterTests(unittest.TestCase):
         self.assertTrue(update.url.endswith("/Retro-Recomp.exe"))
         self.assertIsNone(select_update(releases, current="0.14.2", target='windows-x86_64'))
 
+    def test_a_labelled_build_is_offered_its_own_versions_release(self):
+        # A 1.15.0 beta (label « beta ») is older than the 1.15.0 release; an unlabelled 1.15.0 is not.
+        def release(version):
+            return {"tag_name": version, "draft": False, "assets": [{"name": "Retro-Recomp.exe", "state": "uploaded",
+                                                                     "size": 25, "digest": "sha256:" + "a" * 64}]}
+        releases = [release("v1.15.0"), release("v1.12.1")]
+        self.assertEqual(select_update(releases, current="1.15.0", target='windows-x86_64', label="beta").version, "1.15.0")
+        self.assertIsNone(select_update(releases, current="1.15.0", target='windows-x86_64', label=""))
+        self.assertIsNone(select_update([release("v1.12.1")], current="1.15.0", target='windows-x86_64', label="beta"))
+
     def test_offer_carries_the_published_notes_of_every_skipped_version(self):
         def release(version, body, asset=True):
             return {"tag_name": version, "draft": False, "body": body,

@@ -21,7 +21,7 @@ import uuid
 import select
 import zipfile
 
-from . import __version__, tls_roots
+from . import __label__, __version__, tls_roots
 from .platforms import target_id
 
 tls_roots.ensure()      # Linux: find the distribution's CA bundle before the first HTTPS request
@@ -175,7 +175,8 @@ def _version(value: str) -> tuple[int, int, int] | None:
     return parse_version(value) if isinstance(value, str) and value.startswith('v') else None
 
 
-def select_update(releases: list[dict], current: str = __version__, *, target: str | None = None) -> Update | None:
+def select_update(releases: list[dict], current: str = __version__, *, target: str | None = None,
+                  label: str = __label__) -> Update | None:
     target = target or target_id()
     wanted = release_asset(target)
     installed = _version("v" + current)
@@ -186,7 +187,8 @@ def select_update(releases: list[dict], current: str = __version__, *, target: s
     for release in releases:
         tag = release.get("tag_name", "")
         number = _version(tag)
-        if not number or number <= installed or release.get("draft"):
+        # A labelled build (a beta) is older than its own version's release: that release is offered too.
+        if not number or (number < installed if label else number <= installed) or release.get("draft"):
             continue
         text = release_notes(release.get("body"))
         if text:

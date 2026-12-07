@@ -14,7 +14,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import __version__, core_budget, online, tk_later
+from . import __version__, version_text, core_budget, online, tk_later
 from .batch import BatchItem
 from .packing import compression_from_preferences
 from .paths import (
@@ -584,7 +584,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         for x, y, size in ((9, 6, 6), (0, 0, 7)):
             squares.create_rectangle(x, y, x + size, y + size, fill=COLORS['gold'], outline='')
         squares.pack(side='right')
-        self.version_label = ttk.Label(footer, text=f'v{__version__} · {PLATFORMS[self.platform_id]}',
+        self.version_label = ttk.Label(footer, text=f'v{version_text()} · {PLATFORMS[self.platform_id]}',
                                        style='Muted.TLabel', font=(self.ui_font, 8), padding=0)
         self.version_label.pack(side='right', padx=(0, 10))
         self.tagline = ttk.Label(footer, text=self.tr('tagline'), style='Muted.TLabel',
