@@ -18,7 +18,7 @@ controllers as the players' pads:
     then B stays the gun's button and Y shoots off the screen; a match's reticle is drawn at this seat's own aim while
     the machine keeps the RUN's pointer, and at the gun's own again once a frame is played alone.
   - absolute: two devices that report positions (real guns as absolute mice), as Windows and X11 give them, beside an ordinary mouse;
-  - border: the frame a camera gun needs, in each fullscreen mode and over a menu, read from the presented picture, only while a gun aims, and its rows.
+  - border: the frame a camera gun needs, in each fullscreen mode and over a menu, read from the presented picture, whatever aims (the pad too), and its rows.
   - choice: the gun or the pad in the same port, by the player's choice;
   - three: a board with three guns; pad 3 aims the third alone, no mouse takes it;
   - gyro, gyro2, optional, bluetooth, pointer: a pad's gyro and touchpad (D47, tools/hostkit_guns/motion.inc): SDL's sensor and touchpad

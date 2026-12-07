@@ -1147,9 +1147,11 @@ X68000 too, without asking again**.
     default. `rrhk_game_rect` places the picture in what remains, so the display modes, the machines' own placement, the looks,
     rotated cabinets, the aim and the reticle follow, and the machine's picture and digests do not move. The frame is drawn last
     (`rrhk_border_draw`), menus included, so that the gun keeps finding the screen. `[LightGun] border`, `border_color`, base-only.
-  * **Only while a gun aims** (review of 3 December 2026). Player 1's gun counts until its pad aims, or, in a game whose gun is an option, until a direction or a
-    fire button of the game is used; a movement or a click of the gun brings the border back. It is there at the start: a camera gun sees nothing
-    before it. The page says « while a gun aims » when the border is away for that reason.
+  * **Set, it is drawn whatever aims** (Arthur, 7 December 2026: he set the border, aimed with his pad's gyro, and saw none; « set to ON, the border
+    must show whatever is plugged in »). There is no detection of a camera gun: the row is the player's word. In fullscreen only (the row says
+    « (in fullscreen) » in a window), and only in a game whose gun is plugged (a pad in the gun's port: no gun, no border). From the review of
+    3 December 2026 to then it went away while the pad aimed, or while player 1 played a game whose gun is an option with the pad, and the row said
+    « while a gun aims ».
   * **An X11 device that gives positions without their limits** moves by their difference, as a mouse: where it points is not known.
   * **No vendor's software, driver or protocol**: recoil stays the gun's own.
   * **Set up once, for every console**: before Retro-Recomp starts a game, its console's base file receives the `[Wheel.<device>]` and `[LightGun]` sections it

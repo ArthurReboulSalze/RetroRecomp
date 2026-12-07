@@ -52,7 +52,6 @@ static bool focused, grabbed;
 static bool mouse_off = true;        /* this PC's system mouse is outside the picture (the cursor rule) */
 static int mouse_x = -1, mouse_y = -1;
 static Uint32 mouse_buttons;
-static bool pad_plays;               /* a game whose gun is an option: player 1 plays it with the pad or the keyboard (the border) */
 
 bool rrhk_gun_plugged(void) {
     const RrhkMachine *m = rrhk.machine;
@@ -308,12 +307,6 @@ static RrhkPointer local(SDL_Window *window, SDL_Renderer *renderer, int player,
     RrhkPointer mouse = off;
     if (own) mouse_now = device.dx || device.dy || device.moved || device.buttons;
     else if (player == 0) { mouse = mouse_aim(window, renderer, pad, &mouse_now); mouse_off = mouse.offscreen; }
-    /* A direction or a fire button of the game says that the gun is left aside, its movement or its trigger that it is taken up again; Start
-     * and Select say nothing, a gun player uses them. */
-    if (player == 0 && mouse_now) pad_plays = false;
-    else if (player == 0 && rrhk.machine->pointer_optional)
-        for (int a = 0; a < rrhk.machine->action_count; ++a)
-            if ((rrhk.machine->actions[a].group == RRHK_DIR || rrhk.machine->actions[a].group == RRHK_FACE) && (pad & rrhk.machine->actions[a].bit)) pad_plays = true;
     if (aim[player].source == SOURCE_PAD && !controller) aim[player].source = player == 0 ? SOURCE_MOUSE : SOURCE_NONE;   /* aiming turned off */
     if (pad_now) aim[player].source = SOURCE_PAD;
     /* two mice: the gun is its own mouse's unless its pad was used last (the system mouse no longer aims) */
@@ -392,7 +385,6 @@ void rrhk_cursor_idle(void) {
     if (grabbed) { SDL_SetWindowMouseGrab(rrhk_window(), SDL_FALSE); grabbed = false; }      /* a gun just unplugged (pointer_active) */
     focused = false;                                                                        /* and its mice start again with it */
     if (aim[0].source == SOURCE_PAD) aim[0].source = SOURCE_NONE;                           /* plugged again, it is what aims until a pad does */
-    pad_plays = false;
     SDL_GetMouseState(&x, &y);
     const Uint64 now = SDL_GetTicks64();
     if (!seen || x != last_x || y != last_y) { last_x = x; last_y = y; moved = now; seen = true; }
@@ -479,11 +471,11 @@ void rrhk_border_load(void) {
     rrhk.border = size >= 0 && size < BORDER_SIZES ? size : 0;
     rrhk.border_color = color >= 0 && color < BORDER_COLORS ? color : 0;
 }
-static bool gun_aims(void) {
-    return (aim[0].source != SOURCE_PAD && !pad_plays) || (guns() > 1 && aim[1].source == SOURCE_DEVICE);
-}
+/* Set, it is drawn whatever aims: a camera gun, a mouse or the pad (Arthur, 7 December 2026: « set to ON, the border must show whatever
+ * is plugged in »; from the review of 3 December 2026 to then it went away while the pad aimed, and the row said « while a gun aims »).
+ * Only in fullscreen, and only in a game whose gun is plugged (a pad in the gun's port: no gun, no border). */
 static bool border_on(void) {
-    return rrhk_gun_plugged() && gun_aims() && rrhk.fullscreen && rrhk.border > 0 && rrhk.border < BORDER_SIZES;
+    return rrhk_gun_plugged() && rrhk.fullscreen && rrhk.border > 0 && rrhk.border < BORDER_SIZES;
 }
 int rrhk_border_room(int height) {
     return border_on() ? border_part(border_sizes[rrhk.border].border, height) + border_part(border_sizes[rrhk.border].gap, height) : 0;
@@ -625,7 +617,7 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
         case ROW_SHAPE: snprintf(line, sizeof line, "%s: %s", rrhk_tr("Shape", "Forme"), ui->pointer_shape == 2 ? rr_tr("Hidden") : ui->pointer_shape ? rrhk_tr("Dot", "Point") : rrhk_tr("Cross", "Croix")); break;
         case ROW_BORDER: {
             char size[48];
-            snprintf(size, sizeof size, !ui->border ? "%s" : !ui->fullscreen ? rr_tr("%s (in fullscreen)") : !gun_aims() ? rr_tr("%s (while a gun aims)") : "%s",
+            snprintf(size, sizeof size, !ui->border ? "%s" : !ui->fullscreen ? rr_tr("%s (in fullscreen)") : "%s",
                      rr_tr(border_sizes[ui->border].name));
             snprintf(line, sizeof line, rr_tr("Border: %s"), size); break;
         }

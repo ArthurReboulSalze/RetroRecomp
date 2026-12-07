@@ -6,7 +6,6 @@ static const char *const rr_translations[][5] = {
     {"%s (in fullscreen)","%s (en plein ecran)","%s (a schermo intero)","%s (en pantalla completa)","%s (im Vollbild)"},
     {"%s (in place of %s)","%s (a la place de %s)","%s (al posto di %s)","%s (en lugar de %s)","%s (statt %s)"},
     {"%s (not at this size)","%s (pas a cette taille)","%s (non a questa dimensione)","%s (no a este tamano)","%s (nicht bei dieser Groesse)"},
-    {"%s (while a gun aims)","%s (pistolet en main)","%s (se la pistola mira)","%s (si apunta la pistola)","%s (wenn Pistole zielt)"},
     {"%s held","%s maintenu","%s premuto","%s pulsado","%s gehalten"},
     {"%s keyboard: only the gamepad plays","Clavier %s : seule la manette joue","Tastiera %s: gioca solo il pad","Teclado %s: solo juega el mando","%s-Tastatur: nur der Controller spielt"},
     {"%s left the game","%s a quitte la partie","%s ha lasciato la partita","%s ha dejado la partida","%s hat das Spiel verlassen"},

@@ -834,6 +834,11 @@ keep 0. `hostkit.h`, `rrhk_input.c`, `rrhk_arcade.c`: host stamps; a dead zone t
 In a racing cabinet, a pad's R2 accelerates and L2 brakes, in proportion, and are no speed keys there ([HOST_KIT D52](HOST_KIT.md#d52));
 `rrhk_wheel.inc`, `rrhk_input.c`: host stamps. A trigger the player bound to a control keeps it.
 
+## Every gun machine: a camera gun's border shows whenever it is set (next release)
+
+The border a camera gun (Sinden) needs is drawn in fullscreen whenever the gun page's Border row is set, whatever aims: before, it went away while the
+pad aimed ([HOST_KIT D41](HOST_KIT.md#d41)). `rrhk_pointer.c`, the game strings: **host stamps of every gun machine**.
+
 ## Every gun machine: the reticle the same size on every screen, the gyro smooth and the same across and down (next release)
 
 The reticle is sized on the screen, not in the machine's pixels: 2.2 % of the picture's height at the default size, its arms wider as they grow ([HOST_KIT D62](HOST_KIT.md#d62));

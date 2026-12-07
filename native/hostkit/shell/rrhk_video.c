@@ -152,9 +152,9 @@ static const uint32_t *lcd_response(RrhkRun *run, const uint32_t *pixels, int wi
     return run->ghost;
 }
 
-/* A test run's capture (RETRORECOMP_HOST_TEST_CAPTURE=<file.bmp>): the output as drawn, reticle included, on the last 16 frames
- * (the last one written wins). For the before/after pictures of a change to what the kit draws over the game; never in play. */
-static void test_capture(RrhkRun *run, SDL_Renderer *ren) {
+/* A test run's capture (RETRORECOMP_HOST_TEST_CAPTURE=<file.bmp>): the output as presented (reticle, menus, notices and a camera gun's
+ * border included: rrhk_main.c calls it just before the present), on the last 16 frames (the last one written wins). For the before/after pictures of a change to what the kit draws over the game; never in play. */
+void rrhk_test_capture(RrhkRun *run, SDL_Renderer *ren) {
     const char *path = run->test_frames ? getenv("RETRORECOMP_HOST_TEST_CAPTURE") : NULL;    /* never read in play */
     if (!path || run->frame + 16 < run->test_frames) return;     /* a fast test run presents one frame in eight */
     int w, h;
@@ -201,7 +201,6 @@ void rrhk_present_picture(RrhkRun *run) {
         if (rrhk_crt_pass_draw(ren, pixels, width, height, rows, &dst, m->raster_height(), rrhk.filter == RR_FILTER_CRT_CURVED, style)) {
             rrhk_shot_grab(run, ren, &dst);       /* G7: a screenshot is this, before the reticle */
             rrhk_pointer_draw(ren, &dst);
-            test_capture(run, ren);
             return;
         }
     }
@@ -251,7 +250,6 @@ void rrhk_present_picture(RrhkRun *run) {
                              rrhk.filter == RR_FILTER_SCANLINES ? RR_SCANLINES_STRONG : RR_SCANLINES_LIGHT);
     rrhk_shot_grab(run, ren, &dst);               /* G7: a screenshot is this, before the reticle */
     rrhk_pointer_draw(ren, &dst);
-    test_capture(run, ren);
 }
 
 /* ---- 1.7.7 (HOST_KIT D30): Sync to display. The row, its preference, the decision and the notices; the measurement of the
