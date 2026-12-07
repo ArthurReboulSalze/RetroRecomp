@@ -1478,7 +1478,12 @@
     "mp_ask_play": "请求游戏",
     "mp_ask_watch": "请求观看",
     "mp_late_open_one": "空位 1 个",
-    "mp_late_watchers_one": "观看 1 人"
+    "mp_late_watchers_one": "观看 1 人",
+    "pad_light": "手柄光条 (DualShock 4、DualSense)",
+    "pad_light_orange": "弱光",
+    "pad_light_off": "关闭",
+    "pad_light_leave": "保持不变",
+    "tip_pad_light": "PlayStation 手柄的光条，用于前端和每个游戏 (也可在 F2 菜单中更改)。弱光可以减少耗电；「保持不变」不会改动手柄。通过 Bluetooth 时会开启手柄的完整模式：通过 DirectInput 读取它的程序在重新连接前将无法使用它。由 Steam Input 接管的手柄保持 Steam 的颜色。"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",
@@ -2146,6 +2151,9 @@
     "Redo: save, %s": "恢复：保存，%s",
     "Undo: load, %s": "还原：读取，%s",
     "Redo: load, %s": "恢复：读取，%s",
-    "Kept a save from an interrupted session: kept%d": "已保留中断会话的存档：kept%d"
+    "Kept a save from an interrupted session: kept%d": "已保留中断会话的存档：kept%d",
+    "Pad light: %s": "手柄光条: %s",
+    "Dim orange": "弱光",
+    "Leave as it is": "保持不变"
   }
 }

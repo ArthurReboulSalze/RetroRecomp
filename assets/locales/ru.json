@@ -1478,7 +1478,12 @@
     "mp_ask_play": "Попросить играть",
     "mp_ask_watch": "Попросить смотреть",
     "mp_late_open_one": "Свободное место: 1",
-    "mp_late_watchers_one": "Зритель: 1"
+    "mp_late_watchers_one": "Зритель: 1",
+    "pad_light": "Подсветка геймпада (DualShock 4, DualSense)",
+    "pad_light_orange": "Тусклый оранжевый",
+    "pad_light_off": "Выключена",
+    "pad_light_leave": "Не менять",
+    "tip_pad_light": "Световая панель геймпада PlayStation во фронтенде и в каждой игре (также в меню F2). Тусклый оранжевый бережёт батарею; «Не менять» не трогает геймпад. По Bluetooth включается полный режим геймпада: программы, читающие его через DirectInput, теряют его до переподключения. Геймпад под Steam Input сохраняет цвет Steam."
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",
@@ -2146,6 +2151,9 @@
     "Redo: save, %s": "Повторить: сохранение, %s",
     "Undo: load, %s": "Отменить: загрузка, %s",
     "Redo: load, %s": "Повторить: загрузка, %s",
-    "Kept a save from an interrupted session: kept%d": "Сохранение прерванного сеанса оставлено: kept%d"
+    "Kept a save from an interrupted session: kept%d": "Сохранение прерванного сеанса оставлено: kept%d",
+    "Pad light: %s": "Подсветка геймпада: %s",
+    "Dim orange": "Тусклый оранжевый",
+    "Leave as it is": "Не менять"
   }
 }

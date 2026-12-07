@@ -44,7 +44,7 @@ REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAW
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
 FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 100, 'choice': 60, 'three': 100,
-          'gyro': 160, 'gyro2': 40, 'optional': 30, 'bluetooth': 30, 'pointer': 60, 'pictures': 30, 'lone': 20}
+          'gyro': 160, 'gyro2': 40, 'optional': 30, 'bluetooth': 30, 'pointer': 60, 'pictures': 30, 'lone': 20, 'light': 60}
 # The two engine values native/lightphaser.c reads (smsggrecomp: glue.h SMS_PAD_B1, runner/include/sms_clocks.h).
 STAND_IN = '#pragma once\n#define SMS_PAD_B1 0x10\n#define SMS_CYC_PER_FRAME 59736u\n'
 
@@ -149,6 +149,15 @@ def check_cases(executable: Path) -> tuple[bool, dict]:
         elif name == 'bluetooth':
             expect(name, '[host] Bluetooth full mode asked' in text and '[host] Bluetooth full mode no longer asked' in text,
                    'the full mode is asked on the word of the player only, and no longer once both rows are off')
+        elif name == 'light':
+            expect(name, '[host] pad 1 light orange: set' in text and '[host] pad 1 light off: set' in text,
+                   'the light is set as the pad opens and again for Off, logged')
+            expect(name, "[host] pad 2 light orange: asked, waits for the pad's full mode (Bluetooth)" in text,
+                   'a DualShock 4 that refuses is said to wait for its full mode, never an error')
+            expect(name, '[host] pad 2 light orange: not ours: Steam Input holds this pad' in text, "a pad of Steam Input is said to be Steam's")
+            expect(name, text.count('[host] pad 1 light') == 3, 'three settings in sixty frames: never one a frame')
+            normalized = settings.replace(' = ', '=')
+            expect(name, '[Manettes]' in normalized and 'pad_light=orange' in normalized, 'the choice is kept in the base file')
         elif name == 'two':
             expect(name, '[host] gun 2: aimed with the pad' in text, 'pad 2 aims gun 2')
             expect(name, '[host] gun 1: mouse Mouse A' in text and '[host] gun 2: mouse Mouse B' in text, 'the clicks assign the mice')

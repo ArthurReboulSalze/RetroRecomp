@@ -1478,7 +1478,12 @@
     "mp_ask_play": "Mitspielen fragen",
     "mp_ask_watch": "Zuschauen fragen",
     "mp_late_open_one": "1 freier Platz",
-    "mp_late_watchers_one": "1 Zuschauer"
+    "mp_late_watchers_one": "1 Zuschauer",
+    "pad_light": "Controller-Licht (DualShock 4, DualSense)",
+    "pad_light_orange": "Gedimmtes Orange",
+    "pad_light_off": "Aus",
+    "pad_light_leave": "Nicht ändern",
+    "tip_pad_light": "Die Lichtleiste eines PlayStation-Controllers, im Front-end und in jedem Spiel (auch im F2-Menü). Gedimmtes Orange schont den Akku; „Nicht ändern“ lässt den Controller unberührt. Über Bluetooth schaltet dies den vollen Modus des Controllers ein: Programme, die ihn über DirectInput lesen, verlieren ihn bis zur erneuten Verbindung. Ein Controller unter Steam Input behält die Farbe von Steam."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",
@@ -2146,6 +2151,9 @@
     "Redo: save, %s": "Wiederholen: Speichern, %s",
     "Undo: load, %s": "Rückgängig: Laden, %s",
     "Redo: load, %s": "Wiederholen: Laden, %s",
-    "Kept a save from an interrupted session: kept%d": "Spielstand einer abgebrochenen Sitzung behalten: kept%d"
+    "Kept a save from an interrupted session: kept%d": "Spielstand einer abgebrochenen Sitzung behalten: kept%d",
+    "Pad light: %s": "Controller-Licht: %s",
+    "Dim orange": "Gedimmtes Orange",
+    "Leave as it is": "Nicht ändern"
   }
 }

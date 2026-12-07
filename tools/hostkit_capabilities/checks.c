@@ -698,9 +698,9 @@ static void full_script(void) {
         ui->menu = RRHK_MENU_OPTIONS;
         option_rows_total = rrhk_option_count();
         /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Screen refresh, Sync, Restore), Misc (Settings, F7, F6,
-         * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Start-up reminders), Optimisations
-         * (the machine's two CPU-speed rows, ` Max speed, F12): 26 rows and three titles, 29 lines */
-        CHECK(option_rows_total == 26);
+         * the machine's four plain rows, Vibration, Pad light (D61) and its note, M Sound, Volume, Audio filter, Output device, Start-up
+         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows, three titles and a note, 31 lines */
+        CHECK(option_rows_total == 27);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY)) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 3)) == RRHK_PART_OPTIMISATIONS);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY + 1)) == RRHK_PART_MISC && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 5)) == RRHK_PART_MISC);
         CHECK(rrhk_option_index(SDL_SCANCODE_F12) == option_rows_total - 1 && rrhk_option_index(SDL_SCANCODE_GRAVE) == option_rows_total - 2);
@@ -708,7 +708,7 @@ static void full_script(void) {
         for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 67:    /* the last row (F12) is reached, the list scrolled to its end; ` Max speed, just above, runs with Enter */
-        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 29 - 13);
+        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 31 - 13);
         key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);
         break;
     case 68:
@@ -723,19 +723,19 @@ static void full_script(void) {
         break;
     case 70:    /* row 15, line 17: the list moved down by five lines */
         CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 5);
-        for (int k = 0; k < 5; ++k) key(SDL_SCANCODE_DOWN);
+        for (int k = 0; k < 6; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 71:    /* Output device, row 20, line 22 */
-        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 10);
+    case 71:    /* Output device, row 21, line 24 (the Pad light's note above it) */
+        CHECK(rrhk_option_selected() == 21 && rrhk_option_scroll() == 12);
         key(SDL_SCANCODE_UP);       /* Audio filter: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, two rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 19 && rrhk_option_scroll() == 10);
+        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 12);
         CHECK(ini(L"Interface", L"start_help") == -1000);
         option_to(RRHK_KEY_START_HELP); key(SDL_SCANCODE_RETURN);
         break;
     case 73:
-        CHECK(rrhk_option_selected() == 21 && ini(L"Interface", L"start_help") == 0);
+        CHECK(rrhk_option_selected() == 22 && ini(L"Interface", L"start_help") == 0);
         key(SDL_SCANCODE_RETURN);
         break;
     case 74:

@@ -276,6 +276,7 @@ class OptionsMixin:
             checkbox(left, key, variable, hint)
         self.front_end_start_options(left, checkbox)
         self.front_end_menu_row(left)
+        self.pad_light_row(left)
         separator(left)
 
         for key, variable, hint, note in (('overwrite', self.overwrite, 'tip_overwrite', None),

@@ -665,6 +665,9 @@
     "Redo: save, %s": "Rétablir : sauvegarde, %s",
     "Undo: load, %s": "Annuler : chargement, %s",
     "Redo: load, %s": "Rétablir : chargement, %s",
-    "Kept a save from an interrupted session: kept%d": "Sauvegarde d'une session interrompue gardée : kept%d"
+    "Kept a save from an interrupted session: kept%d": "Sauvegarde d'une session interrompue gardée : kept%d",
+    "Pad light: %s": "Lumière de la manette : %s",
+    "Dim orange": "Orange très faible",
+    "Leave as it is": "Ne pas toucher"
   }
 }
