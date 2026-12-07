@@ -525,10 +525,9 @@ static void full_script(void) {
         break;
     case 27:
         CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 0);
-        /* scanlines; the CRT style row: soft back to sharp, then light, the first one (F3's order, Arthur 7 Dec 2026); the CRT picture
-         * row: Console resolution (D35, 30 Nov 2026) */
-        key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_DOWN);
-        key(SDL_SCANCODE_RETURN);
+        /* scanlines; the CRT style row: soft back to light, the first one (F3's order, Arthur 7 Dec 2026); the CRT picture row:
+         * Console resolution (D35, 30 Nov 2026) */
+        key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
         break;
     case 28:
         CHECK(ui->crt_style == 3 && ini(L"Test3D.Video", L"crt_style") == 3);
@@ -3408,7 +3407,7 @@ static void begin(void (*next)(void)) { script = next; step = 0; stop = false; a
 
 /* Arthur, 7 December 2026: every way through the looks follows F3's one table (retro_menu.h), in both directions where it has
  * two: F3 itself, the options' Filter row (F3 Filter, or the graphics page's Filter), and the « CRT style » row, whose styles
- * come in the order F3 meets them (light, sharp, soft, arcade). On a 2D machine, a handheld with an LCD screen and a 3D machine
+ * come in the order F3 meets them (light, soft, sharp, arcade). On a 2D machine, a handheld with an LCD screen and a 3D machine
  * with a graphics page (F3 opens it there). The walk expected is worked out here from the table and the machine. */
 static const RrhkMachine *order_machine;
 typedef struct { int kind, row, dir, moves; } OrderPhase;     /* kind 0: the F3 key, 1: a Filter row, 2: the CRT style row, 3: that
@@ -3425,7 +3424,7 @@ static int order_next_look(int look, int dir) {
     return look;
 }
 static int order_next_style(int style, int dir) {
-    static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SHARP, RR_CRT_SOFT, RR_CRT_ARCADE};
+    static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE};
     int at = 0;
     while (at < RR_CRT_STYLES - 1 && order[at] != style) ++at;
     return order[(at + (dir < 0 ? RR_CRT_STYLES - 1 : 1)) % RR_CRT_STYLES];

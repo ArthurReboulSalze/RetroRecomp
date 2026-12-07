@@ -26,13 +26,13 @@ extern "C" {
 #define RR_MENU_SELECT 81, 68, 42    /* selected row, as in the converter lists */
 /* Stored IDs remain stable: sharp=0, xBR=1, Scale2x=2, strong scanlines=3, CRT flat=4, CRT curved=5, LCD=6, light scanlines=7
  * (display_settings.h). F3's looks (G9, Arthur 6 December 2026): sharp, Scale2x, xBR, light then strong scanlines, then the CRT
- * styles from the lightest to the strongest, each flat then curved, then the LCD screen on a machine with one (lcd), and back to
- * sharp. The styles' order is their brightness on three games (docs/HOST_KIT.md D35): light, sharp, soft, arcade. A look is a
+ * styles, each flat then curved, then the LCD screen on a machine with one (lcd), and back to sharp. The styles' order is Arthur's
+ * (7 December 2026, docs/HOST_KIT.md D35): light, soft, sharp, arcade. A look is a
  * filter and, for a CRT look, the style it sets (scanlines.h RR_CRT_*: 0 soft, 1 sharp, 2 arcade, 3 light); -1 keeps the style. */
 #define RR_MENU_LOOKS 14
 static inline int rr_menu_look_part(int look, int part) {
     static const signed char looks[RR_MENU_LOOKS][2] = {{0, -1}, {2, -1}, {1, -1}, {7, -1}, {3, -1},
-        {4, 3}, {5, 3}, {4, 1}, {5, 1}, {4, 0}, {5, 0}, {4, 2}, {5, 2}, {6, -1}};
+        {4, 3}, {5, 3}, {4, 0}, {5, 0}, {4, 1}, {5, 1}, {4, 2}, {5, 2}, {6, -1}};
     return looks[look >= 0 && look < RR_MENU_LOOKS ? look : 0][part];
 }
 static inline int rr_menu_look_filter(int look) { return rr_menu_look_part(look, 0); }
@@ -49,7 +49,7 @@ static inline int rr_menu_look_step(int look, int step, int lcd) {
     do look = (look + (step < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS; while (rr_menu_look_filter(look) == 6 && !lcd);
     return look;
 }
-/* The « CRT style » row walks the styles in the order F3's looks meet them (Arthur, 7 December 2026: light, sharp, soft, arcade),
+/* The « CRT style » row walks the styles in the order F3's looks meet them (Arthur, 7 December 2026: light, soft, sharp, arcade),
  * read from the table above, never from a list of its own: the next style (step 1) or the one before (-1); an unknown style
  * gives the first. */
 static inline int rr_menu_style_step(int style, int step) {

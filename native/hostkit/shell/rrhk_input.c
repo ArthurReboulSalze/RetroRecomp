@@ -1107,7 +1107,7 @@ void rrhk_widescreen_toggle(void) {
 }
 
 /* D35: the CRT or LCD style's next (step 1) or previous (-1) value, named and kept in [<Console>.Video] crt_style / lcd_style.
- * The CRT styles in F3's order (retro_menu.h rr_menu_style_step: light, sharp, soft, arcade; Arthur, 7 December 2026). */
+ * The CRT styles in F3's order (retro_menu.h rr_menu_style_step: light, soft, sharp, arcade; Arthur, 7 December 2026). */
 void rrhk_look_style_next(bool lcd, int step) {
     int *value = lcd ? &rrhk.lcd_style : &rrhk.crt_style;
     if (lcd) *value = ((*value + (step < 0 ? -1 : 1)) % RR_LCD_STYLES + RR_LCD_STYLES) % RR_LCD_STYLES;

@@ -167,8 +167,8 @@ static void style_checks(void) {
 /* G9 (Arthur, 6 December 2026): F3's looks, in his order */
 static void cycle_checks(void) {
     static const int order[][2] = {{0, -1}, {2, -1}, {1, -1}, {RR_FILTER_SCANLINES_LIGHT, -1}, {RR_FILTER_SCANLINES, -1},
-        {RR_FILTER_CRT_FLAT, RR_CRT_LIGHT}, {RR_FILTER_CRT_CURVED, RR_CRT_LIGHT}, {RR_FILTER_CRT_FLAT, RR_CRT_SHARP},
-        {RR_FILTER_CRT_CURVED, RR_CRT_SHARP}, {RR_FILTER_CRT_FLAT, RR_CRT_SOFT}, {RR_FILTER_CRT_CURVED, RR_CRT_SOFT},
+        {RR_FILTER_CRT_FLAT, RR_CRT_LIGHT}, {RR_FILTER_CRT_CURVED, RR_CRT_LIGHT}, {RR_FILTER_CRT_FLAT, RR_CRT_SOFT},
+        {RR_FILTER_CRT_CURVED, RR_CRT_SOFT}, {RR_FILTER_CRT_FLAT, RR_CRT_SHARP}, {RR_FILTER_CRT_CURVED, RR_CRT_SHARP},
         {RR_FILTER_CRT_FLAT, RR_CRT_ARCADE}, {RR_FILTER_CRT_CURVED, RR_CRT_ARCADE}, {RR_FILTER_LCD, -1}};
     CHECK(sizeof order / sizeof order[0] == RR_MENU_LOOKS);
     for (int look = 0; look < RR_MENU_LOOKS; ++look)
@@ -189,8 +189,8 @@ static void cycle_checks(void) {
     CHECK(rr_menu_look_step(0, -1, 0) == RR_MENU_LOOKS - 2 && rr_menu_look_step(0, -1, 1) == RR_MENU_LOOKS - 1);
     CHECK(rr_menu_look_at(99, 0) == 0 && rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT) == RR_MENU_LOOKS - 1);
     CHECK(rr_menu_look_filter(-1) == 0 && rr_menu_look_filter(RR_MENU_LOOKS) == 0);
-    /* Arthur, 7 December 2026: the « CRT style » row walks the styles as F3 meets them (light, sharp, soft, arcade), both ways */
-    static const int styles[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SHARP, RR_CRT_SOFT, RR_CRT_ARCADE};
+    /* Arthur, 7 December 2026: the « CRT style » row walks the styles as F3 meets them (light, soft, sharp, arcade), both ways */
+    static const int styles[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE};
     int met[RR_CRT_STYLES], count = 0;
     for (int look = 0, length = 0; length < RR_MENU_LOOKS; look = rr_menu_look_step(look, 1, 1), ++length) {
         const int style = rr_menu_look_style(look);
