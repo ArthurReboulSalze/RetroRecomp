@@ -20,9 +20,9 @@ the whole firewall off. This module reads the firewall's state once per room, so
   may count as do not agree; or, on Linux, this PC makes the hotspot and firewalld runs (`firewalld_hotspot`).
 * Rules without a program and without a port (Windows' own, tied to services or packages) are not taken as letting the room
   in: they say nothing about this program.
-* A program is matched as Windows matches it, by the file it really is: a converter started through a symbolic link (Arthur's
-  `K:/Projects/SMS_Recomp` is one to `C:/Projects/SMS_Recomp`) is the program its rule names under the other path. Before
-  7 December 2026 the two paths were compared as text: the room said « blocked » while Windows let the guests in.
+* A program is matched as Windows matches it, by the file it really is: a converter started through a symbolic link (a
+  folder moved to another drive and linked back from the old one) is the program its rule names under the other path.
+  Before 7 December 2026 the two paths were compared as text: the room said « blocked » while Windows let the guests in.
 """
 from __future__ import annotations
 

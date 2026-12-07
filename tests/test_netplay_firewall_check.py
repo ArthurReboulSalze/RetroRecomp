@@ -123,15 +123,15 @@ class VerdictTests(unittest.TestCase):
 
 
 class SymbolicLinkTests(unittest.TestCase):
-    """7 December 2026: Arthur starts the converter from K:\\Projects\\SMS_Recomp, a symbolic link to C:\\Projects\\SMS_Recomp,
-    and its rule names the C: path. Windows matched the file and let the guest in; the room said « blocked »."""
+    """7 December 2026: the converter started from a folder that is a symbolic link to another drive's,
+    and its rule names the real path. Windows matched the file and let the guest in; the room said « blocked »."""
 
-    LINKED = r'K:\Projects\SMS_Recomp\Export\Retro-Recomp.exe'
-    REAL = r'C:\Projects\SMS_Recomp\Export\Retro-Recomp.exe'
+    LINKED = r'E:\Games\Retro-Recomp\Retro-Recomp.exe'
+    REAL = r'D:\Games\Retro-Recomp\Retro-Recomp.exe'
 
     def real(self, path):
         self.read.append(path)
-        return path.replace('K:\\Projects', 'C:\\Projects')
+        return path.replace('E:\\Games', 'D:\\Games')
 
     def setUp(self):
         self.read = []
