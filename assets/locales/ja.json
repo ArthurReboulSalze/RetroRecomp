@@ -1579,7 +1579,8 @@
     "mp_online_refuse_block": "断ってブロック",
     "mp_online_block": "ブロック",
     "mp_online_block_confirm": "{name} をブロックしますか？このアカウントはもうあなたのルームに入るリクエストを送れません。",
-    "mp_online_unnamed": "（見えない名前）"
+    "mp_online_unnamed": "（見えない名前）",
+    "mp_notice_firewall_ok": "ゲストが入りました。ファイアウォールはプレイヤーを通しています。"
   },
   "runtime": {
     "F12  Fallback hints": "F12  フォールバック記録",

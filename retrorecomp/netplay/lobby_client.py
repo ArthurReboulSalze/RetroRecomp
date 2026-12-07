@@ -214,6 +214,22 @@ class LobbyModel:
             if state == firewall_check.BLOCKED:
                 self.notices.append({'code': 'firewall_blocked', 'detail': detail})
 
+    def _on_joined(self, event: dict) -> None:
+        """The host's room: a guest got in. A firewall read as blocking guests is then wrong (Windows let this one through):
+        the warning goes and a notice says so. A rule that lets in the local network only still keeps Internet guests out, so
+        a guest from this network does not lift that one."""
+        if self.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT):
+            return
+        import ipaddress
+        try:
+            local = not ipaddress.ip_address(str(event.get('address') or '')).is_global
+        except ValueError:
+            return
+        if local and self.firewall_cause == 'remote':
+            return
+        self.firewall, self.firewall_detail, self.firewall_cause = firewall_check.OPEN, 'a guest got in', ''
+        self.notices.append({'code': 'firewall_ok', 'detail': ''})
+
     def _on_joined_room(self, event: dict) -> None:
         self.room, self.me = 'joined', event.get('guest')
 
