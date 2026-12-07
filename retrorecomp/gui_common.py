@@ -172,6 +172,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'pad_light',
                          # Where the player left the handle between the list and the log (gui_panel), the list's share.
                          'log_split',
+                         # The Help window's size the player left it at (gui_window.show_help), read when it opens again.
+                         'help_window_size',
                          # The « Box art not found » window (gui_covers): asked by the window, never by a converter.
                          'ask_missing_cover',
                          # « Convert at low priority » (run_priority): the window lowers the process while its line runs.

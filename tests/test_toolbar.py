@@ -258,6 +258,35 @@ class PicturesOnly(ToolbarWindow):
         browser.assert_called_once_with(MULTIPLAYER_URL)
         self.assertTrue(MULTIPLAYER_URL.endswith('/docs/MULTIPLAYER.md'))
 
+    def test_help_opens_at_most_three_fifths_of_the_screen_and_keeps_the_player_s_size(self):
+        # Arthur, 7 December 2026: it opened as tall as the screen; its content scrolls
+        from retrorecomp.dialogs import screen_room
+        from retrorecomp.gui_window import HELP_SCREEN_SHARE
+        app = self.app
+        app.help_size = None
+        self.root.deiconify()                     # mapped (invisible: keep_windows_invisible), so the dialog has a size
+        self.addCleanup(self.root.withdraw)
+        app.show_help()
+        window = app.help_window
+        self.root.update()
+        _room_width, room_height = screen_room(app.app)
+        self.assertLessEqual(window.winfo_height(), round(room_height * HELP_SCREEN_SHARE) + 4)
+        self.assertIsNone(app.help_size)                                      # the opening size is not the player's
+        window.geometry(f'{window.winfo_width() + 30}x{window.winfo_height() - 40}')
+        self.root.update()
+        wanted = (window.winfo_width(), window.winfo_height())
+        self.assertEqual(app.help_size, wanted)
+        with patch('retrorecomp.gui_window.save_preferences') as saved:
+            window.destroy()
+            self.root.update()
+        saved.assert_called_once()
+        self.assertEqual(saved.call_args[0][0]['help_window_size'], list(wanted))
+        app.show_help()                                                       # it opens again at the player's size
+        self.addCleanup(lambda: app.help_window.winfo_exists() and app.help_window.destroy())
+        self.root.update()
+        self.assertEqual((app.help_window.winfo_width(), app.help_window.winfo_height()), wanted)
+        app.help_size = None
+
     def test_the_main_buttons_of_a_row_share_one_style_and_play_keeps_its_neighbours_size(self):
         app = self.app
         with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):

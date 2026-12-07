@@ -257,6 +257,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.start_front_end_fullscreen = tk.BooleanVar(value=preferences.get('start_front_end_fullscreen') is True)
         # The front-end's actions menu: a wheel around the chosen row (the default) or the whole list (front_end_menu.py).
         self.front_end_menu = tk.StringVar(value='list' if preferences.get('front_end_menu') == 'list' else 'wheel')
+        size = preferences.get('help_window_size')        # the Help window's size the player set (gui_window.show_help)
+        self.help_size = (tuple(int(v) for v in size) if isinstance(size, (list, tuple)) and len(size) == 2
+                          and all(isinstance(v, int) and 100 <= v <= 10000 for v in size) else None)
         # « Pad light » (HOST_KIT D61): a DualShock 4's or a DualSense's light in the front-end, copied into the games' settings.
         from .paths import pad_light_choice
         self.pad_light = tk.StringVar(value=pad_light_choice(preferences))
