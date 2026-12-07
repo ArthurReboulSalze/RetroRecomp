@@ -213,7 +213,16 @@ class FakeSite:
             with self.lock:
                 self.counts[self._kind('GET', path) + '_304'] += 1
             return self._send(handler, 304, b'', {'Last-Modified': modified})
-        return self._send(handler, 200, data, {'Last-Modified': modified, 'Content-Type': 'application/json'})
+        headers = {'Last-Modified': modified, 'Content-Type': 'application/json'}
+        if path == '/netplay/rooms-v1.json':
+            headers['Vary'] = 'Accept-Encoding'
+            if 'gzip' in (handler.headers.get('Accept-Encoding') or ''):    # the .gz copy, as Apache serves it (draft 6)
+                import gzip
+                data = gzip.compress(data, mtime=0)
+                headers['Content-Encoding'] = 'gzip'
+                with self.lock:
+                    self.counts['list_gzip'] += 1
+        return self._send(handler, 200, data, headers)
 
     def _send(self, handler, status, body, headers=None):
         data = body if isinstance(body, bytes) else json.dumps(body).encode('utf-8')

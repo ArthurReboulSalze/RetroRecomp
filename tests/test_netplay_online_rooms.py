@@ -134,6 +134,8 @@ class BudgetTests(Base):
         self.assertLessEqual(reads, MINUTES * 60 // 20 + 1)
         self.assertGreaterEqual(reads, MINUTES * 60 // 20 - 1)
         self.assertEqual(self.site.counts['list_304'], reads - 1, 'only the first read carries a body')
+        self.assertEqual(self.site.counts['list_gzip'], 1, 'the body came gzipped (contract draft 6)')
+        self.assertIsNotNone(reader.view)
         self.assertEqual(self.api_calls(), 0)
         self.site.refresh = 1                       # the site can't make it go below the floor of 10 s
         self.site.resume()
