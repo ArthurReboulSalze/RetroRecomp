@@ -135,9 +135,16 @@ _BLANK_LETTERS = frozenset('\u115f\u1160\u3164\uffa0\u2800')     # letters (or b
 MAX_MARKS = 3                       # combining marks in a row on one letter
 
 
+UNNAMED = '?'                       # a pseudonym that draws nothing: the window says « (no visible name) »
+
+
 def clean_name(value) -> str | None:
     """A pseudonym as this converter shows it (the list's host, an ask's name): `clean_text`, and at least one character
-    that draws something, and no pile of combining marks (review N2). Look-alikes are the site's pseudonym rule."""
+    that draws something, and no pile of combining marks (review N2). Look-alikes are the site's pseudonym rule.
+
+    Since 7 Dec 2026 the site refuses such names for a NEW pseudonym, but one chosen before stays as it is: it is shown as
+    UNNAMED (the room or the ask is still listed, the host still answers it), never as what it was. None only for a text that
+    `clean_text` refuses."""
     text = clean_text(value, *NAME_CHARS)
     if text is None:
         return None
@@ -147,12 +154,12 @@ def clean_name(value) -> str | None:
         if unicodedata.category(character).startswith('M'):
             marks += 1
             if marks > MAX_MARKS:
-                return None
+                return UNNAMED
             continue
         marks = 0
         if not character.isspace() and character not in _BLANK_LETTERS:
             visible = True
-    return text if visible else None
+    return text if visible else UNNAMED
 
 
 def fit_text(value, high: int) -> str:

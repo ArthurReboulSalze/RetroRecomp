@@ -1546,7 +1546,8 @@
     "mp_online_refuse": "拒绝",
     "mp_online_refuse_block": "拒绝并封锁",
     "mp_online_block": "封锁",
-    "mp_online_block_confirm": "封锁 {name}？这个账户将不能再请求加入你的会话。"
+    "mp_online_block_confirm": "封锁 {name}？这个账户将不能再请求加入你的会话。",
+    "mp_online_unnamed": "（看不见的名字）"
   },
   "runtime": {
     "Internal resolution": "内部分辨率",

@@ -295,7 +295,7 @@ class MultiplayerOnline:
     def online_status_text(self, reader, view, rooms):
         flow = self.online.flow
         if flow is not None:
-            host = flow.target.host
+            host = self.online_name(flow.target.host)
             if flow.state in ('asking', 'waiting'):
                 return self.tr('mp_online_waiting', host=host), COLORS['gold_hover']
             if flow.state == 'refused':
@@ -327,7 +327,7 @@ class MultiplayerOnline:
         self.label(row, text='  ' + room.game, bold=True, bg=bg).pack(side='left')
         taken = room.seats_total - room.seats_free
         parts = [self.tr('mp_online_players', taken=taken, seats=room.seats_total), self.tr('mp_online_mode_' + room.mode),
-                 room.host]
+                 self.online_name(room.host)]
         if room.state == 'playing':
             parts.append(self.tr('mp_online_playing'))
         if room.public:
@@ -600,11 +600,16 @@ class MultiplayerOnline:
             fields = self.publish_describe()
             accept = bool(fields) and fields.get('kind') == 'public' and fields.get('watching', 0) < fields.get('spectators', 0)
         else:
-            choice = self.online_question(ask.name)
+            choice = self.online_question(self.online_name(ask.name))
             if choice == 'block':
                 self.online_block(ask.tag)
             accept = choice == 'accept'
         self.online_answer(listing, controller, ask, accept, auto)
+
+    def online_name(self, name) -> str:
+        """A pseudonym from the site as shown: one that draws nothing (online_list.UNNAMED) says so in words."""
+        from .netplay import online_list
+        return self.tr('mp_online_unnamed') if name == online_list.UNNAMED else name
 
     def online_question(self, name) -> str:
         """« Lucas asks to play »: 'accept', 'refuse' or 'block' (refuse, and refuse that account from now on)."""

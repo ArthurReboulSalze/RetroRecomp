@@ -130,11 +130,13 @@ class ListTests(unittest.TestCase):
             self.assertIsNone(rules._match(text, rules.CONVERTER), text)
 
     def test_a_pseudonym_draws_something_and_carries_no_pile_of_marks(self):
-        """Review N2: names of blank letters only, and 79 combining marks on one letter, are refused; accents are not."""
-        for name in ('ㅤㅤㅤ', '⠀⠀⠀', 'a' + '́' * 79, 'ᅟᅠ ㅤ'):
-            self.assertIsNone(rules.clean_name(name), repr(name))
-            self.assertIsNone(rules.parse_room(room(host=name)), repr(name))
-        for name in ('Zoé', 'Ngọc Ánh', 'ルーカス', 'LucasㅤX'):
+        """Review N2: names of blank letters only, and a pile of combining marks, show as UNNAMED; accents do not."""
+        for name in ('\u3164\u3164\u3164', '\u2800\u2800\u2800', 'a' + '\u0301' * 20, '\u115f\u1160 \u3164'):
+            # an old pseudonym (the site refuses them for new ones since 7 Dec): listed, shown as « no visible name »
+            self.assertEqual(rules.clean_name(name), rules.UNNAMED, repr(name))
+            self.assertEqual(rules.parse_room(room(host=name)).host, rules.UNNAMED, repr(name))
+        self.assertIsNone(rules.clean_name('<b>'), 'what clean_text refuses is still refused')
+        for name in ('Zoé', 'Ngọc Ánh', 'ルーカス', 'Lucas\u3164X'):
             self.assertEqual(rules.clean_name(name), name)
 
 

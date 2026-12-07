@@ -1546,7 +1546,8 @@
     "mp_online_refuse": "Отказать",
     "mp_online_refuse_block": "Отказать и заблокировать",
     "mp_online_block": "Заблокировать",
-    "mp_online_block_confirm": "Заблокировать {name}? Этот аккаунт больше не сможет просить войти в твои комнаты."
+    "mp_online_block_confirm": "Заблокировать {name}? Этот аккаунт больше не сможет просить войти в твои комнаты.",
+    "mp_online_unnamed": "(невидимое имя)"
   },
   "runtime": {
     "Internal resolution": "Внутреннее разрешение",
