@@ -183,5 +183,92 @@ class SuspendedProcessesOnlyWait(unittest.TestCase):
         self.assertEqual(entered, [True])
 
 
+# A step that prints a long deterministic stream for about a second: run under core.run_process with a 2 s limit, held 3 s by
+# the Pause in its middle, it must still finish and print the same bytes (the paused time counts in no limit).
+PRINTER = r"""
+import hashlib, sys, time
+block = hashlib.sha256(b'step').digest()
+for index in range(400):
+    block = hashlib.sha256(block + index.to_bytes(4, 'little')).digest()
+    sys.stdout.buffer.write(block.hex().encode() + b'\n')
+    sys.stdout.buffer.flush()
+    time.sleep(0.0025)
+"""
+
+
+def printed():
+    out, block = bytearray(), hashlib.sha256(b'step').digest()
+    for index in range(400):
+        block = hashlib.sha256(block + index.to_bytes(4, 'little')).digest()
+        out += block.hex().encode() + b'\n'
+    return bytes(out)
+
+
+class PausedTimeCountsInNoLimit(unittest.TestCase):
+    """The lead's choice B (7 December 2026): a step held longer than its own limit goes on at the resume."""
+
+    def setUp(self):
+        self.addCleanup(core_budget.resume)
+        core.reset_stop()
+
+    def held_step(self, progress):
+        result, failure = {}, {}
+        def step():
+            try:
+                result['done'] = core.run_process([sys.executable, '-I', '-c', PRINTER], timeout=2, capture_output=True,
+                                                  progress=progress)
+            except BaseException as error:
+                failure['error'] = error
+        worker = threading.Thread(target=step)
+        started = time.monotonic()
+        worker.start()
+        time.sleep(0.4)                                   # in the middle of its work
+        pause = conversion_pause.Pause()
+        pause.start()
+        try:
+            time.sleep(0.2)
+            self.assertTrue(pause.suspended(), 'the step was not suspended')
+            time.sleep(3.0)                               # longer than its 2 s limit
+        finally:
+            pause.stop()
+        worker.join(30)
+        self.assertFalse(worker.is_alive())
+        self.assertNotIn('error', failure, failure.get('error'))
+        self.assertGreater(time.monotonic() - started, 3.0)          # past its limit by the wall clock
+        self.assertEqual(result['done'].returncode, 0)
+        self.assertEqual(result['done'].stdout, printed())
+
+    def test_a_step_held_past_its_limit_finishes_with_the_same_output(self):
+        self.held_step(progress=False)
+
+    def test_a_step_that_writes_held_past_its_limit_finishes_too(self):
+        self.held_step(progress=True)                     # _run_with_progress, the build and generation steps' runner
+
+    def test_the_paused_time_is_counted_and_a_new_step_waits_for_the_resume(self):
+        before = core_budget.paused_seconds()
+        core_budget.pause()
+        try:
+            started = []
+            worker = threading.Thread(target=lambda: started.append(core.run_process(
+                [sys.executable, '-I', '-c', 'pass'], timeout=5, capture_output=True)))
+            worker.start()
+            worker.join(0.5)
+            self.assertTrue(worker.is_alive() and not started)          # no new step while paused
+            time.sleep(0.3)
+        finally:
+            core_budget.resume()
+        worker.join(30)
+        self.assertEqual(len(started), 1)
+        self.assertGreaterEqual(core_budget.paused_seconds() - before, 0.75)
+
+    def test_the_timings_leave_the_pause_out(self):
+        from retrorecomp import timings
+        recorder = timings.Recorder()
+        core_budget.pause()
+        time.sleep(0.6)
+        core_budget.resume()
+        self.assertLess(recorder.snapshot()['total'], 0.3)
+
+
 if __name__ == '__main__':
     unittest.main()

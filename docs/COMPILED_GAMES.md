@@ -87,8 +87,8 @@ width. In the conversion queue Convert all and Convert stand in a narrow panel a
 stacked in a small column beside them; under them a small spinning circle and « 3 running · 7/11 » count the conversions, and the
 window's one information text is just below. The log is never folded: a small handle between the list and it moves the split up and
 down (half and half the first time, remembered afterwards). **Pause** suspends the running conversions' build and validation processes
-(they keep their memory and go on at once with **Resume**, the same button) and starts no new game meanwhile; a pause longer than a
-running step's time limit can make that game fail at the resume, and Retry converts it again. Stop and closing the window resume first. The cover that goes into an exe is chosen from the right-click menu
+(they keep their memory and go on at once with **Resume**, the same button) and starts no new game meanwhile; the time paused
+counts in no step's time limit and in no conversion timing, however long the pause. Stop and closing the window resume first. The cover that goes into an exe is chosen from the right-click menu
 of a row. While games are being reconverted, the last two converter lines appear
 quietly under the status line, beside the same small spinning circle.
 

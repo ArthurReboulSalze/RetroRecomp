@@ -731,7 +731,7 @@ STRINGS = {
     'pause_word': ('Pause', 'Pause'),
     'resume_word': ('Resume', 'Reprendre'),
     'paused_word': ('Paused', 'En pause'),
-    'tip_pause': ("Pause the running conversions: they wait where they are, keeping their memory, and no new game starts. A pause longer than a step's time limit can make that game fail at the resume; Retry converts it again.", "Met en pause les conversions en cours : elles attendent là où elles sont, leur mémoire gardée, et aucun nouveau jeu ne démarre. Une pause plus longue que la limite d'une étape peut faire échouer ce jeu à la reprise ; Relancer le convertit de nouveau."),
+    'tip_pause': ("Pause the running conversions: they wait where they are, keeping their memory, and no new game starts.", "Met en pause les conversions en cours : elles attendent là où elles sont, leur mémoire gardée, et aucun nouveau jeu ne démarre."),
     'tip_resume': ('Resume the paused conversions: they go on at once from where they stopped.', "Reprend les conversions en pause : elles repartent aussitôt de là où elles s'étaient arrêtées."),
     'paused_log': ('Paused: the running conversions wait, their memory kept; no new game starts.', 'En pause : les conversions en cours attendent, leur mémoire gardée ; aucun nouveau jeu ne démarre.'),
     'resumed_log': ('Resumed: the conversions go on.', 'Reprise : les conversions continuent.'),

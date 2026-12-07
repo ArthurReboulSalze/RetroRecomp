@@ -6,7 +6,8 @@ the figures into the report as ``timings`` and into the log as one line (``descr
 process or changes what is generated or checked; without a recorder (a converter called directly, a unit
 test) every call does nothing.
 
-The phases are disjoint and measured in wall-clock seconds (``time.perf_counter``): while a phase runs,
+The phases are disjoint and measured in wall-clock seconds (``time.perf_counter``, less the time the window's Pause held the
+conversions: core_budget.paused_seconds): while a phase runs,
 the time belongs to it alone, and a phase opened inside another takes its time from it. What is not inside a
 named phase is ``other`` (reading the ROM, artwork, dependency checks, hashing, writing the report), so the
 phases add up to ``total`` within the rounding (0.1 s each).
@@ -52,6 +53,12 @@ import time
 
 from . import core_budget
 
+def _working_clock() -> float:
+    """The wall clock without the time the window's Pause held the conversions (core_budget.paused_seconds): no phase and no
+    total counts a pause."""
+    return time.perf_counter() - core_budget.paused_seconds()
+
+
 DISCOVERY = 'discovery'
 OTHER = 'other'
 TOTAL = 'total'
@@ -82,7 +89,7 @@ class Recorder:
     neither disturb the figures nor be counted twice; the converter times the pool from its own thread."""
 
     def __init__(self, clock=None):
-        self._clock = clock or time.perf_counter
+        self._clock = clock or _working_clock
         self._owner = threading.get_ident()
         self._started = self._last = self._clock()
         self._seconds: dict[str, float] = {}

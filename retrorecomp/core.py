@@ -110,6 +110,13 @@ def stop_processes() -> int:
 PROGRESS_LIMIT_FACTOR = 4
 
 
+def _work_clock() -> float:
+    """time.monotonic without the time the window's Pause held the conversions (core_budget.paused_seconds): a step's limit
+    counts only the time it could run, so a step suspended for twenty minutes goes on at the resume (U13, the lead's B)."""
+    from .core_budget import paused_seconds
+    return time.monotonic() - paused_seconds()
+
+
 def _drain(descriptor: int, chunks: list, seen: list) -> None:
     """Read a pipe to its end, noting when the last bytes came, then close it.
 
@@ -124,7 +131,7 @@ def _drain(descriptor: int, chunks: list, seen: list) -> None:
             if not data:
                 break
             chunks.append(data)
-            seen[0] = time.monotonic()
+            seen[0] = _work_clock()
     finally:
         os.close(descriptor)
 
@@ -139,7 +146,7 @@ def _run_with_progress(args, timeout, kwargs) -> subprocess.CompletedProcess:
         with _PROCESSES_LOCK:
             _PROCESSES.add(process)
         try:
-            started = time.monotonic()
+            started = _work_clock()
             seen = [started]
             pipes = [(stream, []) for stream in (process.stdout, process.stderr) if stream is not None]
             readers = [Thread(target=_drain, args=(os.dup(stream.fileno()), chunks, seen), daemon=True)
@@ -148,7 +155,7 @@ def _run_with_progress(args, timeout, kwargs) -> subprocess.CompletedProcess:
                 reader.start()
             ceiling = started + timeout * PROGRESS_LIMIT_FACTOR
             while True:
-                now = time.monotonic()
+                now = _work_clock()
                 if now >= started + timeout:
                     if now - seen[0] >= timeout or now >= ceiling:
                         break
@@ -164,7 +171,7 @@ def _run_with_progress(args, timeout, kwargs) -> subprocess.CompletedProcess:
             if expired:
                 process.kill()
                 process.wait()
-            elapsed = time.monotonic() - started
+            elapsed = _work_clock() - started
             killed = expired or _STOP.is_set()
             for reader in readers:
                 # After a kill, a grandchild may keep the pipe open: the output it still writes is not waited for long. (On
@@ -196,6 +203,8 @@ def run_process(args, *, timeout=None, capture_output=False, input=None, progres
     probes keep their fixed limit: a game that loops printing warnings must not run four times longer."""
     if _STOP.is_set():
         raise StopRequested('Arrêt demandé.')
+    from .core_budget import wait_resumed
+    wait_resumed()          # the window's Pause: no new step starts until the resume
     if capture_output:
         kwargs['stdout'] = kwargs['stderr'] = subprocess.PIPE
     piped = subprocess.PIPE in (kwargs.get('stdout'), kwargs.get('stderr'))
@@ -206,11 +215,18 @@ def run_process(args, *, timeout=None, capture_output=False, input=None, progres
         with _PROCESSES_LOCK:
             _PROCESSES.add(process)
         try:
-            out, err = process.communicate(input, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.communicate()
-            raise
+            deadline = None if timeout is None else _work_clock() + timeout
+            while True:
+                try:
+                    out, err = process.communicate(input, timeout=None if deadline is None else max(0.01, deadline - _work_clock()))
+                    break
+                except subprocess.TimeoutExpired:
+                    input = None            # sent already; asking again loses no output
+                    if _work_clock() < deadline:
+                        continue            # paused meanwhile: the step has its time back
+                    process.kill()
+                    process.communicate()
+                    raise
         finally:
             with _PROCESSES_LOCK:
                 _PROCESSES.discard(process)

@@ -1452,7 +1452,7 @@
     "pause_word": "Pausa",
     "resume_word": "Riprendi",
     "paused_word": "In pausa",
-    "tip_pause": "Mette in pausa le conversioni in corso: aspettano dove sono, la loro memoria resta, e nessun nuovo gioco parte. Una pausa più lunga del limite di tempo di un passo può far fallire quel gioco alla ripresa; Riprova lo converte di nuovo.",
+    "tip_pause": "Mette in pausa le conversioni in corso: aspettano dove sono, la loro memoria resta, e nessun nuovo gioco parte.",
     "tip_resume": "Riprende le conversioni in pausa: continuano subito da dove si erano fermate.",
     "paused_log": "In pausa: le conversioni in corso aspettano, la loro memoria resta; nessun nuovo gioco parte.",
     "resumed_log": "Ripreso: le conversioni continuano.",

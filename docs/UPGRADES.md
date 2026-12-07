@@ -188,6 +188,18 @@ Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were o
 host adapter and `key_places.h` are host files, so every X68000 export takes the layout rule. Only a listed game gets keys
 on its pad.
 
+## Every machine: the conversion window's Pause counts in no step limit (next release)
+
+The window's **Pause** (U13) suspends the running conversions' processes; since 7 December 2026 (the lead's choice B) the time it
+lasts counts neither in a step's time limit nor in a conversion's timings, however long the pause: `core.run_process` and its runner
+for the build steps read a clock that stops while paused (`core._work_clock`, from `core_budget.paused_seconds`), and a new step
+waits for the resume.
+
+- **What moves:** the **game stamps of every machine** (`retrorecomp/core.py` is in all of them): every export is outdated once and
+  is upgraded, nothing to learn again. The host and build stamps do not move. `core_budget.py`, `timings.py` and the window's
+  modules are in no stamp.
+- **What does not change:** what a step builds, runs or checks; a conversion never paused runs exactly as before.
+
 ## Every machine with the host kit: Rewind (next release)
 
 F2 › Options gets a **Rewind** row (off by default; 30 s or 1 min) on the machines that proved it; held **Backspace** (or a pad combination you bind on the

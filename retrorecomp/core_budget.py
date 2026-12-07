@@ -69,15 +69,26 @@ _LISTENERS: list = []
 
 _RESUMED = threading.Event()
 _RESUMED.set()
+_PAUSED_TOTAL = 0.0                # seconds paused before the present pause
+_PAUSED_SINCE: float | None = None
 
 
 def pause() -> None:
     """The window's Pause: no conversion starts, no phase begins (see the module's docstring)."""
+    global _PAUSED_SINCE
+    with _LOCK:
+        if _PAUSED_SINCE is None:
+            _PAUSED_SINCE = time.monotonic()
     _RESUMED.clear()
 
 
 def resume() -> None:
     """The window's Resume: what waited goes on at once."""
+    global _PAUSED_TOTAL, _PAUSED_SINCE
+    with _LOCK:
+        if _PAUSED_SINCE is not None:
+            _PAUSED_TOTAL += time.monotonic() - _PAUSED_SINCE
+            _PAUSED_SINCE = None
     _RESUMED.set()
     with _ADMISSION:
         _ADMISSION.notify_all()
@@ -85,6 +96,18 @@ def resume() -> None:
 
 def paused() -> bool:
     return not _RESUMED.is_set()
+
+
+def paused_seconds() -> float:
+    """The seconds the conversions were held by the Pause since this process started, the present pause included: core's step
+    limits and the conversion timings count only the time the work could run (core._work_clock, timings.Recorder)."""
+    with _LOCK:
+        return _PAUSED_TOTAL + (time.monotonic() - _PAUSED_SINCE if _PAUSED_SINCE is not None else 0.0)
+
+
+def wait_resumed() -> None:
+    """core.run_process before a new step: waits while paused, on a conversion's thread only."""
+    _wait_resumed()
 
 
 def _wait_resumed() -> None:

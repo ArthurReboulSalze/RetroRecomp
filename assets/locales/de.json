@@ -1452,7 +1452,7 @@
     "pause_word": "Pause",
     "resume_word": "Weiter",
     "paused_word": "Pausiert",
-    "tip_pause": "Hält die laufenden Konvertierungen an: Sie warten, wo sie sind, ihr Speicher bleibt erhalten, und kein neues Spiel startet. Eine Pause, die länger dauert als das Zeitlimit eines Schritts, kann dieses Spiel beim Fortsetzen scheitern lassen; Erneut konvertiert es noch einmal.",
+    "tip_pause": "Hält die laufenden Konvertierungen an: Sie warten, wo sie sind, ihr Speicher bleibt erhalten, und kein neues Spiel startet.",
     "tip_resume": "Setzt die angehaltenen Konvertierungen fort: Sie laufen sofort dort weiter, wo sie angehalten wurden.",
     "paused_log": "Pausiert: Die laufenden Konvertierungen warten, ihr Speicher bleibt erhalten; kein neues Spiel startet.",
     "resumed_log": "Fortgesetzt: Die Konvertierungen laufen weiter.",

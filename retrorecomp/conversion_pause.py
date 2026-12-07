@@ -15,8 +15,13 @@ past core_budget's gate) is suspended in turn. The games the player starts are n
 they are never paused. Nothing new starts meanwhile: core_budget.pause() holds the batch's admission and every phase that asks
 the budget.
 
-One edge is accepted (the lead's choice A, 7 December 2026): core's steps keep wall-clock limits (120 s to 2 h). A pause longer
-than a running step's limit makes that step fail at the resume, cleanly: nothing is published, and Retry converts the game again.
+Time paused counts nowhere (the lead's choice B, 7 December 2026): core's step limits (120 s to 2 h) and the conversion timings
+read a clock that stops while paused (core._work_clock, timings, core_budget.paused_seconds), so a step held for twenty minutes
+goes on at the resume and no report figure counts the pause. The processes a converter starts outside core.run_process (UPX, the
+Z80 chain's headless runs, the compiled-code cache) are not registered, so never suspended: they run to their end during a pause
+(their own limits never trip) and the conversion then waits at its next step (core.run_process and the budget wait while paused).
+The validation runs count frames, never the wall clock, and the frame rates in the reports are the machines' nominal ones: a
+suspended run sees only a long frame.
 
 Interface only: no conversion reads this module (stamp_inputs.INTERFACE_MODULES).
 """

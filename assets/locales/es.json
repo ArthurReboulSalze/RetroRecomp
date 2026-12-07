@@ -1452,7 +1452,7 @@
     "pause_word": "Pausa",
     "resume_word": "Reanudar",
     "paused_word": "En pausa",
-    "tip_pause": "Pausa las conversiones en curso: esperan donde están, conservan su memoria y no empieza ningún juego nuevo. Una pausa más larga que el límite de tiempo de un paso puede hacer fallar ese juego al reanudar; Reintentar lo convierte de nuevo.",
+    "tip_pause": "Pausa las conversiones en curso: esperan donde están, conservan su memoria y no empieza ningún juego nuevo.",
     "tip_resume": "Reanuda las conversiones en pausa: siguen al instante desde donde se detuvieron.",
     "paused_log": "En pausa: las conversiones en curso esperan y conservan su memoria; no empieza ningún juego nuevo.",
     "resumed_log": "Reanudado: las conversiones continúan.",
