@@ -581,11 +581,16 @@ class MultiplayerWindowTest(unittest.TestCase):
         self.assertLess(abs(middle[0] - (view.window.winfo_rootx() + view.window.winfo_width() / 2)), 40)   # over the window
         self.assertLess(abs(middle[1] - (view.window.winfo_rooty() + view.window.winfo_height() / 2)), 60)
         self.assertEqual((dialog.role.get(), dialog.game.get()), ('host', view.game_label(view.games_of('nes')[1][0])))
-        dialog.go()
+        self.assertIs(view.nearby_call('192.168.1.31', presence), dialog)      # one at a time: the open one comes forward
+        self.assertEqual(str(dialog.focus_lastfor()), str(dialog.call_button))     # its focus when the dialog gets it
+        dialog.event_generate('<Return>')                                   # Return places the call
         self.assertEqual(placed, [('192.168.1.30', view.games_of('nes')[1][0])])
         self.assertFalse(dialog.winfo_exists())
         dialog = view.nearby_call('192.168.1.30', presence)
+        dialog.game.set('')                                                 # Host with no game: Call is greyed
+        self.assertIn('disabled', dialog.call_button.state())
         dialog.role.set('join')
+        self.assertNotIn('disabled', dialog.call_button.state())
         dialog.go()
         self.assertEqual(placed[-1], ('192.168.1.30', None))
         empty = self.window(games=())

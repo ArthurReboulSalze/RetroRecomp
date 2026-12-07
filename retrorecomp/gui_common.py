@@ -130,15 +130,6 @@ UPSTREAM_CREDIT_NOTES = {
 }
 
 
-def typed_pseudonym(typed, proposed):
-    """The pseudonym the sign-in sends: the field's text once the player
-    changed the proposal, else None. Then the server generates one and marks it
-    as generated, so the header's invitation and the pseudonym dialog still
-    offer to choose one."""
-    name = ' '.join(str(typed).split())
-    return name if name and name != ' '.join(str(proposed).split()) else None
-
-
 # Sending discoveries needs the Retro-Recomp web service (online.py); until it
 # opens, the closing card offers to recompile and its Send button stays off.
 SENDING_AVAILABLE = online.sending_available()

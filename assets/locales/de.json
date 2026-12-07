@@ -974,8 +974,6 @@
     "online_pseudonym_taken": "Dieses Pseudonym ist schon vergeben. Wähle ein anderes.",
     "online_pseudonym_invalid": "3 bis 32 Buchstaben, Ziffern, Leerzeichen, Punkte, Binde- oder Unterstriche, mit einem Buchstaben oder einer Ziffer am Anfang und Ende.",
     "knowledge_send_converted": "{count} umgewandelte Spiele gemeldet: ihre RR-Münzen kommen, sobald die Sendung geprüft ist.",
-    "signin_pseudonym": "Pseudonym (neues Konto)",
-    "tip_signin_pseudonym": "Der Name, den andere in der Rangliste sehen, nie deine Adresse. Wird verwendet, wenn dein Konto noch keinen hat; unverändert gelassen, erzeugt der Server einen, den du später ersetzen kannst. Jederzeit auf der Website oder per Rechtsklick auf deinen Namen im Konverter änderbar.",
     "pseudonym_title": "Dein Pseudonym",
     "pseudonym_intro": "Der einzige Name, den andere in der Rangliste sehen. Derzeit: {name}.",
     "pseudonym_intro_generated": "Dein Konto zeigt ein für dich gewähltes Pseudonym: {name}. Wähle den Namen, den andere in der Rangliste sehen, oder speichere diesen, um ihn zu behalten.",

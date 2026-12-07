@@ -11,7 +11,7 @@ from .dialogs import popup_menu
 from . import __version__, online
 from .paths import APP_NAME
 from .themes import PALETTE as COLORS
-from .gui_common import DISCORD_URL, SENDING_AVAILABLE, typed_pseudonym
+from .gui_common import DISCORD_URL, SENDING_AVAILABLE
 from .gui_drawing import compact_number, _portrait_photo
 from . import tk_later
 
@@ -109,7 +109,7 @@ class AccountMixin:
 
     def refresh_player(self, force=False):
         """Show the player's corner from the local cache at once, then, off Tk,
-        refresh it from the site only when it is older than PLAYER_REFRESH (2
+        refresh it from the site only when it is older than PLAYER_REFRESH (10
         minutes), or at once with `force` (a sign-in, a send, back from the
         site). Without an account, nothing is fetched. One reading at a time:
         a forced one asked for while another runs starts once it ends (its
@@ -261,13 +261,6 @@ class AccountMixin:
                               font=(self.ui_font, 9))
         code = tk.StringVar()
         code_field = ttk.Entry(body, textvariable=code, width=12)
-        # With the code: the pseudonym of a new account (or of one without any), proposed and editable.
-        pseudonym_label = tk.Label(body, text=self.tr('signin_pseudonym'), bg=background, fg=COLORS['muted'],
-                                   font=(self.ui_font, 9))
-        proposed = online.suggested_pseudonym()
-        pseudonym = tk.StringVar(value=proposed)
-        pseudonym_field = ttk.Entry(body, textvariable=pseudonym, width=26)
-        self.hint(pseudonym_field, 'tip_signin_pseudonym')
         message = tk.StringVar()
         tk.Label(body, textvariable=message, bg=background, fg=COLORS['muted'], font=(self.ui_font, 9),
                  wraplength=400, justify='left').grid(row=7, column=0, columnspan=2, sticky='w', pady=(10, 0))
@@ -299,8 +292,6 @@ class AccountMixin:
             message.set(self.tr('signin_code_sent', email=email.get().strip()))
             code_label.grid(row=5, column=0, sticky='w', pady=(10, 0))
             code_field.grid(row=6, column=0, sticky='w', pady=(2, 0))
-            pseudonym_label.grid(row=5, column=1, sticky='w', padx=(16, 0), pady=(10, 0))
-            pseudonym_field.grid(row=6, column=1, sticky='w', padx=(16, 0), pady=(2, 0))
             go.configure(text=self.tr('signin_submit'))
             code_field.focus_set()
         def signed_in(data):
@@ -308,7 +299,9 @@ class AccountMixin:
             self.messages.put(('log', self.tr('signin_done', email=data['email'])))
             window.destroy()
             self.refresh_player(force=True)
-            # No pseudonym given and none on the account: it was generated; ask once now.
+            # No pseudonym is asked with the code (Arthur, 7 December 2026: it showed for existing accounts too, and asking only
+            # a new one would tell a stranger whether an address has an account). A new account, or one whose name the server
+            # generated, is asked here, once; an account with a chosen name signs in without the question.
             if data.get('pseudonym_chosen') is False:
                 self.app.after_idle(self.pseudonym_dialog)
         def submit():
@@ -320,13 +313,8 @@ class AccountMixin:
                 run(lambda:online.request_code(address, self.language), code_sent)
             else:
                 from .platforms import target_id
-                name = typed_pseudonym(pseudonym.get(), proposed)
-                if name and not online.valid_pseudonym(name):
-                    message.set(self.tr('online_pseudonym_invalid'))
-                    return
-                run(lambda:online.sign_in(address, code.get().strip(), f'Retro-Recomp {__version__} ({target_id()})',
-                                          pseudonym=name),
-                    signed_in)
+                typed = code.get().strip()          # read here: a Tk variable is never read from the worker thread
+                run(lambda:online.sign_in(address, typed, f'Retro-Recomp {__version__} ({target_id()})'), signed_in)
         go.configure(command=submit)
         window.bind('<Escape>', lambda event:window.destroy())
         window.bind('<Return>', lambda event:go.invoke())

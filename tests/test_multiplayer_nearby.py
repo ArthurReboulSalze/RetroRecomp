@@ -273,6 +273,13 @@ class CalledTests(unittest.TestCase):
             self.assertEqual(told.call_args.args[1], 'mp_call_no_game_here')
             self.assertEqual(service.visible.no_games, (b'call',))
 
+    def test_the_same_pc_calling_again_does_not_stack_the_none_ready_notice(self):
+        service = self.service(None)
+        _asked, told = self.ask(service, CALL)
+        _asked, again = self.ask(service, CALL)
+        self.assertEqual((told.call_count, again.call_count), (1, 0))
+        self.assertEqual(service.visible.no_games, (b'call', b'call'))      # the caller is told each time
+
     def test_a_room_that_cannot_open_tells_the_caller_at_once(self):
         window = CalledWindow(entry=types.SimpleNamespace(title='Contra', system='nes'), opens=False)
         service = self.service(window)

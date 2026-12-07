@@ -974,8 +974,6 @@
     "online_pseudonym_taken": "Este seudónimo ya está en uso. Elige otro.",
     "online_pseudonym_invalid": "De 3 a 32 letras, cifras, espacios, puntos, guiones o guiones bajos, empezando y terminando por una letra o una cifra.",
     "knowledge_send_converted": "{count} juegos convertidos notificados: sus monedas RR llegan cuando se verifique el envío.",
-    "signin_pseudonym": "Seudónimo (cuenta nueva)",
-    "tip_signin_pseudonym": "El nombre que los demás ven en la clasificación, nunca tu dirección. Se usa si tu cuenta aún no tiene uno; si lo dejas tal cual, el servidor genera uno que podrás cambiar después. Puedes cambiarlo en cualquier momento en el sitio o con un clic derecho sobre tu nombre en el convertidor.",
     "pseudonym_title": "Tu seudónimo",
     "pseudonym_intro": "El único nombre que los demás ven en la clasificación. Ahora: {name}.",
     "pseudonym_intro_generated": "Tu cuenta muestra un seudónimo elegido para ti: {name}. Elige el que los demás verán en la clasificación, o guarda este para conservarlo.",

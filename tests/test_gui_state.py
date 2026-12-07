@@ -15,7 +15,7 @@ from retrorecomp import gui, online
 from retrorecomp.batch import BatchItem
 from retrorecomp.compiled_games import Game
 from retrorecomp.compiled_games_view import EXTENDED_COINS, THOROUGH_COINS, CompiledGamesView, depth_coins
-from retrorecomp.gui import Application, typed_pseudonym
+from retrorecomp.gui import Application
 from retrorecomp.i18n import STRINGS, tr
 from retrorecomp.languages import LANGUAGES
 from tools.gui_patching import patch_gui, gui_source
@@ -396,19 +396,6 @@ class AccountReadings(unittest.TestCase):
         app.player_read(None, 1)
         self.assertFalse(app.player_refreshing)
         app.render_player.assert_called_once_with({'profile': {'pseudonym': 'Pat'}})
-
-
-class SignInPseudonym(unittest.TestCase):
-    """Point 4: the proposal is sent only once the player edited it."""
-
-    def test_an_untouched_proposal_is_not_sent(self):
-        proposed = online.suggested_pseudonym()
-        self.assertRegex(proposed, r'^RetroPlayer_\d{6}$')
-        self.assertIsNone(typed_pseudonym(proposed, proposed))
-        self.assertIsNone(typed_pseudonym(f'  {proposed} ', proposed))
-        self.assertIsNone(typed_pseudonym('   ', proposed))
-        self.assertEqual(typed_pseudonym(' My   Name ', proposed), 'My Name')
-        self.assertEqual(typed_pseudonym(proposed + '7', proposed), proposed + '7')
 
 
 class ButtonHints(unittest.TestCase):

@@ -974,8 +974,6 @@
     "online_pseudonym_taken": "该昵称已被使用，请换一个。",
     "online_pseudonym_invalid": "3 到 32 个字母、数字、空格、点、连字符或下划线，首尾须为字母或数字。",
     "knowledge_send_converted": "已报告 {count} 个转换的游戏：发送通过审核后即可获得 RR 币。",
-    "signin_pseudonym": "昵称（新账户）",
-    "tip_signin_pseudonym": "其他玩家在排行榜上看到的名字，绝不会是你的邮箱。仅在你的账户还没有昵称时使用；保留建议的名字时，服务器会生成一个之后可以更换的昵称。可随时在网站上或在转换器中右键点击你的名字修改。",
     "pseudonym_title": "你的昵称",
     "pseudonym_intro": "其他玩家在排行榜上看到的唯一名字。当前：{name}。",
     "pseudonym_intro_generated": "你的账户显示的是系统为你生成的昵称：{name}。请选择在排行榜上显示的名字，或保存当前名字。",

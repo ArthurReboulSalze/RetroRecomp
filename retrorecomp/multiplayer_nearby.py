@@ -30,6 +30,7 @@ from . import tk_later
 from .themes import PALETTE as COLORS
 
 TICK_MS = 500
+NO_GAME_NOTICE_S = 60
 SEARCH_EVERY_MS = 20000
 FRIENDS_MAX = 16
 
@@ -62,6 +63,7 @@ class NearbyService:
         self.calls: list = []               # calls heard by the transport's thread, taken by `tick` on Tk's thread
         self.pending = None                 # (call, local address): yes was said, the room is being opened
         self.joining = None                 # a HOST call this PC said yes to: its room is awaited
+        self.no_game_told = {}              # calling PC -> when this PC last said « none ready » for it
         self.found_count = None             # the background search's result, taken by `tick`
         self.searching = False
         self.search_at = 0
@@ -204,7 +206,12 @@ class NearbyService:
         model, window = self.room()
         if model is None and self.ready_game(window) is None:
             self.visible.no_game(call)
-            messagebox.showinfo(tr('mp_call_title'), tr('mp_call_no_game_here', name=call.shown_name()), parent=self.parent())
+            # told once a minute per calling PC: the same PC calling again does not stack the same notice
+            now = self.app.app.tk.call('clock', 'seconds') if hasattr(self.app.app, 'tk') else 0
+            if now - self.no_game_told.get(call.source, -NO_GAME_NOTICE_S) >= NO_GAME_NOTICE_S:
+                self.no_game_told[call.source] = now
+                messagebox.showinfo(tr('mp_call_title'), tr('mp_call_no_game_here', name=call.shown_name()),
+                                    parent=self.parent())
             return
         if not self.answer(call, 'mp_call_ask'):
             return
@@ -420,6 +427,14 @@ class MultiplayerNearby:
         """The call dialog: « Host » (chosen) with one of this PC's games, or « Join »; Call places it."""
         from .dialogs import center_dialog
         from .multiplayer_common import CARD
+        open_one = getattr(self, 'nearby_dialog', None)
+        try:
+            if open_one is not None and open_one.winfo_exists():
+                open_one.lift()                     # one call dialog at a time: the open one comes forward
+                getattr(open_one, 'call_button', open_one).focus_set()
+                return open_one
+        except tk.TclError:
+            pass
         dialog = self.nearby_dialog = tk.Toplevel(self.window)
         dialog.withdraw()                   # placed over the window first, then shown (a mapped one goes back to 0,0)
         dialog.title(self.tr('mp_call_dialog_title', name=presence.shown_name()))
@@ -450,26 +465,41 @@ class MultiplayerNearby:
         ttk.Radiobutton(box, text=self.tr('mp_call_role_join'), value='join', variable=role,
                         style='MpCard.TRadiobutton').grid(row=3, column=0, columnspan=2, sticky='w', pady=(10, 0))
 
-        def draw(*unused):
-            for widget in (consoles, games):
-                widget.state(['!disabled', 'readonly'] if role.get() == 'host' else ['disabled'])
-        role.trace_add('write', draw)
-        draw()
         bar = tk.Frame(box, bg=CARD)
         bar.grid(row=4, column=0, columnspan=2, sticky='ew', pady=(16, 0))
+        call = dialog.call_button = ttk.Button(bar, text=self.tr('mp_nearby_call'), style='MpGold.TButton')
 
-        def go():
+        def draw(*unused):
+            hosting = role.get() == 'host'
+            for widget in (consoles, games):
+                widget.state(['!disabled', 'readonly'] if hosting else ['disabled'])
+            # Host with no game picked (a console changed, say): Call is greyed rather than doing nothing
+            ready = not hosting or self.chosen_entry(game, console) is not None
+            call.state(['!disabled'] if ready else ['disabled'])
+        role.trace_add('write', draw)
+        game.trace_add('write', draw)
+        console.trace_add('write', draw)
+        draw()
+
+        def go(event=None):
             entry = self.chosen_entry(game, console) if role.get() == 'host' else None
             if role.get() == 'host' and entry is None:
                 return
             dialog.destroy()
             self.nearby_place(address, presence, entry)
         dialog.go = go
+        call.configure(command=go)
         ttk.Button(bar, text=self.tr('mp_back'), style='MpSoft.TButton', command=dialog.destroy).pack(side='left')
-        ttk.Button(bar, text=self.tr('mp_nearby_call'), style='MpGold.TButton', command=go).pack(side='right')
+        call.pack(side='right')
         dialog.bind('<Escape>', lambda event: dialog.destroy())
+        dialog.bind('<Return>', go)
         center_dialog(dialog, self.window, *self.nearby_dialog_size(dialog), measured=True)
         dialog.deiconify()
+        call.focus_set()                            # Return or Space calls at once; Tab reaches the choices
+        try:
+            dialog.grab_set()                       # modal, as the window's other small dialogs
+        except tk.TclError:
+            pass
         return dialog
 
     @staticmethod
