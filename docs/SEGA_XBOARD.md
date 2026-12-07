@@ -149,9 +149,9 @@ afterburner mark and came back to the level of a run where nothing was touched, 
 axis drives the throttle. Nobody has played it, and a real throttle lever has no place yet.
 
 **What a pad gets by default on these boards**, and what is still the player's to set (6 December 2026, for Arthur's request that driving and flight games play
-well with a stick): the steering is linear, the stick's place is the wheel's; there is no dead zone unless the player sets one on F2's gamepad page, and while the
-stick is not exactly at rest it wins over the directions; the gamepad's triggers are fast forward and maximum speed until they are learned as pedals on F2 ›
-Wheel and pedals. The list of the special controls of every set, with these three points as proposals to the host kit's owners, went to the peripherals
+well with a stick): the steering is linear, the stick's place is the wheel's; the stick's dead zone is 15 % on these cabinets until the player changes it on F2's
+gamepad page (HOST_KIT D51); a held direction or button wins over the stick, which steers only while nothing digital does (7 December 2026: a DualShock 4's
+stick rests at about -643, and the D-pad and the pedal button did nothing before); the triggers are the pedals (HOST_KIT D52). The list of the special controls of every set, with these three points as proposals to the host kit's owners, went to the peripherals
 specialist.
 
 ## 5. What a player finds, on the three boards
