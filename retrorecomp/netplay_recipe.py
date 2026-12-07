@@ -139,14 +139,27 @@ def _profile(system):
 
 def _options(profile, options) -> dict:
     """The run-changing options, exactly the names the machine declares; plain values only."""
-    from .simulation_identity import run_options
+    from .simulation_identity import STANDARD_OPTION, run_options
     expected = run_options(profile, {})
+    if isinstance(options, dict) and STANDARD_OPTION in options and 'standard' not in options:
+        # a host record written before 1.15.0 named the forced standard, not the one the game runs at
+        options = {('standard' if name == STANDARD_OPTION else name): value for name, value in options.items()}
     _need(isinstance(options, dict) and set(options) == set(expected), 'Invalid options in the recipe.')
     choices = {key.name: key.choices for key in profile.option_keys if key.changes_run and key.choices}
     for name, value in options.items():
         _need(value is None or type(value) in (bool, int) or _text(value, TEXT_LIMIT), 'Invalid option in the recipe.')
         _need(name not in choices or value in choices[name], 'Invalid option in the recipe.')
     return dict(options)
+
+
+def conversion_options(options: dict) -> dict:
+    """A recipe's run-changing options as the conversion takes them: the host's game runs at `standard`, so the guest's
+    conversion forces that one (never Auto, which could pick another)."""
+    keywords = dict(options)
+    standard = keywords.pop('standard', None)
+    if standard:
+        keywords['standard_override'] = standard
+    return keywords
 
 
 def _paths(system: str, identity: str, paths) -> dict:
@@ -439,7 +452,7 @@ def run_job(job_path: Path) -> int:
         keywords = {key.name: bool(key.default) for _, key in console_options('flag')}
         for _, key in console_options('path', 'choice'):
             keywords[key.name] = saved.get(key.name) if key.kind == 'path' else key.default
-        keywords.update(recipe['options'])
+        keywords.update(conversion_options(recipe['options']))
         record = convert_batch([item], Path(job['output']), force=True, prepare_shared=True, emit=print,
                                passes=1, scan_level='quick', backend='banked', profile=None,
                                language=job['language'], boxart_dir=None, online_cover=False,

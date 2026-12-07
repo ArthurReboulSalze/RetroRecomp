@@ -36,7 +36,7 @@ def recipe(**changes) -> dict:
     """A recipe written by hand, as `make_recipe` would make it for the authored program."""
     document = {'format': recipes.FORMAT, 'version': recipes.VERSION, 'converter': __version__,
                 'created_utc': '2026-11-16T20:00:00+00:00', 'system': 'sms', 'rom_sha256': SHA,
-                'name': 'Authored Recipe (Europe)', 'title': 'Authored Recipe', 'options': {'standard_override': None},
+                'name': 'Authored Recipe (Europe)', 'title': 'Authored Recipe', 'options': {'standard': None},
                 'identity': {'schema': SCHEMA, 'identity': 'c' * 64},
                 'paths': game_document('sms', SHA, RECORD, (), 'Authored Recipe')}
     document.update(changes)
@@ -131,14 +131,22 @@ class RecipeDocumentTest(Environment):
                     recipe(created_utc=5), recipe(identity={'schema': SCHEMA, 'identity': 'c' * 63}),
                     recipe(identity={'schema': SCHEMA + 1, 'identity': 'c' * 64}),
                     recipe(identity={'schema': SCHEMA, 'identity': 'c' * 64, 'engine': {}}),
-                    recipe(options={}), recipe(options={'standard_override': None, 'profile': 'C:/x.toml'}),
-                    recipe(options={'standard_override': ['pal']}), recipe(options={'standard_override': 'p' * 65}),
+                    recipe(options={}), recipe(options={'standard': None, 'profile': 'C:/x.toml'}),
+                    recipe(options={'standard': ['pal']}), recipe(options={'standard': 'p' * 65}),
                     recipe(paths=None), recipe(paths={'format': 'retro-recomp-knowledge', 'version': 3})):
             with self.subTest(bad=str(bad)[:80]):
                 self.refused('invalid', recipes.validate_recipe, bad)
         without = recipe()
         del without['title']
         self.refused('invalid', recipes.validate_recipe, without)
+
+    def test_the_standard_is_the_one_the_hosts_game_runs_at_and_the_guest_forces_it(self):
+        """Since 1.15.0 the record holds `standard` (what the game runs at); a host record of before named the forced one."""
+        self.assertEqual(recipes.validate_recipe(recipe(options={'standard': 'ntsc'}))['options'], {'standard': 'ntsc'})
+        self.assertEqual(recipes.validate_recipe(recipe(options={'standard_override': 'pal'}))['options'], {'standard': 'pal'})
+        self.assertEqual(recipes.conversion_options({'standard': 'ntsc', 'zz_ram': 256}),
+                         {'standard_override': 'ntsc', 'zz_ram': 256})
+        self.assertEqual(recipes.conversion_options({'standard': None}), {})
 
     def test_a_dump_name_cannot_leave_the_work_folder(self):
         for name in ('', '..', '.', 'a/b', 'a\\b', '..\\..\\x', 'C:x', 'a*', 'a?', ' a', 'a ', 'a.', 'a\x00b', 'n' * 161, 7):

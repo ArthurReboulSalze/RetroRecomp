@@ -15,8 +15,11 @@ What is hashed (and nothing else):
   from one Python version to the next, and a Windows and a Linux release are not built with the same one. What a
   change of the generators does to a game is in the generated sources below;
 * the **dump**, by its SHA-256 (the key the batch gives the game), never its bytes;
-* the **declared run-changing options**: `COMMON_RUN_OPTIONS` and the profile's option keys marked
-  `changes_run`, each with its default when the request names none;
+* the **declared run-changing options**: the video **standard the game runs at** (`standard`: what the conversion's
+  report says in `video_model.standard`, whether Auto chose it or the player forced it; the forced value only when the
+  report says none), and the profile's option keys marked `changes_run`, each with its default when the request names
+  none. A forced value equal to what Auto picks is the same simulation (Arthur and popcar2, 7 Dec 2026: Contra (USA)
+  forced to NTSC against Auto was refused as another version);
 * the **generated sources as they are compiled**: the per-game files the machine's profile lists
   (`SystemProfile.simulation_sources`), found in the game's build project, in the order of their relative
   paths, with line ends normalised to LF.
@@ -50,13 +53,25 @@ from pathlib import Path
 
 SCHEMA = 2
 REPORT_KEY = 'simulation_identity'
-# Options of every machine that change the run: the video standard the player forces.
-COMMON_RUN_OPTIONS = ('standard_override',)
+# The option of every machine that changes the run: the video standard the player may force. It is recorded as the
+# standard the game runs at (`standard`), never as forced or not.
+STANDARD_OPTION = 'standard_override'
 
 
-def run_options(profile, options) -> dict:
-    """The declared run-changing options of a request, each with its default when the request names none."""
-    values = {name: options.get(name) for name in COMMON_RUN_OPTIONS}
+def effective_standard(report) -> str | None:
+    """The video standard a conversion's game runs at, as its report says (`video_model.standard`), else None."""
+    model = report.get('video_model') if isinstance(report, dict) else None
+    standard = model.get('standard') if isinstance(model, dict) else None
+    return standard.strip().lower() if isinstance(standard, str) and standard.strip() else None
+
+
+def run_options(profile, options, standard: str | None = None) -> dict:
+    """The declared run-changing options of a request, each with its default when the request names none. `standard`:
+    the standard the game runs at (`effective_standard`); without it, the one the player forced, if any."""
+    forced = options.get(STANDARD_OPTION)
+    if isinstance(forced, str) and forced.strip().lower() in ('', 'auto'):
+        forced = None
+    values = {'standard': standard or (forced.strip().lower() if isinstance(forced, str) else forced)}
     for key in profile.option_keys:
         if key.changes_run:
             value = options.get(key.name)
@@ -162,10 +177,11 @@ def identity_of(system: str, engine: str, rom: str, options: dict, sources: str)
     return hashlib.sha256(b'retro-recomp-simulation-identity\0' + text.encode('ascii')).hexdigest()
 
 
-def compute(profile, rom_sha256: str, options: dict, project: Path | None, *, engine: dict | None = None) -> dict:
+def compute(profile, rom_sha256: str, options: dict, project: Path | None, *, engine: dict | None = None,
+            standard: str | None = None) -> dict:
     """The record of one conversion. `project` is the game's build project (None when the report names none);
-    `engine` is `engine_content(profile.id)` unless a test gives one."""
-    chosen = run_options(profile, options or {})
+    `engine` is `engine_content(profile.id)` unless a test gives one; `standard` the video standard the game runs at."""
+    chosen = run_options(profile, options or {}, standard)
     record = {'schema': SCHEMA, 'identity': None, 'engine': engine, 'rom': rom_sha256, 'options': chosen,
               'sources': None, 'reason': None}
     if engine is None:
@@ -199,7 +215,8 @@ def for_conversion(profile, rom_sha256: str, options: dict, report: dict, *, roo
     """The record of the conversion that has just written `report`: its build project is the one the report
     names (`build_cleanup.report_project`), read before the batch removes it."""
     from .build_cleanup import report_project
-    return compute(profile, rom_sha256, options, report_project(profile.id, report, root))
+    return compute(profile, rom_sha256, options, report_project(profile.id, report, root),
+                   standard=effective_standard(report))
 
 
 def same_simulation(first, second) -> bool:
