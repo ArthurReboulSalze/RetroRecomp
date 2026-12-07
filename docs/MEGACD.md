@@ -129,7 +129,9 @@ the first two. What the captures show of the route that plays (looked at; nobody
 | Final Fight CD (Japan) | standard, quick | **no play** on the BIOS 1.00P and 1.11 (the stated limit below); starts with a Mega-CD 2 JP BIOS (2.11) |
 
 The two European ones were made before the YM2612's timers were corrected at 50 Hz (below), then **converted again with the correction** (6c29e63c, same day, same levels: Sonic CD 32,400 frames, Final Fight CD 14,400): nothing
-interpreted on the three processors, every route equal to its reference, the quick states pass, and the captures show the same places. Their sound was not heard. A route whose Start presses go on longer is the next thing to try for the three US discs that do not reach play.
+interpreted on the three processors, every route equal to its reference, the quick states pass, and the captures show the same places. Their sound was not heard. **Reaching play, counted (7 December 2026):** 8 of the 11 discs of the panel reach play by themselves. AH-3 Thunderstrike (its pilot's notebook), Lunar: Eternal Blue (its save slots) and Silpheed (its title) stop at a menu or title on today's 7,200-frame walk too (`megacd_routes.walk`). What they would run beyond is not converted ahead: it stays counted interpreter fallback in play, as on every machine. A reviewed route per disc (by its hash) is the way forward; it is not done.
+
+**Linux on the head of the branch** (7 December 2026, WSL Debian, the same archive as on Windows, Sonic CD (US) at the standard level): the same simulation identity, and 79 of the 80 counts, hashes and digests of the report equal to Windows' (instruction counts of the three processors, sound, pictures, snapshots); the one apart is the packed file. On that Linux the disc went into the export without FLAC (disc pack version 1, 615 MB against 351 MB): a packing difference to look at, not a difference of the run.
 
 **Linux** (WSL, Debian, same day): the self-test passes, and the same disc converts with the same route to the same instruction counts of the three processors, the same sound
 digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
