@@ -521,7 +521,7 @@ class MultiplayerLobby:
         for notice in notices[self.notices_seen:]:
             code = notice.get('code')
             if code in NOTICES:
-                self.chat_text.insert('end', self.tr('mp_notice_' + code) + '\n', 'note')
+                self.chat_text.insert('end', self.tr('mp_notice_' + code, **(notice.get('words') or {})) + '\n', 'note')
         self.notices_seen = len(notices)
         self.chat_text.configure(state='disabled')
         self.chat_text.see('end')
@@ -556,7 +556,7 @@ class MultiplayerLobby:
                 self.ready.set(True)
                 self.controller.ready(True)
             self.draw_guest_action(phase=phase, usable=phase == 'lobby' and check == 'same', check=check,
-                                   detail=checks.get(me))
+                                   detail=checks.get(me), watching=phase == 'lobby' and mine.get('role') == 'watching')
             self.launch_hint.configure(text=self.tr('mp_wait_host') if phase == 'lobby' else '')
 
     def show_banner(self, text, colour):
@@ -777,8 +777,10 @@ class MultiplayerLobby:
                        else self.tr('mp_wait_for', names=', '.join(waiting)) if waiting else self.tr('mp_launch_wait_ready'))
             self.action.set(look='grey', icon='wait', text=self.tr('mp_launch'), caption=caption)
 
-    def draw_guest_action(self, *, phase, usable, check, detail=None):
-        if phase in ('launching', 'playing'):
+    def draw_guest_action(self, *, phase, usable, check, detail=None, watching=False):
+        if watching:                # admitted to watch from the online list (M2): « Ready » waits for the host's invitation
+            self.action.set(look='grey', icon='wait', text=self.tr('mp_ready_go'), caption=self.tr('mp_watch_only_note'))
+        elif phase in ('launching', 'playing'):
             self.action.set(look='grey', icon='play', text=self.tr('mp_state_playing'), caption=self.tr('mp_match_running'))
         elif check in BLOCKING_CHECKS:
             self.action.set(look='refused', icon='stop', text=self.tr('mp_blocked'), caption=self.tr('mp_ready_blocked'))

@@ -473,6 +473,18 @@ def answer_body(*, accept: bool, sealed: bytes | None = None, reason: str = 'ref
     return _body(dict(v=VERSION, accept=False, reason=reason), BODY)
 
 
+_FIELD_NAME = re.compile(r'[a-z_]{1,32}')
+
+
+def _unknown(body: dict, known) -> str | None:
+    """The first field the contract does not name, as `detail` may say it: its name when it looks like one, else 'field'
+    (a detail never echoes arbitrary text; the web specialist's rule, 7 Dec 2026)."""
+    extra = sorted(str(name) for name in set(body) - set(known))
+    if not extra:
+        return None
+    return extra[0] if _FIELD_NAME.fullmatch(extra[0]) else 'field'
+
+
 _PUBLISH_FIELDS = frozenset(('v', 'system', 'identity', 'game', 'converter', 'seats_total', 'seats_free', 'mode', 'kind', 'late',
                              'state', 'ping_max_ms', 'port', 'spectators', 'watching', 'blocked'))
 
@@ -489,9 +501,9 @@ def request_problem(kind: str, body) -> str | None:
     if body.get('v') != VERSION or type(body.get('v')) is not int:
         return 'v'
     if kind == 'publish':
-        unknown = sorted(set(body) - _PUBLISH_FIELDS)
+        unknown = _unknown(body, _PUBLISH_FIELDS)
         if unknown:
-            return unknown[0]
+            return unknown
         total = _int(body.get('seats_total'), 2, MAX_SEATS)
         public = body.get('kind') == 'public'
         checks = (('system', _match(body.get('system'), SYSTEM)), ('identity', _match(body.get('identity'), IDENTITY)),
@@ -520,8 +532,8 @@ def request_problem(kind: str, body) -> str | None:
             return 'blocked'
         return None
     if kind == 'beat':
-        if set(body) - {'v', 'seats_free', 'state', 'watching'}:
-            return sorted(set(body) - {'v', 'seats_free', 'state', 'watching'})[0]
+        if _unknown(body, ('v', 'seats_free', 'state', 'watching')):
+            return _unknown(body, ('v', 'seats_free', 'state', 'watching'))
         if _int(body.get('seats_free'), 0, MAX_SEATS) is None:
             return 'seats_free'
         if _choice(body.get('state'), STATES) is None:
@@ -530,16 +542,16 @@ def request_problem(kind: str, body) -> str | None:
             return 'watching'
         return None
     if kind == 'ask':
-        if set(body) - {'v', 'role', 'pubkey'}:
-            return sorted(set(body) - {'v', 'role', 'pubkey'})[0]
+        if _unknown(body, ('v', 'role', 'pubkey')):
+            return _unknown(body, ('v', 'role', 'pubkey'))
         if _choice(body.get('role'), ROLES) is None:
             return 'role'
         if not _match(body.get('pubkey'), PUBKEY) or unb64url(body['pubkey'], 32, 32) is None:
             return 'pubkey'
         return None
     if kind == 'answer':
-        if set(body) - {'v', 'accept', 'sealed', 'reason'}:
-            return sorted(set(body) - {'v', 'accept', 'sealed', 'reason'})[0]
+        if _unknown(body, ('v', 'accept', 'sealed', 'reason')):
+            return _unknown(body, ('v', 'accept', 'sealed', 'reason'))
         accept = _bool(body.get('accept'))
         if accept is None:
             return 'accept'

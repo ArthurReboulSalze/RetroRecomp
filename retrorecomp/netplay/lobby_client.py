@@ -224,6 +224,14 @@ class LobbyModel:
 
     def _on_host_gone(self, event: dict) -> None:
         self.room, self.room_detail, self.room_code = 'host_gone', event.get('detail', ''), event.get('code', 'other')
+        ping = event.get('ping')
+        if self.room_code == 'too_far' and isinstance(ping, int) and not isinstance(ping, bool):
+            self.room_detail = str(ping)        # the room's max ping turned this PC away: the window says the figure
+
+    def _on_ping_refused(self, event: dict) -> None:
+        """The host's room turned a member away: its link was above the room's max ping (M2, the online list)."""
+        words = {'name': str(event.get('name') or '?'), 'ping': int(event.get('ping') or 0), 'max': int(event.get('max') or 0)}
+        self.notices.append({'code': 'ping_refused', 'detail': '', 'words': words})
 
     def _on_match_over(self, event: dict) -> None:
         self.matches.append({key: event.get(key) for key in ('match_id', 'outcome', 'detail')})

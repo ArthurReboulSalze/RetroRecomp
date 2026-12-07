@@ -148,6 +148,17 @@ Eleven game inputs remain shared by every machine: `core`, `conversion_common`, 
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Multiplayer: the online games list (next release)
+
+- **Online games**, a new page of the Multiplayer window, lists the rooms their host published on retro-recomp.com. You ask
+  to enter, and the host accepts you by your account name. See docs/MULTIPLAYER.md « Online games ».
+- **An Internet room can be published.** It is off every time you open a room. There are two kinds: « On request » (your
+  address stays hidden) or « Public » (your address and ping are in the list). You can also set a maximum ping.
+- **No stamp moves.** All of it lives in the converter and in the room's transport. No export needs to be converted again.
+- **The lobby.** A refusal now carries the measured ping (REJECT_PING). A Public room answers a 32-byte ping probe on its
+  own port with 13 bytes. A converter of the same release from before this change cannot read the new refusal and shows
+  « the host is gone ».
+
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
 Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.

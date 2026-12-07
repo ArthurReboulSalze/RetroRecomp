@@ -49,6 +49,7 @@ LOBBY_VERSION = 7                           # 2: the LAUNCH carries the tier byt
                                             # its light guns are played (Game.gun_mode, gun_modes.py); 6: a check may say "found
                                             # without its report" (CHECK_NO_REPORT) or "its report was rebuilt" (CHECK_REBUILT);
                                             # 7: members during a match, roles, ASK, LAUNCH_LATE and the state image (session ABI 11)
+                                            #    (extended before its release for M2: REJECT_PING with its figure)
 MAX_SAVE = 2 * 1024 * 1024                  # the largest save image a host sends (session_pipe.MAX_SAVE)
 SAVE_CHUNK = 1000                          # the bytes of one SAVE_DATA
 MAX_GUN_MODE = 3                            # gun_modes.TWO_GUNS
@@ -72,6 +73,9 @@ MAX_CHAT_BYTES = 320
 MAX_TITLE_BYTES = 96
 MAX_REASONS = 0x7f                          # the check's reason bits (lobby_check)
 REJECT_FULL, REJECT_VERSION, REJECT_BUSY, REJECT_KICKED = 1, 2, 3, 4
+REJECT_PING = 5                             # lobby 7, extended before its release (the lead, 7 Dec 2026): the link is above the
+                                            # room's max ping (M2, the online list); the REJECT carries the figure (u16, ms)
+MAX_PING_FIGURE = 60000
 LAUNCHED_READY, LAUNCHED_NOT_OWNED, LAUNCHED_OTHER_STAMP, LAUNCHED_FAILED = 0, 1, 2, 3
 BYE_REASONS = range(1, 5)       # the control BYE: 1 left, 2 room closed, 3 kicked, 4 error
 MAX_NAME_BYTES = 48
@@ -115,6 +119,7 @@ class Welcome:
 @dataclass(frozen=True)
 class Reject:
     reason: int
+    figure: int = 0                 # REJECT_PING: the link the host measured, in ms
 
 
 @dataclass(frozen=True)
@@ -405,6 +410,8 @@ def encode(message) -> tuple[int, bytes]:
             raise ValueError('a welcome outside the rules')
         return WELCOME, struct.pack('<BB', message.guest_id, message.capacity)
     if isinstance(message, Reject):
+        if message.reason == REJECT_PING:
+            return REJECT, struct.pack('<BH', message.reason, min(max(message.figure, 0), MAX_PING_FIGURE))
         return REJECT, struct.pack('<B', message.reason)
     if isinstance(message, Hello):
         name = message.name.encode('utf-8')
@@ -493,6 +500,10 @@ def _decode(kind: int, payload: bytes):
     elif kind == REJECT and size == 1:
         if payload[0] in (REJECT_FULL, REJECT_VERSION, REJECT_BUSY, REJECT_KICKED):
             return Reject(payload[0])
+    elif kind == REJECT and size == 3:
+        reason, figure = struct.unpack('<BH', payload)
+        if reason == REJECT_PING and figure <= MAX_PING_FIGURE:
+            return Reject(reason, figure)
     elif kind == HELLO and size >= 7:
         major, minor, patch, length = struct.unpack_from('<3HB', payload)
         if size == 7 + length:

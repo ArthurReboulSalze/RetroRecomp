@@ -28,8 +28,11 @@ and gets a `launch` call back. No path, no file name and no command line ever cr
             {"call": "lobby_let_in", "guest": n}      host: the member takes the lowest vacant seat (a spectator too: invited)
             {"call": "lobby_watch", "guest": n}       host: the member watches (the next free id above the seats)
             {"call": "lobby_ask", "want": "play" | "watch" | "none"}                          guest: shown to the host only
+            the online list (M2, lan_online): {"call": "online_probes", "on": bool}  {"call": "online_max_ping", "ms": n | null}
+            {"call": "lobby_watch_only", "guest": n, "on": bool}      host: a member admitted to watch, or invited to play
             a host's launch call may say "keep_open": true (seats kept open, only on a proven machine: late_join.offers_late_join)
     EVENT   late_join {guest, seat, what: exported | joined | watching | dropped | left | refused, reason}, lobby_ask
+    EVENT   ping_refused {guest, name, ping, max} (host: a member above the room's max ping); host_gone may carry "ping"
     EVENT   room_open, joined_room, joined, left, launching, launch_request, launch_failed, launch_error,
             launch_refused, slow_link, seat_dropped, host_gone, match_over, room_error, room_closed, and the lobby's
             (`lobby.EVENTS`): lobby_roster, lobby_selection, lobby_check_request, lobby_check, lobby_chat, lobby_notice,
@@ -414,6 +417,10 @@ class RoomWorker:
             match.driver.close_game_pipe()
         elif name == 'launch':
             (self._host_launch if self.role == 'host' else self._guest_launch)(message)
+        elif name == 'online_probes' and self.role == 'host':
+            self.room.answer_probes(message.get('on') is True)
+        elif name == 'online_max_ping' and self.role == 'host':
+            self.room.set_max_ping(message.get('ms'))
         elif isinstance(name, str) and name.startswith('lobby_') and name not in ('lobby_let_in', 'lobby_watch', 'lobby_ask'):
             self._lobby_call(name, message)
         elif name in ('lobby_let_in', 'lobby_watch') and self.role == 'host':
@@ -562,6 +569,9 @@ class RoomWorker:
                     self.emit({'event': 'lobby_error', 'call': name, 'detail': refusal.reason})
             elif self.role == 'host' and name == 'lobby_launch':
                 self._lobby_launch(message)
+            elif self.role == 'host' and name == 'lobby_watch_only':
+                if not self.room.lobby_watch_only(int(message['guest']), message.get('on') is True):
+                    self.emit({'event': 'lobby_error', 'call': name, 'detail': 'no such member'})
             elif self.role == 'guest' and name == 'lobby_ready':
                 self.room.lobby_ready(bool(message.get('ready')))
             elif self.role == 'guest' and name == 'lobby_answer':

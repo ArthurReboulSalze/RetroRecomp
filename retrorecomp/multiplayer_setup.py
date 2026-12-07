@@ -66,7 +66,8 @@ class MultiplayerSetup:
         self.choice_buttons = []
         choices = (('mp_host_card', 'mp_host_card_note', 'mp_host', 'home', lambda: self.show('host')),
                    ('mp_join_card', 'mp_join_card_note', 'mp_join', 'globe', lambda: self.show('join')),
-                   ('mp_nearby_card', 'mp_nearby_card_short', 'mp_nearby_open', 'network', self.nearby_open))
+                   ('mp_nearby_card', 'mp_nearby_card_short', 'mp_nearby_open', 'network', self.nearby_open),
+                   ('mp_online_card', 'mp_online_card_short', 'mp_online_open', 'globe', self.online_open))
         for column, (title, note, button, icon, command) in enumerate(choices):
             cards.columnconfigure(column, weight=1, uniform='choice')
             card = self.card(cards, padding=20)
@@ -77,7 +78,7 @@ class MultiplayerSetup:
             action = ttk.Button(card, text=self.tr(button), style='MpGold.TButton', command=command)
             action.pack(anchor='w', pady=(14, 0))
             self.choice_buttons.append(action)
-        self.nearby_button = self.choice_buttons[-1]
+        self.nearby_button = self.choice_buttons[2]
         row = self.bottom(page)
         ttk.Button(row, text=self.tr('mp_close'), style='MpGhostBg.TButton', command=self.ask_close).pack(side='right')
         self.mode_changed()
