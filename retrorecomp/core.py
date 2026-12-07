@@ -282,15 +282,17 @@ def run_process(args, *, timeout=None, capture_output=False, input=None, progres
                 _PROCESSES.add(process)
         try:
             deadline = None if timeout is None else _work_clock() + timeout
+            wait = timeout                  # the first wait is the step's own limit, as subprocess.run's
             while True:
                 try:
                     with core_budget.parked():    # a step's wait: while paused its process is suspended, the conversion is held
-                        out, err = process.communicate(input, timeout=None if deadline is None else max(0.01, deadline - _work_clock()))
+                        out, err = process.communicate(input, timeout=wait)
                     break
                 except subprocess.TimeoutExpired:
                     input = None            # sent already; asking again loses no output
                     if _work_clock() < deadline:
-                        continue            # paused meanwhile: the step has its time back
+                        wait = max(0.01, deadline - _work_clock())
+                        continue            # paused meanwhile: the step has the rest of its time back
                     process.kill()
                     process.communicate()
                     raise subprocess.TimeoutExpired(args, timeout)      # the step's own limit, not the last slice waited
