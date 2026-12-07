@@ -1470,6 +1470,7 @@ X68000 too, without asking again**.
     graphics page; `precision_script`: the Precision row, and the panel at 66 % of a 1536 x 1152 window drawn on a software
     renderer, the game untouched around it), `tools/hostkit_profiles_selftest.py` (Settings, first row of Misc),
     `tools/hostkit_guns_selftest.py` (the ring's pictures).
+  The options list's footer (Arthur, 7 December 2026: « two lines for nothing ») puts its three hints on one line, « Enter / A: change | </>: page | Esc: close », the arrows written « </> » in every language, when that line fits the list's 228 units in the language shown (all five game languages do at release, German the tightest at 222); otherwise the two former lines. The line above keeps the page's notices.
 * <a id="d58"></a>**D58 — The ring goes through the F1 page** (Arthur's G5, RECAP « En jeu » C, 6 December 2026: « Gauche/Droite fait le
   tour de toutes les pages utiles : les joueurs, le volant, le pistolet quand il est actif, les pages de la machine, les options et la
   page F1 »). The ring of Left/Right, LB/RB and the D-pad is each player's keyboard and gamepad, the wheel and pedals where offered (D46),
@@ -1590,7 +1591,8 @@ X68000 too, without asking again**.
   while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
 * <a id="d61"></a>**D61 — A pad's light** (Arthur, 7 December 2026: a DualShock 4 stayed Sony's white; « a very dim orange, to save the
   battery and to show it is in Retro-Recomp; off if that cannot be »). **Pad light: Dim orange** (the default) **/ Off / Leave as it is**, a row of
-  F2 › Options on every machine, below Vibration; one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
+  F2 › Options on every machine, near the end of Misc after the sound's rows (moved there on 7 December after Arthur's look at Alex
+  Kidd's page); one choice for this PC (`[Manettes] pad_light` = `orange`, `off` or `leave` in the base file,
   a base-only key: never copied into a game's own settings, D36). The converter has the same choice in Options › Common for its front-end and its converted-games list, and
   copies it into every console folder's base file when it changes; after a conversion only into a folder that has none yet, so a choice made in
   a game stays.

@@ -2253,6 +2253,11 @@
     "Pad light: %s": "Luce del pad: %s",
     "Dim orange": "Arancione tenue",
     "Leave as it is": "Non toccare",
-    "Kept after the game closes. Bluetooth: full mode": "Resta dopo il gioco. Bluetooth: modalità completa"
+    "Kept after the game closes. Bluetooth: full mode": "Resta dopo il gioco. Bluetooth: modalità completa",
+    "Enter / A: change | </>: page | Esc: close": "Invio / A: cambia | </>: pagina | Esc: chiudi",
+    "Paused": "In pausa",
+    "F11 Pause": "F11 Pausa",
+    "Tab: game / computer shortcuts": "Tab: scorciatoie gioco / computer",
+    "F5  Fast loading (hold)": "F5  Caricamento veloce (tenere)"
   }
 }

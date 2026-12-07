@@ -463,10 +463,6 @@ static RrhkOptionRows option_rows(void) {
     machine_rows(&d, &own, RRHK_PART_MISC);
     /* The shared Vibration row, on a machine that vibrates (1.7.0): [Manettes] rumble. */
     if (m->rumble) rrhk_option_row(&d, RRHK_KEY_RUMBLE, "Vibration: %s", rr_tr(rrhk.rumble ? "ON" : "OFF"));
-    /* D61 (Arthur, 7 December 2026): the light of a pad that has one (DualShock 4, DualSense), on every machine; this PC's choice */
-    rrhk_option_row(&d, RRHK_KEY_PAD_LIGHT, "Pad light: %s", rrhk_pad_light_value());
-    if (d.count && d.keys[d.count - 1] == RRHK_KEY_PAD_LIGHT && rrhk_pad_light_full())
-        d.note[d.count - 1] = rr_tr("Kept after the game closes. Bluetooth: full mode");
     RrOptionRows shared; shared.count = 0;
     rr_option_shared_rows(&shared);
     shared_row(&d, &shared, SDL_SCANCODE_M);
@@ -477,6 +473,11 @@ static RrhkOptionRows option_rows(void) {
     for (int i = 0; i < shared.count; ++i)      /* review N7: a shared row added later, not placed above, is never lost */
         if (shared.keys[i] != SDL_SCANCODE_M && shared.keys[i] != RR_ROW_VOLUME && shared.keys[i] != RR_ROW_AUDIO &&
             shared.keys[i] != RR_ROW_DEVICE && shared.keys[i] != RR_ROW_FKEYS) add_row(&d, shared.keys[i], shared.text[i]);
+    /* D61 (Arthur, 7 December 2026): the light of a pad that has one (DualShock 4, DualSense), on every machine; this PC's choice.
+     * Near the end of Misc, after the sound's rows (Arthur's look at Alex Kidd's page, the same day), its note under it. */
+    rrhk_option_row(&d, RRHK_KEY_PAD_LIGHT, "Pad light: %s", rrhk_pad_light_value());
+    if (d.count && d.keys[d.count - 1] == RRHK_KEY_PAD_LIGHT && rrhk_pad_light_full())
+        d.note[d.count - 1] = rr_tr("Kept after the game closes. Bluetooth: full mode");
     /* 1.7.4: the plates of the first seconds (F1, F2, Esc, the gamepad's combinations, a computer's keyboard) may be turned off. */
     rrhk_option_row(&d, RRHK_KEY_START_HELP, "Start-up reminders: %s", rr_tr(rrhk_start_help() ? "ON" : "OFF"));
     /* 1.9.0: in a session, the plate that names who holds the controls in turns may be hidden ([Interface] turn_badge). */
@@ -652,6 +653,8 @@ static bool faded(const RrhkOptionRows *all, int row) {
 /* NEW-A (6 December 2026): the hint line as the list drew it last, for the self-test. */
 static char hint_shown[120];
 const char *rrhk_option_hint_shown(void) { return hint_shown; }
+static bool option_footer_one;       /* the last drawing put the footer's hints on one line (the checks read it) */
+bool rrhk_option_footer_one(void) { return option_footer_one; }
 /* A way into the list that clears nothing itself (a computer's Ctrl+Alt+O): a notice the game showed before is not the list's. */
 void rrhk_option_list_opened(void) { rrhk.status[0] = 0; rrhk.status_until = 0; }
 void rrhk_option_page_draw(SDL_Renderer *renderer) {
@@ -708,12 +711,21 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         snprintf(hint_shown, sizeof hint_shown, "%s", rrhk.status);
         hint_drawn = true;
     }
+    /* The footer (Arthur, 7 December 2026: « two lines for nothing »): the row's hint and the page's on one line, the last, when the
+     * three fit in its 228 units in this language (measured as drawn); else on two lines as before. The line above keeps the notices. */
+    const char *hint = rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change");
+    const char *page = rr_tr("Left/Right: page | Esc: close");
+    /* one line: the three with the arrows written « </> » (the word Left/Right is what made the line too long in four of the five
+     * languages); a computer's row hint is its own, longer one */
+    char both[200];
+    if (computer) snprintf(both, sizeof both, "%s | %s", hint, page);
+    else snprintf(both, sizeof both, "%s", rr_tr("Enter / A: change | </>: page | Esc: close"));
+    option_footer_one = rr_menu_hints_width(both) <= 228;
     if (!rr_options.status[0] && !hint_drawn) {
-        const char *hint = rr_tr(computer ? "Ctrl+F1-F12: Retro-Recomp shortcuts" : "Enter / A: change");
-        rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
+        if (!option_footer_one) rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_HINT_LINE, 228, hint, RR_MENU_HINT);
         snprintf(hint_shown, sizeof hint_shown, "%s", hint);
     } else if (rr_options.status[0]) snprintf(hint_shown, sizeof hint_shown, "%s", rr_options.status);
-    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, rr_tr("Left/Right: page | Esc: close"), RR_MENU_HINT);
+    rr_menu_hints(renderer, c.ox, c.oy, c.unit, 14, RR_MENU_LAST_LINE, 228, option_footer_one ? both : page, RR_MENU_HINT);
     rr_menu_end(renderer);
 }
 
