@@ -487,15 +487,49 @@ class VisibleToggle(ToolbarWindow):
         self.assertFalse(app.visible_var.get())
         told.assert_called_once()
 
-    def test_its_knob_moves_to_the_right_when_on(self):
+    def test_its_knob_goes_up_when_on(self):
+        # Arthur, 7 December 2026: the toggle turned upright, on = up
         app = self.app
         switch = app.visible_switch
-        knob = lambda: max(switch.track.coords(item)[0] for item in switch.track.find_all() if switch.track.type(item) == 'oval')
+        knob = lambda: switch.track.coords(switch.track.find_all()[-1])[1]          # the knob is drawn last
         off = knob()
         app.visible_var.set(True)
-        self.assertGreater(knob(), off)
+        self.assertLess(knob(), off)
         app.visible_var.set(False)
         self.assertEqual(knob(), off)
+
+    def test_it_stands_upright_as_high_as_the_buttons_with_a_picture_and_no_word(self):
+        # Arthur, 7 December 2026: no « Visible » beside it, a small picture greyed while off; the hint says what it does
+        app = self.app
+        switch = app.visible_switch
+        self.assertEqual(int(switch.track.cget('height')), app.multiplayer_button.winfo_reqheight())
+        self.assertGreater(int(switch.track.cget('height')), int(switch.track.cget('width')))
+        self.assertFalse([w for w in switch.winfo_children() if isinstance(w, tk.Label) and w.cget('text')])
+        self.assertEqual(switch.cget('text'), app.tr('mp_visible'))                  # still its name, for the screen reader
+        off = str(switch.icon.cget('image'))
+        self.assertTrue(off)
+        app.visible_var.set(True)
+        self.assertNotEqual(str(switch.icon.cget('image')), off)                    # gold while on, grey while off
+        app.visible_var.set(False)
+        self.assertEqual(str(switch.icon.cget('image')), off)
+        switch.configure(state='disabled')
+        self.assertNotEqual(str(switch.icon.cget('image')), off)
+        switch.configure(state='normal')
+        hint = next(h for h in app.tooltips if h.widget is switch)
+        for code in ('en', 'fr'):
+            app.language = code
+            self.assertEqual(hint.text(), app.tr('tip_visible'))
+            self.assertIn('VPN', hint.text())
+        app.language = 'en'
+        from retrorecomp import themes                    # on: the theme's accent, read when drawn, never a fixed gold
+        with patch.dict(themes.PALETTE, {'gold': themes.PRESETS['ocean']['gold']}):
+            app.visible_var.set(True)
+            self.assertEqual(switch.picture_colour(), themes.PRESETS['ocean']['gold'])
+            app.visible_var.set(False)
+            self.assertEqual(switch.picture_colour(), themes.PALETTE['muted'])
+        self.assertTrue(switch.bind('<space>'))                                     # the keyboard still turns it
+        self.assertEqual(str(switch.cget('takefocus')), '1')
+        self.assertEqual(str(switch.cget('highlightcolor')), __import__('retrorecomp.themes', fromlist=['PALETTE']).PALETTE['gold'])         # its gold ring when it has the focus
 
     def test_the_count_badge_stays_on_the_multiplayer_button(self):
         app = self.app
@@ -747,6 +781,34 @@ class KnowledgeBook(ToolbarWindow):
         self.assertNotIn(gold, seen)
         hint = next(h for h in app.tooltips if h.widget is button)
         self.assertEqual(hint.text(), app.tr('report_title') + '\n' + app.tr('tip_report_problem'))
+
+
+class CompiledGamesConsoleFilter(ToolbarWindow):
+    def test_a_console_chosen_by_its_label_shows_its_games_only(self):
+        # review of 7 December 2026: the list is alphabetical, the filter must find the machine by its label, never its position
+        from retrorecomp.compiled_games import Game
+        from retrorecomp.console_menu import menu_label
+        from retrorecomp.gui_common import PROFILES
+        app = self.app
+        fake = [Game(f'C:/games/{p.id}/{p.id}.exe', p.id, f'{i:064x}', f'Game of {p.id}')
+                for i, p in enumerate(PROFILES)]
+        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()
+            self.root.update()
+            view = app.compiled_view
+            try:
+                with patch.object(view.inventory, 'snapshot', return_value=list(fake)):
+                    for profile in (next(p for p in PROFILES if p.id == 'psx'), next(p for p in PROFILES if p.id == 'sms'), PROFILES[0]):
+                        view.consoles.set(menu_label(profile))
+                        view.render()
+                        self.assertEqual({view.rows[row].system for row in view.rows}, {profile.id}, menu_label(profile))
+                    view.consoles.current(0)                                      # all consoles
+                    view.render()
+                    self.assertEqual(len(view.rows), len(PROFILES))
+            finally:
+                app.toggle_compiled_games()
+                self.root.update()
+
 
 if __name__ == '__main__':
     unittest.main()

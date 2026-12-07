@@ -15,6 +15,14 @@ if sys.argv[1:2] == ['_netplay-room']:
     # The command line of the two-PC test (retrorecomp/netplay/room_cli.py): hosts or joins a room with no window.
     from retrorecomp.netplay.room_cli import main as _netplay_room
     sys.exit(_netplay_room(sys.argv[2:]))
+# The window's start (Arthur, 7 December 2026: the start-up picture stood still a few seconds): the moving picture opens now,
+# with Tk and Pillow only, and the converter below is imported while it moves (retrorecomp/splash.py).
+from retrorecomp.splash import early_start as _early_start
+_EARLY = _early_start(sys.argv)
+if _EARLY:
+    _EARLY.preload(('retrorecomp.core', 'retrorecomp.library', 'retrorecomp.batch', 'retrorecomp.systems',
+                    'retrorecomp.systems.registry', 'retrorecomp.cli_support', 'retrorecomp.cli_commands',
+                    'retrorecomp.cli_doctor', 'retrorecomp.gui'))
 from retrorecomp.core import ConversionError, convert, dependencies, read_rom
 from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
@@ -416,7 +424,7 @@ def main() -> int:
     try:
         if args.command in (None, "gui"):
             from retrorecomp.gui import launch
-            launch()
+            launch(early=_EARLY)
         elif args.command in ("games", "play", "covers", "sync", "profile", "doctor"):
             return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "covers": cli_commands.cmd_covers,
                     "sync": cli_commands.cmd_sync, "profile": cli_commands.cmd_profile,

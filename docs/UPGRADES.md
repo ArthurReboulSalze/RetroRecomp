@@ -397,7 +397,7 @@ borderless: the same row, or Escape, F4 or Alt+Enter while the « Keep 50 Hz? »
   game's rate) », and its notices say « borderless » and « real » too (`rrhk_options.c`, `rrhk_refresh.inc`, `rrhk_main.c`, the
   runtime catalogue): the host stamps of every machine move once more, nothing else.
 - **7 December 2026, an ON / OFF row:** it became « Real full screen: ON / OFF » (French « Plein écran réel : OUI / NON »), OFF being
-  borderless, with two short lines under it saying what each value does; its notices became « Real full screen: OFF » and « Real
+  borderless, ON the game's rate, with no note under it (a row that says what it does has none); its notices became « Real full screen: OFF » and « Real
   full screen: ON, kept », and the converter's tip names the row the same way. The saved choice (`[Interface] screen_rate`) is
   unchanged, so a player's earlier choice stays. The host stamps of every machine move, nothing else.
 

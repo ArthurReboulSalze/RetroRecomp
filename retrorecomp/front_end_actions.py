@@ -9,6 +9,7 @@ import threading
 import tkinter as tk
 
 from .front_end import ORDERS, game_key
+from .netplay.lobby_check import session_capable
 from .platforms import open_local
 from .front_end_common import FAVORITES, SEARCH, MENU_NOTES
 
@@ -133,12 +134,13 @@ class FrontEndActions:
             items.append(('front_end_undo_cover', lambda: self.owner.undo_applied_cover(game), True))
         items += [
                  ('favorite_remove' if game.favorite else 'favorite_add', lambda: self.favorite(game), True),
-                 # Network play will join here once it exists: host and join from the chosen game.
-                 ('front_end_network_later', lambda: None, False),
+                 # Multiplayer: host a room with this game chosen, as Compiled Games offers it (was « Network play (coming
+                 # later) »); greyed on a console whose exports cannot play a session yet.
+                 ('mp_host_game', lambda: self.owner.show_multiplayer(pick=game), session_capable(game.system)),
                  ('front_end_search_open', self.open_search, True),
                  ('front_end_next_order', lambda: self.set_order(order), True),
-                 ('front_end_more_covers', lambda: self.change_columns(1), True),
-                 ('front_end_fewer_covers', lambda: self.change_columns(-1), True),
+                 # U14 (Arthur, 6 December 2026): more or fewer covers per row are on the pad's buttons and the strip's tools,
+                 # no longer in this menu.
                  ('front_end_tv_leave' if self.owner.front_end_fullscreen else 'front_end_tv', self.toggle_tv, True),
                  ('open_folder', lambda: self.open_folder(game), True),
                  # Custom settings (game_profiles.py, D36): a tick; greyed, with a note, for an export that predates profiles.

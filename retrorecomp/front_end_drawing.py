@@ -249,7 +249,9 @@ class FrontEndDrawing:
         return icon + font.measure(self.entry_label(entry)) + caret + self.font_count.measure(f'  {len(games)}')
 
     def entry_label(self, entry):
-        return (self.query or entry.name) if entry.id == SEARCH else entry.name
+        """A console by the label every list of the window shows (console_menu.menu_label: « PlayStation », « Amiga 500 »)."""
+        from .console_menu import MENU_LABELS
+        return (self.query or entry.name) if entry.id == SEARCH else MENU_LABELS.get(entry.id, entry.name)
 
     def draw_entry(self, x, middle, index, distance):
         """One entry of the strip from `x`: its picture (favourites, search), its name and its number of games."""

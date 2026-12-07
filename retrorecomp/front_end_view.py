@@ -595,7 +595,12 @@ class FrontEndView(FrontEndDrawing, FrontEndActions, ActionsMenu, tk.Frame):
         elif not self.editing:
             for left, right, index in getattr(self, 'tab_boxes', []):
                 if left <= event.x <= right:
-                    self.select_shelf(index)
+                    # U7 (Arthur, 6 December 2026): a click on the console already chosen opens the consoles menu, as
+                    # X + Y does on the pad (Q9); a click on another one chooses it
+                    if index == self.shelf:
+                        self.open_consoles_menu()
+                    else:
+                        self.select_shelf(index)
                     break
         self.wall.focus_set()
 

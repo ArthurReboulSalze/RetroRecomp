@@ -557,7 +557,7 @@ static void draw_notices(RrhkRun *r) {
         char line[200], quit[48], restart[48];
         const bool computer = m->keyboard_pad != NULL, guest_keyboard = computer && !m->keyboard_pad();
         const bool own_f1 = guest_keyboard || !rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false);
-        const char *escape = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");
+        const char *escape = rr_tr("Esc  Close / Quit");
         int used = snprintf(line, sizeof line, "%s: %s | %s: %s", own_f1 ? "Ctrl+F1" : "F1", rr_tr("Help"),
                             own_f1 ? "Ctrl+F2" : "F2", rr_tr("Menu"));
         if (!guest_keyboard && used > 0 && used < (int)sizeof line)

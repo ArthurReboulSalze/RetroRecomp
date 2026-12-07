@@ -554,6 +554,15 @@ def _network(p):
         p.polygon([(24 - x, y) for x, y in fold])
 
 
+@_glyph('visible')
+def _visible(p):
+    """« Visible » (Arthur, 7 December 2026): this PC seen on the network, a dot sending two waves to each side."""
+    p.ring(12, 12, 2.5, 2.5)
+    for radius in (6.5, 10.5):
+        p.arc(12, 12, radius, 2, -42, 42)
+        p.arc(12, 12, radius, 2, 138, 222)
+
+
 @_glyph('options')
 def _options(p):
     """A light gear: a two-pixel ring, eight square teeth, a small hub ring."""

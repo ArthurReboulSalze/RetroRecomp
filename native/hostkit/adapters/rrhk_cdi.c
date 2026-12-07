@@ -160,7 +160,7 @@ static uint64_t input_frame(void) { return rr_cdi_frame_index(); }
 
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("Mouse or arrows: pointer; S/D: buttons 1-2", "Souris ou fleches : pointeur ; S/D : boutons 1-2"));
+    rrhk_menu_line(ctx, y, rrhk_tr("Mouse/arrows: pointer; buttons S/D", "Souris/fleches : pointeur ; boutons S/D"));
     rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Middle click releases the mouse", "Clic du milieu : libere la souris"));
     /* A disc whose controls a player cannot guess has two lines of its own (cdi_build.HELP) */
 #ifdef RR_CDI_HELP_0

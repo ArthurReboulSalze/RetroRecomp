@@ -43,9 +43,11 @@ class MultiplayerMixin:
         self.nearby = NearbyService(self)
         self.nearby.on_count = self.nearby_count_changed
         self.visible_var = tk.BooleanVar(value=False)
-        # A small toggle in the window's own look (Arthur, 6 Dec 2026, sheet 01 C), where the plain check box stood.
-        switch = Toggle(toolbar, self.tr('mp_visible'), self.visible_var, command=self.visible_toggled,
-                        font=(self.ui_font, 9))
+        # A small toggle in the window's own look (Arthur, 6 Dec 2026, sheet 01 C), where the plain check box stood; upright, as
+        # high as the Multiplayer button, a picture and no word beside it (7 Dec 2026): its hint says what it does.
+        height = self.multiplayer_button.winfo_reqheight() if getattr(self, 'multiplayer_button', None) else None
+        switch = Toggle(toolbar, self.tr('mp_visible'), self.visible_var, command=self.visible_toggled, picture='visible',
+                        height=height)
         self.visible_switch = switch
         self.tooltips.append(Tooltip(switch, lambda: self.tr('tip_visible')))
         return switch

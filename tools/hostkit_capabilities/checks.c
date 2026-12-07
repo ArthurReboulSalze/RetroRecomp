@@ -699,9 +699,9 @@ static void full_script(void) {
         ui->menu = RRHK_MENU_OPTIONS;
         option_rows_total = rrhk_option_count();
         /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Real full screen, Sync, Restore), Misc (Settings, F7, F6,
-         * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Pad light (D61) and its note, Start-up
-         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows, three titles, Pad light's note
-         * and Real full screen's two (D54, one per value), 33 lines.
+         * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Pad light (D61), Start-up
+         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows and three titles, 30 lines:
+         * no row has a note here (Arthur, 7 December 2026).
          * Pad light near the end of Misc, after the sound's rows (Arthur, 7 December 2026) */
         CHECK(option_rows_total == 27);
         CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) == rrhk_option_index(RRHK_KEY_START_HELP) - 1);
@@ -713,7 +713,7 @@ static void full_script(void) {
         for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 67:    /* the last row (F12) is reached, the list scrolled to its end; ` Max speed, just above, runs with Enter */
-        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 33 - 13);
+        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 30 - 13);
         key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);
         break;
     case 68:
@@ -726,17 +726,17 @@ static void full_script(void) {
         option_to(EXTRA_KEY + 5);                  /* the machine's third row of slot 1, a plain one: Misc */
         key(SDL_SCANCODE_RETURN);
         break;
-    case 70:    /* row 15, line 19: the list moved down by seven lines */
-        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 7);
+    case 70:    /* row 15, line 17: the list moved down by five lines */
+        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 5);
         for (int k = 0; k < 6; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 71:    /* Pad light, row 21, line 25, its note under it on line 26 */
-        CHECK(rrhk_option_selected() == 21 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 14);
+    case 71:    /* Pad light, row 21, line 23, at the window's foot */
+        CHECK(rrhk_option_selected() == 21 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 11);
         CHECK(rrhk_option_footer_one());               /* English: the three hints on one line */
         key(SDL_SCANCODE_UP);       /* Output device: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, two rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 14);
+        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 11);
         CHECK(ini(L"Interface", L"start_help") == -1000);
         option_to(RRHK_KEY_START_HELP); key(SDL_SCANCODE_RETURN);
         break;
@@ -750,7 +750,7 @@ static void full_script(void) {
         option_to(RRHK_KEY_PROFILE);
         break;
     case 75:
-        CHECK(rrhk_option_selected() == 9 && rrhk_option_scroll() == 12);     /* MISC's title, line 12, at the top */
+        CHECK(rrhk_option_selected() == 9 && rrhk_option_scroll() == 10);     /* MISC's title, line 10, at the top */
         key(SDL_SCANCODE_ESCAPE);
         break;
     case 76:
@@ -2346,6 +2346,47 @@ static void help_page_script(void) {
     }
 }
 
+/* Short texts (Arthur, 7 December 2026). In each of the five game languages: every text of the F1 page fits the room it is drawn
+ * in, never squeezed (the kit's keys in their columns, « In this game », the machine's own lines: rrhk_help_overflow); the options
+ * list's footer stands on one line, its fallback is taken by a text too wide, and a computer's footer, longer, takes two lines
+ * (review a and b of spec/options-footer). Run on three machines: a console with a gun, a wheel and a coin, an arcade board, a
+ * computer. */
+static const char *fit_machine;
+static void short_texts_script(void) {
+    static const char *const names[5] = {"en", "fr", "it", "es", "de"};
+    RrhkUi *ui = rrhk_ui();
+    const int lang = (step - 1) / 2;
+    switch (step++) {
+    case 0: rr_language_set(0); ui->language = 0; ui->menu = RRHK_MENU_HELP; break;
+    case 2: case 4: case 6: case 8: case 10: {         /* the page drawn in this language: what did not fit */
+        char first[160];
+        const int squeezed = rrhk_help_overflow(first, sizeof first);
+        if (squeezed) fprintf(stderr, "[check] F1 %s %s: %d text(s) squeezed, first: %s\n", fit_machine, names[lang], squeezed, first);
+        CHECK(squeezed == 0);
+        if (lang < 4) { rr_language_set(lang + 1); ui->language = lang + 1; }
+        else { rr_language_set(0); ui->language = 0; ui->menu = RRHK_MENU_OPTIONS; }
+        break; }
+    case 12: case 14: case 16: case 18: case 20: {     /* the options list drawn in this language */
+        const int l = (step - 13) / 2;
+        char text[200];
+        rrhk_option_footer_text(false, text, sizeof text);
+        CHECK(rrhk_option_footer_one() && rrhk_option_footer_fits(text));
+        if (!rrhk_option_footer_one()) fprintf(stderr, "[check] options footer %s: two lines (%s)\n", names[l], text);
+        rrhk_option_footer_text(true, text, sizeof text);
+        CHECK(!rrhk_option_footer_fits(text));             /* a computer's: two lines in every language */
+        if (l < 4) { rr_language_set(l + 1); ui->language = l + 1; }
+        break; }
+    case 21: {
+        char wide[260];
+        memset(wide, 'W', sizeof wide - 1); wide[sizeof wide - 1] = 0;
+        CHECK(!rrhk_option_footer_fits(wide) && rrhk_option_footer_fits("Enter / A: change"));
+        rr_language_set(0); ui->language = 0; ui->menu = 0;
+        break; }
+    case 22: stop = true; break;
+    default: break;
+    }
+}
+
 /* Review B1's pictures (only with RR_HELP_SHOTS set: help-<name>.bmp beside the executable, nothing checked by them): the F1
  * page of machines with the same lines as an arcade board (a Coin control, three lines of its own: CPS-1, the Sega boards) and a
  * computer (F5 and F11 lines of its own, two control lines, its keyboard, F1-F10 its own so every key under Ctrl: the Amiga), in
@@ -2442,12 +2483,6 @@ static void saves_shot_script(void) {
         snprintf(both, sizeof both, "%s", rr_tr("Enter / A: change | </>: page | Esc: close"));
         fprintf(stderr, "[check] options footer %s: %s (%d of 228: %s)\n", names[(step - 51) / 2],
                 rrhk_option_footer_one() ? "one line" : "two lines", rr_menu_hints_width(both), both);
-        /* D54's two note lines, each drawn whole (never squeezed) in every game language: 210 units from x 32 */
-        const int rate = rrhk_option_index(RRHK_KEY_SCREEN_RATE);
-        const char *off = rr_tr(rrhk_option_note(rate)), *on = rr_tr(rrhk_option_note2(rate));
-        CHECK(rr_menu_text_width(off) <= 210 && rr_menu_text_width(on) <= 210);
-        fprintf(stderr, "[check] real full screen notes %s: %d and %d of 210 (%s / %s)\n", names[(step - 51) / 2],
-                rr_menu_text_width(off), rr_menu_text_width(on), off, on);
         break;
     }
     case 60: rr_language_set(0); ui->language = 0; ui->menu = 0; saves_shots_clean(); stop = true; break;
@@ -2930,12 +2965,9 @@ static void refresh_row_script(void) {
         CHECK(!rrhk_refresh_game() && !strcmp(rrhk_refresh_value(), rr_tr("OFF")));
         ui->menu = RRHK_MENU_OPTIONS;
         option_to(RRHK_KEY_SCREEN_RATE);
-        {   /* what each value means, one line each under the row (Arthur, 7 December 2026) */
-            const int rate = rrhk_option_index(RRHK_KEY_SCREEN_RATE);
-            CHECK(rrhk_option_note(rate) && !strcmp(rrhk_option_note(rate), "Off: borderless window."));
-            CHECK(rrhk_option_note2(rate) && !strcmp(rrhk_option_note2(rate), "On: screen switches to the game's rate."));
-            CHECK(rrhk_option_note2(rate - 1) == NULL && rrhk_option_note2(rate + 1) == NULL);
-        }
+        /* no note under the row, nor under Pad light (Arthur, 7 December 2026: a row that says what it does has none) */
+        CHECK(rrhk_option_note(rrhk_option_index(RRHK_KEY_SCREEN_RATE)) == NULL);
+        CHECK(rrhk_option_note(rrhk_option_index(RRHK_KEY_PAD_LIGHT)) == NULL);
         key(SDL_SCANCODE_RETURN);
         break;
     case 1: {   /* the game's, kept for every game of this PC; a hidden-window run keeps the desktop's mode */
@@ -4163,6 +4195,25 @@ int main(int argc, char **argv) {
         begin(help_page_script);
         ring->help_page = own_page_hook;
         CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
+        CHECK(step >= 22);
+        /* 10e. Short texts: the F1 page in every language with a gun, a wheel and a coin; the options footer */
+        ring->help_page = NULL;
+        fit_machine = "console"; begin(short_texts_script);
+        CHECK(rrhk_main(ring, "Capabilities", 2) == 0);
+        CHECK(step >= 22); }
+    {   /* 10f. The same F1 page as an arcade board's (a Coin row, its own control lines) and a computer's (F5 and F11 lines, two
+         * control lines, F1-F10 its own so every key under Ctrl) */
+        RrhkMachine arcade = full, computer = full;
+        memcpy(coin_actions, actions, sizeof coin_actions);
+        coin_actions[A_SELECT].name = "Coin";
+        arcade.actions = coin_actions; arcade.help_controls = arcade_controls;
+        fit_machine = "arcade"; begin(short_texts_script);
+        CHECK(rrhk_main(&arcade, "Capabilities", 2) == 0);
+        CHECK(step >= 22);
+        computer.keyboard_pad = always; computer.help_lines = computer_lines; computer.help_controls = computer_controls;
+        computer.machine_fkeys = 10;
+        fit_machine = "computer"; begin(short_texts_script);
+        CHECK(rrhk_main(&computer, "Capabilities", 2) == 0);
         CHECK(step >= 22); }
 
     /* last: D60's and review B1's pictures, on request only (the window grows: nothing after them) */

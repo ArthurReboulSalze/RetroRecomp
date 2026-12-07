@@ -153,7 +153,6 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out);
 bool rrhk_refresh_game(void);             /* the row says « ON » (real full screen, the game's rate) */
 const char *rrhk_refresh_value(void);     /* the row's value as shown */
-bool rrhk_refresh_offered(void);          /* false where the row can do nothing (Wayland): no note under it */
 void rrhk_refresh_cycle(void);            /* the row pressed: saved in the base file's [Interface] screen_rate */
 void rrhk_refresh_focus(void);            /* back from Alt+Tab: Sync to display measures the changed mode again */
 bool rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s); true: the question's */
@@ -513,7 +512,8 @@ int rrhk_option_count(void);                /* the rows of the options list */
 int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
 int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
 const char *rrhk_option_note(int row);      /* the note under a row (English), NULL: none */
-const char *rrhk_option_note2(int row);     /* its second line (English), NULL: none */
+/* The F1 page's texts wider than their room at its last drawing (squeezed), and the first of them; 0: every one fits. */
+int rrhk_help_overflow(char *first, size_t size);
 enum { RRHK_PART_GRAPHICS, RRHK_PART_MISC, RRHK_PART_OPTIMISATIONS, RRHK_PARTS };
 int rrhk_combo_rows(void);
 void rrhk_combo_start(int index, bool gamepad);
@@ -530,7 +530,9 @@ const char *rrhk_display_name(int mode);    /* "Windowed", "Pixel perfect", "Fit
 int rrhk_option_scroll(void);               /* the first line the options list shows (its parts' titles and notes are lines too) */
 int rrhk_option_selected_key(void);          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
 const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */
-bool rrhk_option_footer_one(void);          /* the options list's last drawing: its footer's hints on one line */
+bool rrhk_option_footer_one(void);
+void rrhk_option_footer_text(bool computer, char *out, size_t size);   /* the footer on one line, in this language */
+bool rrhk_option_footer_fits(const char *text);                          /* it fits the last line (228 units, as drawn) */          /* the options list's last drawing: its footer's hints on one line */
 int rrhk_option_selected(void);             /* the selected row of the options page */
 
 /* audio.c */

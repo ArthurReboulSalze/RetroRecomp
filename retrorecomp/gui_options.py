@@ -440,6 +440,11 @@ class OptionsMixin:
     PICKER_ROWS = 20
     PICKER_NOTCH = 5
 
+    def options_console_order(self):
+        """The machines' pages in the alphabetical order of their translated title (U9; Arthur, 7 December 2026)."""
+        from .console_menu import alphabetical
+        return alphabetical(PROFILES, lambda profile: self.tr(profile.options_tab))
+
     def build_console_pages(self, holder, checkbox):
         """The machines column: a read-only list of the machines (sorted by their title in the interface's language), then the
         options page of the one chosen. The list opens on the machine chosen in the queue's system list (else the last page
@@ -452,7 +457,7 @@ class OptionsMixin:
         # (profile id, page title key, frame), sorted by the translated title. A machine's page is built the first time it is
         # shown (build_console_page): building all 27 when Options opened took about a second and a half on the owner's PC
         # (27 November 2026), and closing Options destroyed them all again.
-        ordered = sorted(PROFILES, key=lambda profile: self.tr(profile.options_tab).casefold())
+        ordered = self.options_console_order()
         profiles = {profile.id: profile for profile in ordered}
         pages = [(profile.id, profile.options_tab, ttk.Frame(stack)) for profile in ordered]
         built = set()

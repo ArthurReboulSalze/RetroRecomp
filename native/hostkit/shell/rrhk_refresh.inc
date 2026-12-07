@@ -336,7 +336,6 @@ const char *rrhk_refresh_value(void) {
     if (screen_rate && rrhk_sync.mode == RRHK_SYNC_VARIABLE) return rr_tr("Not with Variable refresh");
     return rr_tr(screen_rate ? "ON" : "OFF");
 }
-bool rrhk_refresh_offered(void) { return !refresh_wayland(); }
 /* The row pressed: kept in the base file (this PC), never in a game's own settings (D36). */
 void rrhk_refresh_cycle(void) {
     if (refresh_wayland()) {

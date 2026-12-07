@@ -318,8 +318,9 @@ first). No console of this release declares any of them, so nothing below appear
   (`[Manettes] rumble`).
 - **Pad light** (next release, every machine): the light of a DualShock 4 or a DualSense, **Dim orange** (the default), **Off** or
   **Leave as it is**, one choice for every game of the folder (`[Manettes] pad_light`); the converter's Options set it for the
-  front-end and its games. Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's
-  colour ([HOST_KIT D61](HOST_KIT.md#d61)).
+  front-end and its games. The colour stays once the game closes (the pad keeps it until it is switched off or another program
+  sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
+  ([HOST_KIT D61](HOST_KIT.md#d61)).
 - **F3, the Graphics part of the options**: F3 opens the options list on it (since the next release; before, a page of its own).
   One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row,
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under

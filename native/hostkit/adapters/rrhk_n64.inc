@@ -373,9 +373,10 @@ static bool n64_state_file(const wchar_t *path, bool load) {
 
 static void n64_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows stick; X A, C B, W Z; Q/E L/R; I/K/J/L C buttons",
-                                   "Fleches stick ; X A, C B, W Z ; Q/E L/R ; I/K/J/L boutons C"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter Start; T/F/G/H d-pad", "Entree Start ; T/F/G/H croix"));
+    /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+    rrhk_menu_line(ctx, y, rrhk_tr("Arrows stick; X A, C B, W Z; Q/E L/R", "Fleches stick ; X A, C B, W Z ; Q/E L/R"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("I/K/J/L C buttons; T/F/G/H d-pad", "I/K/J/L boutons C ; T/F/G/H croix"));
+    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Enter Start", "Entree Start"));
 }
 
 const RrhkMachine *rrhk_adapter(void) {

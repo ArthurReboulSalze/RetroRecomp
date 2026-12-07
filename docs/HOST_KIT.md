@@ -1393,10 +1393,9 @@ X68000 too, without asking again**.
 * <a id="d54"></a>**D54 — Real full screen: ON / OFF** (first named « Screen refresh: the desktop's or the game's », then « Full screen: Borderless / Real (the game's rate) ») (Arthur, 6 December 2026, the in-game sheet 04 « real full screen »,
   row name B; renamed twice on 7 December 2026: Arthur looked for it in vain on Alex Kidd, then found neither name plain enough). An
   options row of the Graphics part, right after F4 Display, « Real full screen: ON / OFF » (French « Plein écran réel : OUI / NON »,
-  the ON / OFF words of every other row; OFF is borderless, the desktop's rate), with two note lines under it, one per value:
-  « Off: borderless window. » and « On: screen switches to the game's rate. » (`note2` of the options rows: each line drawn whole,
-  never squeezed, at most 42 characters, checked in the five game languages; no note where the row can do nothing, Wayland, which
-  keeps « Not on this system »). Its notices say the same words: « Real full screen: OFF » (a refusal, followed by the display mode
+  the ON / OFF words of every other row; OFF is borderless, the desktop's rate; ON, the game's rate), with no note under it (Arthur,
+  7 December 2026: a row that says what it does has none; a note only where the row alone would mislead, as short as can be). Wayland
+  keeps « Not on this system ». Its notices say the same words: « Real full screen: OFF » (a refusal, followed by the display mode
   F4 or Alt+Enter then gives) and « Real full screen: ON, kept ». Offered on every machine with the kit, one choice for every game of this PC
   (`[Interface] screen_rate` in the base file, `desktop` by default: a base-only key, so one choice for the games of a games folder,
   never in a game's own settings). With « the
@@ -1513,7 +1512,7 @@ X68000 too, without asking again**.
     graphics page; `precision_script`: the Precision row, and the panel at 66 % of a 1536 x 1152 window drawn on a software
     renderer, the game untouched around it), `tools/hostkit_profiles_selftest.py` (Settings, first row of Misc),
     `tools/hostkit_guns_selftest.py` (the ring's pictures).
-  The options list's footer (Arthur, 7 December 2026: « two lines for nothing ») puts its three hints on one line, « Enter / A: change | </>: page | Esc: close », the arrows written « </> » in every language, when that line fits the list's 228 units in the language shown (all five game languages do at release, German the tightest at 222); otherwise the two former lines. The line above keeps the page's notices.
+  The options list's footer (Arthur, 7 December 2026: « two lines for nothing ») puts its three hints on one line, « Enter / A: change | </>: page | Esc: close », the arrows written « </> » in every language, when that line fits the list's 228 units in the language shown (all five game languages do at release, German the tightest at 222); otherwise the two former lines. The line above keeps the page's notices; the footer stays the same whether a notice or a row's hint stands there or not, so the last line never changes under the player's eyes. A computer's row of function keys has its own, longer hint: two lines in every language. The capabilities self-test checks each case in the five languages (short texts). The F1 page measures every text against the room it is drawn in (a key's column, the whole line, « In this game », a machine's own lines) and the self-test fails on one that would be squeezed, in the five languages, on a console with a gun, an arcade board and a computer (Arthur, 7 December 2026: lines ran into the second column). Its long items were shortened so they sit two to a line: « Esc  Close / Quit », F2 in French, Spanish and German, F6 in Italian and Spanish, F8 and F9 in German.
 * <a id="d58"></a>**D58 — The ring goes through the F1 page** (Arthur's G5, RECAP « En jeu » C, 6 December 2026: « Gauche/Droite fait le
   tour de toutes les pages utiles : les joueurs, le volant, le pistolet quand il est actif, les pages de la machine, les options et la
   page F1 »). The ring of Left/Right, LB/RB and the D-pad is each player's keyboard and gamepad, the wheel and pedals where offered (D46),
@@ -1656,8 +1655,9 @@ X68000 too, without asking again**.
     13, 4, 0 (about 5 % of full; Arthur's DualShock 4 showed 32, 10, 0 with the right hue but far too bright), or 0, 0, 0 for Off. « Leave as it is » calls nothing.
   * **Bluetooth:** SDL lights a DualShock 4 only in its full mode, so the choice (other than « Leave as it is ») asks for D47's hint; SDL
     keeps the colour asked before and gives it as the mode turns on, and a DualSense gets it after its own connection animation. The cost is
-    D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row's note says
-    « Kept after the game closes. Bluetooth: full mode »; the converter's help says both in full.
+    D47's: the pad stays in its full mode, lost to the programs that read it through DirectInput, until it reconnects. The row has no
+    note (Arthur, 7 December 2026: no note under a row that says what it does); this page, CONTROLS and the converter's help say both
+    in full.
   * **Not given back on exit:** SDL cannot read a pad's colour, so the one before is unknown; the pad keeps ours until it is switched off or
     unplugged, or another program sets its own.
   * **Steam Input, DS4Windows:** a pad Steam Input holds is Steam's virtual pad (vendor 0x28DE): no colour is sent, and stderr says

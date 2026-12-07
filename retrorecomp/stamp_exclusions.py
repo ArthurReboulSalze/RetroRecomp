@@ -22,7 +22,7 @@ NOT_INPUTS = (
     'assets/RetroRecomp-UI-JP.otf', 'assets/RetroRecomp-UI-SC.otf', 'assets/RetroRecomp-Mono.ttf', 'assets/board-',
     # Discord's white symbol on the toolbar's Discord button (gui_icons.discord_picture): read by the interface only.
     'assets/discord-symbol-white.png',
-    # The start-up picture's cartridge and wordmark (gui.startup_picture, tools/prepare_logo.py --splash): read by the interface only.
+    # The start-up picture's cartridge and wordmark (splash.startup_picture, tools/prepare_logo.py --splash): read by the interface only.
     'assets/Retro-Recomp-splash.png',
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
     # The window's conversion time estimates (time_estimates.py): read by the interface only.

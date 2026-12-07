@@ -18,7 +18,25 @@
 #include "hostkit/hostkit_internal.h"
 #include "hostkit/hostkit_session.h"
 
+/* Short texts (Arthur, 7 December 2026: F1 lines ran into the second column): while the F1 page measures itself (help_page's pass
+ * without a renderer), every text is compared with the room it is drawn in: a key's item with its column (or the whole line), a
+ * line of « In this game » with what is left after its icon, a machine's own line with the panel's width. A text wider than its
+ * room would be squeezed: counted, and the first one kept for the self-test (rrhk_help_overflow). */
+static bool help_measuring;
+static int help_squeezed;
+static char help_squeezed_text[160];
+static void help_fits(const char *text, int width, int room) {
+    if (!help_measuring || width <= room) return;
+    if (getenv("RR_HELP_FITS")) fprintf(stderr, "[help] squeezed: %s (%d of %d)\n", text, width, room);     /* every one, on request */
+    if (!help_squeezed++) snprintf(help_squeezed_text, sizeof help_squeezed_text, "%s (%d of %d)", text, width, room);
+}
+int rrhk_help_overflow(char *first, size_t size) {
+    if (first && size) snprintf(first, size, "%s", help_squeezed ? help_squeezed_text : "");
+    return help_squeezed;
+}
+
 void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text) {
+    if (text) help_fits(rr_tr(text), rr_menu_text_width(rr_tr(text)), 228);
     rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y, text, RR_MENU_GOLD);
 }
 
@@ -631,6 +649,7 @@ static int help_items(const char *text, HelpItem *items, int n) {
     return n;
 }
 static void help_item(const RrhkMenuCtx *c, int x, int y, int room, const HelpItem *item) {
+    help_fits(item->text, item->width, room);
     const int cap = cap_width(item->cap), text = room - (cap ? cap + 3 : 0);
     int width = rr_menu_text_width(item->text); if (width > text) width = text;
     if (item->text[0]) rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, x, y, text > 0 ? text : 1, item->text, RR_MENU_GOLD);
@@ -652,6 +671,8 @@ static int help_grid(const RrhkMenuCtx *c, int y, const HelpItem *items, int n) 
     int lines = 0;
     for (int i = 0; i < n; ++i) {
         const bool wide = items[i].width > HELP_HALF;
+        if (wide && help_measuring && getenv("RR_HELP_FITS"))       /* on request: the items that take a whole line */
+            fprintf(stderr, "[help] whole line: %s (%d of %d)\n", items[i].text, items[i].width, (int)HELP_HALF);
         int line = -1;
         for (int l = 0; !wide && l < lines; ++l) if (open[l]) { line = l; break; }
         if (line >= 0) {
@@ -734,6 +755,13 @@ static int help_special(const RrhkMenuCtx *c, int y) {
     y += RR_MENU_LINE + 1;
     for (int i = 0; i < n; ++i, y += RR_MENU_LINE) {
         const RrhkHelpLine *line = &lines[i];
+        {   /* the text, its caps and the word between them, from x 26 to the panel's right (242) */
+            int whole = rr_menu_text_width(line->text);
+            if (line->cap[0]) whole += 4 + rr_menu_keycap_width(line->cap);
+            if (line->between[0]) whole += 4 + rr_menu_text_width(line->between);
+            if (line->cap2[0]) whole += 4 + rr_menu_keycap_width(line->cap2);
+            help_fits(line->text, whole, 216);
+        }
         rr_menu_icon(c->renderer, c->ox, c->oy, c->unit, 14, y, line->icon, false);
         int x = 26, w = rr_menu_text_width(line->text);
         if (w > 216) w = 216;
@@ -774,7 +802,9 @@ static void help_page(const RrhkMenuCtx *c, const HelpItem *items, int n) {
     RrhkMenuCtx measure = *c;
     measure.renderer = NULL;
     rr_menu_extent_reset();
+    help_measuring = true; help_squeezed = 0;
     help_body(&measure, HELP_TOP, items, n);
+    help_measuring = false;
     help_height = rr_menu_extent() > HELP_TOP ? rr_menu_extent() - HELP_TOP : 0;
     help_lines = rr_menu_extent_lines(help_tops, 64);
     /* NEW-B: other content (F7's language, a machine's lines that changed, back from a computer's own page) opens at its top */
@@ -918,7 +948,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
                                        m->keyboard_pad != NULL, m->kit_keys_alt, kit_line, sizeof kit_line);
         if (rrhk_session_on && !m->keyboard_pad) lines[count++] = rr_tr("R3+Select  Chat on the gamepad");
         lines[count++] = rr_feedback_label();
-        lines[count++] = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");
+        lines[count++] = rr_tr("Esc  Close / Quit");       /* short (Arthur, 7 December 2026): two to a line in every language */
         HelpItem items[HELP_ITEMS];
         int n = 0;
         for (int i = 0; i < count; ++i) {
