@@ -577,7 +577,7 @@ static void full_script(void) {
         /* backwards, eleven steps make the whole cycle (G9: the four CRT styles flat and curved, the two scanlines, sharp; no xBR,
          * no Scale2x) */
         key(SDL_SCANCODE_F3); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
-        for (int turn = 0; turn < RR_MENU_LOOKS - 3; ++turn) key(SDL_SCANCODE_MINUS);
+        for (int turn = 0; turn < RR_MENU_LOOKS - 4; ++turn) key(SDL_SCANCODE_MINUS);     /* no xBR, Scale2x, nor the two LCD looks */
         key(SDL_SCANCODE_ESCAPE);
         break;
     case 41:    /* 4x, sharp pixels */
@@ -803,7 +803,7 @@ static void plain_script(void) {
         key(SDL_SCANCODE_F3);
         break;
     case 4:     /* F3 walks the looks (G9), no page */
-        CHECK(ui->menu == 0 && ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(plain_filter, ui->crt_style), 1, 0)));
+        CHECK(ui->menu == 0 && ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(plain_filter, ui->crt_style, ui->lcd_style), 1, 0)));
         key(SDL_SCANCODE_C);
         rrhk_rumble(0, 9000, 9001, 10000);
         break;
@@ -2847,9 +2847,9 @@ static void null_picture_script(void) {
         if (graphics_page) CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 1);
         return;
     }
-    /* every look of F3 (G9: RR_MENU_LOOKS - 1, no LCD here; on the F3 page no xBR nor Scale2x either), three presents or more each:
+    /* every look of F3 (G9: RR_MENU_LOOKS - 2, no LCD look here; on the F3 page no xBR nor Scale2x either), three presents or more each:
      * NULL, then 0 x 0 */
-    const int CYCLE = graphics_page ? RR_MENU_LOOKS - 3 : RR_MENU_LOOKS - 1, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2;
+    const int CYCLE = graphics_page ? RR_MENU_LOOKS - 4 : RR_MENU_LOOKS - 2, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2;
     if ((s >= 1 && s < FIRST) || (s > FIRST && s < SECOND)) { if ((s - (s > FIRST)) % 4 == 0) next_filter(); return; }
     if (s == FIRST || s == SECOND) {
         CHECK(ui->filter == null_filter);                       /* back to the first one */
@@ -3476,15 +3476,17 @@ static void set_env(const char *name, const char *value) {
 static void begin(void (*next)(void)) { script = next; step = 0; stop = false; apply_count = 0; }
 
 /* Arthur, 7 December 2026: every way through the looks follows F3's one table (retro_menu.h), in both directions where it has
- * two: F3 itself, the options' Filter row (F3 Filter, or the graphics page's Filter), and the « CRT style » row, whose styles
- * come in the order F3 meets them (light, soft, sharp, arcade). On a 2D machine, a handheld with an LCD screen and a 3D machine
- * with a graphics page (F3 opens it there). The walk expected is worked out here from the table and the machine. */
+ * two: F3 itself, the options' Filter row (F3 Filter, or the graphics page's Filter), the « CRT style » row, whose styles come in
+ * the order F3 meets them (light, soft, sharp, arcade), and on a handheld the « LCD style » row (the soft screen, the real one,
+ * then the grid). On a 2D machine, a handheld with an LCD screen and a 3D machine with a graphics page (F3 opens it there). The
+ * walk expected is worked out here from the table and the machine; each run ends where it began. */
 static const RrhkMachine *order_machine;
 typedef struct { int kind, row, dir, moves; } OrderPhase;     /* kind 0: the F3 key, 1: a Filter row, 2: the CRT style row, 3: that
-                                                               * row again, to the style the run began with (F3 changed it) */
-static OrderPhase order_phases[7];
-static int order_count, order_at, order_move, order_look, order_style, order_looks_seen, order_styles_seen;
-static int order_start_filter, order_start_style;
+                                                               * row again, to the style the run began with (F3 changed it), 4: the
+                                                               * LCD style row */
+static OrderPhase order_phases[8];
+static int order_count, order_at, order_move, order_look, order_style, order_lcd, order_looks_seen, order_styles_seen;
+static int order_start_filter, order_start_style, order_start_lcd;
 static bool order_offered(int filter) {
     if (filter == RR_FILTER_LCD) return order_machine->lcd_screen;
     return !(order_machine->gfx_option_count > 0 && (filter == 1 || filter == 2));   /* no xBR nor Scale2x with a graphics page */
@@ -3493,11 +3495,18 @@ static int order_next_look(int look, int dir) {
     do look = (look + (dir < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS; while (!order_offered(rr_menu_look_filter(look)));
     return look;
 }
+static int order_next_in(const int *order, int count, int style, int dir) {
+    int at = 0;
+    while (at < count - 1 && order[at] != style) ++at;
+    return order[(at + (dir < 0 ? count - 1 : 1)) % count];
+}
 static int order_next_style(int style, int dir) {
     static const int order[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE};
-    int at = 0;
-    while (at < RR_CRT_STYLES - 1 && order[at] != style) ++at;
-    return order[(at + (dir < 0 ? RR_CRT_STYLES - 1 : 1)) % RR_CRT_STYLES];
+    return order_next_in(order, RR_CRT_STYLES, style, dir);
+}
+static int order_next_lcd(int style, int dir) {
+    static const int order[RR_LCD_STYLES] = {RR_LCD_SOFT, RR_LCD_REAL, RR_LCD_GRID};
+    return order_next_in(order, RR_LCD_STYLES, style, dir);
 }
 static void look_order_script(void) {
     RrhkUi *ui = rrhk_ui();
@@ -3515,8 +3524,9 @@ static void look_order_script(void) {
         order_phases[order_count++] = (OrderPhase){2, style_row, 1, RR_CRT_STYLES};
         if (page) order_phases[order_count++] = (OrderPhase){2, style_row, -1, RR_CRT_STYLES};
         order_phases[order_count++] = (OrderPhase){3, style_row, 1, 0};
+        if (order_machine->lcd_screen) order_phases[order_count++] = (OrderPhase){4, RRHK_KEY_LCD_STYLE, 1, RR_LCD_STYLES};
         order_at = 0; order_move = -1; order_looks_seen = order_styles_seen = 0;
-        order_start_filter = ui->filter; order_start_style = ui->crt_style;
+        order_start_filter = ui->filter; order_start_style = ui->crt_style; order_start_lcd = ui->lcd_style;
         if (ui->menu) key(SDL_SCANCODE_ESCAPE);
         return;
     }
@@ -3524,22 +3534,24 @@ static void look_order_script(void) {
         int moves = 0;
         for (int i = 0; i < order_count; ++i) moves += order_phases[i].moves;
         CHECK(ui->menu == 0 && order_looks_seen + order_styles_seen == moves);     /* every move was checked */
-        CHECK(ui->filter == order_start_filter && ui->crt_style == order_start_style);
+        CHECK(ui->filter == order_start_filter && ui->crt_style == order_start_style && ui->lcd_style == order_start_lcd);
         stop = true;
         return;
     }
     OrderPhase *phase = &order_phases[order_at];
     if (order_move > 0) {           /* what the last move gave */
         const int filter = rr_menu_look_filter(order_look), style = rr_menu_look_style(order_look);
-        const bool ok = phase->kind >= 2 ? ui->crt_style == order_style && ini(L"Test3D.Video", L"crt_style") == order_style
-                                         : ui->filter == filter && (style < 0 || ui->crt_style == style);
+        bool ok;
+        if (phase->kind == 4) ok = ui->lcd_style == order_lcd && ini(L"Test3D.Video", L"lcd_style") == order_lcd;
+        else if (phase->kind >= 2) ok = ui->crt_style == order_style && ini(L"Test3D.Video", L"crt_style") == order_style;
+        else ok = ui->filter == filter && (style < 0 || (filter == RR_FILTER_LCD ? ui->lcd_style : ui->crt_style) == style);
         CHECK(ok);
-        if (!ok) fprintf(stderr, "look order: phase %d move %d: filter %d style %d, expected filter %d style %d\n", order_at, order_move,
-                         ui->filter, ui->crt_style, phase->kind >= 2 ? ui->filter : filter, phase->kind >= 2 ? order_style : style);
+        if (!ok) fprintf(stderr, "look order: phase %d move %d: filter %d crt %d lcd %d, expected look %d (filter %d style %d) crt %d lcd %d\n",
+                         order_at, order_move, ui->filter, ui->crt_style, ui->lcd_style, order_look, filter, style, order_style, order_lcd);
         if (phase->kind >= 2) ++order_styles_seen; else ++order_looks_seen;
     }
     if (order_move < 0) {           /* the phase's start: the F3 key in play, or the options list on the row */
-        order_look = rr_menu_look_at(ui->filter, ui->crt_style); order_style = ui->crt_style;
+        order_look = rr_menu_look_at(ui->filter, ui->crt_style, ui->lcd_style); order_style = ui->crt_style; order_lcd = ui->lcd_style;
         if (phase->kind == 3)
             for (int style = order_style; style != order_start_style && phase->moves < RR_CRT_STYLES; style = order_next_style(style, 1)) ++phase->moves;
         if (phase->kind == 0) { if (ui->menu) key(SDL_SCANCODE_ESCAPE); }
@@ -3552,8 +3564,14 @@ static void look_order_script(void) {
         ++order_at; order_move = -1;
         return;
     }
-    if (phase->kind >= 2) order_style = order_next_style(order_style, phase->dir);
-    else { order_look = order_next_look(order_look, phase->dir); if (rr_menu_look_style(order_look) >= 0) order_style = rr_menu_look_style(order_look); }
+    if (phase->kind == 4) order_lcd = order_next_lcd(order_lcd, phase->dir);
+    else if (phase->kind >= 2) order_style = order_next_style(order_style, phase->dir);
+    else {
+        order_look = order_next_look(order_look, phase->dir);
+        const int style = rr_menu_look_style(order_look);
+        if (style >= 0 && rr_menu_look_filter(order_look) == RR_FILTER_LCD) order_lcd = style;
+        else if (style >= 0) order_style = style;
+    }
     if (phase->kind == 0) { CHECK(ui->menu == 0); key(SDL_SCANCODE_F3); }
     else key(phase->dir < 0 ? SDL_SCANCODE_MINUS : SDL_SCANCODE_RETURN);
     ++order_move;

@@ -427,7 +427,8 @@ enum { RRHK_CRT_PICTURE_INTERNAL, RRHK_CRT_PICTURE_CONSOLE, RRHK_CRT_PICTURES };
 const char *rrhk_crt_picture_name(int picture);
 void rrhk_crt_picture_next(int step);
 void rrhk_look_style_next(bool lcd, int step);
-void rrhk_crt_style_set(int style);   /* G9: the CRT style an F3 look sets, kept without a notice of its own */
+void rrhk_crt_style_set(int style);
+void rrhk_lcd_style_set(int style);   /* the LCD style an F3 look sets (the soft or the real screen), kept quietly */   /* G9: the CRT style an F3 look sets, kept without a notice of its own */
 int rrhk_look_style(void);           /* the style of the look the filter shows: the CRT style, the LCD panel, or -1 for the LCD grid */
 bool rrhk_filter_offered(int filter);
 void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */

@@ -551,6 +551,7 @@ static const char *const rr_translations[][5] = {
     {"Slot %d deleted","Emplacement %d efface","Slot %d eliminato","Ranura %d borrada","Platz %d geloescht"},
     {"Smooth scaling (console)","Mise a l'echelle lissee (console)","Scala smussata (console)","Escalado suavizado (consola)","Weiche Skalierung (Konsole)"},
     {"Soft","Doux","Morbido","Suave","Sanft"},
+    {"Soft screen","Ecran doux","Schermo morbido","Pantalla suave","Weicher Bildschirm"},
     {"Software rendering: no graphics acceleration","Rendu logiciel : pas d'acceleration graphique","Rendering software: nessuna accelerazione grafica","Renderizado por software: sin aceleracion grafica","Software-Rendering: keine Grafikbeschleunigung"},
     {"Sound CPU: interpreter fallback","CPU audio : secours interprete","CPU audio: interprete di riserva","CPU de sonido: interprete de respaldo","Sound-CPU: Interpreter-Fallback"},
     {"Sound CPU: native code","CPU audio : code natif","CPU audio: codice nativo","CPU de sonido: codigo nativo","Sound-CPU: nativer Code"},
