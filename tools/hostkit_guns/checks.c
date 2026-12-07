@@ -581,25 +581,20 @@ static void border_tick(SDL_Renderer *renderer) {
         ui->border = 0; ++step; break;
     }
     case 4: { const SDL_Rect now = rrhk_game_rect(renderer); CHECK(SDL_RectEquals(&now, &plain[3])); ui->border = 3; border_wait = 0; axes(0, 32767, 0); ++step; break; }
-    /* Only while a gun aims: not while the pad does; back with the gun's trigger; and in a game whose gun is an option not once player 1
-     * plays with the pad, until a gun is taken up again. */
+    /* Set, it is drawn whatever aims (Arthur, 7 December 2026): while the pad aims, and in a game whose gun is an option while player 1
+     * plays with the pad. Until then it went away in both. */
     case 5:
         if (++border_wait < 4) break;
-        CHECK(!rrhk_border_room(1000)); axes(0, 0, 0);
-        rrhk_mice_event(301, "Gun A", 0, 0, 1, 0); rrhk_mice_event(302, "Gun B", 0, 0, 1, 0); border_wait = 0; ++step; break;
-    case 6:
+        CHECK(rrhk_border_room(1000) > 0); axes(0, 0, 0);                              /* the pad aims: the border stays */
+        machine.pointer_optional = true; ui->pointer_speed = 0; border_wait = 0; ++step; break;
+    case 6: if (++border_wait < 4) break; CHECK(rrhk_border_room(1000) > 0); button(0, SDL_CONTROLLER_BUTTON_A, true); border_wait = 0; ++step; break;
+    case 7:
         if (++border_wait < 4) break;
-        CHECK(rrhk_border_room(1000) > 0);
-        rrhk_mice_removed(301); rrhk_mice_removed(302); machine.pointer_optional = true; ui->pointer_speed = 0; border_wait = 0; ++step; break;
-    case 7: if (++border_wait < 4) break; CHECK(rrhk_border_room(1000) > 0); button(0, SDL_CONTROLLER_BUTTON_A, true); border_wait = 0; ++step; break;
-    case 8:
-        if (++border_wait < 4) break;
-        CHECK(!rrhk_border_room(1000)); button(0, SDL_CONTROLLER_BUTTON_A, false);
-        rrhk_mice_event(301, "Gun A", 0, 0, 1, 0); rrhk_mice_event(302, "Gun B", 0, 0, 1, 0); border_wait = 0; ++step; break;
+        CHECK(rrhk_border_room(1000) > 0); button(0, SDL_CONTROLLER_BUTTON_A, false);  /* the pad plays the game: it stays */
+        border_wait = 0; ++step; break;
+    case 8: ++step; break;
     case 9:
-        if (++border_wait < 4) break;
-        CHECK(rrhk_border_room(1000) > 0);
-        rrhk_mice_removed(301); rrhk_mice_removed(302); machine.pointer_optional = false; ui->pointer_speed = 5;
+        machine.pointer_optional = false; ui->pointer_speed = 5;
         ui->border = 0; ui->fullscreen = 0; ++step; break;
     case 10:  /* the page: thirteen rows at most, all reached, the choice kept in the base file */
         ui->menu = RRHK_MENU_PAGE; ui->row = 0;
