@@ -199,8 +199,9 @@ static bool pack_raw_name(wchar_t *raw, size_t capacity, const wchar_t *path) {
 }
 
 /* F8, F9, the save menu and the last session save and load a state through here. A machine whose state is served later
- * (`state_deferred`: its file is not there yet when it answers) writes its own file as it is; given a packed one to load, it
- * reads it unpacked beside it (`<path>.raw`, kept until the next load: the machine reads it later). */
+ * (`state_deferred`: the Master System and the Game Gear, whose runtime keeps its own quick file and ignores a path it is given)
+ * writes its own file as it is and refuses a packed one, which it could only read as its own quick file (the save menu's review,
+ * S3): no kit writes one for it, and a packed file that reaches it is never taken for another state. */
 static bool rrhk_state_file(const RrhkMachine *m, const wchar_t *path, bool load) {
     static wchar_t raw[PACK_PATH];
     if (!pack_raw_name(raw, sizeof raw / sizeof *raw, path) || (m->state_deferred && !load)) return m->state_file(path, load);
@@ -227,6 +228,11 @@ static bool rrhk_state_file(const RrhkMachine *m, const wchar_t *path, bool load
     size_t length = 0;
     uint8_t *file = pack_read_file(path, PACK_STATE_MOST, &length);
     if (!file || length < PACK_HEAD + 6 || memcmp(file, pack_magic, 4)) { free(file); return m->state_file(path, true); }
+    if (m->state_deferred) {
+        free(file);
+        fprintf(stderr, "[host] states: a packed state given to a machine that reads only its own: refused\n");
+        return false;
+    }
     const uint32_t version = (uint32_t)file[4] | (uint32_t)file[5] << 8 | (uint32_t)file[6] << 16 | (uint32_t)file[7] << 24;
     const uint32_t size = (uint32_t)file[8] | (uint32_t)file[9] << 8 | (uint32_t)file[10] << 16 | (uint32_t)file[11] << 24;
     const bool possible = size && size <= PACK_STATE_MOST && size <= (uint64_t)(length - PACK_HEAD) * PACK_RATIO_MOST;
@@ -237,7 +243,7 @@ static bool rrhk_state_file(const RrhkMachine *m, const wchar_t *path, bool load
         const void *parts[1] = {state};
         const size_t sizes[1] = {size};
         ok = pack_write_file(raw, parts, sizes, 1) && m->state_file(raw, true);
-        if (!m->state_deferred || !ok) rr_remove(raw);
+        rr_remove(raw);
     }
     free(state);
     return ok;                                       /* damaged or cut: refused, as the machine refuses its own */

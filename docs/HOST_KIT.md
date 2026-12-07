@@ -1546,7 +1546,8 @@ X68000 too, without asking again**.
   the slots, Undo's, the last session) is packed the same way (`native/hostkit/shell/rrhk_pack.inc`, the screenshots' deflate with
   fixed codes and its reader): « RRZS », version 1, the machine's own state's size, then the machine's own file as a zlib stream,
   unpacked beside the state for a load (`<state>.raw`) and checked by its Adler-32. A file without « RRZS » (saved before) is read
-  as it is; a machine whose state is served later (`state_deferred`) writes its own file unpacked. A 264 KB NES state becomes about
+  as it is; a machine whose state is served later (`state_deferred`: the Master System, the Game Gear) writes its own file unpacked and
+  refuses a packed one before its runtime reads anything (its runtime keeps its own quick file and ignores the path it is given). A 264 KB NES state becomes about
   5 KB, a 1.3 MB Super Nintendo state about 170 KB, a picture about 15 KB, in tens of milliseconds at most. The menu draws it with nearest-neighbour scaling and that shape. Undo and Redo hold up to
   sixteen steps of the run, each its own inverse: a save's step swaps the slot's files with the ones it replaced (files only, at once);
   a load's step saves the game as it is now and loads the one kept before the load (`<state>.undo<N>`; served at the boundary, then

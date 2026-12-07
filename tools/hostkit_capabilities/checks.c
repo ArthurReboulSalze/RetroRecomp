@@ -1647,6 +1647,28 @@ static void busy_save_script(void) {
     default: break;
     }
 }
+/* D60, the review's S3: F8 packs the quick state; the same file given to a machine whose state is served later (the Master
+ * System's and the Game Gear's runtime reads only its own quick file) is refused before the machine reads anything. */
+static int deferred_loads;
+static void deferred_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    switch (step++) {
+    case 0: saves_shots_clean(); slot_value = 3; key(SDL_SCANCODE_F8); break;
+    case 3:
+        CHECK(slot_read(L"capabilities.state") == 3);                       /* packed by the kit */
+        saves_machine->state_deferred = true; deferred_loads = slot_loads; slot_value = 8;
+        key(SDL_SCANCODE_F9);
+        break;
+    case 6:
+        CHECK(slot_loads == deferred_loads && slot_value == 8 && ui->menu == 0);     /* refused: the machine never read it */
+        CHECK(!rr_exists(L"capabilities.state.raw"));
+        saves_machine->state_deferred = false;
+        key(SDL_SCANCODE_F9);
+        break;
+    case 9: CHECK(slot_loads == deferred_loads + 1 && slot_value == 3); saves_shots_clean(); stop = true; break;     /* read as before */
+    default: break;
+    }
+}
 static void saves_script(void) {
     RrhkUi *ui = rrhk_ui();
     static const wchar_t *const slot1 = L"capabilities.state.slot1", *const quick = L"capabilities.state";
@@ -3470,6 +3492,9 @@ int main(int argc, char **argv) {
     begin(busy_save_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step >= 34);
+    begin(deferred_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step >= 10);
     plain.state_file = quick_file;
 
     /* 11. 1.7.6: a stick direction bound to a game row. */
