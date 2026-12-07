@@ -326,6 +326,7 @@ retrorecomp/systems/registry.py retrorecomp/systems/specs.py retrorecomp/systems
 retrorecomp/systems/game_gear.py retrorecomp/systems/game_boy.py retrorecomp/systems/game_boy_color.py
 retrorecomp/gameboy.py retrorecomp/gameboy_runtime.py
 retrorecomp/gameboy_pgo.py tools/gameboy_pgo_profile.py tests/test_gameboy_pgo.py
+retrorecomp/pgo_guard.py tools/pgo_common.py
 native/gb_pgo_dmg.json native/gb_pgo_dmg.profdata native/gb_pgo_cgb.json native/gb_pgo_cgb.profdata
 retrorecomp/gameboy_build.py retrorecomp/gameboy_boundary.py tests/test_gameboy_build.py
 native/gb_boundary_checks.c tools/gameboy_boundary_selftest.py

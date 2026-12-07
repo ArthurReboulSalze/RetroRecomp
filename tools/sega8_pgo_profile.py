@@ -26,7 +26,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault('RETRO_RECOMP_TESTING', '1')
-from retrorecomp import core, sega8_conversion, sega8_pgo, toolchain  # noqa: E402
+from retrorecomp import core, sega8_conversion, sega8_pgo  # noqa: E402
+from tools import pgo_common  # noqa: E402
 
 FRAMES = 3600
 PRESS = ('60:S', '65:', '300:A', '310:', '600:A', '610:', '900:R', '1100:RA', '1120:R', '1700:', '1900:R', '2100:RA', '2130:R',
@@ -83,12 +84,8 @@ def run(exe: Path, work: Path, **extra: str) -> dict:
 
 
 def record(work: Path, games: list[Path]) -> None:
-    compiler = sega8_pgo.active_compiler()
-    if compiler is None:
-        raise SystemExit('the profile is recorded with the portable clang only (RETRO_RECOMP_TOOLCHAIN=llvm)')
-    raw = work / 'raw'
-    shutil.rmtree(raw, ignore_errors=True)                  # counters of an earlier runtime must not be merged in
-    raw.mkdir(parents=True)
+    compiler = pgo_common.recording_compiler()
+    raw = pgo_common.fresh_raw_folder(work)
     engine = None
     for index, source in enumerate(games):
         game, system, kept = prepare(source, work / f'train{index}')
@@ -96,12 +93,9 @@ def record(work: Path, games: list[Path]) -> None:
         exe = build(game, system, kept, work / f'train{index}/build', '-DSMSRECOMP_PGO_INSTRUMENT=ON')
         run(exe, work / f'train{index}/run', LLVM_PROFILE_FILE=str(raw / f'{index}.profraw'))
         print(f'trained on {source.name}', flush=True)
-    profdata = Path(kept['CMAKE_C_COMPILER']).with_name('llvm-profdata.exe' if os.name == 'nt' else 'llvm-profdata')
-    subprocess.run([str(profdata), 'merge', '-o', str(sega8_pgo.PROFILE_FILE), *map(str, sorted(raw.glob('*.profraw')))], check=True)
+    pgo_common.merge(sega8_pgo.PROFILE_FILE, sorted(raw.glob('*.profraw')), work / 'merge.log')
     digests = sega8_pgo.variant_digests(work / 'variants', sega8_conversion.prepare_native_source(), engine)
-    entry = {'compiler': compiler, 'profile_sha256': hashlib.sha256(sega8_pgo.PROFILE_FILE.read_bytes()).hexdigest(),
-             'runtime_sha256': digests, 'trained_on': [source.name for source in games], 'training_frames': FRAMES}
-    sega8_pgo.RECORD_FILE.write_text(json.dumps(entry, indent=1) + '\n', encoding='utf-8', newline='\n')
+    pgo_common.write_record(sega8_pgo.RECORD_FILE, sega8_pgo.PROFILE_FILE, compiler, digests, [source.name for source in games], FRAMES)
     print(f'recorded {sega8_pgo.PROFILE_FILE.stat().st_size} bytes with {compiler}, {len(digests)} runtime variants')
 
 
@@ -116,8 +110,8 @@ def check(work: Path, games: list[Path]) -> int:
         plain = build(game, system, kept, base / 'plain')
         profiled = build(game, system, kept, base / 'profiled', f'-DSMSRECOMP_PGO_PROFILE={profile.as_posix()}', '-DSMSRECOMP_PGO_STRICT=ON')
         sizes = plain.stat().st_size, profiled.stat().st_size
-        if plain.read_bytes() == profiled.read_bytes():
-            raise SystemExit(f'{source.name}: the two executables are the same file: the profile was not applied')
+        if unproven := pgo_common.not_applied(plain, profiled):
+            raise SystemExit(f'{source.name}: {unproven}')
         first, second = run(plain, base / 'run-plain'), run(profiled, base / 'run-profiled')
         failed += first != second
         print(f'{source.name}: {"IDENTICAL" if first == second else "DIFFERENT " + str([k for k in first if first[k] != second[k]])}'

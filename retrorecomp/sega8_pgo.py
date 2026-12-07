@@ -20,13 +20,13 @@ another clang version, a damaged profile or a changed runtime, the build is the 
 from __future__ import annotations
 
 import hashlib
-import json
 import os
-import re
 import shutil
 from pathlib import Path
 
+from . import pgo_guard
 from .paths import ASSETS
+from .pgo_guard import active_compiler
 
 PROFILE_FILE = ASSETS / 'native' / 'sms_runtime.profdata'
 RECORD_FILE = ASSETS / 'native' / 'sms_runtime.json'
@@ -35,48 +35,20 @@ PROJECT_PROFILE = 'runtime_pgo.profdata'        # the copy inside a game folder,
 PROFILED = ('runtime_glue.c', 'runtime_video.c', 'runtime_audio.c', 'runtime_reference.c', 'banked_dispatch.c')
 PER_GAME = ('game_banked.h', 'game_layout.h', 'runtime_feedback_config.h')
 VARIANTS = tuple((system, standard, mapper) for system in ('sms', 'gg') for standard in ('ntsc', 'pal') for mapper in ('sega', 'codemasters'))
-_INCLUDE = re.compile(rb'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', re.MULTILINE)
 
 
 def runtime_digest(game: Path, native: Path, engine: Path) -> str:
     """SHA-256 of what the profiled files of this build are made of: names (no folders) and contents with LF line endings."""
     runner = engine / 'runner'
-    folders = (game, native, runner, runner / 'include', runner / 'video', runner / 'audio')
-    found: dict[Path, None] = {}
-    pending = [(game if (game / name).is_file() else native) / name for name in PROFILED]
-    while pending:
-        path = pending.pop().resolve()
-        if path in found or not path.is_file():
-            continue
-        found[path] = None
-        for raw in _INCLUDE.findall(path.read_bytes()):
-            name = raw.decode('utf-8', 'replace')
-            if Path(name).name in PER_GAME:
-                continue
-            for folder in (path.parent, *folders):
-                if (folder / name).is_file():
-                    pending.append(folder / name)
-                    break
-    digest = hashlib.sha256()
-    entries = sorted((path.name, path.read_bytes().replace(b'\r\n', b'\n')) for path in (*found, (native / 'CMakeLists.txt').resolve()))
-    for name, data in (*entries, ('profiled files', '\n'.join(PROFILED).encode())):
-        digest.update(name.encode() + b'\0' + data + b'\0')
-    return digest.hexdigest()
-
-
-def active_compiler() -> str | None:
-    """'llvm-mingw <version>' when the converter builds with its portable clang, else None."""
-    from . import toolchain
-    description = toolchain.describe()
-    return description.get('compiler') if description.get('kind') == toolchain.LLVM else None
+    found = pgo_guard.include_closure(((game if (game / name).is_file() else native) / name for name in PROFILED),
+                                      (game, native, runner, runner / 'include', runner / 'video', runner / 'audio'),
+                                      skip=PER_GAME, resolve=True)
+    entries = sorted((path.name, pgo_guard.lf(path.read_bytes())) for path in (*found, (native / 'CMakeLists.txt').resolve()))
+    return pgo_guard.digest((*entries, ('profiled files', '\n'.join(PROFILED).encode())))
 
 
 def record() -> dict:
-    try:
-        entry = json.loads(RECORD_FILE.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    return entry if isinstance(entry, dict) else {}
+    return pgo_guard.load_record(RECORD_FILE)
 
 
 def install_profile(game: Path, native: Path, engine: Path, compiler: str | None = ...) -> tuple[Path | None, str]:
@@ -84,28 +56,19 @@ def install_profile(game: Path, native: Path, engine: Path, compiler: str | None
 
     A copy an earlier conversion left is removed when the profile no longer fits."""
     copy = game / PROJECT_PROFILE
-    copy.unlink(missing_ok=True)
+    pgo_guard.place_profile(copy, None)
     if compiler is ...:
         compiler = active_compiler()
     if compiler is None:
         return None, ''
     if os.environ.get('SMSRECOMP_PGO', '').lower() in ('off', '0'):
         return None, 'Runtime profile switched off (SMSRECOMP_PGO): plain build.'
-    entry = record()
-    try:
-        data = PROFILE_FILE.read_bytes()
-    except OSError:
-        data = b''
-    refused = 'Runtime profile NOT used, plain build (slower, same results): '
-    if not entry or not data:
-        return None, refused + 'no recorded profile.'
-    if hashlib.sha256(data).hexdigest() != entry.get('profile_sha256'):
-        return None, refused + 'the profile file does not match its record.'
-    if entry.get('compiler') != compiler:
-        return None, refused + f'it was recorded with {entry.get("compiler")}, this build uses {compiler} (tools/sega8_pgo_profile.py record).'
-    if runtime_digest(game, native, engine) not in (entry.get('runtime_sha256') or {}).values():
-        return None, refused + 'the runtime changed since it was recorded (tools/sega8_pgo_profile.py record).'
-    copy.write_bytes(data)
+    reason = pgo_guard.why_refused(record(), PROFILE_FILE, compiler,
+                                   lambda recorded: runtime_digest(game, native, engine) in (recorded or {}).values(),
+                                   'tools/sega8_pgo_profile.py')
+    if reason:
+        return None, f'Runtime profile NOT used, plain build (slower, same results): {reason}.'
+    pgo_guard.place_profile(copy, PROFILE_FILE)
     return copy, 'Runtime built with its recorded profile.'
 
 

@@ -29,13 +29,12 @@ profile and is not repeatable otherwise).
 """
 from __future__ import annotations
 
-import hashlib
-import json
 import re
-import shutil
 from pathlib import Path
 
+from . import pgo_guard
 from .paths import ASSETS
+from .pgo_guard import active_compiler
 
 NATIVE = ASSETS / 'native'
 PROFILE_FILES = {'dmg': 'gb_pgo_dmg.profdata', 'cgb': 'gb_pgo_cgb.profdata'}
@@ -48,31 +47,11 @@ PROFILED_SOURCES = ('src/gbrt.c', 'src/gbrt_data_mod.c', 'src/gbrt_hash.c', 'src
                     'src/audio_stats.c')
 
 
-def _lines(data: bytes) -> bytes:
-    return data.replace(b'\r\n', b'\n')
-
-
-_INCLUDE = re.compile(rb'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', re.MULTILINE)
-
-
 def built_from(project: Path) -> list[Path]:
     """The profiled sources and every file they include (quoted includes, found where the compiler looks: beside the file, runtime/include,
     runtime/src, the project folder), sorted. A file of the host kit shell or of the platform layer that the profiled sources do not include is not here."""
     runtime = project / 'runtime'
-    found: dict[Path, None] = {}
-    pending = [runtime / name for name in PROFILED_SOURCES]
-    while pending:
-        path = pending.pop()
-        if path in found or not path.is_file():
-            continue
-        found[path] = None
-        for name in _INCLUDE.findall(path.read_bytes()):
-            for folder in (path.parent, runtime / 'include', runtime / 'src', project):
-                candidate = folder / name.decode('utf-8', 'replace')
-                if candidate.is_file():
-                    pending.append(candidate)
-                    break
-    return sorted(found)
+    return pgo_guard.include_closure((runtime / name for name in PROFILED_SOURCES), (runtime / 'include', runtime / 'src', project))
 
 
 # The statements of the project's CMake file that decide how the profiled sources are compiled: the optimisation and section flags for every target, and what
@@ -107,36 +86,19 @@ def flag_statements(text: str) -> list[str]:
 
 def runtime_digest(project: Path) -> str:
     """SHA-256 of what the profiled sources are built from (see the module's docstring), by relative path and with LF line endings."""
-    digest = hashlib.sha256()
-
-    def add(name: str, data: bytes) -> None:
-        digest.update(name.encode() + b'\0' + _lines(data) + b'\0')
-
-    for path in built_from(project):
-        add(path.relative_to(project).as_posix(), path.read_bytes())
+    entries = [(path.relative_to(project).as_posix(), path.read_bytes()) for path in built_from(project)]
     cmake = project / 'runtime' / 'CMakeLists.txt'
     if cmake.is_file():
-        add('runtime/CMakeLists.txt', cmake.read_bytes())
+        entries.append(('runtime/CMakeLists.txt', cmake.read_bytes()))
     root = project / 'CMakeLists.txt'
     if root.is_file():      # the flags, definitions and include folders the project gives the library (see flag_statements)
-        add('flags', '\n'.join(flag_statements(_lines(root.read_bytes()).decode('utf-8', 'replace'))).encode())
-    add('profiled sources', '\n'.join(PROFILED_SOURCES).encode())
-    return digest.hexdigest()
+        entries.append(('flags', '\n'.join(flag_statements(pgo_guard.lf(root.read_bytes()).decode('utf-8', 'replace'))).encode()))
+    entries.append(('profiled sources', '\n'.join(PROFILED_SOURCES).encode()))
+    return pgo_guard.digest(entries)
 
 
 def record_of(model: str) -> dict:
-    try:
-        entry = json.loads((NATIVE / RECORD_FILES[model]).read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return {}
-    return entry if isinstance(entry, dict) else {}
-
-
-def active_compiler() -> str | None:
-    """'llvm-mingw <version>' when the converter builds with its portable clang, else None (Visual Studio, a Linux distribution's compiler)."""
-    from . import toolchain
-    description = toolchain.describe()
-    return description.get('compiler') if description.get('kind') == toolchain.LLVM else None
+    return pgo_guard.load_record(NATIVE / RECORD_FILES[model])
 
 
 def profile_for(project: Path, model: str, compiler: str | None = ...) -> tuple[Path | None, str]:
@@ -148,33 +110,17 @@ def profile_for(project: Path, model: str, compiler: str | None = ...) -> tuple[
         compiler = active_compiler()
     if compiler is None:
         return None, ''
-    entry = record_of(model)
     path = NATIVE / PROFILE_FILES[model]
-    try:
-        profile_bytes = path.read_bytes() if entry else b''
-    except OSError:
-        profile_bytes = b''
-    if not entry or not profile_bytes:
-        return None, 'no recorded profile for this machine'
-    if hashlib.sha256(profile_bytes).hexdigest() != entry.get('profile_sha256'):
-        return None, 'the recorded profile file does not match its record'
-    if entry.get('compiler') != compiler:
-        return None, (f'the profile was recorded with {entry.get("compiler") or "an unknown compiler"}, this build uses {compiler} '
-                      '(run tools/gameboy_pgo_profile.py record)')
-    if runtime_digest(project) != entry.get('runtime_sha256'):
-        return None, 'the runtime changed since the profile was recorded (run tools/gameboy_pgo_profile.py record)'
-    return path, 'recorded profile applied'
+    reason = pgo_guard.why_refused(record_of(model), path, compiler, lambda recorded: runtime_digest(project) == recorded,
+                                   'tools/gameboy_pgo_profile.py')
+    return (None, reason) if reason else (path, 'recorded profile applied')
 
 
 def install_profile(project: Path, model: str, compiler: str | None = ...) -> tuple[bool, str]:
     """Copies the profile that fits into the project (gb_pgo.profdata): (used, reason). Removes a copy an earlier conversion left when it does not fit."""
     file, reason = profile_for(project, model, compiler)
-    copy = project / PROJECT_PROFILE
-    if file is None:
-        copy.unlink(missing_ok=True)
-        return False, reason
-    shutil.copyfile(file, copy)
-    return True, reason
+    pgo_guard.place_profile(project / PROJECT_PROFILE, file)
+    return file is not None, reason
 
 
 PROFILE_OPTION = 'RR_GB_PGO'
