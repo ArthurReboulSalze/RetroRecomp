@@ -1558,7 +1558,9 @@ X68000 too, without asking again**.
   pressed for the screen-mode question, beside D45's Alt+Enter and the Options combination's hold).
   `native/hostkit/shell/rrhk_saves.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`saves_script`: a save with its
   picture's size and pixels, Undo and Redo of a save, a load, Undo and Redo of the load, the quick save neither written nor loaded
-  when empty).
+  when empty, the page's notice drawn on its hint line, no Saves on a `state_deferred` machine, a packed state whose size its file
+  could not give refused, F1 over the page). The page is drawn in the 66 % panel (D57) and says its own notices on its last line
+  while they last; on a computer the quick save's slot says « Ctrl+F8 »; a request waits while a rewind runs (D53).
 
 Rows marked **pending** have no decision yet; the kit rule above applies to
 them (one behaviour for everyone, chosen with an A/B measurement and
