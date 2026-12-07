@@ -52,8 +52,8 @@ def catalogue_games(module) -> list:
 
 
 def stamp_units(system: str) -> tuple:
-    """The stamp units of one machine: those its profile declares, or the whole machine ('')."""
-    return tuple(getattr(get_profile(system), 'stamp_units', ()) or ('',))
+    """The stamp units of one machine (retrorecomp/stamp_units.py), or the whole machine ('')."""
+    return inputs.stamp_units(system) or ('',)
 
 
 def unit_stamps(system: str, unit: str = '') -> dict:
@@ -84,7 +84,7 @@ def simulation(names=(), added=None):
         created = set(inputs.manifest_names(system, *rest)) - listed
         with patch.object(inputs, 'INPUTS', original):          # what is on disk: the created files are not there
             rows = [(name, 'edited:' + value if name in names else value) for name, value in real(system, *rest)]
-        return sorted(rows + [(name, 'created:' + name) for name in created])
+        return sorted(rows + [(name, ('edited:' if name in names else '') + 'created:' + name) for name in created])
     return manifest, fingerprints
 
 
@@ -156,7 +156,7 @@ class NewMachineGrowthTests(unittest.TestCase):
 class NewBoardGrowthTests(unittest.TestCase):
     """A board added to an arcade family: a native file of its own, in its own games' stamp and in no other's."""
 
-    @unittest.expectedFailure       # the stamp unit is the profile: a new Konami board moves every Konami set; closed by P1
+    @unittest.expectedFailure       # Konami has no stamp units yet (its specialist cuts them at its model files, P1)
     def test_a_new_board_moves_no_existing_board(self):
         owner_key = getattr(stamp_inputs, 'unit_owner', None)
         owners = owner_key('konami', 'dummy') if owner_key else ('konami',)
@@ -207,8 +207,8 @@ class NewSetGrowthTests(unittest.TestCase):
         return out
 
     def unit(self, system, set_name):
-        unit_of = getattr(get_profile(system), 'set_unit', None)
-        return unit_of(set_name) if unit_of else ''
+        from retrorecomp.stamp_units import unit_of
+        return unit_of(system, {'set': set_name})
 
     def test_a_new_set_moves_no_other_set(self):
         systems = catalogue_machines()
@@ -225,15 +225,12 @@ class NewSetGrowthTests(unittest.TestCase):
         self.assertEqual(failures, {})
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class StampUnitTests(unittest.TestCase):
-    """The machinery of stamp units (P1): a dummy machine with units 'a' and 'b', registered for the test, whose files exist
-    only in a stand-in manifest. Konami and System 16/18 take units when their builds follow (docs/UPGRADES.md)."""
+    """The machinery of stamp units (P1): a dummy machine with units 'a' and 'b', registered for the test, declared where a
+    family declares its units (retrorecomp/stamp_units.py, an interface module), its files only in a stand-in manifest."""
 
     def setUp(self):
+        from retrorecomp import stamp_units
         from retrorecomp.systems import Cpu, SystemProfile, registry
 
         class Dummy(SystemProfile):
@@ -244,10 +241,9 @@ class StampUnitTests(unittest.TestCase):
             video_modes = ('arcade',)
             status = 'experimental'
             cpus = (Cpu('z80', 'main', 'instructions'),)
-            stamp_units = ('a', 'b')
 
-            def stamp_unit(self, item):
-                return 'b' if item.path.stem.startswith('b') else 'a'
+            def request_identity(self, item, options, settings):
+                settings['catalogue'] = {'set': item.path.stem, 'record': 'r-' + item.path.stem}
 
             def read_rom(self, path):
                 raise NotImplementedError
@@ -260,7 +256,11 @@ class StampUnitTests(unittest.TestCase):
 
         registry.register(Dummy())
         self.addCleanup(registry.unregister, 'dummyu')
-        for item in (patch.object(inputs, 'SYSTEMS', inputs.SYSTEMS | {'dummyu'}),):
+        self.boards = {'A': 'a', 'B': 'b'}
+        rows = {'a-game': {'board': 'A'}, 'b-game': {'board': 'B'}, 'c-game': {'board': 'C'}}
+        for item in (patch.object(inputs, 'SYSTEMS', inputs.SYSTEMS | {'dummyu'}),
+                     patch.dict(stamp_units.UNITS, {'dummyu': ('board', self.boards)}),
+                     patch.object(stamp_units, '_row', lambda system, name: rows[name])):
             item.start()
             self.addCleanup(item.stop)
         self.files = {('dummyu',): ('native/dummyu_trunk.c',), ('dummyu/a',): ('native/dummyu_a.c',),
@@ -283,21 +283,25 @@ class StampUnitTests(unittest.TestCase):
             inputs.role_stamps('md', 'a')
         # A machine without units hashes what it hashed before units existed: its seed names the machine alone.
         self.assertEqual(inputs.role_stamps('md'), inputs.role_stamps('md', ''))
-        # Every machine with units names each game's unit, and its unit list is in no stamp (stamp_inputs.UNHASHED_PROFILE_FIELDS).
-        for profile in ALL_PROFILES:
-            if profile.stamp_units:
-                self.assertTrue(callable(getattr(profile, 'stamp_unit', None)), profile.id)
-        self.assertIn('stamp_units', stamp_inputs.UNHASHED_PROFILE_FIELDS)
+
+    def test_units_are_declared_where_no_stamp_reads_them(self):
+        # Not in the profile (its module is a code input of every unit of the machine), in an interface module.
+        from retrorecomp.systems import SystemProfile
+        self.assertFalse(hasattr(SystemProfile, 'stamp_units'))
+        self.assertIn('stamp_units', stamp_inputs.INTERFACE_MODULES)
+        self.assertNotIn('retrorecomp.stamp_units', inputs.manifest_names())
 
     def test_a_unit_hashes_the_machine_s_files_and_its_own(self):
         _, names = self.stamps()
         self.assertTrue({'native/dummyu_trunk.c', 'native/dummyu_a.c', 'native/dummyu_chip.c'} <= set(names))
         self.assertNotIn('native/dummyu_b.c', names)
 
-    def test_a_new_unit_moves_no_existing_unit_or_machine(self):
+    def test_a_new_unit_declared_the_real_way_moves_no_existing_unit_or_machine(self):
+        # Declaring a board: its unit in retrorecomp/stamp_units.py (that module's source edited) and its own file.
         before, _ = self.stamps()
-        with patch.object(get_profile('dummyu'), 'stamp_units', ('a', 'b', 'c')):
-            after, _ = self.stamps(added={('dummyu/c',): ('native/dummyu_c.c',)}, units=('a', 'b', 'c'))
+        with patch.dict(self.boards, {'C': 'c'}):
+            after, _ = self.stamps(names=['retrorecomp.stamp_units'], added={('dummyu/c',): ('native/dummyu_c.c',)},
+                                   units=('a', 'b', 'c'))
             manifest, _ = simulation((), {**self.files, ('dummyu/c',): ('native/dummyu_c.c',)})
             with patch.object(inputs, 'INPUTS', manifest):
                 self.assertIn('native/dummyu_c.c', inputs.manifest_names('dummyu', 'c'))
@@ -310,27 +314,27 @@ class StampUnitTests(unittest.TestCase):
                  'native/dummyu_chip.c': {('dummyu', 'a'), ('gx400', '')}}
         for name, owners in edits.items():
             with self.subTest(name):
-                manifest, fingerprints = simulation((), self.files)
-
-                def edited(system, *rest, fingerprints=fingerprints):
-                    return [(n, 'edited' if n == name else value) for n, value in fingerprints(system, *rest)]
-                with patch.object(inputs, 'INPUTS', manifest), patch.object(inputs, 'input_fingerprints', edited):
-                    after = {key: inputs.role_stamps(key[0], *([key[1]] if key[1] else [])) for key in before}
+                after, _ = self.stamps(names=[name])
                 self.assertEqual({key for key in before if before[key] != after[key]}, owners)
 
-    def test_the_request_takes_its_unit_s_stamp(self):
+    def test_the_request_takes_its_unit_s_stamp_and_refuses_a_set_without_one(self):
         from types import SimpleNamespace
         from retrorecomp import freshness
         stamps, _ = self.stamps()
-        manifest, fingerprints = simulation((), self.files)
-        with patch.object(inputs, 'INPUTS', manifest), patch.object(inputs, 'input_fingerprints', fingerprints):
+        options = {'use_cover': False, 'passes': 3, 'frames': 1200}
+        seen = []
+
+        def unit_stamps_of(system, unit=''):
+            seen.append((system, unit))
+            return stamps[(system, unit)]
+        with patch.object(inputs, 'role_stamps', unit_stamps_of):
             for stem, unit in (('a-game', 'a'), ('b-game', 'b')):
-                item = SimpleNamespace(system='dummyu', path=Path(stem + '.dummyu'), sha256='e' * 64, title='Game', cover=None)
-                parts = freshness.request_parts(item, {'use_cover': False, 'passes': 3, 'frames': 1200})
-                self.assertEqual(parts['game'], freshness.request_parts(item, {'use_cover': False, 'passes': 3,
-                                                                                'frames': 1200})['game'])
-                with patch.object(inputs, 'role_stamps', lambda system, unit='': stamps[(system, unit)]):
-                    self.assertEqual(parts, freshness.request_parts(item, {'use_cover': False, 'passes': 3, 'frames': 1200}))
+                item = SimpleNamespace(system='dummyu', path=Path(stem + '.zip'), sha256='e' * 64, title='Game', cover=None)
+                freshness.request_parts(item, dict(options))
+                self.assertEqual(seen[-1], ('dummyu', unit))
+            item = SimpleNamespace(system='dummyu', path=Path('c-game.zip'), sha256='e' * 64, title='Game', cover=None)
+            with self.assertRaisesRegex(ValueError, 'has no stamp unit'):
+                freshness.request_parts(item, dict(options))
 
     def test_the_release_table_holds_one_key_per_unit(self):
         from retrorecomp import compatibility
@@ -343,6 +347,20 @@ class StampUnitTests(unittest.TestCase):
         # One unit moved, or missing from the table: the machine's rows are not vouched for.
         self.assertEqual(check({'1.15.0': {**table['1.15.0'], 'dummyu/b': {'game': 'X', 'host': 'B', 'build': 'B'}}}), '')
         self.assertEqual(check({'1.15.0': {'dummyu/a': table['1.15.0']['dummyu/a']}}), '')
-        # Schema 1 (up to 1.12.1) is still read; this release writes schema 2.
         self.assertEqual(compatibility.SCHEMA, 2)
         self.assertIn(1, compatibility.READ_SCHEMAS)
+
+
+class UnitOwnerTests(unittest.TestCase):
+    def test_every_unit_owner_names_a_declared_unit(self):
+        # A typo in 'machine/unit' would leave its files in no stamp once a machine has units.
+        from retrorecomp.stamp_units import units
+        for owners in inputs.INPUTS:
+            for owner in owners if isinstance(owners, tuple) else ():
+                if '/' in owner:
+                    machine, _, unit = owner.partition('/')
+                    self.assertIn(unit, units(machine), owner)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -25,13 +25,14 @@ from .paths import ASSETS
 
 RESOURCE = 'assets/release-stamps.json'
 # Schema 2 (1.15.0, stamps after 1.15.0 P1): a console's key is its id, or 'machine/unit' for each stamp unit of a machine
-# that has units (SystemProfile.stamp_units). Schema 1 (up to 1.12.1) has machine ids only; it is still read (N-1).
+# that has units (retrorecomp/stamp_units.py). Schema 1 (up to 1.12.1) has machine ids only; it is still read (N-1).
 SCHEMA = 2
 READ_SCHEMAS = (1, 2)
-# Where a release's stamps were computed (a module is hashed by its compiled code, which another Python compiles
-# differently): schema 2 records it per release under `recorded_with`; the releases of schema 1 (up to 1.12.1) were all
-# recorded by the Windows converter with Python 3.14.
-RECORDED_BEFORE_SCHEMA_2 = {'platform': 'win32', 'python': '3.14'}
+# Where and how a release's stamps were computed: schema 2 records it per release under `recorded_with` (platform, Python,
+# stamp label). The releases of schema 1 (up to 1.12.1) were recorded by the Windows converter with Python 3.14 and label
+# v3, whose modules were hashed by their compiled bytecode: only that platform and Python give those stamps. Label v4
+# hashes a module's syntax tree, the same on Windows and Linux.
+RECORDED_BEFORE_SCHEMA_2 = {'platform': 'win32', 'python': '3.14', 'label': 'v3'}
 ROLES = ('game', 'host', 'build')
 KEEP_RELEASES = 12              # the oldest entries are dropped when a release adds its own
 # Rows whose export cannot be vouched for: gone, not a file the converter can read, or changed since its receipt.

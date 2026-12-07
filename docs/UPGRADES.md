@@ -632,15 +632,24 @@ The stamp algorithm moves to **label v4** (`compilation_inputs.STAMP_LABEL`; sta
 December 2026). A converter module is no longer hashed by its compiled bytecode but by its source's syntax tree without
 line or column, every docstring left out (`compilation_inputs.source_form`):
 
-- a comment, a blank line, a docstring or a function moved within a module moves no stamp; any change of what the code does
-  still moves its owners' stamps;
-- the form was the same on Python 3.13.5 and 3.14.5 for all 516 converter modules, so the Windows converter (Python 3.14)
-  and the Linux one (Python 3.13) give one stamp per machine, where bytecode gave two (`LEGACY_GAME_STAMPS` listed both);
+- a comment, a blank line, a docstring or a line that only shifts moves no stamp; the order of statements is code (two
+  functions swapped give another form), and any change of what the code does still moves its owners' stamps;
+- every string constant is written as its `ascii()` before the tree is dumped, so the running Python's Unicode tables (its
+  `repr` escapes what it calls unprintable: a character of Unicode 16 is printed by 3.14, escaped by 3.13) change no form;
+- the forms were the same on Python 3.13.5 and 3.14.5 for all 522 converter modules, so the Windows converter (Python 3.14)
+  and the Linux one (Python 3.13) give one stamp per machine, where bytecode gave two (`LEGACY_GAME_STAMPS` listed both).
+  `assets/release-stamps.json` records each release's platform, Python and label (`recorded_with`), and
+  `tests/test_published_stamps.py` compares a release of label v4 on every platform (a Linux run that disagreed would fail);
+  a new Python whose syntax tree differs moves every stamp once, and the release that changes Python declares it;
 - the frozen converter carries bytecode only: packaging writes the forms of every public module from the same public
   sources into `module-forms.json` (schema 1, with the label), bundled at the executable's root
   (`tools/prepare_publication.write_module_forms`, called by `tools/package.ps1` and `tools/package_linux.py`), and
-  `audit_executable` fails when it is missing or differs from the sources. A frozen module missing from the table is
-  refused, never hashed otherwise.
+  `audit_executable` fails when it is missing or differs from the sources. A frozen module missing from the table, or a
+  missing table, is refused (ValueError), never hashed otherwise.
+
+`core.module_fingerprint` (the compiled-code caches and some runtime identities: the CPS-1 and Neo Geo state ABI, the
+16-bit quick-state key's Python part) stays bytecode-based: those identities still differ between the Windows and the Linux
+converters, as before; v4 is about the stamps.
 
 **Moves:** every stamp of every machine once (the label is in every seed), as 1.15.0 allows. No generated code or
 executable changes. Proof: `tests/test_module_forms.py` (comments, blank lines and docstrings move no form, a code change
@@ -659,19 +668,28 @@ units when their builds compile a unit's files only, each by its specialist.
 - `stamp_inputs.INPUTS` takes an owner `'machine/unit'` (`unit_owner`) beside a machine id: a file owned by the machine is
   in every unit's stamps, one owned by `'konami/tmnt2'` in that unit's only, a chip shared with another machine lists both
   (`('konami/base', 'gx400')`).
-- The profile lists its units in `stamp_units` and names each game's unit with an optional method `stamp_unit(item)`
-  (`freshness.request_parts` uses that unit's stamps and its `LEGACY_GAME_STAMPS` entry `'machine/unit'`). The unit list is
-  in no stamp (`stamp_inputs.UNHASHED_PROFILE_FIELDS`), so a new unit moves none of the others; where a family keeps the
-  map from a set to its unit must be data a new board does not edit in a file every unit owns.
+- The units are declared in `retrorecomp/stamp_units.py`, an interface module in no stamp, never in the machine's profile
+  module, which is a code input of every unit (a board declared there would move them all): `UNITS[machine]` names the
+  catalogue row field that gives a set's board and maps each board to its unit; `BUILDS[machine]` names the function that
+  lists the native files a unit's build compiles. `freshness.request_parts` takes the unit of the set the request names
+  (`catalogue`: {'set', 'record'}) and that unit's stamps and `LEGACY_GAME_STAMPS` entry `'machine/unit'`; a set whose
+  board has no unit is refused. A new board adds its unit there and its own files: no other unit moves, and a set moved to
+  another unit is converted again, alone.
+- `tests/test_stamp_isolation.py` checks each unit: what its build compiles (with what that includes) is in its stamp, and
+  every file the unit owns is compiled by its build (`UnitCoverageTests`); every `'machine/unit'` owner names a declared unit.
+  `_compilation-stamps`, the quick-state key's files (`console16_state.state_layout_files`) and the multiplayer engine
+  identity (`simulation_identity.engine_files`) take the unit.
 - `compilation_inputs.role_stamps(system, unit)` (and `engine_stamp`, `manifest_names`, `input_fingerprints`): a machine
   with units has no whole-machine stamp, and asking for one, or for an undeclared unit, is refused with the units named.
 - `assets/release-stamps.json` schema 2: one key per machine, or `'machine/unit'` per unit (`compatibility.stamp_keys`);
   schema 1 (1.12.1) is still read. An export of a machine with units shows « compatible » only when every unit is.
   `tools/release_stamps.py` and `tools/std_baseline.py` write per unit.
 
-Proof: `tests/test_stamp_growth.py` (a dummy machine with units: no whole-machine stamp, a unit hashes the machine's files
-and its own, a new unit moves no existing unit nor another machine, an edit moves exactly its owners, the request takes its
-unit's stamp, the release table holds one key per unit); every machine's stamps compared before and after.
+Proof: `tests/test_stamp_growth.py` (a dummy machine with units: no whole-machine stamp, the units declared where no stamp
+reads them, a unit hashes the machine's files and its own, a new unit declared the real way (its line in `stamp_units.py`
+and its own file) moves no existing unit nor another machine, an edit moves exactly its owners, the request takes its
+unit's stamp and refuses a set without one, the release table holds one key per unit); `tests/test_stamp_isolation.py`
+(the unit coverage check and its negative control); every machine's stamps compared before and after.
 
 ## Konami 68000: the board of Run and Gun (next release)
 

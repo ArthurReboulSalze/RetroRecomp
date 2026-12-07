@@ -27,6 +27,21 @@ class SourceFormTests(unittest.TestCase):
         self.assertEqual(inputs.source_form(moved), form)
         self.assertEqual(inputs.source_form(source.replace(b'\n', b'\r\n')), form)
 
+    def test_the_running_python_s_unicode_tables_never_change_a_form(self):
+        # repr() escapes what the running Python calls unprintable: chr(0x1FAE9) is printable on 3.14 (Unicode 16.0), escaped
+        # on 3.13 (15.1). String constants are dumped as their ascii(), the same on every Python.
+        source = ('NAME = "' + chr(0x1FAE9) + chr(0xE9) + '"\n').encode('utf-8')
+        form = inputs.source_form(source)
+        with patch('builtins.repr', side_effect=lambda value: ascii(value)):
+            self.assertEqual(inputs.source_form(source), form)
+        self.assertNotEqual(inputs.source_form(b'NAME = "x"\n'), form)
+
+    def test_the_order_of_statements_is_code(self):
+        # A shifted line is free; two functions swapped are another program text (and may behave otherwise).
+        first, second = b'def f():\n    return 1\n', b'def g():\n    return 2\n'
+        self.assertEqual(inputs.source_form(first + b'\n\n' + second), inputs.source_form(first + second))
+        self.assertNotEqual(inputs.source_form(second + first), inputs.source_form(first + second))
+
     def test_a_change_of_what_the_code_does_changes_the_form(self):
         source = (ROOT / 'retrorecomp/feedback.py').read_bytes()
         form = inputs.source_form(source)

@@ -55,7 +55,8 @@ def main(argv=None) -> int:
             return 1
         print(f'{options.file.name}: {__version__} recorded for {len(stamps)} consoles')
         return 0
-    where = {'platform': sys.platform, 'python': '%d.%d' % sys.version_info[:2]}
+    from retrorecomp.compilation_inputs import STAMP_LABEL
+    where = {'platform': sys.platform, 'python': '%d.%d' % sys.version_info[:2], 'label': STAMP_LABEL}
     data = record(options.file, __version__, stamps, where)
     options.file.write_bytes((json.dumps(data, indent=1, sort_keys=False) + '\n').encode('utf-8'))
     if options.file.resolve() == (ROOT / RESOURCE).resolve():

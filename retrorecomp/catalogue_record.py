@@ -101,10 +101,11 @@ def published_records() -> dict:
 
 
 def request_record(settings: dict, module, identify, path) -> None:
-    """Put the record stamp of the set `identify(path)` finds (its catalogue row, a dict with 'set') in the request as
-    `catalogue`; None when the file is none of the catalogue's sets (the conversion then refuses it with its reason)."""
+    """Put the set `identify(path)` finds (its catalogue row, a dict with 'set') in the request as `catalogue`: {'set': its
+    name, 'record': its record stamp} (the name also gives its stamp unit, retrorecomp/stamp_units.py); None when the file
+    is none of the catalogue's sets (the conversion then refuses it with its reason)."""
     try:
         found = identify(Path(path))
-        settings['catalogue'] = record_stamp(module, found['set']) if found else None
+        settings['catalogue'] = {'set': found['set'], 'record': record_stamp(module, found['set'])} if found else None
     except (OSError, ValueError, KeyError, BadZipFile):
         settings['catalogue'] = None

@@ -77,8 +77,9 @@ class BuildTests(unittest.TestCase):
         adapter = (ASSETS / 'native' / 'hostkit' / 'adapters' / 'rrhk_cpc.inc').read_text(encoding='utf-8')
         self.assertIn('static bool c_stereo;', adapter)                     # false: the built-in speaker's mono
         self.assertIn('stereo[2 * i] = stereo[2 * i + 1] = mono;', adapter)
-        # The row and its two values are in the game catalogue, so in the five languages (tests/test_languages.py).
-        catalogue = (ASSETS / 'native' / 'runtime_catalog.inc').read_text(encoding='ascii')
+        # The row and its two values are in the CPC's own word table (runtime:cpc, native/hostkit/words/cpc.inc, registered by
+        # the adapter), so in the five languages (tests/test_languages.py).
+        catalogue = (ASSETS / 'native' / 'hostkit' / 'words' / 'cpc.inc').read_text(encoding='ascii')
         for text in ('Sound: %s', 'mono (built-in speaker)', 'stereo (headphone jack)'):
             self.assertIn(f'"{text}"', adapter)
             self.assertIn(f'{{"{text}",', catalogue)

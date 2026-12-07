@@ -170,12 +170,6 @@ class SystemProfile(ProfileHooks):
     # The shared groups of source files (stamp_inputs.py, keys ``shares:<name>``) this machine's game is built from:
     # a machine that reuses the Mega Drive code generator names it here instead of editing a list of consoles.
     stamp_groups: tuple[str, ...] = ()
-    # The stamp units inside this machine (stamps after 1.15.0, P1; Arthur, 7 December 2026): a board family whose boards are
-    # built from files of their own (Konami's model files, System 16A and 16B). A file owned by 'machine/unit' in
-    # stamp_inputs is in that unit's stamps only, one owned by the machine in all of them, so a new board moves no existing
-    # board's games. A machine with units names the unit of each game with an optional method `stamp_unit(item) -> str`
-    # (read by freshness.request_parts) and has no whole-machine stamp: compilation_inputs refuses one. Empty: one unit.
-    stamp_units: tuple[str, ...] = ()
     # The notices of the third-party components compiled into this machine's games, as paths below the bundle root
     # (retrorecomp/notices.py builds the embedded text from them). Each file is a stamp input of the machines that declare
     # it and of no other (stamp_inputs.py reads these lists), so a machine's notice moves no other machine's stamp.

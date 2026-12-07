@@ -130,13 +130,14 @@ def engine_pins(system: str) -> dict:
             if item.pin.kind != 'submodule'}
 
 
-def engine_files(system: str) -> list[tuple[str, str]]:
+def engine_files(system: str, unit: str = '') -> list[tuple[str, str]]:
     """(manifest name, SHA-256 of its normalised bytes) of the machine's game-role inputs that are files, in
-    manifest order. Never a Python module, never a host or build input."""
+    manifest order. Never a Python module, never a host or build input. `unit`: the stamp unit of a machine that has
+    units (retrorecomp/stamp_units.py), refused when missing."""
     from .compilation_inputs import input_bytes, manifest_names, role
     from .paths import ASSETS
     return [(name, hashlib.sha256(input_bytes(ASSETS / name, name)).hexdigest())
-            for name in manifest_names(system) if not name.startswith('retrorecomp') and role(name) == 'game']
+            for name in manifest_names(system, unit) if not name.startswith('retrorecomp') and role(name) == 'game']
 
 
 def engine_content(system: str) -> dict:

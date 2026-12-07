@@ -9,10 +9,11 @@ that differs must be listed in `tests/stamp_moves.json`, with the release that s
 free. The file is the draft of the release's list of reconverted and upgraded machines and of `LEGACY_GAME_STAMPS`;
 `tools/release_stamps.py --write` empties it when it records the release.
 
-The stamps are compared where the release recorded them: on Windows with the Python the release names
-(`compatibility.recorded_with`), because a module is hashed by its compiled code, which another Python compiles differently.
-Elsewhere the comparison is skipped with that reason; on Windows with another Python it fails, so that the guard is never
-silently off. The records of the sets are plain data and are compared everywhere. tests/test_stamp_growth.py checks, on any
+Where the comparison runs follows how the release computed its stamps (`compatibility.recorded_with`). A release of label
+v4 (from 1.15.0) hashed each module's syntax tree, the same on Windows and Linux: compared on every platform. A release
+of label v3 (up to 1.12.1) hashed bytecode, which only its own Python gives: when the tree's label is v3 too, compared on
+Windows with that Python only (skipped elsewhere, failing on Windows with another Python); when the tree's label differs,
+every stamp moved by construction and the comparison runs anywhere. The records of the sets are compared everywhere. tests/test_stamp_growth.py checks, on any
 platform, that adding a machine, a board or a set moves nobody.
 """
 import json
@@ -78,7 +79,7 @@ class MovesFileTests(unittest.TestCase):
     def test_the_release_says_where_its_stamps_were_computed(self):
         version, _ = last_release()
         where = compatibility.recorded_with(version)
-        self.assertEqual(set(where), {'platform', 'python'})
+        self.assertEqual(set(where), {'platform', 'python', 'label'})
         self.assertRegex(where['python'], r'^3\.\d+$')
 
 
@@ -87,12 +88,14 @@ class PublishedStampTests(unittest.TestCase):
         self.data = declared()
         self.version, self.recorded = last_release()
         where = compatibility.recorded_with(self.version)
-        if sys.platform != where['platform']:
-            self.skipTest(f'the stamps of {self.version} were recorded on {where["platform"]}: compared there only')
-        running = '%d.%d' % sys.version_info[:2]
-        if running != where['python']:
-            self.fail(f'the stamps of {self.version} were recorded with Python {where["python"]}, this is {running}: run '
-                      'this test with that Python (the guard of the published stamps must not go silent)')
+        if where['label'] == 'v3' and inputs.STAMP_LABEL == 'v3':
+            # Bytecode stamps compared with bytecode stamps: only the release's own platform and Python give them.
+            if sys.platform != where['platform']:
+                self.skipTest(f'the bytecode stamps (label v3) of {self.version} come from {where["platform"]} only')
+            running = '%d.%d' % sys.version_info[:2]
+            if running != where['python']:
+                self.fail(f'the stamps of {self.version} were recorded with Python {where["python"]}, this is {running}: run '
+                          'this test with that Python (the guard of the published stamps must not go silent)')
         self.now = {}
         for key in self.recorded:
             try:
@@ -150,7 +153,7 @@ class SetGuardControlTests(unittest.TestCase):
 
     def run_guard(self, published, moves):
         from unittest.mock import patch
-        import tests.test_published_stamps as module
+        module = sys.modules[__name__]          # tests.test_published_stamps, or test_published_stamps under discover
         with patch.object(module, 'published_sets', lambda: published), patch.object(module, 'declared', lambda: moves):
             result = unittest.TestResult()
             unittest.defaultTestLoader.loadTestsFromTestCase(PublishedSetTests).run(result)

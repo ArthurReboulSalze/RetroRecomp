@@ -46,7 +46,8 @@ HOST_KIT_FAMILY = tuple(profile.id for profile in ALL_PROFILES if profile.host_a
 
 
 def unit_owner(machine: str, unit: str) -> str:
-    """The owner name of one stamp unit of a machine (`SystemProfile.stamp_units`), as an owner tuple holds it: 'konami/tmnt2'."""
+    """The owner name of one stamp unit of a machine (declared in retrorecomp/stamp_units.py), as an owner tuple holds it:
+    'konami/tmnt2'."""
     return f'{machine}/{unit}'
 
 
@@ -205,7 +206,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'compilation_inputs', 'stamp_inputs', 'stamp_exclusions',
                                # The SHA-256 pins of the arcade catalogues (sliced files, see SLICED_FILES): checked when a
                                # catalogue is read; a set's game stamp hashes its own record, never the whole file's pin.
-                               'catalogue_pins'))
+                               'catalogue_pins',
+                               # The stamp units of the machines that have them and each set's unit (stamps after 1.15.0, P1):
+                               # which stamps exist, never what a game is; a game's request holds its unit's stamps.
+                               'stamp_units'))
 
 # Modules that judge, never build (docs/UPGRADES.md, "Roles"): they decide whether an export is current, schedule and
 # organise conversions, say where files live, choose how long discovery runs, or record what happened, and put nothing into
@@ -251,10 +255,6 @@ JUDGE_MODULES = frozenset((
 # constants of the module only (its data types are hashed through the profile values that use them). Their behaviour
 # lives in `systems/hooks.py` and `systems/lookup.py`, hashed as code.
 VALUE_MODULES = {'retrorecomp.systems': 'profile', 'retrorecomp.systems.specs': 'constants'}
-# Profile fields no stamp hashes: they say which stamps exist, not what a game is. `stamp_units` (stamps after 1.15.0, P1):
-# a board added to a machine adds a unit name, and must move none of the existing units (each unit's stamp hashes its own
-# files and the machine's).
-UNHASHED_PROFILE_FIELDS = frozenset(('stamp_units',))
 
 # Build (how a game is compiled) versus game: see docs/COMPILATION_LIBRARY.md.
 # A build input chooses and drives the C toolchain (portable llvm-mingw or Visual

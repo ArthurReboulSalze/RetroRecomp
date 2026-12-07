@@ -22,8 +22,7 @@ from functools import lru_cache
 
 from .stamp_inputs import (  # noqa: F401  (re-exported: the tables used to live here)
     ALL, BINARY_SUFFIXES, BUILD_MODULES, HOST_FILES, HOST_MODULES, HOST_NATIVE, HOST_NATIVE_PREFIXES, HOST_PREFIXES,
-    INPUTS, INTERFACE_MODULES, JUDGE_MODULES, LEGACY_GAME_STAMPS, RAW_FILES, TEXT_SUFFIXES, UNHASHED_PROFILE_FIELDS,
-    VALUE_MODULES)
+    INPUTS, INTERFACE_MODULES, JUDGE_MODULES, LEGACY_GAME_STAMPS, RAW_FILES, TEXT_SUFFIXES, VALUE_MODULES)
 from .systems import system_ids
 
 # Every console the converter knows: the profiles' list.
@@ -42,12 +41,9 @@ FORMS_SCHEMA = 1
 
 
 def stamp_units(system) -> tuple:
-    """The stamp units of one machine (`SystemProfile.stamp_units`); () for a machine that is one unit."""
-    from .systems import get_profile
-    try:
-        return tuple(get_profile(system).stamp_units)
-    except (KeyError, ValueError):          # not a registered machine: one unit, its id
-        return ()
+    """The stamp units of one machine (retrorecomp/stamp_units.py, an interface module); () for a machine that is one unit."""
+    from .stamp_units import units
+    return units(system)
 
 
 def _unit(system, unit) -> str:
@@ -117,14 +113,20 @@ def code_fingerprint(code):
 
 def source_form(source: bytes) -> str:
     """The fingerprint of a module's source (stamp label v4): its syntax tree without line or column, every docstring left out
-    (module, class, function). Comments, blank lines and where a function sits change nothing; the form was the same on
-    Python 3.13.5 and 3.14.5 for all 516 converter modules (7 December 2026). Any change of what the code does changes it."""
+    (module, class, function). Comments, blank lines and docstrings change nothing, nor a line that only shifts; the order of
+    statements is code (two functions swapped give another form), and any change of what the code does changes it. Every
+    string constant is written as its ascii() before the tree is dumped, so the running Python's Unicode tables (repr escapes
+    what they call unprintable) never change a form. The forms were the same on Python 3.13.5 and 3.14.5 for all 522
+    converter modules (7 December 2026); a new Python whose syntax tree changes moves every stamp once (docs/UPGRADES.md)."""
     tree = ast.parse(source)
     for node in ast.walk(tree):
         if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and node.body:
             first = node.body[0]
             if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
                 node.body = node.body[1:] or [ast.Pass()]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            node.value = ascii(node.value)
     return hashlib.sha256(ast.dump(tree, annotate_fields=True, include_attributes=False).encode('utf-8')).hexdigest()
 
 
@@ -138,8 +140,11 @@ def module_source(root: Path, name: str) -> Path:
 def bundled_forms() -> dict:
     """{module: form} the frozen converter carries (FORMS_RESOURCE); refused when absent or of another schema or label."""
     from .paths import ASSETS
-    data = json.loads((ASSETS / FORMS_RESOURCE).read_text(encoding='utf-8'))
-    if data.get('schema') != FORMS_SCHEMA or data.get('label') != STAMP_LABEL or not isinstance(data.get('forms'), dict):
+    try:
+        data = json.loads((ASSETS / FORMS_RESOURCE).read_text(encoding='utf-8'))
+    except (OSError, ValueError) as error:
+        raise ValueError('Missing or unreadable module forms table: ' + FORMS_RESOURCE) from error
+    if not isinstance(data, dict) or data.get('schema') != FORMS_SCHEMA or data.get('label') != STAMP_LABEL or not isinstance(data.get('forms'), dict):
         raise ValueError('Invalid module forms table: ' + FORMS_RESOURCE)
     return data['forms']
 
@@ -226,8 +231,6 @@ def profile_values(profile) -> list:
             declared[name] = cls
     out = []
     for name in sorted(declared):
-        if name in UNHASHED_PROFILE_FIELDS:
-            continue
         default = declared[name].__dict__.get(name, dataclasses.MISSING)
         try:
             value = getattr(profile, name)

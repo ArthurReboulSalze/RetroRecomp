@@ -218,7 +218,8 @@ class SlicedFileTests(unittest.TestCase):
                 settings = {}
                 identify = lambda *args, **kwargs: dict(game)        # noqa: E731
                 catalogue_record.request_record(settings, module, identify, Path('set.zip'))
-                self.assertEqual(settings['catalogue'], catalogue_record.record_stamp(module, game['set']))
+                self.assertEqual(settings['catalogue'],
+                                 {'set': game['set'], 'record': catalogue_record.record_stamp(module, game['set'])})
                 settings = {}
                 item = SimpleNamespace(system=profile.id, path=ROOT / 'missing.zip', sha256='e' * 64)
                 with patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'b' * 64}), \

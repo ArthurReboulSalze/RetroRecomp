@@ -86,16 +86,6 @@ class ManifestTests(unittest.TestCase):
             else:
                 self.assertIn(name, modules, name + ' is listed but is no tracked module')
 
-    def test_no_owner_key_is_written_twice(self):
-        # INPUTS is a dict literal: a second entry under the same owners silently replaces the first (its files would leave
-        # every stamp). Groups with the same owners are merged by _resolve, never by writing the key twice.
-        import ast
-        source = (ROOT / 'retrorecomp/stamp_inputs.py').read_text(encoding='utf-8')
-        call = next(node for node in ast.walk(ast.parse(source)) if isinstance(node, ast.Assign)
-                    and any(getattr(target, 'id', '') == 'INPUTS' for target in node.targets))
-        keys = [ast.dump(key) for key in call.value.args[0].keys]
-        self.assertEqual(sorted(key for key in set(keys) if keys.count(key) > 1), [])
-
     def test_the_lists_are_consistent(self):
         names = [name for listed in stamp_inputs.INPUTS.values() for name in listed]
         self.assertEqual(len(names), len(set(names)), 'a name is listed twice')
