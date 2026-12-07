@@ -55,6 +55,16 @@ class FilesTests(unittest.TestCase):
         self.assertIsNone(re.search(r'fprintf\s*\(\s*stderr', text))
         self.assertNotIn('getenv', text)
 
+    def test_the_snapshot_holds_no_address_of_its_process(self):
+        """A snapshot may leave its process (a player let in to a running match, session ABI 11): the floppy streams' functions and the IPF stream's flux pointer are written as
+        zero and set again from the loading process; the image-level proof is the two-process pass of tools/atarist_snapshot_check.py and the late-join self-test on an IPF game."""
+        text = (ROOT / 'retrorecomp' / 'atarist_hatari_rollback.py').read_text(encoding='utf-8')
+        for needed in ('kept[drive] = MFM_STREAMS[drive].type;', 'memset(&MFM_STREAMS[drive].type, 0, sizeof(MFM_STREAMS[drive].type));',
+                       'MFM_STREAMS[drive].type = kept[drive];', 'stream.flux = decoder->tracks[stream.track >> 1][stream.track & 1].flux;'):
+            with self.subTest(needed):
+                self.assertIn(needed, text)
+        self.assertNotIn('MemorySnapShot_Store(&IPF_State[drive].stream', text)         # the raw structure, with its pointer, is never stored again
+
 
 class ProgramsTests(unittest.TestCase):
     def test_every_program_saves_at_several_frames_inside_its_run(self):
