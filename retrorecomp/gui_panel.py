@@ -143,7 +143,7 @@ class ConversionPanelMixin:
                                         values=(self.tr('auto'), 'PAL', 'NTSC'), width=8, state='disabled')
         self.video_field.pack(side='left')
         self.video_field.bind('<<ComboboxSelected>>', self.change_video)
-        self.hint(self.video_field, 'tip_video_timing')
+        self.hint(self.video_field, self.video_hint_key)        # greyed: says why (one game at a time, not while converting)
         return video
 
     def tips_create(self, panel):

@@ -514,6 +514,8 @@
     "tip_platform": "平台与运行此转换器的系统一致。",
     "tip_table": "选择一个游戏查看其结果。Ctrl/Shift 可多选；双击已就绪的游戏即可启动。右键打开操作菜单：转换、封面、文件夹、从列表中移除（Delete）。",
     "tip_video_timing": "自动模式保留每个 ROM 的配置，或从文件名推测。区域标签不能证明实际时序。可指定 PAL/NTSC 在重新生成时覆盖并保存。其他主机使用各自的时序选项。",
+    "tip_video_one_row": "只选一个游戏才能选择它的视频制式。",
+    "tip_video_busy": "等转换结束后再更改视频制式。",
     "queue_restored": "已恢复 {count} 个未完成的 ROM。点击转换以继续。",
     "queue_save_failed": "无法保存批处理进度。请检查可用磁盘空间和文件夹权限。",
     "credits_demo_tagline": "创作者。代码。音乐。",
