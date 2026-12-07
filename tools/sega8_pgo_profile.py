@@ -10,7 +10,8 @@ WORK, never written. The training and check runs are headless and fixed: 3,600 f
 `record` builds each game instrumented, runs it, merges the counters into native/sms_runtime.profdata and writes
 native/sms_runtime.json (compiler, the profile's SHA-256, the digest of every runtime variant). Record from a game of each console.
 `check` builds each game with and without the profile (a mismatched counter set stops the build), requires two different
-executables and compares the picture, video-memory and sound fingerprints of every frame, and the final picture.
+executables and compares the picture, video-memory and sound fingerprints of every frame, the final picture and RAM, and the
+counted interpreter fallback.
 It needs the engine (.deps), the portable toolchain and your own dumps; it is not part of the ROM-free tests.
 """
 from __future__ import annotations
@@ -69,6 +70,14 @@ def build(game: Path, system: str, kept: dict, out: Path, *options: str) -> Path
     return core.build_executable(out, kept['GAME_NAME'])
 
 
+def interpreter_count(log: str) -> str:
+    """The counted interpreter fallback of a run, from its log: calls, and fallback cycles of all Z80 cycles."""
+    found = re.search(r'\[exec\] hybrid\(interp\): (\d+) calls, (\d+) of (\d+) Z80 cyc', log)
+    if not found:
+        raise SystemExit('the run did not report its interpreter fallback: nothing to compare')
+    return '{} calls, {} of {} cycles'.format(*found.groups())
+
+
 def run(exe: Path, work: Path, **extra: str) -> dict:
     work.mkdir(parents=True, exist_ok=True)
     args = [str(exe), '--headless', '--frames', str(FRAMES), '--log', str(work / 'run.log'), '--vdp-trace', str(work / 'vdp.csv'),
@@ -80,7 +89,9 @@ def run(exe: Path, work: Path, **extra: str) -> dict:
     env.pop('RETRO_RECOMP_LEARNING', None)
     if subprocess.run(args, cwd=work, env=env, timeout=1800).returncode:
         raise SystemExit(f'run failed: {work / "run.log"}')
-    return {name: hashlib.sha256((work / name).read_bytes()).hexdigest() for name in ('vdp.csv', 'last.png', 'last.png.ram')}
+    result = {name: hashlib.sha256((work / name).read_bytes()).hexdigest() for name in ('vdp.csv', 'last.png', 'last.png.ram')}
+    result['interpreter fallback'] = interpreter_count((work / 'run.log').read_text(encoding='utf-8', errors='replace'))
+    return result
 
 
 def record(work: Path, games: list[Path]) -> None:
@@ -116,7 +127,7 @@ def check(work: Path, games: list[Path]) -> int:
         first, second = run(plain, base / 'run-plain'), run(profiled, base / 'run-profiled')
         failed += first != second
         print(f'{source.name}: {"IDENTICAL" if first == second else "DIFFERENT " + str([k for k in first if first[k] != second[k]])}'
-              f' (executables {sizes[0]} and {sizes[1]} bytes)', flush=True)
+              f' (interpreter fallback {first["interpreter fallback"]}; executables {sizes[0]} and {sizes[1]} bytes)', flush=True)
     return int(bool(failed))
 
 

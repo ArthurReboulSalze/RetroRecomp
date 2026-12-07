@@ -103,6 +103,13 @@ class RecorderTests(unittest.TestCase):
                 with self.subTest(pattern=pattern), self.assertRaisesRegex(SystemExit, 'nothing is recorded'):
                     pgo_common.counters_of(raw, pattern, 'game')
 
+    def test_the_check_reads_the_counted_interpreter_fallback_and_refuses_a_log_without_it(self):
+        from tools import sega8_pgo_profile
+        log = '[frame] 3600\n[exec] hybrid(interp): 12 calls, 340 of 107524810 Z80 cyc = 0.000% interp\n'
+        self.assertEqual(sega8_pgo_profile.interpreter_count(log), '12 calls, 340 of 107524810 cycles')
+        with self.assertRaisesRegex(SystemExit, 'nothing to compare'):
+            sega8_pgo_profile.interpreter_count('no such line')
+
 
 class ShippedTests(unittest.TestCase):
     def test_the_shipped_profile_is_the_recorded_one_for_the_pinned_compiler(self):
