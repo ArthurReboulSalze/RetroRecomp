@@ -279,7 +279,7 @@ retrorecomp/gui_panel.py retrorecomp/gui_spinner.py retrorecomp/gui_toggle.py re
 retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py retrorecomp/device_settings.py tests/test_device_settings.py tests/test_gun_declarations.py tests/test_game_profiles.py
 retrorecomp/cli_support.py retrorecomp/cli_commands.py retrorecomp/cli_doctor.py retrorecomp/base_sync.py tests/test_cli.py docs/COMMAND_LINE.md
 retrorecomp/closing_card_view.py tests/test_closing_card.py
-retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py retrorecomp/splash.py retrorecomp/splash_tick.py retrorecomp/themes.py tests/test_themes.py tests/test_options_restart.py
+retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py retrorecomp/splash.py retrorecomp/splash_tick.py retrorecomp/themes.py tests/test_themes.py tests/test_console_order.py tests/test_options_restart.py
 retrorecomp/i18n.py retrorecomp/updater.py
 retrorecomp/nes_build.py tests/test_nes_build.py
 retrorecomp/library.py retrorecomp/knowledge.py tests/test_imported_store.py retrorecomp/paths.py retrorecomp/publishing.py retrorecomp/packing.py tests/test_packing.py tests/test_compress_option.py tests/test_options_columns.py tests/test_console_menu.py

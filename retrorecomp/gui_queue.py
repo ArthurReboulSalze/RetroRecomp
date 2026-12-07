@@ -20,7 +20,7 @@ from .systems.registry import discover_games, folder_profiles
 from .themes import PALETTE as COLORS
 from .platforms import open_local
 from .gui_common import PROFILES
-from .console_menu import menu_label, profile_for_label
+from .console_menu import alphabetical, menu_label, profile_for_label
 
 
 # Shapes a dump can come in besides a machine's own extension (an archive, a raw dump, a Game Boy Color cartridge).
@@ -141,8 +141,9 @@ class QueueMixin:
             self.messages.put(('log', self.tr('drop_unreadable')))
 
     def system_choices(self):
-        # The short menu label of each machine (console_menu.py), never its long name.
-        return (self.tr('automatic'), *(menu_label(profile) for profile in PROFILES))
+        # The short menu label of each machine (console_menu.py), never its long name; « Automatic » first, then the
+        # machines in the alphabetical order of their label.
+        return (self.tr('automatic'), *(menu_label(profile) for profile in alphabetical(PROFILES)))
 
     def system_display(self):
         return self.tr('automatic') if self.system_mode == 'auto' else menu_label(get_profile(self.system_mode))

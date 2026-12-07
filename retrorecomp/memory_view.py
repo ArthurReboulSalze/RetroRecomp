@@ -8,6 +8,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
+from .console_menu import console_names
 from .themes import PALETTE as COLORS
 from .compiled_games import read_json
 from .dialogs import center_dialog, fit_size
@@ -97,9 +98,10 @@ class MemoryView:
         ttk.Label(body, text=self.tr('memory_intro'), wraplength=800).pack(anchor='w', pady=(0,10))
         controls = ttk.Frame(body)
         controls.pack(fill='x', pady=(0,10))
-        self.system = tk.StringVar(value=PROFILES[0].name)
+        names = console_names(PROFILES)
+        self.system = tk.StringVar(value=names[0])
         self.selector = ttk.Combobox(controls, textvariable=self.system,
-            values=[p.name for p in PROFILES], state='readonly', width=22)
+            values=names, state='readonly', width=22)
         self.selector.pack(side='left')
         self.selector.bind('<<ComboboxSelected>>', self.load)
         ttk.Button(controls, text=self.tr('rescan'), command=self.load).pack(side='left', padx=8)

@@ -10,6 +10,7 @@ import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
+from .console_menu import console_names
 from .dialogs import center_dialog, popup_menu
 from . import themes
 from .themes import PALETTE as COLORS
@@ -288,7 +289,7 @@ class CompiledGamesView(ttk.Frame):
         self.stop_button.configure(text=self.tr('stop'))
         self.card.localize()
         self.favorite_filter.configure(text=self.tr('favorites_only'))
-        self.consoles.configure(values=[self.tr('all_consoles'),*[p.name for p in PROFILES]])
+        self.consoles.configure(values=[self.tr('all_consoles'), *console_names(PROFILES)])
         self.consoles.current(0)
         self.states.configure(values=[self.tr(k) for k in STATES])
         self.states.current(0)
