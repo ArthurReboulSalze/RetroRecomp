@@ -62,7 +62,7 @@ static bool session_mouse(RrhkPointer *mouse) {
     const bool held = relative_mode && mouse_playing();
     if (!held && !pad) return false;
     int x = 0, y = 0;
-    const Uint32 buttons = held ? SDL_GetRelativeMouseState(&x, &y) : 0;
+    const Uint32 buttons = held ? rrhk_mouse_shown(SDL_GetRelativeMouseState(&x, &y)) : 0;   /* D54: not the click that answered the screen-mode question */
     *mouse = (RrhkPointer){.x = x + pad_x, .y = y + pad_y, .fire = (buttons & SDL_BUTTON_LMASK) != 0 || (clicked & 1),
                            .aux = (buttons & SDL_BUTTON_RMASK) != 0 || (clicked & 2)};
     return true;

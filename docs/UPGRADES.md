@@ -512,6 +512,9 @@ Arthur's first games (3 December 2026): the pointer crept up by itself, and the 
 - **A log of the controls.** `RETRORECOMP_INPUT_LOG=<file>` makes a CD-i game write, for 90 seconds, what player 1's pad gives SDL (raw axes, buttons, its
   driver), the keys' and mouse's share and the pointer's moves (`rrhk_cdi.c`): a player's own check, nothing written without it. The arrows and S/D reach the game the same way as the pad (checked under a virtual pad on a hidden window).
 - **The F1 page.** A disc whose controls cannot be guessed has two lines of its own, keyed by its digest (`cdi_build.HELP`): Hotel Mario first.
+- **The click that answered the kit.** The captured mouse's buttons are read through `rrhk_mouse_shown` (HOST_KIT D54), so the click that answered the
+  « keep this rate? » question or closed a menu is not Button 1 or 2 until let go (`rrhk_cdi.c`); the pad's buttons and directions already came through the
+  kit's word, which hides them. Only the CD-i's host stamp moves for this one; `tests/test_cdi_conversion.py` fails on the old adapter.
 
 **What moves:** the CD-i's game and host stamps (`cdi_game.c` is also in its quick states' key: a state made before is refused cleanly).
 
