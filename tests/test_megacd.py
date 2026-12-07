@@ -103,6 +103,14 @@ class DiscTests(Discs):
 
 
 class BiosTests(Discs):
+    def test_the_owner_dumps_beyond_mame_resolve_by_sha1_with_their_header_version_and_zone(self):
+        # 7 December 2026: numbers only, never a byte; the versions and zones read from each file's own header.
+        for sha1, version, region in (('219d284dcf63ce366a4dc6d1ff767a0d2eea283d', '2.11', 'jp'),
+                                      ('ed8e03365685715cbd0a5df13284a060c1728733', '1.11', 'jp'),
+                                      ('9de4eda59f544db2d5fd7e6514601f7b648d8eb4', '2.11', 'eu')):
+            known = megacd_bios.BY_SHA1[sha1]
+            self.assertEqual((known.version, known.region, known.checked), (version, region, 'untried'))
+
     def test_the_table_names_each_zone_and_no_file_is_accepted_by_name_or_size(self):
         self.assertEqual({bios.region for bios in megacd_bios.KNOWN}, {'us', 'eu', 'jp'})
         self.assertEqual(len(megacd_bios.BY_SHA1), len(megacd_bios.KNOWN))

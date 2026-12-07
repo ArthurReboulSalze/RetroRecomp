@@ -44,6 +44,12 @@ KNOWN = (
     KnownBios('bbf729a1aaa1667b783749299e1ad932aaf5f253', '1.00s', 'jp', 'untried'),
     KnownBios('204758d5a64c24e96e1a9fe6bd82e1878fef7ade', '1.11', 'jp', 'untried'),
     KnownBios('4d1251a6973d932e734ae5e8c6b9b55eb40e4143', '2.00c', 'jp', 'untried'),
+    # Three dumps beyond MAME's lists, hashed from the owner's own files (7 December 2026); version and zone from each file's header
+    # (« BR 0000nn-x.yy », the date line and the zone letter): the Aiwa CSD-G1M (BR 000008, 1993.MAY, J), a Mega-CD EEPROM without
+    # a label (BR 000002, 1992.APR, J) and a Mega-CD 2 of Europe (BR 000007, 1993.JUN, E).
+    KnownBios('219d284dcf63ce366a4dc6d1ff767a0d2eea283d', '2.11', 'jp', 'untried'),
+    KnownBios('ed8e03365685715cbd0a5df13284a060c1728733', '1.11', 'jp', 'untried'),
+    KnownBios('9de4eda59f544db2d5fd7e6514601f7b648d8eb4', '2.11', 'eu', 'untried'),
 )
 BY_SHA1 = {bios.sha1: bios for bios in KNOWN}
 MAX_FILES = 256
