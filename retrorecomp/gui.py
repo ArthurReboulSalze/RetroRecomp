@@ -37,7 +37,7 @@ from .rounded_skin import apply_rounded_theme, rounded_default
 from .gui_common import (
     mono_family,
     PROFILES, LOCAL_PLATFORM, PLATFORMS, HELP_URL, UPX_SOURCE_URL, update_error_text, UPSTREAM_CREDITS,
-    typed_pseudonym, SENDING_AVAILABLE, SEND_EVERY, UPDATE_CHECK_EVERY, base_is_newer, CLOSING_SEND, BUSY_SEND_RETRY,
+    SENDING_AVAILABLE, SEND_EVERY, UPDATE_CHECK_EVERY, base_is_newer, CLOSING_SEND, BUSY_SEND_RETRY,
     INTERFACE_PREFERENCES, EDGE, STATUS_MARK,
 )
 from . import gui_icons

@@ -2224,7 +2224,7 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
 
 - **The header follows the site within minutes.** The account (`GET
   account` and the cached `GET board`) is read when the converter starts and
-  when its window comes back to the front, at most every 2 minutes
+  when its window comes back to the front, at most every 10 minutes
   (`PLAYER_REFRESH`), and 15 seconds after a page of the site was opened from
   the converter; never two readings at once (a forced reading asked for
   meanwhile starts once the running one ends, and only a reading started
