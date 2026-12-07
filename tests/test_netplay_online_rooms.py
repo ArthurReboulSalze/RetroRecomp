@@ -63,12 +63,15 @@ class FlowTests(Base):
         self.run_for(20, listing.step, start=2.0)
         (ask,) = asks
         self.assertEqual((ask.name, ask.role), ('Lucas', 'play'), 'the host is shown the asker by pseudonym')
-        sealed = rules.seal_key(listing.room, ask.ask, ask.pubkey, internet_key.key_payload(key), secrets.token_bytes(32))
+        passcode = secrets.token_bytes(internet_key.PASS_BYTES)
+        sealed = rules.seal_key(listing.room, ask.ask, ask.pubkey, internet_key.online_payload(key, passcode),
+                                secrets.token_bytes(32))
         listing.answer(ask.ask, rules.answer_body(accept=True, sealed=sealed))
         self.run_for(5, listing.step, start=22.0)
         self.run_for(10, flow.step, start=27.0)
         self.assertEqual(flow.state, 'accepted')
         self.assertEqual(flow.invitation, internet_key.parse_key(key))
+        self.assertEqual(flow.passcode, passcode, "the ask's own pass, which the HELLO shows (review B4)")
         self.assertIsNone(flow.key, 'the private half is forgotten when the ask ends')
         self.assertEqual(self.site.counts['fetch'], 1, 'one GET, when the watch file said answered')
 
@@ -241,15 +244,232 @@ class BudgetTests(Base):
         reader.step(2 * MINUTES * 60.0, True)
         self.assertEqual(self.site.counts['list'], rules.LIST_FAILURES + 1, '« Try again » is one request')
 
-    def test_retry_after_is_obeyed(self):
-        self.site.override['publish'] = (429, {'error': 'slow_down', 'detail': '120'}, {'Retry-After': '120'})
-        listing = online_rooms.HostListing(self.host, lambda: offer(), jitter=lambda: 0.0)
+    def test_retry_after_is_obeyed_from_the_header_alone_or_from_the_detail_alone(self):
+        """Review B2: the header is read (the contract's word); a body's `detail` only as a second source."""
+        for answer, headers in (({'error': 'slow_down'}, {'Retry-After': '120'}),
+                                ({'error': 'slow_down', 'detail': '120'}, {})):
+            self.site.counts.clear()
+            self.site.override['publish'] = (429, answer, headers)
+            listing = online_rooms.HostListing(online_rooms.Site(token=lambda: 'rr1_host'), lambda: offer(), jitter=lambda: 0.0)
+            listing.start()
+            self.run_for(119, listing.step)
+            self.assertEqual(self.site.counts['publish'], 1, headers)
+            del self.site.override['publish']
+            self.run_for(5, listing.step, start=119.0)
+            self.assertEqual((self.site.counts['publish'], listing.state), (2, 'listed'), headers)
+            listing.withdraw_now()
+
+    def test_a_retry_after_that_is_not_ascii_digits_gets_the_default_back_off(self):
+        """Review B3: « ² » passes str.isdigit and int() refuses it; it never raised out of the call."""
+        for value in ('²', '١٢٠', '12a', '', '9' * 20):
+            header = value if value.isascii() or value == '²' else None        # an HTTP header is Latin-1 at most
+            self.site.override['publish'] = (429, {'error': 'slow_down', 'detail': value}, {'Retry-After': header})
+            with self.assertRaises(online_rooms.SiteRefused) as caught:
+                self.host.api('POST', 'netplay/rooms', rules.publish_body(**offer()))
+            self.assertEqual(caught.exception.status, 429)
+            self.assertIsNone(caught.exception.retry_after, repr(value)) if value != '9' * 20 else None
+        self.assertEqual(rules.retry_after('99999'), rules.RETRY_AFTER_MAX, 'held at 600 (N6)')
+
+
+class ReviewBackOffTests(Base):
+    """Review B1 (7 Dec 2026): an event never cancels a back-off, and a Retry-After is a floor for every kind of request."""
+
+    def published(self, **site):
+        listing = online_rooms.HostListing(self.host, lambda: offer(), jitter=lambda: 0.5)
         listing.start()
-        self.run_for(119, listing.step)
-        self.assertEqual(self.site.counts['publish'], 1)
+        listing.step(0.0)
+        self.assertEqual(listing.state, 'listed')
+        with self.site.lock:                    # the inbox file goes (a room expired, or a slip of the site's)
+            self.site.statics.pop(f'/netplay/inbox/{listing.inbox}.json')
+        return listing
+
+    def test_inbox_gone_and_beats_answered_429_retry_after_60(self):
+        listing = self.published()
+        self.site.override['beat'] = (429, {'error': 'slow_down'}, {'Retry-After': '60'})
+        self.run_for(149, listing.step, start=1.0)
+        self.assertLessEqual(self.site.counts['beat'], 3, 'one beat, then one per Retry-After at most')
+
+    def test_inbox_gone_and_beats_accepted(self):
+        listing = self.published()
+        self.run_for(MINUTES * 60, listing.step, start=1.0)
+        self.assertLessEqual(self.site.counts['beat'], MINUTES + 1, 'the 60-s keep-alive, plus one for the 404')
+        self.assertLessEqual(self.site.counts['inbox'], MINUTES + 4, 'the inbox read backs off while the file is missing')
+
+    def asking(self):
+        listing = online_rooms.HostListing(self.host, lambda: offer())
+        listing.start()
+        listing.step(0.0)
+        reader = online_rooms.ListReader(online_rooms.Site(token=lambda: None))
+        reader.step(0.0, True)
+        flow = online_rooms.AskFlow(self.asker, reader.view.rooms[0], 'play', secrets.token_bytes(32), time.time,
+                                    jitter=lambda: 0.5)
+        flow.step(0.0)
+        self.assertEqual(flow.state, 'waiting')
+        # the watch file says « answered » at every read, always as a 200 (no Last-Modified, so never a 304)
+        self.site.override['watch'] = (200, {'format': 'rr-watch', 'version': 1, 'state': 'answered'}, {})
+        self.site.counts.clear()
+        return flow
+
+    def test_watch_answered_at_every_read_and_the_get_answers_429(self):
+        flow = self.asking()
+        self.site.override['fetch'] = (429, {'error': 'slow_down'}, {'Retry-After': '60'})
+        self.run_for(60, flow.step, start=1.0)
+        self.assertEqual(self.site.counts['fetch'], 1, 'one GET, then the floor')
+
+    def test_watch_answered_at_every_read_and_the_get_says_waiting(self):
+        flow = self.asking()
+        self.run_for(60, flow.step, start=1.0)
+        self.assertLessEqual(self.site.counts['fetch'], 60 // flow.FALLBACK_EVERY + 1, 'one GET per 10 s at most')
+        self.assertGreaterEqual(self.site.counts['fetch'], 2)
+
+    def test_a_retry_after_holds_every_kind_that_shares_the_floor(self):
+        listing = online_rooms.HostListing(self.host, lambda: offer(), jitter=lambda: 0.5)
+        reader = online_rooms.ListReader(online_rooms.Site(token=lambda: None, floor=self.host.floor), jitter=lambda: 0.5)
+        self.site.override['publish'] = (429, {'error': 'slow_down'}, {'Retry-After': '90'})
+        listing.start()
+        listing.step(0.0)
+        self.site.counts.clear()
+        self.run_for(89, lambda now: reader.step(now, True), listing.step, start=1.0)
+        self.assertEqual(sum(self.site.counts.values()), 0, 'nothing of any kind before the Retry-After expires')
         del self.site.override['publish']
-        self.run_for(5, listing.step, start=119.0)
-        self.assertEqual((self.site.counts['publish'], listing.state), (2, 'listed'))
+        self.run_for(5, lambda now: reader.step(now, True), listing.step, start=90.0)
+        self.assertEqual((self.site.counts['list'], self.site.counts['publish']), (1, 1))
+
+    def test_the_one_republish_after_a_lost_room_ends_in_lost_when_it_fails(self):
+        """Review N1: after a lost room, ONE republish; it failing ends in 'lost', not a publish every back-off."""
+        listing = online_rooms.HostListing(self.host, lambda: offer(), jitter=lambda: 0.5)
+        listing.start()
+        listing.step(0.0)
+        self.site.override['beat'] = (429, {'error': 'slow_down'}, {})          # busy, with no Retry-After: back-off only
+        self.site.override['publish'] = (429, {'error': 'slow_down'}, {})
+        self.run_for(MINUTES * 60, listing.step, start=1.0)
+        self.assertEqual(listing.state, 'lost')
+        self.assertLessEqual(self.site.counts['publish'], 2, 'the first publish and the one republish')
+        pace = rules.Pace(rules.BEAT, rules.ROOM_BACKOFF, lambda: 0.5)
+        pace.failures = 1500
+        pace.failed(0.0)                        # 2^1500 overflowed math.pow before (N1)
+        self.assertLessEqual(pace.next_at, rules.ROOM_BACKOFF * 1.25)
+
+
+class ReviewHostileRowTests(Base):
+    """Review B3: one hostile room or answer never freezes the list; a step that raises ends its request as a failure."""
+
+    def test_a_non_ascii_digit_in_a_port_drops_that_room_alone(self):
+        good = dict(room='B' * 22, system='nes', identity=IDENTITY, game='Contra', host='Arthur', converter='1.15.0',
+                    seats_total=2, seats_free=1, mode='auto', kind='public', late=False, state='lobby', age=3,
+                    spectators=8, watching=0, address='81.2.69.160:24611')
+        rooms = [good] + [dict(good, room=letter * 22, address=address) for letter, address in
+                          (('C', '81.2.69.160:²²²²'), ('D', '[2001:db8::1]:²²²²'), ('E', '81.2.69.160:١٢٣٤'))]
+        rooms.append(dict(good, room='F' * 22, converter='١.٢.٣'))
+        data = {'format': 'rr-rooms', 'version': 1, 'generated_utc': 1_765_000_000, 'refresh': 20, 'beat': 60,
+                'paused': False, 'rooms': rooms}
+        import json
+        view = rules.parse_list(json.dumps(data, ensure_ascii=False).encode('utf-8'), 1_765_000_010)
+        self.assertEqual([room.room for room in view.rooms], ['B' * 22])
+        self.assertEqual(view.dropped, 4)
+
+    def test_a_step_that_raises_ends_its_request_and_the_list_is_read_again(self):
+        reader = online_rooms.ListReader(online_rooms.Site(token=lambda: None), jitter=lambda: 0.5)
+        from unittest.mock import patch
+        with patch.object(rules, 'parse_list', side_effect=ValueError('a bug')):
+            self.assertTrue(reader.step(0.0, True))
+        self.assertFalse(reader.pace.busy, 'the read is ended as a failure, its back-off runs')
+        reader.step(100.0, True)
+        self.assertIsNotNone(reader.view)
+        reader.pace.busy = True                 # « Try again » frees a read that something left in flight
+        reader.stopped = True
+        reader.retry()
+        self.assertTrue(reader.pace.due(1000.0))
+
+
+class ReviewExitTests(Base):
+    """Review S2: the room is withdrawn at sign-out (before the token goes) and at exit; a publish in flight then too."""
+
+    def test_withdraw_at_sign_out_and_at_exit(self):
+        token = {'value': 'rr1_host'}
+        site = online_rooms.Site(token=lambda: token['value'])
+        listing = online_rooms.HostListing(site, lambda: offer())
+        listing.start()
+        listing.step(0.0)
+        self.assertEqual(len(self.site.rooms), 1)
+        listing.withdraw_now()                  # sign-out: called while the token still exists
+        token['value'] = None
+        self.assertEqual((self.site.counts['withdraw'], self.site.rooms), (1, {}))
+        self.assertFalse(listing.step(1.0), 'a withdrawn listing does nothing more')
+
+    def test_a_publish_that_lands_after_the_withdraw_is_withdrawn_at_once(self):
+        listing = online_rooms.HostListing(self.host, lambda: offer())
+        listing.start()
+        real = self.host.api
+
+        def slow(method, route, payload=None, **keywords):
+            answer = real(method, route, payload, **keywords)
+            if method == 'POST' and route == 'netplay/rooms':
+                listing.withdraw_now()          # the window closed while the publish was in flight
+            return answer
+        self.host.api = slow
+        listing.step(0.0)
+        self.assertEqual((self.site.counts['publish'], self.site.counts['withdraw'], self.site.rooms), (1, 1, {}))
+
+    def test_the_service_waits_for_the_withdraw_when_it_closes(self):
+        from retrorecomp.multiplayer_online import OnlineService
+        service = OnlineService(site=self.host)
+        service.publish(lambda: offer())
+        service.listing.step(0.0)
+        service.close()
+        self.assertEqual((self.site.counts['withdraw'], self.site.rooms), (1, {}), 'withdrawn before close returns')
+
+    def test_sign_out_withdraws_through_the_service_and_the_converter_asks_for_it_first(self):
+        from types import SimpleNamespace
+        from retrorecomp.gui_multiplayer import MultiplayerMixin
+        from retrorecomp.multiplayer_online import OnlineService
+        service = OnlineService(site=self.host)
+        service.publish(lambda: offer())
+        service.listing.step(0.0)
+        app = SimpleNamespace(multiplayer_window=SimpleNamespace(online=service))
+        withdraw = MultiplayerMixin.multiplayer_signing_out(app)
+        withdraw()
+        self.assertEqual((self.site.counts['withdraw'], self.site.rooms, service.listing), (1, {}, None))
+        self.assertIsNone(MultiplayerMixin.multiplayer_signing_out(SimpleNamespace(multiplayer_window=None)))
+        service.close()
+
+    def test_public_calls_go_over_ipv4_only(self):
+        from unittest.mock import patch
+        families = []
+        real = online_link._call
+
+        def spy(*args, family=None, **keywords):
+            families.append(family)
+            return real(*args, family=family, **keywords)
+        self.site.source = '81.2.69.160'
+        with patch.object(online_link, '_call', spy):
+            listing = online_rooms.HostListing(self.host, lambda: offer(kind='public', port=24611, spectators=8, watching=0))
+            listing.start()
+            listing.step(0.0)
+            listing.withdraw_now()
+            on_request = online_rooms.HostListing(self.host, lambda: offer())
+            on_request.start()
+            on_request.step(1.0)
+        from retrorecomp import service_link
+        self.assertEqual(families, [service_link.IPV4, service_link.IPV4, None])
+
+
+class LiveServiceGuardTests(unittest.TestCase):
+    """Review S6: in a test process, the online list never reaches a service that is not on this PC's loopback."""
+
+    def test_a_test_that_forgot_its_fake_site_reaches_nothing(self):
+        from unittest.mock import patch
+        with patch.dict('os.environ', {'RETRO_RECOMP_SERVICE': 'https://retro-recomp.com'}):
+            self.assertEqual(online_rooms.service_base(), '')
+            with patch.object(online_link, '_call', side_effect=AssertionError('the live site was called')), \
+                    patch('retrorecomp.service_link.exchange', side_effect=AssertionError('the live site was read')):
+                with self.assertRaises(online_rooms.SiteDown):
+                    online_rooms.Site(token=lambda: 'rr1_host').api('GET', 'netplay/asks/' + 'A' * 22)
+                with self.assertRaises(online_rooms.SiteDown):
+                    online_rooms.Site(token=lambda: None).static(online_rooms.LIST_PATH, None, 1024)
+                reader = online_rooms.ListReader(online_rooms.Site(token=lambda: None))
+                reader.step(0.0, True)
+                self.assertEqual(reader.last, 'network')
 
 
 class HostileSiteTests(Base):

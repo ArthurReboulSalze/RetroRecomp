@@ -1540,7 +1540,13 @@
     "mp_publish_need_wait": "Ricerca del tuo indirizzo…",
     "mp_watch_only_note": "Stai guardando. L'host può invitarti a giocare.",
     "mp_notice_ping_refused": "{name} è stato rifiutato: collegamento di {ping} ms, sopra il tuo massimo di {max} ms.",
-    "mp_error_too_far": "il tuo collegamento a questa stanza ({ping} ms) supera il suo ping massimo"
+    "mp_error_too_far": "il tuo collegamento a questa stanza ({ping} ms) supera il suo ping massimo",
+    "mp_publish_need_ipv4": "Pubblica richiede un percorso IPv4 verso la tua stanza: scegli « Su richiesta ».",
+    "mp_online_accept": "Accetta",
+    "mp_online_refuse": "Rifiuta",
+    "mp_online_refuse_block": "Rifiuta e blocca",
+    "mp_online_block": "Blocca",
+    "mp_online_block_confirm": "Bloccare {name}? Questo account non potrà più chiedere di entrare nelle tue stanze."
   },
   "runtime": {
     "Internal resolution": "Risoluzione interna",

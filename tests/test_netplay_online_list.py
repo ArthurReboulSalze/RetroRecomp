@@ -118,6 +118,24 @@ class ListTests(unittest.TestCase):
             row = room(**{key: generator.choice([None, 1, -1, 'x', [], {}, True, 'A' * 22, 10 ** 12])
                           for key in generator.sample(sorted(room()), 3)})
             rules.parse_room(row)
+        # review B3: digits of other scripts and superscripts pass str.isdigit and int() refuses some of them
+        strange = ['²²²²', '١٢٣٤', '२४६११', '８０', '①', '𝟗', '٠', '81.2.69.160:²²²²', '[2001:db8::1]:²²²²',
+                   '81.2.69.160:١٢٣٤', '١.٢.٣', '1.15.٣', 'Ⅻ']
+        for _ in range(300):
+            row = room(**{key: generator.choice(strange) for key in generator.sample(sorted(room()), 2)})
+            rules.parse_room(row)
+            rules.retry_after(generator.choice(strange))
+        for text in strange:
+            self.assertIsNone(rules.digits(text, 8), text)
+            self.assertIsNone(rules._match(text, rules.CONVERTER), text)
+
+    def test_a_pseudonym_draws_something_and_carries_no_pile_of_marks(self):
+        """Review N2: names of blank letters only, and 79 combining marks on one letter, are refused; accents are not."""
+        for name in ('ㅤㅤㅤ', '⠀⠀⠀', 'a' + '́' * 79, 'ᅟᅠ ㅤ'):
+            self.assertIsNone(rules.clean_name(name), repr(name))
+            self.assertIsNone(rules.parse_room(room(host=name)), repr(name))
+        for name in ('Zoé', 'Ngọc Ánh', 'ルーカス', 'LucasㅤX'):
+            self.assertEqual(rules.clean_name(name), name)
 
 
 class FilesAndAnswersTests(unittest.TestCase):

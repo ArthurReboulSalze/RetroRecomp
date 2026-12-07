@@ -661,7 +661,8 @@ class MultiplayerLobby:
     def draw_seats(self, players, me, seats_max, checks, host, phase):
         """One rounded row per player: a coloured disc, P1.., the name, the check, the state; the host's moves in the fold.
         Built again only when what they show changed (a chat line redrew them all before)."""
-        drawn = repr((players, me, seats_max, checks, host, phase, self.late_view))
+        listed = self.online_listed() if host and hasattr(self, 'online_listed') else {}      # let in from the online list
+        drawn = repr((players, me, seats_max, checks, host, phase, self.late_view, listed))
         if drawn == self.seats_drawn:
             return
         self.seats_drawn = drawn
@@ -685,6 +686,8 @@ class MultiplayerLobby:
                 kind = 'waiting'
             elif seat == 0:
                 state, kind = self.tr('mp_state_host'), 'host'
+            elif phase == 'lobby' and player.get('role') == 'watching':      # let in from the online list to watch only
+                state, kind = self.tr('mp_late_watching'), 'waiting'
             elif player.get('check') in BLOCKING_CHECKS:
                 state, kind = self.tr('mp_state_waiting'), 'other'
             elif player.get('ready'):
@@ -731,6 +734,16 @@ class MultiplayerLobby:
                 if role == 'waiting' and self.late_view['watchers'] < late_join.MAX_WATCHERS:
                     ttk.Button(actions, text=self.tr('mp_let_watch'), style='MpSoft.TButton',
                                command=lambda g=guest: self.let_watch(g)).pack(side='left', padx=(8, 0))   # two pills, read as two
+            if host and guest and (phase == 'lobby' and player.get('role') == 'watching' or guest in listed):
+                online = tk.Frame(row, bg=CARD2)          # the online list's members: invite one who watches, block an account
+                online.pack(side='right', padx=(0, 10))
+                if phase == 'lobby' and player.get('role') == 'watching':
+                    ttk.Button(online, text=self.tr('mp_invite_play'), style='MpGold.TButton',
+                               command=lambda g=guest: self.invite_to_play(g)).pack(side='left')
+                if guest in listed:
+                    ttk.Button(online, text=self.tr('mp_online_block'), style='MpSoft.TButton',
+                               command=lambda g=guest, n=player.get('name', ''): self.online_block_member(g, n)).pack(
+                        side='left', padx=(8, 0))
             if host and seat and phase == 'lobby' and len(guests) > 1:     # the host's moves, once two guests can swap
                 moves = tk.Frame(row, bg=CARD2)
                 moves.pack(side='right', padx=(0, 10))

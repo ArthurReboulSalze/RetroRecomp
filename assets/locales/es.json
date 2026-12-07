@@ -1540,7 +1540,13 @@
     "mp_publish_need_wait": "Buscando tu dirección…",
     "mp_watch_only_note": "Estás mirando. El anfitrión puede invitarte a jugar.",
     "mp_notice_ping_refused": "{name} fue rechazado: enlace de {ping} ms, por encima de tu máximo de {max} ms.",
-    "mp_error_too_far": "tu enlace con esta sala ({ping} ms) supera su ping máximo"
+    "mp_error_too_far": "tu enlace con esta sala ({ping} ms) supera su ping máximo",
+    "mp_publish_need_ipv4": "Pública necesita una ruta IPv4 hasta tu sala: elige « Bajo petición ».",
+    "mp_online_accept": "Aceptar",
+    "mp_online_refuse": "Rechazar",
+    "mp_online_refuse_block": "Rechazar y bloquear",
+    "mp_online_block": "Bloquear",
+    "mp_online_block_confirm": "¿Bloquear a {name}? Esta cuenta ya no podrá pedir entrar en tus salas."
   },
   "runtime": {
     "Internal resolution": "Resolución interna",

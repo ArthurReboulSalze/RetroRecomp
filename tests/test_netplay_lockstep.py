@@ -290,6 +290,14 @@ class NothingOpenedTests(unittest.TestCase):
                 continue
             if path.name == 'reach.py':
                 continue
+            if path.name == 'online_rooms.py':
+                # The online list (M2): HTTPS to retro-recomp.com only, through online_link and service_link (the service's
+                # address, no redirect, the token only there). It names no socket and opens nothing else.
+                self.assertNotRegex(text, r'(?m)^\s*(import|from)\s+(socket|socketserver|asyncio|ssl|selectors)\b')
+                self.assertNotRegex(text, r'\b(socket|bind|listen|sendto|recvfrom|create_connection|urlopen)\s*\(')
+                self.assertIn('online_link._call(', text)
+                self.assertIn('service_link.exchange(', text)
+                continue
             if path.name == 'nearby_transport.py':
                 self.assertRegex(text, r'(?m)^import socket$')
                 self.assertIn('SOCK_DGRAM', text)

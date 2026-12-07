@@ -158,6 +158,12 @@ the imports from each profile's convert hook; the per-machine branches of shared
 - **The lobby.** A refusal now carries the measured ping (REJECT_PING). A Public room answers a 32-byte ping probe on its
   own port with 13 bytes. A converter of the same release from before this change cannot read the new refusal and shows
   « the host is gone ».
+- **A pass per accepted ask** (the security review of 7 December 2026). The sealed answer carries the room's key and a pass
+  for that ask alone; the HELLO shows it (lobby 7, extended before its release). The room names the member by the asking
+  account and keeps a member let in to watch from taking a seat; the host invites it with one click. A converter of the same
+  release from before this change joins without a pass, so it is a plain member, or a spectator in a room that let anyone
+  in to watch without the host's click.
+- **The host's block list** is kept in Retro-Recomp.json (`online_blocked`: per-host codes, no account name).
 
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 

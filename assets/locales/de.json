@@ -1540,7 +1540,13 @@
     "mp_publish_need_wait": "Deine Adresse wird gesucht…",
     "mp_watch_only_note": "Du schaust zu. Der Gastgeber kann dich zum Spielen einladen.",
     "mp_notice_ping_refused": "{name} wurde abgewiesen: Verbindung {ping} ms, über deinem Maximum von {max} ms.",
-    "mp_error_too_far": "deine Verbindung zu diesem Raum ({ping} ms) liegt über seinem max. Ping"
+    "mp_error_too_far": "deine Verbindung zu diesem Raum ({ping} ms) liegt über seinem max. Ping",
+    "mp_publish_need_ipv4": "Öffentlich braucht eine IPv4-Route zu deinem Raum: wähle « Auf Anfrage ».",
+    "mp_online_accept": "Annehmen",
+    "mp_online_refuse": "Ablehnen",
+    "mp_online_refuse_block": "Ablehnen und sperren",
+    "mp_online_block": "Sperren",
+    "mp_online_block_confirm": "{name} sperren? Dieses Konto kann nicht mehr fragen, deinen Räumen beizutreten."
   },
   "runtime": {
     "Internal resolution": "Interne Auflösung",

@@ -561,6 +561,10 @@ class MultiplayerSetup:
             self.join_status.configure(text=self.tr(KEY_ERRORS[code]) if code in KEY_ERRORS else self.tr('mp_bad_invitation'),
                                        fg=COLORS['error'])
             return
+        passed = getattr(self, 'online_pass', None)       # an accepted online ask: its pass, for this key only (M2)
+        self.online_pass = None
+        if passed is not None and passed[0] == key and isinstance(config.get('room'), dict):
+            config['room']['pass'] = passed[1].hex()
         self.room_mode = 'internet' if internet else 'local'
         self.join_status.configure(text=self.tr('mp_joining'), fg=COLORS['muted'])
         self.firewall_row.pack_forget()

@@ -405,7 +405,6 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         if self.current == 'lobby':
             self.draw_lobby(model)
         if self.role == 'host':
-            self.online_members(model)          # a member accepted to watch from the online list only watches
             self.publish_draw()
 
     # ---- leaving and closing ----

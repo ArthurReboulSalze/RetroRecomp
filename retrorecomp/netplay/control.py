@@ -49,7 +49,8 @@ LOBBY_VERSION = 7                           # 2: the LAUNCH carries the tier byt
                                             # its light guns are played (Game.gun_mode, gun_modes.py); 6: a check may say "found
                                             # without its report" (CHECK_NO_REPORT) or "its report was rebuilt" (CHECK_REBUILT);
                                             # 7: members during a match, roles, ASK, LAUNCH_LATE and the state image (session ABI 11)
-                                            #    (extended before its release for M2: REJECT_PING with its figure)
+                                            #    (extended before its release for M2: REJECT_PING with its figure, and a HELLO
+                                            #    may end with an online ask's pass, PASS_BYTES)
 MAX_SAVE = 2 * 1024 * 1024                  # the largest save image a host sends (session_pipe.MAX_SAVE)
 SAVE_CHUNK = 1000                          # the bytes of one SAVE_DATA
 MAX_GUN_MODE = 3                            # gun_modes.TWO_GUNS
@@ -122,10 +123,14 @@ class Reject:
     figure: int = 0                 # REJECT_PING: the link the host measured, in ms
 
 
+PASS_BYTES = 16                     # internet_key.PASS_BYTES: an online-list ask's pass (lobby 7, extended before its release)
+
+
 @dataclass(frozen=True)
 class Hello:
     version: tuple
     name: str
+    passcode: bytes = b''           # the pass of the online ask that let this member in (PASS_BYTES), or none
 
 
 @dataclass(frozen=True)
@@ -417,7 +422,9 @@ def encode(message) -> tuple[int, bytes]:
         name = message.name.encode('utf-8')
         if not 0 < len(name) <= MAX_NAME_BYTES:
             raise ValueError('a name outside the rules')
-        return HELLO, struct.pack('<3HB', *message.version, len(name)) + name
+        if message.passcode and len(message.passcode) != PASS_BYTES:
+            raise ValueError('a pass outside the rules')
+        return HELLO, struct.pack('<3HB', *message.version, len(name)) + name + bytes(message.passcode)
     if isinstance(message, Launch):
         return LAUNCH, _launch_body(message)
     if isinstance(message, LaunchLate):
@@ -508,6 +515,8 @@ def _decode(kind: int, payload: bytes):
         major, minor, patch, length = struct.unpack_from('<3HB', payload)
         if size == 7 + length:
             return Hello((major, minor, patch), _decode_name(payload[7:]))
+        if size == 7 + length + PASS_BYTES:
+            return Hello((major, minor, patch), _decode_name(payload[7:7 + length]), bytes(payload[7 + length:]))
     elif kind == LAUNCH:
         launch, offset = _decode_launch(payload)
         if offset != len(payload):

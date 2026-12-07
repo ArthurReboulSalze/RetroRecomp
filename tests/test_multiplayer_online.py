@@ -138,6 +138,11 @@ class OnlinePageTests(unittest.TestCase):
         service = FakeService([room()])
         view = self.page(service)
         self.assertTrue(service.shown)
+        with patch.object(view.window, 'state', return_value='iconic'):     # minimised (review S7), never really iconified
+            view.online_poll()
+            self.assertFalse(service.shown, 'minimised: the list is not read')
+        view.online_poll()
+        self.assertTrue(service.shown)
         view.online_leave()
         view.online_poll()
         self.assertFalse(service.shown, 'another page: the list is not read')
@@ -205,6 +210,109 @@ class PublishTests(unittest.TestCase):
         view.leave_room()
         self.assertFalse(view.publish_on.get(), 'the next room starts unpublished')
         self.assertIsNone(view.online.published[-1])
+
+    def test_public_needs_an_ipv4_route(self):
+        """Review S1: the list gives IPv4 addresses only; a room reachable over IPv6 alone is offered « On request »."""
+        view = self.host()
+        model = view.controller.model
+        model.key = base.KEY
+        with patch('retrorecomp.multiplayer_online.MultiplayerOnline.online_pseudonym', staticmethod(lambda: 'Arthur')):
+            model.set_public('2001:db8::7', 'ipv6')
+            self.assertIsNone(view.publish_reason(model), 'On request: fine over IPv6')
+            view.publish_kind.set('public')
+            self.assertEqual(view.publish_reason(model), 'mp_publish_need_ipv4')
+            model.set_public('86.214.33.17', 'upnp')
+            model.key = base.KEY
+            self.assertIsNone(view.publish_reason(model))
+
+    def asks_view(self):
+        from retrorecomp.netplay import internet_key
+        view = self.host()
+        model = view.controller.model
+        model.set_public('86.214.33.17', 'upnp')
+        model.key = internet_key.format_key(24611, bytes(16), ipv4='86.214.33.17')
+        model.game = {'machine': 'nes', 'rom': 'ab' * 32, 'title': 'Contra', 'seats_max': 2, 'converter': (1, 15, 0)}
+        answers = []
+        view.online.listing = SimpleNamespace(room='R' * 22, answer=lambda ask, body: answers.append((ask, body)))
+        view.app.online_blocked = ()
+        view.app.remember_online_blocked = lambda tags: setattr(view.app, 'online_blocked', tuple(tags))
+        return view, answers
+
+    @staticmethod
+    def ask(role='play', tag='ab' * 8, name='Lucas'):
+        from retrorecomp.netplay import sealing
+        _key, public = sealing.keypair(bytes(range(1, 33)))
+        return rules.Ask(ask='Q' * 22, tag=tag, name=name, role=role, pubkey=public, age=1)
+
+    def admitted(self, view):
+        return [fields for name, fields in view.controller.worker.calls if name == 'online_admit']
+
+    def test_an_accepted_ask_gets_its_own_pass_told_to_the_room_before_the_answer(self):
+        view, answers = self.asks_view()
+        with patch.object(type(view), 'online_question', lambda self, name: 'accept'):
+            view.online_heard(self.ask())
+        (admit,) = self.admitted(view)
+        self.assertEqual((admit['pseudonym'], admit['role'], admit['tag'], admit['auto']), ('Lucas', 'play', 'ab' * 8, False))
+        self.assertEqual(len(bytes.fromhex(admit['pass'])), 16)
+        ((ask, body),) = answers
+        self.assertTrue(body['accept'])
+        from retrorecomp.netplay import internet_key, sealing
+        private, public = sealing.keypair(bytes(range(1, 33)))
+        payload = rules.open_key('R' * 22, ask, private, public, rules.unb64url(body['sealed'], *rules.SEALED_BYTES))
+        invitation, passcode = internet_key.online_from_payload(payload)
+        self.assertEqual(passcode.hex(), admit['pass'], 'the sealed answer carries that same pass')
+
+    def test_a_watch_ask_in_public_is_answered_alone_and_guards_the_room(self):
+        view, answers = self.asks_view()
+        with patch('retrorecomp.multiplayer_online.MultiplayerOnline.online_pseudonym', staticmethod(lambda: 'Arthur')), \
+                patch('retrorecomp.multiplayer_online.messagebox.askyesno', return_value=True):
+            view.publish_kind.set('public')
+            view.publish_on.set(True)
+            view.publish_changed()
+            view.online_heard(self.ask(role='watch'))
+        (admit,) = self.admitted(view)
+        self.assertEqual((admit['role'], admit['auto']), ('watch', True))
+        self.assertTrue(answers[0][1]['accept'])
+        self.assertEqual(view.online_pending(), 1, 'counted against the watch slots until it arrives (N8)')
+
+    def test_refuse_and_block_then_a_blocked_account_is_refused_without_a_question(self):
+        view, answers = self.asks_view()
+        with patch.object(type(view), 'online_question', lambda self, name: 'block'):
+            view.online_heard(self.ask())
+        self.assertEqual(view.app.online_blocked, ('ab' * 8,))
+        with patch.object(type(view), 'online_question', side_effect=AssertionError('asked again')):
+            view.online_heard(self.ask())
+        self.assertEqual([body['accept'] for _ask, body in answers], [False, False])
+        self.assertEqual(self.admitted(view), [])
+        view.publish_copy(view.controller.model)
+        self.assertEqual(view.publish_snapshot['blocked'], ('ab' * 8,), 'the site learns it at the next publish')
+
+    def test_the_roster_offers_invite_to_watchers_and_block_to_listed_members(self):
+        view, _answers = self.asks_view()
+        model = view.controller.model
+        self.feed(view, {'event': 'lobby_roster', 'revision': 2, 'phase': 'lobby', 'seats_max': 2, 'sharing': 'per_player',
+                         'selection': 0, 'me': 0, 'vacant': 0,
+                         'players': [{'guest': 0, 'seat': 0, 'name': 'Arthur'},
+                                     {'guest': 1, 'seat': 1, 'name': 'Lucas', 'role': 'watching'}]},
+                  {'event': 'listed', 'guest': 1, 'tag': 'cd' * 8, 'watch': True})
+        view.show('lobby')
+        view.draw_lobby(model)
+        buttons = {}
+        def walk(widget):
+            for child in widget.winfo_children():
+                try:
+                    buttons[child.cget('text')] = child
+                except tk.TclError:
+                    pass
+                walk(child)
+        walk(view.seat_box)
+        self.assertIn(tr('mp_invite_play', 'fr'), buttons)
+        self.assertIn(tr('mp_online_block', 'fr'), buttons)
+        buttons[tr('mp_invite_play', 'fr')].invoke()
+        self.assertIn(('invite_to_play', 1), view.controller.calls)
+        with patch('retrorecomp.multiplayer_online.messagebox.askyesno', return_value=True):
+            buttons[tr('mp_online_block', 'fr')].invoke()
+        self.assertEqual(view.app.online_blocked, ('cd' * 8,))
 
     def test_the_guest_turned_away_hears_the_figure(self):
         view = self.window()

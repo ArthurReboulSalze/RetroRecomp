@@ -20,6 +20,7 @@ from __future__ import annotations
 import email.utils
 import http.client
 import urllib.error
+import urllib.parse
 import urllib.request
 import zlib
 
@@ -89,33 +90,63 @@ def _gunzip(raw: bytes, limit: int) -> bytes | None:
     return data if len(data) <= limit and stream.eof else None
 
 
+def _loopback(base: str) -> bool:
+    import ipaddress
+    host = (urllib.parse.urlsplit(base).hostname or '').lower()
+    if host == 'localhost':
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def service_base() -> str:
+    """The service's base URL, or '' when there is none. In a test process (paths.running_tests) only a service on this
+    computer's loopback is ever reached: a test that forgot its fake site gets « no network », never the live list (review S6)."""
+    from .. import online_link, paths
+    base = online_link.service_url()
+    if base and paths.running_tests() and not _loopback(base):
+        return ''
+    return base
+
+
 class Site:
     """The service: API calls through `online_link._call` (one try: the back-off is ours) and the static files with a
-    conditional read. `token()` gives the account's token, or None when this converter is not signed in."""
+    conditional read. `token()` gives the account's token, or None when this converter is not signed in. `floor` is the
+    site's `Retry-After`, shared by every kind of request (online_list.Floor; the window's list reader shares it too)."""
 
-    def __init__(self, token=None):
+    def __init__(self, token=None, floor=None):
         self.token = token or _account_token
+        self.floor = floor if floor is not None else rules.Floor()
 
-    def api(self, method: str, route: str, payload: dict | None = None) -> dict:
-        from .. import online_link
-        token = self.token()
+    def api(self, method: str, route: str, payload: dict | None = None, ipv4: bool = False, token: str | None = None,
+            timeout: float = TIMEOUT) -> dict:
+        """One call. `ipv4`: over an IPv4 connection only (a Public room's calls: the site lists the address the request
+        came from, and only an IPv4 one, contract §9). `token`: this one instead of the account's (a withdraw at sign-out)."""
+        from .. import online_link, service_link
+        token = token or self.token()
         if not token:
             raise SiteRefused(401, 'unauthorized')
+        if not service_base():
+            raise SiteDown()
         try:
-            return online_link._call(method, route, payload=payload, token=token, timeout=TIMEOUT,
-                                     limit=rules.ANSWER_LIMIT, retry=False)[1]
+            return online_link._call(method, route, payload=payload, token=token, timeout=timeout,
+                                     limit=rules.ANSWER_LIMIT, retry=False, family=service_link.IPV4 if ipv4 else None)[1]
         except online_link.ServiceConnectionError as error:
             raise SiteDown() from error
         except online_link.ServiceError as error:
-            seconds = error.detail if error.status == 429 and str(error.detail).isdigit() else None
             if error.status == 0:
                 raise SiteDown() from error             # no service address at all
-            raise SiteRefused(error.status, error.reason, int(seconds) if seconds else None) from error
+            seconds = None
+            if error.status == 429:                     # the header first; a body's detail only as a second source (B2)
+                seconds = rules.retry_after(getattr(error, 'retry_after', None)) or rules.retry_after(error.detail)
+            raise SiteRefused(error.status, error.reason, seconds) from error
 
     def static(self, path: str, since: str | None, limit: int, timeout: float = TIMEOUT):
         """(status, body or None, Last-Modified, the answer's Date as a Unix time). Never follows a redirect."""
         from .. import __version__, online_link, service_link
-        base = online_link.service_url()
+        base = service_base()
         if not base:
             raise SiteDown()
         headers = {'User-Agent': f'RetroRecomp/{__version__}', 'Accept-Encoding': 'gzip'}
@@ -142,6 +173,16 @@ class Site:
         return 200, raw, modified, _date(date)
 
 
+def _escaped(owner, now: float) -> bool:
+    """Something escaped a step (a bug, or a parser that raised on what the site sent): every request of `owner` in flight is
+    ended as a failure, so its back-off runs and the next step can try again (review B3: a pace left busy froze the list)."""
+    for pace in vars(owner).values():
+        if isinstance(pace, rules.Pace) and pace.busy:
+            pace.failed(now)
+    owner.last = 'refused'
+    return True
+
+
 def _account_token():
     from .. import online_account
     current = online_account.account()
@@ -155,7 +196,7 @@ class ListReader:
 
     def __init__(self, site: Site, jitter=None):
         self.site = site
-        self.pace = rules.Pace(rules.REFRESH, rules.LIST_BACKOFF, jitter)
+        self.pace = rules.Pace(rules.REFRESH, rules.LIST_BACKOFF, jitter, site.floor)
         self.view = None                    # the last ListView, or None before the first good read
         self.raw = None                     # its bytes: a 304 re-reads them at the new Date (freshness moves on)
         self.since = None
@@ -167,9 +208,19 @@ class ListReader:
         """« Try again »: one read at the next step."""
         self.stopped = False
         self.pace.failures = 0
+        self.pace.busy = False
         self.pace.next_at = 0.0
 
     def step(self, now: float, shown: bool) -> bool:
+        try:
+            return self._step(now, shown)
+        except Exception:
+            _escaped(self, now)
+            if self.pace.failures >= rules.LIST_FAILURES:
+                self.stopped = True
+            return True
+
+    def _step(self, now: float, shown: bool) -> bool:
         if not shown or self.stopped or not self.pace.due(now):
             return False
         self.pace.start()
@@ -234,14 +285,19 @@ class HostListing:
         self.seen = set()                   # asks already handed to on_ask
         self.answers = []                   # (ask id, body) waiting to be sent
         self.republished = False            # one republish after a lost room, then 'lost'
-        self.publish = rules.Pace((self.PUBLISH_GAP,) * 3, rules.LIST_BACKOFF, jitter)
-        self.beat = rules.Pace(rules.BEAT, rules.ROOM_BACKOFF, jitter)
-        self.look = rules.Pace(rules.LOOK_INBOX, rules.ROOM_BACKOFF, jitter)
-        self.answering = rules.Pace((self.ANSWER_GAP,) * 3, rules.ROOM_BACKOFF, jitter)
+        floor = site.floor
+        self.publish = rules.Pace((self.PUBLISH_GAP,) * 3, rules.LIST_BACKOFF, jitter, floor)
+        self.beat = rules.Pace(rules.BEAT, rules.ROOM_BACKOFF, jitter, floor)
+        self.look = rules.Pace(rules.LOOK_INBOX, rules.ROOM_BACKOFF, jitter, floor)
+        self.answering = rules.Pace((self.ANSWER_GAP,) * 3, rules.ROOM_BACKOFF, jitter, floor)
         self.beat_at = None                 # when the last beat was sent (BEAT_GAP)
-        self.paused_look = rules.Pace((self.PAUSED_LOOK, self.PAUSED_LOOK, self.PAUSED_LOOK), rules.LIST_BACKOFF, jitter)
+        self.paused_look = rules.Pace((self.PAUSED_LOOK, self.PAUSED_LOOK, self.PAUSED_LOOK), rules.LIST_BACKOFF, jitter, floor)
+        self.paused_since = None
         self.beat_ok_at = None
         self.want_withdraw = False
+        self.public = False                 # the room was published Public: its calls go over IPv4 (contract §9)
+        self.inbox_missing = False          # the inbox read 404 and one beat was sent for it: the next 404s send none
+        self.closed = False                 # withdraw_now ran: a publish that lands after it is withdrawn at once
 
     # ---- the caller's side ----
 
@@ -255,19 +311,26 @@ class HostListing:
         if self.state not in self.STOPS:
             self.state = 'idle'
 
-    def withdraw_now(self) -> None:
-        """The converter exits: one withdraw, a short timeout, no retry (expiry is the backstop)."""
+    def withdraw_now(self, token: str | None = None) -> None:
+        """The converter exits, or the account signs out (its token, read before it is dropped): one withdraw, the short
+        exit timeout, no retry (expiry is the backstop). A publish still in flight is withdrawn when it lands."""
+        self.closed = True
         room, self.room = self.room, None
         self.state, self.want_withdraw = 'idle', False
         if room is not None:
-            try:
-                _api_quick(self.site, 'DELETE', f'netplay/rooms/{room}')
-            except (SiteDown, SiteRefused):
-                pass
+            _api_quick(self.site, 'DELETE', f'netplay/rooms/{room}', token, self.public)
 
     # ---- one request at most ----
 
     def step(self, now: float) -> bool:
+        try:
+            return self._step(now)
+        except Exception:
+            return _escaped(self, now)
+
+    def _step(self, now: float) -> bool:
+        if self.closed:
+            return False
         if self.want_withdraw:
             return self._withdraw(now)
         if self.state in self.STOPS:
@@ -317,15 +380,20 @@ class HostListing:
         except ValueError:
             self.state, self.last = 'refused', 'bad_field'
             return False
+        public = body['kind'] == 'public'
         self.publish.start()
         try:
-            answer = rules.parse_publish_answer(self.site.api('POST', 'netplay/rooms', body))
+            answer = rules.parse_publish_answer(self.site.api('POST', 'netplay/rooms', body, ipv4=public))
             if answer is None:
                 raise SiteRefused(200, 'bad_answer')
         except (SiteDown, SiteRefused) as error:
             return self._refused(now, self.publish, error)
-        self.room, self.inbox = answer['room'], answer['inbox']
-        self.inbox_since, self.inbox_n, self.seen = None, None, set()
+        if self.closed:                     # the converter closed while this publish was in flight (review S2)
+            self.publish.ok(now)
+            _api_quick(self.site, 'DELETE', f'netplay/rooms/{answer["room"]}', None, public)
+            return True
+        self.room, self.inbox, self.public = answer['room'], answer['inbox'], public
+        self.inbox_since, self.inbox_n, self.seen, self.inbox_missing = None, None, set(), False
         self.sent = self._beat_fields(fields)
         self.state, self.last = 'listed', None
         self.publish.ok(now)
@@ -344,7 +412,7 @@ class HostListing:
         self.beat.start()
         self.beat_at = now
         try:
-            answer = rules.parse_beat_answer(self.site.api('POST', f'netplay/rooms/{self.room}/beat', body))
+            answer = rules.parse_beat_answer(self.site.api('POST', f'netplay/rooms/{self.room}/beat', body, ipv4=self.public))
             if answer is None:
                 raise SiteRefused(200, 'bad_answer')
         except (SiteDown, SiteRefused) as error:
@@ -368,11 +436,16 @@ class HostListing:
             self.last = failure(error)
             self.look.failed(now)
             return True
-        if status == 404:                   # the room is gone, or M2 paused: one beat tells which
-            self.look.ok(now)
-            self.beat.soon(now)
-            self.beat.next_at = now
+        if status == 404:
+            # The room is gone, or M2 paused: ONE beat tells which, when its own pace allows (a back-off or a Retry-After
+            # holds it: review B1). The inbox read backs off too while the file stays missing, and sends no other beat:
+            # a room the beat keeps alive with no inbox is a slip of the site's, not a reason to call it more often.
+            if not self.inbox_missing:
+                self.inbox_missing = True
+                self.beat.soon(now)
+            self.look.failed(now)
             return True
+        self.inbox_missing = False
         if status == 304:
             self.look.ok(now)
             return True
@@ -401,7 +474,7 @@ class HostListing:
         ask, body = self.answers.pop(0)
         self.answering.start()
         try:
-            self.site.api('POST', f'netplay/asks/{ask}/answer', body)
+            self.site.api('POST', f'netplay/asks/{ask}/answer', body, ipv4=self.public)
         except SiteDown as error:
             self.answers.insert(0, (ask, body))
             self.last = failure(error)
@@ -427,7 +500,7 @@ class HostListing:
         if room is None:
             return False
         try:
-            self.site.api('DELETE', f'netplay/rooms/{room}')
+            self.site.api('DELETE', f'netplay/rooms/{room}', ipv4=self.public)
         except (SiteDown, SiteRefused):
             pass                                # expiry is the backstop; never a second try
         return True
@@ -449,16 +522,19 @@ class HostListing:
         return True
 
     def _paused(self, now) -> bool:
-        """Paused: no API call at all. The static list says when the list is back; then the room is published again."""
+        """Paused: no API call at all. The static list says when the list is back (a conditional read: unchanged is a 304);
+        then the room is published again."""
         if not self.paused_look.due(now):
             return False
         self.paused_look.start()
         try:
-            status, data, _modified, date = self.site.static(LIST_PATH, None, rules.LIST_LIMIT)
+            status, data, modified, date = self.site.static(LIST_PATH, self.paused_since, rules.LIST_LIMIT)
         except SiteDown:
             self.paused_look.failed(now)
             return True
         view = rules.parse_list(data, date) if status == 200 else None
+        if status == 200:
+            self.paused_since = modified if view is not None else None
         self.paused_look.ok(now)
         if view is not None and not view.paused and not view.newer:
             self.state, self.last = 'publishing', None
@@ -480,21 +556,19 @@ class HostListing:
             return self._lost(now) or True
         if meaning in ('network', 'busy', 'full'):
             pace.failed(now, getattr(error, 'retry_after', None))
+            if pace is self.publish and self.republished:   # the one republish after a lost room did not go through (N1)
+                self.state, self.last = 'lost', 'room_gone'
             return True
         pace.ok(now)
         self.state, self.room = 'refused', None
         return True
 
 
-def _api_quick(site, method, route):
-    """One call with the short exit timeout (the converter is closing)."""
-    from .. import online_link
-    token = site.token()
-    if not token:
-        return
+def _api_quick(site, method, route, token=None, ipv4=False):
+    """One call with the short exit timeout (the converter is closing, or the account signing out); never raises."""
     try:
-        online_link._call(method, route, token=token, timeout=EXIT_TIMEOUT, limit=rules.ANSWER_LIMIT, retry=False)
-    except (online_link.ServiceConnectionError, online_link.ServiceError):
+        site.api(method, route, token=token, ipv4=ipv4, timeout=EXIT_TIMEOUT)
+    except (SiteDown, SiteRefused):
         pass
 
 
@@ -503,12 +577,14 @@ def _api_quick(site, method, route):
 class AskFlow:
     """One ask: `step(now)` sends it, watches its static file until its expiry, and makes one GET when it says « answered ».
 
-    States: 'asking', 'waiting', then one end: 'accepted' (`invitation` holds the room's key), 'refused' (`reason`), 'expired',
+    States: 'asking', 'waiting', then one end: 'accepted' (`invitation` holds the room's key and `passcode` this ask's pass, which
+    the HELLO shows: internet_key.online_payload), 'refused' (`reason`), 'expired',
     'failed' (`last` says why), 'cancelled'. `private` is 32 random bytes for this ask's key pair (never reused); `wall()`
     is the wall clock, to turn the ask's `expires_utc` into a deadline on `now`'s clock."""
 
     MAX_WATCH = 240
     FALLBACK_EVERY = 10
+    ASK_AGAIN = 5                       # an ask that could not be sent waits 5 s × 2^failures (review S3; it was 0)
     ENDS = ('accepted', 'refused', 'expired', 'failed', 'cancelled')
 
     def __init__(self, site: Site, room: rules.Room, role: str, private: bytes, wall, jitter=None, tests: bool = False):
@@ -519,13 +595,14 @@ class AskFlow:
         self.wall = wall
         self.tests = tests
         self.state = 'asking'
-        self.last = self.reason = self.invitation = None
+        self.last = self.reason = self.invitation = self.passcode = None
         self.ask = self.watch = None
         self.watch_since = None
         self.deadline = None
-        self.pace = rules.Pace((0, 0, 0), rules.ROOM_BACKOFF, jitter)
-        self.look = rules.Pace(rules.LOOK_WATCH, rules.ROOM_BACKOFF, jitter)
-        self.fetch = rules.Pace((self.FALLBACK_EVERY, self.FALLBACK_EVERY, self.FALLBACK_EVERY), rules.ROOM_BACKOFF, jitter)
+        floor = site.floor
+        self.pace = rules.Pace((self.ASK_AGAIN,) * 3, rules.ROOM_BACKOFF, jitter, floor)
+        self.look = rules.Pace(rules.LOOK_WATCH, rules.ROOM_BACKOFF, jitter, floor)
+        self.fetch = rules.Pace((self.FALLBACK_EVERY, self.FALLBACK_EVERY, self.FALLBACK_EVERY), rules.ROOM_BACKOFF, jitter, floor)
         self.fetch_wanted = False
 
     def cancel(self) -> None:
@@ -534,6 +611,12 @@ class AskFlow:
         self.key = None
 
     def step(self, now: float) -> bool:
+        try:
+            return self._step(now)
+        except Exception:
+            return _escaped(self, now)
+
+    def _step(self, now: float) -> bool:
         if self.state in self.ENDS:
             return False
         if self.state == 'asking':
@@ -562,6 +645,9 @@ class AskFlow:
                 raise SiteRefused(200, 'bad_answer')
         except (SiteDown, SiteRefused) as error:
             meaning = failure(error)
+            if meaning == 'already_asked':          # a retry after an answer that was lost: the ask lives on the site, but
+                self._end('failed', last='busy')    # this converter never learnt its id; the player asks again later (S3)
+                return True
             if meaning in ('network', 'busy') and self.pace.failures < 2:
                 self.pace.failed(now, getattr(error, 'retry_after', None))
                 return True
@@ -597,8 +683,10 @@ class AskFlow:
         self.watch_since = modified
         self.look.ok(now)
         if state == 'answered':
+            # one GET, when the fetch's own pace allows it: the first one at once, the next one FALLBACK_EVERY later, and
+            # never through a back-off or a Retry-After (review B1: a watch file that said « answered » at every read
+            # made a GET at every read)
             self.fetch_wanted = True
-            self.fetch.next_at = now
         return True
 
     def _fetch(self, now) -> bool:
@@ -627,10 +715,10 @@ class AskFlow:
         payload = rules.open_key(self.target.room, self.ask, self.key, self.public, answer['sealed'])
         if payload is None:
             return self._end('failed', last='unreadable') or True
-        from .internet_key import key_from_payload
+        from .internet_key import online_from_payload
         from .invitation import InvitationError
         try:
-            invitation = key_from_payload(payload, self.tests)
+            invitation, passcode = online_from_payload(payload, self.tests)
         except InvitationError:
             return self._end('failed', last='unreadable') or True
-        return self._end('accepted', invitation=invitation) or True
+        return self._end('accepted', invitation=invitation, passcode=passcode) or True

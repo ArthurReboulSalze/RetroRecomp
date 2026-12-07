@@ -138,6 +138,8 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.multiplayer_auto_ready = preferences.get('multiplayer_auto_ready') is True
         friends = preferences.get('nearby_friends')
         self.nearby_friends = tuple(str(item) for item in friends[:16]) if isinstance(friends, list) else ()
+        blocked = preferences.get('online_blocked')
+        self.online_blocked = tuple(item for item in blocked[-150:] if isinstance(item, str)) if isinstance(blocked, list) else ()
         app.title(APP_NAME)
         # Sizes are written for 96 dpi and follow the screen's scaling (1.0 on Windows), never beyond the room of the screen it opens
         # on (the work area, taskbar excluded): centred there, title bar and bottom on the screen (dialogs.place_window). Every window

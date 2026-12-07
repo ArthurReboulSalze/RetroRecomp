@@ -569,12 +569,15 @@ class RoomHost(HostOnline, HostLate):
                 return
             others = [other.name for other in self._peers if other.name] + [self.name]
             fallback = f'Player {peer.guest_id + 1}'
-            peer.name = control.unique_name(control.display_name(message.name, fallback), others)
+            listed, watch_only, tag = self._let_in_by(message.passcode)     # an online ask's pass (lan_online, review B4)
+            peer.name = control.unique_name(control.display_name(listed or message.name, fallback), others)
             peer.version = message.version
             self.log.joined(peer.name, peer.ip)
             self._emit({'event': 'joined', 'guest': peer.guest_id, 'name': peer.name, 'address': peer.ip,
                         'version': list(peer.version)})
-            self._act(self.lobby.joined(peer.guest_id, peer.name, now))
+            if tag:
+                self._emit({'event': 'listed', 'guest': peer.guest_id, 'tag': tag, 'watch': watch_only})
+            self._act(self.lobby.joined(peer.guest_id, peer.name, now, watch_only=watch_only))
         elif isinstance(message, (control.Say, control.Ready, control.Answer, control.Ask)):
             self._act(self.lobby.on_message(peer.guest_id, message, now))
         elif isinstance(message, control.Launched):
@@ -835,6 +838,13 @@ class RoomHost(HostOnline, HostLate):
                 self.stats['datagrams_in'] += 1
                 self._outbox.append(('sink', self._match, accepted.seat, accepted.packet))
 
+    def _send_echo(self, echo: bytes, source) -> None:
+        """A ping probe's echo (lan_online._probe) to the address the probe came from."""
+        try:
+            self._udp.sendto(echo, source)
+        except (OSError, AttributeError):
+            self._counters.count('send_error')
+
     def _send_datagram(self, match: _HostMatch, to_seat: int, data: bytes) -> None:
         with self._lock:
             if match is not self._match or self._udp is None:
@@ -1012,7 +1022,7 @@ class RoomGuest(GuestLate):
 
     def __init__(self, invited: invitation.Invitation, name: str, *, tests: bool = False, version: tuple = (0, 0, 0),
                  on_event: Callable[[dict], None] | None = None, on_launch: Callable[[control.Launch], None] | None = None,
-                 late_proven: frozenset | None = None,
+                 late_proven: frozenset | None = None, passcode: bytes = b'',
                  clock: Callable[[], float] = time.monotonic, rng: Callable[[int], bytes] = secrets.token_bytes):
         # An Internet room's key (`internet_key.NetInvitation`, kind 'net') may name any public IPv4 address; the guest then
         # connects out as on a local network, with a longer deadline. Only IPv4 for now: the host binds one IPv4 address.
@@ -1027,6 +1037,7 @@ class RoomGuest(GuestLate):
                                              for part in self.version):
             raise ValueError('a version of three numbers')       # the HELLO carries three 16-bit numbers (L7)
         self.name = control.display_name(name, 'Guest')
+        self.passcode = bytes(passcode) if isinstance(passcode, (bytes, bytearray)) and len(passcode) == control.PASS_BYTES else b''
         self.lobby = lobbies.GuestLobby(self.name)
         self._on_event, self._on_launch, self._clock, self._rng = on_event, on_launch, clock, rng
         self._lock = threading.RLock()
@@ -1118,7 +1129,7 @@ class RoomGuest(GuestLate):
         self._stream, self._udp, self._session = stream, udp, shake.session
         self.guest_id, self.capacity = first.guest_id, first.capacity
         self.lobby.me = first.guest_id
-        stream.send(control.Hello(self.version, self.name))
+        stream.send(control.Hello(self.version, self.name, self.passcode))
         self._selector = selectors.DefaultSelector()
         self._selector.register(sock, selectors.EVENT_READ, 'tcp')
         self._selector.register(udp, selectors.EVENT_READ, 'udp')

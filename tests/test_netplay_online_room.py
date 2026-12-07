@@ -4,7 +4,9 @@
   while the room is published Public and at most 20 a second, and a probe of another size or version is dropped;
 * the max ping at entry: REJECT_PING carries the figure (lobby 7 extended), the guest hears it, and a member that was there
   before the max was set is not measured;
-* members admitted to watch: the lobby never seats them and ignores their « Ready » until the host invites them."""
+* members admitted to watch: the lobby never seats them and ignores their « Ready » until the host invites them;
+* the pass of an online ask (review B4): it names the member by the asking account, a watch pass watches only, and once a
+  watch ask was answered without the host's click, a member with no pass watches only too."""
 import os
 import random
 import socket
@@ -157,6 +159,110 @@ class WatchOnlyTests(unittest.TestCase):
         room.left(2)
         self.assertNotIn(2, room.watch_only)
         self.assertFalse(room.set_watch_only(9, True))
+
+
+class PassTests(unittest.TestCase):
+    """Review B4 (the lead's call, 7 Dec 2026): a member let in by an online ask is bound to that ask by a pass sealed with
+    the key; the room names it by the asking account's pseudonym, and one let in to watch is seated only by the host's
+    explicit invite, never by a name typed at join or by the host's next launch."""
+
+    PASS = bytes(range(16))
+
+    def test_a_hello_carries_the_pass_and_older_hellos_are_unchanged(self):
+        for message in (control.Hello((1, 15, 0), 'Lucas'), control.Hello((1, 15, 0), 'Lucas', self.PASS)):
+            kind, payload = control.encode(message)
+            self.assertEqual(control.decode(kind, payload), message)
+        self.assertEqual(len(control.encode(control.Hello((1, 15, 0), 'Lucas'))[1]), 7 + 5, 'no pass, no byte more')
+        for size in (1, 15, 17):
+            with self.assertRaises(ValueError):
+                control.encode(control.Hello((1, 15, 0), 'Lucas', bytes(size)))
+        kind, payload = control.encode(control.Hello((1, 15, 0), 'Lucas', self.PASS))
+        with self.assertRaises(control.FrameError):
+            control.decode(kind, payload[:-1])
+
+    def test_the_sealed_payload_carries_the_key_and_the_pass(self):
+        from retrorecomp.netplay import internet_key, online_list
+        key = internet_key.format_key(24611, bytes(16), ipv4='81.2.69.160', ipv6='2001:db8::1')
+        payload = internet_key.online_payload(key, self.PASS)
+        self.assertLessEqual(len(payload), online_list.SEALED_BYTES[1] - 48, 'fits the sealed answer (contract §4)')
+        self.assertEqual(internet_key.online_from_payload(payload), (internet_key.parse_key(key), self.PASS))
+        for bad in (b'', payload[:16], payload[:-1]):
+            with self.assertRaises(Exception):
+                internet_key.online_from_payload(bad)
+
+    def hello(self, host, peer, name, passcode=b''):
+        host._message(peer, control.Hello((1, 15, 0), name, passcode), 1.0)
+        return peer.name
+
+    def ready_room(self, host, *peers):
+        host.lobby.select(game(seats_max=4), 1.0)
+        for peer in peers:
+            host.lobby.on_message(peer.guest_id, control.Answer(host.lobby.ident, control.CHECK_SAME, 0, (1, 15, 0)), 2.0)
+            host.lobby.on_message(peer.guest_id, control.Ready(True), 3.0)
+
+    def test_a_watch_admitted_guest_who_claims_another_name_and_then_a_seat_is_refused(self):
+        clock = Clock()
+        host = fake_host(clock)
+        self.assertTrue(host.admit(self.PASS, 'Lucas', 'watch', 'ab' * 8, auto=True))
+        friend = joined_guest(host, '10.0.0.5', clock.now)
+        watcher = joined_guest(host, '10.0.0.6', clock.now)
+        self.assertEqual(self.hello(host, watcher, 'Arthur', self.PASS), 'Lucas', "the account's pseudonym, not the typed name")
+        self.assertIn(watcher.guest_id, host.lobby.watch_only)
+        events = [item[1] for item in host._outbox if item[0] == 'event' and item[1].get('event') == 'listed']
+        self.assertEqual(events, [{'event': 'listed', 'guest': watcher.guest_id, 'tag': 'ab' * 8, 'watch': True}])
+        # the room's key was handed out without the host's click: a member with no pass watches only too
+        self.hello(host, friend, 'Zoé')
+        self.assertIn(friend.guest_id, host.lobby.watch_only)
+        self.ready_room(host, friend, watcher)
+        plan = host.lobby.plan_launch(need_ready=True)
+        self.assertEqual(getattr(plan, 'guests', ()), (), 'Ready and the next launch seat nobody')
+        host.lobby_watch_only(friend.guest_id, False)       # the host's explicit invite
+        self.assertEqual(host.lobby.plan_launch().guests, (friend.guest_id,))
+
+    def test_a_pass_is_used_once_and_a_play_pass_plays_under_the_pseudonym(self):
+        clock = Clock()
+        host = fake_host(clock)
+        host.admit(self.PASS, 'Lucas', 'play', 'cd' * 8)
+        first = joined_guest(host, '10.0.0.5', clock.now)
+        again = joined_guest(host, '10.0.0.6', clock.now)
+        self.assertEqual(self.hello(host, first, 'Mallory', self.PASS), 'Lucas')
+        self.assertNotIn(first.guest_id, host.lobby.watch_only)
+        self.assertEqual(self.hello(host, again, 'Lucas', self.PASS), 'Lucas (2)', 'the pass is spent: its own name, made unique')
+        self.assertFalse(host.guarded, "no answer without the host's click: a member with no pass is a member")
+        self.assertNotIn(again.guest_id, host.lobby.watch_only)
+
+    def test_a_pass_expires_and_the_kept_passes_are_bounded(self):
+        from retrorecomp.netplay import lan_online
+        clock = Clock()
+        host = fake_host(clock)
+        host.admit(self.PASS, 'Lucas', 'watch', 'ab' * 8)
+        clock.now += lan_online.PASS_LIFE + 1
+        late = joined_guest(host, '10.0.0.5', clock.now)
+        self.assertEqual(self.hello(host, late, 'Zoé', self.PASS), 'Zoé')
+        for number in range(lan_online.PASSES_KEPT + 10):
+            host.admit(number.to_bytes(16, 'big'), 'X', 'play', '')
+        self.assertLessEqual(len(host._passes), lan_online.PASSES_KEPT)
+        self.assertFalse(host.admit(bytes(15), 'X', 'play', ''))
+        self.assertFalse(host.admit(self.PASS, 'X', 'seat', ''))
+
+    def test_the_controller_invites_through_the_worker(self):
+        from types import SimpleNamespace
+        from retrorecomp.netplay import lobby_client
+        calls = []
+        worker = SimpleNamespace(call=lambda name, **fields: calls.append((name, fields)))
+        lobby_client.LobbyController.invite_to_play(SimpleNamespace(worker=worker), 3)
+        self.assertEqual(calls, [('lobby_watch_only', {'guest': 3, 'on': False})])
+        model = lobby_client.LobbyModel()
+        model.apply({'event': 'listed', 'guest': 3, 'tag': 'ab' * 8, 'watch': True})
+        model.apply({'event': 'listed', 'guest': True, 'tag': 'cd' * 8})
+        self.assertEqual(model.listed, {3: 'ab' * 8})
+
+    def test_let_in_during_a_match_is_the_hosts_invite(self):
+        room = lobbies.HostLobby('Arthur', 4)
+        room.joined(1, 'Lucas', 0.0, watch_only=True)
+        self.assertEqual({p.guest: p.role for p in room.roster().players if p.guest}, {1: control.ROLE_WATCHING})
+        room.letting_in(1)
+        self.assertNotIn(1, room.watch_only)
 
 
 if __name__ == '__main__':

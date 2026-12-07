@@ -131,6 +131,7 @@ class LobbyModel:
         # A match that runs takes a member (lobby 7): the open seats, what waiting members asked, how each let-in went.
         self.vacant = 0
         self.asks: dict[int, str] = {}      # guest -> 'play' / 'watch' (shown to the host only)
+        self.listed: dict[int, str] = {}    # guest -> the tag of the online account that asked (host only: « Block »)
         self.late: collections.deque = collections.deque(maxlen=NOTICES_KEPT)     # late_join events, in order
 
     def apply(self, event: dict) -> None:
@@ -227,6 +228,14 @@ class LobbyModel:
         ping = event.get('ping')
         if self.room_code == 'too_far' and isinstance(ping, int) and not isinstance(ping, bool):
             self.room_detail = str(ping)        # the room's max ping turned this PC away: the window says the figure
+
+    def _on_listed(self, event: dict) -> None:
+        """A member let in by an online ask's pass (host): its account's tag, which the host may block (M2)."""
+        guest, tag = event.get('guest'), event.get('tag')
+        if isinstance(guest, int) and not isinstance(guest, bool) and isinstance(tag, str):
+            self.listed[guest] = tag
+            for old in list(self.listed)[:-64]:         # members come and go: the last 64 are kept
+                self.listed.pop(old, None)
 
     def _on_ping_refused(self, event: dict) -> None:
         """The host's room turned a member away: its link was above the room's max ping (M2, the online list)."""
@@ -482,6 +491,11 @@ class LobbyController:
     def watch(self, guest: int) -> None:
         """The host lets a waiting member watch the match that runs."""
         self.worker.call('lobby_watch', guest=int(guest))
+
+    def invite_to_play(self, guest: int) -> None:
+        """The host invites a member who watches only (let in from the online list) to play: in the lobby, its « Ready »
+        and the next launch count it again."""
+        self.worker.call('lobby_watch_only', guest=int(guest), on=False)
 
     def ask(self, want: str) -> None:
         """A waiting member asks the host to play or to watch ('none' withdraws): the host only sees it."""

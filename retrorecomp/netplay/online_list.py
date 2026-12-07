@@ -39,7 +39,7 @@ ID = re.compile(r'[A-Za-z0-9_-]{22}')
 TAG = re.compile(r'[0-9a-f]{16}')
 SYSTEM = re.compile(r'[a-z0-9]{1,16}')
 IDENTITY = re.compile(r'[0-9a-f]{64}')
-CONVERTER = re.compile(r'\d{1,3}\.\d{1,3}\.\d{1,3}')
+CONVERTER = re.compile(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}')     # ASCII digits only (\d takes any script's)
 PUBKEY = re.compile(r'[A-Za-z0-9_-]{43}')
 BASE64URL = re.compile(r'[A-Za-z0-9_-]+')
 SEALED_BYTES = (64, 128)
@@ -75,6 +75,8 @@ FRESH_BEATS = 3                     # a room older than 3 beats (180 s at the de
 LIST_BACKOFF = 600
 ROOM_BACKOFF = 60
 LIST_FAILURES = 5                   # in a row: the list stops and the page offers « Try again »
+RETRY_AFTER_MAX = 600               # a longer Retry-After is held at this (review N6)
+MAX_DOUBLINGS = 16                  # 2^16 × any interval is past every ceiling (review N1: math.pow overflowed at 1024)
 
 INFO = b'RR-M2-answer-1'
 
@@ -90,6 +92,21 @@ def _int(value, low: int, high: int) -> int | None:
 
 def _bool(value) -> bool | None:
     return value if type(value) is bool else None
+
+
+def digits(text, most: int) -> int | None:
+    """The number written by 1..`most` ASCII digits, or None. str.isdigit is true for characters int() refuses (superscripts,
+    other scripts' digits): a field of the site's is never read with it (review B3, 7 Dec 2026)."""
+    if not isinstance(text, str) or not 1 <= len(text) <= most or not text.isascii() or not text.isdigit():
+        return None
+    return int(text)
+
+
+def retry_after(value) -> int | None:
+    """A `Retry-After` in seconds (the header, or a 429's `detail`): ASCII digits only, held at RETRY_AFTER_MAX; None for
+    anything else, which then gets the default back-off."""
+    number = digits(value.strip() if isinstance(value, str) else value, 6)
+    return None if number is None or number < 1 else min(number, RETRY_AFTER_MAX)
 
 
 def _choice(value, choices):
@@ -112,6 +129,30 @@ def clean_text(value, low: int, high: int) -> str | None:
     if any(unicodedata.category(character) in _REFUSED_CATEGORIES for character in text):
         return None
     return text
+
+
+_BLANK_LETTERS = frozenset('\u115f\u1160\u3164\uffa0\u2800')     # letters (or braille) that draw nothing
+MAX_MARKS = 3                       # combining marks in a row on one letter
+
+
+def clean_name(value) -> str | None:
+    """A pseudonym as this converter shows it (the list's host, an ask's name): `clean_text`, and at least one character
+    that draws something, and no pile of combining marks (review N2). Look-alikes are the site's pseudonym rule."""
+    text = clean_text(value, *NAME_CHARS)
+    if text is None:
+        return None
+    marks = 0
+    visible = False
+    for character in text:
+        if unicodedata.category(character).startswith('M'):
+            marks += 1
+            if marks > MAX_MARKS:
+                return None
+            continue
+        marks = 0
+        if not character.isspace() and character not in _BLANK_LETTERS:
+            visible = True
+    return text if visible else None
 
 
 def fit_text(value, high: int) -> str:
@@ -145,11 +186,11 @@ def _address(value):
             ipaddress.IPv6Address(host)
         except (ipaddress.AddressValueError, ValueError):
             return None
-        return False if _int(int(port) if port.isdigit() else None, *PORTS) is not None else None
+        return False if _int(digits(port, 5), *PORTS) is not None else None
     host, colon, port = value.rpartition(':')
-    if not colon or not port.isdigit() or len(port) > 5:
+    if not colon:
         return None
-    number = _int(int(port), *PORTS)
+    number = _int(digits(port, 5), *PORTS)
     host = global_ipv4(host)
     return (host, number) if host is not None and number is not None else None
 
@@ -258,7 +299,7 @@ def parse_room(raw) -> Room | None:
     values = dict(
         room=_match(raw.get('room'), ID), system=_match(raw.get('system'), SYSTEM),
         identity=_match(raw.get('identity'), IDENTITY), game=clean_text(raw.get('game'), 1, GAME_CHARS),
-        host=clean_text(raw.get('host'), *NAME_CHARS), converter=_match(raw.get('converter'), CONVERTER),
+        host=clean_name(raw.get('host')), converter=_match(raw.get('converter'), CONVERTER),
         seats_total=total, seats_free=_int(raw.get('seats_free'), 0, total), mode=_choice(raw.get('mode'), MODES),
         kind=kind, late=_bool(raw.get('late')), state=_choice(raw.get('state'), STATES), age=_int(raw.get('age'), 0, AGE_MAX))
     if any(value is None for value in values.values()):
@@ -304,7 +345,10 @@ def parse_list(data, date: float | None) -> ListView | None:
     for item in rooms:
         if len(kept) >= ROOMS_KEPT:
             break
-        room = parse_room(item)
+        try:
+            room = parse_room(item)
+        except Exception:                   # one bad row never takes the list down: it is dropped alone (review B3)
+            room = None
         if room is None or room.room in seen or file_age + room.age > limit:
             dropped += 1
             continue
@@ -347,7 +391,7 @@ def parse_ask_entry(raw) -> Ask | None:
     if not isinstance(raw, dict):
         return None
     key = raw.get('pubkey')
-    values = dict(ask=_match(raw.get('ask'), ID), tag=_match(raw.get('tag'), TAG), name=clean_text(raw.get('name'), *NAME_CHARS),
+    values = dict(ask=_match(raw.get('ask'), ID), tag=_match(raw.get('tag'), TAG), name=clean_name(raw.get('name')),
                   role=_choice(raw.get('role'), ROLES), pubkey=unb64url(key, 32, 32) if _match(key, PUBKEY) else None,
                   age=_int(raw.get('age'), 0, AGE_MAX))
     return None if any(value is None for value in values.values()) else Ask(**values)
@@ -374,7 +418,10 @@ def parse_beat_answer(raw) -> dict | None:
         return None
     found, seen = [], set()
     for item in asks[:10]:
-        entry = parse_ask_entry(item)
+        try:
+            entry = parse_ask_entry(item)
+        except Exception:                   # dropped alone, as a room of the list
+            entry = None
         if entry is not None and entry.ask not in seen:
             seen.add(entry.ask)
             found.append(entry)
@@ -585,6 +632,27 @@ def _answer_key(shared: bytes, room: str, ask: str, eph_public: bytes, asker_pub
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(shared)
 
 
+_ZERO_NONCE = bytes(12)
+
+
+def _seal_once(key: bytes, payload: bytes) -> bytes:
+    """ChaCha20-Poly1305 with the zero nonce, the cipher made for this one use: sealing's own cache keeps a key in memory
+    after use, which a single-use answer key has no reason to do (review N4)."""
+    from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+    return ChaCha20Poly1305(key).encrypt(_ZERO_NONCE, payload, INFO)
+
+
+def _open_once(key: bytes, box: bytes) -> bytes | None:
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+    if len(box) < 16:
+        return None
+    try:
+        return ChaCha20Poly1305(key).decrypt(_ZERO_NONCE, box, INFO)
+    except InvalidTag:
+        return None
+
+
 def seal_key(room: str, ask: str, asker_public: bytes, payload: bytes, ephemeral: bytes) -> bytes | None:
     """The room's key (`internet_key.key_payload`) sealed for the asker whose public key is `asker_public`, with a fresh
     ephemeral private key (`ephemeral`, 32 random bytes from the caller). None when the asker's key is not one."""
@@ -595,7 +663,7 @@ def seal_key(room: str, ask: str, asker_public: bytes, payload: bytes, ephemeral
     if shared is None:
         return None
     # The derived key is used once, so the zero nonce (counter 0) is never used twice with it.
-    return eph_public + sealing.seal(_answer_key(shared, room, ask, eph_public, asker_public), 0, payload, INFO)
+    return eph_public + _seal_once(_answer_key(shared, room, ask, eph_public, asker_public), payload)
 
 
 def open_key(room: str, ask: str, private, asker_public: bytes, sealed: bytes) -> bytes | None:
@@ -606,17 +674,35 @@ def open_key(room: str, ask: str, private, asker_public: bytes, sealed: bytes) -
     shared = sealing.shared(private, eph_public)
     if shared is None:
         return None
-    return sealing.open_(_answer_key(shared, room, ask, eph_public, asker_public), 0, box, INFO)
+    return _open_once(_answer_key(shared, room, ask, eph_public, asker_public), box)
 
 
 # ---- timing --------------------------------------------------------------------------------------------------------------
 
+class Floor:
+    """The site's `Retry-After`, shared by every kind of request of one converter (review B1): until it expires, no Pace
+    that holds it is due, whichever kind of request was refused."""
+
+    def __init__(self):
+        self.until = 0.0
+
+    def hold(self, now: float, seconds) -> None:
+        if seconds:
+            self.until = max(self.until, now + seconds)
+
+    def holds(self, now: float) -> bool:
+        return now < self.until
+
+
 class Pace:
     """When one kind of request may go next: every `interval` seconds (as the site says, held in `bounds`), later after a
     failure (`interval × 2^failures` up to `ceiling`, ±25 % jitter, never before a `Retry-After`). One request of a kind is
-    in flight at a time: the caller marks it with `start` and ends it with `ok` or `failed`."""
+    in flight at a time: the caller marks it with `start` and ends it with `ok` or `failed`. A back-off ends only with a
+    success of the same kind (`ok`): an event (`soon`) never shortens it. `floor`, shared with the other kinds, holds every
+    one of them until a `Retry-After` expires."""
 
-    def __init__(self, bounds, ceiling: int, jitter=None):
+    def __init__(self, bounds, ceiling: int, jitter=None, floor: Floor | None = None):
+        self.floor = floor if floor is not None else Floor()
         self.bounds = bounds
         self.interval = bounds[2]
         self.ceiling = ceiling
@@ -632,7 +718,7 @@ class Pace:
         self.interval = clamp(seconds, self.bounds)
 
     def due(self, now: float) -> bool:
-        return not self.busy and now >= self.next_at
+        return not self.busy and now >= self.next_at and not self.floor.holds(now)
 
     def start(self) -> None:
         self.busy = True
@@ -651,7 +737,9 @@ class Pace:
     def failed(self, now: float, retry_after=None) -> None:
         self.busy = False
         self.failures += 1
-        wait = min(self.ceiling, self.interval * math.pow(2, self.failures))
+        wait = min(self.ceiling, self.interval * math.pow(2, min(self.failures, MAX_DOUBLINGS)))
         wait *= 0.75 + 0.5 * self.jitter()
-        floor = _int(retry_after, 1, 600)
+        floor = retry_after if _int(retry_after, 1, 1 << 30) is not None else None
+        floor = min(floor, RETRY_AFTER_MAX) if floor else None
+        self.floor.hold(now, floor)
         self.next_at = now + max(wait, floor or 0)

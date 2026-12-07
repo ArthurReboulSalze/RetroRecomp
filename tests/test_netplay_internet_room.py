@@ -159,6 +159,27 @@ class LoopbackInternetRoomTests(unittest.TestCase):
         finally:
             host.close()
 
+    def test_an_online_watch_pass_names_the_member_and_keeps_it_watching_over_a_real_link(self):
+        """Review B4 end to end: the guest types « Mallory » and shows the pass of Lucas's watch ask."""
+        events = []
+        host = lan_transport.RoomHost('127.0.0.1', 0, SECRET, 4, name='Arthur', tests=True, internet=True, on_event=events.append)
+        port = host.open()
+        try:
+            passcode = bytes(range(16))
+            host.admit(passcode, 'Lucas', 'watch', 'ab' * 8, auto=True)
+            key = internet_key.format_key(port, SECRET, '127.0.0.1', tests=True)
+            guest = lan_transport.RoomGuest(internet_key.parse_key(key, tests=True), 'Mallory', tests=True, passcode=passcode)
+            guest.connect()
+            deadline = time.monotonic() + 20.0
+            while not any(event.get('event') == 'listed' for event in list(events)) and time.monotonic() < deadline:
+                threading.Event().wait(0.05)
+            joined = [event for event in list(events) if event.get('event') == 'joined']
+            self.assertEqual([event['name'] for event in joined], ['Lucas'], events)
+            self.assertIn(joined[0]['guest'], host.lobby.watch_only)
+            guest.close()
+        finally:
+            host.close()
+
 
 if __name__ == '__main__':
     unittest.main()

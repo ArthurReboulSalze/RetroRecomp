@@ -5,8 +5,15 @@ names a socket.
 * The ping probe of a Public room (`ping_probe`): while the converter says the room is published Public (`answer_probes`),
   a well-formed PROBE on the room's UDP port gets its 13-byte ECHO, at most `ping_probe.RATE` a second in all. Otherwise a
   probe is dropped and counted, like any stranger's datagram.
+* Members let in from the list (`admit`, review B4 of 7 Dec 2026): each accepted ask gets its own pass, sealed with the
+  room's key for that asker alone (internet_key.online_payload). The member shows it in its HELLO; the room then names it
+  by the pseudonym of the account that asked, whatever name it typed, and a pass given to WATCH makes it watch only. A pass
+  is used once. Once the room has let anyone in to watch without the host's click (an automatic Public answer, `auto`), the
+  room's key is no longer only in the hands the host chose: from then on a member with no pass of a player's also watches
+  only. A member who watches only is seated by the host's explicit invite alone (`lobby_watch_only` off, or « let in »
+  during a match), never by its own name or the host's next launch.
 * Members admitted to watch (`lobby_watch_only`): the lobby never seats them and ignores their « Ready » until the host
-  invites them; the roster shows them watching. The host's side only: no message changes.
+  invites them; the roster shows them watching.
 * The max ping at entry: with `set_max_ping(ms)`, each member that joins is measured on the lobby's own PINGs (the host sends
   one every two seconds, the member answers PONG). After `PING_SAMPLES` answers, a median above the room's max gets a
   REJECT_PING carrying the figure, and the member leaves the room; the player is told the number. A member is measured
@@ -19,6 +26,8 @@ import statistics
 from . import control, ping_probe
 
 PING_SAMPLES = 3
+PASSES_KEPT = 32                    # passes not used yet (the room's own cap of 10 pending asks, many times over)
+PASS_LIFE = 900.0                   # seconds: an ask lives 60 s (240 at « slower »); the pass outlives it, then goes
 MAX_RTT_MS = 10000                  # a PONG later than this is not one of ours (or a broken one): not a sample
 MAX_PINGS = (10, 1000)              # the online list's ping_max_ms (online_list.PING_MS)
 
@@ -29,6 +38,34 @@ class HostOnline:
     _probes = None
     max_ping_ms = None
     _max_ping_since = 0.0
+    _passes = None                  # pass -> (pseudonym, role, tag, when)
+    guarded = False                 # a watch ask was answered without the host's click: no pass, no seat
+
+    def admit(self, passcode: bytes, name: str, role: str, tag: str, auto: bool = False) -> bool:
+        """The converter accepted an online ask: `passcode` (internet_key.PASS_BYTES) lets ONE member in as `name` (the
+        asking account's pseudonym), to play or to watch (`role`). `auto`: the answer was given without the host's click."""
+        if not isinstance(passcode, bytes) or len(passcode) != control.PASS_BYTES or role not in ('play', 'watch'):
+            return False
+        with self._lock:
+            now = self._clock()
+            passes = self._passes = {key: value for key, value in (self._passes or {}).items()
+                                     if now - value[3] < PASS_LIFE}
+            while len(passes) >= PASSES_KEPT:
+                del passes[next(iter(passes))]
+            passes[bytes(passcode)] = (control.display_name(name, '?'), role, tag if isinstance(tag, str) else '', now)
+            if auto:
+                self.guarded = True
+        return True
+
+    def _let_in_by(self, passcode: bytes):
+        """(name, watch only, tag) for a HELLO's pass: the ask's pseudonym and role when the pass is one of ours (it is then
+        used up), else (None, the room's guard, None)."""
+        with self._lock:
+            entry = (self._passes or {}).pop(bytes(passcode), None) if passcode else None
+            if entry is None or self._clock() - entry[3] >= PASS_LIFE:
+                return None, self.guarded, None
+        name, role, tag, _when = entry
+        return name, role == 'watch', tag or None
 
     def answer_probes(self, on: bool) -> None:
         """The converter published the room Public (on) or stopped (off)."""
@@ -57,10 +94,7 @@ class HostOnline:
         if echo is None:
             self._counters.count('probe_dropped')
             return
-        try:
-            self._udp.sendto(echo, source)
-        except OSError:
-            self._counters.count('send_error')
+        self._send_echo(echo, source)          # the transport sends it (lan_transport: the one module with sockets)
 
     def _pong(self, peer, message: control.Pong, now: float) -> None:
         """A member's PONG: one sample of its link while it is measured at entry."""

@@ -12,8 +12,11 @@ and the window is not minimised; a published room lives while the window's Inter
 * the card: « Publish in the online list », off by default and greyed with the reason while the room is not reachable or
   this converter is not signed in; « On request » (the default: the address goes only to the players accepted) or
   « Public » (the address is in the list, visible to anyone who reads it); an optional max ping; spectators in Public;
-* the host is asked « Lucas asks to play » and answers by name; in Public a watch ask is answered alone while a watch slot
-  is free, and the member who arrives under that name only watches until the host invites it (`lobby_watch_only`).
+* the host is asked « Lucas asks to play » and answers by name (accept, refuse, or refuse and block that account); in Public
+  a watch ask is answered alone while a watch slot is free. Each accepted ask gets its own pass, sealed with the room's key
+  for that asker alone: the room names the member by the asking account's pseudonym and, for a watch ask, lets it watch
+  only, until the host invites it to play (netplay/lan_online, review B4). An account the host blocked is refused without
+  a question; the site learns the block list at the next publish.
 
 Nothing from the site is shown but the pseudonym and the game's name, as plain text, after online_list's filter. Threads write
 plain attributes; Tk reads them in its own timer. Nothing here changes a firewall or a system setting.
@@ -31,8 +34,11 @@ from .themes import PALETTE as COLORS
 
 STEP_SECONDS = 0.5
 DRAW_MS = 500
-PING_EVERY = 10.0
+PINGS_AT_ONCE = 16                  # Public rooms probed in one round, one probe per address (review S5)
 REACHABLE = ('upnp', 'ipv6', 'typed', 'site')
+REACHABLE_IPV4 = ('upnp', 'typed', 'site')       # Public needs an IPv4 route (contract §9): the list gives IPv4 addresses only
+PENDING_WATCH = 300.0               # seconds a watch ask, answered yes, counts against the free watch slots until it arrives
+BLOCKED_KEPT = 150                  # online_list.MAX_BLOCKED
 NEEDS = {'forward_needed': 'mp_publish_need_port', 'cgnat': 'mp_publish_need_cgnat', 'probing': 'mp_publish_need_wait',
          'waiting': 'mp_publish_need_wait', None: 'mp_publish_need_wait'}
 ASK_WORDS = {'accepted': 'mp_online_accepted', 'expired': 'mp_online_expired', 'cancelled': 'mp_online_cancelled'}
@@ -52,7 +58,8 @@ class OnlineService:
         from .netplay import online_rooms
         self.rooms = online_rooms
         self.site = site or online_rooms.Site()
-        self.reader = online_rooms.ListReader(public_site or online_rooms.Site(token=lambda: None))
+        # The list's reader carries no token; it holds the same Retry-After as the calls (review B1: a floor for every kind)
+        self.reader = online_rooms.ListReader(public_site or online_rooms.Site(token=lambda: None, floor=self.site.floor))
         self.listing = None
         self.flow = None
         self.shown = False                  # the page is in front and the window is not minimised
@@ -106,13 +113,25 @@ class OnlineService:
         self.flow = self.rooms.AskFlow(self.site, room, role, secrets.token_bytes(32), time.time)
 
     def close(self) -> None:
-        """The window closes: the room withdrawn once (2 s, no retry), the ask forgotten, the thread ended."""
+        """The window closes (or the converter exits): the room withdrawn once (2 s, no retry; this waits for it, so that the
+        converter does not end before it left: review S2), the ask forgotten, the thread ended."""
         self.stop_event.set()
         if self.flow is not None:
             self.flow.cancel()
         listing = self.listing
-        if listing is not None and listing.room is not None:
-            threading.Thread(target=listing.withdraw_now, name='online-withdraw', daemon=True).start()
+        if listing is not None and (listing.room is not None or listing.publish.busy):
+            thread = threading.Thread(target=listing.withdraw_now, name='online-withdraw', daemon=True)
+            thread.start()
+            thread.join(self.rooms.EXIT_TIMEOUT + 0.5)
+
+    def sign_out(self) -> None:
+        """The account signs out: the room withdrawn with the token while it still exists (call it before the token goes;
+        it waits at most 2 s), the ask forgotten. A new publish after a new sign-in starts afresh."""
+        if self.flow is not None:
+            self.flow.cancel()
+        listing, self.listing = self.listing, None
+        if listing is not None:
+            listing.withdraw_now()
 
 
 def measure_ping(address, timeout: float = 1.0) -> int | None:
@@ -141,7 +160,8 @@ class MultiplayerOnline:
     online_drawn = None
     online_pinging = False
     online_ping_at = 0.0
-    online_accepted = None                  # pseudonyms accepted to play or watch: {name: role}
+    online_pending_watch = ()               # when each watch ask answered yes was answered (PENDING_WATCH)
+    online_pass = None                      # (the key, the pass) of an accepted ask, for join_room
     publish_snapshot = None                 # the card's choices, copied on Tk's thread for the listing's thread
 
     # ---- the service ----
@@ -332,20 +352,34 @@ class MultiplayerOnline:
                 button.state(['disabled'])
 
     def online_measure(self):
-        """A Public room's ping: one probe each, at most every PING_EVERY seconds, while the page is shown."""
+        """A Public room's ping, while the page is shown: one probe per address (a list with fifty rooms at one address
+        sends one), at most PINGS_AT_ONCE a round, a round at the list's own `refresh` (review S5). The probes stop as soon
+        as the page is left or the window minimised; the figures of rooms no longer listed are dropped."""
+        service = self.online
+        view = service.reader.view if service is not None else None
         now = time.monotonic()
-        if self.online_pinging or now - self.online_ping_at < PING_EVERY:
+        if view is None or self.online_pinging or now - self.online_ping_at < view.refresh:
             return
-        rooms = [room for room in self.online_visible_rooms()[0] if room.public and room.address]
-        if not rooms:
+        listed = {room.room for room in view.rooms}
+        for room in [key for key in service.pings if key not in listed]:
+            service.pings.pop(room, None)
+        targets = {}
+        for room in self.online_visible_rooms()[0]:
+            if room.public and room.address:
+                targets.setdefault(room.address, []).append(room.room)
+        if not targets:
             return
         self.online_pinging, self.online_ping_at = True, now
-        pings = self.online.pings
+        pings = service.pings
 
         def work():
             try:
-                for room in rooms[:50]:
-                    pings[room.room] = measure_ping(room.address)
+                for address, rooms in list(targets.items())[:PINGS_AT_ONCE]:
+                    if not service.shown:
+                        break
+                    figure = measure_ping(address)
+                    for room in rooms:
+                        pings[room] = figure
             finally:
                 self.online_pinging = False
         threading.Thread(target=work, name='online-ping', daemon=True).start()
@@ -378,14 +412,18 @@ class MultiplayerOnline:
             found = flow.invitation
             ipv4 = next((a for a in found.addresses if ':' not in a), None)
             ipv6 = next((a for a in found.addresses if ':' in a), None)
-            pseudonym = self.online_pseudonym()
-            if pseudonym:
-                self.name.set(pseudonym)
+            key = internet_key.format_key(found.port, found.secret, ipv4=ipv4, ipv6=ipv6, tests=flow.tests)
+            # The host's room names this member by the account's pseudonym (the pass says which ask let it in): the name
+            # typed on this PC is left as it is (review N7).
+            self.online_pass = (key, flow.passcode)
             self.mode.set('internet')
             self.show('join')
             self.join_by.set('key')
-            self.invite.set(internet_key.format_key(found.port, found.secret, ipv4=ipv4, ipv6=ipv6, tests=flow.tests))
+            self.invite.set(key)
             self.join_room()
+            if self.role != 'guest':            # the join did not start: the room's key does not stay in the field
+                self.invite.set('')
+                self.online_pass = None
 
     @staticmethod
     def online_pseudonym() -> str:
@@ -435,7 +473,8 @@ class MultiplayerOnline:
         self.publish_apply()
 
     def publish_reason(self, model) -> str | None:
-        """Why this room cannot be published, as an interface key; None when it can."""
+        """Why this room cannot be published, as an interface key; None when it can. Public needs an IPv4 route: the list
+        gives IPv4 addresses only, so a room reachable over IPv6 alone is offered « On request » (review S1)."""
         if self.role != 'host' or model is None or not model.internet or model.room != 'open':
             return 'mp_publish_need_internet'
         if not self.online_pseudonym():
@@ -444,7 +483,14 @@ class MultiplayerOnline:
             return 'mp_publish_need_firewall'
         if model.reach not in REACHABLE or not model.key:
             return NEEDS.get(model.reach, 'mp_publish_need_wait')
+        if self.publish_kind.get() == 'public' and not self.publish_ipv4(model):
+            return 'mp_publish_need_ipv4'
         return None
+
+    @staticmethod
+    def publish_ipv4(model) -> bool:
+        public = getattr(model, 'public', None)
+        return model.reach in REACHABLE_IPV4 and isinstance(public, str) and bool(public) and ':' not in public
 
     def publish_changed(self):
         if self.publish_on.get() and self.publish_kind.get() == 'public' and not messagebox.askyesno(
@@ -477,7 +523,7 @@ class MultiplayerOnline:
         on = bool(self.publish_on.get()) and self.publish_reason(model) is None
         self.publish_snapshot = {'on': on, 'public': self.publish_kind.get() == 'public', 'watch': bool(self.publish_watch.get()),
                                  'ping': self.publish_ping_ms(), 'late': bool(getattr(self, 'late_view', {}).get('offered')),
-                                 'blocked': tuple(getattr(self.app, 'online_blocked', ()) or ())}
+                                 'blocked': self.online_blocked(), 'pending': self.online_pending()}
         return on
 
     def publish_describe(self):
@@ -498,6 +544,7 @@ class MultiplayerOnline:
         free = max(0, seats - playing) if phase == 'lobby' else vacant
         public = choices['public']
         slots = 8 if public and choices['watch'] else 0
+        watching = min(slots, watching + choices.get('pending', 0))     # answered yes, not arrived yet (review N8)
         if free == 0 and watching >= slots:
             return None                     # nothing to offer: the room is withdrawn at once
         converter = '.'.join(str(n) for n in (game.get('converter') or (0, 0, 0))[:3])
@@ -537,50 +584,120 @@ class MultiplayerOnline:
 
     def online_heard(self, ask):
         # (Tk's thread: publish_describe reads only the snapshot, so it may be called here too)
-        """An ask for this PC's published room: a play ask is put to the host by name; in Public a watch ask is answered
-        alone while a watch slot is free."""
+        """An ask for this PC's published room. An account the host blocked is refused without a question. A play ask is put
+        to the host by name (accept, refuse, refuse and block); in Public a watch ask is answered alone while a watch slot
+        is free (an answer without the host's click: the room then guards its seats, lan_online)."""
         listing = self.online.listing if self.online is not None else None
         controller = self.controller
         if listing is None or listing.room is None or controller is None:
             return
-        accept = False
-        if ask.role == 'watch':
+        if ask.tag in self.online_blocked():
+            self.online_answer(listing, controller, ask, False)
+            return
+        auto = ask.role == 'watch'
+        if auto:
+            self.publish_copy(controller.model)
             fields = self.publish_describe()
             accept = bool(fields) and fields.get('kind') == 'public' and fields.get('watching', 0) < fields.get('spectators', 0)
         else:
-            accept = messagebox.askyesno(self.tr('mp_online_card'), self.tr('mp_online_ask_play', name=ask.name),
-                                         parent=self.window, default='no')
-        self.online_answer(listing, controller, ask, accept)
+            choice = self.online_question(ask.name)
+            if choice == 'block':
+                self.online_block(ask.tag)
+            accept = choice == 'accept'
+        self.online_answer(listing, controller, ask, accept, auto)
 
-    def online_answer(self, listing, controller, ask, accept):
+    def online_question(self, name) -> str:
+        """« Lucas asks to play »: 'accept', 'refuse' or 'block' (refuse, and refuse that account from now on)."""
+        bg = self.page_bg()
+        dialog = tk.Toplevel(self.window)
+        dialog.title(self.tr('mp_online_card'))
+        dialog.transient(self.window)
+        dialog.configure(bg=bg)
+        choice = ['refuse']
+
+        def answer(value):
+            choice[0] = value
+            dialog.destroy()
+        self.label(dialog, text=self.tr('mp_online_ask_play', name=name), bg=bg, wrap=380).pack(anchor='w', padx=16, pady=(16, 10))
+        row = tk.Frame(dialog, bg=bg)
+        row.pack(fill='x', padx=16, pady=(0, 14))
+        ttk.Button(row, text=self.tr('mp_online_accept'), style='MpGold.TButton', command=lambda: answer('accept')).pack(side='left')
+        ttk.Button(row, text=self.tr('mp_online_refuse'), style='MpSoft.TButton',
+                   command=lambda: answer('refuse')).pack(side='left', padx=(8, 0))
+        ttk.Button(row, text=self.tr('mp_online_refuse_block'), style='MpGhostBg.TButton',
+                   command=lambda: answer('block')).pack(side='left', padx=(8, 0))
+        dialog.protocol('WM_DELETE_WINDOW', lambda: answer('refuse'))
+        try:
+            dialog.grab_set()
+        except tk.TclError:
+            pass
+        self.window.wait_window(dialog)
+        return choice[0]
+
+    def online_answer(self, listing, controller, ask, accept, auto=False):
+        """The answer to one ask. Accepted: a pass for this ask alone (internet_key.online_payload), told to the room first
+        (lan_online.admit, with the account's pseudonym, the role and its tag), then sealed with the room's key for the
+        asker's public key."""
         from .netplay import internet_key, online_list
         if not accept:
             listing.answer(ask.ask, online_list.answer_body(accept=False, reason='refused'))
             return
+        passcode = secrets.token_bytes(internet_key.PASS_BYTES)
         try:
-            payload = internet_key.key_payload(controller.model.key, controller.model.tests)
+            payload = internet_key.online_payload(controller.model.key, passcode, controller.model.tests)
         except Exception:
             payload = None
         sealed = online_list.seal_key(listing.room, ask.ask, ask.pubkey, payload, secrets.token_bytes(32)) if payload else None
-        if sealed is None:
+        worker = getattr(controller, 'worker', None)
+        if sealed is None or worker is None:
             listing.answer(ask.ask, online_list.answer_body(accept=False, reason='closed'))
             return
-        self.online_accepted = dict(self.online_accepted or {})
-        self.online_accepted[ask.name] = ask.role
+        worker.call('online_admit', **{'pass': passcode.hex()}, pseudonym=ask.name, role=ask.role, tag=ask.tag, auto=auto)
+        if ask.role == 'watch':
+            self.online_pending_watch = tuple(self.online_pending_watch) + (time.monotonic(),)
         listing.answer(ask.ask, online_list.answer_body(accept=True, sealed=sealed))
 
-    def online_members(self, model):
-        """A member arriving under a pseudonym accepted to WATCH only watches until the host invites it (the host's side
-        only: the name is the member's own word, so this decides nothing a host could not change)."""
-        accepted = self.online_accepted
-        worker = getattr(self.controller, 'worker', None)
-        if not accepted or worker is None:
+    def online_pending(self) -> int:
+        """Watch asks answered yes in the last PENDING_WATCH seconds whose member has not arrived (review N8)."""
+        now = time.monotonic()
+        recent = tuple(when for when in self.online_pending_watch if now - when < PENDING_WATCH)
+        self.online_pending_watch = recent
+        controller = self.controller
+        arrived = len(getattr(getattr(controller, 'model', None), 'listed', {}) or {}) if controller is not None else 0
+        return max(0, len(recent) - arrived)
+
+    # ---- the host's block list (review S4) ----
+
+    def online_blocked(self) -> tuple:
+        blocked = getattr(self.app, 'online_blocked', ()) or ()
+        return tuple(tag for tag in blocked if isinstance(tag, str))[-BLOCKED_KEPT:]
+
+    def online_block(self, tag) -> None:
+        """Blocks an account (its tag for this host's rooms): asked again, it is refused without a question; the site learns
+        it at the room's next publish. Kept in the converter's preferences (the most recent BLOCKED_KEPT)."""
+        from .netplay import online_list
+        if not online_list._match(tag, online_list.TAG):
             return
-        from .netplay import control
-        for player in model.players:
-            guest, name = player.get('guest'), player.get('name') or ''
-            for pseudonym, role in list(accepted.items()):
-                if guest and name.startswith(control.display_name(pseudonym, '?')):
-                    del accepted[pseudonym]
-                    if role == 'watch':
-                        worker.call('lobby_watch_only', guest=int(guest), on=True)
+        blocked = [item for item in self.online_blocked() if item != tag] + [tag]
+        remember = getattr(self.app, 'remember_online_blocked', None)
+        if remember is not None:
+            remember(blocked[-BLOCKED_KEPT:])
+        else:
+            self.app.online_blocked = tuple(blocked[-BLOCKED_KEPT:])
+
+    def online_listed(self) -> dict:
+        """guest -> tag of the members this room let in from the online list (the host's « Block »)."""
+        model = getattr(self.controller, 'model', None) if self.controller is not None else None
+        return dict(getattr(model, 'listed', {}) or {})
+
+    def online_block_member(self, guest, name) -> None:
+        tag = self.online_listed().get(guest)
+        if tag and messagebox.askyesno(self.tr('mp_online_card'), self.tr('mp_online_block_confirm', name=name),
+                                       parent=self.window, default='no'):
+            self.online_block(tag)
+
+    def invite_to_play(self, guest) -> None:
+        """The host invites a member who watches only to play (the lobby's « Invite to play »)."""
+        invite = getattr(self.controller, 'invite_to_play', None)
+        if invite is not None and self.role == 'host':
+            invite(guest)

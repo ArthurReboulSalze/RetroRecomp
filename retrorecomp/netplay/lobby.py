@@ -349,12 +349,17 @@ class HostLobby:
 
     # ---- the room's comings and goings ----
 
-    def joined(self, guest: int, name: str, now: float) -> list:
-        """A guest said HELLO: it gets the roster and the pick at once, the others in the next roster."""
+    def joined(self, guest: int, name: str, now: float, watch_only: bool = False) -> list:
+        """A guest said HELLO: it gets the roster and the pick at once, the others in the next roster. `watch_only`: let in
+        from the online list to watch (lan_online), it watches from its first roster."""
         if guest in self._members or len(self._order) + 1 >= self.capacity + control.MAX_WATCHERS:
             return []
         member = self._members[guest] = _Member(name, now)
         member.check = CHECK_ASKING if self.game is not None else CHECK_NONE
+        if watch_only:
+            self.watch_only.add(guest)
+            if self.phase == PHASE_LOBBY:
+                member.role = control.ROLE_WATCHING
         if self.phase != PHASE_LOBBY:
             member.role = control.ROLE_WAITING          # arrived during a match: nothing happens without the host's click
         self._order.append(guest)
@@ -457,6 +462,7 @@ class HostLobby:
     def letting_in(self, guest: int) -> None:
         member = self._members.get(guest)
         if member is not None:
+            self.watch_only.discard(guest)              # the host's explicit invite: it plays from now on
             member.role, member.asked = control.ROLE_JOINING, control.ASK_NONE
             self._touch()
 
