@@ -324,8 +324,16 @@ class RoundButton(tk.Canvas):
         self.caption_width = caption_width or self.d + 80
         self.caption_colour = caption_colour
         width = max(self.d + self.margin * 2, self.caption_width)
-        super().__init__(parent, width=width, height=self.d + self.margin + self.unit * 11 + 58, bg=bg, highlightthickness=0,
-                         takefocus=1)
+        super().__init__(parent, width=width, height=self.d + self.margin, bg=bg, highlightthickness=0, takefocus=1)
+        self.fonts = {}                  # Tk fonts by (family, pixels), measured, made once
+        # The room never jumps between states: room for two lines of the word and three of the caption, whatever is shown
+        from .ui_fonts import MONO_FAMILY
+        # (a word wraps only at its smallest size, word_font: one line at the largest, or two at the smallest)
+        word_room = max(self.tk_font(MONO_FAMILY, self.unit * 9).metrics('linespace'),
+                        2 * self.tk_font(MONO_FAMILY, self.unit * 7).metrics('linespace'),
+                        2 * self.tk_font(self.font, self.unit * 6).metrics('linespace'))
+        caption_line = self.tk_font(self.font, 9, points=True).metrics('linespace')
+        self.configure(height=self.margin + self.d + self.unit + word_room + 6 + 3 * caption_line + 4)
         self.picture = None
         self.state_ = dict(look='grey', icon='wait', text='', caption='')
         self.focused = False
@@ -361,11 +369,25 @@ class RoundButton(tk.Canvas):
             self.state_ = new
             self.draw()
 
+    def tk_font(self, family, size, points=False):
+        from tkinter import font as tkfont
+        key = (family, size, points)
+        if key not in self.fonts:
+            self.fonts[key] = tkfont.Font(root=self, family=family, size=size if points else -size,
+                                          weight='normal' if points else 'bold')
+        return self.fonts[key]
+
     def word_font(self, word):
+        """The word's font: the pixel font (Latin) or the window's (other scripts), one size smaller at a time until the word
+        holds on one line (the interface specialist, 7 Dec 2026: « JE SUIS PRÊT » ran into the caption); it wraps only below."""
         from .ui_fonts import MONO_FAMILY
-        if latin(word):
-            return (MONO_FAMILY, -self.unit * 9, 'bold')
-        return (self.font, -self.unit * 7, 'bold')
+        family, sizes = (MONO_FAMILY, (9, 8, 7)) if latin(word) else (self.font, (7, 6))
+        room = self.caption_width - 8
+        for size in sizes:
+            font = self.tk_font(family, self.unit * size)
+            if font.measure(word) <= room:
+                return font
+        return font
 
     def draw(self):
         from .themes import PALETTE
@@ -380,8 +402,10 @@ class RoundButton(tk.Canvas):
         top = self.margin + self.d + self.unit
         self.create_text(cx, top, text=word, fill=word_colour, font=self.word_font(word), width=self.caption_width - 8,
                          justify='center', anchor='n', tags=('label',))
-        self.create_text(cx, top + self.unit * 11 + 6, text=caption, fill=self.caption_colour or PALETTE['muted'],
-                         font=(self.font, 9), width=self.caption_width - 8, justify='center', anchor='n', tags=('caption',))
+        below = self.bbox('label')
+        self.create_text(cx, (below[3] if below else top) + 6, text=caption, fill=self.caption_colour or PALETTE['muted'],
+                         font=self.tk_font(self.font, 9, points=True), width=self.caption_width - 8, justify='center',
+                         anchor='n', tags=('caption',))
         self.configure(cursor='hand2' if self.pressable else '')
 
     def texts(self):

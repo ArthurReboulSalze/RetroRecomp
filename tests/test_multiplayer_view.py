@@ -1154,6 +1154,38 @@ class PixelButtonTests(unittest.TestCase):
         self.assertEqual(shown_word('Запустить'), 'Запустить', 'the font subsets hold the catalogue\'s own characters')
         self.assertEqual(shown_word('準備OK'), '準備OK')
 
+    def test_no_word_runs_into_its_caption_in_any_language_or_state(self):
+        """The interface specialist's check (7 Dec 2026): « JE SUIS PRÊT », « IN THE MATCH », « ICH BIN BEREIT » wrapped into the
+        caption, and a 3-line Japanese caption ran past the canvas. Every language, every state the room shows, at 100 % and
+        150 % (Linux): the word above its caption, the caption inside the canvas, and one height for every state."""
+        try:
+            root = tk.Tk()
+        except tk.TclError:
+            self.skipTest('no display')
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        from retrorecomp import ui_fonts
+        from retrorecomp.i18n import LANGUAGES
+        from retrorecomp.rounded_ui import RoundButton
+        ui_fonts.load_fonts()
+        states = (('gold', 'play', 'mp_launch', 'mp_go_note'), ('gold', 'tick', 'mp_ready_go', 'mp_ready_note'),
+                  ('green', 'tick', 'mp_ready_on', 'mp_ready_cancel_note'), ('refused', 'stop', 'mp_blocked', 'mp_ready_blocked'),
+                  ('grey', 'play', 'mp_state_playing', 'mp_launch_wait_ready'))
+        for diameter in (132, 198):
+            for language in LANGUAGES:
+                button = RoundButton(root, diameter=diameter, bg='#2a2a2a', font=ui_fonts.family(language),
+                                     caption_width=190 * diameter // 132)
+                height = int(button['height'])
+                for look, icon, word, caption in states:
+                    button.set(look=look, icon=icon, text=tr(word, language), caption=tr(caption, language, names='ThinkPad'))
+                    root.update_idletasks()
+                    label, under = button.bbox('label'), button.bbox('caption')
+                    where = (diameter, language, word)
+                    self.assertLessEqual(label[3], under[1], where)
+                    self.assertLessEqual(under[3], height, where)
+                    self.assertEqual(int(button['height']), height, 'the room never jumps between states')
+                button.destroy()
+
     def test_only_a_press_on_the_face_of_a_pressable_state_counts(self):
         try:
             root = tk.Tk()
