@@ -1,7 +1,7 @@
 # Mega-CD / Sega CD
 
 **Experimental and in development** (`megacd`, from 2 December 2026): discs and BIOS files are identified, and a **developer** can convert a disc into an
-executable that plays in a window. **No installation lists the machine**. The owner has played converted discs (7 December 2026): that is his impression, not a measured validation of a whole game. This page says what the machine
+executable that plays in a window. **No installation lists the machine**. The owner has played converted discs (7 December 2026): that is an impression, not a measured validation of a whole game. This page says what the machine
 converts, by which route, what was checked and what is not decided. Licences: [segacdrecomp.md](../licenses/segacdrecomp.md).
 
 ## 1. What is converted and what is not
@@ -332,12 +332,12 @@ middle value of the three. **No real console was measured and nobody has listene
 | Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US and European discs |
 | A European and a Japanese disc | three European discs converted; Japanese discs start with a Mega-CD 2 JP BIOS, the first model is a stated limit (above) |
 | Native Z80 | done; one game exported with it (Snatcher, US) |
-| Each sound source compared with MAME; proportions chosen | done; the owner heard the discs he played (7 December 2026), no console was measured |
+| Each sound source compared with MAME; proportions chosen | done; the owner heard the discs played (7 December 2026), no console was measured |
 | Quick states, multiplayer snapshot and digest, six-button pad | done; no match played |
 | Speed measured | next, on a quiet PC |
 | Reset keeping the disc's state, light guns, mouse, RAM cartridge, per-game profiles, the features the other machines have | after it |
 | Linux | built and checked on one game under WSL Debian (below); nothing played there, no other distribution |
 
 **The five measures, kept apart.** Native code: measured on the routes above only; a route that goes further meets code no run observed, which is interpreted and counted. CPU fidelity: equality with the same engine's interpreter, not
-exactness; independent vectors to run. Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), his impression only; no route reaches the end of a game. Physical
+exactness; independent vectors to run. Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), an impression only; no route reaches the end of a game. Physical
 latency: not measured.
