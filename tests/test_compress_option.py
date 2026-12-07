@@ -68,7 +68,7 @@ class UncompressedPublicationTests(unittest.TestCase):
     def test_no_packer_runs_the_file_is_untouched_and_the_notice_goes_to_the_log(self):
         before = self.built.read_bytes()
         log = []
-        with patch('retrorecomp.packing.subprocess.run', side_effect=no_upx), \
+        with patch('retrorecomp.packing._run_registered', side_effect=no_upx), \
                 patch('retrorecomp.packing.compact_windows', side_effect=no_upx), \
                 patch('retrorecomp.packing.compact_linux', side_effect=no_upx):
             outcome = packing.compact_executable(self.built, log.append)
@@ -80,7 +80,7 @@ class UncompressedPublicationTests(unittest.TestCase):
 
     def test_without_a_log_the_notice_goes_to_stderr_once(self):
         stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr), patch('retrorecomp.packing.subprocess.run', side_effect=no_upx):
+        with contextlib.redirect_stderr(stderr), patch('retrorecomp.packing._run_registered', side_effect=no_upx):
             packing.compact_executable(self.built)
         self.assertEqual(stderr.getvalue().count(packing.UNCOMPRESSED_NOTICE), 1)
 
@@ -96,7 +96,7 @@ class UncompressedPublicationTests(unittest.TestCase):
         target = self.root / 'out' / 'Game.exe'
         target.parent.mkdir()
         log = []
-        with patch('retrorecomp.packing.subprocess.run', side_effect=no_upx):
+        with patch('retrorecomp.packing._run_registered', side_effect=no_upx):
             pending = publish_executable(self.built, target, start_worker=False, compact=True, emit=log.append)
         self.assertFalse(pending)
         self.assertEqual(target.read_bytes(), self.built.read_bytes())
@@ -105,7 +105,7 @@ class UncompressedPublicationTests(unittest.TestCase):
     def test_the_report_says_unpacked_and_why(self):
         unpacked = packing.file_identity(self.built)
         target = self.root / 'Game.exe'
-        with patch('retrorecomp.packing.subprocess.run', side_effect=no_upx):
+        with patch('retrorecomp.packing._run_registered', side_effect=no_upx):
             publish_executable(self.built, target, start_worker=False, compact=True, emit=lambda text: None)
         record = packing.packing_record(unpacked, target)
         self.assertIs(record['packed'], False)
@@ -122,7 +122,7 @@ class UncompressedPublicationTests(unittest.TestCase):
     def test_the_gate_g5_copy_is_delivered_unpacked_without_packing(self):
         copy = self.root / 'packed-game.exe'
         said = []
-        with patch('retrorecomp.packing.subprocess.run', side_effect=no_upx):
+        with patch('retrorecomp.packing._run_registered', side_effect=no_upx):
             delivered = deliver_packed(self.built, copy, 'Test', said.append)
         self.assertEqual(delivered.kind, 'unpacked')
         self.assertEqual(delivered.notice, {'notice': packing.UNCOMPRESSED_NOTICE})

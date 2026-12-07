@@ -69,29 +69,67 @@ _LISTENERS: list = []
 
 _RESUMED = threading.Event()
 _RESUMED.set()
+_PAUSES = 0                        # the pauses that hold now (a count: a second one never opens the first)
 _PAUSED_TOTAL = 0.0                # seconds paused before the present pause
 _PAUSED_SINCE: float | None = None
+_PARKED: dict = {}                 # what waits for the resume: a conversion's recorder (or a thread) -> its waiting threads
 
 
 def pause() -> None:
     """The window's Pause: no conversion starts, no phase begins (see the module's docstring)."""
-    global _PAUSED_SINCE
+    global _PAUSED_SINCE, _PAUSES
     with _LOCK:
+        _PAUSES += 1
         if _PAUSED_SINCE is None:
             _PAUSED_SINCE = time.monotonic()
-    _RESUMED.clear()
+        _RESUMED.clear()
 
 
-def resume() -> None:
-    """The window's Resume: what waited goes on at once."""
-    global _PAUSED_TOTAL, _PAUSED_SINCE
+def resume(every: bool = False) -> None:
+    """The window's Resume: what waited goes on at once, once the last pause that holds ends (`every`: all of them, for the
+    exit paths)."""
+    global _PAUSED_TOTAL, _PAUSED_SINCE, _PAUSES
     with _LOCK:
+        _PAUSES = 0 if every else max(0, _PAUSES - 1)
+        if _PAUSES:
+            return
         if _PAUSED_SINCE is not None:
             _PAUSED_TOTAL += time.monotonic() - _PAUSED_SINCE
             _PAUSED_SINCE = None
-    _RESUMED.set()
+        _RESUMED.set()
     with _ADMISSION:
         _ADMISSION.notify_all()
+
+
+def _conversion_key():
+    """Which conversion the calling thread works for: its timings recorder (a pool worker shares it), else the thread."""
+    from . import timings
+    recorder = timings.current()
+    return recorder if recorder is not None else threading.get_ident()
+
+
+@contextlib.contextmanager
+def parked():
+    """Around a wait that holds a conversion still while paused: the gate below, a step's wait on a registered (suspended)
+    process, a pipe worker's answer. `held()` counts the conversions with such a wait."""
+    key = _conversion_key()
+    with _LOCK:
+        _PARKED[key] = _PARKED.get(key, 0) + 1
+    try:
+        yield
+    finally:
+        with _LOCK:
+            left = _PARKED[key] - 1
+            if left:
+                _PARKED[key] = left
+            else:
+                del _PARKED[key]
+
+
+def held() -> tuple[int, int]:
+    """(conversions counted now, those of them waiting for the resume): the window says « Paused » only when they are equal."""
+    with _LOCK:
+        return _RUNNING, sum(1 for key in _PARKED if not isinstance(key, int))
 
 
 def paused() -> bool:
@@ -113,7 +151,8 @@ def wait_resumed() -> None:
 def _wait_resumed() -> None:
     """A conversion's phase starting while paused waits here (never the main thread: the window asks the budget too)."""
     if not _RESUMED.is_set() and threading.current_thread() is not threading.main_thread():
-        _RESUMED.wait()
+        with parked():
+            _RESUMED.wait()
 
 
 def enter() -> None:
@@ -151,7 +190,8 @@ def share() -> int:
     """The logical CPUs one conversion may use for the phase it starts now."""
     from . import platforms
     _wait_resumed()
-    running = 0 if paused() else _RUNNING        # paused conversions hold no share: their processes are suspended
+    # the window (the main thread) asking while paused: the conversions hold no share, their processes are suspended
+    running = 0 if paused() and threading.current_thread() is threading.main_thread() else _RUNNING
     if running:
         return max(1, platforms.available_cpus() // running)
     budget = platforms._BUILD_BUDGET.get()

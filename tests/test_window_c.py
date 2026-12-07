@@ -253,21 +253,56 @@ class PauseButton(ToolbarWindow):
         self.assertIn(app.tr('resumed_log'), app.log.get('1.0', 'end'))
         self.assertIn(app.tr('tip_pause'), next(h for h in app.tooltips if h.widget is app.pause_button).text())
 
-    def test_stop_and_closing_resume_first_and_a_cancelled_stop_stays_paused(self):
+    def test_stop_sets_the_stop_before_it_resumes_and_a_cancelled_stop_stays_paused(self):
+        """The review's S1: what waited for the resume must see the stop, or a game that never ran starts."""
         app = self.app
         line = self.running_line()
+        for choice in ('wait', 'now'):
+            seen = []
+            real = app.resume_conversions
+            with patch('retrorecomp.conversion_pause._roots', return_value=set()),                     patch('retrorecomp.core.stop_processes') as killed:
+                app.cancel.clear()
+                app.toggle_pause()
+                with patch.object(app, 'stop_dialog', return_value=None):
+                    self.assertFalse(app.stop())                               # closed the dialog: nothing changes
+                self.assertTrue(app.conversions_paused())
+                def resume():
+                    seen.append((app.cancel.is_set(), killed.called))
+                    real()
+                with patch.object(app, 'stop_dialog', return_value=choice), patch.object(app, 'resume_conversions', resume):
+                    self.assertTrue(app.stop())
+            self.assertEqual(seen, [(True, choice == 'now')], choice)         # stopped (and killed) first, then resumed
+            self.assertFalse(app.conversions_paused())
+        self.assertEqual(line.wake.call_count, 2)
+        self.assertEqual(str(app.pause_button.cget('state')), 'disabled')      # after Stop, nothing to pause
+        app.toggle_pause()
+        self.assertFalse(app.conversions_paused())
+
+    def test_closing_the_window_while_paused_asks_and_resumes(self):
+        app = self.app
+        self.running_line()
+        self.addCleanup(setattr, app, 'close_when_idle', False)
         with patch('retrorecomp.conversion_pause._roots', return_value=set()):
             app.toggle_pause()
             with patch.object(app, 'stop_dialog', return_value=None):
-                self.assertFalse(app.stop())                                   # closed the dialog: nothing changes
-            self.assertTrue(app.conversions_paused())
+                app.close()                                                    # the same question as for a running batch
+            self.assertTrue(app.conversions_paused() and not app.close_when_idle)
             with patch.object(app, 'stop_dialog', return_value='wait'):
-                self.assertTrue(app.stop())
+                app.close()
             self.assertFalse(app.conversions_paused())
-            line.wake.assert_called_once()
-            self.assertEqual(str(app.pause_button.cget('state')), 'disabled')    # after Stop, nothing to pause
+            self.assertTrue(app.close_when_idle)
+
+    def test_pausing_until_every_conversion_waits(self):
+        app = self.app
+        self.running_line()
+        with patch('retrorecomp.conversion_pause._roots', return_value=set()),                 patch.object(type(app), 'queue_counts', return_value=(2, 0)):
+            with patch('retrorecomp.core_budget.held', return_value=(2, 1)):
+                app.toggle_pause()
+                self.assertTrue(app.queue_pill_text.startswith(app.tr('pausing_word')))      # one still finishing a step
+            with patch('retrorecomp.core_budget.held', return_value=(2, 2)):
+                app.update_queue_pill()
+                self.assertTrue(app.queue_pill_text.startswith(app.tr('paused_word')))
             app.toggle_pause()
-            self.assertFalse(app.conversions_paused())
 
     def test_the_lines_end_never_leaves_a_pause_behind(self):
         app = self.app
@@ -282,7 +317,8 @@ class PauseButton(ToolbarWindow):
 
     def test_the_words_exist_in_the_eight_languages(self):
         for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
-            for key in ('pause_word', 'resume_word', 'paused_word', 'tip_pause', 'tip_resume', 'paused_log', 'resumed_log'):
+            for key in ('pause_word', 'resume_word', 'paused_word', 'pausing_word', 'tip_pause', 'tip_resume', 'paused_log',
+                        'resumed_log'):
                 self.assertNotEqual(tr(key, code), key, (key, code))
         self.assertEqual(tr('resume_word', 'fr'), 'Reprendre')
 

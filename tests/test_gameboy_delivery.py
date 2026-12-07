@@ -126,7 +126,7 @@ class StateRunTests(unittest.TestCase):
                 seen.append((kwargs['cwd'], (folder / 'datas').exists()))
                 return mock.Mock(returncode=0, stdout='', stderr='')
 
-            with mock.patch('retrorecomp.gameboy_delivery.subprocess.run', fake_run):
+            with mock.patch('retrorecomp.gameboy_delivery._run_registered', fake_run):
                 delivery.launch(folder / 'game.exe', folder, '--limit-frames', 3)
             self.assertEqual(seen, [(folder, False)])                      # gone when the run starts
 

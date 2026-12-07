@@ -110,18 +110,23 @@ def entry_lock(directory: Path, *, timeout: float = 10):
             import fcntl
             acquire = lambda: fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
             release = lambda: fcntl.flock(file, fcntl.LOCK_UN)
-        until = time.monotonic() + max(0, timeout)
-        while True:
-            try:
-                acquire()
-                break
-            except OSError as error:
-                if error.errno not in (errno.EACCES, errno.EAGAIN):
-                    raise
-                remaining = until - time.monotonic()
-                if remaining <= 0:
-                    raise TimeoutError(f'Another conversion is using this library entry: {directory}') from error
-                time.sleep(min(.02, remaining))
+        # The wait skips the time the window's Pause held the conversions (U13): the holder may be a suspended conversion of
+        # this converter. Another converter process waiting on a paused one cannot know it and counts the real time.
+        from .core_budget import parked, paused_seconds
+        clock = lambda: time.monotonic() - paused_seconds()
+        until = clock() + max(0, timeout)
+        with parked():
+            while True:
+                try:
+                    acquire()
+                    break
+                except OSError as error:
+                    if error.errno not in (errno.EACCES, errno.EAGAIN):
+                        raise
+                    remaining = until - clock()
+                    if remaining <= 0:
+                        raise TimeoutError(f'Another conversion is using this library entry: {directory}') from error
+                    time.sleep(min(.02, max(remaining, .001)))
         try:
             yield
         finally:

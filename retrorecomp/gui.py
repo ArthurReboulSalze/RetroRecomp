@@ -628,7 +628,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         if self.busy:
             # A recompile chosen on the closing card runs to its end first;
             # otherwise closing means stopping now, once confirmed.
-            if not self.closing_after_recompile and not self.cancel.is_set() and not self.stop():
+            if self.closing_after_recompile:
+                self.resume_conversions()       # the recompile chosen on the closing card runs to its end: never paused
+            elif not self.cancel.is_set() and not self.stop():
                 return
             self.close_when_idle = True
             return
@@ -1008,4 +1010,9 @@ def launch(update_error: str | None = None):
         app.after(250, lambda: (splash.close(), app.deiconify()))
     else:
         app.deiconify()
-    app.mainloop()
+    try:
+        app.mainloop()
+    finally:
+        # U13: a pause never outlives the window, whatever ended its loop (an exception included; atexit covers the rest)
+        from .conversion_pause import resume_all
+        resume_all()

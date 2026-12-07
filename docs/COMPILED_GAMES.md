@@ -86,9 +86,14 @@ Game memory), Options, updates, credits and **Report a problem** (a plain pictog
 width. In the conversion queue Convert all and Convert stand in a narrow panel at the left of the list, with **Pause**, Stop and Retry
 stacked in a small column beside them; under them a small spinning circle and « 3 running · 7/11 » count the conversions, and the
 window's one information text is just below. The log is never folded: a small handle between the list and it moves the split up and
-down (half and half the first time, remembered afterwards). **Pause** suspends the running conversions' build and validation processes
-(they keep their memory and go on at once with **Resume**, the same button) and starts no new game meanwhile; the time paused
-counts in no step's time limit and in no conversion timing, however long the pause. Stop and closing the window resume first. The cover that goes into an exe is chosen from the right-click menu
+down (half and half the first time, remembered afterwards). **Pause** suspends every process the running conversions started (builds,
+validations, packing, helpers; they keep their memory and go on at once with **Resume**, the same button), and nothing new starts
+meanwhile. The indicator says « Pausing… » while a conversion still finishes a step of its own, then « Paused ». The time paused
+counts in no step's time limit and in no conversion timing, however long the pause (a report says `paused_seconds`). Only the
+conversions' processes are touched, never your games or other programs. Stop and closing the window ask as usual, and stop
+before they resume. If the converter is killed while paused, the frozen processes are ended with it (those conversions are
+lost, nothing was published); on Linux, a kill of the converter's whole process group can leave them stopped until the session
+ends. The cover that goes into an exe is chosen from the right-click menu
 of a row. While games are being reconverted, the last two converter lines appear
 quietly under the status line, beside the same small spinning circle.
 

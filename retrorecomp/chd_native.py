@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from .core import ASSETS, ROOT, ConversionError, run, serialized_setup, toolchain
+from .core import ASSETS, ROOT, ConversionError, core_process, run, serialized_setup, toolchain
 from .platforms import build_executable, cmake_target_args
 
 SOURCE = Path('native') / 'chd_sectors' / 'chd_sectors.c'
@@ -92,6 +92,7 @@ class ChdHunks:
         self._process = subprocess.Popen([str(exe), str(self.path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                          stderr=subprocess.PIPE,
                                          creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+        core_process(self._process)       # within a conversion, the window's Pause and Stop reach it (U13)
         first = self._process.stdout.readline().decode('ascii', 'replace').split()
         if len(first) != 6 or ' '.join(first[:2]) != FORMAT_LINE:
             reason = self._process.stderr.read().decode('utf-8', 'replace').strip() or 'not a CHD'
@@ -113,12 +114,14 @@ class ChdHunks:
         process = self._process
         if process is None or process.poll() is not None:
             raise ChdError(f'{self.path.name}: the CHD reader stopped')
-        process.stdin.write(struct.pack('<I', number))
-        process.stdin.flush()
-        status = process.stdout.read(1)
+        from .core_budget import parked
+        with parked():                      # the window's Pause suspends the reader: this conversion is held meanwhile
+            process.stdin.write(struct.pack('<I', number))
+            process.stdin.flush()
+            status = process.stdout.read(1)
+            data = process.stdout.read(self.header.hunk_bytes) if status == b'\0' else b''
         if status != b'\0':
             raise ChdError(f'{self.path.name}: hunk {number} cannot be read (damaged or truncated CHD)')
-        data = process.stdout.read(self.header.hunk_bytes)
         if len(data) != self.header.hunk_bytes:
             raise ChdError(f'{self.path.name}: the CHD reader stopped in hunk {number}')
         self._cache = (number, data)
@@ -158,3 +161,4 @@ class ChdHunks:
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+        core_process(process, False)

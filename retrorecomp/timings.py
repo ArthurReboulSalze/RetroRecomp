@@ -92,6 +92,7 @@ class Recorder:
         self._clock = clock or _working_clock
         self._owner = threading.get_ident()
         self._started = self._last = self._clock()
+        self._paused_at_start = core_budget.paused_seconds()
         self._seconds: dict[str, float] = {}
         self._stack: list[str] = []
         self._forced = False
@@ -252,6 +253,14 @@ def collapse(name: str) -> None:
 def snapshot() -> dict[str, float] | None:
     recorder = _CURRENT.get()
     return None if recorder is None else recorder.snapshot()
+
+
+def paused_seconds() -> float:
+    """The seconds the window's Pause held the running conversion (0 without a recorder): ``timings`` leave them out already;
+    the batch writes them as ``paused_seconds`` so the report's other time figures (wall seconds of a run, of a conversion) can
+    be told apart."""
+    recorder = _CURRENT.get()
+    return 0.0 if recorder is None else max(0.0, core_budget.paused_seconds() - recorder._paused_at_start)
 
 
 def budget_snapshot() -> dict | None:

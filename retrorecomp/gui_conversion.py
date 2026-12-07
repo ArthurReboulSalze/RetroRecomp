@@ -470,7 +470,8 @@ class ConversionMixin:
             counted = self.tr('queue_pill', count=games) if games else ''
         parts = ([counted] if counted else []) + ([self.tr('queue_pill_covers', count=covers)] if covers else [])
         if self.conversions_paused():
-            parts.insert(0, self.tr('paused_word'))      # U13: the indicator says it first, the circle stands still
+            # U13: « Pausing… » until every conversion waits (its processes suspended, or at a gate), then « Paused »
+            parts.insert(0, self.tr('paused_word' if self.conversions_held() else 'pausing_word'))
         self.show_queue_pill(' · '.join(parts))
 
     # --- Pause (U13, Arthur's Q8; the lead's way of 7 December 2026: conversion_pause, no checkpoint, no stamp) ------------
@@ -487,6 +488,14 @@ class ConversionMixin:
         elif self.busy and getattr(self, 'line', None) is not None and not self.cancel.is_set():
             self.pause_conversions()
 
+    def conversions_held(self):
+        """Every running conversion waits for the resume: the sweep found nothing more to suspend, and each conversion has a
+        thread at a gate or on a suspended process (core_budget.held). Until then the indicator says « Pausing… »."""
+        from . import core_budget
+        pause = getattr(self, 'conversion_pause', None)
+        running, parked = core_budget.held()
+        return pause is not None and pause.settled() and parked >= running
+
     def pause_conversions(self):
         from .conversion_pause import Pause
         self.conversion_pause = Pause()
@@ -495,13 +504,24 @@ class ConversionMixin:
         self.write_log([self.tr('paused_log')])
         self.pause_button_update()
         self.update_queue_pill()
+        self.pause_watch()
+
+    def pause_watch(self):
+        """While paused, the indicator follows « Pausing… » to « Paused » (a conversion finishing a step in Python, a sweep)."""
+        if not self.conversions_paused():
+            return
+        self.update_queue_pill()
+        self.app.after(400, self.pause_watch)
 
     def resume_conversions(self):
         """Resume (the button, Stop, closing the window, the line's end): everything the pause suspended goes on."""
-        pause, self.conversion_pause = getattr(self, 'conversion_pause', None), None
+        pause = getattr(self, 'conversion_pause', None)
         if pause is None:
             return
-        pause.stop()
+        try:
+            pause.stop()
+        finally:
+            self.conversion_pause = None     # dropped only once resumed (the review's N4)
         if getattr(self, 'line', None) is not None:
             self.progress.start()
             self.write_log([self.tr('resumed_log')])
@@ -516,7 +536,9 @@ class ConversionMixin:
         line = getattr(self, 'line', None)
         on = self.conversions_paused() or (line is not None and self.busy and not self.cancel.is_set())
         button.configure(state='normal' if on else 'disabled')
-        self.panel_faces_update()
+        if getattr(self, 'pause_face_shown', None) != self.conversions_paused():
+            self.pause_face_shown = self.conversions_paused()
+            self.panel_faces_update()           # the faces are drawn again only when Pause and Resume change places
 
     def set_controls(self, enabled):
         line = getattr(self, 'line', None)
@@ -570,13 +592,15 @@ class ConversionMixin:
         choice = self.stop_dialog()
         if choice not in ('now', 'wait') or not self.busy:
             return False                # closing the dialog changes nothing: a paused batch stays paused
-        self.resume_conversions()       # stopping now kills processes that run; letting the games finish needs them running
+        # the stop first, the resume after (the review of 7 December 2026, S1): what waited for the resume sees the stop, so no
+        # game that never ran starts; a suspended process is killed as well as a running one
         if choice == 'now' and getattr(self, 'stop_now', None) is not None:
             self.stop_now.set()
         self.cancel.set()
         if choice == 'now':
             from .core import stop_processes
             stop_processes()
+        self.resume_conversions()       # letting the running games finish needs them running
         self.stop_button.configure(state='disabled')
         self.pause_button_update()
         line = getattr(self, 'line', None)
