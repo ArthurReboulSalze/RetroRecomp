@@ -456,6 +456,28 @@ in one process and loads in another that has run no frame, on every authored pro
 the late-join self-test passes on the delay tier and on the rollback tier (3,000 frames: the newcomer's catch-up on this machine takes
 longer than 900), the six damaged images refused. A restart of the match after a late join is the multiplayer specialist's open point.
 
+## Arcade machines: a catalogue is hashed per set (next release)
+
+The eleven arcade catalogues (`assets/*-catalogue.json`: Neo Geo, CPS-1, CPS-2, Konami 68000, Konami GX400, System 16,
+System 18, System 24, System 32, X Board, Y Board) leave the stamps (`stamp_inputs.SLICED_FILES`; Arthur, 7 December 2026).
+Each game's request hashes instead the record of its own set (`retrorecomp/catalogue_record.py`, written by its machine's
+profile as `catalogue`): the set's row, its parent's, the entries of the catalogue's tables they name (boards, mappers,
+switch blocks, Kabuki keys, transitively; a CPS-2 set the CPS-1 boards and mappers it names), and the catalogue's plain values
+but its `source` and `notice`. The catalogues' SHA-256 pins move from the stamped `*_catalogue.py` modules to the unhashed
+`retrorecomp/catalogue_pins.py`; each file is still bundled, byte-pinned and checked when read.
+
+From then on a set added to a catalogue, or another set's row changed, moves no other set's game stamp (before, one set added
+moved every game of the machine twice, the file and the module that pinned it, and the CPS-1 catalogue also every CPS-2
+game, the System 16 and 18 ones each other's). A table entry changed moves exactly the sets that name it; a new MAME revision
+still moves its family (the `MAME_REVISION` constant stays in its stamped module). `catalogue` is recorded in
+`freshness.GAME_KEYS_ADDED` (first written after 1.12.1).
+
+**Moves:** the game stamps of the eleven machines once (1.15.0 moves them anyway). No generated code or executable changes.
+Proof: `tests/test_sliced_files.py` (per catalogue: a set appended moves no record, a set changed moves it and its clones, a
+table entry changed moves exactly its users, the pins equal the files and live in no stamped module, what the converter
+reads of a catalogue is a reviewed list), `tests/test_stamp_growth.py` (a set appended to each catalogue moves no other
+set's game stamp or record).
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).

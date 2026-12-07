@@ -65,8 +65,13 @@ class ManifestTests(unittest.TestCase):
         listed = set(inputs.manifest_names())
         stray = [name for name in tracked
                  if name.startswith(('native/', 'assets/', 'profiles/', 'licenses/'))
-                 and name not in listed and not name.startswith(stamp_inputs.NOT_INPUTS)]
+                 and name not in listed and name not in stamp_inputs.SLICED_FILES
+                 and not name.startswith(stamp_inputs.NOT_INPUTS)]
         self.assertEqual(stray, [], 'add each file to INPUTS (with its owners) or to NOT_INPUTS in retrorecomp/stamp_inputs.py')
+        # A sliced file (an arcade catalogue) is in no machine's stamp: each game hashes its own set's record instead.
+        self.assertFalse(listed & stamp_inputs.SLICED_FILES)
+        self.assertFalse(stamp_inputs.SLICED_FILES & set(stamp_inputs.NOT_INPUTS))
+        self.assertLessEqual(stamp_inputs.SLICED_FILES, set(tracked))
         modules = [module_name(name) for name in tracked if name.startswith('retrorecomp/') and name.endswith('.py')
                    and name != 'retrorecomp/__init__.py']
         unhashed = stamp_inputs.INTERFACE_MODULES | stamp_inputs.JUDGE_MODULES
@@ -168,6 +173,8 @@ class ManifestTests(unittest.TestCase):
                 self.assertIn(name, PUBLIC_MODULES)
             else:
                 self.assertIn(name, BUNDLED_FILES, name + ' is a stamp input missing from the executable')
+        for name in stamp_inputs.SLICED_FILES:
+            self.assertIn(name, BUNDLED_FILES, name + ' is a sliced file missing from the executable')
 
     def test_the_definition_of_the_stamps_is_not_an_input(self):
         for system in CONSOLES:

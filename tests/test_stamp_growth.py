@@ -160,8 +160,7 @@ class NewSetGrowthTests(unittest.TestCase):
     def identities(self, systems: dict, appended: dict | None = None) -> dict:
         """{(machine, set): (game stamp, catalogue record)} for the first set of each catalogue; with `appended`
         ({catalogue module: its games with one more set}), as if those catalogues had been regenerated."""
-        from retrorecomp import capcom_catalogue
-        record = getattr(capcom_catalogue, 'record_stamp', None)
+        from retrorecomp.catalogue_record import record_stamp as record
         modules = {name: importlib.import_module(name) for name in set(systems.values())}
         sets = {system: catalogue_games(modules[name])[0]['set'] for system, name in systems.items()}
         names, listed, patches = set(), listed_names(), []
@@ -188,7 +187,7 @@ class NewSetGrowthTests(unittest.TestCase):
         try:
             for system, name in systems.items():
                 stamps = unit_stamps(system, self.unit(system, sets[system]))
-                out[system, sets[system]] = (stamps['game'], record(modules[name], sets[system]) if record else '')
+                out[system, sets[system]] = (stamps['game'], record(modules[name], sets[system]))
         finally:
             for item in reversed(patches):
                 item.stop()
@@ -198,7 +197,6 @@ class NewSetGrowthTests(unittest.TestCase):
         unit_of = getattr(get_profile(system), 'set_unit', None)
         return unit_of(set_name) if unit_of else ''
 
-    @unittest.expectedFailure       # catalogues are hashed whole and pinned in a stamped module; closed by P2
     def test_a_new_set_moves_no_other_set(self):
         systems = catalogue_machines()
         self.assertEqual(len(systems), 11)

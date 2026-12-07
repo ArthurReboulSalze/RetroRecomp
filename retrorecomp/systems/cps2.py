@@ -111,6 +111,11 @@ class Cps2Profile(SystemProfile):
         return convert(path, family='cps2', **options)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
+        # The set's own catalogue record: a set added to the catalogue moves no other set (catalogue_record).
+        from .. import cps2_catalogue
+        from ..catalogue_record import request_record
+        from ..cps2 import identify_set
+        request_record(settings, cps2_catalogue, identify_set, item.path)
         # every CPS-2 set depends on the DSP ROM it was converted with
         from .. import cps1_qsound
         try:

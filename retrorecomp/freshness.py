@@ -34,6 +34,9 @@ GAME_KEYS_ADDED = {
     'scan_budget': ('1.11.2', None),
     # The judge revision, first written after 1.11.2: the receipts of 1.11.2 and before stand for revision 1.
     'judge': ('1.11.2', 1),
+    # The record of an arcade set in its catalogue (catalogue_record, written by the profiles of the eleven machines that read
+    # a catalogue), first written after 1.12.1: the catalogue file itself was in those machines' game stamps before.
+    'catalogue': ('1.12.1', None),
 }
 
 # Request settings that only shape the player shell or the published file.

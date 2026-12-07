@@ -6,11 +6,12 @@ and controls, not a list of qualified games.
 from functools import lru_cache
 
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
+from . import catalogue_pins
 
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 4 * 1024 * 1024
 RESOURCE = 'assets/yboard-catalogue.json'
-SHA256 = 'c39535902136238c997a2ae05f992dc1fefec90123b8e49016917d7b8362f7d1'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 REASONS = {
     'bootleg_or_hack': 'Bootleg and modified sets are outside the Y Board scope.',
     'not_working': 'This set is not working in its reference description.',
