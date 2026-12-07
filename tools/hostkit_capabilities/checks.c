@@ -943,79 +943,91 @@ static void window_is(const char *when, int want_w, int want_h) {
 static void window_fit_script(void) {
     RrhkUi *ui = rrhk_ui();
     SDL_Window *win = rrhk_window();
-    static int w0, h0, w1, h1, w2, h2;
-    const double shape = rrhk_picture_shape();
+    static int k0, uw, uh, w, h;
     switch (step++) {
-    case 0: if (fit_waiting(700)) break;                                   /* the opening's own fit is over */
+    case 0: if (fit_waiting(700)) break; {                                 /* the opening's own snap is over */
         CHECK(ui->fullscreen == 0);
-        SDL_GetWindowSize(win, &w0, &h0);
-        window_is("opened", w0, (int)(w0 / shape + 0.5));
-        drag(w0, h0, w0 + 120, h0);                                         /* the right edge */
-        break;
-    case 1: if (fit_waiting(500)) break;
-        window_is("right edge", w0 + 120, (int)((w0 + 120) / shape + 0.5));
-        SDL_GetWindowSize(win, &w1, &h1);
-        drag(w1, h1, w1, h1 - 90);                                          /* the bottom edge */
+        SDL_GetWindowSize(win, &w, &h);
+        const int opened = rrhk_window_fit_state(NULL, NULL);
+        CHECK(opened >= 1 && w % opened == 0 && h % opened == 0);
+        uw = w / opened; uh = h / opened;                                   /* the picture at 1x */
+        window_is("opened", opened * uw, opened * uh);
+        k0 = 2;                                                             /* from 2x, so that 3x fits a small test screen */
+        rrhk_window_kit_resize(false);
+        SDL_SetWindowSize(win, k0 * uw, k0 * uh);
+        break; }
+    case 1: if (fit_waiting(600)) break;
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, w + uw * 6 / 10, h);                                     /* the right edge, past half a step: one more */
         break;
     case 2: if (fit_waiting(500)) break;
-        window_is("bottom edge", (int)((h1 - 90) * shape + 0.5), h1 - 90);
-        SDL_GetWindowSize(win, &w2, &h2);
-        drag(w2, h2, w2 + 100, h2 + 10);                                    /* a corner: the width changed most */
+        window_is("right edge", (k0 + 1) * uw, (k0 + 1) * uh);
+        CHECK(rrhk_window_fit_state(NULL, NULL) == k0 + 1);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, w, h - uh * 7 / 10);                                     /* the bottom edge, past half a step: one fewer */
         break;
     case 3: if (fit_waiting(500)) break;
-        window_is("corner", w2 + 100, (int)((w2 + 100) / shape + 0.5));
-        {   /* past the screen: the largest window of this shape that its usable area holds, inside it */
-            SDL_GetWindowSize(win, &w2, &h2);
-            drag(w2, h2, w2 * 4, h2);
-        }
+        window_is("bottom edge", k0 * uw, k0 * uh);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, w + uw * 6 / 10, h + uh / 10);                           /* a corner: the width moved most */
         break;
-    case 4: if (fit_waiting(500)) break; {
+    case 4: if (fit_waiting(500)) break;
+        window_is("corner", (k0 + 1) * uw, (k0 + 1) * uh);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, w * 4, h);                                               /* past the screen: the largest multiple it holds */
+        break;
+    case 5: if (fit_waiting(500)) break; {
         SDL_Rect usable;
-        int w, h, x, y, top = 0, left = 0, bottom = 0, right = 0;
-        SDL_GetWindowSize(win, &w, &h); SDL_GetWindowPosition(win, &x, &y); SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
+        int x, y, top = 0, left = 0, bottom = 0, right = 0;
+        SDL_GetWindowPosition(win, &x, &y); SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
         CHECK(SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(win), &usable) == 0);
-        fprintf(stderr, "[check] window fit, past the screen: window %dx%d at %d,%d, usable %dx%d at %d,%d\n", w, h, x, y,
-                usable.w, usable.h, usable.x, usable.y);
-        CHECK(w + left + right <= usable.w && h + top + bottom <= usable.h);
-        CHECK(w + left + right >= usable.w - 2 || h + top + bottom >= usable.h - 2);      /* as large as it holds, not shrunk */
-        CHECK(abs(h - (int)(w / shape + 0.5)) <= 1);
-        CHECK(x - left >= usable.x && y - top >= usable.y && x + w + right <= usable.x + usable.w && y + h + bottom <= usable.y + usable.h);
-        /* a size the kit sets itself (a remembered one) is kept as it is */
-        rrhk_window_kit_resize(false);
-        SDL_SetWindowSize(win, w0 + 50, h0);
-        drag(w0 + 50, h0, w0 + 50, h0);
+        int most = 1;
+        while ((most + 1) * uw + left + right <= usable.w && (most + 1) * uh + top + bottom <= usable.h) ++most;
+        window_is("past the screen", most * uw, most * uh);
+        CHECK(x - left >= usable.x && y - top >= usable.y && x + most * uw + right <= usable.x + usable.w &&
+              y + most * uh + bottom <= usable.y + usable.h);
+        SDL_GetWindowSize(win, &w, &h);
+        drag(w, h, uw / 3, h);                                              /* never under 1x */
         break; }
-    case 5: if (fit_waiting(900)) break;
-        {
-            int w, h;
-            SDL_GetWindowSize(win, &w, &h);
-            fprintf(stderr, "[check] window fit, the kit's own size: window %dx%d\n", w, h);
-            CHECK(w == w0 + 50 && h == h0);
-        }
-        rrhk_window_kit_resize(false);
-        SDL_SetWindowSize(win, w0, h0);                                     /* the next runs open at the size they always had */
-        break;
     case 6: if (fit_waiting(500)) break;
+        window_is("never under 1x", uw, uh);
+        rrhk_window_kit_resize(false);                                      /* a size the kit sets itself is kept as it is */
+        SDL_SetWindowSize(win, k0 * uw + 50, k0 * uh);
+        drag(k0 * uw + 50, k0 * uh, k0 * uw + 50, k0 * uh);
+        break;
+    case 7: if (fit_waiting(900)) break;
+        SDL_GetWindowSize(win, &w, &h);
+        fprintf(stderr, "[check] window fit, the kit's own size: window %dx%d\n", w, h);
+        CHECK(w == k0 * uw + 50 && h == k0 * uh);
+        rrhk_window_kit_resize(false);
+        SDL_SetWindowSize(win, k0 * uw, k0 * uh);                           /* the next runs open at the size they always had */
+        break;
+    case 8: if (fit_waiting(500)) break;
         stop = true; break;
     default: break;
     }
 }
-/* D63: the picture's shape changing refits the window (the width kept) once it holds: a machine opened at 16:9 (its option read
- * back) takes that shape at its first frames, then 4:3 when the option goes back. */
+/* D63: a new picture shape of the same height keeps the multiple: a machine opened at 16:9 (its option read back) gets the largest
+ * multiple of that picture its opening height holds, then the same multiple of its 4:3 picture when the option goes back. */
 static void window_shape_script(void) {
     RrhkUi *ui = rrhk_ui();
     SDL_Window *win = rrhk_window();
+    static int k;
     int w = 0, h = 0;
     switch (step++) {
     case 0: if (fit_waiting(900)) break;
         CHECK(ui->widescreen == 1);
+        k = rrhk_window_fit_state(NULL, NULL);
         SDL_GetWindowSize(win, &w, &h);
-        window_is("opened at 16:9", w, (int)(w * 9.0 / 16.0 + 0.5));
+        CHECK(k >= 1 && w % k == 0 && h % k == 0);
+        window_is("opened at 16:9", w, h);
+        CHECK(abs(w * 9 - h * 16) <= 16 * k);
         ui->widescreen = 0;
         break;
     case 1: if (fit_waiting(1200)) break;
         SDL_GetWindowSize(win, &w, &h);
-        window_is("back to 4:3", w, (int)(w * 3.0 / 4.0 + 0.5));
+        window_is("back to 4:3, the same multiple", w, h);
+        CHECK(rrhk_window_fit_state(NULL, NULL) == k && w * 3 == h * 4);
         stop = true;
         break;
     default: break;
@@ -4027,7 +4039,7 @@ int main(int argc, char **argv) {
     /* 5a bis. D63: the picture fills the window, the window takes its shape when resized */
     begin(window_fit_script);
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step >= 7);
+    CHECK(step >= 9);
     /* 5b. D45: Alt+Enter. */
     plain.settings_loaded = NULL; plain.keyboard_pad = keyboard_pad;
     CHECK(rr_ini_set(L"Test3D.Video", L"fullscreen_mode", L"0", rrhk_ui()->ini_file));      /* (the runs before used F4); no mode: the pixel-perfect one */
