@@ -2253,6 +2253,11 @@
     "Pad light: %s": "手柄光条: %s",
     "Dim orange": "弱光",
     "Leave as it is": "保持不变",
-    "Kept after the game closes. Bluetooth: full mode": "游戏结束后保持。Bluetooth：完整模式"
+    "Kept after the game closes. Bluetooth: full mode": "游戏结束后保持。Bluetooth：完整模式",
+    "Enter / A: change | </>: page | Esc: close": "Enter / A：更改 | </>：翻页 | Esc：关闭",
+    "Paused": "已暂停",
+    "F11 Pause": "F11 暂停",
+    "Tab: game / computer shortcuts": "Tab：游戏 / 电脑快捷键",
+    "F5  Fast loading (hold)": "F5  快速加载（按住）"
   }
 }

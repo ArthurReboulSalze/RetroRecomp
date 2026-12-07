@@ -2253,6 +2253,11 @@
     "Pad light: %s": "Подсветка геймпада: %s",
     "Dim orange": "Тусклый оранжевый",
     "Leave as it is": "Не менять",
-    "Kept after the game closes. Bluetooth: full mode": "Остаётся после игры. Bluetooth: полный режим"
+    "Kept after the game closes. Bluetooth: full mode": "Остаётся после игры. Bluetooth: полный режим",
+    "Enter / A: change | </>: page | Esc: close": "Enter / A: изменить | </>: страница | Esc: закрыть",
+    "Paused": "Пауза",
+    "F11 Pause": "F11 Пауза",
+    "Tab: game / computer shortcuts": "Tab: клавиши игры / компьютера",
+    "F5  Fast loading (hold)": "F5  Быстрая загрузка (удерживать)"
   }
 }

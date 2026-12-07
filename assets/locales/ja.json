@@ -2253,6 +2253,11 @@
     "Pad light: %s": "コントローラーのライト: %s",
     "Dim orange": "弱いオレンジ",
     "Leave as it is": "変更しない",
-    "Kept after the game closes. Bluetooth: full mode": "ゲーム後も残ります。Bluetooth: フルモード"
+    "Kept after the game closes. Bluetooth: full mode": "ゲーム後も残ります。Bluetooth: フルモード",
+    "Enter / A: change | </>: page | Esc: close": "Enter / A: 変更 | </>: ページ | Esc: 閉じる",
+    "Paused": "一時停止中",
+    "F11 Pause": "F11 一時停止",
+    "Tab: game / computer shortcuts": "Tab: ゲーム / コンピューターのショートカット",
+    "F5  Fast loading (hold)": "F5  高速ロード（押し続ける）"
   }
 }

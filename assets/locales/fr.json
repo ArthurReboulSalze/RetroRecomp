@@ -670,6 +670,11 @@
     "Pad light: %s": "Lumière de la manette : %s",
     "Dim orange": "Orange très faible",
     "Leave as it is": "Ne pas toucher",
-    "Kept after the game closes. Bluetooth: full mode": "Gardée après le jeu. Bluetooth : mode complet"
+    "Kept after the game closes. Bluetooth: full mode": "Gardée après le jeu. Bluetooth : mode complet",
+    "Enter / A: change | </>: page | Esc: close": "Entrée / A : modifier | </> : page | Échap : fermer",
+    "Paused": "En pause",
+    "F11 Pause": "F11 Pause",
+    "Tab: game / computer shortcuts": "Tab : raccourcis du jeu / de l'ordinateur",
+    "F5  Fast loading (hold)": "F5  Chargement rapide (maintenu)"
   }
 }

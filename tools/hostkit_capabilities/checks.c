@@ -699,9 +699,12 @@ static void full_script(void) {
         ui->menu = RRHK_MENU_OPTIONS;
         option_rows_total = rrhk_option_count();
         /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Full screen, Sync, Restore), Misc (Settings, F7, F6,
-         * the machine's four plain rows, Vibration, Pad light (D61) and its note, M Sound, Volume, Audio filter, Output device, Start-up
-         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows, three titles and a note, 31 lines */
+         * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Pad light (D61) and its note, Start-up
+         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows, three titles and a note, 31 lines.
+         * Pad light near the end of Misc, after the sound's rows (Arthur, 7 December 2026) */
         CHECK(option_rows_total == 27);
+        CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) == rrhk_option_index(RRHK_KEY_START_HELP) - 1);
+        CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) > rrhk_option_index(SDL_SCANCODE_M) + 3);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY)) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 3)) == RRHK_PART_OPTIMISATIONS);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY + 1)) == RRHK_PART_MISC && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 5)) == RRHK_PART_MISC);
         CHECK(rrhk_option_index(SDL_SCANCODE_F12) == option_rows_total - 1 && rrhk_option_index(SDL_SCANCODE_GRAVE) == option_rows_total - 2);
@@ -726,9 +729,10 @@ static void full_script(void) {
         CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 5);
         for (int k = 0; k < 6; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 71:    /* Output device, row 21, line 24 (the Pad light's note above it) */
-        CHECK(rrhk_option_selected() == 21 && rrhk_option_scroll() == 12);
-        key(SDL_SCANCODE_UP);       /* Audio filter: still inside the window, which does not move */
+    case 71:    /* Pad light, row 21, line 23, its note under it on line 24 */
+        CHECK(rrhk_option_selected() == 21 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 12);
+        CHECK(rrhk_option_footer_one());               /* English: the three hints on one line */
+        key(SDL_SCANCODE_UP);       /* Output device: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, two rows down, is kept in [Interface] start_help */
         CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 12);
@@ -2425,8 +2429,21 @@ static void saves_shot_script(void) {
         ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(rrhk_option_index(RRHK_KEY_SCREEN_RATE));
         break;
     case 33: saves_shot("options-full-screen-en"); rr_language_set(1); ui->language = 1; break;
-    case 35: saves_shot("options-full-screen-fr"); rr_language_set(0); ui->language = 0; ui->menu = 0; break;
-    case 37: saves_shots_clean(); stop = true; break;
+    case 35: saves_shot("options-full-screen-fr"); rr_language_set(0); ui->language = 0;
+        rrhk_option_select(rrhk_option_index(RRHK_KEY_PAD_LIGHT)); break;      /* Misc's end: Pad light and its note (D61) */
+    case 37: saves_shot("options-pad-light-en"); rr_language_set(1); ui->language = 1; break;
+    case 39: saves_shot("options-pad-light-fr"); rr_language_set(0); ui->language = 0; step = 50; break;
+    /* the footer on one line or two in each game language, as drawn at 1080p: a language set, a frame drawn, then read */
+    case 50: case 52: case 54: case 56: case 58: rr_language_set((step - 50) / 2); ui->language = (step - 50) / 2; break;
+    case 51: case 53: case 55: case 57: case 59: {
+        static const char *const names[5] = {"en", "fr", "it", "es", "de"};
+        char both[200];
+        snprintf(both, sizeof both, "%s", rr_tr("Enter / A: change | </>: page | Esc: close"));
+        fprintf(stderr, "[check] options footer %s: %s (%d of 228: %s)\n", names[(step - 51) / 2],
+                rrhk_option_footer_one() ? "one line" : "two lines", rr_menu_hints_width(both), both);
+        break;
+    }
+    case 60: rr_language_set(0); ui->language = 0; ui->menu = 0; saves_shots_clean(); stop = true; break;
     case 42: saves_shot("quick-en"); key(SDL_SCANCODE_ESCAPE); break;                        /* a computer: « Ctrl+F8 » */
     case 44: saves_shot("tiles-en"); key(SDL_SCANCODE_ESCAPE); break;
     case 46: saves_shots_clean(); stop = true; break;
