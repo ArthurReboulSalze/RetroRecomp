@@ -148,9 +148,16 @@ def wait_resumed() -> None:
     _wait_resumed()
 
 
+def _window_own() -> bool:
+    """The window's thread, or a thread of the window's own work (core.outside_conversions: a cover, the ScummVM pack, the
+    scan of dropped games): never held by the Pause, which only the conversions wait for (the fourth review's N2)."""
+    from . import core
+    return core._window_own()
+
+
 def _wait_resumed() -> None:
-    """A conversion's phase starting while paused waits here (never the main thread: the window asks the budget too)."""
-    if not _RESUMED.is_set() and threading.current_thread() is not threading.main_thread():
+    """A conversion's phase starting while paused waits here (never the window's own work: the window asks the budget too)."""
+    if not _RESUMED.is_set() and not _window_own():
         with parked():
             _RESUMED.wait()
 
@@ -190,8 +197,8 @@ def share() -> int:
     """The logical CPUs one conversion may use for the phase it starts now."""
     from . import platforms
     _wait_resumed()
-    # the window (the main thread) asking while paused: the conversions hold no share, their processes are suspended
-    running = 0 if paused() and threading.current_thread() is threading.main_thread() else _RUNNING
+    # the window's own work asking while paused: the conversions hold no share, their processes are suspended
+    running = 0 if paused() and _window_own() else _RUNNING
     if running:
         return max(1, platforms.available_cpus() // running)
     budget = platforms._BUILD_BUDGET.get()

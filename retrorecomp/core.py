@@ -190,7 +190,7 @@ def _drain(descriptor: int, chunks: list, seen: list) -> None:
         os.close(descriptor)
 
 
-def _run_with_progress(args, timeout, kwargs, owned=True) -> subprocess.CompletedProcess:
+def _run_with_progress(args, timeout, kwargs, owned=True, stoppable=True) -> subprocess.CompletedProcess:
     """run_process for piped output in bytes or with a named encoding, when a limit is set (see PROGRESS_LIMIT_FACTOR)."""
     encoding, errors = kwargs.pop('encoding', None), kwargs.pop('errors', None) or 'strict'
     text = encoding is not None
@@ -228,7 +228,7 @@ def _run_with_progress(args, timeout, kwargs, owned=True) -> subprocess.Complete
                 process.kill()
                 process.wait()
             elapsed = _work_clock() - started
-            killed = expired or _STOP.is_set()
+            killed = expired or (stoppable and _STOP.is_set())
             for reader in readers:
                 # After a kill, a grandchild may keep the pipe open: the output it still writes is not waited for long. (On
                 # Windows, closing the pipe at the end of `with` still waits for that grandchild, as communicate() did.)
@@ -243,11 +243,11 @@ def _run_with_progress(args, timeout, kwargs, owned=True) -> subprocess.Complete
     out = outputs[0] if process.stdout is not None else None
     err = outputs[-1] if process.stderr is not None else None
     if expired:
-        if _STOP.is_set():
+        if stoppable and _STOP.is_set():
             raise StopRequested('Arrêt demandé.')
         # The limit it was stopped at: the step's own, or the time it was let run because it was still writing.
         raise subprocess.TimeoutExpired(args, timeout if elapsed < timeout + 1 else round(elapsed), output=out, stderr=err)
-    if _STOP.is_set():
+    if stoppable and _STOP.is_set():
         raise StopRequested('Arrêt demandé.')
     return subprocess.CompletedProcess(args, process.returncode, out, err)
 
@@ -259,23 +259,26 @@ def run_process(args, *, timeout=None, capture_output=False, input=None, progres
     probes keep their fixed limit: a game that loops printing warnings must not run four times longer.
 
     On a thread of the window's own work (outside_conversions: a cover, the ScummVM pack and its SDL step, the scan's first
-    detection build) it is a plain run: no Pause gate, never registered, never refused by Stop (the third review's S1). On the
-    window's thread itself it is never registered either (B1): the Pause can never freeze what the window waits for."""
-    if getattr(_OUTSIDE, 'on', False):
-        return subprocess.run(args, timeout=timeout, capture_output=capture_output, input=input, **kwargs)
-    if _STOP.is_set():
-        raise StopRequested('Arrêt demandé.')
-    from .core_budget import wait_resumed
-    wait_resumed()          # the window's Pause: no new step starts until the resume (never on the window's thread)
+    detection build) no Pause gate holds it, it is never registered and never refused by Stop (the third review's S1), and a
+    build step still writing keeps its extension (the fourth review's N3). On the window's thread itself it is never
+    registered either (B1): the Pause can never freeze what the window waits for."""
+    outside = getattr(_OUTSIDE, 'on', False)
+    if not outside:
+        if _STOP.is_set():
+            raise StopRequested('Arrêt demandé.')
+        from .core_budget import wait_resumed
+        wait_resumed()      # the window's Pause: no new step starts until the resume (never on the window's thread)
     owned = not _window_own()
     if capture_output:
         kwargs['stdout'] = kwargs['stderr'] = subprocess.PIPE
-    if input is not None:
-        kwargs['stdin'] = subprocess.PIPE      # as subprocess.run: the input reaches the program
     piped = subprocess.PIPE in (kwargs.get('stdout'), kwargs.get('stderr'))
     plain = not (kwargs.get('text') or kwargs.get('universal_newlines') or kwargs.get('errors')) or kwargs.get('encoding')
     if progress and timeout is not None and input is None and piped and plain and kwargs.get('stdin') != subprocess.PIPE:
-        return _run_with_progress(args, timeout, kwargs, owned)
+        return _run_with_progress(args, timeout, kwargs, owned, stoppable=not outside)
+    if outside:
+        return subprocess.run(args, timeout=timeout, input=input, **kwargs)
+    if input is not None:
+        kwargs['stdin'] = subprocess.PIPE      # as subprocess.run: the input reaches the program
     with subprocess.Popen(args, **kwargs) as process:
         if owned:
             with _PROCESSES_LOCK:

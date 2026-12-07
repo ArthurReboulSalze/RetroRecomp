@@ -407,6 +407,9 @@ class QueueMixin:
             return
         slow = any(getattr(profile, 'slow_to_identify', lambda path: False)(path)
                    for profile in folder_profiles() for path in paths[:8])
+        # A CHD is read through the converter's reader, built at its first use under the shared-setup lock, which a paused
+        # conversion may hold: never on the window's thread, always on the scan's worker (the Pause's fourth review, N1).
+        slow = slow or any(path.suffix.lower() == '.chd' for path in paths)
         if len(paths) <= 8 and not slow and not any(path.is_dir() for path in paths):
             before = len(self.items)
             self.add_paths(paths)
