@@ -181,20 +181,20 @@ class MultiplayerSetup:
             label.grid_remove()
             widget.grid_remove()
 
-    def sharing_choice(self, parent, variable, command=None):
+    def sharing_choice(self, parent, variable, command=None, wrap=430):
         """The three control modes as radio buttons, and the note a handheld shows under them (greyed « One controller per
-        player »: Arthur, 19 Nov 2026)."""
+        player »: Arthur, 19 Nov 2026). `wrap`: the notes' width (the room's narrow game cell gives its own)."""
         buttons = {}
         for mode in SHARINGS:
             buttons[mode] = ttk.Radiobutton(parent, text=self.tr('mp_sharing_' + mode), value=mode, variable=variable,
                                             style='MpCard.TRadiobutton', command=command)
             buttons[mode].pack(anchor='w')
             if mode != 'per_player':        # what Everyone and Turns mean, in one line each (Arthur, 20 Nov 2026)
-                self.label(parent, f'mp_sharing_{mode}_help', muted=True, size=8, bg=CARD, wrap=430).pack(
+                self.label(parent, f'mp_sharing_{mode}_help', muted=True, size=8, bg=CARD, wrap=wrap).pack(
                     anchor='w', padx=(22, 0))
-        note = self.label(parent, 'mp_sharing_handheld', muted=True, size=9, bg=CARD, wrap=430)
+        note = self.label(parent, 'mp_sharing_handheld', muted=True, size=9, bg=CARD, wrap=wrap)
         # a handheld with a link cable: « One controller per player » plays through it, said in a line under it
-        note.link_help = self.label(parent, 'mp_sharing_link_help', muted=True, size=8, bg=CARD, wrap=430)
+        note.link_help = self.label(parent, 'mp_sharing_link_help', muted=True, size=8, bg=CARD, wrap=wrap)
         return buttons, note
 
     def draw_sharing_choice(self, buttons, note, variable, machine, usable=True):

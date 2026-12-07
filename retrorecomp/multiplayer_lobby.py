@@ -17,7 +17,7 @@ from .netplay import late_join, seat_map
 from .multiplayer_common import (CHAT_MAX, SHARINGS, GUN_MODES, LINK, MODES, CHECKS, BLOCKING_CHECKS, BACKS, NOTICES,
                                  REASONS, ERRORS, PHRASES, FIREWALL_CAUSES, REACH, PATHS, CARD, CARD2, DEEP, BG,
                                  SEAT_COLOURS, STATE_DOTS, open_firewall_settings, handheld, shared_only,
-                                 refused_setting)
+                                 refused_setting, scroll_column)
 
 
 class MultiplayerLobby:
@@ -35,36 +35,45 @@ class MultiplayerLobby:
         self.banner = tk.Label(self.banner_card, text='', bg=COLORS['selected'], fg=COLORS['text'],
                                font=(self.font, 10, 'bold'), anchor='w', justify='left', wraplength=scaled(page, 820))
         self.banner.pack(fill='x')
+        # Arthur's room window (7 Dec 2026): the game cell smaller with the round button smaller at its right; the key at
+        # the top of the right column; every column scrolls rather than cutting anything off
         columns = self.lobby_columns = tk.Frame(page, bg=BG)
         columns.pack(fill='both', expand=True, pady=(12, 0))
         right = tk.Frame(columns, bg=BG, width=scaled(columns, 300))
         right.pack(side='right', fill='y', padx=(14, 0))
         right.pack_propagate(False)
+        ttk.Button(right, text=self.tr('mp_leave'), style='MpGhostBg.TButton', command=self.ask_leave).pack(
+            side='bottom', fill='x', pady=(8, 0))
+        scroller, column = scroll_column(right, BG)
+        scroller.pack(side='top', fill='both', expand=True)
+        self.right_scroller = scroller
         left = tk.Frame(columns, bg=BG)
         left.pack(side='left', fill='both', expand=True)
-        self.build_game_card(left)
+        top = tk.Frame(left, bg=BG)
+        top.pack(fill='x')
+        action = tk.Frame(top, bg=BG)
+        action.pack(side='right', fill='y', padx=(10, 0))
+        self.build_action_card(action)
+        self.build_game_card(top)
         self.build_players_card(left)
         self.build_chat_card(left)
-        self.build_action_card(right)
-        self.build_invite_card(right)
-        ttk.Button(right, text=self.tr('mp_leave'), style='MpGhostBg.TButton', command=self.ask_leave).pack(
-            side='bottom', fill='x')
+        self.build_invite_card(column)
 
     def build_game_card(self, parent):
         card = self.card(parent)
-        card.pack(fill='x')
+        card.pack(side='left', fill='both', expand=True)
         self.heading(card, 'mp_game').pack(anchor='w')
         row = tk.Frame(card, bg=CARD)
         row.pack(fill='x', pady=(6, 0))
         # the host's: the console, then one of its games (choosing a console alone leaves the room's game as it is)
         self.lobby_console = tk.StringVar()
-        self.lobby_console_box = ttk.Combobox(row, textvariable=self.lobby_console, state='readonly', width=18)
+        self.lobby_console_box = ttk.Combobox(row, textvariable=self.lobby_console, state='readonly', width=16)
         self.lobby_console_box.bind('<<ComboboxSelected>>', lambda event: (self.fill_games(
             self.lobby_game_box, self.lobby_game, self.system_of(self.lobby_console), placeholder=self.tr('mp_pick_game')),
             self.draw_sharing_choice(self.lobby_sharing_buttons, self.lobby_sharing_note, self.lobby_sharing,
                                      self.system_of(self.lobby_console))))
         self.lobby_game = tk.StringVar()
-        self.lobby_game_box = ttk.Combobox(row, textvariable=self.lobby_game, state='readonly', width=26)
+        self.lobby_game_box = ttk.Combobox(row, textvariable=self.lobby_game, state='readonly', width=22)
         self.lobby_game_box.bind('<<ComboboxSelected>>', lambda event: self.pick(
             self.chosen_entry(self.lobby_game, self.lobby_console)))
         self.lobby_game_text = self.label(row, text='', size=13, bold=True, bg=CARD)
@@ -76,12 +85,12 @@ class MultiplayerLobby:
         self.lobby_mode_text = self.label(line, text='', muted=True, size=9, bg=CARD)
         self.lobby_mode_text.pack(side='left')
         self.mode_frame = tk.Frame(card, bg=CARD)
-        self.label(self.mode_frame, 'mp_sharing', muted=True, bg=CARD).pack(side='left', anchor='n', padx=(0, 10))
+        self.label(self.mode_frame, 'mp_sharing', muted=True, bg=CARD).pack(anchor='w')
         choices = tk.Frame(self.mode_frame, bg=CARD)
-        choices.pack(side='left', fill='x')
+        choices.pack(anchor='w', fill='x', pady=(2, 0))
         self.lobby_sharing = tk.StringVar(value='per_player')
         self.lobby_sharing_buttons, self.lobby_sharing_note = self.sharing_choice(
-            choices, self.lobby_sharing, command=lambda: self.set_sharing(self.lobby_sharing.get()))
+            choices, self.lobby_sharing, command=lambda: self.set_sharing(self.lobby_sharing.get()), wrap=250)
         self.mode_line = line
         # a light-gun game: how its guns are played (gun_modes.py), and the host's own choice for a game the table does not know
         self.gun_frame = tk.Frame(card, bg=CARD)
@@ -111,8 +120,9 @@ class MultiplayerLobby:
         card.pack(fill='x', pady=(10, 0))
         self.players_heading = self.heading(card, 'mp_players')
         self.players_heading.pack(anchor='w', pady=(0, 6))
-        self.seat_box = tk.Frame(card, bg=CARD)
-        self.seat_box.pack(fill='x')
+        # four players and eight spectators do not fit: past about four rows the list scrolls
+        scroller, self.seat_box = scroll_column(card, CARD, max_height=scaled(card, 196))
+        scroller.pack(fill='x')
         self.seat_rows = []
 
     def build_chat_card(self, parent):
@@ -137,9 +147,9 @@ class MultiplayerLobby:
 
     def build_action_card(self, parent):
         card = self.card(parent, padding=(10, 10))
-        card.pack(fill='x')
+        card.pack(fill='both', expand=True)
         self.ready = tk.BooleanVar()
-        self.action = RoundButton(card, diameter=scaled(card, 150), bg=CARD, font=self.font, caption_width=scaled(card, 270),
+        self.action = RoundButton(card, diameter=scaled(card, 104), bg=CARD, font=self.font, caption_width=scaled(card, 190),
                                   command=self.press_action)
         self.action.pack()
         # a guest's « Ready automatically »: ready as soon as the host picks a game this PC has (Arthur, 19 Nov 2026),
@@ -165,7 +175,7 @@ class MultiplayerLobby:
         row.pack(anchor='w', fill='x', pady=(2, 0))
         self.link_bars = tk.Label(row, bg=CARD)
         self.link_bars.pack(side='left', anchor='n', pady=(2, 0))
-        self.link_line = self.label(row, text='', muted=True, size=9, bg=CARD, wrap=240)
+        self.link_line = self.label(row, text='', muted=True, size=9, bg=CARD, wrap=170)
         self.link_line.pack(side='left', padx=(6, 0))
 
     def build_invite_card(self, parent):
@@ -570,8 +580,8 @@ class MultiplayerLobby:
                                     if machine and seats_max and not host else '')
         if host:
             self.lobby_game_text.pack_forget()
-            self.lobby_console_box.pack(side='left', padx=(0, 8))
-            self.lobby_game_box.pack(side='left')
+            self.lobby_console_box.pack(anchor='w')         # one above the other: the game cell is narrow (7 Dec 2026)
+            self.lobby_game_box.pack(anchor='w', pady=(4, 0))
             # the boxes follow the room's game when it changes, not at every model change: a console chosen in the box
             # stays while the host looks for a game in it
             shown = (game.get('title'), game.get('machine')) if game else None
@@ -604,7 +614,7 @@ class MultiplayerLobby:
             self.lobby_console_box.pack_forget()
             self.lobby_game_box.pack_forget()
             self.lobby_game_text.configure(text=title)
-            self.lobby_game_text.pack(side='left')
+            self.lobby_game_text.pack(anchor='w')
             self.mode_frame.pack_forget()
             self.mode_line.pack(fill='x', pady=(6, 0))
             shown = 'per_player' if sharing == LINK else sharing
@@ -613,7 +623,7 @@ class MultiplayerLobby:
             if text and shown == 'per_player' and handheld(machine)[1]:
                 text += ' · ' + self.tr('mp_sharing_link')        # « link cable »: how a handheld plays it
             self.lobby_mode_text.configure(text=text)
-        self.game_machine.pack(side='left', padx=(10, 0), pady=(3, 0))
+        self.game_machine.pack(anchor='w', pady=(3, 0))
 
     def draw_gun(self, game, players, host, phase):
         """A light-gun game: who aims, as the room plays it (one gun turn by turn, a gun and a pad, two guns at once), and the
