@@ -98,14 +98,13 @@ class ConversionPanel(ToolbarWindow):
         self.root.update()
         self.assertEqual(app.tip_index, (first + 1) % DAILY_TIPS)
         self.assertEqual(app.tip_label.cget('text'), app.tr(f'daily_tip_{app.tip_index + 1}'))
-        # at random at each start: a few starts do not all show the same one
-        import random
-        seen = set()
-        for seed in range(6):
-            random.seed(seed)
-            app.tip_show(random.randrange(DAILY_TIPS))
-            seen.add(app.tip_index)
-        self.assertGreater(len(seen), 2)
+        # the start drew its tip once (tip_first, fixed here by the fixture), and the real draw varies, on a generator of its own
+        self.assertEqual(self.tip_first.call_count, 1)
+        from retrorecomp.gui_panel import ConversionPanelMixin
+        with patch('random.Random.randrange', wraps=None) as draw:
+            draw.side_effect = [3, 11]
+            self.assertEqual([ConversionPanelMixin.tip_first(app) for _ in range(2)], [3, 11])
+        self.assertTrue(all(0 <= ConversionPanelMixin.tip_first(app) < DAILY_TIPS for _ in range(20)))
         with __import__('unittest.mock', fromlist=['patch']).patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
             app.toggle_compiled_games()                                         # Compiled Games: the queue's foot goes with it
             self.root.update()
@@ -120,7 +119,7 @@ class ConversionPanel(ToolbarWindow):
             for n in range(1, DAILY_TIPS + 1):
                 text = tr(f'daily_tip_{n}', code)
                 self.assertNotEqual(text, f'daily_tip_{n}', (code, n))
-                self.assertLessEqual(len(text), 130, (code, n))                 # one or two lines
+                self.assertLessEqual(len(text), 130, (code, n))                 # short: a few lines at the panel's width
             self.assertNotEqual(tr('daily_tip_next', code), 'daily_tip_next')
         self.assertIn('F2 > Options > Full screen', tr('daily_tip_20', 'en'))   # the row's name in the game (D54)
 
@@ -243,6 +242,50 @@ class ConversionPanel(ToolbarWindow):
         self.assertEqual(app.start_button.cget('text'), 'Tout convertir')
         self.assertEqual(app.pause_button.cget('text'), 'Pause')
         self.assertEqual(app.visible_switch.cget('text'), app.tr('mp_visible'))
+
+
+class PanelFoot(ToolbarWindow):
+    """The window-tips review: the tip never widens the panel (S2), and on the smallest window the video timing stays reachable,
+    the tip giving way first (S1)."""
+
+    def test_no_tip_in_no_language_moves_the_list(self):
+        app = self.app
+        show(self.root, app)
+        self.root.update()
+        from retrorecomp.gui_panel import DAILY_TIPS
+        width, left = app.side_panel.winfo_reqwidth(), app.table.winfo_rootx()
+        for code in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
+            app.language = code
+            for n in range(DAILY_TIPS):
+                app.tip_show(n)
+                self.root.update_idletasks()
+                self.assertEqual(app.side_panel.winfo_reqwidth(), width, (code, n + 1))
+        app.language = 'en'
+        app.tip_show(0)
+        self.root.update()
+        self.assertEqual(app.table.winfo_rootx(), left)
+
+    def test_on_the_smallest_window_the_video_timing_stays_and_the_tip_gives_way(self):
+        app = self.app
+        show(self.root, app)
+        self.root.geometry('1060x640+0+0')
+        app.language = 'de'
+        app.tip_show(18)                                                  # among the longest
+        app.status.set(app.tr('batch_running', completed=6, total=11, active=3))
+        app.detail.set('Wonder Boy III - The Dragon\'s Trap · Master System · NTSC · 256 Ko · ' * 2)
+        app.show_queue_pill('Pause · 3 en cours · 6/11 · Pause · 3 en cours')
+        for _ in range(4):
+            self.root.update()
+        area_bottom = app.queue_area.winfo_rooty() + app.queue_area.winfo_height()
+        self.assertTrue(app.video_box.winfo_ismapped())
+        self.assertLessEqual(app.video_box.winfo_rooty() + app.video_box.winfo_height(), area_bottom)
+        self.assertFalse(app.tips_cell.winfo_ismapped())                  # the tip gave way
+        self.root.geometry('1300x900+0+0')                                # room again: the tip is back
+        app.detail.set('')
+        app.show_queue_pill('')
+        for _ in range(4):
+            self.root.update()
+        self.assertTrue(app.tips_cell.winfo_ismapped() and app.video_box.winfo_ismapped())
 
 
 class SplitThroughModes(ToolbarWindow):

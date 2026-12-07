@@ -397,7 +397,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         body.bind('<Configure>', self.draw_background)
         body.pack(fill='both', expand=True)
         body.columnconfigure(0, weight=1)
-        body.rowconfigure(1, weight=1, minsize=100)       # the queue area: the left panel, the list over the log (gui_panel)
+        self.body_rows_queue()              # row 1, the queue area (the left panel, the list over the log), takes the height
         toolbar = ttk.Frame(body)
         self.toolbar = toolbar
         toolbar.grid(row=0, column=0, sticky='ew', padx=EDGE, pady=(16, 10))
