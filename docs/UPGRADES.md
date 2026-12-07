@@ -1392,6 +1392,14 @@ Mega Drive's (and the 32X's Mega Drive side's) generated sources change. The inc
 Mega Drive build settings go in `machine.cmake` and move only the owners of `megadrive_codegen.py`. No pinned generator
 source changes (`tests/cps1_generator_pins.json`, `tests/x68_generator_pins.json`).
 
+## NES: the Precision mode row (next release)
+
+The player's options list gets its **Precision mode** row on the NES (G10, [D57](HOST_KIT.md#d57)): the host's `--exact` below, switchable while the game
+runs and kept with the game's settings. **Only the NES host stamp moves**: `native/hostkit/adapters/rrhk_nes.c` is the only file of the game's
+build that changes; no game file, converter module or machine source does, so the NES game stamp and every game part stay as they were, and an
+export is upgraded without rediscovery (the rule above). With the row OFF, which is how every game starts, the machine does exactly what it did.
+([NES.md](NES.md#the-reference-machine---exact).)
+
 ## NES: a reference machine to compare with, `--exact` (next release)
 
 A delivered NES game takes `--exact` (before the machine powers on) and a conversion takes `RETRO_RECOMP_NES_EXACT=1`: the fast paths of the
