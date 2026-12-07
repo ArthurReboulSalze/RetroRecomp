@@ -6,6 +6,10 @@ At release time, on the tree that is published:
 
 The next releases read it to show an export of this release as compatible with them when its console's stamps did
 not move. No ROM, no export is read.
+
+--write also starts tests/stamp_moves.json again from the release it records (no move declared since it):
+tests/test_published_stamps.py compares the tree with the last recorded release and fails on a move that file does not
+declare.
 """
 from __future__ import annotations
 
@@ -15,6 +19,7 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+MOVES = ROOT / 'tests' / 'stamp_moves.json'
 sys.path.insert(0, str(ROOT))
 
 from retrorecomp import __version__  # noqa: E402
@@ -45,6 +50,12 @@ def main(argv=None) -> int:
         return 0
     data = record(options.file, __version__, stamps)
     options.file.write_bytes((json.dumps(data, indent=1, sort_keys=False) + '\n').encode('utf-8'))
+    if options.file == ROOT / RESOURCE and MOVES.is_file():
+        moves = json.loads(MOVES.read_text(encoding='utf-8'))
+        shipped = len(moves.get('moves', ()))
+        MOVES.write_bytes((json.dumps({**moves, 'since': __version__, 'moves': []}, indent=1, ensure_ascii=False)
+                           + '\n').encode('utf-8'))
+        print(f'{MOVES.name}: {shipped} declared move(s) shipped, starts again from {__version__}')
     print(f'{options.file.name}: {__version__} recorded for {len(stamps)} consoles ({len(data["releases"])} releases)')
     return 0
 

@@ -143,6 +143,15 @@ default changed on the base class moves the machines that keep it. What a profil
 generic lookups in `systems/lookup.py`, both hashed as code. One limit, by construction: changing a default from one empty
 value to another (None to an empty tuple) moves no stamp; the code that reads the field is where behaviour changes.
 
+**A published stamp moves only when the move is declared** (Arthur, 7 December 2026). `tests/test_published_stamps.py`
+compares the tree's stamps with those of the last release recorded in `assets/release-stamps.json` (on Windows, with the
+Python the stamps were recorded with) and fails on any (machine, role) that differs unless `tests/stamp_moves.json` lists it,
+with the release that ships the move, why, and the section of this page that tells it. A machine the last release did not
+have is free. The file is the draft of the release's list of reconverted and upgraded machines and of `LEGACY_GAME_STAMPS`;
+`tools/release_stamps.py --write` empties it when it records the release. After 1.15.0, which may move every stamp once,
+adding a machine, a board or a set moves nobody else: `tests/test_stamp_growth.py` adds a dummy of each kind and compares
+every other stamp.
+
 Eleven game inputs remain shared by every machine: `core`, `conversion_common`, `feedback`, `knowledge`, `library`,
 `path_profiles`, `resources`, `systems.hooks`, `systems.lookup` as code, `systems` and `systems.specs` by value (64 before).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
