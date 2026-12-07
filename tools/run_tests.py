@@ -1,6 +1,6 @@
 """Run the unittest suite in parallel: one process per test module, the slowest modules first.
 
-    python -B tools/run_tests.py                  # the whole suite, one module per core
+    python -B tools/run_tests.py                  # the whole suite, on half the logical cores
     python -B tools/run_tests.py -j 8 netplay     # only the modules whose name contains « netplay »
     python -B tools/run_tests.py --tests 30       # and the 30 slowest single tests of the run
 
@@ -22,8 +22,9 @@ The project's rules for a test run hold for every process it starts: each is a t
 scratch data folder, never the player's Export/datas: paths.data_directory, tests/test_data_directory_guard.py), the tests
 keep their windows invisible as in any run (tests/test_hidden_windows.py), and the whole run is below normal priority
 (retrorecomp/run_priority, the converter's own « Convert at low priority »; --normal-priority to keep the normal class),
-because the suite runs while someone works at the PC. RETRO_RECOMP_TEST_JOBS sets the default number of processes at once
-(one per core otherwise). A full run is a heavy run: where heavy runs take turns (a slot), run it through that.
+because the suite runs while someone works at the PC. A bare run takes half the logical cores; RETRO_RECOMP_TEST_JOBS, or
+-j, sets another number. A full run is a heavy job (every core it is given busy for minutes): where heavy runs take turns (a
+slot), run it through that.
 """
 from __future__ import annotations
 
@@ -48,9 +49,10 @@ BATCH_SECONDS = 3.0         # ...up to about this much of them
 
 
 def default_jobs() -> int:
-    """RETRO_RECOMP_TEST_JOBS when it is a positive number, else one per core."""
+    """RETRO_RECOMP_TEST_JOBS when it is a positive number, else half the logical cores (at least one): a bare run leaves the
+    other half to whoever works at the PC."""
     value = os.environ.get('RETRO_RECOMP_TEST_JOBS', '')
-    return int(value) if value.isdigit() and int(value) > 0 else os.cpu_count() or 1
+    return int(value) if value.isdigit() and int(value) > 0 else max(1, (os.cpu_count() or 1) // 2)
 
 
 def as_test_run() -> None:
@@ -205,10 +207,12 @@ def counts(output: str) -> tuple[int, int]:
 
 
 def parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     epilog='A full run is a heavy job: it keeps the cores it is given busy for minutes. Where heavy '
+                                            'runs take turns on a PC, run it through that turn.')
     parser.add_argument('patterns', nargs='*', help='run only the modules whose name contains one of these')
     parser.add_argument('-j', '--jobs', type=int, default=DEFAULT_JOBS,
-                        help=f'modules at once (default: one per core, {DEFAULT_JOBS} here)')
+                        help=f'modules at once (default: half the logical cores or RETRO_RECOMP_TEST_JOBS, {DEFAULT_JOBS} here)')
     parser.add_argument('-v', '--verbose', action='store_true', help='print every module\'s output, not only failures')
     parser.add_argument('--slowest', type=int, default=10, help='list this many slowest modules at the end (default 10)')
     parser.add_argument('--tests', type=int, default=0, metavar='N', help='also list the N slowest single tests of the run')

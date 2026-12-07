@@ -60,7 +60,10 @@ class RulesTests(unittest.TestCase):
         with patch.dict(os.environ, {'RETRO_RECOMP_TEST_JOBS': '3'}):
             self.assertEqual(run_tests.default_jobs(), 3)
         with patch.dict(os.environ, {'RETRO_RECOMP_TEST_JOBS': 'many'}):
-            self.assertEqual(run_tests.default_jobs(), os.cpu_count() or 1)
+            self.assertEqual(run_tests.default_jobs(), max(1, (os.cpu_count() or 1) // 2))
+        with patch.dict(os.environ, {'RETRO_RECOMP_TEST_JOBS': ''}), patch('os.cpu_count', return_value=1):
+            self.assertEqual(run_tests.default_jobs(), 1)
+        self.assertIn('heavy job', run_tests.parser().format_help())
 
 
 class PlanningTests(unittest.TestCase):

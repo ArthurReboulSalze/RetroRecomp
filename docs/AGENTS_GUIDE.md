@@ -48,9 +48,10 @@ python -B tools/qualification_gauges.py --check
 ```
 
 The first two are the public CI job. `python -B tools/run_tests.py` runs the same suite one process per module, side by side
-(one per core): about 2.5 minutes instead of about 20, the failed tests run once more alone at the end (wall-clock bounds a busy PC
+(several at once): minutes instead of tens of minutes, the failed tests run once more alone at the end (wall-clock bounds a busy PC
 misses); `run_tests.py netplay` runs only the matching modules. It runs below normal priority, every process it starts is a test
-run with its own scratch data folder, and `RETRO_RECOMP_TEST_JOBS` sets how many processes at once. The matrix of [QUALIFICATION.md](QUALIFICATION.md) is written in letters; its gauges and symbol
+run with its own scratch data folder; it takes half the logical cores (`-j` or `RETRO_RECOMP_TEST_JOBS`), a full run
+being a heavy job. The matrix of [QUALIFICATION.md](QUALIFICATION.md) is written in letters; its gauges and symbol
 table are generated from it (`--write` rewrites them, never edit that block by hand). Native self-tests in `tools/*_selftest.py`
 build C code and need a compiler (see [BUILDING.md](BUILDING.md)). Anything
 that converts a real game needs the player's own ROM, outside the repository.
