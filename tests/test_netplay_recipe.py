@@ -141,12 +141,19 @@ class RecipeDocumentTest(Environment):
         self.refused('invalid', recipes.validate_recipe, without)
 
     def test_the_standard_is_the_one_the_hosts_game_runs_at_and_the_guest_forces_it(self):
-        """Since 1.15.0 the record holds `standard` (what the game runs at); a host record of before named the forced one."""
+        """Since identity schema 3 the record holds `standard` (what the game runs at); a record of before is refused."""
         self.assertEqual(recipes.validate_recipe(recipe(options={'standard': 'ntsc'}))['options'], {'standard': 'ntsc'})
-        self.assertEqual(recipes.validate_recipe(recipe(options={'standard_override': 'pal'}))['options'], {'standard': 'pal'})
-        self.assertEqual(recipes.conversion_options({'standard': 'ntsc', 'zz_ram': 256}),
+        with self.assertRaises(recipes.RecipeError) as caught:     # a record of before could never be reached again
+            recipes.validate_recipe(recipe(options={'standard_override': 'pal'}))
+        self.assertIn('again', caught.exception.reason)
+        from retrorecomp.systems import get_profile
+        sms = get_profile('sms')
+        self.assertEqual(recipes.conversion_options({'standard': 'ntsc', 'zz_ram': 256}, sms),
                          {'standard_override': 'ntsc', 'zz_ram': 256})
-        self.assertEqual(recipes.conversion_options({'standard': None}), {})
+        self.assertEqual(recipes.conversion_options({'standard': None}, sms), {})
+        # a standard the machine only reports, never takes (an MSX's own BIOS words, the Amiga's PAL): left to Auto
+        self.assertEqual(recipes.conversion_options({'standard': 'decided by your own msx2 bios (r#9)'}, sms), {})
+        self.assertEqual(recipes.conversion_options({'standard': 'pal'}, get_profile('amiga')), {})
 
     def test_a_dump_name_cannot_leave_the_work_folder(self):
         for name in ('', '..', '.', 'a/b', 'a\\b', '..\\..\\x', 'C:x', 'a*', 'a?', ' a', 'a ', 'a.', 'a\x00b', 'n' * 161, 7):

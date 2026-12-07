@@ -121,7 +121,7 @@ class SimulationIdentityTest(unittest.TestCase):
         forced = identity.compute(FakeProfile(), ROM, {'standard_override': 'ntsc'}, folder, engine=ENGINE, standard='ntsc')
         pal = identity.compute(FakeProfile(), ROM, {'standard_override': 'pal'}, folder, engine=ENGINE, standard='pal')
         self.assertEqual(auto['options'], {'standard': 'ntsc', 'zz_ram': 256})
-        self.assertEqual(auto, forced)
+        self.assertEqual({**auto, 'forced': None}, {**forced, 'forced': None})      # only what the player chose differs
         self.assertTrue(identity.same_simulation(auto, forced))
         self.assertNotEqual(auto['identity'], pal['identity'])
         # without a standard in the report, the forced one is taken; « auto » is no choice
@@ -146,6 +146,19 @@ class SimulationIdentityTest(unittest.TestCase):
         self.assertNotEqual(auto['identity'], pal['identity'])
         self.assertIsNone(identity.effective_standard({'video_model': {'standard': ' '}}))
         self.assertIsNone(identity.effective_standard({'video_model': 'pal'}))
+
+    def test_the_forced_standard_is_kept_beside_the_identity_and_read_back_for_a_reconversion(self):
+        folder = project(self.root / 'one')
+        auto = identity.compute(FakeProfile(), ROM, {}, folder, engine=ENGINE, standard='ntsc')
+        forced = identity.compute(FakeProfile(), ROM, {'standard_override': 'ntsc'}, folder, engine=ENGINE, standard='ntsc')
+        self.assertEqual((auto['forced'], forced['forced']), ({'standard': None}, {'standard': 'ntsc'}))
+        self.assertEqual(auto['identity'], forced['identity'])                  # never hashed
+        self.assertIsNone(identity.forced_in({'simulation_identity': auto}))   # Auto stays Auto when reconverted
+        self.assertEqual(identity.forced_in({'simulation_identity': forced}), 'ntsc')
+        old = {'schema': 2, 'options': {'standard_override': 'PAL'}}
+        self.assertEqual(identity.forced_in({'simulation_identity': old}), 'pal')
+        self.assertIsNone(identity.forced_in({'video_model': {'standard': 'ntsc'}}))   # the standard Auto picked is no choice
+        self.assertIsNone(identity.effective_standard({'video_model': {'standard': 'auto'}}))
 
     def test_other_options_never_count(self):
         folder = project(self.root / 'one')

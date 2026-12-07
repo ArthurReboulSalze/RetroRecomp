@@ -36,10 +36,12 @@ Two records are the same simulation only when both identities are strings and eq
 
 The record written in the conversion report (`simulation_identity`, optional in report schema 2)::
 
-    {'schema': 2, 'identity': '<sha256>' | None,
+    {'schema': 3, 'identity': '<sha256>' | None,
      'engine': {'files': n, 'pins': {upstream: revision, ...}, 'sha256': '<sha256>'} | None, 'rom': '<sha256>',
-     'options': {name: value, ...}, 'sources': {'files': n, 'sha256': '<sha256>'} | None,
-     'reason': None | '<why there is no identity>'}
+     'options': {name: value, ...}, 'forced': {'standard': None | '<the standard the player forced>'},
+     'sources': {'files': n, 'sha256': '<sha256>'} | None, 'reason': None | '<why there is no identity>'}
+
+`forced` is not hashed: two exports of one standard compare equal whether it was chosen or forced.
 
 This module defines the identity and is hashed by no stamp (`stamp_inputs.INTERFACE_MODULES`): `SCHEMA` is
 part of what is hashed, so a change of the rules gives other identities, never a silent equality.
@@ -51,7 +53,7 @@ import json
 import re
 from pathlib import Path
 
-SCHEMA = 2
+SCHEMA = 3          # 3: the run options hold the standard the game runs at (`standard`), never the forced setting
 REPORT_KEY = 'simulation_identity'
 # The option of every machine that changes the run: the video standard the player may force. It is recorded as the
 # standard the game runs at (`standard`), never as forced or not.
@@ -62,16 +64,33 @@ def effective_standard(report) -> str | None:
     """The video standard a conversion's game runs at, as its report says (`video_model.standard`), else None."""
     model = report.get('video_model') if isinstance(report, dict) else None
     standard = model.get('standard') if isinstance(model, dict) else None
-    return standard.strip().lower() if isinstance(standard, str) and standard.strip() else None
+    standard = standard.strip().lower() if isinstance(standard, str) else ''
+    return standard if standard and standard != 'auto' else None
+
+
+def forced_standard(options) -> str | None:
+    """The standard the player forced for this conversion (Options or the list's Video column), else None (Auto)."""
+    forced = (options or {}).get(STANDARD_OPTION)
+    forced = forced.strip().lower() if isinstance(forced, str) else ''
+    return forced if forced and forced != 'auto' else None
+
+
+def forced_in(report) -> str | None:
+    """The standard the player forced for the conversion that wrote `report`, else None (Auto). Schema 3 keeps it in
+    `forced`; schema 2 held it in its options (`standard_override`); a report without the record says nothing."""
+    record = report.get(REPORT_KEY) if isinstance(report, dict) else None
+    if not isinstance(record, dict):
+        return None
+    if isinstance(record.get('forced'), dict):
+        return forced_standard({STANDARD_OPTION: record['forced'].get('standard')})
+    options = record.get('options') if record.get('schema') == 2 else None
+    return forced_standard(options) if isinstance(options, dict) else None
 
 
 def run_options(profile, options, standard: str | None = None) -> dict:
     """The declared run-changing options of a request, each with its default when the request names none. `standard`:
     the standard the game runs at (`effective_standard`); without it, the one the player forced, if any."""
-    forced = options.get(STANDARD_OPTION)
-    if isinstance(forced, str) and forced.strip().lower() in ('', 'auto'):
-        forced = None
-    values = {'standard': standard or (forced.strip().lower() if isinstance(forced, str) else forced)}
+    values = {'standard': standard or forced_standard(options)}
     for key in profile.option_keys:
         if key.changes_run:
             value = options.get(key.name)
@@ -182,8 +201,10 @@ def compute(profile, rom_sha256: str, options: dict, project: Path | None, *, en
     """The record of one conversion. `project` is the game's build project (None when the report names none);
     `engine` is `engine_content(profile.id)` unless a test gives one; `standard` the video standard the game runs at."""
     chosen = run_options(profile, options or {}, standard)
+    # `forced`: what the player chose, kept beside the identity and never hashed: a reconversion keeps a real choice and
+    # never turns the standard Auto picked into a forced one (gui_collection, Arthur's Contra of 7 Dec 2026)
     record = {'schema': SCHEMA, 'identity': None, 'engine': engine, 'rom': rom_sha256, 'options': chosen,
-              'sources': None, 'reason': None}
+              'forced': {'standard': forced_standard(options)}, 'sources': None, 'reason': None}
     if engine is None:
         try:
             engine = record['engine'] = engine_content(profile.id)
