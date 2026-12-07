@@ -111,7 +111,9 @@ Adaptations we carry on the generated project:
   inline path, 1.3 percent are handed to the real `gb_tick` (a timer edge, mostly) and 11.7 percent are the direct calls of the generated
   bodies, which keep calling the real `gb_tick` since forcing the inline there would add about 400 bytes at each of thousands of call sites
   per source file. The code of `gbrt.c` grows by roughly 44 KB. It is a speed change only: `tools/gameboy_tick_selftest.py` compares both on random operation streams, field by field. The speed
-  gain is not measured here.
+  gain is not measured here. **Precision mode** (F2 › Options, next release) puts the real `gb_tick` back on every tick, with the scalar timer and the audio stepped at once
+  (`gbrt_force_scalar_timer`, `gbrt_force_eager_audio`), and draws a line that has sprites one dot at a time again: the exact version of each of these shortcuts, selectable between two frames
+  without a reset (see [UPGRADES.md](UPGRADES.md#game-boy-and-game-boy-color-the-precision-mode-row-next-release)).
 - **A frame lasts 70,224 cycles with the LCD off (1.6.5).** The PPU completes a frame only at vblank, so with the LCD off no frame ever
   completed: a game that waits for a key with the screen off (The Ren & Stimpy Show: Veediots!, at the end of frame 215 of the probe)
   stopped every headless probe and every frame-anchored input script, since the frame counter and the script clock advance only at a
