@@ -108,6 +108,7 @@ class FirmwareSearchMixin:
     def build_firmware_review(self, body, result, lines, missing, close):
         """The review inside `body`: one line per option found, its checkbox, its candidates, then Use and Cancel.
         Returns {option: (BooleanVar, chooser or None)} for the window's own checks."""
+        from . import firmware_search
         background = COLORS['panel']
         muted = {'bg': background, 'fg': COLORS['muted'], 'font': (self.ui_font, 9), 'justify': 'left'}
         tk.Label(body, text=self.tr('firmware_search_note'), wraplength=700, **muted).pack(anchor='w', pady=(10, 8))
@@ -129,7 +130,7 @@ class FirmwareSearchMixin:
             row = tk.Frame(inner, bg=background)
             row.pack(fill='x', anchor='w', pady=(0, 10))
             ticked = tk.BooleanVar(value=line.ticked)
-            title = ' / '.join(line.machines) + ' · ' + self.option_text(line.label)
+            title = self.firmware_line_name(line.machines, line.label)
             ttk.Checkbutton(row, text=title, variable=ticked).pack(anchor='w')
             chooser = None
             texts = [f'{hit.path}  ·  {_shorten(hit.role)}' for hit in line.candidates]
@@ -140,6 +141,8 @@ class FirmwareSearchMixin:
             else:
                 tk.Label(row, text=texts[0], wraplength=680, **muted).pack(anchor='w', padx=(24, 0))
             notes = []
+            if getattr(firmware_search.RECOGNISERS.get(line.option), 'target', 'file') == 'folder':
+                notes.append(self.tr('firmware_search_folder'))       # the option is given a whole folder, never a file of it
             if line.same:
                 notes.append(self.tr('firmware_search_same'))
             elif line.current:
@@ -155,29 +158,77 @@ class FirmwareSearchMixin:
         if result.limited:
             summary.append(self.tr('firmware_search_limit', files=result.files))
         if missing:
-            names = '; '.join(' / '.join(machines) + ' · ' + self.option_text(label) for label, machines in missing)
+            names = '; '.join(self.firmware_line_name(machines, label) for label, machines in missing)
             summary.append(self.tr('firmware_search_missing', names=names))
         tk.Label(footer, text='\n'.join(summary), wraplength=700, **muted).pack(anchor='w', pady=(0, 10))
 
-        def use():
-            self.apply_firmware_choices(lines, controls)
-            close()
         buttons = tk.Frame(footer, bg=background)
         buttons.pack(fill='x')
-        ttk.Button(buttons, text=self.tr('knowledge_cancel'), command=close).pack(side='right')
-        ttk.Button(buttons, text=self.tr('firmware_search_apply'), style='Primary.TButton', command=use,
-                   state='normal' if lines else 'disabled').pack(side='right', padx=(0, 8))
+        cancel = ttk.Button(buttons, text=self.tr('knowledge_cancel'), command=close)
+        cancel.pack(side='right')
+        apply = ttk.Button(buttons, text=self.tr('firmware_search_apply'), style='Primary.TButton',
+                           state='normal' if lines else 'disabled')
+        apply.pack(side='right', padx=(0, 8))
+
+        def use():
+            # Arthur, 8 Dec 2026: « Use » did nothing (an exception left the dialog open). The paths are written at once; the
+            # checks (a folder of Kickstarts on a share takes about a second) run off Tk, « Checking… » on the button; the
+            # dialog closes whatever a check says, a failed one shown as such in its Options line.
+            apply.configure(text=self.tr('firmware_search_checking'), state='disabled')
+            cancel.state(['disabled'])
+            try:
+                self.apply_firmware_choices(lines, controls, done=close)
+            except Exception:
+                close()
+                raise
+        apply.configure(command=use)
         return controls
 
-    def apply_firmware_choices(self, lines, controls):
+    def firmware_line_name(self, machines, label):
+        """« Neo Geo · Neo Geo BIOS archive »: the machines, then the option; the option alone when its text already starts
+        with the machine (« ZX Spectrum: your own 48K ROM », never « ZX Spectrum · ZX Spectrum: … »)."""
+        text = self.option_text(label)
+        if any(text.startswith(machine) for machine in machines):
+            return text
+        return ' / '.join(machines) + ' · ' + text
+
+    def apply_firmware_choices(self, lines, controls, done=None):
         """Write the ticked paths to their Options fields (saved with the options, as Browse does); a firmware the window
-        can verify is checked at once. Returns {option: path} written."""
+        can verify is checked off Tk's thread (gui_options.firmware_status), its status line set when the answer comes, then
+        `done()` runs (the dialog closes), always, even when a check fails. Returns {option: path} written."""
         from .firmware_search import to_apply
+        from .gui_options import firmware_status
         ticked = {option: variable.get() for option, (variable, _) in controls.items()}
         chosen = {option: chooser.current() for option, (_, chooser) in controls.items() if chooser is not None}
         values = to_apply(lines, ticked, chosen)
+        checked = []
         for option, path in values.items():
             getattr(self, option).set(path)
-            if FIRMWARE_ROWS.get(option, {}).get('check'):
-                self.check_firmware(option)
+            if FIRMWARE_ROWS.get(option, {}).get('check') and hasattr(self, option + '_status'):
+                checked.append((option, path))
+        answers, language, tr = {}, getattr(self, 'language', 'en'), self.tr
+
+        def worker():
+            for option, path in checked:
+                try:
+                    answers[option] = firmware_status(tr, language, option, path)
+                except Exception as exc:              # never left waiting: said invalid
+                    answers[option] = (False, tr(option + '_invalid', error=type(exc).__name__))
+            answers[None] = True
+
+        def wait():
+            if None not in answers:
+                tk_later.later(self.app, 50, wait)
+                return
+            try:
+                for option, (_ok, text) in ((o, a) for o, a in answers.items() if o is not None):
+                    getattr(self, option + '_status').set(text)
+            finally:
+                if done is not None:
+                    done()
+        if checked:
+            threading.Thread(target=worker, name='firmware-checks', daemon=True).start()
+            tk_later.later(self.app, 50, wait)
+        elif done is not None:
+            done()
         return values

@@ -662,6 +662,8 @@
     "firmware_search_progress": "正在查找… 已查看 {files} 个文件。",
     "firmware_search_note": "选中要使用的路径。已设置的路径除非选中，否则保持不变。不会复制、移动或修改你的文件。",
     "firmware_search_same": "已经设置为此文件。",
+    "firmware_search_checking": "正在检查…",
+    "firmware_search_folder": "整个文件夹：转换器会从中取每个游戏需要的映像。",
     "firmware_search_already": "已设置: {path}",
     "firmware_search_several": "找到 {count} 个文件: 选中前请选择正确的一个。",
     "firmware_search_none": "此文件夹中没有找到转换器认识的固件。",
