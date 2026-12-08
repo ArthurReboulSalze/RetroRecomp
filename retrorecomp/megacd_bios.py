@@ -23,7 +23,7 @@ class KnownBios:
     sha1: str
     version: str
     region: str           # 'us', 'eu' or 'jp'
-    checked: str          # 'gate' (it booted to the player screen in the engine gate of December 2026), 'untried' (known by hash only)
+    checked: str          # 'gate' (it booted in the engine: the gate of 2 December 2026, or a disc since), 'untried' (known by hash only)
 
 
 # The SHA-1 values of MAME 0.289's software definitions (segacd, segacd2, megacd, megacd2, megacdj, megacd2j); the three `gate` files were hashed by the project too.
@@ -44,6 +44,12 @@ KNOWN = (
     KnownBios('bbf729a1aaa1667b783749299e1ad932aaf5f253', '1.00s', 'jp', 'untried'),
     KnownBios('204758d5a64c24e96e1a9fe6bd82e1878fef7ade', '1.11', 'jp', 'untried'),
     KnownBios('4d1251a6973d932e734ae5e8c6b9b55eb40e4143', '2.00c', 'jp', 'untried'),
+    # Three dumps beyond MAME's lists, hashed from the owner's own files (7 December 2026); version and zone from each file's header
+    # (« BR 0000nn-x.yy », the date line and the zone letter): the Aiwa CSD-G1M (BR 000008, 1993.MAY, J), a Mega-CD EEPROM without
+    # a label (BR 000002, 1992.APR, J) and a Mega-CD 2 of Europe (BR 000007, 1993.JUN, E).
+    KnownBios('219d284dcf63ce366a4dc6d1ff767a0d2eea283d', '2.11', 'jp', 'gate'),   # booted Final Fight CD and AX-101 (Japan), 7 Dec 2026
+    KnownBios('ed8e03365685715cbd0a5df13284a060c1728733', '1.11', 'jp', 'untried'),
+    KnownBios('9de4eda59f544db2d5fd7e6514601f7b648d8eb4', '2.11', 'eu', 'untried'),
 )
 BY_SHA1 = {bios.sha1: bios for bios in KNOWN}
 MAX_FILES = 256
@@ -101,7 +107,14 @@ def candidates(option) -> list[Bios]:
     return found
 
 
+def first_model(bios: Bios) -> bool:
+    """A Japanese BIOS of the first Mega-CD (1.xx): its control panel takes no input in this engine nor in MAME 0.289, so it starts no
+    Japanese disc (docs/MEGACD.md, 7 December 2026); the Mega-CD 2 generation (2.00 and later) starts them from its title."""
+    return bios.region == 'jp' and not bios.known.version.startswith('2')
+
+
 def choose(option, region: str) -> Bios | None:
-    """The BIOS of this zone among those the option names: one the gate booted first, else the first of the table. None when there is none."""
+    """The BIOS of this zone among those the option names: for a Japanese disc a Mega-CD 2 BIOS first, then one the engine booted, else
+    the first of the table. None when there is none."""
     of_zone = [bios for bios in candidates(option) if bios.region == region]
-    return min(of_zone, key=lambda bios: (bios.known.checked != 'gate', KNOWN.index(bios.known)), default=None)
+    return min(of_zone, key=lambda bios: (first_model(bios), bios.known.checked != 'gate', KNOWN.index(bios.known)), default=None)

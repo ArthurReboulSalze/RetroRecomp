@@ -1382,6 +1382,10 @@ class LockstepDriver(LateJoin):
 
     def _own_measure(self):
         """(one way, jitter) of this seat's worst link in ms, once every link has been probed long enough."""
+        if self.measured is None and not self.peers:
+            # Alone (every other seat kept open for players who join later): no link to probe, nothing to wait for. Waiting
+            # for samples that never come ended such a match after GATE_WITHIN and closed the host's game (Arthur, 7 Dec).
+            self.measured = (0.0, 0.0)
         if self.measured is None:
             enough = all(len(self._rtt[seat]) >= 5 for seat in self.peers)
             first = min((len(samples) for samples in self._rtt.values()), default=0)
@@ -1430,7 +1434,7 @@ class LockstepDriver(LateJoin):
         else:
             if measured is None or not all(seat in self._measures for seat in self.guests):
                 return
-            self._hold_ms = min(wire.MAX_HOLD_MS, int(max(self._one_way_ms.values())))
+            self._hold_ms = min(wire.MAX_HOLD_MS, int(max(self._one_way_ms.values(), default=0.0)))
             one_way, jitter = self._worst_path()
             self.chosen_from = (one_way, jitter)        # what the delay was chosen for (tests check it covers that)
             # the host starts once its word reached the farthest guest
@@ -1462,7 +1466,7 @@ class LockstepDriver(LateJoin):
                 self.stats['measures_clamped'] += 1
             legs.append((max(mine[0], theirs[0]), max(mine[1], theirs[1])))
         pairs = [(a[0] + b[0], a[1] + b[1]) for index, a in enumerate(legs) for b in legs[index + 1:]]
-        return max(pairs, key=lambda pair: pair[0] + pair[1])
+        return max(pairs, key=lambda pair: pair[0] + pair[1], default=(0.0, 0.0))    # alone: no path to cover
 
     def _waiting(self, now: float):
         if (self._blocked_since is not None and not self._waiting_noticed and self.paused is None

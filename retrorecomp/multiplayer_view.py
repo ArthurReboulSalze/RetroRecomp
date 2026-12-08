@@ -102,8 +102,13 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         window.title(self.tr('mp_title'))
         window.configure(bg=BG)
         center_dialog(window, app.app, WIDTH, HEIGHT)
-        window.minsize(*fit_size(window, 820, 600))
+        # 900 x 740, at least 880 x 600 (small screens; Arthur wants short windows): below its natural height the room's left
+        # and right columns scroll and its chat keeps its size, so nothing is cut off; narrower than 880, the game cell beside
+        # the round button would cut its controls' names
+        window.minsize(*fit_size(window, 880, 600))
         window.protocol('WM_DELETE_WINDOW', self.ask_close)
+        # back to the front (from Windows' firewall page, say): a firewall read as blocking is read again soon
+        window.bind('<FocusIn>', lambda event: self.firewall_focus(event), add='+')
         self.make_styles()
         self.mode = tk.StringVar(value='local')
         tk_later.follow(window, self.mode, lambda *unused: self.mode_changed())
@@ -142,6 +147,9 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         look.pill_button('MpGhostWarn', WARN, c['hover'], c['muted'], WARN, 12, outline=c['border'])
         look.pill_button('MpSoft', c['button'], c['hover'], c['text'], CARD, 12)
         look.pill_button('MpSeatButton', CARD, c['hover'], c['text'], CARD2, 9, padding=(4, 2))
+        # a player row's small buttons (Block, Let in, Watch): small, their corners the row's colour (Arthur, 7 Dec 2026)
+        look.pill_button('MpRowSoft', CARD2, c['hover'], c['text'], CARD2, 9, outline=c['border'], size=9, padding=(8, 2))
+        look.pill_button('MpRowGold', c['gold'], c['gold_hover'], c['gold_text'], CARD2, 9, size=9, bold=True, padding=(8, 2))
         look.pill_button('MpGhostBg', BG, c['hover'], c['muted'], BG, 12, outline=c['border'])
         look.segment('MpSeg', DEEP, c['gold'], c['hover'])
         style = look.style
@@ -244,6 +252,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
         return frame
 
     def show(self, name):
+        if name == 'entry':
+            self.publish_wanted = False     # « Create » is for the room opened from it, not for a later one
         for key, frame in self.pages.items():
             if key != name:
                 frame.pack_forget()
@@ -328,6 +338,7 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
     def leave_room(self):
         """Close this PC's room (a host closes it for everyone; a guest leaves it). The worker stops on a thread."""
         controller, self.controller, self.role = self.controller, None, None
+        self.publish_wanted = False
         self.invitation_text = ''
         if hasattr(self, 'publish_on'):         # the online list: a closed room is withdrawn, and the next room starts unpublished
             self.publish_on.set(False)
@@ -363,11 +374,20 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
             self.firewall_row.pack(fill='x', pady=(8, 0))
         self.show(page)
 
+    def firewall_focus(self, event):
+        controller = self.controller
+        if event.widget is self.window and self.role == 'host' and hasattr(controller, 'recheck_firewall'):
+            controller.recheck_firewall(soon=True)
+
     def poll(self):
         """Tk's thread: redraw from the model when it changed; the room's own moves (open, joined, error, gone)."""
         if self.closing or not self.window.winfo_exists():
             return
         try:
+            if hasattr(self, 'watch_reconvert'):
+                self.watch_reconvert()          # a reconversion asked from the room: checked again once it is done
+            if hasattr(self, 'watch_stale'):
+                self.watch_stale()              # a game of an earlier version reconverted from the room: picked once done
             if self.found is not None and not self.loaded:
                 self.games_loaded(*self.found)
                 self.addresses_at = self.window.tk.call('clock', 'seconds')
@@ -376,6 +396,8 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
             controller = self.controller
             if controller is not None:
                 model = controller.model
+                if self.role == 'host' and hasattr(controller, 'recheck_firewall'):
+                    controller.recheck_firewall()      # a firewall read as blocking is read again while the room is open
                 if model.version != self.version:
                     self.version = model.version
                     self.model_changed(model)
@@ -415,9 +437,15 @@ class MultiplayerWindow(MultiplayerSetup, MultiplayerLobby, MultiplayerNearby, M
             self.leave_room()
             self.show('entry')
 
-    def ask_close(self):
-        if self.role is not None and not messagebox.askyesno(
-                self.tr('mp_title'), self.tr('mp_ask_leave_host' if self.role == 'host' else 'mp_ask_leave'), parent=self.window):
+    def ask_close(self, app_closing=False):
+        """Leave the room first, once the player said yes. `app_closing`: the converter itself is closing (its X), and the
+        question says so: « Close the room? » alone read as closing this window only (Arthur, 8 Dec 2026: he went on to the
+        closing card's « Recompile, then close » and the converter closed)."""
+        if app_closing:
+            key = 'mp_ask_close_app_host' if self.role == 'host' else 'mp_ask_close_app'
+        else:
+            key = 'mp_ask_leave_host' if self.role == 'host' else 'mp_ask_leave'
+        if self.role is not None and not messagebox.askyesno(self.tr('mp_title'), self.tr(key), parent=self.window):
             return False
         self.close()
         return True

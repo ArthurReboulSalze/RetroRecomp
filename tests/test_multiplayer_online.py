@@ -226,6 +226,115 @@ class PublishTests(unittest.TestCase):
             model.key = base.KEY
             self.assertIsNone(view.publish_reason(model))
 
+    def test_create_in_the_online_cell_opens_the_host_page_and_lists_the_room_once_it_can(self):
+        """Arthur, 7 Dec 2026: « Create » beside « Browse », the room it opens goes to the list (On request)."""
+        view = self.window(internet=True)
+        view.mode.set('internet')
+        view.confirm_internet()
+        browse, create = view.online_buttons
+        self.assertEqual(create.cget('text'), tr('mp_online_create', 'fr'))
+        self.assertEqual(create.master, browse.master)                  # one row, the same size of button
+        self.assertNotIn('disabled', create.state())
+        create.invoke()
+        self.assertEqual(view.current, 'host')
+        view.open_room()
+        view.controller.worker = Worker()
+        view.online = FakeService([])
+        self.feed(view, {'event': 'room_open', 'address': '192.168.1.20', 'port': 24611})
+        model = view.controller.model
+        model.internet = True
+        model.game = {'machine': 'nes', 'rom': 'ab' * 32, 'title': 'Contra', 'seats_max': 2, 'converter': (1, 15, 0)}
+        with patch('retrorecomp.multiplayer_online.MultiplayerOnline.online_pseudonym', staticmethod(lambda: 'Arthur')):
+            model.set_public(None, 'forward_needed')
+            view.publish_draw()
+            self.assertTrue(view.publish_on.get())                      # ticked for the player, listed once it can be
+            self.assertEqual(view.online.published, [])
+            model.set_public('86.214.33.17', 'upnp')
+            model.key = base.KEY
+            view.publish_draw()
+            self.assertTrue(view.online.published)
+            self.assertEqual(view.publish_kind.get(), 'on_request')
+            self.assertEqual(view.publish_describe()['kind'], 'on_request')
+        view.leave_room()
+        view.show('host')                                               # the next room, opened from « Host »: not listed
+        view.open_room()
+        self.feed(view, {'event': 'room_open', 'address': '192.168.1.20', 'port': 24611})
+        view.controller.model.internet = True
+        view.publish_draw()
+        self.assertFalse(view.publish_on.get())
+
+    def test_local_greys_the_online_cell_with_a_hint_and_internet_brings_it_back(self):
+        view = self.window(internet=True)
+        self.assertEqual(view.mode.get(), 'local')
+        for button in view.online_buttons:
+            self.assertIn('disabled', button.state())
+        self.assertEqual([hint.text() for hint in view.online_hints], [tr('mp_internet_only', 'fr')] * 2)
+        view.online_create()                                            # even called, Local opens nothing
+        self.assertEqual(view.current, 'entry')
+        view.mode.set('internet')
+        view.confirm_internet()
+        for button in view.online_buttons:
+            self.assertNotIn('disabled', button.state())
+        self.assertEqual([hint.text() for hint in view.online_hints], ['', ''])     # no hint where it is usable
+        view.mode.set('local')
+        self.root.update()
+        for button in view.online_buttons:
+            self.assertIn('disabled', button.state())
+
+    def test_a_local_room_is_never_listed_whatever_the_card_says(self):
+        view = self.window(internet=True)
+        view.show('host')
+        view.open_room()
+        view.controller.worker = Worker()
+        view.online = FakeService([])
+        self.feed(view, {'event': 'room_open', 'address': '192.168.1.20', 'port': 24611})
+        model = view.controller.model
+        model.game = {'machine': 'nes', 'rom': 'ab' * 32, 'title': 'Contra', 'seats_max': 2, 'converter': (1, 15, 0)}
+        model.set_public('86.214.33.17', 'upnp')
+        model.key = base.KEY
+        self.assertFalse(model.internet)
+        with patch('retrorecomp.multiplayer_online.MultiplayerOnline.online_pseudonym', staticmethod(lambda: 'Arthur')):
+            view.publish_on.set(True)                                   # ticked by hand, or left from somewhere
+            view.publish_changed()
+            view.publish_draw()
+            self.assertEqual([item for item in view.online.published if item is not None], [])
+            self.assertFalse(view.publish_card.winfo_ismapped())
+            view.publish_snapshot = dict(view.publish_snapshot, on=True)    # even a snapshot that says yes
+            self.assertIsNone(view.publish_describe())
+
+    def test_the_play_question_opens_over_the_multiplayer_window(self):
+        """Arthur, 7 Dec 2026: the ask's popup opened at the top left corner of the screen."""
+        view = self.window(internet=True)
+        view.window.deiconify()
+        view.window.geometry('900x740+400+200')
+        self.root.update()
+        seen = {}
+
+        def look(dialog):
+            dialog.update()
+            seen['box'] = (dialog.winfo_rootx(), dialog.winfo_rooty(), dialog.winfo_width(), dialog.winfo_height())
+            dialog.destroy()
+        with patch.object(view.window, 'wait_window', look):
+            self.assertEqual(view.online_question('Lucas'), 'refuse')
+        x, y, width, height = seen['box']
+        left, top = view.window.winfo_rootx(), view.window.winfo_rooty()
+        middle = (x + width / 2, y + height / 2)
+        window_middle = (left + view.window.winfo_width() / 2, top + view.window.winfo_height() / 2)
+        self.assertLess(abs(middle[0] - window_middle[0]), 40, seen)
+        self.assertLess(abs(middle[1] - window_middle[1]), 60, seen)
+
+    def test_every_multiplayer_message_box_names_its_window(self):
+        """Each native box (proximity call, refusal, leave, block, publish) has a parent: Windows shows it over that window."""
+        import ast
+        from pathlib import Path
+        folder = Path(__file__).resolve().parents[1] / 'retrorecomp'
+        for name in ('multiplayer_view', 'multiplayer_setup', 'multiplayer_lobby', 'multiplayer_nearby', 'multiplayer_online',
+                     'gui_multiplayer'):
+            tree = ast.parse((folder / f'{name}.py').read_text(encoding='utf-8'))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and                         isinstance(node.func.value, ast.Name) and node.func.value.id == 'messagebox':
+                    self.assertIn('parent', [keyword.arg for keyword in node.keywords], f'{name}.py:{node.lineno}')
+
     def asks_view(self):
         from retrorecomp.netplay import internet_key
         view = self.host()
@@ -309,6 +418,9 @@ class PublishTests(unittest.TestCase):
         walk(view.seat_box)
         self.assertIn(tr('mp_invite_play', 'fr'), buttons)
         self.assertIn(tr('mp_online_block', 'fr'), buttons)
+        # a row's small buttons: their corners are the row's colour, never the card's (Arthur, 7 Dec 2026)
+        self.assertEqual({buttons[tr(key, 'fr')].cget('style') for key in ('mp_invite_play', 'mp_online_block')},
+                         {'MpRowGold.TButton', 'MpRowSoft.TButton'})
         buttons[tr('mp_invite_play', 'fr')].invoke()
         self.assertIn(('invite_to_play', 1), view.controller.calls)
         with patch('retrorecomp.multiplayer_online.messagebox.askyesno', return_value=True):
@@ -414,6 +526,29 @@ class PublishTests(unittest.TestCase):
             view.online_measure()
             self.assertNotEqual(probed[0], first[0], 'the next round starts further on')
         self.assertEqual(service.pings.get(rooms[0].room), 30)
+
+    def test_the_publish_card_comes_back_and_the_right_column_scrolls_rather_than_cutting(self):
+        """Arthur's room window (7 Dec 2026): the card hidden once (the room was not an Internet one yet) comes back under the
+        key; the right column shows its scrollbar when its cards are taller than the window, never cuts them off."""
+        view = self.host()
+        view.controller.model.internet = False
+        view.publish_draw()
+        self.assertFalse(view.publish_card.winfo_manager())
+        view.controller.model.internet = True
+        view.publish_draw()
+        self.assertEqual(view.publish_card.winfo_manager(), 'pack')
+        self.assertEqual(view.publish_card.pack_info()['in'], view.invite_card.master)
+        view.window.deiconify()
+        view.show('lobby')
+        view.window.minsize(1, 1)                       # below the window's own minimum, to make it overflow
+        view.window.geometry('900x420')
+        self.root.update()
+        bar = view.right_scroller.scroll_bar
+        self.assertTrue(bar.winfo_ismapped(), 'too short for the key and the publish card: a scrollbar')
+        view.window.geometry('900x1400')
+        self.root.update()
+        self.root.update()
+        self.assertFalse(bar.winfo_ismapped(), 'room for everything: no scrollbar')
 
     def test_the_guest_turned_away_hears_the_figure(self):
         view = self.window()

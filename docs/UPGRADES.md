@@ -278,6 +278,35 @@ fidelity measure (the five measures stay apart); the interpreter fallback count 
   in to watch without the host's click.
 - **The host's block list** is kept in Retro-Recomp.json (`online_blocked`: per-host codes, no account name).
 
+## Multiplayer: the video standard a game runs at, not whether it was forced (next release)
+
+- **The simulation identity** (the report's `simulation_identity`, which the room compares) records the video standard the
+  game runs at, `standard` (the report's `video_model.standard`), instead of the forced setting `standard_override`. A game
+  forced to NTSC and the same game left on Auto, which picks NTSC for it, are now the same game in a room (Arthur and a
+  player on Linux, 7 December 2026: Contra (USA) was refused as « another version (options) »). Forced PAL on an NTSC dump
+  is still another game.
+- **Every export's identity changes**, on every machine (identity schema 3). An export from before is converted again by
+  a plain Convert (it is no longer « up to date »), and the room says « reconvert it with this version » until it is.
+  No game, build or host stamp moves (the identity is computed by the converter, which no stamp hashes).
+- **Reconvert keeps the player's choice, not Auto's.** Reconverting from the converted games used to write the standard
+  Auto had picked as a forced one (Arthur's Contra: « forced NTSC » though he never chose it). The record now keeps
+  what the player forced (`forced`, never hashed), and a reconversion reuses only that.
+- **Recipes:** a host record from before is refused at once (the host converts the game again); the guest's conversion
+  forces the standard the host's game runs at when the machine takes it (`video_modes`), else leaves Auto.
+- Still to do: the Atari ST's timer D and the MSX2+ sound cartridge have an « auto » choice whose result is not recorded,
+  so « auto » and the value it picks still count as two options.
+
+## Multiplayer: the room names the option that differs (next release)
+
+- **The pick and each answer carry their run options in clear** (lobby 8: `Game.run_options`, `Answer.run_options`, at
+  most 255 bytes of JSON). A guest's row says « Video standard: PAL here, NTSC on the host » instead of « options », and the
+  host's row of that guest says it too.
+- **Reconvert in NTSC**, on the guest's own row: that game alone is converted again with the host's standard (the Options
+  stay as they are), and the room checks it again once the conversion wrote its report.
+- **Said early:** a host whose pick was converted with a forced standard reads it under the game, with « Reconvert in
+  Auto ».
+- **A converter of lobby 7** (from before this change) is refused by the room as « update Retro-Recomp on both PCs ».
+
 ## Sharp X68000: Pinball Pinball's right flipper, and the signs of a French keyboard (next release)
 
 Arthur's play test, 7 December 2026: the left flippers of Pinball Pinball were on Z, but no key moved the right ones.
@@ -567,6 +596,18 @@ A match that runs takes a player or a spectator (session ABI 11, lobby 7, datagr
   whose restart is a boot snapshot) seats the players of the match that ended, late players included; a member who only waited or
   watched waits to be let in again. An export of the previous release plays in a room of the previous release only (another
   session ABI and lobby version refuse each other with a reason: « update Retro-Recomp on both PCs »).
+
+## NES: MMC3 games on the deferred PPU clock (next release)
+
+Games on mapper 4 (MMC3) ran their PPU tick by tick, because the cartridge counts scanlines on the PPU's address line 12. They
+now run it in catch-up like mappers 0, 1 and 2: each pending dot keeps its own CPU cycle for the line's filter, and a deadline in
+CPU cycles makes the PPU catch up before the counter could interrupt. The NES game stamp moves (every NES export counts as made by
+an older converter), no other machine's; only MMC3 games run differently, so those are the ones worth converting again.
+
+Compared with the previous clock on authored activity (`tools/nes_ppu_selftest.py`, `tools/nes_precision_selftest.py`) and on
+converted games: the same per-frame picture, sound and state hashes over 2,400 frames of input for Super Mario Bros. 3, Kirby's
+Adventure and Mega Man 2. This is a comparison with our own reference path, not a measure of hardware fidelity. Speed measured on
+a PC in use, for development only: about 45 % less time per frame on the two MMC3 games, no change on Mega Man 2 (mapper 1).
 
 ## NES: a snapshot that goes to another process (next release)
 

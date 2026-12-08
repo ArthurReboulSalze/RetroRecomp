@@ -192,11 +192,113 @@ class CallTests(unittest.TestCase):
         self.assertEqual(nearby.parse_reply(out, b'call')[0], nearby.REFUSED)
 
 
+class RoleTests(unittest.TestCase):
+    """The caller's role (Arthur, 7 December 2026): HOST invites the called PC to its game, JOIN asks to join the called PC."""
+
+    def setUp(self):
+        self.responder = nearby.Responder(presence())
+        self.caller = nearby.Caller(b'host', bytes([7]) * 32, 'Arthur', 'ARTHUR-PC', HOST, role=nearby.HOST,
+                                    game='Contra', machine='nes')
+        self.invite_text = invitation.format_invitation(HOST, 24611, SECRET)
+
+    def test_a_host_call_says_its_game_and_an_old_call_reads_as_join(self):
+        shown = nearby.parse_call(self.caller.packet, CALLER)
+        self.assertEqual((shown.role, shown.game, shown.machine), (nearby.HOST, 'Contra', 'nes'))
+        self.assertEqual(len(self.caller.packet), nearby.CALL_SIZE)
+        plain = nearby.parse_call(nearby.call(b'join', bytes([7]) * 32, 'Arthur', 'PC'), CALLER)
+        self.assertEqual((plain.role, plain.game), (nearby.JOIN, ''))
+        longest = nearby.call(b'long', bytes([7]) * 32, 'N' * 80, 'P' * 80, nearby.HOST, 'G' * 90, 'm' * 40)
+        self.assertEqual(len(longest), nearby.CALL_SIZE)
+        found = nearby.parse_call(longest, CALLER)
+        self.assertEqual((len(found.game), len(found.machine)), (nearby.GAME_BYTES, nearby.MACHINE_BYTES))
+        self.assertIsNone(nearby.parse_call(nearby.call(b'nogm', bytes([7]) * 32, 'A', 'B', nearby.HOST, '', 'nes'), CALLER))
+        wrong_role = bytearray(nearby.call(b'join', bytes([7]) * 32, 'A', 'B'))
+        wrong_role[wrong_role.index(b'B') + 2] = 7
+        self.assertIsNone(nearby.parse_call(bytes(wrong_role), CALLER))
+
+    def test_case_1_host_yes_the_caller_hands_its_room_in_a_sealed_invite_the_called_pc_opens(self):
+        self.responder.handle(self.caller.packet, HOST, 0.0)          # the called PC is CALLER here; the host is HOST
+        shown = self.responder.ringing()
+        accepted = self.responder.accept_host(shown, bytes([9]) * 32, 1.0)
+        self.assertEqual(self.caller.take(accepted, HOST), nearby.ACCEPTED)
+        self.assertIsNone(self.caller.found)                          # nothing to join: this PC is the host
+        packet = self.caller.invite(self.invite_text)
+        self.assertLessEqual(len(packet), nearby.CALL_SIZE)
+        self.assertNotIn(SECRET, packet)
+        self.assertIsNone(self.responder.handle(packet, HOST, 2.0))  # nothing is sent back
+        self.assertEqual(self.responder.invited[(HOST, b'host')], invitation.parse(self.invite_text))
+        self.assertIsNone(self.caller.invite('another text'))        # counter 1 seals one text only
+        self.assertEqual(self.caller.invite(self.invite_text), packet)  # a repeat is the same packet
+
+    def test_an_invite_from_another_pc_or_for_another_room_or_changed_is_not_taken(self):
+        self.responder.handle(self.caller.packet, HOST, 0.0)
+        self.caller.take(self.responder.accept_host(self.responder.ringing(), bytes([9]) * 32, 1.0), HOST)
+        packet = self.caller.invite(self.invite_text)
+        self.responder.handle(packet, '192.168.1.99', 2.0)            # the same bytes from elsewhere
+        broken = packet[:-1] + bytes([packet[-1] ^ 1])
+        self.responder.handle(broken, HOST, 2.0)
+        self.assertEqual(self.responder.invited, {})
+        other = nearby.Caller(b'hos2', bytes([7]) * 32, 'A', 'B', HOST, role=nearby.HOST, game='X', machine='nes')
+        self.responder.handle(other.packet, HOST, 40.0)
+        self.responder.accept_host(self.responder.ringing(), bytes([9]) * 32, 41.0)
+        self.assertEqual(other.take(self.responder.handle(other.packet, HOST, 42.0), HOST), nearby.ACCEPTED)  # its repeat
+        elsewhere = invitation.format_invitation('192.168.1.77', 24611, SECRET)
+        self.responder.handle(other.invite(elsewhere), HOST, 43.0)    # a room at another address: refused
+        self.assertNotIn((HOST, b'hos2'), self.responder.invited)
+
+    def test_an_invite_that_never_comes_is_forgotten(self):
+        self.responder.handle(self.caller.packet, HOST, 0.0)
+        self.caller.take(self.responder.accept_host(self.responder.ringing(), bytes([9]) * 32, 1.0), HOST)
+        packet = self.caller.invite(self.invite_text)
+        self.responder.handle(packet, HOST, 2.0 + nearby.INVITE_WAIT_SECONDS)
+        self.assertEqual(self.responder.invited, {})
+
+    def test_a_forged_ack_is_not_taken_for_a_yes(self):
+        self.responder.handle(self.caller.packet, HOST, 0.0)
+        accepted = self.responder.accept_host(self.responder.ringing(), bytes([9]) * 32, 1.0)
+        state, public, sealed = nearby.parse_reply(accepted, b'host')
+        forged = nearby.reply(b'host', nearby.ACCEPTED, public, sealed[:-1] + bytes([sealed[-1] ^ 1]))
+        self.assertIsNone(self.caller.take(forged, HOST))
+        self.assertIsNone(self.caller.invite(self.invite_text))
+        join = nearby.Caller(b'join', bytes([7]) * 32, 'A', 'B', HOST)
+        self.responder.handle(join.packet, CALLER, 50.0)
+        self.assertIsNone(self.responder.accept_host(self.responder.ringing(), bytes([9]) * 32, 51.0))  # a JOIN call
+
+    def test_case_2_join_yes_is_the_usual_sealed_invitation(self):
+        join = nearby.Caller(b'join', bytes([7]) * 32, 'Arthur', 'ARTHUR-PC', HOST, role=nearby.JOIN)
+        self.responder.handle(join.packet, CALLER, 0.0)
+        self.assertEqual(self.responder.ringing().role, nearby.JOIN)
+        accepted = self.responder.accept(self.responder.ringing(), bytes([9]) * 32, INVITE, 1.0)
+        self.assertEqual(join.take(accepted, HOST), nearby.ACCEPTED)
+        self.assertEqual(join.found, invitation.parse(INVITE))
+
+    def test_case_3_join_with_no_game_ready_ends_at_once_and_the_caller_hears_it(self):
+        join = nearby.Caller(b'join', bytes([7]) * 32, 'Arthur', 'ARTHUR-PC', HOST)
+        self.responder.handle(join.packet, CALLER, 0.0)
+        out = self.responder.no_game(self.responder.ringing(), 1.0)
+        self.assertEqual(join.take(out, HOST), nearby.NO_GAME)
+        self.assertIsNone(self.responder.ringing())
+        self.assertEqual(self.responder.handle(join.packet, CALLER, 2.0), out)   # its repeat hears it again
+        self.assertIsNone(self.caller.take(nearby.reply(b'host', nearby.NO_GAME), HOST))   # a host never hears it
+
+    def test_case_4_no_or_no_answer_ends_the_host_call(self):
+        self.responder.handle(self.caller.packet, HOST, 0.0)
+        self.assertEqual(self.caller.take(self.responder.refuse(self.responder.ringing(), 1.0), HOST), nearby.REFUSED)
+        self.assertIsNone(self.caller.invite(self.invite_text))
+        late = nearby.Caller(b'late', bytes([7]) * 32, 'A', 'B', HOST, role=nearby.HOST, game='Contra', machine='nes')
+        self.responder.handle(late.packet, HOST, 40.0)
+        shown = self.responder.ringing()
+        self.responder.expire(40.0 + nearby.RING_SECONDS + 1)
+        self.assertIsNone(self.responder.accept_host(shown, bytes([9]) * 32, 40.0 + nearby.RING_SECONDS + 2))
+
+
 class FuzzTests(unittest.TestCase):
     def test_random_and_cut_packets_never_raise_and_are_never_answered_wrongly(self):
         rng = random.Random(20261206)
         responder = nearby.Responder(presence())
         good = [nearby.query(b'abcd'), nearby.call(b'call', bytes([7]) * 32, 'N', 'P'),
+                nearby.call(b'host', bytes([7]) * 32, 'N', 'P', nearby.HOST, 'Contra', 'nes'),
+                nearby.invite(b'host', bytes([7]) * 32, bytes([9]) * 32, INVITE) or b'', nearby.reply(b'call', nearby.NO_GAME),
                 nearby.answer(b'abcd', presence()), nearby.reply(b'call', nearby.RINGING)]
         for number in range(4000):
             base = rng.choice(good)
@@ -215,6 +317,7 @@ class FuzzTests(unittest.TestCase):
             nearby.parse_answer(data, b'abcd')
             nearby.parse_reply(data, b'call')
             nearby.parse_call(data, CALLER)
+            nearby.parse_invite(data, b'host')
             self.assertIn(type(nearby.parse_query(data)), (bytes, type(None)))
 
 

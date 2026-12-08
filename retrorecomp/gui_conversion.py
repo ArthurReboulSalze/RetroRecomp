@@ -81,6 +81,7 @@ class ConversionMixin:
             log_split=round(getattr(self, 'log_share', 0.5), 3),
             help_window_size=list(self.help_size) if getattr(self, 'help_size', None) else None,
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
+            internet_warning=bool(self.internet_warning.get()) if hasattr(self, 'internet_warning') else True,
             nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
             online_blocked=list(getattr(self, 'online_blocked', ()) or ()),
             discoveries_waiting=self.discoveries_waiting,
@@ -145,13 +146,14 @@ class ConversionMixin:
         for key in INTERFACE_PREFERENCES:
             options.pop(key, None)
         use_shared = options.pop('use_shared_base', False)
-        self.check_firmware(rows, options)
+        self.check_conversion_firmware(rows, options)
         # Read here, on Tk's thread: the line's thread that ends the run (BatchSide.finish) never touches a Tk variable.
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': self.pad_light.get()}
 
-    def check_firmware(self, rows, options):
-        """What the machines of `rows` need before they convert (BIOS, DSP ROM, Kickstart, IPL): ValueError if missing."""
+    def check_conversion_firmware(self, rows, options):
+        """(Not `check_firmware`: that name is Options' check of one field, OptionsMixin; the same name here hid it from
+        27 Nov to 8 Dec 2026, and Options' Check, Browse and « Find firmware » › Use raised.) What the machines of `rows` need before they convert (BIOS, DSP ROM, Kickstart, IPL): ValueError if missing."""
         chosen_rows = rows
         if any(self.items[row].system == 'ng' and not self.items[row].error for row in chosen_rows):
             from .neogeo import validate_bios
@@ -327,7 +329,7 @@ class ConversionMixin:
             if side is None:
                 settings = self.batch_settings(rows)
             else:
-                self.check_firmware(rows, side.settings['options'])
+                self.check_conversion_firmware(rows, side.settings['options'])
         except (ValueError, tk.TclError, OSError) as exc:
             messagebox.showerror(APP_NAME, str(exc))
             return 0

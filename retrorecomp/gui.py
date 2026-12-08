@@ -14,7 +14,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import __version__, core_budget, online, tk_later
+from . import __version__, version_text, core_budget, online, tk_later
 from .batch import BatchItem
 from .packing import compression_from_preferences
 from .paths import (
@@ -37,7 +37,7 @@ from .rounded_skin import apply_rounded_theme, rounded_default
 from .gui_common import (
     mono_family,
     PROFILES, LOCAL_PLATFORM, PLATFORMS, HELP_URL, UPX_SOURCE_URL, update_error_text, UPSTREAM_CREDITS,
-    typed_pseudonym, SENDING_AVAILABLE, SEND_EVERY, UPDATE_CHECK_EVERY, base_is_newer, CLOSING_SEND, BUSY_SEND_RETRY,
+    SENDING_AVAILABLE, SEND_EVERY, UPDATE_CHECK_EVERY, base_is_newer, CLOSING_SEND, BUSY_SEND_RETRY,
     INTERFACE_PREFERENCES, EDGE, STATUS_MARK,
 )
 from . import gui_icons
@@ -49,7 +49,7 @@ from .gui_drawing import (
     _badge_label, draw_badges, HEADER_THEMES, header_theme, TROPHY, BADGE_COLOR, CARTRIDGE, CLOUD,
     _FOLDER_PLUS, _toolbar_styles,
 )
-from .gui_window import WindowMixin
+from .gui_window import LEAST_HEIGHT, WindowMixin
 from .gui_queue import QueueMixin
 from .gui_titles import TitlesMixin
 from .gui_conversion import ConversionMixin
@@ -146,13 +146,16 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # is checked again once shown (watch_windows).
         room_width, room_height = screen_room(app)
         place_window(app, fit_screen(app, 1120, room_width), fit_screen(app, 940, room_height))
-        app.minsize(fit_screen(app, 1060, room_width), fit_screen(app, 640, room_height))
+        app.minsize(fit_screen(app, 1060, room_width), fit_screen(app, LEAST_HEIGHT, room_height))
         watch_windows(app)
         load_fonts()
         self.ui_font = family(self.language)
         # Rounded corners (Options, read at start: the skin is made once per window): off draws the theme's plain rectangles.
         self.rounded_at_start = preferences.get('rounded_corners', rounded_default()) is not False
         self.rounded_corners = tk.BooleanVar(value=self.rounded_at_start)
+        # « Internet warning » (Options, Arthur, 7 Dec 2026): the Multiplayer window's three warnings before Internet; on by
+        # default, so a new player sees them; off, choosing Internet goes straight on
+        self.internet_warning = tk.BooleanVar(value=preferences.get('internet_warning') is not False)
         # The colour theme (Options): themes.py applied it when the interface modules were imported, so what is saved now only
         # shows at the next start; the variable holds the preset's name.
         self.theme = tk.StringVar(value=themes.current)
@@ -565,7 +568,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.log.pack(side='left', fill='both', expand=True)
         # A thin status line: one row of small text, tight margins, so the
         # queue and the log keep the height.
-        footer = ttk.Frame(body)
+        footer = self.footer_bar = ttk.Frame(body)
         footer.grid(row=8, column=0, sticky='ew', padx=EDGE, pady=(4, EDGE - 2))
         status_dot = self.status_dot = tk.Canvas(footer, width=8, height=STATUS_MARK, bg=COLORS['background'],
                                                  highlightthickness=0)
@@ -581,7 +584,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         for x, y, size in ((9, 6, 6), (0, 0, 7)):
             squares.create_rectangle(x, y, x + size, y + size, fill=COLORS['gold'], outline='')
         squares.pack(side='right')
-        self.version_label = ttk.Label(footer, text=f'v{__version__} · {PLATFORMS[self.platform_id]}',
+        self.version_label = ttk.Label(footer, text=f'v{version_text()} · {PLATFORMS[self.platform_id]}',
                                        style='Muted.TLabel', font=(self.ui_font, 8), padding=0)
         self.version_label.pack(side='right', padx=(0, 10))
         self.tagline = ttk.Label(footer, text=self.tr('tagline'), style='Muted.TLabel',

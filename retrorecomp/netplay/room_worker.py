@@ -585,8 +585,10 @@ class RoomWorker:
             elif self.role == 'guest' and name == 'lobby_ready':
                 self.room.lobby_ready(bool(message.get('ready')))
             elif self.role == 'guest' and name == 'lobby_answer':
+                run_options = message.get('run_options', '')
                 self.room.lobby_answer(int(message['selection']), int(message['status']), int(message.get('reasons', 0)),
-                                       tuple(int(number) for number in message.get('version', (0, 0, 0))))
+                                       tuple(int(number) for number in message.get('version', (0, 0, 0))),
+                                       run_options if isinstance(run_options, str) else '')
             else:
                 self.emit({'event': 'lobby_error', 'call': name, 'detail': 'a lobby call this seat does not take'})
         except (KeyError, ValueError, TypeError) as error:
@@ -615,6 +617,10 @@ class RoomWorker:
         if refusal is not None:
             self.emit({'event': 'launch_error', 'detail': refusal.reason})
             return
+        with self.lock:                 # a match running: refused before a second game window opens (checked again below)
+            if self.match is not None or self.pending is not None:
+                self.emit({'event': 'launch_error', 'detail': 'a match is already running'})
+                return
         session = None
         picked = self.room.lobby.game
         game = self._with_link(game, picked.machine if picked is not None else None, self.room.lobby.sharing)

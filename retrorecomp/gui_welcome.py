@@ -23,7 +23,7 @@ import threading
 import time
 import tkinter as tk
 
-from . import __version__, announcement, online
+from . import __version__, version_text, announcement, online
 from .themes import PALETTE as COLORS
 from .gui_common import PLATFORMS, mono_family
 from .i18n import tr
@@ -112,7 +112,7 @@ class WelcomeMixin:
 
     def welcome_subtitle(self):
         """The line under the logo: the version and platform (as in the status line) and the invite, in English."""
-        return f'v{__version__} · {PLATFORMS[self.platform_id]} — {tr("ready", "en")}'
+        return f'v{version_text()} · {PLATFORMS[self.platform_id]} — {tr("ready", "en")}'
 
     def welcome_news(self):
         """The line under the subtitle as (text, tag) pieces: the developer's message, the offline line, or None."""

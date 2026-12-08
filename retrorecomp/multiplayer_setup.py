@@ -11,6 +11,7 @@ from tkinter import ttk
 
 from .themes import PALETTE as COLORS
 from . import tk_later
+from .ui_fonts import scaled
 from .multiplayer_common import (INTROS, SHARINGS, LINK, ADDRESSES_S, ADAPTER_KINDS, KEY_ERRORS, CARD, DEEP, BG, WARN,
                                  open_firewall_settings, handheld)
 
@@ -66,19 +67,53 @@ class MultiplayerSetup:
         self.choice_buttons = []
         choices = (('mp_host_card', 'mp_host_card_note', 'mp_host', 'home', lambda: self.show('host')),
                    ('mp_join_card', 'mp_join_card_note', 'mp_join', 'globe', lambda: self.show('join')),
-                   ('mp_nearby_card', 'mp_nearby_card_short', 'mp_nearby_open', 'network', self.nearby_open),
+                   ('mp_nearby_card', 'mp_nearby_card_short', 'mp_nearby_open', 'nearby', self.nearby_open),
                    ('mp_online_card', 'mp_online_card_short', 'mp_online_open', 'globe', self.online_open))
         for column, (title, note, button, icon, command) in enumerate(choices):
             cards.columnconfigure(column, weight=1, uniform='choice')
             card = self.card(cards, padding=20)
             card.grid(row=0, column=column, sticky='nsew', padx=(0, 10) if column < len(choices) - 1 else 0)
             tk.Label(card, image=self.picture('icon', icon, COLORS['gold_hover'], CARD, 34), bg=CARD).pack(anchor='w')
-            self.label(card, title, size=14, bold=True, bg=CARD).pack(anchor='w', pady=(10, 4))
-            self.label(card, note, muted=True, bg=CARD, wrap=240).pack(anchor='w')
-            action = ttk.Button(card, text=self.tr(button), style='MpGold.TButton', command=command)
-            action.pack(anchor='w', pady=(14, 0))
+            heading = self.label(card, title, size=14, bold=True, bg=CARD, wrap=200)
+            heading.pack(anchor='w', pady=(10, 4))
+            line = self.label(card, note, muted=True, bg=CARD, wrap=200)
+            line.pack(anchor='w')
+            # the four cells share the window's width: their title and line wrap at the cell's own width, never cut off
+            card.bind('<Configure>', lambda event, labels=(heading, line): [
+                label.configure(wraplength=max(1, event.width - 2 * scaled(event.widget, 20))) for label in labels], add='+')
+            bar = tk.Frame(card, bg=CARD)
+            bar.pack(anchor='w', pady=(14, 0))
+            action = ttk.Button(bar, text=self.tr(button), style='MpGold.TButton', command=command)
+            action.grid(row=0, column=0, sticky='ew')
             self.choice_buttons.append(action)
         self.nearby_button = self.choice_buttons[2]
+        # « Online games »: Browse, and Create beside it (Arthur, 7 Dec 2026): a room opened from here is published to the
+        # list as soon as it can be. Internet only: in Local both are greyed, with a short hint (Local players use Nearby).
+        browse = self.choice_buttons[3]
+        bar = browse.master
+        create = ttk.Button(bar, text=self.tr('mp_online_create'), style='MpSoft.TButton', command=self.online_create)
+        # the same size as Browse (one uniform column width); side by side while the cell holds both, else under it
+        bar.columnconfigure(0, uniform='online')
+        bar.columnconfigure(1, uniform='online')
+        browse.grid_configure(padx=(0, 4))     # the gap split between the two: both keep the column's width
+        create.grid(row=0, column=1, sticky='ew', padx=(4, 0))
+        self.choice_buttons.append(create)
+        self.online_buttons = (browse, create)
+
+        def place_create(event, bar=bar, browse=browse, create=create):
+            room = event.width - 2 * scaled(event.widget, 20)
+            pair = 2 * max(browse.winfo_reqwidth(), create.winfo_reqwidth()) + scaled(event.widget, 8)
+            stacked = pair > room
+            if stacked != getattr(bar, 'stacked', None):
+                bar.stacked = stacked
+                browse.grid_configure(padx=0 if stacked else (0, 4))
+                create.grid_configure(row=1 if stacked else 0, column=0 if stacked else 1,
+                                      padx=0 if stacked else (4, 0), pady=(6, 0) if stacked else 0)
+                bar.columnconfigure(1, uniform='' if stacked else 'online')
+        bar.master.bind('<Configure>', place_create, add='+')
+        from .tooltips import Tooltip
+        self.online_hints = [Tooltip(widget, lambda: self.tr('mp_internet_only') if self.mode.get() != 'internet' else '')
+                             for widget in self.online_buttons]
         row = self.bottom(page)
         ttk.Button(row, text=self.tr('mp_close'), style='MpGhostBg.TButton', command=self.ask_close).pack(side='right')
         self.mode_changed()
@@ -89,7 +124,7 @@ class MultiplayerSetup:
         if internet and not self.internet_ready:
             self.mode.set('local')
             return
-        asking = internet and not self.internet_confirmed
+        asking = internet and not self.internet_ok()
         if asking:
             self.warn_card.pack(fill='x', pady=(14, 0), after=self.where_row)
         else:
@@ -98,6 +133,10 @@ class MultiplayerSetup:
             button.state(['disabled'] if asking else ['!disabled'])
         if internet:                            # the PCs nearby are on the local network only
             self.nearby_button.state(['disabled'])
+        else:                                   # and the online list is for Internet rooms only
+            for button in self.online_buttons:
+                button.state(['disabled'])
+            self.publish_wanted = False
         self.intro.configure(text=self.tr(INTROS['internet' if internet else 'local']))
         icons = {'local': 'home', 'internet': 'globe'}
         for mode, button in self.mode_buttons.items():
@@ -109,6 +148,13 @@ class MultiplayerSetup:
             self.draw_join_form()
         self.draw_chips()
         self.repaint()
+
+    def internet_ok(self) -> bool:
+        """Internet may go on: its three warnings were confirmed in this window, or Options › « Internet warning » is off
+        (read now, so a change in Options counts at the next click, the window open or not)."""
+        warning = getattr(self.app, 'internet_warning', None)
+        off = warning is not None and not (warning.get() if hasattr(warning, 'get') else warning)
+        return self.internet_confirmed or off
 
     def confirm_internet(self):
         self.internet_confirmed = True
@@ -181,20 +227,20 @@ class MultiplayerSetup:
             label.grid_remove()
             widget.grid_remove()
 
-    def sharing_choice(self, parent, variable, command=None):
+    def sharing_choice(self, parent, variable, command=None, wrap=430):
         """The three control modes as radio buttons, and the note a handheld shows under them (greyed « One controller per
-        player »: Arthur, 19 Nov 2026)."""
+        player »: Arthur, 19 Nov 2026). `wrap`: the notes' width (the room's narrow game cell gives its own)."""
         buttons = {}
         for mode in SHARINGS:
             buttons[mode] = ttk.Radiobutton(parent, text=self.tr('mp_sharing_' + mode), value=mode, variable=variable,
                                             style='MpCard.TRadiobutton', command=command)
             buttons[mode].pack(anchor='w')
             if mode != 'per_player':        # what Everyone and Turns mean, in one line each (Arthur, 20 Nov 2026)
-                self.label(parent, f'mp_sharing_{mode}_help', muted=True, size=8, bg=CARD, wrap=430).pack(
+                self.label(parent, f'mp_sharing_{mode}_help', muted=True, size=8, bg=CARD, wrap=wrap).pack(
                     anchor='w', padx=(22, 0))
-        note = self.label(parent, 'mp_sharing_handheld', muted=True, size=9, bg=CARD, wrap=430)
+        note = self.label(parent, 'mp_sharing_handheld', muted=True, size=9, bg=CARD, wrap=wrap)
         # a handheld with a link cable: « One controller per player » plays through it, said in a line under it
-        note.link_help = self.label(parent, 'mp_sharing_link_help', muted=True, size=8, bg=CARD, wrap=430)
+        note.link_help = self.label(parent, 'mp_sharing_link_help', muted=True, size=8, bg=CARD, wrap=wrap)
         return buttons, note
 
     def draw_sharing_choice(self, buttons, note, variable, machine, usable=True):
@@ -298,7 +344,10 @@ class MultiplayerSetup:
         self.update_open_button()
 
     def game_label(self, entry, game=None):
-        """A game in its console's list: its title (the console is chosen in the box before)."""
+        """A game in its console's list: its title (the console is chosen in the box before), « (to reconvert) » after an
+        export of an earlier version (lobby_check.Stale)."""
+        if entry.executable in getattr(self, 'stale_games', ()):
+            return f"{entry.title} {self.tr('mp_game_stale_tag')}"
         return entry.title
 
     @staticmethod
@@ -314,6 +363,7 @@ class MultiplayerSetup:
             return
         self.loaded = True
         self.games = sorted(games, key=lambda item: item[0].title.casefold())
+        self.stale_games = {entry.executable for entry, game in self.games if getattr(game, 'stale', False)}
         self.console_list = sorted({(entry.system, self.console_name(entry.system)) for entry, _game in self.games},
                                    key=lambda item: item[1].casefold())
         names = [name for _system, name in self.console_list]
@@ -334,6 +384,14 @@ class MultiplayerSetup:
         self.draw_host_sharing()
         self.addresses_loaded(found)
         self.update_open_button()
+
+    def choose_address(self, address):
+        """The host's page offers `address` (the network a nearby call came over), when it is one of this PC's."""
+        label = next((label for label, value in self.networks.items() if value == address), None)
+        if label is not None:
+            self.address.set(label)
+            self.address_automatic = False
+        return label is not None
 
     def update_open_button(self):
         ready = bool(self.games) and bool(self.address.get()) and self.role is None
@@ -372,7 +430,7 @@ class MultiplayerSetup:
         if entry is None:
             return
         host_config, _guest, start, _close_room = self.configs
-        internet = self.mode.get() == 'internet' and self.internet_confirmed
+        internet = self.mode.get() == 'internet' and self.internet_ok()
         try:
             self.log_dir.mkdir(parents=True, exist_ok=True)
             arguments = (self.networks[self.address.get()], port, self.player_name(), self.sharing.get(), self.log_dir)
@@ -540,7 +598,7 @@ class MultiplayerSetup:
     def join_room(self):
         from .netplay import invitation
         _host, guest_config, _start_room, _close_room = self.configs
-        internet = self.mode.get() == 'internet' and self.internet_confirmed
+        internet = self.mode.get() == 'internet' and self.internet_ok()
         key = self.invite.get().strip()
         try:
             self.log_dir.mkdir(parents=True, exist_ok=True)

@@ -38,6 +38,26 @@ PAGE_LAYOUT = {
 # check function returns the status text itself (it is given the interface language) instead of an identity to report.
 FIRMWARE_ROWS_DEFAULT = {'pady': (8, 4), 'title': 'browse', 'resolve': False,
                          'filetypes': [('ROM / DAT', '*.dat *.rom *.bin'), ('All files', '*.*')]}
+def firmware_status(tr, language, name, value):
+    """(ok, status text) of the firmware option `name` set to `value`, without Tk: the « Find firmware » dialog runs it on a
+    worker thread (a folder of Kickstarts on a network share is read for about a second). A file that cannot be read (a
+    share gone, a broken archive) is said invalid, never raised."""
+    module, function = FIRMWARE_ROWS[name]['check']
+    validate = getattr(importlib.import_module('.' + module, __package__), function)
+    path = selected_bios_path(value)
+    if path is None:
+        return False, tr(name + '_missing')
+    try:
+        if FIRMWARE_ROWS[name].get('text'):
+            return True, validate(path, language)
+        info = validate(path)
+        return True, tr(name + ('_dual' if 'aes' in info else '_valid'))
+    except (ValueError, OSError) as exc:
+        return False, tr(name + '_invalid', error=str(exc))
+    except Exception as exc:                      # anything else a broken file raises (zipfile.BadZipFile, ...)
+        return False, tr(name + '_invalid', error=type(exc).__name__)
+
+
 FIRMWARE_ROWS = {
     'ng_bios': {'pady': (0, 8), 'title': 'label', 'filetypes': [('ZIP', '*.zip')], 'resolve': True,
                 'check': ('neogeo', 'validate_bios')},
@@ -276,6 +296,7 @@ class OptionsMixin:
         self.front_end_start_options(left, checkbox)
         self.front_end_menu_row(left)
         self.pad_light_row(left)
+        checkbox(left, 'internet_warning', self.internet_warning, 'tip_internet_warning')
         separator(left)
 
         for key, variable, hint, note in (('overwrite', self.overwrite, 'tip_overwrite', None),
@@ -778,23 +799,9 @@ class OptionsMixin:
 
     def check_firmware(self, name):
         """Verify a firmware file and say so in its status line (the Neo Geo BIOS archive)."""
-        module, function = FIRMWARE_ROWS[name]['check']
-        validate = getattr(importlib.import_module('.' + module, __package__), function)
-        status = getattr(self, name + '_status')
-        path = selected_bios_path(getattr(self, name).get())
-        if path is None:
-            status.set(self.tr(name + '_missing'))
-            return False
-        if FIRMWARE_ROWS[name].get('text'):
-            status.set(validate(path, self.language))
-            return True
-        try:
-            info = validate(path)
-            status.set(self.tr(name + ('_dual' if 'aes' in info else '_valid')))
-            return True
-        except ValueError as exc:
-            status.set(self.tr(name + '_invalid', error=str(exc)))
-            return False
+        ok, text = firmware_status(self.tr, getattr(self, 'language', 'en'), name, getattr(self, name).get())
+        getattr(self, name + '_status').set(text)
+        return ok
 
     def build_account_options(self, page):
         """The Retro-Recomp account in Options: who is signed in, sign in or

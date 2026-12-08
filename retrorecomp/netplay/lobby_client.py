@@ -23,7 +23,7 @@ from pathlib import Path
 import threading
 from typing import Callable
 
-from . import control, firewall_check, internet_key, invitation, reach
+from . import control, firewall_check, internet_key, invitation, lobby_check, reach
 from .lobby import game_dict, game_from_dict
 from .lobby_check import LocalLibrary, game_config
 from .worker_client import WorkerProcess, worker_command
@@ -34,6 +34,8 @@ INTERNET = True
 CHAT_KEPT = 200
 NOTICES_KEPT = 50
 ROOM_CAPACITY = 4                  # the host and up to three guests
+FIREWALL_RECHECK = 15.0            # seconds between two reads of a firewall that said blocked or doubtful (a rule added meanwhile)
+FIREWALL_SOON = 2.0                # the window came back to the front (from Windows' firewall page): read again after this
 
 
 def host_config(address: str, port: int, name: str, sharing: str, log_dir, tests: bool = False, internet: bool = False,
@@ -166,7 +168,8 @@ class LobbyModel:
 
     def _on_lobby_check(self, event: dict) -> None:
         if event.get('selection') == self.selection:
-            self.checks[event.get('guest')] = {key: event.get(key) for key in ('name', 'status', 'reasons', 'version', 'text')}
+            self.checks[event.get('guest')] = {key: event.get(key) for key in ('name', 'status', 'reasons', 'version', 'text',
+                                                                                 'run_options')}
 
     def _on_lobby_chat(self, event: dict) -> None:
         line = {key: event.get(key) for key in ('sender', 'name', 'text', 'ascii')}
@@ -206,13 +209,33 @@ class LobbyModel:
                 self.key = self.invitation = _key(self.public, self.address[1], self.secret, self.tests)
 
     def set_firewall(self, state: str, detail: str = '', cause: str = '', network: str = '') -> None:
-        """What `firewall_check` read for this host's room; a blocked one is said once in the notices."""
+        """What `firewall_check` read for this host's room. A room that becomes blocked is said once in the notices; one that
+        was blocked and reads open now (the player added a rule meanwhile) says so once too. Read again and the same: nothing."""
         with self.lock:
             self.version += 1
+            before = self.firewall
             self.firewall, self.firewall_detail = state, detail
             self.firewall_cause, self.firewall_network = cause, network
-            if state == firewall_check.BLOCKED:
+            if state == firewall_check.BLOCKED and before != firewall_check.BLOCKED:
                 self.notices.append({'code': 'firewall_blocked', 'detail': detail})
+            elif state == firewall_check.OPEN and before in (firewall_check.BLOCKED, firewall_check.DOUBT):
+                self.notices.append({'code': 'firewall_ok', 'detail': ''})
+
+    def _on_joined(self, event: dict) -> None:
+        """The host's room: a guest got in. A firewall read as blocking guests is then wrong (Windows let this one through):
+        the warning goes and a notice says so. A rule that lets in the local network only still keeps Internet guests out, so
+        a guest from this network does not lift that one."""
+        if self.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT):
+            return
+        import ipaddress
+        try:
+            local = not ipaddress.ip_address(str(event.get('address') or '')).is_global
+        except ValueError:
+            return
+        if local and self.firewall_cause == 'remote':
+            return
+        self.firewall, self.firewall_detail, self.firewall_cause = firewall_check.OPEN, 'a guest got in', ''
+        self.notices.append({'code': 'firewall_ok', 'detail': ''})
 
     def _on_joined_room(self, event: dict) -> None:
         self.room, self.me = 'joined', event.get('guest')
@@ -360,8 +383,9 @@ class LobbyController:
                              daemon=True).start()
         if (event.get('event') == 'room_open' and self.model.secret is not None and not self.model.tests
                 and self.firewall is not None):
-            threading.Thread(target=self._firewall, args=(event.get('address'), event.get('port')), name='room-firewall',
-                             daemon=True).start()
+            self._firewall_where = (event.get('address'), event.get('port'))
+            self._firewall_reading = True
+            threading.Thread(target=self._firewall, args=self._firewall_where, name='room-firewall', daemon=True).start()
         if event.get('event') == 'lobby_check_request':
             threading.Thread(target=self._check, args=(event,), name='lobby-check', daemon=True).start()
 
@@ -391,6 +415,31 @@ class LobbyController:
             verdict = firewall_check.Verdict(firewall_check.UNKNOWN, type(error).__name__)
         if not getattr(self, '_closed', False):
             self.model.set_firewall(*verdict)
+        self._firewall_read_at, self._firewall_reading = self._clock(), False
+
+    _firewall_where = None
+    _firewall_reading = False
+    _firewall_read_at = 0.0
+
+    @staticmethod
+    def _clock() -> float:
+        import time
+        return time.monotonic()
+
+    def recheck_firewall(self, soon: bool = False) -> bool:
+        """The firewall read again while the room is open and its last reading said blocked or doubtful (Arthur, 7 Dec 2026:
+        he set his firewall up during the test, the warning stayed): every FIREWALL_RECHECK seconds from the window's poll, or
+        FIREWALL_SOON after the window comes back to the front (`soon`: from Windows' firewall page). One read at a time,
+        on a thread; True when one starts."""
+        where = self._firewall_where
+        if (where is None or self._firewall_reading or getattr(self, '_closed', False) or self.firewall is None
+                or self.model.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT)):
+            return False
+        if self._clock() - self._firewall_read_at < (FIREWALL_SOON if soon else FIREWALL_RECHECK):
+            return False
+        self._firewall_reading = True
+        threading.Thread(target=self._firewall, args=where, name='room-firewall', daemon=True).start()
+        return True
 
     def _check(self, event: dict) -> None:
         """A guest: look for the host's pick in this PC's library and answer it. Never raises: a pick this PC cannot read is
@@ -400,18 +449,25 @@ class LobbyController:
             game = game_from_dict(event['game'])
             answer = self.library.check(game)
             status, reasons, version, found = answer.status, answer.reasons, answer.version, answer.found
+            run_options, entry = answer.run_options, answer.entry
         except Exception as error:      # said to the host as "could not check"; the converter goes on
             game, found, status, reasons, version = None, None, control.CHECK_FAILED, 0, (0, 0, 0)
+            run_options, entry = '', None
             answer_text = f'could not check ({type(error).__name__})'
         else:
             answer_text = answer.text
         with self._lock:
             self._game, self._selection, self._found = game, selection, found if status == control.CHECK_SAME else None
-        record = {'selection': selection, 'status': status, 'reasons': reasons, 'version': list(version), 'text': answer_text}
+        # lobby 8: what differs, named (« Standard vidéo : PAL ici, NTSC chez l'hôte »), and the export it is about (its
+        # « reconvert » button)
+        differs = lobby_check.option_differences(game.run_options, run_options) if game is not None else []
+        record = {'selection': selection, 'status': status, 'reasons': reasons, 'version': list(version), 'text': answer_text,
+                  'run_options': run_options, 'differs': differs, 'entry': entry}
         self.answers.append(record)
         del self.answers[:-NOTICES_KEPT]
         if self.worker is not None:
-            self.worker.call('lobby_answer', selection=selection, status=status, reasons=reasons, version=list(version))
+            self.worker.call('lobby_answer', selection=selection, status=status, reasons=reasons, version=list(version),
+                             run_options=run_options)
         if self.on_answer is not None:
             self.on_answer(record)
 

@@ -44,13 +44,16 @@ WELCOME, REJECT, HELLO, LAUNCH, LAUNCHED, END, PING, PONG, BYE = range(1, 10)
 ROSTER, CHAT, SELECT, NOTICE, BACK, SAY, READY, ANSWER = range(10, 18)
 SAVE_HEAD, SAVE_DATA = 18, 19
 LAUNCH_LATE, STATE_HEAD, STATE_DATA, ASK = 20, 21, 22, 23
-LOBBY_VERSION = 7                           # 2: the LAUNCH carries the tier byte (the rollback cap); 3: a chat line may be a phrase;
+LOBBY_VERSION = 8                           # 2: the LAUNCH carries the tier byte (the rollback cap); 3: a chat line may be a phrase;
                                             # 4: the host's save precedes every LAUNCH (SAVE_HEAD, SAVE_DATA); 5: the pick says how
                                             # its light guns are played (Game.gun_mode, gun_modes.py); 6: a check may say "found
                                             # without its report" (CHECK_NO_REPORT) or "its report was rebuilt" (CHECK_REBUILT);
                                             # 7: members during a match, roles, ASK, LAUNCH_LATE and the state image (session ABI 11)
                                             #    (extended before its release for M2: REJECT_PING with its figure, and a HELLO
                                             #    may end with an online ask's pass, PASS_BYTES)
+                                            # 8: the pick and an answer carry their run options in clear (Game.run_options,
+                                            #    Answer.run_options), so a room names the option that differs (Arthur, 7 Dec)
+MAX_RUN_OPTIONS = 255                       # the bytes of a record's run options as ASCII JSON (simulation_identity.run_options)
 MAX_SAVE = 2 * 1024 * 1024                  # the largest save image a host sends (session_pipe.MAX_SAVE)
 SAVE_CHUNK = 1000                          # the bytes of one SAVE_DATA
 MAX_GUN_MODE = 3                            # gun_modes.TWO_GUNS
@@ -271,6 +274,9 @@ class Game:
     # The host's own: its one gun is port 2's (gun_modes.gun_on_port2), so « a gun and a pad » is not offered. Not on the wire, not
     # in the digest nor in a comparison: a guest's copy of the pick says False, and only the host chooses the mode.
     gun_port2: bool = field(default=False, compare=False)
+    # lobby 8: the identity's run options in clear (ASCII JSON, sorted keys), so a guest whose `options` digest differs can say
+    # which option and how; never in the digest (the `options` digest already counts them); '' when they do not fit
+    run_options: str = ''
 
     def digest(self) -> bytes:
         """The identity the LAUNCH carries as its stamp: what is compared in this mode, never the title or the options the
@@ -319,6 +325,31 @@ class Answer:
     status: int
     reasons: int
     version: tuple                  # the converter version of the guest's own export (0.0.0 when it has none)
+    run_options: str = ''           # lobby 8: the run options of that export in clear (as Game.run_options), '' for none
+
+
+def _run_options_ok(text) -> bool:
+    """Run options as they travel: ASCII JSON of a record (or ''), at most MAX_RUN_OPTIONS bytes."""
+    if not isinstance(text, str) or len(text) > MAX_RUN_OPTIONS or not text.isascii():
+        return False
+    if not text:
+        return True
+    import json
+    try:
+        return isinstance(json.loads(text), dict)
+    except ValueError:
+        return False
+
+
+def _take_run_options(cursor) -> str:
+    length = cursor.unpack('<B')
+    try:
+        text = cursor.take(length).decode('ascii')
+    except UnicodeDecodeError:
+        raise FrameError('run options that are not ASCII') from None
+    if not _run_options_ok(text):
+        raise FrameError('run options that are not a record')
+    return text
 
 
 def _text_field(text: str, limit: int, what: str) -> bytes:
@@ -375,7 +406,8 @@ def _encode_lobby(message) -> tuple[int, bytes]:
                 or not 0 <= game.schema <= 255 or len(game.converter) != 3 or not all(0 <= number <= 0xffff for number in game.converter)
                 or any(len(digest) != 32 for digest in (game.rom, game.engine, game.options, game.sources, game.firmware))
                 or len(game.game_options) > MAX_OPTIONS or not game.game_options.isascii()
-                or not (isinstance(game.gun_mode, int) and 0 <= game.gun_mode <= MAX_GUN_MODE)):
+                or not (isinstance(game.gun_mode, int) and 0 <= game.gun_mode <= MAX_GUN_MODE)
+                or not _run_options_ok(game.run_options)):
             raise ValueError('a game outside the rules')
         title, machine = _text_field(game.title, MAX_TITLE_BYTES, 'a title'), game.machine.encode('ascii')
         options = game.game_options.encode('ascii')
@@ -383,7 +415,8 @@ def _encode_lobby(message) -> tuple[int, bytes]:
                                  struct.pack('<B', len(machine)), machine, struct.pack('<3H', *game.converter),
                                  game.rom, game.engine, game.options, game.sources, game.firmware,
                                  struct.pack('<B', len(title)), title, struct.pack('<H', len(options)), options,
-                                 struct.pack('<B', game.gun_mode)))
+                                 struct.pack('<B', game.gun_mode), struct.pack('<B', len(game.run_options)),
+                                 game.run_options.encode('ascii')))
     if isinstance(message, Notice):
         return NOTICE, struct.pack('<B', message.code)
     if isinstance(message, Back):
@@ -397,9 +430,10 @@ def _encode_lobby(message) -> tuple[int, bytes]:
             raise ValueError('an ask outside the rules')
         return ASK, struct.pack('<B', message.want)
     if not (0 <= message.reasons <= MAX_REASONS and len(message.version) == 3 and all(0 <= number <= 0xffff for number in message.version)
-            and 0 < message.selection <= 0xffff):
+            and 0 < message.selection <= 0xffff and _run_options_ok(message.run_options)):
         raise ValueError('an answer outside the rules')
-    return ANSWER, struct.pack('<HBB3H', message.selection, message.status, message.reasons, *message.version)
+    return ANSWER, struct.pack('<HBB3HB', message.selection, message.status, message.reasons, *message.version,
+                               len(message.run_options)) + message.run_options.encode('ascii')
 
 
 def valid_tier_byte(value) -> bool:
@@ -655,8 +689,10 @@ def _decode_lobby(kind: int, payload: bytes):
         gun_mode = cursor.unpack('<B')
         if gun_mode > MAX_GUN_MODE:
             raise FrameError('a gun mode the rules do not know')
+        run_options = _take_run_options(cursor)
         cursor.done()
-        return Select(ident, Game(mode, schema, seats_max, machine, converter, *digests, title, options, gun_mode))
+        return Select(ident, Game(mode, schema, seats_max, machine, converter, *digests, title, options, gun_mode,
+                                  run_options=run_options))
     if kind == NOTICE:
         code = cursor.unpack('<B')
         cursor.done()
@@ -682,9 +718,10 @@ def _decode_lobby(kind: int, payload: bytes):
             return Ask(want)
     elif kind == ANSWER:
         selection, status, reasons, *version = cursor.unpack('<HBB3H')
+        run_options = _take_run_options(cursor)
         cursor.done()
         if status in ANSWER_STATUSES and reasons <= MAX_REASONS and selection > 0:
-            return Answer(selection, status, reasons, tuple(version))
+            return Answer(selection, status, reasons, tuple(version), run_options)
     raise FrameError('a message the rules do not allow')
 
 

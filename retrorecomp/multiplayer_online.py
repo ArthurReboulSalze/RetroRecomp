@@ -214,6 +214,14 @@ class MultiplayerOnline:
     def online_leave(self):
         self.show('entry')
 
+    def online_create(self):
+        """« Create » in the Online games cell: the host's page, and the room it opens goes to the list as soon as it can
+        (« On request », the card's default). Internet only, as the cell."""
+        if self.mode.get() != 'internet':
+            return
+        self.publish_wanted = True
+        self.show('host')
+
     def online_retry(self):
         self.online_service().reader.retry()
 
@@ -391,7 +399,7 @@ class MultiplayerOnline:
         threading.Thread(target=work, name='online-ping', daemon=True).start()
 
     def online_ask(self, room, role):
-        if not self.internet_confirmed:             # the Internet warnings come first, as for a pasted key
+        if not self.internet_ok():                  # the Internet warnings come first, as for a pasted key
             self.mode.set('internet')
             self.show('entry')
             return
@@ -454,15 +462,15 @@ class MultiplayerOnline:
         for kind, key in (('on_request', 'mp_publish_request'), ('public', 'mp_publish_public')):
             ttk.Radiobutton(kinds, text=self.tr(key), value=kind, variable=self.publish_kind, style='MpCard.TRadiobutton',
                             command=self.publish_kind_changed).pack(side='left', padx=(0, 10))
-        options = tk.Frame(card, bg=bg)
-        options.pack(anchor='w', pady=(4, 0))
+        options = tk.Frame(card, bg=bg)                         # one choice a line: nothing cut off at the column's width
+        options.pack(anchor='w', fill='x', pady=(4, 0))
         self.label(options, 'mp_publish_max_ping', muted=True, size=9, bg=bg).pack(side='left')
         self.publish_ping = tk.StringVar()
-        ttk.Entry(options, textvariable=self.publish_ping, width=6).pack(side='left', padx=(6, 12))
+        ttk.Entry(options, textvariable=self.publish_ping, width=6).pack(side='left', padx=(6, 0))
         self.publish_watch = tk.BooleanVar(value=True)
-        self.publish_watch_box = ttk.Checkbutton(options, text=self.tr('mp_publish_spectators'), variable=self.publish_watch,
+        self.publish_watch_box = ttk.Checkbutton(card, text=self.tr('mp_publish_spectators'), variable=self.publish_watch,
                                                  style='MpCard.TCheckbutton')
-        self.publish_watch_box.pack(side='left')
+        self.publish_watch_box.pack(anchor='w', pady=(4, 0))
         self.publish_note = self.label(card, text='', muted=True, size=9, bg=bg, wrap=240)
         self.publish_note.pack(anchor='w', pady=(4, 0))
         tk_later.follow(self.window, self.publish_ping, lambda *unused: self.publish_apply())
@@ -540,9 +548,9 @@ class MultiplayerOnline:
         model = controller.model
         with model.lock:
             game, players, seats_max, phase = model.game, list(model.players), model.seats_max, model.phase
-            vacant, address = model.vacant, model.address
-        if not game:
-            return None
+            vacant, address, internet = model.vacant, model.address, model.internet
+        if not game or not internet:
+            return None                     # a Local room is never listed, whatever the card said (Arthur, 7 Dec 2026)
         seats = max(2, min(4, int(game.get('seats_max') or seats_max or 2)))
         guests = [p for p in players if p.get('guest')]
         watching = sum(1 for p in guests if p.get('role') == 'watching')
@@ -572,6 +580,11 @@ class MultiplayerOnline:
             if self.publish_card.winfo_ismapped():
                 self.publish_card.pack_forget()
             return
+        if not self.publish_card.winfo_manager():       # hidden once (the room was not an Internet one yet): back under the key
+            self.publish_card.pack(fill='x', pady=(10, 0), after=self.invite_card)
+        if getattr(self, 'publish_wanted', False):
+            self.publish_wanted = False         # opened from « Create »: the box is ticked once, the player can untick it
+            self.publish_on.set(True)
         reason = self.publish_reason(model)
         on = self.publish_copy(model)           # a room that stopped being reachable, a late join now offered...
         if on and (self.online is None or self.online.listing is None):
@@ -623,6 +636,7 @@ class MultiplayerOnline:
         """« Lucas asks to play »: 'accept', 'refuse' or 'block' (refuse, and refuse that account from now on)."""
         bg = self.page_bg()
         dialog = tk.Toplevel(self.window)
+        dialog.withdraw()                   # placed over the window first, then shown (a mapped one goes back to 0,0)
         dialog.title(self.tr('mp_online_card'))
         dialog.transient(self.window)
         dialog.configure(bg=bg)
@@ -640,6 +654,11 @@ class MultiplayerOnline:
         ttk.Button(row, text=self.tr('mp_online_refuse_block'), style='MpGhostBg.TButton',
                    command=lambda: answer('block')).pack(side='left', padx=(8, 0))
         dialog.protocol('WM_DELETE_WINDOW', lambda: answer('refuse'))
+        # over the Multiplayer window, as every dialog (Arthur, 7 Dec 2026: it opened at the screen's top left corner)
+        from .dialogs import center_dialog
+        dialog.update_idletasks()
+        center_dialog(dialog, self.window, dialog.winfo_reqwidth(), dialog.winfo_reqheight(), measured=True)
+        dialog.deiconify()
         try:
             dialog.grab_set()
         except tk.TclError:

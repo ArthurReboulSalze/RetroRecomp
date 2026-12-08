@@ -1298,10 +1298,10 @@ class RoomGuest(GuestLate):
             self._act(self.lobby.ready(ready, self._clock()))
         self._flush()
 
-    def lobby_answer(self, selection: int, status: int, reasons: int = 0, version=(0, 0, 0)) -> None:
+    def lobby_answer(self, selection: int, status: int, reasons: int = 0, version=(0, 0, 0), run_options: str = '') -> None:
         """This PC's answer to the host's pick number `selection` (the caller looked in its own library)."""
         with self._lock:
-            self._act(self.lobby.answer(selection, status, reasons, version))
+            self._act(self.lobby.answer(selection, status, reasons, version, run_options))
         self._flush()
 
     def take_save(self, match_id: int) -> bytes | None:

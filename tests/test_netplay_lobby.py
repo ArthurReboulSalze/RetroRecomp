@@ -706,6 +706,35 @@ class CheckTests(unittest.TestCase):
         self.assertIn('reconvert', lobby_check.game_from_report(removed, 't').reason)
         self.assertIsNotNone(lobby_check.game_from_report(report(sources=None, identity=False), 't').game)          # portable: no sources needed
 
+    def test_lobby_8_the_run_options_travel_in_clear_and_name_what_differs(self):
+        """Arthur, 7 Dec 2026: « Standard vidéo : PAL ici, NTSC chez l'hôte » instead of a bare « (options) »."""
+        host = host_pick(options={'standard': 'ntsc', 'x68_ram': 2})
+        self.assertEqual(host.run_options, '{"standard":"ntsc","x68_ram":2}')
+        self.assertEqual(control.LOBBY_VERSION, 8)
+        for message in (control.Select(3, host), control.Answer(3, control.CHECK_OTHER, lobby_check.R_OPTIONS, (1, 15, 0),
+                                                                '{"standard":"pal","x68_ram":2}')):
+            kind, payload = control.encode(message)
+            self.assertEqual(control.decode(kind, payload), message)
+        self.assertEqual(lobby.game_from_dict(lobby.game_dict(host)), host)
+        self.assertEqual(lobby_check.option_differences(host.run_options, '{"standard":"pal","x68_ram":2}'),
+                         [('standard', 'pal', 'ntsc')])
+        self.assertEqual(lobby_check.option_differences(host.run_options, ''), [])            # a converter before lobby 8
+        self.assertEqual(lobby_check.option_differences('{"a":1}', '{"b":null}'), [('a', None, 1)])
+        # what the wire refuses: not ASCII, not a record, too long
+        for bad in ('{"standard":"\u00e9"}'.encode().decode('unicode_escape'), '[1, 2]', 'x' * 300, '{'):
+            with self.assertRaises(ValueError, msg=bad):
+                control.encode(control.Answer(3, control.CHECK_OTHER, 0, (1, 15, 0), bad))
+        too_long = {f'option_{number}': 'x' * 20 for number in range(20)}
+        self.assertEqual(host_pick(options=too_long).run_options, '')                          # does not fit: not sent
+
+    def test_a_guest_answers_with_its_export_s_options_and_the_one_it_compared(self):
+        mine = Scratch(self)
+        mine.add(report(options={'standard': 'pal'}))
+        answer = mine.library().check(host_pick(options={'standard': 'ntsc'}))
+        self.assertEqual((answer.status, answer.reasons), (control.CHECK_OTHER, lobby_check.R_OPTIONS))
+        self.assertEqual(answer.run_options, '{"standard":"pal"}')
+        self.assertIsNotNone(answer.entry)
+
     def test_compare_names_what_differs_and_the_learned_paths_only_where_they_count(self):
         host = host_pick()
         self.assertEqual(lobby_check.compare(host, host), 0)
@@ -838,7 +867,11 @@ class CheckTests(unittest.TestCase):
         Path(broken.report).write_text('{not json', encoding='utf-8')
         self.assertEqual(mine.library().check(host_pick()).reasons, lobby_check.R_NO_IDENTITY)
         Path(broken.report).write_bytes(b'[]')
-        self.assertEqual(len(mine.library().hostable()), 0)
+        # an export of an earlier version is listed for the host's pick, to reconvert (Arthur, 7 Dec 2026); the broken one is not
+        listed = mine.library().hostable()
+        self.assertEqual([(entry.title, type(picked).__name__, picked.seats_max) for entry, picked in listed],
+                         [('Battletoads', 'Stale', 2)])
+        self.assertTrue(listed[0][1].stale)
 
     def test_the_host_can_pick_what_has_an_identity_and_a_second_player_or_a_handheld(self):
         mine = Scratch(self)
@@ -893,7 +926,8 @@ class ModelTests(unittest.TestCase):
                       {'event': 'something_new'}, 'not an event'):
             model.apply(event)
         self.assertEqual((model.room, model.address, model.selection, model.phase, model.version), ('open', ('127.0.0.1', 5000), 2, 'lobby', 13))
-        self.assertEqual(model.checks, {1: {'name': 'Nadia', 'status': 'same', 'reasons': 0, 'version': [1, 7, 9], 'text': 'same game'}})    # an old pick's answer is not shown
+        self.assertEqual(model.checks, {1: {'name': 'Nadia', 'status': 'same', 'reasons': 0, 'version': [1, 7, 9], 'text': 'same game',
+                                            'run_options': None}})      # an event without them (lobby 7's) reads None    # an old pick's answer is not shown
         self.assertEqual(list(model.chat), [{'sender': 1, 'name': 'Nadia', 'text': 'hi', 'ascii': 'hi', 'phrase': 0}])
         self.assertEqual((model.last_launch['names'], model.last_back, model.matches[0]['outcome'], model.errors[0]['detail']),
                          (['Arthur', 'Nadia'], {'match_id': 1, 'reason': 'ended'}, 'ended', 'busy'))
@@ -917,7 +951,8 @@ class ControllerTests(unittest.TestCase):
         controller.attach(worker)
         pick = host_pick()
         controller._check({'selection': 4, 'game': lobby.game_dict(pick)})
-        self.assertEqual(worker.calls, [('lobby_answer', {'selection': 4, 'status': control.CHECK_SAME, 'reasons': 0, 'version': [1, 7, 9]})])
+        self.assertEqual(worker.calls, [('lobby_answer', {'selection': 4, 'status': control.CHECK_SAME, 'reasons': 0, 'version': [1, 7, 9],
+                                                          'run_options': '{"standard_override":null}'})])     # lobby 8: in clear
         request = {'machine': 'nes', 'rom': SHA, 'stamp': pick.digest().hex(), 'match_id': 7}
         self.assertEqual(controller.resolve(request)['game'], {'exe': found.executable, 'cwd': str(Path(found.executable).parent)})
         self.assertEqual(controller.resolve(request)['match_id'], 7)
@@ -926,7 +961,8 @@ class ControllerTests(unittest.TestCase):
         # the pick changes to a version this PC does not have: no executable is kept, and the launch is refused
         other = host_pick(version='1.7.8')
         controller._check({'selection': 5, 'game': lobby.game_dict(other)})
-        self.assertEqual(worker.calls[-1][1], {'selection': 5, 'status': control.CHECK_OTHER, 'reasons': lobby_check.R_CONVERTER, 'version': [1, 7, 9]})
+        self.assertEqual(worker.calls[-1][1], {'selection': 5, 'status': control.CHECK_OTHER, 'reasons': lobby_check.R_CONVERTER, 'version': [1, 7, 9],
+                                               'run_options': '{"standard_override":null}'})
         self.assertEqual(controller.answers[-1]['text'], 'same game, other version (reconvert: converter version)')
         self.assertEqual(controller.resolve({**request, 'stamp': other.digest().hex()})['call'], 'launch_refused')
 

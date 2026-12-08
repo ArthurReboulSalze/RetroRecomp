@@ -16,7 +16,9 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   friends. The invitation holds the room's secret: share it only with the players.
 - **Join:** **Multiplayer**, then **Join**, then paste the invitation. The room checks that you have the same game in the same
   version (the **Game** column). If yours differs, it names the reason (another converter version, another option, a
-  missing firmware).
+  missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host », and a video
+  standard has a one-click **Reconvert in NTSC** on your row: that game alone is converted again as the host's, and the
+  room checks it again by itself. A host whose pick was converted with a forced standard is told so under the game.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
   its conversion report. For an executable copied alone, the converter recreates a short report from what the executable
   says. That report does not say which version the game is, so the **Game** column asks you to copy the original folder or
@@ -113,9 +115,15 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 - **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
   whether a room is open there, with its console and free seats. A PC answers only PCs on a local network or a VPN. Its
   answer never holds its PC's name, an account, the game's title or the room's invitation.
-- **Call** asks to join. The other PC shows the name you gave, your PC's name and your address, and its player accepts or
-  refuses. A PC with no room that accepts opens one: you enter as soon as it is open. Accepted, your converter receives the
-  room's invitation, encrypted for this call only, and joins as if you had pasted it.
+- **Call** asks first: **Host** (chosen) with one of your games, or **Join**. The other PC shows the name you gave, your
+  PC's name and your address, and its player says yes or no; nothing opens on either side before that yes.
+  - **Host:** « Arthur invites you to play Contra » (the game's title goes to the PC you call, and only to it). On its yes
+    your room opens by itself, on the network of the call, and goes to that PC encrypted for this call only; it joins it
+    with the usual game and stamp check. Nobody in it after a minute: the room closes and the call ends as « No answer ».
+  - **Join:** « Arthur wants to join your game », on a PC with a game ready: a room open, or a game chosen on its host's
+    page (its room then opens by itself). A PC with none says so to both players. Accepted, your converter receives the
+    room's invitation, encrypted for this call only, and joins as if you had pasted it.
+  - A no, or no answer within 30 seconds, ends the call: « said no » or « No answer ».
 - **The risk.** Acceptance is by name, a choice made on purpose: anyone on the same network can give the name « Lucas ».
   Check the PC's name and its address before you accept, and accept only a PC you know. Someone let in this way gets
   what any guest gets: a seat in the room, the chat and the match, nothing else of your PC. The host can still remove
@@ -129,6 +137,8 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 The online list is for finding a game with people you do not know. It is not open yet: it opens with 1.15.0.
 
+- **Internet only.** In Local, the Online games cell is greyed (players nearby use **Nearby**), and a Local room is never
+  listed, whatever its card says.
 - **Browsing** needs no account. Go to **Multiplayer › Online games** to see the open rooms:
   - each row shows the console, the game, the players, the mode and the host's account name;
   - « Only my games » keeps the games you have converted, compared on your PC;
@@ -138,7 +148,8 @@ The online list is for finding a game with people you do not know. It is not ope
   yours alone, and joins as if you had pasted it. The room then shows your account name, whatever name you typed. The site
   never sees the key.
 - **Publishing your room** needs an account and an Internet room that others can reach. Tick **Publish in the online list**
-  in the room. It is off every time you open a room. There are two kinds:
+  in the room, or open it with **Create** beside **Browse**: that room is listed as soon as it can be. Otherwise the box
+  is off every time you open a room. There are two kinds:
   - **On request**, the default: your address stays hidden, and only the players you accept receive it;
   - **Public**: your address is in the list, which anyone who reads it can see, not only the players of the converter.
     Players see your ping and can watch. Public needs an IPv4 route to your room; a room reachable only over IPv6 is
@@ -166,7 +177,8 @@ test: the input delay is still counted in frames, and physical latency is not me
   host can also give the three parts by hand: the address, the port (24611 by default) and the code.
 - **Local stays the default**, every time you host or join. Choosing **Internet** shows three warnings, and you confirm
   them before it is on: your public address is in the key you share; your box opens a port while the room is open and
-  closes it after; share the key only with people you trust.
+  closes it after; share the key only with people you trust. **Options › Internet warning**, on by default, turns them
+  off: Internet then goes straight on.
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then your PC's own IPv6 address, then,
   only when both fail and the window says so, retro-recomp.com, which answers with the address it saw. You can always type
   the address yourself.

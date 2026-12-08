@@ -510,8 +510,15 @@ class ReconvertSide:
                 or reported_owner(target,game.identity)):
                 raise ValueError(window.tr('game_unverified'))
             item.title = game.title
-            standard = report.get('video_model',{}).get('standard')
-            if standard in get_profile(item.system).video_modes:item.standard_override = standard
+            # The standard the player forced before, never the one Auto picked (that made every reconverted game
+            # « forced NTSC »: Arthur's Contra against an Auto export, 7 Dec 2026).
+            from .simulation_identity import forced_in
+            forced = forced_in(report)
+            # « Reconvert in NTSC » from the multiplayer room: this game takes the host's standard (None: Auto), once
+            asked = getattr(window, 'reconvert_standard', None) or {}
+            if game.identity in asked:
+                forced = asked.pop(game.identity)
+            if forced in get_profile(item.system).video_modes:item.standard_override = forced
             folder = target.parent/'datas/reports'/item.key
             folder.mkdir(parents=True,exist_ok=True)
             games_at_once=console_jobs(jobs,per_console,game.system)

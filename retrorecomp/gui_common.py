@@ -130,15 +130,6 @@ UPSTREAM_CREDIT_NOTES = {
 }
 
 
-def typed_pseudonym(typed, proposed):
-    """The pseudonym the sign-in sends: the field's text once the player
-    changed the proposal, else None. Then the server generates one and marks it
-    as generated, so the header's invitation and the pseudonym dialog still
-    offer to choose one."""
-    name = ' '.join(str(typed).split())
-    return name if name and name != ' '.join(str(proposed).split()) else None
-
-
 # Sending discoveries needs the Retro-Recomp web service (online.py); until it
 # opens, the closing card offers to recompile and its Send button stays off.
 SENDING_AVAILABLE = online.sending_available()
@@ -184,6 +175,8 @@ INTERFACE_PREFERENCES = ('coverage_default_revision', 'gb_validation_default_rev
                          'console_jobs',
                          # A guest's « Ready automatically » in the Multiplayer window, never read by a converter.
                          'multiplayer_auto_ready',
+                         # « Internet warning » (Options): the Multiplayer window's warnings before Internet, window only.
+                         'internet_warning',
                          # The addresses added by hand on the Multiplayer window's Nearby page, never read by a converter.
                          'nearby_friends',
                          # The online list's block list (tags of accounts, per host), never read by a converter.

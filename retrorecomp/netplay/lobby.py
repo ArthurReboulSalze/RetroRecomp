@@ -154,7 +154,7 @@ def game_dict(game: control.Game | None) -> dict | None:
             # what the host may choose instead (gun_modes.choices) and why the others are not offered (an interface key, or None)
             'gun_choices': [gun_modes.NAMES[mode] for mode in gun_modes.choices(game.gun_mode, game.machine, game.gun_port2)],
             'gun_note': gun_modes.note(game.gun_mode, game.machine, game.seats_max, port2=game.gun_port2), 'gun_port2': game.gun_port2,
-            'digest': game.digest().hex()}
+            'run_options': game.run_options, 'digest': game.digest().hex()}
 
 
 def game_from_dict(data) -> control.Game:
@@ -185,9 +185,12 @@ def game_from_dict(data) -> control.Game:
     gun_port2 = data.get('gun_port2', False)                            # a window before it sends none: port 1's gun
     if not isinstance(gun_port2, bool):
         raise ValueError('gun_port2 is not true or false')
+    run_options = data.get('run_options', '')                          # a window before lobby 8 sends none
+    if not isinstance(run_options, str):
+        raise ValueError('run_options is not text')
     game = control.Game(mode, data['schema'], data['seats_max'], machine, tuple(converter), digest('rom'), digest('engine'),
                         digest('options'), digest('sources', True), digest('firmware', True), title, options, gun_mode,
-                        gun_port2)
+                        gun_port2, run_options)
     control.encode(control.Select(1, game))         # the wire's own rules, so that nothing the wire would refuse is accepted here
     return game
 
@@ -217,6 +220,7 @@ class _Member:
         self.check = CHECK_NONE
         self.reasons = 0
         self.version = (0, 0, 0)
+        self.run_options = ''               # lobby 8: its export's run options, as its answer said them
         self.asked_at = now
         self.in_match = False
         self.chat = SlidingLimit(CHAT_LINES, CHAT_SECONDS)
@@ -543,9 +547,11 @@ class HostLobby:
             self._ignored += 1
             return []
         member.check, member.reasons, member.version = answer.status, answer.reasons, answer.version
+        member.run_options = answer.run_options
         self._touch()
         return [Event({'event': 'lobby_check', 'guest': guest, 'name': member.name, 'selection': answer.selection,
                        'status': CHECK_NAMES[answer.status], 'reasons': answer.reasons, 'version': list(answer.version),
+                       'run_options': answer.run_options,
                        'text': check_text(self.game, answer.status, answer.reasons, answer.version)})]
 
     # ---- time ----
@@ -638,7 +644,8 @@ class HostLobby:
         if member is None:
             return None
         return {'name': member.name, 'ready': member.ready, 'check': CHECK_NAMES[member.check], 'reasons': member.reasons,
-                'version': list(member.version), 'in_match': member.in_match, 'role': ROLE_NAMES[member.role],
+                'version': list(member.version), 'run_options': member.run_options, 'in_match': member.in_match,
+                'role': ROLE_NAMES[member.role],
                 'asked': ASK_NAMES[member.asked]}
 
     @property
@@ -741,12 +748,13 @@ class GuestLobby:
         """A LAUNCH_LATE is taken only by a member the host's roster shows waiting, being let in or watching."""
         return self.role in (control.ROLE_WAITING, control.ROLE_JOINING, control.ROLE_WATCHING)
 
-    def answer(self, selection: int, status: int, reasons: int = 0, version=(0, 0, 0)) -> list:
-        """This PC's answer to the pick `selection` (the window got it from `lobby_check_request`)."""
+    def answer(self, selection: int, status: int, reasons: int = 0, version=(0, 0, 0), run_options: str = '') -> list:
+        """This PC's answer to the pick `selection` (the window got it from `lobby_check_request`); `run_options`: those of
+        the export it compared (lobby 8), so the host can name an option that differs."""
         if selection != self.ident or self.game is None or self.rejected or status not in control.ANSWER_STATUSES:
             return []
         self.status = status
-        return [Send(None, control.Answer(selection, status, reasons, tuple(version)))]
+        return [Send(None, control.Answer(selection, status, reasons, tuple(version), run_options))]
 
     def launch_status(self, launch: control.Launch) -> int:
         """What a guest says to a LAUNCH: ready only for the game it answered "same" to. With no pick (a launch made by the

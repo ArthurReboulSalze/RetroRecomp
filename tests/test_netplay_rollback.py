@@ -854,6 +854,23 @@ class LaunchTierTests(unittest.TestCase):
         self.assertFalse(seat_map.rolls_back('psx') or seat_map.rolls_back('n64') or seat_map.rolls_back('gba'))
         self.assertTrue(seat_map.rolls_back('nes') and seat_map.rolls_back(None) and seat_map.rolls_back('no such machine'))
 
+    def test_a_launch_while_a_match_runs_is_refused_before_a_second_game_opens(self):
+        """Arthur, 7 Dec 2026: a second launch opened a grey window beside the running game; it is refused first."""
+        import threading
+        import types
+        room = RoomWorker.__new__(RoomWorker)
+        room.lock, room.match, room.pending, said = threading.Lock(), object(), None, []
+        room.emit = said.append
+        room._kept_open = lambda *args: False
+        room.room = types.SimpleNamespace(lobby=types.SimpleNamespace(game=None, sharing='per_player', seat_limit=lambda: 2),
+                                          lobby_can_launch=lambda *args: None)
+
+        def no_game(*args, **kwargs):
+            raise AssertionError('a second game was opened')
+        room._open_game = room._decide_tier = no_game
+        room._lobby_launch({'game': {'exe': 'C:/games/Contra.exe'}, 'settings': {}})
+        self.assertEqual(said, [{'event': 'launch_error', 'detail': 'a match is already running'}])
+
     def test_the_room_asks_the_profile_of_the_machine_it_launches(self):
         class Game:
             def hold(self): pass

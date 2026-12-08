@@ -5,7 +5,11 @@ While the « Visible » switch is on, a PC answers the QUERY of a PC on the same
 who it is (the name its player chose, or « PC » and four hex digits of a random id), whether a room is open on it (its port, the
 machine and the seats) or a match runs. Nothing else: never the PC's name, an account, the game's title or the room's secret.
 
-A CALL asks to join. The called PC shows « Accept Lucas? » with what identifies the caller: the name it gives, its PC's name and
+A CALL says its role (Arthur, 7 December 2026: the caller chooses, hosting by default). HOST: « Arthur invites you to play
+<game> »; the called PC that says yes answers ACCEPTED with its own key and an acknowledgement, the caller opens its room and
+sends the room's invitation in an INVITE sealed for the called PC, which joins it. JOIN (the flow below): the called PC hosts;
+one with no game ready answers NO_GAME at once. A JOIN call asks to join. The called PC shows « Accept Lucas? » with what
+identifies the caller: the name it gives, its PC's name and
 its address (Arthur chose acceptance by name, knowing that someone nearby can give the same name; the risk is written in
 docs/MULTIPLAYER.md). A PC with no room that says yes answers PREPARING while its player opens one (`PREPARE_SECONDS`).
 Accepted, the called PC answers with its room's invitation sealed for the caller: both sides make a fresh
@@ -29,15 +33,19 @@ from .limits import TokenBucket
 
 MAGIC = b'RRN'
 VERSION = 1
-QUERY, ANSWER, CALL, REPLY = 1, 2, 3, 4
+QUERY, ANSWER, CALL, REPLY, INVITE = 1, 2, 3, 4, 5     # INVITE: the calling host's room, sealed for the called PC
 QUERY_SIZE = 96                 # a query is padded to this, and an answer is never longer
 CALL_SIZE = 160                 # the same for a call and its replies
 NAME_BYTES = 24                 # a player's or a PC's name in a packet: printable ASCII, at most this
 MACHINE_BYTES = 12              # a machine id ('nes', 'megadrive'...)
+GAME_BYTES = 40                 # the game a calling host invites to play (its title, folded to printable ASCII)
 ID_BYTES = 4
 
 FREE, ROOM, MATCH = 0, 1, 2                             # what the answering PC is doing
-RINGING, ACCEPTED, REFUSED, BUSY, PREPARING = 0, 1, 2, 3, 4   # a call's state, in a REPLY (PREPARING: yes, a room is opening)
+RINGING, ACCEPTED, REFUSED, BUSY, PREPARING, NO_GAME = 0, 1, 2, 3, 4, 5   # a call's state, in a REPLY (PREPARING: yes, a room
+                                                                         # is opening; NO_GAME: asked to host, nothing ready)
+JOIN, HOST = 0, 1                                        # the caller's role: it joins the called PC, or it hosts and invites it
+HOST_ACK = b'host'                                       # what a yes to a HOST call seals (the caller checks the called PC's key)
 
 ANSWERS_PER_SOURCE, ANSWER_BURST = 2.0, 4               # a second, per source
 ANSWERS_IN_ALL, ANSWERS_IN_ALL_BURST = 50.0, 100        # a second, all sources
@@ -45,6 +53,7 @@ CALL_PACKETS_PER_SOURCE, CALL_BURST = 2.0, 6            # a caller repeats its C
 RING_SECONDS = 30.0                                      # a call nobody answers ends
 PREPARE_SECONDS = 180.0                                  # a PC with no room said yes: it has this long to open one
 KEEP_ANSWER_SECONDS = 30.0                               # an accepted or refused call's reply is repeated this long
+INVITE_WAIT_SECONDS = 60.0                               # a yes to a HOST call waits this long for the caller's room
 REFUSALS_BEFORE_SILENCE = 3
 SILENCE_SECONDS = 300.0
 SOURCES_REMEMBERED = 256                                 # the tables cannot grow past this (a flood from many addresses)
@@ -171,19 +180,27 @@ def _call_key(shared: bytes, call_id: bytes, caller_public: bytes, called_public
 
 @dataclass(frozen=True)
 class Call:
-    """A CALL as the called PC sees it. `source` is the address it came from: the one the window shows."""
+    """A CALL as the called PC sees it. `source` is the address it came from: the one the window shows. `role`: JOIN (the
+    caller joins this PC's room) or HOST (the caller hosts `game`, a `machine`'s, and invites this PC)."""
     call_id: bytes
     public: bytes = field(repr=False)
     name: str
     pc_name: str
     source: str
+    role: int = JOIN
+    game: str = ''
+    machine: str = ''
 
     def shown_name(self) -> str:
         return self.name or self.pc_name or self.source
 
 
-def call(call_id: bytes, public: bytes, name: str, pc_name: str) -> bytes:
-    body = call_id + public + _put_text(name, NAME_BYTES) + _put_text(pc_name, NAME_BYTES)
+def call(call_id: bytes, public: bytes, name: str, pc_name: str, role: int = JOIN, game: str = '', machine: str = '') -> bytes:
+    """A CALL. Only a HOST call says a game: the one its player chose to invite the called PC to (never in an ANSWER)."""
+    role = HOST if role == HOST else JOIN
+    body = call_id + public + _put_text(name, NAME_BYTES) + _put_text(pc_name, NAME_BYTES) + bytes([role])
+    if role == HOST:
+        body += _put_text(game, GAME_BYTES) + _put_text(machine, MACHINE_BYTES)
     return _pad(_head(CALL) + body, CALL_SIZE)
 
 
@@ -194,9 +211,21 @@ def parse_call(data, source: str) -> Call | None:
     call_id, public = bytes(data[at:at + ID_BYTES]), bytes(data[at + ID_BYTES:at + ID_BYTES + sealing.KEY_SIZE])
     name = _get_text(data, at + ID_BYTES + sealing.KEY_SIZE, NAME_BYTES)
     pc_name = _get_text(data, name[1], NAME_BYTES) if name else None
-    if pc_name is None or any(data[pc_name[1]:]):
+    if pc_name is None or pc_name[1] >= len(data):
         return None
-    return Call(call_id, public, name[0], pc_name[0], source)
+    role, end = data[pc_name[1]], pc_name[1] + 1
+    game = machine = ''
+    if role == HOST:
+        found_game = _get_text(data, end, GAME_BYTES)
+        found_machine = _get_text(data, found_game[1], MACHINE_BYTES) if found_game else None
+        if found_machine is None or not found_game[0]:
+            return None
+        game, machine, end = found_game[0], found_machine[0], found_machine[1]
+    elif role != JOIN:
+        return None
+    if any(data[end:]):
+        return None
+    return Call(call_id, public, name[0], pc_name[0], source, role, game, machine)
 
 
 def reply(call_id: bytes, state: int, public: bytes = b'', sealed: bytes = b'') -> bytes | None:
@@ -219,7 +248,7 @@ def parse_reply(data, call_id: bytes) -> tuple[int, bytes, bytes] | None:
         return None
     state = data[at + ID_BYTES]
     rest = bytes(data[at + ID_BYTES + 1:])
-    if state in (RINGING, REFUSED, BUSY, PREPARING):
+    if state in (RINGING, REFUSED, BUSY, PREPARING, NO_GAME):
         return (state, b'', b'') if not rest else None
     if state != ACCEPTED or len(rest) < sealing.KEY_SIZE + 1:
         return None
@@ -236,6 +265,55 @@ def seal_invitation(private: bytes, call: Call, text: str) -> tuple[bytes, bytes
         return None
     secret = _call_key(shared, call.call_id, call.public, public)
     return public, sealing.seal(secret, 0, text.encode('ascii'), call.call_id)
+
+
+def seal_host_ack(private: bytes, call: Call) -> tuple[bytes, bytes] | None:
+    """The called PC's yes to a HOST call: (its public key, HOST_ACK sealed for the caller), or None for a caller key that is
+    not one. The same key then opens the caller's INVITE (counter 1)."""
+    key, public = sealing.keypair(private)
+    shared = sealing.shared(key, call.public)
+    if shared is None:
+        return None
+    return public, sealing.seal(_call_key(shared, call.call_id, call.public, public), 0, HOST_ACK, call.call_id)
+
+
+def invite(call_id: bytes, private: bytes, called_public: bytes, text: str) -> bytes | None:
+    """The calling host's INVITE: its room's invitation sealed for the called PC that said yes (counter 1: the yes was 0)."""
+    key, public = sealing.keypair(private)
+    shared = sealing.shared(key, called_public)
+    if shared is None:
+        return None
+    sealed = sealing.seal(_call_key(shared, call_id, public, called_public), 1, text.encode('ascii'), call_id)
+    packet = _head(INVITE) + call_id + bytes([len(sealed)]) + sealed
+    return packet if len(sealed) <= 255 and len(packet) <= CALL_SIZE else None
+
+
+def parse_invite(data, call_id: bytes) -> bytes | None:
+    """The sealed invitation of an INVITE for `call_id`, or None."""
+    if _kind(data) != INVITE or len(data) > CALL_SIZE:
+        return None
+    at = _HEADER.size
+    if len(data) < at + ID_BYTES + 1 or bytes(data[at:at + ID_BYTES]) != call_id:
+        return None
+    length, sealed = data[at + ID_BYTES], bytes(data[at + ID_BYTES + 1:])
+    return sealed if length == len(sealed) and length > sealing.TAG_SIZE else None
+
+
+def open_invite(private: bytes, call: Call, sealed: bytes, source: str, tests: bool = False) -> invitation.Invitation | None:
+    """The called PC's side: the calling host's invitation, or None. It must name the address the INVITE came from (the
+    caller's own room: an INVITE cannot send this PC to another one)."""
+    key, public = sealing.keypair(private)
+    shared = sealing.shared(key, call.public)
+    if shared is None:
+        return None
+    plain = sealing.open_(_call_key(shared, call.call_id, call.public, public), 1, sealed, call.call_id)
+    if plain is None:
+        return None
+    try:
+        found = invitation.parse(plain.decode('ascii'), tests)
+    except (UnicodeDecodeError, invitation.InvitationError):
+        return None
+    return found if found.address == source == call.source else None
 
 
 def open_invitation(private: bytes, call_id: bytes, called_public: bytes, sealed: bytes, source: str,
@@ -285,6 +363,9 @@ class Responder:
         self._decided: dict[tuple[str, bytes], tuple[bytes, float]] = {}     # (source, call id) -> (reply, when)
         self.current: _Ringing | None = None
         self.counters = {'answered': 0, 'dropped': 0, 'calls': 0}
+        # HOST calls this PC said yes to: (source, call id) -> (call, private key, when); their INVITE opens with that key
+        self._joining: dict[tuple[str, bytes], tuple[Call, bytes, float]] = {}
+        self.invited: dict[tuple[str, bytes], invitation.Invitation] = {}        # what those INVITEs carried
 
     @staticmethod
     def _bounded(table: dict) -> None:
@@ -347,8 +428,51 @@ class Responder:
             self.current = _Ringing(found, now)
             self.counters['calls'] += 1
             return reply(found.call_id, RINGING)
+        if kind == INVITE:
+            if not self._allowed(source, now, True):
+                self.counters['dropped'] += 1
+                return None
+            return self._invite(data, source, now)
         self.counters['dropped'] += 1
         return None
+
+    def _invite(self, data, source: str, now: float) -> None:
+        """The calling host's room, for a HOST call this PC said yes to: kept in `invited` (nothing is sent back)."""
+        for (where, call_id), (call, private, _when) in list(self._joining.items()):
+            if where != source or (where, call_id) in self.invited:
+                continue
+            sealed = parse_invite(data, call_id)
+            found = open_invite(private, call, sealed, source, self.tests) if sealed is not None else None
+            if found is not None:
+                self.invited[(where, call_id)] = found
+                return None
+        self.counters['dropped'] += 1
+        return None
+
+    def accept_host(self, call: Call, private: bytes, now: float) -> bytes | None:
+        """The player said yes to a HOST call: the REPLY with this PC's key and the sealed acknowledgement; the caller's
+        INVITE then opens with `private`, kept for INVITE_WAIT_SECONDS."""
+        self.expire(now)
+        current = self._is(call, RINGING)
+        if current is None or call.role != HOST:
+            return None
+        sealed = seal_host_ack(private, call)
+        if sealed is None:
+            return self._decide(current, reply(call.call_id, REFUSED), now)
+        while len(self._joining) >= DECIDED_KEPT:
+            self._joining.pop(next(iter(self._joining)))
+        self._joining[(call.source, call.call_id)] = (call, private, now)
+        return self._decide(current, reply(call.call_id, ACCEPTED, *sealed), now)
+
+    def joining(self) -> list[tuple[str, bytes]]:
+        """The HOST calls this PC said yes to whose room has not come yet: (source, call id)."""
+        return [key for key in self._joining if key not in self.invited]
+
+    def no_game(self, call: Call, now: float) -> bytes | None:
+        """A JOIN call to a PC with no game ready to host: it ends at once and the caller is told so (not a refusal)."""
+        self.expire(now)
+        current = self._is(call, RINGING)
+        return self._decide(current, reply(call.call_id, NO_GAME), now) if current is not None else None
 
     def ringing(self) -> Call | None:
         """The call waiting for this PC's answer: ringing, or said yes to while a room opens."""
@@ -410,18 +534,33 @@ class Responder:
                 self.current = None
         for key in [key for key, (_packet, when) in self._decided.items() if now - when > KEEP_ANSWER_SECONDS]:
             del self._decided[key]
+        for key in [key for key, (_call, _private, when) in self._joining.items() if now - when > INVITE_WAIT_SECONDS]:
+            del self._joining[key]
+            self.invited.pop(key, None)
 
 
 # ---- the calling PC ----
 
 class Caller:
-    """One call from this PC: `packet` is the CALL to repeat until `take` returns an outcome."""
+    """One call from this PC: `packet` is the CALL to repeat until `take` returns an outcome. A HOST call that is accepted
+    keeps the called PC's key (`called_public`) for `invite`."""
 
-    def __init__(self, call_id: bytes, private: bytes, name: str, pc_name: str, target: str, tests: bool = False):
+    def __init__(self, call_id: bytes, private: bytes, name: str, pc_name: str, target: str, tests: bool = False,
+                 role: int = JOIN, game: str = '', machine: str = ''):
         self.call_id, self.private, self.target, self.tests = call_id, private, target, tests
-        self.packet = call(call_id, sealing.keypair(private)[1], name, pc_name)
-        self.state = None               # None until the first reply, then RINGING, PREPARING, ACCEPTED, REFUSED or BUSY
+        self.role = HOST if role == HOST else JOIN
+        self.packet = call(call_id, sealing.keypair(private)[1], name, pc_name, self.role, game, machine)
+        self.state = None               # None until the first reply, then RINGING, PREPARING, ACCEPTED, REFUSED, BUSY, NO_GAME
         self.found: invitation.Invitation | None = None
+        self.called_public = b''
+        self._invited = ''              # the one room text an INVITE seals (counter 1 is used for nothing else)
+
+    def invite(self, text: str) -> bytes | None:
+        """The INVITE that hands this PC's room to the called PC (an accepted HOST call only)."""
+        if self.role != HOST or self.state != ACCEPTED or not self.called_public or self._invited not in ('', text):
+            return None
+        self._invited = text
+        return invite(self.call_id, self.private, self.called_public, text)
 
     def take(self, data, source: str) -> int | None:
         """A datagram from `source`: the call's new state, or None when it is not this call's reply."""
@@ -431,10 +570,20 @@ class Caller:
         if parsed is None:
             return None
         state, public, sealed = parsed
-        if state == ACCEPTED:
+        if state == ACCEPTED and self.role == HOST:
+            key, mine = sealing.keypair(self.private)
+            shared = sealing.shared(key, public)
+            plain = (sealing.open_(_call_key(shared, self.call_id, mine, public), 0, sealed, self.call_id)
+                     if shared is not None else None)
+            if plain != HOST_ACK:
+                return None
+            self.called_public = public
+        elif state == ACCEPTED:
             found = open_invitation(self.private, self.call_id, public, sealed, source, self.tests)
             if found is None:
                 return None
             self.found = found
+        elif state == NO_GAME and self.role != JOIN:
+            return None
         self.state = state
         return state

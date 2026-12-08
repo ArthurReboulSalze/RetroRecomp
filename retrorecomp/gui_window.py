@@ -7,7 +7,7 @@ import tkinter as tk
 import webbrowser
 from tkinter import font as tkfont, messagebox, ttk
 
-from . import __version__, online
+from . import __version__, version_text, online
 from .batch import system_output
 from .paths import ASSETS, APP_NAME, save_preferences, save_game_language
 from .i18n import STRINGS, tr
@@ -32,6 +32,7 @@ from .gui_drawing import (
 )
 from . import tk_later
 
+LEAST_HEIGHT = 530             # the main window's least height, 96 dpi (was 640; Arthur, 7 December 2026)
 HELP_SCREEN_SHARE = 0.6        # the Help window's height at most, of the screen's usable height (Arthur, 7 December 2026)
 
 
@@ -45,7 +46,12 @@ class WindowMixin:
         # window's edge off it.
         room_width, room_height = screen_room(app)
         width = min(max(fit_screen(app, 1060, room_width), self.toolbar.winfo_reqwidth() + 72), room_width)
-        app.minsize(width, fit_screen(app, 640, room_height))
+        app.minsize(width, self.least_height())
+
+    def least_height(self):
+        """The window's least height: LEAST_HEIGHT (Arthur, 7 December 2026: about 17 % under the former 640), scaled, never beyond
+        the screen's room. On the way down the left panel's tip goes first, then the log gives way (gui_panel.TALL_AREA)."""
+        return fit_screen(self.app, LEAST_HEIGHT, screen_room(self.app)[1])
 
     def layout_empty_state(self, event):
         # Keep the empty-list hint below the heading even on small screens.
@@ -270,7 +276,7 @@ class WindowMixin:
         self.language_name.set(language_name(self.language))
         self.system_field.configure(values=self.system_choices())
         self.system_name.set(self.system_display())
-        self.version_label.configure(text=f'v{__version__} · {PLATFORMS[self.platform_id]}')
+        self.version_label.configure(text=f'v{version_text()} · {PLATFORMS[self.platform_id]}')
         self.header.itemconfigure(self.brand_tagline, text=self.tr('brand_tagline'))
         self.board_button.configure(text=self.tr('leaderboard'))
         self.render_player()

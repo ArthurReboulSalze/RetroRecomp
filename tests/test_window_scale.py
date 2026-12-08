@@ -181,20 +181,21 @@ class ScaledWindowSizes(unittest.TestCase):
         app = self.main_window(1.0, BIG)
         old_height = max(640, min(940, BIG[1] - 80))
         self.assertEqual(geometry_of(app.app), (1120, old_height))
-        self.assertEqual(app.app.wm_minsize(), (max(1060, app.toolbar.winfo_reqwidth() + 72), 640))
+        # the least height is about 17 % under the former 640 (Arthur, 7 Dec 2026)
+        self.assertEqual(app.app.wm_minsize(), (max(1060, app.toolbar.winfo_reqwidth() + 72), 530))
 
     def test_main_window_fits_a_screen_smaller_than_it_at_96_dpi(self):
         app = self.main_window(1.0, (1024, 600))            # smaller than the window: 20 Nov 2026, the room wins (it was not clamped)
         room_width, room_height = dialogs.screen_room(self.root)
         self.assertEqual((room_width, room_height), (1024 - 40, 600 - dialogs.PANEL - 64))
         self.assertEqual(geometry_of(app.app), (room_width, room_height))
-        self.assertEqual(app.app.wm_minsize(), (room_width, room_height))
+        self.assertEqual(app.app.wm_minsize(), (room_width, min(530, room_height)))
 
     def check_main_window_scaled(self, factor):
         app = self.main_window(factor, BIG)
         self.assertEqual(geometry_of(app.app), (scaled(self.root, 1120), min(scaled(self.root, 940), dialogs.screen_room(self.root)[1])))
         minimum = app.app.wm_minsize()
-        self.assertEqual(minimum[1], scaled(self.root, 640))
+        self.assertEqual(minimum[1], min(scaled(self.root, 530), dialogs.screen_room(self.root)[1]))
         self.assertGreaterEqual(minimum[0], scaled(self.root, 1060))
 
     def test_main_window_scales_at_1_5(self):
@@ -214,7 +215,9 @@ class ScaledWindowSizes(unittest.TestCase):
 
 
 class ScaledMultiplayerWindow(unittest.TestCase):
-    """The Multiplayer window: 900x660 and a minimum of 820x600 at 96 dpi, scaled above, clamped to the screen."""
+    """The Multiplayer window: 900x740 and a minimum of 880x600 at 96 dpi, scaled above, clamped to the screen. The room of
+    7 Dec 2026 is about 732 px tall with two players: 740 shows it whole; below it the columns scroll and the chat keeps its
+    height. 880: narrower, the game cell beside the round button cuts its controls' names."""
     setUp = multiplayer_tests.MultiplayerWindowTest.setUp
 
     def tearDown(self):
@@ -228,6 +231,8 @@ class ScaledMultiplayerWindow(unittest.TestCase):
 
     window = multiplayer_tests.MultiplayerWindowTest.window
     settle = multiplayer_tests.MultiplayerWindowTest.settle
+    feed = multiplayer_tests.MultiplayerWindowTest.feed
+    roster = staticmethod(multiplayer_tests.MultiplayerWindowTest.roster)
 
     def open_at(self, factor, screen):
         Requests.start(self)
@@ -243,17 +248,17 @@ class ScaledMultiplayerWindow(unittest.TestCase):
         self.open_at(factor, screen)
         return self.last_view
 
-    def test_windows_keeps_900_by_660(self):
+    def test_windows_keeps_900_by_740(self):
         window = self.open_at(1.0, BIG)
-        self.assertEqual(geometry_of(window), (900, 660))
-        self.assertEqual(window.wm_minsize(), (820, 600))
+        self.assertEqual(geometry_of(window), (900, 740))
+        self.assertEqual(window.wm_minsize(), (880, 600))
 
     def test_linux_scales_it(self):
         for factor in FACTORS[1:]:
             with self.subTest(factor=factor):
                 window = self.open_at(factor, BIG)
-                self.assertEqual(geometry_of(window), (scaled(self.root, 900), scaled(self.root, 660)))
-                self.assertEqual(window.wm_minsize(), (scaled(self.root, 820), scaled(self.root, 600)))
+                self.assertEqual(geometry_of(window), (scaled(self.root, 900), scaled(self.root, 740)))
+                self.assertEqual(window.wm_minsize(), (scaled(self.root, 880), scaled(self.root, 600)))
                 window.destroy()
 
     def test_lobby_right_column_and_wraps_follow_the_factor(self):
@@ -262,9 +267,51 @@ class ScaledMultiplayerWindow(unittest.TestCase):
                 view = self.open_at_view(factor, BIG)
                 right = view.lobby_columns.winfo_children()[0]
                 self.assertEqual(int(right.cget('width')), scaled(self.root, 300))
-                self.assertEqual(int(view.link_line.cget('wraplength')), scaled(self.root, 240))
+                # the link line sits at the bottom of the round button's cell since the room of 7 Dec 2026
+                self.assertEqual(int(view.link_line.cget('wraplength')), scaled(self.root, 170))
                 if factor == 1.0:
-                    self.assertEqual((int(right.cget('width')), int(view.link_line.cget('wraplength'))), (300, 240))
+                    self.assertEqual((int(right.cget('width')), int(view.link_line.cget('wraplength'))), (300, 170))
+                view.close()
+
+    def test_a_notice_never_squeezes_the_chat_or_pushes_its_entry_out(self):
+        """Arthur, 7 Dec 2026: after « the match is over » the chat shrank to a strip and its entry and Send were cut. With
+        a notice, at the smallest size and every factor: three lines of messages, the entry and Send inside the window; at the
+        default size, both players' rows whole too (the notice sits in the title row). A third or fourth player scrolls the
+        column, on purpose."""
+        from tkinter import font as tkfont
+        for factor in FACTORS:
+            with self.subTest(factor=factor):
+                view = self.open_at_view(factor, BIG)
+                window = view.window
+                window.deiconify()                  # mapped, but transparent (keep_windows_invisible): sizes are real
+                view.show('host')
+                view.open_room()                    # Arthur's room: a host and a guest, a line of chat
+                self.feed(view, {'event': 'room_open', 'address': '192.168.1.58', 'port': 24611})
+                host = {'seat': 0, 'guest': 0, 'name': 'Arthur', 'ready': False, 'in_match': False, 'check': 'none'}
+                guest = {'seat': 1, 'guest': 1, 'name': 'ThinkPad', 'ready': True, 'in_match': False, 'check': 'same'}
+                self.feed(view, {'event': 'lobby_selection', 'selection': 1,
+                                 'game': {'title': 'Contra', 'machine': 'nes', 'seats_max': 2}}, self.roster([host, guest]),
+                          {'event': 'lobby_chat', 'name': 'ThinkPad', 'text': 'Salut !', 'guest': 1})
+                view.show_banner(view.tr('mp_back_ended'), 'gold')
+                for size in (window.wm_minsize(), (scaled(self.root, 900), scaled(self.root, 740))):
+                    window.geometry('{}x{}'.format(*size))
+                    for _ in range(3):
+                        self.root.update()
+                    bottom = window.winfo_rooty() + window.winfo_height()
+                    line = tkfont.Font(font=view.chat_text.cget('font')).metrics('linespace')
+                    self.assertGreaterEqual(view.chat_text.winfo_height(), 3 * line, size)
+                    say = view.chat_text.master.master.winfo_children()[1]
+                    for widget in say.winfo_children():          # the entry and Send
+                        self.assertGreater(widget.winfo_height(), 1)
+                        self.assertLessEqual(widget.winfo_rooty() + widget.winfo_height(), bottom, size)
+                        self.assertGreaterEqual(widget.winfo_rooty(), window.winfo_rooty(), size)
+                    self.assertTrue(view.banner_card.winfo_ismapped())
+                    if size[1] >= scaled(self.root, 740):    # the default size: both players' rows whole, unscrolled
+                        canvas = view.left_scroller.scroll_canvas
+                        seen = canvas.winfo_rooty() + canvas.winfo_height()
+                        self.assertEqual(len(view.seat_rows), 2)
+                        for row in view.seat_rows:
+                            self.assertLessEqual(row.winfo_rooty() + row.winfo_height(), seen, (factor, size))
                 view.close()
 
     def test_scaled_window_stays_on_a_small_screen(self):

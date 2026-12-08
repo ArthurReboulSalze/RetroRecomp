@@ -296,6 +296,18 @@ class FreshnessTests(unittest.TestCase):
             self.assertEqual(self.run_batch()['status'],'current')
 
 
+class IdentityRulesTests(unittest.TestCase):
+    """An export whose simulation identity follows older rules is never current nor upgraded in place: the room could
+    not match it with a new export (identity schema 3, 7 Dec 2026)."""
+
+    def test_an_identity_of_older_rules_is_converted_again(self):
+        from retrorecomp import freshness, simulation_identity
+        self.assertTrue(freshness._identity_current({}))                           # no record: as before
+        self.assertTrue(freshness._identity_current({'simulation_identity': None}))
+        self.assertTrue(freshness._identity_current({'simulation_identity': {'schema': simulation_identity.SCHEMA}}))
+        self.assertFalse(freshness._identity_current({'simulation_identity': {'schema': 2}}))
+
+
 class UpgradeRecordLevelTests(unittest.TestCase):
     """The original discovery keeps the level the export was converted at: the top-level key or the scan section."""
 

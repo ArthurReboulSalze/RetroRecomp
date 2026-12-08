@@ -155,7 +155,7 @@ class CompiledGamesView(ttk.Frame):
         tk_later.follow(self,self.search,self.search_changed)
         self.consoles.bind('<<ComboboxSelected>>',lambda e:self.render())
         self.states.bind('<<ComboboxSelected>>',lambda e:self.states_changed())
-        panes = ttk.Panedwindow(self,orient='horizontal')
+        panes = self.panes = ttk.Panedwindow(self,orient='horizontal')
         panes.pack(fill='both',expand=True)
         frame = ttk.Frame(panes)
         panes.add(frame,weight=3)
@@ -193,8 +193,10 @@ class CompiledGamesView(ttk.Frame):
         self.version_tip = Tooltip(self.table,self.version_hint,place=self.version_box)
         self.table.bind('<Motion>',self.version_motion,add='+')
         self.table.bind('<Return>',lambda e:self.play())
-        bottom = ttk.Frame(self)
-        bottom.pack(fill='x',pady=(10,0))
+        # The foot (the status line, the converter's last lines, the hint) is packed from the bottom before the list and its card:
+        # on a short window they give way, never the foot (Arthur, 7 December 2026: cut at the window's least height).
+        bottom = self.foot = ttk.Frame(self)
+        bottom.pack(side='bottom',fill='x',pady=(10,0),before=panes)
         self.status = tk.StringVar()
         # The window's small spinning circle (gui_spinner), as conversion mode's indicator has it: it replaces the yellow bar.
         self.progress = Spinner(bottom,size=scaled(self,14))
@@ -207,7 +209,7 @@ class CompiledGamesView(ttk.Frame):
                                    font=('Consolas',8),justify='left')
         self.detail = tk.StringVar(value=self.tr('compiled_hint'))
         self.detail_label = ttk.Label(self,textvariable=self.detail,style='Muted.TLabel',wraplength=1000)
-        self.detail_label.pack(anchor='w')
+        self.detail_label.pack(side='bottom',anchor='w',before=bottom)
         self.localize()
         self.render()
         tk_later.later(self,80,self.drain)
@@ -732,7 +734,7 @@ class CompiledGamesView(ttk.Frame):
             if line:self.log_lines.append(line if len(line) <= 150 else line[:149] + '\u2026')
         self.log_text.set('\n'.join(self.log_lines))
         if self.log_lines and not self.log_label.winfo_manager():
-            self.log_label.pack(anchor='w',pady=(0,4),before=self.detail_label)
+            self.log_label.pack(side='bottom',anchor='w',pady=(0,4),after=self.detail_label)   # above the hint, under the status
 
     def clear_log(self):
         self.log_lines.clear()
