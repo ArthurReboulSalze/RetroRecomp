@@ -476,9 +476,9 @@ class MultiplayerNearby:
             # Host with no game picked (a console changed, say): Call is greyed rather than doing nothing
             ready = not hosting or self.chosen_entry(game, console) is not None
             call.state(['!disabled'] if ready else ['disabled'])
-        role.trace_add('write', draw)
-        game.trace_add('write', draw)
-        console.trace_add('write', draw)
+        tk_later.follow(call, role, draw)
+        tk_later.follow(call, game, draw)
+        tk_later.follow(call, console, draw)
         draw()
 
         def go(event=None):
