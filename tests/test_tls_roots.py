@@ -118,3 +118,40 @@ class FailureNoteTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class KnownRootsTests(unittest.TestCase):
+    """Let's Encrypt's two roots join every default HTTPS context (8 December 2026: a Windows store without them said
+    « cannot be reached » while the browser opened the site)."""
+
+    def setUp(self):
+        self.saved = ssl._create_default_https_context
+        self.addCleanup(setattr, ssl, '_create_default_https_context', self.saved)
+        ssl._create_default_https_context = ssl.create_default_context
+
+    def test_the_two_roots_are_the_known_files(self):
+        import hashlib, re
+        blocks = re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', tls_roots.KNOWN_ROOTS, re.S)
+        digests = [hashlib.sha256(ssl.PEM_cert_to_DER_cert(block)).hexdigest() for block in blocks]
+        self.assertEqual(digests, ['96bcec06264976f37460779acf28c5a7cfe8a3c0aae11a8ffcee05c0bddf08c6',
+                                   '69729b8e15a86efc177a57afb7171dfc64add28c2fca8cf1507e34453ccb1470'])
+
+    def test_every_default_context_trusts_them_and_still_checks_everything(self):
+        self.assertTrue(tls_roots.trust_known_roots())
+        self.assertFalse(tls_roots.trust_known_roots())          # once per process
+        context = ssl._create_default_https_context()
+        names = {dict(field[0] for field in cert['subject']).get('commonName') for cert in context.get_ca_certs()}
+        self.assertTrue({'ISRG Root X1', 'ISRG Root X2'} <= names)
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+
+    def test_ensure_installs_them_on_every_system(self):
+        with mock.patch.object(tls_roots, '_state', {'done': True, 'path': None, 'warned': False}):
+            tls_roots.ensure()
+        self.assertTrue(getattr(ssl._create_default_https_context, 'known_roots', False))
+
+    def test_a_refused_addition_leaves_the_system_store(self):
+        with mock.patch.object(tls_roots, 'KNOWN_ROOTS', 'not a certificate'):
+            tls_roots.trust_known_roots()
+            context = ssl._create_default_https_context()
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
