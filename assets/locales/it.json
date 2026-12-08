@@ -662,6 +662,8 @@
     "firmware_search_progress": "Ricerca… {files} file esaminati.",
     "firmware_search_note": "Spunta i percorsi da usare. Un percorso già impostato resta com’è se non lo spunti. I tuoi file non vengono copiati, spostati né modificati.",
     "firmware_search_same": "Già impostato su questo file.",
+    "firmware_search_checking": "Verifica…",
+    "firmware_search_folder": "Un'intera cartella: il convertitore vi prende l'immagine che serve a ogni gioco.",
     "firmware_search_already": "Già impostato: {path}",
     "firmware_search_several": "{count} candidati: scegli quello giusto prima di spuntare.",
     "firmware_search_none": "In questa cartella non è stato trovato alcun firmware noto al convertitore.",

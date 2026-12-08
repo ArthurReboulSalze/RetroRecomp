@@ -406,7 +406,7 @@ class SeveralGamesTests(unittest.TestCase):
         self.assertIsNone(amiga_kickstart.kickstart_request(both))
         self.assertIsNone(amiga_kickstart.kickstart_request(both, 'Pack/Plain.Slave'))
         self.assertIsNotNone(amiga_kickstart.kickstart_request(both, 'Pack/Kick.Slave'))
-        # Review M4: the window's check before a batch (check_firmware) stops the game that asks for one, with no Kickstart set.
+        # Review M4: the window's check before a batch (check_conversion_firmware) stops the game that asks for one, with no Kickstart set.
         from unittest.mock import MagicMock
         from retrorecomp.batch import identify_all
         from retrorecomp.gui_conversion import ConversionMixin
@@ -414,8 +414,8 @@ class SeveralGamesTests(unittest.TestCase):
         window.items = {str(n): item for n, item in enumerate(identify_all(both))}
         with patch('retrorecomp.paths.selected_bios_path', return_value=None):
             with self.assertRaises(ValueError):
-                ConversionMixin.check_firmware(window, ['1'], {})            # Kick.Slave
-            ConversionMixin.check_firmware(window, ['0'], {})                # Plain.Slave: no Kickstart asked
+                ConversionMixin.check_conversion_firmware(window, ['1'], {})            # Kick.Slave
+            ConversionMixin.check_conversion_firmware(window, ['0'], {})                # Plain.Slave: no Kickstart asked
 
     def test_one_machine_per_archive_the_amiga_1200_when_a_game_asks_for_it(self):
         from retrorecomp.batch import identify_all
