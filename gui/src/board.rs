@@ -36,6 +36,8 @@ const COLUMNS: [(&str, &str, f32, bool); 7] = [("rank", "leaderboard_rank", 50.0
                                                ("platinum", "class_platinum", 70.0, false), ("diamond", "class_diamond", 70.0, false),
                                                ("points", "leaderboard_points", 84.0, true)];
 const GEMS: [&str; 3] = ["gold", "platinum", "diamond"];
+/// The pause between two frames while only a name sparkles (its band moves slowly: one pass in 3.2 s).
+pub const SPARKLE_TICK_MS: u64 = 120;
 
 pub struct Entry {
     pub rank: Option<i64>,
@@ -169,7 +171,10 @@ impl Board {
         for (key, path) in event.get("pictures").obj() {
             if let Some(image) = read(path) {
                 self.pictures.insert(key.clone(), image);
-                self.drawn.retain(|(drawn, _), _| drawn != key);
+                // the podium's faces already drawn (the silhouette of a portrait still downloading, a frame not there yet) are
+                // drawn again with it: they are cached under their portrait and place, never under this picture's own key
+                // (the third place showed the silhouette until the board was closed and opened again, 9 Dec 2026)
+                self.drawn.clear();
             }
         }
         // when a kept board was fetched, in this PC's time (the converter writes it: figures alone, the same in every language)
@@ -220,10 +225,16 @@ impl Board {
         self.opened = Instant::now() - std::time::Duration::from_secs(5);
     }
 
-    /// The steps still rise, a portrait animation plays or a name sparkles: draw again soon.
-    pub fn animated(&self) -> bool {
-        self.opened.elapsed().as_secs_f32() < DELAY[0] + RISE + 0.05 || self.effect.is_some()
-            || self.entries.iter().take(40).any(|entry| entry.looks.sparkles())
+    /// When to draw again: every 40 ms while the steps rise or a portrait animation plays; every 120 ms while a name that
+    /// shows sparkles (the podium's three and the rows on screen, not the whole list: each frame redraws the whole window,
+    /// and 25 frames a second for names nobody sees cost the converter several percent of the CPU); None when nothing moves.
+    pub fn tick_ms(&self) -> Option<u64> {
+        if self.opened.elapsed().as_secs_f32() < DELAY[0] + RISE + 0.05 || self.effect.is_some() {
+            return Some(40);
+        }
+        let podium = self.entries.iter().take(3).any(|entry| entry.looks.sparkles());
+        let rows = self.entries.iter().skip(self.first).take(self.shown.max(1)).any(|entry| entry.looks.sparkles());
+        (podium || rows).then_some(SPARKLE_TICK_MS)
     }
 
     fn medal(&self, place: usize, gold: Rgb) -> Rgb {
@@ -825,5 +836,46 @@ mod tests {
             }
             _ => panic!("Bo is behind Ann"),
         }
+    }
+
+    fn sparkling(name: &str) -> Entry {
+        let mut entry = entry(name, 1, 100);
+        entry.looks = Looks::from_json(&Json::parse(r#"{"name_style":{"style":"sparkle"}}"#).unwrap());
+        entry
+    }
+
+    #[test]
+    fn a_portrait_that_arrives_late_replaces_the_silhouette_already_drawn() {
+        // The third place's portrait was downloaded after the board first drew: its silhouette stayed until the board was
+        // closed and opened again (9 Dec 2026). The drawn faces are dropped when a picture arrives.
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        let mut board = Board::new(&assets);
+        board.ticket = 7;
+        board.drawn.insert(("/avatars/third.webp:3".into(), 100), Image { width: 1, height: 1, pixels: vec![0] });
+        let picture = assets.join("board-trophy.png");
+        let event = Json::parse(&format!(r#"{{"ticket":7,"kind":"pictures","pictures":{{"/avatars/third.webp":{:?}}}}}"#,
+                                         picture.to_string_lossy().replace('\\', "/"))).unwrap();
+        assert!(board.take(&event, &Strings::default(), "en"));
+        assert!(board.pictures.contains_key("/avatars/third.webp"));
+        assert!(board.drawn.is_empty(), "the faces are drawn again with the new picture");
+    }
+
+    #[test]
+    fn only_the_names_that_show_sparkle_the_window_and_slowly() {
+        let mut board = Board::new(std::path::Path::new("."));
+        board.settle();
+        assert_eq!(board.tick_ms(), None, "nothing moves");
+        // thirty plain names then a sparkling one far down the list: nobody sees it, nothing is redrawn for it
+        board.entries = (0..30).map(|index| entry(&format!("P{index}"), index + 1, 1000 - index)).chain([sparkling("Far")]).collect();
+        board.shown = 8;
+        assert_eq!(board.tick_ms(), None);
+        board.first = 24;
+        assert_eq!(board.tick_ms(), Some(SPARKLE_TICK_MS), "scrolled to it: it shows");
+        board.first = 0;
+        board.entries[1] = sparkling("Second");
+        assert_eq!(board.tick_ms(), Some(SPARKLE_TICK_MS), "on the podium");
+        assert!(SPARKLE_TICK_MS >= 100, "a slow band is not drawn 25 times a second");
+        board.opened = Instant::now();
+        assert_eq!(board.tick_ms(), Some(40), "the steps rising keep their smooth 40 ms");
     }
 }

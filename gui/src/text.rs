@@ -1,12 +1,14 @@
 //! Text: the bundled faces (the interface subsets RetroRecomp-UI-JP and -SC, and RetroRecomp-Mono for the log), the same on
 //! every system, rasterised by fontdue and kept in a glyph cache. Measuring, wrapping at a width and eliding with « … ».
+//! A character none of them has (a player's pseudonym may use any script) is drawn from the system's own faces, loaded one
+//! at a time when first needed; with none that has it, as « ? », never as nothing.
 
 use crate::gfx::Canvas;
 use crate::theme::Rgb;
 use crate::kern::Kerning;
 use fontdue::{Font, FontSettings};
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Face {
@@ -43,15 +45,49 @@ struct Glyph {
 }
 
 pub struct Text {
-    fonts: Vec<Font>,           // 0: the interface face of the language, 1: the other CJK subset, 2: mono
+    fonts: Vec<Font>,           // 0: the interface face of the language, 1: the other CJK subset, 2: mono, then the system's
     kerning: Vec<Option<Kerning>>,
     cache: HashMap<(u8, u16, u32, bool), Glyph>,
     chosen: HashMap<(Face, char), (u8, u16)>,
+    /// The system faces still to try, in order, for a character the bundled ones lack.
+    fallbacks: Vec<PathBuf>,
 }
 
 const UI: u8 = 0;
 const OTHER: u8 = 1;
 const MONO: u8 = 2;
+const BUNDLED: usize = 3;
+
+/// The system's faces that cover more scripts than the bundled subsets (Latin extended, Greek, Cyrillic, Armenian, Hebrew,
+/// Arabic, symbols, Hangul...), most complete first; the ones a system lacks are skipped.
+fn system_faces() -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = Vec::new();
+    if cfg!(windows) {
+        let windows = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+        for name in ["segoeui.ttf", "arial.ttf", "tahoma.ttf", "seguisym.ttf", "malgun.ttf", "msyh.ttc"] {
+            paths.push(windows.join("Fonts").join(name));
+        }
+    } else if cfg!(target_os = "macos") {
+        for name in ["/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf",
+                     "/Library/Fonts/Arial Unicode.ttf", "/System/Library/Fonts/Helvetica.ttc"] {
+            paths.push(PathBuf::from(name));
+        }
+    } else {
+        for name in ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+                     "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                     "/usr/share/fonts/noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+                     "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "/usr/share/fonts/liberation/LiberationSans-Regular.ttf"] {
+            paths.push(PathBuf::from(name));
+        }
+    }
+    paths
+}
+
+/// Characters that are drawn as nothing on purpose (joiners, variation selectors, the byte order mark).
+fn invisible(character: char) -> bool {
+    character.is_control() || character.is_whitespace()
+        || matches!(character as u32, 0x200B..=0x200F | 0x2060..=0x2064 | 0xFE00..=0xFE0F | 0xFEFF)
+}
 
 /// How much a bold glyph is thickened, in pixels: FreeType's synthetic bold (FT_GlyphSlot_Embolden), em / 24, which is
 /// what fontconfig gave the Tk window from the same Regular-only subsets.
@@ -97,7 +133,21 @@ impl Text {
             fonts.push(font);
             kerning.push(if name.ends_with("Mono.ttf") { None } else { kern }); // the log's columns stay fixed
         }
-        Ok(Text { fonts, kerning, cache: HashMap::new(), chosen: HashMap::new() })
+        let mut fallbacks = system_faces();
+        fallbacks.reverse();      // popped from the end: the first listed is tried first
+        Ok(Text { fonts, kerning, cache: HashMap::new(), chosen: HashMap::new(), fallbacks })
+    }
+
+    /// The next system face that reads, added after the others; false when none is left.
+    fn load_next_fallback(&mut self) -> bool {
+        while let Some(path) = self.fallbacks.pop() {
+            let Ok(bytes) = std::fs::read(&path) else { continue };
+            let Ok(font) = Font::from_bytes(bytes, FontSettings { scale: 40.0, ..FontSettings::default() }) else { continue };
+            self.fonts.push(font);
+            self.kerning.push(None);
+            return true;
+        }
+        false
     }
 
     /// The font and glyph that draw `character` in `face`: its own face first, then the others.
@@ -106,10 +156,23 @@ impl Text {
             return found;
         }
         let order: [u8; 3] = if face == Face::Mono { [MONO, UI, OTHER] } else { [UI, OTHER, MONO] };
-        let found = order.iter().find_map(|&font| {
-            let index = self.fonts[font as usize].lookup_glyph_index(character);
+        let has = |fonts: &Vec<Font>, font: u8, character: char| {
+            let index = fonts[font as usize].lookup_glyph_index(character);
             (index != 0).then_some((font, index))
-        }).unwrap_or((order[0], 0));
+        };
+        let mut found = order.iter().find_map(|&font| has(&self.fonts, font, character));
+        if found.is_none() && !invisible(character) {
+            // the system's faces already loaded, then the next ones one by one until one has it
+            found = (BUNDLED as u8..self.fonts.len() as u8).find_map(|font| has(&self.fonts, font, character));
+            while found.is_none() && self.load_next_fallback() {
+                let last = (self.fonts.len() - 1) as u8;
+                found = has(&self.fonts, last, character);
+            }
+            if found.is_none() {
+                found = has(&self.fonts, order[0], '?');      // no face has it: a « ? », never nothing
+            }
+        }
+        let found = found.unwrap_or((order[0], 0));
         self.chosen.insert((face, character), found);
         found
     }
@@ -331,6 +394,23 @@ mod tests {
         let mono = Style::mono(24.0);
         assert_eq!(text.width("AV", mono), text.width("A", mono) + text.width("V", mono), "the log stays fixed-width");
         assert!(text.width("Convert all", Style::bold(16.0)) > text.width("Convert all", Style::ui(16.0)));
+    }
+
+    #[test]
+    fn a_character_no_bundled_face_has_is_still_drawn() {
+        // A pseudonym may use any script: « ΔƦԵɧƯԄ » is in none of the bundled subsets (Arthur's account, 9 Dec 2026), and was
+        // drawn as nothing. A system face draws it, or at least a « ? » each.
+        let mut text = Text::load(&assets(), false).unwrap();
+        let style = Style::bold(16.0);
+        let name = "ΔƦԵɧƯԄ";
+        assert!(name.chars().all(|c| text.fonts[..BUNDLED].iter().all(|font| font.lookup_glyph_index(c) == 0)), "bundled faces lack them");
+        assert!(text.width(name, style) >= 6 * text.width("?", style) / 2, "a width of its own: {}", text.width(name, style));
+        let mut pixels = vec![0u32; 200 * 40];
+        text.draw(&mut Canvas::new(&mut pixels, 200, 40), name, 4, 4, style, 0xffffff);
+        let changed = pixels.iter().filter(|pixel| **pixel != 0).count();
+        assert!(changed > 60, "something is drawn for it: {changed} pixels");
+        // a space is still a space: it never becomes a « ? »
+        assert_ne!(text.pick(Face::Ui, ' '), text.pick(Face::Ui, '?'));
     }
 
     #[test]

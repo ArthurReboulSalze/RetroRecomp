@@ -90,10 +90,6 @@ impl Paint<'_, '_> {
                 self.c.round_rect(rect, radius, border);
                 let inner = rect.inset(self.px(1.0).max(1), self.px(1.0).max(1));
                 self.c.round_rect(inner, (radius - 1).max(0), fill);
-                if look == Look::Switch {
-                    let dash = self.px(3.0).max(2);
-                    self.c.dashed_frame(rect.inset(self.px(3.0), self.px(3.0)), if state.disabled { pal.disabled } else { pal.gold }, dash);
-                }
                 if look == Look::Convert && !state.disabled {
                     self.c.round_frame(rect, radius, self.px(2.0).max(1), pal.gold);
                 }

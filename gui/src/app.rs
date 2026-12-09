@@ -146,6 +146,8 @@ pub struct Ui {
     pub discord: Option<Image>,
     pub options: Options,
     pub options_open: bool,
+    /// Front-end pressed while Options are open: the page is saved and closed, then the front-end opens (options_answer).
+    pub then_front_end: bool,
     /// Options › « Rounded corners »: off draws every rounded shape square.
     pub rounded: bool,
     /// The value a file picker opened by Options fills (None: the picker adds ROMs to the queue).
@@ -184,7 +186,7 @@ pub struct Ui {
 }
 
 impl Ui {
-    fn new() -> Ui {
+    pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
@@ -192,7 +194,7 @@ impl Ui {
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, log_share: 0.5, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, options: Options::default(), options_open: false, rounded: true, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false,
@@ -277,11 +279,13 @@ impl Ui {
             return false;
         }
         match btn {
-            Btn::AddRoms | Btn::AddFolder | Btn::OpenFolder | Btn::Discord | Btn::Switch => true,
+            Btn::OpenFolder | Btn::Discord | Btn::Switch => true,
+            // the queue's own buttons stay in the bar while Options are open, greyed (they only act on the queue)
+            Btn::AddRoms | Btn::AddFolder => !self.options_open,
             Btn::Play => self.games.chosen().len() == 1 && self.games.playing.is_none(),
             Btn::ScanGames | Btn::ScanFolder => !self.games.working && !self.converting,
             Btn::GamesStop => self.converting && !self.stopping,
-            Btn::NewPaths => !self.converting && !self.games.new_paths(&self.target).is_empty(),
+            Btn::NewPaths => !self.converting && !self.options_open && !self.games.new_paths(&self.target).is_empty(),
             Btn::Clear | Btn::ConvertAll => !self.busy() && !self.options_open,
             // Options open only while nothing runs (gui_options.show_options); open, the button closes them
             Btn::Options => self.options_open || !self.busy(),
@@ -290,7 +294,7 @@ impl Ui {
             Btn::Retry => !self.busy() && !self.queue.failed_keys().is_empty(),
             Btn::Knowledge => !self.busy() && !self.options_open,
             Btn::Board => self.player.available,
-            Btn::FrontEnd => !self.options_open,
+            Btn::FrontEnd => true,
             Btn::FullScreen => self.wall.open,
             Btn::Sign => self.player.available && !self.busy(),
             Btn::Multiplayer | Btn::Visible | Btn::Help | Btn::Credits => true,
@@ -314,6 +318,11 @@ impl Ui {
         Some((entries, chosen))
     }
 
+    /// The « i » beside the console field: what Automatic does, and what Convert all does with what it finds.
+    pub fn system_info_text(&self) -> String {
+        format!("{}\n{}\n\n{}\n{}", self.tr("console_format"), self.tr("tip_console_format"), self.tr("start_all_word"), self.tr("tip_start"))
+    }
+
     fn tooltip_for(&self, target: Target, elided: bool, info: &str) -> Option<String> {
         let text = match target {
             // from Compiled Games, the switch leads back to the queue
@@ -332,6 +341,7 @@ impl Ui {
                 }
             }
             Target::SystemField => format!("{}\n{}", self.tr("console_format"), self.tr("tip_console_format")),
+            Target::SystemInfo => self.system_info_text(),
             Target::LanguageField => format!("{}\n{}", self.tr("language"), self.tr("tip_language")),
             Target::VideoField => {
                 let key = if self.converting { "tip_video_busy" } else if self.queue.selected.len() != 1 { "tip_video_one_row" } else { "tip_video_timing" };
@@ -1410,7 +1420,7 @@ impl App {
             window.set_cursor(match target {
                 _ if field => CursorIcon::Text,
                 Some(Target::Handle) => CursorIcon::NsResize,
-                Some(Target::EmptyState) | Some(Target::TipArrow) => CursorIcon::Pointer,
+                Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
                 Some(Target::PlayerName) if self.ui.player.may_choose() => CursorIcon::Pointer,
                 _ => CursorIcon::Default,
@@ -1574,6 +1584,10 @@ impl App {
                     self.ui.system_order.iter().position(|id| *id == self.ui.system_mode).map_or(0, |at| at + 1)
                 };
                 self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(l.system_field, entries, chosen, Action::SystemPicked)));
+            }
+            Target::SystemInfo => {
+                // a click keeps the explanation up (a hover shows it after a moment): it goes with the next move or click
+                self.ui.tooltip = Some((self.ui.system_info_text(), self.mouse));
             }
             Target::LanguageField if self.ui.ready => {
                 let entries: Vec<String> = self.ui.languages.iter().map(|(_, name)| name.clone()).collect();
@@ -1878,9 +1892,9 @@ impl App {
         }
         // the account's animations: a card's rolling count, the podium rising, the footer's spinner, a sparkling name
         let prompt = matches!(&self.ui.overlay, Some(Overlay::Prompt(card)) if card.animated());
-        let board = self.ui.board.as_ref().is_some_and(|board| board.animated());
+        let board = self.ui.board.as_ref().and_then(|board| board.tick_ms());
         let sparkle = self.ui.player.signed && self.ui.player.looks.sparkles();
-        let every = if prompt || board || !self.ui.player.sending.is_empty() { Some(40) } else if sparkle { Some(150) } else { None };
+        let every = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else if board.is_some() { board } else if sparkle { Some(150) } else { None };
         if let Some(every) = every {
             let at = Instant::now() + Duration::from_millis(every);
             wake = Some(wake.map_or(at, |other| other.min(at)));
