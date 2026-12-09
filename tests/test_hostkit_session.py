@@ -21,13 +21,16 @@ class SessionThroughTheLoopTests(unittest.TestCase):
             self.skipTest(reason)
         code, output, seconds = selftest.run_checks(ROOT / '.build/hostkit-session-selftest')
         self.assertEqual(code, 0, output)
-        self.assertIn('PASS: 32 scenarios', output)       # restart alone, host, guest, unknown flag (ABI 2); chat x2 (ABI 3);
+        self.assertIn('PASS: 46 scenarios', output)       # restart alone, host, guest, unknown flag (ABI 2); chat x2 (ABI 3);
                                                          # the match's state: host, guest, a load with nothing saved (ABI 4);
                                                          # a driven machine's rollback, state and restart (ABI 5);
                                                          # the sticks (ABI 7); the host's save, guest, broken, written back (ABI 8);
                                                          # the host's relaunch, a guest's none, the host's keys, turns, the link (ABI 9);
                                                          # the rollback again under the curved CRT look (HOST_KIT D35)
-                                                         # the guns, and the guns with this PC's menu open (ABI 10)
+                                                         # the guns, and the guns with this PC's menu open (ABI 10);
+                                                         # a seat without a gun plays with its pad, three guns are two in a match (third gun);
+                                                         # the keys of the pad on a computer, six (HOST_KIT D48)
+                                                         # joining late, crafted images, a ring export, watching (ABI 11)
         self.assertLess(seconds, selftest.HANG_SECONDS, output)     # a hang, not a speed (30 game starts, a busy PC)
 
 
@@ -55,10 +58,12 @@ class SoloPathTests(unittest.TestCase):
         # Shift+F1 and the pad combination restart at once alone, exactly as before; the session's request is reached only
         # through rrhk_session_on (and answers false without it). The selftest's "restart alone" runs it through the loop.
         events = (KIT / 'shell/rrhk_events.c').read_text(encoding='utf-8')
-        self.assertIn('if (rrhk_session_on) rrhk_session_restart();\n            else { m->reset(); rrhk_audio_pause_output(run); }',
+        # D53: alone, both restarts also forget the rewind copies
+        self.assertIn('if (rrhk_session_on) rrhk_session_restart();\n            else { m->reset(); rrhk_audio_pause_output(run); rrhk_rewind_forget(); }',
                       events)
         main = (KIT / 'shell/rrhk_main.c').read_text(encoding='utf-8')
-        self.assertIn('if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; }', main)
+        # D53: alone, the restart also forgets the rewind ring (a copy from before the reset is never loaded after it)
+        self.assertIn('if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }', main)
         session = (KIT / 'shell/rrhk_session.inc').read_text(encoding='utf-8')
         self.assertIn('bool rrhk_session_restart(void) {\n    if (!rrhk_session_on) return false;', session)
 

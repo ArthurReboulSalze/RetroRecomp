@@ -91,6 +91,13 @@ def forced(machine: str | None) -> bool:
     return bool(profile is not None and profile.netplay_shared_only)
 
 
+def rolls_back(machine: str | None) -> bool:
+    """Whether « automatic » may play that machine on the rollback tier (its profile's `netplay_rollback`); an unknown one follows
+    its game's HELLO alone."""
+    profile = _profile(machine)
+    return profile is None or bool(profile.netplay_rollback)
+
+
 def link_seats(machine: str | None) -> int:
     """The consoles a machine's link cable plays with in a session (its profile's `netplay_link_seats`), 0 for none."""
     profile = _profile(machine)

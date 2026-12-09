@@ -188,6 +188,10 @@ The Neo Geo shares the common menus, the F3 filters (CRT flat and CRT curved inc
   5/2/1/3, 8/9/6/4 for A/B/C/D, keypad Enter, keypad 0. **Controllers**: D-pad or
   left stick, A/B/X/Y, Start, Back (Coin). Start of player 2 is wired to
   STATUS_B bit 2, separately from Select. F2 remaps keyboard and gamepad per player. Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY and QWERTZ; a saved key still on the former default (W X C V) moves to the new one by itself, and a key you chose in F2 is kept.
+- **Test button** (next release). The cabinet's Test button is the last row of each player's keyboard page of F2, **0** by default, with no pad button until you
+  bind one; held, it opens the BIOS system menu (REG_SYSTYPE bit 7: soft DIP switches, calendar, memory management). Its « clear backup RAM » erases the
+  game's saves. Arcade MVS only: in console AES the row does nothing. A script (`--script`) holds it with an optional sixth column of 0 or 1. The key
+  is on the F1 help page: `Enter: Start; Shift: coin; 0: Test`.
 - **Coin and AES.** In arcade MVS, Back is Coin. In console AES the host does not
   drive the firmware Select lines from the Coin action, so Back never opens the
   BIOS menu by accident; explicit hardware-test scripts keep the raw switch lines.

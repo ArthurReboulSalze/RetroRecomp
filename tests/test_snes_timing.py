@@ -24,6 +24,47 @@ def authored(region, hirom=False):
     return bytes(data)
 
 
+class BuildChoiceTests(unittest.TestCase):
+    """The sound's time advances the same way on Windows and Linux (a match between the two)."""
+    def test_the_default_of_the_other_systems_becomes_the_one_of_windows(self):
+        source = 'set(_SNESRECOMP_APU_DEFAULT "LLE")\nif(X)\n    set(_SNESRECOMP_APU_DEFAULT "NATIVE")\nendif()\n'
+        text = snes_timing.build_choices(source)
+        self.assertNotIn('LLE', text)
+        self.assertEqual(text.count('set(_SNESRECOMP_APU_DEFAULT "NATIVE")'), 2)
+
+    def test_an_engine_whose_choice_changed_is_refused(self):
+        with self.assertRaises(ConversionError):
+            snes_timing.build_choices('set(SNESRECOMP_APU_TIME_IMPL NATIVE)\n')
+
+
+class PrecisionTests(unittest.TestCase):
+    """Precision mode (G10, rule 13): the sound's time runs clock by clock while rr_sn_exact is set, in the same build."""
+    PINNED = '''void apu_runCycles(Apu* apu, uint32_t clocks) {
+#if SNESRECOMP_APU_NATIVE
+  apu_runCycles_native(apu, clocks);
+#else
+  while (clocks--) apu_cycle(apu);
+#endif
+}'''
+
+    def test_the_spans_give_way_to_the_clock_by_clock_executor(self):
+        text = snes_timing.apu('/* apu */\n' + self.PINNED + '\n')
+        self.assertIn('extern bool rr_sn_exact;', text)
+        self.assertIn('if (!rr_sn_exact) { apu_runCycles_native(apu, clocks); return; }', text)
+        # the executor is outside the #if: an LLE build keeps it, a NATIVE build reaches it at run time
+        self.assertLess(text.index('#endif'), text.index('while (clocks--) apu_cycle(apu);'))
+
+    def test_the_pinned_engine_still_has_the_hook(self):
+        pinned = Path(__file__).resolve().parents[1] / '.deps/snesrecomp/runner/src/snes/apu.c'
+        if not pinned.exists():
+            self.skipTest('pinned SNES engine not present')
+        self.assertIn('if (!rr_sn_exact)', snes_timing.apu(pinned.read_text(encoding='utf-8')))
+
+    def test_a_changed_engine_is_refused(self):
+        with self.assertRaises(ConversionError):
+            snes_timing.apu(self.PINNED.replace('apu_cycle(apu)', 'apu_step(apu)'))
+
+
 class SnesTimingTests(unittest.TestCase):
     def test_exact_region_controls_profile_and_generated_timing(self):
         with tempfile.TemporaryDirectory() as temp:

@@ -112,7 +112,7 @@ class NeoGeoConverterTests(unittest.TestCase):
                 if '-9' in command:Path(command[-1]).write_bytes(b'UPX! packed')
                 return SimpleNamespace(returncode=1 if failure and '-t' in command else 0,stdout='',
                                        stderr='upx: packed-game.exe: Exception: compressed data violation')
-            with patch('retrorecomp.packing.subprocess.run',side_effect=run),patch('retrorecomp.packing.os',POSIX_OS),\
+            with patch('retrorecomp.packing._run_registered',side_effect=run),patch('retrorecomp.packing.os',POSIX_OS),\
                     patch('retrorecomp.packing.platform.machine',return_value='x86_64'):
                 notice=packing.compact_executable(game,log.append)
             return game,notice,log,record_candidate_validation(project,game,notice,rows)
@@ -226,7 +226,17 @@ class NeoGeoConverterTests(unittest.TestCase):
         parent.write_bytes(child.read_bytes())
         with self.assertRaisesRegex(ValueError,'separate base.zip'):parent_archives(read_set(parent,catalogue),catalogue)
         parent.unlink()
-        with self.assertRaisesRegex(ValueError,'separate base.zip'):parent_archives(game,catalogue)
+        with self.assertRaisesRegex(ValueError,'separate base.zip.*same folder as clone.zip'):parent_archives(game,catalogue)
+
+    def test_component_held_with_another_crc_is_named_as_another_dump_not_a_missing_parent(self):
+        parent,catalogue=self.merged();catalogue[1]['parent']='base';parent.unlink()
+        child=self.root/'clone.zip'
+        with ZipFile(child,'w') as archive:
+            archive.writestr('program0.p1',b'clone program');archive.writestr('program1.p1',b'extra program')
+            archive.writestr('sound.m1',b'another sound dump');archive.writestr('sprites.c1',b'sprites')
+        game=read_set(child,catalogue)
+        with self.assertRaisesRegex(ValueError,'sound.m1 is in clone.zip with CRC [0-9a-f]{8} but this set needs CRC [0-9a-f]{8}'):
+            parent_archives(game,catalogue)
 
     def record(self):
         return {'engine':GEOLITH_REV,'loader':LITHOGEN_REV,'cart':'a'*64,'bios':'b'*64,

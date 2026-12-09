@@ -15,6 +15,10 @@ static int cell_width(int unit) { return unit < 2 ? 6 : GW * unit; }
 static SDL_Renderer *font_renderer;
 static SDL_Texture *font;
 static int font_unit;
+/* The font of the unit used before (G1, 6 December 2026: the host kit's panel and its notices draw at two units in one frame):
+ * kept, so that going back to it swaps two textures instead of building one each time. */
+static SDL_Texture *spare_font;
+static int spare_unit;
 static int language_id;
 
 int rr_language_from_code(const char *code) {
@@ -39,16 +43,31 @@ const char *rr_language_name(int id) { return rr_language_names[id>=0 && id<RR_L
 int rr_language_next(int id) { return id>=0 && id<RR_LANGUAGE_COUNT?(id+1)%RR_LANGUAGE_COUNT:0; }
 void rr_language_set(int id) { language_id=id>=0 && id<RR_LANGUAGE_COUNT?id:0; }
 int rr_language_get(void) { return language_id; }
+/* The owners' word tables (rr_words_add): a game links its machine's, at most a few. */
+enum { RR_WORD_TABLES = 4 };
+static const char *const *word_rows[RR_WORD_TABLES];
+static size_t word_counts[RR_WORD_TABLES], word_tables;
+void rr_words_add(const char *const *rows, size_t count) {
+    if (!rows || !count) return;
+    for (size_t i=0;i<word_tables;++i) if (word_rows[i]==rows) return;
+    if (word_tables<RR_WORD_TABLES) { word_rows[word_tables]=rows; word_counts[word_tables++]=count; }
+}
+/* One table's translation of `en` (rows of RR_LANGUAGE_COUNT texts, sorted by the English one), NULL when it has none. */
+static const char *find_word(const char *const *rows, size_t count, int id, const char *en) {
+    size_t lo=0,hi=count;
+    while(lo<hi) {
+        size_t at=lo+(hi-lo)/2; int cmp=strcmp(en,rows[at*RR_LANGUAGE_COUNT]);
+        if (!cmp) return rows[at*RR_LANGUAGE_COUNT+id];
+        if (cmp>0) lo=at+1; else hi=at;
+    }
+    return NULL;
+}
 const char *rr_translate(int id, const char *en, const char *fr) {
     if (!en) return "";
     if (id<=0 || id>=RR_LANGUAGE_COUNT) return en;
-    size_t lo=0,hi=sizeof(rr_translations)/sizeof(rr_translations[0]);
-    while(lo<hi) {
-        size_t at=lo+(hi-lo)/2; int cmp=strcmp(en,rr_translations[at][0]);
-        if (!cmp) return rr_translations[at][id];
-        if (cmp>0) lo=at+1; else hi=at;
-    }
-    return id==1 && fr?fr:en;
+    const char *found=find_word(&rr_translations[0][0],sizeof(rr_translations)/sizeof(rr_translations[0]),id,en);
+    for (size_t i=0;!found && i<word_tables;++i) found=find_word(word_rows[i],word_counts[i],id,en);
+    return found?found:id==1 && fr?fr:en;
 }
 const char *rr_tr(const char *en) { return rr_translate(language_id,en,NULL); }
 
@@ -147,9 +166,14 @@ static SDL_Texture *build_font(SDL_Renderer *renderer, int unit) {
 static bool use_font_unit(int unit) {
     unit=SDL_clamp(unit,1,FONT_MAX_UNIT);
     if(font && font_unit==unit) return true;
+    if(spare_font && spare_unit==unit) {
+        SDL_Texture *texture=spare_font; spare_font=font; spare_unit=font_unit; font=texture; font_unit=unit;
+        return true;
+    }
     SDL_Texture *texture=font_renderer?build_font(font_renderer,unit):NULL;
     if(!texture) return font!=NULL;
-    if(font) SDL_DestroyTexture(font);
+    if(spare_font) SDL_DestroyTexture(spare_font);
+    spare_font=font; spare_unit=font_unit;
     font=texture; font_unit=unit;
     return true;
 }
@@ -165,7 +189,8 @@ bool rr_menu_init(SDL_Renderer *renderer) {
 
 void rr_menu_shutdown(void) {
     if (font) SDL_DestroyTexture(font);
-    font = NULL; font_unit = 0; font_renderer = NULL;
+    if (spare_font) SDL_DestroyTexture(spare_font);
+    font = spare_font = NULL; font_unit = spare_unit = 0; font_renderer = NULL;
 }
 
 void rr_menu_layout(SDL_Renderer *renderer, int *x, int *y, int *scale) {
@@ -173,9 +198,34 @@ void rr_menu_layout(SDL_Renderer *renderer, int *x, int *y, int *scale) {
     int k = SDL_min(w / 256, h / 192); if (k < 1) k = 1;
     *x = (w - 256 * k) / 2; *y = (h - 192 * k) / 2; *scale = k;
 }
+/* G1 (Arthur, 6 December 2026, choice B): the same canvas at `percent` of the window, centred, the game visible around it. The
+ * window's own fit is s = min(w / 256, h / 192) (not floored); the unit stays whole (the font and the pixel art keep their sharp
+ * edges): the whole unit whose share k / s lies between percent - 6 and percent + 9 (60 to 75 % for 66) and is the nearest to
+ * `percent`; where no whole unit lands there (1280 x 720: 2 is 53 %, 3 is 80 %), the nearest to `percent`, the smaller on a tie.
+ * Never under 2 where the window fits 2 or more (a small window keeps its text readable), never past rr_menu_layout's. */
+int rr_menu_panel_unit(int w, int h, int percent) {
+    const double fit = SDL_min(w / 256.0, h / 192.0);
+    int full = SDL_min(w / 256, h / 192); if (full < 1) full = 1;
+    if (percent <= 0 || percent >= 100 || full <= 2) return full;
+    const double want = fit * percent / 100.0, low = fit * (percent - 6) / 100.0, high = fit * (percent + 9) / 100.0;
+    int best = 0;
+    for (int k = 2; k <= full; ++k)
+        if (k >= low - 1e-9 && k <= high + 1e-9 && (!best || SDL_fabs(k - want) < SDL_fabs(best - want))) best = k;
+    if (!best) {
+        best = 2;
+        for (int k = 2; k <= full; ++k) if (SDL_fabs(k - want) < SDL_fabs(best - want) - 1e-9) best = k;
+    }
+    return best;
+}
+void rr_menu_panel_layout(SDL_Renderer *renderer, int percent, int *x, int *y, int *scale) {
+    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
+    const int k = rr_menu_panel_unit(w, h, percent);
+    *x = (w - 256 * k) / 2; *y = (h - 192 * k) / 2; *scale = k;
+}
 
 void rr_menu_box(SDL_Renderer *r, int ox, int oy, int unit,
                  int x, int y, int w, int h, int red, int green, int blue, int alpha) {
+    if (!r) return;      /* a page measuring itself (rr_menu_extent) */
     SDL_Rect rect = {ox + x * unit, oy + y * unit, w * unit, h * unit};
     SDL_SetRenderDrawColor(r, red, green, blue, alpha); SDL_RenderFillRect(r, &rect);
 }
@@ -191,8 +241,24 @@ void rr_menu_text_fit(SDL_Renderer *r, int ox, int oy, int unit, int x, int y,
 }
 /* The same without a look-up in the catalogue: for text that is already translated (a part of a translated line, a key's
  * name), which must not be translated a second time ("Enter" is itself an entry). */
+static int text_bottom, text_tops[64], text_lines;
+void rr_menu_extent_reset(void) { text_bottom = 0; text_lines = 0; }
+int rr_menu_extent(void) { return text_bottom; }
+int rr_menu_extent_lines(int *tops, int max) {
+    const int n = text_lines < max ? text_lines : max;
+    for (int i = 0; i < n; ++i) tops[i] = text_tops[i];
+    return n;
+}
+static void extent_line(int y) {      /* the distinct tops of the text drawn, in order */
+    int i = 0;
+    while (i < text_lines && text_tops[i] < y) ++i;
+    if ((i < text_lines && text_tops[i] == y) || text_lines >= (int)(sizeof text_tops / sizeof text_tops[0])) return;
+    memmove(text_tops + i + 1, text_tops + i, (size_t)(text_lines - i) * sizeof text_tops[0]);
+    text_tops[i] = y; ++text_lines;
+}
 void rr_menu_text_plain(SDL_Renderer *r, int ox, int oy, int unit, int x, int y,
                         int available, const char *s, int red, int green, int blue) {
+    if (s && *s) { if (y + GH > text_bottom) text_bottom = y + GH; extent_line(y); }   /* counted even with no renderer: a page measuring itself */
     if (!s || r != font_renderer || !use_font_unit(unit)) return;
     SDL_SetTextureColorMod(font, red, green, blue);
     int width=rr_menu_text_width(s), offset=0;
@@ -214,6 +280,25 @@ void rr_menu_begin(SDL_Renderer *r, int ox, int oy, int unit) {
     SDL_SetRenderDrawColor(r, 0, 0, 0, 180); SDL_RenderFillRect(r, NULL);
     rr_menu_box(r, ox, oy, unit, 6, 6, 244, 180, RR_MENU_PANEL_RGB, 255);
     rr_menu_box(r, ox, oy, unit, 6, 6, 244, 2, RR_MENU_GOLD, 255);
+}
+
+/* G1: the panel of rr_menu_panel_layout. The veil covers its canvas only (the panel's dark edge), so the game stays as it is
+ * around it, as Arthur's sheet en-jeu/01 B shows. */
+void rr_menu_begin_panel(SDL_Renderer *r, int ox, int oy, int unit) {
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    rr_menu_box(r, ox, oy, unit, 0, 0, 256, 192, 0, 0, 0, 180);
+    rr_menu_box(r, ox, oy, unit, 6, 6, 244, 180, RR_MENU_PANEL_RGB, 255);
+    rr_menu_box(r, ox, oy, unit, 6, 6, 244, 2, RR_MENU_GOLD, 255);
+}
+
+/* A list that scrolls (Arthur, 6 December 2026: « une petite flèche en bas à droite qui indique qu'il y a des options qu'on peut
+ * faire défiler »): a small gold arrow at the right edge, x 244 to 248, pointing down on the line `bottom` while rows lie below,
+ * and up on the line `top` while rows lie above; nothing when everything fits. `top` and `bottom` are lines' tops, in units. */
+void rr_menu_scroll_marks(SDL_Renderer *r, int ox, int oy, int unit, int top, int bottom, bool above, bool below) {
+    for (int i = 0; i < 3; ++i) {
+        if (above) rr_menu_box(r, ox, oy, unit, 246 - i, top + 3 + i, 1 + 2 * i, 1, RR_MENU_GOLD, 255);
+        if (below) rr_menu_box(r, ox, oy, unit, 244 + i, bottom + 4 + i, 5 - 2 * i, 1, RR_MENU_GOLD, 255);
+    }
 }
 
 void rr_menu_end(SDL_Renderer *r) { SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE); }
@@ -333,6 +418,29 @@ static const uint64_t icon_display_stretch[18] = {
     0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x1fffffffffff40ull,
     0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x1fffffffffff40ull, 0x15555555555540ull, 0x555000000ull, 0x55555550000ull,
     0x0ull, 0x0ull};
+/* D40: the F2 Controls tile of the wheel and the pedals, a steering wheel (a ring around the point between cells 14/15 and rows
+ * 8/9, its hub and three spokes). */
+static const uint64_t icon_wheel[18] = {
+    0x555000000ull, 0x5aaa500000ull, 0x1a956a40000ull, 0x69401690000ull, 0x1a40001a4000ull, 0x190000064000ull,
+    0x6900f0069000ull, 0x6403fc019000ull, 0x655fff559000ull, 0x655fff559000ull, 0x6403fc019000ull, 0x6900f0069000ull,
+    0x190050064000ull, 0x1a40501a4000ull, 0x69451690000ull, 0x1a956a40000ull, 0x5aaa500000ull, 0x555000000ull};
+/* D47: the F2 tile of a mouse game's Pointer page, a mouse: its body, the two buttons with the left one lit, the cable. */
+static const uint64_t icon_mouse[18] = {
+    0x1400000000ull, 0x500000000ull, 0x140000000ull, 0x50000000ull, 0x5555500000ull, 0x16a5a940000ull, 0x1aa5fe40000ull,
+    0x1aa5fe40000ull, 0x1aa5fe40000ull, 0x15555540000ull, 0x1aaaaa40000ull, 0x1aaaaa40000ull, 0x1aaaaa40000ull,
+    0x1aaaaa40000ull, 0x1aaaaa40000ull, 0x1aaaaa40000ull, 0x16aaa940000ull, 0x5555500000ull};
+/* 4 December 2026 (Arthur: a drawn pistol, not the crosshair): the F2 Controls tile of a gun's page, a pistol seen from the side,
+ * its barrel to the right: the slide and its two sights, the grip, the trigger guard; the muzzle and the trigger lit. Drawn by
+ * hand; the drawing and its packing script are kept with the interface notes. */
+static const uint64_t icon_pistol[18] = {
+    0x0ull, 0x0ull, 0x4000000001000ull, 0x55555555555500ull, 0x6aaaaaaaaaa900ull, 0xeaaaaaaaaaa900ull, 0x6aaaaaaaaaa900ull,
+    0x55555555555500ull, 0x401aaa400ull, 0x431aaa400ull, 0x4c06aa900ull, 0x5555aa900ull, 0x1aaa40ull, 0x1aaa40ull,
+    0x6aa90ull, 0x155550ull, 0x0ull, 0x0ull};
+/* The F2 tile of the save menu: a floppy disk, its shutter (accent) at the top and its label at the bottom. */
+static const uint64_t icon_saves[18] = {
+    0x0ull, 0x15555554000ull, 0x5fffffa4000ull, 0x16ffaffa4000ull, 0x1affaffa4000ull, 0x1affaffa4000ull, 0x1afffffa4000ull,
+    0x1aaaaaaa4000ull, 0x1aaaaaaa4000ull, 0x195555564000ull, 0x190000064000ull, 0x191555464000ull, 0x190000064000ull,
+    0x190155464000ull, 0x190000064000ull, 0x190000064000ull, 0x155555554000ull, 0x0ull};
 /* <row icons> */
 /* Row icons (1.7.5): 9 x 9, at the left of the rows of the control, options and graphics pages. Drawn by hand (the drawing
  * and its packing script are kept with the interface notes); a face button is the ring with its letters drawn inside. */
@@ -381,6 +489,8 @@ static const uint64_t icon_row_graphics[9] = {0x15555ull, 0x1aaa9ull, 0x1aba9ull
 static const uint64_t icon_row_widescreen[9] = {0x0ull, 0x15555ull, 0x1aaa9ull, 0x1bab9ull, 0x1fffdull, 0x1bab9ull, 0x1aaa9ull, 0x15555ull, 0x0ull};
 /* 1.7.7 (HOST_KIT D30): Sync to display, a screen and its refresh wave */
 static const uint64_t icon_row_sync[9] = {0x15555ull, 0x1aaa9ull, 0x1eae9ull, 0x1bbb9ull, 0x1aeadull, 0x15555ull, 0x540ull, 0x5554ull, 0x0ull};
+/* D43: Screenshot, a camera */
+static const uint64_t icon_row_camera[9] = {0x150ull, 0x15555ull, 0x1aaa9ull, 0x1afe9ull, 0x1ade9ull, 0x1afe9ull, 0x1aaa9ull, 0x15555ull, 0x0ull};
 static const uint64_t icon_row_generic[9] = {0x0ull, 0x540ull, 0x1fd0ull, 0x7ef4ull, 0x1fabdull, 0x7ef4ull, 0x1fd0ull, 0x540ull, 0x0ull};
 /* 3 x 5 letters of the face buttons, bit (row * 3 + x): i the narrow I of II to IV, ^ o [ x the PlayStation shapes. */
 static const char row_letter_chars[] = "ABCXYZLRI123456DKPSFGHMEVi^o[x";
@@ -393,7 +503,7 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     {icon_graphics, 30, 18}, {icon_chat, 30, 18}, {icon_exit, 30, 18}, {icon_restart, 30, 18},
     {icon_pass, 30, 18}, {icon_give, 30, 18}, {icon_sharing, 30, 18},
     {icon_controls, 30, 18}, {icon_display_window, 30, 18}, {icon_display_pixel, 30, 18}, {icon_display_fit, 30, 18},
-    {icon_display_stretch, 30, 18},
+    {icon_display_stretch, 30, 18}, {icon_wheel, 30, 18}, {icon_mouse, 30, 18}, {icon_pistol, 30, 18}, {icon_saves, 30, 18},
     /* <row table> */
     {icon_row_up, 9, 9}, {icon_row_down, 9, 9}, {icon_row_left, 9, 9}, {icon_row_right, 9, 9}, {icon_row_button, 9, 9},
     {icon_row_start, 9, 9}, {icon_row_select, 9, 9}, {icon_row_coin, 9, 9}, {icon_row_pause, 9, 9}, {icon_row_quit, 9, 9},
@@ -404,7 +514,7 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     {icon_row_speed, 9, 9}, {icon_row_rumble, 9, 9}, {icon_row_restore, 9, 9}, {icon_row_port_mouse, 9, 9},
     {icon_row_port_joystick, 9, 9}, {icon_row_exit, 9, 9}, {icon_row_palette, 9, 9}, {icon_row_sprite, 9, 9},
     {icon_row_dip, 9, 9}, {icon_row_disk, 9, 9}, {icon_row_mouse, 9, 9}, {icon_row_help, 9, 9}, {icon_row_sliders, 9, 9},
-    {icon_row_maxspeed, 9, 9}, {icon_row_graphics, 9, 9}, {icon_row_widescreen, 9, 9}, {icon_row_sync, 9, 9},
+    {icon_row_maxspeed, 9, 9}, {icon_row_graphics, 9, 9}, {icon_row_widescreen, 9, 9}, {icon_row_sync, 9, 9}, {icon_row_camera, 9, 9},
     {icon_row_generic, 9, 9}
     /* </row table> */};
 int rr_menu_icon_width(int icon) { return icon >= 0 && icon < RR_ICON_COUNT ? icons[icon].w : 0; }
@@ -489,6 +599,7 @@ int rr_menu_block(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, int k
 
 /* A key cap: the key's name on a lighter plate, one text line tall. Returns its width. */
 static int keycap_width(const char *label, size_t length) { (void)label; return (int)length * GW + 4; }
+int rr_menu_keycap_width(const char *label) { return label && *label ? keycap_width(label, strlen(label)) : 0; }
 static int keycap(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, const char *label, size_t length) {
     char text[40];
     if (length >= sizeof text) length = sizeof text - 1;

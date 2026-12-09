@@ -59,12 +59,19 @@ REMOVING = '.retro-recomp-removing-'
 #   ng      neogeo_build.py    ng-<cart+BIOS identity20>[-native|-<random8>]
 #   cps1    cps1_conversion.py cps1/<set>-<sha12>
 #   cps2    cps1_conversion.py cps2/<set>-<sha12>
+#   sys16   sys16_conversion   sys16/<set>-<sha12>, sys18/<set>-<sha12>  (stage 1 builds nothing yet: the conversion confirms this rule)
 #   pce     pce_conversion.py  pce/<sha12>
 #   psx     psx_conversion.py  psx/<sha12>
 #   msx     msx_conversion.py  msx/<sha12>-<BIOS8>         (MSX and MSX2 alike)
 #   sg1000  sg1000_conversion  sg1000/<sha12>             (the reference, the headless check and the game; the machine's conversion)
 #   coleco  coleco_conversion  coleco/<sha12>-<BIOS8>      (as the SG-1000's, and the player's BIOS: the MSX's folder name)
 #   cpc     cpc_conversion     cpc/<sha12>                (as the SG-1000's: the firmware's code is generated again at each conversion)
+#   sys32   arcade_conversion  sys32/<set>-<sha12>         (the CPS-1's layout, by its set)
+#   s32x    (in development)   s32x/<sha12>               (no game is built yet)
+#   sys24   (in development)   sys24/<set>-<sha12>         (no game is built yet)
+#   xboard  (in development)   xboard/<set>-<sha12>        (the same)
+#   yboard  (in development)   yboard/<set>-<sha12>        (the same)
+#   gx400   (in development)   gx400/<set>-<sha12>         (the same)
 #   scummvm scummvm_export.py  scummvm/<sha12>
 #   x68     x68000_conversion  x68/<win|win-llvm|linux>/<SDK12>/<machine16>
 #   amiga   amiga_conversion   amiga/<win|win-llvm|linux>/<SDK12>/<sha16>
@@ -86,9 +93,12 @@ _X68_SDK = re.compile(r'[0-9a-f]{12}')
 _X68_GAME = re.compile(r'[0-9a-f]{16}')
 _MSX = re.compile(r'([0-9a-f]{12})-[0-9a-f]{8}')
 # Machines whose project is <machine>/<12 hex>[-...]: (folder, pattern).
-_FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('pce', _PCE), ('pcecd', _PCE), ('psx', _PCE), ('msx', _MSX), ('cpc', _PCE), ('scummvm', _PCE),
+_FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('sys16', _CPS1), ('sys18', _CPS1), ('sys32', _CPS1), ('sys24', _CPS1), ('xboard', _CPS1), ('yboard', _CPS1), ('s32x', _PCE), ('pce', _PCE), ('pcecd', _PCE), ('psx', _PCE), ('msx', _MSX), ('cpc', _PCE), ('scummvm', _PCE),
          ('zxs', _MSX),   # the ZX Spectrum: laid out as the MSX's, on the same Z80 chain
+         ('konami', _CPS1), ('gx400', _CPS1),   # the Konami boards (in development): konami/<set>-<sha12>, as the CPS-1's
+         ('megacd', _PCE),   # the Mega-CD (in development): megacd/<sha12>
          ('sg1000', _PCE),   # the SG-1000: <sha12>, no BIOS
+         ('cdi', _PCE),      # the Philips CD-i (in development): cdi/<sha12>
          ('coleco', _MSX))   # the ColecoVision (in development): <sha12>-<BIOS8>, laid out as the MSX's
 # Machines whose project sits below a shared base <machine>/<host>/<SDK12>/: how many folders the game takes there.
 _BASED = {'x68': 1, 'amiga': 1, 'n64': 1, 'atarist': 2}
@@ -355,7 +365,7 @@ def _owner(path: Path, system: str) -> str | None:
 
 
 def _same_rom(system: str, key: str, sha256: str, path: Path, machine: str = '') -> bool:
-    if system in ('sms', 'gg', 'gb', 'gbc', 'gba', 'nes', 'cps1', 'cps2', 'pce', 'pcecd', 'psx', 'msx', 'scummvm'):
+    if system in ('sms', 'gg', 'gb', 'gbc', 'gba', 'nes', 'cps1', 'cps2', 'konami', 'gx400', 'pce', 'pcecd', 'psx', 'msx', 'scummvm', 'cdi', 'megacd'):
         return key == sha256[:12]
     if system in ('amiga', 'n64', 'atarist'):
         return key == sha256[:16]

@@ -10,10 +10,13 @@ import time
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
+from .console_menu import console_names, profile_for_label
 from .dialogs import center_dialog, popup_menu
 from . import themes
 from .themes import PALETTE as COLORS
 from .gui_common import EDGE
+from .gui_spinner import Spinner
+from .ui_fonts import scaled
 from .compiled_games import LEVEL_STARS, Game, default_roots, scan, refresh
 from .path_profiles import STABLE_SHARED
 from .paths import APP_NAME
@@ -152,7 +155,7 @@ class CompiledGamesView(ttk.Frame):
         tk_later.follow(self,self.search,self.search_changed)
         self.consoles.bind('<<ComboboxSelected>>',lambda e:self.render())
         self.states.bind('<<ComboboxSelected>>',lambda e:self.states_changed())
-        panes = ttk.Panedwindow(self,orient='horizontal')
+        panes = self.panes = ttk.Panedwindow(self,orient='horizontal')
         panes.pack(fill='both',expand=True)
         frame = ttk.Frame(panes)
         panes.add(frame,weight=3)
@@ -190,12 +193,15 @@ class CompiledGamesView(ttk.Frame):
         self.version_tip = Tooltip(self.table,self.version_hint,place=self.version_box)
         self.table.bind('<Motion>',self.version_motion,add='+')
         self.table.bind('<Return>',lambda e:self.play())
-        bottom = ttk.Frame(self)
-        bottom.pack(fill='x',pady=(10,0))
+        # The foot (the status line, the converter's last lines, the hint) is packed from the bottom before the list and its card:
+        # on a short window they give way, never the foot (Arthur, 7 December 2026: cut at the window's least height).
+        bottom = self.foot = ttk.Frame(self)
+        bottom.pack(side='bottom',fill='x',pady=(10,0),before=panes)
         self.status = tk.StringVar()
+        # The window's small spinning circle (gui_spinner), as conversion mode's indicator has it: it replaces the yellow bar.
+        self.progress = Spinner(bottom,size=scaled(self,14))
+        self.progress.pack(side='left',padx=(0,8))
         ttk.Label(bottom,textvariable=self.status,style='Muted.TLabel',wraplength=820).pack(side='left')
-        self.progress = ttk.Progressbar(self,mode='indeterminate')
-        self.progress.pack(fill='x',pady=(7,4))
         # The last one or two converter lines, quiet and unframed.
         self.log_lines = deque(maxlen=2)
         self.log_text = tk.StringVar()
@@ -203,7 +209,7 @@ class CompiledGamesView(ttk.Frame):
                                    font=('Consolas',8),justify='left')
         self.detail = tk.StringVar(value=self.tr('compiled_hint'))
         self.detail_label = ttk.Label(self,textvariable=self.detail,style='Muted.TLabel',wraplength=1000)
-        self.detail_label.pack(anchor='w')
+        self.detail_label.pack(side='bottom',anchor='w',before=bottom)
         self.localize()
         self.render()
         tk_later.later(self,80,self.drain)
@@ -215,8 +221,8 @@ class CompiledGamesView(ttk.Frame):
 
     def start_controller(self):
         try:
-            from .player_gamepad import Controller
-            self.controller = Controller()
+            from .player_gamepad import Controller, light_choice
+            self.controller = Controller(light=light_choice(self.owner))
         except (OSError, AttributeError):
             # Mouse and keyboard remain available on hosts with no controller
             # backend. A packaged app supplies the small native SDL bridge.
@@ -285,7 +291,7 @@ class CompiledGamesView(ttk.Frame):
         self.stop_button.configure(text=self.tr('stop'))
         self.card.localize()
         self.favorite_filter.configure(text=self.tr('favorites_only'))
-        self.consoles.configure(values=[self.tr('all_consoles'),*[p.name for p in PROFILES]])
+        self.consoles.configure(values=[self.tr('all_consoles'), *console_names(PROFILES)])
         self.consoles.current(0)
         self.states.configure(values=[self.tr(k) for k in STATES])
         self.states.current(0)
@@ -301,6 +307,11 @@ class CompiledGamesView(ttk.Frame):
         tk_later.cancel(self,self.search_after)
         self.search_after = tk_later.later(self,160,self.render)
 
+    def console_filter(self):
+        """The machine the console filter shows (its id), found by the label chosen; None: all consoles."""
+        profile = profile_for_label(PROFILES, self.consoles.get())
+        return profile.id if profile else None
+
     def render(self):
         self.search_after = None
         self.conversion_state()
@@ -314,11 +325,11 @@ class CompiledGamesView(ttk.Frame):
             attention=sum(attention(g) for g in all_games),
             hints=sum(g.hints for g in all_games)))
         self.owner.update_new_paths()
-        system = self.consoles.current()-1
+        system = self.console_filter()
         state = self.states.current()
         text = self.search.get().casefold().strip()
         explored = (self.explored or {}).get('games') or {}
-        games = [g for g in all_games if (system<0 or g.system==PROFILES[system].id)
+        games = [g for g in all_games if (system is None or g.system==system)
             and (not self.favorites.get() or g.favorite)
             and (state!=1 or attention(g)) and (state!=2 or g.hints)
             and (state!=3 or g.status=='missing')
@@ -454,7 +465,7 @@ class CompiledGamesView(ttk.Frame):
         menu.add_command(label=self.tr('card_fetch_info'),command=lambda:self.card.search_games(self.chosen()),
                          state='disabled' if self.card.pending else 'normal')
         # The box-art window (gui_covers): one row per selected game, applied to the exports.
-        menu.add_command(label=self.tr('card_choose_cover'),command=lambda:self.owner.choose_compiled_covers(self.chosen()))
+        menu.add_command(label=self.tr('cover_into_exe'),command=lambda:self.owner.choose_compiled_covers(self.chosen()))
         # The covers the front-end shows (found online or chosen), into these executables (cover_apply.py, never a reconversion).
         menu.add_command(label=self.tr('compiled_apply_front_end_covers'),command=lambda:self.owner.apply_front_end_covers(
             self.chosen(),self.ask_cover_apply))
@@ -530,12 +541,14 @@ class CompiledGamesView(ttk.Frame):
         playing = self.game_process is not None and self.game_process.poll() is None
         if playing and any(g.executable == getattr(self.played,'executable',None) for g in games):
             messagebox.showinfo(APP_NAME,self.tr('delete_game_running'),parent=parent);return 'break'
-        from .game_removal import Refused, plan
+        from .game_removal import Refused, plan, share_out
         roots = [*default_roots(self.owner.preferences()),*map(Path,self.inventory.roots)]
         plans, refused = [], []
+        leaving = {game.identity for game in games}       # games of one file deleted together take their shared saves once
         for game in games:
-            try:plans.append(plan(game,roots))
+            try:plans.append(plan(game,roots,leaving))
             except Refused:refused.append(game.title)
+        share_out(plans)
         if refused:
             messagebox.showwarning(APP_NAME,self.tr('delete_game_refused',titles=', '.join(refused)),parent=parent)
         if not plans:return 'break'
@@ -591,6 +604,10 @@ class CompiledGamesView(ttk.Frame):
         if not saves:box.state(['disabled'])
         tk.Label(body,text=self.tr('delete_game_kept'),bg=background,fg=COLORS['muted'],font=(owner.ui_font,9),
                  wraplength=560,justify='left').pack(anchor='w',pady=(6,0))
+        if any(getattr(item,'kept',None) for item in plans):
+            # one game of a file of several: the saves it shares with another game of that file stay (game_removal.kept_saves)
+            tk.Label(body,text=self.tr('delete_game_shared_kept'),bg=background,fg=COLORS['muted'],font=(owner.ui_font,9),
+                     wraplength=560,justify='left').pack(anchor='w',pady=(6,0))
         answer = [None]
         def confirm():
             answer[0] = bool(with_saves.get())
@@ -717,7 +734,7 @@ class CompiledGamesView(ttk.Frame):
             if line:self.log_lines.append(line if len(line) <= 150 else line[:149] + '\u2026')
         self.log_text.set('\n'.join(self.log_lines))
         if self.log_lines and not self.log_label.winfo_manager():
-            self.log_label.pack(anchor='w',pady=(0,4),before=self.detail_label)
+            self.log_label.pack(side='bottom',anchor='w',pady=(0,4),after=self.detail_label)   # above the hint, under the status
 
     def clear_log(self):
         self.log_lines.clear()

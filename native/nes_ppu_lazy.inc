@@ -4,15 +4,28 @@
  *
  * Deferred PPU clocking. Between register accesses the CPU sees the PPU only
  * through /NMI (vblank) and the frame-complete flag, and on some boards
- * through the cartridge: an IRQ counter watching PPU addresses, a CPU-clocked
- * device, or MMC5. Those boards and the Zapper keep the eager clock; PAL
- * defers like NTSC, its edges following the rational 16:5 phase.
+ * through the cartridge: MMC1 and MMC3 watch PPU A12, other boards a CPU
+ * clock or the full bus, and MMC5 everything. Those others and the Zapper
+ * keep the eager clock; PAL defers like NTSC, its edges following the
+ * rational 16:5 phase.
  * Elsewhere every edge still runs, in order and unchanged, but late: just
- * before a register or cartridge access, the dot that can change vblank, or
- * the end of the frame. */
+ * before a register or cartridge access, the dot that can change vblank, the
+ * cycle where a deferred dot would raise the MMC3 IRQ, or the end of the
+ * frame. Every pending edge carries the CPU cycle it belongs to, so the
+ * mapper's A12 filter measures dots at their own cycle. */
 unsigned rr_ppu_due, rr_ppu_room = 1;
 bool rr_ppu_lazy;
 static bool rr_ppu_next_dot, rr_ppu_hold;
+
+/* Every pending edge keeps the CPU cycle it belongs to (rr_ppu_edges pushes the
+ * tag, hw_internal.h): the mapper's A12 filter must measure the dot's own cycle,
+ * not the flush's. The ring holds the room (256 edges at most) with a whole
+ * CPU cycle of edges to spare. */
+#define RR_PPU_EDGE_RING 512u    /* power of two, well above the room cap */
+uint64_t rr_ppu_edge_cycle[RR_PPU_EDGE_RING];
+unsigned rr_ppu_edge_head, rr_ppu_edge_n;
+uint64_t rr_ppu_dot_cycle;               /* the cycle of the edge being run */
+uint64_t rr_ppu_deadline = UINT64_MAX;   /* the CPU must not run past this cycle */
 
 /* Edges that may wait: up to and including the next dot entering (241, 1)
  * or (pre-render, 1), or the next dot after a $2002 read that clears vblank. */
@@ -31,11 +44,101 @@ static unsigned rr_ppu_compute_room(void)
     return edges > 2u ? edges - 2u : 1u;
 }
 
+/* Self-test builds (RR_NES_MMC3_CHECKS): while the clock is deferred every
+ * pending edge has its tag, or the run stops. (The eager clock takes the visible
+ * pair too, with an empty ring: its A12 filter reads hw.cycles.) A game compiles
+ * none of this. */
+#ifdef RR_NES_MMC3_CHECKS
+#include <stdio.h>
+#include <stdlib.h>
+#define RR_TAG_CHECK(held) do { if (RR_NES_MAPPER == 4 && rr_ppu_lazy && !(held)) { \
+    fputs("MMC3 edge tags out of step with the pending edges\n", stderr); exit(70); } } while (0)
+#else
+#define RR_TAG_CHECK(held) ((void)0)
+#endif
+
+/* The tags exist for mapper 4 only. A converted game knows its mapper at compile
+ * time, so every other board compiles none of this: no tag, no cap, no deadline.
+ *
+ * One pending edge: its cycle becomes the dot's. */
+static void rr_ppu_edge_next(void)
+{
+    if (RR_NES_MAPPER != 4) return;
+    RR_TAG_CHECK(rr_ppu_edge_n >= 1u);
+    rr_ppu_dot_cycle = rr_ppu_edge_cycle[rr_ppu_edge_head];
+    if (rr_ppu_edge_n) {
+        rr_ppu_edge_n--;
+        rr_ppu_edge_head = (rr_ppu_edge_head + 1u) & (RR_PPU_EDGE_RING - 1u);
+    }
+}
+
+/* A dot and its half (one pair of edges), tagged with the dot edge's cycle. */
+static void rr_ppu_edge_next_pair(void)
+{
+    if (RR_NES_MAPPER != 4) return;
+    RR_TAG_CHECK(rr_ppu_edge_n >= 2u);
+    rr_ppu_dot_cycle = rr_ppu_edge_cycle[rr_ppu_edge_head];
+    if (rr_ppu_edge_n >= 2u) {
+        rr_ppu_edge_n -= 2u;
+        rr_ppu_edge_head = (rr_ppu_edge_head + 2u) & (RR_PPU_EDGE_RING - 1u);
+    } else {
+        rr_ppu_edge_n = 0;
+    }
+}
+
+/* Mapper 4: how many filtered A12 rises are still needed before the counter
+ * asserts (hw_mapper.c, mmc3_clock_irq). A clock with a reload pending or a
+ * zero counter reloads the latch and asserts when the latch is zero; otherwise
+ * the counter walks down to its asserting zero. */
+static unsigned rr_mmc3_rises_needed(void)
+{
+    return (hw_cart.m.irq_reload || hw_cart.m.irq_counter == 0)
+        ? (unsigned)hw_cart.m.irq_latch + 1u : (unsigned)hw_cart.m.irq_counter;
+}
+
+/* The earliest CPU cycle a filtered rise can land on. The filter counts a rise
+ * only after A12 has been low for MMC3_A12_FILTER_CYCLES CPU cycles, and A12
+ * cannot drop before the rise it follows: with the line low, the earliest rise
+ * is the recorded low cycle plus the filter; with it high, the line must drop
+ * first, at this cycle or later, so the filter pushes the rise three cycles
+ * past the current one. That constant is also the smallest possible distance
+ * between two filtered rises - the low stretch between them cannot start
+ * before the first rise and must last the filter - so the k-th rise still
+ * needed is at least three cycles further than the first. The filter constant
+ * is pinned to this 3 in hw_mapper.c (rr_mmc3_filter_pinned). The mapper state
+ * is read with every pending dot already run (the room is only recomputed after
+ * a flush or a register or cartridge access), so a12 and a12_low_cycle are the
+ * values of the dot at the current position and hw.cycles is not behind it. */
+#ifndef RR_NES_MMC3_DEADLINE_SLACK
+#define RR_NES_MMC3_DEADLINE_SLACK 0u   /* the self-test's mutant sets 1, a deadline one cycle late: it must be caught */
+#endif
+static uint64_t rr_ppu_mmc3_deadline(void)
+{
+    if (RR_NES_MAPPER != 4 || !hw_cart.m.irq_enable || hw_cart.m.irq_out) return UINT64_MAX;
+    const uint64_t first = !hw_cart.m.a12
+        ? (hw_cart.m.a12_low_cycle + 3u > hw.cycles ? hw_cart.m.a12_low_cycle + 3u : hw.cycles)
+        : hw.cycles + 3u;
+    return first + (uint64_t)(rr_mmc3_rises_needed() - 1u) * 3u + RR_NES_MMC3_DEADLINE_SLACK;
+}
+
+/* The room the clock may wait for, and the cycle it must flush by. The room cap
+ * keeps the edge ring exact; it only decides how long a stretch with nothing to
+ * observe may batch, and every flush runs the dots in order, so a tighter cap
+ * cannot change what the CPU sees. */
+void rr_ppu_room_update(void)
+{
+    unsigned room = rr_ppu_hold || !rr_ppu_lazy ? 1u : rr_ppu_compute_room();
+    if (RR_NES_MAPPER == 4 && room > 256u) room = 256u;
+    rr_ppu_room = room;
+    rr_ppu_deadline = rr_ppu_hold || !rr_ppu_lazy ? UINT64_MAX : rr_ppu_mmc3_deadline();
+}
+
 /* rr_ppu_steady_dot() and rr_ppu_steady_half() on a visible scanline that
  * does not end on this dot (dot 0-339 before it): render_line() holds and
  * nothing is blanked. */
 HW_ALWAYS_INLINE void rr_ppu_visible_pair(void)
 {
+    rr_ppu_edge_next_pair();
     if (ppu.dot == 256) increment_y();
     else if (ppu.dot == 257) ppu.v = (uint16_t)((ppu.v & 0x7BE0) | (ppu.t & 0x041F));
     advance_dot();
@@ -145,6 +248,7 @@ HW_ALWAYS_INLINE void rr_ppu_bg_pixel(unsigned dot)
  * advances the sprite counters afterwards. */
 HW_ALWAYS_INLINE void rr_ppu_tile_pair(unsigned step, bool sprites, bool prefetch)
 {
+    rr_ppu_edge_next_pair();
     advance_dot();
     if (step == 1 && !RR_NES_PAL && ppu.odd_frame && ppu.scanline == 0 && ppu.dot == 2) ppu.skipped_dot = 0;
     unsigned dot = ppu.dot;
@@ -363,6 +467,7 @@ HW_ALWAYS_INLINE uint16_t rr_tile_increment_x(uint16_t v)
 
 HW_ALWAYS_INLINE void rr_tile_step(RrTile *t, unsigned step, unsigned d0, bool bg_on, bool a12_only, bool watch)
 {
+    rr_ppu_edge_next_pair();
     advance_dot();                  /* the position, and the status latches of the first half of the dot */
     const unsigned dot = d0 + step + 1;
     const bool h0 = (step & 1) != 0;
@@ -507,10 +612,12 @@ static void rr_ppu_tile_bg(void)
     t.oam_buffer = ppu.oam_buffer; t.oam_buffer_in = ppu.oam_buffer_in; t.oam_latch = ppu.oam_latch;
     t.scan8 = (uint8_t)ppu.scanline; t.height = ppu.sprite16 ? 16 : 8;
     const bool bg_on = ppu.show_bg && (d0 >= 8 || ppu.show_bg8);
-    /* A board that watches the bus here is an MMC1: its hook only reacts to a change of A12. */
+    /* A board that watches the bus here: an MMC1, whose hook only reacts to a change of
+     * A12, or an MMC3, whose hook sees every dot's address (rr_tile_step calls it on
+     * every dot, at the dot's own cycle) - both take the block. */
     const bool watch = hw_cart.watch_ppu_addr != 0;
     const bool a12_only = RR_NES_MAPPER == 1 || RR_NES_MAPPER == 155;
-    if (watch && !a12_only) {
+    if (watch && !a12_only && RR_NES_MAPPER != 4) {
         rr_ppu_tile_pair(0, false, false); rr_ppu_tile_pair(1, false, false); rr_ppu_tile_pair(2, false, false); rr_ppu_tile_pair(3, false, false);
         rr_ppu_tile_pair(4, false, false); rr_ppu_tile_pair(5, false, false); rr_ppu_tile_pair(6, false, false); rr_ppu_tile_pair(7, false, false);
         return;
@@ -569,6 +676,7 @@ static void rr_ppu_prefetch_tile(void)
  * nametable fetches): the same preconditions as a tile. */
 HW_ALWAYS_INLINE void rr_ppu_slot_pair(unsigned step, unsigned slot)
 {
+    rr_ppu_edge_next_pair();
     if (slot == 0 && step == 0) increment_y();
     else if (slot == 0 && step == 1) ppu.v = (uint16_t)((ppu.v & 0x7BE0) | (ppu.t & 0x041F));
     advance_dot();
@@ -676,6 +784,7 @@ typedef struct { uint16_t vbus, par; uint8_t latch, fetch, color[4]; } RrSlotReg
 
 HW_ALWAYS_INLINE void rr_slot_step(RrSlotRegs *t, unsigned step, unsigned slot, unsigned d0, bool watch, bool a12_only)
 {
+    rr_ppu_edge_next_pair();
     if (slot == 0 && step == 0) increment_y();
     else if (slot == 0 && step == 1) ppu.v = (uint16_t)((ppu.v & 0x7BE0) | (ppu.t & 0x041F));
     advance_dot();
@@ -771,12 +880,16 @@ HW_ALWAYS_INLINE void rr_slot_step(RrSlotRegs *t, unsigned step, unsigned slot, 
     half_dot_status();
 }
 
-HW_ALWAYS_INLINE void rr_ppu_slot_run(unsigned slot)
+/* One copy for the eight slots: one per slot number cost 12.7 KB each in the
+ * executable and measured no faster (Super Mario Bros., 3,600 frames). */
+static void rr_ppu_slot_run(unsigned slot)
 {
     const unsigned d0 = ppu.dot;
     const bool watch = hw_cart.watch_ppu_addr != 0;
     const bool a12_only = RR_NES_MAPPER == 1 || RR_NES_MAPPER == 155;
-    if ((ppu.io_bus && ppu.io_decay_clock + 8 >= ppu.io_decay_next) || (watch && !a12_only)) {
+    /* The MMC3 takes the block too: rr_slot_step calls the hook on every dot (rr_ppu_tile_bg). */
+    if ((ppu.io_bus && ppu.io_decay_clock + 8 >= ppu.io_decay_next) ||
+        (watch && !a12_only && RR_NES_MAPPER != 4)) {
         rr_ppu_slot_pair(0, slot); rr_ppu_slot_pair(1, slot); rr_ppu_slot_pair(2, slot); rr_ppu_slot_pair(3, slot);
         rr_ppu_slot_pair(4, slot); rr_ppu_slot_pair(5, slot); rr_ppu_slot_pair(6, slot); rr_ppu_slot_pair(7, slot);
         return;
@@ -798,11 +911,6 @@ HW_ALWAYS_INLINE void rr_ppu_slot_run(unsigned slot)
     ppu.wr = 0;
 }
 
-#define RR_PPU_SLOT(slot) static void rr_ppu_sprite_slot_##slot(void) { rr_ppu_slot_run(slot); }
-RR_PPU_SLOT(0) RR_PPU_SLOT(1) RR_PPU_SLOT(2) RR_PPU_SLOT(3)
-RR_PPU_SLOT(4) RR_PPU_SLOT(5) RR_PPU_SLOT(6) RR_PPU_SLOT(7)
-#undef RR_PPU_SLOT
-
 /* Eight steady pairs from a tile boundary of a visible scanline (dot 0-328
  * before them), when nothing pending needs the general paths. */
 static bool rr_ppu_block(void)
@@ -811,14 +919,14 @@ static bool rr_ppu_block(void)
     if (ppu.scanline >= 240 || (dot & 7) || dot > 328 || !rr_ppu_plain || ppu.commit ||
         (ppu.oamc_disabled | ppu.oamc_disabled_now | ppu.oamc_pending) || hw_cart.chr_ciram) return false;
     switch (dot >> 3) {
-    case 32: rr_ppu_sprite_slot_0(); break;
-    case 33: rr_ppu_sprite_slot_1(); break;
-    case 34: rr_ppu_sprite_slot_2(); break;
-    case 35: rr_ppu_sprite_slot_3(); break;
-    case 36: rr_ppu_sprite_slot_4(); break;
-    case 37: rr_ppu_sprite_slot_5(); break;
-    case 38: rr_ppu_sprite_slot_6(); break;
-    case 39: rr_ppu_sprite_slot_7(); rr_xs_prepare(); break;
+    case 32: rr_ppu_slot_run(0); break;
+    case 33: rr_ppu_slot_run(1); break;
+    case 34: rr_ppu_slot_run(2); break;
+    case 35: rr_ppu_slot_run(3); break;
+    case 36: rr_ppu_slot_run(4); break;
+    case 37: rr_ppu_slot_run(5); break;
+    case 38: rr_ppu_slot_run(6); break;
+    case 39: rr_ppu_slot_run(7); rr_xs_prepare(); break;
     case 40: case 41: rr_ppu_prefetch_tile(); break;
     default: rr_ppu_visible_tile(); break;
     }
@@ -828,8 +936,10 @@ static bool rr_ppu_block(void)
 void rr_ppu_flush(void)
 {
     unsigned n = rr_ppu_due;
+    RR_TAG_CHECK(rr_ppu_edge_n == n);
     rr_ppu_due = 0;
     if (n && !rr_ppu_next_dot) {
+        rr_ppu_edge_next();
         rr_step_half();
         n--;
         rr_ppu_next_dot = true;
@@ -843,8 +953,10 @@ void rr_ppu_flush(void)
         }
         if (dot_kind == DOT_BLANK) {
             for (; n >= 2; n -= 2) {
+                rr_ppu_edge_next();
                 blank_dot();
                 hw_cart_ppu_addr(ppu.vbus);
+                rr_ppu_edge_next();
                 blank_half_dot();
             }
         } else if (rr_ppu_steady) {
@@ -856,23 +968,28 @@ void rr_ppu_flush(void)
                 if (ppu.scanline < 240 && ppu.dot != 340) {
                     rr_ppu_visible_pair();
                 } else {
+                    rr_ppu_edge_next();
                     rr_ppu_steady_dot();
                     hw_cart_ppu_addr(ppu.vbus);
+                    rr_ppu_edge_next();
                     rr_ppu_steady_half();
                 }
                 n -= 2;
             }
         } else {
+            rr_ppu_edge_next();
             rr_step_dot();
+            rr_ppu_edge_next();
             rr_step_half();
             n -= 2;
         }
     }
     if (n) {
+        rr_ppu_edge_next();
         rr_step_dot();
         rr_ppu_next_dot = false;
     }
-    rr_ppu_room = rr_ppu_hold ? 1u : rr_ppu_compute_room();
+    rr_ppu_room_update();
 }
 
 /* After power-on or a restored state: nothing is pending, and the next
@@ -880,13 +997,20 @@ void rr_ppu_flush(void)
 void rr_ppu_lazy_reset(void)
 {
     rr_ppu_due = 0;
+    rr_ppu_edge_head = rr_ppu_edge_n = 0;
     rr_ppu_hold = false;
     /* MMC1 watches A12 for its CHR-selected PRG A18 and RAM bank/enable.
      * Up to 256 KiB of PRG ROM, only RAM accesses can observe it, and those
      * synchronize; the A12 hook still runs on every deferred dot. */
     bool mmc1 = (RR_NES_MAPPER == 1 || RR_NES_MAPPER == 155) && hw_cart.prg_slots <= 64;
-    rr_ppu_lazy = !RR_NES_ZAPPER && (!hw_cart.watch_ppu_addr || mmc1) && !hw_cart.watch_cpu &&
-                  RR_NES_MAPPER != 5;
+    /* Mapper 4 (only it: 118, 119 and the other A12 boards stay eager) watches
+     * A12 for its scanline counter. The hook runs on every deferred dot with
+     * the dot's own CPU cycle, and while the IRQ is enabled the room carries a
+     * deadline in CPU cycles (rr_ppu_mmc3_deadline) so the CPU never runs past
+     * a cycle where a deferred dot would assert. */
+    bool mmc3 = RR_NES_MAPPER == 4;
+    rr_ppu_lazy = !rr_nes_exact && !RR_NES_ZAPPER && (!hw_cart.watch_ppu_addr || mmc1 || mmc3) &&
+                  !hw_cart.watch_cpu && RR_NES_MAPPER != 5;
     /* CHR latches (MMC2/4), nametable ROM, CHR enables and cartridge
      * mirroring overrides keep the full VRAM path. */
     rr_ppu_plain = rr_ppu_lazy && RR_NES_MAPPER != 9 && RR_NES_MAPPER != 10 && RR_NES_MAPPER != 68 &&
@@ -903,14 +1027,16 @@ void rr_ppu_lazy_reset(void)
         while ((hw.align + k) & 1u) k++;
         rr_ppu_next_dot = ((hw.align + k) & 3u) == 0;
     }
-    rr_ppu_room = rr_ppu_lazy ? rr_ppu_compute_room() : 1u;
+    rr_ppu_room_update();
 }
 
 static void rr_ppu_lazy_stop(void)
 {
     rr_ppu_lazy = false;
     rr_ppu_due = 0;
+    rr_ppu_edge_head = rr_ppu_edge_n = 0;
     rr_ppu_room = 1;
+    rr_ppu_deadline = UINT64_MAX;
 }
 
 /* Register accesses run their own partial ticks with the clock eager. */
@@ -919,10 +1045,11 @@ static void rr_ppu_access_begin(void)
     rr_ppu_hold = true;
     rr_ppu_sync();
     rr_ppu_room = 1;
+    rr_ppu_deadline = UINT64_MAX;
 }
 
 static void rr_ppu_access_end(void)
 {
     rr_ppu_hold = false;
-    if (rr_ppu_lazy) rr_ppu_room = rr_ppu_compute_room();
+    if (rr_ppu_lazy) rr_ppu_room_update();
 }

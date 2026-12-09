@@ -59,7 +59,7 @@ ROOT_ENV = 'RETRO_RECOMP_ROMS'
 # Folder names of a Batocera-style ROM share (override with --folder). They are the share's own names, not the
 # profile's: a machine that is not listed is looked for in a folder named after its id.
 SHARE_FOLDERS = {'sms': 'mastersystem', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'megadrive',
-                 'snes': 'snes', 'ng': 'neogeo', 'cps1': 'fbneo', 'cps2': 'fbneo', 'x68': 'x68000', 'pce': 'pcengine',
+                 'snes': 'snes', 'ng': 'neogeo', 'cps1': 'fbneo', 'cps2': 'fbneo', 'konami': 'fbneo', 'gx400': 'fbneo', 'x68': 'x68000', 'pce': 'pcengine',
                  'msx': 'msx1', 'msx2plus': 'msx2+', 'zxs': 'zxspectrum', 'coleco': 'colecovision'}
 # Files a share keeps beside the profile's own extensions (headerless Mega Drive dumps; .smd is the profile's own
 # since the release after 1.10.0).
@@ -185,6 +185,12 @@ def arcade_catalogue(console: str) -> dict:
     if console == 'cps2':
         from retrorecomp import cps2_catalogue
         return {game['set']: {'parent': game['parent'], 'ok': game['support'] == 'phase1'} for game in cps2_catalogue.games()}
+    if console == 'gx400':
+        from retrorecomp import gx400_catalogue
+        return {game['set']: {'parent': game['parent'], 'ok': gx400_catalogue.supported(game)} for game in gx400_catalogue.games()}
+    if console == 'konami':
+        from retrorecomp import konami_catalogue
+        return {game['set']: {'parent': game['parent'], 'ok': konami_catalogue.supported(game)} for game in konami_catalogue.games()}
     from retrorecomp import neogeo_catalogue
     return {game['set']: {'parent': game['parent'], 'ok': True} for game in neogeo_catalogue.catalogue()}
 
@@ -571,6 +577,7 @@ def fallback_figures(report: dict) -> dict:
             sections.append({'kind': kind, 'id': item.get('id'), 'arch': item.get('arch'), 'unit': item.get('unit'),
                              'original_unit': item.get('original_unit'),
                              'fallback_present': item.get('fallback_present'),
+                             **({'emulated': True} if item.get('kind') == 'emulated_processor' else {}),
                              'max_interpreted': _max(s.get('interpreted') for s in scenarios),
                              'max_cycles': _max((s.get('cycles') or {}).get('interpreted') for s in scenarios)})
     return {'sections': sections, 'summary': fallback_summary(report)}
@@ -594,7 +601,10 @@ def fallback_text(figures: dict | None) -> str:
     for section in figures['sections']:
         label = section['id'] if section['kind'] == 'device' else f"{section['id']} {section['arch']}"
         present = section['fallback_present']
-        if present is None:
+        if section.get('emulated'):             # a microcontroller emulated on purpose: its count, never a fallback
+            count = section['max_interpreted']
+            parts.append(f'{label}: emulated ({"not counted" if count is None else f"{count:,} " + section["unit"]})')
+        elif present is None:
             parts.append(f'{label}: not measured')
         elif not present:
             parts.append(f'{label}: none')

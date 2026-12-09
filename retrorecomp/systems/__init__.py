@@ -19,7 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .specs import (Catalogues, Identify, InputLayout, LibraryLayout, ObservedCode, PathSpec, ReportShape,  # noqa: F401
-                    SharedKnowledge)
+                    RomPatching, SharedKnowledge)
 from .hooks import SHELL_NOTICE_FILES, STATUSES, ProfileHooks  # noqa: F401
 from .lookup import (GENERIC_ARCHIVED_ROM_BYTES, ConsoleMismatchError, UnsupportedConsoleError,  # noqa: F401
                      archive_rom, archived_rom_limits, available_profiles, console_option_keys, convertible_profiles,
@@ -162,6 +162,9 @@ class SystemProfile(ProfileHooks):
     host_adapter: str | None = None
     # Recognition of a file (systems.profile_for_path) and the machine's presence in an installation.
     identify: Identify = Identify()
+    # How a player's patch applies to this machine's games, when the rule of the file's kind does not fit (rom_patch.py):
+    # None follows that rule (a whole file, one track of a .cue; not yet for romsets, archives, CHD, folders).
+    rom_patching: RomPatching | None = None
     # The machine is only convertible when the installation carries its files (``available``).
     developer_only: bool = False
     # The shared groups of source files (stamp_inputs.py, keys ``shares:<name>``) this machine's game is built from:
@@ -200,5 +203,6 @@ class SystemProfile(ProfileHooks):
     # the HELLO's CAP_GUN_PAD), so the lobby may offer « a gun and a pad » (gun_modes.choices). False where the gun takes port 2.
     netplay_gun_pad: bool = False
     # `netplay_rollback`: the multiplayer mode its exports play in, smooth (rollback: the export saves and loads its state in
-    # memory, HELLO's snapshot capability) or the delay tier (False). The README's machine table and docs/MULTIPLAYER.md read it.
+    # memory, HELLO's snapshot capability) or the delay tier (False). The README's machine table reads it, and so does the host's
+    # automatic choice (`rollback.choose_tier`): a machine that says False may still give snapshots, for the host's F8 / F9 in a match.
     netplay_rollback: bool = True

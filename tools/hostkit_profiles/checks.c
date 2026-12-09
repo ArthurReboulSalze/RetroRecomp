@@ -17,6 +17,14 @@
  *     created again;
  *   - a name that is not a bare file name (..\x, a/b, C:x, "", "..", CON...) is refused, and the base file is used;
  *   - a multiplayer session (its pipe variable set) ignores the variable.
+ * The F2 switch « Settings: Shared / This game » (D36, 3 December 2026), through the Options page and Enter:
+ *   - switched on from nothing: the game's own profile (datas/profiles/<executable>.ini) is made from the base file without the
+ *     base-only keys, `enabled=1`, every setting read from it; switched off: `enabled=0`, the base file's values back at once, the
+ *     profile kept; on again: the profile as it was left;
+ *   - a start without the variable follows the header (`enabled=1`: the profile, `enabled=0`: the base file);
+ *   - a profile named by the variable is switched off in its own header, and the variable still names it at the next start;
+ *   - no row in a session, and no own profile read there;
+ *   - the copies are left in datas/ for the tool, which compares them with the converter's (retrorecomp/game_profiles.py).
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -254,6 +262,104 @@ static void deleted_script(int frame) {
         CHECK(!rr_exists(profile));
     }
 }
+/* ---- the F2 switch (D36, 3 December 2026) ---- */
+static wchar_t own[32768];
+static void own_path(void) {
+    wchar_t name[4096];
+#ifdef _WIN32
+    wchar_t path[32768];
+    GetModuleFileNameW(NULL, path, 32768);
+    const wchar_t *slash = wcsrchr(path, L'\\');
+    rr_wide_copy(name, 4096, slash ? slash + 1 : path);
+    const size_t n = wcslen(name);
+    if (n >= 4 && !_wcsicmp(name + n - 4, L".exe")) name[n - 4] = 0;
+#else
+    char link[4096];
+    const ssize_t n = readlink("/proc/self/exe", link, sizeof link - 1);
+    link[n > 0 ? n : 0] = 0;
+    const char *slash = strrchr(link, '/');
+    rr_from_utf8(slash ? slash + 1 : link, name, 4096);
+#endif
+    rr_wide_copy(own, 32768, folder); rr_wide_append(own, 32768, RR_SLASH_W); rr_wide_append(own, 32768, name);
+    rr_wide_append(own, 32768, L".ini");
+}
+/* Enter on the Settings row of the Options list (D57: the first row of its Misc part), then Esc: the frames (and this script) stop
+ * while a menu is open. */
+static void enter_row(void) {
+    rrhk_ui()->menu = RRHK_MENU_OPTIONS;
+    for (int k = rrhk_option_selected(); k < rrhk_option_index(RRHK_KEY_PROFILE); ++k) key(SDL_SCANCODE_DOWN);
+    key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_ESCAPE);
+}
+static void switch_script(int frame) {
+    RrhkUi *ui = rrhk_ui();
+    if (frame == 0) {
+        CHECK(rrhk_settings_profile() == RRHK_PROFILE_NONE && rrhk_profile_switch_offered() && !rrhk_profile_switch_on());
+        CHECK(rrhk_option_selected() == 0);
+        CHECK(rrhk_option_index(RRHK_KEY_PROFILE) > 0 && rrhk_option_part(rrhk_option_index(RRHK_KEY_PROFILE)) == RRHK_PART_MISC &&
+              rrhk_option_part(rrhk_option_index(RRHK_KEY_PROFILE) - 1) == RRHK_PART_GRAPHICS);     /* the first row of Misc (D57) */
+        enter_row();
+    } else if (frame == 2) {
+        CHECK(rrhk_profile_switch_on() && rrhk_settings_profile() == RRHK_PROFILE_ACTIVE);
+        CHECK(!wcscmp(ui->ini_file, own) && !wcscmp(ui->read_file, own) && !wcscmp(rrhk_base_file(), base));
+        CHECK(ui->keys[0][A_FIRE] == SDL_SCANCODE_A && rrhk_start_help() && !ui->autofire && ui->audio_volume == 90);
+        CHECK(ui->language == rr_language_from_wide(L"de") && !strcmp(ui->audio_device, "Base speakers"));
+        CHECK(rrhk_option_selected() == rrhk_option_index(RRHK_KEY_PROFILE));     /* the list's row stays where it was */
+        game_changes();
+        enter_row();
+    } else if (frame == 4) {
+        CHECK(!rrhk_profile_switch_on() && rrhk_settings_profile() == RRHK_PROFILE_NONE);
+        CHECK(!wcscmp(ui->ini_file, base) && !wcscmp(ui->read_file, base));
+        CHECK(ui->keys[0][A_FIRE] == SDL_SCANCODE_A && rrhk_start_help() && !ui->autofire && !ui->widescreen);   /* the base file's, at once */
+        CHECK(!rrhk_sound_muted());
+        enter_row();
+    } else if (frame == 6) {
+        CHECK(rrhk_profile_switch_on() && !wcscmp(ui->ini_file, own));
+        CHECK(ui->keys[0][A_FIRE] == SDL_SCANCODE_Z && !rrhk_start_help() && ui->autofire && ui->widescreen);   /* as it was left */
+        CHECK(rrhk_sound_muted());
+    }
+}
+static void own_on_script(int frame) {
+    RrhkUi *ui = rrhk_ui();
+    if (frame == 0) {
+        snprintf(status, sizeof status, "%s", ui->status);
+        CHECK(rrhk_settings_profile() == RRHK_PROFILE_ACTIVE && !wcscmp(ui->ini_file, own) && rrhk_profile_switch_on());
+        CHECK(ui->keys[0][A_FIRE] == SDL_SCANCODE_Z);
+    }
+}
+static void own_off_script(int frame) {
+    RrhkUi *ui = rrhk_ui();
+    if (frame == 0) {
+        CHECK(rrhk_settings_profile() == RRHK_PROFILE_NONE && !wcscmp(ui->ini_file, base) && !rrhk_profile_switch_on());
+        CHECK(rrhk_profile_switch_offered() && ui->keys[0][A_FIRE] == SDL_SCANCODE_A);
+    }
+}
+static void variable_off_script(int frame) {
+    RrhkUi *ui = rrhk_ui();
+    if (frame == 0) {
+        CHECK(rrhk_settings_profile() == RRHK_PROFILE_ACTIVE && !wcscmp(ui->ini_file, profile) && rrhk_profile_switch_offered());
+        enter_row();
+    } else if (frame == 2) {
+        CHECK(!rrhk_profile_switch_on() && !wcscmp(ui->ini_file, base) && ui->keys[0][A_FIRE] == SDL_SCANCODE_A);
+    }
+}
+static void copy_script(int frame) { if (frame == 0) enter_row(); else if (frame == 2) CHECK(rrhk_profile_switch_on()); }
+/* A base file as a player's may be, and the copy the switch makes of it, kept as datas/copy-base-N.ini and copy-made-N.ini. */
+static void copy_case(int n, const char *data, size_t size) {
+    rr_remove(own); rr_remove(base);
+    FILE *f = rr_fopen(base, L"wb");
+    CHECK(f && fwrite(data, 1, size, f) == size);
+    if (f) fclose(f);
+    run(copy_script);
+    wchar_t kept[32768], made[32768], number[16];
+    swprintf(number, 16, L"%d.ini", n);
+    rr_wide_copy(kept, 32768, datas); rr_wide_append(kept, 32768, RR_SLASH_W L"copy-base-"); rr_wide_append(kept, 32768, number);
+    rr_wide_copy(made, 32768, datas); rr_wide_append(made, 32768, RR_SLASH_W L"copy-made-"); rr_wide_append(made, 32768, number);
+    rr_remove(kept); rr_remove(made);
+    f = rr_fopen(kept, L"wb");
+    if (f) { fwrite(data, 1, size, f); fclose(f); }
+    CHECK(rr_copy_new(own, made));
+}
+
 /* 6. A refused name: the base file and the notice. */
 static void refused_script(int frame) {
     RrhkUi *ui = rrhk_ui();
@@ -395,6 +501,72 @@ int main(void) {
     set_env(RRHK_SESSION_ENV, "");
     rrhk_settings_path();
     CHECK(rrhk_settings_profile() == RRHK_PROFILE_ACTIVE);
+
+    /* 8. The F2 switch from nothing: made, off, on again (switch_script); the base file's settings never moved. */
+    set_env(RRHK_SESSION_ENV, "");
+    set_profile(L"");
+    own_path();
+    fresh(false);
+    rr_remove(own);
+    base_size = bytes(base, before, sizeof before);
+    run(switch_script);
+    CHECK(rr_exists(own) && ini(own, L"Retro-Recomp.Profile", L"enabled") == 1 && ini(own, L"Retro-Recomp.Profile", L"schema") == 1);
+    CHECK(ini(own, L"Prof.Keyboard.Player1", L"Fire") == SDL_SCANCODE_Z && ini(own, L"Prof.Options", L"audio_volume") == 90);
+    text(own, L"Interface", L"language", value); CHECK(!wcscmp(value, L"?"));            /* base-only keys never copied */
+    text(own, L"Prof.Gamepad.Player1", L"device", value); CHECK(!wcscmp(value, L"?"));
+    text(own, L"Prof.Options", L"audio_device", value); CHECK(!wcscmp(value, L"?"));
+    CHECK(ini(base, L"Prof.Keyboard.Player1", L"Fire") == 4 && ini(base, L"Interface", L"start_help") == 1);
+    CHECK(ini(base, L"Manettes", L"autofire") == 0);
+
+    /* 9. A start without the variable follows the header: on, the profile and its notice; off, the base file. */
+    run(own_on_script);
+    CHECK(status_is("Custom settings"));
+    rr_ini_set(L"Retro-Recomp.Profile", L"enabled", L"0", own);
+    run(own_off_script);
+    rr_ini_set(L"Retro-Recomp.Profile", L"enabled", L"1", own);
+    /* 9b. A launch that asks for the console's settings (play --no-profile): the base file, whatever the header says. */
+    set_env(RRHK_PROFILE_SHARED_ENV, "1");
+    run(own_off_script);
+    set_env(RRHK_PROFILE_SHARED_ENV, "");
+
+    /* 10. The variable's profile switched off: its own header says 0; a restart in the same process keeps it off (the next
+     * process follows the variable again, D36: the converter no longer sets it once the header says 0). */
+    fresh(true);
+    set_profile(L"Game.ini");
+    run(variable_off_script);
+    CHECK(rr_exists(profile) && ini(profile, L"Retro-Recomp.Profile", L"enabled") == 0);
+    rrhk_bind(&machine);
+    rrhk_settings_path();
+    CHECK(rrhk_settings_profile() == RRHK_PROFILE_NONE && !wcscmp(rrhk_ui()->ini_file, base));
+    set_profile(L"");
+
+    /* 11. A session: no row, and the game's own profile (enabled) is not read. */
+    CHECK(ini(own, L"Retro-Recomp.Profile", L"enabled") == 1);
+    set_env(RRHK_SESSION_ENV, "1|2");
+    rrhk_bind(&machine);
+    rrhk_settings_path();
+    CHECK(rrhk_settings_profile() == RRHK_PROFILE_NONE && !wcscmp(rrhk_ui()->ini_file, base) && !rrhk_profile_switch_offered());
+    set_env(RRHK_SESSION_ENV, "");
+
+    /* 12. The copy, for the tool to compare with the converter's: CRLF with comments, base-only keys and a section they empty;
+     * LF; empty (no base file's bytes: the header alone). */
+    static const char crlf[] = "; kept comment\r\n[Interface]\r\nlanguage=de\r\nstart_help=1\r\n\r\n[Prof.Gamepad.Player1]\r\ndevice=auto\r\n"
+                               "name=Pad\r\n; this section goes whole\r\n\r\n[Prof.Options]\r\naudio_device=Base speakers\r\naudio_volume=70\r\n"
+                               "[Mice]\r\nleft=1\r\n[Prof.Keyboard.Player1]\r\n  Fire = 4\r\n[NeoGeo.Runtime]\r\naes=1\r\nenhanced=0\r\n";
+    static const char lf[] = "[Wheel.0300]\nsteer=1\n[Prof.Video]\nfilter=2\n[FallbackRecording]\non=1\n[LightGun]\nborder=1\n";
+    copy_case(1, crlf, sizeof crlf - 1);
+    copy_case(2, lf, sizeof lf - 1);
+    copy_case(3, "", 0);
+#ifdef _WIN32
+    {   /* UTF-16 with its mark, as Windows may write a file */
+        static const wchar_t wide[] = L"\xfeff[Interface]\r\nlanguage=fr\r\nstart_help=0\r\n[Prof.Options]\r\naudio_device=Casque \x00e9\r\n";
+        char data[512]; size_t k = 0;
+        for (const wchar_t *c = wide; *c; ++c) { data[k++] = (char)(*c & 0xff); data[k++] = (char)(*c >> 8); }
+        copy_case(4, data, k);
+        CHECK(ini(own, L"Interface", L"start_help") == 0);       /* Windows reads the UTF-16 copy */
+    }
+#endif
+    rr_remove(own);
 
     set_profile(L"");
     rr_remove(profile); rr_remove(base);

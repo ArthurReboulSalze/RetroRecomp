@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -291,6 +292,33 @@ class ShiftTimingAdaptationTests(unittest.TestCase):
             megadrive_codegen.adapt_shift_timing(self.source.replace(ANCHOR, ANCHOR.replace('>= 0', '> 0'), 1))
 
 
+@unittest.skipUnless(PINNED.is_file(), 'pinned segagenesisrecomp sources are not cached')
+class InlineExtensionReaderTests(unittest.TestCase):
+    def test_the_steps_reader_is_always_inlined_and_nothing_else_changes(self):
+        source = m68000.adapt_semantics(PINNED.read_text(encoding='utf-8'))
+        adapted = megadrive_codegen.inline_extension_reader(source)
+        for signature in megadrive_codegen.EXTENSION_READER:
+            self.assertEqual(adapted.count('RR_MD_ER_INLINE ' + signature), 1)
+            self.assertNotIn('static ' + signature, adapted)
+        start = adapted.index('#if defined(_MSC_VER) && !defined(__clang__)\n#define RR_MD_ER_INLINE')
+        macro = adapted[start:adapted.index('#endif\n', start) + len('#endif\n')]
+        # Nothing else changes: without the macro block and with `static` back, it is the source it was given.
+        self.assertEqual(adapted.replace(macro, '', 1).replace('RR_MD_ER_INLINE ', 'static '), source)
+
+    def test_a_missing_reader_stops_the_conversion(self):
+        with self.assertRaises(ConversionError):
+            megadrive_codegen.inline_extension_reader('static uint16_t er_next(ExtR *e) { return 0; }')
+
+
+class ExecuteDispatchTests(unittest.TestCase):
+    def test_entries_reach_their_bodies_in_order_without_pointers_on_elf(self):
+        names = ['rr_md_op_000200', 'rr_md_op_000206', 'rr_md_op_e01234_4e75']
+        code = megadrive_codegen.execute_dispatch(names)
+        elf, other = code.split('#else\n', 1)
+        self.assertEqual(re.findall(r'"\.long (\w+)-\.\\n"', elf), names)
+        self.assertEqual(re.findall(r'^(rr_md_op_\w+)', other, re.M), names)
+
+
 class ShiftFixtureClockTests(unittest.TestCase):
     def test_every_register_count_vector_is_replayed_with_its_clocks(self):
         fixture = json.loads((ROOT / 'tests/fixtures/m68k-shifts/cases.json').read_text(encoding='utf-8'))
@@ -478,6 +506,92 @@ class LearnedCodeLimitsAreCountedTests(unittest.TestCase):
         with patch.object(megadrive, '_ram_variant_pairs', lambda rom, imported: []),              patch('retrorecomp.megadrive_z80.read_variants', lambda rom, **kw: []):
             quiet = megadrive_evidence.learning_limits(rom, [{'ram_variants': []}])
         self.assertFalse(quiet['anything_cut'])
+
+
+class MegaDriveLateJoinImageTests(unittest.TestCase):
+    """A player who joins a match that runs starts from the quick state's portable form: the rollback snapshot keeps this
+    process's fiber stacks and host pointers and cannot be loaded by another process (session ABI 11)."""
+    ROOT = Path(__file__).resolve().parents[1]
+    LINE = '.image_bound = rr16_md_image_bound, .image_save = rr16_md_image_save, .image_load = rr16_md_image_load,'
+
+    def read(self, name):
+        return (self.ROOT / name).read_text(encoding='utf-8')
+
+    def test_the_adapter_gives_the_portable_image_and_the_backend_builds_it_from_the_quick_state(self):
+        self.assertEqual(self.read('native/hostkit/adapters/rrhk_md.c').count(self.LINE), 1)
+        backend = self.read('native/md_backend.c')
+        for name, body in (('rr16_md_image_save', 'rr16_state_capture('), ('rr16_md_image_load', 'rr16_state_restore(')):
+            definition = backend.split(name + '(', 1)[1].split('\n}', 1)[0]
+            self.assertIn(body, definition)
+        self.assertIn('rr_md_portable_bound()', backend.split('size_t rr16_md_image_bound(void)', 1)[1].split('\n}', 1)[0])
+
+    def test_the_kit_hands_the_image_over_and_loads_it_when_the_machine_has_one(self):
+        self.assertTrue(all(f'(*image_{n})' in self.read('native/hostkit/hostkit.h') for n in ('bound', 'save', 'load')))
+        session = self.read('native/hostkit/shell/rrhk_session.inc')
+        self.assertIn('image_hooks(m) ? m->image_load(body, body_length) : m->snap_load(body, body_length)', session)
+        self.assertIn('m->image_save(image + head, bound)', session)
+
+    def test_the_32x_drops_the_mega_drive_image_which_has_no_sh2(self):
+        from retrorecomp import s32x_patch
+        patched = s32x_patch.adapter(self.read('native/hostkit/adapters/rrhk_md.c'))
+        self.assertNotIn('image_', patched.split('rrhk_adapter(void)', 1)[1])
+        self.assertIn('.snap_load = rr_s32x_snap_load,', patched)
+
+
+class MegaDrivePrecisionModeTests(unittest.TestCase):
+    """Precision mode (HOST_KIT G10, rule 13): one run-time switch, rr_md_exact, puts back the per-pixel picture and the sound
+    CPU's immediate rendezvous; it changes between two frames with nothing deferred. The Mega-CD runs its own engine's Z80 and
+    VDP (megacd_engine.py), which have none of these shortcuts: it offers no row."""
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def read(self, name):
+        return (self.ROOT / name).read_text(encoding='utf-8')
+
+    def test_the_adapter_offers_the_row_and_the_backend_applies_it_at_a_frame_start(self):
+        adapter = self.read('native/hostkit/adapters/rrhk_md.c')
+        self.assertEqual(adapter.count('.precision = precision, .settings_loaded = settings_loaded,'), 1)
+        # the kit's contract: -1 reads, 0/1 sets and saves, 2/3 sets for a match only and never saves
+        body = adapter.split('static bool precision(int set) {', 1)[1].split('\n}', 1)[0]
+        self.assertIn('rr16_md_precision(set & 1)', body)
+        self.assertIn('if (set < 2 && preferences', body)
+        self.assertIn('L"precision"', adapter.split('static void settings_loaded(RrhkUi *ui) {', 1)[1].split('\n}', 1)[0])
+        backend = self.read('native/md_backend.c')
+        self.assertIn('rr_md_exact_switchable()', backend.split('static void precision_apply(void)', 1)[1].split('\n}', 1)[0])
+        frame = backend.split('bool rr16_frame(uint16_t p1, uint16_t p2) {', 1)[1].split('\n}', 1)[0]
+        self.assertLess(frame.index('precision_apply();'), frame.index('genesis_sim_step('))
+        self.assertIn('getenv("RETRO_RECOMP_MD_EXACT")', backend)
+
+    def test_the_sound_cpu_switch_waits_for_an_empty_deferral_queue(self):
+        bus = self.read('native/md_z80_bus.inc')
+        self.assertIn('#define RR_MD_LAZY_Z80 (!genesis_force_interp() && !rr_md_exact)', bus)
+        guard = bus.split('int rr_md_exact_switchable(void) {', 1)[1].split('\n}', 1)[0]
+        for part in ('!rr_lazy_points', '!rr_lazy_replaying', '!rr_lazy_flushing', '!rr_md_bus_busy()'):
+            self.assertIn(part, guard)
+        self.assertIn('\nint rr_md_exact;', self.read('native/md_vdp_pixels.inc'))
+
+    def test_the_picture_takes_the_reference_paths_at_run_time(self):
+        from retrorecomp import megadrive_video
+        engine = self.ROOT / '.deps/segagenesisrecomp/runner/video/genesis_vdp.c'
+        if not engine.is_file():
+            self.skipTest('the pinned Mega Drive engine is not fetched')
+        source = megadrive_video.optimize(engine.read_text(encoding='utf-8'))
+        self.assertIn('if (RR_MD_REFERENCE_PIXELS || rr_md_exact) {', source)
+        self.assertIn('if(!s_ws_bgdiag && !rr_md_exact)composed=rr_md_compose_pixels(', source)
+
+    def test_the_32x_row_says_it_covers_the_mega_drive_side_only(self):
+        from retrorecomp import s32x_patch
+        note = 'Exact paths on the Mega Drive side; the SH-2 unchanged.'
+        patched = s32x_patch.adapter(self.read('native/hostkit/adapters/rrhk_md.c'))
+        self.assertIn(f'.precision_note = "{note}",', patched)
+        self.assertNotIn('precision_note', self.read('native/hostkit/adapters/rrhk_md.c'))   # the Mega Drive keeps the shell's
+        self.assertIn('m->precision_note ? m->precision_note : "Everything exact, without the shortcuts."',
+                      self.read('native/hostkit/shell/rrhk_options.c'))
+        self.assertIn('{"' + note + '",', self.read('native/runtime_catalog.inc'))
+
+    def test_the_mega_cd_offers_no_precision_row(self):
+        self.assertNotIn('.precision', self.read('native/hostkit/adapters/rrhk_megacd.c'))
+        from retrorecomp import megacd_engine
+        self.assertFalse(any('md_z80_bus' in name or 'md_vdp_pixels' in name for name in megacd_engine.COMPILED + megacd_engine.READ))
 
 
 if __name__ == '__main__':

@@ -118,6 +118,22 @@ RBENGINE = Upstream(
     'rbengine', 'RetroPortingToolKit/rbengine', 'main', 'rollback engine (submodule of segagenesisrecomp)', 'MIT',
     'nothing: initialised with the checkout, but only upstream\'s own tests link it',
     Pin('submodule', path='external/rbengine'), parent=SEGAGENESISRECOMP)
+SEGACDRECOMP = Upstream(
+    'segacdrecomp', 'mstan/segacdrecomp', 'main',
+    'Mega-CD devices, the scheduler of its two 68000 and the interpreter (parts derived from ares, ISC)',
+    'PolyForm Noncommercial 1.0.0, with the ISC notice of ares for the files that say so',
+    'runner/cd (not machine.c, the standalone runner, the disc archive nor the BIOS services), adapted by retrorecomp/megacd_engine.py, fetched at the '
+    'pin when a conversion needs it (no copy in the repository)',
+    _py('retrorecomp/megacd_engine.py', 'SEGACD_REV'), checkout='segacdrecomp')
+SEGACD_GENESIS = Upstream(
+    'segagenesisrecomp-cd', 'mstan/segagenesisrecomp', 'master',
+    'Mega-CD: the Genesis bus, VDP and sound the pinned segacdrecomp builds on (a later revision than the Mega Drive\'s)',
+    'PolyForm Noncommercial 1.0.0 plus retained vendor licences', 'runner/video, runner/audio and runner/external of that revision',
+    Pin('submodule', path='external/segagenesisrecomp'), parent=SEGACDRECOMP)
+SEGACD_M68K = Upstream(
+    'm68k-recomp-core-cd', 'mstan/m68k-recomp-core', 'main', 'Mega-CD: the 68000 core with contexts (two CPUs), decoder and timing table',
+    'PolyForm Noncommercial 1.0.0; also MIT on its author\'s own contributions only (grant of 27 November 2026), third-party ones unchanged',
+    'runtime/ and common/ of that revision', Pin('submodule', path='external/m68k-recomp-core'), parent=SEGACD_GENESIS)
 SNESRECOMP = Upstream(
     'snesrecomp', 'RetroPortingToolKit/snesrecomp', 'main', 'Super Nintendo interpreter and runner',
     'PolyForm Noncommercial 1.0.0 plus MIT/ISC and other retained vendor licences',
@@ -135,6 +151,21 @@ LIBCHDR = Upstream(
     'bundled LZMA SDK (public domain), miniz (MIT), zstd (BSD-3-Clause) and dr_flac (public domain or MIT-0)',
     'the library, fetched at the pin when a conversion needs it, built into the game (no copy in the repository)',
     _py('retrorecomp/pcecd_build.py', 'LIBCHDR_REV'), checkout='libchdr')
+CDIPC = Upstream(
+    'cdipc', 'vs-sr-dev/cdipc', 'main',
+    'Philips CD-i machine (Mono-I player): SCC68070, on-chip devices, MCD212, CDIC, slave processor', 'MIT (LICENSE)',
+    'the machine files of src/, adapted by retrorecomp/cdi_engine.py; not its disc containers and decoders, window, serial port, Digital Video '
+    'cartridge and MPEG decoders; fetched at the pin when a conversion needs them (no copy in the repository)',
+    _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
+M68K_CORE_CDI = Upstream(
+    'm68k-recomp-core-scc68070', 'mstan/m68k-recomp-core', 'main', 'CD-i: four OS-9 rules of the search for code', 'MIT for the files read (LICENSE-SCOPE.md)',
+    'nothing: the rules of profiles/scc68070/function_finder.c are written again in retrorecomp/cdi_static.py', _py('retrorecomp/cdi_static.py', 'OS9_RULES_REV'))
+SH2_CORE = Upstream(
+    'sh2-recomp-core', 'mstan/sh2-recomp-core', 'main',
+    'SH-2 decoder, operations, interpreter and the models of the SH7604 cache and on-chip registers (Sega 32X)', 'MIT (LICENSE, LICENSE-SCOPE.md)',
+    'twenty-one files of include/ and src/ with their licence, fetched one by one at the pin, checked by SHA-256 and adapted by '
+    'retrorecomp/sh2_core.py; not its code generators (no copy in the repository)',
+    _py('retrorecomp/sh2_core.py', 'REVISION'))
 BEETLE_PSX = Upstream(
     'beetle-psx-libretro', 'libretro/beetle-psx-libretro', 'master',
     'PlayStation machine (derived from Mednafen): R3000A interpreter, GTE, GPU software renderer, SPU, CD-ROM, MDEC, pads, cards',
@@ -161,17 +192,49 @@ LITHOGEN = Upstream(
     _py('retrorecomp/neogeo_build.py', 'LITHOGEN_REV'), also=(_py('retrorecomp/neogeo_catalogue.py', 'LOADER'),),
     checkout='lithogen')
 YMFM = Upstream(
-    'ymfm', 'aaronsgiles/ymfm', 'main', 'YM2151 (OPM) emulation for CPS-1', 'BSD-3-Clause',
-    'ymfm.h, ymfm_fm.h, ymfm_fm.ipp, ymfm_opm.h, ymfm_opm.cpp',
-    _py('retrorecomp/cps1_build.py', 'YMFM_REVISION'), checkout='ymfm')
+    'ymfm', 'aaronsgiles/ymfm', 'main', 'YM2151 (OPM) emulation for CPS-1 and, for the Sega arcade boards, the YM3438 (OPN2C)', 'BSD-3-Clause',
+    'ymfm.h, ymfm_fm.h, ymfm_fm.ipp, ymfm_opm.h, ymfm_opm.cpp, and ymfm_opn, ymfm_ssg and ymfm_adpcm for the YM3438',
+    _py('retrorecomp/cps1_build.py', 'YMFM_REVISION'), also=(_py('retrorecomp/ym_opm.py', 'REVISION'), _py('retrorecomp/ym_opn.py', 'REVISION')), checkout='ymfm')
 MAME = Upstream(
     'mame', 'mamedev/mame', 'master', 'CPS-1 board catalogue, Kabuki keys, QSound model, EEPROM and OKI MSM6295, adapted from the driver', 'BSD-3-Clause',
     'no code is built from the checkout; the ROM-free CPS-1 catalogue, the Kabuki decryption, the QSound and EEPROM models and the OKI model are adapted from it',
-    _py('retrorecomp/cps1_catalogue.py', 'MAME_REVISION'), also=(_py('tools/mame_driver_parse.py', 'MAME_REVISION'), _py('retrorecomp/cps2_catalogue.py', 'MAME_REVISION')),
+    _py('retrorecomp/cps1_catalogue.py', 'MAME_REVISION'), also=(_py('tools/mame_driver_parse.py', 'MAME_REVISION'), _py('retrorecomp/cps2_catalogue.py', 'MAME_REVISION'),
+                                                               _py('retrorecomp/konami_catalogue.py', 'MAME_REVISION'),
+                                                               _py('retrorecomp/gx400_catalogue.py', 'MAME_REVISION'),
+                                                               _py('retrorecomp/sys16_catalogue.py', 'MAME_REVISION'),
+                                                               _py('retrorecomp/xboard_catalogue.py', 'MAME_REVISION'),
+                                                               _py('retrorecomp/yboard_catalogue.py', 'MAME_REVISION'),
+                                                               _py('retrorecomp/sys24_catalogue.py', 'MAME_REVISION')),
     watch=('src/mame/capcom/cps1.cpp', 'src/mame/capcom/cps1_v.cpp', 'src/mame/capcom/cps1.h',
            'src/mame/capcom/cps2.cpp', 'src/mame/capcom/cps2crypt.cpp',
            'src/devices/sound/okim6295.cpp', 'src/mame/capcom/kabuki.cpp', 'src/devices/sound/qsoundhle.cpp',
-           'src/devices/sound/qsoundhle.h', 'src/devices/machine/eepromser.cpp', 'src/devices/machine/eeprom.cpp'))
+           'src/devices/sound/qsoundhle.h', 'src/devices/machine/eepromser.cpp', 'src/devices/machine/eeprom.cpp',
+           'src/mame/konami/tmnt.cpp', 'src/mame/konami/tmnt2.cpp', 'src/mame/konami/nemesis.cpp', 'src/mame/konami/konamipt.h',
+           'src/mame/sega/segas16a.cpp', 'src/mame/sega/segas16b.cpp', 'src/mame/sega/segas18.cpp', 'src/mame/sega/segaipt.h',
+           'src/mame/sega/315_5296.cpp', 'src/devices/sound/rf5c68.cpp', 'src/devices/sound/upd7759.cpp'))
+# The Sega System 32 reads MAME at a revision of its own (the catalogue was adapted from a later driver than the CPS-1's): the same
+# repository, so the same row of docs/UPSTREAMS.md carries both pins; a distinct key keeps the two pins apart.
+MAME_SYS32 = Upstream(
+    'mame-sys32', 'mamedev/mame', 'master', 'Sega System 32 board catalogue (the driver) and the NEC V60 core (reference and counted fallback)',
+    'BSD-3-Clause',
+    'the ROM-free catalogue and the board model are adapted from the driver, the order of processors and timers from the scheduler; the V60 core of '
+    'src/devices/cpu/v60 is fetched file by file, staged with anchored edits and compiled (retrorecomp/sys32_mame.py)',
+    _py('retrorecomp/sys32_catalogue.py', 'MAME_REVISION'),
+    watch=('src/mame/sega/segas32.cpp', 'src/mame/sega/segas32_v.cpp', 'src/mame/sega/segas32_m.cpp',
+           'src/devices/cpu/v60/v60.cpp', 'src/devices/cpu/v60/op12.hxx'))
+# The adapter of the Sega 32X is written here after three projects; no file of them is compiled.
+ARES_S32X = Upstream(
+    'ares-s32x', 'ares-emulator/ares', 'master', 'Sega 32X adapter: the registers, the video chip and the PWM our board follows', 'ISC',
+    'nothing is compiled: native/s32x_machine/s32x_board.c follows ares/md/m32x', _py('retrorecomp/s32x_board.py', 'ARES_REVISION'),
+    watch=('ares/md/m32x/vdp.cpp', 'ares/md/m32x/pwm.cpp', 'ares/md/m32x/io-internal.cpp', 'ares/md/m32x/io-external.cpp', 'ares/md/m32x/m32x.cpp'))
+MAME_S32X = Upstream(
+    'mame-s32x', 'mamedev/mame', 'master', 'Sega 32X adapter: the data port and the frame buffer\'s byte writes our board follows', 'BSD-3-Clause',
+    'nothing is compiled: native/s32x_machine/s32x_board.c follows mega32x.cpp on two points', _py('retrorecomp/s32x_board.py', 'MAME_REVISION'),
+    watch=('src/mame/shared/mega32x.cpp',))
+CHAOTIX_RECOMPILED = Upstream(
+    'chaotix-recompiled', 'YuutaTsubasa/ChaotixRecompiled', 'main', 'Sega 32X: what the boot of the adapter leaves', 'MIT',
+    'nothing is compiled: retrorecomp/s32x_board.py follows its description of the start', _py('retrorecomp/s32x_board.py', 'CHAOTIX_REVISION'),
+    watch=('src/runtime/system.cpp', 'src/runtime/md_bus.cpp'))
 GBARECOMP = Upstream(
     'gbarecomp', 'mstan/gbarecomp', 'main', 'Game Boy Advance recompiler and machine runtime', 'PolyForm Noncommercial 1.0.0 plus two MPL-2.0 files',
     'the recompiler and the machine runtime (picture, DMA, timers, sound, saves, real-time clock); the netplay, mod, upscaling and '
@@ -360,11 +423,21 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'ng': (GEOLITH, LITHOGEN, SEGAGENESISRECOMP, M68K_RECOMP_CORE),
     'cps1': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
     'cps2': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # The Konami 68000 boards (in development): the parts of the Capcom boards; MAME's Konami drivers and chips are the model.
+    'konami': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # Konami's GX400 family (in development): the same.
+    'gx400': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # The Sega System 16 and System 18 (in development): the catalogues today, the CPS-1's route for the games.
+    'sys16': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    'sys18': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # The Mega-CD (in development): its own pins, beside the Mega Drive's and never in place of them.
+    'megacd': (SEGACDRECOMP, SEGACD_GENESIS, SEGACD_M68K, GEOLITH, LIBCHDR),       # of Geolith, its Z80 core only (z80_boards); of libchdr, two decoders it bundles (disc_pack)
     'x68': (PX68K_HISSORII, PX68K_LIBRETRO, SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH),
     'gba': (GBARECOMP, ARM_RECOMP_CORE),
     'pce': (PCENGINERECOMP,),
     # The PC Engine CD is the PC Engine's machine with a disc: the same engine, and libchdr for the CHD.
     'pcecd': (PCENGINERECOMP, LIBCHDR),
+    'cdi': (CDIPC, M68K_CORE_CDI, LIBCHDR),          # of libchdr, two decoders it bundles (disc_pack.stage_decoder)
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model
@@ -388,6 +461,15 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The Amstrad CPC (in development): the same banked Z80 chain, the route of its games; its chips are our own C, written from
     # floooh/chips (zlib) and Clock Signal (MIT) read as documentation, nothing of them compiled.
     'cpc': (SMSGGRECOMP, Z80_RECOMP_CORE, AMSTRAD_CPC_ROMS),
+    # The Sega System 32 (in development): MAME's driver gives the board data, MAME's V60 core is the reference to stage; nothing is compiled yet.
+    'sys32': (MAME_SYS32, GEOLITH, YMFM),
+    's32x': (SH2_CORE, ARES_S32X, MAME_S32X, CHAOTIX_RECOMPILED),
+    # The Sega X Board (in development): the 68000 chain, the YM2151, the catalogue and the board model from MAME's driver.
+    'xboard': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # The Sega Y Board (in development): the same.
+    'yboard': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
+    # The Sega System 24 (in development): the 68000 chain and the catalogue.
+    'sys24': (SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH, YMFM, MAME),
 }
 # A machine with no upstream of its own says why (an empty tuple above is refused without a reason here).
 NO_UPSTREAM: dict[str, str] = {}

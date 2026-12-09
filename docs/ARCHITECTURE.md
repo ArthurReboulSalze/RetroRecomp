@@ -74,6 +74,57 @@ physical ROM banks. Guest PC and mapper state select the appropriate native
 body, reducing dependence on discovering every indirect destination. The
 classic function backend remains available via `--backend functions`.
 
+## Variants: one file, several games
+
+A file the player gives is one game, with one identity: the SHA-256 the
+machine's reader gives it (`read_rom(path).sha256`). A few files hold several
+games: an Amiga WHDLoad archive with two installs (« Bloodwych &amp; Extended
+Levels », one slave each). The batch turns such a file into one item per game
+through an optional profile hook; machines without it are untouched.
+
+- **The hook.** `variants(path)` on the `SystemProfile` returns the games of
+  the file as `(key, title)` pairs, in a stable order. Absent, or fewer than two
+  pairs, means one game: the file is read as before. The batch never names a
+  machine (`batch.source_variants`).
+- **What a variant is.** One game the file holds, named by its `key`: a string
+  the machine chooses that stays the same for the same bytes (the Amiga uses the
+  slave's member name in the archive). Whether a file holds several games
+  depends on its bytes only, never on its name. `read_rom(path, variant=key)` reads that
+  game; `read_rom(path)` of a file of several games is refused with its reason
+  (an `UnsupportedConsoleError` carrying `refusal`, shown in the row).
+- **Its identity.** The SHA-256 of the text `<file SHA-256>:<key>`, computed by
+  the machine and returned as the read game's `sha256`. A file of one game keeps
+  the file's own SHA-256, exactly as before. The identity is what every record
+  keys on: `BatchItem.sha256`, the report's `rom.sha256`, the export's marker,
+  the library folder, the shared paths and the lobby's dump. The report also
+  records `rom.variant` (the key) and `rom.archive_sha256` (the file's own).
+  The box follows the game too: the Amiga gives its box search a stand-in
+  named after the game, and a card's search uses the game's title. One thing
+  follows the file on purpose: the files the install saves (the Amiga keeps
+  them under the archive's SHA-256, shared by its games as the slaves of one
+  WHDLoad folder share them; « Delete game » takes them with the last game).
+- **Recognised once.** `identify_all` recognises the file once and asks for its
+  games only when the machine's reader refused it as several; no machine reads
+  a file more often than before the hook.
+- **Its title.** The game's own name as the machine reads it (the Amiga: the
+  slave's `ws_name`), made distinct within the file when two are alike; brackets
+  are kept, since they may be all that sets two games apart. The window's
+  readable-title lookup (`gui_titles.readable_title`) leaves a variant its
+  name: it reads the whole file and would give all its games one name.
+- **The way back.** A file becomes rows through `batch.identify_all` (window,
+  command line). Everything that starts from a report or a recipe finds its game
+  with `identify(path, system, identity=…)`, which picks the variant whose
+  identity equals the one recorded: the collection's reconversion and upgrade,
+  the recipe mode (making, checking and running a recipe), the ROM lookup
+  (`RomSources.identities` accepts the file for each of its games). The window
+  keys a queued row by its file and its variant (recovery, reload, removal). A file none of whose games has that identity is refused,
+  never another game. A queue saved before the `variant` field existed is
+  restored with it empty.
+
+A variant is one game read out of one source file. It is not an edition (two
+dumps of one title, labelled « version A / B » by `batch._variant_titles`), nor
+a bundle (several finished exports packed into one executable afterwards).
+
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Runtime and fallback
 
@@ -349,6 +400,7 @@ constructor, closing, the single-instance check, the start-up picture and
 | `gui_firmware.py` | « Find firmware in a folder… »: its dialog and review (the search itself is `firmware_search.py`, interface code too) |
 | `gui_sharing.py`, `gui_reports.py` | discoveries, the shared base and sending; problem reports |
 | `gui_account.py`, `gui_leaderboard.py` | the player corner and sign-in; leaderboard, achievement and closing cards |
+| `gui_panel.py`, `gui_spinner.py`, `gui_toggle.py` | conversion mode's layout: the left panel with Convert all and Convert beside a column of Pause, Stop and Retry, the conversions indicator and the window's one information text, the handle that moves the split between the list and the log (`gui_panel`); Pause itself suspends the conversions' process trees (`conversion_pause`, with `core_budget.pause`); the small spinning circle shown in both modes (`gui_spinner`); the toggle of « Visible » (`gui_toggle`) |
 | `gui_welcome.py` | the log panel's welcome (an English ASCII terminal typed in until a real line is written) and the developer's message to every player (read and checked by `announcement.py`, interface code too) |
 | `console_menu.py` | the short labels of the console menu (data by profile id, interface only) and the sizes of the field and its list |
 | `gui_multiplayer.py`, `multiplayer_view.py` | the toolbar's Multiplayer button and its window: Local or Internet, the lobby (« dashboard »: seats, each player's check, the input mode, the chat), the launch and the match; everything the room does goes through `netplay/lobby_client.py` and its worker ([MULTIPLAYER.md](MULTIPLAYER.md)) |

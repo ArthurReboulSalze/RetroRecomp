@@ -13,6 +13,12 @@
 #ifndef RR_GB_PPU_OBJECT_SPAN_H
 #define RR_GB_PPU_OBJECT_SPAN_H
 
+/* Precision mode (G10, docs/HOST_KIT.md D57): on, a line that has sprites is drawn one dot at a time again, as the pinned runtime does. The host kit's
+ * row sets it (native/hostkit/adapters/rrhk_gb.inc); it is read once per run of dots, and a run is the same in both modes, so a change between two frames
+ * needs no reset. */
+static bool rr_gb_object_spans_exact = false;
+void rr_gb_set_exact_sprites(bool exact) { rr_gb_object_spans_exact = exact; }
+
 typedef struct {
     int screen_x;
     int oam_index;

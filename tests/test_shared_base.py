@@ -167,9 +167,11 @@ class BaseHarness(unittest.TestCase):
         for item in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': self.url}),
                      patch('retrorecomp.paths.data_directory', return_value=self.data),
                      patch('retrorecomp.knowledge.imported_path', return_value=self.bank),
-                     patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.bank),
-                     patch('retrorecomp.knowledge_exchange.installer_base_path', return_value=self.installer),
-                     patch('retrorecomp.knowledge_exchange._current_engines',
+                     patch('retrorecomp.knowledge_document.imported_path', return_value=self.bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=self.bank),
+                     patch('retrorecomp.knowledge_base_archive.installer_base_path', return_value=self.installer),
+                     patch('retrorecomp.knowledge_document._current_engines',
+                           side_effect=lambda: dict(self.engines)),
+                     patch('retrorecomp.knowledge_base_archive._current_engines',
                            side_effect=lambda: dict(self.engines))):
             item.start()
             self.addCleanup(item.stop)
@@ -220,6 +222,19 @@ class BaseHarness(unittest.TestCase):
         if quarantined is not None:
             base['manifest']['quarantined'] = quarantined
 
+    def unpack(self, version, *, cursor=0):
+        """Lay published base `version` as a converter before 1.15.0 left a complete base: every entry a file (format 1)."""
+        games = self.server.base['versions'][version]
+        blob = base_archive(version, games, self.server.base['entries'])
+        with zipfile.ZipFile(io.BytesIO(blob)) as archive:
+            raw = archive.read('index.json')
+            (self.store / 'entries').mkdir(parents=True, exist_ok=True)
+            for sha in {value[0] for value in games.values()}:
+                (self.store / 'entries' / f'{sha}.json').write_bytes(archive.read(f'entries/{sha}.json'))
+        (self.store / 'index.json').write_bytes(raw)
+        knowledge_exchange.write_base_state({'version': version, 'index_sha256': hashlib.sha256(raw).hexdigest(), 'origin': 'download',
+                                             'cursor': cursor}, self.url)
+
     def install(self, version, games, entries):
         """Lay the installer's copy beside the program."""
         self.installer.parent.mkdir(parents=True, exist_ok=True)
@@ -265,11 +280,12 @@ class PublishedBaseTests(BaseHarness):
         # The manifest and the complete base, publicly; no other request.
         self.assertEqual(self.gets(), ['base3', 'dl/retro-recomp-base3-7.zip'])
         self.assertEqual(calls_after(self.server, 'POST'), [])
-        state = json.loads((self.store / 'state.json').read_text(encoding='utf-8'))
-        self.assertEqual((state['version'], state['origin'], state['cursor'], state['service']), (7, 'download', 90, self.url))
-        self.assertEqual(state['index_sha256'], hashlib.sha256((self.store / 'index.json').read_bytes()).hexdigest())
-        self.assertEqual(sorted(path.name for path in (self.store / 'entries').iterdir()),
-                         sorted(f'{sha}.json' for sha in (first[0], elsewhere[0])))
+        state = json.loads((self.store / 'v2/store.json').read_text(encoding='utf-8'))
+        self.assertEqual((state['format'], state['version'], state['cursor'], state['service']), (2, 7, 90, self.url))
+        self.assertEqual(state['index_sha256'],
+                         hashlib.sha256((self.store / f"v2/index-{state['index_sha256'][:12]}.json").read_bytes()).hexdigest())
+        self.assertEqual(state['archive_sha256'], hashlib.sha256((self.store / 'v2' / state['archive']).read_bytes()).hexdigest())
+        self.assertFalse((self.store / 'entries').exists(), 'a complete base is not unpacked')
         site = json.loads((self.store / 'site.json').read_text(encoding='utf-8'))
         self.assertEqual((site['latest'], site['revoked'], site['cursor']), (7, [], 90))
         use = self.state('base-use.json')
@@ -300,7 +316,7 @@ class PublishedBaseTests(BaseHarness):
         self.assertEqual(self.gets(), ['base3', 'base3/files/retro-recomp-base3-3-4.zip'])
         self.assertEqual((summary['version'], summary['games'], summary['update']['source']), (4, 1, 'delta'))
         self.assertEqual(online.shared_paths([KEY]), {KEY: {'level': 'thorough', 'records': 2}})
-        self.assertEqual(json.loads((self.store / 'state.json').read_text(encoding='utf-8'))['version'], 4)
+        self.assertEqual(json.loads((self.store / 'v2/store.json').read_text(encoding='utf-8'))['version'], 4)
         # Without the option nothing is asked, whatever the day.
         self.publish(5, {KEY: (grown[0], [1, 2])}, entries=[grown])
         self.server.hits.clear()
@@ -316,7 +332,7 @@ class PublishedBaseTests(BaseHarness):
         summary = online.sync_base([KEY])
         self.assertEqual((summary['update']['error'], summary['version'], summary['games']), ('verify', None, 0))
         self.assertEqual(knowledge.imported_record('sms', IDENTITY), {})
-        self.assertFalse((self.store / 'state.json').exists())
+        self.assertFalse((self.store / 'state.json').exists() or (self.store / 'v2').exists())
         self.assertFalse(list((self.store / 'entries').glob('*')) if (self.store / 'entries').exists() else [])
         # A failed update is tried again at the next batch, not the next day.
         self.publish(1, {KEY: (good[0], [1])}, entries=[good])
@@ -466,7 +482,7 @@ class PublishedBaseTests(BaseHarness):
         summary = online.sync_base([KEY], now=self.later())
         self.assertEqual((summary['note'], summary['format'], summary['version'], summary['error']), ('format', 4, 1, None))
         self.assertEqual(self.gets(), ['base3'])
-        self.assertEqual(json.loads((self.store / 'state.json').read_text(encoding='utf-8'))['version'], 1)
+        self.assertEqual(json.loads((self.store / 'v2/store.json').read_text(encoding='utf-8'))['version'], 1)
         self.assertEqual(online.shared_paths([KEY]), {KEY: {'level': 'standard', 'records': 1}})
         self.assertEqual(len(knowledge.imported_record('sms', IDENTITY)['rom_entries']), 1)
 
@@ -494,6 +510,7 @@ class PublishedBaseTests(BaseHarness):
         built = entry(part(1, 'standard', (0x100,)))
         self.publish(1, {KEY: (built[0], [1])}, cursor=60, entries=[built])
         online.update_base()
+        (self.store / 'entries').mkdir()
         (self.store / 'entries' / f'{built[0]}.json').write_text('{"damaged": true}', encoding='utf-8')
         prepared = online.prepare_batch([KEY, OTHER_KEY])
         self.assertEqual(prepared['paths'], {})
@@ -852,7 +869,8 @@ class PublishedBaseTests(BaseHarness):
             self.assertIn('bold', str(menu.entrycget(0, 'font')))
             labels = [menu.entrycget(index, 'label') for index in range(menu.index('end') + 1)
                       if menu.type(index) == 'command']
-            self.assertEqual(labels, [owner.tr('knowledge_sync'), owner.tr('knowledge_import'), owner.tr('knowledge_export')])
+            self.assertEqual(labels, [owner.tr('knowledge_sync'), owner.tr('knowledge_import'), owner.tr('knowledge_export'),
+                                      owner.tr('memory')])      # Game memory joined the book's menu (6 December 2026)
         finally:
             root.destroy()
 

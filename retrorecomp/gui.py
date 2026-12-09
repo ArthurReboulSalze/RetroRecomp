@@ -5,6 +5,7 @@ The code of the window lives in the gui_*.py modules, one responsibility each (d
 Every name the module had before the split is still importable from here."""
 from __future__ import annotations
 
+import functools
 import collections
 import os
 import queue
@@ -13,7 +14,7 @@ import time
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import __version__, core_budget, online, tk_later
+from . import __version__, version_text, core_budget, online, tk_later
 from .batch import BatchItem
 from .packing import compression_from_preferences
 from .paths import (
@@ -36,11 +37,10 @@ from .rounded_skin import apply_rounded_theme, rounded_default
 from .gui_common import (
     mono_family,
     PROFILES, LOCAL_PLATFORM, PLATFORMS, HELP_URL, UPX_SOURCE_URL, update_error_text, UPSTREAM_CREDITS,
-    typed_pseudonym, SENDING_AVAILABLE, SEND_EVERY, UPDATE_CHECK_EVERY, base_is_newer, CLOSING_SEND, BUSY_SEND_RETRY,
+    SENDING_AVAILABLE, SEND_EVERY, UPDATE_CHECK_EVERY, base_is_newer, CLOSING_SEND, BUSY_SEND_RETRY,
     INTERFACE_PREFERENCES, EDGE, STATUS_MARK,
 )
 from . import gui_icons
-from .gui_icons import HERO_CONVERT
 from .gui_drawing import (
     HATCH_SPACING, HEADER_SCALE, HEADER_HEIGHT, PORTRAIT_SIZE, NUMBER_MARKS, compact_number, _scaled_photo,
     _portrait_photo, frame_side, _framed, _portrait_picture, _tint, _colour, NAME_GOLD, NAME_AMBER, NAME_LIGHT,
@@ -49,8 +49,9 @@ from .gui_drawing import (
     _badge_label, draw_badges, HEADER_THEMES, header_theme, TROPHY, BADGE_COLOR, CARTRIDGE, CLOUD,
     _FOLDER_PLUS, _toolbar_styles,
 )
-from .gui_window import WindowMixin
+from .gui_window import LEAST_HEIGHT, WindowMixin
 from .gui_queue import QueueMixin
+from .gui_titles import TitlesMixin
 from .gui_conversion import ConversionMixin
 from .gui_collection import CollectionMixin
 from .gui_updates import UpdatesMixin
@@ -65,6 +66,7 @@ from .gui_estimates import EstimatesMixin
 from .gui_welcome import WelcomeMixin
 from .gui_front_end import FrontEndMixin
 from .gui_multiplayer import MultiplayerMixin
+from .gui_panel import ConversionPanelMixin
 from .gui_object_store import ObjectStoreMixin
 
 
@@ -84,7 +86,8 @@ def warm_modules():
 
 class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, UpdatesMixin, OptionsMixin,
                  SharingMixin, ReportsMixin, AccountMixin, LeaderboardMixin, FirmwareSearchMixin, MissingCoversMixin,
-                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin):
+                 EstimatesMixin, WelcomeMixin, FrontEndMixin, MultiplayerMixin, ObjectStoreMixin, TitlesMixin,
+                 ConversionPanelMixin):
     """The window. Its methods live in the mixins above, one responsibility each; no name is
     defined twice, so the order of the bases decides nothing."""
     def __init__(self, app: tk.Tk):
@@ -101,6 +104,9 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.collection_refreshing, self.collection_refreshed_at = False, 0.0
         self.updating = False
         self.cancel = threading.Event()
+        self.stop_update = threading.Event()  # closing was confirmed during an update: its worker stops at its next step
+        self.closing_update = None            # then, until when the window waits for that worker
+        self.closing_timer = None
         self.stop_now = threading.Event()   # "Stop now" was chosen (not "wait for the running games")
         self.messages = queue.Queue()
         self.controls = []
@@ -127,21 +133,29 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         # Conversion time estimates (gui_estimates.py): what a first use still needs (None until looked at), the batch clock.
         self.first_use_state, self.batch_started, self.batch_estimate, self.job_started = None, None, None, {}
         preferences = load_preferences()
+        self.start_preferences = preferences      # read by what is built from them (the log's split, gui_panel)
         self.language = language_code(preferences.get('language'))
         self.multiplayer_auto_ready = preferences.get('multiplayer_auto_ready') is True
+        friends = preferences.get('nearby_friends')
+        self.nearby_friends = tuple(str(item) for item in friends[:16]) if isinstance(friends, list) else ()
+        blocked = preferences.get('online_blocked')
+        self.online_blocked = tuple(item for item in blocked[-150:] if isinstance(item, str)) if isinstance(blocked, list) else ()
         app.title(APP_NAME)
         # Sizes are written for 96 dpi and follow the screen's scaling (1.0 on Windows), never beyond the room of the screen it opens
         # on (the work area, taskbar excluded): centred there, title bar and bottom on the screen (dialogs.place_window). Every window
         # is checked again once shown (watch_windows).
         room_width, room_height = screen_room(app)
         place_window(app, fit_screen(app, 1120, room_width), fit_screen(app, 940, room_height))
-        app.minsize(fit_screen(app, 1060, room_width), fit_screen(app, 640, room_height))
+        app.minsize(fit_screen(app, 1060, room_width), fit_screen(app, LEAST_HEIGHT, room_height))
         watch_windows(app)
         load_fonts()
         self.ui_font = family(self.language)
         # Rounded corners (Options, read at start: the skin is made once per window): off draws the theme's plain rectangles.
         self.rounded_at_start = preferences.get('rounded_corners', rounded_default()) is not False
         self.rounded_corners = tk.BooleanVar(value=self.rounded_at_start)
+        # « Internet warning » (Options, Arthur, 7 Dec 2026): the Multiplayer window's three warnings before Internet; on by
+        # default, so a new player sees them; off, choosing Internet goes straight on
+        self.internet_warning = tk.BooleanVar(value=preferences.get('internet_warning') is not False)
         # The colour theme (Options): themes.py applied it when the interface modules were imported, so what is saved now only
         # shows at the next start; the variable holds the preset's name.
         self.theme = tk.StringVar(value=themes.current)
@@ -246,6 +260,12 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.start_front_end_fullscreen = tk.BooleanVar(value=preferences.get('start_front_end_fullscreen') is True)
         # The front-end's actions menu: a wheel around the chosen row (the default) or the whole list (front_end_menu.py).
         self.front_end_menu = tk.StringVar(value='list' if preferences.get('front_end_menu') == 'list' else 'wheel')
+        size = preferences.get('help_window_size')        # the Help window's size the player set (gui_window.show_help)
+        self.help_size = (tuple(int(v) for v in size) if isinstance(size, (list, tuple)) and len(size) == 2
+                          and all(isinstance(v, int) and 100 <= v <= 10000 for v in size) else None)
+        # « Pad light » (HOST_KIT D61): a DualShock 4's or a DualSense's light in the front-end, copied into the games' settings.
+        from .paths import pad_light_choice
+        self.pad_light = tk.StringVar(value=pad_light_choice(preferences))
         saved_check = preferences.get('last_update_check')
         self.last_update_check = (saved_check if isinstance(saved_check, (int, float))
                                   and not isinstance(saved_check, bool) else None)
@@ -388,8 +408,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         body.bind('<Configure>', self.draw_background)
         body.pack(fill='both', expand=True)
         body.columnconfigure(0, weight=1)
-        body.rowconfigure(1, weight=4, minsize=100)
-        body.rowconfigure(7, weight=2, minsize=52)
+        self.body_rows_queue()              # row 1, the queue area (the left panel, the list over the log), takes the height
         toolbar = ttk.Frame(body)
         self.toolbar = toolbar
         toolbar.grid(row=0, column=0, sticky='ew', padx=EDGE, pady=(16, 10))
@@ -419,18 +438,26 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.icon_button(self.queue_actions, 'clear', 'tip_clear', self.clear, 'clear').pack(side='left', padx=(6, 0))
         # One button for both views, right after the visible view's buttons:
         # the same as recompiling at closing, for games with new paths only.
+        # Open folder (Arthur, 6 Dec 2026, U3): at the top in both modes, just left of New paths, always the same games folder.
+        self.open_folder_button = self.icon_button(toolbar, 'open_folder', 'tip_open_folder', self.open_output, 'folder',
+                                                   managed=False)
+        self.open_folder_button.pack(side='left', padx=(12, 0))
         self.new_paths_buttons = []
-        self.new_paths_button(toolbar).pack(side='left', padx=(12, 0))
+        self.new_paths_button(toolbar).pack(side='left', padx=(8, 0))
         # Pictures only, with their hover hints, so the bar fits every language; the right-hand end, from the edge:
         # a problem report (an account needed, like the one of the Help window), then the rarely used buttons. (The
         # ROM count moved to the middle of the status line, 20 Nov 2026.)
         self.report_button = self.icon_button(toolbar, 'report_title', 'tip_report_problem',
                                               lambda: self.report_problem('manual'), 'report', managed=False)
+        self.plain_picture(self.report_button, 'report')       # a plain pictogram with no frame, never the accent (U2)
+        # The right-hand group stands against the window's edge (the toolbar's own margin, as Play on the left), with the
+        # same small gap of 8 between all its pictures (Arthur, 7 Dec 2026): the frameless report button has no side padding
+        # (Plain.Toolbar.TButton), its picture's own margin of 5 and these 3 make the 8 its framed neighbours show.
         if SENDING_AVAILABLE:
-            self.report_button.pack(side='right', padx=(0, 12))
+            self.report_button.pack(side='right')
         self.credits_button = self.button(toolbar, self.tr('credits'), self.show_credits, 'tip_credits')
         self.credits_button.configure(compound='image')
-        self.credits_button.pack(side='right', padx=(0, 12))
+        self.credits_button.pack(side='right', padx=(0, 3 if SENDING_AVAILABLE else 0))
         # Help: how Retro-Recomp works, left of the credits and information.
         # A picture like the others of the row (smooth, gui_icons); its text stays « ? » for the screen reader.
         self.help_button = ttk.Button(toolbar, text='?', style='Toolbar.TButton', command=self.show_help)
@@ -449,7 +476,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.options_button = self.icon_button(toolbar, 'options', 'tip_options', self.show_options, 'options')
         self.options_button.pack(side='right', padx=(0, 8))
         # Shared discoveries: visible beside the queue and the collection (a brain; the menu opens under it).
-        self.knowledge_button = self.icon_button(toolbar, 'knowledge', 'tip_knowledge', self.knowledge_menu, 'network')
+        self.knowledge_button = self.icon_button(toolbar, 'knowledge', 'tip_knowledge', self.knowledge_menu, 'book_in')
         self.knowledge_button.pack(side='right', padx=(0, 8))
         # The community's Discord server, in the web browser: left of Knowledge (Arthur's placement, 21 Nov 2026).
         self.discord_button = self.icon_button(toolbar, 'discord', 'tip_discord', self.open_discord, 'discord', managed=False)
@@ -463,9 +490,13 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.front_end_button_create(self.toolbar_centre, toolbar).pack(side='left')
         # Multiplayer: host or join a room (gui_multiplayer), right of the front-end.
         self.multiplayer_button_create(self.toolbar_centre).pack(side='left', padx=(8, 0))
+        # « Visible » (M1), right of Multiplayer: this PC can be found and called on the local network; off at every start.
+        self.visible_switch_create(self.toolbar_centre).pack(side='left', padx=(6, 0))
 
-        table_frame = ttk.Frame(body)
-        table_frame.grid(row=1, column=0, sticky='nsew', padx=EDGE)
+        list_pane = self.queue_area_create(body)
+        self.video_box_create(self.side_panel)      # the selected game's video timing, at the foot of the left panel (gui_panel)
+        table_frame = ttk.Frame(list_pane)
+        table_frame.pack(fill='both', expand=True)
         self.table = ttk.Treeview(table_frame, columns=('title', 'system', 'video', 'size', 'cover', 'status'), show='headings', selectmode='extended', height=3)
         for key, width in (('title', 350), ('system', 125), ('video', 115), ('size', 70), ('cover', 100), ('status', 210)):
             self.table.heading(key, command=lambda column=key: self.sort_queue(column))    # gui_queue: click to sort
@@ -480,7 +511,6 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.hint(self.table, 'tip_table')
         scrollbar.pack(side='right', fill='y')
         self.table.bind('<<TreeviewSelect>>', lambda event: self.selection_changed())
-        self.table.bind('<Double-1>', lambda event: self.play())
         self.table.bind('<Button-3>', self.queue_menu)
         self.table.bind('<Delete>', lambda event: self.remove_selected())
         self.table.bind('<Control-a>', lambda event: (self.select_all_rows(), 'break')[1])
@@ -498,68 +528,37 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.update_empty_state()
         self.table.bind('<Configure>', self.layout_empty_state, add='+')
 
-        selection = ttk.Frame(body)
-        selection.grid(row=2, column=0, sticky='ew', padx=EDGE, pady=(8, 12))
-        # Pictures only, with their hints (the text stays set on each button).
-        self.cover_button = self.icon_button(selection, 'choose_cover', 'tip_choose_cover', self.choose_cover,
-                                             'cover_choose')
-        self.cover_button.pack(side='left')
-        self.auto_cover_button = self.icon_button(selection, 'auto_cover', 'tip_auto_cover', self.automatic_cover,
-                                                  'cover_auto')
-        self.auto_cover_button.pack(side='left', padx=8)
-        self.play_button = self.icon_button(selection, 'play', 'tip_play', self.play, 'play_game', managed=False)
-        self.play_button.configure(state='disabled')
-        self.play_button.pack(side='left')
-        # The video timing: a small screen in front of its list, carrying the hint the word used to.
-        self.video_icon = gui_icons.pixel_picture(app, 'screen', COLORS['muted'])   # kept: Tk drops a picture nobody holds
-        self.video_label = ttk.Label(selection, text=self.tr('video_timing'), compound='image', image=self.video_icon)
-        self.name_picture(self.video_label, 'video_timing')
-        self.video_label.pack(side='left', padx=(18, 6))
-        self.hint(self.video_label, 'tip_video_timing', 'video_timing')
-        self.video_name = tk.StringVar(value=self.tr('auto'))
-        self.video_field = ttk.Combobox(selection, textvariable=self.video_name,
-                                        values=(self.tr('auto'), 'PAL', 'NTSC'), width=8, state='disabled')
-        self.video_field.pack(side='left')
-        self.video_field.bind('<<ComboboxSelected>>', self.change_video)
         self.controls.append(self.video_field)
-        self.hint(self.video_field, 'tip_video_timing')
-        self.memory_button = self.icon_button(selection, 'memory', 'tip_memory', self.show_library, 'memory_chip',
-                                              managed=False)
-        self.memory_button.pack(side='right')
-        # The detail row: the selected game's line, and on its right the queue's counter (place_queue_pill).
-        self.detail_row = ttk.Frame(body)
-        self.detail_row.grid(row=3, column=0, sticky='ew', padx=EDGE, pady=(0, 12))
-        ttk.Label(self.detail_row, textvariable=self.detail, style='Muted.TLabel', wraplength=850).pack(
-            side='left', fill='x', expand=True)
-        self.queue_pill_create(body)
 
-        actions = ttk.Frame(body)
-        actions.grid(row=4, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
-        # Pictures only (the text stays set on each button, its hint starts with it): every row of the queue against
-        # the selected rows, gold for the main one.
-        self.start_button = self.icon_button(actions, 'start', 'tip_start', self.start, HERO_CONVERT, managed=False,
-                                             hero=True)
-        self.start_button.pack(side='left')
-        self.selected_button = self.icon_button(actions, 'start_selected', 'tip_start_selected',
-                                                lambda: self.start(selected=True), 'convert_selected', managed=False)
+        # The left panel's big drawn buttons (Arthur's sheet 01 C): every row of the queue against the selected rows, then Stop and
+        # Retry. Their word is drawn under their picture (gui_panel.panel_faces_update); the hint keeps the full name.
+        panel = self.side_panel
+        self.start_button = self.icon_button(panel, 'start', 'tip_start', self.start, 'convert_fan', managed=False, hero=True)
+        self.start_button.configure(style='Convert.Toolbar.TButton')
+        self.selected_button = self.icon_button(panel, 'start_selected', 'tip_start_selected',
+                                                lambda: self.start(selected=True), 'convert_one', managed=False, hero=True)
         self.selected_button.configure(state='disabled')
-        self.selected_button.pack(side='left', padx=(8, 0))
-        self.stop_button = self.icon_button(actions, 'stop', 'tip_stop', self.stop, 'stop', managed=False)
+        # Pause (U13, 7 December 2026): the running conversions wait, their memory kept, and go on at once (conversion_pause).
+        self.pause_button = self.icon_button(panel, 'pause_word', 'tip_pause', self.toggle_pause, 'pause', managed=False)
+        self.pause_button.configure(state='disabled')
+        for hint in self.tooltips:
+            if hint.widget is self.pause_button:     # its hint follows what a click does
+                hint.text = lambda: (self.tr('resume_word') + '\n' + self.tr('tip_resume') if self.conversions_paused()
+                                     else self.tr('pause_word') + '\n' + self.tr('tip_pause'))
+        self.stop_button = self.icon_button(panel, 'stop', 'tip_stop', self.stop, 'stop', managed=False)
         self.stop_button.configure(state='disabled')
-        self.stop_button.pack(side='left', padx=8)
         # Retry: the rows that failed or were stopped, as one more batch.
-        self.retry_button = self.icon_button(actions, 'retry', 'tip_retry', self.retry_failed, 'retry_failed',
-                                             managed=False)
+        self.retry_button = self.icon_button(panel, 'retry', 'tip_retry', self.retry_failed, 'retry_failed', managed=False)
         self.retry_button.configure(state='disabled')
-        self.retry_button.pack(side='left')
-        open_button = self.icon_button(actions, 'open_folder', 'tip_open_folder', self.open_output, 'folder',
-                                       managed=False)
-        open_button.pack(side='right')
-        self.progress = ttk.Progressbar(body, mode='determinate')
-        self.progress.grid(row=5, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
-        ttk.Label(body, textvariable=self.status, wraplength=850).grid(row=6, column=0, sticky='ew', padx=EDGE, pady=(0, 8))
-        log_frame = tk.Frame(body, bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['border'])
-        log_frame.grid(row=7, column=0, sticky='nsew', padx=EDGE)
+        for button, word in ((self.start_button, 'start_all_word'), (self.selected_button, 'start_word'),
+                             (self.pause_button, 'pause_word'), (self.stop_button, 'stop'), (self.retry_button, 'retry_word')):
+            self.name_picture(button, word)
+        self.panel_buttons_create()
+        self.panel_faces_update()
+        # The log (the terminal), under the handle that moves the split (gui_panel.log_pane_create), never folded.
+        log_pane = self.log_pane_create(self.queue_split)
+        log_frame = tk.Frame(log_pane, bg=COLORS['field'], highlightthickness=1, highlightbackground=COLORS['border'])
+        log_frame.pack(fill='both', expand=True)
         self.log = tk.Text(log_frame, height=2, font=(mono_family(self.app), 9), bg=COLORS['field'],
                            fg=COLORS['muted'], relief='flat', padx=10, pady=9,
                            state='disabled', wrap='word', insertbackground=COLORS['gold'])
@@ -569,7 +568,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         self.log.pack(side='left', fill='both', expand=True)
         # A thin status line: one row of small text, tight margins, so the
         # queue and the log keep the height.
-        footer = ttk.Frame(body)
+        footer = self.footer_bar = ttk.Frame(body)
         footer.grid(row=8, column=0, sticky='ew', padx=EDGE, pady=(4, EDGE - 2))
         status_dot = self.status_dot = tk.Canvas(footer, width=8, height=STATUS_MARK, bg=COLORS['background'],
                                                  highlightthickness=0)
@@ -585,7 +584,7 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         for x, y, size in ((9, 6, 6), (0, 0, 7)):
             squares.create_rectangle(x, y, x + size, y + size, fill=COLORS['gold'], outline='')
         squares.pack(side='right')
-        self.version_label = ttk.Label(footer, text=f'v{__version__} · {PLATFORMS[self.platform_id]}',
+        self.version_label = ttk.Label(footer, text=f'v{version_text()} · {PLATFORMS[self.platform_id]}',
                                        style='Muted.TLabel', font=(self.ui_font, 8), padding=0)
         self.version_label.pack(side='right', padx=(0, 10))
         self.tagline = ttk.Label(footer, text=self.tr('tagline'), style='Muted.TLabel',
@@ -624,13 +623,14 @@ class Application(WindowMixin, QueueMixin, ConversionMixin, CollectionMixin, Upd
         return tr(key, self.language, **values)
 
     def close(self):
-        if self.updating:
-            messagebox.showinfo(APP_NAME, self.tr('wait_update'))
+        if not self.update_may_close():
             return
         if self.busy:
             # A recompile chosen on the closing card runs to its end first;
             # otherwise closing means stopping now, once confirmed.
-            if not self.closing_after_recompile and not self.cancel.is_set() and not self.stop():
+            if self.closing_after_recompile:
+                self.resume_conversions()       # the recompile chosen on the closing card runs to its end: never paused
+            elif not self.cancel.is_set() and not self.stop():
                 return
             self.close_when_idle = True
             return
@@ -724,117 +724,50 @@ def serve_instance(server, application):
     threading.Thread(target=listen, daemon=True, name='retro-recomp-instance').start()
 
 
-def close_splash():
-    """The start-up picture shown by the packaged converter while it unpacks."""
-    try:
-        import pyi_splash
-        if pyi_splash.is_alive():
-            pyi_splash.close()
-    except Exception:
-        pass
+from .splash import (  # noqa: F401  (the start-up picture, its names kept here for the tools and tests that use them)
+    SPLASH_BACK, SPLASH_BOUNCE, SPLASH_CART_TOP, SPLASH_GOLD, SPLASH_RING, SPLASH_RING_TOP, SPLASH_SIZE, SPLASH_STEPS,
+    SPLASH_TEXT_TOP, SPLASH_WORD_TOP, StartupSplash, close_splash, splash_bounce, startup_picture)
 
 
-SPLASH_STEPS = 4
-SPLASH_KEY = '#ff00ff'   # Windows: the colour the start-up window shows as transparent
-
-
-def startup_picture(step, text, version, transparent, language='en'):
-    """The start-up picture: the logo with its own outline, gold segments that
-    light up one by one, the current step and the version. The packaged
-    converter's unpacking picture (tools/build_splash.py) is step 1 of it.
-    Where the window can be transparent (Windows), edges are kept sharp: a
-    pixel is either fully shown or keyed out, so no tinted fringe appears."""
-    from PIL import Image, ImageDraw, ImageFont
-    gold = (212, 167, 55, 255)
-    width, height = 300, 290
-    image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(image)
-    if not transparent:   # Linux: no transparent windows, a dark card instead
-        draw.rounded_rectangle((0, 0, width - 1, height - 1), 22, fill=(24, 24, 24, 255), outline=gold, width=2)
-    logo = Image.open(ASSETS / 'assets/Retro-Recomp-icon-256.png').convert('RGBA').resize((230, 230), Image.LANCZOS)
-    image.alpha_composite(logo, ((width - 230) // 2, 8))
-    left, top, segment, gap = 60, 226, 40, 6
-    for index in range(SPLASH_STEPS):
-        if index < step or not transparent:
-            x = left + index * (segment + gap)
-            draw.rounded_rectangle((x, top, x + segment, top + 5), 2, fill=gold if index < step else (70, 70, 70, 255))
-    face = 'SC' if language_code(language) == 'zh' else 'JP'
-    font = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 13)
-    if text:
-        draw.text((width // 2, top + 20), text, font=font, fill=(235, 235, 235, 255), anchor='mm')
-    small = ImageFont.truetype(str(ASSETS / f'assets/RetroRecomp-UI-{face}.otf'), 12)
-    draw.text((width // 2, top + 40), 'v' + version, font=small, fill=(196, 158, 62, 255), anchor='mm')
-    if transparent:
-        # Half-covered pixels are laid on the dark logo colour and made opaque.
-        dark = Image.new('RGBA', image.size, (20, 20, 20, 255))
-        solid = Image.alpha_composite(dark, image)
-        mask = image.getchannel('A').point(lambda alpha: 255 if alpha >= 110 else 0)
-        image = Image.new('RGBA', image.size, (0, 0, 0, 0))
-        image.paste(solid, (0, 0), mask)
-    return image
-
-
-class StartupSplash:
-    """The start-up window once Python runs: the same picture as the unpacking
-    one, its segments moving on while the interface loads."""
-    def __init__(self, app, language):
-        self.app, self.language = app, language
-        self.transparent = os.name == 'nt'
-        window = self.window = tk.Toplevel(app)
-        window.overrideredirect(True)
-        window.attributes('-topmost', True)
-        background = SPLASH_KEY if self.transparent else '#000000'
-        window.configure(bg=background)
-        if self.transparent:
-            window.attributes('-transparentcolor', SPLASH_KEY)
-        self.canvas = tk.Canvas(window, width=300, height=290, bg=background, highlightthickness=0, borderwidth=0)
-        self.canvas.pack()
-        left, top, right, bottom = work_area(app)          # the screen it opens on, taskbar excluded
-        window.geometry(f'300x290+{(left + right - 300) // 2}+{(top + bottom - 290) // 2}')
-
-    def step(self, step, key):
-        from PIL import ImageTk
-        picture = startup_picture(step, tr(key, self.language), __version__, self.transparent, self.language)
-        self.photo = ImageTk.PhotoImage(picture, master=self.window)
-        self.canvas.delete('all')
-        self.canvas.create_image(0, 0, image=self.photo, anchor='nw')
-        self.window.update()
-
-    def close(self):
-        try:
-            self.window.destroy()
-        except tk.TclError:
-            pass
-
-
-def launch(update_error: str | None = None):
+def launch(update_error: str | None = None, early=None):
+    """The window. `early` (splash.EarlyStart): Tk's root and the moving picture RetroRecomp.py opened before the converter was
+    imported, taken over here; without it, both are made here, as before."""
     from .updater import use_installed_tools
     use_installed_tools()
     server = claim_instance()
     if server is None:
+        if early:
+            early.close()
         close_splash()
         return
-    set_converter_identity()
-    load_fonts()
-    # The class name is what Linux desktops match the launcher's
-    # StartupWMClass against, to stop their "starting" cursor.
-    # A Tk variable or image freed in a batch or download thread is released on this thread instead (no Tcl abort).
-    from . import tk_threads
-    tk_threads.install()
-    app = tk.Tk(className='Retro-Recomp')
-    app.withdraw()
-    tk_threads.keep_draining(app)
-    splash = None
-    try:
-        splash = StartupSplash(app, load_preferences().get('language', 'en'))
-        splash.step(2, 'splash_starting')
-    except Exception:
+    if early:
+        app, splash = early.root, (None if early.splash.closed else early.splash)
+    else:
+        set_converter_identity()
+        load_fonts()
+        # The class name is what Linux desktops match the launcher's
+        # StartupWMClass against, to stop their "starting" cursor.
+        # A Tk variable or image freed in a batch or download thread is released on this thread instead (no Tcl abort).
+        from . import tk_threads
+        tk_threads.install()
+        app = tk.Tk(className='Retro-Recomp')
+        app.withdraw()
+        tk_threads.keep_draining(app)
         splash = None
-    # Our own picture is up at the same place: the unpacking one can go.
-    close_splash()
+        try:
+            splash = StartupSplash(app, load_preferences().get('language', 'en'))
+            splash.step(2, 'splash_starting')
+        except Exception:
+            splash = None
+        # Our own picture is up at the same place: the unpacking one can go.
+        close_splash()
     if splash:
         splash.step(3, 'splash_interface')
+        from . import splash_tick
+        splash_tick.start(splash.beat)     # the cartridge bounces while the window builds (each import, skin picture, icon)
     application = Application(app)
+    if splash:
+        splash_tick.stop()
     if server:
         serve_instance(server, application)
     roms = ROOT / 'ROMS'
@@ -845,12 +778,20 @@ def launch(update_error: str | None = None):
     application.fetch_announcement()
     # A few seconds after the window opens, never before: the look for something new.
     app.after(4000, application.startup_update_check)
+    app.after(8000, application.clean_update_leftovers)
+    app.after(6000, application.send_kept_reports)      # problem reports the service could not take earlier
     if update_error:
         app.after(200, lambda: messagebox.showerror(APP_NAME,
             application.tr('update_failed', error=update_error)))
     if splash:
         splash.step(4, 'splash_ready')
+        splash.loop()                       # Tk's loop runs from here: a timer moves it
         app.after(250, lambda: (splash.close(), app.deiconify()))
     else:
         app.deiconify()
-    app.mainloop()
+    try:
+        app.mainloop()
+    finally:
+        # U13: a pause never outlives the window, whatever ended its loop (an exception included; atexit covers the rest)
+        from .conversion_pause import resume_all
+        resume_all()

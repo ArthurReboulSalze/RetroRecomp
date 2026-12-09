@@ -234,7 +234,8 @@ equal those of the same disk as plain sectors. With the fix the flux and the sec
 Player 1 plays the ST's joystick port (the port games read by default): the arrows, W for the fire button (Button A) and X for
 Button B (an ST joystick has one button, so B does nothing in most games), Enter for Start; or a gamepad (the first one
 plugged is player 1). Player 2 plays the other port, the one the mouse uses (a two-player game reads it): the second keys
-of the options, or a second gamepad. F1 is the help, F2 the options, F8 and F9 save and load a quick state, F11 pauses.
+of the options, or a second gamepad. F1 to F10 are the Atari's own keys; Ctrl+F1 is the help, Ctrl+F2 (or F12) the options, Ctrl+F8 and Ctrl+F9 save and load a quick state, F11 pauses
+(Arthur, 6 December 2026: every Retro-Recomp shortcut of a computer is under Ctrl).
 Ctrl+Alt+K gives the whole keyboard to the Atari (to type a protection's word); Ctrl+Alt+M or a middle click lets the mouse go;
 Ctrl+Alt+Page Up and Page Down change the disk in drive A: the game's disks, then the blank save disk (section 5, Saves).
 

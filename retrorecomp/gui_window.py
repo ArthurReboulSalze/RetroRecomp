@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 import tkinter as tk
 import webbrowser
 from tkinter import font as tkfont, messagebox, ttk
 
-from . import __version__, online
+from . import __version__, version_text, online
 from .batch import system_output
 from .paths import ASSETS, APP_NAME, save_preferences, save_game_language
 from .i18n import STRINGS, tr
@@ -23,17 +24,17 @@ from .rounded_skin import skin_of
 from .dialogs import center_dialog, fit_screen, screen_room, fit_size
 from . import gui_icons   # registers the toolbar's and the queue's pictures in ICON_PATHS
 from .gui_icons import GLYPHS, HERO_CONVERT, glyph_picture, hero_picture
-from .gui_common import (EDGE, HELP_URL, MULTIPLAYER_URL, PLATFORMS, PROFILES, SENDING_AVAILABLE, UPSTREAM_CREDITS,
-                         UPSTREAM_CREDIT_NOTES, UPX_SOURCE_URL)
+from .gui_common import (CONTRIBUTORS, EDGE, FAQ_FALLBACK_URL, HELP_URL, MULTIPLAYER_URL, PLATFORMS, PROFILES, SENDING_AVAILABLE,
+                         UPSTREAM_CREDITS, UPSTREAM_CREDIT_NOTES, UPX_SOURCE_URL)
 from .gui_drawing import (
     HATCH_SPACING, HEADER_HEIGHT, PIN_SIZE, PORTRAIT_SIZE, badges_width, draw_badges, draw_pin, draw_styled_text,
     BADGE_COLOR, header_theme, name_colours, _scaled_photo, _tint, _toolbar_styles,
 )
 from . import tk_later
 
+LEAST_HEIGHT = 530             # the main window's least height, 96 dpi (was 640; Arthur, 7 December 2026)
+HELP_SCREEN_SHARE = 0.6        # the Help window's height at most, of the screen's usable height (Arthur, 7 December 2026)
 
-# The help is a dark scene whatever the theme ('#141414', cards '#202020'): its text reads there (themes.scene_ink, from ink_on).
-HELP_INK = themes.scene_ink('#141414', '#202020')
 
 class WindowMixin:
     """The main window: header, background, buttons, language, help, credits and legal notices."""
@@ -45,7 +46,12 @@ class WindowMixin:
         # window's edge off it.
         room_width, room_height = screen_room(app)
         width = min(max(fit_screen(app, 1060, room_width), self.toolbar.winfo_reqwidth() + 72), room_width)
-        app.minsize(width, fit_screen(app, 640, room_height))
+        app.minsize(width, self.least_height())
+
+    def least_height(self):
+        """The window's least height: LEAST_HEIGHT (Arthur, 7 December 2026: about 17 % under the former 640), scaled, never beyond
+        the screen's room. On the way down the left panel's tip goes first, then the log gives way (gui_panel.TALL_AREA)."""
+        return fit_screen(self.app, LEAST_HEIGHT, screen_room(self.app)[1])
 
     def layout_empty_state(self, event):
         # Keep the empty-list hint below the heading even on small screens.
@@ -270,7 +276,7 @@ class WindowMixin:
         self.language_name.set(language_name(self.language))
         self.system_field.configure(values=self.system_choices())
         self.system_name.set(self.system_display())
-        self.version_label.configure(text=f'v{__version__} · {PLATFORMS[self.platform_id]}')
+        self.version_label.configure(text=f'v{version_text()} · {PLATFORMS[self.platform_id]}')
         self.header.itemconfigure(self.brand_tagline, text=self.tr('brand_tagline'))
         self.board_button.configure(text=self.tr('leaderboard'))
         self.render_player()
@@ -314,6 +320,8 @@ class WindowMixin:
                 widget.configure(text=self.tr(key))
             except tk.TclError:
                 pass
+        self.panel_faces_update()           # the panel buttons' words are drawn in their pictures
+        self.visible_switch.configure(text=self.tr('mp_visible'))
         # After the fonts followed the language: the fields keep room for their longest entry.
         self.size_header_fields()
         self.layout_header()
@@ -375,12 +383,14 @@ class WindowMixin:
 
     def decorate_button(self, button, symbol, primary=False, accent=False, hero=False, feature=False):
         """The picture of `symbol` on `button`: dark on the gold primary buttons, gold on the accent ones (the toolbar's
-        Multiplayer and Front-end), light on the others; a hero button (the main one of a row) has a larger, thicker one."""
+        Multiplayer and Front-end) and on Convert, light on the others; a hero button (the main one of a row) has its own
+        drawing. Since 3 December 2026 (Arthur: « l'orange nuit à la compréhension ») Add ROMs and Play game are drawn as the
+        other buttons, a light picture on the dark face: gold is Convert's alone."""
         key = (symbol, 'hero') if hero else (symbol, 'feature') if feature else (symbol, 'accent') if accent else (symbol, primary)
         if key not in self.button_images:
             # Convert is gold line art on its dark face (Arthur's mock-up, 20 Nov 2026), the other heroes dark on the gold;
             # Help keeps the accent its « ? » always had (29 Nov 2026).
-            colour = (COLORS['gold'] if accent or symbol in (HERO_CONVERT, 'help') else COLORS['gold_text'] if primary or hero
+            colour = (COLORS['gold'] if accent or symbol in (HERO_CONVERT, 'convert_fan', 'help') else COLORS['gold_text'] if primary
                       else COLORS['text'])
             if feature:
                 # Front-end and Multiplayer, in the middle of the bar (Arthur, 20 Nov 2026: « un peu plus grands »): their
@@ -411,6 +421,23 @@ class WindowMixin:
         normal, disabled = self.button_images[key]
         button.configure(image=(normal, 'disabled', disabled), compound='left')
 
+    def plain_picture(self, button, symbol):
+        """A button that is only its pictogram, with no frame (Report a problem, Arthur 6 Dec 2026): the discreet grey of the
+        window's small texts at rest, the text colour under the pointer, never the accent."""
+        button.configure(style='Plain.Toolbar.TButton')
+        if skin_of(button):
+            skin_of(button).restyle(button)       # a style set after the widget was built is skinned here
+        key = (symbol, 'plain')
+        if key not in self.button_images:
+            self.button_images[key] = (glyph_picture(self.app, symbol, COLORS['muted']),
+                                       glyph_picture(self.app, symbol, COLORS['disabled']))
+            self.button_images[(symbol, 'plain-lit')] = (glyph_picture(self.app, symbol, COLORS['text']),
+                                                         self.button_images[key][1])
+        (rest, disabled), (lit, _) = self.button_images[key], self.button_images[(symbol, 'plain-lit')]
+        button.configure(image=(rest, 'disabled', disabled), compound='image')
+        button.bind('<Enter>', lambda event: button.configure(image=(lit, 'disabled', disabled)), add='+')
+        button.bind('<Leave>', lambda event: button.configure(image=(rest, 'disabled', disabled)), add='+')
+
     def button(self, parent, text, command, tip, primary=False):
         """A text button with its picture and its hover hint `tip` (a key of
         the strings: the hint follows the interface language)."""
@@ -420,7 +447,7 @@ class WindowMixin:
         button = ttk.Button(parent, text=text, command=command, style=style)
         symbol = {'choose_roms': 'folder', 'choose_directory': 'add_folder',
                   'remove_selected': 'remove', 'clear': 'clear', 'check_updates': 'download',
-                  'show_options': 'options', 'show_credits': 'info', 'knowledge_menu': 'network',
+                  'show_options': 'options', 'show_credits': 'info', 'knowledge_menu': 'book_in',
                   'choose_cover': 'image', 'automatic_cover': 'auto'}.get(command.__name__)
         if symbol:
             self.decorate_button(button, symbol, primary)
@@ -439,11 +466,11 @@ class WindowMixin:
         """A toolbar button showing only its picture; its hint starts with
         its name (the text stays set on the widget). Managed buttons follow
         set_controls like the others; an accent button has a gold picture
-        and border, a primary one is gold with a dark picture, a hero one (the main button of a row: Convert /
-        regenerate, Play game of Compiled Games) is gold too and larger than the others, with a larger picture."""
+        and border, a primary one is gold with a dark picture. A hero one (the main button of a row: Convert / regenerate,
+        Add ROMs, Play game of Compiled Games) has its own drawing; only Convert keeps a gold frame, the others are the plain
+        dark button of the row with a light picture (Arthur, 3 December 2026)."""
         button = ttk.Button(parent, text=self.tr(name), command=command,
-                            style='Convert.Toolbar.TButton' if hero and symbol == HERO_CONVERT else
-                            'Hero.Toolbar.Primary.TButton' if hero else
+                            style='Convert.Toolbar.TButton' if hero and symbol in (HERO_CONVERT, 'convert_fan') else
                             'Feature.Toolbar.TButton' if accent else
                             'Toolbar.Primary.TButton' if primary else 'Toolbar.TButton')
         self.decorate_button(button, symbol, primary=primary, accent=accent, hero=hero)
@@ -453,49 +480,6 @@ class WindowMixin:
             self.controls.append(button)
         self.hint(button, tip, name)
         return button
-
-    # --- the queue's counter (a pill on the detail row) ----------------------------------------------------------
-
-    def queue_pill_create(self, parent):
-        """The counter: a small rounded pill with a stack picture and « 4 in queue » (gui_conversion.update_queue_pill
-        writes it from the running line and the front-end's box-art searches). Hidden while it has nothing to say."""
-        self.queue_pill_text = ''
-        # 14 px, smooth (gui_icons.PICTURES); kept: Tk drops an unheld picture
-        self.queue_pill_icon = gui_icons.pixel_picture(self.app, 'queue_stack', COLORS['gold'])
-        self.queue_pill_font = tkfont.Font(family=self.ui_font, size=9)
-        self.queue_pill = tk.Canvas(parent, height=1, width=1, bg=COLORS['background'], highlightthickness=0,
-                                    borderwidth=0)
-
-    def place_queue_pill(self):
-        """Where the counter stands, in one place so that it can move: right-aligned on the detail row (row 3 of the
-        body), between Game memory (row 2) and Open folder (row 4), both on the right."""
-        self.queue_pill.pack(in_=self.detail_row, side='right', anchor='n', padx=(12, 0))
-
-    def show_queue_pill(self, text):
-        """Draw the counter with `text`, or hide it for an empty text; nothing is redrawn when the text is the same."""
-        pill = getattr(self, 'queue_pill', None)
-        if pill is None or text == self.queue_pill_text:
-            return
-        self.queue_pill_text = text
-        if not text:
-            pill.pack_forget()
-            return
-        icon = self.queue_pill_icon.width()
-        height = max(icon, self.queue_pill_font.metrics('linespace')) + 6
-        width = 8 + icon + 5 + self.queue_pill_font.measure(text) + 10
-        pill.configure(width=width, height=height)
-        pill.delete('all')
-        # A rounded pill: the usual smoothed polygon with doubled points (no picture file, the theme's colours).
-        x1, y1, x2, y2, r = 0, 0, width - 1, height - 1, height / 2
-        points = (x1 + r, y1, x1 + r, y1, x2 - r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y1 + r, x2, y2 - r,
-                  x2, y2 - r, x2, y2, x2 - r, y2, x2 - r, y2, x1 + r, y2, x1 + r, y2, x1, y2, x1, y2 - r,
-                  x1, y2 - r, x1, y1 + r, x1, y1 + r, x1, y1)
-        pill.create_polygon(points, smooth=True, fill=COLORS['button'], outline=COLORS['subtle_border'])
-        pill.create_image(8, height // 2, image=self.queue_pill_icon, anchor='w')
-        pill.create_text(8 + icon + 5, height // 2, text=text, anchor='w', font=self.queue_pill_font,
-                         fill=COLORS['text'])
-        if not pill.winfo_manager():
-            self.place_queue_pill()
 
     def name_picture(self, widget, name):
         """Remember that `widget` shows only a picture and that its text is the string `name`, which refresh_language
@@ -530,7 +514,7 @@ class WindowMixin:
             return
 
         from .credits_demo import CreditsDemo
-        self.credits_demo = CreditsDemo(self, UPSTREAM_CREDITS, UPSTREAM_CREDIT_NOTES)
+        self.credits_demo = CreditsDemo(self, UPSTREAM_CREDITS, UPSTREAM_CREDIT_NOTES, CONTRIBUTORS)
 
     def show_legal_notices(self):
         """Show the complete bundled licenses without creating sidecar files."""
@@ -553,7 +537,8 @@ class WindowMixin:
         row.pack(fill='both', expand=True)
         listing = tk.Listbox(row, width=29, exportselection=False, bg=COLORS['panel'],
                              fg=COLORS['text'], selectbackground=COLORS['border'],
-                             selectforeground='#ffffff', relief='flat',
+                             selectforeground='#ffffff' if themes.contrast_ratio('#ffffff', COLORS['border']) >= 4.5 else COLORS['text'],
+                             relief='flat',
                              highlightthickness=1, highlightbackground=COLORS['panel'], highlightcolor=COLORS['gold'],
                              font=(self.ui_font, 10))
         listing.pack(side='left', fill='y', padx=(0, 10))
@@ -615,25 +600,47 @@ class WindowMixin:
         setattr(self, name, None)
         return False
 
+    def open_faq(self):
+        """The FAQ in the web browser: the site's page in the interface language when it answers (a quick look, off the window's
+        thread), else docs/FAQ.md on GitHub."""
+        address = online.site_page('faq', self.language)
+        def check():
+            target = FAQ_FALLBACK_URL
+            if address:
+                try:
+                    import urllib.request
+                    request = urllib.request.Request(address, method='HEAD', headers={'User-Agent': 'Retro-Recomp'})
+                    with urllib.request.urlopen(request, timeout=4) as answer:
+                        if answer.status == 200:
+                            target = address
+                except Exception:
+                    pass
+            try:
+                self.app.after(0, lambda: webbrowser.open_new_tab(target))
+            except Exception:
+                pass
+        threading.Thread(target=check, daemon=True).start()
+
     def help_multiplayer(self, parent, card, tile, background):
         """Help's Multiplayer card (Arthur, 20 Nov 2026): the same game in the same version, the three ways to meet (the local
         network, the Internet, a VPN between friends), the controller modes under the Multiplayer window's own names, and its
         guide. Returned unpacked: show_help reveals it after the keys."""
+        ink = themes.scene()
         section = tk.Frame(parent, bg=card, highlightthickness=1, highlightbackground=tile, padx=12, pady=10)
-        tk.Label(section, text=self.tr('help_mp_title'), bg=card, fg=HELP_INK['gold'],
+        tk.Label(section, text=self.tr('help_mp_title'), bg=card, fg=ink['gold'],
                  font=(self.ui_font, 9, 'bold')).pack(anchor='w')
-        tk.Label(section, text=self.tr('help_mp_intro'), bg=card, fg=HELP_INK['text'], font=(self.ui_font, 9),
+        tk.Label(section, text=self.tr('help_mp_intro'), bg=card, fg=ink['text'], font=(self.ui_font, 9),
                  wraplength=560, justify='left').pack(anchor='w', pady=(3, 6))
         for key in ('help_mp_local', 'help_mp_internet', 'help_mp_vpn'):
             way = tk.Frame(section, bg=card)
             way.pack(fill='x', pady=(2, 3))
-            tk.Frame(way, bg=HELP_INK['gold'], width=3).pack(side='left', fill='y', padx=(0, 9))
+            tk.Frame(way, bg=ink['gold'], width=3).pack(side='left', fill='y', padx=(0, 9))
             text = tk.Frame(way, bg=card)
             text.pack(side='left', fill='x')
-            tk.Label(text, text=self.tr(key), bg=card, fg=HELP_INK['text'], font=(self.ui_font, 9, 'bold')).pack(anchor='w')
-            tk.Label(text, text=self.tr(key + '_text'), bg=card, fg=HELP_INK['muted'], font=(self.ui_font, 8),
+            tk.Label(text, text=self.tr(key), bg=card, fg=ink['text'], font=(self.ui_font, 9, 'bold')).pack(anchor='w')
+            tk.Label(text, text=self.tr(key + '_text'), bg=card, fg=ink['muted'], font=(self.ui_font, 8),
                      wraplength=540, justify='left').pack(anchor='w')
-        tk.Label(section, text=self.tr('help_mp_controls'), bg=card, fg=HELP_INK['text'],
+        tk.Label(section, text=self.tr('help_mp_controls'), bg=card, fg=ink['text'],
                  font=(self.ui_font, 9, 'bold')).pack(anchor='w', pady=(6, 3))
         modes = tk.Frame(section, bg=card)
         modes.pack(fill='x')
@@ -642,10 +649,10 @@ class WindowMixin:
                                               ('mp_sharing_turns', 'help_mp_turns_note'))):
             cell = tk.Frame(modes, bg=card)
             cell.grid(row=index // 2, column=index % 2, sticky='nw', padx=(0, 14), pady=(0, 4))
-            tk.Label(cell, text=self.tr(mode), bg=background, fg=HELP_INK['gold'], font=(self.ui_font, 8, 'bold'),
+            tk.Label(cell, text=self.tr(mode), bg=background, fg=ink['gold'], font=(self.ui_font, 8, 'bold'),
                      padx=6, pady=1, highlightthickness=1, highlightbackground=tile).pack(anchor='w')
             if note:
-                tk.Label(cell, text=self.tr(note), bg=card, fg=HELP_INK['muted'], font=(self.ui_font, 8),
+                tk.Label(cell, text=self.tr(note), bg=card, fg=ink['muted'], font=(self.ui_font, 8),
                          wraplength=260, justify='left').pack(anchor='w', pady=(2, 0))
         ttk.Button(section, text=self.tr('help_mp_guide'),
                    command=lambda: webbrowser.open_new_tab(MULTIPLAYER_URL)).pack(anchor='w', pady=(6, 0))
@@ -656,8 +663,9 @@ class WindowMixin:
         shares, then how to play together; the full guides are one click away."""
         if self.raise_existing('help_window'):
             return
-        # The credits page's look: its dark scene behind, '#202020' cards, the same gold.
-        background, card, edge, tile = '#141414', '#202020', '#33302a', '#584b2a'
+        # The credits page's look (themes.scene): the default look's dark scene, every other theme's own colours.
+        ink = themes.scene()
+        background, card, edge, tile = ink['background'], ink['card'], ink['edge'], ink['tile']
         window = tk.Toplevel(self.app)
         self.help_window = window
         window.withdraw()
@@ -665,7 +673,7 @@ class WindowMixin:
         window.configure(bg=background)
         window.transient(self.app)
         # The page scrolls when the screen is shorter than it (small laptops).
-        frame = tk.Frame(window, bg=background, highlightthickness=1, highlightbackground=HELP_INK['gold'])
+        frame = tk.Frame(window, bg=background, highlightthickness=1, highlightbackground=ink['gold'])
         frame.pack(fill='both', expand=True)
         scroller = tk.Canvas(frame, bg=background, highlightthickness=0, borderwidth=0)
         bar = ttk.Scrollbar(frame, orient='vertical', command=scroller.yview)
@@ -680,70 +688,91 @@ class WindowMixin:
         window.bind('<MouseWheel>', wheel)
         window.pictures = []
         # The wordmark, drawn live as the main window's header draws it (no badge), in the ink that reads on this dark scene.
-        ink = HELP_INK
         cell = 3
         mark = tk.Canvas(body, width=70 * cell, height=8 * cell + 1, bg=background, highlightthickness=0, borderwidth=0)
         for box, colour in themes.wordmark_rectangles(0, 0, cell):
             mark.create_rectangle(*box, fill=ink['gold'] if colour == COLORS['gold'] else ink['text'], outline='')
         mark.pack(anchor='w')
-        tk.Label(body, text=self.tr('help_title').upper(), bg=background, fg=HELP_INK['gold'],
+        tk.Label(body, text=self.tr('help_title').upper(), bg=background, fg=ink['gold'],
                  font=(self.ui_font, 13, 'bold')).pack(anchor='w', pady=(6, 2))
-        tk.Label(body, text=self.tr('help_intro'), bg=background, fg=HELP_INK['text'], font=(self.ui_font, 10),
+        tk.Label(body, text=self.tr('help_intro'), bg=background, fg=ink['text'], font=(self.ui_font, 10),
                  wraplength=600, justify='left').pack(anchor='w', pady=(0, 12))
         steps = tk.Frame(body, bg=background)
         steps.pack(fill='x')
         style = ttk.Style(window)
         # The thumb keeps the shared scrollbar colours (Vertical.TScrollbar): a darker one hardly showed on this scene.
-        style.configure('Help.Vertical.TScrollbar', troughcolor=background, bordercolor=background, arrowcolor=HELP_INK['gold'])
+        style.configure('Help.Vertical.TScrollbar', troughcolor=background, bordercolor=background, arrowcolor=ink['gold'])
         bar.configure(style='Help.Vertical.TScrollbar')
         if skin_of(bar):
             skin_of(bar).restyle(bar)     # a style set after the widget was built is skinned here
-        icons = ('add_rom_folder', 'refresh', gui_icons.HERO_PLAY, 'new_paths', None)
+        # Each step shows the toolbar's own button it names, its picture in that button's colour on the dark face (Arthur,
+        # 3 December 2026: « que ça corresponde aux icônes qu'on a »): Add ROMs, Convert all (gold), Play game and the Front-end
+        # (gold, the other way to play), New paths, Knowledge. Gold marks the same buttons as on the toolbar.
+        steps_buttons = (('add_roms',), ('convert_fan',), (gui_icons.HERO_PLAY, 'front_end'), ('new_paths',), ('book_in',))
+        gold_buttons = {'convert_fan', 'front_end'}
+        face, rim = ink['face'], ink['rim']
+        def button_picture(symbol, colour):
+            from PIL import ImageTk
+            if symbol in gui_icons.HERO_DRAWERS or symbol in GLYPHS:
+                return ImageTk.PhotoImage(gui_icons.draw_picture(symbol, colour, 24), master=window)
+            from .gui_drawing import hero_icon
+            return hero_icon(window, symbol, colour)
+        # Each step: its number and the buttons it names on the left, in one column (step 3's Play over the Front-end), its title
+        # and text on the right, close to them (Arthur, 3 December 2026).
         rows = []
-        for index, icon in enumerate(icons, 1):
+        for index, symbols in enumerate(steps_buttons, 1):
             row = tk.Frame(steps, bg=card, padx=10, pady=8, highlightthickness=1, highlightbackground=edge)
-            badge = tk.Canvas(row, width=46, height=46, bg=card, highlightthickness=0)
+            badge = tk.Canvas(row, width=56, height=4 + 42 * len(symbols), bg=card, highlightthickness=0)
             badge.pack(side='left', anchor='n')
-            # A gold pixel tile with the step's picture, on a card.
-            badge.create_rectangle(4, 4, 42, 42, fill='#141414', outline=HELP_INK['gold'], width=2)
-            badge.create_rectangle(4, 4, 12, 12, fill=HELP_INK['gold'], outline='')
-            badge.create_text(8, 8, text=str(index), fill=HELP_INK['gold_text'], font=(self.ui_font, 7, 'bold'))
-            if icon:
-                # The same pixel pictures as the buttons they describe (gui_icons), in the scene's readable ink.
-                picture = glyph_picture(window, icon, HELP_INK['gold']) if icon in GLYPHS else make_icon(window, icon, HELP_INK['gold'], size=22)
-            else:
-                try:
-                    picture = _scaled_photo(ASSETS / 'assets/board-trophy.png', window, 26 / 72)
-                except (OSError, ValueError, tk.TclError):
-                    picture = ''
-            window.pictures.append(picture)
-            badge.create_image(24, 25, image=picture)
+            badge.create_text(6, 9, text=str(index), fill=ink['gold'], font=(self.ui_font, 9, 'bold'))
+            top = 2
+            for symbol in symbols:
+                gold = symbol in gold_buttons
+                badge.create_rectangle(17, top, 53, top + 36, fill=face, outline=ink['gold'] if gold else rim,
+                                       width=2 if gold else 1)
+                picture = button_picture(symbol, ink['gold'] if gold else ink['text'])
+                window.pictures.append(picture)
+                badge.create_image(35, top + 18, image=picture)
+                top += 42
             text = tk.Frame(row, bg=card)
-            text.pack(side='left', fill='x', padx=(12, 0))
-            tk.Label(text, text=self.tr(f'help_step{index}'), bg=card, fg=HELP_INK['text'],
+            text.pack(side='left', fill='x', padx=(8, 0))
+            tk.Label(text, text=self.tr(f'help_step{index}'), bg=card, fg=ink['text'],
                      font=(self.ui_font, 10, 'bold')).pack(anchor='w', pady=(2, 0))
-            tk.Label(text, text=self.tr(f'help_step{index}_text'), bg=card, fg=HELP_INK['muted'],
-                     font=(self.ui_font, 9), wraplength=500, justify='left').pack(anchor='w')
+            tk.Label(text, text=self.tr(f'help_step{index}_text'), bg=card, fg=ink['muted'],
+                     font=(self.ui_font, 9), wraplength=560, justify='left').pack(anchor='w')
             rows.append(row)
         keys = tk.Frame(body, bg=card, highlightthickness=1, highlightbackground=tile, padx=12, pady=10)
-        tk.Label(keys, text=self.tr('help_keys'), bg=card, fg=HELP_INK['gold'],
-                 font=(self.ui_font, 9, 'bold')).grid(row=0, column=0, columnspan=6, sticky='w', pady=(0, 6))
-        for column, (key, label) in enumerate((('F1', 'help_key_help'), ('F2', 'help_key_menu'),
-                                               ('F3', 'help_key_filters'), ('F4', 'help_key_fullscreen'),
-                                               ('F8 F9', 'help_key_states'), ('F12', 'help_key_learning'))):
+        tk.Label(keys, text=self.tr('help_keys'), bg=card, fg=ink['gold'],
+                 font=(self.ui_font, 9, 'bold')).grid(row=0, column=0, columnspan=8, sticky='w', pady=(0, 6))
+        # The keys every game shares, checked against the host kit (3 December 2026): F2 and the pad's Home (Guide) button open
+        # the same menu (game_options.h, the Options combination); Ctrl+Alt+K hands the keyboard to a computer (rrhk_computer.inc:
+        # ZX Spectrum, CPC, MSX, Amiga, Atari ST, X68000). The key caps are not translated, as on the keyboard.
+        for column, (caps, label) in enumerate(((('F1',), 'help_key_help'), (('F2',), 'help_key_menu'), (('Home',), 'help_key_pad'),
+                                                (('F3',), 'help_key_filters'), (('F4',), 'help_key_fullscreen'),
+                                                (('F8 F9',), 'help_key_states'), (('F12',), 'help_key_learning'),
+                                                (('Ctrl+Alt+K',), 'help_key_keyboard'))):
             cell = tk.Frame(keys, bg=card)
-            cell.grid(row=1, column=column, sticky='w', padx=(0, 14))
-            tk.Label(cell, text=key, bg=background, fg=HELP_INK['gold'], font=(self.ui_font, 8, 'bold'),
-                     padx=6, pady=1, highlightthickness=1, highlightbackground=tile).pack(anchor='w')
-            tk.Label(cell, text=self.tr(label), bg=card, fg=HELP_INK['text'],
-                     font=(self.ui_font, 8)).pack(anchor='w', pady=(3, 0))
+            cell.grid(row=1, column=column, sticky='n', padx=(0, 0 if column == 7 else 16))   # one even gap, each key centred over its word
+            line = tk.Frame(cell, bg=card)
+            line.pack()
+            for number, cap in enumerate(caps):
+                tk.Label(line, text=cap, bg=background, fg=ink['gold'], font=(self.ui_font, 8, 'bold'),
+                         padx=6, pady=1, highlightthickness=1, highlightbackground=tile).pack(side='left', padx=(4 if number else 0, 0))
+            tk.Label(cell, text=self.tr(label), bg=card, fg=ink['text'],
+                     font=(self.ui_font, 8)).pack(pady=(3, 0))
+        tk.Label(keys, text=self.tr('help_keys_note'), bg=card, fg=ink['muted'], font=(self.ui_font, 8),
+                 wraplength=600, justify='left').grid(row=2, column=0, columnspan=8, sticky='w', pady=(8, 0))
         players = self.help_multiplayer(body, card, tile, background)
         foot = tk.Frame(body, bg=background)
-        tk.Label(foot, text=self.tr('help_private'), bg=background, fg=HELP_INK['muted'],
+        tk.Label(foot, text=self.tr('help_private'), bg=background, fg=ink['muted'],
                  font=(self.ui_font, 8)).pack(side='left')
         ttk.Button(foot, text=self.tr('close'), command=window.destroy).pack(side='right')
         ttk.Button(foot, text=self.tr('help_guides'), command=lambda: webbrowser.open_new_tab(HELP_URL)).pack(
             side='right', padx=(0, 8))
+        # The last line: the site's FAQ in the player's language (online.site_page), else docs/FAQ.md (Arthur, 3 December 2026).
+        faq = tk.Label(body, text=self.tr('help_faq'), bg=background, fg=ink['gold'], cursor='hand2',
+                       font=(self.ui_font, 9, 'underline'))
+        faq.bind('<Button-1>', lambda event: self.open_faq())
         # A free-text report to the maintainer (needs the shared base's account).
         if SENDING_AVAILABLE:
             ttk.Button(foot, text=self.tr('report_title'), command=lambda: self.report_problem('manual')).pack(
@@ -759,21 +788,56 @@ class WindowMixin:
                 keys.pack(fill='x', pady=(12, 0))
                 players.pack(fill='x', pady=(10, 0))
                 foot.pack(fill='x', pady=(14, 0))
+                faq.pack(anchor='w', pady=(10, 0))
         for row in rows:
             row.pack(fill='x', pady=(0, 6))
         keys.pack(fill='x', pady=(12, 0))
         players.pack(fill='x', pady=(10, 0))
         foot.pack(fill='x', pady=(14, 0))
+        faq.pack(anchor='w', pady=(10, 0))
         window.update_idletasks()
         width, height = body.winfo_reqwidth() + 2, body.winfo_reqheight() + 2
-        for widget in (*rows, keys, players, foot):
+        for widget in (*rows, keys, players, foot, faq):
             widget.pack_forget()
+        # Arthur, 7 December 2026: it opened as tall as the screen. It opens at most 60 % of the screen's usable height (its content
+        # scrolls), centred on the window; resized, it keeps the player's size for the next time (help_window_size).
         room_width, room_height = screen_room(self.app)
-        if height > room_height:
+        shown = min(height, max(scaled(window, 320), round(room_height * HELP_SCREEN_SHARE)))
+        saved = getattr(self, 'help_size', None)
+        if saved:
+            width = max(scaled(window, 420), min(int(saved[0]), room_width))
+            shown = max(scaled(window, 320), min(int(saved[1]), room_height))
+        scroller.configure(width=body.winfo_reqwidth(), height=shown)
+        def fit_bar(event=None):
+            """The scroll bar only when the page is taller than the window shows."""
+            if not window.winfo_exists():
+                return
+            if body.winfo_reqheight() + 2 > scroller.winfo_height() > 1:
+                if not bar.winfo_ismapped():
+                    bar.pack(side='right', fill='y')
+            elif bar.winfo_ismapped():
+                bar.pack_forget()
+        def remember(event):
+            opened = getattr(window, 'opened_size', None)
+            size = (window.winfo_width(), window.winfo_height())
+            if event.widget is window and opened and size != opened:      # the player's own size, never the one it opened at
+                self.help_size = size
+            fit_bar()
+        if height > shown:
             bar.pack(side='right', fill='y')
-            width += bar.winfo_reqwidth()
-        scroller.configure(width=body.winfo_reqwidth(), height=min(height, room_height))
-        center_dialog(window, self.app, width, height, measured=True)
-        window.minsize(min(width, scaled(window, 420)), min(height, scaled(window, 320)))
+            if not saved:
+                width += bar.winfo_reqwidth()
+        center_dialog(window, self.app, width, shown, measured=True)
+        window.minsize(min(width, scaled(window, 420)), min(shown, scaled(window, 320)))
+        window.bind('<Configure>', remember, add='+')
+        def closed(event):
+            if event.widget is window and getattr(self, 'help_size', None):
+                try:
+                    save_preferences(self.preferences())
+                except (OSError, ValueError):
+                    pass
+        window.bind('<Destroy>', closed, add='+')
         window.deiconify()
+        window.update_idletasks()
+        window.opened_size = (window.winfo_width(), window.winfo_height())
         reveal()

@@ -10,6 +10,7 @@ ownership honest both ways, without a ROM and without a window:
 * a judge module (stamp_inputs.JUDGE_MODULES) is in no stamp, and a module hashed by value holds no logic.
 """
 import ast
+import functools
 import importlib
 import re
 import tempfile
@@ -35,7 +36,9 @@ TO_REVIEW = {
     # The 68000 family (`family:m68000`, every machine whose profile declares a 68000) owns the Neo Geo build's 68000 backend;
     # the scan sees it compiled by the Neo Geo build only (Neo Geo, CPS-1, CPS-2, and the X68000 which runs that module), and by
     # the family's own check harness.
-    **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md')},
+    **{('native/m68000_backend.c', system): 'family:m68000' for system in ('amiga', 'atarist', 'md', 's32x')},
+    # console16 copies `{system_id}_backend.c`, a name the scan cannot read; the Sega 32X, its other owner, edits that copy by its name.
+    ('native/md_backend.c', 'md'): 'staged by a computed name',
     # emu2413's pin record (upstreams.py reads it; the build compiles the two sources beside it).
     **{('native/msx_machine/emu2413/revision.json', system): 'upstream pin' for system in ('msx', 'msx2', 'msx2plus')},
 }
@@ -55,18 +58,25 @@ BRANCH_FILES = {
         'native/runtime_feedback_sdl.h')     # stage() runs for the machines built on the player shell only
 }
 BRANCH_FILES.update({
+    # The recorded runtime profiles: the Game Boy reads the monochrome pair, the Game Boy Color the colour pair (profile_for picks the model's own).
+    **{('retrorecomp.gameboy_pgo', name): {'gbc'} for name in ('native/gb_pgo_dmg.json', 'native/gb_pgo_dmg.profdata')},
+    **{('retrorecomp.gameboy_pgo', name): {'gb'} for name in ('native/gb_pgo_cgb.json', 'native/gb_pgo_cgb.profdata')},
     ('retrorecomp.sega8_conversion', 'native/gg_link.inc'): {'sms'},            # the Game Gear's link cable only
     ('retrorecomp.z80_chain', 'native/banked_reference_state.inc'): {'sms', 'gg'},   # machines with reference_state only
     # The Mega Drive profile's simulation sources name its build project's copy (a glob), not a read of native/.
-    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes'},
+    ('retrorecomp.systems.console16', 'native/m68000_state_helpers.h'): {'pce', 'pcecd', 'psx', 'snes', 'cdi', 'sys32'},
+    # The System 32 has no YM2151: its YM3438 module takes ymfm_text only.
+    **{('retrorecomp.ym_opm', name): {'sys32'} for name in ('native/cps1_opm.cpp', 'native/cps1_opm.h')},
     # Cut into ng_arithmetic.c for the Neo Geo build; the computers take only neogeo_codegen's decoder tool and keys.
     ('retrorecomp.neogeo_codegen', 'native/md_prefetch.inc'): {'amiga', 'a1200', 'atarist'},
-    # The PlayStation and ScummVM take only the libchdr pin and its CMake lines (chd_native), not the CD build.
-    **{('retrorecomp.pcecd_build', name): {'psx', 'scummvm'} for name in (
+    # The PlayStation, ScummVM, the CD-i and the Mega-CD take only the libchdr pin and its CMake lines (chd_native), not the CD build.
+    **{('retrorecomp.pcecd_build', name): {'psx', 'scummvm', 'cdi', 'megacd'} for name in (
         'native/pcecd_disc.cpp', 'native/pcecd_disc.h', 'native/pcecd_pack.c', 'native/pcecd_pack.h')},
 })
 # Import edges a machine's conversion follows into a module it does not own, each on another machine's branch (reviewed).
 ALLOWED_IMPORTS = {
+    ('retrorecomp.systems.sega_system16', 'retrorecomp.sys16_board'): 'the module of the two profiles: each convert() takes its own machine',
+    ('retrorecomp.systems.sega_system16', 'retrorecomp.sys18_board'): 'the module of the two profiles: each convert() takes its own machine',
     ('retrorecomp.core', 'retrorecomp.console16'): 'core.convert dispatches each machine to its own converter',
     ('retrorecomp.core', 'retrorecomp.gameboy'): 'core.convert dispatch',
     ('retrorecomp.core', 'retrorecomp.nes'): 'core.convert dispatch',
@@ -99,8 +109,26 @@ NAMED_BUT_NOT_BUILT = {('retrorecomp.amiga_knowledge', 'native/amiga_machine/ami
                        ('retrorecomp.chd_native', 'native/chd_sectors/chd_sectors.c')}
 
 
+# A machine in its first stage (docs/NEW_MACHINE.md, step 1): registered and identified, with no build yet (developer-only, no
+# host-kit adapter). It owns the families its profile declares before any build of its own uses them; the two scans that read
+# the builds leave it out until it has an adapter, and then apply to it like to any other.
+NO_BUILD_YET = {profile.id for profile in ALL_PROFILES
+                if profile.status == 'experimental' and profile.developer_only and not profile.host_adapter}
+
+
+def machine_names(system) -> set:
+    """What a machine's stamps list: of every unit of a machine that has units (retrorecomp/stamp_units.py), else its own.
+    Machine-level checks only; a unit's own coverage is checked unit by unit (UnitCoverageTests)."""
+    return {name for unit in (inputs.stamp_units(system) or ('',)) for name in inputs.manifest_names(system, unit)}
+
+
+def unit_stamps(system) -> dict:
+    """{unit: role stamps} of one machine ('' for a machine without units)."""
+    return {unit: inputs.role_stamps(system, unit) for unit in (inputs.stamp_units(system) or ('',))}
+
+
 def owners_of(name) -> set:
-    return {system for system in inputs.SYSTEMS if name in inputs.manifest_names(system)}
+    return {system for system in inputs.SYSTEMS if name in machine_names(system)}
 
 
 def listed_native() -> set:
@@ -153,10 +181,17 @@ def _resolve_c(name: str, include: str, listed: set):
 def native_references(name: str, listed: set) -> set:
     """What a native file brings in: every #include (conditional too: it may be compiled), and for a CMake file the
     sources it names (by path below its folder, below native/, or by its tail when a variable starts it)."""
+    return set(_native_references(name, frozenset(listed)))
+
+
+# The scans are kept for the same file and list: every machine's closure walks the shared files again (the host kit's shell
+# 27 times), and parsing them each time was most of this module's 70 s. No test here edits a scanned file.
+@functools.cache
+def _native_references(name: str, listed: frozenset) -> frozenset:
     try:
         text = (ASSETS / name).read_text(encoding='utf-8', errors='replace')
     except OSError:
-        return set()
+        return frozenset()
     out = set()
     if name.endswith(('CMakeLists.txt', '.cmake')):
         for token in CMAKE_SOURCE.findall(text):
@@ -167,17 +202,22 @@ def native_references(name: str, listed: set) -> set:
                 resolved = ends[0] if len(ends) == 1 else None
             if resolved:
                 out.add(resolved)
-        return out
+        return frozenset(out)
     for include in re.findall(r'^\s*#\s*include\s*"([^"]+)"', text, re.M):
         resolved = _resolve_c(name, include, listed)
         if resolved:
             out.add(resolved)
-    return out
+    return frozenset(out)
 
 
 def module_references(module: str, listed: set) -> set:
     """The listed native files a converter module names in a string literal (docstrings aside): 'native/a/b.c', 'a/b.c'
     (below native/) or a bare top-level name ('platform_io.c'; 'CMakeLists.txt' alone names every project's own)."""
+    return set(_module_references(module, frozenset(listed)))
+
+
+@functools.cache
+def _module_references(module: str, listed: frozenset) -> frozenset:
     spec = importlib.util.find_spec(module)
     tree = ast.parse(Path(spec.origin).read_text(encoding='utf-8'))
     docstrings = set()
@@ -210,7 +250,7 @@ def module_references(module: str, listed: set) -> set:
                     folder = name[:-len(value) - 1]
                     if folder in constants or folder[len('native/'):] in constants:
                         out.add(name)
-    return out
+    return frozenset(out)
 
 
 def reached(system: str, listed: set) -> set:
@@ -219,13 +259,13 @@ def reached(system: str, listed: set) -> set:
     import retrorecomp.hostkit as hostkit
     profile = get_profile(system)
     roots = {name for name, systems in UNNAMED_ROOTS.items() if system in systems}
-    for name in inputs.manifest_names(system):
+    for name in machine_names(system):
         if name.startswith('retrorecomp.') and name not in stamp_inputs.VALUE_MODULES:
             roots |= module_references(name, listed)
     if profile.host_adapter:
         roots.add('native/hostkit/' + profile.host_adapter)
     # Its check harnesses are built by its self-tests: what only they include is still this machine's.
-    roots |= {name for name in inputs.manifest_names(system) if name in listed and '_checks.' in name}
+    roots |= {name for name in machine_names(system) if name in listed and '_checks.' in name}
     seen = _closure(roots, listed)
     if compiles_the_shell(system, seen):
         seen = _closure(seen | {'native/hostkit/' + name for name in (*hostkit.HEADERS, *hostkit.SHELL, *hostkit.SHELL_INCLUDED)},
@@ -263,8 +303,10 @@ class NativeOwnershipTests(unittest.TestCase):
     def test_a_file_a_machine_owns_brings_what_it_includes(self):
         # A check harness (`*_checks.*`) is never compiled into a game: what it includes is the business of its self-test.
         missing = []
+        # Host files too (an adapter's word table, the shell's headers): a host file owned by the wrong machine would leave a
+        # rebuild out of the stamps of the machines that compile it (7 December 2026).
         for name in sorted(self.listed):
-            if inputs.role(name) != 'game' or name.endswith(('CMakeLists.txt', '.cmake')) or '_checks.' in name:
+            if name.endswith(('CMakeLists.txt', '.cmake')) or '_checks.' in name:
                 continue
             for include in unconditional_includes(name, self.listed):
                 lacking = self.owners[name] - self.owners.get(include, set())
@@ -312,7 +354,7 @@ class NativeOwnershipTests(unittest.TestCase):
             owners = self.owners[name]
             if inputs.role(name) != 'game' or len(owners) < 2 or '_checks.' in name:
                 continue
-            unused += [(name, system) for system in sorted(owners)
+            unused += [(name, system) for system in sorted(owners - NO_BUILD_YET)
                        if name not in reach[system] and (name, system) not in TO_REVIEW]
         self.assertEqual(unused, [], 'a shared native file is owned by a machine whose build never uses it')
         stale = sorted(pair for pair in TO_REVIEW if pair[1] in self.owners.get(pair[0], ()) and pair[0] in reach[pair[1]])
@@ -323,21 +365,23 @@ class NativeOwnershipTests(unittest.TestCase):
         tree = ast.parse(Path(stamp_inputs.__file__).read_text(encoding='utf-8'))
         call = next(node for node in ast.walk(tree)
                     if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == '_resolve')
-        keys = [ast.unparse(key) for key in call.args[0].keys]
-        self.assertEqual(sorted({key for key in keys if keys.count(key) > 1}), [])
+        # Compared by value, not by spelling: a key written another way that names the same owners (a name and its value,
+        # (*RR16_FAMILY,) and the literal tuple) replaces the first entry just the same.
+        keys = [eval(compile(ast.Expression(key), 'stamp_inputs', 'eval'), vars(stamp_inputs)) for key in call.args[0].keys]
+        self.assertEqual([key for index, key in enumerate(keys) if key in keys[:index]], [])
 
     def test_the_former_shared_runtime_has_its_real_owners(self):
         # The shell family (profiles: every machine but a `standalone_player`) is the set of machines whose build compiles the
         # player shell, derived from the builds (compiles_the_shell), not from a profile flag.
         shell = {profile.id for profile in ALL_PROFILES if compiles_the_shell(profile.id, reached(profile.id, self.listed))}
-        self.assertEqual(set(stamp_inputs.SHELL_FAMILY), shell)
-        self.assertEqual(self.owners['native/platform_io.c'], shell)
+        self.assertEqual(set(stamp_inputs.SHELL_FAMILY) - NO_BUILD_YET, shell)
+        self.assertEqual(self.owners['native/platform_io.c'] - NO_BUILD_YET, shell)
         self.assertNotIn('scummvm', shell)
         self.assertEqual(self.owners['native/banked_runtime.inc'], set(stamp_inputs.sharing('z80_main')))
         for name in ('native/CMakeLists.txt', 'native/launcher.c', 'native/lightphaser.c', 'native/learning.c'):
             self.assertEqual(self.owners[name], {'sms', 'gg'}, name)
         self.assertEqual(self.owners['native/banked_reference_state.inc'], set(stamp_inputs.sharing('z80_chain_glue')))
-        self.assertEqual(self.owners['retrorecomp.cartridge16'], {'md', 'snes'})
+        self.assertEqual(self.owners['retrorecomp.cartridge16'], {'md', 'snes', 's32x'})
         self.assertEqual(self.owners['retrorecomp.sega8_conversion'], {'sms', 'gg'})
 
 
@@ -430,11 +474,13 @@ class OneMachineMovesOneStampTests(unittest.TestCase):
         self.addCleanup(patched.stop)
 
     def games(self):
-        return {system: inputs.role_stamps(system)['game'] for system in sorted(inputs.SYSTEMS)}
+        # Keyed by machine, or 'machine/unit' for each unit of a machine that has units.
+        return {f'{system}/{unit}' if unit else system: stamps['game'] for system in sorted(inputs.SYSTEMS)
+                for unit, stamps in unit_stamps(system).items()}
 
     def own_file(self, system):
         """A listed game file only this machine owns, if it has one."""
-        for name in inputs.manifest_names(system):
+        for name in machine_names(system):
             if (not name.startswith('retrorecomp.') and inputs.role(name) == 'game'
                     and owners_of(name) == {system}):
                 return name
@@ -473,7 +519,8 @@ class OneMachineMovesOneStampTests(unittest.TestCase):
 
 class ProfileFieldTests(unittest.TestCase):
     def stamps(self):
-        return {system: inputs.role_stamps(system) for system in sorted(inputs.SYSTEMS)}
+        return {f'{system}/{unit}' if unit else system: stamps for system in sorted(inputs.SYSTEMS)
+                for unit, stamps in unit_stamps(system).items()}
 
     def test_a_field_added_to_the_base_class_with_an_empty_default_moves_no_stamp(self):
         before = self.stamps()
@@ -607,8 +654,9 @@ class JudgeModuleTests(unittest.TestCase):
     def test_the_judges_are_the_reviewed_ones(self):
         # imported_store (1 December 2026): where other players' paths are kept, one file per game; the readers it binds
         # in knowledge.py's place give the same records (tests/test_imported_store.py).
+        # route_verdict (3 December 2026): words about a game whose routes are still or black, read from its report.
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
-                                                     'imported_store'})
+                                                     'imported_store', 'route_verdict'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')
         for system in inputs.SYSTEMS:
@@ -668,6 +716,8 @@ class SharedByAllTests(unittest.TestCase):
         # 64 before this work (1 December 2026), 11 after: what every converter really runs (core, conversion_common,
         # feedback, knowledge, library, path_profiles, resources) and the profile machinery (systems.hooks and
         # systems.lookup as code, systems and systems.specs by value). A new one is a decision: say why in stamp_inputs.
+        # 12 since 7 December 2026: native/platform_io.h, compiled by every machine on the player shell and included by the
+        # excerpt of rrhk_input.c that ScummVM copies (stamp_inputs, ('family:shell', 'scummvm')).
         everyone = None
         for system in inputs.SYSTEMS:
             game = {name for name in inputs.manifest_names(system)
@@ -676,8 +726,49 @@ class SharedByAllTests(unittest.TestCase):
         self.assertEqual(everyone, {
             'retrorecomp.conversion_common', 'retrorecomp.core', 'retrorecomp.feedback', 'retrorecomp.knowledge',
             'retrorecomp.library', 'retrorecomp.path_profiles', 'retrorecomp.resources', 'retrorecomp.systems',
-            'retrorecomp.systems.hooks', 'retrorecomp.systems.lookup', 'retrorecomp.systems.specs'})
+            'retrorecomp.systems.hooks', 'retrorecomp.systems.lookup', 'retrorecomp.systems.specs', 'native/platform_io.h'})
 
+
+
+def unit_coverage_problems(system: str, build_files) -> list:
+    """For a machine with stamp units: what a unit's build compiles (`build_files(unit)`, the native files it stages or
+    compiles, and what they include) that its stamp does not list, and the files a unit owns that its build never uses.
+    Either would let a unit's game change without its stamp moving, or move a unit for nothing."""
+    listed = listed_native()
+    problems = []
+    for unit in inputs.stamp_units(system):
+        stamp = set(inputs.manifest_names(system, unit))
+        used = _closure(set(build_files(unit)), listed) | {name for name in build_files(unit) if name not in listed}
+        problems += [(system, unit, 'compiled, not in its stamp', name) for name in sorted(used - stamp)]
+        own = {name for owners, names in inputs.INPUTS.items() if isinstance(owners, tuple)
+               and f'{system}/{unit}' in owners for name in names if name.startswith('native/')}
+        problems += [(system, unit, 'owned, never compiled', name) for name in sorted(own - used)]
+    return problems
+
+
+class UnitCoverageTests(unittest.TestCase):
+    def test_every_unit_s_stamp_covers_what_its_build_compiles(self):
+        from retrorecomp import stamp_units
+        for system in stamp_units.UNITS:
+            with self.subTest(system):
+                self.assertIn(system, stamp_units.BUILDS, 'a machine with units names the build of each unit')
+                module, _, function = stamp_units.BUILDS[system].partition(':')
+                self.assertEqual(unit_coverage_problems(system, getattr(importlib.import_module(module), function)), [])
+
+    def test_the_check_sees_a_unit_file_compiled_by_another_unit(self):
+        from retrorecomp import stamp_units
+        files = {('dummyu',): ('native/dummyu_trunk.c',), ('dummyu/a',): ('native/dummyu_a.c',),
+                 ('dummyu/b',): ('native/dummyu_b.c',)}
+        builds = {'a': ['native/dummyu_trunk.c', 'native/dummyu_a.c'], 'b': ['native/dummyu_trunk.c', 'native/dummyu_b.c']}
+        with patch.dict(stamp_units.UNITS, {'dummyu': ('board', {'A': 'a', 'B': 'b'})}), \
+                patch.object(inputs, 'INPUTS', {**inputs.INPUTS, **files}):
+            self.assertEqual(unit_coverage_problems('dummyu', builds.__getitem__), [])
+            builds['a'].append('native/dummyu_b.c')          # unit a's build compiles b's board: its stamp would not see it
+            self.assertEqual(unit_coverage_problems('dummyu', builds.__getitem__),
+                             [('dummyu', 'a', 'compiled, not in its stamp', 'native/dummyu_b.c')])
+            builds['b'].remove('native/dummyu_b.c')
+            self.assertIn(('dummyu', 'b', 'owned, never compiled', 'native/dummyu_b.c'),
+                          unit_coverage_problems('dummyu', builds.__getitem__))
 
 if __name__ == '__main__':
     unittest.main()

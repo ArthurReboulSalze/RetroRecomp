@@ -1,0 +1,85 @@
+{
+ "schema": 1,
+ "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
+ "since": "1.12.1",
+ "moves": [
+  {
+   "release": "1.15.0",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "coleco",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "md",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "scummvm",
+    "sg1000",
+    "sms",
+    "snes",
+    "x68",
+    "zxs"
+   ],
+   "roles": [
+    "game",
+    "host",
+    "build"
+   ],
+   "why": "1.15.0 is the structural release (Arthur, 7 December 2026): every published stamp may move once (one big release, 3 December; the host kit's new pages and options, the per-set catalogues, feedback kinds owned by their machine, the words per owner).",
+   "change": "docs/UPGRADES.md, the sections marked (next release)"
+  },
+  {
+   "release": "1.15.0",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "md",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "scummvm",
+    "snes",
+    "x68"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The host files' owners follow the builds (the include-ownership check now covers host files): native/audio_output.inc leaves every machine for the banked Z80 chain, the only machines that include it, and seven files of the player shell leave ScummVM, which never compiles them.",
+   "change": "docs/UPGRADES.md, \"Host files: their owners follow the builds too\""
+  },
+  {
+   "release": "1.15.0",
+   "machines": [
+    "scummvm"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "ScummVM owns native/platform_io.h: the excerpt of rrhk_input.c it copies into its patched sources includes it.",
+   "change": "docs/UPGRADES.md, \"Host files: their owners follow the builds too\""
+  }
+ ]
+}

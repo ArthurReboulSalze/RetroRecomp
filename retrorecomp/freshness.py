@@ -34,6 +34,9 @@ GAME_KEYS_ADDED = {
     'scan_budget': ('1.11.2', None),
     # The judge revision, first written after 1.11.2: the receipts of 1.11.2 and before stand for revision 1.
     'judge': ('1.11.2', 1),
+    # The record of an arcade set in its catalogue (catalogue_record, written by the profiles of the eleven machines that read
+    # a catalogue), first written after 1.12.1: the catalogue file itself was in those machines' game stamps before.
+    'catalogue': ('1.12.1', None),
 }
 
 # Request settings that only shape the player shell or the published file.
@@ -95,7 +98,12 @@ def request_parts(item, options):
                                     prefer3d=settings['prefer_3d']) if not item.cover else None)
         settings['cover_reference'] = reference['revision'] if reference else None
     from .compilation_inputs import knowledge_stamp, legacy_game_stamps, role_stamps
-    stamps = role_stamps(item.system)
+    # A machine with stamp units (retrorecomp/stamp_units.py): the stamps of this game's unit, from the set its request names
+    # (`catalogue`), so a new board of the machine moves no other board's games. A file that is none of its sets is refused
+    # here, as its conversion would refuse it.
+    from .stamp_units import unit_of
+    unit = unit_of(item.system, settings.get('catalogue'))
+    stamps = role_stamps(item.system, unit) if unit else role_stamps(item.system)
     settings['knowledge'] = knowledge_stamp(item.system, profile.knowledge_identity(item, settings))
     settings.update(engine=stamps['game'], host_inputs=stamps['host'], build_inputs=stamps.get('build', ''),
                     title=item.title, system=item.system, rom=item.sha256,
@@ -119,7 +127,8 @@ def request_parts(item, options):
             # The game part an earlier release would have written for this same request: its listed game stamp, what the console
             # derives from it (legacy, above) and the keys that release wrote (GAME_KEYS_ADDED). Only a listed stamp is ever
             # accepted, so each form belongs to one release.
-            'legacy_games': list(dict.fromkeys(legacy(stamp, shape) for stamp in legacy_game_stamps(item.system)
+            'legacy_games': list(dict.fromkeys(legacy(stamp, shape) for stamp in (legacy_game_stamps(item.system, unit) if unit
+                                                                                  else legacy_game_stamps(item.system))
                                                for shape in legacy_shapes(game)))}
 
 
@@ -175,11 +184,20 @@ def current(item, target, report_path, signature, emit):
         receipt = report['export_receipt']
         # Only the receipt this release writes (schema 3): those of releases before 1.6.0 are not current.
         if (receipt.get('schema') != 3 or
-                receipt['request'] != signature or not _own_export(item, target, report, receipt)):
+                receipt['request'] != signature or not _own_export(item, target, report, receipt)
+                or not _identity_current(report)):
             return None
         return report if _no_new_hints(item, report, report_path, emit) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def _identity_current(report) -> bool:
+    """False for an export whose simulation identity follows older rules (simulation_identity.SCHEMA): the multiplayer
+    room could never match it with a new export, so it is converted again. A report without the record is as before."""
+    from .simulation_identity import REPORT_KEY, SCHEMA
+    record = report.get(REPORT_KEY)
+    return not isinstance(record, dict) or record.get('schema') == SCHEMA
 
 
 def upgradable(item, target, report_path, parts, emit):
@@ -196,7 +214,7 @@ def upgradable(item, target, report_path, parts, emit):
         legacy = receipt.get('game') in parts.get('legacy_games', ())
         if (receipt.get('schema') != 3 or not (receipt.get('game') == parts['game'] or legacy)
                 or (receipt.get('host') == parts['host'] and not legacy)
-                or not _own_export(item, target, report, receipt)
+                or not _own_export(item, target, report, receipt) or not _identity_current(report)
                 or report.get('native_validation', {}).get('passed') is False):
             return None
         if not _no_new_hints(item, report, report_path, emit):

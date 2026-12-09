@@ -14,13 +14,14 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import uuid
 import select
 import zipfile
 
-from . import __version__, tls_roots
+from . import __label__, __version__, tls_roots
 from .platforms import target_id
 
 tls_roots.ensure()      # Linux: find the distribution's CA bundle before the first HTTPS request
@@ -174,7 +175,8 @@ def _version(value: str) -> tuple[int, int, int] | None:
     return parse_version(value) if isinstance(value, str) and value.startswith('v') else None
 
 
-def select_update(releases: list[dict], current: str = __version__, *, target: str | None = None) -> Update | None:
+def select_update(releases: list[dict], current: str = __version__, *, target: str | None = None,
+                  label: str = __label__) -> Update | None:
     target = target or target_id()
     wanted = release_asset(target)
     installed = _version("v" + current)
@@ -185,7 +187,8 @@ def select_update(releases: list[dict], current: str = __version__, *, target: s
     for release in releases:
         tag = release.get("tag_name", "")
         number = _version(tag)
-        if not number or number <= installed or release.get("draft"):
+        # A labelled build (a beta) is older than its own version's release: that release is offered too.
+        if not number or (number < installed if label else number <= installed) or release.get("draft"):
             continue
         text = release_notes(release.get("body"))
         if text:
@@ -247,19 +250,36 @@ def _remove_job_dir(job_dir: Path, target: Path) -> None:
         shutil.rmtree(root, onerror=_make_writable)
 
 
+def clean_leftovers(executable: Path, older: float = 86400.0, now: float | None = None) -> int:
+    """Remove the update folders a converter closed during a download left beside `executable`, once a day old (a running
+    update takes minutes). How many were removed; a folder that cannot be removed is left."""
+    now, removed = time.time() if now is None else now, 0
+    for folder in executable.resolve().parent.glob(UPDATE_PREFIX + '*'):
+        try:
+            if folder.is_dir() and now - folder.stat().st_mtime > older:
+                _remove_job_dir(folder, executable)
+                removed += 1
+        except (OSError, ValueError):
+            pass
+    return removed
+
+
 def discard_update(job_dir: Path, executable: Path) -> None:
     """Remove a prepared update if its detached helper could not be started."""
     _remove_job_dir(job_dir, executable)
 
 
-def _download_verified(url: str, destination: Path, size: int, digest: str, limit: int, mismatch: str) -> None:
-    """Fetch `url` into `destination`; the size and SHA-256 must be the ones GitHub published."""
+def _download_verified(url: str, destination: Path, size: int, digest: str, limit: int, mismatch: str, stopped=None) -> None:
+    """Fetch `url` into `destination`; the size and SHA-256 must be the ones GitHub published. `stopped()` is asked between
+    two pieces: true ends the download with InterruptedError."""
     request = urllib.request.Request(url, headers={"User-Agent": f"RetroRecomp/{__version__}"})
     hasher = hashlib.sha256()
     received = 0
     with _open_release_url(request, timeout=60) as response, destination.open("wb") as output:
         while chunk := _read_release_bytes(response, 1024 * 1024):
             received += len(chunk)
+            if stopped is not None and stopped():
+                raise InterruptedError('The download was stopped.')
             if received > limit:
                 raise ValueError("Release download is too large")
             output.write(chunk)
@@ -284,8 +304,9 @@ def download_pinned(url: str, destination: Path, size: int, digest: str, limit: 
             time.sleep(wait * (attempt + 1))
 
 
-def prepare_update(update: Update, executable: Path) -> tuple[Path, str]:
-    """Download only after a click; stage on the install volume without touching games."""
+def prepare_update(update: Update, executable: Path, stopped=None) -> tuple[Path, str]:
+    """Download only after a click; stage on the install volume without touching games. `stopped()` true ends it, and
+    nothing of it is left."""
     executable = executable.resolve()
     if _target_platform(executable) != update.target:
         raise ValueError('Downloaded update targets a different platform.')
@@ -293,7 +314,7 @@ def prepare_update(update: Update, executable: Path) -> tuple[Path, str]:
     archive_path = job_dir / "download"
     try:
         _download_verified(update.url, archive_path, update.size, update.digest, MAX_ARCHIVE_BYTES,
-                           "Downloaded release checksum does not match GitHub")
+                           "Downloaded release checksum does not match GitHub", stopped)
         staged = job_dir / 'files' / executable.name
         staged.parent.mkdir(parents=True)
         archive_path.replace(staged)
@@ -313,7 +334,7 @@ def prepare_update(update: Update, executable: Path) -> tuple[Path, str]:
             # installed beside it, replacing the previous copy.
             base = job_dir / 'files' / BASE_ASSET
             _download_verified(update.base_url, base, update.base_size, update.base_digest, MAX_BASE_BYTES,
-                               "Downloaded base checksum does not match GitHub")
+                               "Downloaded base checksum does not match GitHub", stopped)
             with base.open("rb") as candidate:
                 if candidate.read(4) != b"PK" + bytes((3, 4)) or not zipfile.is_zipfile(base):
                     raise ValueError("Release does not contain a base archive")

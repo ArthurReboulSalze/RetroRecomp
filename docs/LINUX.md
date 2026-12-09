@@ -78,9 +78,9 @@ then convert again.
 `dnf install` does not work on the system itself, so the converter does not try:
 it names the command and asks for a container. Install the packages in a
 `toolbox` or `distrobox` container (`toolbox create`, `toolbox enter`, then the
-command above) and run Retro-Recomp from inside it. Bazzite itself has not been
-tested; this follows from how those systems work and from the Fedora 45 result
-above.
+command above) and run Retro-Recomp from inside it. We have not tested Bazzite
+ourselves; a player reports that Retro-Recomp works well on it, with screenshots
+(December 2026; whether through a container is not known yet).
 Keep Linux and Windows compiler caches separate. The package contains no ROM
 or BIOS. Supply your own game files and, for Neo Geo, your BIOS.
 Each game is built in its own folder under `.build` beside the converter
@@ -178,7 +178,8 @@ decoder copies its ROM view only when a fallback decode is actually needed.
 For a user-run timing investigation, `RETRORECOMP_TIMING_REPORT=<path>` writes
 one small JSON report when the game closes. Counters stay in memory during play.
 It separates event/queue waits, engine/audio delivery, drawing, presentation and
-pacing; on Linux it also records the main thread's CPU time. This diagnostic is
+pacing, and records the main thread's CPU time and the spread of the frames' work
+([HOST_KIT.md](HOST_KIT.md#24b-timing-a-game-the-report-and-a-played-scene)). This diagnostic is
 off by default and does not change console speed or output settings.
 
 Mega Drive also uses the existing tile-span renderer: shared tile addresses and

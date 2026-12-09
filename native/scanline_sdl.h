@@ -6,20 +6,21 @@
 #include "scanlines.h"
 typedef struct RrScanlineMask {
     SDL_Texture *texture;
-    int height, rows;
+    int height, rows, top;
 } RrScanlineMask;
 static void rr_scanlines_destroy(RrScanlineMask *mask) {
     if (mask->texture) SDL_DestroyTexture(mask->texture);
-    mask->texture = NULL; mask->height = mask->rows = 0;
+    mask->texture = NULL; mask->height = mask->rows = mask->top = 0;
 }
-static void rr_scanlines_draw(SDL_Renderer *renderer, RrScanlineMask *mask,
-                              const SDL_Rect *dst, int rows) {
+/* top: the darkest a gap gets (scanlines.h RR_SCANLINES_STRONG or RR_SCANLINES_LIGHT) */
+static void rr_scanlines_draw_at(SDL_Renderer *renderer, RrScanlineMask *mask,
+                                 const SDL_Rect *dst, int rows, int top) {
     if (rows <= 0 || dst->h < 2 * rows || dst->w <= 0) return;
-    if (!mask->texture || mask->height != dst->h || mask->rows != rows) {
+    if (!mask->texture || mask->height != dst->h || mask->rows != rows || mask->top != top) {
         uint32_t *pixels = (uint32_t *)malloc((size_t)dst->h * sizeof(uint32_t));
         if (!pixels) return;
         for (int y = 0; y < dst->h; ++y)
-            pixels[y] = (uint32_t)rr_scanline_alpha(y, dst->h, rows) << 24;
+            pixels[y] = (uint32_t)rr_scanline_alpha_at(y, dst->h, rows, top) << 24;
         SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888,
             SDL_TEXTUREACCESS_STATIC, 1, dst->h);
         int ready = texture && SDL_UpdateTexture(texture, NULL, pixels, sizeof(uint32_t)) == 0 &&
@@ -28,7 +29,7 @@ static void rr_scanlines_draw(SDL_Renderer *renderer, RrScanlineMask *mask,
         free(pixels);
         if (!ready) { if (texture) SDL_DestroyTexture(texture); return; }
         rr_scanlines_destroy(mask);
-        mask->texture = texture; mask->height = dst->h; mask->rows = rows;
+        mask->texture = texture; mask->height = dst->h; mask->rows = rows; mask->top = top;
     }
     SDL_RenderCopy(renderer, mask->texture, NULL, dst);
 }
@@ -127,7 +128,8 @@ static uint32_t rr_look_beam_texel(int x, int y, const int *a) {
 static uint32_t rr_look_mask_texel(int x, int y, const int *a) { return rr_crt_mask_texel_style(x, y, a[0], a[1], a[2]); }
 static uint32_t rr_look_frame_texel(int x, int y, const int *a) {
     const RrCrtStyle *style = rr_crt_style(a[3]);
-    return rr_crt_frame_texel(x, y, a[0], a[1], a[2] ? style->corner : 0.0105, a[2] ? style->vignette : 0.25);
+    return rr_crt_frame_texel(x, y, a[0], a[1], a[2] ? style->corner : fmin(0.0105, style->corner),
+                              a[2] ? style->vignette : fmin(0.25, style->vignette));
 }
 static uint32_t rr_look_grid_texel(int x, int y, const int *a) { return rr_lcd_texel(x, y, a[0], a[1], a[2], a[3]); }
 static uint32_t rr_look_real_texel(int x, int y, const int *a) { return rr_lcd_real_texel(x, y, a[0], a[1], a[2], a[3], a[4]); }
@@ -178,7 +180,7 @@ static bool rr_look_lcd(SDL_Renderer *renderer, RrLook *look, SDL_Texture *textu
                         int kind, int panel) {
     if (!rr_look_lcd_fits(dst, source->w, source->h)) return false;
     const int key = kind == RR_LOOK_LCD ? -1 : panel;
-    const bool light = key == RR_PANEL_DMG;
+    const bool light = key >= 0 && rr_lcd_kind(key) == RR_PANEL_DMG;
     if (!look->grid || look->grid_w != dst->w || look->grid_h != dst->h || look->grid_sw != source->w || look->grid_sh != source->h ||
         look->grid_kind != key) {
         const int args[5] = {dst->w, dst->h, source->w, source->h, panel};

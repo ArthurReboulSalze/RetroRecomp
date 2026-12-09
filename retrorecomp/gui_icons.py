@@ -226,6 +226,7 @@ class _Canvas:
 
     def __init__(self, width, colour, scale=1.0, height=None):
         self.width, self.height, self.scale = width, height or width, scale
+        self.stroke_scale = scale            # a stroke's width: the drawing's scale, or 1 to keep its design width (convert_face)
         self.rgb = _rgb(colour)
         self.colours = set()
         self.ink = self.rgb                  # a second colour some drawings use (the pad letters)
@@ -249,7 +250,9 @@ class _Canvas:
 
     def thick(self, width):
         """A stroke width: whole design pixels give whole real pixels (at least one); a fraction stays as it is."""
-        return max(1, self.u(width)) if float(width).is_integer() else width * self.scale
+        if float(width).is_integer():
+            return max(1, math.floor(width * self.stroke_scale + 0.5))
+        return width * self.stroke_scale
 
     def round_box(self, cx, cy, rx, ry):
         """The real centre and radii of a circle or an ellipse whose extremes fall on the grid: each diameter a whole number of
@@ -392,6 +395,8 @@ CORNER = 2.5
 # Convert / regenerate: 32 px at 100 % (CONVERT_BASE; 25 % more than its neighbours' 24 px picture, so the button is about 25 %
 # larger), a cartridge in outline with its label window and three contacts, one gear over its bottom right corner in a clear ring.
 CONVERT_BASE = 32
+# The size it is shown at, 100 %: 40 px since Arthur's choice of 3 December 2026 (form B: a larger picture, the word under it).
+CONVERT_SIZE = 40
 
 
 def _gear(p, cx, cy, body, tip, half, hole, teeth=8):
@@ -428,7 +433,46 @@ def _add_roms(p):
     p.rect(14, 5, 22, 7)
 
 
-HERO_DRAWERS.update({HERO_CONVERT: (_convert, CONVERT_BASE), 'add_roms': (_add_roms, ADD_ROMS_BASE)})
+
+
+def _turned(points, centre, degrees):
+    """`points` turned by `degrees` about `centre` (a shape of the fan below, drawn straight and then tilted)."""
+    cosine, sine = math.cos(degrees * _DEGREE), math.sin(degrees * _DEGREE)
+    return [(round(centre[0] + (x - centre[0]) * cosine - (y - centre[1]) * sine, 4),
+             round(centre[1] + (x - centre[0]) * sine + (y - centre[1]) * cosine, 4)) for x, y in points]
+
+
+def _cartridge_at(p, left, top, right, bottom, centre=None, degrees=0, window=True):
+    """One cartridge in outline: the body, its label window and three contacts, tilted about `centre`. It first clears what
+    lies behind it, so that cartridges in front of each other stay readable."""
+    centre = centre or (0, 0)
+
+    def shape(x1, y1, x2, y2):
+        return _turned([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], centre, degrees)
+
+    p.polygon(shape(left - 1, top - 1, right + 1, bottom + 1), r=3, erase=True)
+    p.outline(shape(left, top, right, bottom), 2, r=3)
+    if window:
+        p.outline(shape(left + 3.5, top + 4, right - 3.5, top + 10), 2, r=1)
+    for x in (left + 3, left + 6.5):
+        p.polygon(shape(x, bottom - 8, x + 2, bottom - 3))
+
+
+def _convert_all_picture(p):
+    """Convert all (Arthur's sheet 01, 6 December 2026): three cartridges fanned out from their lower end."""
+    pivot = (16, 34)
+    _cartridge_at(p, 9.5, 8, 21.5, 29, pivot, -26, window=False)
+    _cartridge_at(p, 9.5, 8, 21.5, 29, pivot, 26, window=False)
+    _cartridge_at(p, 9.5, 5, 21.5, 29, pivot, 0)
+
+
+def _convert_one_picture(p):
+    """Convert (the selected rows): one cartridge, as the one of Convert all."""
+    _cartridge_at(p, 8, 2, 24, 29)
+
+
+HERO_DRAWERS.update({HERO_CONVERT: (_convert, CONVERT_BASE), 'add_roms': (_add_roms, ADD_ROMS_BASE),
+                     'convert_fan': (_convert_all_picture, CONVERT_BASE), 'convert_one': (_convert_one_picture, CONVERT_BASE)})
 
 # ---- The pictograms of the toolbars: one set, 24 px --------------------------------------------------------------------------
 # The designs of the hand-placed pixel set (29 Nov 2026) redrawn as shapes (same day, « smooth »): a 24 px box, a live area of
@@ -510,6 +554,15 @@ def _network(p):
         p.polygon([(24 - x, y) for x, y in fold])
 
 
+@_glyph('visible')
+def _visible(p):
+    """« Visible » (Arthur, 7 December 2026): this PC seen on the network, a dot sending two waves to each side."""
+    p.ring(12, 12, 2.5, 2.5)
+    for radius in (6.5, 10.5):
+        p.arc(12, 12, radius, 2, -42, 42)
+        p.arc(12, 12, radius, 2, 138, 222)
+
+
 @_glyph('options')
 def _options(p):
     """A light gear: a two-pixel ring, eight square teeth, a small hub ring."""
@@ -552,9 +605,33 @@ def _report(p):
     p.rect(11, 12, 13, 14, r=0.5)
 
 
+@_glyph('book_in')
+def _book_in(p):
+    """Knowledge (Arthur's drawing B of sheet 02, 6 December 2026): a closed book with an arrow going in through its spine, white
+    like the other pictograms."""
+    p.frame(9, 2, 22, 22, 2, r=CORNER)
+    p.rect(9, 16, 22, 18)
+    p.rect(8, 7, 11, 13, erase=True)           # the gap the arrow goes through
+    p.rect(2, 9, 13, 11)
+    p.path([(9, 5), (13, 10), (9, 15)], 2, cap='round')
+
+
 @_glyph('stop')
 def _stop(p):
     p.rect(5, 5, 19, 19, r=2)
+
+
+@_glyph('pause')
+def _pause(p):
+    """Pause the running conversions (U13, 7 December 2026): two bars, as on a player."""
+    p.rect(5, 4, 10, 20, r=1)
+    p.rect(14, 4, 19, 20, r=1)
+
+
+@_glyph('resume')
+def _resume(p):
+    """Resume them: the triangle of a player."""
+    p.polygon([(6, 3), (20, 12), (6, 21)], r=0.5)
 
 
 @_glyph('memory_chip')
@@ -962,6 +1039,8 @@ def draw_switch(variant, colour, scale=1.0):
 
 # ---- The pictures as Tk images ---------------------------------------------------------------------------------------------
 def glyph_picture(master, symbol, colour, badge=None):
+    from . import splash_tick
+    splash_tick.tick()                      # the start-up cartridge's beat while the window builds
     """The pictogram `symbol` as a Tk image in `colour` (see draw_glyph); `badge` adds the red notification dot."""
     from PIL import ImageTk
     return ImageTk.PhotoImage(draw_glyph(symbol, colour, badge=badge), master=master)
@@ -983,18 +1062,46 @@ def switch_picture(master, variant, greyed=False):
 
 
 @functools.lru_cache(maxsize=128)
-def _hero_image(name, colour, size):
+def _hero_image(name, colour, size, design_strokes=False):
     drawer, base = HERO_DRAWERS[name]
     p = _Canvas(size, colour, size / base)
+    if design_strokes:
+        p.stroke_scale = 1.0
     drawer(p)
     return p.image()
 
 
-def draw_picture(name, colour, size=GLYPH_BASE):
-    """The hero picture or pictogram `name` as a Pillow RGBA image of `size` px, drawn at `size` itself."""
+def draw_picture(name, colour, size=GLYPH_BASE, design_strokes=False):
+    """The hero picture or pictogram `name` as a Pillow RGBA image of `size` px, drawn at `size` itself; `design_strokes`
+    keeps a hero picture's outlines at their design width (2 px) however large it is drawn."""
     if name in HERO_DRAWERS:
-        return _hero_image(name, colour, size).copy()
+        return _hero_image(name, colour, size, design_strokes).copy()
     return draw_glyph(name, colour, size)
+
+
+def convert_face(word, icon_colour, text_colour, font_path, font_pixels, size, name=HERO_CONVERT):
+    """Convert's picture with its word under it, as one Pillow RGBA image (Arthur's form B, 3 December 2026, and « rapproche le
+    mot »): the `size` px picture, then the word, its ink CONVERT_WORD_GAP px under the picture's, centred. Tk puts some 9 px
+    between a picture and its text and has no setting for it, so the word is drawn here, in the interface's face
+    (ui_fonts.font_file) at `font_pixels`. Without a font file the picture alone."""
+    from PIL import Image, ImageDraw, ImageFont
+    # Arthur, 3 December 2026: the picture keeps the weight it had at 32 px, its outlines 2 px, only its shapes grow
+    icon = draw_picture(name, icon_colour, size, design_strokes=True)
+    if not word or font_path is None:
+        return icon
+    font = ImageFont.truetype(str(font_path), font_pixels)
+    left, top, right, bottom = font.getbbox(word)
+    icon_bottom = icon.getchannel('A').getbbox()[3]
+    width = max(size, right - left + 2)
+    height = icon_bottom + CONVERT_WORD_GAP + (bottom - top) + 1
+    face = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+    face.alpha_composite(icon, ((width - size) // 2, 0))
+    ImageDraw.Draw(face).text(((width - (right - left)) // 2 - left, icon_bottom + CONVERT_WORD_GAP - top), word,
+                              font=font, fill=text_colour)
+    return face
+
+
+CONVERT_WORD_GAP = 3
 
 
 def hero_picture(master, symbol, colour):
@@ -1010,7 +1117,7 @@ def hero_picture(master, symbol, colour):
     size = HERO_SIZE
     if symbol == HERO_CONVERT:
         from .ui_fonts import toolbar_scale
-        size = round(CONVERT_BASE * toolbar_scale(master))
+        size = round(CONVERT_SIZE * toolbar_scale(master))
     return ImageTk.PhotoImage(draw_picture(symbol, colour, size), master=master)
 
 

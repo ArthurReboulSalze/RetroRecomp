@@ -30,24 +30,20 @@ class SharingMixin:
     """Sharing discoveries: knowledge export and import, the shared base and sending."""
 
     def knowledge_menu(self):
+        """The Knowledge book's click (Arthur, 6 Dec 2026, sheet 02 drawing B): no window, the four choices in a small menu under
+        the button, each one the action that was already there: update the base (the sync with the shared base, first, in gold and
+        bold since the owner's request of 28 November: it is what players come for), import the base, export the base and Game
+        memory. Signing in lives in the header and in Options; Sync says when it is needed."""
         menu = tk.Menu(self.app, tearoff=False, bg=COLORS['button'], fg=COLORS['text'],
                        activebackground=COLORS['selected'], activeforeground=COLORS['gold_hover'])
-        # The owner's request of 28 November 2026: the sync with the shared base is what players come for, so it is the
-        # first entry, in gold and bold; the file import and export follow below the separator.
-        if not SENDING_AVAILABLE:
-            # Sending arrives with the web service.
-            menu.add_command(label=self.tr('knowledge_export_web'), state='disabled')
-        else:
-            # One entry both ways: the local base first, then this account's discoveries.
+        if SENDING_AVAILABLE:
             menu.add_command(label=self.tr('knowledge_sync'), command=self.sync_shared_base,
                              foreground=COLORS['gold'], font=_bold_menu_font(menu))
-            # Signing out lives in the header (and Options); signing in stays
-            # here too, next to the send that needs it.
-            if not online.account():
-                menu.add_command(label=self.tr('knowledge_sign_in'), command=self.sign_in_dialog)
-        menu.add_separator()
+        else:
+            menu.add_command(label=self.tr('knowledge_sync'), state='disabled')    # arrives with the web service
         menu.add_command(label=self.tr('knowledge_import'), command=self.import_knowledge)
         menu.add_command(label=self.tr('knowledge_export'), command=self.export_knowledge)
+        menu.add_command(label=self.tr('memory'), command=self.show_library)
         button = self.knowledge_button
         popup_menu(menu, button.winfo_rootx(), button.winfo_rooty() + button.winfo_height())
 
@@ -169,6 +165,8 @@ class SharingMixin:
             if progress is not None and progress.told:
                 self.messages.put(('prep_progress', None, 0, 0))     # the end: the step's log line, the status back
         summary, error = outcome['summary'], outcome['error']
+        if isinstance(error, online.UpdateStopped):
+            return outcome['paths']            # « Stop now »: the batch ends here, nothing failed
         self.log_published_base(outcome.get('base'), summary, error, quiet)
         if error is not None:
             self.messages.put(('log', self.tr('shared_unavailable', error=self.service_problem(error))))
@@ -194,12 +192,25 @@ class SharingMixin:
 
     PREP_EVERY = 0.2
     PREP_LOGGED = 1.0
-    PREP_STEPS = ('base_update', 'base', 'base_import', 'fetch', 'fetch_more', 'import', 'merge', 'save')
+    # The steps of an update of the base (online.update_base: the Update button, Knowledge › Sync, a batch's preparation;
+    # 2 December 2026: 30 silent seconds) come first.
+    PREP_STEPS = (*shared_batch.BASE_STEPS, 'base', 'base_import', 'fetch', 'fetch_more', 'import', 'merge', 'save')
+
+    # Where the base's update may stop: all its steps but its end, when the new base is already in use.
+    STOPPING_STEPS = frozenset(shared_batch.BASE_STEPS) - {'base_done'}
+
+    def base_stop_asked(self):
+        """Worker side: the window is closing during an update, or « Stop now » was chosen in a batch's preparation."""
+        closing, now = getattr(self, 'stop_update', None), getattr(self, 'stop_now', None)
+        return bool(closing is not None and closing.is_set()
+                    or getattr(self, 'converting', False) and now is not None and now.is_set())
 
     def preparation_progress(self):
         last = {'stage': None, 'at': 0.0}
 
         def progress(stage, done, total):
+            if stage in self.STOPPING_STEPS and self.base_stop_asked():
+                raise online.UpdateStopped()
             now = time.monotonic()
             if stage == last['stage'] and done < total and now - last['at'] < self.PREP_EVERY:
                 return
@@ -209,6 +220,17 @@ class SharingMixin:
         progress.told = False
         return progress
 
+    def update_base_told(self):
+        """Worker side: online.update_base, its steps shown like a batch's preparation, whatever ends it."""
+        progress = self.preparation_progress()
+        try:
+            return online.update_base(progress)
+        except online.UpdateStopped:
+            return {'version': None, 'previous': None, 'downloaded_bytes': 0, 'source': None, 'error': 'stopped'}
+        finally:
+            if progress.told:
+                self.messages.put(('prep_progress', None, 0, 0))
+
     def show_preparation(self, stage, done, total):
         """Tk's thread: one preparation message (stage None: the preparation is over)."""
         now = time.monotonic()
@@ -217,9 +239,18 @@ class SharingMixin:
             step, started, step_done, step_total = current
             seconds = now - started
             if seconds >= self.PREP_LOGGED:
-                self.write_log([self.tr('prep_took', step=self.tr('prep_' + step, done=step_total, total=step_total),
-                                        seconds=round(seconds))])
+                # A step of the base's update ends with its own last count: one that failed says how far it went.
+                reached = step_done if step in shared_batch.BASE_STEPS else step_total
+                figures = shared_batch.step_figures(step, reached, step_total)
+                self.write_log([self.tr('prep_took', step=self.tr('prep_' + step, **figures), seconds=round(seconds))])
             self.prep_step = None
+        if stage == 'base_plan':
+            self.write_log([shared_batch.plan_line(done, total, self.tr)])
+            return
+        if stage == 'base_done':
+            if not (self.cancel.is_set() and getattr(self, 'converting', False)):
+                self.set_status('base_updated', version=done, size=self.byte_size(total))
+            return
         if stage is None:
             # The status the batch had before: unless something else has replaced it meanwhile.
             saved = getattr(self, 'prep_saved_status', None)
@@ -233,11 +264,14 @@ class SharingMixin:
             self.prep_step = (stage, now, done, total)
         else:
             self.prep_step = (stage, self.prep_step[1], done, total)
-        if self.cancel.is_set():
-            return                          # « Stopping » stays
+        if self.cancel.is_set() and getattr(self, 'converting', False):
+            return                          # « Stopping » stays (a batch stopped earlier leaves its flag up)
         if getattr(self, 'prep_saved_status', None) is None and not str(self.status_key).startswith('prep_'):
             self.prep_saved_status = (self.status_key, dict(self.status_values))
-        self.set_status('prep_' + stage, done=done, total=total)
+        figures = shared_batch.step_figures(stage, done, total)
+        self.set_status('prep_' + stage, **figures)
+        if getattr(self, 'syncing', False) and self.compiled_view is not None:
+            self.compiled_view.status.set(self.tr('prep_' + stage, **figures))      # Knowledge › Sync shows there too
 
     def shared_rom_keys(self, entries, options):
         """The shared base's names for the ROMs of a batch (shared_batch.rom_keys)."""
@@ -281,16 +315,12 @@ class SharingMixin:
         if self.busy or self.updating:
             return
         self.syncing, self.sync_line = True, ''
-        self.knowledge_task(lambda: ('base_updated', online.update_base()), 'base_update_working')
+        self.knowledge_task(lambda: ('base_updated', self.update_base_told()), 'base_update_working')
 
     def base_update_line(self, result):
         """The short result line of `update_base`."""
         if result.get('error'):
-            reason = {'offline': 'online_unreachable', 'unavailable': 'base_error_unavailable',
-                      'no_base': 'base_error_nobase', 'no_path': 'base_error_nopath', 'format': 'base_error_format',
-                      'verify': 'base_error_verify', 'disk': 'base_error_disk',
-                      'too_large': 'base_error_toolarge'}.get(result['error'], 'online_refused')
-            problem = self.tr(reason, reason=result['error']) if reason == 'online_refused' else self.tr(reason)
+            problem = shared_batch.update_problem(result, self.tr) or self.tr('online_refused', reason=result['error'])
             return self.tr('base_update_failed', error=problem)
         if result.get('source'):
             return self.tr('base_updated', version=result['version'],
@@ -465,6 +495,9 @@ class SharingMixin:
             self.manual_sending = False
             self.sending_finished()
         if self.compiled_view is not None:self.compiled_view.progress.stop()
+        if self.closing_anyway():
+            self.update_stopped()
+            return
         if error:
             text = self.tr('knowledge_failed', error=error)
             self.messages.put(('log', text))

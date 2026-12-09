@@ -171,7 +171,9 @@ class WindowFolderImport(unittest.TestCase):
     def prepare(self, path, mode):
         from types import SimpleNamespace
         from retrorecomp.gui_queue import QueueMixin
-        return QueueMixin._prepare_path(SimpleNamespace(), path, mode, Path('Games'))
+        # The window's title lookup (gui_titles) is not this test's subject: the fake window has it, doing nothing.
+        window = SimpleNamespace(readable_title=lambda item, has_export: None)
+        return QueueMixin._prepare_path(window, path, mode, Path('Games'))
 
     def test_the_data_files_of_a_game_folder_are_not_queued_as_cartridges(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -211,7 +213,7 @@ class WindowFolderImport(unittest.TestCase):
         from unittest import mock
         with tempfile.TemporaryDirectory() as tmp:
             root, game = self.games(tmp)
-            with mock.patch('retrorecomp.gui_queue.identify', side_effect=RuntimeError('boom')):
+            with mock.patch('retrorecomp.gui_queue.identify_all', side_effect=RuntimeError('boom')):
                 row = self.prepare(game, 'auto')
             self.assertEqual(row['status'], 'invalid')
             self.assertIn('boom', row['item'].error)
@@ -1332,6 +1334,230 @@ class CustomSettings(unittest.TestCase):
             self.assertIn(f'"{word}"', added)
 
 
+class SettingsSwitchInGame(unittest.TestCase):
+    """Patch 0005 (docs/HOST_KIT.md D36, amended 3 December 2026): the profile's header `enabled`, the lookup by the executable's own
+    name, the switch and the first copy. rr-profile.c is taken out of the patch, built with the kit's two excerpts and driven by a
+    small program (no ScummVM, no ROM): the vectors are the kit's own (tools/hostkit_profiles/checks.c, copy vectors 1 to 4)."""
+
+    DRIVER = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "rr-profile.h"
+int main(int argc, char **argv) {
+    /* argv[1]: datas folder; then actions: resolve, on <base file>, off, quiet-on <base file> */
+    int state = rrProfileResolve(argv[1]);
+    for (int i = 2; i < argc; ++i) {
+        if (!strcmp(argv[i], "resolve")) printf("resolve %d offered %d\n", rrProfileState(), rrProfileOffered());
+        else if (!strcmp(argv[i], "on")) printf("on %d state %d\n", rrProfileSwitch(1, argv[++i]), rrProfileState());
+        else if (!strcmp(argv[i], "off")) printf("off %d state %d\n", rrProfileSwitch(0, NULL), rrProfileState());
+    }
+    printf("first %d\n", state);
+    return 0;
+}
+"""
+
+    CRLF = (b"; kept comment\r\n[Interface]\r\nlanguage=de\r\nstart_help=1\r\n\r\n[Prof.Gamepad.Player1]\r\ndevice=auto\r\n"
+            b"name=Pad\r\n; this section goes whole\r\n\r\n[Prof.Options]\r\naudio_device=Base speakers\r\naudio_volume=70\r\n"
+            b"[Mice]\r\nleft=1\r\n[Prof.Keyboard.Player1]\r\n  Fire = 4\r\n[NeoGeo.Runtime]\r\naes=1\r\nenhanced=0\r\n")
+    LF = b"[Wheel.0300]\nsteer=1\n[Prof.Video]\nfilter=2\n[FallbackRecording]\non=1\n[LightGun]\nborder=1\n"
+    UTF16 = '\ufeff[Interface]\r\nlanguage=fr\r\nstart_help=0\r\n[Prof.Options]\r\naudio_device=Casque \u00e9\r\n'.encode('utf-16-le')
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        import subprocess
+        from retrorecomp.toolchain import tools_directory
+        cls.work = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, cls.work, True)
+        compiler = tools_directory() / 'llvm-mingw' / 'bin' / 'clang.exe' if os.name == 'nt' else shutil.which('cc')
+        if not compiler or not Path(compiler).is_file():
+            raise unittest.SkipTest('no C compiler of the converter here')
+        patch = (scummvm_build.PATCH_DIRECTORY / '0005-retrorecomp-game-profiles.patch').read_text(encoding='utf-8')
+        sources = cls.work / 'src'
+        (sources / 'kit').mkdir(parents=True)
+        for name in ('rr-profile.c', 'rr-profile.h'):
+            (sources / name).write_text(cls.new_file(patch, 'backends/fs/packed/' + name), encoding='utf-8', newline='\n')
+        (sources / 'kit' / 'rr_profile_name.inc').write_bytes(scummvm_build.kit_excerpt())
+        (sources / 'kit' / 'rr_profile_copy.inc').write_bytes(scummvm_build.kit_copy_excerpt())
+        (sources / 'driver.c').write_text(cls.DRIVER, encoding='utf-8')
+        cls.game = cls.work / 'game' / ('Test Game.exe' if os.name == 'nt' else 'Test Game')
+        cls.game.parent.mkdir()
+        built = subprocess.run([str(compiler), '-std=c11', '-Wall', '-Wno-unused-function', *(['-static'] if os.name == 'nt' else []),
+                                '-o', str(cls.game), str(sources / 'driver.c'), str(sources / 'rr-profile.c')],
+                               capture_output=True, text=True)
+        if built.returncode:
+            raise AssertionError(built.stderr)
+        cls.datas = cls.game.parent / 'datas'
+
+    @staticmethod
+    def new_file(patch: str, name: str) -> str:
+        """The text of a file the patch creates."""
+        start = patch.index(f'+++ b/{name}\n')
+        start = patch.index('\n@@', start) + 1
+        start = patch.index('\n', start) + 1
+        end = patch.find('\ndiff --git', start)
+        block = patch[start:end if end >= 0 else len(patch)]
+        return '\n'.join(line[1:] for line in block.split('\n') if line.startswith('+')) + '\n'
+
+    def setUp(self):
+        import shutil
+        shutil.rmtree(self.datas, ignore_errors=True)
+        (self.datas / 'profiles').mkdir(parents=True)
+        self.own = self.datas / 'profiles' / 'Test Game.ini'
+        self.base = self.datas / 'Retro-Recomp.ini'
+
+    def run_driver(self, *actions, variable=None, shared=None, session=False) -> list:
+        import subprocess
+        env = {key: value for key, value in os.environ.items()
+               if key not in ('RETRO_RECOMP_SETTINGS', 'RETRO_RECOMP_SETTINGS_SHARED', 'RETRORECOMP_NETPLAY_PIPE')}
+        if variable is not None:
+            env['RETRO_RECOMP_SETTINGS'] = variable
+        if shared is not None:
+            env['RETRO_RECOMP_SETTINGS_SHARED'] = shared
+        if session:
+            env['RETRORECOMP_NETPLAY_PIPE'] = 'pipe'
+        result = subprocess.run([str(self.game), str(self.datas), *map(str, actions)], capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.splitlines()
+
+    def state(self, **kwargs) -> int:
+        return int(self.run_driver(**kwargs)[-1].split()[1])
+
+    # -- the lookup by the executable's own name, the header and the variable ------------------------------------------------
+
+    def test_a_game_with_no_profile_uses_the_base_file_and_offers_the_row(self):
+        self.assertEqual(self.run_driver('resolve'), ['resolve 0 offered 1', 'first 0'])
+
+    def test_its_own_profile_is_used_only_when_the_header_says_enabled_1(self):
+        for text, wanted in ((b'[Retro-Recomp.Profile]\nschema=1\nenabled=1\n[Adventure]\nmute=true\n', 1),
+                             (b'[Retro-Recomp.Profile]\r\nenabled=0\r\n', 0),
+                             (b'[Retro-Recomp.Profile]\nschema=1\n', 0),
+                             (b'[Adventure]\nenabled=1\n', 0),
+                             (b'[retro-recomp.PROFILE]\nENABLED = 1 \n', 1),
+                             (b'\xef\xbb\xbf[Retro-Recomp.Profile]\nenabled=1\n', 1),
+                             ('\ufeff[Retro-Recomp.Profile]\r\nenabled=1\r\n'.encode('utf-16-le'), 1),
+                             (b'[Retro-Recomp.Profile]\nenabled=2\n', 0),
+                             (b'[Retro-Recomp.Profile]\nenabled=\n', 0)):
+            self.own.write_bytes(text)
+            self.assertEqual(self.state(), wanted, text)
+
+    def test_the_launch_that_asks_for_the_console_settings_ignores_the_profile(self):
+        self.own.write_bytes(b'[Retro-Recomp.Profile]\nenabled=1\n')
+        self.assertEqual(self.state(shared='1'), 0)
+        self.assertEqual(self.state(shared=''), 1)
+
+    def test_the_variable_wins_over_the_header_and_keeps_its_old_answers(self):
+        (self.datas / 'profiles' / 'Other.ini').write_bytes(b'[Retro-Recomp.Profile]\nenabled=0\n')
+        self.assertEqual(self.state(variable='Other.ini'), 1)             # on, whatever its header says (D36 unchanged)
+        self.assertEqual(self.state(variable='Nope.ini'), 2)              # not found
+        for refused in ('CON.ini', '..\\x', 'a/b', 'C:x'):
+            self.assertEqual(self.state(variable=refused), 3, refused)
+
+    def test_a_session_reads_no_profile_and_offers_no_row(self):
+        self.own.write_bytes(b'[Retro-Recomp.Profile]\nenabled=1\n')
+        self.assertEqual(self.run_driver('resolve', session=True), ['resolve 0 offered 0', 'first 0'])
+        self.assertEqual(self.state(session=True, variable='Test Game.ini'), 4)
+
+    # -- the switch ----------------------------------------------------------------------------------------------------------
+
+    def expected_copy(self, base: bytes) -> bytes:
+        from retrorecomp import game_profiles
+        text, encoding = game_profiles._decode(base)
+        newline = '\r\n' if '\r\n' in text or (not text and os.name == 'nt') else '\n'
+        header = newline.join(('[Retro-Recomp.Profile]', 'schema=1', 'enabled=1', 'created_by=game', '')) + newline
+        return (header + game_profiles.strip_base_only(text)).encode(encoding)
+
+    def test_switched_on_it_makes_the_converters_copy_of_the_base_file_and_uses_it(self):
+        for number, base in enumerate((self.CRLF, self.LF, b'', self.UTF16)):
+            self.own.unlink(missing_ok=True)
+            self.base.write_bytes(base)
+            self.assertEqual(self.run_driver('on', self.base, 'resolve')[:2], ['on 1 state 1', 'resolve 1 offered 1'], number)
+            self.assertEqual(self.own.read_bytes(), self.expected_copy(base), number)
+            self.assertEqual(self.state(), 1)                              # a start without a variable now uses it
+            self.assertFalse((self.datas / 'profiles' / 'Test Game.ini.tmp').exists())
+
+    def test_the_profile_is_made_where_there_was_no_datas_folder(self):
+        import shutil
+        shutil.rmtree(self.datas)
+        self.assertEqual(self.run_driver('on', self.base)[0], 'on 1 state 1')
+        self.assertEqual(self.own.read_bytes(), self.expected_copy(b''))
+
+    def test_switched_off_only_the_header_line_changes_and_the_profile_stays(self):
+        for body in (self.CRLF, self.LF, self.UTF16):
+            self.base.write_bytes(body)
+            self.own.unlink(missing_ok=True)
+            self.run_driver('on', self.base)
+            made = self.own.read_bytes()
+            self.assertEqual(self.run_driver('off', 'resolve')[:2], ['off 1 state 0', 'resolve 0 offered 1'])
+            left = self.own.read_bytes()
+            if body == self.UTF16:
+                self.assertTrue(left.startswith(b'\xff\xfe'))
+                self.assertEqual(left.decode('utf-16'), made.decode('utf-16').replace('enabled=1', 'enabled=0'))
+            else:
+                self.assertEqual(left, made.replace(b'enabled=1', b'enabled=0'))
+            self.assertEqual(self.state(), 0)
+            self.assertEqual(self.run_driver('on', self.base)[0], 'on 1 state 1')      # used as it was left
+            self.assertEqual(self.own.read_bytes(), made)
+
+    def test_a_header_without_the_key_or_the_section_gets_it(self):
+        self.own.write_bytes(b'[Retro-Recomp.Profile]\r\nschema=1\r\n[Adventure]\r\nmute=true\r\n')
+        self.run_driver('on', self.base)
+        self.assertEqual(self.own.read_bytes(), b'[Retro-Recomp.Profile]\r\nenabled=1\r\nschema=1\r\n[Adventure]\r\nmute=true\r\n')
+        self.own.write_bytes(b'[Adventure]\nmute=true\n')
+        self.run_driver('on', self.base)
+        self.assertEqual(self.own.read_bytes(), b'[Retro-Recomp.Profile]\nenabled=1\n[Adventure]\nmute=true\n')
+        self.own.write_bytes(b'[Retro-Recomp.Profile]')                              # no line end at the end of the file
+        self.run_driver('on', self.base)
+        self.assertEqual(self.own.read_bytes(), b'[Retro-Recomp.Profile]\nenabled=1\n')
+
+    def test_the_switch_turns_the_profile_the_variable_names(self):
+        named = self.datas / 'profiles' / 'Other.ini'
+        named.write_bytes(b'[Retro-Recomp.Profile]\nenabled=1\n[Adventure]\nmute=true\n')
+        self.assertEqual(self.run_driver('off', variable='Other.ini')[0], 'off 1 state 0')
+        self.assertEqual(named.read_bytes(), b'[Retro-Recomp.Profile]\nenabled=0\n[Adventure]\nmute=true\n')
+        self.assertFalse(self.own.exists())
+        self.assertEqual(self.run_driver('on', self.base, variable='Other.ini')[0], 'on 1 state 1')
+        self.assertIn(b'enabled=1', named.read_bytes())
+        self.assertFalse(self.own.exists())
+
+    def test_nothing_changes_in_a_session_or_when_the_folder_cannot_be_made(self):
+        self.assertEqual(self.run_driver('on', self.base, session=True)[0], 'on 0 state 0')
+        self.assertFalse(self.own.exists())
+        import shutil
+        shutil.rmtree(self.datas / 'profiles')
+        (self.datas / 'profiles').write_bytes(b'a file where the folder should be')
+        self.assertEqual(self.run_driver('on', self.base)[0], 'on 0 state 0')
+        self.assertEqual(self.state(), 0)
+
+    def test_the_patch_applies_the_switch_at_once_and_closes_the_page(self):
+        patch = (scummvm_build.PATCH_DIRECTORY / '0005-retrorecomp-game-profiles.patch').read_text(encoding='utf-8')
+        row = (scummvm_build.PATCH_DIRECTORY / '0008-retrorecomp-settings-switch-row.patch').read_text(encoding='utf-8')
+        for word in ('bool packedProfileSwitch(bool on)', 'void packedApplySettings()', 'rrProfileSwitch(1, g_commonIni.c_str())',
+                     'packedProfileCapture();            // what was changed since the switch is in the profile'):
+            self.assertIn(word, patch)
+        for word in ('"RetroRecompOptions.Profile"', '"Settings:"', '"R\\xC3\\xA9glages :"', '"This game now keeps its own settings"',
+                     'packedProfileSwitch(on)', 'dialog->close();'):
+            self.assertIn(word, row)
+
+    def test_the_first_copy_of_a_profile_is_cut_from_the_kit_and_not_copied(self):
+        patch = (scummvm_build.PATCH_DIRECTORY / '0005-retrorecomp-game-profiles.patch').read_text(encoding='utf-8')
+        source = (Path(__file__).resolve().parents[1] / scummvm_build.KIT_COPY_SOURCE).read_text(encoding='utf-8')
+        body = scummvm_build.kit_copy_excerpt().decode('utf-8').split('\n', 1)[1]
+        self.assertTrue(body.startswith('static unsigned unit_lower('))
+        self.assertTrue(body.rstrip('\n') in source)
+        self.assertIn('static unsigned char *profile_bytes(', body)
+        self.assertNotIn('static unsigned char *profile_bytes(', patch)
+        self.assertIn('#include "kit/rr_profile_copy.inc"', patch)
+        with tempfile.TemporaryDirectory() as tmp:
+            scummvm_build.copy_kit(Path(tmp))
+            self.assertEqual((Path(tmp) / scummvm_build.KIT_COPY_TARGET).read_bytes(), scummvm_build.kit_copy_excerpt())
+        from unittest import mock
+        before = scummvm_build.kit_digest()
+        with mock.patch.object(scummvm_build, 'kit_copy_excerpt', return_value=b'other'):
+            self.assertNotEqual(scummvm_build.kit_digest(), before)
+
+
 class LibmadSecurityPatches(unittest.TestCase):
     """Debian's two libmad security fixes (CVE-2017-8372, -8373, -8374), carried in native/scummvm/libmad and pinned by hash: they
     apply to the pinned tarball, leave it untouched, and the patched decoder gives authored MP3 frames the same samples as before."""
@@ -1484,6 +1710,126 @@ class ScreenEffectRow(unittest.TestCase):
         self.assertIn('_(modes->description)', self.added)
 
 
+class CrtLight(unittest.TestCase):
+    """Patch 0007: the kit's fourth CRT style, Light (number 3), accepted wherever the patches checked three styles."""
+
+    def test_the_light_style_is_offered_kept_and_named_as_the_kit_does(self):
+        import json
+        import re
+        from retrorecomp.paths import ASSETS
+        patch = (scummvm_build.PATCH_DIRECTORY / '0007-retrorecomp-crt-light.patch').read_text(encoding='utf-8')
+        added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+        self.assertEqual(added.count('< 4'), 3)                        # read from the settings, set, saved by the page
+        self.assertIn('_crtStylePopUp->appendEntry(text(kStyleLight), 3);', added)
+        styles = int(re.search(r'RRCRT_STYLES = (\d+)', added).group(1))
+        kit = (ASSETS / 'native' / 'scanlines.h').read_text(encoding='utf-8')
+        self.assertEqual(styles, int(re.search(r'#define RR_CRT_STYLES (\d+)', kit).group(1)))
+        for language, text in (('fr', 'L\\xC3\\xA9" "ger'), ('de', 'Leicht'), ('es', 'Ligero'), ('it', 'Leggero')):
+            catalogue = json.loads((ASSETS / 'assets' / 'locales' / f'{language}.json').read_text(encoding='utf-8'))
+            self.assertIn(f'"{text}"', added)
+            self.assertEqual(catalogue['runtime']['Light'], text if language != 'fr' else 'L\u00e9ger')
+
+
+class F3Looks(unittest.TestCase):
+    """Patch 0009: the kit's F3 order (G8 and G9): the effects, the light scanlines drawn by the kit, Ctrl+F3 walking the kit's looks."""
+
+    def setUp(self):
+        patch = (scummvm_build.PATCH_DIRECTORY / '0009-retrorecomp-f3-looks.patch').read_text(encoding='utf-8')
+        self.added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+'))
+
+    def test_the_effects_are_in_the_kits_order(self):
+        import re
+        scalers = re.findall(r'^\t\{"(\w+)",\s+\{"([^"]+)"', self.added, re.M)
+        self.assertEqual(scalers, [('normal', 'Sharp pixels'), ('advmame', 'Scale2x'), ('hq', 'HQ2x'), ('normal', 'Light scanlines'),
+                                   ('normal', 'Strong scanlines'), ('normal', 'CRT flat'), ('normal', 'CRT curved')])
+
+    def test_ctrl_f3_walks_the_kits_looks(self):
+        import re
+        from retrorecomp.paths import ASSETS
+        menu = (ASSETS / 'native' / 'retro_menu.h').read_text(encoding='utf-8')
+        kit = re.findall(r'\{(\d), (-?\d)\}', menu[menu.index('looks[RR_MENU_LOOKS][2]'):menu.index('return looks')])
+        effects = {'kEffectSharp': '0', 'kEffectScale2x': '2', 'kEffectHq2x': '1', 'kEffectLightScanlines': '7',
+                   'kEffectStrongScanlines': '3', 'kEffectCrtFlat': '4', 'kEffectCrtCurved': '5'}   # the kit's filter numbers
+        table = self.added[self.added.index('kLooks[] = {'):]
+        table = table[:table.index('};')]
+        for later in sorted(scummvm_build.PATCH_DIRECTORY.glob('*.patch')):     # a later patch's lines of the table (0010)
+            if later.name[:4] <= '0009':
+                continue
+            lines = later.read_text(encoding='utf-8').splitlines()
+            removed = [line[1:] for line in lines if line.startswith('-\t{kEffect')]
+            added = [line[1:] for line in lines if line.startswith('+\t{kEffect')]
+            for old, new in zip(removed, added):
+                table = table.replace(old, new)
+        looks = [(effects[e], s) for e, s in re.findall(r'\{(kEffect\w+), (-?\d)\}', table)]
+        self.assertEqual(looks, [look for look in kit if look[0] != '6'])         # the same looks, without the LCD
+        self.assertIn('rr_scanlines_draw_at(renderer, &g_scanlines, dst, rows, light ? RR_SCANLINES_LIGHT : RR_SCANLINES_STRONG);', self.added)
+        self.assertIn('rrCrtScanlines(_renderer, &viewport, _videoMode.screenHeight, packedScanlinesLight());', self.added)
+        self.assertIn('rememberKey("rr_scanlines_light", effect.scanlines == 2 ? "true" : "false");', self.added)
+        self.assertIn('rememberKey("rr_crt_style", Common::String::format("%d", next));', self.added)
+        # shared through datas/Retro-Recomp.ini and custom settings like the other keys, read again when the settings switch
+        self.assertIn('"rr_scanlines", "rr_scanlines_light", "rr_crt", "rr_crt_style"};', self.added)
+        self.assertIn('g_scanlines = g_scanlinesLight = -1;', self.added)
+        # leaving « This game »: a shared key in neither the shared file nor the game's own lines goes back to ScummVM's default
+        # (the review of 6 December 2026: a light-scanlines choice made in a profile no longer leaks into the shared settings)
+        self.assertIn('restored.push_back(key);', self.added)
+        self.assertIn('ConfMan.removeKey(kSharedKeys[i], Common::ConfigManager::kApplicationDomain);', self.added)
+
+
+class PatchLineEndings(unittest.TestCase):
+    """The series is applied with `git apply` to ScummVM's own sources, whose files hold LF only (on Linux as they are cloned, on
+    Windows after git's conversion of a CRLF checkout). A patch written from a Windows checkout kept CR in some context lines
+    (0004, backends/module.mk) and git refused it on Linux: 1.10.0 to 1.12.1 could not build an adventure there. The files are read
+    as bytes: reading as text turns CRLF into LF and hides the fault."""
+
+    def folders(self):
+        folders = [scummvm_build.PATCH_DIRECTORY]
+        libmad = getattr(scummvm_build, 'LIBMAD_PATCH_DIRECTORY', None)
+        return folders + ([libmad] if libmad and libmad.is_dir() else [])
+
+    def test_no_patch_holds_a_carriage_return(self):
+        checked = 0
+        for folder in self.folders():
+            for path in sorted(p for p in folder.iterdir() if p.suffix in ('.patch', '.diff')):
+                self.assertNotIn(b'\r', path.read_bytes(), path.name + ' holds a CR (a file it creates would be CRLF, a context line would not match)')
+                checked += 1
+        self.assertGreaterEqual(checked, 7)
+
+    def test_no_file_the_series_touches_holds_a_carriage_return_upstream(self):
+        import re
+        import subprocess
+        tree = scummvm_build.scummvm_checkout()
+        if not (tree / '.git').exists():
+            self.skipTest('no ScummVM checkout in .deps')
+        names = set()
+        for path in scummvm_build.PATCH_DIRECTORY.glob('*.patch'):
+            names.update(re.findall(r'^diff --git a/(\S+) b/', path.read_text(encoding='utf-8'), re.M))
+        self.assertGreater(len(names), 20)
+        for name in sorted(names):
+            blob = subprocess.run(['git', '-C', str(tree), 'show', f'{scummvm_build.SCUMMVM_REV}:{name}'], capture_output=True)
+            if blob.returncode == 0:           # a file the series creates has no blob
+                self.assertNotIn(b'\r', blob.stdout, name + ' holds CR upstream: its patches may need them')
+
+
+class StyleOrder(unittest.TestCase):
+    """Patch 0010 (Arthur, 7 December 2026): the page's CRT style list, and Ctrl+F3's looks, in the order the kit's F3 and « CRT
+    style » row walk the styles: Light, Soft, Sharp, Arcade, read from the kit's looks table; the tags stay the stored numbers."""
+
+    def test_the_list_follows_the_kits_looks(self):
+        import re
+        from retrorecomp.paths import ASSETS
+        menu = (ASSETS / 'native' / 'retro_menu.h').read_text(encoding='utf-8')
+        kit = re.findall(r'\{(\d), (-?\d)\}', menu[menu.index('looks[RR_MENU_LOOKS][2]'):menu.index('return looks')])
+        order = []
+        for _, style in kit:
+            if style != '-1' and style not in order:
+                order.append(style)
+        self.assertEqual(order, ['3', '0', '1', '2'])          # Light, Soft, Sharp, Arcade
+        patch = (scummvm_build.PATCH_DIRECTORY / '0010-retrorecomp-style-order.patch').read_text(encoding='utf-8')
+        names = {'0': 'Soft', '1': 'Sharp', '2': 'Arcade', '3': 'Light'}
+        lines = [line[1:] for line in patch.splitlines() if line[:1] in ' +' and 'appendEntry(text(kStyle' in line]
+        self.assertEqual(re.findall(r'kStyle(\w+)\), (\d)', '\n'.join(lines)), [(names[s], s) for s in order])
+
+
 class OptionsPage(unittest.TestCase):
     """Patch 0002: the Retro-Recomp page of the in-game options and the settings shared through datas/Retro-Recomp.ini
     (checked headless with the real runtime: .build/scummvm-step2/ui_cases.py; here, the text of the patch)."""
@@ -1495,7 +1841,10 @@ class OptionsPage(unittest.TestCase):
         names = sorted(path.name for path in scummvm_build.PATCH_DIRECTORY.glob('*.patch'))
         self.assertEqual(names, ['0001-retrorecomp-pack-launch-nodialog.patch', '0002-retrorecomp-options-page.patch',
                                  '0003-retrorecomp-theme-colours.patch', '0004-retrorecomp-crt-looks.patch',
-                                 '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch'])
+                                 '0005-retrorecomp-game-profiles.patch', '0006-retrorecomp-screen-effect-row.patch',
+                                 '0007-retrorecomp-crt-light.patch',
+                                 '0008-retrorecomp-settings-switch-row.patch', '0009-retrorecomp-f3-looks.patch',
+                                 '0010-retrorecomp-style-order.patch'])
 
     def test_the_page_replaces_the_backend_tab_of_a_packed_exe_only(self):
         self.assertIn('packedModeActive() ? retroRecompOptionsTabTitle()', self.patch)
@@ -1555,9 +1904,11 @@ class OptionsPage(unittest.TestCase):
         self.assertIn('rrPalette ? 79 : 255', self.patch)
 
     def test_the_scanlines_are_the_host_kits_mask_drawn_after_the_scaling(self):
-        # same arithmetic as native/scanlines.h: 85/255 on the last third of every source row, nothing under twice the rows
+        # same arithmetic as native/scanlines.h's strong scanlines: 85/255 on the last third of every source row, nothing under
+        # twice the rows (the kit's light ones, filter 7, are the same bands at RR_SCANLINES_LIGHT)
         scanlines = (scummvm_build.ROOT / 'native' / 'scanlines.h').read_text(encoding='utf-8')
-        self.assertIn('(85 * (end - begin) + step / 2) / step', scanlines)
+        self.assertIn('#define RR_SCANLINES_STRONG 85', scanlines)
+        self.assertIn('((uint64_t)top * (end - begin) + step / 2) / step', scanlines)
         self.assertIn('(85 * (end - begin) + step / 2) / step', self.patch)
         self.assertIn('(uint64)height < 2 * (uint64)sourceRows', self.patch)
         self.assertIn('rrDrawScanlines(_renderer, viewport, _videoMode.screenHeight);', self.patch)
@@ -1869,3 +2220,64 @@ class AudioDecoders(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FolderClaimLook(unittest.TestCase):
+    """`identify_path` on a folder: the look at the file names (find_game_folders' own function) comes before any detection, and a console
+    chosen by the player other than Adventure starts none (a folder of Mega Drive ROMs once built the detection runtime on the NAS)."""
+
+    def setUp(self):
+        from unittest import mock
+        sx._DETECTED.clear()
+        self.addCleanup(sx._DETECTED.clear)
+        self.runtime = mock.patch.object(sx, '_detect_runtime', side_effect=AssertionError('the detection runtime was built'))
+        self.runtime.start()
+        self.addCleanup(self.runtime.stop)
+
+    def roms(self, tmp):
+        folder = Path(tmp) / 'Mega Drive'
+        folder.mkdir()
+        for name in ('Sonic.md', 'Sonic.zip', 'Columns.zip', 'readme.txt', 'cover.png'):
+            (folder / name).write_bytes(b'x' * 32)
+        return folder
+
+    def test_a_folder_of_rom_files_builds_nothing_with_a_console_chosen_or_automatic(self):
+        from retrorecomp.systems import get_profile
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.roms(tmp)
+            for selected in ('md', 'snes', None, ''):
+                self.assertIsNone(get_profile('scummvm').identify_path(folder, '', selected))
+
+    def test_a_folder_that_may_hold_game_data_is_not_looked_into_when_another_console_is_chosen(self):
+        from retrorecomp.systems import get_profile
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / 'Game'
+            game.mkdir()
+            (game / 'GAME.DAT').write_bytes(b'x' * 32)
+            self.assertIsNone(get_profile('scummvm').identify_path(game, '', 'md'))
+            self.assertIsNone(get_profile('scummvm').identify_path(game, '', 'cdi'))
+
+    def test_an_adventure_folder_is_claimed_with_automatic_or_adventure_chosen(self):
+        from unittest import mock
+        from retrorecomp.systems import get_profile
+        candidate = sx.Candidate('eng1', 'gamea', 'Game A (DOS/English)', 'Game A', 'English', 'DOS')
+        with tempfile.TemporaryDirectory() as tmp:
+            game = Path(tmp) / 'Game'
+            game.mkdir()
+            (game / 'GAME.DAT').write_bytes(b'x' * 32)
+            (game / 'readme.txt').write_bytes(b'x')
+            profile = get_profile('scummvm')
+            for selected in (None, '', 'scummvm'):
+                sx._DETECTED.clear()
+                with mock.patch.object(sx, '_detect_runtime', return_value=Path('fake-runtime')), \
+                        mock.patch.object(sx, 'detect', return_value=[candidate]):
+                    self.assertIs(profile.identify_path(game, '', selected), profile)
+
+    def test_the_look_is_the_one_find_game_folders_makes(self):
+        from retrorecomp.systems.scummvm import folder_may_hold_a_game
+        with tempfile.TemporaryDirectory() as tmp:
+            roms = self.roms(tmp)
+            self.assertFalse(folder_may_hold_a_game(roms))
+            self.assertFalse(folder_may_hold_a_game(Path(tmp) / 'missing'))
+            (roms / 'DATA.000').write_bytes(b'x')
+            self.assertTrue(folder_may_hold_a_game(roms))

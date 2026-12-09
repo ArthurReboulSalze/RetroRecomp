@@ -24,6 +24,7 @@ from unittest.mock import patch
 
 from retrorecomp import compilation_inputs as inputs
 from retrorecomp.paths import ASSETS
+from retrorecomp.systems import get_profile
 
 # Game, host and build stamps of release 1.6.3, from the v1.6.3 tag (commit bb2aa95; archive of the tag exported into an
 # empty folder, `compilation_inputs.role_stamps(system)`), Windows converter (Python 3.14.5). Evidence only: NONE is listed
@@ -217,8 +218,11 @@ class LegacyStampTests(unittest.TestCase):
         # 1.12.1 lists the game stamps of 1.12.0, Windows then Linux, for all twenty-seven consoles, the X68000 included:
         # 1.12.1 moves every game stamp without changing what a game does (docs/UPGRADES.md, "Exports of 1.12.0 in 1.12.1").
         # The stamps of 1.11.2 are gone.
-        listed = tuple(sorted(inputs.SYSTEMS))
+        # A machine that joined after 1.12.0 has no export of it, so nothing to list.
+        from retrorecomp import compatibility
+        listed = tuple(sorted(compatibility.load()['1.12.0']))
         self.assertEqual(len(listed), 27)
+        self.assertLessEqual(set(listed), set(inputs.SYSTEMS))
         self.assertEqual(tuple(sorted(inputs.LEGACY_GAME_STAMPS)), listed)
         for system in listed:
             stamps = inputs.legacy_game_stamps(system)
@@ -365,8 +369,11 @@ class LegacyReceiptTests(unittest.TestCase):
             with self.subTest(system=system), tempfile.TemporaryDirectory() as folder, \
                     patch.dict(inputs.LEGACY_GAME_STAMPS, {system: ('synthetic-previous-release-' + system,)}):
                 item, parts = self.parts(system)
-                # One form per release shape of the listed stamp (freshness.GAME_KEYS_ADDED), never today's game part.
-                self.assertEqual(len(parts['legacy_games']), len(freshness.legacy_shapes({'judge': freshness.JUDGE_REVISION})))
+                # One form per release shape of the listed stamp (freshness.GAME_KEYS_ADDED), never today's game part. The machines
+                # that read a catalogue have one key more since 1.12.1 (`catalogue`, the set's record), hence one shape more.
+                keys = {'judge': freshness.JUDGE_REVISION,
+                        **({'catalogue': None} if get_profile(system).catalogues.local_catalogue else {})}
+                self.assertEqual(len(parts['legacy_games']), len(freshness.legacy_shapes(keys)))
                 self.assertNotIn(parts['game'], parts['legacy_games'])
                 # Independent of today's game stamp: the listed stamp is the frozen one.
                 self.assertEqual(self.parts(system, 'game-stamp-of-another-day')[1]['legacy_games'],

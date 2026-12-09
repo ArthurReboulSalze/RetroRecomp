@@ -69,6 +69,13 @@ KIT_FILES = ('media_request.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'f
 BUILD_TIMEOUT = 2 * 3600
 
 
+def _run_registered(*args, **kwargs):
+    """core.conversion_run (the tests stand in for it here)."""
+    from .core import conversion_run
+    return conversion_run(*args, **kwargs)
+
+
+
 class MsxBuildError(RuntimeError):
     """The generator, the build or a run failed."""
 
@@ -119,10 +126,9 @@ def stage_sources(work: Path) -> None:
     if (work / MUSIC_MARK).is_file():
         z80_chain_build.stage_files(work, ((ASSETS / 'native' / 'msx_machine', MUSIC_FILES),))
     hostkit.stage(work, 'msx')
-    # What the computers' adapters share (the guest keyboard, the captured mouse), included by the MSX adapter, and the five-language
-    # text it reads for its « sprite flicker reduction » row (the kit stages its shared pieces, rrhk_sprite_option.inc, by itself).
-    for name in ('rrhk_computer.inc', 'rrhk_text.h'):
-        _write(work / 'hostkit' / 'adapters' / name, (ASSETS / 'native' / 'hostkit' / 'adapters' / name).read_bytes())
+    # What the computers' adapters share (the guest keyboard, the captured mouse), included by the MSX adapter (the kit stages its shared
+    # pieces, rrhk_sprite_option.inc, by itself).
+    _write(work / 'hostkit' / 'adapters' / 'rrhk_computer.inc', (ASSETS / 'native' / 'hostkit' / 'adapters' / 'rrhk_computer.inc').read_bytes())
 
 
 # MSX-MUSIC (the MSX2+'s YM2413): its module, the generated quick-state copy of the chip and emu2413 (vendored unmodified,
@@ -213,7 +219,7 @@ def build(work: Path, targets: tuple[str, ...], emit: Callable[[str], None] = pr
 
 def run(exe: Path, args: list[str], image: bytes | None = None, timeout: int = 1800) -> dict:
     """One headless run; its JSON report. The cartridge, when given, reaches the program on its standard input."""
-    result = subprocess.run([str(exe), *args, *(['--cart', '-'] if image is not None else [])], input=image,
+    result = _run_registered([str(exe), *args, *(['--cart', '-'] if image is not None else [])], input=image,
                             capture_output=True, timeout=timeout, creationflags=_flags())
     if result.returncode:
         raise MsxBuildError(f'{exe.name} failed: {result.stderr.decode(errors="replace").strip()[-500:]}')
@@ -224,7 +230,7 @@ def run_game(game: Path, options: list[str], report: Path, timeout: int = 1800) 
     """The game's headless replay (`--headless`, from its own resources): its report, read from `report` (the game is linked
     for the Windows subsystem, so its standard output is not relied on)."""
     report.unlink(missing_ok=True)
-    result = subprocess.run([str(game), '--headless', *options, '--report', str(report)], capture_output=True,
+    result = _run_registered([str(game), '--headless', *options, '--report', str(report)], capture_output=True,
                             timeout=timeout, creationflags=_flags())
     if result.returncode or not report.is_file():
         raise MsxBuildError(f'{game.name} --headless failed (exit {result.returncode}): '
@@ -234,7 +240,7 @@ def run_game(game: Path, options: list[str], report: Path, timeout: int = 1800) 
 
 def game_exit_code(game: Path, options: list[str], timeout: int = 120) -> int:
     """The exit code of a headless run of the game (a refused quick state ends it with 4)."""
-    return subprocess.run([str(game), '--headless', *options], capture_output=True, timeout=timeout,
+    return _run_registered([str(game), '--headless', *options], capture_output=True, timeout=timeout,
                           creationflags=_flags()).returncode
 
 
@@ -380,7 +386,7 @@ def probe_mapper(reference: Path, data: bytes, bios_args: list[str], static: str
     probed = {**PROBE_WINDOWS, **({'rtype': RTYPE_WINDOWS} if static == 'rtype' else {})}
     for mapper, windows in probed.items():
         try:
-            result = subprocess.run([str(reference), *bios_args, '--mapper', mapper, '--frames', str(PROBE_FRAMES),
+            result = _run_registered([str(reference), *bios_args, '--mapper', mapper, '--frames', str(PROBE_FRAMES),
                                      '--count-cart-writes', *(['--sram-probe'] if mapper in ('ascii8', 'ascii16') else []),
                                      '--cart', '-'], input=padded(data, mapper),
                                     capture_output=True, timeout=600, creationflags=_flags())

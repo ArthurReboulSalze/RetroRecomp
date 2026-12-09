@@ -1,0 +1,124 @@
+diff --git a/backends/fs/packed/packed-fs.h b/backends/fs/packed/packed-fs.h
+index 4b96f25f0bb9e15d56b3a4a190330592ca86c168..70a9230ddd583ae880cfecf3f58aed782edbf914 100644
+--- a/backends/fs/packed/packed-fs.h
++++ b/backends/fs/packed/packed-fs.h
+@@ -109,6 +109,8 @@ bool packedProfileSwitchOffered();
+ bool packedProfileSwitchIsOn();
+ bool packedProfileSwitch(bool on);
+ void packedApplySettings();
++/** The notice of a switch: 1 the game keeps its own settings, 2 shared settings again, 3 the profile cannot be written. */
++Common::U32String retroRecompSwitchNotice(int notice);
+ 
+ /** The host kit's scanline mask, drawn over the scaled picture by the SDL graphics (the fourth picture effect). */
+ bool packedScanlinesOn();
+diff --git a/backends/fs/packed/packed-options.cpp b/backends/fs/packed/packed-options.cpp
+index 19ed57c32b1c0bd48031dabbf3012b113f8e5a5e..9d5d822be72f77009121edb71fa9613bf76b026b 100644
+--- a/backends/fs/packed/packed-options.cpp
++++ b/backends/fs/packed/packed-options.cpp
+@@ -227,6 +227,23 @@ void applyEffect(int index) {
+ 	rememberKey("rr_scanlines", effect.scanlines ? "true" : "false");
+ }
+ 
++// The texts of the switch « Settings: Shared / This game » (3 December 2026), the five languages of the game menus, the words of the
++// converter's catalogue: the label, the two values, the notice of each switch.
++const uint32 kProfileCmd = 'RRpf';
++
++enum SwitchText { kSwitchLabel, kSwitchShared, kSwitchOwn, kSwitchNowOwn, kSwitchSharedAgain, kSwitchTextCount };
++
++const Text kSwitchTexts[kSwitchTextCount] = {
++	/* kSwitchLabel */       {"Settings:", "R\xC3\xA9glages :", "Einstellungen:", "Ajustes:", "Impostazioni:"},
++	/* kSwitchShared */      {"Shared", "Communs", "Gemeinsam", "Comunes", "Comuni"},
++	/* kSwitchOwn */         {"This game", "Ce jeu", "Dieses Spiel", "Este juego", "Questo gioco"},
++	/* kSwitchNowOwn */      {"This game now keeps its own settings", "Ce jeu garde maintenant ses propres r\xC3\xA9glages",
++	                          "Dieses Spiel hat jetzt eigene Einstellungen", "Este juego guarda ahora sus propios ajustes",
++	                          "Questo gioco ora ha impostazioni proprie"},
++	/* kSwitchSharedAgain */ {"Shared settings again", "Retour aux r\xC3\xA9glages communs", "Wieder gemeinsame Einstellungen",
++	                          "De nuevo ajustes comunes", "Di nuovo impostazioni comuni"}
++};
++
+ class RetroRecompOptionsWidget;
+ RetroRecompOptionsWidget *g_openPage = nullptr;      // the page of the options open now, which Ctrl+F3 keeps up to date
+ 
+@@ -252,6 +269,10 @@ private:
+ 	void setBoolKey(const char *key, bool value);
+ 	void setIntKey(const char *key, int value);
+ 	void updateCrtStyle();
++	void switchProfile(bool on);
++
++	GUI::StaticTextWidget *_profileDesc;
++	GUI::PopUpWidget *_profilePopUp;
+ 
+ 	GUI::StaticTextWidget *_lookDesc;
+ 	GUI::PopUpWidget *_lookPopUp;
+@@ -275,6 +296,13 @@ RetroRecompOptionsWidget::RetroRecompOptionsWidget(GUI::GuiObject *boss, const C
+ 		OptionsContainerWidget(boss, name, "RetroRecompOptions", domain),
+ 		_lookAtLoad(0), _crtStyleAtLoad(0), _languageAtLoad(0), _scaleAtLoad(0), _musicAtLoad(0), _effectsAtLoad(0), _speechAtLoad(0),
+ 		_fullscreenAtLoad(false), _aspectAtLoad(false), _muteAtLoad(false) {
++	// The first row: the settings of this game or the shared ones; fixed on « Shared » when the game has no profile to switch.
++	_profileDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.ProfileText", pick(kSwitchTexts[kSwitchLabel]));
++	_profilePopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.Profile", Common::U32String(), kProfileCmd);
++	_profilePopUp->appendEntry(pick(kSwitchTexts[kSwitchShared]), 0);
++	_profilePopUp->appendEntry(pick(kSwitchTexts[kSwitchOwn]), 1);
++	_profilePopUp->setTarget(this);
++
+ 	_languageDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.LanguageText", text(kLanguage));
+ 	_languagePopUp = new GUI::PopUpWidget(widgetsBoss(), "RetroRecompOptions.Language");
+ 	for (uint i = 0; i < ARRAYSIZE(kLanguages); i++)
+@@ -356,6 +384,11 @@ void RetroRecompOptionsWidget::defineLayout(GUI::ThemeEval &layouts, const Commo
+ 	layouts.addDialog(layoutName, overlayedLayout)
+ 		.addLayout(GUI::ThemeLayout::kLayoutVertical)
+ 			.addPadding(0, 0, 0, 0)
++			.addLayout(GUI::ThemeLayout::kLayoutHorizontal)
++				.addPadding(0, 0, 0, 0)
++				.addWidget("ProfileText", "OptionsLabel")
++				.addWidget("Profile", "PopUp")
++			.closeLayout()
+ 			.addLayout(GUI::ThemeLayout::kLayoutHorizontal)
+ 				.addPadding(0, 0, 0, 0)
+ 				.addWidget("LanguageText", "OptionsLabel")
+@@ -411,6 +444,8 @@ void testNote(const char *what) {
+ 
+ void RetroRecompOptionsWidget::load() {
+ 	testNote("Retro-Recomp options page: load\n");
++	_profilePopUp->setSelectedTag(packedProfileSwitchIsOn() ? 1 : 0);
++	_profilePopUp->setEnabled(packedProfileSwitchOffered());
+ 	// The language of the menus is the same key as ScummVM's own "GUI language".
+ 	const Common::String language = ConfMan.get("gui_language");
+ 	_languageAtLoad = 0;
+@@ -541,7 +576,25 @@ bool RetroRecompOptionsWidget::save() {
+ 	return changed;
+ }
+ 
++// The switch acts at once, as the row of the other machines does: the values of the other mode come back, the dialog is closed
++// without applying (the other pages hold the values of the mode that was left) and a notice says what happened.
++void RetroRecompOptionsWidget::switchProfile(bool on) {
++	testNote(on ? "Retro-Recomp options page: own settings\n" : "Retro-Recomp options page: shared settings\n");
++	if (!packedProfileSwitch(on)) {
++		_profilePopUp->setSelectedTag(packedProfileSwitchIsOn() ? 1 : 0);
++		g_system->displayMessageOnOSD(retroRecompSwitchNotice(3));
++		return;
++	}
++	g_system->displayMessageOnOSD(retroRecompSwitchNotice(on ? 1 : 2));
++	if (GUI::Dialog *dialog = dynamic_cast<GUI::Dialog *>(_parentDialog))
++		dialog->close();
++}
++
+ void RetroRecompOptionsWidget::handleCommand(GUI::CommandSender *sender, uint32 cmd, uint32 data) {
++	if (cmd == kProfileCmd) {
++		switchProfile(data == 1);
++		return;
++	}
+ 	if (cmd == kMusicCmd || cmd == kEffectsCmd || cmd == kSpeechCmd) {
+ 		GUI::StaticTextWidget *value = cmd == kMusicCmd ? _musicValue : cmd == kEffectsCmd ? _effectsValue : _speechValue;
+ 		value->setLabel(Common::U32String::format("%d", (int)data));
+@@ -694,6 +747,10 @@ Common::U32String retroRecompProfileNotice(int notice) {
+ 	return text(notice == 1 ? kProfileOn : notice == 2 ? kProfileMissing : kProfileReadOnly);
+ }
+ 
++Common::U32String retroRecompSwitchNotice(int notice) {
++	return notice == 3 ? text(kProfileReadOnly) : pick(kSwitchTexts[notice == 1 ? kSwitchNowOwn : kSwitchSharedAgain]);
++}
++
+ Common::U32String retroRecompOptionsTabTitle() {
+ 	return text(kTitle);
+ }

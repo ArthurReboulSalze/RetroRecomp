@@ -48,13 +48,26 @@ invalid geometry, phases, addresses or intervals are rejected. Prior supported
 ordinary-cartridge states migrate explicitly. Previously unsupported EEPROM
 cartridges cannot load an old ordinary-SRAM state as though it were serial.
 
+### The clock that turns over
+
+The engine counts its master clocks in 32 bits: they turn over after 80 seconds of play. The chip ignores a time that goes back, and until 3 December 2026 that count was given
+to it as it is. **From then on a write never ended**: it did not reach the memory, and the chip answered nothing more. NBA Jam (USA), converted as published, played one
+match by script with initials entered: it writes the record at 629 s, the chip stays busy and **the game stays black** (more than 21,000 frames), the record is lost. Native and
+interpreted runs shared the fault, and the conversions' routes end before such a write.
+
+The chip now gets the time nearest to its last one that the count can mean (`megadrive_cart.CLOCK`). No state field and no file of the quick-state key changes. With NBA Jam: the same
+match goes on to the records and the demonstration, its 64 writes are done, a fresh process reads the save and shows a record for the initials; the old game's save
+file is accepted as it is; its quick states are accepted too, one taken in mid-match and one taken on the black screen, which then goes on.
+The text covers the other two chips; only NBA Jam was played. Wily Wars writes when it formats a blank chip at its first start, before the 80 seconds.
+
 ## Reproducible qualification
 
 - `tools/megadrive_eeprom_selftest.py`: 1,238,968 independently authored protocol
   assertions, all addresses and both PAL/NTSC clocks, plus actual bus wiring
-  checks (114 / 143 / 147 for the three families), clean launch and restart.
+  checks (114 / 143 / 147 for the three families), clean launch and restart. It also writes across the turnover of the machine's 32-bit count, from 32 starting points, and frees
+  the chip of an older state (6,947 checks, which fail with the count given as it is).
 - `tools/megadrive_eeprom_state_selftest.py`: actual production objects,
-  in-flight F8/F9, malformed-state rejection, atomic battery restart and reset.
+  in-flight F8/F9, a write across the clock's turnover, malformed-state rejection, atomic battery restart and reset.
   The original Wily Wars formats 64 pages on the first blank-battery boot and
   performs no new writes on the second boot with that battery. Its fixture
   has 1,527 checks; each Acclaim fixture has 388. Malformed receive states and

@@ -40,9 +40,10 @@ def discoveries_collector(inventory, options, known, cancel, progress=None, log=
     return collect
 
 
-def sync(inventory, options, cancel, *, send: bool = True, say=lambda step: None) -> dict:
+def sync(inventory, options, cancel, *, send: bool = True, say=lambda step: None, progress=None) -> dict:
     """The sync, in order: the local base is brought up to the service's latest version, then, when a player is signed in
-    and `send` is True, the new discoveries are sent. Returns a record and never raises for a network or service problem:
+    and `send` is True, the new discoveries are sent. `progress(stage, done, total)` hears the steps of the base's update
+    (`online.update_base`). Returns a record and never raises for a network or service problem:
 
     {'base': online.update_base()'s answer, 'signed_in': bool, 'sign_in_needed': bool, 'sent': None | online.send()'s
      answer, 'pending_games': int | None, 'error': None | 'offline' | a service reason}"""
@@ -50,7 +51,7 @@ def sync(inventory, options, cancel, *, send: bool = True, say=lambda step: None
     record = {'base': None, 'signed_in': False, 'sign_in_needed': False, 'sent': None, 'pending_games': None,
               'error': None}
     say('base')
-    record['base'] = online.update_base()
+    record['base'] = online.update_base(progress)
     if record['base'].get('error') == 'offline':
         record['error'] = 'offline'       # the send would fail the same way
         return record

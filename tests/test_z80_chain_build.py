@@ -140,7 +140,7 @@ class ReferenceCopyTests(unittest.TestCase):
     def calls(self):
         recorded = []
         engine = Path('engine')
-        with tempfile.TemporaryDirectory() as folder,                 mock.patch('retrorecomp.cpu.prepare_reference', lambda *a, **k: recorded.append((a[2:], k))),                 mock.patch('retrorecomp.cpu.prepare_cpu_headers', lambda *a, **k: None),                 mock.patch.object(chain, 'generator', lambda machine, emit=print: (Path('tool'), engine)),                 mock.patch.object(chain, 'instrument_reference', lambda *a, **k: None),                 mock.patch.object(chain.subprocess, 'run', lambda *a, **k: SimpleNamespace(returncode=0)):
+        with tempfile.TemporaryDirectory() as folder,                 mock.patch('retrorecomp.cpu.prepare_reference', lambda *a, **k: recorded.append((a[2:], k))),                 mock.patch('retrorecomp.cpu.prepare_cpu_headers', lambda *a, **k: None),                 mock.patch.object(chain, 'generator', lambda machine, emit=print: (Path('tool'), engine)),                 mock.patch.object(chain, 'instrument_reference', lambda *a, **k: None),                 mock.patch.object(chain, '_run_registered', lambda *a, **k: SimpleNamespace(returncode=0)):
             work = Path(folder)
             chain.generate_bodies(work, self.MACHINE, bytes(8192), (), 'game', loop_name='loop.inc', accept='accept')
             chain.build_reference_runner(work / 'alone', self.MACHINE, accept='accept', stage=lambda w: None,

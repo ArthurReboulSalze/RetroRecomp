@@ -136,6 +136,7 @@ static void describe_abort(RrResload *r) {
     case 12: snprintf(r->message, sizeof r->message, "the install needs the AGA chipset (resload_Abort reason 12)"); return;
     case 13: snprintf(r->message, sizeof r->message, "the install runs on NTSC only (resload_Abort reason 13)"); return;
     case 14: snprintf(r->message, sizeof r->message, "the install runs on PAL only (resload_Abort reason 14)"); return;
+    case 15: snprintf(r->message, sizeof r->message, "the slave asks for a registered WHDLoad, often for an option its icon sets (CUSTOM1 to CUSTOM5; resload_Abort reason 15)"); return;
     case 43:
         guest_name(r, primary, name, sizeof name);
         snprintf(r->message, sizeof r->message, "the slave stopped: \"%s\" (resload_Abort reason 43)", name);
@@ -1020,8 +1021,11 @@ int rr_resload_call(RrResload *r, uint32_t offset, uint32_t regs[16]) {
     case RL_PATCHSEG: { PatchTarget t = {0, regs[A1] << 2}; return patch_list(r, regs[A0], &t); }
     case RL_RELOCATE: return relocate(r, regs);
     case RL_GETCUSTOM:
-        if (regs[D0]) wr8(r, regs[A0], 0);      /* no Custom/S string is given */
-        regs[D0] = 0;
+        /* No Custom/S string is given: WHDLoad copies an empty one and returns TRUE when it fits (a buffer of at least one
+           byte), FALSE when the buffer is too small. Bloodwych's slave (2.51) tests it and stops with « CUSTOM parameter value
+           is invalid » on FALSE, which this call always answered before 1.15.0. */
+        if (regs[D0]) wr8(r, regs[A0], 0);
+        regs[D0] = regs[D0] ? 0xFFFFFFFFu : 0;
         return RR_RESLOAD_RETURN;
     case RL_LOG: return RR_RESLOAD_RETURN;
     default:

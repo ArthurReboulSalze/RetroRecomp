@@ -213,11 +213,10 @@ class CollectionMixin:
         self.collection_visible = not self.collection_visible
         if self.collection_visible:
             for widget in self.compiler_widgets:widget.grid_remove()
-            self.queue_actions.pack_forget()
+            self.queue_actions_show(False)
             self.count_label.pack_forget()
             self.collection_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
-            self.body.rowconfigure(1, weight=1, minsize=100)
-            self.body.rowconfigure(7, weight=0, minsize=0)
+            self.body_rows_queue()
             self.compiled_view.grid(row=1,column=0,rowspan=7,sticky='nsew')
             self.compiled_view.render()
             # Games played or converted elsewhere: re-read only what changed, at most every 20 s as on focus (a refresh
@@ -225,11 +224,10 @@ class CollectionMixin:
             tk_later.later(self.compiled_view, 'idle', lambda: self.compiled_view.quiet_refresh(every=20))
         else:
             self.compiled_view.grid_remove()
-            self.body.rowconfigure(1, weight=4, minsize=100)
-            self.body.rowconfigure(7, weight=2, minsize=52)
+            self.body_rows_queue()
             for widget in self.compiler_widgets:widget.grid()
             self.collection_actions.pack_forget()
-            self.queue_actions.pack(side='left', padx=(12, 0), after=self.compiled_button)
+            self.queue_actions_show(True)
             self.place_count_label()
         self.update_compiled_button()
         self.queue_background(self.body)
@@ -495,7 +493,7 @@ class ReconvertSide:
             game,source = pair
             if window.cancel.is_set():return None
             shared = shared_paths()
-            item = identify(source,game.system)
+            item = identify(source,game.system,identity=game.identity)
             if item.error or item.sha256 != game.identity:
                 raise ValueError(window.tr('source_mismatch',title=game.title))
             game.source=str(source.resolve())
@@ -512,8 +510,15 @@ class ReconvertSide:
                 or reported_owner(target,game.identity)):
                 raise ValueError(window.tr('game_unverified'))
             item.title = game.title
-            standard = report.get('video_model',{}).get('standard')
-            if standard in get_profile(item.system).video_modes:item.standard_override = standard
+            # The standard the player forced before, never the one Auto picked (that made every reconverted game
+            # « forced NTSC »: Arthur's Contra against an Auto export, 7 Dec 2026).
+            from .simulation_identity import forced_in
+            forced = forced_in(report)
+            # « Reconvert in NTSC » from the multiplayer room: this game takes the host's standard (None: Auto), once
+            asked = getattr(window, 'reconvert_standard', None) or {}
+            if game.identity in asked:
+                forced = asked.pop(game.identity)
+            if forced in get_profile(item.system).video_modes:item.standard_override = forced
             folder = target.parent/'datas/reports'/item.key
             folder.mkdir(parents=True,exist_ok=True)
             games_at_once=console_jobs(jobs,per_console,game.system)

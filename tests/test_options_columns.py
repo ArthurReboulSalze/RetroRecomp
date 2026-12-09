@@ -1,6 +1,7 @@
-"""Options › Common in two columns (Arthur, 29 November 2026: « qu'on remplisse l'espace vide sur la droite »): the settings of
-each column on one row, its sections on the next so that « BIOS and firmware » and « Box art » start on one line, the notes
-wrapped at their column's width, and one column below the width two need (small screens, large fonts)."""
+"""Options in three columns side by side, no tabs (Arthur, 6 December 2026): the shared settings, then box art, firmware, the
+account and disk space, then the machines (a list at the top, the page of the one chosen under it). Every explanatory note is a
+small « i » with the note as its hint; a status line stays visible; the wheel over the closed list of machines steps one
+machine, over every other list it does nothing."""
 import tempfile
 import tkinter as tk
 from tkinter import ttk
@@ -52,71 +53,212 @@ class CommonColumns(unittest.TestCase):
         except tk.TclError:
             pass                                  # already closed by the test
 
-    def page(self, window):
-        return window.options_columns[0].master
+    def markers(self, window):
+        return [w for w in walk(window.options_panel) if isinstance(w, tk.Canvas) and hasattr(w, 'note_text')]
 
-    def test_two_columns_with_the_sections_on_one_line(self):
+    def test_three_columns_and_no_tabs(self):
         root, window = self.open()
-        left, right, left_low, right_low = window.options_columns
-        self.assertTrue(self.page(window)._retro_wide)
-        self.assertEqual({(int(f.grid_info()['row']), int(f.grid_info()['column'])) for f in window.options_columns},
-                         {(0, 0), (0, 1), (1, 0), (1, 1)})
-        self.assertIs(window.firmware_frame.master, left_low)
-        self.assertIs(window.account_frame.master, left_low)
-        self.assertIs(window.disk_frame.master, left_low)
-        self.assertIs(window.covers_frame.master, right_low)
-        self.assertIs(window.rounded_corners_control.master, right)
-        self.assertIs(window.custom_output_control.master, left)
-        self.assertEqual(window.firmware_frame.winfo_rooty(), window.covers_frame.winfo_rooty())   # BIOS beside Box art
-        self.assertLess(abs(left.winfo_width() - right.winfo_width()), 4)
-        # Every note wraps inside its column.
-        for column in window.options_columns:
-            for label in walk(column):
-                if label.winfo_class() == 'TLabel' and label.winfo_ismapped() and int(str(label.cget('wraplength')) or 0):
-                    self.assertLessEqual(label.winfo_rootx() + label.winfo_width(),
-                                         column.winfo_rootx() + column.winfo_width() + 1, label.cget('text')[:40])
+        first, second, third = window.options_columns
+        self.assertEqual([w for w in walk(window.options_panel) if w.winfo_class() == 'TNotebook'], [])
+        positions = [int(holder.grid_info()['column']) for holder in
+                     (first.master.master, second.master.master, third)]
+        self.assertEqual(positions, [0, 1, 2])
+        self.assertLess(first.winfo_rootx(), second.winfo_rootx())
+        self.assertLess(second.winfo_rootx(), third.winfo_rootx())
+        # The settings of today's Common, the cover check boxes excepted, in the first column.
+        self.assertIs(window.custom_output_control.master, first)
+        self.assertIs(window.rounded_corners_control.master.master, first)
+        # Box art leads the second column and holds the three cover check boxes; then firmware, account, disk space.
+        self.assertIs(window.covers_frame.master, second)
+        frames = [w for w in second.winfo_children() if w.winfo_class() == 'TLabelframe']
+        self.assertEqual(frames, [window.covers_frame, window.firmware_frame, window.account_frame, window.disk_frame])
+        texts = [w.cget('text') for w in walk(window.covers_frame) if w.winfo_class() == 'TCheckbutton']
+        self.assertEqual(texts[:3], [window.tr('icon'), window.tr('icon_tags'), window.tr('online')])
+        in_first = {w.cget('text') for w in walk(first) if w.winfo_class() == 'TCheckbutton'}
+        self.assertFalse(in_first & {window.tr('icon'), window.tr('icon_tags'), window.tr('online')})
+        self.assertIn(window.tr('use_shared_base'), in_first)
+        self.assertIn(window.tr('startup_update_check'), in_first)
+        # The machines: the picker, the page of the machine chosen under it.
+        self.assertIs(window.options_console_picker.winfo_toplevel(), root)
+        self.assertTrue(str(window.options_console_picker).startswith(str(third)))
 
-    def test_one_column_below_the_width_two_need_and_back(self):
+    def test_each_column_scrolls_on_its_own(self):
         root, window = self.open()
-        left, right, left_low, right_low = window.options_columns
-        page = self.page(window)
-        # The window cannot go below its minimum size here: the page reads as 600 pixels wide while it lays out again.
-        with patch.object(type(page), 'winfo_width', lambda self: 600):
-            window.place_common()
-            for _ in range(4):
-                root.update()
-            self.assertFalse(page._retro_wide)
-            self.assertEqual([(int(f.grid_info()['row']), int(f.grid_info()['column'])) for f in window.options_columns],
-                             [(0, 0), (1, 0), (2, 0), (3, 0)])
-            self.assertGreater(right.winfo_rooty(), left.winfo_rooty())
-            self.assertGreater(left_low.winfo_rooty(), right.winfo_rooty())
-        window.place_common()
+        canvases = [w for w in window.option_scrollers if w.winfo_ismapped()]
+        self.assertGreaterEqual(len(canvases), 3)
+        first, second, _ = window.options_columns
+        self.assertIn(first.master, window.option_scrollers)
+        self.assertIn(second.master, window.option_scrollers)
+        self.assertIsNot(first.master, second.master)
+
+    def test_the_machines_are_sorted_by_their_title(self):
+        for language in ('en', 'fr'):
+            root, window = self.open(language)
+            titles = [window.tr(key) for _, key, _ in window.options_console_pages]
+            self.assertEqual(titles, sorted(titles, key=str.casefold), language)
+            self.assertEqual(list(window.options_console_picker.cget('values')), titles)
+            self.assertEqual(len({system for system, _, _ in window.options_console_pages}), len(titles))
+            window.close_options()
+            self.destroy(root)
+
+    def test_the_chosen_machine_page_is_built_at_opening(self):
+        root, window = self.open()
+        built = [i for i, (_, _, frame) in enumerate(window.options_console_pages) if frame.winfo_children()]
+        self.assertEqual(built, [window.options_console_index])
+
+    def wheel(self, root, widget, delta):
+        widget.event_generate('<MouseWheel>', delta=delta, x=3, y=3)
         root.update()
-        self.assertTrue(page._retro_wide)
-        self.assertEqual(int(right.grid_info()['column']), 1)
 
-    def test_every_language_keeps_two_columns_and_its_restart_button(self):
+    def test_the_wheel_over_the_closed_machine_list_steps_one_machine(self):
+        root, window = self.open()
+        picker = window.options_console_picker
+        window.show_console_page(3)
+        for delta, expected in ((-120, 4), (-120, 5), (120, 4), (120, 3)):
+            self.wheel(root, picker, delta)
+            self.assertEqual(window.options_console_index, expected)
+            self.assertEqual(picker.current(), expected)
+            self.assertEqual(window.options_console_pages[expected][2].winfo_manager(), 'pack')   # its page shows at once
+            self.assertTrue(window.options_console_pages[expected][2].winfo_children())          # and is built
+        # No wrap at either end.
+        window.show_console_page(0)
+        self.wheel(root, picker, 120)
+        self.assertEqual(window.options_console_index, 0)
+        last = len(window.options_console_pages) - 1
+        window.show_console_page(last)
+        self.wheel(root, picker, -120)
+        self.assertEqual(window.options_console_index, last)
+        # X11's buttons 4 and 5.
+        window.show_console_page(3)
+        picker.event_generate('<Button-5>', x=3, y=3)
+        picker.event_generate('<Button-5>', x=3, y=3)
+        picker.event_generate('<Button-4>', x=3, y=3)
+        root.update()
+        self.assertEqual(window.options_console_index, 4)
+
+    def test_every_other_list_ignores_the_wheel(self):
+        root, window = self.open()
+        others = [w for w in walk(window.options_panel) if isinstance(w, ttk.Combobox)
+                  and w is not window.options_console_picker and w.winfo_ismapped()]
+        self.assertGreaterEqual(len(others), 3)
+        for box in others:
+            before = box.get()
+            self.wheel(root, box, -120)
+            self.wheel(root, box, 120)
+            self.assertEqual(box.get(), before)
+        self.assertEqual(window.options_console_picker.current(), window.options_console_index)
+
+    def test_the_open_list_has_room_and_scrolls_several_lines_a_notch(self):
+        root, window = self.open()
+        picker = window.options_console_picker
+        self.assertEqual(int(str(picker.cget('height'))), window.PICKER_ROWS)
+        self.assertGreaterEqual(window.PICKER_ROWS, 20)
+        picker.tk.call('ttk::combobox::Post', picker)          # what a click on the list's arrow does
+        root.update()
+        popdown = str(picker.tk.call('ttk::combobox::PopdownWindow', picker))
+        listbox = popdown + '.f.l'
+        try:
+            self.assertIn('<MouseWheel>', picker.tk.splitlist(picker.tk.call('bind', listbox)))
+            self.assertIn('<Button-5>', picker.tk.splitlist(picker.tk.call('bind', listbox)))
+            top = lambda: float(picker.tk.splitlist(picker.tk.call(listbox, 'yview'))[0])
+            start = top()
+            picker.tk.call('event', 'generate', listbox, '<MouseWheel>', '-delta', '-120')
+            root.update()
+            moved = top() - start
+            self.assertGreater(moved, 0)
+            lines = moved * picker.tk.getint(picker.tk.call(listbox, 'size'))
+            self.assertAlmostEqual(lines, window.PICKER_NOTCH, delta=0.6)
+            picker.tk.call('event', 'generate', listbox, '<MouseWheel>', '-delta', '120')
+            root.update()
+            self.assertAlmostEqual(top(), start, delta=0.001)
+        finally:
+            picker.tk.call('ttk::combobox::Unpost', picker)
+
+    def test_a_static_note_is_an_i_that_shows_the_note_as_its_hint(self):
+        for language in ('en', 'fr', 'ja'):
+            root, window = self.open(language)
+            marks = self.markers(window)
+            texts = {m.note_text() for m in marks}
+            for key in ('theme_note', 'compress_games_note', 'rounded_corners_note', 'firmware_search_explain',
+                        'disk_space_note', 'discoveries_cache_note', 'cover_sources_note', 'object_store_note',
+                        'rom_folder_note', 'feedback_folder_note'):
+                self.assertIn(window.tr(key), texts, (language, key))
+            # None of these words is written out any more.
+            written = {str(w.cget('text')) for w in walk(window.options_panel) if w.winfo_class() == 'TLabel'}
+            for key in ('theme_note', 'compress_games_note', 'rounded_corners_note', 'firmware_search_explain',
+                        'disk_space_note', 'discoveries_cache_note', 'cover_sources_note', 'rom_folder_note'):
+                self.assertNotIn(window.tr(key), written, (language, key))
+            self.assertEqual(window.rounded_corners_note.note_text(), window.tr('rounded_corners_note'))
+            self.assertEqual(window.firmware_explain.note_text(), window.tr('firmware_search_explain'))
+            # The scan section's note and its time per game, the machine's own note beside the list.
+            system = window.options_console_pages[window.options_console_index][0]
+            self.assertIn(window.tr('scan_note_' + system), texts)
+            self.assertIn(window.level_timings[system].get(), texts)
+            window.close_options()
+            self.destroy(root)
+
+    def test_the_note_of_the_chosen_machine_follows_the_list(self):
+        root, window = self.open()
+        picker = window.options_console_picker
+        marker = next(w for w in picker.master.winfo_children() if hasattr(w, 'note_text'))
+        for index in (0, 5, 11):
+            window.show_console_page(index)
+            system = window.options_console_pages[index][0]
+            from retrorecomp.gui_options import PAGE_LAYOUT
+            self.assertEqual(marker.note_text(), window.tr(PAGE_LAYOUT.get(system, {}).get('note', f'options_{system}_note')))
+
+    def test_the_hint_of_an_i_shows_its_text(self):
+        root, window = self.open()
+        marker = window.rounded_corners_note
+        tip = next(t for t in window.tooltips if t.widget is marker)
+        tip.show()
+        try:
+            labels = [w for w in walk(tip.window) if isinstance(w, tk.Label)]
+            self.assertEqual([label.cget('text') for label in labels], [window.tr('rounded_corners_note')])
+        finally:
+            tip.hide()
+
+    def test_a_status_line_stays_visible(self):
+        root, window = self.open()
+        window.disk_status.set('xyz-status')
+        window.tools_status.set('tools-status')
+        window.cache_status.set('cache-status')
+        root.update()
+        shown = {str(w.cget('text')) for w in walk(window.options_panel) if w.winfo_class() == 'TLabel' and w.winfo_ismapped()}
+        self.assertIn('xyz-status', shown)
+        self.assertIn('cache-status', shown)
+        self.assertTrue(window.object_store_label.winfo_ismapped())
+        self.assertTrue(window.account_status.get())
+        window.close_options()
+
+    def test_every_language_keeps_three_columns_and_its_restart_button(self):
         for language in LANGUAGES:
             with self.subTest(language=language):
                 root, window = self.open(language)
-                self.assertTrue(self.page(window)._retro_wide)
+                self.assertEqual(len(window.options_columns), 3)
                 self.assertEqual(str(window.restart_button.cget('text')), window.tr('restart_options'))
-                notes = [w for w in walk(window.options_panel) if isinstance(w, ttk.Label)
-                         and w.cget('text') == window.tr('theme_note')]
+                notes = [m for m in self.markers(window) if m.note_text() == window.tr('theme_note')]
                 self.assertEqual(len(notes), 1)
+                # Nothing a column holds is squeezed or cut off at its edge: every button, check box and list shows at its
+                # requested width (the columns do not scroll sideways).
+                for column in window.options_columns:
+                    for w in walk(column):
+                        if w.winfo_class() in ('TButton', 'TCheckbutton', 'TCombobox', 'TSpinbox') and w.winfo_ismapped():
+                            self.assertGreaterEqual(w.winfo_width() + 1, w.winfo_reqwidth(),
+                                                    (language, w.winfo_class(), str(w.cget('text'))[:30] if w.winfo_class() != 'TCombobox' else ''))
                 window.close_options()
                 self.destroy(root)
 
-    def test_every_list_of_common_shows_its_longest_value(self):
+    def test_every_list_of_the_columns_shows_its_longest_value(self):
         """« 自動（12 » was cut (29 November 2026): ttk counts a list's width in digits, a CJK character takes about two."""
         from tkinter import font as tkfont
         for language in LANGUAGES:
             with self.subTest(language=language):
                 root, window = self.open(language)
-                page = self.page(window)
+                page = window.options_panel
                 face = tkfont.Font(root=root, font=ttk.Style(root).lookup('TCombobox', 'font') or 'TkDefaultFont')
                 boxes = [w for w in walk(page) if isinstance(w, ttk.Combobox) and w.winfo_ismapped()
-                         and str(w.cget('state')) == 'readonly']
+                         and str(w.cget('state')) == 'readonly' and w is not window.options_console_picker]
                 self.assertGreaterEqual(len(boxes), 4)          # theme, front-end menu, passes, jobs, box-art source
                 for box in boxes:
                     longest = max(face.measure(str(value)) for value in box.cget('values'))

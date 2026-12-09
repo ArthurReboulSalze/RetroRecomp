@@ -22,6 +22,7 @@
 #include "hostkit/hostkit.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
+#include "hostkit/words/coleco.inc"   /* its own game-menu words (rr_words_add) */
 #include "display_settings.h"
 #include "hostkit/adapters/rrhk_keypad.inc"
 
@@ -144,15 +145,16 @@ static void s_before_present(SDL_Renderer *renderer) { rrhk_keypad_draw(&s_keypa
 
 static void s_help_lines(int slot, const char **lines, int *count) {
    if (slot == 0) lines[(*count)++] = rr_sprite_option_help();
-   if (slot == 1) lines[(*count)++] = rrhk_tr("Gamepad Y  On-screen keypad", "Manette Y  Pave numerique");
+   static char pad_line[96];
+   if (slot == 1 && rrhk_keypad_help(&s_keypad, pad_line, sizeof pad_line)) lines[(*count)++] = pad_line;
 }
 
 static void s_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    (void)ui;
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: stick; D, S: fire 1, 2; 1-9, 0: keys; [ ]: * #",
-                                  "Fleches : manette ; D, S : feu 1, 2 ; 1-9, 0 : touches ; [ ] : * #"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Player 2: I J K L, U O, numeric pad keys. Gamepad Y: keypad",
-                                                 "Joueur 2 : I J K L, U O, pave numerique. Manette Y : pave"));
+   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: stick; D, S: fire 1, 2", "Fleches : manette ; D, S : feu 1, 2"));
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("1-9, 0: keypad; [ ]: * #", "1-9, 0 : clavier ; [ ] : * #"));
+   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rr_tr("Player 2: I J K L, U O, numeric pad keys"));
 }
 
 const RrhkMachine *rrhk_adapter(void) {
@@ -160,6 +162,7 @@ const RrhkMachine *rrhk_adapter(void) {
    if (!adapter.actions) {
       memset(&adapter, 0, sizeof adapter);
       adapter.ini_section = L"ColecoVision"; adapter.console_name = "ColecoVision";
+      adapter.words = RR_WORDS_COLECO_ROWS; adapter.word_count = RR_WORDS_COLECO_COUNT;
       adapter.table_players = 2; adapter.players = s_players;
       adapter.actions = s_actions; adapter.action_count = C_ACTIONS;
       /* No Pause button: `start` names the first fire button, as the keypad's own check does. */
@@ -179,7 +182,7 @@ const RrhkMachine *rrhk_adapter(void) {
       adapter.snap_bound = cv_snap_bound; adapter.snap_save = cv_snap_save; adapter.snap_load = cv_snap_load; adapter.digest = cv_snap_digest;
       adapter.help_lines = s_help_lines; adapter.help_controls = s_help_controls;
       adapter.key_event = s_key_event; adapter.settings_loaded = s_settings_loaded; adapter.option_rows = s_option_rows;
-      adapter.event = s_event; adapter.action_held = s_action_held; adapter.before_present = s_before_present;
+      adapter.event = s_event; adapter.action_held = s_action_held; adapter.combo_actions = 1u << C_KEYPAD; adapter.before_present = s_before_present;
    }
    return &adapter;
 }

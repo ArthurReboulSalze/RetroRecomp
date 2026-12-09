@@ -14,7 +14,8 @@ Retro-Recomp converts a player's own game dumps into standalone Windows or
 Linux executables, with as much native code as possible and a counted
 interpreter fallback for the rest. Twenty-six machines are supported (the table of
 the [README](../README.md#console-support)), plus Adventure (ScummVM), a category of its own
-(supported, emulated, 0 % native). The registry is `retrorecomp/systems/`. Original code is MIT; some third-party engines
+(supported, emulated, 0 % native). The registry (`retrorecomp/systems/`) also holds machines in
+development: `status = 'experimental'` and `developer_only = True`, offered in no installation. Original code is MIT; some third-party engines
 keep other terms ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
@@ -46,7 +47,11 @@ python -B tools/gui_smoke.py
 python -B tools/qualification_gauges.py --check
 ```
 
-The first two are the public CI job. The matrix of [QUALIFICATION.md](QUALIFICATION.md) is written in letters; its gauges and symbol
+The first two are the public CI job. `python -B tools/run_tests.py` runs the same suite one process per module, side by side
+(several at once): minutes instead of tens of minutes, the failed tests run once more alone at the end (wall-clock bounds a busy PC
+misses); `run_tests.py netplay` runs only the matching modules. It runs below normal priority, every process it starts is a test
+run with its own scratch data folder; it takes half the logical cores (`-j` or `RETRO_RECOMP_TEST_JOBS`), a full run
+being a heavy job. The matrix of [QUALIFICATION.md](QUALIFICATION.md) is written in letters; its gauges and symbol
 table are generated from it (`--write` rewrites them, never edit that block by hand). Native self-tests in `tools/*_selftest.py`
 build C code and need a compiler (see [BUILDING.md](BUILDING.md)). Anything
 that converts a real game needs the player's own ROM, outside the repository.

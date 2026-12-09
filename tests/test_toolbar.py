@@ -36,8 +36,10 @@ class ToolbarWindow(unittest.TestCase):
             self.skipTest('no display')
         self.root.withdraw()
         with patch_gui('load_preferences', return_value={'language': 'en'}), \
-                patch_gui('preferred_games_root', return_value=(folder / 'exports', False)):
+                patch_gui('preferred_games_root', return_value=(folder / 'exports', False)), \
+                patch.object(Application, 'tip_first', return_value=0) as tip_first:      # the start's tip, fixed: layouts repeat
             self.app = Application(self.root)
+        self.tip_first = tip_first
         self.root.update_idletasks()
         self.addCleanup(self.close_window)
 
@@ -139,12 +141,12 @@ class PicturesOnly(ToolbarWindow):
             root.tk.call('tk', 'scaling', before)
 
     def test_convert_s_picture_is_drawn_at_each_scale_of_its_own(self):
-        """Each toolbar scale gets Convert's picture drawn at its own size (32 px at 100 %, 40 at 125 %), never a resampled one."""
+        """Each toolbar scale gets Convert's picture drawn at its own size (40 px at 100 %, 50 at 125 %: form B, 3 December 2026), never a resampled one."""
         from retrorecomp import gui_icons
         root = self.root
         before = float(root.tk.call('tk', 'scaling'))
         try:
-            for factor, side in ((1.0, 32), (1.25, 40), (2.0, 40)):
+            for factor, side in ((1.0, 40), (1.25, 50), (2.0, 50)):
                 root.tk.call('tk', 'scaling', 96 / 72 * factor)
                 picture = gui_icons.hero_picture(root, gui_icons.HERO_CONVERT, '#d4a737')
                 self.assertEqual((picture.width(), picture.height()), (side, side))
@@ -179,35 +181,58 @@ class PicturesOnly(ToolbarWindow):
     def test_the_queue_buttons_show_only_their_picture_and_keep_name_hint_and_a_readable_disabled_state(self):
         app = self.app
         hints = {id(hint.widget): hint.text() for hint in app.tooltips}
-        pictures = {}
-        for button, name, tip, symbol in (
-                (app.add_roms_button, 'add_roms', 'tip_add_roms', 'add_roms'),
-                (app.cover_button, 'choose_cover', 'tip_choose_cover', 'cover_choose'),
-                (app.auto_cover_button, 'auto_cover', 'tip_auto_cover', 'cover_auto'),
-                (app.play_button, 'play', 'tip_play', 'play_game'),
-                (app.memory_button, 'memory', 'tip_memory', 'memory_chip'),
-                (app.start_button, 'start', 'tip_start', 'convert_all'),
-                (app.selected_button, 'start_selected', 'tip_start_selected', 'convert_selected'),
-                (app.stop_button, 'stop', 'tip_stop', 'stop'),
-                (app.retry_button, 'retry', 'tip_retry', 'retry_failed')):
+        # Add ROMs stays on the toolbar; the four big buttons of the left panel carry their word drawn under their picture
+        # (sheet 01 C, 6 December 2026); there is no cover, automatic cover, Play or Game memory button in this mode any more.
+        for button, name, tip in ((app.add_roms_button, 'add_roms', 'tip_add_roms'),
+                                  (app.open_folder_button, 'open_folder', 'tip_open_folder')):
             self.assertEqual(str(button.cget('compound')), 'image', name)
-            self.assertEqual(button.cget('text'), app.tr(name))
             self.assertEqual(hints[id(button)], app.tr(name).rstrip('…') + '\n' + app.tr(tip))
-            normal, disabled = (str(image) for image in next(v for k, v in app.button_images.items()
-                                                             if k[0] == symbol and k[1] in (False, True, 'hero')))
+        for gone in ('cover_button', 'auto_cover_button', 'play_button', 'memory_button', 'detail_row'):
+            self.assertFalse(hasattr(app, gone), gone)
+        pictures = {}
+        for button, name, tip, symbol, word in (
+                (app.start_button, 'start', 'tip_start', 'convert_fan', 'start_all_word'),
+                (app.selected_button, 'start_selected', 'tip_start_selected', 'convert_one', 'start_word'),
+                (app.stop_button, 'stop', 'tip_stop', 'stop', 'stop'),
+                (app.retry_button, 'retry', 'tip_retry', 'retry_failed', 'retry_word')):
+            self.assertEqual(str(button.cget('compound')), 'image', name)      # the word is drawn in the picture
+            self.assertEqual(button.cget('text'), app.tr(word))
+            self.assertEqual(hints[id(button)], app.tr(name).rstrip('…') + '\n' + app.tr(tip))
+            normal, disabled = app.button_images[(symbol, 'panel')]
             image = button.cget('image')
-            self.assertEqual((str(image[0]), str(image[1]), str(image[2])), (normal, 'disabled', disabled), name)  # greyed, never hidden
-            pictures[name] = normal
+            self.assertEqual((str(image[0]), str(image[1]), str(image[2])), (str(normal), 'disabled', str(disabled)), name)  # greyed, never hidden
+            self.assertEqual((normal.width(), normal.height()), (disabled.width(), disabled.height()), name)
+            self.assertIs(button.master if button.master is app.side_panel else button.master.master, app.side_panel)
+            pictures[name] = str(normal)
         # Every item of the queue against the selected rows: two different pictures.
         self.assertNotEqual(pictures['start'], pictures['start_selected'])
         self.assertEqual(str(app.start_button.cget('style')), 'Convert.Toolbar.TButton')   # the accent outline
-        # Add ROMs is the queue's main button as Play is Compiled Games': the same style, a 24 px picture (Arthur, 29 Nov 2026)
-        self.assertEqual(str(app.add_roms_button.cget('style')), 'Hero.Toolbar.Primary.TButton')
+        # Add ROMs is the queue's main button as Play is Compiled Games': a 24 px picture (Arthur, 29 Nov 2026), on the plain dark
+        # button of the row with a light picture (3 December 2026: gold is Convert's alone)
+        self.assertEqual(str(app.add_roms_button.cget('style')), 'Toolbar.TButton')
         from retrorecomp.gui_drawing import HERO_SIZE
         picture = app.button_images[('add_roms', 'hero')][0]
         self.assertEqual((picture.width(), picture.height()), (HERO_SIZE, HERO_SIZE))
         self.assertEqual(app.add_roms_button.winfo_reqheight(), app.add_folder_button.winfo_reqheight())
-        self.assertEqual(str(app.play_button.cget('state')), 'disabled')
+
+    def test_open_folder_stands_at_the_top_left_of_new_paths_in_both_modes(self):
+        """Arthur, 6 December 2026 (U3): Open folder moved up beside New paths; it shows in the queue and in Compiled Games."""
+        app = self.app
+        self.root.deiconify()
+        self.root.geometry('1300x700+0+0')
+        self.root.update()
+        self.assertIs(app.open_folder_button.master, app.toolbar)
+        slaves = app.toolbar.pack_slaves()
+        self.assertEqual(slaves.index(app.new_paths_buttons[0]), slaves.index(app.open_folder_button) + 1)   # just left of it
+        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
+            app.toggle_compiled_games()
+        self.root.update()
+        self.assertTrue(app.open_folder_button.winfo_ismapped())                  # still there in Play mode
+        self.assertGreater(app.open_folder_button.winfo_rootx(), app.compiled_button.winfo_rootx())
+        with patch('retrorecomp.gui_conversion.open_local') as opened:
+            app.open_folder_button.invoke()
+        opened.assert_called_once()
+        self.root.withdraw()
 
     def test_help_explains_multiplayer_with_the_window_s_own_mode_names_and_its_guide(self):
         """Arthur, 20 Nov 2026: Help gets a Multiplayer section (local network, Internet, a VPN between friends, the same game
@@ -233,13 +258,42 @@ class PicturesOnly(ToolbarWindow):
         browser.assert_called_once_with(MULTIPLAYER_URL)
         self.assertTrue(MULTIPLAYER_URL.endswith('/docs/MULTIPLAYER.md'))
 
+    def test_help_opens_at_most_three_fifths_of_the_screen_and_keeps_the_player_s_size(self):
+        # Arthur, 7 December 2026: it opened as tall as the screen; its content scrolls
+        from retrorecomp.dialogs import screen_room
+        from retrorecomp.gui_window import HELP_SCREEN_SHARE
+        app = self.app
+        app.help_size = None
+        self.root.deiconify()                     # mapped (invisible: keep_windows_invisible), so the dialog has a size
+        self.addCleanup(self.root.withdraw)
+        app.show_help()
+        window = app.help_window
+        self.root.update()
+        _room_width, room_height = screen_room(app.app)
+        self.assertLessEqual(window.winfo_height(), round(room_height * HELP_SCREEN_SHARE) + 4)
+        self.assertIsNone(app.help_size)                                      # the opening size is not the player's
+        window.geometry(f'{window.winfo_width() + 30}x{window.winfo_height() - 40}')
+        self.root.update()
+        wanted = (window.winfo_width(), window.winfo_height())
+        self.assertEqual(app.help_size, wanted)
+        with patch('retrorecomp.gui_window.save_preferences') as saved:
+            window.destroy()
+            self.root.update()
+        saved.assert_called_once()
+        self.assertEqual(saved.call_args[0][0]['help_window_size'], list(wanted))
+        app.show_help()                                                       # it opens again at the player's size
+        self.addCleanup(lambda: app.help_window.winfo_exists() and app.help_window.destroy())
+        self.root.update()
+        self.assertEqual((app.help_window.winfo_width(), app.help_window.winfo_height()), wanted)
+        app.help_size = None
+
     def test_the_main_buttons_of_a_row_share_one_style_and_play_keeps_its_neighbours_size(self):
         app = self.app
         with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
             app.toggle_compiled_games()
         self.root.update_idletasks()
         play = app.compiled_view.play_button
-        self.assertEqual(str(play.cget('style')), 'Hero.Toolbar.Primary.TButton')
+        self.assertEqual(str(play.cget('style')), 'Toolbar.TButton')
         # Back to the size of the other toolbar buttons (Arthur, 29 Nov 2026): as large as the queue's gold Add ROMs, as tall
         # as its neighbours, with a larger picture than theirs.
         self.assertEqual((play.winfo_reqwidth(), play.winfo_reqheight()),
@@ -249,14 +303,12 @@ class PicturesOnly(ToolbarWindow):
         from retrorecomp.gui_icons import HERO_PLAY
         picture = app.button_images[(HERO_PLAY, 'hero')][0]
         self.assertEqual(picture.width(), app.button_images[('refresh', False)][0].width())    # the same 24 px picture
-        # Convert (Arthur's pick of 29 Nov 2026): the face of its neighbours, about 25 % larger, set apart by its solid accent outline,
-        # with a larger picture than theirs (a cartridge and a gear)
+        # Convert all (sheet 01 C, 6 December 2026): the largest of the panel's four, set apart by its solid accent outline; each
+        # button carries its picture with its word under it.
         start = app.start_button
         for neighbour in (app.selected_button, app.stop_button, app.retry_button):
-            # about 25 % larger than its neighbours (36 x 34 -> 44 x 42), as it grew with its 32 px picture
-            self.assertGreaterEqual(start.winfo_reqwidth(), 1.2 * neighbour.winfo_reqwidth())
-            self.assertGreaterEqual(start.winfo_reqheight(), 1.2 * neighbour.winfo_reqheight())
-            self.assertLessEqual(start.winfo_reqheight(), 1.3 * neighbour.winfo_reqheight())
+            self.assertGreater(start.winfo_reqheight(), neighbour.winfo_reqheight())
+        self.assertGreater(app.selected_button.winfo_reqheight(), app.stop_button.winfo_reqheight())
         style = app.style
         for option in ('background', 'lightcolor', 'darkcolor'):
             self.assertEqual(style.lookup('Convert.Toolbar.TButton', option), style.lookup('Toolbar.TButton', option), option)
@@ -264,7 +316,7 @@ class PicturesOnly(ToolbarWindow):
         self.assertEqual(style.lookup('Convert.Toolbar.TButton', 'bordercolor'), COLORS['gold'])
         self.assertNotEqual(style.lookup('Toolbar.TButton', 'bordercolor'), COLORS['gold'])
         self.assertEqual(str(style.lookup('Convert.Toolbar.TButton', 'rrline')), '2')
-        normal, disabled = app.button_images[('convert_all', 'hero')]
+        normal, disabled = app.button_images[('convert_fan', 'panel')]
         small = app.button_images[('stop', False)][0]
         self.assertGreater(normal.width(), small.width())                                      # a bigger picture
         self.assertEqual((normal.width(), normal.height()), (disabled.width(), disabled.height()))
@@ -274,7 +326,7 @@ class PicturesOnly(ToolbarWindow):
         from retrorecomp import gui_icons
         from retrorecomp.ui_fonts import toolbar_scale
         app = self.app
-        convert_side = round(gui_icons.CONVERT_BASE * toolbar_scale(self.root))      # 32 at 96 dpi, the screen's scale otherwise
+        convert_side = round(gui_icons.CONVERT_SIZE * toolbar_scale(self.root))      # 40 at 96 dpi, the screen's scale otherwise
         with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
             app.toggle_compiled_games()
             app.toggle_compiled_games()
@@ -285,19 +337,26 @@ class PicturesOnly(ToolbarWindow):
         for (symbol, flag), (normal, disabled) in app.button_images.items():
             if symbol == 'switch':
                 continue
+            if flag == 'panel':                     # the left panel's big buttons: picture and word, larger than the set's 24 px
+                self.assertTrue(symbol in gui_icons.GLYPHS or symbol in gui_icons.HERO_DRAWERS, (symbol, 'is not of the set'))
+                self.assertGreater(normal.width(), 24, symbol)
+                continue
             if symbol == 'discord':                 # Discord's own brand picture, never redrawn: the box of the set only
                 self.assertEqual((normal.width(), normal.height()), (24, 24))
                 continue
             self.assertTrue(symbol in gui_icons.GLYPHS or symbol in gui_icons.HERO_DRAWERS, (symbol, 'is not of the set'))
             for picture in (normal, disabled):
-                self.assertEqual((picture.width(), picture.height()),
-                                 (convert_side, convert_side) if symbol == gui_icons.HERO_CONVERT else (24, 24), symbol)
+                if symbol == gui_icons.HERO_CONVERT:     # the picture, its word under it (form B)
+                    self.assertTrue(picture.width() >= convert_side and convert_side + 8 < picture.height() < convert_side + 24, symbol)
+                    continue
+                self.assertEqual((picture.width(), picture.height()), (24, 24), symbol)
         small = [app.new_paths_buttons[0], app.add_folder_button, app.options_button, app.knowledge_button, app.discord_button,
-                 app.update_button, app.credits_button, app.help_button, app.report_button, app.selected_button,
-                 app.stop_button, app.retry_button, app.cover_button, app.auto_cover_button, app.memory_button]
+                 app.update_button, app.credits_button, app.help_button, app.open_folder_button]
         sizes = {(button.winfo_reqwidth(), button.winfo_reqheight()) for button in small}
         self.assertEqual(len(sizes), 1, sizes)                       # one size for the whole set, as before (36 x 34)
         width, height = sizes.pop()
+        # The frameless report button (no frame, no side padding, Arthur 7 Dec 2026): the set's height, 6 narrower.
+        self.assertEqual((app.report_button.winfo_reqwidth(), app.report_button.winfo_reqheight()), (width - 6, height))
         self.assertLessEqual(height, 36)
         self.assertEqual(app.add_roms_button.winfo_reqheight(), height)
         self.assertEqual(str(app.help_button.cget('compound')), 'image')
@@ -319,8 +378,41 @@ class PicturesOnly(ToolbarWindow):
             app.language = code
             app.refresh_language()
             self.assertEqual(app.stop_button.cget('text'), app.tr('stop'), code)
-            self.assertEqual(app.start_button.cget('text'), app.tr('start'), code)
+            self.assertEqual(app.start_button.cget('text'), app.tr('start_all_word'), code)
+            self.assertEqual(app.selected_button.cget('text'), app.tr('start_word'), code)
+            self.assertEqual(app.retry_button.cget('text'), app.tr('retry_word'), code)
             self.assertEqual(app.video_label.cget('text'), app.tr('video_timing'), code)
+
+    def test_pause_stop_and_retry_show_a_bigger_picture_alone_with_their_name_in_the_hint(self):
+        # Arthur, 7 December 2026: no word under the three small buttons, their picture bigger, filling the button; the name
+        # stays the button's text (screen reader) and starts its hint, in every interface language; a greyed face when disabled.
+        from retrorecomp.gui_panel import PANEL_BUTTONS, PANEL_MIN, scaled
+        from retrorecomp.ui_fonts import toolbar_scale
+        app = self.app
+        sizes = {attribute: (size, worded) for attribute, _n, _w, size, _g, worded in PANEL_BUTTONS}
+        self.assertEqual({a for a, (_s, worded) in sizes.items() if not worded}, {'pause_button', 'stop_button', 'retry_button'})
+        side = round(26 * toolbar_scale(app.app))
+        for code in ('en', 'fr', 'de', 'ja'):
+            app.language = code
+            app.refresh_language()
+            app.app.update_idletasks()        # the panel keeps its least width: its text never narrower than before
+            self.assertGreaterEqual(app.panel_big.winfo_reqwidth() + app.panel_small.winfo_reqwidth(),
+                                    scaled(app.app, PANEL_MIN) - scaled(app.app, 6), code)
+            for button, symbol, word, name in ((app.pause_button, 'pause', 'pause_word', 'pause_word'),
+                                               (app.stop_button, 'stop', 'stop', 'stop'),
+                                               (app.retry_button, 'retry_failed', 'retry_word', 'retry')):
+                normal, disabled = app.button_images[(symbol, 'panel')]
+                for picture in (normal, disabled):          # the picture alone: as high as wide, no word under it
+                    self.assertEqual((picture.width(), picture.height()), (side, side), (code, symbol))
+                self.assertGreater(side, round(18 * toolbar_scale(app.app)))          # bigger than with its word (18)
+                self.assertEqual(str(button.cget('compound')), 'image')
+                self.assertEqual(button.cget('text'), app.tr(word), code)
+                self.assertTrue(next(h for h in app.tooltips if h.widget is button).text().startswith(app.tr(name)), (code, symbol))
+        self.assertNotEqual(app.start_button.cget('text'), '')
+        convert = app.button_images[('convert_fan', 'panel')][0]
+        self.assertGreater(convert.height(), round(38 * toolbar_scale(app.app)) + 8)     # Convert all keeps its word under it
+        app.language = 'en'
+        app.refresh_language()
 
     def test_the_full_screen_button_is_a_picture_whose_hint_follows_its_state(self):
         app = self.app
@@ -344,15 +436,14 @@ class PicturesOnly(ToolbarWindow):
         button = app.compiled_view.play_button
         self.assertIs(button.master, app.collection_actions)
         self.assertEqual(str(button.cget('compound')), 'image')
-        self.assertEqual(str(button.cget('style')), 'Hero.Toolbar.Primary.TButton')   # gold, and more imposing
+        self.assertEqual(str(button.cget('style')), 'Toolbar.TButton')   # the plain button, its own drawing (3 December 2026)
         self.assertEqual(button.cget('text'), app.tr('play'))                          # the accessible name
         hint = next(h for h in app.tooltips if h.widget is button)
         self.assertEqual(hint.text(), app.tr('play') + '\n' + app.tr('tip_play'))
         from retrorecomp.gui_icons import HERO_PLAY
         normal, disabled = app.button_images[(HERO_PLAY, 'hero')]
         self.assertEqual(tuple(str(part) for part in button.cget('image')[:3:2]), (str(normal), str(disabled)))
-        # The queue's Play game keeps its own small cartridge picture.
-        self.assertEqual(app.play_button.cget('compound'), button.cget('compound'))
+        self.assertFalse(hasattr(app, 'play_button'))      # conversion mode has no Play game button any more (6 Dec 2026)
         app.language = 'fr'
         app.refresh_language()
         app.compiled_view.localize()
@@ -617,7 +708,7 @@ class HeroPictures(unittest.TestCase):
                 for name in gui_icons.GLYPHS:
                     picture = gui_icons.draw_glyph(name, colour)
                     self.assertEqual(picture.size, (24, 24), name)
-                    colours = {picture.getpixel((x, y))[:3] for x in range(24) for y in range(24) if picture.getpixel((x, y))[3]}
+                    colours = {pixel[:3] for pixel in picture.getdata() if pixel[3]}     # every pixel (getpixel each: 15 s)
                     self.assertEqual(colours, {rgb(colour)}, (preset, name))
                     self.assertIn(255, picture.getchannel('A').tobytes(), name)
                     left, top, right, bottom = picture.getchannel('A').getbbox()
@@ -626,7 +717,7 @@ class HeroPictures(unittest.TestCase):
         self.assertEqual(len(set(pictures)), len(pictures))
         for name in ('new_paths', 'download'):
             dotted = gui_icons.draw_glyph(name, '#e8e8e8', badge=BADGE_COLOR)
-            solid = {dotted.getpixel((x, y))[:3] for x in range(24) for y in range(24) if dotted.getpixel((x, y))[3] == 255}
+            solid = {pixel[:3] for pixel in dotted.getdata() if pixel[3] == 255}
             self.assertEqual(solid, {rgb('#e8e8e8'), rgb(BADGE_COLOR)}, name)
             for x, y in ((x, y) for x in range(14, 24) for y in range(10)):            # around the dot: no dark fringe
                 red, green, blue, alpha = dotted.getpixel((x, y))
@@ -773,6 +864,14 @@ class ReportButton(ToolbarWindow):
         slaves = app.toolbar.pack_slaves()
         if app.report_button.winfo_manager():
             self.assertLess(slaves.index(app.report_button), slaves.index(app.credits_button))   # packed first: more right
+        def gaps(button):                     # pack_info gives 0, (0, 3) or '0 3' depending on Tk
+            return [int(gap) for gap in str(button.pack_info()['padx']).strip('()').replace(',', ' ').split()]
+        if app.report_button.winfo_manager():
+            # Against the window's edge, its picture 8 from the credits' frame as between the others (Arthur, 7 Dec 2026).
+            self.assertIn(gaps(app.report_button), ([0], [0, 0]))
+            self.assertEqual(gaps(app.credits_button), [0, 3])
+        else:
+            self.assertIn(gaps(app.credits_button), ([0], [0, 0]))
         self.assertEqual(str(app.report_button.cget('compound')), 'image')
 
     def test_the_report_button_stays_available_while_a_conversion_runs(self):
@@ -955,11 +1054,8 @@ class OptionsPagesBuiltWhenShown(ToolbarWindow):
     def test_only_the_page_shown_is_built(self):
         self.app.show_options()
         self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
-        self.assertEqual(self.built(), [])               # the Common tab is shown: no machine page yet
-        holder = self.app.options_console_picker.master.master        # the Consoles tab: picker, its row, the tab
-        holder.master.select(holder)                                   # shown: its chosen page is built now
         self.root.update()
-        first = self.built()
+        first = self.built()                              # the machines are a column now: the chosen page, and only it
         self.assertEqual(first, [self.app.options_console_index])
         other = (first[0] + 5) % len(self.app.options_console_pages)
         self.app.show_console_page(other)
@@ -1062,7 +1158,7 @@ class EveryMachinePageBuilds(ToolbarWindow):
         from retrorecomp.gui_options import PROFILES
         self.app.show_options()
         self.addCleanup(lambda: self.app.options_panel is not None and self.app.close_options())
-        self.assertEqual([system for system, _, _ in self.app.options_console_pages], [profile.id for profile in PROFILES])
+        self.assertEqual(sorted(system for system, _, _ in self.app.options_console_pages), sorted(profile.id for profile in PROFILES))
         scan_title = self.app.tr('scan_section')
         def descendants(widget):
             for child in widget.winfo_children():

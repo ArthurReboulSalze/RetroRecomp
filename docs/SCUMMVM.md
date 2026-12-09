@@ -85,6 +85,14 @@ is the host kit's own, cut from `rrhk_input.c` at build time).
 * A profile that is missing or whose name is refused: the common settings, and « Custom settings not found: default settings ».
   One that cannot be written: « Config unavailable », and nothing is written elsewhere. One deleted while the game runs is not
   made again. A valid one says « Custom settings » for three seconds at start. A multiplayer session ignores the variable.
+* **Switched in the game (3 December 2026).** The first row of the Retro-Recomp page is « Settings: Shared / This game » (patch
+  `0008-retrorecomp-settings-switch-row.patch`; the work is in patch 0005, `rr-profile.c`). The profile's header `[Retro-Recomp.Profile]` has one key,
+  `enabled` (exactly 1 is on), written by the game, the front-end and Compiled Games. A game started without the variable looks for
+  `datas/profiles/<executable name without .exe>.ini` and uses it when it is enabled; the variable, when set, still wins; with
+  `RETRO_RECOMP_SETTINGS_SHARED` it uses the base file. On: the profile is made from the values in use (the host kit's own first copy,
+  cut from `rrhk_profile_switch.inc` like the name test) and used; off: `enabled=0`, the profile kept, the base file's values back.
+  Both act at once and close the options; a key the profile lacks stays until the next start. No row to use in a multiplayer session.
+  Tested without ScummVM (`tests/test_scummvm_export.py`, `SettingsSwitchInGame`: rr-profile.c compiled from the patch and driven).
 * Without the variable nothing changes. Checked on 28 November 2026 with Monkey Island on a private desktop, no sound: the three
   ini files equal, byte for byte, those of a runtime without the patch; with a profile, `Retro-Recomp.ini` unchanged through a
   hotkey, the options page and ScummVM's own dialog, with an accented and Japanese profile name, read-only, missing, refused,
@@ -113,9 +121,10 @@ saves). Nothing is written anywhere else.
   F2 and F1 do on the other machines; Ctrl+F5, or Start on a pad, opens ScummVM's own menu (save, load, options, quit) as in every
   ScummVM. A message "Help: Ctrl+F1 · Menu: Ctrl+F2" (menu language, Retro-Recomp's dark and gold colours) is shown over the game for
   three seconds as soon as the game is running. Alt+Enter switches to full screen, Ctrl+U mutes, Ctrl+Z or Alt+F4 quits on Windows (Ctrl+Q on Linux). **Ctrl+F4** switches
-  full screen with integer (pixel-perfect) scaling on and off, and **Ctrl+F3** cycles the picture effect in the order of the host
-  kit's F3: sharp pixels, HQ2x, Scale2x, scanlines, CRT flat and CRT curved. The first three are ScummVM's own software scalers (no OpenGL); the scanlines and
-  the two CRT looks are the host kit's (see "The CRT looks" below), drawn from the finished picture, never over the menus. Both are remembered. The plain host shortcuts of the other machines (F1 to F4, F8, F9, Tab, backquote)
+  full screen with integer (pixel-perfect) scaling on and off, and **Ctrl+F3** walks the looks of the host kit's F3, in its order
+  (patch 0009, Arthur's of 6 December 2026): sharp pixels, Scale2x, HQ2x, light scanlines, strong scanlines, then CRT flat and CRT
+  curved in each style (light, soft, sharp, arcade: patch 0010, Arthur's order of 7 December 2026), a CRT look setting its style; the Retro-Recomp page's CRT style list is in the same order. The first three are ScummVM's own software scalers (no OpenGL); the scanlines and
+  the CRT looks are the host kit's (see "The CRT looks" below), drawn from the finished picture, never over the menus. Both are remembered. The plain host shortcuts of the other machines (F1 to F4, F8, F9, Tab, backquote)
   do not exist here (the Ctrl+ keys above stand in for them): F1 to F12, Esc and Tab belong to the games, and typing reaches text parsers.
 * **Languages**: the five game-menu languages (English, French, Italian, Spanish, German). The interface language of
   `datas/Retro-Recomp.ini` sets ScummVM's menu language at every start; another value gives English. The game's own language
@@ -123,7 +132,7 @@ saves). Nothing is written anywhere else.
 * **Retro-Recomp page**: the in-game options (Ctrl+F5, then Options) have a "Retro-Recomp" tab in place of ScummVM's empty
   "Backend" tab: the menu language (the five languages, from the next start), full screen, scaling, keep the aspect ratio,
   the screen effect and the CRT style, the music, effects and speech volumes, "mute all", and a "Keys and pad..." button that opens
-  ScummVM's keymaps tab. The **screen effect** row (patch 0006) offers what Ctrl+F3 cycles, with the same names and order, applied
+  ScummVM's keymaps tab. The **screen effect** row (patch 0006) offers the effects Ctrl+F3 goes through (the CRT looks once each, their style on the next row), with the same names and order, applied
   when the page is confirmed and kept the same way (custom settings included); Ctrl+F3 pressed while the page is open moves the row.
   The CRT style is greyed unless a CRT effect is chosen. The scaling list is in the menus' language (ScummVM's own translations). A "Help" tab
   ("Aide", "Hilfe", "Ayuda", "Aiuto") lists the shortcuts. The values are ScummVM's own keys (`fullscreen`, `stretch_mode`,
@@ -159,7 +168,7 @@ saves). Nothing is written anywhere else.
 ## The CRT looks, pause and pads (patch 0004)
 
 `0004-retrorecomp-crt-looks.patch` gives the adventure exes the host kit's CRT looks. The look is **off by default**; Ctrl+F3 reaches
-**CRT flat** and **CRT curved** (as does the page's screen effect row), and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade: the kit's names and numbers,
+**CRT flat** and **CRT curved** (as does the page's screen effect row), and the Retro-Recomp page has a **CRT style** row (soft, sharp, arcade and, from `0007-retrorecomp-crt-light.patch`, light: the kit's names and numbers,
 `native/scanlines.h`, kept as `rr_crt` and `rr_crt_style` in the `[Adventure]` section of `datas/Retro-Recomp.ini`). There are no LCD
 looks: no adventure game was made for a handheld LCD.
 

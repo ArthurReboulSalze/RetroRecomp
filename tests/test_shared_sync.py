@@ -17,7 +17,7 @@ import time
 import unittest
 from unittest.mock import ANY, Mock, patch
 
-from retrorecomp import knowledge, knowledge_exchange, online
+from retrorecomp import knowledge, knowledge_exchange, online, online_base, online_link, online_sharing
 from retrorecomp.batch import convert_batch, identify
 from retrorecomp.core import ConversionError
 from retrorecomp import imported_store
@@ -53,7 +53,7 @@ class SharedBaseTests(unittest.TestCase):
         for item in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': self.url}),
                      patch('retrorecomp.paths.data_directory', return_value=self.data),
                      patch('retrorecomp.knowledge.imported_path', return_value=self.bank),
-                     patch('retrorecomp.knowledge_exchange.imported_path', return_value=self.bank),
+                     patch('retrorecomp.knowledge_document.imported_path', return_value=self.bank), patch('retrorecomp.knowledge_base_archive.imported_path', return_value=self.bank),
                      # Synthetic executables are not PE files.
                      patch('retrorecomp.publishing.compact_executable')):
             item.start()
@@ -147,7 +147,7 @@ class SharedBaseTests(unittest.TestCase):
                              for n, key in enumerate(keys)}
         entry = imported_store.packed_length({'format': imported_store.FORMAT, 'record': sms_record(0x100)})
         cap = 3 * entry + entry // 2                                          # three games fit
-        with patch.object(imported_store, 'STORE_LIMIT', cap), patch.object(online, 'FETCH_BATCH', 2):
+        with patch.object(imported_store, 'STORE_LIMIT', cap), patch.object(online_base, 'FETCH_BATCH', 2):
             summary = online.sync_shared(keys)
             asked = [list(json.loads(call[3])['roms']) for call in calls_to(self.server, '/knowledge/fetch')]
             self.assertEqual(asked, [keys[0:2], keys[2:4]], 'in queue order, and no third call')
@@ -223,7 +223,7 @@ class SharedBaseTests(unittest.TestCase):
     def test_large_claims_leave_in_parts_and_gzipped(self):
         games = {('%064x' % number): f'Game {number}' for number in range(5)}
         rows = [[2, 0x4000 + n, 1, 3, 0x1234 + n] for n in range(300)]
-        with patch.object(online, 'CLAIM_BYTES', 12000), patch.object(online, 'GZIP_BODY', 2000):
+        with patch.object(online_sharing, 'CLAIM_BYTES', 12000), patch.object(online_link, 'GZIP_BODY', 2000):
             result = online.send_after_batch(lambda: collected(rows=rows, games=games))
         parts = calls_to(self.server, '/claims')
         self.assertGreater(len(parts), 1)

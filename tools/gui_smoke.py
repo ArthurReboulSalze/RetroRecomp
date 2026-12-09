@@ -83,8 +83,8 @@ def smoke(window):
     application.add_paths(Path(fixtures.name).glob('*.sms'))
     assert len(application.items) == len(list(application.table.get_children())) >= 5
     assert 'system' in application.table['columns'] and 'video' in application.table['columns']
-    assert application.body.grid_rowconfigure(1)['weight'] == 4
-    assert application.body.grid_rowconfigure(7)['weight'] == 2
+    assert application.body.grid_rowconfigure(1)['weight'] == 1        # the queue area: left panel, list over the folded log
+    assert application.side_panel.master is application.queue_area and application.queue_split.master is application.queue_area
     assert not hasattr(application, 'banner')      # no picture of the banner: the header, the help and the credits draw the wordmark
     # The console menu: short unique labels, a field wide enough for them, a drop-down as wide as its longest entry.
     labels = application.system_field.cget('values')
@@ -103,7 +103,7 @@ def smoke(window):
     assert min(application.header.coords(item)[0] for item in wordmark_items) == float(EDGE)
     assert application.header.coords(application.brand_tagline)[0] == float(EDGE)
     rows = {int(widget.grid_info()['row']): widget for widget in application.body.grid_slaves()}
-    assert all(int(str(rows[row].grid_info()['padx'])) == EDGE for row in range(9)), \
+    assert all(int(str(rows[row].grid_info()['padx'])) == EDGE for row in (0, 1, 8)), \
         [(row, rows[row].grid_info()['padx']) for row in sorted(rows)]
     footer = application.status_dot.master
     assert footer.pack_slaves()[0] is application.status_dot
@@ -148,7 +148,7 @@ def smoke(window):
     application.batch_started, application.job_started = time.monotonic() - 90, {0: time.monotonic() - 65}
     application.set_status('batch_running', completed=0, total=len(rows), active=1)
     status = application.status.get()
-    assert status.startswith(application.tr('batch_running', completed=0, total=len(rows), active=1) + '\n'), status
+    assert application.tr('batch_running', completed=0, total=len(rows), active=1) not in status, status   # the count is the indicator's alone
     assert '1:30' in status, status
     assert '1:05' in application.row_running_text(0)
     assert reference in application.stop_estimate_text()
@@ -207,6 +207,23 @@ def smoke(window):
     application.video_name.set(application.tr('auto'))
     application.change_video()
     assert application.items[row].standard_override is None
+    # a converted row whose choice changes is converted again, even when Auto had picked that very standard (7 Dec 2026)
+    application.results[row] = {'status': 'done', 'video_standard': 'ntsc'}
+    application.row_status[row] = 'done'
+    application.video_name.set('NTSC')
+    application.change_video()
+    assert application.row_status[row] == 'waiting' and row not in application.results, application.row_status[row]
+    application.video_name.set(application.tr('auto'))
+    application.change_video()
+    # the Video choice's hint says why it is greyed
+    assert application.video_hint_key() == 'tip_video_timing'
+    application.table.selection_set(())
+    assert application.video_hint_key() == 'tip_video_one_row'
+    application.busy = True
+    assert application.video_hint_key() == 'tip_video_busy'
+    application.busy = False
+    application.table.selection_set(row)
+    application.selection_changed()
     content = window
     def descendants(widget):
         for child in widget.winfo_children():
@@ -393,18 +410,23 @@ def smoke(window):
     assert application.preferences()['console_scan'].get('md', {}).get('level', 'standard') == initial_md_scan
     application.show_options()
     options_panel = application.options_panel
-    notebook = next(widget for widget in options_panel.winfo_children() if widget.winfo_class() == 'TNotebook')
-    # Two tabs (box art is in Common): Common, and Consoles, whose list picks the page of one machine (one page per
-    # profile, built from it, so a new machine needs no edit here).
-    assert len(notebook.tabs()) == 2
-    assert notebook.tab(0, 'text') == application.tr('options_common')
-    assert notebook.tab(1, 'text') == application.tr('options_consoles')
-    assert all(notebook.tab(i, 'text') != application.tr('options_boxart') for i in range(len(notebook.tabs())))
+    # Three columns side by side, no tabs (6 December 2026): the shared settings, then box art, firmware, the account and disk
+    # space, then the machines, whose list picks the page of one (one page per profile, built from it, so a new machine needs
+    # no edit here).
+    assert not [w for w in descendants(options_panel) if w.winfo_class() == 'TNotebook']
+    first_column, second_column, third_column = application.options_columns
+    window.update()
+    assert first_column.winfo_rootx() < second_column.winfo_rootx() < third_column.winfo_rootx()
+    assert application.covers_frame.master is second_column and application.firmware_frame.master is second_column
+    assert application.custom_output_control.master is first_column
     picker = application.options_console_picker
-    assert list(picker.cget('values')) == [application.tr(profile.options_tab) for profile in PROFILES]
+    assert str(picker).startswith(str(third_column))
+    titles = [application.tr(key) for _, key, _ in application.options_console_pages]
+    assert list(picker.cget('values')) == titles == sorted(titles, key=str.casefold)
+    assert sorted(system for system, _, _ in application.options_console_pages) == sorted(profile.id for profile in PROFILES)
     shown = [frame for _, _, frame in application.options_console_pages if frame.winfo_manager()]
     assert len(shown) == 1
-    neo_geo = [profile.id for profile in PROFILES].index('ng')
+    neo_geo = [system for system, _, _ in application.options_console_pages].index('ng')
     application.show_console_page(neo_geo)
     window.update_idletasks()
     assert picker.get() == application.tr('options_ng')
@@ -413,7 +435,7 @@ def smoke(window):
     # A machine's page is built when it is first shown (27 November 2026: building all of them made Options slow to open):
     # the Neo Geo's (shown here) is, the others are empty frames until then, the first one too until the Consoles tab is shown.
     built = [index for index, (_, _, frame) in enumerate(application.options_console_pages) if frame.winfo_children()]
-    assert neo_geo in built and len(built) <= 1, built       # the Common tab is shown at opening: no page until a machine is shown
+    assert neo_geo in built and len(built) <= 2, built       # only the pages shown so far (the opening one, then this one)
     for index in range(len(application.options_console_pages)):
         application.build_console_page(index)      # the checks below reach every machine's page
     assert all(frame.winfo_children() for _, _, frame in application.options_console_pages)
@@ -421,9 +443,9 @@ def smoke(window):
     # is not opened here), and no longer beside the machine list.
     assert application.firmware_search_button.cget('text') == application.tr('firmware_search')
     assert application.firmware_search_button.winfo_manager() == 'pack'
-    assert application.firmware_search_button.master is application.firmware_frame
+    assert application.firmware_search_button.master.master is application.firmware_frame      # on a line with its « i »
     assert application.firmware_frame.cget('text') == application.tr('options_firmware')
-    assert application.firmware_explain.cget('text') == application.tr('firmware_search_explain')
+    assert application.firmware_explain.note_text() == application.tr('firmware_search_explain')
     assert sum(1 for w in descendants(application.options_panel) if w.winfo_class() == 'TButton'
                and w.cget('text') == application.tr('firmware_search')) == 1
     assert application.account_status.get() == application.tr('account_coming')
@@ -582,10 +604,10 @@ def smoke(window):
     assert toolbar_slaves()[0] is application.compiled_button
     assert application.compiled_button.cget('text') == application.tr('conversion_queue')
     assert application.compiled_button.cget('width') == switch_width
-    # Play game of the collection: a picture only, gold, its name kept as text, like the queue's.
+    # Play game of the collection: a picture only, light on the plain button (3 December 2026), its name kept as text.
     play = application.compiled_view.play_button
     assert str(play.cget('compound')) == 'image' and play.cget('text') == application.tr('play')
-    assert str(play.cget('style')) == 'Hero.Toolbar.Primary.TButton' and str(application.compiled_button.cget('compound')) == 'image'
+    assert str(play.cget('style')) == 'Toolbar.TButton' and str(application.compiled_button.cget('compound')) == 'image'
     assert application.collection_actions.winfo_manager() and not application.queue_actions.winfo_manager()
     assert application.knowledge_button in toolbar_slaves()
     # Front-end and Multiplayer stand apart in the middle of the bar, in their own frame, left of the rarely used ones.
@@ -688,7 +710,7 @@ def smoke(window):
         application.knowledge_done(('preview', (Path('shared.rrknowledge'),
                                                 dict(games=0, discoveries=0, consoles={}))), None)
         assert info.called and not card.called
-    application.memory_button.invoke()
+    application.show_library()                  # Game memory: the Knowledge menu's fourth entry
     panel = next(widget for widget in window.winfo_children() if isinstance(widget, tk.Toplevel))
     panel.withdraw()
     table = next(widget for widget in descendants(panel) if widget.winfo_class() == "Treeview")
@@ -741,17 +763,13 @@ def smoke(window):
     for index in range(len(application.options_console_pages)):
         application.build_console_page(index)       # the machine pages are built when shown: every one, for the checks below
     assert set(application.level_timings) == {system for system, _, _ in application.options_console_pages}
-    open_notebook = next(widget for widget in application.options_panel.winfo_children()
-                         if isinstance(widget, ttk.Notebook))
     for language in (*LANGUAGES[1:], 'en'):
         application.language = language
         application.refresh_language()
-        assert application.start_button.cget('text') == application.tr('start')
-        assert application.selected_button.cget('text') == application.tr('start_selected')
+        assert application.start_button.cget('text') == application.tr('start_all_word')
+        assert application.selected_button.cget('text') == application.tr('start_word')
         assert len(application.items) == before
         assert application.options_button.cget('text') == application.tr('options')
-        assert open_notebook.tab(0, 'text') == application.tr('options_common')
-        assert open_notebook.tab(1, 'text') == application.tr('options_consoles')
         assert application.options_console_picker.get() == application.tr(
             application.options_console_pages[application.options_console_index][1])
         # The time per game at the chosen level follows the language, and names the reference PC.
@@ -760,11 +778,11 @@ def smoke(window):
         for console, timing in application.level_timings.items():
             known = time_estimates.game_time(console) is not None
             assert timing.get() == application.level_estimate_text(console) and (reference in timing.get() if known else timing.get() == ''), (language, console)
-        common_page = open_notebook.nametowidget(open_notebook.tabs()[0])
+        common_page = application.options_panel
         frames = {w.cget('text') for w in descendants(common_page) if w.winfo_class() == 'TLabelframe'}
         assert {application.tr('options_firmware'), application.tr('options_account'), application.tr('options_boxart'),
                 application.tr('options_disk_space')} <= frames, frames
-        assert application.firmware_explain.cget('text') == application.tr('firmware_search_explain'), language
+        assert application.firmware_explain.note_text() == application.tr('firmware_search_explain'), language
         # « Box art not found »: on by default, its checkbox in the Box art section, in every language.
         boxes = {w.cget('text') for w in descendants(common_page) if w.winfo_class() == 'TCheckbutton'}
         assert application.ask_missing_cover.get() is True and application.tr('cover_ask_option') in boxes, language
@@ -787,10 +805,6 @@ def smoke(window):
                                   (application.multiplayer_button, 'mp_title', 'tip_multiplayer'),
                                   (application.report_button, 'report_title', 'tip_report_problem'),
                                   (application.add_roms_button, 'add_roms', 'tip_add_roms'),
-                                  (application.cover_button, 'choose_cover', 'tip_choose_cover'),
-                                  (application.auto_cover_button, 'auto_cover', 'tip_auto_cover'),
-                                  (application.play_button, 'play', 'tip_play'),
-                                  (application.memory_button, 'memory', 'tip_memory'),
                                   (application.start_button, 'start', 'tip_start'),
                                   (application.selected_button, 'start_selected', 'tip_start_selected'),
                                   (application.stop_button, 'stop', 'tip_stop'),
@@ -798,8 +812,13 @@ def smoke(window):
                                   (application.video_label, 'video_timing', 'tip_video_timing'),
                                   (application.compiled_button, 'compiled_games', 'tip_compiled_games')):
             assert hints.get(id(widget)) == application.tr(name).rstrip('…') + '\n' + application.tr(key), (language, key)
-            assert widget.cget('text').removesuffix(' ▾') == application.tr(name), (language, name, widget.cget('text'))     # the accessible name follows the language
+            # the four big buttons of the left panel also show a word, drawn under their picture (sheet 01 C)
+            panel_word = {application.start_button: ('start_all_word', 'convert_fan'), application.selected_button: ('start_word', 'convert_one'),
+                          application.stop_button: ('stop', 'stop'), application.retry_button: ('retry_word', 'retry_failed')}.get(widget)
+            assert widget.cget('text').removesuffix(' ▾') == application.tr(panel_word[0] if panel_word else name), (language, name, widget.cget('text'))     # the accessible name follows the language
             assert str(widget.cget('compound')) == 'image', (language, name)
+            if panel_word:      # its picture was drawn again with the word of this language
+                assert widget.cget('image')[0] == str(application.button_images[(panel_word[1], 'panel')][0]), language
         new_paths = application.new_paths_buttons[0]
         assert hints[id(new_paths)] == application.tr('recompile_new_paths', count=application.new_paths_count) + '\n' \
             + application.tr('tip_recompile_new_paths'), language
@@ -830,7 +849,7 @@ def plain_smoke():
         root.update_idletasks()
         application.show_options()
         assert application.rounded_corners_control.cget('text') == application.tr('rounded_corners')
-        assert application.rounded_corners_note.cget('text') == application.tr('rounded_corners_note')
+        assert application.rounded_corners_note.note_text() == application.tr('rounded_corners_note')
         for index in range(len(application.options_console_pages)):
             application.build_console_page(index)
         root.update_idletasks()

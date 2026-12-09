@@ -8,22 +8,20 @@ from .snes_timing import replace
 FLAG = 0x80000000
 
 
-def legacy(source, *, checks=False):
+def legacy(source):
     # Presentation state is immutable during a line. Decode each row once,
     # preserving the scalar sampler for differential diagnostics.
+    # Precision mode (G10, rule 13): rr_sn_exact, set from the player's row at run time, draws with the pinned per-dot
+    # resolver and sampler instead of these shortcuts, from the next line on. Both are in every build; neither changes a pixel.
     marker = 'void ppu_draw_whole_line_legacy(Ppu *ppu, int line) {'
-    source = replace(source, marker, '#include "snes_ppu_cache.inc"\n' + marker +
+    source = replace(source, marker, '#include "snes_ppu_cache.inc"\nbool rr_sn_exact;\n' + marker +
                      '\n  rr_sn_bg_cache_reset();\n  rr_sn_prepare_layers(ppu);')
     marker = 'static int ppu_sample_bg(Ppu *ppu, int x, int y, int layer, bool priority) {'
     source = replace(source, marker,
         '''static int rr_sn_sample_bg_reference(Ppu *ppu, int x, int y, int layer, bool priority) {''')
     source += '''
 static int ppu_sample_bg(Ppu *ppu,int x,int y,int layer,bool priority) {
-#ifdef RR_SN_BG_CACHE_REFERENCE
-  return rr_sn_sample_bg_reference(ppu,x,y,layer,priority);
-#else
-  return rr_sn_sample_bg_cached(ppu,x,y,layer,priority);
-#endif
+  return rr_sn_exact ? rr_sn_sample_bg_reference(ppu,x,y,layer,priority) : rr_sn_sample_bg_cached(ppu,x,y,layer,priority);
 }
 '''
     # Screen enables and priority order are constant in this presentation
@@ -49,9 +47,7 @@ static int ppu_sample_bg(Ppu *ppu,int x,int y,int layer,bool priority) {
     source = replace(source, '''  for (int x = left; x < right; x++) {
     ppu_render_pixel(ppu, x, line);
   }
-}''', '''#ifndef RR_SN_LINE_REFERENCE
-  rr_sn_line_begin(ppu, line);
-#endif
+}''', '''  if (!rr_sn_exact) rr_sn_line_begin(ppu, line);
   for (int x = left; x < right; x++) {
     ppu_render_pixel(ppu, x, line);
   }
@@ -66,8 +62,12 @@ static int ppu_sample_bg(Ppu *ppu,int x,int y,int layer,bool priority) {
     rr_sn_render_pair(ppu,x,y,0,0,0,0,0,0);
     return;
   }''')
-    if checks:
-        source += '\n' + reference
+    # The per-line layer list (rr_sn_layers) is a shortcut too: Precision takes the pinned resolver whole.
+    source = replace(source, 'static int ppu_resolve_pixel(Ppu *ppu, int x, int y, bool sub,\n'
+                     '                             int *r, int *g, int *b) {',
+                     'static int ppu_resolve_pixel(Ppu *ppu, int x, int y, bool sub,\n'
+                     '                             int *r, int *g, int *b) {\n'
+                     '  if (rr_sn_exact) return rr_sn_resolve_reference(ppu, x, y, sub, r, g, b);')
     # A dedicated flag keeps upstream clients' narrow buffers safe.
     source = replace(source, '  int row = y - 1;', '''  if (ppu->renderFlags & 0x80000000u) {
     rr_sn_render_pair(ppu, x, y, r, g, b, r2, g2, b2);
@@ -77,8 +77,9 @@ static int ppu_sample_bg(Ppu *ppu,int x,int y,int layer,bool priority) {
     marker = 'static void ppu_render_pixel(Ppu *ppu, int x, int y);'
     source = replace(source, marker, marker + '''
 static void rr_sn_render_pair(Ppu *, int, int, int, int, int, int, int, int);
+static int rr_sn_resolve_reference(Ppu *, int, int, bool, int *, int *, int *);
 ''')
-    return source + '''
+    return source + '\n' + reference + '''
 /* The DAC emits subscreen then main-screen dots at twice the normal rate.
  * Color math on a subscreen dot uses the preceding main dot's state.
  * Reference contract: ares/sfc/ppu/dac.cpp (ISC); original implementation. */
@@ -165,6 +166,7 @@ def bus(source):
         'if (v == 0u) { snes->rdnmiPending = false; rr_sn_begin_field(); }')
     source = replace(source, '        snes->rdnmiPending = false;\n        if (check_irq',
         '        snes->rdnmiPending = false; rr_sn_begin_field();\n        if (check_irq')
+    source = short_line(source)
     prefix = '''
 extern void rr_sn_raster_wrap(void);
 extern void rr_sn_adjust_field_deadline(unsigned line);
@@ -177,20 +179,51 @@ static void rr_sn_begin_field(void) {
   rr_sn_raster_wrap();
   rr_sn_adjust_field_deadline(RR_SN_VBLANK_LINE);
 }
+/* The master clocks missing on the way of `lines` whole lines (a field at most) from line `v`: line 240 of an NTSC console's odd
+ * field has 1,360 clocks and not 1,364, except in interlace. Battle Grand Prix waits for the end of vblank with two reads of $4212
+ * in a row: with fields of one constant length its loop stays in step with them and never sees it. */
+static uint32_t rr_sn_short_clocks(uint32_t v, uint32_t lines) {
+  if (RR_SN_PAL || g_ppu->frameInterlace) return 0;
+  if (v <= 240u) return v + lines > 240u && g_ppu->evenFrame ? 4u : 0u;
+  return v + lines > RR_SN_LINES + 240u && !g_ppu->evenFrame ? 4u : 0u;
+}
+/* From the line of the beam to the same line of the next field. */
+uint32_t rr_sn_field_clocks(void) {
+  return RR_SN_FIELD_LINES * 1364u - rr_sn_short_clocks(g_snes->vPos, RR_SN_FIELD_LINES);
+}
 '''
     marker='static const double apuCyclesPerMaster'
     return source.replace(marker, prefix+'\n'+marker,1)
+
+
+def short_line(source):
+    """The short line of an NTSC console's odd field (rr_sn_short_clocks), where the beam moves and where its future is computed."""
+    start = source.index('static uint32_t snes_advance_beam(Snes *snes, uint32_t clocks, bool check_irq) {')
+    end = source.index('\nvoid snes_advance_master_cycles', start)
+    beam = replace(source[start:end], '    uint32_t span = 1364u - h;\n',
+                   '    const uint32_t line_clocks = v == 240u ? 1364u - rr_sn_short_clocks(v, 1u) : 1364u;\n'
+                   '    uint32_t span = line_clocks - h;\n')
+    beam = replace(beam, 'if (h >= 1364u) {', 'if (h >= line_clocks) {', count=2)
+    source = source[:start] + beam + source[end:]
+    source = replace(source, '      *out = now + delta + (uint64_t)(target_h - h);',
+                     '      *out = now + delta + (uint64_t)target_h - h - rr_sn_short_clocks(snes->vPos, scanned);')
+    source = replace(source, '  return lines * 1364u - h;', '  return lines * 1364u - h - rr_sn_short_clocks(v, lines);')
+    source = replace(source, 'return target_h > h ? (target_h - h) : (1364u - h + target_h);',
+                     'return target_h > h ? (target_h - h) : (1364u - h + target_h - rr_sn_short_clocks(v, 1u));')
+    return replace(source, '    d = (uint64_t)lines * 1364u + (uint64_t)target_h - (uint64_t)h;',
+                   '    d = (uint64_t)lines * 1364u + (uint64_t)target_h - (uint64_t)h - rr_sn_short_clocks(v, lines);')
 
 
 def frame_driver(source):
     source = replace(source, '#define BFD_VBLANK_LINE 225u',
         '#define BFD_VBLANK_LINE (g_ppu->frameOverscan ? 240u : 225u)')
     source = replace(source, ': BFD_MASTER_CYCLES_PER_FIELD);',
-        ': (1364ull * (RR_SN_LINES + (g_ppu->frameInterlace && !g_ppu->evenFrame))));')
+        ': rr_sn_field_clocks());')
     # Update an armed deadline at V=0, including during a busy opcode loop or
     # a suspended interrupt. Both enabling and disabling overscan must take
     # effect before the newly selected vblank edge is crossed.
     source=replace(source,'static uint32_t s_resume_pc;', '''static uint32_t s_resume_pc;
+extern uint32_t rr_sn_field_clocks(void);
 static uint64_t rr_sn_frame_end;
 static unsigned rr_sn_end_line;
 static bool rr_sn_field_running;

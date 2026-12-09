@@ -23,7 +23,7 @@ import zipfile
 
 from . import cli_support as cli
 
-SCHEMA = 1
+SCHEMA = 2
 KEEP_LOGS = 5                 # the newest logs of each folder
 LOG_BYTES = 64 * 1024         # of each, from its end
 REDACTS = ('user name and computer name', 'home folder and absolute paths (<app>, <games>, <datas>, <path>)',
@@ -116,6 +116,12 @@ def resources() -> dict:
     return found
 
 
+def shared_base() -> dict:
+    """The local path base: which version, in which form, how much room it takes (knowledge_exchange.base_facts)."""
+    from .knowledge_exchange import base_facts
+    return base_facts()
+
+
 def dependencies() -> dict:
     """The window's own check (core.dependencies_ready, updater.unready_dependencies), the toolchain it would use and each pin
     of the shared sources against the checkout in `.deps`."""
@@ -173,10 +179,11 @@ def gather(keep: int = KEEP_LOGS) -> tuple[dict, dict[str, str]]:
     from .paths import ROOT
     redact = Redactor()
     report = {'schema': SCHEMA, 'created': time.strftime('%Y-%m-%dT%H:%M:%S'), 'converter': converter(), 'system': system(),
-              'resources': resources(), 'dependencies': dependencies(),
+              'resources': resources(), 'dependencies': dependencies(), 'shared_base': shared_base(),
               'redacted': list(REDACTS), 'files': []}
     files: dict[str, str] = {}
     sources = [('logs/converter', logs_folder(), '*.log'), ('logs/games', logs_folder() / 'games', '*.log'),
+               ('logs/conversions', logs_folder() / 'conversions', '*.log'),
                ('logs/deps', ROOT / '.deps', 'setup.log')]
     for label, folder, pattern in sources:
         for path in newest(folder, pattern, keep):
@@ -192,6 +199,17 @@ def gather(keep: int = KEEP_LOGS) -> tuple[dict, dict[str, str]]:
     return redact.value(report), files
 
 
+BASE_STORES = {'copy': "the program's own copy, read in place", 'archive': 'a complete base kept as its archive', 'files': 'unpacked'}
+
+
+def base_line(base: dict) -> str:
+    if base['version'] is None:
+        return 'Shared base: none'
+    copy = f"; the program's copy is no. {base['copy_version']}" if base['copy_version'] is not None else ''
+    return (f"Shared base: no. {base['version']} ({BASE_STORES[base['store']]}); datas/knowledge/base holds {base['files']} files, "
+            f"{base['bytes'] >> 20} MB{copy}")
+
+
 def text_report(report: dict) -> str:
     c, s, r, d = report['converter'], report['system'], report['resources'], report['dependencies']
     lines = [f"Retro-Recomp {c['version']} ({'packaged' if c['packaged'] else 'from source, Python ' + c.get('python', '?')})",
@@ -200,6 +218,7 @@ def text_report(report: dict) -> str:
              f"Core budget: running {r['budget']['running']}, share {r['budget']['share']}, "
              f"compile jobs {r['budget']['compile_jobs']}; conversions at once: automatic "
              f"{r['budget'].get('automatic_conversions')}, at most {r['budget'].get('max_conversions')}",
+             base_line(report['shared_base']),
              f"Dependencies ready: {d['ready']}" + (f" (missing: {', '.join(d['unready'])})" if d['unready'] else ''),
              f"Toolchain: {d['toolchain']['cmake'] if d['toolchain'] else d['toolchain_error']}"]
     lines += [f"Pin {pin['name']}: {pin['state']}" for pin in d['pins']]

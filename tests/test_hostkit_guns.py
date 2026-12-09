@@ -38,10 +38,22 @@ class GunSourceTests(unittest.TestCase):
                 self.assertIn('.pointer_players = RR16_GUNS', text)     # guns16.py's one count (review G3)
                 self.assertIn('.player = (unsigned char)player', text)
                 continue
+            if path.name == 'rrhk_megacd.c':
+                # The Mega Drive's model on the disc's port 2 (guns16.MEGACD): the second player's aim goes to the second Justifier.
+                self.assertIn('.pointer_players = RR16_GUNS', text)
+                self.assertIn('.player = (unsigned char)player', text)
+                continue
             if path.name == 'rrhk_snes.c':
                 # Two Konami Justifiers on a listed cartridge (guns16.SNES_JUSTIFIER), one gun on every other.
                 self.assertIn('.pointer_players = RR16_GUNS', text)
                 self.assertIn('.player = (unsigned char)player', text)
+                continue
+            if path.name == 'rrhk_arcade.c':
+                # A set's guns (arcade_game.guns, two at most in the kit): each player's aim and trigger go to its own gun, and no other player is read.
+                self.assertIn('.pointer_players = guns()', text)
+                self.assertIn('if (player < 0 || player >= guns()) return;', text)
+                self.assertIn('aim[player] = p.offscreen ? ', text)      # off the picture the core keeps the last place (in the states)
+                self.assertIn('trigger[player] = ', text)
                 continue
             self.assertRegex(text, r'if \(player(\)| \|\|)', path.name)
 
@@ -55,7 +67,7 @@ class GunSourceTests(unittest.TestCase):
         self.assertIn('s.aim_shown = mine; s.aim_local = !neutral;', session)
         self.assertIn('if (s.sharing == RRHK_SHARING_TURNS) return s.holder >= 0 && s.holder == s.seat ? 0 : -1;', session)
         pointer = read(KIT / 'shell/rrhk_pointer.c')
-        self.assertIn('const RrhkPointer reticle = rrhk_pointer_reticle(p), *g = &reticle;', pointer)
+        self.assertIn('RrhkPointer reticle = rrhk_pointer_reticle(p);', pointer)      # a test run's capture may move gun 1's (D62)
         self.assertIn('for (int p = 0; p < RRHK_GUNS; ++p) shown_local[p] = false;', pointer)
         draw = pointer[pointer.index('void rrhk_pointer_draw('):pointer.index('/* ---- the gun page of F2 ---- */')]
         self.assertNotIn('rrhk.gun[', draw)
@@ -65,7 +77,7 @@ class GunSourceTests(unittest.TestCase):
         a slow high-DPI mouse's movement. The fraction is carried per mouse (the loop check sends half-pixel reports)."""
         mice = read(KIT / 'shell/rrhk_mice.inc')
         self.assertNotIn('(int)value[', mice)
-        self.assertIn('name, value[0], value[1], 0, 0);', mice)
+        self.assertIn('m->has[0] ? m->value[0] : 0, m->has[1] ? m->value[1] : 0, 0, 0);', mice)
         self.assertIn('mouse->rest_x -= whole_x; mouse->rest_y -= whole_y;', mice)
         self.assertIn('double dx, double dy, unsigned down, unsigned up);', read(KIT / 'hostkit_internal.h'))
 
@@ -91,6 +103,7 @@ class GunSourceTests(unittest.TestCase):
         self.assertIn('dlopen("libXi.so.6"', mice)
         from retrorecomp.game_profiles import is_base_only
         self.assertTrue(is_base_only('Mice', 'gun1'))
+        self.assertTrue(is_base_only('LightGun', 'border'))      # the border of a camera gun: this PC's screen and gun (D41)
         self.assertFalse(is_base_only('NES.Zapper', 'pad_speed'))
 
 

@@ -24,6 +24,18 @@ and gets a `launch` call back. No path, no file name and no command line ever cr
             {"call": "lobby_launch", "game": {exe, cwd, ...}, "settings": {...}, "need_ready": bool}   host
             {"call": "lobby_ready", "ready": bool}                                            guest
             {"call": "lobby_answer", "selection": n, "status": n, "reasons": n, "version": [a, b, c]}  guest: its library's word
+            a match that runs takes a member (lobby 7, session ABI 11; LOBBY.md):
+            {"call": "lobby_let_in", "guest": n}      host: the member takes the lowest vacant seat (a spectator too: invited)
+            {"call": "lobby_watch", "guest": n}       host: the member watches (the next free id above the seats)
+            {"call": "lobby_ask", "want": "play" | "watch" | "none"}                          guest: shown to the host only
+            the online list (M2, lan_online): {"call": "online_probes", "on": bool}  {"call": "online_max_ping", "ms": n | null}
+            {"call": "lobby_watch_only", "guest": n, "on": bool}      host: a member admitted to watch, or invited to play
+            {"call": "online_admit", "pass": hex, "pseudonym", "role": "play"|"watch", "tag", "auto": bool}   host: an accepted ask's
+                pass (lan_online.admit); a guest's room may carry "pass": hex (the HELLO shows it)
+            a host's launch call may say "keep_open": true (seats kept open, only on a proven machine: late_join.offers_late_join)
+    EVENT   late_join {guest, seat, what: exported | joined | watching | dropped | left | refused, reason}, lobby_ask
+    EVENT   ping_refused {guest, name, ping, max} (host: a member above the room's max ping); host_gone may carry "ping"
+    EVENT   listed {guest, tag, watch} (host: a member let in by an online ask's pass: its account's tag, to block it)
     EVENT   room_open, joined_room, joined, left, launching, launch_request, launch_failed, launch_error,
             launch_refused, slow_link, seat_dropped, host_gone, match_over, room_error, room_closed, and the lobby's
             (`lobby.EVENTS`): lobby_roster, lobby_selection, lobby_check_request, lobby_check, lobby_chat, lobby_notice,
@@ -31,8 +43,8 @@ and gets a `launch` call back. No path, no file name and no command line ever cr
 
 The tier (`tier`: "auto" the default, "delay" or "rollback"; `rollback`: the prediction cap, 1 to 8, default 8) is the host's
 decision and rides the LAUNCH as one byte. Unless it is "delay", the host starts its own game before it sends the LAUNCH and
-decides from that game's HELLO (`rollback.choose_tier`): the games of a match are the same build (the launch names the stamp and
-the guests answered "same"), so their HELLOs say the same; a guest whose game does not (`Settings.rollback_required`) refuses the
+decides from that game's HELLO and its machine's profile (`rollback.choose_tier`): the games of a match are the same build (the
+launch names the stamp and the guests answered "same"), so their HELLOs say the same; a guest whose game does not (`Settings.rollback_required`) refuses the
 match with a reason. The game switch is a new launch, decided again for the game it names.
 
 The converter's EVENT stream is data for its window: the names in it were cleaned by the host (`control.display_name`),
@@ -57,6 +69,7 @@ from .launch import Refusal, game_arguments, launch_settings, merge_options
 from .session_pipe import LINK_ENV
 from .lobby import game_from_dict
 from .lockstep import LockstepDriver, Settings
+from . import late_join
 from .lag_link import LagLink
 from .rollback import DEFAULT_PREDICTION, TIER_AUTO, TIER_DELAY, check_tier, choose_tier, driver_for
 from .room_log import RoomLog
@@ -95,6 +108,7 @@ class _Match:
     def __init__(self, match_id: int, driver: LockstepDriver, session: SessionGame, host: bool):
         self.match_id, self.driver, self.session, self.host = match_id, driver, session, host
         self.finished = threading.Event()
+        self.cleared = threading.Event()      # set once the worker no longer holds this match (after `finished`)
         self.slow_told = False
 
 
@@ -112,6 +126,9 @@ class RoomWorker:
         self.room: RoomHost | RoomGuest | None = None
         self.match: _Match | None = None
         self.pending: dict | None = None        # a host's launch waiting for every guest, or a guest's waiting for its converter
+        self.launched_with: dict | None = None  # the host: what the running match was launched with (a late member's LAUNCH_LATE)
+        self.late: dict[int, dict] = {}         # the host: seat or spectator id -> the member being let in (guest, token, watch)
+        self.late_lock = threading.Lock()       # `late` is changed by the converter's calls and by the driver's events
         self._last_launch: tuple | None = None  # the host's last launch call ('lobby' or 'launch', message): a relaunch repeats it
         self.inbox: queue.Queue = queue.Queue()
         self.finished = threading.Event()       # the room is over: the converter said so, or went away
@@ -150,8 +167,12 @@ class RoomWorker:
                 self.emit({'event': 'room_open', 'role': 'host', 'address': host.address, 'port': port, 'capacity': host.capacity})
             else:
                 invited = internet_key.parse_any(room['invitation'], self.tests)
+                named = room.get('late_join_machines') if self.tests else None       # tests only: their own proven list
+                passcode = room.get('pass')
+                passcode = bytes.fromhex(passcode) if isinstance(passcode, str) and len(passcode) == 2 * control.PASS_BYTES else b''
                 guest = RoomGuest(invited, room.get('name', 'Guest'), tests=self.tests, version=tuple(room.get('version', (0, 0, 0))),
-                                  on_event=self._room_event, on_launch=self._room_launch)
+                                  on_event=self._room_event, on_launch=self._room_launch, passcode=passcode,
+                                  late_proven=frozenset(named) if isinstance(named, list) else None)
                 guest.connect()
                 self.room = guest
         except (RoomError, invitation.InvitationError) as error:
@@ -172,6 +193,10 @@ class RoomWorker:
             try:
                 if kind == 'event':
                     self._on_event(item)
+                elif kind == 'join':
+                    self._on_join(*item)
+                elif isinstance(item, control.LaunchLate):
+                    self._on_late(item)
                 else:
                     self._on_launch(item)
             except Exception as error:      # said, never hidden; the room goes on
@@ -206,6 +231,12 @@ class RoomWorker:
             self._chat_to_game(event)
         if name == 'all_launched' and self.role == 'host':
             self._start_host_match()
+        elif name == 'late_refused' and self.role == 'host':
+            with self.lock:
+                match = self.match
+            seat = event.get('seat')
+            if match is not None and isinstance(seat, int):
+                match.driver.cancel_join(seat, 'the member\'s game did not start')
         elif name in ('launch_failed',) and self.role == 'host':
             with self.lock:
                 pending, self.pending = self.pending, None
@@ -317,24 +348,29 @@ class RoomWorker:
         with self.lock:
             if self.match is match:
                 self.match = None
+        match.cleared.set()
+        relaunch = match.host and match.driver.outcome == 'relaunch' and match.driver.relaunch_options is not None
+        seated = self.room.seated_guests() if relaunch and self.room is not None else None     # before the room ends it
         if self.role == 'host' and self.room is not None:
             self.room.end_match(match.driver.outcome or 'ended')       # and every guest is back in the lobby
         self._log_end(match, result)
         self.emit({'event': 'match_over', 'match_id': match.match_id, 'outcome': match.driver.outcome,
                    'detail': match.driver.detail, 'counters': self.room.counters if self.room is not None else {}})
-        if match.host and match.driver.outcome == 'relaunch' and match.driver.relaunch_options is not None:
-            self._relaunch(match.driver.relaunch_options)
+        if relaunch:
+            self._relaunch(match.driver.relaunch_options, seated)
 
-    def _relaunch(self, options: str) -> None:
-        """The host changed a run-changing option in the match (session ABI 9): the same launch again at once, for the same
-        guests, with the new options over the host game's own (no "ready" asked: they were playing)."""
+    def _relaunch(self, options: str, seated: tuple | None = None) -> None:
+        """The host changed a run-changing option in the match (session ABI 9), or restarted after a late join: the same
+        launch again at once, for the guests seated in the match that ended (the late players included: a member who only
+        waited, or watched, is not seated by it and waits to be let in again), with the new options over the host game's own
+        (no "ready" asked: they were playing)."""
         last = self._last_launch
         if last is None:
             return
         kind, message = last
         try:
             if kind == 'lobby':
-                self._lobby_launch({**message, 'need_ready': False}, override=options)
+                self._lobby_launch({**message, 'need_ready': False}, override=options, only=seated)
             else:
                 self._host_launch(message, override=options)
         except Exception as error:
@@ -347,9 +383,20 @@ class RoomWorker:
             return
         info = pending['info']
         try:
-            settings = test_settings(Settings(seat=0, seats=info.seats, names=tuple(info.names), **pending['net']),
+            vacant = pending.get('vacant', 0)
+            machine = (pending.get('identity') or {}).get('machine')
+            # every match of a machine that takes a member while it runs: spectators even with every seat taken (review S5)
+            offered = late_join.offers_late_join(machine, info.sharing, self._proven())
+            late = {'vacant': tuple(range(info.seats - vacant, info.seats)), 'late_join': True,
+                    'restart_relaunches': machine in late_join.RESTART_FROM_BOOT} if offered else {}
+            settings = test_settings(Settings(seat=0, seats=info.seats, names=tuple(info.names), **pending['net'], **late),
                                      pending['values'], self.tests)
-            self._run_match(info.match_id, pending['game'], settings, self._link(), True, pending.get('session'))
+            self.launched_with = {'info': info, 'identity': pending.get('identity'), 'save': pending.get('save'),
+                                  'net': pending['net']}
+            with self.late_lock:
+                self.late = {}
+            match = self._run_match(info.match_id, pending['game'], settings, self._link(), True, pending.get('session'))
+            match.driver.on_join = lambda seat, what, data: self.inbox.put(('join', (seat, what, data)))
         except Exception as error:
             self._drop_game(pending.get('session'))
             self.room.abort('the host could not start its game')
@@ -375,8 +422,25 @@ class RoomWorker:
             match.driver.close_game_pipe()
         elif name == 'launch':
             (self._host_launch if self.role == 'host' else self._guest_launch)(message)
-        elif isinstance(name, str) and name.startswith('lobby_'):
+        elif name == 'online_probes' and self.role == 'host':
+            self.room.answer_probes(message.get('on') is True)
+        elif name == 'online_max_ping' and self.role == 'host':
+            self.room.set_max_ping(message.get('ms'))
+        elif name == 'online_admit' and self.role == 'host':
+            passcode = message.get('pass')
+            if isinstance(passcode, str) and len(passcode) == 2 * control.PASS_BYTES:
+                self.room.admit(bytes.fromhex(passcode), str(message.get('pseudonym') or ''), message.get('role'),
+                                str(message.get('tag') or ''), message.get('auto') is True)
+        elif isinstance(name, str) and name.startswith('lobby_') and name not in ('lobby_let_in', 'lobby_watch', 'lobby_ask'):
             self._lobby_call(name, message)
+        elif name in ('lobby_let_in', 'lobby_watch') and self.role == 'host':
+            self._let_in(message, watch=name == 'lobby_watch')
+        elif name == 'lobby_ask' and self.role == 'guest':
+            want = {'play': control.ASK_PLAY, 'watch': control.ASK_WATCH, 'none': control.ASK_NONE}.get(message.get('want'))
+            if want is None:
+                self.emit({'event': 'lobby_error', 'call': name, 'detail': 'ask to play, to watch, or nothing'})
+            else:
+                self.room.lobby_ask(want)
         elif name == 'launch_refused' and self.role == 'guest':
             with self.lock:
                 pending, self.pending = self.pending, None
@@ -409,7 +473,7 @@ class RoomWorker:
         session = None
         game = self._with_link(game, identity.get('machine'), net.get('sharing'))
         try:
-            session, rollback, host_options, save = self._decide_tier(game, tier)
+            session, rollback, host_options, save = self._decide_tier(game, tier, identity['machine'])
             options = merge_options(net.get('options', ''), host_options)
             if override and not isinstance(options, Refusal):
                 options = merge_options(options, override)      # the host's change in the last match wins
@@ -419,12 +483,17 @@ class RoomWorker:
             with self.lock:         # held until `pending` is set: a guest that answers at once finds it there
                 if self.match is not None or self.pending is not None:
                     raise RoomError('a match is already running')
+                sharing = net.get('sharing', seat_map.PER_PLAYER)
+                vacant = self._kept_open(message, identity['machine'], sharing, control.MAX_SEATS)
                 info = self.room.launch(machine=identity['machine'], stamp=bytes.fromhex(identity['stamp']),
                                         rom_sha=bytes.fromhex(identity['rom']), delay=net.get('delay') or 0,
                                         digest_every=net.get('digest_every', Settings.digest_every),
                                         redundancy=net.get('redundancy', Settings.redundancy), options=net.get('options', ''),
-                                        sharing=net.get('sharing', seat_map.PER_PLAYER), rollback=rollback, save=save)
-                self.pending = {'info': info, 'game': game, 'values': values, 'session': session,
+                                        sharing=sharing, rollback=rollback, save=save, vacant=vacant)
+                self.pending = {'info': info, 'game': game, 'values': values, 'session': session, 'save': save,
+                                'vacant': info.vacant,
+                                'identity': {'machine': identity['machine'], 'stamp': bytes.fromhex(identity['stamp']),
+                                             'rom': bytes.fromhex(identity['rom'])},
                                 'net': {**net, **self._tier_settings(rollback)}}
         except RoomError as error:
             self._drop_game(session)
@@ -443,11 +512,11 @@ class RoomWorker:
     def _tier_settings(rollback: int) -> dict:
         return {'rollback': rollback, 'rollback_required': bool(rollback)}
 
-    def _decide_tier(self, game: dict, asked: dict) -> tuple[SessionGame, int, str, bytes | None]:
+    def _decide_tier(self, game: dict, asked: dict, machine: str | None) -> tuple[SessionGame, int, str, bytes | None]:
         """The host's tier for this launch: (its game, started and held; the tier byte; its run-changing options). The host's own
-        game is started now to read its HELLO: `rollback.choose_tier` decides from it (unless the host asked for the delay
-        tier), and its options are what every seat plays with (the LAUNCH carries them). The driver takes the game over at the
-        start of the match. A `RoomError` says why the launch cannot be made."""
+        game is started now to read its HELLO: `rollback.choose_tier` decides from it and from the profile of `machine` (unless the host
+        asked for the delay tier), and its options are what every seat plays with (the LAUNCH carries them). The driver takes the
+        game over at the start of the match. A `RoomError` says why the launch cannot be made."""
         mode, cap = asked.get('tier', TIER_AUTO), asked.get('rollback', DEFAULT_PREDICTION)
         bad = check_tier(mode, cap)
         if bad is not None:                 # refused before any game is started
@@ -467,7 +536,7 @@ class RoomWorker:
             if mode == TIER_DELAY:
                 verdict = 0
             else:
-                verdict = choose_tier(mode, [hello], cap)
+                verdict = choose_tier(mode, [hello], cap, rolls=seat_map.rolls_back(machine))
                 if isinstance(verdict, Refusal):
                     raise RoomError(verdict.reason)
         except BaseException:
@@ -510,17 +579,22 @@ class RoomWorker:
                     self.emit({'event': 'lobby_error', 'call': name, 'detail': refusal.reason})
             elif self.role == 'host' and name == 'lobby_launch':
                 self._lobby_launch(message)
+            elif self.role == 'host' and name == 'lobby_watch_only':
+                if not self.room.lobby_watch_only(int(message['guest']), message.get('on') is True):
+                    self.emit({'event': 'lobby_error', 'call': name, 'detail': 'no such member'})
             elif self.role == 'guest' and name == 'lobby_ready':
                 self.room.lobby_ready(bool(message.get('ready')))
             elif self.role == 'guest' and name == 'lobby_answer':
+                run_options = message.get('run_options', '')
                 self.room.lobby_answer(int(message['selection']), int(message['status']), int(message.get('reasons', 0)),
-                                       tuple(int(number) for number in message.get('version', (0, 0, 0))))
+                                       tuple(int(number) for number in message.get('version', (0, 0, 0))),
+                                       run_options if isinstance(run_options, str) else '')
             else:
                 self.emit({'event': 'lobby_error', 'call': name, 'detail': 'a lobby call this seat does not take'})
         except (KeyError, ValueError, TypeError) as error:
             self.emit({'event': 'lobby_error', 'call': name, 'detail': f'the call is not what it should be ({type(error).__name__})'})
 
-    def _lobby_launch(self, message: dict, override: str | None = None) -> None:
+    def _lobby_launch(self, message: dict, override: str | None = None, only: tuple | None = None) -> None:
         """The host starts the match of its pick with the guests who have the game: the lobby says who and what the launch's
         options are (the host's pick pushes them; `settings` cannot)."""
         self._last_launch = ('lobby', dict(message))
@@ -536,15 +610,22 @@ class RoomWorker:
         if isinstance(check, Refusal):
             raise ValueError(check.reason)
         need_ready = bool(message.get('need_ready'))
-        refusal = self.room.lobby_can_launch(need_ready)       # before the host's game is started for nothing
+        picked = self.room.lobby.game
+        keep_open = bool(self._kept_open(message, picked.machine if picked is not None else None, self.room.lobby.sharing,
+                                         self.room.lobby.seat_limit()))
+        refusal = self.room.lobby_can_launch(need_ready, keep_open, only)  # before the host's game is started for nothing
         if refusal is not None:
             self.emit({'event': 'launch_error', 'detail': refusal.reason})
             return
+        with self.lock:                 # a match running: refused before a second game window opens (checked again below)
+            if self.match is not None or self.pending is not None:
+                self.emit({'event': 'launch_error', 'detail': 'a match is already running'})
+                return
         session = None
         picked = self.room.lobby.game
         game = self._with_link(game, picked.machine if picked is not None else None, self.room.lobby.sharing)
         try:
-            session, rollback, host_options, save = self._decide_tier(game, tier)
+            session, rollback, host_options, save = self._decide_tier(game, tier, picked.machine if picked is not None else None)
             with self.lock:             # held until `pending` is set: a guest that answers at once finds it there
                 if self.match is not None or self.pending is not None:
                     self._drop_game(session)
@@ -556,15 +637,21 @@ class RoomWorker:
                     options = merge_options(options, override)      # the host's change in the last match wins
                 if isinstance(options, Refusal):
                     raise RoomError(f'the host game\'s options: {options.reason}')
+                machine = picked.machine if picked is not None else None
+                limit = self.room.lobby.seat_limit()
+                vacant = self._kept_open(message, machine, self.room.lobby.sharing, limit)
                 info = self.room.lobby_launch(need_ready=need_ready, delay=net.get('delay') or 0,
                                               digest_every=net.get('digest_every', Settings.digest_every),
                                               redundancy=net.get('redundancy', Settings.redundancy), rollback=rollback,
-                                              options=options, save=save)
+                                              options=options, save=save, vacant=vacant, only=only)
                 if isinstance(info, Refusal):
                     self._drop_game(session)
                     self.emit({'event': 'launch_error', 'detail': info.reason})
                     return
-                self.pending = {'info': info, 'game': game, 'values': values, 'session': session,
+                self.pending = {'info': info, 'game': game, 'values': values, 'session': session, 'save': save,
+                                'vacant': info.vacant,
+                                'identity': {'machine': picked.machine, 'stamp': picked.digest(), 'rom': picked.rom}
+                                if picked is not None else None,
                                 'net': {**net, 'options': options, 'sharing': info.sharing, **self._tier_settings(rollback)}}
         except RoomError as error:
             self._drop_game(session)
@@ -575,6 +662,135 @@ class RoomWorker:
             raise
         self.emit({'event': 'launching', 'match_id': info.match_id, 'seats': info.seats, 'names': list(info.names),
                    'tier': _tier_name(rollback), 'prediction': rollback})
+
+    # ---- a match that runs takes a member (lobby 7) ----
+
+    def _kept_open(self, message: dict, machine: str | None, sharing, seats_max: int) -> int:
+        """The seats the host keeps open at a launch: asked (`keep_open`), and only on a proven machine; the room fills them
+        up to the game's seats. Tests may name their own proven machines (the room config's `late_join_machines`)."""
+        if not message.get('keep_open'):
+            return 0
+        if not late_join.offers_late_join(machine, sharing, self._proven()):
+            return 0
+        return max(0, min(seats_max, control.MAX_SEATS) - 1)     # the room's launch keeps what the seated guests leave
+
+    def _proven(self) -> frozenset | None:
+        """Tests may name their own proven machines (the room config's `late_join_machines`); None: late_join's list."""
+        named = self.room_config.get('late_join_machines') if self.tests else None
+        return frozenset(named) if isinstance(named, list) else None
+
+    def _let_in(self, message: dict, watch: bool) -> None:
+        """The host lets a member of the room into the running match: the lowest vacant seat (or the next spectator id)."""
+        with self.lock:
+            match, launched = self.match, self.launched_with
+        try:
+            guest = int(message['guest'])
+        except (KeyError, ValueError, TypeError):
+            self.emit({'event': 'lobby_error', 'call': 'lobby_let_in', 'detail': 'which member?'})
+            return
+        if match is None or launched is None or not match.host:
+            self.emit({'event': 'late_join', 'guest': guest, 'what': 'refused', 'reason': 'no match is running'})
+            return
+        why = self.room.may_let_in(guest)
+        if why is not None:                     # before the host's game spends an export on it (review S2)
+            self.emit({'event': 'late_join', 'guest': guest, 'what': 'refused', 'reason': why})
+            return
+        state = match.driver.snapshot()
+        if state['paused']:                     # the driver would refuse it: nothing is retired or spent (review 2, NEW-1)
+            self.emit({'event': 'late_join', 'guest': guest, 'what': 'refused', 'reason': 'the match is paused'})
+            return
+        token = int.from_bytes(os.urandom(8), 'little')
+        with self.late_lock:
+            busy = {int(seat) for seat in state['joining']} | set(self.late)
+            seats = launched['info'].seats
+            if watch:
+                free = [ident for ident in range(seats, seats + late_join.MAX_WATCHERS)
+                        if ident not in busy and ident not in state['watchers']]
+            else:
+                free = [seat for seat in state['vacant'] if seat not in busy]
+            seat = free[0] if free else None
+            retired = [] if watch or seat is None else [
+                ident for ident, entry in self.late.items() if entry['guest'] == guest and entry['watch']]
+            for ident in retired:
+                del self.late[ident]
+            if seat is not None:
+                self.late[seat] = {'guest': guest, 'token': token, 'watch': watch}
+        if seat is None:
+            self.emit({'event': 'late_join', 'guest': guest, 'what': 'refused',
+                       'reason': 'no spectator place is free' if watch else 'no seat is free'})
+            return
+        for ident in retired:
+            # a spectator invited to play: its spectator id leaves the driver first (the same queue, in order) and the room
+            # at once (review 2, NEW-1): if the seat is then refused, the member waits again, no ghost id is left watching
+            match.driver.cancel_join(ident, 'invited to play')
+            self.room.late_settled(guest, 'left', ident)
+        (match.driver.let_watch if watch else match.driver.let_in)(seat, token)
+
+    def _on_join(self, seat: int, what: str, data: dict) -> None:
+        """The host's driver on a member being let in (its own thread hands it here): the image goes to the room, the outcome
+        to the room's lobby and to the window."""
+        with self.late_lock:
+            entry = self.late.get(seat)
+            if entry is not None and what in ('dropped', 'left', 'refused'):
+                del self.late[seat]
+        with self.lock:
+            match, launched = self.match, self.launched_with
+        if entry is None or match is None or launched is None:
+            return
+        guest = entry['guest']
+        reason = data.get('reason', '')
+        if what == 'exported':
+            info, identity, net = launched['info'], launched['identity'] or {}, launched['net']
+            launch = control.Launch(info.match_id, seat, info.seats, data.get('delay') or 0, net.get('digest_every', Settings.digest_every),
+                                    net.get('redundancy', Settings.redundancy), identity.get('machine', ''),
+                                    identity.get('stamp', bytes(32)), identity.get('rom', bytes(32)), tuple(info.names),
+                                    net.get('options', ''), info.sharing, info.rollback)
+            sharing, holder, previous = data['seat_state']
+            late = control.LaunchLate(launch, data['frame'], data['token'], entry['watch'], (sharing, holder, tuple(previous)))
+            try:
+                refusal = self.room.let_in(guest, late, data['image'], launched.get('save'))
+            except ValueError as error:
+                refusal = Refusal(str(error))
+            if refusal is not None:
+                match.driver.cancel_join(seat, refusal.reason)
+                reason = refusal.reason
+        elif what in ('joined', 'watching'):
+            self.room.late_settled(guest, what, seat)
+        elif what in ('dropped', 'left'):
+            self.room.late_settled(guest, what, seat)
+        self.emit({'event': 'late_join', 'guest': guest, 'seat': seat, 'what': what, 'reason': reason})
+
+    def _on_late(self, late: control.LaunchLate) -> None:
+        """A guest let into a match that runs (or invited to play while watching): its settings from LAUNCH_LATE and the
+        checked image, then its converter is asked which game that is, as for any launch."""
+        launch = late.launch
+        message = {'seat': 1 if late.watch else launch.seat, 'seats': launch.seats, 'names': list(launch.names),
+                   'delay': launch.delay or None, 'digest_every': launch.digest_every, 'redundancy': launch.redundancy,
+                   'options': launch.options, 'sharing': launch.sharing, 'rollback': launch.rollback}
+        settings = launch_settings(message, guest=True, machine=launch.machine, rollback_max=control.MAX_ROLLBACK)
+        image = self.room.take_state(launch.match_id)
+        if isinstance(settings, Refusal) or image is None or not launch.delay:
+            self.room.launched(launch.match_id, control.LAUNCHED_FAILED)
+            self.emit({'event': 'launch_refused', 'match_id': launch.match_id,
+                       'detail': settings.reason if isinstance(settings, Refusal) else 'the late launch is not complete'})
+            return
+        with self.lock:
+            watching = self.match
+        if watching is not None and watching.driver.watching and not late.watch:
+            watching.driver.stop()                  # invited to play: the spectator's game makes way for the player's
+            watching.cleared.wait(END_WAIT)         # not only finished: the worker must no longer hold it (review B2)
+        settings = dataclasses.replace(settings, seat=launch.seat, delay=launch.delay, start_frame=late.start_frame, state=image,
+                                       late_token=late.token, start_seat_state=late.seat_state, watch=late.watch,
+                                       save=self.room.take_save(launch.match_id))
+        with self.lock:
+            if self.match is not None or self.pending is not None:
+                self.room.launched(launch.match_id, control.LAUNCHED_FAILED)
+                return
+            self.pending = {'match_id': launch.match_id, 'settings': settings, 'machine': launch.machine}
+        self.emit({'event': 'launch_request', 'match_id': launch.match_id, 'machine': launch.machine,
+                   'stamp': launch.stamp.hex(), 'rom': launch.rom_sha.hex(), 'seat': launch.seat, 'seats': launch.seats,
+                   'names': list(settings.names), 'tier': _tier_name(settings.rollback), 'prediction': settings.rollback,
+                   'late': True, 'watch': late.watch})
 
     def _guest_launch(self, message: dict) -> None:
         with self.lock:

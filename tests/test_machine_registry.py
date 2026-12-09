@@ -28,6 +28,7 @@ from retrorecomp import hostkit, path_profiles, random_routes, report_schema, sc
 from retrorecomp import compilation_inputs, feedback  # noqa: E402
 from retrorecomp.i18n import STRINGS, catalog  # noqa: E402
 from retrorecomp.languages import LANGUAGES  # noqa: E402
+from retrorecomp.systems.registry import in_development  # noqa: E402
 from retrorecomp.systems import (ALL_PROFILES, ROM_CANDIDATE_EXTENSIONS, STATUSES, Cpu,  # noqa: E402
                                  SystemProfile, system_ids)
 import campaign  # noqa: E402
@@ -55,7 +56,11 @@ DECLINED = {
     # own (cpc_routes), as the MSX's do; it has no pad layout.
     # The SG-1000 and the ColecoVision play the routes of their own converters (sg1000_routes, coleco_routes: a start chosen on
     # the reference, then a walk seeded by the cartridge; the ColecoVision's ends with a keypad tour), no random pad layout.
-    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc'},
+    # The Konami boards (in development): their routes (four-player sets have no Start button) come with their conversion.
+    # The Mega-CD (in development, 2 Dec 2026) waits with it: its routes come with the player.
+    # The Philips CD-i (in development): its routes aim a pointer, in a script of its own (cdi_conversion.routes).
+    # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
+    'random_routes': {'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
     # since 1.7.0 (the Capcom boards use the MAME thumbnails).
     'artwork': set(),
@@ -63,7 +68,10 @@ DECLINED = {
     # keeps no per-ROM library record (its report is conversion-report.json beside the game), so there is nothing to summarise.
     # The Game Boy Advance keeps its paths in library/gba/<sha256>/<engine revision>/paths.json and no per-ROM summary.
     # The PC Engine CD keeps its observations in its own library folder and no per-ROM summary yet (stage 1 of its profile).
-    'memory_view': {'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'psx'},
+    # The Konami boards and the Sega System 16 and 18 (in development) keep no record yet.
+    # The Philips CD-i and the Mega-CD (in development): no conversion writes a library record yet, so there is nothing to summarise.
+    # The Sega System 32 (in development): the shared arcade loop keeps what a set's runs observed, and no summary reads it yet.
+    'memory_view': {'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'pce', 'pcecd', 'gba', 'psx', 'cdi', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24'},
     # Path sharing (gate G16) for a supported machine. Arthur, 14 Nov 2026: a machine on which sharing paths serves no purpose
     # does not share them and can still leave the experimental status. A console is listed here only on the measured evidence
     # of its panel (received paths would add no native instruction and save no conversion pass, or a gain Arthur judges too small to be
@@ -91,11 +99,14 @@ DECLINED = {
     # Family 2,158 s to 1,710 s), and no path format can carry it yet: a disc's code runs from the CD RAM, which the PC Engine's records (offsets in the card)
     # do not name, and its bytes cannot travel (QUALIFICATION.md, "PC Engine CD, the exit"), with G16 `-`.
     'path_sharing': {'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd'},
-    # A runtime-feedback kind (native/runtime_feedback.h): a machine in development that records nothing yet may wait for it. The
-    # lead reserves the new machines' kinds in one change, with the release that first needs one, so that the game stamps of
-    # every machine move once, not once per new machine (21 Nov 2026). Empty since 1.10.0: the ZX Spectrum, SG-1000, ColecoVision
-    # and Amstrad CPC hold 28 to 31, reserved together (a kind obliges no record: the MSX family records nothing under 26 and 27).
-    'feedback_kind': set(),
+    # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
+    # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
+    # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to
+    # 31, reserved together in 1.10.0 (a kind obliges no record: the MSX family records nothing under 26 and 27).
+    # A kind number belongs to its machine's own file, so a new machine needs a record format, not a new number (docs/NEW_MACHINE.md): the eight boards of the
+    # arcade player share one since 3 December 2026 (tests/test_system_profiles.py, FEEDBACK_FAMILIES).
+    # The Sega 32X (in development): its format is chosen, nothing is recorded yet.
+    'feedback_kind': {'s32x'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category
@@ -133,8 +144,11 @@ def _gui_builds_the_tab(source: str, system: str) -> bool:
         return system in {profile.id for profile in ALL_PROFILES}
     # Since 27 November 2026 the pages are built when first shown: one page per registered profile, each built by
     # build_console_tab (tests/test_toolbar.py OptionsPagesBuiltWhenShown builds every one of them in a real window).
-    lazy = (re.search(r'pages = \[\(profile\.id, profile\.options_tab, ttk\.Frame\(\w+\)\) for profile in PROFILES\]', source)
-            and 'self.build_console_tab(PROFILES[index], ' in source)
+    # Since 6 December 2026 the pages are the third column, sorted by title (`ordered` is PROFILES sorted), each built by
+    # build_console_tab(profiles[...]).
+    lazy = bool(re.search(r'pages = \[\(profile\.id, profile\.options_tab, ttk\.Frame\(\w+\)\) for profile in (PROFILES|ordered)\]', source)
+                and ('self.build_console_tab(PROFILES[index], ' in source
+                     or 'self.build_console_tab(profiles[pages[index][0]], ' in source))
     if lazy:
         return system in {profile.id for profile in ALL_PROFILES}
     quoted = r"""['"]%s['"]""" % re.escape(system)
@@ -162,7 +176,8 @@ def registry_problems(profile: SystemProfile) -> list[str]:
         add('an emulated profile declares no CPU and says why in a sentence (SystemProfile.emulated)')
     if not emulated and sum(cpu.role == 'main' for cpu in cpus) != 1:
         add('the profile must declare exactly one main CPU')
-    if not (profile.extensions or getattr(profile, 'accepts_folders', False)) or not set(profile.extensions) <= ROM_CANDIDATE_EXTENSIONS:
+    if not (profile.extensions or getattr(profile, 'accepts_folders', False)) \
+            or not in_development(profile) and not set(profile.extensions) <= ROM_CANDIDATE_EXTENSIONS:
         add('extensions missing from systems.ROM_CANDIDATE_EXTENSIONS (discover_roms would skip them)')
     waiting = system in DECLINED['feedback_kind']
     if not profile.video_modes or not emulated and (not (profile.feedback_kinds or waiting) or not profile.quick_state_family):

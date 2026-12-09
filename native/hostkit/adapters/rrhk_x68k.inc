@@ -29,7 +29,7 @@ const void *rr_resource(unsigned id, size_t *size) { (void)id; *size = 0; return
 
 /* The actions, in menu order; the bit of an action is 1 << its index. Button A is the first button of the game
  * (libretro B), Button B the second. Both are face buttons, so autofire applies to them as on every console. */
-enum { X_UP, X_DOWN, X_LEFT, X_RIGHT, X_A, X_B, X_ENTER, X_PAUSE, X_ACTIONS };
+enum { X_UP, X_DOWN, X_LEFT, X_RIGHT, X_A, X_B, X_ENTER, X_PAUSE, X_KEY1, X_ACTIONS = X_KEY1 + RRHK_KEY_ROWS };
 #define X_NO_PAD ((SDL_GameControllerButton)SDL_CONTROLLER_BUTTON_INVALID)
 static const RrhkAction x_actions[X_ACTIONS] = {
    {"Up", L"Up", 1u << X_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_UP}},
@@ -39,7 +39,8 @@ static const RrhkAction x_actions[X_ACTIONS] = {
    {"Button A", L"Button A", 1u << X_A, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_A}, NULL, SDLK_w},
    {"Button B", L"Button B", 1u << X_B, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_B}, NULL, SDLK_x},
    {"Start", L"Start", 1u << X_ENTER, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_START}},
-   {"Pause", L"Pause", 1u << X_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {X_NO_PAD, X_NO_PAD}}};
+   {"Pause", L"Pause", 1u << X_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {X_NO_PAD, X_NO_PAD}},
+   RRHK_KEY_ACTIONS(X_KEY1)};
 #define X_BIT(action) (1u << (action))
 
 /* What the computer shares with the other disk computers (rrhk_computer.inc) is told which of these actions is which. */
@@ -53,8 +54,7 @@ static const RrhkAction x_actions[X_ACTIONS] = {
 #define RRC_PAUSE X_PAUSE
 #define RRC_BIT(action) X_BIT(action)
 #define RRC_INI_SECTION L"X68000"
-#define RRC_KEYBOARD_ON "Full guest keyboard: ON (F8/F9 sent to X68000)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F10
+#define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the X68000)"
 #define RRC_HELP_DISKS "Ctrl+Alt+Page Up/Down: FDD0", "Add Shift: FDD1", "Ctrl+Alt+Backspace: eject disk",
 
 /* The largest picture the machine renders (800 x 600) and the one the window starts with. */
@@ -68,7 +68,39 @@ static struct {
    size_t audio_count, audio_capacity, audio_taken;
 } xa;
 
+/* The keys this PC sends in a session: those of x_session_keys, read through this player's layout and sent at the
+ * US places (key_places.h), so that every seat, whatever its layout, gives the X68000 the same keys (input_state, session_key).
+ * An AZERTY player's A goes as the US A; a sign the layout cannot type goes from its US place, as alone (key_scan).
+ * Same bytes as before, new meaning for the X68000, and RRHK_SESSION_ABI stays 11: ABI 11 was never released (1.15.0's), and an
+ * X68000 build from before is refused by the lobby's engine identity (key_places.h, reference_host.c). The lead, 7 December 2026. */
+#ifdef RR_X68000_LINKED
+static bool x68_session_keys(uint8_t *bits) {
+   static Uint8 state[SDL_NUM_SCANCODES], places[SDL_NUM_SCANCODES];
+   if (!x_session_keys(bits)) return false;
+   rrhk_keys_unpack(bits, state);
+   key_places_of(state, places, SDL_GetScancodeFromKey, SDL_GetKeyFromScancode);
+   rrhk_keys_pack(places, bits);
+   return true;
+}
+#endif
 
+
+/* Whether a pad holds this libretro key (D48). The host key of a letter follows the layout when the player types (key_scan), the pad's
+ * table does not: its scancodes are places, so the letters and signs are read by place here. */
+static int x_pad_key(unsigned id) {
+   static const struct { unsigned id; SDL_Scancode scan; } map[] = {
+      {RETROK_RETURN, SDL_SCANCODE_RETURN}, {RETROK_ESCAPE, SDL_SCANCODE_ESCAPE}, {RETROK_BACKSPACE, SDL_SCANCODE_BACKSPACE}, {RETROK_TAB, SDL_SCANCODE_TAB},
+      {RETROK_SPACE, SDL_SCANCODE_SPACE}, {RETROK_MINUS, SDL_SCANCODE_MINUS}, {RETROK_EQUALS, SDL_SCANCODE_EQUALS}, {RETROK_BACKQUOTE, SDL_SCANCODE_GRAVE},
+      {RETROK_LEFTBRACKET, SDL_SCANCODE_LEFTBRACKET}, {RETROK_RIGHTBRACKET, SDL_SCANCODE_RIGHTBRACKET}, {RETROK_SEMICOLON, SDL_SCANCODE_SEMICOLON},
+      {RETROK_QUOTE, SDL_SCANCODE_APOSTROPHE}, {RETROK_BACKSLASH, SDL_SCANCODE_BACKSLASH}, {RETROK_COMMA, SDL_SCANCODE_COMMA}, {RETROK_PERIOD, SDL_SCANCODE_PERIOD},
+      {RETROK_SLASH, SDL_SCANCODE_SLASH}, {RETROK_DELETE, SDL_SCANCODE_DELETE}, {RETROK_PAUSE, SDL_SCANCODE_PAUSE}, {RETROK_CAPSLOCK, SDL_SCANCODE_CAPSLOCK},
+      {RETROK_0, SDL_SCANCODE_0}, {RETROK_UNDERSCORE, SDL_SCANCODE_INTERNATIONAL1}, {RETROK_CLEAR, SDL_SCANCODE_F18}};
+   unsigned n;
+   if (id >= RETROK_a && id <= RETROK_z) return ca.pad_key[SDL_SCANCODE_A + (id - RETROK_a)];
+   if (id >= RETROK_1 && id <= RETROK_9) return ca.pad_key[SDL_SCANCODE_1 + (id - RETROK_1)];
+   for (n = 0; n < sizeof map / sizeof map[0]; n++) if (map[n].id == id) return ca.pad_key[map[n].scan];
+   return id >= 128 ? ca.pad_key[key_scan(id)] : 0;
+}
 
 /* The libretro joypad of a port from the kit's pad word (keyboard, controller, stick, autofire, opposite directions).
  * In a multiplayer session the words are the network's: no local menu or focus changes them. */
@@ -128,7 +160,7 @@ static size_t x_audio(int16_t *pcm, size_t capacity) {
 }
 
 static bool x_run_frame(uint16_t p1, uint16_t p2) {
-   ca.pad[0] = p1; ca.pad[1] = p2;
+   rrc_pads(p1, p2);
    fast_forward = x_fast_forward();
    input_poll();
    if (!host_frame() || quit_requested || core_error) return false;
@@ -335,7 +367,7 @@ static int x_write_back(const char *utf8, const uint8_t *bytes, size_t size) {
    for (i = 0; i < size; i++) hash = (hash ^ bytes[i]) * 1099511628211ull;
    if (!rr_from_utf8(utf8, path, 4096) || wcslen(path) > 4090) return 0;
    if (x_file_equals(path, bytes, size)) {
-      fprintf(stderr, "[x68000] save at the end of the match: %s unchanged (fnv %016llx)\n", utf8, (unsigned long long)hash);
+      fprintf(stderr, "[host] save at the end of the match: %s unchanged (fnv %016llx)\n", utf8, (unsigned long long)hash);
       return 1;
    }
    wcscpy(temporary, path); wcscat(temporary, L".new");
@@ -347,7 +379,7 @@ static int x_write_back(const char *utf8, const uint8_t *bytes, size_t size) {
    if (ok && rr_exists(path)) { rr_remove(backup); ok = rr_copy_new(path, backup); }
    if (ok) ok = rr_replace(temporary, path);
    if (!ok) rr_remove(temporary);
-   fprintf(stderr, "[x68000] save at the end of the match: %s %s (fnv %016llx)\n", utf8, ok ? "written" : "NOT written",
+   fprintf(stderr, "[host] save at the end of the match: %s %s (fnv %016llx)\n", utf8, ok ? "written" : "NOT written",
            (unsigned long long)hash);
    return ok;
 }
@@ -443,6 +475,71 @@ static bool x_unattended(void) { return unattended_run(); }
 
 
 
+/* The X68000's keys (without COPY, the keypad's comma and the kana keys, which its input does not read or reads with COMPOSE only) as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
+#define X_KEY_COLUMNS 13
+static const RrhkGuestKey x_guest_keys[] = {
+   {"BRK", "BREAK", SDL_SCANCODE_PAUSE}, {"F1", NULL, SDL_SCANCODE_F1}, {"F2", NULL, SDL_SCANCODE_F2}, {"F3", NULL, SDL_SCANCODE_F3}, {"F4", NULL, SDL_SCANCODE_F4},
+   {"F5", NULL, SDL_SCANCODE_F5}, {"F6", NULL, SDL_SCANCODE_F6}, {"F7", NULL, SDL_SCANCODE_F7}, {"F8", NULL, SDL_SCANCODE_F8}, {"F9", NULL, SDL_SCANCODE_F9},
+   {"F10", NULL, SDL_SCANCODE_F10}, {"HLP", "HELP", SDL_SCANCODE_F11}, {"CAP", "CAPS", SDL_SCANCODE_CAPSLOCK},
+   {"ESC", NULL, SDL_SCANCODE_ESCAPE}, {"1", NULL, SDL_SCANCODE_1}, {"2", NULL, SDL_SCANCODE_2}, {"3", NULL, SDL_SCANCODE_3}, {"4", NULL, SDL_SCANCODE_4},
+   {"5", NULL, SDL_SCANCODE_5}, {"6", NULL, SDL_SCANCODE_6}, {"7", NULL, SDL_SCANCODE_7}, {"8", NULL, SDL_SCANCODE_8}, {"9", NULL, SDL_SCANCODE_9},
+   {"0", NULL, SDL_SCANCODE_0}, {"-", NULL, SDL_SCANCODE_MINUS}, {"^", NULL, SDL_SCANCODE_EQUALS},
+   {"TAB", NULL, SDL_SCANCODE_TAB}, {"Q", NULL, SDL_SCANCODE_Q}, {"W", NULL, SDL_SCANCODE_W}, {"E", NULL, SDL_SCANCODE_E}, {"R", NULL, SDL_SCANCODE_R},
+   {"T", NULL, SDL_SCANCODE_T}, {"Y", NULL, SDL_SCANCODE_Y}, {"U", NULL, SDL_SCANCODE_U}, {"I", NULL, SDL_SCANCODE_I}, {"O", NULL, SDL_SCANCODE_O},
+   {"P", NULL, SDL_SCANCODE_P}, {"@", NULL, SDL_SCANCODE_GRAVE}, {"[", NULL, SDL_SCANCODE_LEFTBRACKET},
+   {"CTL", "CTRL", SDL_SCANCODE_LCTRL}, {"A", NULL, SDL_SCANCODE_A}, {"S", NULL, SDL_SCANCODE_S}, {"D", NULL, SDL_SCANCODE_D}, {"F", NULL, SDL_SCANCODE_F},
+   {"G", NULL, SDL_SCANCODE_G}, {"H", NULL, SDL_SCANCODE_H}, {"J", NULL, SDL_SCANCODE_J}, {"K", NULL, SDL_SCANCODE_K}, {"L", NULL, SDL_SCANCODE_L},
+   {";", NULL, SDL_SCANCODE_SEMICOLON}, {":", NULL, SDL_SCANCODE_APOSTROPHE}, {"]", NULL, SDL_SCANCODE_RIGHTBRACKET},
+   {"SH", "SHIFT", SDL_SCANCODE_LSHIFT}, {"Z", NULL, SDL_SCANCODE_Z}, {"X", NULL, SDL_SCANCODE_X}, {"C", NULL, SDL_SCANCODE_C}, {"V", NULL, SDL_SCANCODE_V},
+   {"B", NULL, SDL_SCANCODE_B}, {"N", NULL, SDL_SCANCODE_N}, {"M", NULL, SDL_SCANCODE_M}, {",", NULL, SDL_SCANCODE_COMMA}, {".", NULL, SDL_SCANCODE_PERIOD},
+   {"/", NULL, SDL_SCANCODE_SLASH}, {"\\", NULL, SDL_SCANCODE_BACKSLASH}, {"RET", "RETURN", SDL_SCANCODE_RETURN},
+   {"O1", "OPT.1", SDL_SCANCODE_LALT}, {"O2", "OPT.2", SDL_SCANCODE_RALT}, {"SPC", "SPACE", SDL_SCANCODE_SPACE}, {"BS", "BACKSPACE", SDL_SCANCODE_BACKSPACE},
+   {"DEL", "DEL", SDL_SCANCODE_DELETE}, {"INS", "INS", SDL_SCANCODE_INSERT}, {"HOM", "HOME", SDL_SCANCODE_HOME}, {"UND", "UNDO", SDL_SCANCODE_END},
+   {"RUP", "ROLL UP", SDL_SCANCODE_PAGEDOWN}, {"RDN", "ROLL DOWN", SDL_SCANCODE_PAGEUP}, {0}, {0}, {0},
+   {"^", "CURSOR UP", SDL_SCANCODE_UP}, {"v", "CURSOR DOWN", SDL_SCANCODE_DOWN}, {"<", "CURSOR LEFT", SDL_SCANCODE_LEFT},
+   {">", "CURSOR RIGHT", SDL_SCANCODE_RIGHT}, {0}, {"XF1", "XF1", SDL_SCANCODE_F13}, {"XF2", "XF2", SDL_SCANCODE_F14}, {"XF3", "XF3", SDL_SCANCODE_F15},
+   {"XF4", "XF4", SDL_SCANCODE_F16}, {"XF5", "XF5", SDL_SCANCODE_F17}, {0}, {"_", NULL, SDL_SCANCODE_INTERNATIONAL1}, {0},
+   {"CLR", "KEYPAD CLR", SDL_SCANCODE_F18}, {"k7", "KEYPAD 7", SDL_SCANCODE_KP_7}, {"k8", "KEYPAD 8", SDL_SCANCODE_KP_8},
+   {"k9", "KEYPAD 9", SDL_SCANCODE_KP_9}, {"k4", "KEYPAD 4", SDL_SCANCODE_KP_4}, {"k5", "KEYPAD 5", SDL_SCANCODE_KP_5}, {"k6", "KEYPAD 6", SDL_SCANCODE_KP_6},
+   {"k/", "KEYPAD /", SDL_SCANCODE_KP_DIVIDE}, {"k*", "KEYPAD *", SDL_SCANCODE_KP_MULTIPLY}, {"k-", "KEYPAD -", SDL_SCANCODE_KP_MINUS},
+   {"k+", "KEYPAD +", SDL_SCANCODE_KP_PLUS}, {"k=", "KEYPAD =", SDL_SCANCODE_KP_EQUALS}, {0},
+   {"k1", "KEYPAD 1", SDL_SCANCODE_KP_1}, {"k2", "KEYPAD 2", SDL_SCANCODE_KP_2}, {"k3", "KEYPAD 3", SDL_SCANCODE_KP_3}, {"k0", "KEYPAD 0", SDL_SCANCODE_KP_0},
+   {"k.", "KEYPAD .", SDL_SCANCODE_KP_PERIOD}, {"kE", "KEYPAD ENTER", SDL_SCANCODE_KP_ENTER}};
+static const char *x_pad_default(int player, int action) { (void)player; return action == X_ENTER ? "RETURN" : NULL; }
+
+/* A game whose controls are keys (Pinball Pinball: its flippers are Z and _): the keys its pad's controls press by default, the same for
+ * both players, from the converter's reviewed list (native/x68000_reference/pad_keys.json, RR_X68K_PAD_KEYS in the payload). `text` is
+ * lines « control<TAB>key label », the names of x_actions and the labels of x_guest_keys; a line either does not know is skipped. NULL
+ * when no line was kept: the game starts on the joystick, as every other. The player's own pad-keys.cfg still wins. Compiled where it is
+ * used: an export of a listed game, and the controls test (RR_X68K_PAD_KEYS_CHECK). */
+#if defined(RR_X68K_PAD_KEYS) || defined(RR_X68K_PAD_KEYS_CHECK)
+static uint8_t x_game_pad_keys[2 * X_ACTIONS];
+static const uint8_t *x_pad_key_defaults(const char *text) {
+   bool kept = false;
+   memset(x_game_pad_keys, 0, sizeof x_game_pad_keys);
+   while (text && *text) {
+      const char *tab = strchr(text, '\t'), *end = strchr(text, '\n');
+      if (!end) end = text + strlen(text);
+      if (tab && tab < end) {
+         const size_t name = (size_t)(tab - text), label = (size_t)(end - tab - 1);
+         int action = -1;
+         size_t n;
+         for (n = 0; n < X_ACTIONS && action < 0; n++)
+            if (strlen(x_actions[n].name) == name && !strncmp(x_actions[n].name, text, name)) action = (int)n;
+         for (n = 0; action >= 0 && n < sizeof x_guest_keys / sizeof x_guest_keys[0]; n++) {
+            const char *own = x_guest_keys[n].label;
+            if (!own || strlen(own) != label || strncmp(own, tab + 1, label)) continue;
+            x_game_pad_keys[action] = x_game_pad_keys[X_ACTIONS + action] = (uint8_t)x_guest_keys[n].scan;
+            kept = true;
+            break;
+         }
+      }
+      text = *end ? end + 1 : end;
+   }
+   return kept ? x_game_pad_keys : NULL;
+}
+#endif
+
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine;
    if (!machine.actions) {
@@ -453,7 +550,7 @@ const RrhkMachine *rrhk_adapter(void) {
          .up = X_UP, .down = X_DOWN, .left = X_LEFT, .right = X_RIGHT, .start = X_ENTER,
          .max_width = X_MAX_WIDTH, .max_height = X_MAX_HEIGHT, .frame_seconds = 1.0 / 61.46,
          .own_audio = false, .audio_model = RRHK_AUDIO_QUEUE, .audio_rate = 44100u, .audio_chunked = true,
-         .video_section = L"X68000", .autofire_section = L"X68000", .indexed_bindings = true, .bindings_clearable = true,
+         .video_section = L"X68000", .autofire_section = L"X68000", .indexed_bindings = true,
          .machine_fkeys = 10,
          .save_failed_en = "Cannot save game state", .save_failed_fr = "Impossible de sauvegarder",
          .reset = x_reset, .run_frame = x_run_frame, .pause = x_pause,
@@ -464,13 +561,17 @@ const RrhkMachine *rrhk_adapter(void) {
          .help_lines = x_help_lines, .help_controls = x_help_controls,
          .frame_start = x_frame_start, .finished = x_finished,
          .event = x_event, .keyboard_pad = x_keyboard_pad, .fast_forward = x_fast_forward, .game_rect = x_game_rect,
-         .help_page = x_help_page, .action_held = x_action_held,
+         .help_page = x_help_page, .action_held = x_action_held, .combo_actions = 1u << RRC_PAUSE,
 #ifdef RR_X68000_LINKED
          .snap_bound = x_snap_bound, .snap_save = x_snap_save, .snap_load = x_snap_load,
-         .digest = x_digest, .session_begin = x_session_begin, .session_keys = x_session_keys, .session_mouse = x_session_mouse,
+         .digest = x_digest, .session_begin = x_session_begin, .session_keys = x68_session_keys, .session_mouse = x_session_mouse,
          .session_save = x_session_save, .session_save_put = x_session_save_put, .session_save_commit = x_session_save_commit,
 #endif
       };
+      rrc_pad_key_table(&machine, x_guest_keys, sizeof x_guest_keys / sizeof x_guest_keys[0], X_KEY_COLUMNS, X_KEY1, x_pad_default);
+#ifdef RR_X68K_PAD_KEYS
+      machine.pad_key_defaults = x_pad_key_defaults(RR_X68K_PAD_KEYS);
+#endif
    }
    return &machine;
 }

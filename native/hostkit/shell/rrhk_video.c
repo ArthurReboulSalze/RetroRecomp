@@ -1,9 +1,10 @@
-/* Picture presentation: texture, filters (sharp, xBR, Scale2x, scanlines),
+/* Picture presentation: texture, filters (sharp, xBR, Scale2x, strong and light scanlines),
  * the placement of the picture in the window and the reticle. */
 #ifndef SDL_MAIN_HANDLED
 #define SDL_MAIN_HANDLED
 #endif
 #include <SDL.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include "scale2x.h"
@@ -33,15 +34,15 @@ void rrhk_scale2x(const uint32_t *source, uint32_t *target) {
     scale2x_store(source, m->max_width, m->max_width, m->max_height, m->visible_width(), m->visible_height(), target);
 }
 
-SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
+/* The picture's rectangle in an output of w x h in display mode `mode` (0 window, 1 Pixel, 2 Fit, 3 stretched). */
+static SDL_Rect placed_mode(int w, int h, int mode) {
     const RrhkMachine *m = rrhk.machine;
-    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
     SDL_Rect own;
     /* 1.7.4: the stretched mode fills the whole output, the aspect ignored, on every machine. It comes before the machine's own
      * placement (Master System and Game Gear crops, computers' aspect): what the machine shows of its picture is unchanged, the
      * rectangle it is drawn into is the screen. */
-    if (rrhk.fullscreen == 3) return (SDL_Rect){0, 0, w, h};
-    if (m->game_rect && m->game_rect(w, h, rrhk.fullscreen, &own)) return own;
+    if (mode == 3) return (SDL_Rect){0, 0, w, h};
+    if (m->game_rect && m->game_rect(w, h, mode, &own)) return own;
     int density = m->visible_height() / m->raster_height();
     int horizontal = m->visible_width() / m->display_width();
     if (horizontal > density) density = horizontal;
@@ -51,8 +52,194 @@ SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
      * fullscreen mode (Fit) stretches to the largest size that keeps the aspect. */
     /* 1.7.6: a game shown at 16:9 (its own anamorphic widescreen option, RrhkMachine.widescreen) is 16 wide for 9 high */
     const int display_width = m->widescreen && rrhk.widescreen ? (m->raster_height() * 16 + 4) / 9 : m->display_width();
-    Rr16Rect r = rr16_video_rect(w, h, display_width, m->raster_height(), density, rrhk.fullscreen != 2);
+    Rr16Rect r = rr16_video_rect(w, h, display_width, m->raster_height(), density, mode != 2);
     SDL_Rect rect = {r.x, r.y, r.w, r.h};
+    return rect;
+}
+/* In the window the picture keeps whole pixels, as in Pixel mode (D2); D63 sizes the window to a whole multiple of it. */
+static SDL_Rect placed(int w, int h) { return placed_mode(w, h, rrhk.fullscreen); }
+
+/* D63 (Arthur, 7 December 2026: « le jeu colle a la fenetre ... sur toutes les consoles », then: the nearest pixel-perfect size): the
+ * window is sized to a whole multiple of the picture, so the picture, at whole pixels as Pixel mode places it (the same rule in the
+ * window and in full screen, computers' non-square pixels included), fills it with no band.
+ * - The sizes: the picture's rectangle at each whole scale, found by asking the placement itself (placed_mode, mode 0): the largest
+ *   the screen's usable area holds, then each smaller one the output one pixel short of it gives; their step is the picture at 1x.
+ *   The window for a scale is the smallest output that gives it (a Master System that keeps its scale from its full picture while a
+ *   game blanks the left column: that column's width is counted).
+ * - The player's resize is snapped once it is over: RESIZED only notes that one happened; the frame loop (rrhk_window_fit_tick)
+ *   acts after FIT_QUIET_MS without another, on the window's real size (SDL_GetWindowSize: Windows queues a drag's events, each with
+ *   the dragged side moved and the other at its start). The side that moved most, against the size the window had settled at before
+ *   the drag (a corner: the larger change), chooses the nearest scale; never under 1x, never past the largest the area holds.
+ * - The kit's own sizes (the opening's remembered size, back from full screen, a computer's player.cfg) are never reshaped:
+ *   rrhk_window_kit_resize opens FIT_KIT_MS in which RESIZED only records the size; at the opening the window takes the nearest
+ *   multiple at its first frames.
+ * - A new picture shape (a game's own video mode, the Master System crop, the 16:9 option), once it has held FIT_SHAPE_MS: the
+ *   multiple of the new picture nearest the window's height (the same multiple when the picture's height is the same).
+ * - Moved back inside the usable area when it would pass its edge.
+ * Nothing in full screen, maximised or minimised, or in a test run at a fixed size (RETRORECOMP_HOST_TEST_WINDOW). */
+enum { FIT_QUIET_MS = 250, FIT_KIT_MS = 400, FIT_SHAPE_MS = 500, FIT_SCALES = 64 };
+static struct { int w, h, scale, unit_w, unit_h; double shape; bool pending, display_moved; Uint64 quiet_at, kit_until, shape_since; } fit;
+
+static bool fit_skipped(SDL_Window *win) {
+    return !win || rrhk.fullscreen || getenv("RETRORECOMP_HOST_TEST_WINDOW") ||
+           (SDL_GetWindowFlags(win) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED));
+}
+/* The window sizes of the whole scales 1..n (sizes[k - 1]) whose window fits room_w x room_h; 0: none (a picture larger than the
+ * room at 1x, or a placement that is not whole-pixel: no snap). The step is measured where every picture has several: the
+ * rectangle in a very large output and the one an output one pixel short of it gives. */
+/* The picture's step at whole pixels (its size at 1x, output pixels), measured where every picture has several: the rectangle in a
+ * large output and the one an output one pixel short of it gives. Large enough for two steps of the widest picture (2048), small
+ * enough that a Master System keeping its scale from its full 256 columns while 248 are shown still steps one at a time. */
+static bool fit_step(int *unit_w, int *unit_h) {
+    enum { LARGE = 4096 };
+    const SDL_Rect big = placed_mode(LARGE, LARGE, 0);
+    if (big.w <= 0 || big.h <= 0) return false;
+    const SDL_Rect next = placed_mode(big.w - 1, big.h - 1, 0);
+    *unit_w = big.w - next.w; *unit_h = big.h - next.h;
+    return *unit_w > 0 && *unit_h > 0 && !(big.w % *unit_w) && !(big.h % *unit_h) && big.w / *unit_w == big.h / *unit_h;
+}
+/* The output sizes of the whole scales 1..n (sizes[k - 1]) that fit room_w x room_h (output pixels); 0: none (a picture larger
+ * than the room at 1x, or a placement that is not whole-pixel: no snap). Each is the smallest output that gives its scale. */
+static int fit_scales(int room_w, int room_h, SDL_Point *sizes) {
+    int unit_w = 0, unit_h = 0, n = 0;
+    if (!fit_step(&unit_w, &unit_h)) return 0;
+    for (int k = 1; k <= FIT_SCALES; ++k) {
+        const int pw = unit_w * k, ph = unit_h * k;
+        if (pw > room_w || ph > room_h) break;
+        int cw = pw, ch = ph;
+        for (int grow = 0; grow < pw && placed_mode(cw, ch, 0).w < pw; ++grow) ++cw;
+        for (int grow = 0; grow < ph && placed_mode(cw, ch, 0).h < ph; ++grow) ++ch;
+        const SDL_Rect r = placed_mode(cw, ch, 0);
+        if (r.w != pw || r.h != ph || cw > room_w || ch > room_h) break;
+        sizes[n++] = (SDL_Point){cw, ch};
+    }
+    return n;
+}
+void rrhk_window_kit_resize(bool refit_shape) {
+    fit.kit_until = SDL_GetTicks64() + FIT_KIT_MS;
+    fit.pending = false;
+    fit.w = fit.h = 0;                       /* the settled size is read again once the kit's resize is over */
+    if (refit_shape) { fit.shape = 0.0; fit.scale = -1; }     /* the opening: the largest multiple its size holds, first frames */
+}
+void rrhk_window_display_changed(void) { fit.display_moved = true; }   /* another screen: its own usable area */
+void rrhk_window_resized(SDL_Window *win) {
+    int w = 0, h = 0;
+    if (!win) return;
+    SDL_GetWindowSize(win, &w, &h);
+    if (SDL_GetTicks64() < fit.kit_until || fit_skipped(win)) { fit.pending = false; return; }
+    if (fit.w && fit.h && w == fit.w && h == fit.h) return;      /* our own snap coming back, or no change */
+    fit.pending = true;
+    fit.quiet_at = SDL_GetTicks64();
+}
+/* The window to the nearest whole multiple of the picture: `scale` 0, the nearest to w x h by the side kept; -1, the largest whose
+ * height h holds, at least 1x (the opening); inside the usable area. */
+static void snap_to(SDL_Window *win, int w, int h, bool keep_width, int scale) {
+    SDL_Point sizes[FIT_SCALES];
+    SDL_Rect usable = {0, 0, 1 << 15, 1 << 15};
+    int top = 0, left = 0, bottom = 0, right = 0;
+    const int display = SDL_GetWindowDisplayIndex(win);
+    const bool bounded = display >= 0 && SDL_GetDisplayUsableBounds(display, &usable) == 0;
+    if (bounded) SDL_GetWindowBordersSize(win, &top, &left, &bottom, &right);
+    /* the picture is placed in output pixels, the window is sized in the window's own units (a scaled Wayland or macOS screen:
+     * two output pixels to one): the room is turned into output pixels, each size back into window units */
+    int ow = 0, oh = 0;
+    SDL_Renderer *renderer = SDL_GetRenderer(win);
+    const double px = renderer && SDL_GetRendererOutputSize(renderer, &ow, &oh) == 0 && ow > 0 && w > 0 ? (double)ow / w : 1.0;
+    const int n = fit_scales((int)((usable.w - left - right) * px), (int)((usable.h - top - bottom) * px), sizes);
+    for (int i = 0; i < n; ++i) sizes[i] = (SDL_Point){(int)(sizes[i].x / px + 0.5), (int)(sizes[i].y / px + 0.5)};
+    fit.shape = rrhk_picture_shape();
+    fit_step(&fit.unit_w, &fit.unit_h);
+    if (!n) { fit.w = w; fit.h = h; return; }             /* no whole-pixel size: the window stays as it is */
+    {   /* the window may go down to 1x (a computer's own minimum was larger: 1x could not be reached) */
+        int min_w = 0, min_h = 0;
+        SDL_GetWindowMinimumSize(win, &min_w, &min_h);
+        if (min_w > sizes[0].x || min_h > sizes[0].y) SDL_SetWindowMinimumSize(win, sizes[0].x, sizes[0].y);
+    }
+    int k = scale;
+    if (k < 0) {                                           /* the opening: never taller than the kit opened it */
+        k = 1;
+        while (k < n && sizes[k].y <= h) ++k;
+    } else if (k == 0) {                                   /* the nearest by the side kept */
+        k = 1;
+        for (int i = 2; i <= n; ++i) {
+            const int here = keep_width ? abs(sizes[i - 1].x - w) : abs(sizes[i - 1].y - h);
+            const int best = keep_width ? abs(sizes[k - 1].x - w) : abs(sizes[k - 1].y - h);
+            if (here < best) k = i;
+        }
+    }
+    if (k > n) k = n;                                      /* the next multiple does not fit: the largest that does */
+    const int tw = sizes[k - 1].x, th = sizes[k - 1].y;
+    if (bounded) {
+        int x = 0, y = 0;
+        SDL_GetWindowPosition(win, &x, &y);
+        int nx = x, ny = y;
+        if (nx + tw + right > usable.x + usable.w) nx = usable.x + usable.w - tw - right;
+        if (ny + th + bottom > usable.y + usable.h) ny = usable.y + usable.h - th - bottom;
+        if (nx - left < usable.x) nx = usable.x + left;
+        if (ny - top < usable.y) ny = usable.y + top;
+        if (nx != x || ny != y) SDL_SetWindowPosition(win, nx, ny);
+    }
+    fit.w = tw; fit.h = th; fit.scale = k;
+    if (tw != w || th != h) SDL_SetWindowSize(win, tw, th);
+}
+void rrhk_window_fit_tick(SDL_Window *win) {
+    if (fit_skipped(win)) { fit.pending = false; fit.w = fit.h = 0; return; }
+    const Uint64 now = SDL_GetTicks64();
+    if (now < fit.kit_until) return;
+    int w = 0, h = 0;
+    SDL_GetWindowSize(win, &w, &h);
+    if (w <= 0 || h <= 0) return;
+    if (!fit.w || !fit.h) { fit.w = w; fit.h = h; }     /* the size it settled at: the opening, back from full screen */
+    const double shape = rrhk_picture_shape();
+    if (shape <= 0.0) return;
+    if (fit.pending) {
+        if (now - fit.quiet_at < FIT_QUIET_MS) return;
+        /* a pause in a drag that is still going (Linux and others send its events live): the button is still held */
+        if (SDL_GetGlobalMouseState(NULL, NULL) & SDL_BUTTON_LMASK) { fit.quiet_at = now; return; }
+        fit.pending = false;
+        snap_to(win, w, h, (long long)llabs((long long)w - fit.w) * fit.h >= (long long)llabs((long long)h - fit.h) * fit.w, 0);
+        return;
+    }
+    if (fit.display_moved) {                     /* another screen: the multiple nearest the height that this one holds */
+        fit.display_moved = false;
+        snap_to(win, w, h, false, 0);
+        return;
+    }
+    /* the picture's shape or its step at 1x (an interlaced mode: the same shape, twice the step) */
+    int unit_w = 0, unit_h = 0;
+    const bool step = fit_step(&unit_w, &unit_h);
+    if (fit.shape > 0.0 && fabs(shape - fit.shape) <= fit.shape * 0.005 && (!step || (unit_w == fit.unit_w && unit_h == fit.unit_h))) {
+        fit.shape_since = 0;
+        return;
+    }
+    if (fit.shape > 0.0) {                       /* a new picture: once it holds (a game switching modes back and forth waits) */
+        if (!fit.shape_since) fit.shape_since = now;
+        if (now - fit.shape_since < FIT_SHAPE_MS) return;
+    }
+    fit.shape_since = 0;
+    /* a new picture: the multiple nearest the window's height (the same one when the height of the picture is the same: a Mega Drive
+     * at 256 or 320, a Master System's crop, 16:9; a picture twice as tall, a PlayStation's 640 x 480, half as many); the opening:
+     * the largest its height holds */
+    snap_to(win, w, h, false, fit.scale < 0 ? -1 : 0);
+}
+int rrhk_window_fit_state(int *w, int *h) { if (w) *w = fit.w; if (h) *h = fit.h; return fit.scale; }
+
+/* The picture's shape as Fit shows it, width over height (the screenshots, D43). */
+double rrhk_picture_shape(void) {
+    const RrhkMachine *m = rrhk.machine;
+    SDL_Rect own;
+    if (m->game_rect && m->game_rect(4000, 4000, 2, &own) && own.w > 0 && own.h > 0) return (double)own.w / own.h;
+    const int w = m->display_width(), h = m->raster_height();
+    return w > 0 && h > 0 ? (m->widescreen && rrhk.widescreen ? 16.0 / 9.0 : (double)w / h) : 0.0;
+}
+
+/* The picture's place in the output; inside the border of a camera gun when there is one (D41), else the whole output as always. */
+SDL_Rect rrhk_game_rect(SDL_Renderer *renderer) {
+    int w, h; SDL_GetRendererOutputSize(renderer, &w, &h);
+    const int room = rrhk_border_room(h);
+    if (room <= 0 || w <= 4 * room || h <= 4 * room) return placed(w, h);
+    SDL_Rect rect = placed(w - 2 * room, h - 2 * room);
+    rect.x += room; rect.y += room;
     return rect;
 }
 
@@ -110,8 +297,8 @@ static void grow_store(RrhkRun *run) {
     run->tex = texture;
 }
 
-_Static_assert(RRHK_CRT_ARCADE == RR_CRT_ARCADE && RRHK_CRT_SHARP == RR_CRT_SHARP && RRHK_PANEL_DMG == RR_PANEL_DMG &&
-               RRHK_PANEL_STN == RR_PANEL_STN && RRHK_PANEL_TFT == RR_PANEL_TFT, "hostkit.h and scanlines.h name the same looks");
+_Static_assert(RRHK_CRT_ARCADE == RR_CRT_ARCADE && RRHK_CRT_SHARP == RR_CRT_SHARP && RRHK_CRT_LIGHT == RR_CRT_LIGHT &&
+               RRHK_PANEL_DMG == RR_PANEL_DMG && RRHK_PANEL_STN == RR_PANEL_STN && RRHK_PANEL_TFT == RR_PANEL_TFT, "hostkit.h and scanlines.h name the same looks");
 
 /* D35: the LCD's real screen responds slowly: the picture shown is the machine's with `keep` (of 256) of the last one shown left
  * in it, made once per game frame (a menu's redraw shows the same). The machine's picture is only read. Its own copy if the
@@ -132,6 +319,20 @@ static const uint32_t *lcd_response(RrhkRun *run, const uint32_t *pixels, int wi
     }
     run->ghost_w = width; run->ghost_h = height; run->ghost_pitch = pitch; run->ghost_frame = run->frame; run->ghost_valid = true;
     return run->ghost;
+}
+
+/* A test run's capture (RETRORECOMP_HOST_TEST_CAPTURE=<file.bmp>): the output as presented (reticle, menus, notices and a camera gun's
+ * border included: rrhk_main.c calls it just before the present), on the last 16 frames (the last one written wins). For the before/after pictures of a change to what the kit draws over the game; never in play. */
+void rrhk_test_capture(RrhkRun *run, SDL_Renderer *ren) {
+    const char *path = run->test_frames ? getenv("RETRORECOMP_HOST_TEST_CAPTURE") : NULL;    /* never read in play */
+    if (!path || run->frame + 16 < run->test_frames) return;     /* a fast test run presents one frame in eight */
+    int w, h;
+    if (SDL_GetRendererOutputSize(ren, &w, &h) != 0) return;
+    SDL_Surface *shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!shot) return;
+    if (SDL_RenderReadPixels(ren, NULL, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0 && SDL_SaveBMP(shot, path) == 0)
+        fprintf(stderr, "[host] test capture %dx%d: %s\n", w, h, path);
+    SDL_FreeSurface(shot);
 }
 
 /* Draw the last picture, with the filter and the reticle, into the back buffer. */
@@ -167,6 +368,7 @@ void rrhk_present_picture(RrhkRun *run) {
         const int rows = m->pixel_pitch ? m->pixel_pitch() : m->max_width;     /* the picture's row pitch, in pixels */
         rrhk_crt_pass_detail(!raised ? 0 : halvings ? -halvings : 1);
         if (rrhk_crt_pass_draw(ren, pixels, width, height, rows, &dst, m->raster_height(), rrhk.filter == RR_FILTER_CRT_CURVED, style)) {
+            rrhk_shot_grab(run, ren, &dst);       /* G7: a screenshot is this, before the reticle */
             rrhk_pointer_draw(ren, &dst);
             return;
         }
@@ -212,7 +414,10 @@ void rrhk_present_picture(RrhkRun *run) {
         SDL_RenderCopy(ren, run->tex, &source, &dst);
     /* 1.7.6: one scanline per line of the console (raster_height), not per row of a raised internal resolution (visible_height):
      * a 240-line game drawn at 2x or 4x keeps its 240 dark lines, which show on any screen of 480 rows or more */
-    if (rrhk.filter == 3) rr_scanlines_draw(ren, &run->scanlines, &dst, m->raster_height());
+    if (rrhk.filter == RR_FILTER_SCANLINES || rrhk.filter == RR_FILTER_SCANLINES_LIGHT)
+        rr_scanlines_draw_at(ren, &run->scanlines, &dst, m->raster_height(),
+                             rrhk.filter == RR_FILTER_SCANLINES ? RR_SCANLINES_STRONG : RR_SCANLINES_LIGHT);
+    rrhk_shot_grab(run, ren, &dst);               /* G7: a screenshot is this, before the reticle */
     rrhk_pointer_draw(ren, &dst);
 }
 
@@ -241,6 +446,16 @@ void rrhk_sync_load(bool test_run) {
      * player still wins (its priority is higher). */
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, rrhk_sync.active && rrhk_sync.mode == RRHK_SYNC_VARIABLE ? "direct3d12" : "direct3d11");
 #endif
+}
+
+/* D36's F2 switch: the mode kept in the settings now in use, measured again when it changed; the renderer's driver (Variable refresh)
+ * follows at the next start, as with the row. */
+void rrhk_sync_reload(void) {
+    const int saved = rrhk.read_file[0] ? rr_ini_int(rrhk.video_section, L"sync", RRHK_SYNC_AUTO, rrhk.read_file) : RRHK_SYNC_AUTO;
+    const int mode = saved >= 0 && saved < RRHK_SYNC_MODES ? saved : RRHK_SYNC_AUTO;
+    if (mode == rrhk_sync.mode) return;
+    rrhk_sync.mode = mode;
+    rrhk_sync.remeasure = rrhk_sync.active;
 }
 
 void rrhk_sync_next(void) {

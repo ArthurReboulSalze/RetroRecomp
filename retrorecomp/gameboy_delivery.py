@@ -34,6 +34,13 @@ LIVENESS_NAMES = {key: key for key in LIVENESS_KEYS}
 MAIN_ROUTE = 'varied'
 
 
+def _run_registered(*args, **kwargs):
+    """core.conversion_run (the tests stand in for it here)."""
+    from .core import conversion_run
+    return conversion_run(*args, **kwargs)
+
+
+
 def read_frame_rows(trace: Path) -> list[FrameRow]:
     """The rows of a `--frame-trace` file, in frame order. A sound block is audible when it holds a non-zero sample."""
     rows = []
@@ -98,7 +105,7 @@ def launch(game: Path, folder: Path, *args) -> tuple[int, str]:
     same folder would start from it, so that two runs meant to be the same would not begin in the same state."""
     shutil.rmtree(folder / 'datas', ignore_errors=True)
     environment = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
-    result = subprocess.run([str(game), '--headless', *map(str, args)], cwd=folder, env=environment, capture_output=True,
+    result = _run_registered([str(game), '--headless', *map(str, args)], cwd=folder, env=environment, capture_output=True,
                             text=True, timeout=STATE_TIMEOUT)
     return result.returncode, result.stdout + result.stderr
 

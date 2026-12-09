@@ -22,6 +22,33 @@ elseif(DEFINED GAME_SYSTEM AND NOT GAME_SYSTEM STREQUAL "sms")
   message(FATAL_ERROR "Unsupported GAME_SYSTEM: ${GAME_SYSTEM}")
 endif()
 find_package(SDL2 CONFIG REQUIRED)
+# The runtime's own C files built with their recorded profile (retrorecomp/sega8_pgo.py decides and
+# passes SMSRECOMP_PGO_PROFILE; without it, and with any compiler but clang, this is the plain build).
+# No other file gets it: not the generated game code, not the host kit.
+set(SMSRECOMP_PGO_PROFILE "" CACHE FILEPATH "Recorded clang profile of the runtime's C files")
+option(SMSRECOMP_PGO_INSTRUMENT "Record that profile (tools/sega8_pgo_profile.py)" OFF)
+option(SMSRECOMP_PGO_STRICT "A counter set that no longer matches its function stops the build" OFF)
+# retrorecomp/sega8_pgo.py PROFILED is the same list.
+set(RR_PGO_FILES "${GAME_DIR}/runtime_glue.c" "${GAME_DIR}/runtime_video.c" "${GAME_DIR}/runtime_audio.c"
+  "${GAME_DIR}/runtime_reference.c" banked_dispatch.c)
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
+  if(SMSRECOMP_PGO_INSTRUMENT)
+    set_source_files_properties(${RR_PGO_FILES} PROPERTIES COMPILE_OPTIONS "-fprofile-instr-generate")
+    add_link_options(-fprofile-instr-generate)
+  elseif(SMSRECOMP_PGO_PROFILE)
+    # -Wno-profile-instr-unprofiled: a function the training runs never entered has no counters.
+    set(RR_PGO_OPTIONS "-fprofile-instr-use=${SMSRECOMP_PGO_PROFILE}" -Wno-profile-instr-unprofiled)
+    if(SMSRECOMP_PGO_STRICT)
+      list(APPEND RR_PGO_OPTIONS -Werror=profile-instr-out-of-date)
+    endif()
+    set_source_files_properties(${RR_PGO_FILES} PROPERTIES
+      COMPILE_OPTIONS "${RR_PGO_OPTIONS}" OBJECT_DEPENDS "${SMSRECOMP_PGO_PROFILE}")
+    # lld's profile-guided call-graph ordering is not repeatable between links.
+    if(WIN32)
+      add_link_options(-Wl,--Xlink=/call-graph-profile-sort:no)
+    endif()
+  endif()
+endif()
 set(ICON_SOURCES icon.c)
 if(NOT WIN32)
   list(APPEND ICON_SOURCES "${GAME_DIR}/embedded_icon.c")

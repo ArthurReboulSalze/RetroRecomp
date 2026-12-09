@@ -36,8 +36,9 @@ game's name under its cover, made to be used from the sofa with a gamepad (keybo
 | LB / RB | Shift+Tab / Tab | Previous / next console (the current one stays in the middle of the top strip) |
 | D-pad, stick | Arrows, Page Up / Down, Home / End | Move in the wall |
 | A | Enter | Play the game |
-| Y | Space or the Menu key | Actions: choose or search the box art, favourite, sort, open the folder, reconvert |
-| X | F11 | Full screen / window (the **Full screen** button left of Front-end does the same) |
+| Y (when let go) | Space or the Menu key | Actions: choose or search the box art, favourite, sort, open the folder, reconvert |
+| X (when let go) | F11 | Full screen / window (the **Full screen** button left of Front-end does the same) |
+| X and Y together | | The list of consoles: A goes to the chosen one, B or X + Y again closes it. Neither X nor Y acts alone that time (Arthur, 6 December 2026) |
 | L2 / R2 | − / + (or Ctrl + wheel) | Fewer / more covers per row (4 to 12, kept per console) |
 | B | Esc or Backspace | Back; leaving the front-end asks first |
 | | Ctrl+F or F3 | Search a title |
@@ -78,11 +79,28 @@ and width. It reads **Compiled Games** in the conversion queue and
 it: **Add ROMs…**, then pictures for Add games ROM folder (a folder with a
 cartridge), Remove and Clear list in the queue; **Play game**, then pictures
 for Scan games, Add games exe folder (a folder with a play sign) and Stop in
-the collection. A picture's hover hint names it first. **New paths (N)**
-comes next in both views. **Multiplayer** and **Front-end**, in gold, stand apart in the middle of the bar. The
-**Knowledge** menu (a brain), Options, updates, credits and **Report a problem** stay on the right. Every language fits at the default window
-width. While games are being reconverted, the last two converter lines appear
-quietly under the progress bar.
+the collection. A picture's hover hint names it first. **Open folder** and **New paths (N)**
+come next in both views. **Multiplayer** (with its small **Visible** toggle) and **Front-end**, in gold, stand apart in the middle of the bar. The
+**Knowledge** book (a book with an arrow going in; a click shows four choices: import the base, export the base, update the base,
+Game memory), Options, updates, credits and **Report a problem** (a plain pictogram, no frame) stay on the right. Every language fits at the default window
+width. In the conversion queue Convert all and Convert stand in a narrow panel at the left of the list, with **Pause**, Stop and Retry
+stacked in a small column beside them; under them a small spinning circle and « 3 running · 7/11 » count the conversions, and the
+window's one information text is just below. At the foot of that panel stand a tip (one of twenty, picked at random at each start;
+the small arrow shows the next) and, under it, the selected game's **video timing** (a small screen and Auto / PAL / NTSC). The log is
+never folded: a small handle between the list and it moves the split up and down (half and half the first time, remembered
+afterwards, and kept exactly through Compiled Games, Options, the front-end and a resize). **Pause** suspends every process the running conversions started (builds,
+validations, packing, helpers; they keep their memory and go on at once with **Resume**, the same button), and nothing new starts
+meanwhile. The indicator says « Pausing… » until every process of the conversions is suspended, then « Paused » (a conversion
+inside its own code generation goes on until its next step, which then waits). A game that fails after a pause is converted again
+once, unchanged, before anything else is tried. Adding games, applying a cover or building the ScummVM pack from Options is never
+paused nor stopped (the pack may wait while a paused conversion prepares the shared tools it needs too). The time paused
+counts in no step's time limit and in no conversion timing, however long the pause (a report says `paused_seconds`). Only the
+conversions' processes are touched, never your games or other programs. Stop and closing the window ask as usual, and stop
+before they resume. If the converter is killed while paused, the frozen processes are ended with it (those conversions are
+lost, nothing was published); on Linux, a kill of the converter's whole process group can leave them stopped until the session
+ends. The cover that goes into an exe is chosen from the right-click menu
+of a row. While games are being reconverted, the last two converter lines appear
+quietly under the status line, beside the same small spinning circle.
 
 When the ROMs you add (files, a folder or a mixed drop) include games that
 already have an export in the output folder, the queue asks once whether to

@@ -45,9 +45,8 @@ ROUTE_PEAK_MB = 200
 # The notices every exported Amiga game carries (resource 203, as on the other machines): the vAmiga Core (MPL-2.0 per file) and
 # Moira (MIT), SDL and the host kit's parts.
 NOTICE_RESOURCE = 203
-# The player's Kickstart in the player's own export (decision D1, 6 November 2026): 1.x images (256 KiB) only, for now.
+# The player's Kickstart in the player's own export (decision D1, 6 November 2026).
 KICKSTART_RESOURCE = 298
-KICKSTART_1X_SIZE = 0x40000
 OBSERVATIONS = 'converter-observations.txt'
 FEEDBACK_KIND = 22       # The Amiga's kind in native/runtime_feedback.h and its profile's feedback_kinds (the Amiga 1200 shares it).
 
@@ -62,6 +61,15 @@ class Model:
     machine: str
     table_cpu: str
     table_name: str
+
+    @property
+    def cpu(self) -> str:
+        return '68EC020' if self.table_cpu else '68000'
+
+    @property
+    def description(self) -> str:
+        """The machine the report names."""
+        return 'Amiga 1200-class (AGA, 68EC020)' if self.table_cpu else 'Amiga 500-class (ECS, 68000)'
 
     @property
     def isa(self):
@@ -87,7 +95,8 @@ MODELS = {'amiga': Model('amiga', 500, 'amiga500', '', 'moira-map-68000.txt'),
           'a1200': Model('a1200', 1200, 'amiga1200', '68ec020', 'moira-map-68ec020.txt')}
 A500 = MODELS['amiga']
 # The liveness keys of the report, from the common record of delivery_evidence.
-LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'distinct_audio_blocks': 'distinct_sound_blocks',
+LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'picture_changes': 'picture_changes',
+                   'last_picture_change_frame': 'last_picture_change_frame', 'distinct_audio_blocks': 'distinct_sound_blocks',
                    'distinct_ram_states': 'distinct_ram_states', 'distinct_program_counters': 'distinct_program_counters'}
 
 
@@ -104,6 +113,21 @@ def sdk_stamp(part: str | None = None) -> str:
 def ntsc_install(source) -> bool:
     """An install made for an NTSC machine says so in its archive's name (WHDLoad's own default is the PAL machine)."""
     return 'ntsc' in source.path.stem.casefold()
+
+
+# The CD32 pad (seven buttons, retrorecomp/amiga_vamiga_ports.py): what tells a CD32 install. Its slave names lowlevel.library (the
+# game reads the pad through ReadJoyPort: 91 of the 211 CD32 installs of the maintainer's library, 27 Amiga 1200 and 6 Amiga 500 ones)
+# or carries the word CD32 (its options, or the CD32 pad support a slave adds to a floppy game); or the install sits in a CD32 folder
+# (the 86 CD32 installs left). In normal mode the pad is a two-button joystick, so a game that never reads it plays as before; the
+# player then gets the CD32 table of controls (rrhk_amiga.inc), with four key rows instead of six.
+CD32_WORDS = (b'lowlevel.library', b'cd32')
+
+
+def cd32_pad(source, slave: bytes) -> bool:
+    """Whether the install gets CD32 pads instead of joysticks (RR_AMIGA_CD32_PAD, --cd32-pad for the reference runs)."""
+    from .systems.amiga import CD32_FOLDERS
+    lowered = slave.lower()
+    return source.path.parent.name.lower() in CD32_FOLDERS or any(word in lowered for word in CD32_WORDS)
 
 
 # ------------------------------------------------------------------------------------------------------------- the routes
@@ -341,7 +365,7 @@ def extract_install(source, folder: Path, model: Model = A500) -> dict:
     """The slave and the data files, extracted from the archive into `folder` with an `install.txt` the reference player reads."""
     from . import amiga_lha, amiga_whdload
     blob = source.data()
-    install = amiga_whdload.install(blob)
+    install = amiga_whdload.install(blob, choose=source.slave_path)
     if folder.exists():
         shutil.rmtree(folder)
     (folder / 'files').mkdir(parents=True)
@@ -404,9 +428,13 @@ def payload(project: Path, source, extracted: dict, folder: Path, title: str, mo
     header = ['#ifndef RR_AMIGA_PAYLOAD_H', '#define RR_AMIGA_PAYLOAD_H',
               '#define RR_AMIGA_GAME_TITLE ' + json.dumps(title, ensure_ascii=True),
               '#define RR_AMIGA_SOURCE_IDENTITY ' + json.dumps(source.sha256),
+              # The folder of the files the install saves: the archive's, shared by the games of an archive of several as by the
+              # slaves of one WHDLoad folder (Bloodwych's Extended Levels transfer a Bloodwych position); quick states stay per game.
+              '#define RR_AMIGA_SAVES_IDENTITY ' + json.dumps(source.archive_sha256 or source.sha256),
               f'#define RR_AMIGA_NTSC {int(ntsc_install(source))}', f'#define RR_AMIGA_MOUSE_GAME {int(mouse_game)}',
               *(['#define RR_AMIGA_MODEL RR_AMIGA_MODEL_A1200'] if model.number == 1200 else []),
               *(['#define RR_AMIGA_CPU_STOCK_ONLY 1'] if source.sha256 in CPU_STOCK_ONLY else []),
+              *(['#define RR_AMIGA_CD32_PAD 1'] if cd32_pad(source, extracted['slave']) else []),
               '#define RR_AMIGA_CUSTOM {' + ','.join(f'{value}u' for value in extracted['custom']) + '}',
               *(f'#define RR_AMIGA_VIEW_{axis} {value}' for axis, value in zip('XYWH', view or (0, 0, 0, 0))),
               '#define RR_AMIGA_SLAVE_RESOURCE 300',
@@ -698,7 +726,7 @@ def install_media(source) -> bytes | None:
     then left out and the conversion goes on."""
     from . import amiga_knowledge
     try:
-        return amiga_knowledge.install_content(source.data())
+        return amiga_knowledge.install_content(source.data(), source.slave_path)
     except (OSError, ValueError, KeyError, StopIteration):
         return None
 
@@ -824,6 +852,21 @@ def convert(path, **options):
         return _convert_once(path, use_remembered=False, dropped_reason=reason, **options)
 
 
+def cover_source(source, work: Path, title: str) -> Path:
+    """The file the box search reads (artwork.resolve_cover keys its saved box by the file's SHA-256 and looks local images up by
+    its name): the archive for an install of one game; for one game of an archive of several, a stand-in named after the game
+    whose bytes are its identity, so that each game keeps a box of its own (review M1, 6 Dec 2026)."""
+    if not source.variant:
+        return source.path
+    from .core import executable_name
+    name = executable_name(title)
+    name = name[:-4] if name.lower().endswith('.exe') else name       # Linux adds no suffix: never cut a title at its dot
+    stand_in = work / 'cover-source' / (name + '.lha')
+    stand_in.parent.mkdir(parents=True, exist_ok=True)
+    stand_in.write_text(source.sha256, encoding='ascii')
+    return stand_in
+
+
 def load_remembered(memory: Path, kick, emit) -> tuple[set, set, list]:
     """The (instructions, Kickstart addresses, what was ignored) the library remembers of this install; a file that cannot be read
     (damaged, or past the bounds of an observation) is ignored, never a reason to stop."""
@@ -854,7 +897,7 @@ def remembered_report(added_instructions: int, added_kick_addresses: int, droppe
 
 
 def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, passes=3, frames=3000, scan_level=None,
-                  emit=print, qualification_events=None, use_remembered=True, dropped_reason=None, trace=None, system='amiga', **unused):
+                  emit=print, qualification_events=None, use_remembered=True, dropped_reason=None, trace=None, system='amiga', variant='', **unused):
     from .amiga import converter_available, read_input
     from . import amiga_whdload
     if not converter_available():
@@ -864,16 +907,17 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
     model = MODELS[system]
     started = time.perf_counter()
     level = resolve_scan_level(scan_level)
-    source = read_input(path)
+    source = read_input(path, variant)      # `variant`: one game of an archive of several (amiga.variants)
     # The player's own Kickstart, for an install that asks for one (slave header or resload_LoadKick): chosen from the
     # Options path by content, checked against the request, copied only into this conversion's work folder and the export.
     from . import amiga_kickstart
     try:
-        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path)
+        kick = amiga_kickstart.require(unused.get('amiga_kickstart'), path, plain_68000=model is A500,
+                                       slave=source.slave_path)
     except ValueError as exc:
         raise ConversionError(str(exc)) from None
-    if kick is not None and kick.size != KICKSTART_1X_SIZE and model.number != 1200:
-        raise ConversionError(f'{source.title} asks for a 512 KiB Kickstart (3.x); the Amiga 500 profile runs Kickstart 1.x installs only (Kickstart 3.x installs belong to the Amiga 1200 profile).')
+    if kick is not None and model is A500 and not amiga_kickstart.runs_on_68000(kick):
+        raise ConversionError(f'{source.title} asks for the Kickstart 3.1 of the Amiga 1200 or 4000, made for a 68020: the Amiga 500 cannot run it. Convert it for the Amiga 1200.')
     title = title or source.title
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError('Invalid Amiga game title.')
@@ -903,6 +947,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         if kick is not None:
             place_kickstart(work / 'install', kick)
         slave: amiga_whdload.Slave = extracted['install'].slave
+        pad = cd32_pad(source, extracted['slave'])      # the reference runs hold the same pads as the exported game
         count = max(1000, min(int(frames or 3000), 36000))
         answer = ROUTE_ANSWERS.get(source.sha256) if qualification_events is None else None
         short = max(count, answer['frames']) if answer else count
@@ -917,11 +962,12 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             name = f'long-{index + 1}'
             routes.append((name, LONG_ROUTE_FRAMES, route_events(source.sha256, name, LONG_ROUTE_FRAMES, slave.key_exit, answer is not None)))
         scripts = {name: write_events(work / f'inputs-{name}.txt', events) for name, _, events in routes}
-        emit(f'Amiga: fresh reference runs ({len(routes)} route(s) of {", ".join(str(f) for _, f, _ in routes)} frames, interpreted 68000).')
+        emit(f'Amiga: fresh reference runs ({len(routes)} route(s) of {", ".join(str(f) for _, f, _ in routes)} frames, interpreted {model.cpu}).')
         def reference_run(route):
             name, frames_, _ = route
             return replay(reference_player, checks / f'reference-{name}', frames_, scripts[name], install=work / 'install',
-                          reference=True, observe=True, game_may_quit=True, extra=['--memory-image', checks / f'reference-{name}' / 'memory.bin'])
+                          reference=True, observe=True, game_may_quit=True,
+                          extra=['--memory-image', checks / f'reference-{name}' / 'memory.bin', *(['--cd32-pad'] if pad else [])])
         with timings.phase('reference_runs'):
             expected = dict(zip((name for name, _, _ in routes),
                                 replay_routes(routes, reference_run, workers=route_workers(len(routes)))))
@@ -971,7 +1017,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         from .artwork import prepare_icon
         payload_dir = work / 'payload'
         payload_dir.mkdir(parents=True, exist_ok=True)
-        artwork = prepare_icon(payload_dir, source.path, title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
+        artwork = prepare_icon(payload_dir, cover_source(source, work, title), title, payload_dir, explicit=Path(cover) if cover else None, online=online_cover,
                                enabled=use_cover, system_id=model.system, cache_directory=boxart_cache_directory(model.system), emit=emit)
         view = display_window(expected.values())
         metadata = payload(payload_dir, source, extracted, work / 'install', title, mouse_game, artwork, view,
@@ -1110,18 +1156,18 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             'target': target_id(), 'rom': source.metadata(), 'source_identity': source.sha256, 'qualification_directory': str(checks),
             'source_rom': str(source.path), 'executable': executable_name(title), 'build_executable': str(candidate),
             'toolchain': toolchain_description(),
-            'whdload': {'slave': source.slave_path, 'slave_version': slave.version, 'flags': list(slave.flag_names), 'base_mem': slave.base_mem,
+            'whdload': {'slave': source.slave_path, 'other_slaves': list(extracted['install'].other_slaves), 'slave_version': slave.version, 'flags': list(slave.flag_names), 'base_mem': slave.base_mem,
                         'exp_mem': slave.exp_mem, 'kickstart_required': kick is not None, 'whdload_used': False,
                         'resload': 'Retro-Recomp MIT resload layer (native/amiga_whdload)', 'video': 'NTSC' if ntsc_install(source) else 'PAL',
-                        'data_files': len(extracted['files']), 'key_exit': slave.key_exit,
+                        'data_files': len(extracted['files']), 'key_exit': slave.key_exit, 'pad': 'CD32 pad' if pad else 'joystick',
                         'custom_tooltypes': {f'CUSTOM{k + 1}': value for k, value in enumerate(extracted['custom']) if value}},
-            'machine': {'model': 'Amiga 500-class (ECS, 68000), memory laid out as WHDLoad lays it out', 'reference': 'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time',
+            'machine': {'model': f'{model.description}, memory laid out as WHDLoad lays it out', 'reference': 'vAmiga Core (MPL-2.0) at its pinned revision, adapted at build time',
                         'boot_rom': 'authored boot ROM (no Kickstart)' if kick is None else
                                     f"authored boot ROM, then the player's Kickstart {kick.label()} in ExpMem and the ROM window (vAmiga WOM)"},
             **({'kickstart': kickstart_fields(kick)} if kick is not None else {}),
             'embedded_rom': True, 'static_sdl': True, 'no_external_firmware_required_after_export': True,
             'native_validation': {'passed': True, 'independent_cpu_oracle': False, **delivered.validation_fields(), 'sound_heard': bool(sound_routes), 'sound_routes': sound_routes,
-                                  'scope': 'fresh same-machine reference (interpreted 68000): picture, sound, RAM and CPU registers of every frame, '
+                                  'scope': f'fresh same-machine reference (interpreted {model.cpu}): picture, sound, RAM and CPU registers of every frame, '
                                            'and the resload calls, on bounded joystick, mouse and keyboard scripts',
                                   'generation': generation, 'fresh_observed_instructions': fresh_samples},
             'remembered_data': remembered_report(*added, dropped_reason, ignored),
@@ -1176,7 +1222,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                                                                                  'damaged_states_refused', 'missing_state_creates_nothing', 'state_bytes')},
                                            'compared': 'CPU registers, RAM, picture and sound samples of every frame'}},
             'ordinary_saves': {'supported': True, 'scope': 'files the install writes through resload_SaveFile, kept beside the game',
-                               'path': 'datas/games/amiga-' + source.sha256 + '/saves',
+                               'path': 'datas/games/amiga-' + (source.archive_sha256 or source.sha256) + '/saves',
                                'validation': {'checked_in_this_conversion': False, 'evidence': 'tests/test_amiga_resload.py (SaveFile, the save callback)'}},
             'display': {'shown': 'the display window the game opens (union of DIWSTRT/DIWSTOP)', 'window': list(view) if view else None,
                         'unit': 'picture columns (hires) and lines; the standard window when none was opened',

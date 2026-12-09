@@ -97,6 +97,9 @@ class Choices(CardWindow):
         card = self.card([game('Sonic 2', 'md', 1, 1)])
         canvas_texts = [card.art.itemcget(item, 'text') for item in card.art.find_all() if card.art.type(item) == 'text']
         self.assertIn(self.app.tr('closing_count_one'), canvas_texts)
+        # and its button too: « Recompile 1 game, then close », never « 1 games » (Arthur's card of 8 Dec 2026)
+        self.assertEqual(str(card.go.cget('text')), self.app.tr('closing_recompile_one'))
+        self.assertEqual(str(self.card().go.cget('text')), self.app.tr('closing_recompile', games=len(GAMES)))
 
     def test_the_tab_order_is_recompile_send_skip_cancel(self):
         self.assertEqual(self.card().focus_order(), ['Recompile 4 games, then close', 'Send and close',

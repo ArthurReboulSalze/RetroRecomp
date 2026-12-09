@@ -113,6 +113,15 @@ def _machine(source: str, *, fast_ppu: bool = True, fast_apu: bool = True) -> st
             'uint8_t hw_bus_read(uint16_t addr)\n{\n    if (addr >= 0x4020 && addr < 0x8000) rr_ppu_sync();\n')
         source = replace_once(source, 'void hw_bus_write(uint16_t addr, uint8_t value)\n{\n',
             'void hw_bus_write(uint16_t addr, uint8_t value)\n{\n    if (addr >= 0x4020) rr_ppu_sync();\n')
+        # A mapper write can arm, reload or acknowledge the MMC3 IRQ counter: the
+        # room and the deadline follow it (rr_ppu_room_update reads the mapper with
+        # every pending dot already run, which the sync above saw to).
+        source = replace_once(source,
+            '    /* $4018-$401F: the 2A03\'s test registers, not connected on a console. */\n'
+            '    hw.data_bus = value;\n    hw.internal_bus = value;\n}',
+            '    /* $4018-$401F: the 2A03\'s test registers, not connected on a console. */\n'
+            '    hw.data_bus = value;\n    hw.internal_bus = value;\n'
+            '    if (RR_NES_MAPPER == 4 && addr >= 0x4020 && rr_ppu_lazy) rr_ppu_room_update();\n}')
         source = replace_once(source, '    hw.tick = 1;\n}\n', '    hw.tick = 1;\n    rr_ppu_lazy_reset();\n}\n')
         for signature in ('const uint16_t *cyc_frame_index(void) {', 'const uint32_t *cyc_frame_argb(void)\n{',
                           'uint64_t cyc_mem_state_hash(void)\n{', 'void cyc_mem_state_dump(void *file)\n{',
@@ -126,9 +135,11 @@ def _machine(source: str, *, fast_ppu: bool = True, fast_apu: bool = True) -> st
             '    hw_dma_stalls = 0;\n    for (;;) {\n        if (RR_NES_PAL ? (hw.tick == 1 && rr_ppu_lazy) : hw.tick == 1) {',
             'static void hw_cycle_start_loop(uint16_t addr, HwCycleKind kind, bool ticks_done);\n'
             'void hw_cycle_start(uint16_t addr, HwCycleKind kind)\n{\n'
-            '    if (!RR_NES_PAL && hw.tick == 1 && rr_ppu_lazy && rr_ppu_due + 6u < rr_ppu_room) {\n'
+            '    if (!RR_NES_PAL && hw.tick == 1 && rr_ppu_lazy && rr_ppu_due + 6u < rr_ppu_room &&\n'
+            '        (RR_NES_MAPPER != 4 || hw.cycles < rr_ppu_deadline)) {\n'
             '        hw.cpu_addr = addr;\n        hw.cpu_reading = kind == HW_READ;\n        hw_dma_stalls = 0;\n'
-            '        rr_ppu_due += 5u + (hw.align & 1u);   /* (1 + odd) + (2 - odd) + (2 + odd) edges */\n'
+            '        if (RR_NES_MAPPER == 4) rr_ppu_edges(5u + (hw.align & 1u));   /* (1 + odd) + (2 - odd) + (2 + odd) edges */\n'
+            '        else rr_ppu_due += 5u + (hw.align & 1u);\n'
             '        sample_nmi();\n        apu_sample_irq();\n        hw.tick = 0;\n        hw.pal_bus_pending = 1;\n'
             '        if (!dma_wants_cycle()) return;\n        hw_cycle_start_loop(addr, kind, true);\n        return;\n    }\n'
             '    hw_cycle_start_loop(addr, kind, false);\n}\n\n'
@@ -137,7 +148,8 @@ def _machine(source: str, *, fast_ppu: bool = True, fast_apu: bool = True) -> st
             '    hw.cpu_addr = addr;\n    hw.cpu_reading = kind == HW_READ;\n    hw_dma_stalls = 0;\n    for (;;) {\n'
             '        if (ticks_done) ticks_done = false;\n'
             '        else if (RR_NES_PAL ? (hw.tick == 1 && rr_ppu_lazy) : hw.tick == 1) {')
-    return source + '\n#include "nes_machine_state.inc"\n'
+    # The run-time switch of the reference machine (host option --exact, native/retro_nes.h): defined once, here.
+    return source + '\nbool rr_nes_exact;\n#include "nes_machine_state.inc"\n'
 
 
 def _ppu(source: str, *, fast_ppu: bool = True) -> str:
@@ -261,6 +273,10 @@ void rr_nes_ppu_aux_load(const uint8_t *b) { sm_rest = b[0] != 0; dot_kind = b[1
     if fast_ppu:
         source = source.replace('dot_kind = b[1]; }',
             'dot_kind = b[1]; rr_ppu_steady = dot_kind == DOT_GENERAL && rr_ppu_can_steady(); rr_ppu_lazy_reset(); }')
+    else:
+        # The player shell's option "extra sprites" (F5, nes_sprite_extra.inc) is a display feature of the fast machine, not engine
+        # code: the reference machine has none, and the option does nothing there (the shell still links against the call).
+        source += '\nvoid rr_nes_extra_sprites(bool enabled) { (void)enabled; }\n'
     return source
 
 
@@ -403,7 +419,7 @@ void apu_audio_enable(bool on, int sample_rate)''')
         source = replace_once(source,
             '    uint8_t out[5];\n    apu_channel_levels(out);\n'
             '    double level = audio.pulse_mix[out[0] + out[1]] + audio.tnd_mix[3 * out[2] + 2 * out[3] + out[4]];',
-            '''    if (rr_mix_dirty) {
+            '''    if (rr_mix_dirty || rr_nes_exact) {
         uint8_t out[5];
         apu_channel_levels(out);
         /* Preserve the original float sum before conversion to double. */
@@ -473,8 +489,54 @@ def _mmc1_a12(source: str) -> str:
         '        if (hw_cart.m.a12!=a12) { hw_cart.m.a12=(uint8_t)a12; mmc1_apply(); }',
         '        if (hw_cart.m.a12!=a12) {\n'
         '            hw_cart.m.a12=(uint8_t)a12;\n'
-        '            if ((hw_cart.m.ctrl & MMC1_CTRL_CHR_4K) && ((hw_cart.m.chr0 ^ hw_cart.m.chr1) & 0x1C)) mmc1_apply();\n'
+        '            if (rr_nes_exact || ((hw_cart.m.ctrl & MMC1_CTRL_CHR_4K) && ((hw_cart.m.chr0 ^ hw_cart.m.chr1) & 0x1C))) mmc1_apply();\n'
         '        }')
+
+
+def _mmc3_dot_cycle(source: str) -> str:
+    """MMC3: the A12 filter measures the deferred dot's own CPU cycle.
+
+    On the deferred clock the dots run at flush time, so hw.cycles would stamp
+    them with the flush's cycle; rr_ppu_dot_cycle (nes_ppu_lazy.inc) carries the
+    cycle each flushed dot belongs to, and the eager clock keeps hw.cycles. The
+    room bound of the deferred clock (rr_ppu_mmc3_deadline) derives the smallest
+    distance between two filtered rises from the filter constant, so the two are
+    pinned together."""
+    source = replace_once(source,
+        'enum { MMC3_A12_FILTER_CYCLES = 3 };\n',
+        'enum { MMC3_A12_FILTER_CYCLES = 3 };\n\n'
+        '/* The deferred PPU clock (nes_ppu_lazy.inc) runs each dot at flush time; the filter must measure the CPU\n'
+        ' * cycle the dot belongs to, not the flush\'s. The eager clock keeps hw.cycles. */\n'
+        'static inline uint64_t rr_mmc3_now(void) { return rr_ppu_lazy ? rr_ppu_dot_cycle : hw.cycles; }\n'
+        'typedef char rr_mmc3_filter_pinned[(MMC3_A12_FILTER_CYCLES == 3) ? 1 : -1];\n')
+    # Self-test builds only (RR_NES_MMC3_CHECKS): the IRQ must not rise on a dot before the cycle the clock had to catch up by.
+    source = replace_once(source,
+        'static void mmc3_clock_irq(void)\n',
+        '#ifdef RR_NES_MMC3_CHECKS\n'
+        '#include <stdio.h>\n'
+        '#include <stdlib.h>\n'
+        'static void rr_mmc3_check_rise(void)\n'
+        '{\n'
+        '    if (rr_ppu_lazy && !hw_cart.m.irq_out && rr_ppu_deadline != UINT64_MAX && rr_ppu_dot_cycle < rr_ppu_deadline) {\n'
+        '        fprintf(stderr, "MMC3 deadline broken: the IRQ rose at cycle %llu, before %llu\\n",\n'
+        '                (unsigned long long)rr_ppu_dot_cycle, (unsigned long long)rr_ppu_deadline);\n'
+        '        exit(70);\n'
+        '    }\n'
+        '}\n'
+        '#define RR_MMC3_CHECK_RISE() rr_mmc3_check_rise()\n'
+        '#else\n'
+        '#define RR_MMC3_CHECK_RISE() ((void)0)\n'
+        '#endif\n'
+        'static void mmc3_clock_irq(void)\n')
+    source = replace_once(source,
+        '        if (hw_cart.mapper != 48) hw_cart.m.irq_out = 1;\n',
+        '        if (hw_cart.mapper != 48) { RR_MMC3_CHECK_RISE(); hw_cart.m.irq_out = 1; }\n')
+    source = replace_once(source,
+        '            hw_cart.m.a12_low_cycle = hw.cycles;\n',
+        '            hw_cart.m.a12_low_cycle = rr_mmc3_now();\n')
+    return replace_once(source,
+        'if (hw.cycles - hw_cart.m.a12_low_cycle >= MMC3_A12_FILTER_CYCLES) mmc3_clock_irq();',
+        'if (rr_mmc3_now() - hw_cart.m.a12_low_cycle >= MMC3_A12_FILTER_CYCLES) mmc3_clock_irq();')
 
 
 def _mmc1_ram_bank(source: str) -> str:
@@ -553,6 +615,7 @@ def prepare_machine(project: Path, engine: Path, *, fast_ppu: bool = True,
                 text = replace_once(data.decode('utf-8'), '    uint8_t  tick;',
                     '    uint8_t  pal_bus_pending; /* New bus cycle before cycle-count commit. */\n    uint8_t  tick;')
                 data = text.encode('utf-8')
+                data += b'\n/* Host option --exact: the reference machine (see retro_nes.h). */\nextern bool rr_nes_exact;\n'
                 if fast_ppu:
                     data += b'''
 void rr_ppu_dot_half(void);
@@ -562,7 +625,24 @@ extern unsigned rr_ppu_due, rr_ppu_room;
 extern bool rr_ppu_lazy;
 void rr_ppu_flush(void);
 void rr_ppu_lazy_reset(void);
-static inline void rr_ppu_edges(unsigned n) { rr_ppu_due += n; if (rr_ppu_due >= rr_ppu_room) rr_ppu_flush(); }
+void rr_ppu_room_update(void);
+/* Every pending edge keeps the CPU cycle it belongs to (the ring holds the
+ * room and one CPU cycle of edges more); the mapper's A12 filter (MMC3) must
+ * see the dot's own cycle, and the CPU must not run past a cycle where a
+ * deferred dot raises its IRQ, so the count also watches rr_ppu_deadline. */
+#define RR_PPU_EDGE_RING 512u
+extern uint64_t rr_ppu_edge_cycle[RR_PPU_EDGE_RING];
+extern unsigned rr_ppu_edge_head, rr_ppu_edge_n;
+extern uint64_t rr_ppu_dot_cycle, rr_ppu_deadline;
+static inline void rr_ppu_edges(unsigned n) {
+    if (RR_NES_MAPPER == 4) {
+        if (rr_ppu_edge_n + n > RR_PPU_EDGE_RING) rr_ppu_flush();
+        for (unsigned i = 0; i < n; i++)
+            rr_ppu_edge_cycle[(rr_ppu_edge_head + rr_ppu_edge_n++) & (RR_PPU_EDGE_RING - 1u)] = hw.cycles;
+    }
+    rr_ppu_due += n;
+    if (rr_ppu_due >= rr_ppu_room || (RR_NES_MAPPER == 4 && hw.cycles >= rr_ppu_deadline)) rr_ppu_flush();
+}
 static inline void rr_ppu_sync(void) { if (rr_ppu_due) rr_ppu_flush(); }
 '''
                 else:
@@ -579,6 +659,8 @@ static inline void rr_ppu_sync(void) { if (rr_ppu_due) rr_ppu_flush(); }
                 data = _mmc1_ram_bank(data.decode('utf-8')).encode('utf-8')
                 if fast_mmc1:
                     data = _mmc1_a12(data.decode('utf-8')).encode('utf-8')
+                if fast_ppu:
+                    data = _mmc3_dot_cycle(data.decode('utf-8')).encode('utf-8')
                 data +=b'\n#include "nes_mapper_state.inc"\n' + (ASSETS / 'native/nes_ram.inc').read_bytes().replace(b'\r\n', b'\n')
             elif name == 'runner/cyc/hw.h':
                 text = data.decode('utf-8')

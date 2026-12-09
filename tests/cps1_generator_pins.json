@@ -1,14 +1,15 @@
 {
- "revision": 16,
+ "revision": 18,
  "sources": {
   "retrorecomp/cps1_build.py": "3d7792ffa1c1e258a3e2c3fdf150f96656a171058470b735b2c919f224a8285a",
-  "retrorecomp/cps1_codegen.py": "bfacdf2644da9d03ca918bd571b695d3426c62532e3247d92e2eada72a01f385",
+  "retrorecomp/cps1_codegen.py": "c5d05e5b9fd7691f77c4a41a178f57421fd671d4d755c192d357d5829880bed4",
   "retrorecomp/cps1_kabuki.py": "94487779c79c9513773f1ebe4b2f876abefeacc1891b2a1496a616212f54d8e5",
+  "retrorecomp/dense_tables.py": "fb87a105b17308c3bea57ee779a5189b4536531f815c9eac6f881fbc52376e97",
   "retrorecomp/m68000.py": "e3d3efbe1cee279379af22da8f8b6294769cffeb297d4fd754ea3389c6f24cf0",
   "retrorecomp/m68000_state_rules.py": "731f61bdf937a956df2ebc20eac883ae8126eb3ed2178c5d0ed48e0005529675",
   "retrorecomp/megadrive_rules.py": "aaa2c97248d9ae1a588ccde1ce896dcba31a8ab5f5e1096c6936426b7f6880de",
-  "retrorecomp/megadrive_z80.py": "211d24dc6962b6a3c4fbe51ee8100e9736d69de89a73b44a448caecb61803046",
-  "retrorecomp/neogeo_codegen.py": "293ff493510149e3b54b02689175f713133c1da1ebf1244f4343f1ec76b3d566",
+  "retrorecomp/megadrive_z80.py": "6e2eef66c1751a8fa3c88aa51e367178557fa21e04e29b0cc7a1a034b8cf008f",
+  "retrorecomp/neogeo_codegen.py": "3747d0e299b4bd423df485499327d2ff7ebb69e6ab760fad8325d74cc305189f",
   "retrorecomp/neogeo_z80.py": "478ecb669c50b8f3e78bad908f1e7bdd375e5f20bed7e2908b32444336e2d919"
  }
 }

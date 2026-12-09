@@ -4,7 +4,7 @@ from retrorecomp.snes_chips import identify
 from retrorecomp.snes_cart import layout_bytes,ram_offset
 from retrorecomp.snes_codegen import native_source
 from retrorecomp.supernintendo import validate_cartridge,support_stage
-from retrorecomp.snes_rom import snes_header
+from retrorecomp.snes_rom import snes_header, snes_title
 from retrorecomp.core import ConversionError
 from tools.snes_scheduler_selftest import cartridge
 from tests.test_snes import source_fixture
@@ -101,7 +101,7 @@ class ChipTests(unittest.TestCase):
             source=native_source(source_fixture(),rom.data,mapping=rom.mapping)
             self.assertIn('cart->type == '+cart,source)
             self.assertIn('cart->romImageSize == 65536u',source)
-            self.assertIn('fetched==operation->opcode',source)
+            self.assertIn('fetched==code',source)
             self.assertIn('cart_getRomPtr',source)
             self.assertNotIn('CART_SUPERFX',source)
     def test_superfx_boards_are_supported_with_their_game_pak_ram(self):
@@ -121,7 +121,7 @@ class ChipTests(unittest.TestCase):
         self.assertIn('cart->type == CART_SUPERFX',source)
         self.assertIn('rr_sn_rom_ptr',source)
         self.assertNotIn('cart_getRomPtr',source)
-        self.assertIn('fetched==operation->opcode',source)
+        self.assertIn('fetched==code',source)
     def test_sa1_boards_are_recognised_by_map_and_type_and_the_other_sa1_types_stay_refused(self):
         # Map $23 with type $34 (SA-1 and BW-RAM) or $35 (with a battery): the 15 SA-1 cartridges of the library.
         for kind,battery in ((0x34,False),(0x35,True)):
@@ -176,6 +176,38 @@ class ChipTests(unittest.TestCase):
         with self.assertRaises(ConversionError):
             sa1(source.replace('sa1->cpu->irqWanted = true;', 'changed'))
 if __name__=='__main__':unittest.main()
+
+class HighTitleTests(unittest.TestCase):
+    """Batman: Revenge of the Joker (prototype): a LoROM image whose only title block is at $FFC0, where its code reads as HiROM vectors."""
+    def image(self, **changes):
+        data = cartridge(bytes.fromhex('40'))
+        data.extend(bytes(0x10000 - len(data)))
+        data[0xffc0:0xffe0] = data[0x7fc0:0x7fe0]
+        data[0xffd5], data[0xffd6], data[0xffd8] = 0x31, changes.get('kind', 0), 0
+        data[0x7fc0:0x7fe0] = changes.get('low_title', bytes(32))
+        data[0xfffc:0xfffe] = bytes.fromhex('1190')                 # $9011: read as HiROM, no first instruction there
+        data[0x9011] = changes.get('high_opcode', 0xcc)
+        data[0] = changes.get('low_opcode', 0x78)
+        data[0x7ffc:0x7ffe] = bytes.fromhex('0080')
+        return bytes(data)
+    def test_it_is_a_lorom_cartridge_with_its_title_at_ffc0(self):
+        data = self.image()
+        self.assertEqual(snes_header(data), (0xffc0, 'lorom'))
+        self.assertEqual(support_stage(SimpleNamespace(data=data, mapping='lorom')), 'supported')
+    def test_anything_less_clear_stays_hirom(self):
+        for changes in ({'high_opcode': 0x78}, {'high_opcode': 0x9c}, {'low_opcode': 0xcc}, {'kind': 1}, {'low_title': b'x' + bytes(31)}):
+            with self.subTest(changes=changes):
+                self.assertEqual(snes_header(self.image(**changes)), (0xffc0, 'hirom'))
+
+
+class PaddedTitleTests(unittest.TestCase):
+    def test_a_title_padded_with_ff_is_read_and_a_blank_header_is_not(self):
+        data = cartridge(bytes.fromhex('40'))
+        data[0x7fc0:0x7fd5] = b'RR PADDED TITLE'.ljust(21, b'\xff')
+        self.assertEqual(snes_title(bytes(data[0x7fc0:0x7fd5])), 'RR PADDED TITLE')
+        self.assertEqual(snes_header(bytes(data)), (0x7fc0, 'lorom'))
+        self.assertIsNone(snes_title(b'\xff' * 21))
+
 
 class SdDdOneRamWindowTests(unittest.TestCase):
     """The S-DD1 board's RAM sits in banks $70-$73 only; $C0-$FF are its ROM windows, whatever the address (1.6.7)."""

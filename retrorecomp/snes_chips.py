@@ -534,3 +534,5 @@ def adapt_engine(staged):
                             ('dsp1_hle.c',dsp1_model),('dsp1_hle.h',dsp1_model_header),('sa1.c',sa1),('sdd1.c',sdd1)):
         path=staged/'runner/src/snes'/filename
         path.write_text(adapt(path.read_text(encoding='utf-8')),encoding='utf-8')
+    from . import snes_msu1
+    snes_msu1.adapt_engine(staged)

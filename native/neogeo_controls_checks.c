@@ -85,6 +85,19 @@ int main(void) {
     rrhk.keys[0][COIN]=SDL_SCANCODE_RSHIFT;mock_keys[SDL_SCANCODE_RSHIFT]=0;mock_keys[SDL_SCANCODE_LSHIFT]=1;assert(rrhk_pad_word(0,0)==512);++checked;
     mock_keys[SDL_SCANCODE_LSHIFT]=0;mock_keys[SDL_SCANCODE_RSHIFT]=1;
     rrhk.keys[0][COIN]=SDL_SCANCODE_J;assert(rrhk_pad_word(0,0)==0);++checked;
+    /* Alt+Enter (D45) is the kit's: neither its Enter (Start) nor its Alt is down for the game until both are up; another key is. */
+    rrhk.keys[0][COIN]=SDL_SCANCODE_LALT;
+    {SDL_Event e;memset(&e,0,sizeof e);memset(mock_keys,0,sizeof mock_keys);
+     e.type=SDL_KEYDOWN;e.key.keysym.scancode=SDL_SCANCODE_RETURN;mock_keys[SDL_SCANCODE_RETURN]=1;
+     assert(!rrhk_alt_enter(&e) && rrhk_pad_word(0,0)==256);                                   /* Enter alone is Start */
+     e.key.keysym.mod=KMOD_RALT|KMOD_LCTRL;assert(!rrhk_alt_enter(&e));                         /* AltGr */
+     mock_keys[SDL_SCANCODE_LALT]=1;mock_keys[rrhk.keys[0][A]]=1;e.key.keysym.mod=KMOD_LALT;
+     assert(rrhk_alt_enter(&e) && rrhk_stub_fullscreens==1 && rrhk_pad_word(0,0)==16);
+     e.key.repeat=1;assert(rrhk_alt_enter(&e) && rrhk_stub_fullscreens==1);                     /* held: once */
+     mock_keys[SDL_SCANCODE_LALT]=0;assert(rrhk_pad_word(0,0)==16);                             /* Alt let go first */
+     mock_keys[SDL_SCANCODE_RETURN]=0;assert(rrhk_pad_word(0,0)==16);
+     mock_keys[SDL_SCANCODE_RETURN]=1;assert(rrhk_pad_word(0,0)==(16|256));}
+    rrhk.keys[0][COIN]=SDL_SCANCODE_LSHIFT;checked+=8;
     for(int p=0;p<2;++p) {
         memset(mock_keys,0,sizeof mock_keys);mock_keys[rrhk.keys[p][UP]]=mock_keys[rrhk.keys[p][DOWN]]=1;
         mock_keys[rrhk.keys[p][LEFT]]=mock_keys[rrhk.keys[p][RIGHT]]=mock_keys[rrhk.keys[p][A]]=1;
@@ -98,6 +111,11 @@ int main(void) {
     assert(rr_ng_host_coin_bits(512,0,1)==0);
     assert(rr_ng_host_coin_bits(0,512,1)==0);
     assert(rr_ng_status_b(rr_ng_start_bits(256,256))==0x0a);checked+=4;
+    /* The Test button: bit 10 of either pad word, MVS only; a held key or a pad button gives it through the pad word. */
+    assert(rr_ng_test_bit(1024,0,0)==1);assert(rr_ng_test_bit(0,1024,0)==1);assert(rr_ng_test_bit(1023|256|512,0,0)==0);
+    assert(rr_ng_test_bit(1024,1024,1)==0);checked+=4;
+    {assert(actions[TEST].bit==1024 && !strcmp(actions[TEST].name,"Test") && actions[TEST].key[0]==SDL_SCANCODE_0);
+     memset(mock_keys,0,sizeof mock_keys);mock_keys[SDL_SCANCODE_0]=1;assert(rrhk_pad_word(0,0)==1024);++checked;}
     RrNgBootCover cover={0};uint32_t image[1000]={0};unsigned boot_checks=0;
     assert(rr_ng_boot_cover(&cover,1,false,image,1000));++boot_checks;
     for(unsigned n=0;n<1000;++n)image[n]=0x00ff00;

@@ -17,9 +17,10 @@ CONSOLES = ('sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1')
 # Output of the algorithm on the synthetic input of AlgorithmTests. If it changes, the stamps of every
 # game change: bump compilation_inputs.STAMP_LABEL on purpose, then update these values.
 PINNED_SYNTHETIC = {
-    'game': 'c28e85c1a849433969cafc2ac1bbf9c48a143458c979250475879ab64c3d4c34',
-    'host': '7f5dc712f15fe12d761a74a768971c8659100883861e66592f9d58a76bdd6f9d',
-    'build': '454774802a6ae6e416f21f2dd553f0f0bfbd0d80100a40254742cf28264d2f09',
+    # Label v4 (7 December 2026, stamps after 1.15.0 P6: modules hashed by their syntax tree); the seed names the label.
+    'game': '00eb88cd64e160963a1ff07b0e911e6555f9429ef347241da67e220f564292a7',
+    'host': 'b53e84bd338d5d992269664223204fd6be0c31145f419803126f8c8b2745aa52',
+    'build': '799527dd96ef4ca8e2801435c3bbd0f52d2d3969870656db2116ff4fb3533810',
 }
 
 
@@ -65,8 +66,13 @@ class ManifestTests(unittest.TestCase):
         listed = set(inputs.manifest_names())
         stray = [name for name in tracked
                  if name.startswith(('native/', 'assets/', 'profiles/', 'licenses/'))
-                 and name not in listed and not name.startswith(stamp_inputs.NOT_INPUTS)]
+                 and name not in listed and name not in stamp_inputs.SLICED_FILES
+                 and not name.startswith(stamp_inputs.NOT_INPUTS)]
         self.assertEqual(stray, [], 'add each file to INPUTS (with its owners) or to NOT_INPUTS in retrorecomp/stamp_inputs.py')
+        # A sliced file (an arcade catalogue) is in no machine's stamp: each game hashes its own set's record instead.
+        self.assertFalse(listed & stamp_inputs.SLICED_FILES)
+        self.assertFalse(stamp_inputs.SLICED_FILES & set(stamp_inputs.NOT_INPUTS))
+        self.assertLessEqual(stamp_inputs.SLICED_FILES, set(tracked))
         modules = [module_name(name) for name in tracked if name.startswith('retrorecomp/') and name.endswith('.py')
                    and name != 'retrorecomp/__init__.py']
         unhashed = stamp_inputs.INTERFACE_MODULES | stamp_inputs.JUDGE_MODULES
@@ -138,9 +144,9 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(used, stamp_inputs.SHARED_GROUPS, 'a profile names a group nobody defines, or a group has no machine')
         # The reuse chains of the nine consoles of 1.6.2, now stated by the profiles.
         # Stamp algorithm v3: the machines whose builds call its helpers joined (the Super Nintendo, the Neo Geo, the computers).
-        self.assertEqual(stamp_inputs.sharing('megadrive_codegen'), ('md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'amiga', 'a1200', 'atarist'))
+        self.assertEqual(stamp_inputs.sharing('megadrive_codegen'), ('md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'amiga', 'a1200', 'atarist', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'gx400'))
         self.assertEqual(sorted(stamp_inputs.sharing('conversion_gates')),
-                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
+                         sorted(('sms', 'gg', 'gb', 'gbc', 'nes', 'md', 'snes', 'ng', 'x68', 'cps1', 'cps2', 'pce', 'pcecd', 'gba', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'sg1000', 'zxs', 'coleco', 'cpc', 'konami', 'sys16', 'sys18', 'sys32', 'megacd', 's32x', 'cdi', 'xboard', 'yboard', 'sys24', 'gx400')))  # the NES joined in 1.6.6, the CPS-2 and the PC Engine in 1.6.9, the Amiga in 1.7, the Atari ST in 1.7.1, the Nintendo 64 after, the MSX and MSX2 with their stage 8
         self.assertEqual(stamp_inputs.sharing('guns16')[:2], ('md', 'snes'))
         self.assertEqual(stamp_inputs.RR16_FAMILY[:4], ('md', 'snes', 'ng', 'cps1'))
         self.assertEqual(stamp_inputs.HOST_KIT_FAMILY[:8], ('sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'))
@@ -168,6 +174,8 @@ class ManifestTests(unittest.TestCase):
                 self.assertIn(name, PUBLIC_MODULES)
             else:
                 self.assertIn(name, BUNDLED_FILES, name + ' is a stamp input missing from the executable')
+        for name in stamp_inputs.SLICED_FILES:
+            self.assertIn(name, BUNDLED_FILES, name + ' is a sliced file missing from the executable')
 
     def test_the_definition_of_the_stamps_is_not_an_input(self):
         for system in CONSOLES:
@@ -358,7 +366,7 @@ class AlgorithmTests(unittest.TestCase):
             (root / 'assets/neogeo-catalogue.json').write_bytes(b'{"a":1}\n')
             self.assertNotEqual(inputs.role_stamps('sms')['game'], stamps['game'])
             (root / 'assets/neogeo-catalogue.json').write_bytes(b'{"a":1}\r\n')
-        self.assertEqual(inputs.STAMP_LABEL, 'v3')
+        self.assertEqual(inputs.STAMP_LABEL, 'v4')
         self.assertEqual(stamps, PINNED_SYNTHETIC, 'the algorithm changed: bump STAMP_LABEL and update the pinned values')
 
 

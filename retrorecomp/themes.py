@@ -173,6 +173,23 @@ def scene_ink(*backgrounds: str) -> dict:
     return result
 
 
+def scene() -> dict:
+    """The colours of the converter's scenes, the help and the credits: background, card, edge (a card's border), tile (a gold
+    card's border), face and rim (a button drawn on them), star (the credits' starfield), version (its footer), and the inks text,
+    muted, gold, gold_hover, gold_text. The default look keeps its dark scene, literal for literal. Every other theme takes its
+    own tokens (Arthur, 3 December 2026: « que toutes les zones suivent le thème »): a light theme gets a light scene, its own
+    dark inks on it, its accent for the gold."""
+    if current == DEFAULT:
+        return dict(background='#141414', card='#202020', edge='#33302a', tile='#584b2a', face='#262626', rim='#4a4a4a',
+                    star='#777269', version='#777777', **scene_ink('#141414', '#202020'))
+    p = PALETTE
+    gold = p['gold']
+    return dict(background=p['background'], card=p['panel'], edge=p['subtle_border'], tile=mix(p['panel'], gold, 0.45),
+                face=p['button'], rim=p['border'], star=mix(p['background'], p['text'], 0.45), version=p['muted'],
+                text=p['text'], muted=p['muted'], gold=gold, gold_hover=p.get('gold_hover', gold),
+                gold_text=p.get('gold_text', p['background']))
+
+
 def accent_wash(base: str, *inks: str, share: float = 0.14) -> str:
     """`base` with a faint share of the theme's accent (gold) in it, for a box that must stand out from its panel (a warning):
     the share is lowered until every one of `inks` reads on it (4.5:1); `base` itself when none does."""

@@ -1,12 +1,14 @@
-"""The "local network" room of multiplayer stage 2: the only module of the package that imports `socket`.
+"""The "local network" room of multiplayer stage 2: the room's sockets (`reach` asks the box, `nearby_transport`
+finds the PCs nearby).
 
 One host (`RoomHost`) and up to three guests (`RoomGuest`) on one LAN. TCP carries the control stream (the handshake,
 the roster, the launch, the end), UDP carries the match, both on one port number and both bound to the **one local IPv4
 address** the room was given: a private range, or 100.64.0.0/10 (the VPNs between friends). Never `''`, `0.0.0.0` or
 `::`; 127.0.0.1 only when the constructor is told `tests=True`, which the product never does. A host name is never
-resolved, no router port is asked for, nothing is broadcast, nothing is discovered, and no firewall or system setting is
-touched. The specification is `SECURITY_REVIEW.md` section 2; the pure parts it is made of are `invitation`,
-`handshake`, `control`, `datagram`, `limits` and `room_log`, tested without a socket.
+resolved, no router port is asked for, nothing is broadcast, nothing is discovered here (that is `nearby_transport`, on
+its own port), and no firewall or system setting is touched. The specification is `SECURITY_REVIEW.md` section 2; the
+pure parts it is made of are `invitation`, `handshake`, `control`, `datagram`, `limits` and `room_log`, tested without a
+socket.
 
 What a stranger gets: nothing. A TCP connection that does not show a valid tag within five seconds is closed without a
 byte (three failures a minute from one address and it is refused for five minutes); a datagram from an address that
@@ -32,8 +34,10 @@ import threading
 import time
 from typing import Callable
 
-from . import control, datagram, handshake, invitation, limits, lobby as lobbies, seat_map
+from . import adapters, control, datagram, handshake, invitation, limits, lobby as lobbies, ping_probe, seat_map
 from . import input_records as wire
+from .lan_late import GuestLate, HostLate
+from .lan_online import HostOnline
 from .launch import Refusal
 from .limits import FRAME_BURST, FRAME_RATE, Admission, Counters, NonceMemory, TokenBucket
 from .room_log import RoomLog
@@ -48,7 +52,8 @@ CAPACITY_MIN, CAPACITY_MAX = 2, 4
 NO_ANSWER = 'no answer: check the invitation, or the host\'s firewall'
 PORT_CLOSED = 'no answer: the host\'s port is closed (its box or its firewall)'      # an Internet room's guest
 REJECTIONS = {control.REJECT_FULL: 'the room is full', control.REJECT_VERSION: 'update Retro-Recomp on both PCs',
-              control.REJECT_BUSY: 'a match is running in that room', control.REJECT_KICKED: 'the host removed you'}
+              control.REJECT_BUSY: 'a match is running in that room', control.REJECT_KICKED: 'the host removed you',
+              control.REJECT_PING: 'the link to this room is above its max ping'}
 BYE_LEFT, BYE_CLOSED, BYE_KICKED = 1, 2, 3          # the control stream's BYE reasons
 PENDING_LIMIT = 64 * 1024           # bytes waiting on one control connection: past this the peer does not read, it is closed (N4)
 CLOSING_SECONDS = 2.0               # a peer being turned away keeps its place this long, whatever waits to be sent (N4)
@@ -64,7 +69,8 @@ def room_code(reason: str) -> str:
         return 'port'
     known = {NO_ANSWER: 'unreachable', PORT_CLOSED: 'port_closed', REJECTIONS[control.REJECT_FULL]: 'full',
              REJECTIONS[control.REJECT_VERSION]: 'other_version', REJECTIONS[control.REJECT_BUSY]: 'match_running',
-             REJECTIONS[control.REJECT_KICKED]: 'kicked', 'this invitation is not for a room on a local network': 'bad_invitation',
+             REJECTIONS[control.REJECT_KICKED]: 'kicked', REJECTIONS[control.REJECT_PING]: 'too_far',
+             'this invitation is not for a room on a local network': 'bad_invitation',
              'this PC reaches that room through an address that is not on a local network': 'not_local',
              'the host closed the room': 'closed', 'the host closed the connection': 'closed',
              'the host was silent for ten seconds': 'timeout'}
@@ -77,17 +83,34 @@ class RoomError(Exception):
     """The room could not be opened or joined; `reason` is a sentence for the player, free of anything secret, and `code`
     the same in a word (`room_code`)."""
 
-    def __init__(self, reason: str):
+    def __init__(self, reason: str, figure: int = 0):
         super().__init__(reason)
         self.reason = reason
         self.code = room_code(reason)
+        self.figure = figure                # REJECT_PING: the link the host measured, in ms (M2's max ping)
 
 
 # ---- this PC's addresses ----
 
+def local_networks(tests: bool = False) -> list[adapters.LocalAddress]:
+    """This PC's IPv4 addresses that a local room may use, with their adapter, the likeliest network first (`adapters`). When
+    the system's own list has none or cannot be read: the probes' (`_probed_addresses`), without a name."""
+    found = [item for item in adapters.system_addresses() if invitation.is_lan_address(item.address, tests)
+             and (tests or item.kind != adapters.LOOPBACK)]          # WSL puts a 10.x address on `lo`: nobody else reaches it
+    if not found:
+        found = [adapters.LocalAddress(address) for address in _probed_addresses()
+                 if invitation.is_lan_address(address, tests)]
+    return adapters.by_preference(found)
+
+
 def local_addresses(tests: bool = False) -> list[str]:
-    """This PC's IPv4 addresses that a local room may use, found locally: the addresses of the PC's own name, and the
-    local address a UDP socket would use towards a few private targets (`connect` on UDP sends nothing)."""
+    """`local_networks`, the addresses alone."""
+    return [item.address for item in local_networks(tests)]
+
+
+def _probed_addresses() -> list[str]:
+    """The addresses of the PC's own name, and the local address a UDP socket would use towards a few private targets
+    (`connect` on UDP sends nothing). Without a default route (Linux) both may give nothing a room can use."""
     found: list[str] = []
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
@@ -103,7 +126,7 @@ def local_addresses(tests: bool = False) -> list[str]:
             pass
         finally:
             probe.close()
-    return [address for address in dict.fromkeys(found) if invitation.is_lan_address(address, tests)]
+    return list(dict.fromkeys(found))
 
 
 def _exclusive(sock: socket.socket, reuse: bool) -> None:
@@ -209,6 +232,7 @@ class LaunchInfo:
     names: tuple
     sharing: int = 0
     rollback: int = 0               # the tier byte the guests were sent (0 the delay tier, else the prediction cap)
+    vacant: int = 0                 # the last seats, kept open for a member let in while the match runs (lobby 7)
 
 
 class _HostMatch:
@@ -245,7 +269,9 @@ class _HostLink:
         self._room._link_closed(self._match, self._outcome)
 
 
-class RoomHost:
+class RoomHost(HostOnline, HostLate):
+    PENDING_LIMIT_BASE = PENDING_LIMIT
+
     def __init__(self, address: str, port: int = invitation.DEFAULT_PORT, secret: bytes | None = None, capacity: int = 4, *,
                  name: str = 'Host', tests: bool = False, log: RoomLog | None = None,
                  on_event: Callable[[dict], None] | None = None, clock: Callable[[], float] = time.monotonic,
@@ -499,9 +525,9 @@ class RoomHost:
         guests = [other for other in self._peers if other.guest_id is not None]
         if session.proto != handshake.PROTO:
             self._reject(peer, control.REJECT_VERSION)
-        elif self._match is not None:
-            self._reject(peer, control.REJECT_BUSY)
-        elif len(guests) >= self.capacity - 1:
+        elif len(guests) >= self.capacity - 1 + control.MAX_WATCHERS:
+            # lobby 7: the room takes its capacity of players and MAX_WATCHERS more, a match running or not; who arrives
+            # during a match waits, and only the host's click lets it in (REJECT_BUSY is no longer sent)
             self._reject(peer, control.REJECT_FULL)
         else:
             taken = {other.guest_id for other in guests}
@@ -543,13 +569,16 @@ class RoomHost:
                 return
             others = [other.name for other in self._peers if other.name] + [self.name]
             fallback = f'Player {peer.guest_id + 1}'
-            peer.name = control.unique_name(control.display_name(message.name, fallback), others)
+            listed, watch_only, tag = self._let_in_by(message.passcode)     # an online ask's pass (lan_online, review B4)
+            peer.name = control.unique_name(control.display_name(listed or message.name, fallback), others)
             peer.version = message.version
             self.log.joined(peer.name, peer.ip)
             self._emit({'event': 'joined', 'guest': peer.guest_id, 'name': peer.name, 'address': peer.ip,
                         'version': list(peer.version)})
-            self._act(self.lobby.joined(peer.guest_id, peer.name, now))
-        elif isinstance(message, (control.Say, control.Ready, control.Answer)):
+            if tag:
+                self._emit({'event': 'listed', 'guest': peer.guest_id, 'tag': tag, 'watch': watch_only})
+            self._act(self.lobby.joined(peer.guest_id, peer.name, now, watch_only=watch_only))
+        elif isinstance(message, (control.Say, control.Ready, control.Answer, control.Ask)):
             self._act(self.lobby.on_message(peer.guest_id, message, now))
         elif isinstance(message, control.Launched):
             self._launched(peer, message)
@@ -559,6 +588,8 @@ class RoomHost:
                 self._inject(match, peer.seat, message.reason, message.who)
         elif isinstance(message, control.Ping):
             peer.send(control.Pong(message.time_ms))
+        elif isinstance(message, control.Pong):
+            self._pong(peer, message, now)
         elif isinstance(message, control.Bye):
             self._close(peer, 'left the room')
 
@@ -566,6 +597,9 @@ class RoomHost:
         match = self._match
         if match is None or match.match_id != message.match_id or peer.seat is None or peer.status is not None:
             self._counters.count('launched_ignored', peer.ip)
+            return
+        if match.ready:                 # a member let into the match that runs (lobby 7): never fails the match
+            self._late_launched(peer, message)
             return
         peer.status = message.status
         if message.status != control.LAUNCHED_READY:
@@ -593,11 +627,12 @@ class RoomHost:
 
     def launch(self, *, machine: str, stamp: bytes, rom_sha: bytes, delay: int = 0, digest_every: int = 60,
                redundancy: int = 3, options: str = '', guests=None, sharing: int = seat_map.PER_PLAYER,
-               rollback: int = 0, save: bytes | None = None) -> LaunchInfo:
+               rollback: int = 0, save: bytes | None = None, vacant: int = 0) -> LaunchInfo:
         """Starts a match: seats are given in the order of `guests` (guest ids, the lobby's seat order) or, without it, in
         the order the guests joined; `rollback` is the tier byte (0 the delay tier, 1 to `control.MAX_ROLLBACK` the rollback tier with that
         prediction cap), the host's decision (`rollback.choose_tier`); keys are derived for this match and this seat, and each of them gets its LAUNCH. A guest
-        not named stays in the room and is not part of the match. Raises `RoomError` when that cannot be done."""
+        not named stays in the room and is not part of the match; `vacant` more seats are kept open for a member let in while
+        it runs (lobby 7: named « Player n » until then). Raises `RoomError` when that cannot be done."""
         with self._lock:
             if self._thread is None or self._stop.is_set():
                 raise RoomError('the room is not open')
@@ -611,7 +646,7 @@ class RoomHost:
                 if len(set(guests)) != len(guests) or any(guest not in by_id for guest in guests):
                     raise RoomError('a seated guest is not in the room')
                 ready = [by_id[guest] for guest in guests]
-            if not ready:
+            if not ready and not vacant:
                 raise RoomError('nobody has joined the room')
             if not (isinstance(stamp, bytes) and len(stamp) == 32 and isinstance(rom_sha, bytes) and len(rom_sha) == 32):
                 raise RoomError('the game is not identified')
@@ -621,9 +656,13 @@ class RoomHost:
                 raise RoomError(f'a prediction cap of 1 to {control.MAX_ROLLBACK} frames, or the delay tier')
             if save is not None and len(save) > control.MAX_SAVE:
                 raise RoomError('the host game\'s save is larger than a room carries')
+            if not (isinstance(vacant, int) and not isinstance(vacant, bool) and vacant >= 0):
+                raise RoomError('a number of seats kept open')
+            vacant = min(vacant, control.MAX_SEATS - 1 - len(ready))       # what the seated guests leave of a match's seats
             self._match_counter += 1
             match_id, now = self._match_counter, self._clock()
             names = (self.name,) + tuple(peer.name for peer in ready)
+            names += tuple(f'Player {len(names) + index + 1}' for index in range(vacant))
             seats = {index + 1: peer for index, peer in enumerate(ready)}
             keys = {}
             for seat, peer in seats.items():
@@ -633,7 +672,11 @@ class RoomHost:
             self._receiver.begin_match(match_id, {seat: (seats[seat].ip, keys[seat][0]) for seat in seats}, now,
                                        seat_count=len(names), **kwargs)
             match = self._match = _HostMatch(match_id, seats, names, now)
-            self._act(self.lobby.begin([peer.guest_id for peer in ready], match_id))
+            self._act(self.lobby.begin([peer.guest_id for peer in ready], match_id, vacant))
+            if not seats:                   # the host alone, its other seats kept open: nobody to wait for (lobby 7)
+                match.ready = True
+                self.lobby.playing()
+                self._emit({'event': 'all_launched', 'match_id': match_id})
             for seat, peer in seats.items():
                 match.senders[seat] = datagram.Sender(keys[seat][1], match_id, 0)
                 # The host's save first (lobby version 4): every seat plays on it, in memory, for this match.
@@ -647,7 +690,7 @@ class RoomHost:
                                          rom_sha, names, options, sharing, rollback))
         self.log.launch(match_id, machine, stamp, len(names), delay)
         self._flush()
-        return LaunchInfo(match_id, len(names), names, sharing, rollback)
+        return LaunchInfo(match_id, len(names), names, sharing, rollback, vacant)
 
     def link(self) -> _HostLink:
         """The `SeatLink` of the host's seat for the running match."""
@@ -748,27 +791,29 @@ class RoomHost:
             self._act(self.lobby.say(0, text, self._clock(), phrase))
         self._flush()
 
-    def lobby_can_launch(self, need_ready: bool = False) -> Refusal | None:
+    def lobby_can_launch(self, need_ready: bool = False, keep_open: bool = False, only: tuple | None = None) -> Refusal | None:
         """Why a lobby launch would be refused now, or None (nothing changes: the host asks before it starts its own game)."""
         with self._lock:
-            plan = self.lobby.plan_launch(need_ready)
+            plan = self.lobby.plan_launch(need_ready, keep_open, only)
         return plan if isinstance(plan, Refusal) else None
 
     def lobby_launch(self, *, need_ready: bool = False, delay: int = 0, digest_every: int = 60,
                      redundancy: int = 3, rollback: int = 0, options: str | None = None,
-                     save: bytes | None = None) -> LaunchInfo | Refusal:
+                     save: bytes | None = None, vacant: int = 0, only: tuple | None = None) -> LaunchInfo | Refusal:
         """Starts the match of the host's pick with the guests who have the game (and are ready, if `need_ready`). `options`:
-        the run-changing options every seat plays with (the pick's merged with the host game's own); None: the pick's."""
+        the run-changing options every seat plays with (the pick's merged with the host game's own); None: the pick's.
+        `only`: a relaunch takes the guests seated in the match that ended, no other (lobby.plan_launch)."""
         try:
             with self._lock:
-                plan = self.lobby.plan_launch(need_ready)
+                plan = self.lobby.plan_launch(need_ready, vacant > 0, only)
                 if isinstance(plan, Refusal):
                     return plan
                 try:
                     return self.launch(machine=plan.game.machine, stamp=plan.stamp, rom_sha=plan.rom, delay=delay,
                                        digest_every=digest_every, redundancy=redundancy,
                                        options=plan.options if options is None else options, guests=plan.guests, save=save,
-                                       sharing=plan.sharing, rollback=rollback)
+                                       sharing=plan.sharing, rollback=rollback,
+                                       vacant=min(vacant, max(0, self.lobby.seat_limit() - 1 - len(plan.guests))))
                 except RoomError as error:
                     return Refusal(error.reason)
         finally:
@@ -785,10 +830,20 @@ class RoomHost:
             except OSError:         # ConnectionResetError after a datagram sent to a closed port; 10040 for a long one
                 self._counters.count('receive_error')
                 continue
+            if ping_probe.looks_like_probe(data):       # the online list's probe (M2): never a match datagram (< 40 bytes)
+                self._probe(data, source, now)
+                continue
             accepted = self._receiver.receive(source, data, now)
             if accepted is not None:
                 self.stats['datagrams_in'] += 1
                 self._outbox.append(('sink', self._match, accepted.seat, accepted.packet))
+
+    def _send_echo(self, echo: bytes, source) -> None:
+        """A ping probe's echo (lan_online._probe) to the address the probe came from."""
+        try:
+            self._udp.sendto(echo, source)
+        except (OSError, AttributeError):
+            self._counters.count('send_error')
 
     def _send_datagram(self, match: _HostMatch, to_seat: int, data: bytes) -> None:
         with self._lock:
@@ -960,13 +1015,14 @@ class _GuestLink:
         self._room._link_closed(self._match)
 
 
-class RoomGuest:
+class RoomGuest(GuestLate):
     """A guest in a room. `connect()` does the handshake (it raises `RoomError` with a sentence), then a thread keeps the
     control stream and the datagrams. `on_event(dict)` and `on_launch(control.Launch)` are called from that thread, after
     the lock is released, and must not block."""
 
     def __init__(self, invited: invitation.Invitation, name: str, *, tests: bool = False, version: tuple = (0, 0, 0),
                  on_event: Callable[[dict], None] | None = None, on_launch: Callable[[control.Launch], None] | None = None,
+                 late_proven: frozenset | None = None, passcode: bytes = b'',
                  clock: Callable[[], float] = time.monotonic, rng: Callable[[int], bytes] = secrets.token_bytes):
         # An Internet room's key (`internet_key.NetInvitation`, kind 'net') may name any public IPv4 address; the guest then
         # connects out as on a local network, with a longer deadline. Only IPv4 for now: the host binds one IPv4 address.
@@ -981,6 +1037,7 @@ class RoomGuest:
                                              for part in self.version):
             raise ValueError('a version of three numbers')       # the HELLO carries three 16-bit numbers (L7)
         self.name = control.display_name(name, 'Guest')
+        self.passcode = bytes(passcode) if isinstance(passcode, (bytes, bytearray)) and len(passcode) == control.PASS_BYTES else b''
         self.lobby = lobbies.GuestLobby(self.name)
         self._on_event, self._on_launch, self._clock, self._rng = on_event, on_launch, clock, rng
         self._lock = threading.RLock()
@@ -996,6 +1053,10 @@ class RoomGuest:
         self._last_match = 0
         self._save: dict | None = None          # the host's save being received (SAVE_HEAD, then SAVE_DATA in order)
         self._saves: dict[int, bytes | None] = {}   # match id -> the host's save of that launch (None: its game has none)
+        self._late: dict | None = None          # a LAUNCH_LATE being received: its save, then its state image (lan_late)
+        self._states: dict[int, bytes] = {}     # match id -> the checked state image of a LAUNCH_LATE
+        self._match_class = _GuestMatch
+        self._late_proven = late_proven         # tests: the machines this guest takes a late state for (None: its own list)
         self.guest_id: int | None = None
         self.capacity = 0
         self.stats: collections.Counter = collections.Counter()
@@ -1039,11 +1100,13 @@ class RoomGuest:
                     if not data:
                         raise RoomError(NO_ANSWER)
                     messages = reader.feed(data)
+            except control.OtherVersion:
+                raise RoomError(REJECTIONS[control.REJECT_VERSION]) from None
             except (OSError, control.FrameError):
                 raise RoomError(NO_ANSWER) from None
             first = messages[0]
             if isinstance(first, control.Reject):
-                raise RoomError(REJECTIONS[first.reason])
+                raise RoomError(REJECTIONS[first.reason], first.figure)
             if not isinstance(first, control.Welcome):
                 raise RoomError(NO_ANSWER)
             local_ip = sock.getsockname()[0]
@@ -1066,7 +1129,7 @@ class RoomGuest:
         self._stream, self._udp, self._session = stream, udp, shake.session
         self.guest_id, self.capacity = first.guest_id, first.capacity
         self.lobby.me = first.guest_id
-        stream.send(control.Hello(self.version, self.name))
+        stream.send(control.Hello(self.version, self.name, self.passcode))
         self._selector = selectors.DefaultSelector()
         self._selector.register(sock, selectors.EVENT_READ, 'tcp')
         self._selector.register(udp, selectors.EVENT_READ, 'udp')
@@ -1135,6 +1198,9 @@ class RoomGuest:
             return
         try:
             messages = stream.reader.feed(data)
+        except control.OtherVersion:
+            self._host_gone(REJECTIONS[control.REJECT_VERSION])         # other_version: update on both PCs (review S7)
+            return
         except control.FrameError as error:
             self._host_gone(_frame_error_text(error))
             return
@@ -1142,7 +1208,8 @@ class RoomGuest:
             # A chunk of the save the host announced, within its announced size, is not counted against the frame rate (a
             # save of a few hundred KB is hundreds of frames); anything else is.
             announced = (isinstance(message, control.SaveData) and self._save is not None
-                         and message.offset == len(self._save['data']) and message.offset + len(message.data) <= self._save['size'])
+                         and message.offset == len(self._save['data']) and message.offset + len(message.data) <= self._save['size']
+                         ) or self._late_announced(message)
             if not announced and not stream.bucket.take(now):
                 self._host_gone('too many control frames')
                 return
@@ -1165,14 +1232,18 @@ class RoomGuest:
             save['data'] += message.data
         elif isinstance(message, control.Launch):
             self._launch(message, now)
+        elif self._late_message(message, now):
+            pass
         elif isinstance(message, (control.Roster, control.Chat, control.Select, control.Notice, control.Back)):
+            if isinstance(message, control.Back):
+                self._late_reset()
             self._act(self.lobby.on_message(message, now))
         elif isinstance(message, control.End):
             match = self._match
             if match is not None and match.launch.match_id == message.match_id:
                 self._outbox.append(('sink', match, 0, wire.encode_bye(0, message.reason, 0, message.who)))
         elif isinstance(message, control.Reject):
-            self._host_gone(REJECTIONS[message.reason])
+            self._host_gone(REJECTIONS[message.reason], figure=message.figure)
         elif isinstance(message, control.Bye):
             self._host_gone('the host closed the room')
 
@@ -1227,10 +1298,10 @@ class RoomGuest:
             self._act(self.lobby.ready(ready, self._clock()))
         self._flush()
 
-    def lobby_answer(self, selection: int, status: int, reasons: int = 0, version=(0, 0, 0)) -> None:
+    def lobby_answer(self, selection: int, status: int, reasons: int = 0, version=(0, 0, 0), run_options: str = '') -> None:
         """This PC's answer to the host's pick number `selection` (the caller looked in its own library)."""
         with self._lock:
-            self._act(self.lobby.answer(selection, status, reasons, version))
+            self._act(self.lobby.answer(selection, status, reasons, version, run_options))
         self._flush()
 
     def take_save(self, match_id: int) -> bytes | None:
@@ -1312,7 +1383,7 @@ class RoomGuest:
             stream.last_ping = now
             stream.send(control.Ping(int(now * 1000) & 0xffffffff))
 
-    def _host_gone(self, reason: str, event: bool = True) -> None:
+    def _host_gone(self, reason: str, event: bool = True, figure: int = 0) -> None:
         """The control connection is over: for the driver, the host is gone at once (no ten-second wait)."""
         if self._gone:
             return
@@ -1321,7 +1392,10 @@ class RoomGuest:
         if match is not None:
             self._outbox.append(('sink', match, 0, wire.encode_bye(0, wire.BYE_HOST_CLOSED, 0)))
         if event:
-            self._emit({'event': 'host_gone', 'detail': reason, 'code': room_code(reason)})
+            gone = {'event': 'host_gone', 'detail': reason, 'code': room_code(reason)}
+            if figure:
+                gone['ping'] = figure               # REJECT_PING: the link the host measured (M2's max ping)
+            self._emit(gone)
 
     def _emit(self, event: dict) -> None:
         self._outbox.append(('event', event))

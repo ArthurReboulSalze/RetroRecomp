@@ -23,6 +23,18 @@ int wmain(int argc,wchar_t **argv) {
         CHECK(rr_md_battery_flush(&g_machine.bus,600,true));
         rr16_shutdown();printf("{\"passed\":true,\"checks\":%u,\"original_game_writes\":%u}\n",checks,delta);return 0;
     }
+    if(!wcscmp(argv[1],L"turnover")) {       /* the engine's 32-bit count of master clocks turns over between the write and its end, then 80 s later again */
+        for(unsigned round=0;round<2;++round) {
+            uint32_t begin=0xffffffffu-40000u;
+            for(unsigned part=0;part<4;++part) { g_machine.master_cycle=0x40000000u*part+(part?0u:1u);rr_md_cart_advance(&g_machine.bus,machine_cart_stamp()); }
+            g_machine.master_cycle=begin;rr_md_cart_advance(&g_machine.bus,machine_cart_stamp());
+            uint32_t writes=rr_md_cart_state()->eeprom.completed_writes;
+            write_byte(0x63+round,0x96);CHECK(rr_md_cart_state()->eeprom.busy_left);
+            CHECK(rr16_frame(0,0));CHECK(g_machine.master_cycle<begin);
+            CHECK(!rr_md_cart_state()->eeprom.busy_left && g_machine.bus.sram[0x63+round]==0x96 && rr_md_cart_state()->eeprom.completed_writes>writes);
+        }
+        rr16_shutdown();printf("{\"passed\":true,\"checks\":%u}\n",checks);return 0;
+    }
     if(!wcscmp(argv[1],L"create")) {
         CHECK(read_byte(0x63)==0xff);write_byte(0x63,0x96);
         CHECK(rr_md_cart_state()->eeprom.busy_left && g_machine.bus.sram[0x63]==0xff);
@@ -76,6 +88,7 @@ static unsigned checks;
         root=Path(temp);state=root/'busy.rrstate';battery=root/'datas/saves/authored.rrsram'
         for mode in ('create','restore'):
             results.append(final_json(run([exe,mode,state,battery])))
+        results.append(final_json(run([exe,'turnover',state,root/'turnover/datas/saves/authored.rrsram'])))
         kind_header=(project/'retro_md_game.h').read_text()
         if '#define RR_MD_EEPROM_KIND 1\n' in kind_header:
             game_battery=root/'game/datas/saves/original.rrsram'
@@ -85,7 +98,7 @@ static unsigned checks;
             assert original[0]['original_game_writes']>0 and original[1]['original_game_writes']==0
             results+=original
     result=dict(passed=True,checks=sum(r['checks'] for r in results),busy_state_fresh_process=True,
-        invalid_phase_rejected_before_mutation=True,battery_rewind=True,reset_preserves_committed=True)
+        write_across_the_clock_turnover=True,invalid_phase_rejected_before_mutation=True,battery_rewind=True,reset_preserves_committed=True)
     if 'original' in locals():result['original_boot_formats_once_and_reuses_save']=original
     (output/'result.json').write_text(json.dumps(result,indent=2)+'\n');return result
 

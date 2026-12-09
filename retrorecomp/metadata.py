@@ -8,21 +8,21 @@ def game_metadata(title: str, light_phaser: bool, standard: str | None = None,
                   system_id: str = 'sms', *, zapper: bool = False, gun_device: str | None = None) -> dict[str, str]:
     if system_id not in system_ids():
         raise ValueError('Unsupported console')
-    if system_id != 'sms' and light_phaser:
+    # The guns a machine takes are a value of its profile (capabilities.guns): a new machine's gun edits nothing here.
+    profile = get_profile(system_id)
+    guns = profile.capabilities.guns
+    if light_phaser and 'light_phaser' not in guns:
         raise ValueError('This console has no Light Phaser')
     controls = 'Mouse (Light Phaser); keyboard/gamepad controls' if light_phaser else 'Keyboard or gamepad'
     if gun_device:
         from .guns16 import LABELS
-        if ((system_id, gun_device) not in (('md', 'menacer'), ('md', 'justifier'), ('snes', 'super_scope'),
-                                             ('snes', 'justifier'))
-                or light_phaser or zapper):
+        if gun_device not in guns or gun_device not in LABELS or light_phaser or zapper:
             raise ValueError('Unsupported console gun')
         controls = f'Mouse ({LABELS[gun_device]}); keyboard/gamepad controls'
     if zapper:
-        if system_id != 'nes':
+        if 'zapper' not in guns:
             raise ValueError('Zapper requires NES')
         controls = 'Mouse (NES Zapper); keyboard/gamepad controls'
-    profile = get_profile(system_id)
     if standard is not None and standard not in profile.video_modes:
         raise ValueError('Unsupported console video standard')
     console_name = profile.name

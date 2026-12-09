@@ -56,7 +56,7 @@ exact game identity**, across all sessions:
 
 | Machine | Most observations | Largest file | Recorder memory |
 | --- | ---: | ---: | ---: |
-| Mega Drive | 65,536 | 2,097,248 bytes (2 MiB) | 2.6 MiB |
+| Mega Drive, Mega-CD, System 24, Nintendo 64 | 65,536 | 2,097,248 bytes (2 MiB) | 2.6 MiB |
 | Every other machine | 4,096 | 131,168 bytes (128.094 KiB) | 152 KiB |
 | Adventure (ScummVM) | none | none | none |
 
@@ -70,12 +70,12 @@ A Mega Drive game can meet far more unknown ROM entries in one walk than 4,096
 | 100 | 3,296 bytes |
 | 1,000 | 32,096 bytes |
 | 4,096 | 131,168 bytes |
-| 9,000 (Mega Drive only) | 288,096 bytes |
-| 65,536 (Mega Drive only) | 2,097,248 bytes |
+| 9,000 (these four only) | 288,096 bytes |
+| 65,536 (these four only) | 2,097,248 bytes |
 
 The file has two versions with the same layout. **Version 1** holds up to 4,096
 observations and is byte for byte what release 1.7.2 wrote. **Version 2** holds
-4,097 to 65,536 and is written only above 4,096, so today by the Mega Drive only
+4,097 to 65,536 and is written only above 4,096, so today by these four only
 (a version 2 file with 4,096 or fewer observations is invalid: each count has one
 form). Readers (the game's recorder and the converter) accept both versions up to
 65,536; the machine's bound applies to what a writer keeps. A 1.7.2 game or
@@ -157,6 +157,7 @@ alone never promotes raw candidates into the qualified shared knowledge snapshot
 | Capcom CPS-1 | Guarded work-RAM 68000 instructions (kind 15) and sound-RAM Z80 variants (kind 16) as private build hints of this conversion only; they are not written into the library. Kind 14 (a program-ROM instruction left interpreted) is recorded and read by nobody: the ROM is swept whole, so no path can change it. Diagnostic only, never shared |
 | Sharp X68000 | Interpreted instruction words (kind 13) reused as memory-word observation variants of the next discovery |
 | Commodore Amiga (and Amiga 1200) | Windows of 16 bytes at an interpreted 68000 / 68EC020 instruction in RAM (kind 22), as build hints of this conversion: not written into the library's observations. From 1.7.9 the first instruction of each window, once a conversion that passed made it native, joins the player's shared path record when it sits in the install (the owner's decision of 16 November 2026, [AMIGA.md](AMIGA.md#shared-paths-175)); code the game unpacked stays private. The first instruction of a window ran and counts as `native_learned`. The instructions a walk finds after it count as `native_walked`, because a walk can reach bytes the game never ran. Each keeps the same guard. The Kickstart is not recorded |
+| Nintendo 64 | The straight runs of VR4300 code the interpreter started beside the native blocks, in RDRAM (KSEG0) or TLB-mapped code (kind 25: four words a record, with the run's length and a fold of its words, so that a cut or damaged run is left out), as build hints of this conversion: not written into the library's observations, never shared. Written: the runs that make all but 0.5 % of what the session interpreted (or but 0.01 % of all it ran), and only those that ran eight times or more; up to 65,536 records (2 MiB) a game. These are the game's own instructions, up to hundreds of kilobytes: the file stays private like every other |
 | MSX, MSX2, MSX2+, ZX Spectrum, SG-1000, ColecoVision, Amstrad CPC | Nothing. Their kinds are reserved (26 and 27 for the MSX family, 28 to 31 for the four others, in `native/runtime_feedback.h`), but their games never start the recorder: the F12 row stays OFF and no file is written. What these machines learn comes from the conversion's own routes (the four bytes of each window the interpreter ran, `native.patterns`, translated with the same byte guard), and, on a machine that shares paths, from the path record |
 
 The file is a **candidate source**, not proof of correct execution. Input sizes,

@@ -13,10 +13,13 @@ import struct
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from retrorecomp.netplay import LockstepDriver, RollbackDriver, Settings, driver_for, input_records as wire
 from retrorecomp.netplay import control, lockstep, rollback, scripted_inputs, seat_map, session_pipe as pipe
 from retrorecomp.netplay.launch import Refusal, launch_settings
+from retrorecomp.netplay.room_worker import RoomWorker
+from retrorecomp.systems import ALL_PROFILES
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / 'retrorecomp' / 'netplay'
@@ -840,6 +843,44 @@ class LaunchTierTests(unittest.TestCase):
         self.assertEqual(rollback.choose_tier('auto', [hello_of(pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT | pipe.CAP_DRIVEN)]),
                          rollback.DEFAULT_PREDICTION)
 
+    def test_automatic_follows_a_profile_that_says_the_delay_tier_and_the_host_can_still_force_rollback(self):
+        self.assertEqual(rollback.choose_tier('auto', [SNAP, SNAP], rolls=False), 0)
+        self.assertEqual(rollback.choose_tier('auto', [SNAP, SNAP], rolls=True), rollback.DEFAULT_PREDICTION)
+        self.assertEqual(rollback.choose_tier('rollback', [SNAP], 3, rolls=False), 3)       # a check between two PCs
+        self.assertEqual(rollback.choose_tier('delay', [SNAP], rolls=False), 0)
+        self.assertIsInstance(rollback.choose_tier('rollback', [PLAIN], rolls=False), Refusal)
+        for profile in ALL_PROFILES:
+            self.assertIs(seat_map.rolls_back(profile.id), profile.netplay_rollback, profile.id)
+        self.assertFalse(seat_map.rolls_back('psx') or seat_map.rolls_back('n64') or seat_map.rolls_back('gba'))
+        self.assertTrue(seat_map.rolls_back('nes') and seat_map.rolls_back(None) and seat_map.rolls_back('no such machine'))
+
+    def test_a_launch_while_a_match_runs_is_refused_before_a_second_game_opens(self):
+        """Arthur, 7 Dec 2026: a second launch opened a grey window beside the running game; it is refused first."""
+        import threading
+        import types
+        room = RoomWorker.__new__(RoomWorker)
+        room.lock, room.match, room.pending, said = threading.Lock(), object(), None, []
+        room.emit = said.append
+        room._kept_open = lambda *args: False
+        room.room = types.SimpleNamespace(lobby=types.SimpleNamespace(game=None, sharing='per_player', seat_limit=lambda: 2),
+                                          lobby_can_launch=lambda *args: None)
+
+        def no_game(*args, **kwargs):
+            raise AssertionError('a second game was opened')
+        room._open_game = room._decide_tier = no_game
+        room._lobby_launch({'game': {'exe': 'C:/games/Contra.exe'}, 'settings': {}})
+        self.assertEqual(said, [{'event': 'launch_error', 'detail': 'a match is already running'}])
+
+    def test_the_room_asks_the_profile_of_the_machine_it_launches(self):
+        class Game:
+            def hold(self): pass
+            def wait_hello(self, timeout): return SNAP
+        room = RoomWorker.__new__(RoomWorker)
+        room._open_game = lambda game: Game()
+        self.assertEqual(room._decide_tier({}, {}, 'nes')[1], rollback.DEFAULT_PREDICTION)
+        self.assertEqual(room._decide_tier({}, {}, 'psx')[1], 0)                            # the same HELLO, another machine's word
+        self.assertEqual(room._decide_tier({}, {'tier': 'rollback', 'rollback': 2}, 'psx')[1], 2)
+
     def test_the_host_can_override_the_decision_and_a_forced_rollback_is_refused_with_a_reason_when_a_game_cannot(self):
         self.assertEqual(rollback.choose_tier('delay', [SNAP, SNAP]), 0)
         self.assertEqual(rollback.choose_tier('rollback', [SNAP, SNAP], 6), 6)
@@ -855,6 +896,10 @@ class LaunchTierTests(unittest.TestCase):
     def test_a_game_without_snapshots_refuses_a_launch_that_says_rollback_and_says_why(self):
         game = SteppedGame(caps=pipe.CAP_DIGEST, bound=0)
         driver = driver_for(game, PongLink(), Settings(seat=1, seats=2, rollback=4, rollback_required=True, packet_rate=1e9))
+        # The stepped game never closes: the driver would wait the whole CLOSE_WITHIN (12 s) for it before it ends.
+        closing = patch.object(lockstep, 'CLOSE_WITHIN', 0.5)
+        closing.start()
+        self.addCleanup(closing.stop)
         driver.start()
         try:
             self.assertTrue(driver.wait_for(lambda seen: seen.outcome is not None, 10), driver.snapshot())

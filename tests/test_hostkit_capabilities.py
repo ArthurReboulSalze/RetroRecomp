@@ -33,11 +33,15 @@ class DefaultsOffTests(unittest.TestCase):
     """Every new field is off when an adapter leaves it out: none of today's adapters declares one."""
 
     def test_no_adapter_of_today_declares_the_new_fields(self):
-        fields = ('.analog_sticks', '.script_axes', '.trigger_buttons', '.gfx_options', '.gfx_option_count', '.gfx_apply', '.pixel_pitch',
+        fields = ('.analog_sticks', '.script_axes', '.gfx_options', '.gfx_option_count', '.gfx_apply', '.pixel_pitch',
                   '.rumble', '.host_media', '.media_count', '.media_current', '.media_select')
         # The 3D machines are the ones that declare them (decision D14); every other adapter leaves them out.
-        declaring = {'rrhk_n64.inc': ('.analog_sticks', '.trigger_buttons', '.gfx_options', '.gfx_option_count', '.gfx_apply',
-                                      '.pixel_pitch', '.rumble')}
+        declaring = {'rrhk_n64.inc': ('.analog_sticks', '.gfx_options', '.gfx_option_count', '.gfx_apply',
+                                      '.pixel_pitch', '.rumble'),
+                     # The arcade player: a set with a wheel, a stick or a dial reads the two sticks; every other set declares none (the value is 0).
+                     'rrhk_arcade.c': ('.analog_sticks',),
+                     # The CD-i: the left stick moves the pointer in proportion (rrhk_pad_axes in its run_frame), as the player's thumbstick does.
+                     'rrhk_cdi.c': ('.analog_sticks',)}
         # The PlayStation, for which they were made, declares them (tests/test_psx_adapter.py checks its table).
         for path in (KIT / 'adapters').iterdir():
             if path.name == 'rrhk_psx.c':
@@ -61,20 +65,24 @@ class DefaultsOffTests(unittest.TestCase):
         self.assertIn('if (m->gfx_option_count > 0) rrhk_gfx_start(', main)
         options = (KIT / 'shell/rrhk_options.c').read_text(encoding='utf-8')
         self.assertIn('if (m->rumble) rrhk_option_row(', options)
-        # Twenty actions; a page of up to fifteen rows (every machine of 1.6.9) never scrolls; a trigger binding on every machine (1.7.5).
+        # Twenty actions; a page of up to fourteen rows never scrolls, and its two last lines stay in the panel; a trigger binding on every machine (1.7.5).
         self.assertIn('#define RRHK_MAX_ACTIONS 20', (KIT / 'hostkit.h').read_text(encoding='utf-8'))
         menu = (KIT / 'shell/rrhk_menu.c').read_text(encoding='utf-8')
-        self.assertIn('enum { PAGE_ROWS = 15 };', menu)
+        self.assertIn('enum { PAGE_ROWS = 14 };', menu)
+        line = {name: int(value) for name, value in re.findall(r'#define RR_MENU_(FIRST_LINE|LINE|HINT_LINE|LAST_LINE) (\d+)',
+                                                              (ROOT / 'native/retro_menu.h').read_text(encoding='utf-8'))}
+        self.assertLessEqual(line['FIRST_LINE'] + 14 * line['LINE'], line['HINT_LINE'])
         self.assertIn('if (rows <= PAGE_ROWS) return page_first = 0;', menu)
         self.assertIn('if (button != RRHK_PAD_LEFT_TRIGGER && button != RRHK_PAD_RIGHT_TRIGGER) return false;', input_c)
         self.assertIn('bool rrhk_trigger_bound(int side) {', input_c)
         self.assertIn('value == RRHK_PAD_LEFT_TRIGGER || value == RRHK_PAD_RIGHT_TRIGGER || RRHK_PAD_IS_STICK(value)))', input_c)
-        self.assertNotIn('m->trigger_buttons', input_c)
-        # The trigger values are fixed, outside SDL's buttons; an options page of fourteen rows or fewer is handed over whole.
+        # The trigger values are fixed, outside SDL's buttons; the options list (D57) shows thirteen lines above the hint line.
         header = (KIT / 'hostkit.h').read_text(encoding='utf-8')
         self.assertIn('#define RRHK_PAD_LEFT_TRIGGER ((SDL_GameControllerButton)64)', header)
         self.assertIn('#define RRHK_PAD_RIGHT_TRIGGER ((SDL_GameControllerButton)65)', header)
-        self.assertIn('if (all.count <= RRHK_OPTION_WINDOW) {', options)
+        self.assertIn('enum { OPTION_SHOWN = 13 };', options)
+        body = int(re.search(r'#define RRHK_TITLE_BODY (\d+)', (KIT / 'hostkit_internal.h').read_text(encoding='utf-8'))[1])
+        self.assertLessEqual(body + 13 * line['LINE'], line['HINT_LINE'])
     def test_the_new_strings_are_in_every_locale_and_the_game_catalogue(self):
         import json
         keys = ('Stick dead zone: %s', 'Vibration: %s', 'Retro-Recomp - Graphics', 'Filter: %s', 'Restore defaults',

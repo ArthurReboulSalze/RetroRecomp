@@ -8,6 +8,7 @@
 #include "retro_console16.h"
 #include "console16_state.h"
 #include "retro_menu.h"
+#include "display_settings.h"
 #include "hostkit/hostkit.h"
 #ifndef RR_MD_PLAYERS
 #define RR_MD_PLAYERS 2
@@ -136,6 +137,28 @@ void rr16_md_side_effects(bool allowed);
 size_t rr16_md_snap_bound(void);
 size_t rr16_md_snap_save(void *buffer, size_t capacity);
 bool rr16_md_snap_load(const void *buffer, size_t size);
+/* A player who joins a match that runs starts from the quick state's portable form (md_backend.c): the snapshot above keeps
+ * this process's fiber stacks and host pointers. */
+size_t rr16_md_image_bound(void);
+size_t rr16_md_image_save(void *buffer, size_t capacity);
+bool rr16_md_image_load(const void *buffer, size_t size);
+/* Precision mode (G10): the per-pixel picture and the sound CPU's immediate rendezvous (md_backend.c), from the next frame where
+ * nothing is deferred. Kept per game under [<section>.Runtime] precision; the kit's contract: -1 reads, 0/1 sets and saves (the
+ * row), 2/3 sets 0/1 for a match only (the host's value, sent to every seat), never saved. */
+bool rr16_md_precision(int set);
+static RrhkUi *preferences;
+static void settings_loaded(RrhkUi *ui) {
+    preferences = ui;
+    rr16_md_precision(rr_ini_int(RR16_SECTION L".Runtime", L"precision", rr16_md_precision(-1) ? 1 : 0, ui->ini_file) == 1);
+}
+static bool precision(int set) {
+    if (set < 0) return rr16_md_precision(-1);
+    const bool on = rr16_md_precision(set & 1);
+    if (set < 2 && preferences && !(rrhk_write_ready() &&
+        rr_display_save(preferences->ini_file, preferences->data_dir, RR16_SECTION L".Runtime", L"precision", on ? 1 : 0)))
+        snprintf(preferences->status, sizeof preferences->status, "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
+    return on;
+}
 static void pointer_input(int player, RrhkPointer p) {
     /* Player 1 is the second Konami Justifier: the shell reads it only in a game with two guns. */
     rr16_gun_input((Rr16GunInput){.x = p.x, .y = p.y, .fire = p.fire, .aux = p.aux, .secondary = p.secondary,
@@ -169,17 +192,19 @@ const RrhkMachine *rrhk_adapter(void) {
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .pointer_input = pointer_input,
             .digest = rr16_md_digest, .side_effects = rr16_md_side_effects,
+            .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr16_md_snap_bound, .snap_save = rr16_md_snap_save,
             .snap_load = rr16_md_snap_load,
+            .image_bound = rr16_md_image_bound, .image_save = rr16_md_image_save, .image_load = rr16_md_image_load,
             .session_save = rr16_md_session_save, .session_save_put = rr16_md_session_save_put,
             .session_save_commit = rr16_md_session_save_commit,
             .session_begin = session_begin,
-            .page = RR16_GUN ? &rrhk_pointer_page : NULL,
+            .wheel = RRHK_WHEEL_PLUGGED, .page = RR16_GUN ? &rrhk_pointer_page : NULL,
             /* the Konami Justifier has a trigger and Start: its second control is the shot off the screen (the shell's) */
             .pointer_trigger_only = RR16_GUN == RR_GUN_JUSTIFIER, .pointer_optional = RR16_GUN_OPTIONAL != 0,
             .help_controls = help_controls, .timing_report = timing_report,
             .sound_ready = sound_ready, .audio_reopen = audio_reopen, .audio_device_id = audio_device_id,
-            .audio_ratio = rr_md_audio_base,
+            .audio_ratio = rr_md_audio_base, .precision = precision, .settings_loaded = settings_loaded,
         };
     }
     return &machine;

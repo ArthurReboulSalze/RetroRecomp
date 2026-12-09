@@ -52,7 +52,20 @@ MESSAGES = (control.Roster(65535, control.PHASE_PLAYING, 4, 9, (control.Player(0
             control.Roster(5, control.PHASE_LOBBY, 3, 3, (control.Player(0, 'a', False, False, control.CHECK_SAME),
                                                           control.Player(1, 'b', False, False, control.CHECK_NO_REPORT),
                                                           control.Player(2, 'c', False, False, control.CHECK_REBUILT)), 0))
-FROM_GUEST = (control.Say, control.Ready, control.Answer)
+LATE = control.Launch(7, 1, 2, 2, 60, 3, 'nes', bytes(range(32)), bytes([9]) * 32, ('Arthur', 'Zoé'), 'speed=1', 0, 4)
+MESSAGES += (                                                                       # lobby 7: a match that runs takes a member
+    control.Roster(6, control.PHASE_PLAYING, 4, 3, (control.Player(0, 'a', True, True, control.CHECK_SAME),
+                                                    control.Player(1, 'b', False, True, control.CHECK_SAME),
+                                                    control.Player(4, 'Zoé', False, False, control.CHECK_SAME, control.ROLE_WAITING,
+                                                                   control.ASK_PLAY),
+                                                    control.Player(11, 'w', False, False, control.CHECK_SAME,
+                                                                   control.ROLE_WATCHING)), 0, 2),
+    control.Ask(control.ASK_PLAY), control.Ask(control.ASK_NONE),
+    control.LaunchLate(LATE, 120, 0x5eed_1234_abcd_0042, False, (0, 0, (0, 0))),
+    control.LaunchLate(control.Launch(8, 3, 2, 1, 60, 3, 'nes', bytes(32), bytes(32), ('a', 'b'), '', 2, 0), 4000, 1, True,
+                       (2, 1, (0x10, 0))),
+    control.StateHead(5000, bytes(range(32))), control.StateData(4000, b'x' * control.STATE_CHUNK))
+FROM_GUEST = (control.Say, control.Ready, control.Answer, control.Ask)
 
 
 class WireTests(unittest.TestCase):
@@ -111,7 +124,26 @@ class WireTests(unittest.TestCase):
                               (control.ROSTER, bytes(roster[:12]) + bytes([control.CHECK_REBUILT + 1]) + bytes(roster[13:]))]:
             with self.assertRaises(control.FrameError, msg=(kind, payload)):
                 control.decode(kind, payload)
-        self.assertEqual(set(good), set(range(control.ROSTER, control.ANSWER + 1)))
+        self.assertEqual(set(good), set(range(control.ROSTER, control.ANSWER + 1)) | {
+            control.LAUNCH_LATE, control.STATE_HEAD, control.STATE_DATA, control.ASK})
+        late = control.encode(MESSAGES[-4])[1]
+        players = control.encode(MESSAGES[15])[1]
+        for kind, payload in [(control.ASK, b''), (control.ASK, b''), (control.STATE_HEAD, struct.pack('<I', 0) + bytes(32)),
+                              (control.STATE_HEAD, struct.pack('<I', control.MAX_STATE + 1) + bytes(32)),
+                              (control.STATE_DATA, struct.pack('<I', 0)), (control.STATE_DATA, struct.pack('<I', 0) + b'x' * 1001),
+                              (control.LAUNCH_LATE, late[:-1]), (control.LAUNCH_LATE, late + b'x'),
+                              (control.LAUNCH_LATE, late[:4] + b'' + late[5:]),                 # a seat beyond the seats, not watching
+                              (control.ROSTER, players[:-1] + b''),                            # more vacant seats than there are
+                              (control.ROSTER, players[:13] + b'' + players[14:])]:            # a role that is not one
+            with self.assertRaises(control.FrameError, msg=(kind, payload)):
+                control.decode(kind, payload)
+        for message in (control.LaunchLate(LATE, 0, 1, False, (0, 0, (0, 0))),                    # the image's frame is never 0
+                        control.LaunchLate(LATE, 5, 1, True, (0, 0, (0, 0))),                     # seat 1 is a seat, not a spectator's id
+                        control.LaunchLate(LATE, 5, 1, False, (0, 0, (0,))),                      # one previous control per seat
+                        control.Roster(0, 0, 0, 0, tuple(control.Player(n, 'x') for n in range(13))),
+                        control.Chat(12, 'a', 'x'), control.Welcome(1, 5)):
+            with self.assertRaises(ValueError, msg=message):
+                control.encode(message)
 
     def test_mutated_payloads_are_a_frame_error_or_the_same_message_never_another_exception(self):
         rng = random.Random(20261117)
@@ -225,8 +257,40 @@ class HostLobbyTests(unittest.TestCase):
         self.assertIsNone(sends(tick)[0].to)                                 # every guest
         self.assertEqual(room.tick(1.0), [])                                 # nothing changed: nothing sent
         self.assertEqual(room.joined(1, 'Again', 2.0), [])                   # a guest id the lobby has
-        full = joined(HostLobby('a', 3), 5)
-        self.assertEqual(len(sends(full, control.Roster)), 2)                # a room of three seats takes two guests
+        full = joined(HostLobby('a', 3), 13)
+        # a room of three seats takes two guests who may play and MAX_WATCHERS more (lobby 7: they may only watch)
+        self.assertEqual(len(sends(full, control.Roster)), 2 + control.MAX_WATCHERS)
+
+    def test_a_member_who_arrives_during_a_match_waits_asks_and_is_let_in_only_by_the_host(self):
+        room = HostLobby('Arthur', 3)
+        room.select(game(), 0.0)
+        room.joined(1, 'Nadia', 0.0)
+        room.on_message(1, control.Answer(room.ident, control.CHECK_SAME, 0, (1, 0, 0)), 0.1)
+        room.begin([1], 7, vacant=1)
+        room.playing()
+        room.joined(2, 'Karl', 1.0)                                          # arrives while the match runs
+        players = {player.guest: player for player in room.roster().players}
+        self.assertEqual((players[1].role, players[2].role, room.roster().vacant), (control.ROLE_NONE, control.ROLE_WAITING, 1))
+        # its library's answer counts during the match (the host must know it has the game); a seated one's does not
+        self.assertTrue(room.on_message(2, control.Answer(room.ident, control.CHECK_SAME, 0, (1, 0, 0)), 1.1))
+        self.assertEqual(room.on_message(1, control.Answer(room.ident, control.CHECK_OTHER, 0, (1, 0, 0)), 1.1), [])
+        asked = room.on_message(2, control.Ask(control.ASK_PLAY), 1.2)
+        self.assertEqual(asked[0].data, {'event': 'lobby_ask', 'guest': 2, 'name': 'Karl', 'want': 'play'})
+        self.assertEqual(room.on_message(2, control.Ask(control.ASK_PLAY), 1.3), [])        # said once
+        self.assertEqual(room.on_message(1, control.Ask(control.ASK_WATCH), 1.3), [])       # a seated player asks nothing
+        self.assertEqual(room.roster().players[2].role, control.ROLE_WAITING)              # asking changes nothing by itself
+        room.letting_in(2)
+        self.assertEqual((room.roster().players[2].role, room.roster().players[2].asked), (control.ROLE_JOINING, control.ASK_NONE))
+        room.late_back(2)                                                    # the join did not end
+        self.assertEqual(room.roster().players[2].role, control.ROLE_WAITING)
+        room.letting_in(2)
+        room.late_joined(2)
+        self.assertEqual((room.roster().players[2].in_match, room.roster().players[2].role, room.roster().vacant),
+                         (True, control.ROLE_NONE, 0))
+        room.finished(7, 'ended')
+        self.assertTrue(all(player.role == control.ROLE_NONE and not player.in_match for player in room.roster().players))
+        self.assertEqual(room.roster().vacant, 0)
+        self.assertEqual(room.on_message(2, control.Ask(control.ASK_PLAY), 9.0), [])       # nothing to ask in the lobby
 
     def test_the_roster_goes_out_at_most_ten_times_a_second(self):
         room = self.room(2)
@@ -403,6 +467,74 @@ class HostLobbyTests(unittest.TestCase):
                          'same game, other version (reconvert: firmware, no simulation identity)')
 
 
+class LateReviewLobbyTests(unittest.TestCase):
+    """The review of dba06bb8 on the lobby's side: who may be let in (S2), who a relaunch seats (S4), another lobby version
+    (S7), the seat mapper's holder (N5), ASK's rate (N6), a HELLO's image bound (N7)."""
+
+    def running(self) -> HostLobby:
+        room = HostLobby('Arthur', 6)
+        room.select(game(seats_max=4), 0.0)
+        room.joined(1, 'Nadia', 0.0)
+        room.on_message(1, control.Answer(room.ident, control.CHECK_SAME, 0, (1, 0, 0)), 0.1)
+        room.begin([1], 7, vacant=2)
+        room.playing()
+        for guest, name, check in ((2, 'Karl', control.CHECK_SAME), (3, 'Zoé', control.CHECK_OTHER),
+                                   (4, 'Hélène', control.CHECK_SAME)):
+            room.joined(guest, name, 1.0)
+            room.on_message(guest, control.Answer(room.ident, check, 0, (1, 0, 0)), 1.1)
+        return room
+
+    def test_only_a_member_that_holds_the_same_game_may_be_let_in(self):
+        room = self.running()
+        self.assertEqual([room.holds_the_game(guest) for guest in (1, 2, 3, 4, 9)], [True, True, False, True, False])
+
+    def test_a_relaunch_seats_the_players_of_the_match_that_ended_and_nobody_else(self):
+        room = self.running()
+        room.letting_in(2)
+        room.late_joined(2)                         # Karl was let in and played
+        room.letting_in(4)
+        room.late_watching(4)                       # Hélène watched
+        self.assertEqual(room.seated(), (1, 2))
+        room.finished(7, 'relaunch')
+        plan = room.plan_launch(False, True, only=(1, 2))
+        self.assertEqual(plan.guests, (1, 2))
+        self.assertIn((4, 'Hélène', 'was not playing in the match that ended'), plan.left_out)
+        self.assertIn(4, room.plan_launch(False, True).guests)              # a launch of the host's own seats her again
+
+    def test_a_roster_of_another_lobby_version_says_update_both_pcs(self):
+        from retrorecomp.netplay import lan_transport
+        roster = bytearray(control.encode(MESSAGES[0])[1])
+        for version in (control.LOBBY_VERSION - 1, control.LOBBY_VERSION + 1):
+            roster[0] = version
+            with self.assertRaises(control.OtherVersion):
+                control.decode(control.ROSTER, bytes(roster))
+        self.assertEqual(lan_transport.room_code(lan_transport.REJECTIONS[control.REJECT_VERSION]), 'other_version')
+
+    def test_a_late_launch_names_a_holder_among_its_own_seats(self):
+        late = control.LaunchLate(LATE, 120, 1, False, (0, 1, (0, 0)))
+        payload = bytearray(control.encode(late)[1])
+        self.assertEqual(control.decode(control.LAUNCH_LATE, bytes(payload)), late)
+        payload[-5] = 2                                                     # holder 3 of a two-seat match
+        with self.assertRaises(control.FrameError):
+            control.decode(control.LAUNCH_LATE, bytes(payload))
+
+    def test_asking_is_limited_as_a_ready_flag_is(self):
+        room = self.running()
+        heard = [room.on_message(2, control.Ask(control.ASK_PLAY if step % 2 == 0 else control.ASK_NONE), 2.0 + step * 0.01)
+                 for step in range(20)]
+        self.assertEqual(sum(1 for events in heard if events), lobby.READY_CHANGES)
+
+    def test_a_hello_whose_image_passes_the_cap_still_plays(self):
+        from retrorecomp.netplay import session_pipe as pipe
+        name = b'BIGSTATE'
+        payload = (struct.pack('<HBBIIB', pipe.ABI, 2, pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT, 64, 60000, len(name)) + name
+                   + struct.pack('<HIBI', 0, 0, 0, pipe.MAX_STATE + 1))
+        hello = pipe.parse_hello(payload)
+        self.assertEqual(hello.image_bound, pipe.MAX_STATE + 1)              # the driver refuses its joins, nothing more
+        with self.assertRaises(pipe.Broken):
+            pipe.parse_hello(payload[:-4] + struct.pack('<I', 0))
+
+
 class GuestLobbyTests(unittest.TestCase):
     def test_a_guest_follows_the_host_and_asks_its_library_for_each_pick(self):
         guest = GuestLobby('Nadia')
@@ -524,7 +656,9 @@ class CheckTests(unittest.TestCase):
         # The per-machine facts are the profiles' (`SystemProfile.netplay_*`, 17 Nov 2026), read through lobby_check.
         portable = {profile.id for profile in ALL_PROFILES if lobby_check.portable(profile.id)}
         self.assertEqual(portable, {'nes', 'md', 'sms'})                       # the machines whose mixed-build gate passed
-        self.assertEqual({profile.id for profile in ALL_PROFILES if lobby_check.session_capable(profile.id)},
+        # The machines published in 1.12.0: one in development declares its sessions when they are proven on one PC, and joins when it is offered.
+        from retrorecomp import compatibility
+        self.assertEqual({machine for machine in compatibility.load()['1.12.0'] if lobby_check.session_capable(machine)},
                          {'nes', 'md', 'sms', 'gg', 'gb', 'snes', 'cps1', 'cps2', 'msx', 'msx2', 'msx2plus', 'pce', 'pcecd', 'atarist', 'psx',
                           'ng', 'n64', 'gba', 'amiga', 'a1200', 'x68', 'sg1000', 'coleco', 'cpc', 'zxs', 'gbc'})
         self.assertTrue(all(1 <= lobby_check.machine_seats(profile.id) <= control.MAX_SEATS for profile in ALL_PROFILES))
@@ -571,6 +705,35 @@ class CheckTests(unittest.TestCase):
         del removed['simulation_identity']
         self.assertIn('reconvert', lobby_check.game_from_report(removed, 't').reason)
         self.assertIsNotNone(lobby_check.game_from_report(report(sources=None, identity=False), 't').game)          # portable: no sources needed
+
+    def test_lobby_8_the_run_options_travel_in_clear_and_name_what_differs(self):
+        """Arthur, 7 Dec 2026: « Standard vidéo : PAL ici, NTSC chez l'hôte » instead of a bare « (options) »."""
+        host = host_pick(options={'standard': 'ntsc', 'x68_ram': 2})
+        self.assertEqual(host.run_options, '{"standard":"ntsc","x68_ram":2}')
+        self.assertEqual(control.LOBBY_VERSION, 8)
+        for message in (control.Select(3, host), control.Answer(3, control.CHECK_OTHER, lobby_check.R_OPTIONS, (1, 15, 0),
+                                                                '{"standard":"pal","x68_ram":2}')):
+            kind, payload = control.encode(message)
+            self.assertEqual(control.decode(kind, payload), message)
+        self.assertEqual(lobby.game_from_dict(lobby.game_dict(host)), host)
+        self.assertEqual(lobby_check.option_differences(host.run_options, '{"standard":"pal","x68_ram":2}'),
+                         [('standard', 'pal', 'ntsc')])
+        self.assertEqual(lobby_check.option_differences(host.run_options, ''), [])            # a converter before lobby 8
+        self.assertEqual(lobby_check.option_differences('{"a":1}', '{"b":null}'), [('a', None, 1)])
+        # what the wire refuses: not ASCII, not a record, too long
+        for bad in ('{"standard":"\u00e9"}'.encode().decode('unicode_escape'), '[1, 2]', 'x' * 300, '{'):
+            with self.assertRaises(ValueError, msg=bad):
+                control.encode(control.Answer(3, control.CHECK_OTHER, 0, (1, 15, 0), bad))
+        too_long = {f'option_{number}': 'x' * 20 for number in range(20)}
+        self.assertEqual(host_pick(options=too_long).run_options, '')                          # does not fit: not sent
+
+    def test_a_guest_answers_with_its_export_s_options_and_the_one_it_compared(self):
+        mine = Scratch(self)
+        mine.add(report(options={'standard': 'pal'}))
+        answer = mine.library().check(host_pick(options={'standard': 'ntsc'}))
+        self.assertEqual((answer.status, answer.reasons), (control.CHECK_OTHER, lobby_check.R_OPTIONS))
+        self.assertEqual(answer.run_options, '{"standard":"pal"}')
+        self.assertIsNotNone(answer.entry)
 
     def test_compare_names_what_differs_and_the_learned_paths_only_where_they_count(self):
         host = host_pick()
@@ -704,7 +867,11 @@ class CheckTests(unittest.TestCase):
         Path(broken.report).write_text('{not json', encoding='utf-8')
         self.assertEqual(mine.library().check(host_pick()).reasons, lobby_check.R_NO_IDENTITY)
         Path(broken.report).write_bytes(b'[]')
-        self.assertEqual(len(mine.library().hostable()), 0)
+        # an export of an earlier version is listed for the host's pick, to reconvert (Arthur, 7 Dec 2026); the broken one is not
+        listed = mine.library().hostable()
+        self.assertEqual([(entry.title, type(picked).__name__, picked.seats_max) for entry, picked in listed],
+                         [('Battletoads', 'Stale', 2)])
+        self.assertTrue(listed[0][1].stale)
 
     def test_the_host_can_pick_what_has_an_identity_and_a_second_player_or_a_handheld(self):
         mine = Scratch(self)
@@ -759,7 +926,8 @@ class ModelTests(unittest.TestCase):
                       {'event': 'something_new'}, 'not an event'):
             model.apply(event)
         self.assertEqual((model.room, model.address, model.selection, model.phase, model.version), ('open', ('127.0.0.1', 5000), 2, 'lobby', 13))
-        self.assertEqual(model.checks, {1: {'name': 'Nadia', 'status': 'same', 'reasons': 0, 'version': [1, 7, 9], 'text': 'same game'}})    # an old pick's answer is not shown
+        self.assertEqual(model.checks, {1: {'name': 'Nadia', 'status': 'same', 'reasons': 0, 'version': [1, 7, 9], 'text': 'same game',
+                                            'run_options': None}})      # an event without them (lobby 7's) reads None    # an old pick's answer is not shown
         self.assertEqual(list(model.chat), [{'sender': 1, 'name': 'Nadia', 'text': 'hi', 'ascii': 'hi', 'phrase': 0}])
         self.assertEqual((model.last_launch['names'], model.last_back, model.matches[0]['outcome'], model.errors[0]['detail']),
                          (['Arthur', 'Nadia'], {'match_id': 1, 'reason': 'ended'}, 'ended', 'busy'))
@@ -783,7 +951,8 @@ class ControllerTests(unittest.TestCase):
         controller.attach(worker)
         pick = host_pick()
         controller._check({'selection': 4, 'game': lobby.game_dict(pick)})
-        self.assertEqual(worker.calls, [('lobby_answer', {'selection': 4, 'status': control.CHECK_SAME, 'reasons': 0, 'version': [1, 7, 9]})])
+        self.assertEqual(worker.calls, [('lobby_answer', {'selection': 4, 'status': control.CHECK_SAME, 'reasons': 0, 'version': [1, 7, 9],
+                                                          'run_options': '{"standard_override":null}'})])     # lobby 8: in clear
         request = {'machine': 'nes', 'rom': SHA, 'stamp': pick.digest().hex(), 'match_id': 7}
         self.assertEqual(controller.resolve(request)['game'], {'exe': found.executable, 'cwd': str(Path(found.executable).parent)})
         self.assertEqual(controller.resolve(request)['match_id'], 7)
@@ -792,7 +961,8 @@ class ControllerTests(unittest.TestCase):
         # the pick changes to a version this PC does not have: no executable is kept, and the launch is refused
         other = host_pick(version='1.7.8')
         controller._check({'selection': 5, 'game': lobby.game_dict(other)})
-        self.assertEqual(worker.calls[-1][1], {'selection': 5, 'status': control.CHECK_OTHER, 'reasons': lobby_check.R_CONVERTER, 'version': [1, 7, 9]})
+        self.assertEqual(worker.calls[-1][1], {'selection': 5, 'status': control.CHECK_OTHER, 'reasons': lobby_check.R_CONVERTER, 'version': [1, 7, 9],
+                                               'run_options': '{"standard_override":null}'})
         self.assertEqual(controller.answers[-1]['text'], 'same game, other version (reconvert: converter version)')
         self.assertEqual(controller.resolve({**request, 'stamp': other.digest().hex()})['call'], 'launch_refused')
 

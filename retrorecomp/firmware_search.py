@@ -157,6 +157,12 @@ def _pcecd(path: Path) -> list:
     return [('pcecd_system_card', f'{card.name} {card.version} ({card.region.upper()})', (0 if card.checked == 'engine' else 1,), card.sha256)]
 
 
+def _cdi(path: Path) -> list:
+    from . import cdi_rom
+    best = cdi_rom.scan(path)[0]
+    return [('cdi_player_rom', best.known.model, (cdi_rom.KNOWN.index(best.known),), best.sha256)]
+
+
 def _kickstart(path: Path) -> list:
     from .amiga_kickstart import scan
     found = []
@@ -264,13 +270,20 @@ def _coleco(path: Path) -> list:
     return [('coleco_bios', found[0], (0,), found[1])] if found else []
 
 
+def _megacd(path: Path) -> list:
+    """The Mega-CD BIOS of a zone, by the SHA-1 the converter knows (megacd_bios.identify)."""
+    from . import megacd_bios
+    bios = megacd_bios.identify(path)
+    return [('megacd_bios', f'{megacd_bios.REGIONS[bios.region]} Mega-CD BIOS {bios.known.version}', (0 if bios.known.checked == 'gate' else 1,), bios.sha256)]
+
+
 def _sizes(*sizes) -> Callable[[int, str], bool]:
     wanted = frozenset(sizes)
     return lambda size, suffix: size in wanted
 
 
 def _checks() -> dict:
-    from . import amiga_kickstart, atarist_tos, cps1_qsound, gba, pcecd_card, psx_bios, x68000_media
+    from . import amiga_kickstart, atarist_tos, cdi_rom, cps1_qsound, gba, megacd_bios, pcecd_card, psx_bios, x68000_media
     return {
         'neogeo': Check(lambda size, suffix: suffix == '.zip', _neogeo),
         'qsound': Check(lambda size, suffix: (suffix == '.zip' and size <= cps1_qsound.MAX_ARCHIVE) or size == cps1_qsound.SIZE,
@@ -278,6 +291,8 @@ def _checks() -> dict:
         'gba': Check(_sizes(gba.BIOS_BYTES), _gba),
         'psx': Check(_sizes(psx_bios.BIOS_BYTES), _psx),
         'pcecd': Check(_sizes(pcecd_card.CARD_BYTES), _pcecd),
+        'cdi': Check(lambda size, suffix: (suffix == '.zip' and size <= cdi_rom.MAX_ARCHIVE) or size == cdi_rom.ROM_BYTES, _cdi),
+        'megacd': Check(_sizes(megacd_bios.BIOS_BYTES), _megacd),
         'kickstart': Check(_sizes(*amiga_kickstart.CANDIDATE_SIZES), _kickstart),
         'tos': Check(_sizes(atarist_tos.TOS_SIZE), _tos),
         'x68000': Check(_sizes(x68000_media.IPL_BYTES, x68000_media.CGROM_BYTES), _x68000),
@@ -300,6 +315,8 @@ RECOGNISERS = {
     'gba_bios': Recogniser(CHECKS['gba'], 'gba.bios_status: size and SHA-1 of the supported image'),
     'psx_bios': Recogniser(CHECKS['psx'], 'psx_bios.identify: the SHA-1 table of the retail images', target='folder'),
     'pcecd_system_card': Recogniser(CHECKS['pcecd'], 'pcecd_card.identify: the SHA-1 table of the known System Cards'),
+    'cdi_player_rom': Recogniser(CHECKS['cdi'], 'cdi_rom.scan: the SHA-1 table of the known player ROMs, a file or a ZIP'),
+    'megacd_bios': Recogniser(CHECKS['megacd'], 'megacd_bios.identify: the SHA-1 table of the known BIOS files', target='folder'),
     'amiga_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
                                   target='folder'),
     'a1200_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
@@ -329,17 +346,24 @@ RECOGNISERS = {
 }
 
 
-def path_options() -> tuple:
-    """The firmware options of the registered profiles, in registration order: (option name, OptionKey, machine names)."""
+def path_options(everything: bool = False) -> tuple:
+    """The firmware options of the registered profiles, in registration order: (option name, OptionKey, machine labels, in the
+    alphabetical order every list of the window shows, console_menu). Those of machines in development only are left out,
+    except with `everything` (the registry's own check)."""
+    from .console_menu import alphabetical, menu_label
     from .systems import ALL_PROFILES
+    from .systems.registry import in_development
     from .paths import console_options
-    return tuple((key.name, key, tuple(p.name for p in ALL_PROFILES if key.name in p.option_key_names))
-                 for _, key in console_options('path'))
+    shown = [profile for profile in ALL_PROFILES if everything or not in_development(profile)]
+    shown = alphabetical(shown)
+    found = ((key.name, key, tuple(menu_label(p) for p in shown if key.name in p.option_key_names))
+             for _, key in console_options('path'))
+    return tuple(entry for entry in found if entry[2])
 
 
 def missing_recognisers() -> list:
     """The firmware options no recogniser covers (empty when every machine joined the registry)."""
-    return [name for name, _, _ in path_options() if name not in RECOGNISERS]
+    return [name for name, _, _ in path_options(everything=True) if name not in RECOGNISERS]
 
 
 # --- the walk ------------------------------------------------------------------------------------------------------------
@@ -442,7 +466,8 @@ def search(root, cancel=None, progress=None) -> Search:
     root = Path(root)
     result = Search(root)
     checks = {}
-    for name, recogniser in RECOGNISERS.items():
+    recognisers = {name: RECOGNISERS[name] for name, _, _ in path_options() if name in RECOGNISERS}
+    for name, recogniser in recognisers.items():
         checks.setdefault(id(recogniser.check), recogniser.check)
     raw: dict = {}
     for path, size in _walk(root, result, cancel, progress):
@@ -460,7 +485,7 @@ def search(root, cancel=None, progress=None) -> Search:
         return result
     chosen = _msx_mains(raw)
     strong = {hit.path for option, hits in raw.items() if RECOGNISERS[option].near is None for hit in hits}
-    for option, recogniser in RECOGNISERS.items():
+    for option, recogniser in recognisers.items():
         hits = raw.get(option, [])
         anchor = recogniser.near or recogniser.beside
         if anchor is not None:

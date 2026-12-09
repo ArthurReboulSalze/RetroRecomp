@@ -15,7 +15,7 @@ from retrorecomp import gui, online
 from retrorecomp.batch import BatchItem
 from retrorecomp.compiled_games import Game
 from retrorecomp.compiled_games_view import EXTENDED_COINS, THOROUGH_COINS, CompiledGamesView, depth_coins
-from retrorecomp.gui import Application, typed_pseudonym
+from retrorecomp.gui import Application
 from retrorecomp.i18n import STRINGS, tr
 from retrorecomp.languages import LANGUAGES
 from tools.gui_patching import patch_gui, gui_source
@@ -398,19 +398,6 @@ class AccountReadings(unittest.TestCase):
         app.render_player.assert_called_once_with({'profile': {'pseudonym': 'Pat'}})
 
 
-class SignInPseudonym(unittest.TestCase):
-    """Point 4: the proposal is sent only once the player edited it."""
-
-    def test_an_untouched_proposal_is_not_sent(self):
-        proposed = online.suggested_pseudonym()
-        self.assertRegex(proposed, r'^RetroPlayer_\d{6}$')
-        self.assertIsNone(typed_pseudonym(proposed, proposed))
-        self.assertIsNone(typed_pseudonym(f'  {proposed} ', proposed))
-        self.assertIsNone(typed_pseudonym('   ', proposed))
-        self.assertEqual(typed_pseudonym(' My   Name ', proposed), 'My Name')
-        self.assertEqual(typed_pseudonym(proposed + '7', proposed), proposed + '7')
-
-
 class ButtonHints(unittest.TestCase):
     """Point 10: the hint key is given with each text button, so it follows
     every interface language."""
@@ -778,20 +765,29 @@ class OptionsFromProfiles(unittest.TestCase):
                                                     'scummvm': 123,      # 123: ScreenScraper's ScummVM platform
                                                     'psx': 57, 'msx': 113, 'msx2': 116, 'msx2plus': 117,
                                                     'pcecd': 114,        # 114: ScreenScraper's PC Engine CD-Rom platform (read 21 Nov 2026)
-                                                    'zxs': 76, 'sg1000': 109, 'gbc': 10, 'coleco': 48, 'cpc': 65})
+                                                    'zxs': 76, 'sg1000': 109, 'gbc': 10, 'coleco': 48, 'cpc': 65,
+                                                    'konami': 75, 'gx400': 75, 'sys16': 75, 'sys18': 75, 'sys32': 75,        # 75: ScreenScraper's Mame platform (read 2 Dec 2026)
+                                                    'xboard': 75, 'yboard': 75, 'sys24': 75, 'megacd': 20,        # 20: ScreenScraper's Mega-CD (read 2 Dec 2026)
+                                                    'cdi': 133,           # 133: ScreenScraper's CD-i platform (read 2 Dec 2026)
+                                                    's32x': 19})         # 19: ScreenScraper's Megadrive 32X (read 2 Dec 2026)
         self.assertEqual(cover_sources.TGDB_SYSTEMS, {'sms': 35, 'gg': 20, 'gb': 4, 'nes': 7, 'md': 18, 'snes': 6, 'ng': 24, 'x68': 4931,
                                                       'cps1': 23, 'cps2': 23, 'pce': 34, 'gba': 5, 'amiga': 4911, 'a1200': 4911,
                                                       'atarist': 4937, 'n64': 3, 'psx': 10,
                                                       'msx': 4929, 'msx2': 4929, 'msx2plus': 4929,   # TheGamesDB has one MSX platform for all three
                                                       'pcecd': 4955,       # 4955: TheGamesDB's TurboGrafx CD (read 21 Nov 2026)
-                                                      'zxs': 4913, 'sg1000': 4949, 'gbc': 41, 'coleco': 31, 'cpc': 4914})
+                                                      'zxs': 4913, 'sg1000': 4949, 'gbc': 41, 'coleco': 31, 'cpc': 4914,
+                                                      'konami': 23, 'gx400': 23, 'sys16': 23, 'sys18': 23, 'sys32': 23,   # 23: TheGamesDB's Arcade, as the CPS boards'
+                                                      'xboard': 23, 'yboard': 23, 'sys24': 23, 'megacd': 21,        # 21: TheGamesDB's Sega CD (read 2 Dec 2026)
+                                                      'cdi': 4917,          # 4917: TheGamesDB's Philips CD-i (read 2 Dec 2026)
+                                                      's32x': 33})         # 33: TheGamesDB's Sega 32X (read 2 Dec 2026)
         self.assertEqual(cover_sources.IGDB_SLUGS, {
             'sms': 'sms', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'genesis-slash-megadrive', 'snes': 'snes',
             'ng': 'neogeomvs', 'x68': 'sharp-x68000', 'cps1': 'arcade', 'cps2': 'arcade', 'pce': 'turbografx16--1', 'gba': 'gba',
             'amiga': 'amiga', 'a1200': 'amiga', 'atarist': 'atari-st', 'n64': 'n64', 'psx': 'ps',
             'msx': 'msx', 'msx2': 'msx2', 'msx2plus': 'msx2', 'zxs': 'zxs', 'sg1000': 'sg1000', 'gbc': 'gbc', 'coleco': 'colecovision', 'cpc': 'acpc',
+            'konami': 'arcade', 'gx400': 'arcade', 'sys16': 'arcade', 'sys18': 'arcade', 'sys32': 'arcade', 'xboard': 'arcade', 'yboard': 'arcade', 'sys24': 'arcade',
             'pcecd': 'turbografx-16-slash-pc-engine-cd'})   # IGDB's own page, archived 6 Nov 2026 (read 28 Nov 2026)
-        self.assertEqual(cover_sources.ARCADEITALIA, frozenset(('cps1', 'cps2', 'ng')))
+        self.assertEqual(cover_sources.ARCADEITALIA, frozenset(('cps1', 'cps2', 'ng', 'konami', 'gx400', 'sys16', 'sys18', 'sys32', 'xboard', 'yboard', 'sys24')))
         self.assertEqual(game_metadata.PLATFORMS, {
             'sms': {'Q209868'}, 'gg': {'Q751719'}, 'gb': {'Q186437'}, 'nes': {'Q172742'}, 'md': {'Q10676'},
             'snes': {'Q183259'}, 'ng': {'Q1054350', 'Q64428080', 'Q3338058'}, 'gbc': {'Q203992'}})

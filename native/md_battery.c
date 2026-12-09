@@ -10,7 +10,9 @@
 static uint8_t saved[0x10000], observed[0x10000];
 /* magic, no flags, capacity, three identity words (the SRAM's base, end and stride), the hash at offset 32 */
 static const RrCartSaveFormat format = {{'R','R','M','D','R','A','1',0}, 0, sizeof saved, 3, 32};
-static RrCartSave save = {&format, saved, observed};
+/* Zero-initialised, so its 128 KiB path buffer stays out of the executable (.bss, not .data). The pointers are set by
+ * rr_md_battery_open; every other entry point does nothing until an open has made the save active. */
+static RrCartSave save;
 
 static void identity(const GenesisBus *bus, uint32_t words[3]) {
     words[0]=bus->sram_base; words[1]=bus->sram_end; words[2]=bus->sram_stride;
@@ -24,6 +26,7 @@ bool rr_md_battery_path(wchar_t *path, size_t capacity) {
     return rr_cart_save_path(path,capacity);
 }
 bool rr_md_battery_open(GenesisBus *bus, const wchar_t *path) {
+    save.format=&format; save.saved=saved; save.observed=observed;
     rr_cart_save_reset(&save);
     if (!path || !bus->sram_present || !bus->sram_battery) return true;
     uint32_t words[3]; identity(bus,words);

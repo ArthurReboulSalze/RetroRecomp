@@ -17,7 +17,7 @@ from .batch import convert_batch
 from .packing import set_compression
 from .publishing import is_pending
 from .paths import (
-    APP_NAME, save_preferences, save_game_language, selected_bios_path, data_directory, console_options,
+    APP_NAME, save_preferences, save_game_language, save_game_pad_light, selected_bios_path, data_directory, console_options,
 )
 from .i18n import log_text
 from .themes import PALETTE as COLORS
@@ -30,9 +30,12 @@ from .gui_common import INTERFACE_PREFERENCES, SENDING_AVAILABLE, SEND_EVERY
 LOG_KEEP = 5000
 DRAIN_BUDGET = 0.030
 LOG_SHOWN = 8
-PULSE_MAXIMUM = 100         # the moving bar's own range: 200 ticks of PULSE_MS for a round trip (3 seconds)
-PULSE_MS = 15
 
+
+def short_error(message: str, limit: int = 90) -> str:
+    """The first line of a conversion's error, cut to `limit` characters: what the queue row shows after « Error »."""
+    line = next((part.strip() for part in message.splitlines() if part.strip()), '')
+    return line if len(line) <= limit else line[:limit - 1].rstrip() + '…'
 
 class ConversionMixin:
     """Running a conversion batch: preferences, start, stop, the progress drain, play and the results."""
@@ -74,8 +77,13 @@ class ConversionMixin:
             startup_update_check=self.check_at_startup.get(), last_update_check=self.last_update_check,
             start_front_end=self.start_front_end.get(),
             start_front_end_fullscreen=self.start_front_end_fullscreen.get(),
-            front_end_menu=self.front_end_menu.get(),
+            front_end_menu=self.front_end_menu.get(), pad_light=self.pad_light.get(),
+            log_split=round(getattr(self, 'log_share', 0.5), 3),
+            help_window_size=list(self.help_size) if getattr(self, 'help_size', None) else None,
             multiplayer_auto_ready=bool(getattr(self, 'multiplayer_auto_ready', False)),
+            internet_warning=bool(self.internet_warning.get()) if hasattr(self, 'internet_warning') else True,
+            nearby_friends=list(getattr(self, 'nearby_friends', ()) or ()),
+            online_blocked=list(getattr(self, 'online_blocked', ()) or ()),
             discoveries_waiting=self.discoveries_waiting,
             overwrite=self.overwrite.get(), force=self.force.get(),
             **{key.name: getattr(self, key.name).get() for _, key in console_options('path', 'choice')},
@@ -138,12 +146,14 @@ class ConversionMixin:
         for key in INTERFACE_PREFERENCES:
             options.pop(key, None)
         use_shared = options.pop('use_shared_base', False)
-        self.check_firmware(rows, options)
+        self.check_conversion_firmware(rows, options)
+        # Read here, on Tk's thread: the line's thread that ends the run (BatchSide.finish) never touches a Tk variable.
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
-                'use_shared': use_shared}
+                'use_shared': use_shared, 'pad_light': self.pad_light.get()}
 
-    def check_firmware(self, rows, options):
-        """What the machines of `rows` need before they convert (BIOS, DSP ROM, Kickstart, IPL): ValueError if missing."""
+    def check_conversion_firmware(self, rows, options):
+        """(Not `check_firmware`: that name is Options' check of one field, OptionsMixin; the same name here hid it from
+        27 Nov to 8 Dec 2026, and Options' Check, Browse and « Find firmware » › Use raised.) What the machines of `rows` need before they convert (BIOS, DSP ROM, Kickstart, IPL): ValueError if missing."""
         chosen_rows = rows
         if any(self.items[row].system == 'ng' and not self.items[row].error for row in chosen_rows):
             from .neogeo import validate_bios
@@ -173,7 +183,8 @@ class ConversionMixin:
             for row in chosen_rows:
                 system = self.items[row].system
                 if system in ('amiga', 'a1200') and not self.items[row].error:
-                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language)
+                    amiga_kickstart.require(options.get(f'{system}_kickstart'), self.items[row].path, self.language, plain_68000=system == 'amiga',
+                                            slave=self.items[row].variant or None)     # one game of several: its own slave
         for row in chosen_rows:
             if self.items[row].system == 'x68' and not self.items[row].error:
                 from .x68000 import machine
@@ -318,7 +329,7 @@ class ConversionMixin:
             if side is None:
                 settings = self.batch_settings(rows)
             else:
-                self.check_firmware(rows, side.settings['options'])
+                self.check_conversion_firmware(rows, side.settings['options'])
         except (ValueError, tk.TclError, OSError) as exc:
             messagebox.showerror(APP_NAME, str(exc))
             return 0
@@ -378,6 +389,7 @@ class ConversionMixin:
         the window closed (close after the running games)."""
         self.line = None
         self.busy = self.converting = False
+        self.resume_conversions()       # never a suspended process left behind the line (and core_budget open again)
         if getattr(self, 'looking_up', False):
             self.busy = True            # a ROM lookup asked during the line still runs: it unlocks at its end
         self.progress_rest()
@@ -451,9 +463,86 @@ class ConversionMixin:
         if getattr(self, 'queue_pill', None) is None:
             return
         games, covers = self.queue_counts()
-        parts = ([self.tr('queue_pill', count=games)] if games else []) + \
-                ([self.tr('queue_pill_covers', count=covers)] if covers else [])
+        line = getattr(self, 'line', None)
+        if games and line is not None:
+            # The conversions' count (Arthur, 6 Dec 2026): the games running now, then finished / all of the line (the queue's
+            # rows and the reconversions that joined it).
+            running, finished, _ = line.task_counts()
+            finished += self.completed_jobs
+            counted = self.tr('queue_indicator', running=len(self.running_jobs) + running, done=finished,
+                              total=finished + games)      # after Stop, the games that will not start leave the total
+        else:
+            counted = self.tr('queue_pill', count=games) if games else ''
+        parts = ([counted] if counted else []) + ([self.tr('queue_pill_covers', count=covers)] if covers else [])
+        if self.conversions_paused():
+            # U13: « Pausing… » until every conversion waits (its processes suspended, or at a gate), then « Paused »
+            parts.insert(0, self.tr('paused_word' if self.conversions_held() else 'pausing_word'))
         self.show_queue_pill(' · '.join(parts))
+
+    # --- Pause (U13, Arthur's Q8; the lead's way of 7 December 2026: conversion_pause, no checkpoint, no stamp) ------------
+
+    def conversions_paused(self):
+        pause = getattr(self, 'conversion_pause', None)
+        return pause is not None and pause.active
+
+    def toggle_pause(self):
+        """The panel's Pause button, then Resume: the running conversions' processes wait, their memory kept, and go on at
+        once; no new game starts meanwhile. A minimised window changes nothing."""
+        if self.conversions_paused():
+            self.resume_conversions()
+        elif self.busy and getattr(self, 'line', None) is not None and not self.cancel.is_set():
+            self.pause_conversions()
+
+    def conversions_held(self):
+        """« Paused » (the lead's definition after the second review, R2): every process of the conversions is suspended (the
+        last sweep found nothing more to take) and nothing new can start (core_budget holds the gates). A conversion inside its
+        own Python code meanwhile (code generation) goes on until its next step, which then waits. Until then « Pausing… »."""
+        pause = getattr(self, 'conversion_pause', None)
+        return pause is not None and pause.settled()
+
+    def pause_conversions(self):
+        from .conversion_pause import Pause
+        self.conversion_pause = Pause()
+        self.conversion_pause.start()
+        self.progress_rest()
+        self.write_log([self.tr('paused_log')])
+        self.pause_button_update()
+        self.update_queue_pill()
+        self.pause_watch()
+
+    def pause_watch(self):
+        """While paused, the indicator follows « Pausing… » to « Paused » (a conversion finishing a step in Python, a sweep)."""
+        if not self.conversions_paused():
+            return
+        self.update_queue_pill()
+        self.app.after(400, self.pause_watch)
+
+    def resume_conversions(self):
+        """Resume (the button, Stop, closing the window, the line's end): everything the pause suspended goes on."""
+        pause = getattr(self, 'conversion_pause', None)
+        if pause is None:
+            return
+        try:
+            pause.stop()
+        finally:
+            self.conversion_pause = None     # dropped only once resumed (the review's N4)
+        if getattr(self, 'line', None) is not None:
+            self.progress.start()
+            self.write_log([self.tr('resumed_log')])
+        self.pause_button_update()
+        self.update_queue_pill()
+
+    def pause_button_update(self):
+        """Pause while a line converts and Stop has not been asked, Resume while paused; its face and word follow."""
+        button = getattr(self, 'pause_button', None)
+        if button is None:
+            return
+        line = getattr(self, 'line', None)
+        on = self.conversions_paused() or (line is not None and self.busy and not self.cancel.is_set())
+        button.configure(state='normal' if on else 'disabled')
+        if getattr(self, 'pause_face_shown', None) != self.conversions_paused():
+            self.pause_face_shown = self.conversions_paused()
+            self.panel_faces_update()           # the faces are drawn again only when Pause and Resume change places
 
     def set_controls(self, enabled):
         line = getattr(self, 'line', None)
@@ -475,6 +564,7 @@ class ConversionMixin:
         self.stop_button.configure(state='disabled' if enabled or (line is not None and self.cancel.is_set())
                                    else 'normal')
         self.update_retry_button()
+        self.pause_button_update()
         self.language_field.configure(state='readonly' if enabled else 'disabled')
         self.system_field.configure(state='readonly' if enabled else 'disabled')
         self.update_output_controls()
@@ -505,14 +595,18 @@ class ConversionMixin:
             return False
         choice = self.stop_dialog()
         if choice not in ('now', 'wait') or not self.busy:
-            return False
+            return False                # closing the dialog changes nothing: a paused batch stays paused
+        # the stop first, the resume after (the review of 7 December 2026, S1): what waited for the resume sees the stop, so no
+        # game that never ran starts; a suspended process is killed as well as a running one
         if choice == 'now' and getattr(self, 'stop_now', None) is not None:
             self.stop_now.set()
         self.cancel.set()
         if choice == 'now':
             from .core import stop_processes
             stop_processes()
+        self.resume_conversions()       # letting the running games finish needs them running
         self.stop_button.configure(state='disabled')
+        self.pause_button_update()
         line = getattr(self, 'line', None)
         if line is not None:
             line.wake()             # no unit or reconversion starts after this; rows not started stay waiting
@@ -588,46 +682,25 @@ class ConversionMixin:
         lines.clear()
 
     def progress_pulse(self, maximum=1):
-        """The converter's bar moves (one Tk timer, no loop) while a conversion runs, whichever view started it.
-        An indeterminate ttk bar folds `value` back and forth over 0..maximum, one step per tick: with the number of
-        games as maximum (1 for one game) every step wrapped and the block flickered at both ends (seen on Tk 9). The
-        pulse therefore has its own fixed maximum; the games' count waits in `progress_total` for the counted bar.
-        A pulse already running is left alone: restarting it on every call would rewind it."""
+        """The window's small circle turns (one Tk timer, no loop) while a conversion runs, whichever view started it. The
+        number of games waits in `progress_total` for the indicator's « done/total ». A circle already turning is left alone."""
         if getattr(self, 'progress', None) is None:
             return
         self.progress_total = max(1, maximum)
-        if getattr(self, 'progress_pulsing', False):
-            return
-        self.progress.stop()
-        self.progress.configure(mode='indeterminate', value=0, maximum=PULSE_MAXIMUM)
-        self.progress.start(PULSE_MS)
-        self.progress_pulsing = True
+        self.progress.start()
 
     def progress_total_set(self, total):
-        """The games of the running line changed (a game joined): kept for the counted bar, the pulse untouched."""
+        """The games of the running line changed (a game joined): kept for the indicator."""
         self.progress_total = max(1, total)
-        if not getattr(self, 'progress_pulsing', False) and getattr(self, 'progress', None) is not None:
-            self.progress.configure(maximum=self.progress_total)
 
     def progress_count(self, done):
-        """The first finished game turns the moving bar into the counted one."""
-        if getattr(self, 'progress', None) is None:
-            return
-        if str(self.progress.cget('mode')) != 'determinate' or getattr(self, 'progress_pulsing', False):
-            self.progress.stop()
-            self.progress_pulsing = False
-            self.progress.configure(mode='determinate', maximum=getattr(self, 'progress_total', 1))
-        self.progress.configure(value=done)
+        """A game finished: the indicator's count follows (the circle keeps turning until the line ends)."""
+        self.update_queue_pill()
 
     def progress_rest(self):
-        """A conversion ended or was stopped: the bar stops moving and is a plain one again."""
-        if getattr(self, 'progress', None) is None:
-            return
-        if str(self.progress.cget('mode')) == 'determinate' and not getattr(self, 'progress_pulsing', False):
-            return                  # a counted bar keeps what it reached
-        self.progress.stop()
-        self.progress_pulsing = False
-        self.progress.configure(mode='determinate', value=0, maximum=getattr(self, 'progress_total', 1))
+        """A conversion ended or was stopped: the circle stops."""
+        if getattr(self, 'progress', None) is not None:
+            self.progress.stop()
 
     def drain(self):
         lines = []
@@ -672,6 +745,7 @@ class ConversionMixin:
                     self.table.set(row, 'status', self.row_running_text(event[1]))
                     self.row_status[row] = 'converting'
                     self.table.see(row)
+                    self.update_queue_pill()
                     if not self.cancel.is_set():
                         self.set_status('batch_running', completed=self.completed_jobs,
                                         total=len(self.active_rows), active=len(self.running_jobs))
@@ -688,9 +762,15 @@ class ConversionMixin:
                                   'skipped': 'skipped', 'existing': 'existing', 'current': 'current'}[result['status']]
                     if result['status'] == 'success' and result.get('conversion_stage') == 'experimental':
                         status_key = 'created_experimental'
+                    if result['status'] == 'success' and result.get('route_verdict'):
+                        status_key = 'created_look'
                     text = (self.same_rom_text(row, result)
                             if result['status'] == 'duplicate' and result.get('duplicate_of')
                             else self.tr(status_key))
+                    if result['status'] == 'error' and str(result.get('message') or '').strip():
+                        # the short reason after « Error » (4 December 2026: a player saw only « Error »); the whole of it
+                        # is in the row's conversion log (right-click)
+                        text = f"{text}: {short_error(log_text(str(result['message']), self.language))}"
                     self.row_status[row] = status_key
                     if result.get('pending_install'):
                         self.row_status[row] = 'pending_install'
@@ -795,6 +875,8 @@ class ConversionMixin:
                     self.cover_missing(*event[1:])
                 elif kind == 'cover_drop':
                     self.cover_drop_paths(event[1])
+                elif kind == 'cover_title_done':
+                    self.cover_title_done(*event[1:])
                 elif kind == 'cover_drop_error':
                     self.messages.put(('log', self.tr('cover_ask_no_drop')))
                 elif kind == 'reconverted':
@@ -805,18 +887,24 @@ class ConversionMixin:
                     self.auto_sent(event[1], event[2])
                 elif kind == 'report_sent':
                     self.report_sent(event[1], event[2])
+                elif kind == 'report_kept':
+                    self.report_kept(event[1])
+                elif kind == 'kept_reports':
+                    self.kept_reports_done(event[1])
         except queue.Empty:
             pass
         self.write_log(lines)
         for row, result in self.results.items():
             if result.get('pending_install') and not is_pending(Path(result['executable'])):
                 result['pending_install'] = False
-                self.row_status[row] = 'created'
-                self.table.set(row, 'status', self.tr('created'))
+                self.row_status[row] = 'created_look' if result.get('route_verdict') else 'created'
+                self.table.set(row, 'status', self.tr(self.row_status[row]))
                 self.selection_changed()
         self.app.after(1 if more else 100, self.drain)
 
     def play(self):
+        """Start the one selected game that was converted (no button or menu entry of conversion mode calls it any more, 6 Dec
+        2026: Play lives in Compiled Games; it stays the one place the queue launches a game, with its settings profile)."""
         rows = self.table.selection()
         if self.busy or len(rows) != 1:
             return
@@ -896,7 +984,8 @@ class BatchSide:
         if recovered is not None:
             for index, row in enumerate(recovered.definition['items']):
                 if str(index) not in recovered.done:
-                    self.recovered_indices.setdefault(row['path'], []).append(index)
+                    # By file and game: two games of one archive share a path (docs/ARCHITECTURE.md, « Variants »).
+                    self.recovered_indices.setdefault((row['path'], row.get('variant', '')), []).append(index)
 
     def add(self, rows):
         with self.lock:
@@ -940,7 +1029,8 @@ class BatchSide:
                         if self.journal is not None and index < len(self.journal.definition['items']):
                             self.journal.result(index, value)
                     if self.recovered is not None:
-                        for saved_index in self.recovered_indices.get(str(self.items[index].path), []):
+                        item = self.items[index]
+                        for saved_index in self.recovered_indices.get((str(item.path), item.variant), []):
                             self.recovered.result(saved_index, value)
                 except (OSError, ValueError):
                     self.checkpoint_failed = True
@@ -1037,6 +1127,9 @@ class BatchSide:
             for folder in {Path(game['executable']).parent for game in record['games']
                            if game['status'] == 'success'}:
                 save_game_language(folder, window.language)
+                # D61: a choice made in a game's F2 stays. The window's choice as the run started (run_settings, Tk's
+                # thread): Tk is never called from this thread (« main thread is not in main loop »)
+                save_game_pad_light(folder, settings.get('pad_light'), keep=True)
             return record
         finally:
             if self.journal is not None:

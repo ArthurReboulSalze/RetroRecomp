@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from retrorecomp.core import ConversionError
-from retrorecomp.guns16 import SNES_JUSTIFIER, SNES_SCOPE, gun_game, write_header
+from retrorecomp.guns16 import MEGACD, MEGACD_HELD, MEGACD_READ, SNES_JUSTIFIER, SNES_SCOPE, disc_gun, disc_gun_notice, gun_game, header_text, write_header
 from retrorecomp.gun16_runtime import replace
 from retrorecomp.metadata import game_metadata
 from retrorecomp.supernintendo import profile_for, write_profile
@@ -19,6 +19,41 @@ class Gun16Tests(unittest.TestCase):
         self.assertIsNone(gun_game('snes', 0, 'Lethal Enforcers (USA).sfc'))   # the Justifier is per dump, not by name
         self.assertIsNone(gun_game('md', 0xB141EA99, 'Super Scope 6.zip'))
         self.assertIsNone(gun_game('snes', 0, 'Super Mario World.sfc'))
+
+    def test_the_mega_drive_regional_dumps_keep_their_gun_under_any_name(self):
+        for crc, title, device, guns in ((0xCA2BF99D, 'Lethal Enforcers', 'justifier', 2), (0x51D9A84A, 'Lethal Enforcers', 'justifier', 2), (0xF25F1E49, 'Lethal Enforcers', 'justifier', 2),
+                                         (0xE5FDD28B, 'Lethal Enforcers II - Gun Fighters', 'justifier', 2), (0x5E6FE52C, 'T2 - The Arcade Game', 'menacer', 1),
+                                         (0x3575A030, 'Body Count', 'menacer', 1), (0x649607D1, 'Body Count', 'menacer', 1)):
+            found = gun_game('md', crc, 'renamed.md')
+            self.assertEqual((found.title, found.device, found.guns), (title, device, guns))
+            self.assertIsNone(gun_game('snes', crc, 'renamed.sfc'))
+        self.assertIsNone(gun_game('md', 0x12345678, 'renamed.md'))
+
+    def test_the_mega_cd_guns_are_reviewed_data_keyed_by_the_header_number(self):
+        for number, game in MEGACD.items():
+            self.assertRegex(number, r'^T-[0-9]+$')
+            self.assertEqual(game.system, 'megacd')
+            self.assertIn(game.device, ('menacer', 'justifier'))
+            self.assertTrue(game.optional)                              # every one of these discs also plays on the pad
+            self.assertEqual(game.guns, 2 if game.title.startswith('Lethal Enforcers') else 1)
+            # Only a disc that was measured has numbers (docs/MEGACD.md); the others have the sensor's plain answer.
+            self.assertEqual(bool(game.x_offset or game.y_offset or game.x_scale), number in ('T-11105', 'T-111015', 'T-111065', 'T-111045'), number)
+        self.assertIn('#define RR16_GUN_X_SCALE 301\n', header_text(disc_gun('GM T-111065 -00')))
+        self.assertNotIn('X_SCALE', header_text(disc_gun('GM T-95035 -00')) + header_text(gun_game('md', 0x936B85F7, 'x.md')))
+        self.assertLessEqual(MEGACD_READ, set(MEGACD))
+        self.assertLessEqual(set(MEGACD_HELD), set(MEGACD))
+        # The headers as the discs have them (the maintainer's library, 3 December 2026).
+        self.assertEqual(disc_gun('GM T-95035 -00').device, 'justifier')       # Snatcher, whose header names no gun
+        self.assertEqual(disc_gun('GM T-11105 -00').title, 'Mad Dog McCree')
+        self.assertEqual(disc_gun('GM T-111065 -00').device, 'menacer')
+        for serial in ('GM T-93145 -00', 'GM MK-4419 -00', ''):                # Ground Zero Texas, Double Switch: no gun in their header nor in MAME's list
+            self.assertIsNone(disc_gun(serial))
+            self.assertEqual(disc_gun_notice(serial, False), '')
+        self.assertIsNone(disc_gun('GM T-162055-00'))                          # Corpse Killer: known, left out, and said
+        self.assertIn('left out', disc_gun_notice('GM T-162055-00', True))
+        self.assertIn('not in the reviewed list', disc_gun_notice('GM T-99999 -00', True))
+        self.assertIn('#define RR16_GUN 2\n', header_text(disc_gun('GM T-95035 -00')))
+        self.assertIn('#define RR16_GUN 0\n', header_text(None))
 
     def test_the_super_nintendo_justifier_is_reviewed_data_keyed_by_the_dump(self):
         self.assertTrue(SNES_JUSTIFIER)

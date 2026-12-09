@@ -66,6 +66,10 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [Capcom CPS-1](CPS1.md) | main | sound | none | none | none |
 | [Sharp X68000](X68000.md) | main | none | none | none | none |
 | [Capcom CPS-2](CPS2.md) | main | sound | none | none | none |
+| [Konami 68000](KONAMI.md) (in development) | main | sound | none | none | none |
+| [Konami GX400](KONAMI_GX400.md) (in development) | main | sound | none | none | none |
+| [Sega System 16 and System 18](SEGA_SYSTEM16.md) (experimental, developer only) | main | sound | none | none | none |
+| [Mega-CD](MEGACD.md) (in development) | main, sub | sound | none | none | none |
 | [Commodore Amiga](AMIGA.md) | main | none | none | none | none |
 | [Atari ST](ATARI_ST.md) | main | none | none | none | none |
 | [MSX](MSX.md) | none | main | none | none | none |
@@ -119,6 +123,7 @@ upstream, how code is found and translated, what stays interpreted, semantics an
 - [CPU_6502.md](CPU_6502.md) — 6502 (Ricoh 2A03 and 2A07): NES.
 - [CPU_SM83.md](CPU_SM83.md) — SM83: the original Game Boy and the Game Boy Color.
 - [CPU_65816_SPC700.md](CPU_65816_SPC700.md) — 65816 and SPC700: Super Nintendo.
+- [CPU_SH2.md](CPU_SH2.md) — Hitachi SH-2 (SH7604): Sega 32X (in development); the Saturn uses it too.
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Machines
@@ -157,7 +162,18 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **ZX Spectrum** — [ZX_SPECTRUM.md](ZX_SPECTRUM.md) (supported since 1.10.0: 16K, 48K and 128K snapshots; scope, route, the Amstrad ROMs, the panel).
 - **SG-1000** — [SG1000.md](SG1000.md) (supported since 1.10.0: SG-1000 and SG-1000 II cartridges; scope, the five measures, licences).
 - **ColecoVision** — [COLECOVISION.md](COLECOVISION.md) (supported since 1.10.0: cartridges with your own BIOS; scope, the BIOS, the five measures, licences).
+- **Sega System 16 and System 18** — [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) (experimental, developer only, stage 1: romsets are recognised and nothing is converted yet; scope, keys, boards, stages).
+- **The shared arcade player** — [ARCADE_PLAYER.md](ARCADE_PLAYER.md): the program and the conversion loop of the arcade machines that joined after 1.12.1.
 - **Amstrad CPC** — [AMSTRAD_CPC.md](AMSTRAD_CPC.md) (supported since 1.10.0: CPC 6128 disk games on the 6128's firmware; scope, the firmware, the five measures, the panel, multiplayer, the optimisation plan).
+- **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone and BIOS files identified, nothing converted yet; scope, route, licences, the engine gate).
+- **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the Teenage Mutant Ninja Turtles family and X-Men, converted for development only; scope, route, comparison with MAME, licences).
+- **Konami GX400 arcade boards** — [KONAMI_GX400.md](KONAMI_GX400.md) (in development, developer only: the nineteen sets in scope convert for development, no installation offers the machine; scope, comparison with MAME, the five measures).
+- **Philips CD-i** — [CDI.md](CDI.md) (in development, developer only: eight discs convert, no installation offers it yet; controls, saves, code translated to C, what is refused and why, the five measures).
+- **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (in development, developer only: converted for development, offered nowhere; scope, what is left out and why, the five measures).
+- **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (in development, developer only: cartridges read by their headers and not converted yet; scope, the planned route, the five measures).
+- **Sega System 24** — [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md) (in development, developer only: converted for development, no installation offers it; scope, disks, keys, what is measured and what is not).
+- **Sega X Board** — [SEGA_XBOARD.md](SEGA_XBOARD.md) (in development, developer only: the plain sets convert for development, no installation offers them; scope, keys, board, stages, the five measures).
+- **Sega Y Board** — [SEGA_YBOARD.md](SEGA_YBOARD.md) (in development, developer only: converted for development, no installation offers it; scope, board, what is measured and what is not).
 - **Adventure games (ScummVM)** — [SCUMMVM.md](SCUMMVM.md) (a category of its own, supported since 1.7.1: emulated and 0 % native, one executable per game, licences, limits, evidence).
 
 ## Running the project
@@ -177,15 +193,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 
 ## Local documents (not in the repository)
 
-Public documents live in this repository. Local documents stay on the development machine: they are listed by name
-only, so that a reader knows they exist, and they may cite private evidence under `.build/` that is not published.
+The maintainer keeps working notes, studies and the history of closed development stages on the development machine.
+They are not published, and no public page links to them.
 
-- `SPECIALISTS.md` — the machine specialist agents (one per machine or shared engine), their files in `.claude/agents/` and what stays with the lead session.
-- `PROJECT_STATE.md` — resume point: the current release cycle and the previous one. Older sections are archived under `history/state/`, indexed by period in its `README.md`.
-- `history/x68000/README.md` — the closed X68000 development stages (blocks 1 to 9, GPL-free plan, porting notes).
-- Studies: `AMIGA_NEOGEO_RESEARCH.md`, `AUTO_EXPLORATION.md`, `CPS1_RESEARCH.md`, `LEGACY_32BIT_STUDY.md`, `LINUX_PORT_PLAN.md`, `LLM_GAMEPLAY_FEASIBILITY.md`, `MEGADRIVE_SNES_RESEARCH.md`, `NEOGEO_PLAN.md`, `SHARP_X68000_RESEARCH.md`, `research/ONLINE_DISCUSSION_2026-09-27.txt`.
-- Qualification notes: `MEGADRIVE_STABILIZATION.md`, `NATIVE_COVERAGE.md`.
-- X68000 references still current: `X68000_GLUE_SPEC.md` (behavioural specification of the MIT glue), `X68000_REFERENCE_LICENSES.md` (licence audit read by `tools/x68000_reference.py`).
-- Interface notes from the 0.10.x releases: `DATAS_AND_BATCH.md`, `INTERFACE_AND_LANGUAGES.md`, `PLAYER2.md`, `VIDEO_AND_REGENERATION.md`.
-
-`python tools/check_doc_links.py` verifies that every relative link in the documentation points at an existing file, and its anchor at a heading of that page; `--public` restricts the check to the files of the public repository.
+`python tools/check_doc_links.py` verifies that every relative link in the documentation points at an existing file, and its anchor at a heading of that page; `--public` restricts the check to the files of the public repository, and fails on a link from a public file to a file that is not public.

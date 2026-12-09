@@ -13,6 +13,7 @@ Nothing is written beside the ROMs.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from functools import partial
 import hashlib
 import json
 import os
@@ -34,6 +35,7 @@ ENGINE_REV = '14098c985384279071380d918e88fa304d33ee62'
 ENGINE_ABI = 29
 
 NOT_YET = 'The PC Engine converter files are missing from this installation.'
+MEMORY_RUNS = 15            # the most runs the two checks of a game's memory put side by side: the quick state check's one, beside the Backup RAM check's 14
 STATE_SETTLE = 600          # frames continued after a quick state is loaded
 LIVENESS_FIELDS = {'frames': 'frames', 'distinct_pictures': 'distinct_pictures', 'picture_changes': 'picture_changes',
                    'last_picture_change_frame': 'last_picture_change_frame', 'audible_frames': 'audible_frames',
@@ -43,7 +45,8 @@ I, II, SELECT, RUN, UP, RIGHT, DOWN, LEFT = 0x001, 0x002, 0x004, 0x008, 0x010, 0
 LONG_ROUTES = {'quick': 0, 'standard': 0, 'extended': 1, 'thorough': 2}
 LONG_FRAMES = 18000
 CAPTURE_IDENTITY_LIMIT = 65536      # the engine's bound on identities per capture and per module profile of its ordinary format
-REFERENCE_RUN_MB = 32               # peak working set of one reference run: 13 to 15 MB measured (Boxyboy, Raiden), with a margin for larger cards
+REFERENCE_RUN_MB = 64               # peak memory of one run without a capture: 17 MB measured, 30 MB with a quick state (Blazing Lazers), with a margin for larger cards
+CAPTURE_RUN_MB = 128                # the same for a run that captures its code: 16 MB in the ordinary format, 72 MB in the larger one (Akumajou Dracula X on the CD)
 EXTENDED_CAPTURE_LIMIT = 1048576    # the bound of its larger format: opt-in, for a card the ordinary one cannot hold (the Street Fighter II board)
 DECLARED_KEYS = ('declared_instructions', 'declared_only', 'declared_observed_overlap', 'observed_only', 'unsupported_declarations', 'emitted_instructions')
 
@@ -348,13 +351,14 @@ def damaged_backups(good: bytes) -> dict[str, bytes]:
     return damaged_cart_saves(good)
 
 
-def check_backup(executable: Path, folder: Path, frames: int, script: Path, rom_sha256: str, extra: tuple = ()) -> dict:
+def check_backup(executable: Path, folder: Path, frames: int, script: Path, rom_sha256: str, extra: tuple = (), workers: int = 1) -> dict:
     """The save beside the game, in fresh processes. No file: the formatted memory, and nothing written unless the game wrote. A
     valid file reaches the game. Damaged files are set aside whole and never block it. What the play route leaves in the memory
     is there in the next process. With the same memory, the game and the interpreted reference stay equal on the play route. `extra`: the arguments every run takes
-    (the CD's disc)."""
+    (the CD's disc). Every run has its own memory file, so with `workers` > 1 they go side by side: first those that start from a file made here, then the two
+    that start from what the play route left. The first failure in their order is the one raised."""
     from .conversion_gates import require, require_same_file
-    from .delivery_evidence import same_trace
+    from .delivery_evidence import replay_routes, same_trace
 
     def failure(text: str):
         return lambda: ConversionError(f'PC Engine Backup RAM: {text}')
@@ -364,30 +368,37 @@ def check_backup(executable: Path, folder: Path, frames: int, script: Path, rom_
     quiet = folder / 'quiet.inputs'
     folder.mkdir(parents=True, exist_ok=True)
     quiet.write_text(_script([]), encoding='ascii', newline='\n')
-    none = folder / 'none.rrsram'
-    start = run(executable, folder, 'backup-none', BACKUP_FRAMES, quiet, '--backup', str(none), *extra)
-    require(start['backup_start_hash'] == hex64(BACKUP_FORMATTED) and not start['backup_notice'],
-            failure('without a file the game did not find the formatted memory.'))
-    require(none.exists() == (start['backup_hash'] != start['backup_start_hash']),
-            failure('a file was written though the game wrote nothing, or the reverse.'))
+    none, valid, route = folder / 'none.rrsram', folder / 'valid.rrsram', folder / 'route.rrsram'
     seeded = BACKUP_FORMATTED[:-1] + b'\x5a'
-    valid = folder / 'valid.rrsram'
     good = backup_file(seeded, rom_sha256)
-    valid.write_bytes(good)
-    loaded = run(executable, folder, 'backup-valid', BACKUP_FRAMES, quiet, '--backup', str(valid), *extra)
-    require(loaded['backup_start_hash'] == hex64(seeded) and not loaded['backup_notice'],
-            failure('a valid file did not reach the game.'))
     damaged = damaged_backups(good)
-    for label, data in damaged.items():
+
+    def without_a_file():
+        start = run(executable, folder, 'backup-none', BACKUP_FRAMES, quiet, '--backup', str(none), *extra)
+        require(start['backup_start_hash'] == hex64(BACKUP_FORMATTED) and not start['backup_notice'],
+                failure('without a file the game did not find the formatted memory.'))
+        require(none.exists() == (start['backup_hash'] != start['backup_start_hash']),
+                failure('a file was written though the game wrote nothing, or the reverse.'))
+
+    def with_a_valid_file():
+        valid.write_bytes(good)
+        loaded = run(executable, folder, 'backup-valid', BACKUP_FRAMES, quiet, '--backup', str(valid), *extra)
+        require(loaded['backup_start_hash'] == hex64(seeded) and not loaded['backup_notice'],
+                failure('a valid file did not reach the game.'))
+
+    def with_a_damaged_file(label):
         path = folder / f'damaged-{label}.rrsram'
-        path.write_bytes(data)
+        path.write_bytes(damaged[label])
         result = run(executable, folder, f'backup-{label}', BACKUP_FRAMES, quiet, '--backup', str(path), *extra)
         aside = path.with_name(path.name + '.unusable-1')
         require(result['backup_notice'] == 1 and result['backup_start_hash'] == hex64(BACKUP_FORMATTED),
                 failure(f'a damaged file ({label}) was used.'))
-        require(aside.is_file() and aside.read_bytes() == data, failure(f'a damaged file ({label}) was not kept as it was.'))
-    route = folder / 'route.rrsram'
-    played = run(executable, folder, 'backup-route', frames, script, '--backup', str(route), *extra)
+        require(aside.is_file() and aside.read_bytes() == damaged[label], failure(f'a damaged file ({label}) was not kept as it was.'))
+
+    def on_the_route():
+        return run(executable, folder, 'backup-route', frames, script, '--backup', str(route), *extra)
+    played = replay_routes([without_a_file, with_a_valid_file, *(partial(with_a_damaged_file, label) for label in damaged), on_the_route],
+                           lambda check: check(), workers=workers)[-1]
     changed = played['backup_hash'] != played['backup_start_hash']
     require(route.exists() == changed, failure('the file does not follow what the game wrote on the play route.'))
     if changed:
@@ -398,8 +409,12 @@ def check_backup(executable: Path, folder: Path, frames: int, script: Path, rom_
     native_copy, reference_copy = folder / 'same-native.rrsram', folder / 'same-reference.rrsram'
     native_copy.write_bytes(memory)
     reference_copy.write_bytes(memory)
-    native = run(executable, folder, 'backup-same-native', frames, script, '--backup', str(native_copy), *extra)
-    reference = run(executable, folder, 'backup-same-reference', frames, script, '--reference', '--backup', str(reference_copy), *extra)
+
+    def same_memory(name, copy, *options):
+        return run(executable, folder, name, frames, script, *options, '--backup', str(copy), *extra)
+    native, reference = replay_routes([partial(same_memory, 'backup-same-native', native_copy),
+                                       partial(same_memory, 'backup-same-reference', reference_copy, '--reference')],
+                                      lambda check: check(), workers=workers)
     require(same_trace(native['trace'], reference['trace']),
             failure('with the same memory the game and the reference differ on the play route.'))
     require_same_file(native_copy, reference_copy, failure('with the same memory the two runs saved different files.'))
@@ -407,6 +422,17 @@ def check_backup(executable: Path, folder: Path, frames: int, script: Path, rom_
             'no_file_starts_formatted': True, 'valid_file_loaded': True, 'damaged_files_set_aside': sorted(damaged),
             'same_memory_reference_match': True, 'same_memory_was': 'the play route\'s' if changed else 'an authored file',
             'bytes_beyond_2k_on_play_route': played['backup_beyond']}
+
+
+def check_memory(executable: Path, checks: Path, frames: int, script: Path, expected: Path, rom_sha256: str, run_mb: int) -> tuple[dict, dict]:
+    """(`check_states`, `check_backup`) of the delivered game on its play route, side by side: they share no file."""
+    from . import core_budget
+    from .delivery_evidence import replay_routes
+    workers = core_budget.workers(MEMORY_RUNS, per_worker_mb=run_mb)
+    states, backup = replay_routes([partial(check_states, executable, checks / 'states', 'play', frames, script, expected),
+                                    partial(check_backup, executable, checks / 'backup', frames, script, rom_sha256, workers=max(1, workers - 1))],
+                                   lambda check: check(), workers=workers)
+    return states, backup
 
 
 def complete_prefix(executable: Path, folder: Path, name: str, script: Path, result: dict, emit, extra: tuple = ()):
@@ -550,6 +576,110 @@ def knowledge_block(record: dict, promotion: dict, use: dict) -> dict:
             'declared_is_not_executed': True, 'raw_bytes_stored': False, 'fresh_validation_required': True}
 
 
+def play_start(candidate: Path, checks: Path, identity: str, count: int, emit, machine: str, run_mb: int, extra: tuple = ()) -> tuple[dict, object, Path, dict]:
+    """(reference run of each start variant, the variant chosen, the script without input, the report's `route_start`) of the play route. Each variant is played on the
+    reference against the same frames without input (`choose_start`); the one kept drives play and the long routes. They are independent runs of one built game, which
+    write only their own report and trace (a headless run touches no other file): side by side within this game's processor share, their results in the variants'
+    order, so the choice does not depend on timing."""
+    from . import core_budget
+    from .delivery_evidence import replay_routes
+    baseline = checks / 'inputs' / 'play-start0.inputs'
+    baseline.write_text(_script([]), encoding='ascii', newline='\n')
+    starts = [(0, 'play-start0', baseline)]
+    for variant in [*start_candidates(count), *confirm_candidates(count)]:
+        label = variant_name(variant).replace('+', 'i')
+        script = checks / 'inputs' / f'play-start{label}.inputs'
+        script.write_text(_script(play_rows(count, int(identity[:8], 16), variant_presses(variant), (), isinstance(variant, tuple))),
+                          encoding='ascii', newline='\n')
+        starts.append((variant, f'play-start{label}', script))
+    done = replay_routes(starts, lambda start_: run(candidate, checks / 'reference', start_[1], count, start_[2], '--reference', *extra),
+                         workers=core_budget.workers(len(starts), per_worker_mb=run_mb))
+    variants = {start_[0]: result for start_, result in zip(starts, done)}
+    start = {variant: {'liveness': route_liveness(Path(result['trace'])),
+                       'divergence': divergence(result['trace'], variants[0]['trace']),
+                       'reach': reach(result['trace'], variants[0]['trace'], walk_start(variant_presses(variant)))}
+             for variant, result in variants.items() if variant}
+    chosen = choose_start(start, count)
+    presses, confirm = variant_presses(chosen), isinstance(chosen, tuple)
+    emit(f'{machine}: play route starts with Run pressed {presses} time(s)' + (', each followed by I' if confirm else '') +
+         f' ({start[chosen]["reach"]} pictures reached that no input never showed).')
+    return variants, chosen, baseline, {'run_presses': presses, 'confirm': 'I' if confirm else None,
+                                        'variants': {variant_name(k): v for k, v in start.items()},
+                                        'rule': 'alive until the last 120 frames, then most pictures the walk reached that no input never showed',
+                                        'repairs': {}}
+
+
+def reference_routes(candidate: Path, checks: Path, plan: list, scripts: dict, identity: str, variants: dict, chosen, baseline: Path, emit, run_mb: int,
+                     extra: tuple = (), composed=()) -> tuple[dict, dict]:
+    """(the reference run of each route, the extra Run presses of those that needed some), the scripts of the latter rewritten. The routes go side by side, one
+    route's own runs (`repair_route`) one after the other; what they say is emitted in the plan's order. `composed`: the routes whose script is played as it is."""
+    from . import core_budget
+    from .delivery_evidence import replay_routes
+    presses, confirm = variant_presses(chosen), isinstance(chosen, tuple)
+    play_count = next(count for name, count, _ in plan if name == 'play')
+
+    def play(name, count, script):
+        return run(candidate, checks / 'reference', name, count, script, '--reference', *extra)
+
+    def route(row):
+        name, count, _ = row
+        # The attract route is the play route without input: the same script over the same frames is played once (play-start0) and its trace is the attract reference.
+        if name == 'attract' and count == play_count and scripts[name].read_text() == baseline.read_text():
+            return [], variants[0], []
+        result = variants[chosen] if name == 'play' else play(name, count, scripts[name])
+        if name in composed:
+            return [], result, []
+        # The walk may have left the game on a pause: one more press where that helps, kept in the report.
+        said = []
+        repaired, result = repair_route(name, count, route_seed(identity, name), presses, checks / 'inputs', result, play, said.append, confirm)
+        return repaired, result, said
+    reference, repairs = {}, {}
+    for (name, count, _), (repaired, result, said) in zip(plan, replay_routes(plan, route, workers=core_budget.workers(len(plan), per_worker_mb=run_mb))):
+        for text in said:
+            emit(text)
+        reference[name] = result
+        if repaired:
+            repairs[name] = repaired
+            scripts[name].write_text(_script(play_rows(count, route_seed(identity, name), presses, repaired, confirm)), encoding='ascii', newline='\n')
+    return reference, repairs
+
+
+def native_routes(candidate: Path, folder: Path, plan: list, scripts: dict, extended: bool, emit, run_mb: int, extra: tuple = ()) -> tuple[dict, dict, bool]:
+    """(the run of each route with its code capture, the captures' counts for the report, whether the larger capture format is in use), the routes side by side.
+
+    The ordinary format keeps at most 65,536 distinct code identities (address, the eight bank registers and the bytes) and drops the rest: such a capture cannot become a
+    module. The first route in the plan's order that drops some is played again in the engine's larger format, and every later route and pass uses that format: the
+    routes after it are played again in it, so the result does not depend on how many run at once."""
+    from . import core_budget
+    from .delivery_evidence import replay_routes
+    folder.mkdir(parents=True, exist_ok=True)
+    workers = core_budget.workers(len(plan), per_worker_mb=run_mb)
+
+    def play(row, larger, suffix=''):
+        name, count, _ = row
+        capture = folder / (name + ('-capture.jsonl' if larger else '-capture.json'))
+        result = run(candidate, folder, name + suffix, count, scripts[name], '--code-capture', str(capture),
+                     *(('--capture-limit', str(EXTENDED_CAPTURE_LIMIT)) if larger else ()), *extra)
+        result.update(capture=capture, capture_frames=count)
+        return result
+    results = replay_routes(plan, lambda row: play(row, extended), workers=workers)
+    full = None if extended else next((index for index, result in enumerate(results) if result.get('capture_dropped')), None)
+    if full is not None:
+        emit(f'PC Engine {plan[full][0]}: more than {CAPTURE_IDENTITY_LIMIT} code identities: the larger capture format takes over.')
+        extended = True
+        again, *later = replay_routes(range(full, len(plan)), lambda index: play(plan[index], True, '-extended' if index == full else ''), workers=workers)
+        results[full].update({key: again.get(key) for key in ('capture', 'capture_identities', 'capture_dropped', 'capture_first_drop_frame')})
+        results[full + 1:] = later
+    counts = {}
+    for (name, count, _), result in zip(plan, results):
+        counts[name] = {'format': 'extended' if result['capture'].suffix == '.jsonl' else 'ordinary',
+                        'identities': result.get('capture_identities'), 'dropped': result.get('capture_dropped')}
+        if result.get('capture_dropped'):
+            result['capture'], result['capture_frames'] = complete_prefix(candidate, folder, name, scripts[name], {**result, 'frames': count}, emit, extra)
+            counts[name]['complete_frames'] = result['capture_frames']
+    return {row[0]: result for row, result in zip(plan, results)}, counts, extended
+
+
 def observed(capture: Path) -> int:
     from .pce_knowledge import read_captures
     try:
@@ -572,7 +702,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .conversion_gates import require_same_file
     from .core import executable_name
     from . import core_budget
-    from .delivery_evidence import deliver_packed, replay_packed, replay_routes, require_moving_picture, same_trace
+    from .delivery_evidence import deliver_packed, replay_packed, require_moving_picture, same_trace
     from .library import entry_lock, file_sha256
     from .paths import ROOT
     from .toolchain import describe as toolchain_description
@@ -655,85 +785,18 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             with stages.phase('reference_and_native_runs'):
                 if not reference:
                     emit('PC Engine: fresh reference runs (every instruction interpreted).')
-                    # The start of the play route: each variant is played on the reference against the same frames
-                    # without input (choose_start), and the one kept drives play and the long routes.
                     play_count = next(count for name, count, _ in plan if name == 'play')
-                    baseline = checks / 'inputs' / 'play-start0.inputs'
-                    baseline.write_text(_script([]), encoding='ascii', newline='\n')
-                    starts = [(0, 'play-start0', baseline)]
-                    for variant in [*start_candidates(play_count), *confirm_candidates(play_count)]:
-                        label = variant_name(variant).replace('+', 'i')
-                        script = checks / 'inputs' / f'play-start{label}.inputs'
-                        script.write_text(_script(play_rows(play_count, int(card.sha256[:8], 16), variant_presses(variant), (), isinstance(variant, tuple))),
-                                          encoding='ascii', newline='\n')
-                        starts.append((variant, f'play-start{label}', script))
-                    # The variants are independent reference runs of one built game, which writes only its own report and trace (a headless run touches no other
-                    # file): side by side within this game's processor share, their results in the variants' order, so the choice does not depend on timing.
-                    done = replay_routes(starts, lambda start_: run(candidate, checks / 'reference', start_[1], play_count, start_[2], '--reference'),
-                                         workers=core_budget.workers(len(starts), per_worker_mb=REFERENCE_RUN_MB))
-                    variants = {start_[0]: result for start_, result in zip(starts, done)}
-                    start = {variant: {'liveness': route_liveness(Path(result['trace'])),
-                                       'divergence': divergence(result['trace'], variants[0]['trace']),
-                                       'reach': reach(result['trace'], variants[0]['trace'], walk_start(variant_presses(variant)))}
-                             for variant, result in variants.items() if variant}
-                    chosen = choose_start(start, play_count)
+                    variants, chosen, baseline, route_start = play_start(candidate, checks, card.sha256, play_count, emit, 'PC Engine', REFERENCE_RUN_MB)
                     presses, confirm = variant_presses(chosen), isinstance(chosen, tuple)
-                    route_start = {'run_presses': presses, 'confirm': 'I' if confirm else None,
-                                   'variants': {variant_name(k): v for k, v in start.items()},
-                                   'rule': 'alive until the last 120 frames, then most pictures the walk reached that no input never showed',
-                                   'repairs': {}}
-                    emit(f'PC Engine: play route starts with Run pressed {presses} time(s)' + (', each followed by I' if confirm else '') +
-                         f' ({start[chosen]["reach"]} pictures reached that no input never showed).')
                     plan = routes(card.sha256, frames=plan_frames, level=level, presses=presses, confirm=confirm)
                     for name, count, text in plan:
                         scripts[name].write_text(text, encoding='ascii', newline='\n')
-                    for name, count, _ in plan:
-                        # The attract route is the play route without input: the same script over the same frames is played
-                        # once (play-start0) and its trace is the attract reference.
-                        if name == 'attract' and count == play_count and scripts[name].read_text() == baseline.read_text():
-                            reference[name] = variants[0]
-                        else:
-                            reference[name] = (variants[chosen] if name == 'play' else
-                                               run(candidate, checks / 'reference', name, count, scripts[name], '--reference'))
-                            # The walk may have left the game on a pause: one more press where that helps, kept in the report.
-                            repaired, reference[name] = repair_route(
-                                name, count, route_seed(card.sha256, name), presses, checks / 'inputs', reference[name],
-                                lambda trial, frames_, script: run(candidate, checks / 'reference', trial, frames_, script, '--reference'), emit, confirm)
-                            if repaired:
-                                route_start['repairs'][name] = repaired
-                                scripts[name].write_text(_script(play_rows(count, route_seed(card.sha256, name), presses, repaired, confirm)),
-                                                         encoding='ascii', newline='\n')
+                    reference, route_start['repairs'] = reference_routes(candidate, checks, plan, scripts, card.sha256, variants, chosen, baseline, emit,
+                                                                         REFERENCE_RUN_MB)
                     if route_start['repairs']:
                         plan = routes(card.sha256, frames=plan_frames, level=level, presses=presses, repairs=route_start['repairs'], confirm=confirm)
-                for name, count, _ in plan:
-                    capture = checks / 'native' / f'pass-{attempt + 1}' / (name + '-capture.json')
-                    capture.parent.mkdir(parents=True, exist_ok=True)
-                    larger = capture.with_suffix('.jsonl')
-                    if extended_capture:
-                        results[name] = run(candidate, capture.parent, name, count, scripts[name], '--code-capture', str(larger),
-                                            '--capture-limit', str(EXTENDED_CAPTURE_LIMIT))
-                        results[name]['capture'] = larger
-                    else:
-                        results[name] = run(candidate, capture.parent, name, count, scripts[name],
-                                            '--code-capture', str(capture))
-                        results[name]['capture'] = capture
-                    results[name]['capture_frames'] = count
-                    if results[name].get('capture_dropped') and not extended_capture:
-                        # The ordinary format keeps at most 65,536 distinct code identities (address, the eight bank registers and
-                        # the bytes) and drops the rest: such a capture cannot become a module. The same route is played again in
-                        # the engine's larger format, and this card's later routes and passes use it from the start.
-                        emit(f'PC Engine {name}: more than {CAPTURE_IDENTITY_LIMIT} code identities: the larger capture format takes over.')
-                        extended_capture = True
-                        again = run(candidate, capture.parent, name + '-extended', count, scripts[name], '--code-capture', str(larger),
-                                    '--capture-limit', str(EXTENDED_CAPTURE_LIMIT))
-                        results[name].update(capture=larger, capture_identities=again.get('capture_identities'), capture_dropped=again.get('capture_dropped'),
-                                             capture_first_drop_frame=again.get('capture_first_drop_frame'))
-                    capture_counts[name] = {'format': 'extended' if results[name]['capture'] == larger else 'ordinary',
-                                            'identities': results[name].get('capture_identities'), 'dropped': results[name].get('capture_dropped')}
-                    if results[name].get('capture_dropped'):
-                        results[name]['capture'], results[name]['capture_frames'] = complete_prefix(
-                            candidate, capture.parent, name, scripts[name], {**results[name], 'frames': count}, emit)
-                        capture_counts[name]['complete_frames'] = results[name]['capture_frames']
+                results, capture_counts, extended_capture = native_routes(candidate, checks / 'native' / f'pass-{attempt + 1}', plan, scripts, extended_capture,
+                                                                          emit, CAPTURE_RUN_MB)
             for name, _, _ in plan:
                 require_same_file(results[name]['trace'], reference[name]['trace'], lambda: ConversionError(
                     f'PC Engine {name}: native and reference CPU/RAM/picture/PCM traces differ; existing export preserved.'))
@@ -816,19 +879,15 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             final = {row[0]: result for row, result in zip(plan, replay_packed(
                 delivered, plan, lambda row: run(packed, checks / 'packed', row[0], row[1], scripts[row[0]]),
                 same=lambda row, result: same_trace(result['trace'], reference[row[0]]['trace']),
-                mismatch=lambda row: ConversionError(f'PC Engine {row[0]}: compressed executable differs from the reference.')))}
+                mismatch=lambda row: ConversionError(f'PC Engine {row[0]}: compressed executable differs from the reference.'),
+                workers=core_budget.workers(len(plan), per_worker_mb=REFERENCE_RUN_MB)))}
         timings['packed_replays'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
-        emit('PC Engine: checking F8/F9 in a fresh process and rejecting an invalid state.')
+        emit('PC Engine: checking F8/F9 in a fresh process, rejecting an invalid state, and checking the Backup RAM file in fresh processes.')
         play = next(row for row in plan if row[0] == 'play')
         with stages.phase('state_checks'):
-            states = check_states(packed, checks / 'states', 'play', play[1], scripts['play'], final['play']['trace'])
-        timings['state_checks'] = round(time.perf_counter() - phase, 3)
-        phase = time.perf_counter()
-        emit('PC Engine: checking the Backup RAM file in fresh processes and setting damaged files aside.')
-        with stages.phase('state_checks'):
-            backup = check_backup(packed, checks / 'backup', play[1], scripts['play'], card.sha256)
-        timings['backup_checks'] = round(time.perf_counter() - phase, 3)
+            states, backup = check_memory(packed, checks, play[1], scripts['play'], final['play']['trace'], card.sha256, REFERENCE_RUN_MB)
+        timings['state_and_backup_checks'] = round(time.perf_counter() - phase, 3)
     beyond = {name: final[name]['backup_beyond'] for name, _, _ in plan if final[name]['backup_beyond']}
     if beyond:
         emit(f'PC Engine: the game wrote past the 2 KiB of the Backup RAM on {sorted(beyond)}: reported, the chip has no cell there.')

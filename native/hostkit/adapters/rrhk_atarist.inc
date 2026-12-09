@@ -16,7 +16,7 @@
 
 /* The actions, in menu order; the bit of an action is 1 << its index. Fire is the joystick's button (and the mouse's left
  * button in a mouse game), Button B the mouse's right button in a mouse game (an ST joystick has one button). */
-enum { S_UP, S_DOWN, S_LEFT, S_RIGHT, S_FIRE, S_FIRE2, S_START, S_PAUSE, S_ACTIONS };
+enum { S_UP, S_DOWN, S_LEFT, S_RIGHT, S_FIRE, S_FIRE2, S_START, S_PAUSE, S_KEY1, S_ACTIONS = S_KEY1 + RRHK_KEY_ROWS };
 #define S_NO_PAD ((SDL_GameControllerButton)SDL_CONTROLLER_BUTTON_INVALID)
 static const RrhkAction s_actions[S_ACTIONS] = {
    {"Up", L"Up", 1u << S_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_UP}},
@@ -26,7 +26,8 @@ static const RrhkAction s_actions[S_ACTIONS] = {
    {"Button A", L"Button A", 1u << S_FIRE, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_A}, NULL, SDLK_w},
    {"Button B", L"Button B", 1u << S_FIRE2, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_B}, NULL, SDLK_x},
    {"Start", L"Start", 1u << S_START, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_START}},
-   {"Pause", L"Pause", 1u << S_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {S_NO_PAD, S_NO_PAD}}};
+   {"Pause", L"Pause", 1u << S_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {S_NO_PAD, S_NO_PAD}},
+   RRHK_KEY_ACTIONS(S_KEY1)};
 #define S_BIT(action) (1u << (action))
 
 #define RRC_UP S_UP
@@ -39,8 +40,7 @@ static const RrhkAction s_actions[S_ACTIONS] = {
 #define RRC_PAUSE S_PAUSE
 #define RRC_BIT(action) S_BIT(action)
 #define RRC_INI_SECTION L"AtariST"
-#define RRC_KEYBOARD_ON "Full guest keyboard: ON (F8/F9 sent to Atari ST)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_F10
+#define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the Atari ST)"
 #define RRC_HELP_DISKS "Ctrl+Alt+Page Up/Down: disk",   /* the game's disks and the blank save disk; no drive B, no eject (s_disks) */
 #include "hostkit/adapters/rrhk_computer.inc"
 
@@ -63,7 +63,7 @@ static unsigned s_retro_key(SDL_Scancode k) {
       {SDL_SCANCODE_KP_0, RETROK_KP0}, {SDL_SCANCODE_KP_1, RETROK_KP1}, {SDL_SCANCODE_KP_2, RETROK_KP2}, {SDL_SCANCODE_KP_3, RETROK_KP3},
       {SDL_SCANCODE_KP_4, RETROK_KP4}, {SDL_SCANCODE_KP_5, RETROK_KP5}, {SDL_SCANCODE_KP_6, RETROK_KP6}, {SDL_SCANCODE_KP_7, RETROK_KP7},
       {SDL_SCANCODE_KP_8, RETROK_KP8}, {SDL_SCANCODE_KP_9, RETROK_KP9}, {SDL_SCANCODE_KP_PERIOD, RETROK_KP_PERIOD},
-      {SDL_SCANCODE_KP_DIVIDE, RETROK_KP_DIVIDE}, {SDL_SCANCODE_KP_MULTIPLY, RETROK_KP_MULTIPLY},
+      {SDL_SCANCODE_KP_LEFTPAREN, RETROK_LEFTPAREN}, {SDL_SCANCODE_KP_RIGHTPAREN, RETROK_RIGHTPAREN}, {SDL_SCANCODE_KP_DIVIDE, RETROK_KP_DIVIDE}, {SDL_SCANCODE_KP_MULTIPLY, RETROK_KP_MULTIPLY},
       {SDL_SCANCODE_KP_MINUS, RETROK_KP_MINUS}, {SDL_SCANCODE_KP_PLUS, RETROK_KP_PLUS}, {SDL_SCANCODE_KP_ENTER, RETROK_KP_ENTER},
       {SDL_SCANCODE_F1, RETROK_F1}, {SDL_SCANCODE_F2, RETROK_F2}, {SDL_SCANCODE_F3, RETROK_F3}, {SDL_SCANCODE_F4, RETROK_F4},
       {SDL_SCANCODE_F5, RETROK_F5}, {SDL_SCANCODE_F6, RETROK_F6}, {SDL_SCANCODE_F7, RETROK_F7}, {SDL_SCANCODE_F8, RETROK_F8},
@@ -73,14 +73,6 @@ static unsigned s_retro_key(SDL_Scancode k) {
    if (k >= SDL_SCANCODE_1 && k <= SDL_SCANCODE_9) return RETROK_1 + (unsigned)(k - SDL_SCANCODE_1);
    if (k == SDL_SCANCODE_0) return RETROK_0;
    for (n = 0; n < sizeof map / sizeof map[0]; n++) if (map[n].scan == k) return map[n].key;
-   return 0;
-}
-
-/* A scancode bound to an action of a player, which the guest does not see while the pad has the keyboard. */
-static int s_bound(SDL_Scancode k) {
-   const RrhkUi *ui = rrhk_ui();
-   int p, a;
-   for (p = 0; p < 2; p++) for (a = 0; a < S_ACTIONS; a++) if (ui->keys[p][a] == k && k != SDL_SCANCODE_UNKNOWN) return 1;
    return 0;
 }
 
@@ -107,12 +99,20 @@ static unsigned s_joystick_bits(uint16_t pad) {
    return bits;
 }
 
+static void s_keyboard(uint8_t held[RETROK_LAST], SDL_Keymod mod) {
+   int k;
+   for (k = 0; k < SDL_NUM_SCANCODES; k++) {
+      unsigned code = rrc_guest_key(k, mod) ? s_retro_key((SDL_Scancode)k) : 0;
+      if (code && code < RETROK_LAST) held[code] = 1;
+   }
+}
+
 /* The guest's inputs of this frame from the kit's pad words, the keyboard and the mouse: player 1 is the joystick of port 1,
  * player 2 the joystick of port 0 (where the mouse is plugged: a two-player game unplugs it). */
 static void s_inputs(void) {
    uint8_t held[RETROK_LAST];
    unsigned bits1 = 0, bits0 = 0, n;
-   int left = 0, right = 0, dx = 0, dy = 0, k;
+   int left = 0, right = 0, dx = 0, dy = 0;
    SDL_Keymod mod = SDL_GetModState();
    memset(held, 0, sizeof held);
    player_poll();
@@ -122,17 +122,8 @@ static void s_inputs(void) {
       right = player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, mouse_grab && (mouse_buttons & SDL_BUTTON_RMASK) != 0);
       dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, mouse_dx);
       dy = player_mouse(RETRO_DEVICE_ID_MOUSE_Y, mouse_dy);
-      /* The keyboard: every key with full typing, else the keys no binding takes; never a Ctrl+Alt chord, never a function key
-       * Retro-Recomp keeps. Start is the guest's Return. */
-      if (keys && !((mod & KMOD_CTRL) && (mod & KMOD_ALT))) {
-         for (k = 0; k < SDL_NUM_SCANCODES; k++) {
-            unsigned code;
-            if (!keys[k] || !(code = s_retro_key((SDL_Scancode)k)) || code >= RETROK_LAST) continue;
-            if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && player_host_fkey(k, mod)) continue;
-            if (!guest_keyboard && (s_bound((SDL_Scancode)k) || k == SDL_SCANCODE_ESCAPE)) continue;
-            held[code] = 1;
-         }
-      }
+      /* The keyboard and the keys the pads hold; Start is the guest's Return. */
+      s_keyboard(held, mod);
       if (!guest_keyboard && player_start() > 0) held[RETROK_RETURN] = 1;
    }
    /* In a match the guest gets the frame's words and the host's keys only, the same on every seat, whatever this window's focus
@@ -144,12 +135,8 @@ static void s_inputs(void) {
       dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, 0); dy = player_mouse(RETRO_DEVICE_ID_MOUSE_Y, 0);
       bits1 = bits0 = 0;
       if (!mouse_game) { bits1 = s_joystick_bits(ca.pad[0]); bits0 = s_joystick_bits(ca.pad[1]); }
-      if (guest_keyboard) {
-         for (k = 0; k < SDL_NUM_SCANCODES; k++) {
-            unsigned code;
-            if (keys[k] && (code = s_retro_key((SDL_Scancode)k)) && code < RETROK_LAST) held[code] = 1;
-         }
-      } else if (player_start() > 0) held[RETROK_RETURN] = 1;
+      s_keyboard(held, mod);
+      if (!guest_keyboard && player_start() > 0) held[RETROK_RETURN] = 1;
    }
    rr_st_joystick(session, 1, bits1);
    rr_st_joystick(session, 0, bits0);
@@ -202,7 +189,7 @@ static size_t s_audio(int16_t *pcm, size_t capacity) {
 static bool s_run_frame(uint16_t p1, uint16_t p2) {
    size_t got;
    int w, h, stride;
-   ca.pad[0] = p1; ca.pad[1] = p2;
+   rrc_pads(p1, p2);
    fast_forward = x_fast_forward();
    live_test_tick(frame_number);
    s_inputs();
@@ -322,6 +309,35 @@ static void s_session_begin(uint64_t clock) {
    sa.boot_size = 0;
 }
 
+/* The ST's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
+#define S_KEY_COLUMNS 13
+static const RrhkGuestKey s_guest_keys[] = {
+   {"ESC", NULL, SDL_SCANCODE_ESCAPE}, {"F1", NULL, SDL_SCANCODE_F1}, {"F2", NULL, SDL_SCANCODE_F2}, {"F3", NULL, SDL_SCANCODE_F3}, {"F4", NULL, SDL_SCANCODE_F4},
+   {"F5", NULL, SDL_SCANCODE_F5}, {"F6", NULL, SDL_SCANCODE_F6}, {"F7", NULL, SDL_SCANCODE_F7}, {"F8", NULL, SDL_SCANCODE_F8}, {"F9", NULL, SDL_SCANCODE_F9},
+   {"F10", NULL, SDL_SCANCODE_F10}, {"HLP", "HELP", SDL_SCANCODE_PAGEUP}, {"UND", "UNDO", SDL_SCANCODE_END},
+   {"`", NULL, SDL_SCANCODE_GRAVE}, {"1", NULL, SDL_SCANCODE_1}, {"2", NULL, SDL_SCANCODE_2}, {"3", NULL, SDL_SCANCODE_3}, {"4", NULL, SDL_SCANCODE_4},
+   {"5", NULL, SDL_SCANCODE_5}, {"6", NULL, SDL_SCANCODE_6}, {"7", NULL, SDL_SCANCODE_7}, {"8", NULL, SDL_SCANCODE_8}, {"9", NULL, SDL_SCANCODE_9},
+   {"0", NULL, SDL_SCANCODE_0}, {"-", NULL, SDL_SCANCODE_MINUS}, {"=", NULL, SDL_SCANCODE_EQUALS},
+   {"TAB", NULL, SDL_SCANCODE_TAB}, {"Q", NULL, SDL_SCANCODE_Q}, {"W", NULL, SDL_SCANCODE_W}, {"E", NULL, SDL_SCANCODE_E}, {"R", NULL, SDL_SCANCODE_R},
+   {"T", NULL, SDL_SCANCODE_T}, {"Y", NULL, SDL_SCANCODE_Y}, {"U", NULL, SDL_SCANCODE_U}, {"I", NULL, SDL_SCANCODE_I}, {"O", NULL, SDL_SCANCODE_O},
+   {"P", NULL, SDL_SCANCODE_P}, {"[", NULL, SDL_SCANCODE_LEFTBRACKET}, {"]", NULL, SDL_SCANCODE_RIGHTBRACKET},
+   {"CTL", "CONTROL", SDL_SCANCODE_LCTRL}, {"A", NULL, SDL_SCANCODE_A}, {"S", NULL, SDL_SCANCODE_S}, {"D", NULL, SDL_SCANCODE_D}, {"F", NULL, SDL_SCANCODE_F},
+   {"G", NULL, SDL_SCANCODE_G}, {"H", NULL, SDL_SCANCODE_H}, {"J", NULL, SDL_SCANCODE_J}, {"K", NULL, SDL_SCANCODE_K}, {"L", NULL, SDL_SCANCODE_L},
+   {";", NULL, SDL_SCANCODE_SEMICOLON}, {"'", NULL, SDL_SCANCODE_APOSTROPHE}, {"RET", "RETURN", SDL_SCANCODE_RETURN},
+   {"SH", "LEFT SHIFT", SDL_SCANCODE_LSHIFT}, {"<", NULL, SDL_SCANCODE_NONUSBACKSLASH}, {"Z", NULL, SDL_SCANCODE_Z}, {"X", NULL, SDL_SCANCODE_X},
+   {"C", NULL, SDL_SCANCODE_C}, {"V", NULL, SDL_SCANCODE_V}, {"B", NULL, SDL_SCANCODE_B}, {"N", NULL, SDL_SCANCODE_N}, {"M", NULL, SDL_SCANCODE_M},
+   {",", NULL, SDL_SCANCODE_COMMA}, {".", NULL, SDL_SCANCODE_PERIOD}, {"/", NULL, SDL_SCANCODE_SLASH}, {"SHR", "RIGHT SHIFT", SDL_SCANCODE_RSHIFT},
+   {"ALT", "ALTERNATE", SDL_SCANCODE_LALT}, {"SPC", "SPACE", SDL_SCANCODE_SPACE}, {"CAP", "CAPS LOCK", SDL_SCANCODE_CAPSLOCK}, {"\\", NULL, SDL_SCANCODE_BACKSLASH},
+   {"BKS", "BACKSPACE", SDL_SCANCODE_BACKSPACE}, {"DEL", "DELETE", SDL_SCANCODE_DELETE}, {"INS", "INSERT", SDL_SCANCODE_INSERT},
+   {"HOM", "CLR HOME", SDL_SCANCODE_HOME}, {"^", "CURSOR UP", SDL_SCANCODE_UP}, {"v", "CURSOR DOWN", SDL_SCANCODE_DOWN}, {"<", "CURSOR LEFT", SDL_SCANCODE_LEFT},
+   {">", "CURSOR RIGHT", SDL_SCANCODE_RIGHT}, {0},
+   {"k7", "KEYPAD 7", SDL_SCANCODE_KP_7}, {"k8", "KEYPAD 8", SDL_SCANCODE_KP_8}, {"k9", "KEYPAD 9", SDL_SCANCODE_KP_9}, {"k-", "KEYPAD -", SDL_SCANCODE_KP_MINUS},
+   {"k4", "KEYPAD 4", SDL_SCANCODE_KP_4}, {"k5", "KEYPAD 5", SDL_SCANCODE_KP_5}, {"k6", "KEYPAD 6", SDL_SCANCODE_KP_6}, {"k+", "KEYPAD +", SDL_SCANCODE_KP_PLUS},
+   {"k/", "KEYPAD /", SDL_SCANCODE_KP_DIVIDE}, {"k*", "KEYPAD *", SDL_SCANCODE_KP_MULTIPLY}, {"k(", "KEYPAD (", SDL_SCANCODE_KP_LEFTPAREN}, {"k)", "KEYPAD )", SDL_SCANCODE_KP_RIGHTPAREN}, {0},
+   {"k1", "KEYPAD 1", SDL_SCANCODE_KP_1}, {"k2", "KEYPAD 2", SDL_SCANCODE_KP_2}, {"k3", "KEYPAD 3", SDL_SCANCODE_KP_3}, {"k0", "KEYPAD 0", SDL_SCANCODE_KP_0},
+   {"k.", "KEYPAD .", SDL_SCANCODE_KP_PERIOD}, {"kE", "KEYPAD ENTER", SDL_SCANCODE_KP_ENTER}, {0}, {0}, {0}, {0}, {0}, {0}, {0}};
+static const char *s_pad_default(int player, int action) { (void)player; return action == S_START ? "RETURN" : NULL; }
+
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine;
    if (!machine.actions) {
@@ -333,7 +349,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.max_width = RR_ST_PICTURE_MAX_WIDTH; machine.max_height = RR_ST_PICTURE_MAX_HEIGHT;
       machine.frame_seconds = 1.0 / 50.0;
       machine.audio_model = RRHK_AUDIO_QUEUE; machine.audio_rate = 44100; machine.audio_chunked = true;
-      machine.video_section = L"AtariST"; machine.autofire_section = L"AtariST"; machine.indexed_bindings = true; machine.bindings_clearable = true;
+      machine.video_section = L"AtariST"; machine.autofire_section = L"AtariST"; machine.indexed_bindings = true;
       machine.machine_fkeys = 10;
       machine.save_failed_en = "Cannot save game state"; machine.save_failed_fr = "Impossible de sauvegarder";
       machine.reset = s_reset; machine.run_frame = s_run_frame; machine.pause = s_pause;
@@ -346,12 +362,13 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.option_rows = x_option_rows; machine.key_event = x_key_event;
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = x_fast_forward; machine.game_rect = x_game_rect;
-      machine.help_page = x_help_page; machine.action_held = x_action_held;
+      machine.help_page = x_help_page; machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
       machine.snap_bound = s_snap_bound; machine.snap_save = s_snap_save; machine.snap_load = s_snap_load;
       machine.digest = s_digest; machine.side_effects = s_side_effects; machine.session_begin = s_session_begin;
       machine.session_keys = x_session_keys;
       machine.session_mouse = x_session_mouse;
       machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_session_save_commit;
+      rrc_pad_key_table(&machine, s_guest_keys, sizeof s_guest_keys / sizeof s_guest_keys[0], S_KEY_COLUMNS, S_KEY1, s_pad_default);
    }
    return &machine;
 }

@@ -24,21 +24,67 @@ extern "C" {
 #define RR_MENU_HINT 196, 160, 72    /* key hints and secondary lines */
 #define RR_MENU_ACCENT 255, 222, 128 /* emphasis: guns, cartridge Start, notices */
 #define RR_MENU_SELECT 81, 68, 42    /* selected row, as in the converter lists */
-/* Stored IDs remain stable: sharp=0, xBR=1, Scale2x=2, scanlines=3, CRT flat=4, CRT curved=5, LCD grid=6 (display_settings.h).
- * F3's order: sharp, Scale2x, scanlines, xBR, CRT flat, CRT curved, then the LCD grid on a machine with an LCD screen (lcd). */
-static inline int rr_menu_next_filter(int filter, int lcd) {
-    static const int next[7] = {2, 4, 3, 1, 5, 6, 0};
-    const int n = filter >= 0 && filter < 7 ? next[filter] : 0;
-    return n == 6 && !lcd ? 0 : n;
+/* Stored IDs remain stable: sharp=0, xBR=1, Scale2x=2, strong scanlines=3, CRT flat=4, CRT curved=5, LCD=6, light scanlines=7
+ * (display_settings.h). F3's looks (G9, Arthur 6 December 2026): sharp, Scale2x, xBR, light then strong scanlines, then the CRT
+ * styles, each flat then curved, then the LCD screen's soft and real screens on a machine with one (lcd), and back to sharp. The
+ * styles' order is Arthur's (7 December 2026, docs/HOST_KIT.md D35): light, soft, sharp, arcade; the soft LCD before the strong
+ * one. A look is a filter and the style it sets: a CRT look's (scanlines.h RR_CRT_*: 0 soft, 1 sharp, 2 arcade, 3 light), the
+ * LCD's (RR_LCD_*: 0 real screen, 1 grid, 2 soft screen); -1 keeps the style. */
+#define RR_MENU_LOOKS 15
+static inline int rr_menu_look_part(int look, int part) {
+    static const signed char looks[RR_MENU_LOOKS][2] = {{0, -1}, {2, -1}, {1, -1}, {7, -1}, {3, -1},
+        {4, 3}, {5, 3}, {4, 0}, {5, 0}, {4, 1}, {5, 1}, {4, 2}, {5, 2}, {6, 2}, {6, 0}};
+    return looks[look >= 0 && look < RR_MENU_LOOKS ? look : 0][part];
 }
-static inline int rr_menu_previous_filter(int filter, int lcd) {
-    static const int previous[7] = {6, 3, 0, 2, 1, 4, 5};
-    const int p = filter >= 0 && filter < 7 ? previous[filter] : 0;
-    return p == 6 && !lcd ? 5 : p;
+static inline int rr_menu_look_filter(int look) { return rr_menu_look_part(look, 0); }
+static inline int rr_menu_look_style(int look) { return rr_menu_look_part(look, 1); }
+/* The look a filter and its style show (the CRT style for a CRT look, the LCD style for the LCD); the filter's last look when its
+ * style is none of the table's (the LCD grid: F3 goes on to sharp); 0, sharp, for an unknown filter. */
+static inline int rr_menu_look_at(int filter, int crt_style, int lcd_style) {
+    const int style = filter == 6 ? lcd_style : crt_style;
+    int last = 0;
+    for (int look = 0; look < RR_MENU_LOOKS; ++look) {
+        if (rr_menu_look_filter(look) != filter) continue;
+        if (rr_menu_look_style(look) < 0 || rr_menu_look_style(look) == style) return look;
+        last = look;
+    }
+    return last;
+}
+/* The next look (step 1) or the one before (step -1); the LCD screen's only with lcd. */
+static inline int rr_menu_look_step(int look, int step, int lcd) {
+    look = look >= 0 && look < RR_MENU_LOOKS ? look : 0;
+    do look = (look + (step < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS; while (rr_menu_look_filter(look) == 6 && !lcd);
+    return look;
+}
+/* The « CRT style » and « LCD style » rows walk the styles in the order F3's looks meet them (Arthur, 7 December 2026: light,
+ * soft, sharp, arcade; the soft LCD screen, then the real one), read from the table above, never from a list of its own; a style
+ * F3 never sets (the LCD grid) comes after them, by its number. styles: how many there are (RR_CRT_STYLES, RR_LCD_STYLES). The
+ * next style (step 1) or the one before (-1); an unknown style gives the first. */
+static inline int rr_menu_style_step(int style, int step, int lcd, int styles) {
+    int order[RR_MENU_LOOKS + 8], count = 0, at = -1;
+    for (int look = 0; look < RR_MENU_LOOKS + styles; ++look) {
+        const int s = look < RR_MENU_LOOKS ? ((rr_menu_look_filter(look) == 6) == (lcd != 0) ? rr_menu_look_style(look) : -1)
+                                           : look - RR_MENU_LOOKS;
+        int seen = s < 0 || count >= RR_MENU_LOOKS + 8;
+        for (int i = 0; i < count && !seen; ++i) seen = order[i] == s;
+        if (seen) continue;
+        if (s == style) at = count;
+        order[count++] = s;
+    }
+    if (at < 0) return order[0];
+    return order[(at + (step < 0 ? count - 1 : 1)) % count];
 }
 bool rr_menu_init(SDL_Renderer *renderer);
 void rr_menu_shutdown(void);
 void rr_menu_layout(SDL_Renderer *renderer, int *x, int *y, int *scale);
+/* The canvas at `percent` of rr_menu_layout's size, centred, with a whole unit (G1: the host kit's menus at 66 %). */
+void rr_menu_panel_layout(SDL_Renderer *renderer, int percent, int *x, int *y, int *scale);
+int rr_menu_panel_unit(int w, int h, int percent);     /* its unit for a w x h output */
+/* The bottom (in units) of the lowest text drawn since rr_menu_extent_reset, counted even with a NULL renderer: a page drawn once
+ * with no renderer measures its own height. */
+void rr_menu_extent_reset(void);
+int rr_menu_extent(void);
+int rr_menu_extent_lines(int *tops, int max);    /* the distinct tops of that text, in order; how many (at most 64) */
 void rr_menu_box(SDL_Renderer *renderer, int ox, int oy, int unit,
                  int x, int y, int w, int h, int red, int green, int blue, int alpha);
 void rr_menu_text(SDL_Renderer *renderer, int ox, int oy, int unit,
@@ -52,7 +98,10 @@ int rr_menu_text_width(const char *text);
 /* UTF-8 in, the ASCII a game draws out (accents dropped, other characters '?'), at most cap - 1 characters; returns how many. */
 size_t rr_menu_ascii_text(const char *text, char *out, size_t cap);
 void rr_menu_begin(SDL_Renderer *renderer, int ox, int oy, int unit);
+void rr_menu_begin_panel(SDL_Renderer *renderer, int ox, int oy, int unit);   /* the veil on the canvas only (G1) */
 void rr_menu_end(SDL_Renderer *renderer);
+/* A scrolling list's arrows at its right edge: up on the line `top` (rows above), down on the line `bottom` (rows below). */
+void rr_menu_scroll_marks(SDL_Renderer *renderer, int ox, int oy, int unit, int top, int bottom, bool above, bool below);
 void rr_menu_page_header(SDL_Renderer *renderer, int ox, int oy, int unit,
                          const char *title, int page, int count);
 /* Pixel art of the menus (1.7.4): small icons, block letters, key caps and notice plates, all drawn from packed rows of
@@ -71,6 +120,10 @@ enum { RR_ICON_KEYBOARD, RR_ICON_GAMEPAD, RR_ICON_OPTIONS, RR_ICON_POINTER, RR_I
        RR_ICON_CONTROLS,  /* 1.9.0: the F2 tile of the players' controls (a keyboard and a pad) */
        RR_ICON_DISPLAY_WINDOW, RR_ICON_DISPLAY_PIXEL, RR_ICON_DISPLAY_FIT, RR_ICON_DISPLAY_STRETCH,   /* 1.9.0: the F2 display
                           * mode tile, one a mode in display_mode's order (RR_ICON_DISPLAY_WINDOW + mode) */
+       RR_ICON_WHEEL,     /* D40: the F2 Controls tile of the wheel and the pedals */
+       RR_ICON_MOUSE,     /* D47: the F2 tile of a mouse game's Pointer page, a mouse */
+       RR_ICON_PISTOL,    /* 4 December 2026: the F2 Controls tile of a gun's page, a pistol */
+       RR_ICON_SAVES,     /* the F2 tile of the save menu (slots with their pictures), a floppy disk */
        /* <row enum> */
        RR_ICON_ROW_UP, RR_ICON_ROW_DOWN, RR_ICON_ROW_LEFT, RR_ICON_ROW_RIGHT, RR_ICON_ROW_BUTTON, RR_ICON_ROW_START,
        RR_ICON_ROW_SELECT, RR_ICON_ROW_COIN, RR_ICON_ROW_PAUSE, RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE,
@@ -80,7 +133,7 @@ enum { RR_ICON_KEYBOARD, RR_ICON_GAMEPAD, RR_ICON_OPTIONS, RR_ICON_POINTER, RR_I
        RR_ICON_ROW_SPEED, RR_ICON_ROW_RUMBLE, RR_ICON_ROW_RESTORE, RR_ICON_ROW_PORT_MOUSE, RR_ICON_ROW_PORT_JOYSTICK,
        RR_ICON_ROW_EXIT, RR_ICON_ROW_PALETTE, RR_ICON_ROW_SPRITE, RR_ICON_ROW_DIP, RR_ICON_ROW_DISK, RR_ICON_ROW_MOUSE,
        RR_ICON_ROW_HELP, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_GRAPHICS, RR_ICON_ROW_WIDESCREEN,
-       RR_ICON_ROW_SYNC, RR_ICON_ROW_GENERIC,
+       RR_ICON_ROW_SYNC, RR_ICON_ROW_CAMERA, RR_ICON_ROW_GENERIC,
        /* </row enum> */ RR_ICON_COUNT };
 int rr_menu_icon_width(int icon);
 /* A face button's row icon (1.7.5): the ring with up to three letters inside ("A", "3", "L1", "ii" for II, "^" "o" "[" "x" for the
@@ -94,6 +147,7 @@ int rr_menu_block(SDL_Renderer *renderer, int ox, int oy, int unit, int x, int y
                   int red, int green, int blue);
 /* A key cap around `label` as it is (already translated); returns its width. */
 int rr_menu_keycap(SDL_Renderer *renderer, int ox, int oy, int unit, int x, int y, const char *label);
+int rr_menu_keycap_width(const char *label);    /* the width rr_menu_keycap would draw, 0 for none */
 /* A hint line such as "Enter: remap | Left/Right: page": the keys become key caps. Wider than `available`, it is drawn as
  * plain narrowed text. */
 int rr_menu_hints_width(const char *text);

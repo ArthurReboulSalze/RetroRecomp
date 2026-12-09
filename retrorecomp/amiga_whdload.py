@@ -329,30 +329,54 @@ def custom_options(blob: bytes, chosen: 'Install') -> tuple[int, int, int, int, 
     return tuple(values)
 
 
+def _plain(text: str) -> str:
+    return ''.join(c for c in text.lower() if c.isalnum())
+
+
+# What an install's folder or archive carries after its name: « 3DPool_v1.2_0621 », « Jetstrike_v1.1_AGA », « (2 Disk) », « [cr] ».
+_RELEASE_TAIL = re.compile(r'(?i)(_v\d.*|\s*[\(\[].*)$')
+
+
+def _install_name(text: str) -> str:
+    """The install's own name in a folder name, its release tail cut (`_RELEASE_TAIL`), letters and digits only."""
+    return _plain(_RELEASE_TAIL.sub('', text))
+
+
 def _named_after_its_folder(slaves: list) -> list:
-    """The slave named as the install's own folder ("Superfrog/Superfrog.slave" beside "Superfrog/SuperfrogIntro.slave"): the game,
-    the others being its intro, an editor or a helper. A collection of several games names none of them so."""
-    def plain(text: str) -> str:
-        return ''.join(c for c in text.lower() if c.isalnum())
-    return [m for m in slaves if plain(posixpath.splitext(posixpath.basename(m.name))[0]) == plain(m.name.split('/')[0])]
+    """The slaves named as the install ("Superfrog/Superfrog.slave" beside "Superfrog/SuperfrogIntro.slave"): the game, the others
+    being its intro, an editor or a helper. The install is any folder above the slave, so that the same install repacked inside
+    another folder ("Games/3DPool/3DPool.Slave") or with its release in the folder's name ("3DPool_v1.2_0621/") is read the
+    same. A collection of several games names none of them so, or names each after its own folder: refused. Slaves at the
+    archive's root have no folder to be named after: several of them are several games. The archive's FILE NAME never decides
+    (review M5, 6 Dec 2026): a renamed copy is the same install, with the same identity. The archive's first folder is asked
+    first, as before 1.15.0, so every archive chosen then keeps its slave."""
+    def stem(member) -> str:
+        return _plain(posixpath.splitext(posixpath.basename(member.name))[0])
+    for folders in (lambda m: m.name.split('/')[:1], lambda m: m.name.split('/')[:-1]):
+        named = [m for m in slaves if stem(m) and stem(m) in {name for part in folders(m) if part != m.name
+                                                                for name in (_plain(part), _install_name(part))}]
+        if named:
+            return named
+    return []
 
 
 def slave_choice(slaves: list, choose: str | None = None) -> list:
     """The candidates for an install's slave among its archive's slaves; exactly one means it is chosen. `choose` names it;
-    without it a lone slave is the game, else the one named as the install's folder (`_named_after_its_folder`). When that
-    name is found more than once and every copy is the same file (same size and stored CRC), the copy directly in the
-    install's folder wins: some installs also keep their slave in their data folder ("WesternGames/WesternGames.Slave",
-    its icon beside it, and the same "WesternGames/data/WesternGames.slave"). Different files of that name, a collection
-    of several games (none named so): refused, never guessed. The converter's detection (`amiga.slave_member`) and the
-    install (`install`) both choose here, from the archive's headers only."""
+    without it a lone slave is the game, else the one named as the install (`_named_after_its_folder`). When that name is found more than once and every copy is
+    the same file (same size and stored CRC), the shallowest copy wins: some installs also keep their slave in their data
+    folder ("WesternGames/WesternGames.Slave", its icon beside it, and the same "WesternGames/data/WesternGames.slave").
+    Different files of that name, a collection of several games (none named so): refused, never guessed. The converter's
+    detection (`amiga.slave_member`) and the install (`install`) both choose here, from the archive's headers only."""
     if choose is not None:
         return [m for m in slaves if m.name == choose]
     if len(slaves) == 1:
         return list(slaves)
     named = _named_after_its_folder(slaves)
-    top = [m for m in named if m.name.count('/') == 1]
-    if len(named) > 1 and len(top) == 1 and len({(m.size, m.crc) for m in named}) == 1:
-        return top
+    if len(named) > 1 and len({(m.size, m.crc) for m in named}) == 1:
+        depth = min(m.name.count('/') for m in named)
+        top = [m for m in named if m.name.count('/') == depth]
+        if len(top) == 1:
+            return top
     return named
 
 

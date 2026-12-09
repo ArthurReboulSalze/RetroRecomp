@@ -36,6 +36,10 @@ static uint8_t slot0[0x18000];             /* the BIOS source: main, logo page; 
 #if RR_MSX_MUSIC
 #include "msx_music.h"
 #endif
+#ifndef RR_MSX_SOUNDCART
+#define RR_MSX_SOUNDCART 0  /* Konami's Sound Cartridge in slot 1 of a disk game: 0 none, 1 the Snatcher layout (RAM at bank values 0-7), 2 the SD Snatcher layout (8-15) */
+#endif
+static uint8_t sound_cartridge_ram[0x10000];   /* its 64 KB (msx_set_sound_cartridge) */
 static uint8_t cart[0x200000];
 static MsxV9938 v9938;                      /* the MSX2's VDP (msx_setup_msx2) */
 static uint8_t mapper_ram[4u << 20];        /* the MSX2's mapper RAM: up to 256 segments of 16 KB */

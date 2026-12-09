@@ -62,7 +62,7 @@ class Envelope(unittest.TestCase):
         self.assertEqual(list(cli.envelope('games', 0, {'a': 1})),
                          ['schema', 'command', 'ok', 'exit_code', 'status', 'result', 'error'])
         refused = cli.envelope('play', cli.REFUSED, None, 'no such game')
-        self.assertEqual((refused['schema'], refused['ok'], refused['exit_code'], refused['status']), (1, False, 5, 'refused'))
+        self.assertEqual((refused['schema'], refused['ok'], refused['exit_code'], refused['status']), (2, False, 5, 'refused'))
         self.assertEqual(refused['error'], {'message': 'no such game'})
         self.assertEqual({0: 'ok', 1: 'failed', 2: 'usage', 3: 'missing_dependency', 4: 'conversion_failed', 5: 'refused',
                           6: 'network_unavailable'}, cli.EXIT_CODES)
@@ -87,6 +87,14 @@ class Envelope(unittest.TestCase):
             code, out, _ = run(*argv, inventory=fixture.inventory)
             self.assertEqual((code, json.loads(out)['command']), (0, 'games'))
 
+    def test_an_empty_path_is_a_usage_error_never_the_current_folder(self):
+        # A quoting mistake once left an empty word, which Path('') turns into the current folder (6 Dec 2026).
+        with patch('RetroRecomp.discover_games', side_effect=AssertionError('scanned a folder')),                 patch('RetroRecomp.identify_all', side_effect=AssertionError('identified a path')):
+            for argv in (('batch', ''), ('batch', '--rom-dir', ' '), ('inspect', ''), ('convert', '')):
+                code, _, err = run(*argv)
+                self.assertEqual(code, cli.USAGE, argv)
+                self.assertIn('empty path', err)
+
     def test_a_refused_input_prints_the_envelope_under_json_and_one_line_otherwise(self):
         code, out, err = run('inspect', Path(tempfile.gettempdir()) / 'no-such-rom.sms', '--json')
         self.assertEqual(code, cli.REFUSED)
@@ -107,7 +115,7 @@ class Games(Fixture):
     def test_the_list_has_stable_keys_and_filters(self):
         code, out, _ = run('games', '--json', inventory=self.inventory)
         answer = json.loads(out)
-        self.assertEqual((code, answer['schema'], answer['result']['count']), (0, 1, 3))
+        self.assertEqual((code, answer['schema'], answer['result']['count']), (0, 2, 3))
         row = answer['result']['games'][0]
         for key in ('title', 'system', 'machine', 'version', 'status', 'level', 'executable', 'report', 'custom_settings',
                     'custom_settings_ticked', 'custom_settings_profile', 'custom_settings_supported', 'exists', 'favorite'):
@@ -160,6 +168,7 @@ class Play(Fixture):
         self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Alex Kidd.ini')
         _, popen, _ = self.started('Alex Kidd', ('profile', False))
         self.assertNotIn(game_profiles.ENV, popen.call_args.kwargs['env'])
+        self.assertEqual(popen.call_args.kwargs['env'][game_profiles.SHARED_ENV], '1')     # not the game's own switch either
         self.inventory.set_custom_settings(game, False)
         _, popen, _ = self.started('Alex Kidd', ('profile', True))
         self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Alex Kidd.ini')
@@ -321,6 +330,35 @@ class Sync(Fixture):
         with patch('retrorecomp.base_sync.sync', return_value=offline):
             self.assertEqual(run('sync', inventory=self.inventory)[0], cli.NETWORK_UNAVAILABLE)
 
+    def test_the_base_steps_are_said_and_the_json_envelope_does_not_change(self):
+        """As in the window (2 December 2026): a line when a step begins and ends, few between; stderr under --json."""
+        from retrorecomp import online
+
+        def update(progress=None):
+            progress('base_ask', 0, 0)
+            progress('base_plan', 30, {'version': 31, 'bytes': 3 << 20})
+            for done in range(0, 4):
+                progress('base_full', done << 20, 3 << 20)
+            for done in range(0, 101):
+                progress('base_install', done, 100)
+            progress('base_done', 31, 3 << 20)
+            return {'version': 31, 'previous': 30, 'downloaded_bytes': 3 << 20, 'source': 'full', 'error': None}
+        steps = ['Updating the shared base...', 'Shared base: asking the service for its version...',
+                 'Shared base: updating from no. 30 to no. 31 (3.0 MiB to download).',
+                 'Shared base: downloading the complete base 0 / 3.0 MiB',
+                 'Shared base: downloading the complete base 3.0 MiB / 3.0 MiB',
+                 'Shared base: installing 0 / 100 games', 'Shared base: installing 100 / 100 games']
+        with patch.object(online, 'update_base', side_effect=update), patch.object(online, 'account', return_value=None):
+            code, out, err = run('sync', inventory=self.inventory)
+            self.assertEqual((code, out.splitlines()[:len(steps)], err), (0, steps, ''))
+            self.assertTrue(out.isascii(), 'a console without the character must not stop the sync')
+            code, out, err = run('sync', '--json', inventory=self.inventory)
+        self.assertEqual((code, err.splitlines()), (0, steps))
+        self.assertEqual(set(json.loads(out)['result']), {
+            'base_version', 'base_previous', 'base_downloaded_bytes', 'base_error', 'base_needed_bytes',
+            'base_free_bytes', 'base_host', 'base_received_bytes', 'base_file_bytes', 'base_store', 'signed_in', 'sign_in_needed',
+            'pending_games', 'sent', 'error'})
+
     def test_the_sync_steps(self):
         from retrorecomp import online
         steps = []
@@ -361,6 +399,10 @@ class Doctor(unittest.TestCase):
                 f'[host] opened C:\\Users\\{user}\\Documents\\roms\\Tetris.gb\n[host] mail {user}@example.org\n'
                 '[session] token rr1_AbCdEf123456789 peer 203.0.113.7 and 2001:db8:85a3:0:0:8a2e:370:7334 local 192.168.1.5\n'
                 '[host] ok 12:34:56 version 1.10.0\n', encoding='utf-8')
+            conversions = root / 'datas' / 'logs' / 'conversions'
+            conversions.mkdir(parents=True)
+            (conversions / 'Tetris-20261204-100000.log').write_text(
+                f'ROM: C:\\Users\\{user}\\roms\\Tetris.gb\nResult: error: no room left\n', encoding='utf-8')
             output = root / 'bundle.zip'
             with patch('retrorecomp.game_logs.logs_folder', return_value=root / 'datas' / 'logs'), \
                     patch('retrorecomp.cli_doctor.dependencies', return_value={
@@ -373,6 +415,7 @@ class Doctor(unittest.TestCase):
             names = zipfile.ZipFile(output).namelist()
             self.assertIn('doctor.json', names)
             self.assertIn('logs/games/Tetris-20261128-100000.log', names)
+            self.assertIn('logs/conversions/Tetris-20261204-100000.log', names)      # what a conversion said, too
             everything = ''.join(zipfile.ZipFile(output).read(name).decode('utf-8') for name in names)
             for secret in (user, 'rr1_AbCdEf123456789', '203.0.113.7', '192.168.1.5', '2001:db8', '@example.org'):
                 self.assertNotIn(secret, everything, secret)
@@ -381,7 +424,9 @@ class Doctor(unittest.TestCase):
             self.assertIn('12:34:56', everything)                         # a time is not an address
             report = json.loads(zipfile.ZipFile(output).read('doctor.json'))
             self.assertTrue(any('e-mail' in line for line in report['redacted']))
-            self.assertEqual(report['schema'], 1)
+            self.assertEqual(report['schema'], 2)
+            self.assertEqual(sorted(report['shared_base']), ['bytes', 'copy_version', 'files', 'store', 'version'])
+            self.assertIn('Shared base: ', zipfile.ZipFile(output).read('doctor.txt').decode('utf-8'))
             budget = report['resources']['budget']       # what "Automatic" meant on this PC (docs/COMMAND_LINE.md)
             self.assertGreaterEqual(budget['max_conversions'], budget['automatic_conversions'])
             self.assertGreaterEqual(budget['automatic_conversions'], 1)

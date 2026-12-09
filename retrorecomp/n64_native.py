@@ -84,14 +84,15 @@ def read_observations(paths, variants: dict | None = None) -> dict:
     return variants
 
 
-SITE_CLASSES = ('boot_rsp_memory', 'kseg1', 'tlb_mapped', 'guard_miss', 'mid_run', 'leader_without_block', 'unseen')
+SITE_CLASSES = ('boot_rsp_memory', 'kseg1', 'tlb_mapped', 'tlb_unmapped', 'guard_miss', 'mid_run', 'leader_without_block', 'unseen')
 
 
 def classify_sites(rows, variants: dict) -> list[dict]:
     """Where the interpreter ran beside the blocks (gate G3), from the player's rows [pc, word, reason, stretch start, count], each
     given the class of the interpreted stretch it belongs to (a stretch ends when a block runs):
-    outside KSEG0, the boot code in the RSP's memory, other uncached KSEG1 code, or TLB-mapped code; in KSEG0 a guard miss (a block's
-    words were not the live ones; the stretch that follows keeps that class), an entry in the middle of a straight run the reference
+    outside KSEG0, the boot code in the RSP's memory, other uncached KSEG1 code, or TLB-mapped code; a fetch at a block's address
+    whose page the TLB does not map at that moment (the TLB exception the console takes: no code ran there); a guard miss (a block's
+    words were not the live ones; the stretch that follows keeps that class); an entry in the middle of a straight run the reference
     observed (after an exception return, for one), a leader the reference observed that has no block (the generator's coverage cut),
     or code the reference never ran as a straight run; the last three by the stretch's first PC. Sorted by count, most run first."""
     leaders, inside = set(), set()
@@ -102,8 +103,8 @@ def classify_sites(rows, variants: dict) -> list[dict]:
     for pc, word, reason, start, count in rows:
         if reason == 'outside_kseg0' or (reason == 'no_block' and mapped(start) and start not in leaders and start not in inside):
             kind = 'boot_rsp_memory' if 0xA4000000 <= pc < 0xA4002000 else 'kseg1' if 0xA0000000 <= pc < 0xC0000000 else 'tlb_mapped'
-        elif reason == 'guard_miss':
-            kind = 'guard_miss'
+        elif reason in ('guard_miss', 'tlb_unmapped'):
+            kind = reason
         else:
             kind = 'leader_without_block' if start in leaders else 'mid_run' if start in inside else 'unseen'
         sites.append({'pc': f'0x{pc:08x}', 'word': f'0x{word:08x}', 'class': kind, 'stretch': f'0x{start:08x}', 'count': count})
@@ -118,6 +119,39 @@ def write_observations(path: Path, variants: dict) -> None:
     path.write_text('\n'.join(lines) + ('\n' if lines else ''), encoding='ascii')
 
 
+HINT_KIND = 25                  # the Nintendo 64's runtime hints (systems/n64.py feedback_kinds; n64_player.c RR_FB_N64)
+
+
+def read_hints(rows) -> set:
+    """The straight runs (pc, words) the player's games ran on the interpreter (retrorecomp/feedback.py records of HINT_KIND: four words of a
+    run each, n64_player.c hint_note). A run counts only when it is whole, its words give the fold it was recorded with, and it has the shape of
+    an observed run; a damaged or cut one is left out. They are candidates: their blocks keep the guard of every block."""
+    runs = defaultdict(dict)
+    for row in rows:
+        index, length, fold = row.auxiliary & 0xFF, row.auxiliary >> 8 & 0xFF, row.auxiliary >> 16
+        if row.kind != HINT_KIND or row.address % 4 or not 1 <= length <= RUN_MAX or 4 * index >= length:
+            continue
+        if len(row.data) == 4 * min(4, length - 4 * index):
+            runs[(row.address, length, fold)][index] = row.data
+    found = set()
+    for (pc, length, fold), slices in runs.items():
+        if len(slices) != (length + 3) // 4:
+            continue
+        data = b''.join(slices[index] for index in range(len(slices)))
+        words = tuple(int.from_bytes(data[4 * k:4 * k + 4], 'little') for k in range(length))
+        value = 1469598103934665603
+        for word in words:
+            value = (value ^ word) * 1099511628211 & 0xFFFFFFFFFFFFFFFF
+        value ^= value >> 32
+        value ^= value >> 16
+        ran = executed(words)
+        shape = ran == length and not has_delay(words[-1]) or ran == length - 1 and has_delay(words[ran - 1])
+        inside = (pc & 0xFFF) + 4 * length <= 0x1000 if mapped(pc) else KSEG0[0] <= pc and pc + 4 * length <= KSEG0[1]
+        if value & 0xFFFF == fold and shape and inside:
+            found.add((pc, words))
+    return found
+
+
 def executed(words) -> int:
     """The instructions a block runs at most before its delay slot: up to its first control-flow instruction."""
     for i, op in enumerate(words):
@@ -126,9 +160,10 @@ def executed(words) -> int:
     return len(words)
 
 
-def choose(variants: dict, coverage: float = 0.995) -> list[tuple[int, tuple, int]]:
-    """The blocks kept: the most run first (by instructions run) until `coverage` of the observed instructions; then by address,
-    the variants of one address together, the most run first (the run time table points at the first)."""
+def choose(variants: dict, coverage: float = 0.995, hints=()) -> list[tuple[int, tuple, int]]:
+    """The blocks kept: the most run first (by instructions run) until `coverage` of the observed instructions, and every run the
+    player's games interpreted (`hints`); then by address, the variants of one address together, the most run first (the run time
+    table points at the first)."""
     weighted = sorted(((count * executed(words), pc, words, count) for (pc, words), count in variants.items()),
                       key=lambda item: (-item[0], item[1], item[2]))
     total = sum(item[0] for item in weighted)
@@ -140,6 +175,8 @@ def choose(variants: dict, coverage: float = 0.995) -> list[tuple[int, tuple, in
         covered += weight
     # Every observed version of a kept address is kept too: overlays load other code at a place the game runs often, and a
     # version left out is a guard miss each time it runs (Ocarina of Time's play route: 25,793 of them before this).
+    have = {(pc, words) for pc, words, _ in chosen}
+    chosen += [(pc, words, variants.get((pc, words), 0)) for pc, words in sorted(set(hints) - have)]
     kept = {pc for pc, _, _ in chosen}
     have = {(pc, words) for pc, words, _ in chosen}
     chosen += [(pc, words, count) for _, pc, words, count in weighted if pc in kept and (pc, words) not in have]
@@ -165,14 +202,14 @@ def block_lines(name: str, pc: int, words: tuple) -> list[str]:
     return lines
 
 
-def generate(variants: dict, folder: Path, coverage: float = 0.995) -> dict:
+def generate(variants: dict, folder: Path, coverage: float = 0.995, hints=()) -> dict:
     """blocks/shard_NNN.c and blocks/table.c in `folder` (rewritten); an empty selection writes no block (the game then runs the
     cached interpreter). Returns what was written."""
     blocks = folder / 'blocks'
     blocks.mkdir(parents=True, exist_ok=True)
     for old in blocks.glob('*.c'):
         old.unlink()
-    chosen = choose(variants, coverage)
+    chosen = choose(variants, coverage, hints)
     if not chosen:
         return {'format': FORMAT, 'blocks': 0, 'instructions': 0, 'addresses': 0, 'shards': 0, 'table_sha256': None}
     names, seen = [], defaultdict(int)
@@ -202,4 +239,4 @@ def generate(variants: dict, folder: Path, coverage: float = 0.995) -> dict:
     (blocks / 'table.c').write_text(text, encoding='ascii', newline='\n')
     return {'format': FORMAT, 'blocks': len(chosen), 'instructions': sum(executed(w) for _, w, _ in chosen),
             'addresses': len(seen), 'variant_addresses': sum(1 for v in seen.values() if v > 1), 'shards': shards,
-            'observed_variants': len(variants), 'table_sha256': hashlib.sha256(text.encode('ascii')).hexdigest()}
+            'observed_variants': len(variants), 'hinted_runs': len(hints), 'table_sha256': hashlib.sha256(text.encode('ascii')).hexdigest()}

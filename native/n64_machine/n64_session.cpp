@@ -236,6 +236,11 @@ RrN64Session *rr_n64_open(const RrN64Game *game, char *error, size_t error_size)
     parallel_set_overscan_auto(true);
     o["mupen64plus-parallel-rdp-synchronous"] = "True";
     o["mupen64plus-ForceDisableExtraMem"] = "False";
+    // The pad word is libretro's buttons in the core's "Independent C-button Controls" table (n64_session.h): X, A, L and R are the
+    // C buttons, Select and R2 the N64's L and R. The core reads that table only with the option on; off, its default, the pad's
+    // L and R bits were the triggers and C-Up, C-Down and the N64's L and R reached nothing (a player's report, 4 December 2026;
+    // so since 1.7.6, when the right stick became the C buttons' bindings).
+    o["mupen64plus-alt-map"] = "True";
     const char *pak = game->pak && *game->pak ? game->pak : "memory";
     for (const char *key : {"mupen64plus-pak1", "mupen64plus-pak2", "mupen64plus-pak3", "mupen64plus-pak4"}) o[key] = pak;
     rr_n64_cpu_mode = game->cpu == RR_N64_CPU_OBSERVE ? 1 : game->cpu == RR_N64_CPU_NATIVE ? 2 : 0;
@@ -272,6 +277,14 @@ RrN64Session *rr_n64_open(const RrN64Game *game, char *error, size_t error_size)
     s->width = s->full_width = 320;
     s->height = s->full_height = 240;
     return s;
+}
+
+void rr_n64_cpu_factor(RrN64Session *s, int factor)
+{
+    if (!s) return;
+    const unsigned divider = factor == 4 ? 2 : factor == 2 ? 1 : 0;
+    s->options["mupen64plus-CountPerOpDenomPot"] = std::to_string(divider);   // the core reads its options again on any change
+    rr_n64_cpu_count_divider(divider);
 }
 
 void rr_n64_pad(RrN64Session *s, int player, unsigned bits, const int16_t sticks[4])
@@ -387,6 +400,7 @@ void rr_n64_frame_info(const RrN64Session *s, RrN64FrameInfo *info)
     info->pcm = s->pcm_hash;
     info->ram = s->ram_hash;
     info->cpu = s->cpu_hash;
+    info->shown = s->game.evidence ? rr_n64_shown_hash() : 0;
     info->pc = rr_n64_cpu_pc();
     info->samples = uint32_t(s->audio.size() / 2);
     info->width = s->width;
@@ -425,6 +439,8 @@ uint64_t rr_n64_block_entry_count(const RrN64Session *) { return ::rr_n64_block_
 uint64_t rr_n64_guard_miss_count(const RrN64Session *) { return ::rr_n64_guard_misses; }
 int rr_n64_observations_write(const RrN64Session *, void *file) { return ::rr_n64_write_observations(static_cast<FILE *>(file)); }
 size_t rr_n64_observed_count(const RrN64Session *) { return ::rr_n64_observation_count(); }
+void rr_n64_record(RrN64Session *, int enabled) { ::rr_n64_set_recording(enabled); }
+void rr_n64_each_recorded(const RrN64Session *, void (*note)(uint32_t, const uint32_t *, uint32_t)) { ::rr_n64_each_hot_run(note); }
 size_t rr_n64_site_distinct_count(const RrN64Session *) { return ::rr_n64_site_distinct(); }
 uint64_t rr_n64_site_unlisted_count(const RrN64Session *) { return ::rr_n64_site_unlisted(); }
 int rr_n64_sites_write(const RrN64Session *, void *file) { return ::rr_n64_write_sites(static_cast<FILE *>(file)); }

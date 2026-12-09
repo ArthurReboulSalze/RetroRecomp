@@ -66,7 +66,31 @@ def main():
                                  fill=COLORS['gold'])
     published.save(ROOT / 'MEDIAS/RetroRecomp_ban.png')
     shutil.copyfile(ROOT / "MEDIAS/TAG_SHOOTING.png", directory / "tag-shooting.png")
+    splash_art(directory)
     print(directory / "Retro-Recomp.ico")
 
+
+SPLASH_ART = 'Retro-Recomp-splash.png'
+
+
+def splash_art(directory=None):
+    """The start-up picture's cartridge (Arthur's 04 quater A, 6 December 2026; 15 % smaller next to the wordmark the same
+    evening, so it can bounce): the pixel-art RR cartridge 132 pixels wide (88 until the square grew by half, 8 December 2026), edges kept whole (a pixel is shown or not, no
+    half-transparent fringe). The wordmark is drawn by gui._splash_front (branding.wordmark_rectangles: our own letters)."""
+    directory = directory or ROOT / 'assets'
+    with Image.open(ROOT / 'MEDIAS/RetroRecomp_cartridge_rr.png') as source:
+        cartridge = ImageOps.exif_transpose(source).convert('RGBA')
+    cartridge = cartridge.crop(cartridge.getbbox())
+    width = 132          # 88 on the 6 December square; its start-up square 1.5 times larger since 8 December 2026
+    cartridge = cartridge.resize((width, round(cartridge.height * width / cartridge.width)), Image.Resampling.LANCZOS)
+    cartridge.putalpha(cartridge.getchannel('A').point(lambda alpha: 255 if alpha >= 128 else 0))
+    art = cartridge
+    art.save(directory / SPLASH_ART, optimize=True)
+    return directory / SPLASH_ART
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ['--splash']:
+        print(splash_art())
+    else:
+        main()

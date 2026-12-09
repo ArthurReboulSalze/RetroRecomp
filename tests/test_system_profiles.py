@@ -34,6 +34,20 @@ EVERY_KEY = set().union(*OPTION_KEYS.values())
 # The machines that recompile their games (an emulated one, registry.emulated, has no CPU, path or quick state).
 RECOMPILED = [profile for profile in ALL_PROFILES if not getattr(profile, 'emulated', '')]
 
+# A kind number belongs to its machine's own file (the header of a record names the machine: feedback.decode), so machines may use the same numbers. They do it on purpose only:
+# (the machine whose numbers they are, the others, the record format or the family).
+FEEDBACK_FAMILIES = (
+    ('sms', ('gg',), 'one Z80 record'),
+    ('msx2', ('msx2plus',), 'one MSX2 record'),
+    ('amiga', ('a1200', 'cdi'), 'one window of code'),       # the CD-i: one whole instruction, in its own files
+    ('pce', ('pcecd',), 'one HuC6280 record'),
+    ('gb', ('gbc',), 'one SM83 record'),
+    ('md', ('megacd',), 'a 68000 in ROM and RAM, a Z80; the processor in the auxiliary word'),
+    # The arcade player's « arcade places » (native/arcade_player/arcade_hints.h) in the numbers of the CPS-1, whose own records have another meaning and stay in the CPS-1's files.
+    ('cps1', ('konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'), 'the numbers 14, 15 and 16'),
+)
+
+
 class RegistryTests(unittest.TestCase):
     def test_nine_profiles_in_the_documented_order(self):
         self.assertEqual(system_ids()[:len(IDS)], IDS)  # a machine registered later follows the nine
@@ -77,18 +91,15 @@ class RegistryTests(unittest.TestCase):
                 self.assertTrue(set(listed) <= ids, set(listed) - ids)
 
     def test_feedback_kinds_are_disjoint_and_come_from_the_profiles(self):
-        seen = set()
+        seen, shared = set(), {other for _, others, _ in FEEDBACK_FAMILIES for other in others}
         for profile in ALL_PROFILES:
             self.assertEqual(feedback.KINDS[profile.id], set(profile.feedback_kinds))
-            # The Game Gear shares kind 1 with the Master System, the MSX2+ kind 27 with the MSX2, the Amiga 1200 kind 22 with the Amiga 500, the PC Engine CD kind 20 with the PC Engine, the Game Boy Color kind 2 with the Game Boy (one record format each pair).
-            if profile.id not in ('gg', 'msx2plus', 'a1200', 'pcecd', 'gbc'):
+            if profile.id not in shared:
                 self.assertFalse(seen & set(profile.feedback_kinds), profile.id)
             seen |= set(profile.feedback_kinds)
-        self.assertEqual(feedback.KINDS['sms'], feedback.KINDS['gg'])
-        self.assertEqual(feedback.KINDS['msx2'], feedback.KINDS['msx2plus'])
-        self.assertEqual(feedback.KINDS['amiga'], feedback.KINDS['a1200'])
-        self.assertEqual(feedback.KINDS['pce'], feedback.KINDS['pcecd'])
-        self.assertEqual(feedback.KINDS['gb'], feedback.KINDS['gbc'])
+        for owner, others, note in FEEDBACK_FAMILIES:
+            for other in others:
+                self.assertEqual(feedback.KINDS[owner], feedback.KINDS[other], note)
         # The runtime recorder refuses a kind above RR_FB_MAX_KIND: every declared kind must fit under it
         # (until 1.7.0 the bound was the CPS-1's last kind, 16, and the CPS-2 and PC Engine hints were dropped).
         import re
@@ -96,7 +107,7 @@ class RegistryTests(unittest.TestCase):
         bound = int(re.search(r'RR_FB_MAX_KIND=(\d+)', header).group(1))
         self.assertLessEqual(max(seen), bound)
 
-    def test_feedback_limit_is_a_power_of_two_and_only_the_mega_drive_raises_it(self):
+    def test_feedback_limit_is_a_power_of_two_and_only_four_machines_raise_it(self):
         # native/runtime_feedback.c takes the bound from runtime_feedback_config.h (feedback.stage writes it only above
         # 4,096) and falls back to 4,096 for the five hand-written headers: a second machine above 4,096 needs a test here.
         for profile in ALL_PROFILES:
@@ -104,7 +115,7 @@ class RegistryTests(unittest.TestCase):
                 bound = profile.feedback_limit
                 self.assertTrue(4096 <= bound <= feedback.FORMAT_LIMIT and bound & (bound - 1) == 0, bound)
                 self.assertEqual(feedback.limit(profile.id), bound)
-        self.assertEqual({profile.id for profile in ALL_PROFILES if profile.feedback_limit != 4096}, {'md'})
+        self.assertEqual({profile.id for profile in ALL_PROFILES if profile.feedback_limit != 4096}, {'md', 'megacd', 'sys24', 'n64'})
         self.assertEqual(feedback.limit('md'), 65536)
 
     def test_metadata_reads_the_profile_name_and_standards(self):
@@ -150,7 +161,9 @@ class ProfileDataTests(unittest.TestCase):
         for profile in RECOMPILED:
             roles = [cpu.role for cpu in profile.cpus]
             self.assertEqual(roles.count('main'), 1, profile.id)
-            self.assertTrue(set(roles) <= {'main', 'sound'}, profile.id)
+            # `sub`, `sub2`, `sub3`: the further main CPUs of a machine that has several (the lead's names, 2 December 2026)
+            further = {'megacd': {'sub'}, 's32x': {'sub', 'sub2'}, 'xboard': {'sub'}, 'yboard': {'sub', 'sub2'}, 'sys24': {'sub'}}.get(profile.id, set())       # the CD unit's 68000; the two SH-2; the X Board's second 68000
+            self.assertTrue(set(roles) <= {'main', 'sound'} | further, profile.id)
             self.assertTrue(all(cpu.unit in ('cycles', 'instructions') for cpu in profile.cpus), profile.id)
         self.assertEqual([(cpu.arch, cpu.role) for cpu in get_profile('snes').cpus],
                          [('65816', 'main'), ('spc700', 'sound')])
@@ -165,7 +178,7 @@ class ProfileDataTests(unittest.TestCase):
         self.assertTrue(get_profile('x68').capabilities.mouse and get_profile('x68').capabilities.keyboard)
         self.assertFalse(get_profile('cps1').capabilities.battery)
         self.assertEqual(get_profile('md').capabilities.guns, ('menacer', 'justifier'))
-        self.assertEqual(get_profile('snes').capabilities.guns, ('super_scope',))
+        self.assertEqual(get_profile('snes').capabilities.guns, ('super_scope', 'justifier'))   # Lethal Enforcers' Justifier (guns16, metadata)
         # The shared 16-bit host writes one quick-state family.
         self.assertEqual({get_profile(system).quick_state_family for system in ('md', 'snes', 'ng', 'cps1')},
                          {'rr16'})
@@ -258,7 +271,7 @@ class ProfileContractTests(unittest.TestCase):
                 if catalogues.local_catalogue:
                     self.assertIn(catalogues.local_catalogue, stamp_inputs.RAW_FILES)
                     self.assertTrue((REPO / catalogues.local_catalogue).is_file())
-        self.assertEqual({p.id for p in ALL_PROFILES if p.catalogues.local_catalogue}, {'ng', 'cps1', 'cps2'})
+        self.assertEqual({p.id for p in ALL_PROFILES if p.catalogues.local_catalogue}, {'ng', 'cps1', 'cps2', 'sys16', 'sys18', 'konami', 'gx400', 'sys32', 'xboard', 'yboard', 'sys24'})
 
     def test_every_machine_with_covers_names_its_platform_on_every_cover_service(self):
         """Arthur, 20 Nov 2026: the services stopped at the older machines. Each profile with box art gives its ScreenScraper and
@@ -273,7 +286,7 @@ class ProfileContractTests(unittest.TestCase):
                 self.assertIsInstance(catalogues.igdb, str)
                 self.assertRegex(catalogues.igdb, r'^(?:[a-z0-9]+(?:-{1,2}[a-z0-9]+)*)?$')
                 # ArcadeItalia knows MAME sets: only the arcade boards ask it
-                self.assertEqual(catalogues.arcadeitalia, profile.id in ('cps1', 'cps2', 'ng'))
+                self.assertEqual(catalogues.arcadeitalia, profile.id in ('cps1', 'cps2', 'sys16', 'sys18', 'konami', 'gx400', 'ng', 'sys32', 'xboard', 'yboard', 'sys24'))
 
     def test_library_layout_equals_the_library_root_and_the_memory_window(self):
         import os
@@ -391,7 +404,7 @@ class ProfileContractTests(unittest.TestCase):
         from retrorecomp.systems import registry
         # A game folder (Adventure (ScummVM)) is claimed first; a file is never that machine's. A CPC disk (its signature)
         # before the MSX2+, which takes every other .dsk.
-        self.assertEqual([p.id for p in registry.path_stage()], ['scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'cps2', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'zxs', 'sg1000', 'coleco'])
+        self.assertEqual([p.id for p in registry.path_stage()], ['scummvm', 'cpc', 'msx2plus', 'x68', 'cps1', 'gx400', 'sys24', 'yboard', 'xboard', 'cps2', 'sys16', 'sys18', 'konami', 'sys32', 'ng', 'atarist', 'a1200', 'amiga', 'n64', 'gba', 'msx2', 'psx', 'pcecd', 'megacd', 'zxs', 'sg1000', 'coleco', 'cdi', 's32x'])
         # The iNES signature wins over the Mega Drive one; the Sega region header comes before the SNES map.
         self.assertEqual([p.id for p in registry.content_stage()], ['nes', 'md', 'sms', 'snes', 'gb', 'msx', 'gbc'])
         self.assertEqual([p.id for p in PROFILES if p.id in IDS], ['sms', 'gg', 'gb', 'nes', 'md', 'snes', 'ng', 'cps1'])

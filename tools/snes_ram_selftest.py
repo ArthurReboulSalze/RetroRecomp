@@ -49,16 +49,9 @@ def exercise(case):
     # before, these six went to the interpreter. Native equals the interpreted reference (checked above).
     assert native['interpreted_opcodes']==0, native['interpreted_opcodes']
     assert native['compiled_unobserved_opcodes']==6, native['compiled_unobserved_opcodes']
-    added=supernintendo.learn_ram_variants(rom,[native]);assert added==4,added
-    # Retain one literal per PC/opcode, rather than every operand value.
-    # The last INC now changes its operand without an exact four-byte hint.
-    journal=supernintendo.memory_file(rom);record=json.loads(journal.read_text())
-    seen=set();retained=[]
-    for item in record['ram_variants']:
-        key=(item['address'],item['bytes'][:2])
-        if key not in seen:retained.append(item);seen.add(key)
-    assert len(retained)==3
-    record['ram_variants']=retained;journal.write_text(json.dumps(record))
+    # One row per PC and opcode, whatever its operands: the last INC changes its operand without a row of its own.
+    added=supernintendo.learn_ram_variants(rom,[native]);assert added==3,added
+    assert len(json.loads(supernintendo.memory_file(rom).read_text())['ram_variants'])==3
     exe=prepare16(path,'snes',emit=lambda _:None)
     native=probe16(exe,work,20,scenario='qualified')
     reference=probe16(exe,work,20,reference=True,scenario='qualified')
@@ -78,7 +71,7 @@ def exercise(case):
     assert first['sram_hash']!=second['sram_hash']
     state=check(exe,work/'state',13,11)
     result={'mapping':mapping,'pal':pal,'rom_sha256':rom.sha256,'initial_fallback':0,'initial_compiled_unobserved':6,
-            'learned_variants':added,'retained_pc_opcodes':len(retained),'live_operand_mutation_native':True,'final_fallback':0,'persistent_counter':2,
+            'learned_variants':added,'live_operand_mutation_native':True,'final_fallback':0,'persistent_counter':2,
             'state':state,'passed':True}
     (work/'result.json').write_text(json.dumps(result,indent=2)+'\n');return result
 

@@ -119,9 +119,9 @@ def recompiler(stage: Path, key: str, cmake, generator: str, emit: Callable[[str
         if program.is_file():
             return program
         emit('Building the Game Boy Advance recompiler…')
-        run([cmake, '-S', stage / 'engine', '-B', build, '-G', generator, *cmake_target_args(),
-             '-DGBARECOMP_COMPILER_CACHE=OFF'], log=build.with_suffix('.log'), timeout=900)
         with timings.phase('compile'):
+            run([cmake, '-S', stage / 'engine', '-B', build, '-G', generator, *cmake_target_args(),
+                 '-DGBARECOMP_COMPILER_CACHE=OFF'], log=build.with_suffix('.log'), timeout=900)
             run([cmake, '--build', build, '--config', 'Release', '--target', 'gba_recompile', '--parallel', build_jobs()],
                 log=build.with_suffix('.log'), timeout=3600)
         if not program.is_file():
@@ -141,8 +141,9 @@ def generate_bios(recompile: Path, stage: Path, bios_path: Path, out: Path, emit
         return out
     emit('Generating the BIOS code from your own system ROM (private, never exported)…')
     out.mkdir(parents=True, exist_ok=True)
-    result = run([recompile, '--bios', bios_path, '--config', config, '--out', out], log=out.with_suffix('.log'),
-                 timeout=600)
+    with timings.phase('code_generation'):
+        result = run([recompile, '--bios', bios_path, '--config', config, '--out', out], log=out.with_suffix('.log'),
+                     timeout=600)
     if 'identity sha1' in result and '(verified)' not in result:
         raise ConversionError('The BIOS file is not the one the engine supports (SHA-1 mismatch).')
     if not marker.is_file():
@@ -195,8 +196,8 @@ def host_project(project: Path, stage: Path, game: Path, bios: Path) -> Path:
 def build_host(project: Path, cmake, generator: str, emit: Callable[[str], None]) -> Path:
     """Compile the probe host of one cartridge; returns the executable."""
     folder, build = project / 'host', project / 'host-build'
-    run([cmake, '-S', folder, '-B', build, '-G', generator, *cmake_target_args()], log=project / 'build.log', timeout=900)
     with timings.phase('compile'):
+        run([cmake, '-S', folder, '-B', build, '-G', generator, *cmake_target_args()], log=project / 'build.log', timeout=900)
         run([cmake, '--build', build, '--config', 'Release', '--target', HOST_NAME, '--parallel', build_jobs()],
             log=project / 'build.log', timeout=7200)
     program = build_executable(build, HOST_NAME)

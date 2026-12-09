@@ -7,7 +7,7 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-from . import online
+from . import online, report_queue
 from .batch import system_output
 from .paths import APP_NAME
 from .systems import get_profile
@@ -104,17 +104,43 @@ class ReportsMixin:
             return
         self.reporting = True
         self.sending_started('sending_report')
-        language = self.language
+        carried = dict(game=context.get('game'), error=context.get('error'), log=context.get('log'),
+                       report=context.get('report'), message=message, language=self.language,
+                       roots=context.get('roots', ()))
         def worker():
+            body = None
             try:
-                identifier = online.send_report(kind, game=context.get('game'), error=context.get('error'),
-                                                log=context.get('log'), report=context.get('report'),
-                                                message=message, language=language, roots=context.get('roots', ()))
+                body = online.build_report(kind, **carried)
+                identifier = online.post_report(body)
             except Exception as error:
-                self.messages.put(('report_sent', None, error))
+                if body is not None and report_queue.worth_keeping(error) and report_queue.keep(body):
+                    self.messages.put(('report_kept', error))
+                else:
+                    self.messages.put(('report_sent', None, error))
                 return
             self.messages.put(('report_sent', identifier, None))
         threading.Thread(target=worker, daemon=True, name='retro-recomp-report').start()
+
+    def report_kept(self, error):
+        """The service could not take the report now: it waits in datas/reports-to-send and leaves by itself."""
+        self.reporting = False
+        self.sending_finished()
+        text = self.tr('report_kept', error=self.service_problem(error))
+        self.messages.put(('log', text))
+        messagebox.showinfo(APP_NAME, text, parent=self.app)
+
+    def send_kept_reports(self):
+        """At the start, and after a report that passed: the ones kept since, in a worker, with a line in the log."""
+        if not SENDING_AVAILABLE or not online.account() or not report_queue.waiting():
+            return
+        threading.Thread(target=lambda: self.messages.put(('kept_reports', report_queue.send_waiting())),
+                         daemon=True, name='retro-recomp-kept-reports').start()
+
+    def kept_reports_done(self, result):
+        if result['sent']:
+            self.messages.put(('log', self.tr('kept_reports_sent', ids=', '.join(str(one) for one in result['sent']))))
+        if result['refused']:
+            self.messages.put(('log', self.tr('kept_reports_refused', count=result['refused'])))
 
     def report_sent(self, identifier, error):
         self.reporting = False
@@ -122,6 +148,7 @@ class ReportsMixin:
         if error is None:
             self.messages.put(('log', self.tr('report_sent', id=identifier)))
             messagebox.showinfo(APP_NAME, self.tr('report_sent', id=identifier), parent=self.app)
+            self.send_kept_reports()
             return
         if isinstance(error, online.ServiceError) and error.status == 401:
             self.refresh_player()   # the token was revoked: the corner shows signed out

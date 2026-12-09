@@ -31,6 +31,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 from pathlib import Path
+import os
 import re
 import sys
 import threading
@@ -481,6 +482,16 @@ def converter_gone(executable, out):
 FRAME_60 = 1000.0 / 60.0
 
 
+def check_delay(delay, chosen, worst) -> None:
+    """The rule, always (an AssertionError): the delay covers the worst path the host measured when it chose (or is the clamp,
+    MAX_DELAY). The scripted link `worst` is a wall-clock matter (a TimingMiss: run once more): its measure is a median and a
+    spread over real time, which a busy PC or a jitter drawn low can leave just under the script's bound (full suite 42,
+    6 Dec 2026: delay 9 for 120 +- 20 ms)."""
+    assert chosen is not None and (delay == wire.MAX_DELAY or wire.covers(delay, chosen[0], chosen[1], FRAME_60)), \
+        (delay, chosen)
+    timed(wire.covers(delay, worst[0], worst[1], FRAME_60), (delay, worst, chosen))
+
+
 def slow(name, seats, frames, limit, rules, worst):
     """A 60 Hz machine; the host chooses the delay from what the seats measured."""
     def scenario(executable, out):
@@ -490,7 +501,7 @@ def slow(name, seats, frames, limit, rules, worst):
         match.finish(limit)
         line = in_step(match, frames)
         delay = match.drivers[0].delay
-        assert wire.covers(delay, worst[0], worst[1], FRAME_60), (delay, worst)
+        check_delay(delay, match.drivers[0].chosen_from, worst)
         timed(all(driver.stats['waits'] == 0 for driver in match.drivers), match.counts('waits'))
         measured = ', '.join(f'{driver.measured[0]:.0f}+{driver.measured[1]:.0f}' for driver in match.drivers)
         return f'delay {delay} chosen (covers {worst[0]} ms +- {worst[1]} ms; measured one-way+jitter ms per seat: {measured}); {line}'
@@ -611,25 +622,54 @@ SCENARIOS = [
 ]
 
 
+# The scenarios that measure time itself: the delay the host chose from the latency it measured (lag-), the pace kept under
+# jitter and drift (pace-). They play one at a time, after the others, as the whole check used to (lag-one-seat-120ms already
+# chose 9 for 10 in 1 run of 2 alone, 7 December 2026). The others play AT_ONCE at a time, as the rollback check's do: a match
+# is paced by real time and mostly waits; a PC with few cores (a CI runner has two) plays them one at a time.
+TIMED = tuple(name for name, _limit, _scenario in SCENARIOS if name.startswith(('lag-', 'pace-')))
+AT_ONCE = max(1, min(3, (os.cpu_count() or 1) // 4))
+
+
 def run_checks(out: Path, only: str | None = None) -> tuple[int, str, float]:
-    return run_scenarios(SCENARIOS, out, only)
+    return run_scenarios(SCENARIOS, out, only, AT_ONCE, TIMED)
 
 
-def run_scenarios(scenarios, out: Path, only: str | None = None) -> tuple[int, str, float]:
-    """The runner of this check and of the rollback tier's (tools/netplay_rollback_selftest.py): each scenario in order; one
-    that missed a wall-clock check (TimingMiss) runs once more and the report says so; any other failure stops at once."""
+def run_scenarios(scenarios, out: Path, only: str | None = None, at_once: int = 1, alone=()) -> tuple[int, str, float]:
+    """The runner of this check and of the rollback tier's (tools/netplay_rollback_selftest.py): `at_once` scenarios at a time
+    (each in its own folder, with its own links and games: nothing shared), then the ones named in `alone` one after another
+    with nothing else of the check running; all reported in their order. One that missed a wall-clock check (TimingMiss) runs
+    once more and the report says so; any other failure starts no new scenario."""
+    import concurrent.futures
     started = time.perf_counter()
     lines, retried = [], []
-    try:
-        executable = fake.build(ROOT / '.build/hostkit-session-selftest')      # the build of the session's own check
-        for name, _limit, scenario in scenarios:
-            if only and only not in name:
-                continue
+    stop = threading.Event()
+
+    def play(name, scenario, executable):
+        if stop.is_set():
+            return None
+        try:
             try:
-                line = scenario(executable, out)
+                return scenario(executable, out)
             except TimingMiss as first:          # the wall clock only: run it once more, and say so; anything else fails at once
-                line = f'{scenario(executable, out)} (second run: the first missed a timing check on a busy PC: {first})'
                 retried.append(name)
+                return f'{scenario(executable, out)} (second run: the first missed a timing check on a busy PC: {first})'
+        except BaseException:
+            stop.set()
+            raise
+    try:
+        executable = fake.build(out / 'fake')      # the session check's fake, built here: suites run in parallel never share a build
+        chosen = [(name, scenario) for name, _limit, scenario in scenarios if not only or only in name]
+        futures = {}
+        with concurrent.futures.ThreadPoolExecutor(max(1, at_once)) as pool:
+            for name, scenario in chosen:
+                if name not in alone:
+                    futures[name] = pool.submit(play, name, scenario, executable)
+        with concurrent.futures.ThreadPoolExecutor(1) as pool:      # the first pool is done: these play by themselves
+            for name, scenario in chosen:
+                if name in alone:
+                    futures[name] = pool.submit(play, name, scenario, executable)
+        for name, _scenario in chosen:
+            line = futures[name].result()        # the first failure in the scenarios' order is the one reported
             lines.append(f'{name}: {line}')
     except Exception as error:   # report, do not hide
         import traceback

@@ -123,8 +123,14 @@ The registration steps below have the detail; this is the list a reviewer ticks 
 - [ ] A registry the machine declines (random routes, artwork, memory view) in `DECLINED` of `tests/test_machine_registry.py`
   with its reason, in the same change.
 - [ ] **A value that differs per machine goes on its profile**, never into a shared table (a ZIP size limit added to a shared
-  table once moved every game stamp; it is now `archived_rom_limits` on the profile). The one-byte feedback kind and the
-  `PathSpec` order are new numbers, reserved for the machine.
+  table once moved every game stamp; it is now `archived_rom_limits` on the profile). The
+  `PathSpec` order is a new number, reserved for the machine.
+- [ ] **The hints of a play (F12) need a record format; a number is the machine's own.** A kind number belongs to its machine's own file: the header of
+  a `.rrfb` names the machine and `feedback.decode` refuses another's. So a new machine either uses numbers that exist, with the same format written down, and
+  joins the table of families in `tests/test_system_profiles.py` (`FEEDBACK_FAMILIES`), or declares a number of its own between 32 and 255 in its profile's
+  `feedback_kinds` and names it in its own files (since 1.15.0, `RR_FB_MAX_KIND` is 255). `native/runtime_feedback.h` is not edited: it is in the game stamp
+  of every machine (`tests/test_stamp_growth.py` fails on a new name there). A board on the arcade player takes « arcade places »
+  (`native/arcade_player/arcade_hints.h`).
 - [ ] **An audit of every list** the machine touches, beyond the registry test: the build cleanup, the credits grouping, the
   firmware messages in eight languages, the firmware flags of `campaign.py` and `ab_conversion.py` with their help text.
 - [ ] **Builds that travel**: text scripts in LF, a Linux link that groups its archives (GNU ld), resources written only when
@@ -201,7 +207,7 @@ Gate: every gate proved and none relaxed, then the maintainer's G14 and his word
 
 ## Step 3: multiplayer
 
-The session contract is [HOST_KIT.md](HOST_KIT.md#25-multiplayer-sessions-session-abi-9); the player's page is
+The session contract is [HOST_KIT.md](HOST_KIT.md#25-multiplayer-sessions-session-abi-11); the player's page is
 [MULTIPLAYER.md](MULTIPLAYER.md). The three modes (one controller per player, everyone, turns), the lobby, the chat and the
 encryption come from the converter and the kit: the machine brings its state and its ports.
 
@@ -212,8 +218,9 @@ encryption come from the converter and the kit: the machine brings its state and
   future frames, in memory, no allocation per call, valid after any frame, complete at once on load, and a save plus a load
   cheap enough to repeat several times in a frame. Write the snapshot field by field: an engine's own checkpoint often writes
   the ROM and allocates. When the engine's state cannot be saved that way (a load of tens of milliseconds, an allocation per
-  call), the delay tier (`netplay_rollback = False`), as the PlayStation, the Nintendo 64 and the Game Boy Advance. A held
-  button must not be pressed again after a load.
+  call), the delay tier (`netplay_rollback = False`), as the PlayStation, the Nintendo 64 and the Game Boy Advance. A machine whose
+  frames are too heavy to run again (measured on a quiet PC) says `netplay_rollback = False` too and keeps its snapshot: the
+  host's automatic choice follows the profile, and F8 / F9 work in the match. A held button must not be pressed again after a load.
 - [ ] **Seats.** `netplay_seats` from the ports the machine really had (multitaps, four-player boards), with
   `netplay_seats_ceiling` when it depends on the game, `netplay_shared_only` for one set of controls; `run_frame` reads every
   port, players 3 and 4 included, and a silent frame calls `run_frame` only.
@@ -451,7 +458,7 @@ file, test and tool.
 
 **2. Profile.** `retrorecomp/systems/<module>.py` (a `SystemProfile` v2: `id`, `name`, `extensions`, `export_folder`,
 `video_modes`, `status='experimental'`, `cpus` with their unit, `media_kinds`, `firmware`, `quick_state_family`,
-`capabilities`, `feedback_kinds` (a new number: the record kind is one byte), `default_frames`, `quick_frames`,
+`capabilities`, `feedback_kinds` (numbers of a record format, see the checklist above: never a new name in `runtime_feedback.h`), `default_frames`, `quick_frames`,
 `fallback_display`, `linux`, `option_keys`) and its registration in `retrorecomp/systems/registry.py` (one import and one
 name in the registration list; that module is not an input of any stamp). The profile also carries what the registries
 used to hold: `path_spec`, `report_shape`, `catalogues`, `library_layout`, `input_layout`, `shared_knowledge`, `host_adapter`,

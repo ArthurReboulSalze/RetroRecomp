@@ -34,6 +34,7 @@
 
 /* Set by the session before retro_load_game; read by Beetle's BIOS loader (our anchored change of libretro.c). */
 extern const unsigned char *rr_psx_bios_data;
+extern void (*rr_psx_bios_hook)(uint32_t pc, uint32_t ld_which, uint32_t ld_value);
 /* The Analog button of each pad and the pad as the console reads it (our anchored changes of input.c). */
 extern int rr_psx_analog_held[];
 int rr_psx_dualshock_analog(unsigned port);   /* our anchored change of frontio.c */
@@ -630,6 +631,19 @@ static int16_t RETRO_CALLCONV input_state(unsigned port, unsigned device, unsign
 
 /* ---- the session ------------------------------------------------------------------------------------------------------ */
 
+static void set_device(RrPsxSession *s, int port) {
+    retro_set_controller_port_device((unsigned)port, s->gun_kind[port] == RR_PSX_GUNCON ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 0)
+                                                   : s->gun_kind[port] == RR_PSX_JUSTIFIER ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 1)
+                                                   : RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1));
+}
+
+void rr_psx_plug(RrPsxSession *s, int port, int device) {
+    if (!s || port < 0 || port > 1 || device < RR_PSX_PAD || device > RR_PSX_JUSTIFIER || s->gun_kind[port] == device) return;
+    s->gun_kind[port] = device;
+    s->gun_buttons[port] = RR_PSX_GUN_OFFSCREEN;
+    set_device(s, port);
+}
+
 RrPsxSession *rr_psx_open(const RrPsxGame *game, char *error, size_t error_size) {
     if (g) { if (error) snprintf(error, error_size, "a PlayStation session is already open"); return NULL; }
     RrPsxSession *s = (RrPsxSession *)calloc(1, sizeof *s);
@@ -711,10 +725,7 @@ RrPsxSession *rr_psx_open(const RrPsxGame *game, char *error, size_t error_size)
     }
     /* The DualShock, or the light gun the game reads on that port (Beetle's GunCon and Justifier, input.h's subclasses of the
      * libretro light gun). */
-    for (unsigned port = 0; port < 2; ++port)
-        retro_set_controller_port_device(port, s->gun_kind[port] == RR_PSX_GUNCON ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 0)
-                                             : s->gun_kind[port] == RR_PSX_JUSTIFIER ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_LIGHTGUN, 1)
-                                             : RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1));
+    for (int port = 0; port < 2; ++port) set_device(s, port);
     {
         struct retro_system_av_info av;
         retro_get_system_av_info(&av);
@@ -932,6 +943,30 @@ void rr_psx_frame_info(const RrPsxSession *s, RrPsxFrameInfo *info) {
     for (size_t i = 0; i < s->audio_frames * 2; ++i) if (s->audio[i] > 64 || s->audio[i] < -64) { info->audible = 1; break; }
 }
 
+/* Tests: the BIOS's A and B functions as the CPU calls them (rr_psx_bios_calls). One session at a time runs the CPU. */
+static RrPsxBiosCall bios_call;
+static void bios_vector(uint32_t pc, uint32_t ld_which, uint32_t ld_value) {
+    uint32_t cpu[41];
+    rr_psx_cpu_registers(cpu);
+    if (ld_which < 32) cpu[ld_which] = ld_value;
+    cpu[0] = 0;
+    bios_call(((pc & 0xF0u) << 4) | (cpu[9] & 0xFFu), cpu);
+}
+void rr_psx_bios_calls(RrPsxSession *s, RrPsxBiosCall call) {
+    (void)s;
+    bios_call = call;
+    rr_psx_bios_hook = call ? bios_vector : NULL;
+}
+
+int rr_psx_vram(const RrPsxSession *s, uint16_t *out) {
+    (void)s;
+    if (!GPU.vram) return 0;
+    const unsigned shift = GPU.upscale_shift;
+    for (size_t y = 0; y < 512; ++y)
+        for (size_t x = 0; x < 1024; ++x) out[y * 1024 + x] = GPU.vram[((y << shift) << (10 + shift)) + (x << shift)];
+    return 1;
+}
+
 /* Multiplayer (hostkit_session.h, the delay tier): the state a game's next frames depend on, the same on every seat and on
  * Windows and Linux. FNV-1a 64 over, in this order: the CPU state of the trace (the R3000A's 41 words, then the GTE's 64
  * registers, each written little-endian), the 2 MiB of RAM and the 1 KiB scratchpad (the console's byte order, as the core keeps
@@ -987,14 +1022,14 @@ bool rr_psx_display_load(const uint8_t *in, size_t size);
 static void put_u32(uint8_t *p, uint32_t v) { for (int i = 0; i < 4; ++i) p[i] = (uint8_t)(v >> (8 * i)); }
 static uint32_t get_u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-/* [disc, 0, 0, 0] [machine bytes: u32] [the core's state] [display bytes: u32] [the picture state, or nothing] */
+/* [disc, port 1's device, port 2's device, 0] [machine bytes: u32] [the core's state] [display bytes: u32] [the picture state, or nothing] */
 uint8_t *rr_psx_state_capture(RrPsxSession *s, size_t *size) {
     const size_t n = retro_serialize_size();
     size_t d = rr_psx_display_size();
     if (d > DISPLAY_STATE_LIMIT) d = 0;
     uint8_t *data = n ? (uint8_t *)malloc(12 + n + d) : NULL;
     if (!data || !retro_serialize(data + 8, n)) { free(data); return NULL; }
-    data[0] = (uint8_t)s->disc; data[1] = data[2] = data[3] = 0;
+    data[0] = (uint8_t)s->disc; data[1] = (uint8_t)s->gun_kind[0]; data[2] = (uint8_t)s->gun_kind[1]; data[3] = 0;
     put_u32(data + 4, (uint32_t)n);
     if (d && rr_psx_display_save(data + 12 + n, d) != d) d = 0;
     put_u32(data + 8 + n, (uint32_t)d);
@@ -1003,11 +1038,14 @@ uint8_t *rr_psx_state_capture(RrPsxSession *s, size_t *size) {
 }
 
 int rr_psx_state_restore(RrPsxSession *s, const uint8_t *data, size_t size) {
-    if (!data || size < 12 || data[0] >= s->disc_count) return 3;
+    if (!data || size < 12 || data[0] >= s->disc_count || data[1] > RR_PSX_JUSTIFIER || data[2] > RR_PSX_JUSTIFIER) return 3;
     const size_t n = get_u32(data + 4);
-    if (n != retro_serialize_size() || size < 12 + n) return 3;
+    if (size < 12 + n || size != 12 + n + get_u32(data + 8 + n)) return 3;
+    /* The core's state holds the devices of its ports: they are plugged first (another device has another size). */
+    const int had[2] = {s->gun_kind[0], s->gun_kind[1]};
+    for (int port = 0; port < 2; ++port) rr_psx_plug(s, port, data[1 + port]);
+    if (n != retro_serialize_size()) { for (int port = 0; port < 2; ++port) rr_psx_plug(s, port, had[port]); return 3; }
     const size_t d = get_u32(data + 8 + n);
-    if (size != 12 + n + d) return 3;
     if (!retro_unserialize(data + 8, n)) return 3;
     /* A picture state of another surface (another internal resolution) is left out: the machine is loaded all the same. */
     if (d) rr_psx_display_load(data + 12 + n, d);

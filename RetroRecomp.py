@@ -15,12 +15,20 @@ if sys.argv[1:2] == ['_netplay-room']:
     # The command line of the two-PC test (retrorecomp/netplay/room_cli.py): hosts or joins a room with no window.
     from retrorecomp.netplay.room_cli import main as _netplay_room
     sys.exit(_netplay_room(sys.argv[2:]))
+# The window's start (Arthur, 7 December 2026: the start-up picture stood still a few seconds): the moving picture opens now,
+# with Tk and Pillow only, and the converter below is imported while it moves (retrorecomp/splash.py).
+from retrorecomp.splash import early_start as _early_start
+_EARLY = _early_start(sys.argv)
+if _EARLY:
+    _EARLY.preload(('retrorecomp.core', 'retrorecomp.library', 'retrorecomp.batch', 'retrorecomp.systems',
+                    'retrorecomp.systems.registry', 'retrorecomp.cli_support', 'retrorecomp.cli_commands',
+                    'retrorecomp.cli_doctor', 'retrorecomp.gui'))
 from retrorecomp.core import ConversionError, convert, dependencies, read_rom
 from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
 from retrorecomp.i18n import log_text
-from retrorecomp.batch import identify, convert_batch, system_output
-from retrorecomp.systems import MASTER_SYSTEM, available_profiles, profile_for_path
+from retrorecomp.batch import identify_all, convert_batch, system_output
+from retrorecomp.systems import MASTER_SYSTEM, UnsupportedConsoleError, available_profiles, profile_for_path
 from retrorecomp.systems.registry import discover_games
 PROFILES = available_profiles()
 
@@ -40,7 +48,11 @@ _PATH_HELP = {
     'x68_ram': 'X68000 RAM in MiB.',
     'psx_bios': 'PlayStation: your own BIOS, a file or a folder (the image of the disc\'s region is chosen and embedded in the '
                 'game); without it the free OpenBIOS is used.',
+    'megacd_bios': 'Mega-CD (in development): your own BIOS of the disc\'s zone (US, European or Japanese), a 128 KiB file or a folder that holds '
+                   'them; checked by its hash, never shipped.',
     'pcecd_system_card': 'PC Engine CD: your own System Card (a 256 KiB file or a folder; checked by its hash, never shipped).',
+    'cdi_player_rom': 'Philips CD-i (in development): your own player ROM, a 512 KiB file, a ZIP such as cdimono1.zip or a folder; '
+                      'checked by its hash, never shipped.',
     'msx_bios': 'MSX: your own MSX1 BIOS (a 32 KiB main ROM); without it C-BIOS 0.29a is used.',
     'msx2_bios': 'MSX2: your own MSX2 BIOS main ROM (with --msx2-subrom); without both C-BIOS 0.29a is used.',
     'msx2_subrom': 'MSX2: your own MSX2 sub-ROM (16 KiB, with --msx2-bios).',
@@ -50,7 +62,8 @@ _PATH_HELP = {
     'msx2plus_ram': 'MSX2+ memory mapper RAM in KiB.',
     'msx2plus_diskrom': 'MSX2+: your own disk ROM (16 KiB, the Panasonic TC8566AF interface), needed for disk games with --msx2plus-bios and --msx2plus-subrom; never shipped.',
     'msx2plus_fmbios': 'MSX, MSX2, MSX2+: your own MSX-MUSIC BIOS (16 KiB with the APRLOPLL signature); without it C-BIOS\'s music ROM is used; never shipped.',
-    'msx2plus_kanji': 'MSX2+: your own kanji font ROM (128 KiB JIS level 1, or 256 KiB with level 2) for Japanese games that draw kanji; C-BIOS has none; never shipped.',
+    'msx2plus_soundcart': "MSX2+: Konami's Sound Cartridge (SCC+, 64 KB of RAM) in slot 1 of a disk game: auto (only the games a reviewed list knows need it: SD Snatcher), none, snatcher or sd-snatcher (always, with that layout of the RAM).",
+    'msx2plus_kanji':'MSX2+: your own kanji font ROM (128 KiB JIS level 1, or 256 KiB with level 2) for Japanese games that draw kanji; C-BIOS has none; never shipped.',
     'zxs_rom48': 'ZX Spectrum: your own 48K ROM (16 KiB, accepted when it is the original image); without it the Amstrad ROM is fetched from its pinned source.',
     'coleco_bios': 'ColecoVision: your own BIOS (8 KiB, the image of the common sets), required to convert a cartridge; never shipped.',
     'zxs_rom128': 'ZX Spectrum: your own 128K ROM (one 32 KiB image, or the editor ROM with the BASIC ROM beside it); without it the Amstrad ROMs are fetched from their pinned source.',
@@ -126,6 +139,14 @@ def machine_keywords(args) -> dict:
     return values
 
 
+def path_argument(text: str) -> Path:
+    """A path given on the command line. An empty one is refused: `Path('')` is the current folder, so a quoting mistake
+    (a name split into words, a trailing empty word) would otherwise scan that whole folder (6 Dec 2026)."""
+    if not text.strip():
+        raise argparse.ArgumentTypeError('an empty path: check the quoting of the file names')
+    return Path(text)
+
+
 def game_languages(folders) -> dict:
     """The language the games of each console folder already use (its datas/Retro-Recomp.ini), for the folders
     that have one. A conversion writes the language it runs in into that file; a command given no --language puts
@@ -152,11 +173,13 @@ def main() -> int:
     os.environ.setdefault('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1')
     if len(sys.argv)==3 and sys.argv[1] in ('_compilation-stamps','_compilation-inputs'):
         # Package qualification only: no ROM access, GUI or compiler launch.
+        from retrorecomp.compatibility import stamp_keys
         from retrorecomp.compilation_inputs import engine_stamp,input_fingerprints
         from retrorecomp.library import atomic_json
         describe=input_fingerprints if sys.argv[1]=='_compilation-inputs' else engine_stamp
         from retrorecomp.systems import system_ids
-        atomic_json(Path(sys.argv[2]),{s:describe(s) for s in system_ids()})
+        # One key per machine, or per stamp unit ('machine/unit') of a machine that has units (retrorecomp/stamp_units.py).
+        atomic_json(Path(sys.argv[2]),{key:describe(*key.split('/',1)) for s in system_ids() for key in stamp_keys(s)})
         return 0
     if sys.argv[1:] == ['_install-launcher'] and sys.platform == 'linux':
         from retrorecomp.linux_desktop import publish_converter_launcher
@@ -260,12 +283,23 @@ def main() -> int:
     common.add_argument("--low-priority", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     sub = parser.add_subparsers(dest="command")
     build = sub.add_parser("convert", parents=[common], help="Convert a ROM into a standalone executable.")
-    build.add_argument("rom", type=Path)
+    build.add_argument("rom", type=path_argument)
     build.add_argument("--language", choices=("en", "fr", "it", "es", "de", "zh", "ja", "ru"),
         help="Converter and game language (default: the language saved in the window, else English; "
              "the games keep the language they already use).")
     build.add_argument("--title")
     build.add_argument("--output", type=Path)
+    build.add_argument("--patch", type=path_argument, metavar="FILE", action="append",
+        help="Apply your own patch (a ROM hack or a translation: IPS, UPS, BPS, PPF or xdelta) to a copy of the ROM and "
+             "convert that copy as a game of its own, « Title [hack] ». The ROM itself is never changed; the copy is kept "
+             "in datas/patched. Repeat it for a game on several disks (an .m3u): each patch goes on the disk it is for.")
+    build.add_argument("--patch-on-file", action="store_true",
+        help="Put a patch that checks nothing (IPS) on the file as it is, copier header included, for an old patch made on a "
+             "headered dump (default: on the image without the header, the form patch authors use today).")
+    build.add_argument("--patch-name", metavar="NAME", help="The hack's name in the title (default: from the patch file's name).")
+    build.add_argument("--patch-system", metavar="ID", choices=[p.id for p in PROFILES],
+        help="The patch makes the game another machine's with the same processor (a Game Gear game made a Master System one, "
+             "GG2SMS): convert the patched copy as that machine's game.")
     build.add_argument("--system", choices=('auto',*(p.id for p in PROFILES)), default="auto",
         help="Automatic console detection or an explicit choice for ambiguous .bin/.rom dumps.")
     build.add_argument("--profile", type=Path)
@@ -294,11 +328,11 @@ def main() -> int:
     build.add_argument("--keep-build", action="store_true", help="Keep each game's build folder under .build after publication (developer checks read it); also RETRO_RECOMP_KEEP_BUILD=1.")
     add_machine_options(build, developer=True)
     batch = sub.add_parser("batch", parents=[common], help="Convert several ROMs to a shared games folder.")
-    batch.add_argument("roms", type=Path, nargs="*")
+    batch.add_argument("roms", type=path_argument, nargs="*")
     batch.add_argument("--language", choices=("en", "fr", "it", "es", "de", "zh", "ja", "ru"),
         help="Converter and game language (default: the language saved in the window, else English; "
              "the games keep the language they already use).")
-    batch.add_argument("--rom-dir", type=Path, action="append", default=[],
+    batch.add_argument("--rom-dir", type=path_argument, action="append", default=[],
         help="Add a mixed ROM folder recursively; repeat this option for more folders.")
     batch.add_argument("--system", choices=('auto',*(p.id for p in PROFILES)), default="auto")
     add_machine_options(batch)
@@ -337,16 +371,16 @@ def main() -> int:
     recipe_make.add_argument("--output", type=Path, required=True, help="The recipe file to write.")
     recipe_apply = recipe_sub.add_parser("apply", parents=[common], help="Convert your own dump exactly as the recipe's host did, into a folder of its own.")
     recipe_apply.add_argument("recipe", type=Path)
-    recipe_apply.add_argument("rom", type=Path, help="Your own copy of the dump the recipe names.")
+    recipe_apply.add_argument("rom", type=path_argument, help="Your own copy of the dump the recipe names.")
     recipe_apply.add_argument("--output", type=Path, required=True, help="A folder of its own (never your games folder).")
     recipe_apply.add_argument("--language", choices=("en", "fr", "it", "es", "de"), default="en")
     recipe_apply.add_argument('--compress', action=argparse.BooleanOptionalAction, default=None)
     inspect = sub.add_parser("inspect", parents=[common], help="Identify a ROM without modifying it.")
-    inspect.add_argument("rom", type=Path)
+    inspect.add_argument("rom", type=path_argument)
     sub.add_parser("setup", parents=[common], help="Prepare dependencies and compiler.")
     sub.add_parser("gui", parents=[common], help="Open the graphical interface.")
     memory = sub.add_parser("memory", parents=[common], help="Show game memory or import verified observations.")
-    memory.add_argument("rom", type=Path, nargs="?")
+    memory.add_argument("rom", type=path_argument, nargs="?")
     memory.add_argument("--import-manifest", type=Path)
     from retrorecomp import cli_commands
     games = sub.add_parser("games", parents=[common], help="List the compiled games of this PC (the Compiled Games list).")
@@ -390,7 +424,7 @@ def main() -> int:
     try:
         if args.command in (None, "gui"):
             from retrorecomp.gui import launch
-            launch()
+            launch(early=_EARLY)
         elif args.command in ("games", "play", "covers", "sync", "profile", "doctor"):
             return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "covers": cli_commands.cmd_covers,
                     "sync": cli_commands.cmd_sync, "profile": cli_commands.cmd_profile,
@@ -409,7 +443,18 @@ def main() -> int:
                 return 0 if answer['same'] else cli.CONVERSION_FAILED
         elif args.command == "inspect":
             system = profile_for_path(args.rom)
-            rom = system.read_rom(args.rom)
+            try:
+                rom = system.read_rom(args.rom)
+            except UnsupportedConsoleError as refused:
+                # A file of several games (docs/ARCHITECTURE.md, « Variants »): each game, as the batch reads it.
+                from retrorecomp.batch import read_source, source_variants
+                games = source_variants(system, Path(args.rom).resolve()) if getattr(refused, 'refusal', None) else []
+                if not games:
+                    raise
+                emit_json(json.dumps({"system": system.id, "games": [
+                    {**read_source(system, Path(args.rom).resolve(), key).metadata(), "title": title} for key, title in games]},
+                    indent=2, ensure_ascii=False))
+                return 0
             emit_json(json.dumps({**rom.metadata(), "system": system.id,
                 "video_default": system.default_video_mode(args.rom),
                 "video_default_source": "cartridge_header" if system.id in ('md', 'snes') else
@@ -481,6 +526,20 @@ def main() -> int:
                     emit_json(json.dumps({'system':'x68','sha256':rom.sha256,
                         'profiles':[p for p in profiles if p.get('rom_sha256')==rom.sha256]},indent=2))
                     return 0
+                if system.id in ('amiga', 'a1200'):
+                    if args.import_manifest:
+                        raise ConversionError('The Amiga keeps its own records of verified paths, not Sega observation manifests.')
+                    # Each game of the archive (one, or one per slave of an archive of several: docs/ARCHITECTURE.md, « Variants »)
+                    # and whether this library holds its record of verified paths (amiga_knowledge.library_record).
+                    from retrorecomp.amiga_knowledge import library_record
+                    rows = identify_all(Path(args.rom), system.id)
+                    if all(row.error for row in rows):
+                        raise ConversionError(rows[0].error)
+                    emit_json(json.dumps({'system': system.id, 'games': [
+                        {'title': row.title, 'sha256': row.sha256, 'variant': row.variant,
+                         'paths_record': library_record(row.sha256, system.id) is not None} for row in rows if not row.error],
+                        'runtime_learning': False}, indent=2, ensure_ascii=False))
+                    return 0
                 if system.id == 'nes':
                     if args.import_manifest:
                         raise ConversionError("NES uses ROM-specific cycle traces, not Sega observation manifests.")
@@ -548,7 +607,8 @@ def main() -> int:
                     parser.error(sentences[0] if sentences else "Add ROMs or a folder with --rom-dir.")
                 for sentence in sentences:
                     print(sentence, file=sys.stderr)
-                items = [identify(p, None if args.system == 'auto' else args.system) for p in paths]
+                # A file that holds several games (an Amiga archive of two installs) gives one item per game.
+                items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
                 machine = machine_keywords(args)
                 # The only firmware the shared base's keys depend on: the Neo Geo BIOS (shared_batch.rom_keys).
                 ng_bios = machine.get('ng_bios')
@@ -598,17 +658,37 @@ def main() -> int:
                       f"{record['succeeded']}/{record['requested']} ready, {record['failed']} errors, "
                       f"{record['current'] + record['existing']} unchanged, {record['pending']} not started.",
                       file=sys.stderr)
+                for game in record['games']:      # where a failed game's whole log is (datas/logs/conversions)
+                    if game['status'] == 'error' and game.get('conversion_log'):
+                        print(f"Retro-Recomp: {game['title']}: its conversion log: {game['conversion_log']}", file=sys.stderr)
                 emit_json(json.dumps(record, indent=2, ensure_ascii=False))
                 return cli.CONVERSION_FAILED if record["failed"] else 0
             else:
-                item = identify(args.rom, None if args.system == 'auto' else args.system)
-                if args.title:
-                    item.title = args.title
-                item.cover = args.cover
-                kept = {} if explicit_language or not item.system else game_languages(
-                    [system_output(args.output or games_root(), item.system)])
+                if args.patch:
+                    from retrorecomp import rom_patch
+                    patched = rom_patch.apply(args.rom, args.patch, system=None if args.system == 'auto' else args.system,
+                                              name=args.patch_name, result_system=args.patch_system,
+                                              on_file=args.patch_on_file)
+                    crc = patched.record['original'].get('crc32', '?')
+                    form = rom_patch.FORM_WORDS.get(patched.record['patch'].get('applied_form') or '')
+                    unchecked = (f"; applied to {form} (CRC32 {crc})" if form else
+                                 '' if patched.record['patch']['checked'] else
+                                 f"; your dump's CRC32 is {crc}: compare it with the one the patch's readme names")
+                    print(f"Retro-Recomp: {patched.title}: {patched.record['patch']['detail']}{unchecked}"
+                          f"{' (the same copy as before)' if patched.reused else ''} -> {patched.path}", file=sys.stderr)
+                    args.rom = patched.path
+                elif args.patch_name or args.patch_system or args.patch_on_file:
+                    raise ValueError('--patch-name, --patch-system and --patch-on-file go with --patch.')
+                # A file that holds several games (an Amiga archive of two installs) converts each of them; --title names a lone game.
+                items = identify_all(args.rom, None if args.system == 'auto' else args.system)
+                for item in items:
+                    if args.title and len(items) == 1:
+                        item.title = args.title
+                    item.cover = args.cover
+                kept = {} if explicit_language or not items[0].system else game_languages(
+                    [system_output(args.output or games_root(), items[0].system)])
                 try:
-                    record = convert_batch([item], args.output or games_root(), profile=args.profile,
+                    record = convert_batch(items, args.output or games_root(), profile=args.profile,
                         emit=lambda text: log_to(log_text(text, args.language)),
                         prepare_shared=True,
                         passes=args.passes, frames=args.frames, backend=args.backend, language=args.language,
@@ -621,14 +701,24 @@ def main() -> int:
                 finally:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
-                result = record['games'][0]
-                if result['status'] not in ('success', 'current'):
-                    raise (ValueError if result['status'] == 'unrecognized' else ConversionError)(result['message'])
-                game_output = Path(result['executable']).parent.resolve()
-                if game_output not in kept:
-                    save_game_language(game_output, args.language)
+                results = record['games']
+                for result in results:
+                    if result['status'] == 'error' and result.get('conversion_log'):
+                        print(f"Retro-Recomp: the conversion log: {result['conversion_log']}", file=sys.stderr)
+                for result in results:
+                    if result['status'] in ('success', 'current'):
+                        game_output = Path(result['executable']).parent.resolve()
+                        if game_output not in kept:
+                            save_game_language(game_output, args.language)
+                failed = [result for result in results if result['status'] not in ('success', 'current')]
+                if failed:
+                    made = [Path(result['executable']).name for result in results if result['status'] in ('success', 'current')]
+                    # A file of several games: the games that were made are named beside the failure (review L4).
+                    raise (ValueError if failed[0]['status'] == 'unrecognized' else ConversionError)(
+                        failed[0]['message'] + (f" (made from the same file: {', '.join(made)})" if made else ''))
                 if args.json:
-                    emit_json(json.dumps(result, indent=2, ensure_ascii=False, default=str))
+                    # One game: its result, as always; a file of several games: the list of their results.
+                    emit_json(json.dumps(results[0] if len(results) == 1 else results, indent=2, ensure_ascii=False, default=str))
         return 0
     except (ConversionError, OSError, TimeoutError, ValueError) as exc:
         message = log_text(str(exc), getattr(args, "language", None) or "en")

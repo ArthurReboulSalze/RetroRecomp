@@ -14,7 +14,7 @@ real renderers too, Direct3D 12 included, with the pass turned off for the test 
 render targets, triangle grid and custom blend under a graphics driver, the same checks, and the renderers agreeing with each
 other.
 
-Every CRT check runs in the three styles (RETRORECOMP_HOST_TEST_CRT_STYLE: soft, sharp, arcade), in both stages: the sharp
+Every CRT check runs in the four styles (RETRORECOMP_HOST_TEST_CRT_STYLE: soft, sharp, arcade, light), in both stages: the sharp
 style keeps more of a fine black and white pattern than the soft one, the arcade style's mask is stronger (read flat). The LCD's real screen
 is read on a black frame after a lit one: its slow response leaves the last picture there, the grid none.
 
@@ -67,14 +67,14 @@ def build(project: Path) -> Path:
     return build_executable(project / 'build', 'probe')
 
 
-STYLES = ('soft', 'sharp', 'arcade')
+STYLES = ('soft', 'sharp', 'arcade', 'light')
 
 
 def probe_run(exe: Path, box: Path, driver: str, look: int, stage1: bool = False, crt_style: int = 0, lcd_style: int = 0,
               flicker: bool = False, scale: int = 1, crt_picture: int = 0) -> tuple[dict | None, str]:
     shutil.rmtree(box / 'datas', ignore_errors=True)
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER=driver, RETRORECOMP_HOST_TEST_FRAMES='1000',
-               SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
+               SDL_RENDER_VSYNC='0', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     env.pop('SDL_VIDEODRIVER', None)
     for name in ('RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_HOST_TEST_CRT_PASS', 'CRT_PROBE_FLICKER', 'CRT_PROBE_SCALE'):
         env.pop(name, None)
@@ -145,12 +145,18 @@ def run_checks(project: Path | None = None) -> dict:
         else:
             check(False, f'{label} flat soft 1x: read back')
 
-    def style_checks(label: str, runs: dict) -> None:
-        soft, sharp, arcade = (runs.get(name) for name in STYLES)
+    def style_checks(label: str, runs: dict, plain: dict | None = None) -> None:
+        soft, sharp, arcade, light = (runs.get(name) for name in STYLES)
         if soft and sharp:
             check(sharp['detail'] > soft['detail'] * 1.1, f'{label}: sharp keeps more detail ({sharp["detail"]:.3f} vs {soft["detail"]:.3f})')
         if soft and arcade and 'curved' not in label:   # curved: the vignette and the curve weigh on the edge it is read at
             check(arcade['mask'] > soft['mask'], f'{label}: arcade has the stronger mask ({arcade["mask"]:.3f} vs {soft["mask"]:.3f})')
+        if soft and light:
+            check(light['mean'] > soft['mean'], f'{label}: light is brighter than soft ({light["mean"]:.1f} vs {soft["mean"]:.1f})')
+            if 'curved' not in label:
+                check(light['mask'] < soft['mask'], f'{label}: light has the fainter mask ({light["mask"]:.3f} vs {soft["mask"]:.3f})')
+                if plain:
+                    check(light['mean'] > plain['mean'] * 0.85, f'{label}: light keeps the brightness ({light["mean"]:.1f} vs {plain["mean"]:.1f})')
         blocks = [run_['block'] for run_ in runs.values()]
         check(len(set(blocks)) == len(blocks), f'{label}: each style its own picture')
 
@@ -173,7 +179,7 @@ def run_checks(project: Path | None = None) -> dict:
                 if look_checks(f'{driver} {name} {style}', run_, plain, 0.6, name == 'curved'):
                     runs[style] = run_
                     result['blocks'][f'{driver}-{name}-{style}'] = run_['block']
-            style_checks(f'{driver} {name}', runs)
+            style_checks(f'{driver} {name}', runs, plain)
     # the 3D machines: a picture drawn at 4x keeps its internal resolution under the pass
     for driver in result['drawn']:
         plain4, _ = probe_run(exe, box, driver, 0, scale=4)
@@ -194,7 +200,7 @@ def run_checks(project: Path | None = None) -> dict:
                 if at_1x:
                     check(abs(run_['mean'] - at_1x['mean']) <= 0.05 * at_1x['mean'],
                           f'{label}: the brightness of 1x ({run_["mean"]:.1f} vs {at_1x["mean"]:.1f})')
-            style_checks(f'{driver} {name} 4x', runs)
+            style_checks(f'{driver} {name} 4x', runs, plain4)
         console_checks(f'{driver}', plain4, runs)
     # stage 1 on the real renderers
     result['stage1'] = []
@@ -221,15 +227,18 @@ def run_checks(project: Path | None = None) -> dict:
                 if look_checks(f'{driver} stage 1 {name} {style}', run_, plain, floor, name == 'curved'):
                     runs[style] = run_
                     stage1_blocks.setdefault(f'{name} {style}', {})[driver] = run_['block']
-            style_checks(f'{driver} stage 1 {name}', runs)
+            style_checks(f'{driver} stage 1 {name}', runs, plain)
         lcd = {}
-        for lcd_style, name in ((0, 'lcd real'), (1, 'lcd grid')):
+        for lcd_style, name in ((0, 'lcd real'), (1, 'lcd grid'), (2, 'lcd soft')):
             run_, log = probe_run(exe, box, driver, 6, stage1=True, lcd_style=lcd_style)
             if look_checks(f'{driver} stage 1 {name}', run_, plain, 0.6, False):
                 lcd[name] = run_
                 stage1_blocks.setdefault(name, {})[driver] = run_['block']
-        if len(lcd) == 2:
+        if len(lcd) == 3:
             check(lcd['lcd real']['block'] != lcd['lcd grid']['block'], f'{driver} stage 1: the real screen is not the grid')
+            # the soft screen (7 December 2026): its own picture, neither the real screen nor the grid
+            check(lcd['lcd soft']['block'] not in (lcd['lcd real']['block'], lcd['lcd grid']['block']),
+                  f'{driver} stage 1: the soft screen is its own picture')
         # the slow response: a black frame after a lit one keeps some of it on the real screen, none on the grid
         real, _ = probe_run(exe, box, driver, 6, stage1=True, lcd_style=0, flicker=True)
         grid, _ = probe_run(exe, box, driver, 6, stage1=True, lcd_style=1, flicker=True)

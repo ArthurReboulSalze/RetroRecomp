@@ -101,7 +101,7 @@ static uint64_t input_frame(void) { return rr_pce_frame_index(); }
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
     rrhk_menu_line(ctx, y, rrhk_tr("Arrows; D: I, S: II; Enter Run; Shift Select",
-                                   "Fleches; D : I, S : II; Entree Run; Maj Select"));
+                                   "Fleches ; D I, S II ; Entree Run ; Maj Select"));
     rrhk_menu_line(ctx, y + RR_MENU_LINE, RR_PCE_PAD_BUTTONS == 6 ? rrhk_tr("F/E/R/T: III-VI (six-button pad)",
                                                                               "F/E/R/T : III-VI (manette six boutons)")
                                                                    : RR_PCE_PLAYERS > 2 ? rrhk_tr("Up to four players", "Jusqu'a quatre joueurs")
@@ -125,6 +125,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .input_frame = input_frame, .help_controls = help_controls,
+            .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr_pce_snap_bound, .snap_save = rr_pce_snap_save, .snap_load = rr_pce_snap_load, .digest = rr_pce_digest,
             .side_effects = rr_pce_side_effects, .session_begin = session_begin,
             .session_save = session_save, .session_save_put = session_save_put, .session_save_commit = session_save_commit,

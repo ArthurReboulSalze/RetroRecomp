@@ -117,10 +117,10 @@ static void s_help_lines(int slot, const char **lines, int *count) {
 
 static void s_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    (void)ui;
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: pad 1; S: button 1, D: button 2; Enter: Pause",
-                                  "Fleches : manette 1 ; S : bouton 1, D : bouton 2 ; Entree : Pause"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Player 2: numeric keypad (8, 9: buttons; 7: Pause)",
-                                                 "Joueur 2 : pave numerique (8, 9 : boutons ; 7 : Pause)"));
+   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: pad 1; S, D: buttons 1, 2", "Fleches : manette 1 ; S, D : boutons 1, 2"));
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter: Pause", "Entree : Pause"));
+   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Player 2: keypad 8, 9 (buttons), 7 (Pause)", "Joueur 2 : pave 8, 9 (boutons), 7 (Pause)"));
 }
 
 const RrhkMachine *rrhk_adapter(void) {

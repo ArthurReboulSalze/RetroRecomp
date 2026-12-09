@@ -3,10 +3,14 @@
 Beetle PSX has the GunCon (Namco's G-Con 45) and the Justifier (Konami's), but no list of the games that read them, and a gun
 cannot be detected from a disc: a game asks the port what is plugged in. So the guns are a reviewed table, keyed by the disc's serial
 (SYSTEM.CNF's boot file, the same for every dump of one edition), never by a condition in code. A row says what each port holds; a
-game not in it gets the DualShock on both ports, as before.
+game not in it gets the DualShock on both ports, as before. Most guns go in port 1; a game that wants its gun in port 2 beside port 1's
+pad (Die Hard Trilogy 2) has the pad in port 1 and the gun in port 2, aimed by player 1, who plays the pad too. `CHOICE` names the
+one-gun games whose gun port may hold the pad instead: the gun serves only part of the game, or it sits beside a pad. The player
+chooses in F2 (« Port 1 » or « Port 2 »: native/hostkit/adapters/rrhk_psx.c); the routes of a conversion run with the default.
 
 `evidence` says where a row comes from: `tested` (a conversion of that disc, scripted shots aimed at two targets reached the
-game as two different choices: docs/PLAYSTATION.md), or `listed` (the device the game's packaging names, not tested here). Each
+game as two different choices: docs/PLAYSTATION.md), or `listed` (the device named by the game's packaging or by the reviewed
+lists the row's comment cites, not tested here). Each
 edition has its own serial: the European and Japanese ones of the same games are listed with the US edition's devices (the
 Japanese Justifier is Konami's Hyper Blaster). A wrong row only means the port holds the wrong device; the player then sees the
 game ask for its controller.
@@ -31,10 +35,14 @@ GUNS: dict[str, tuple[int, int, str, str]] = {
     'SLUS-00654': (GUNCON, PAD, 'listed', 'Elemental Gearbolt (USA)'),
     'SLUS-00293': (JUSTIFIER, PAD, 'listed', 'Lethal Enforcers I & II (USA)'),
     'SLUS-00335': (JUSTIFIER, PAD, 'listed', 'Crypt Killer (USA)'),
-    'SLUS-00119': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (USA)'),
-    # Die Hard Trilogy 2 takes either gun in its rail-shooter part (its packaging and Wikipedia's GunCon page); the GunCon is
-    # plugged (the later and more common gun). Listed, not tested.
-    'SLUS-01015': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (USA)'),
+    # Tested on 3 December 2026 (the player's own disc): with the Justifier in port 1 the game starts its Die Hard 2 part (the shooter)
+    # at once, with the pad its Die Hard part (the garage level). A mixed game: CHOICE below, the pad first.
+    'SLUS-00119': (JUSTIFIER, PAD, 'tested', 'Die Hard Trilogy (USA)'),
+    # Die Hard Trilogy 2: the gun in port 2, beside the pad in port 1. Tested on 3 December 2026 (the player's own USA disc): with a
+    # GunCon in port 1 it stops at « Unsupported controller in controller port 1. Please insert either a standard controller or
+    # DualShock into controller port 1 ». Batocera's light-gun spreadsheet (wiki.batocera.org, emulators:light_gun_game_spreadsheet,
+    # read on 3 December 2026): « Gun scenes only (gun in port 2) »; its packaging and Wikipedia's GunCon page: the GunCon.
+    'SLUS-01015': (PAD, GUNCON, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (USA)'),
     # The other editions of the same games (serials and titles from Beetle's database/psx_games.inc at b76bfc5, Redump DAT 10974;
     # where a row names two serials, both are listed). Japanese titles: GunBullet is Point Blank, Gunbarl Point Blank 2, Gunbalina
     # Point Blank 3, Henry Explorers Crypt Killer.
@@ -64,11 +72,105 @@ GUNS: dict[str, tuple[int, int, str, str]] = {
     'SLPM-86021': (JUSTIFIER, PAD, 'listed', 'Henry Explorers (Japan)'),
     'SLES-00445': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (Europe) (En,Fr,De,Es,It,Sv)'),
     'SLPS-00585': (JUSTIFIER, PAD, 'listed', 'Die Hard Trilogy (Japan)'),
-    'SLES-02746': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Europe)'),
-    'SLES-02747': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (France)'),
-    'SLES-02748': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Germany)'),
-    'SLES-02749': (GUNCON, PAD, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Italy)'),
+    'SLES-02746': (PAD, GUNCON, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Europe)'),
+    'SLES-02747': (PAD, GUNCON, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (France)'),
+    'SLES-02748': (PAD, GUNCON, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Germany)'),
+    'SLES-02749': (PAD, GUNCON, 'listed', 'Die Hard Trilogy 2 - Viva Las Vegas (Italy)'),
+    # Added on 3 December 2026 (none tested on a disc). Serials and titles: database/psx_games.inc. The gun is the one the edition's own
+    # page on psxdatacenter.com names ("Compatible Light Guns" and the fields after it; P), and Wikipedia's "List of light-gun games",
+    # PlayStation section (W), both opened that day; each comment says what they print. A game that takes either gun gets the GunCon.
+    # No source says which of these read a second GunCon, so port 2 stays a pad.
+    # P: "Konami HyperBlaster" on each of the five pages; W: Justifier/Hyperblaster.
+    'SLUS-00164': (JUSTIFIER, PAD, 'listed', 'Area 51 (USA)'),
+    'SLES-00578': (JUSTIFIER, PAD, 'listed', 'Area 51 (Europe) (En,Fr,De,Es)'),
+    'SLES-03783': (JUSTIFIER, PAD, 'listed', 'Area 51 (Europe) (En,Fr,De,Es) (Midway Classics)'),
+    'SLPS-00726': (JUSTIFIER, PAD, 'listed', 'Area 51 (Japan)'),
+    'SLPS-00725': (JUSTIFIER, PAD, 'listed', 'Area 51 (Japan) (Special Pack)'),
+    # P: "Yes", and its text "KONAMI ENFORCER Gun support" (Konami's gun); W: Justifier/Hyperblaster.
+    'SCUS-94408': (JUSTIFIER, PAD, 'listed', 'Project - Horned Owl (USA)'),
+    'SCPS-10016': (JUSTIFIER, PAD, 'listed', 'Horned Owl (Japan)'),
+    'SCPS-10017': (JUSTIFIER, PAD, 'listed', 'Horned Owl (Japan)'),
+    # P: "GunCon / Synchronized LightGun" on each page; W: GunCon, Europe and Japan only. The US edition (SLUS-01087) is left out: W
+    # does not list it and P's own text says Capcom took the gun out of it, although its field prints the GunCon.
+    'SLES-02732': (GUNCON, PAD, 'listed', 'Resident Evil - Survivor (Europe)'),
+    'SLES-02744': (GUNCON, PAD, 'listed', 'Resident Evil - Survivor (France)'),
+    'SLPS-02553': (GUNCON, PAD, 'listed', 'Biohazard - Gun Survivor (Japan)'),
+    'SLPM-86749': (GUNCON, PAD, 'listed', 'Biohazard - Gun Survivor (Japan)'),
+    # P: "Synchronized LightGun", other controllers "GunCon"; W: GunCon.
+    'SCES-02543': (GUNCON, PAD, 'listed', 'Ghoul Panic (Europe) (En,Fr,De,Es,It)'),
+    'SLPS-02680': (GUNCON, PAD, 'listed', 'Oh! Bakyuuun (Japan)'),
+    # P: "Yes", other controllers "Guncon"; W: GunCon.
+    'SCES-02569': (GUNCON, PAD, 'listed', 'Rescue Shot (Europe) (En,Fr,De,Es,It)'),
+    'SLPS-02555': (GUNCON, PAD, 'listed', 'Rescue Shot Bubibo (Japan)'),
+    # P: "Namco Guncon"; W: either gun.
+    'SLUS-00630': (GUNCON, PAD, 'listed', 'Judge Dredd (USA)'),
+    'SLES-00755': (GUNCON, PAD, 'listed', 'Judge Dredd (Europe)'),
+    # P: "Guncon / Standard Light Gun"; W: GunCon. The port: Batocera's light-gun spreadsheet (read on 3 December 2026), « GunCon on
+    # port 2 », the only source that names one: the pad in port 1, the gun in port 2 (since 3 December 2026; port 1 before).
+    'SLUS-01398': (PAD, GUNCON, 'listed', 'Gunfighter - The Legend of Jesse James (USA)'),
+    'SLES-03689': (PAD, GUNCON, 'listed', 'Gunfighter - The Legend of Jesse James (Europe) (En,Fr,De,Es,It)'),
+    # P: "Yes (Konami Hyper Blaster)"; W: Justifier/Hyperblaster.
+    'SLPS-00583': (JUSTIFIER, PAD, 'listed', 'Mighty Hits (Japan)'),
+    # P: "Synchronized Light Gun Controller / Standard light Gun"; W: either gun.
+    'SLES-02244': (GUNCON, PAD, 'listed', 'Mighty Hits Special (Europe) (En,Fr,De)'),
+    'SLPS-02165': (GUNCON, PAD, 'listed', 'Mighty Hits Special (Japan)'),
+    # P: "Synchronised Light Gun Controller [SLEH-00007]", the GunCon's number on P's own Rescue Shot page; W: either gun.
+    'SLES-03278': (GUNCON, PAD, 'listed', 'Moorhuhn 2 - Die Jagd Geht Weiter (Germany)'),
+    'SLES-03846': (GUNCON, PAD, 'listed', 'Moorhen 3 - Chicken Chase (Europe) (En,Fr,De)'),
+    'SLES-03898': (GUNCON, PAD, 'listed', 'Moorhen 3 - Chicken Chase (Europe) (Es,It)'),
+    'SLES-04174': (GUNCON, PAD, 'listed', 'Moorhuhn X (Germany) (En,De)'),
+    # P: "GunCon (SLPH-00034)"; W: GunCon.
+    'SLPM-86816': (GUNCON, PAD, 'listed', 'Simple 1500 Series Vol. 63 - The Gun Shooting 2 (Japan)'),
+    # Not here, because the sources do not say it plainly: The Gun Shooting (SLPS-02474; P prints "No" and, two fields on, "GunCon") and
+    # Guntu (SLPS-01106; P prints "None", W the GunCon).
+    # The gun serves only part of the play, or no source says how much: CHOICE below lets the player plug the pad or the gun.
+    # W: Justifier/Hyperblaster, "Ground Combat Sequences - Chapters 2, 11, and 12"; P (US, disc 1): other controllers "Konami Hyper
+    # Blaster". Both discs of each edition.
+    'SLES-00654': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Europe) (Disc 1)'),
+    'SLES-10654': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Europe) (Disc 2)'),
+    'SLES-00656': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (France) (Disc 1)'),
+    'SLES-10656': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (France) (Disc 2)'),
+    'SLES-00584': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Germany) (Disc 1)'),
+    'SLES-10584': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Germany) (Disc 2)'),
+    'SLES-00643': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Italy) (Disc 1)'),
+    'SLES-10643': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Italy) (Disc 2)'),
+    'SLPS-00638': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Japan) (Disc 1)'),
+    'SLPS-00639': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Japan) (Disc 2)'),
+    'SLES-00644': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Spain) (Disc 1)'),
+    'SLES-10644': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (Spain) (Disc 2)'),
+    'SLUS-00381': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (USA) (Disc 1)'),
+    'SLUS-00386': (JUSTIFIER, PAD, 'listed', 'Star Wars - Rebel Assault II - The Hidden Empire (USA) (Disc 2)'),
+    # P: "Yes"; W: GunCon (the Justifier works too, not stated on the box).
+    'SLES-03990': (GUNCON, PAD, 'listed', 'Extreme Ghostbusters - The Ultimate Invasion (Europe) (En,Fr,De,Es,It,Nl)'),
+    # P: "Guncon (SLPH-00034)", and a review that plays with the gun and the pad; W: GunCon.
+    'SLPS-01322': (GUNCON, PAD, 'listed', 'Gunbare! Game Tengoku - The Game Paradise 2 (Japan)'),
+    # P: "Guncom" (sic), "uses a Light-Gun"; W: GunCon.
+    'ESPM-70003': (GUNCON, PAD, 'listed', 'Puffy no P.S. I Love You (Japan)'),
+    # P: gun field "No", special controllers "GunCon [SLPH-00034]"; W: GunCon. The pad by default: a wrong row costs a player nothing.
+    'SLPS-01081': (GUNCON, PAD, 'listed', 'Cellophanes (Japan)'),
 }
+
+# serial: GUN_FIRST (the gun by default) or PAD_FIRST (the pad plays it, the gun some of it). Only one-gun serials of GUNS: the choice
+# is the port of that gun. A gun in port 2 beside port 1's pad comes first (port 1's pad plays the rest); the pad there serves a game
+# that reads a second pad, or a player without a mouse.
+GUN_FIRST, PAD_FIRST = 1, 2               # psx_game.h: RR_PSX_GUN_CHOICE (0: no choice)
+CHOICE: dict[str, int] = {serial: PAD_FIRST for serial in (
+    'SLES-00654', 'SLES-10654', 'SLES-00656', 'SLES-10656', 'SLES-00584', 'SLES-10584', 'SLES-00643',
+    'SLES-10643', 'SLPS-00638', 'SLPS-00639', 'SLES-00644', 'SLES-10644', 'SLUS-00381', 'SLUS-00386',
+    'SLES-03990', 'SLPS-01322', 'ESPM-70003', 'SLPS-01081', 'SLUS-00119', 'SLES-00445', 'SLPS-00585')}
+CHOICE.update({serial: GUN_FIRST for serial in (
+    'SLUS-01015', 'SLES-02746', 'SLES-02747', 'SLES-02748', 'SLES-02749', 'SLUS-01398', 'SLES-03689')})
+
+
+def choice(serial: str | None) -> int:
+    """Whether the player may plug the pad instead of the game's one gun, and which comes first (RR_PSX_GUN_CHOICE)."""
+    return CHOICE.get((serial or '').upper(), 0)
+
+
+def gun_port(serial: str | None) -> int:
+    """The port of player 1's gun: 1, 2 (a gun beside port 1's pad), 0 for a game without a gun."""
+    first, second = devices(serial)
+    return 1 if first != PAD else 2 if second != PAD else 0
 
 
 def devices(serial: str | None) -> tuple[int, int]:
@@ -82,4 +184,10 @@ def describe(serial: str | None) -> dict | None:
     row = GUNS.get((serial or '').upper())
     if not row:
         return None
-    return {'port1': NAMES[row[0]], 'port2': NAMES[row[1]], 'evidence': row[2], 'source': 'retrorecomp/psx_guns.py'}
+    result = {'port1': NAMES[row[0]], 'port2': NAMES[row[1]], 'evidence': row[2], 'source': 'retrorecomp/psx_guns.py'}
+    first, port = choice(serial), gun_port(serial)
+    if first:
+        gun = NAMES[row[port - 1]]
+        result['gun_choice'] = {'port': port, 'options': [gun, NAMES[PAD]], 'default': gun if first == GUN_FIRST else NAMES[PAD],
+                                'routes': 'the default device'}
+    return result

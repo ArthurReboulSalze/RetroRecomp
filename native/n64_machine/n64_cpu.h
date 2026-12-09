@@ -33,6 +33,12 @@ size_t rr_n64_observation_count(void);
 int rr_n64_observation_overflow(void); /* 1: the table filled up and later leaders were not kept */
 int rr_n64_write_observations(FILE *out);
 
+/* The player's runtime hints (F12), mode 2 only: while recording, the straight runs the interpreter starts because no block holds them are
+ * observed as mode 1 does. 1: the table is ready. rr_n64_each_hot_run calls `note` for the runs that make nearly all of what
+ * was interpreted, the most run first. */
+int rr_n64_set_recording(int enabled);
+void rr_n64_each_hot_run(void (*note)(uint32_t pc, const uint32_t *words, uint32_t len));
+
 /* Where the interpreter ran in mode 2 (gate G3), kept only when enabled: distinct (pc, word, reason) entries, instructions beyond
  * the table (counted without a site), and the entries as JSON rows [pc, word, "reason", count] separated by commas. */
 int rr_n64_set_sites(int enabled);
@@ -44,12 +50,19 @@ int rr_n64_write_sites(FILE *out);
 size_t rr_n64_core_extra_size(void);
 void rr_n64_core_extra(void *out, const void *in);
 
+/* The CPU's speed, a player's option: the Count register, which every device of the core is clocked by, advances 2^divider times less per
+ * instruction. Between two frames; in no quick state. */
+void rr_n64_cpu_count_divider(unsigned divider);
+
 int rr_n64_is_flow(uint32_t op);
 int rr_n64_has_delay(uint32_t op);
 
 /* FNV-1a 64 of the general registers, HI/LO, the PC and the COP0 registers. */
 uint64_t rr_n64_cpu_state_hash(void);
 uint32_t rr_n64_cpu_pc(void);
+/* The frame buffer the VI shows now, as the game drew it (RDRAM, before the VI's filters and its dither noise, which changes every field): a
+ * hash to tell a still picture from a moving one; 0 when the VI shows none. */
+uint64_t rr_n64_shown_hash(void);
 
 /* Multiplayer: the machine's deterministic state as named fields (VR4300, RSP memory and registers, RDP, MI/VI/AI/PI/RI/SI, PIF
  * RAM, the whole RDRAM, then the given save memory), folded as values in a fixed order; and the cartridge clock set to a

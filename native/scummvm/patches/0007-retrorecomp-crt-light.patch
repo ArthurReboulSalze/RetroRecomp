@@ -1,0 +1,113 @@
+diff --git a/backends/fs/packed/packed-fs.cpp b/backends/fs/packed/packed-fs.cpp
+index f561a17..54a27eb 100644
+--- a/backends/fs/packed/packed-fs.cpp
++++ b/backends/fs/packed/packed-fs.cpp
+@@ -1329,7 +1329,7 @@ void packedSetScanlines(bool on) {
+ 	g_scanlines = on ? 1 : 0;
+ }
+ 
+-// The CRT looks: "rr_crt" off / flat / curved, "rr_crt_style" 0 soft, 1 sharp, 2 arcade (the ids of native/scanlines.h). An unknown
++// The CRT looks: "rr_crt" off / flat / curved, "rr_crt_style" 0 soft, 1 sharp, 2 arcade, 3 light (the ids of native/scanlines.h). An unknown
+ // value is off, and soft.
+ static int g_crtKind = -1, g_crtStyle = -1;
+ static bool g_crtChanged = false;
+@@ -1345,7 +1345,7 @@ static void loadCrt() {
+ 	}
+ 	if (ConfMan.hasKey("rr_crt_style")) {
+ 		const int style = ConfMan.getInt("rr_crt_style");
+-		g_crtStyle = style >= 0 && style < 3 ? style : 0;
++		g_crtStyle = style >= 0 && style < 4 ? style : 0;
+ 	}
+ }
+ 
+@@ -1364,7 +1364,7 @@ int packedCrtStyle() {
+ void packedSetCrt(int kind, int style) {
+ 	loadCrt();
+ 	kind = kind >= 0 && kind < 3 ? kind : 0;
+-	style = style >= 0 && style < 3 ? style : 0;
++	style = style >= 0 && style < 4 ? style : 0;
+ 	if (kind != g_crtKind || style != g_crtStyle)
+ 		g_crtChanged = true;
+ 	g_crtKind = kind;
+diff --git a/backends/fs/packed/packed-fs.h b/backends/fs/packed/packed-fs.h
+index c6aa8c8..a610281 100644
+--- a/backends/fs/packed/packed-fs.h
++++ b/backends/fs/packed/packed-fs.h
+@@ -103,7 +103,7 @@ bool packedScanlinesOn();
+ void packedSetScanlines(bool on);
+ 
+ /**
+- * The host kit's CRT looks (CRT flat, CRT curved: the fifth and sixth picture effect) and their style (0 soft, 1 sharp, 2 arcade),
++ * The host kit's CRT looks (CRT flat, CRT curved: the fifth and sixth picture effect) and their style (0 soft, 1 sharp, 2 arcade, 3 light),
+  * drawn by the SDL graphics (backends/graphics/surfacesdl/rr-crt). Read from "rr_crt" (off, flat, curved) and "rr_crt_style";
+  * off unless the player chose one. packedCrtChanged() is true once after a change (the picture is drawn again).
+  */
+diff --git a/backends/fs/packed/packed-options.cpp b/backends/fs/packed/packed-options.cpp
+index 19ed57c..ea92fc4 100644
+--- a/backends/fs/packed/packed-options.cpp
++++ b/backends/fs/packed/packed-options.cpp
+@@ -61,7 +61,7 @@ struct Text {
+ };
+ 
+ enum TextId {
+-	kTitle, kLanguage, kLanguageNote, kFullscreen, kScale, kAspect, kMusic, kEffects, kSpeech, kMute, kKeys, kHint, kSaved, kEffect, kPixelOn, kPixelOff, kHelpTitle, kHelp1, kHelp2, kHelp3, kHelp4, kHelp5, kHelp6, kHelp7, kHelp8, kHelp9, kHelp10, kHelp11, kCrtStyle, kStyleSoft, kStyleSharp, kStyleArcade, kProfileOn, kProfileMissing, kProfileReadOnly, kLook, kTextCount
++	kTitle, kLanguage, kLanguageNote, kFullscreen, kScale, kAspect, kMusic, kEffects, kSpeech, kMute, kKeys, kHint, kSaved, kEffect, kPixelOn, kPixelOff, kHelpTitle, kHelp1, kHelp2, kHelp3, kHelp4, kHelp5, kHelp6, kHelp7, kHelp8, kHelp9, kHelp10, kHelp11, kCrtStyle, kStyleSoft, kStyleSharp, kStyleArcade, kStyleLight, kProfileOn, kProfileMissing, kProfileReadOnly, kLook, kTextCount
+ };
+ 
+ const Text kTexts[kTextCount] = {
+@@ -123,6 +123,7 @@ const Text kTexts[kTextCount] = {
+ 	/* kStyleSoft */    {"Soft", "Doux", "Sanft", "Suave", "Morbido"},
+ 	/* kStyleSharp */   {"Sharp", "Net", "Scharf", "N\xC3\xADtido", "Nitido"},
+ 	/* kStyleArcade */  {"Arcade", "Arcade", "Arcade", "Arcade", "Arcade"},
++	/* kStyleLight */   {"Light", "L\xC3\xA9" "ger", "Leicht", "Ligero", "Leggero"},
+ 	/* kProfileOn */      {"Custom settings", "R\xC3\xA9glages personnalis\xC3\xA9s", "Eigene Einstellungen", "Ajustes personalizados",
+ 	                       "Impostazioni personalizzate"},
+ 	/* kProfileMissing */ {"Custom settings not found: default settings",
+@@ -306,6 +307,7 @@ RetroRecompOptionsWidget::RetroRecompOptionsWidget(GUI::GuiObject *boss, const C
+ 	_crtStylePopUp->appendEntry(text(kStyleSoft), 0);
+ 	_crtStylePopUp->appendEntry(text(kStyleSharp), 1);
+ 	_crtStylePopUp->appendEntry(text(kStyleArcade), 2);
++	_crtStylePopUp->appendEntry(text(kStyleLight), 3);
+ 
+ 	_musicDesc = new GUI::StaticTextWidget(widgetsBoss(), "RetroRecompOptions.MusicText", text(kMusic));
+ 	_music = new GUI::SliderWidget(widgetsBoss(), "RetroRecompOptions.Music", Common::U32String(), kMusicCmd);
+@@ -504,7 +506,7 @@ bool RetroRecompOptionsWidget::save() {
+ 		changed = true;
+ 	}
+ 	const int crtStyle = (int)_crtStylePopUp->getSelectedTag();
+-	if (crtStyle != _crtStyleAtLoad && crtStyle >= 0 && crtStyle < 3) {
++	if (crtStyle != _crtStyleAtLoad && crtStyle >= 0 && crtStyle < 4) {
+ 		setIntKey("rr_crt_style", crtStyle);
+ 		packedSetCrt(packedCrtKind(), crtStyle);       // drawn at once, if a CRT look is on
+ 		changed = true;
+diff --git a/backends/graphics/surfacesdl/rr-crt/rr-crt.h b/backends/graphics/surfacesdl/rr-crt/rr-crt.h
+index c052f15..45df7e8 100644
+--- a/backends/graphics/surfacesdl/rr-crt/rr-crt.h
++++ b/backends/graphics/surfacesdl/rr-crt/rr-crt.h
+@@ -19,7 +19,7 @@
+  *
+  */
+ 
+-/* Retro-Recomp: the CRT looks of the host kit (CRT flat, CRT curved; the styles soft, sharp, arcade) for the SDL graphics.
++/* Retro-Recomp: the CRT looks of the host kit (CRT flat, CRT curved; the styles soft, sharp, arcade, light) for the SDL graphics.
+  * The code behind it is the kit's own (stage 1: SDL's renderer only; stage 2: the graphics card's pass, Direct3D 11 on Windows,
+  * OpenGL elsewhere), copied beside rr-crt.c by Retro-Recomp's build script from native/: it is not duplicated in this patch. */
+ 
+@@ -32,14 +32,14 @@
+ extern "C" {
+ #endif
+ 
+-/* The looks and the styles, the numbers of native/scanlines.h (RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE). */
++/* The looks and the styles, the numbers of native/scanlines.h (RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_LIGHT). */
+ enum { RRCRT_OFF = 0, RRCRT_FLAT = 1, RRCRT_CURVED = 2 };
+-enum { RRCRT_STYLES = 3 };
++enum { RRCRT_STYLES = 4 };
+ 
+ /* Draws a picture with a CRT look into dst, the frame being cleared already.
+  *   texture / rows: the same picture twice, a streaming RGB565 texture of width x height and its pixels (rows are `pitch` bytes apart);
+  *   lines: the console's lines (the beams): the game's real rows, whatever the picture's size;
+- *   look: RRCRT_FLAT or RRCRT_CURVED; style: 0 soft, 1 sharp, 2 arcade.
++ *   look: RRCRT_FLAT or RRCRT_CURVED; style: 0 soft, 1 sharp, 2 arcade, 3 light.
+  * Returns 1 when the look was drawn, 0 when it could not be (the caller then draws the picture plain). */
+ int rrCrtDraw(SDL_Renderer *renderer, SDL_Texture *texture, const void *rows, int pitch, int width, int height,
+               const SDL_Rect *dst, int lines, int look, int style);

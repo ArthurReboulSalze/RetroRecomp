@@ -22,6 +22,13 @@ BUILD_TIMEOUT = 2 * 3600
 DDFD_R_BACK = '    // R should not be incremented twice:\n    z->r = (z->r & 0x80) | ((z->r - 1) & 0x7f);'
 
 
+def _run_registered(*args, **kwargs):
+    """core.conversion_run (the tests stand in for it here)."""
+    from .core import conversion_run
+    return conversion_run(*args, **kwargs)
+
+
+
 # The memory counted for one headless run of a chain machine (the native check, the reference or the game), for the memory bound of
 # the CPU budget: an estimate with a margin (64 KiB to a few MB of machine memory beside the code), not a measure.
 RUN_PEAK_MB = 128
@@ -109,7 +116,7 @@ def generate_bodies(work: Path, machine, cartridge: bytes, sources: Sequence[tup
     log = work / 'generate.log'
     flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
     with timings.phase('code_generation'), log.open('w', encoding='utf-8') as out:
-        result = subprocess.run([str(tool), '--game', str(work / 'game.toml'), '--banked-step'], stdout=out,
+        result = _run_registered([str(tool), '--game', str(work / 'game.toml'), '--banked-step'], stdout=out,
                                 stderr=subprocess.STDOUT, timeout=BUILD_TIMEOUT, creationflags=flags)
     if not keep_rom:
         (work / 'rom.sms').unlink(missing_ok=True)
@@ -153,7 +160,7 @@ def build_project(work: Path, targets: Sequence[str], cmake_text: str, *, sdl: b
 
 def run_program(exe: Path, args: list[str], image: bytes | None = None, timeout: int = 1800, error: type = RuntimeError) -> dict:
     """One headless run; its JSON report. The cartridge, when given, reaches the program on its standard input (`--cart -`)."""
-    result = subprocess.run([str(exe), *args, *(['--cart', '-'] if image is not None else [])], input=image,
+    result = _run_registered([str(exe), *args, *(['--cart', '-'] if image is not None else [])], input=image,
                             capture_output=True, timeout=timeout, creationflags=_flags())
     if result.returncode:
         raise error(f'{exe.name} failed: {result.stderr.decode(errors="replace").strip()[-500:]}')
@@ -164,7 +171,7 @@ def run_game(game: Path, options: list[str], report: Path, timeout: int = 1800, 
     """The game's headless replay (`--headless`, from its own resources): its report, read from `report` (the game is linked for the
     Windows subsystem, so its standard output is not relied on)."""
     report.unlink(missing_ok=True)
-    result = subprocess.run([str(game), '--headless', *options, '--report', str(report)], capture_output=True, timeout=timeout,
+    result = _run_registered([str(game), '--headless', *options, '--report', str(report)], capture_output=True, timeout=timeout,
                             creationflags=_flags())
     if result.returncode or not report.is_file():
         raise error(f'{game.name} --headless failed (exit {result.returncode}): {result.stderr.decode(errors="replace").strip()[-300:]}')
@@ -173,7 +180,7 @@ def run_game(game: Path, options: list[str], report: Path, timeout: int = 1800, 
 
 def game_exit_code(game: Path, options: list[str], timeout: int = 120) -> int:
     """The exit code of a headless run of the game (a refused quick state ends it with 4)."""
-    return subprocess.run([str(game), '--headless', *options], capture_output=True, timeout=timeout, creationflags=_flags()).returncode
+    return _run_registered([str(game), '--headless', *options], capture_output=True, timeout=timeout, creationflags=_flags()).returncode
 
 
 def frame_rows(path: Path) -> list:

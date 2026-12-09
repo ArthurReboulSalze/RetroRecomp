@@ -194,16 +194,83 @@ static const RrhkPadRow n64_pad_rows[4] = {
     {3, "Controller pak", 3, n64_pak_values, n64_pak_get3, n64_pak_set3, n64_pak_icon3},
     {4, "Controller pak", 3, n64_pak_values, n64_pak_get4, n64_pak_set4, n64_pak_icon4}};
 
-/* A session: the host's paks, port by port ("pak1=rumble"), before frame 0 on every seat; never written to a guest's pak.cfg. */
+/* ---- the CPU's speed ----
+ * The row « CPU speed: Normal / x2 / x4 » of F2's options page, as the Amiga's (HOST_KIT.md, D14): a console whose CPU runs two or four times
+ * the instructions while the video, the sound and the timers keep their pace, so a game slowed by its CPU drops fewer pictures. Normal by
+ * default, kept per game in cpu.cfg; the conversion's checks, routes and state proofs run at Normal; a quick state loads at the player's
+ * current choice. In a multiplayer session it is the host's for every seat (session_options, session ABI 9). */
+#define N64_ROW_CPU (SDL_NUM_SCANCODES + 2)
+static int n64_cpu_choice = 1;
+
+static int n64_language(void) {
+    static const char *const codes[5] = {"en", "fr", "de", "es", "it"};
+    const char *code = rr_language_code(rr_language_get());
+    for (int n = 0; n < 5; ++n) if (code && !strcmp(code, codes[n])) return n;
+    return 0;
+}
+/* `save`: kept for the next start (a choice made in the window), or this run only (--cpu-factor, a session's value). */
+static void n64_cpu_apply(int factor, bool save) {
+    wchar_t wide[PATH_CAP];
+    FILE *f;
+    if (factor != 2 && factor != 4) factor = 1;
+    n64_cpu_choice = factor;
+    rr_n64_cpu_factor(session, factor);
+    if (!save || !cpu_config[0] || !rr_from_utf8(cpu_config, wide, PATH_CAP) || !(f = rr_fopen(wide, L"wb"))) return;
+    fprintf(f, "cpu=%d\n", factor);
+    fclose(f);
+}
+static void n64_cpu_load(void) {
+    wchar_t wide[PATH_CAP];
+    int factor = 1;
+    char extra;
+    FILE *f;
+    if (cpu_option) factor = cpu_option;
+    else if (cpu_config[0] && rr_from_utf8(cpu_config, wide, PATH_CAP) && (f = rr_fopen(wide, L"rb"))) {
+        if (fscanf(f, "cpu=%d %c", &factor, &extra) != 1) factor = 1;   /* anything else: the normal speed */
+        fclose(f);
+    }
+    n64_cpu_apply(factor, false);
+}
+static const char *n64_cpu_label(void) {
+    static const char *const label[5] = {"CPU speed: %s", "Vitesse du processeur : %s", "CPU-Takt: %s", "Velocidad de la CPU: %s",
+                                         "Velocita della CPU: %s"};
+    return label[n64_language()];
+}
+static const char *n64_cpu_value(void) {
+    static const char *const normal[5] = {"Normal", "Normale", "Normal", "Normal", "Normale"};
+    return n64_cpu_choice == 4 ? "x4" : n64_cpu_choice == 2 ? "x2" : normal[n64_language()];
+}
+static void n64_option_rows(int slot, RrhkOptionRows *rows) {
+    if (slot == 1) rrhk_option_row_run(rows, N64_ROW_CPU, RR_ICON_ROW_SPEED, n64_cpu_label(), n64_cpu_value());
+}
+/* The row cycles Normal, x2, x4; a plate says the new speed. A guest of a session keeps the host's (the kit fades the row and says so). */
+static bool n64_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
+    char plate[96];
+    (void)ui; (void)running;
+    if ((int)key != N64_ROW_CPU) return false;
+    if (rrhk_session_guest()) return true;
+    n64_cpu_apply(n64_cpu_choice == 1 ? 2 : n64_cpu_choice == 2 ? 4 : 1, true);
+    snprintf(plate, sizeof plate, n64_cpu_label(), n64_cpu_value());
+    rrhk_notice(plate, 2500);
+    return true;
+}
+
+/* A session: the host's CPU speed ("cpu=2") and paks, port by port ("pak1=rumble"), before frame 0 on every seat; never written to a
+ * guest's cpu.cfg or pak.cfg. */
 static bool n64_session_option(const char *key, const char *value) {
     const int v = n64_pak_index(value);
+    if (!strcmp(key, "cpu")) {
+        if (strcmp(value, "1") && strcmp(value, "2") && strcmp(value, "4")) return false;
+        n64_cpu_apply(value[0] - '0', false);
+        return true;
+    }
     if (strncmp(key, "pak", 3) || key[3] < '1' || key[3] > '4' || key[4] || v < 0) return false;
     n64_pak_apply(key[3] - '1', v);
     return true;
 }
 static size_t n64_session_options(char *out, size_t capacity) {
-    const int n = snprintf(out, capacity, "pak1=%s\npak2=%s\npak3=%s\npak4=%s", n64_pak_names[n64_pak[0]], n64_pak_names[n64_pak[1]],
-                           n64_pak_names[n64_pak[2]], n64_pak_names[n64_pak[3]]);
+    const int n = snprintf(out, capacity, "cpu=%d\npak1=%s\npak2=%s\npak3=%s\npak4=%s", n64_cpu_choice,
+                           n64_pak_names[n64_pak[0]], n64_pak_names[n64_pak[1]], n64_pak_names[n64_pak[2]], n64_pak_names[n64_pak[3]]);
     return n > 0 && (size_t)n < capacity ? (size_t)n : 0;
 }
 
@@ -306,9 +373,10 @@ static bool n64_state_file(const wchar_t *path, bool load) {
 
 static void n64_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows stick; X A, C B, W Z; Q/E L/R; I/K/J/L C buttons",
-                                   "Fleches stick ; X A, C B, W Z ; Q/E L/R ; I/K/J/L boutons C"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter Start; T/F/G/H d-pad", "Entree Start ; T/F/G/H croix"));
+    /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+    rrhk_menu_line(ctx, y, rrhk_tr("Arrows stick; X A, C B, W Z; Q/E L/R", "Fleches stick ; X A, C B, W Z ; Q/E L/R"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("I/K/J/L C buttons; T/F/G/H d-pad", "I/K/J/L boutons C ; T/F/G/H croix"));
+    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Enter Start", "Entree Start"));
 }
 
 const RrhkMachine *rrhk_adapter(void) {
@@ -329,13 +397,14 @@ const RrhkMachine *rrhk_adapter(void) {
             .state_path = n64_state_path, .state_ready = n64_state_ready, .state_file = n64_state_file,
             .input_frame = n64_input_frame, .help_controls = n64_help_controls,
             .cost_enabled = n64_cost_enabled, .cost = n64_cost,
-            .analog_sticks = 1, .trigger_buttons = true, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
+            .analog_sticks = 1, .wheel = RRHK_WHEEL_PLUGGED, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
             .widescreen = true,   /* GoldenEye 007, Perfect Dark, Banjo-Tooie... squeeze a 16:9 picture with their own option */
             .gfx_options = n64_gfx_options, .gfx_option_count = G_COUNT, .gfx_apply = n64_gfx_apply,
             .digest = n64_digest, .side_effects = n64_side_effects, .session_begin = n64_session_begin,
             .stick_actions = n64_stick_actions,
             .session_save = n64_session_save, .session_save_put = n64_session_save_put, .session_save_commit = saves_commit,
             .session_option = n64_session_option, .session_options = n64_session_options,
+            .option_rows = n64_option_rows, .key_event = n64_key_event,   /* "CPU speed" on F2's options page */
             .pad_rows = n64_pad_rows, .pad_row_count = 4,   /* "Controller pak" on each player's gamepad page */
             .session_no_restart = true,   /* the restart starts the program again: the kit refuses it in a session, every path */
         };
@@ -349,5 +418,6 @@ static int player_run_windowed(const char *title) {
     machine->frame_seconds = 1.0 / rr_n64_fps(session);
     machine->audio_rate = rr_n64_audio_rate(session);
     n64_pak_load();
+    n64_cpu_load();
     return rrhk_main(machine, title, 2);
 }

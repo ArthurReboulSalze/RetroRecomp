@@ -1,8 +1,9 @@
-"""Generic reading of MAME driver sources, shared by the catalogue builders of the Capcom boards.
+"""Generic reading of MAME driver sources, shared by the catalogue builders of the arcade boards.
 
 Development tools only: the converter reads the generated JSON, never MAME. Used by tools/build_cps1_catalogue.py (CPS-1 and
-CPS-1.5) and tools/build_cps2_catalogue.py (CPS-2). The MAME drivers are BSD-3-Clause (copyright-holders named in
-licenses/cps1-machine.md). Unknown ROM macros, hash flags or input macros stop the build instead of being guessed.
+CPS-1.5), tools/build_cps2_catalogue.py (CPS-2) and tools/build_sys16_catalogue.py (Sega System 16 and System 18). The MAME drivers
+are BSD-3-Clause (copyright-holders named in the licence page of each board). Unknown ROM macros, hash flags or input macros stop the
+build instead of being guessed.
 """
 import hashlib
 from pathlib import Path
@@ -12,20 +13,22 @@ import urllib.request
 MAME_REPOSITORY = 'https://github.com/mamedev/mame'
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 LOADS = {'ROM_LOAD': 'load', 'ROM_LOAD16_BYTE': 'load16_byte', 'ROM_LOAD16_WORD': 'load16_word',
-         'ROM_LOAD16_WORD_SWAP': 'load16_word_swap', 'ROM_LOAD32_BYTE': 'load32_byte',
-         'ROM_LOAD64_BYTE': 'load64_byte', 'ROM_LOAD64_WORD': 'load64_word'}
-REGION_CALLS = ('ROM_REGION', 'ROM_REGION16_BE', 'ROM_REGION16_LE')
+         'ROM_LOAD16_WORD_SWAP': 'load16_word_swap', 'ROM_LOAD32_BYTE': 'load32_byte', 'ROM_LOAD32_WORD': 'load32_word',
+         'ROM_LOAD32_WORD_SWAP': 'load32_word_swap', 'ROM_LOAD64_BYTE': 'load64_byte', 'ROM_LOAD64_WORD': 'load64_word'}
+REGION_CALLS = ('ROM_REGION', 'ROM_REGION16_BE', 'ROM_REGION16_LE', 'ROM_REGION32_BE', 'ROM_REGION32_LE', 'ROM_REGION64_BE', 'ROM_REGION64_LE')
+# Region flags, as the bytes a region starts with and whether its contents are inverted once loaded (`invert`, kept only when set).
+REGION_FLAGS = {'0': (None, False), 'ROMREGION_ERASEFF': (0xff, False), 'ROMREGION_ERASE00': (0, False), 'ROMREGION_INVERT': (None, True)}
 ROTATIONS = {'ROT0': 0, 'ROT90': 90, 'ROT180': 180, 'ROT270': 270}
 
 
-def source_text(cache: Path, path: str, sha256: str, *, offline: bool = False) -> str:
+def source_text(cache: Path, path: str, sha256: str, *, offline: bool = False, revision: str = MAME_REVISION) -> str:
     """One pinned MAME source file: read from the cache, or fetched once at the pinned revision; its SHA-256 must match."""
     target = cache / Path(path).name
     if not target.is_file():
         if offline:
             raise SystemExit(f'Missing pinned MAME source {target}.')
         cache.mkdir(parents=True, exist_ok=True)
-        url = f'https://raw.githubusercontent.com/mamedev/mame/{MAME_REVISION}/{path}'
+        url = f'https://raw.githubusercontent.com/mamedev/mame/{revision}/{path}'
         with urllib.request.urlopen(url, timeout=120) as response:
             data = response.read(4 * 1024 * 1024 + 1)
         if len(data) > 4 * 1024 * 1024:
@@ -33,7 +36,7 @@ def source_text(cache: Path, path: str, sha256: str, *, offline: bool = False) -
         target.write_bytes(data)
     data = target.read_bytes()
     if hashlib.sha256(data).hexdigest() != sha256:
-        raise SystemExit(f'{target} does not match the pinned MAME {MAME_REVISION[:12]} contents.')
+        raise SystemExit(f'{target} does not match the pinned MAME {revision[:12]} contents.')
     return data.decode('utf-8')
 
 
@@ -47,7 +50,7 @@ def strip_comments(text: str) -> str:
 
 def object_macros(text: str) -> dict:
     macros = {}
-    for match in re.finditer(r'^#define[ \t]+([A-Za-z_]\w*)(?![\w(])[ \t]*((?:[^\n]*\\\n)*[^\n]*)', text, re.M):
+    for match in re.finditer(r'^[ \t]*#define[ \t]+([A-Za-z_]\w*)(?![\w(])[ \t]*((?:[^\n]*\\\n)*[^\n]*)', text, re.M):
         macros[match.group(1)] = match.group(2).replace('\\\n', ' ').strip()
     return macros
 
@@ -103,9 +106,9 @@ def calls(text: str):
 
 def number(text: str, macros: dict) -> int:
     value = expand(text, macros).strip()
-    if not re.fullmatch(r'[0-9a-fA-Fx+*() \t-]+', value):
+    if not re.fullmatch(r'[0-9a-fA-Fx+*/^() \t-]+', value):
         raise SystemExit('Unsupported numeric expression: ' + text)
-    return int(eval(value, {'__builtins__': {}}, {}))  # digits and + - * ( ) only
+    return int(eval(value.replace('/', '//'), {'__builtins__': {}}, {}))  # digits and + - * / ^ ( ) only; whole numbers, as in C
 
 
 def string(text: str) -> str:
@@ -141,11 +144,12 @@ def rom_sets(text: str, macros: dict, ignored_regions=frozenset()) -> dict:
             args = split_arguments(raw)
             if call in REGION_CALLS:
                 flags = args[2].strip()
-                if flags not in ('0', 'ROMREGION_ERASEFF', 'ROMREGION_ERASE00'):
+                if flags not in REGION_FLAGS:
                     raise SystemExit(f'{name}: unsupported region flags {flags}')
-                region = {'tag': string(args[1]), 'bytes': number(args[0], macros),
-                          'erase': {'0': None, 'ROMREGION_ERASEFF': 0xff, 'ROMREGION_ERASE00': 0}[flags],
-                          'loads': []}
+                erase, invert = REGION_FLAGS[flags]
+                region = {'tag': string(args[1]), 'bytes': number(args[0], macros), 'erase': erase, 'loads': []}
+                if invert:
+                    region['invert'] = True
                 regions.append(region)
             elif region is None:
                 raise SystemExit(f'{name}: {call} outside a region')
@@ -178,9 +182,11 @@ def rom_sets(text: str, macros: dict, ignored_regions=frozenset()) -> dict:
 def drivers(text: str) -> list[dict]:
     rows = []
     for kind, raw in calls(text):
-        if kind not in ('GAME', 'CONS'):
+        if kind not in ('GAME', 'GAMEL', 'CONS'):
             continue
         args = split_arguments(raw)
+        if kind == 'GAMEL':                      # a GAME with an artwork layout as its last argument
+            kind, args = 'GAME', args[:-1]
         if kind == 'GAME':
             year, name, parent, machine, inputs, _, init, rotation, company, title, flags = args
         else:
@@ -204,7 +210,10 @@ def function_macros(text: str) -> dict:
 IGNORED_PORT_MACROS = frozenset((
     'PORT_DIPLOCATION', 'PORT_NAME', 'PORT_SENSITIVITY', 'PORT_KEYDELTA',
     'PORT_CODE_INC', 'PORT_CODE_DEC', 'PORT_REMAP_TABLE', 'PORT_POSITIONS', 'PORT_CENTERDELTA',
-    'PORT_WRITE_LINE_DEVICE_MEMBER', 'PORT_READ_LINE_DEVICE_MEMBER'))
+    'PORT_WRITE_LINE_DEVICE_MEMBER', 'PORT_READ_LINE_DEVICE_MEMBER', 'PORT_READ_LINE_MEMBER',
+    'PORT_CODE', 'PORT_IMPULSE', 'PORT_MINMAX', 'PORT_FULL_TURN_COUNT', 'PORT_CROSSHAIR', 'PORT_CUSTOM_MEMBER', 'PORT_CHANGED_MEMBER'))
+# Modifiers written without an argument list that change a field this module reads (the others, PORT_8WAY and the like, do not).
+BARE_MODIFIERS = re.compile(r'\b(PORT_COCKTAIL)\b(?!\s*\()')
 
 
 def default_strings(text: str) -> dict:
@@ -249,6 +258,10 @@ def input_ports(text: str, macros: dict, strings: dict) -> dict:
     def active(value):
         return {'IP_ACTIVE_LOW': None, 'IP_ACTIVE_HIGH': 0}.get(value.strip(), 'number')
 
+    def default(value, mask):
+        level = active(value)
+        return number(value, macros) if level == 'number' else mask if level is None else 0
+
     def label(text):
         match = re.fullmatch(r'DEF_STR\s*\(\s*(\w+)\s*\)', text.strip())
         value = strings.get(match.group(1)) if match else string(text)
@@ -271,13 +284,13 @@ def input_ports(text: str, macros: dict, strings: dict) -> dict:
 
         def walk(body):
             nonlocal current, field
-            for call, raw in calls(body):
+            for call, raw in calls(BARE_MODIFIERS.sub(r'\1()', body)):
                 args = split_arguments(raw)
                 if call in functions:
                     params, template = functions[call]
                     for param, value in zip(params, args):
                         template = re.sub(r'\b' + param + r'\b', value, template)
-                    walk(template)
+                    walk(re.sub(r'\s*##\s*', '', template))     # the preprocessor's token pasting (IPT_START##player)
                 elif call == 'PORT_INCLUDE':
                     build(args[0], ports, depth + 1)
                 elif call in ('PORT_START', 'PORT_MODIFY'):
@@ -285,16 +298,15 @@ def input_ports(text: str, macros: dict, strings: dict) -> dict:
                     if call == 'PORT_START' or current not in ports:
                         ports[current] = []
                 elif call == 'PORT_BIT':
-                    mask, level = number(args[0], macros), active(args[1])
-                    default = mask if level is None else 0 if level == 0 else number(args[1], macros)
-                    add(mask, default, args[2].strip().removeprefix('IPT_').lower(), False)
+                    mask = number(args[0], macros)
+                    add(mask, default(args[1], mask), args[2].strip().removeprefix('IPT_').lower(), False)
                 elif call in ('PORT_SERVICE', 'PORT_SERVICE_DIPLOC', 'PORT_SERVICE_NO_TOGGLE'):
                     mask = number(args[0], macros)
                     add(mask, mask if active(args[1]) is None else 0, 'service', call != 'PORT_SERVICE_NO_TOGGLE')
                 elif call in ('PORT_DIPNAME', 'PORT_CONFNAME'):
-                    add(number(args[0], macros), number(args[1], macros), 'dip', True, label(args[2]))
+                    add(number(args[0], macros), default(args[1], number(args[0], macros)), 'dip', True, label(args[2]))
                 elif call in ('PORT_DIPUNUSED', 'PORT_DIPUNUSED_DIPLOC', 'PORT_DIPUNKNOWN', 'PORT_DIPUNKNOWN_DIPLOC'):
-                    add(number(args[0], macros), number(args[1], macros), 'dip', True)
+                    add(number(args[0], macros), default(args[1], number(args[0], macros)), 'dip', True)
                 elif call in ('PORT_DIPSETTING', 'PORT_CONFSETTING'):
                     if field is None or field['type'] != 'dip':
                         raise SystemExit(f'{name}: setting outside a switch {raw}')
@@ -306,6 +318,8 @@ def input_ports(text: str, macros: dict, strings: dict) -> dict:
                                           args[2].strip() == 'EQUALS', number(args[3], macros)]
                 elif call == 'PORT_PLAYER':
                     field['player'] = number(args[0], macros)
+                elif call == 'PORT_COCKTAIL':               # the second player's panel of a table
+                    field['player'] = 2
                 elif call not in IGNORED_PORT_MACROS:
                     raise SystemExit(f'{name}: unsupported input macro {call}')
         walk(blocks[name])
@@ -341,3 +355,27 @@ def input_ports(text: str, macros: dict, strings: dict) -> dict:
             if f['type'] == 'dip' and f['name'] not in (None, strings['Unused'], strings['Unknown'])
             and len(f['settings']) > 1]
     return result, switches
+
+
+def toggles(text: str, macros: dict) -> dict[str, list[list]]:
+    """The buttons that keep their place (PORT_TOGGLE), per input block: [port, mask]. Apart from `input_ports`, whose rows every catalogue keeps as they are."""
+    blocks = {m.group(1): m.group(2) for m in re.finditer(r'INPUT_PORTS_START\(\s*(\w+)\s*\)(.*?)INPUT_PORTS_END', text, re.S)}
+    bare = re.compile(r'\bPORT_TOGGLE\b(?!\s*\()')
+
+    def read(name: str) -> dict[tuple[str, int], bool]:
+        found: dict[tuple[str, int], bool] = {}
+        port, mask = None, 0
+        for call, raw in calls(bare.sub('PORT_TOGGLE()', blocks[name])):
+            args = split_arguments(raw)
+            if call == 'PORT_INCLUDE':
+                found.update(read(args[0]))
+            elif call in ('PORT_START', 'PORT_MODIFY'):
+                port = string(args[0])
+            elif call == 'PORT_BIT':
+                mask = number(args[0], macros)
+                for key in [key for key in found if key[0] == port and key[1] & mask]:       # a later description replaces an included one
+                    del found[key]
+            elif call == 'PORT_TOGGLE':
+                found[port, mask] = True
+        return found
+    return {name: [[port, mask] for port, mask in sorted(read(name))] for name in blocks}

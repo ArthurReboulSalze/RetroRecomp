@@ -29,13 +29,13 @@ class StagingTests(unittest.TestCase):
                 staged = [*listed, *([included] if included else []), *(f'hostkit/{name}' for name in hostkit.adapter_includes(family))]
                 for name in (*staged, 'hostkit/hostkit.h', 'hostkit/hostkit_internal.h', 'hostkit/hostkit_session.h',
                              'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
-                             'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_resume.inc'):
+                             'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc', 'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc'):
                     self.assertEqual((project / name).read_bytes(), (KIT / name.split('/', 1)[1]).read_bytes())
                 self.assertEqual(sorted(path.relative_to(project).as_posix() for path in (project / 'hostkit').rglob('*')
                                         if path.is_file()), sorted([*staged, 'hostkit/hostkit.h', 'hostkit/hostkit_internal.h',
                                                                    'hostkit/hostkit_session.h', 'hostkit/shell/rrhk_session.inc',
                                                                    'hostkit/shell/rrhk_chat.inc', 'hostkit/shell/rrhk_crt_shader.inc',
-                                                                   'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_resume.inc']))
+                                                                   'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc', 'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc']))
 
     def test_an_unchanged_file_keeps_its_timestamp(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -142,6 +142,27 @@ class ContentTests(unittest.TestCase):
             self.assertIn(name, shell)
 
 
+class TestRunSwitchTests(unittest.TestCase):
+    """The switches that speed up the self-tests (popcar2's pull request 16) change nothing in a game a player runs."""
+
+    def test_the_unpaced_switch_is_read_only_in_a_scripted_test_run(self):
+        main = (ROOT / 'native/hostkit/shell/rrhk_main.c').read_text(encoding='utf-8')
+        # Read once, and only when the run plays a test script (RETRORECOMP_HOST_TEST_FRAMES): a game never drops its pacing.
+        self.assertEqual(main.count('"RETRORECOMP_HOST_TEST_UNPACED"'), 1)
+        self.assertIn('const char *test_unpaced = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_UNPACED") : NULL;', main)
+        self.assertIn('if (r->fast || r->unpaced_test) { r->next = now; return; }', main)
+
+    def test_a_game_keeps_its_three_and_a_half_second_ending(self):
+        session = (ROOT / 'native/hostkit/shell/rrhk_session.inc').read_text(encoding='utf-8')
+        self.assertRegex(session, r'#ifndef RRHK_SESSION_ENDING_MS[^\n]*\n#define RRHK_SESSION_ENDING_MS 3500\n#endif')
+        # Only the session self-test's fake is built with a shorter one; no game build defines it.
+        defining = sorted(str(path.relative_to(ROOT)) for folder in ('retrorecomp', 'native')
+                          for path in (ROOT / folder).rglob('*') if path.is_file() and path.suffix in ('.py', '.c', '.h', '.inc',
+                                                                                                    '.txt', '.cmake')
+                          and 'RRHK_SESSION_ENDING_MS=' in path.read_text(encoding='utf-8', errors='replace'))
+        self.assertEqual(defining, [])
+
+
 class GameBoyTests(unittest.TestCase):
     """The Game Boy (phase 5): the runtime's platform file keeps the loop and calls the kit; its adapter is included by it."""
 
@@ -228,9 +249,11 @@ class SoundAndSpeedTests(unittest.TestCase):
 
     def test_a_chord_of_the_quit_or_restart_combination_is_not_a_sound_key(self):
         events = (KIT / 'shell/rrhk_events.c').read_text(encoding='utf-8')
-        # Pause (two), Change disc (two, 1.7.0), the Tab hold, and M / backquote; and the multiplayer session's refusal of the
-        # backquote and Change disc keys, which asks the same question
-        self.assertEqual(events.count('rrhk_options_component('), 8)
+        # the keys of Pause and Change disc, the Tab hold, and M / backquote; and the multiplayer session's refusal of the
+        # backquote and Change disc keys, which asks the same question; the Backspace hold of Rewind (D53). Their pad buttons are
+        # D44's (rrhk_pad_taken, rrhk_pad_longer)
+        self.assertEqual(events.count('rrhk_options_component('), 7)
+        self.assertIn('rrhk_pad_taken(p, pad) || rrhk_pad_longer(p, pad, held, true)', events)
 
     def test_the_new_strings_are_in_every_locale(self):
         import json

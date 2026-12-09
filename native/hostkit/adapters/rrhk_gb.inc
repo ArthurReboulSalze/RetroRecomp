@@ -28,8 +28,9 @@ static const RrhkAction rr_gb_actions[RR_GB_ACTIONS] = {
     {"Button B", L"B", 0x20, RRHK_FACE, 0, {SDL_SCANCODE_D}, {SDL_CONTROLLER_BUTTON_A}, NULL, SDLK_x},
     {"Start", L"Start", 0x80, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN}, {SDL_CONTROLLER_BUTTON_START}},
     {"Select", L"Select", 0x40, RRHK_SYSTEM, 0, {SDL_SCANCODE_LSHIFT}, {SDL_CONTROLLER_BUTTON_BACK}},
-    /* The Pause menu is the host's own row: it has no bit, the cartridge never sees it. */
-    {"Pause/Menu", L"Pause", 0, RRHK_SYSTEM, 0, {SDL_SCANCODE_P}, {SDL_CONTROLLER_BUTTON_GUIDE}},
+    /* The Pause menu is the host's own row: it has no bit, the cartridge never sees it. No pad button by default (D44): Guide is the
+     * Options combination's since 1.9.0, which took the press, and Options pauses the game too. A saved binding stays. */
+    {"Pause/Menu", L"Pause", 0, RRHK_SYSTEM, 0, {SDL_SCANCODE_P}, {SDL_CONTROLLER_BUTTON_INVALID}},
 };
 
 /* ---- the machine's state ---- */
@@ -107,8 +108,11 @@ static void rr_gb_read_old(RrhkUi *ui, int *palette) {
     fclose(file);
 }
 
+static bool g_rr_exact;                 /* Precision mode (below) */
+static void rr_gb_exact_apply(bool on);
+
 static void rr_gb_settings_loaded(RrhkUi *ui) {
-    int palette = 1;                    /* DMG monochrome is the RetroRecomp default */
+    int palette = 1;                   /* DMG monochrome is the RetroRecomp default */
     /* D36: a game on its custom settings reads its profile only, never a former file */
     if (rrhk_settings_profile() != RRHK_PROFILE_ACTIVE) rr_gb_read_old(ui, &palette);
     /* The kit read its own display keys before this call: the former file only replaces what the kit's file lacks. */
@@ -117,6 +121,39 @@ static void rr_gb_settings_loaded(RrhkUi *ui) {
     ui->filter = filter >= 0 && filter < RR_FILTERS ? filter : 0;
     ui->fullscreen = mode >= 0 && mode < 3 ? mode : 0;
     g_palette_idx = (int)rr_ini_int(L"GameBoy.Video", L"palette", palette, ui->read_file) == 0 ? 0 : 1;
+    /* Precision mode, kept with the game's settings; a launch that asked for it (RETRO_RECOMP_GB_EXACT) is never turned off here. */
+    if (rr_ini_int(L"GameBoy.Machine", L"precision_mode", 0, ui->read_file) == 1) rr_gb_exact_apply(true);
+    if (g_rr_exact) fprintf(stderr, "[host] Precision mode ON: the machine's exact paths, without its shortcuts\n");
+}
+
+/* ---- Precision mode (G10, docs/HOST_KIT.md D57; rule 13: each optimised piece keeps its exact version, selectable) ----
+ * ON is the pinned runtime's own way, without the shortcuts of this build: every tick goes through the real gb_tick (the scalar timer, the audio
+ * stepped at once instead of in batches: gbrt_force_scalar_timer, gbrt_force_eager_audio, the two switches the upstream runtime keeps for its own tests),
+ * and a line that has sprites is drawn one dot at a time (rr_gb_set_exact_sprites, native/gb_ppu_object_span.h). All three are read at every tick or run of
+ * dots, none holds state of its own, and the eager audio synchronises what the batches had pending before it steps: a change between two frames needs no
+ * reset and no snapshot. What the machine computes does not change (a speed measure, GAME_BOY.md): the identity bench gives the same picture, sound and state
+ * hashes on and off. In a match the host's value is the same on every seat (set 2 or 3: for this match only, never saved). */
+extern "C" void rr_gb_set_exact_sprites(bool exact);
+
+static void rr_gb_exact_apply(bool on) {
+    g_rr_exact = on;
+    gbrt_force_scalar_timer = on;
+    gbrt_force_eager_audio = on;
+    rr_gb_set_exact_sprites(on);
+}
+
+/* The row's own: -1 reads; 0 or 1 sets and keeps it in the game's settings (GameBoy.Machine, precision_mode); 2 or 3 sets 0 or 1 for this match only. */
+static bool rr_gb_precision(int set) {
+    if (set >= 0) {
+        const bool was = g_rr_exact, on = (set & 1) != 0;
+        rr_gb_exact_apply(on);
+        if (set < 2 && on != was) {
+            RrhkUi *ui = rrhk_ui();
+            if (!rrhk_write_ready() || !rr_display_save(ui->ini_file, ui->data_dir, L"GameBoy.Machine", L"precision_mode", on))
+                snprintf(ui->status, sizeof ui->status, "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
+        }
+    }
+    return g_rr_exact;
 }
 
 /* ---- the pads: the kit's pad word, then the runtime's active-low registers ---- */
@@ -613,6 +650,7 @@ static const RrhkMachine *rr_gb_adapter(void) {
         rr_gb_machine.option_rows = rr_gb_option_rows; rr_gb_machine.help_lines = rr_gb_help_lines;
         rr_gb_machine.help_controls = rr_gb_help_controls; rr_gb_machine.key_event = rr_gb_key_event;
         rr_gb_machine.pause_page = rr_gb_pause_page;
+        rr_gb_machine.precision = rr_gb_precision;
     }
     return &rr_gb_machine;
 }
@@ -663,6 +701,11 @@ static void render_frame_internal(const uint32_t* framebuffer, bool count_guest_
 
 bool gb_platform_init(int scale) {
     g_benchmark_mode = g_benchmark_mode || env_flag_enabled("GBRECOMP_BENCHMARK");
+    /* A launch can ask for Precision mode itself (the identity bench, the tests): never saved, never turned off by the settings. */
+    if (env_flag_enabled("RETRO_RECOMP_GB_EXACT")) {
+        rr_gb_exact_apply(true);
+        fprintf(stderr, "[host] Precision mode ON (RETRO_RECOMP_GB_EXACT): the machine's exact paths, without its shortcuts\n");
+    }
     g_exit_action = GB_PLATFORM_EXIT_QUIT;
     g_frame_count = 0;
     g_manual_joypad_buttons = 0xFF;
@@ -680,7 +723,7 @@ bool gb_platform_init(int scale) {
         if (!SDL_getenv("SDL_VIDEODRIVER")) SDL_setenv("SDL_VIDEODRIVER", "dummy", 0);
         if (!SDL_getenv("SDL_AUDIODRIVER")) SDL_setenv("SDL_AUDIODRIVER", "dummy", 0);
         if (SDL_Init(SDL_INIT_TIMER) < 0) {
-            fprintf(stderr, "[SDL] SDL_Init failed in benchmark mode: %s\n", SDL_GetError());
+            fprintf(stderr, "[host] SDL_Init failed in benchmark mode: %s\n", SDL_GetError());
             return false;
         }
         return true;

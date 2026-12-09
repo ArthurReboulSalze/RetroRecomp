@@ -260,7 +260,7 @@ claims remain separate from native coverage and internal reference checks.
   restarts it. The common host kit has since replaced those two shortcuts: Enter (the cartridge Start)
   pauses, Shift+F1 or the held Start+Select combination restarts, and L3+R3 held for one second quits.
   See [CONTROLS.md](CONTROLS.md).
-- The PPU comparison of 44,800 checkpoints quoted in [NES.md](NES.md#linux-runtime-performance) was
+- The PPU comparison of 44,800 checkpoints quoted in [NES.md](NES.md#runtime-performance-the-linux-and-windows-builds) was
   recorded earlier: 2 configurations x 8 mappers x 2,800 checkpoints gives 44,800, while the current
   `tools/nes_ppu_selftest.py` runs three configurations (3 x 8 x 2,800 = 67,200 checkpoints; not re-run for this page).
 

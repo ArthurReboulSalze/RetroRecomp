@@ -72,6 +72,54 @@ static bool cart_info_equal(const NesCartInfo *a, const NesCartInfo *b) {
     rr_ser_NesCartInfo(x, a); rr_ser_NesCartInfo(y, b);
     return memcmp(x, y, rr_size_NesCartInfo()) == 0;
 }
+/* What an image of the machine says about the cartridge and the clocks, checked before the image replaces the running machine: the
+ * quick state's (rr_nes_state_load) and the snapshot's (rr_nes_snap_load) alike, from one list of fields, so that the two cannot
+ * drift apart. A snapshot may come from another process, over the network (a player who joins a match that runs), and its
+ * numbers index the cartridge's memories: out of range, they would read and write outside them. */
+typedef struct {
+    NesCartInfo info;
+    uint32_t prg_len, prg_slots, chr_len, chr_pages, chr_ram_base, chr_ram_len, prg_off[8], chr_off[8];
+    uint16_t mapper, scanline, dot;
+    uint8_t chr_ciram, tick, align, pal_bus_pending, fine_x, emphasis, oam2_addr, oamc_index, aux_kind;
+} RrImageShape;
+#define RR_SHAPE_FIELDS(X) \
+    X(cart, HwCart, info) X(cart, HwCart, prg_len) X(cart, HwCart, prg_slots) X(cart, HwCart, chr_len) \
+    X(cart, HwCart, chr_pages) X(cart, HwCart, chr_ram_base) X(cart, HwCart, chr_ram_len) X(cart, HwCart, prg_off) \
+    X(cart, HwCart, chr_off) X(cart, HwCart, mapper) X(cart, HwCart, chr_ciram) \
+    X(machine, HwMachine, tick) X(machine, HwMachine, align) X(machine, HwMachine, pal_bus_pending) \
+    X(video, HwPpu, scanline) X(video, HwPpu, dot) X(video, HwPpu, fine_x) X(video, HwPpu, emphasis) \
+    X(video, HwPpu, oam2_addr) X(video, HwPpu, oamc_index)
+static bool image_shape_valid(const RrImageShape *g) {
+    bool valid = cart_info_equal(&g->info, &hw_cart.info) &&
+        g->prg_len == hw_cart.prg_len && g->prg_slots == hw_cart.prg_slots &&
+        g->chr_len == hw_cart.chr_len && g->chr_pages == hw_cart.chr_pages &&
+        g->chr_ram_base == hw_cart.chr_ram_base && g->chr_ram_len == hw_cart.chr_ram_len &&
+        g->mapper == hw_cart.mapper && g->tick <= RR_CPU_DIV && g->align < 4 &&
+        g->pal_bus_pending <= 1 &&
+        g->dot <= 340 && g->scanline <= RR_PRERENDER &&
+        g->fine_x < 8 && g->emphasis < 8 && g->oam2_addr <= 32 &&
+        g->oamc_index <= 32 && g->aux_kind <= 2;
+    for (int i = 0; i < 8; i++) {
+        uint32_t prg = g->prg_off[i];
+        valid &= !(prg & 4095) && ((prg & MMC5_PRG_OPEN) ||
+            ((prg & MMC5_PRG_RAM) ? (prg & ~(MMC5_PRG_RAM | MMC5_PRG_OPEN)) < sizeof(hw_cart.wram) :
+                                   prg < hw_cart.prg_slots * 4096));
+        valid &= (g->chr_ciram & (1u << i)) ? g->chr_off[i] < 4096 :
+            g->chr_off[i] < hw_cart.chr_pages * 1024 + hw_cart.chr_ram_len;
+    }
+    return valid;
+}
+/* The picture: 9-bit colour indices, 256 x 240, in the machine's byte order. */
+static bool image_pixels_valid(const void *pixels) {
+    const uint8_t *bytes = (const uint8_t *)pixels;
+    bool valid = true;
+    for (size_t i = 0; i < 256 * 240; i++) {
+        uint16_t color;
+        memcpy(&color, bytes + 2 * i, sizeof color);
+        valid &= color < 512;
+    }
+    return valid;
+}
 bool rr_nes_state_save(void *buffer, size_t size) {
     rr_ppu_sync();
     if (!buffer || size != rr_nes_state_size()) { state_error = "Could not create quick state"; return false; }
@@ -116,24 +164,14 @@ bool rr_nes_state_load(const void *buffer, size_t size) {
     RrMachineState *s = (RrMachineState *)calloc(1, sizeof(*s));
     if (!s) return false;
     rr_de_RrMachineState(bytes + head, s);
-    bool valid = cart_info_equal(&s->cart.info, &hw_cart.info) &&
-        s->cart.prg_len == hw_cart.prg_len && s->cart.prg_slots == hw_cart.prg_slots &&
-        s->cart.chr_len == hw_cart.chr_len && s->cart.chr_pages == hw_cart.chr_pages &&
-        s->cart.chr_ram_base == hw_cart.chr_ram_base && s->cart.chr_ram_len == hw_cart.chr_ram_len &&
-        s->cart.mapper == hw_cart.mapper && s->machine.tick <= RR_CPU_DIV && s->machine.align < 4 &&
-        s->machine.pal_bus_pending <= 1 &&
-        s->video.dot <= 340 && s->video.scanline <= RR_PRERENDER &&
-        s->video.fine_x < 8 && s->video.emphasis < 8 && s->video.oam2_addr <= 32 &&
-        s->video.oamc_index <= 32 && s->ppu_aux[1] <= 2;
-    for (int i = 0; i < 8; i++) {
-        uint32_t prg = s->cart.prg_off[i];
-        valid &= !(prg & 4095) && ((prg & MMC5_PRG_OPEN) ||
-            ((prg & MMC5_PRG_RAM) ? (prg & ~(MMC5_PRG_RAM | MMC5_PRG_OPEN)) < sizeof(hw_cart.wram) :
-                                   prg < hw_cart.prg_slots * 4096));
-        valid &= (s->cart.chr_ciram & (1u << i)) ? s->cart.chr_off[i] < 4096 :
-            s->cart.chr_off[i] < hw_cart.chr_pages * 1024 + hw_cart.chr_ram_len;
-    }
-    for (size_t i = 0; i < 256 * 240; i++) valid &= s->image[i] < 512;
+    RrImageShape shape;
+#define RR_SHAPE_OF_STATE(group, type, name) \
+    _Static_assert(sizeof(((RrImageShape *)0)->name) == sizeof(((type *)0)->name), "image shape"); \
+    memcpy(&shape.name, &s->group.name, sizeof shape.name);
+    RR_SHAPE_FIELDS(RR_SHAPE_OF_STATE)
+#undef RR_SHAPE_OF_STATE
+    shape.aux_kind = s->ppu_aux[1];
+    bool valid = image_shape_valid(&shape) && image_pixels_valid(s->image);
     size_t pos = head + rr_size_RrMachineState() + hw_cart.chr_ram_len + rr_nes_apu_size();
     valid &= rr_nes_mapper_audio_check(bytes + pos);
     if (!valid) { free(s); return false; }
@@ -150,11 +188,18 @@ bool rr_nes_state_load(const void *buffer, size_t size) {
     return true;
 }
 
-/* Multiplayer rollback (native/hostkit/hostkit_session.h): the same machine as a quick state, raw, for this process only. It
- * loads only what this process saved a few frames earlier, so it has no header, no checksum, no allocation and no validation;
- * the quick-state files, their format and their key are untouched. The cartridge's PRG/CHR pointers never change in a run and
- * are copied as they are; the CHR RAM they point into is copied beside. */
-#define RR_NES_SNAP_FIELDS(X) X(cpu) X(hw) X(hw_cart) X(ppu) X(zapper) X(hw_frame_done) X(hw_dma_stalls)
+/* Multiplayer (native/hostkit/hostkit_session.h): the same machine as a quick state, raw, with no header, no checksum and no
+ * allocation; the quick-state files, their format and their key are untouched. A snapshot goes to a rollback ring of this process
+ * and, since session ABI 11, to a player who joins a match that runs: another process, perhaps on another PC. So an image
+ *   - holds no address of this process: the cartridge's PRG and CHR pointers are written as zero and the loading process keeps its
+ *     own (a copy of them put another process's addresses into the running machine, and its first frame read from them);
+ *   - is checked before it replaces the running machine (image_shape_valid, the quick state's checks, on one list of fields),
+ *     whatever its origin: a number out of range indexes outside the cartridge's memories.
+ * The CHR RAM the pointers lead into is copied beside. The head of the image is fixed: the CPU, the bus, the cartridge, the PPU. */
+#define RR_NES_SNAP_HEAD(X) X(cpu) X(hw) X(hw_cart) X(ppu)
+#define RR_NES_SNAP_TAIL(X) X(zapper) X(hw_frame_done) X(hw_dma_stalls)    /* rr_nes_snap_load and snap_valid read this order */
+#define RR_NES_SNAP_FIELDS(X) RR_NES_SNAP_HEAD(X) RR_NES_SNAP_TAIL(X)
+_Static_assert(sizeof(hw_frame_done) == 1, "a snapshot holds the frame flag as one byte");
 size_t rr_nes_snap_bound(void) {
 #define RR_NES_SNAP_SIZE(name) sizeof(name) +
     return RR_NES_SNAP_FIELDS(RR_NES_SNAP_SIZE) 2 + sizeof(((RrMachineState *)0)->image) + hw_cart.chr_ram_len +
@@ -166,9 +211,12 @@ size_t rr_nes_snap_save(void *buffer, size_t capacity) {
     if (!buffer || capacity < size) return 0;
     rr_ppu_sync();
     uint8_t *cursor = (uint8_t *)buffer;
+    uint8_t *cart = cursor + sizeof(cpu) + sizeof(hw);
 #define RR_NES_SNAP_PUT(name) memcpy(cursor, &name, sizeof(name)); cursor += sizeof(name);
     RR_NES_SNAP_FIELDS(RR_NES_SNAP_PUT)
 #undef RR_NES_SNAP_PUT
+    memset(cart + offsetof(HwCart, prg), 0, sizeof hw_cart.prg);
+    memset(cart + offsetof(HwCart, chr), 0, sizeof hw_cart.chr);
     rr_nes_ppu_aux_save(cursor); cursor += 2;
     memcpy(cursor, hw_frame_index, sizeof(((RrMachineState *)0)->image)); cursor += sizeof(((RrMachineState *)0)->image);
     memcpy(cursor, hw_cart.chr + hw_cart.chr_ram_base, hw_cart.chr_ram_len); cursor += hw_cart.chr_ram_len;
@@ -176,12 +224,31 @@ size_t rr_nes_snap_save(void *buffer, size_t capacity) {
     rr_nes_mapper_audio_save(cursor); cursor += rr_nes_mapper_audio_size();
     return (size_t)(cursor - (uint8_t *)buffer) == size ? size : 0;
 }
+/* The numbers of an image that index memory or clocks, in range: false, and the machine untouched, when one is not. */
+static bool snap_valid(const uint8_t *image) {
+    const uint8_t *machine = image + sizeof(cpu), *cart = machine + sizeof(hw), *video = cart + sizeof(hw_cart);
+    const uint8_t *aux = video + sizeof(ppu) + sizeof(zapper) + sizeof(hw_frame_done) + sizeof(hw_dma_stalls);
+    const uint8_t *pixels = aux + 2, *audio = pixels + sizeof(((RrMachineState *)0)->image) + hw_cart.chr_ram_len + rr_nes_apu_size();
+    RrImageShape shape;
+#define RR_SHAPE_OF_SNAP(group, type, name) \
+    _Static_assert(sizeof(((RrImageShape *)0)->name) == sizeof(((type *)0)->name), "image shape"); \
+    memcpy(&shape.name, group + offsetof(type, name), sizeof shape.name);
+    RR_SHAPE_FIELDS(RR_SHAPE_OF_SNAP)
+#undef RR_SHAPE_OF_SNAP
+    shape.aux_kind = aux[1];
+    return image_shape_valid(&shape) && image_pixels_valid(pixels) && rr_nes_mapper_audio_check(audio);
+}
 bool rr_nes_snap_load(const void *buffer, size_t size) {
-    if (!buffer || size != rr_nes_snap_bound()) return false;
+    if (!buffer || size != rr_nes_snap_bound() || !snap_valid((const uint8_t *)buffer)) return false;
     const uint8_t *cursor = (const uint8_t *)buffer;
+    uint8_t *prg = hw_cart.prg, *chr = hw_cart.chr;     /* this process's cartridge memories: the image has none */
 #define RR_NES_SNAP_GET(name) memcpy(&name, cursor, sizeof(name)); cursor += sizeof(name);
-    RR_NES_SNAP_FIELDS(RR_NES_SNAP_GET)
+    RR_NES_SNAP_HEAD(RR_NES_SNAP_GET)
+    RR_NES_SNAP_GET(zapper)
 #undef RR_NES_SNAP_GET
+    hw_cart.prg = prg; hw_cart.chr = chr;
+    hw_frame_done = *cursor != 0; cursor += sizeof(hw_frame_done);     /* a byte that is not 0 or 1 is not a bool */
+    memcpy(&hw_dma_stalls, cursor, sizeof(hw_dma_stalls)); cursor += sizeof(hw_dma_stalls);
     rr_nes_ppu_aux_load(cursor); cursor += 2;
     memcpy(hw_frame_index, cursor, sizeof(((RrMachineState *)0)->image)); cursor += sizeof(((RrMachineState *)0)->image);
     memcpy(hw_cart.chr + hw_cart.chr_ram_base, cursor, hw_cart.chr_ram_len); cursor += hw_cart.chr_ram_len;

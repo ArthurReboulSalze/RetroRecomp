@@ -20,6 +20,8 @@
 #include "hostkit/hostkit_session.h"
 
 RrhkUi rrhk;
+#include "rrhk_light.inc"     /* D61: a pad's light, set once as it opens (shared with the converter's bridge, player_gamepad.c) */
+static int pad_light = RR_PAD_LIGHT_ORANGE;     /* [Manettes] pad_light in the base file: this PC's choice */
 static RrAutofire fire_state[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
 
 RrhkUi *rrhk_ui(void) { return &rrhk; }
@@ -42,6 +44,7 @@ static const struct { SDL_Scancode up, down, left, right, button[EXTRA_BUTTONS],
     {SDL_SCANCODE_G, SDL_SCANCODE_B, SDL_SCANCODE_V, SDL_SCANCODE_H, {SDL_SCANCODE_C, SDL_SCANCODE_X, SDL_SCANCODE_9}, SDL_SCANCODE_4, SDL_SCANCODE_8}};
 
 static bool kit_key[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];   /* the key is one of these defaults, not the adapter's or the player's */
+static bool saved_button[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];   /* D48: the same, of a pad button */
 static bool saved_key[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS]; /* 1.7.6: the key was read from the preferences (the player's choice) */
 
 static bool key_listed(SDL_Scancode key) {
@@ -75,6 +78,10 @@ static void extra_player_keys(const RrhkMachine *m, int p) {
 static void drop_shadowed_extras(const RrhkMachine *m);
 /* 1.7.6: any default (the adapter's or the kit's) that a saved binding uses is dropped, never shared: a player's choice saved
  * before the defaults moved (S D F E R T) keeps its key, and the default it now meets has none (F2 binds it again). */
+/* D51: the Stick dead zone row's default, percent: the machine's own, 0 (the raw sticks) when it says nothing or something out of range. */
+static int machine_deadzone(const RrhkMachine *m) {
+    return m && m->stick_deadzone > 0 && m->stick_deadzone <= RRHK_DEADZONE_MAX ? m->stick_deadzone : 0;
+}
 static void drop_shadowed_defaults(const RrhkMachine *m) {
     for (int p = 0; p < m->table_players && p < RRHK_MAX_PLAYERS; ++p) for (int a = 0; a < m->action_count; ++a) {
         if (saved_key[p][a] || rrhk.keys[p][a] == SDL_SCANCODE_UNKNOWN) continue;
@@ -116,6 +123,7 @@ static void default_letters(const RrhkMachine *m) {
 
 void rrhk_bind(const RrhkMachine *machine) {
     rrhk.machine = machine;
+    rr_words_add(machine->words, machine->word_count);      /* its own words, after the shell's catalogue (P4) */
     default_bindings(machine);
     if (machine->video_section) swprintf(rrhk.video_section, 64, L"%ls", machine->video_section);
     else swprintf(rrhk.video_section, 64, L"%ls.Video", machine->ini_section);
@@ -132,10 +140,14 @@ void rrhk_bind(const RrhkMachine *machine) {
     rrhk.pointer_pad[RRHK_GUN_PAD_SECONDARY] = SDL_CONTROLLER_BUTTON_X;
     rrhk.pointer_pad[RRHK_GUN_PAD_PRECISE] = SDL_CONTROLLER_BUTTON_LEFTSHOULDER;
     rrhk.pointer_pad[RRHK_GUN_PAD_RELOAD] = SDL_CONTROLLER_BUTTON_Y;
+    /* D47: the gyro off, the touchpad on where the pad has one by itself (a Bluetooth Sony pad only on the player's word: full_mode) */
+    rrhk.gyro = 0; rrhk.gyro_hold = -1; rrhk.gyro_invert = 0; rrhk.gyro_recentre = -1; rrhk.touchpad = 5; rrhk.full_mode = 0;
+    rrhk.gyro_speed_before = -1;
     rrhk.audio_volume = 100; rrhk.audio_muted = 0; rrhk.audio_device[0] = 0;
     rrhk.max_speed = rrhk.fast_hold = 0;
-    /* 1.7.0: no dead zone (the raw sticks), every graphics option at its default (the reference setting), vibration on. */
-    memset(rrhk.deadzone, 0, sizeof rrhk.deadzone);
+    /* 1.7.0: the machine's dead zone (D51; 0, the raw sticks, unless it says), every graphics option at its default (the reference
+     * setting), vibration on. */
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk.deadzone[p] = machine_deadzone(machine);
     memset(rrhk.gfx, 0, sizeof rrhk.gfx);
     for (int i = 0; i < machine->gfx_option_count && i < RRHK_MAX_GFX_OPTIONS; ++i) rrhk.gfx[i] = machine->gfx_options[i].def;
     rrhk.gfx_row = 0;
@@ -147,8 +159,8 @@ void rrhk_bind(const RrhkMachine *machine) {
 static wchar_t legacy_file[32768];
 
 /* ---- Custom settings per game (docs/HOST_KIT.md, decision D36) ----
- * Only Retro-Recomp applies a profile: it starts the game with RETRO_RECOMP_SETTINGS=<file name>, a bare name looked up in
- * datas/profiles/ of the game's own folder. Then every setting is read from and written to that file, except the base-only
+ * Retro-Recomp's launch names a profile: it starts the game with RETRO_RECOMP_SETTINGS=<file name>, a bare name looked up in
+ * datas/profiles/ of the game's own folder; without it the game follows its own switch (rrhk_profile_switch.inc). Then every setting is read from and written to that file, except the base-only
  * keys (rrhk_base_file: the interface language, which gamepad is which player, the audio output device; F12 recording and
  * the Neo Geo AES/MVS key, read by the game's own code, never leave the base file either). Without the variable nothing
  * changes: the machine's datas/Retro-Recomp.ini, as before. A multiplayer session ignores the variable (every seat keeps the
@@ -224,6 +236,8 @@ static bool profile_variable(wchar_t *out, size_t cap) {
     return true;
 }
 
+#include "rrhk_profile_switch.inc"      /* the F2 switch and the game's own profile (D36, 3 December 2026) */
+
 void rrhk_settings_path(void) {
     legacy_file[0] = 0;
     profile_state = RRHK_PROFILE_NONE;
@@ -241,9 +255,31 @@ void rrhk_settings_path(void) {
     rr_wide_copy(base_file, 32768, rrhk.ini_file);
     rr_wide_copy(base_read, 32768, rrhk.read_file);
     static wchar_t name[1024], profile[32768];
-    if (!profile_variable(name, 1024)) return;
+    own_profile_path();
     const char *session = getenv(RRHK_SESSION_ENV);
-    profile_state = rrhk_profile_resolve(rrhk.data_dir, name, session && session[0], profile, 32768);
+    const bool in_session = session && session[0];
+    /* the F2 switch made under the variable wins over it (rrhk_profile_switch.inc) */
+    if (!in_session && profile_chosen()) {
+        if (profile_choice && profile_file(profile_current)) {
+            profile_state = RRHK_PROFILE_ACTIVE;
+            rr_wide_copy(rrhk.ini_file, 32768, profile_current);
+            rr_wide_copy(rrhk.read_file, 32768, profile_current);
+        }
+        return;
+    }
+    if (!profile_variable(name, 1024)) {
+        /* No variable: the game's own profile when its switch is on (a start by double-click or by a launcher follows it too),
+         * unless the launch asked for the console's settings */
+        if (!in_session && !profile_shared_asked() && own_profile[0] && profile_file(own_profile) && profile_enabled(own_profile)) {
+            profile_state = RRHK_PROFILE_ACTIVE;
+            rr_wide_copy(rrhk.ini_file, 32768, own_profile);
+            rr_wide_copy(rrhk.read_file, 32768, own_profile);
+            rr_wide_copy(profile_current, 32768, own_profile);
+            fprintf(stderr, "[host] custom settings: this game's own (switched on)\n");
+        }
+        return;
+    }
+    profile_state = rrhk_profile_resolve(rrhk.data_dir, name, in_session, profile, 32768);
     char shown[600];
     if (!rr_to_utf8(name, shown, sizeof shown)) snprintf(shown, sizeof shown, "?");
     switch (profile_state) {
@@ -251,6 +287,7 @@ void rrhk_settings_path(void) {
         /* the profile holds everything but the base-only keys; a machine's former file never stands in for it */
         rr_wide_copy(rrhk.ini_file, 32768, profile);
         rr_wide_copy(rrhk.read_file, 32768, profile);
+        rr_wide_copy(profile_current, 32768, profile);
         fprintf(stderr, "[host] custom settings: datas/profiles/%s\n", shown);
         break;
     case RRHK_PROFILE_MISSING:
@@ -306,8 +343,17 @@ static void binding_entry(wchar_t *sec, wchar_t *key, int p, int action, bool pa
 
 static void load_choice(int p);
 static void load_capabilities(void);
+static void wheel_load_actions(void);      /* rrhk_wheel.inc, below: wheels and pedals (D40) */
+static void wheel_map_known(void);
+static void wheel_follow(void);
+static void wheel_close(void);
 static const wchar_t *autofire_section(void) { return rrhk.machine->autofire_section ? rrhk.machine->autofire_section : L"Manettes"; }
 
+/* A saved combination (D44): the buttons this kit knows; none of them, the default stays. */
+static void rrhk_combo_load(int p, int action, int value) {
+    const unsigned pad = (unsigned)value & (((1u << SDL_CONTROLLER_BUTTON_MAX) - 1u) | RRHK_COMBO_L2 | RRHK_COMBO_R2);
+    if (pad) rrhk.buttons[p][action] = (SDL_GameControllerButton)(RRHK_PAD_COMBO | (int)pad);
+}
 void rrhk_load_bindings(void) {
     const RrhkMachine *m = rrhk.machine;
     /* Resolve letters after SDL video initialization, before loading physical
@@ -316,7 +362,9 @@ void rrhk_load_bindings(void) {
     rrhk_settings_path();
     /* D35: the looks' styles start from the machine's (an arcade board's monitor) and the real screen */
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
+    rrhk.fullscreen_last = 1;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
+    wheel_load_actions();
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
     rr_display_load(rrhk.read_file, rrhk.video_section, &rrhk.filter, &rrhk.fullscreen);
     {   /* an unknown value is the default */
@@ -331,6 +379,9 @@ void rrhk_load_bindings(void) {
     /* The stretched mode (1.7.4) is only ever written in the kit's key: a machine that reads its former keys in settings_loaded
      * and knows three modes (Master System, Game Gear, Game Boy) keeps it all the same. */
     if (rr_ini_int(rrhk.video_section, L"display_mode", -1, rrhk.read_file) == 3) rrhk.fullscreen = 3;
+    rrhk.fullscreen_last = rr_ini_int(rrhk.video_section, L"fullscreen_mode", 1, rrhk.read_file);        /* D45 */
+    if (rrhk.fullscreen) rrhk.fullscreen_last = rrhk.fullscreen;
+    if (rrhk.fullscreen_last < 1 || rrhk.fullscreen_last >= RR_DISPLAY_MODES) rrhk.fullscreen_last = 1;
     /* D35: the LCD look is a handheld's; a machine without an LCD screen shows sharp pixels for it. A 3D machine (a graphics
      * page) offers no xBR nor Scale2x (30 Nov 2026): a saved one is sharp pixels too, the file untouched until the row changes. */
     if (!rrhk_filter_offered(rrhk.filter)) rrhk.filter = 0;
@@ -338,11 +389,13 @@ void rrhk_load_bindings(void) {
     /* A stored key 0 or button -1 is "no binding" on every machine: F2 writes it when a swap leaves an action without its key
      * (rrhk_assign), and the Delete of a clearable machine (X68000) writes it too. A missing entry keeps the default. */
     enum { MISSING = -1000000 };
-    memset(saved_key, 0, sizeof saved_key);
+    memset(saved_key, 0, sizeof saved_key); memset(saved_button, 0, sizeof saved_button);
     for (int p = 0; p < m->players(); ++p) for (int mode = 0; mode < 2; ++mode) {
         for (int a = 0; a < m->action_count; ++a) {
             binding_entry(sec, entry, p, a, mode != 0);
             const int value = rr_ini_int(sec, entry, MISSING, rrhk.read_file);
+            if (mode && value != MISSING) saved_button[p][a] = true;
+            if (mode && RRHK_PAD_IS_COMBO(value) && rrhk_action_combines(a)) rrhk_combo_load(p, a, value);      /* D44 */
             if (mode && ((value >= -1 && value < SDL_CONTROLLER_BUTTON_MAX) ||
                          value == RRHK_PAD_LEFT_TRIGGER || value == RRHK_PAD_RIGHT_TRIGGER || RRHK_PAD_IS_STICK(value)))
                 rrhk.buttons[p][a] = (SDL_GameControllerButton)value;
@@ -365,7 +418,9 @@ void rrhk_load_bindings(void) {
     rrhk.language = rr_language_from_wide(language); rr_language_set(rrhk.language);
     rrhk.autofire = rr_ini_int(autofire_section(), L"autofire", rrhk.autofire != 0, rrhk.read_file) != 0;
     /* A machine that read its former keys in settings_loaded has set the values these start from; the kit's keys win when present. */
-    rrhk.pointer_shape = rr_ini_int(rrhk.pointer_section, L"shape", rrhk.pointer_shape, rrhk.read_file) == 1;
+    rrhk.pointer_shape = rr_ini_int(rrhk.pointer_section, L"shape", rrhk.pointer_shape, rrhk.read_file);
+    if (rrhk.pointer_shape < 0 || rrhk.pointer_shape > 2) rrhk.pointer_shape = 0;
+    if (m->pointer) rrhk_border_load();       /* D41: base-only, as the two mice */
     rrhk.pointer_size = rr_ini_int(rrhk.pointer_section, L"size", rrhk.pointer_size, rrhk.read_file);
     if (rrhk.pointer_size < 1 || rrhk.pointer_size > (m->pointer_max ? m->pointer_max : 12)) rrhk.pointer_size = 3;
     rrhk.pointer_color = rr_ini_int(rrhk.pointer_section, L"color", rrhk.pointer_color, rrhk.read_file);
@@ -380,6 +435,7 @@ void rrhk_load_bindings(void) {
             if (button >= (r == RRHK_GUN_PAD_FIRE ? 0 : -1) && button < SDL_CONTROLLER_BUTTON_MAX) rrhk.pointer_pad[r] = button;
         }
     }
+    rrhk_motion_load();       /* D47: the gyro and the touchpad, in the same section */
     /* The sound controls (decision D12). A machine that read its former keys in settings_loaded (Game Boy) has set the values
      * these start from. They are kept in [<Console>.Options] beside the audio filter. */
     wchar_t options[64], fallback[300], device[300];
@@ -392,14 +448,43 @@ void rrhk_load_bindings(void) {
     rr_ini_get(options, L"audio_device", fallback, device, 300, base_read);     /* base-only (D36): this PC's output */
     if (rr_to_utf8(device, text, sizeof text)) snprintf(rrhk.audio_device, sizeof rrhk.audio_device, "%s", text);
     load_capabilities();
+    {   /* D61: base-only, this PC's choice; a test run leaves the real pads of the PC alone unless it asks for a choice */
+        const char *forced = getenv("RETRORECOMP_HOST_PAD_LIGHT");
+        wchar_t wide[16];
+        char value[16];
+        if (forced) pad_light = rr_pad_light_mode(forced);
+        else if (getenv("RETRORECOMP_HOST_TEST_FRAMES")) pad_light = RR_PAD_LIGHT_LEAVE;
+        else {
+            rr_ini_get(L"Manettes", L"pad_light", L"orange", wide, 16, base_read);
+            pad_light = rr_pad_light_mode(rr_to_utf8(wide, value, sizeof value) ? value : NULL);
+        }
+        rr_pad_light_hint(pad_light);
+    }
 }
 
-static void store_entry(int p, int action, bool pad) {
-    if (!rrhk_write_ready()) return;
+/* D48: the « Key » rows came after players had bound their pads. A default button of theirs that another control of this player has, or that a
+ * combination uses (Quit, a quick state, Pause...), is dropped, never shared: F2 binds the row again. What the player bound there stays. */
+void rrhk_key_rows_settle(void) {
+    const RrhkMachine *m = rrhk.machine;
+    if (!m->key_rows) return;
+    for (int p = 0; p < m->players(); ++p) for (int a = m->key_rows - 1; a < m->action_count; ++a) {
+        const int button = (int)rrhk.buttons[p][a];
+        if (saved_button[p][a] || button < 0 || button >= SDL_CONTROLLER_BUTTON_MAX) continue;
+        bool used = p == 0 && (rrhk_combo_buttons() >> button & 1u);
+        for (int b = 0; b < m->action_count && !used; ++b) {
+            const unsigned host = rrhk_action_pad(p, b);
+            used = b != a && ((int)rrhk.buttons[p][b] == button || (host >> button & 1u));
+        }
+        if (used) rrhk.buttons[p][a] = (SDL_GameControllerButton)-1;
+    }
+}
+
+static bool store_entry(int p, int action, bool pad) {
+    if (!rrhk_write_ready()) return false;
     wchar_t sec[64], entry[48], value[16];
     binding_entry(sec, entry, p, action, pad);
     swprintf(value, 16, L"%d", pad ? rrhk.buttons[p][action] : rrhk.keys[p][action]);
-    rr_ini_set(sec, entry, value, rrhk.ini_file);
+    return rr_ini_set(sec, entry, value, rrhk.ini_file) != 0;
 }
 
 void rrhk_store_binding(void) { store_entry(rrhk.player, rrhk_action_row(), rrhk.gamepad_page != 0); }
@@ -411,14 +496,39 @@ void rrhk_assign(int p, int action, bool pad, int value) {
     const RrhkMachine *m = rrhk.machine;
     const int old = pad ? (int)rrhk.buttons[p][action] : (int)rrhk.keys[p][action];
     const bool none = pad ? value < 0 : value == SDL_SCANCODE_UNKNOWN;     /* no binding takes nothing from another action */
+    /* D44: a combination is a host-side action's only, it is never given to a game control */
+    const int spare = RRHK_PAD_IS_COMBO(old) ? -1 : old;
     if (old != value && !none) for (int q = 0; q < m->players(); ++q) for (int a = 0; a < m->action_count; ++a) {
         if ((pad && q != p) || (q == p && a == action)) continue;
-        if (pad && rrhk.buttons[q][a] == (SDL_GameControllerButton)value) { rrhk.buttons[q][a] = (SDL_GameControllerButton)old; store_entry(q, a, true); }
+        if (pad && rrhk.buttons[q][a] == (SDL_GameControllerButton)value) { rrhk.buttons[q][a] = (SDL_GameControllerButton)(rrhk_action_combines(a) ? old : spare); store_entry(q, a, true); }
         if (!pad && rrhk.keys[q][a] == (SDL_Scancode)value) { rrhk.keys[q][a] = (SDL_Scancode)old; kit_key[q][a] = false; store_entry(q, a, false); }
     }
     if (pad) rrhk.buttons[p][action] = (SDL_GameControllerButton)value;
     else { rrhk.keys[p][action] = (SDL_Scancode)value; kit_key[p][action] = false; }
     store_entry(p, action, pad);
+}
+
+/* ---- D44: a host-side action on a combination of the pad ---- */
+bool rrhk_action_combines(int action) {
+    const RrhkMachine *m = rrhk.machine;
+    return action >= 0 && action < m->action_count &&
+        (action == m->host_pause - 1 || action == m->host_media - 1 || ((m->combo_actions >> action) & 1u));
+}
+unsigned rrhk_action_pad(int p, int action) {
+    if (p < 0 || p >= rrhk.machine->players() || !rrhk_action_combines(action)) return 0;
+    const int value = (int)rrhk.buttons[p][action];
+    if (RRHK_PAD_IS_COMBO(value)) return (unsigned)(value & ~RRHK_PAD_COMBO);
+    return value >= 0 && value < SDL_CONTROLLER_BUTTON_MAX ? 1u << value : value == (int)RRHK_PAD_LEFT_TRIGGER ? RRHK_COMBO_L2 :
+        value == (int)RRHK_PAD_RIGHT_TRIGGER ? RRHK_COMBO_R2 : 0;
+}
+/* One button is kept as ever and swaps with the game control that has it (rrhk_assign); a trigger alone or several buttons are the new value. */
+bool rrhk_action_set_pad(int p, int action, unsigned pad) {
+    if (!pad || (!(pad & (pad - 1)) && pad < (1u << SDL_CONTROLLER_BUTTON_MAX))) {
+        int button = -1;
+        for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) if (pad == 1u << b) button = b;
+        rrhk_assign(p, action, true, button);
+    } else rrhk.buttons[p][action] = (SDL_GameControllerButton)(RRHK_PAD_COMBO | (int)pad);
+    return store_entry(p, action, true);
 }
 
 /* Delete, Backspace or the pad's X on a binding row (every machine since 1.7.6): no key, no button. It is saved as such (key 0,
@@ -534,8 +644,22 @@ static bool same_model(const char *a, const char *b) {
 /* The model of the pad each player held when it was unplugged, while that player stays free (its pad takes it back). */
 static char left_by[RRHK_MAX_PLAYERS][GUID_SIZE];
 
+/* D61: a pad the kit opens gets this PC's light at once; never again each frame. */
+static void pad_light_set(SDL_GameController *pad, int p) {
+    if (!pad || pad_light == RR_PAD_LIGHT_LEAVE) return;
+    const int outcome = rr_pad_light_apply(pad, pad_light);
+    if (outcome != RR_LIGHT_NONE)       /* an Xbox pad has none: nothing to say */
+        fprintf(stderr, "[host] pad %d light %s: %s\n", p + 1, rr_pad_light_keys[pad_light], rr_pad_light_said(outcome));
+}
+static SDL_GameController *open_pad(int index, int p) {
+    SDL_GameController *pad = SDL_GameControllerOpen(index);
+    pad_light_set(pad, p);
+    return pad;
+}
+
 void rrhk_open_pads(void) {
     const RrhkMachine *m = rrhk.machine;
+    wheel_map_known();       /* a wheel that was set up is a pad too */
     PadInfo list[PAD_MAX];
     int count = list_pads(list), players = m->players();
     int target[RRHK_MAX_PLAYERS];     /* position in the list, -1: no pad */
@@ -586,19 +710,22 @@ void rrhk_open_pads(void) {
     for (int p = 0; p < players; ++p) if (target[p] >= 0) {
         for (int q = 0; q < m->table_players && !now[p]; ++q)
             if (old[q] && SDL_GameControllerGetAttached(old[q]) && pad_id(old[q]) == list[target[p]].id) now[p] = old[q];
-        if (!now[p]) now[p] = SDL_GameControllerOpen(list[target[p]].index);
+        if (!now[p]) now[p] = open_pad(list[target[p]].index, p);
     }
     for (int q = 0; q < m->table_players; ++q) if (old[q]) {
         bool kept = false;
         for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (now[p] == old[q]) kept = true;
         if (!kept) SDL_GameControllerClose(old[q]);
     }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (now[p] != rrhk.pads[p]) rrhk_pad_unhide(p);
     memcpy(rrhk.pads, now, sizeof now);
+    wheel_follow();
 }
 
 /* The slots are emptied too: a driven machine (SMS/GG) closes and opens the shell again on every restart, after
  * SDL_Quit, and the next rrhk_open_pads must never see a freed controller. */
 void rrhk_close_pads(void) {
+    wheel_close();
     for (int p = 0; p < rrhk.machine->table_players; ++p) if (rrhk.pads[p]) {
         SDL_GameControllerClose(rrhk.pads[p]);
         rrhk.pads[p] = NULL;
@@ -643,7 +770,7 @@ static void pin_pad(int p, const PadInfo *info) {
             rrhk.pads[q] = NULL;
             if (choice[q].mode == PAD_PINNED) { memset(&choice[q], 0, sizeof choice[q]); store_choice(q); }
         }
-    if (!chosen) chosen = SDL_GameControllerOpen(info->index);
+    if (!chosen) chosen = open_pad(info->index, p);
     if (rrhk.pads[p] && rrhk.pads[p] != chosen) SDL_GameControllerClose(rrhk.pads[p]);
     rrhk.pads[p] = chosen;
     choice[p].mode = PAD_PINNED;
@@ -695,6 +822,8 @@ void rrhk_pad_value(char *out, size_t size, int p) {
     else snprintf(out, size, rr_tr("%s (disconnected)"), choice[p].name[0] ? choice[p].name : rr_tr("Gamepad"));
 }
 
+#include "rrhk_wheel.inc"
+
 /* 1.7.6: a stick direction bound to a control: which axis, which way. */
 static const struct { SDL_GameControllerAxis axis; int sign; const char *name; } stick_dirs[8] = {
     {SDL_CONTROLLER_AXIS_LEFTY, -1, "L stick up"}, {SDL_CONTROLLER_AXIS_LEFTY, 1, "L stick down"},
@@ -720,10 +849,20 @@ static bool stick_held(int p, SDL_GameController *pad, SDL_GameControllerButton 
     return stick_down[p][d] = rrhk_trigger_step(stick_down[p][d], value);
 }
 
+/* No button of this player's pad is down, and no trigger: one counts as released under half of the press threshold, as
+ * the options read it (rr_trigger_step). Without a pad: true. The on-screen keypad and the chat wait for it before they give the pad back. */
+bool rrhk_pad_released(int p) {
+    SDL_GameController *pad = p >= 0 && p < RRHK_MAX_PLAYERS ? rrhk.pads[p] : NULL;
+    if (!pad) return true;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) if (SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)b)) return false;
+    return SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT) < 8000 &&
+           SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) < 8000;
+}
+
 /* A pad button held, or a trigger bound to a control past the stick threshold (D1); on every machine since 1.7.5. 1.7.6: or a
  * stick direction. */
 static bool pad_held(int p, SDL_GameController *pad, SDL_GameControllerButton button) {
-    if (!pad || button < 0 || rrhk_options_hidden(button)) return false;   /* 1.9.0: the Options press stays the menu's */
+    if (!pad || button < 0 || rrhk_options_hidden(p, button)) return false;   /* 1.9.0: the Options press stays the menu's; D44 */
     if (button < SDL_CONTROLLER_BUTTON_MAX) return SDL_GameControllerGetButton(pad, button) != 0;
     if (RRHK_PAD_IS_STICK(button)) return stick_held(p, pad, button);
     if (button != RRHK_PAD_LEFT_TRIGGER && button != RRHK_PAD_RIGHT_TRIGGER) return false;
@@ -737,7 +876,7 @@ bool rrhk_trigger_bound(int side) {
     if (!m) return false;
     const SDL_GameControllerButton trigger = side ? RRHK_PAD_LEFT_TRIGGER : RRHK_PAD_RIGHT_TRIGGER;
     for (int a = 0; a < m->action_count; ++a) if (rrhk.buttons[0][a] == trigger) return true;
-    return false;
+    return wheel_trigger(0, side) || trigger_pedal(0, side);       /* a pedal (D40), or the cabinet's by default (D52) */
 }
 
 /* In a multiplayer session every port's word comes from the session (hostkit_session.h), whichever adapter asks and however
@@ -747,19 +886,84 @@ uint16_t rrhk_pad_word(int p, uint64_t frame) {
     return rrhk_local_pad_word(p, frame);
 }
 
-uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
-    const RrhkMachine *m = rrhk.machine;
+/* D45: Alt+Enter, as on most PC games. The press is the kit's alone: no row, chat, guest or game sees it, and the Enter and the Alt are up for
+ * everyone until both are let go. With the whole keyboard given to a computer (Ctrl+Alt+K) it is the computer's (Ctrl+Alt+Enter is the
+ * kit's there). AltGr, which Windows says as Ctrl+Alt, is not Alt. */
+static bool alt_enter;
+static const SDL_Scancode alt_enter_keys[4] = {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER, SDL_SCANCODE_LALT, SDL_SCANCODE_RALT};
+/* D54: the keys down when the screen-mode question ended, each hidden from the game until it is let go (rrhk_hold_input). */
+static Uint8 held_back[SDL_NUM_SCANCODES];
+static bool any_held_back;
+/* The keys held as a menu closed into the game (the Enter that loaded a save, the Esc that closed a page): the menu's, kept
+ * from the game until each is let go. Port onto wave3: the same keys as D54's question (held_back), one array. */
+void rrhk_keep_held_keys(void) {
+    int count = 0;
+    const Uint8 *state = SDL_GetKeyboardState(&count);
+    for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { held_back[k] = 1; any_held_back = true; }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
+}
+const Uint8 *rrhk_keyboard_state(void);
+/* Every frame, read or not by the game: what was let go is the game's again, so a new press after it is never kept back. */
+void rrhk_kept_update(void) {
+    (void)rrhk_keyboard_state();
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) (void)rrhk_options_hidden(p, -1);
+}
+const Uint8 *rrhk_keyboard_state(void) {
+    static Uint8 without[SDL_NUM_SCANCODES];
     const Uint8 *state = SDL_GetKeyboardState(NULL);
+    if (alt_enter && !(state[alt_enter_keys[0]] | state[alt_enter_keys[1]] | state[alt_enter_keys[2]] | state[alt_enter_keys[3]]))
+        alt_enter = false;
+    if (any_held_back) {
+        any_held_back = false;
+        for (int k = 0; k < SDL_NUM_SCANCODES; ++k) {
+            if (held_back[k] && !state[k]) held_back[k] = 0;       /* let go: the game's again at its next press */
+            if (held_back[k]) any_held_back = true;
+        }
+    }
+    if (!alt_enter && !any_held_back) return state;
+    memcpy(without, state, sizeof without);
+    if (alt_enter) for (int i = 0; i < 4; ++i) without[alt_enter_keys[i]] = 0;
+    if (any_held_back) for (int k = 0; k < SDL_NUM_SCANCODES; ++k) if (held_back[k]) without[k] = 0;
+    return without;
+}
+/* D54: the screen-mode question ended: every key, pad button and mouse button down now was pressed for it (or held through it), never
+ * for the game: each is hidden from the machine until let go. */
+void rrhk_hold_input(void) {
+    int count = 0;
+    const Uint8 *state = SDL_GetKeyboardState(&count);
+    for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { held_back[k] = 1; any_held_back = true; }
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
+    rrhk_pointer_hide_buttons();
+    SDL_GetRelativeMouseState(NULL, NULL);      /* a captured mouse's movement during the question is not the game's */
+}
+bool rrhk_alt_enter(const SDL_Event *event) {
+    const RrhkMachine *m = rrhk.machine;
+    if (event->type != SDL_KEYDOWN) return false;
+    const SDL_Scancode key = event->key.keysym.scancode;
+    if (key != SDL_SCANCODE_RETURN && key != SDL_SCANCODE_KP_ENTER) return false;
+    if (event->key.repeat) return alt_enter;
+    const Uint16 mod = event->key.keysym.mod;
+    if (!(mod & KMOD_ALT) || (mod & (KMOD_CTRL | KMOD_GUI | KMOD_MODE | KMOD_SHIFT))) return false;
+    if (m->keyboard_pad && !m->keyboard_pad() && !rrhk.menu) return false;
+    alt_enter = true;
+    rrhk_toggle_fullscreen();
+    return true;
+}
+
+uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
+    if (rrhk_script_on) return rrhk_script_word(p, frame);      /* a hidden-window test run with a script: rrhk_script.inc */
+    const RrhkMachine *m = rrhk.machine;
+    const Uint8 *state = rrhk_keyboard_state();
     uint16_t value = 0;
     const bool keyboard = !m->keyboard_pad || m->keyboard_pad();
     for (int a = 0; a < m->action_count; ++a) {
         const RrhkAction *action = &m->actions[a];
         /* Enter is Start and either Shift is Select/Coin (retro_keyboard.h). */
         bool down = (keyboard && rr_keyboard_held(state, rrhk.keys[p][a], &rrhk.keys[0][0], (int)(sizeof rrhk.keys / sizeof rrhk.keys[0][0]))) ||
-            (pad_held(p, rrhk.pads[p], rrhk.buttons[p][a]) && !rrhk_gun_button(p, rrhk.buttons[p][a])) ||
+            (pad_held(p, rrhk.pads[p], rrhk.buttons[p][a]) && !rrhk_gun_button(p, rrhk.buttons[p][a]) && !wheel_button(p, rrhk.buttons[p][a])) ||
             (m->action_held && m->action_held(p, a));
         if (action->group == RRHK_FACE) down = rr_autofire(&fire_state[p][a], down, rrhk.autofire != 0, frame);
-        if (down) value |= action->bit;
+        if (down || wheel_pressed(p, a)) value |= action->bit;       /* a pedal is held, never pulsed */
     }
     const uint16_t left = m->actions[m->left].bit, right = m->actions[m->right].bit;
     const uint16_t up = m->actions[m->up].bit, down_bit = m->actions[m->down].bit;
@@ -768,6 +972,7 @@ uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
     if (rrhk.pads[p] && !m->analog_sticks && !rrhk_gun_pad(p)) {
         Sint16 x = SDL_GameControllerGetAxis(rrhk.pads[p], SDL_CONTROLLER_AXIS_LEFTX);
         Sint16 y = SDL_GameControllerGetAxis(rrhk.pads[p], SDL_CONTROLLER_AXIS_LEFTY);
+        if (wheel_live(p, WHEEL_STEER)) x = (Sint16)(32767 * wheel_digital(p, frame));       /* D40: the wheel, not the stick */
         if (x < -RRHK_STICK_THRESHOLD) value |= left; else if (x > RRHK_STICK_THRESHOLD) value |= right;
         if (y < -RRHK_STICK_THRESHOLD) value |= up; else if (y > RRHK_STICK_THRESHOLD) value |= down_bit;
     }
@@ -782,11 +987,11 @@ uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
 static void load_capabilities(void) {
     const RrhkMachine *m = rrhk.machine;
     wchar_t sec[64];
-    /* [<Console>.Gamepad.PlayerN] deadzone=<percent>, 0..30; anything else is the default, 0 (the raw sticks). */
+    /* [<Console>.Gamepad.PlayerN] deadzone=<percent>, 0..30; anything else is the machine's default (D51), 0 (the raw sticks) unless it says. */
     if (m->analog_sticks) for (int p = 0; p < m->players() && p < RRHK_MAX_PLAYERS; ++p) {
         section(sec, p, true);
-        const int value = rr_ini_int(sec, L"deadzone", 0, rrhk.read_file);
-        rrhk.deadzone[p] = value >= 0 && value <= RRHK_DEADZONE_MAX ? value : 0;
+        const int value = rr_ini_int(sec, L"deadzone", machine_deadzone(m), rrhk.read_file);
+        rrhk.deadzone[p] = value >= 0 && value <= RRHK_DEADZONE_MAX ? value : machine_deadzone(m);
     }
     /* [<Console>.Video] <ini_key>=<value index>; an unknown or out-of-range value keeps the default, never an error. */
     for (int i = 0; i < m->gfx_option_count && i < RRHK_MAX_GFX_OPTIONS; ++i) {
@@ -834,19 +1039,26 @@ bool rrhk_local_pad_axes(int p, uint64_t frame, int16_t axes[RRHK_AXES]) {
     if (!m || p < 0 || p >= RRHK_MAX_PLAYERS) return false;
     /* A replay inside the window: the recorded sticks, as they were recorded (after the dead zone of that run). */
     if (m->script_axes && m->script_axes(p, frame, axes)) return true;
+    if (rrhk_script_on) {
+        const bool known = rrhk_script_axes(p, frame, axes);
+        if (m->pedals) pedals_of_stick(axes);      /* the script plays a gamepad: a cabinet's pedals are its right stick, as a player's */
+        return known;
+    }
     for (int i = 0; i < RRHK_AXES; ++i) axes[i] = 0;
     SDL_GameController *pad = rrhk.pads[p];
     if (!pad || !SDL_GameControllerGetAttached(pad)) return false;
     for (int i = 0; i < RRHK_AXES; ++i) axes[i] = symmetric(SDL_GameControllerGetAxis(pad, source[i]));
     dead_zone(&axes[RRHK_AXIS_LX], &axes[RRHK_AXIS_LY], rrhk.deadzone[p]);
     dead_zone(&axes[RRHK_AXIS_RX], &axes[RRHK_AXIS_RY], rrhk.deadzone[p]);
+    wheel_axes(p, frame, axes);
     return true;
 }
 
-/* Enter on the Stick dead zone row: 0, 5, 10 ... 30 %, then 0 again; Delete: 0. Kept in the player's gamepad section. */
+/* Enter on the Stick dead zone row: 0, 5, 10 ... 30 %, then 0 again; Delete (and Restore defaults): the machine's default (D51), 0 unless
+ * it says. Kept in the player's gamepad section. */
 void rrhk_deadzone_step(int p, bool reset) {
     if (p < 0 || p >= RRHK_MAX_PLAYERS) return;
-    rrhk.deadzone[p] = reset || rrhk.deadzone[p] + 5 > RRHK_DEADZONE_MAX ? 0 : rrhk.deadzone[p] + 5;
+    rrhk.deadzone[p] = reset ? machine_deadzone(rrhk.machine) : rrhk.deadzone[p] + 5 > RRHK_DEADZONE_MAX ? 0 : rrhk.deadzone[p] + 5;
     wchar_t sec[64], value[16];
     section(sec, p, true);
     swprintf(value, 16, L"%d", rrhk.deadzone[p]);
@@ -864,6 +1076,23 @@ void rrhk_rumble_stop(void) {
     if (!rrhk.machine || !rrhk.machine->rumble) return;
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (rrhk.pads[p]) SDL_GameControllerRumble(rrhk.pads[p], 0, 0, 0);
 }
+
+/* D61: the « Pad light » row of F2 › Options: Dim orange, Off, Leave as it is, then Dim orange again. Kept in the base file (every
+ * game of this folder); the pads open now take it at once. « Leave as it is » touches nothing, the colour shown stays. */
+void rrhk_pad_light_cycle(void) {
+    pad_light = (pad_light + 1) % RR_PAD_LIGHT_MODES;
+    rr_pad_light_hint(pad_light);
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (rrhk.pads[p]) pad_light_set(rrhk.pads[p], p);
+    wchar_t wide[16];
+    if (!rrhk_base_write_ready() || !rr_from_utf8(rr_pad_light_keys[pad_light], wide, 16) ||
+        !rr_ini_set(L"Manettes", L"pad_light", wide, base_file))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+const char *rrhk_pad_light_value(void) {
+    static const char *const shown[RR_PAD_LIGHT_MODES] = {"Dim orange", "Off", "Leave as it is"};
+    return rr_tr(shown[pad_light]);
+}
+bool rrhk_pad_light_full(void) { return pad_light != RR_PAD_LIGHT_LEAVE; }
 
 void rrhk_toggle_rumble(void) {
     rrhk.rumble = !rrhk.rumble;
@@ -922,13 +1151,29 @@ void rrhk_widescreen_toggle(void) {
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 
-/* D35: the CRT or LCD style's next value, named and kept in [<Console>.Video] crt_style / lcd_style. */
+/* D35: the CRT or LCD style's next (step 1) or previous (-1) value, named and kept in [<Console>.Video] crt_style / lcd_style.
+ * Both in F3's order (retro_menu.h rr_menu_style_step: light, soft, sharp, arcade; the soft LCD screen, the real one, the grid;
+ * Arthur, 7 December 2026). */
 void rrhk_look_style_next(bool lcd, int step) {
     int *value = lcd ? &rrhk.lcd_style : &rrhk.crt_style;
-    const int count = lcd ? RR_LCD_STYLES : RR_CRT_STYLES;
-    *value = ((*value + step) % count + count) % count;
+    *value = rr_menu_style_step(*value, step, lcd, lcd ? RR_LCD_STYLES : RR_CRT_STYLES);
     rrhk_notice(lcd ? rrhk_lcd_style_name(*value) : rrhk_crt_style_name(*value), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, lcd ? L"lcd_style" : L"crt_style", *value))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+
+/* G9: the style an F3 look sets (retro_menu.h), kept like the row's; F3 names the look itself. */
+void rrhk_crt_style_set(int style) {
+    if (style < 0 || style >= RR_CRT_STYLES || style == rrhk.crt_style) return;
+    rrhk.crt_style = style;
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_style", style))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+/* The LCD style an F3 look sets (the soft or the real screen), kept like the row's; F3 names the look itself. */
+void rrhk_lcd_style_set(int style) {
+    if (style < 0 || style >= RR_LCD_STYLES || style == rrhk.lcd_style) return;
+    rrhk.lcd_style = style;
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"lcd_style", style))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 
@@ -942,7 +1187,7 @@ void rrhk_crt_picture_next(int step) {
 
 /* The filters a machine offers. The LCD look is a handheld's. xBR and Scale2x are pixel-art filters: a machine with a graphics
  * page (D14: the 3D machines, whose picture is drawn at an internal resolution) does not offer them (the owner, 30 November
- * 2026: « on enlève le Scale2x et xBR de la PlayStation et de la Nintendo 64 »). The 2D machines' F3 cycle is unchanged. */
+ * 2026: « on enlève le Scale2x et xBR de la PlayStation et de la Nintendo 64 »). F3's looks skip the filters not offered. */
 bool rrhk_filter_offered(int filter) {
     const RrhkMachine *m = rrhk.machine;
     if (filter == RR_FILTER_LCD) return m && m->lcd_screen;
@@ -953,7 +1198,8 @@ bool rrhk_filter_offered(int filter) {
 /* The style of the look the filter shows (rrhk_video.c): the CRT style, the panel of the LCD's real screen, -1 for the grid. */
 int rrhk_look_style(void) {
     const RrhkMachine *m = rrhk.machine;
-    if (rrhk.filter == RR_FILTER_LCD) return rrhk.lcd_style == RR_LCD_GRID ? -1 : m->lcd_panel ? m->lcd_panel() : RR_PANEL_TFT;
+    if (rrhk.filter == RR_FILTER_LCD)    /* a panel key (scanlines.h): the soft screen's is the panel + RR_PANELS */
+        return rrhk.lcd_style == RR_LCD_GRID ? -1 : (m->lcd_panel ? m->lcd_panel() : RR_PANEL_TFT) + (rrhk.lcd_style == RR_LCD_SOFT ? RR_PANELS : 0);
     return rrhk.crt_style;
 }
 

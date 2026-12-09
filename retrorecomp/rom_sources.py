@@ -12,7 +12,7 @@ from threading import Event
 from .compiled_games import read_json, linked, MAX_GAMES, SKIP
 from .library import atomic_json
 from .paths import data_directory, export_directory
-from .systems import get_profile, profile_for_path
+from .systems import UnsupportedConsoleError, get_profile, profile_for_path
 from .x68000_media import DISK_EXTENSIONS
 
 
@@ -259,28 +259,42 @@ class RomSources:
         except (OSError, ValueError):self.records = {}
         if not isinstance(self.records, dict):self.records = {}
 
-    def identify(self, path, system):
+    def identify(self, path, system) -> str:
+        """The identity of the game in `path` (the first, for a file that holds several: `identities`)."""
+        return next(iter(self.identities(path, system)), '')
+
+    def identities(self, path, system) -> list:
+        """The identities of the game(s) in `path`: one, or one per game of a file that holds several (`batch.source_variants`)."""
+        from .batch import read_source, source_variants
         path = Path(path).expanduser().resolve()
         stat = path.stat()
         if path.is_dir() and not linked(path) and getattr(get_profile(system), 'accepts_folders', False):
             # A game folder is its own source. Never cached: a folder's own date says nothing of the files inside it.
-            return get_profile(system).read_rom(path).sha256
-        if not path.is_file() or linked(path):return ''
+            return [get_profile(system).read_rom(path).sha256]
+        if not path.is_file() or linked(path):return []
         signature = [stat.st_size, stat.st_mtime_ns]
         key = os.path.normcase(str(path))
         old = self.records.get(key, {})
         # Neo Geo sets may depend on parent ZIPs: validate that context afresh.
         if (system != 'ng' and isinstance(old, dict) and old.get('system') == system
                 and old.get('stamp') == signature):
-            return old.get('identity', '')
+            return list(old.get('identities') or [old.get('identity', '')])
         profile = profile_for_path(path, system)
-        identity = profile.read_rom(path).sha256
-        self.records[key] = dict(system=system, identity=identity, stamp=signature)
-        return identity
+        games = []
+        try:
+            found = [profile.read_rom(path).sha256]
+        except UnsupportedConsoleError as refused:
+            # Read first, ask for the games only when the reader refused the file as several (as batch.identify_all).
+            games = source_variants(profile, path) if getattr(refused, 'refusal', None) else []
+            if not games:
+                raise
+            found = [read_source(profile, path, key).sha256 for key, _ in games]
+        self.records[key] = dict(system=system, identity=found[0], stamp=signature, **({'identities': found} if games else {}))
+        return found
 
     def matches(self, path, game):
         from .core import ConversionError
-        try:return self.identify(path, game.system) == game.identity
+        try:return game.identity in self.identities(path, game.system)
         except (OSError, ValueError, KeyError, TypeError, ConversionError):return False
 
     def resolve(self, games, preferences, *, known=(), cancel=None, progress=lambda title:None):

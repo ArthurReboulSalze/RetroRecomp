@@ -102,6 +102,11 @@ def framed_face(box, hole):
     return round(float(hole) * box * 1.04)
 
 
+def board_date(when) -> str:
+    """When a kept board was fetched, in this PC's time: figures alone, read the same in every language."""
+    return time.strftime('%Y-%m-%d %H:%M', time.localtime(when))
+
+
 def podium_portrait_bytes(path, download):
     """online.board_portrait, never raising: a portrait is decoration."""
     try:
@@ -112,15 +117,28 @@ def podium_portrait_bytes(path, download):
 
 def board_messages(period, online_message):
     """What the leaderboard's loader sends the window, in order (run in a thread, no Tk call):
-    ('board', (answer, error, shop), {path: portrait}) first, with the podium's portraits already in datas/, then, only
+    ('kept', (board, when, shop), {path: portrait}) at once when a board is kept in datas/ (online.kept_board), with no
+    request at all; then, when the service cannot give the fresh one, ('stale', when) and nothing more. Otherwise
+    ('board', (answer, error, shop), {path: portrait}), with the podium's portraits already in datas/, then, only
     when some are not, ('portraits', {path: portrait}) once they are downloaded: the board never waits for a picture,
     and a podium player without a portrait (or a failed download) keeps the quiet fallback. The frames the first three
     equip come the same way, under FRAME_KEY + their id (a frame not there yet: the medal's ring). The shop's catalog
     comes from its cache (refreshed every 30 minutes at most)."""
+    def picture(key, download):
+        return podium_frame_bytes(frames[key], download) if key in frames else podium_portrait_bytes(key, download)
+    kept = online.kept_board(period)
+    if kept:
+        shop, entries = online.cached_shop(), kept[0]['entries']
+        frames = podium_frames(entries, shop)
+        held = {key: picture(key, False) for key in [*podium_paths(entries), *frames]}
+        yield 'kept', (*kept, shop), {key: raw for key, raw in held.items() if raw}
     try:
         board = online.board(period)
     except (online.ServiceError, online.ServiceConnectionError) as exc:
-        yield 'board', (None, online_message(exc), {}), {}
+        if kept:
+            yield 'stale', kept[1]
+        else:
+            yield 'board', (None, online_message(exc), {}), {}
         return
     try:
         shop = online.shop()
@@ -128,9 +146,6 @@ def board_messages(period, online_message):
         shop = {}
     entries = board.get('entries', [])
     frames = podium_frames(entries, shop)
-
-    def picture(key, download):
-        return podium_frame_bytes(frames[key], download) if key in frames else podium_portrait_bytes(key, download)
     known = {key: picture(key, False) for key in [*podium_paths(entries), *frames]}
     yield 'board', (board, None, shop), {key: raw for key, raw in known.items() if raw}
     missing = [key for key, raw in known.items() if raw is None]
@@ -265,8 +280,21 @@ class LeaderboardMixin:
             if title:
                 canvas.create_text(x, middle, text=elide(small_measure, title, right - x), anchor='w',
                                    fill=COLORS['muted'], font=small, tags=('board_title', *tags))
-        canvas.create_text(spans['games'][1] - round(10 * k), middle, text=self.count_text(entry.get('games', 0)), anchor='e',
-                           fill=colour, font=font, tags=tags)
+        # A player who does not share their numbers (the service sends numbers = false and 0 games): « – », with a hint, never a
+        # 0 that reads as « converted nothing » (Arthur, 7 December 2026); a sharer's real 0 stays 0.
+        shared = entry.get('numbers', True) is not False
+        if not shared:          # the whole cell carries the hint, not only the dash (5 px): the same colour as the pill under it
+            canvas.create_rectangle(spans['games'][0] + round(4 * k), middle - round(9 * k), spans['games'][1] - round(4 * k),
+                                    middle + round(9 * k), width=0,
+                                    fill=COLORS['selected'] if you else BOARD_ROW_FILL if index % 2 else canvas.cget('background'),
+                                    tags=('board_unshared', *tags))
+        canvas.create_text(spans['games'][1] - round(10 * k), middle, text=self.count_text(entry.get('games', 0)) if shared else '–',
+                           anchor='e', fill=colour if shared else COLORS['muted'], font=font,
+                           tags=tags if shared else ('board_unshared', *tags))
+        if not shared and not getattr(canvas, '_unshared_hint', False):
+            from .tooltips import Tooltip
+            # one hint per canvas: its tag outlives the redrawn rows; it shows under the hovered row (Tooltip.anchor)
+            canvas._unshared_hint = Tooltip(canvas, lambda: self.tr('board_not_shared'), item='board_unshared')
         for kind in ('gold', 'platinum', 'diamond'):
             x = spans[kind][0] + round(8 * k)
             picture = (pictures or {}).get('gem-' + kind)
@@ -643,7 +671,9 @@ class LeaderboardMixin:
         podium.bind('<Leave>', effect_stop)
         window.podium_pointer, window.podium_effect_stop = effect_pointer, effect_stop
 
-        def show(answer, error, shop=None):
+        def show(answer, error, shop=None, kept=None, again=False):
+            """`kept`: when this board, read from datas/, was fetched; `again`: the fresh board takes a kept one's place
+            (the steps do not rise a second time, the list stays where the player scrolled)."""
             if not window.winfo_exists():return
             catalog.clear()
             catalog.update(shop or {})
@@ -655,7 +685,8 @@ class LeaderboardMixin:
                 return
             entries = answer.get('entries', [])
             # The rules no longer stand above the podium (« The rules », one hover away): only a state is said here.
-            note.configure(text=self.tr('leaderboard_demo') if answer.get('demo')
+            note.configure(text=self.tr('leaderboard_kept', date=board_date(kept)) if kept
+                           else self.tr('leaderboard_demo') if answer.get('demo')
                            else self.tr('leaderboard_empty') if not entries else '')
             mine = (self.player.get('profile') or {}).get('pseudonym') or (self.player.get('account') or {}).get('pseudonym')
             rows = []
@@ -668,9 +699,13 @@ class LeaderboardMixin:
                             counts[name] = counts.get(name, 0) + int(value)
                 rows.append((entry, counts))
             table.rows, table.mine = rows, mine
-            table.yview_moveto(0)
+            if not again:
+                table.yview_moveto(0)
             draw_table()
-            draw_podium(rows[:3], animate=True)
+            draw_podium(rows[:3], animate=not again)
+            if kept:
+                you_line.configure(text='')         # the kept board has no line of the player's own
+                return
             you = answer.get('you') or {}
             # The player's line in the rows is the pinned foot; outside them, the line under the card says the rank.
             if next_place(rows, mine) is not None:
@@ -686,7 +721,7 @@ class LeaderboardMixin:
         def load():
             note.configure(text=self.tr('leaderboard_loading'))
             wanted = period.get()
-            messages, finished = [], []
+            messages, finished, kept_shown = [], [], []
             window.board_load = token = object()        # a newer load (the period switch) wins over this one
             def worker():
                 # No Tk call here: the window polls for the messages.
@@ -699,9 +734,16 @@ class LeaderboardMixin:
                 if not window.winfo_exists() or window.board_load is not token:return
                 while messages:
                     kind, *data = messages.pop(0)
-                    if kind == 'board':
+                    if kind == 'kept':
+                        (board, when, shop), held = data
+                        portraits.update(held)
+                        show(board, None, shop, kept=when)
+                        kept_shown.append(when)
+                    elif kind == 'stale':
+                        note.configure(text=self.tr('leaderboard_stale', date=board_date(data[0])))
+                    elif kind == 'board':
                         portraits.update(data[1])
-                        show(*data[0])
+                        show(*data[0], again=bool(kept_shown))
                     elif data[0]:
                         portraits.update(data[0])
                         draw_podium(podium.rows)

@@ -14,8 +14,9 @@ from . import __version__, hostkit
 
 def prepare_host(project: Path, engine: Path, rom_sha256: str, title: str,
                  *, standard: str = 'ntsc', zapper: bool = False, mapper: int | None = None, four_score: bool = False,
-                 zapper_optional: bool = False) -> None:
-    machine = prepare_machine(project, engine)
+                 zapper_optional: bool = False, exact: bool = False) -> None:
+    # exact: the reference machine, built without any of the fast paths (the conversion option RETRO_RECOMP_NES_EXACT=1).
+    machine = prepare_machine(project, engine, fast_ppu=not exact, fast_audio=not exact, fast_mmc1=not exact, fast_apu=not exact)
     native = stage_native(project, ASSETS / 'native')
     kit = ' '.join(hostkit.stage(project, 'nes'))   # the player shell, below the project (docs/HOST_KIT.md)
     (project / 'retro_nes_config.h').write_text(
@@ -132,6 +133,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--quick-load") && i + 1 < argc) quick_load = argv[++i], headless = true;
         else if (!strcmp(argv[i], "--quick-save") && i + 1 < argc) quick_save = argv[++i], headless = true;
         else if (!strcmp(argv[i], "--quick-save-frame") && i + 1 < argc) quick_frame = atol(argv[++i]);
+        else if (!strcmp(argv[i], "--exact")) rr_nes_exact = true;   /* the reference machine: no deferred clock, no batching (retro_nes.h) */
         else if (!strcmp(argv[i], "--headless")) headless = true;''')
     host = '#define SDL_MAIN_HANDLED\n#include "runtime_feedback.h"\n' + host
     # The hash trace of a headless run also carries, for each frame, the hash of the rendered picture, the hash of the
@@ -254,6 +256,11 @@ if(WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
 endif()
 find_package(SDL2 CONFIG REQUIRED)
 target_link_libraries(game PRIVATE SDL2::SDL2)
+# The game's symbol table, stripped after the link: nothing reads it at run time (MSVC keeps symbols in a PDB already).
+# Super Mario Bros. on Linux: about 350 KB of the executable; the code is unchanged.
+if(NOT MSVC AND CMAKE_STRIP)
+    add_custom_command(TARGET game POST_BUILD COMMAND "${{CMAKE_STRIP}}" --strip-all "$<TARGET_FILE:game>" VERBATIM)
+endif()
 
 # GCC's default separate-object build is too costly on smaller Linux CPUs.
 # Profile hardware through native execution without linking the full program
@@ -287,6 +294,27 @@ if(UNIX AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
         set_property(SOURCE ${{NESRECOMP_CYC_SOURCES}} APPEND PROPERTY COMPILE_OPTIONS "-fprofile-use=${{RR_NES_PROFILE_DIR}}" -fprofile-partial-training)
         target_link_options(game PRIVATE "-fprofile-use=${{RR_NES_PROFILE_DIR}}")
     endif()
+endif()
+
+# Windows (portable llvm-mingw): a clang instrumentation profile of the machine core, trained on this game at conversion time
+# (nes_optimization.py). Only nes_hardware is instrumented and profiled; the generated 6502 code stays in ordinary objects, so
+# a profile never changes what the game computes, only how the same C is laid out and inlined. A function the training run
+# never reached, or whose body differs, is compiled without profile data. The two link and compile options keep the bytes of
+# two builds of the same inputs equal (lld's call-graph ordering and the COFF time stamp follow the profile otherwise).
+set(RR_NES_PROFILE_DATA "" CACHE FILEPATH "Merged clang profile of this project")
+option(RR_NES_CLANG_PGO "Clang instrumentation profile of the machine core (Windows llvm-mingw)" OFF)
+if(WIN32 AND RR_NES_CLANG_PGO AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    set(RR_NES_PGO_AVAILABLE TRUE CACHE INTERNAL "Hardware profile support" FORCE)
+    if(RR_NES_PROFILE_MODE STREQUAL "generate")
+        target_compile_options(nes_hardware PRIVATE "-fprofile-instr-generate=${{RR_NES_PROFILE_DIR}}/rr-%p.profraw")
+        target_link_options(game PRIVATE "-fprofile-instr-generate=${{RR_NES_PROFILE_DIR}}/rr-%p.profraw")
+    elseif(RR_NES_PROFILE_MODE STREQUAL "use")
+        target_compile_options(nes_hardware PRIVATE "-fprofile-instr-use=${{RR_NES_PROFILE_DATA}}"
+                               -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date)
+    endif()
+    target_link_options(game PRIVATE -Wl,--Xlink=/call-graph-profile-sort:no)
+    target_compile_options(game PRIVATE -mno-incremental-linker-compatible)
+    target_compile_options(nes_hardware PRIVATE -mno-incremental-linker-compatible)
 endif()
 '''
     if mapper is not None:

@@ -40,6 +40,27 @@ class ActionsMenu:
         return getattr(style, 'get', lambda: style)() != 'list'
 
     # ---- layout
+    def menu_measures(self, labels, heading, notes):
+        """(width, frame) of a menu: the box's width from its longest text, and the room of the heading, the margin and
+        the longest note wrapped to that width. Kept for the same texts and fonts: every frame of the slide asks again,
+        and measuring each row's text every time cost about 45 ms a frame (Tk's text measure, about 1 ms a call)."""
+        fonts = (self.font_tab, self.font_focus, self.font_title)
+        notes = [self.tr(note) for note in notes]
+        key = (tuple(labels), heading, tuple(notes), self.px(100),
+               tuple((str(font), font.cget('family'), font.cget('size'), font.cget('weight')) for font in fonts))
+        kept = getattr(self, '_menu_measured', None)
+        if kept and kept[0] == key:
+            return kept[1]
+        width = max(max(self.font_tab.measure(label) for label in labels), self.font_focus.measure(heading),
+                    self.px(160)) + self.px(56)
+        frame = self.px(56)           # the heading above the rows, the margin below them
+        if notes:
+            # The room of the longest note, wrapped to the menu's width, kept still while the choice moves.
+            lines = max(len(clamp_lines(self.font_title, note, width - self.px(40), 3)) for note in notes)
+            frame += lines * self.font_title.metrics('linespace') + self.px(14)
+        self._menu_measured = (key, (width, frame))
+        return width, frame
+
     def menu_geometry(self):
         """The menu's box and rows (MenuBox). The wheel: the comfortable text, rows a little apart, as many slots as
         the wall holds (odd, at most MENU_SLOTS), and a mark strip above and below for the rows beyond them. A plain
@@ -48,14 +69,8 @@ class ActionsMenu:
         canvas = self.wall
         labels = [self.menu_label(key) for key, _, _ in self.menu_items]
         heading = self.menu_heading or ''
-        width = max(max(self.font_tab.measure(label) for label in labels), self.font_focus.measure(heading),
-                    self.px(160)) + self.px(56)
-        frame = self.px(56)           # the heading above the rows, the margin below them
         notes = [note for note in (self.menu_note(key) for key, _, _ in self.menu_items) if note]
-        if notes:
-            # The room of the longest note, wrapped to the menu's width, kept still while the choice moves.
-            lines = max(len(clamp_lines(self.font_title, self.tr(note), width - self.px(40), 3)) for note in notes)
-            frame += lines * self.font_title.metrics('linespace') + self.px(14)
+        width, frame = self.menu_measures(labels, heading, notes)
         margin, mark = self.px(12), self.px(16)
         room = canvas.winfo_height() - 2 * margin - frame
         count = len(labels)

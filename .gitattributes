@@ -26,6 +26,14 @@ CMakeLists.txt text eol=lf
 assets/neogeo-catalogue.json -text whitespace=cr-at-eol
 assets/cps1-catalogue.json -text whitespace=cr-at-eol
 assets/cps2-catalogue.json -text whitespace=cr-at-eol
+assets/konami-catalogue.json -text whitespace=cr-at-eol
+assets/sys16-catalogue.json -text whitespace=cr-at-eol
+assets/sys18-catalogue.json -text whitespace=cr-at-eol
+assets/sys32-catalogue.json -text whitespace=cr-at-eol
+assets/sys24-catalogue.json -text whitespace=cr-at-eol
+assets/xboard-catalogue.json -text whitespace=cr-at-eol
+assets/yboard-catalogue.json -text whitespace=cr-at-eol
+assets/gx400-catalogue.json -text whitespace=cr-at-eol
 # The ScummVM patch series is applied byte for byte with git apply: never converted.
 native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch -text
 native/scummvm/patches/0002-retrorecomp-options-page.patch -text
@@ -33,9 +41,14 @@ native/scummvm/patches/0003-retrorecomp-theme-colours.patch -text
 native/scummvm/patches/0004-retrorecomp-crt-looks.patch -text
 native/scummvm/patches/0005-retrorecomp-game-profiles.patch -text
 native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch -text
+native/scummvm/patches/0007-retrorecomp-crt-light.patch -text
+native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch -text
+native/scummvm/patches/0009-retrorecomp-f3-looks.patch -text
+native/scummvm/patches/0010-retrorecomp-style-order.patch -text
 native/scummvm/libmad/md_size.diff -text
 native/scummvm/libmad/length-check.patch -text
 native/scummvm/LICENSE -text
 native/msx_machine/emu2413/LICENSE -text
 *.keys text eol=lf
 *.inputs text eol=lf
+*.profdata binary

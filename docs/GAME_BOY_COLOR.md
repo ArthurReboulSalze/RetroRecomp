@@ -24,6 +24,10 @@ The reference revision is the Color's B to E (not the Advance's colour behaviour
 A `.gbc` is the Color's (one whose header has no Color flag is refused, with the message to convert it with the Game Boy profile). A `.gb` or a ZIP whose header says Color-only (`C0`) is the Color's; a Color-enhanced one (`80`) stays with the
 Game Boy unless it is a `.gbc`. A headerless `.bin` or `.rom` is told by its header checksum, its declared size and its flag.
 
+The runtime library of a Color game is built with a recorded clang profile of its own (`native/gb_pgo_cgb.profdata`: the Color's picture and sound code are not the
+Game Boy's), under the same rules as the Game Boy's, described in [GAME_BOY.md](GAME_BOY.md#engine-and-upstream): applied only on the exact runtime it was recorded on,
+the log says so, a speed measure only.
+
 ## Five measures, kept apart
 
 - **Native code:** the generated SM83 code is the Game Boy's; the counted interpreter fallback is reported per CPU and per device as for the Game Boy. First figures, before the qualification below (quick level, two passes, 600 frames, boot route): Tetris DX 17,440 interpreter cycles, Pokémon Gold 0, Wario Land 3 0 (1,526 instructions run one by one in writable memory, counted apart), Shantae 473,680, Super Mario Bros. Deluxe 36, Pokémon Pinball 0, Lufia 393,930. The qualification's final routes report 0 interpreter cycles (G3 below).

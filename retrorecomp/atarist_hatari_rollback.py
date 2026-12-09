@@ -7,8 +7,10 @@ a snapshot of the mutable state only, into a buffer the caller owns, restored at
 
 `rr_snap_save` / `rr_snap_load` (memorySnapShot.c) walk the same subsystem functions as Hatari's own capture, in its order, with `MemorySnapShot_Store` copying to or from
 the buffer, and skip what never changes in a game: the configuration, the TOS and cartridge ROM, the drive images, the IPF flux. What the subsystems keep as plain
-variables is stored by their own function; what Hatari restores by a cold reset (the CPU's tables, the memory map, the floppy images) is left as it is, since a snapshot
-is loaded in the process that saved it (nothing leaves the process: pointers into static data are kept as they are). `rr_snap_digest` is the machine's state as named
+variables is stored by their own function; what Hatari restores by a cold reset (the CPU's tables, the memory map, the floppy images) is left as it is: the process that loads
+has the same ones. A snapshot may leave its process (session ABI 11: a player let in to a running match loads the host's), so it holds no address of the process that saved
+it: the floppy streams' functions and the IPF stream's flux pointer are written as zero and set again from the loading process's own (mfm_stream_type, IPF_RrSnap; ASLR gives
+every process other addresses). `rr_snap_digest` is the machine's state as named
 fields in a fixed order (never a raw structure). The C library's rand() is replaced by a small generator of ours whose state is part of the snapshot and of the digest:
 the same on every PC, and replayed exactly (weak bits of an IPF, the index pulse after a reset, the MFP's jitter use it).
 """
@@ -63,6 +65,8 @@ extern void rr_cpu_finish(void);
 extern uint32_t rr_rand_get(void);
 extern void Hatari_rand_MemorySnapShot_Capture(int bSave);
 extern void rr_mouse_rest_snap(void);
+extern bool has_cpu_config_changed;
+extern void retro_run(void);
 extern int rr_mouse_rest(int vertical);
 
 uint64_t rr_digest_mix(uint64_t h, uint64_t value)
@@ -132,6 +136,7 @@ uint64_t rr_snap_digest(void)
 /* What a game does not change is not in the snapshot: the configuration, the TOS and cartridge ROM, the images of the drives and the flux of the IPF tracks. The order is Hatari's. */
 static int rr_snap_sequence(bool bSave)
 {
+	struct mfm_stream_type kept[MAX_FLOPPYDRIVES];
 	int drive;
 	for (drive = 0; drive < MAX_FLOPPYDRIVES; drive++)		/* the dynamic state of STX, SCP and Kryoflux images is not kept: such a game stays on the delay tier */
 		if (EmulationDrives[drive].ImageType == FLOPPY_IMAGE_TYPE_STX || EmulationDrives[drive].ImageType == FLOPPY_IMAGE_TYPE_SCP ||
@@ -139,7 +144,14 @@ static int rr_snap_sequence(bool bSave)
 			return 1;
 	STMemory_RrSnap(bSave);
 	Cycles_MemorySnapShot_Capture(bSave);				/* before the controller (CyclesGlobalClockCounter) */
+	for (drive = 0; drive < MAX_FLOPPYDRIVES; drive++)		/* the streams' functions and parameter are addresses of this process: out of the image, the running process's own put back */
+	{
+		kept[drive] = MFM_STREAMS[drive].type;
+		memset(&MFM_STREAMS[drive].type, 0, sizeof(MFM_STREAMS[drive].type));
+	}
 	FDC_MemorySnapShot_Capture(bSave);
+	for (drive = 0; drive < MAX_FLOPPYDRIVES; drive++)
+		MFM_STREAMS[drive].type = kept[drive];
 	if (Floppy_RrSnap(bSave))
 		return 1;
 	IPF_RrSnap(bSave);
@@ -194,6 +206,9 @@ int rr_snap_load(const void *buffer, size_t size)
 	int failed;
 	if (!buffer || !rr_snap_size() || size != rr_snap_size())
 		return 0;
+	if (has_cpu_config_changed)						/* a process that has run no frame (a player let in to a running match): its first frame starts the CPU and resets the machine, over the state about to be
+									 * loaded. That frame (the boot) runs now, as in a process that had played: the load comes after it */
+		retro_run();
 	rr_snap_buf = (uint8_t *)buffer; rr_snap_cap = size; rr_snap_pos = 0; rr_snap_error = 0; rr_snap_saving = 0; rr_snap_lean = 1;
 	rr_snap_sequence(false);
 	rr_snap_lean = 0;
@@ -229,14 +244,39 @@ void Floppy_GetBootDrive(void)
 '''
 
 _IPF_OLD = 'int FDC_GetBytesPerTrack_IPF(uint8_t Drive, uint8_t Track, uint8_t Side)\n{\n'
-_IPF_NEW = '''/* Retro-Recomp modification (GPL-2.0, like this file): the lean snapshot keeps the position in the track a drive reads (the decoded flux is static, and the pointers into it
- * are valid in the process that saved the state). */
+_IPF_NEW = '''/* Retro-Recomp modification (GPL-2.0, like this file): the lean snapshot keeps the position in the track a drive reads. The decoded flux is static: the stream's pointer into it
+ * is an address of this process, so the image holds a zero there and a load finds the track of its own decoder again (the same image of the same disk, decoded when the game
+ * started); a track it does not have is a stream without a track, as after an insert. */
 void IPF_RrSnap(bool bSave)
 {
 	int drive;
-	(void)bSave;
 	for (drive = 0; drive < MAX_FLOPPYDRIVES; drive++)
-		MemorySnapShot_Store(&IPF_State[drive].stream, sizeof(IPF_State[drive].stream));
+	{
+		const struct ipf_stream *now = &IPF_State[drive].stream;
+		const ipf_decode *decoder = IPF_State[drive].decoder;
+		struct ipf_stream stream;
+		memset(&stream, 0, sizeof(stream));				/* no padding bytes of the stack in an image */
+		stream.Drive = now->Drive; stream.track = now->track; stream.flux_count = now->flux_count; stream.flux_idx = now->flux_idx;
+		stream.track_len_ns = now->track_len_ns; stream.acc_ns = now->acc_ns; stream.jitter = now->jitter;
+		MemorySnapShot_Store(&stream, sizeof(stream));
+		if (bSave)
+			continue;
+		stream.flux = NULL;
+		if (stream.track != (unsigned int)-1 && decoder && (stream.track >> 1) < IPF_MAX_CYLINDER && (stream.track & 1) < IPF_MAX_HEAD
+		    && decoder->tracks[stream.track >> 1][stream.track & 1].valid && decoder->tracks[stream.track >> 1][stream.track & 1].flux
+		    && decoder->tracks[stream.track >> 1][stream.track & 1].flux_count >= stream.flux_idx)
+		{
+			stream.flux = decoder->tracks[stream.track >> 1][stream.track & 1].flux;
+			stream.flux_count = decoder->tracks[stream.track >> 1][stream.track & 1].flux_count;
+		}
+		else if (decoder && stream.track != (unsigned int)-1)
+		{
+			stream.track = (unsigned int)-1;
+			stream.flux_count = stream.flux_idx = 0;
+		}
+		stream.Drive = now->Drive;					/* the process's own: an index the drive tables use, never an image's */
+		IPF_State[drive].stream = stream;
+	}
 }
 
 int FDC_GetBytesPerTrack_IPF(uint8_t Drive, uint8_t Track, uint8_t Side)

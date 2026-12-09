@@ -19,13 +19,20 @@ static uint64_t rr_scanline_coverage(uint64_t position, uint64_t height) {
     return position / (3 * height) * height +
         (remainder > 2 * height ? remainder - 2 * height : 0);
 }
-static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
+/* The darkest a gap gets, of 255: the strong scanlines (filter 3) and the light ones (filter 7, G8: Arthur asked for half the
+ * strength on 6 December 2026, then chose the lighter of two from pictures, a third: docs/HOST_KIT.md D35). */
+#define RR_SCANLINES_STRONG 85
+#define RR_SCANLINES_LIGHT 28
+static uint8_t rr_scanline_alpha_at(int y, int height, int source_rows, int top) {
     if (source_rows <= 0 || source_rows > RR_CRT_FINE_LINES || height <= 0 || y < 0 || y >= height ||
         (uint64_t)height < 2 * (uint64_t)source_rows) return 0;
     uint64_t step = 3 * (uint64_t)source_rows;
     uint64_t begin = rr_scanline_coverage((uint64_t)y * step, (uint64_t)height);
     uint64_t end = rr_scanline_coverage((uint64_t)(y + 1) * step, (uint64_t)height);
-    return (uint8_t)((85 * (end - begin) + step / 2) / step);
+    return (uint8_t)(((uint64_t)top * (end - begin) + step / 2) / step);
+}
+static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
+    return rr_scanline_alpha_at(y, height, source_rows, RR_SCANLINES_STRONG);
 }
 
 /* ---- The CRT and LCD looks (HOST_KIT D35): presentation only, original code ----
@@ -33,19 +40,21 @@ static uint8_t rr_scanline_alpha(int y, int height, int source_rows) {
  * (scanline_sdl.h draws them). Nothing here reads or changes the machine's picture, state or timing. */
 
 /* The CRT styles (D35, after the players' first shots, 27 Nov 2026): one set of numbers per style, for both stages. Stored
- * ids never change ([<Console>.Video] crt_style): 0 soft, 1 sharp, 2 arcade; an unknown value is the machine's default.
+ * ids never change ([<Console>.Video] crt_style): 0 soft, 1 sharp, 2 arcade, 3 light; an unknown value is the machine's default.
  *   Soft: the look as merged (stage 2 is crt-lottes-fast's defaults).
  *   Sharp: a narrow horizontal blend (stage 1: whole-pixel steps, then linear: "sharp bilinear"), a lighter mask and glow.
  *   Arcade: a cabinet monitor: thinner beams with deeper gaps, a strong slot mask (coarser on tall screens), more saturation
- *   and glow, brighter, and a slighter curve. */
-#define RR_CRT_STYLES 3
-enum { RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE };
+ *   and glow, brighter, and a slighter curve.
+ *   Light (3 December 2026, a player asked for something subtler): shallow gaps, a faint mask, the light they take given back
+ *   (gain, boost), almost no darkening toward the edges; the soft style's curve. */
+#define RR_CRT_STYLES 4
+enum { RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE, RR_CRT_LIGHT };
 typedef struct RrCrtStyle {
     double sigma, depth;              /* stage 1: the beam's Gaussian (of a line) and how dark its gaps go */
     int boost, glow;                  /* stage 1: the added copies' colour mod (of 255): brightness, glow */
     int mask_lo, mask_flat, mask_curved;   /* stage 1: the unlit stripes' level (of 255); the mask flat and curved: 0 grille, 1 slot */
     bool sharp_rows;                  /* stage 1: whole-pixel steps across before the linear stretch */
-    double corner, vignette;          /* the curved frame: corner radius (of the shorter side), edge darkening */
+    double corner, vignette;          /* the curved frame: corner radius (of the shorter side), edge darkening; the flat one never has more */
     double warp_x, warp_y;            /* the curve, both stages */
     float thin, blur, mask, kind_flat, kind_curved, saturation;   /* stage 2 (CRTS): thin with gaps, blur, mask level, masks, ratio exponent */
     float gain;                       /* stage 2: the light after the mask, before the tone map (what a brighter tube gives back) */
@@ -55,6 +64,7 @@ static const RrCrtStyle rr_crt_styles[RR_CRT_STYLES] = {
     {0.24, 0.80, 115, 56, 179, 0, 1, false, 0.06, 0.45, 0.031, 0.041, 0.75f, -2.5f, 0.50f, 1.0f, 3.0f, 1.00f, 1.00f, false},
     {0.24, 0.80, 115, 24, 204, 0, 1, true,  0.06, 0.45, 0.031, 0.041, 0.75f, -6.0f, 0.65f, 1.0f, 3.0f, 1.00f, 1.00f, false},
     {0.20, 0.85, 230, 96, 150, 1, 1, false, 0.04, 0.35, 0.018, 0.024, 0.90f, -3.0f, 0.40f, 3.0f, 3.0f, 1.15f, 1.30f, true},
+    {0.30, 0.30, 40,  16, 236, 0, 1, false, 0.04, 0.12, 0.031, 0.041, 0.58f, -3.5f, 0.88f, 1.0f, 3.0f, 1.00f, 1.08f, false},
 };
 static const RrCrtStyle *rr_crt_style(int style) { return &rr_crt_styles[style >= 0 && style < RR_CRT_STYLES ? style : RR_CRT_SOFT]; }
 /* The mask's cell size in output pixels: 1, or with coarse_mask one more per 1,000 rows of the picture's rectangle. */
@@ -132,14 +142,20 @@ static uint32_t rr_lcd_texel(int x, int y, int dst_w, int dst_h, int src_w, int 
     return 0xff000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
 }
 /* ---- The handhelds' "Real screen" LCD style (D35, 27 Nov 2026): the screen each handheld had, drawn from its picture ----
- * lcd_style ([<Console>.Video]): 0 real screen, 1 the grid above; an unknown value is the real screen. The panel is the
- * machine's (RrhkMachine.lcd_panel), never stored:
+ * lcd_style ([<Console>.Video]): 0 real screen, 1 the grid above, 2 soft screen (Arthur, 7 December 2026: about 30 % of the real
+ * screen, the colours kept); an unknown value is the real screen. The panel is the machine's (RrhkMachine.lcd_panel), never stored:
  *   TFT (Game Boy Color, Game Boy Advance): a dark matrix between the cells, R G B columns in each, a little ghosting;
  *   STN (Game Gear): the same, softer, with the passive screen's slower response;
  *   DMG (Game Boy): a monochrome dot matrix whose gaps show the light screen behind the dots, and the slow response.
- * The response (ghost) is a share of the last shown picture kept in the next, once per game frame: rr_lcd_ghost_pixel. */
-#define RR_LCD_STYLES 2
-enum { RR_LCD_REAL, RR_LCD_GRID };
+ * The response (ghost) is a share of the last shown picture kept in the next, once per game frame: rr_lcd_ghost_pixel.
+ * A panel key is the panel for the real screen, the panel + RR_PANELS for its soft screen (rr_lcd_kind gives the panel back).
+ * The real screen of the colour panels was calmed on 7 December 2026 (Arthur: « un peu hardcore », the colours damaged): a lighter
+ * matrix and columns and a smaller added copy, half the tint; the soft screen is his pick C: about 30 % of the former real
+ * screen, the added copy giving the light back. The light kept depends on the picture (the added copy clips the light parts),
+ * at three window pixels a cell: real screen 70 % before, 77 % now, soft 93 % of Mario Kart Super Circuit's title screen (the
+ * shell's drawing, .build/lcd-soft); on white 57 %, 70 % and 86 %; on mid grey 81 %, 80 % and 96 % (docs/HOST_KIT.md D35). */
+#define RR_LCD_STYLES 3
+enum { RR_LCD_REAL, RR_LCD_GRID, RR_LCD_SOFT };
 enum { RR_PANEL_TFT, RR_PANEL_STN, RR_PANEL_DMG, RR_PANELS };
 typedef struct RrLcdPanel {
     int ghost;                     /* of 256: the last shown picture's share in the next */
@@ -149,12 +165,16 @@ typedef struct RrLcdPanel {
     int light;                     /* DMG: the gap's blend toward the screen's own colour (of 255) */
     uint32_t paper;                /* DMG: that colour, the pale olive of the screen where no dot is lit (0xRRGGBB) */
 } RrLcdPanel;
-static const RrLcdPanel rr_lcd_panels[RR_PANELS] = {
-    {64, 6, 0.50, 0.68, 110, 0, 0},
-    {115, 7, 0.55, 0.70, 90, 0, 0},
-    {128, 7, 1.0, 1.0, 0, 70, 0xc8d0a8u},
+static const RrLcdPanel rr_lcd_panels[2 * RR_PANELS] = {
+    {64, 6, 0.60, 0.84, 40, 0, 0},          /* real screens: TFT (until 7 Dec 2026: 0.50, 0.68, 110) */
+    {115, 7, 0.64, 0.85, 33, 0, 0},         /*   STN, calmed in the same proportions (until then: 0.55, 0.70, 90) */
+    {128, 7, 1.0, 1.0, 0, 70, 0xc8d0a8u},   /*   DMG, no tint to calm */
+    {19, 6, 0.85, 0.904, 30, 0, 0},         /* soft screens: 30 % of the former real screen's ghost, gap and columns */
+    {35, 7, 0.865, 0.91, 30, 0, 0},
+    {38, 7, 1.0, 1.0, 0, 21, 0xc8d0a8u},
 };
-static const RrLcdPanel *rr_lcd_panel(int panel) { return &rr_lcd_panels[panel >= 0 && panel < RR_PANELS ? panel : RR_PANEL_TFT]; }
+static int rr_lcd_kind(int key) { return key >= 0 && key < 2 * RR_PANELS ? key % RR_PANELS : RR_PANEL_TFT; }
+static const RrLcdPanel *rr_lcd_panel(int key) { return &rr_lcd_panels[key >= 0 && key < 2 * RR_PANELS ? key : RR_PANEL_TFT]; }
 
 /* The real screen's overlay over a picture of src_w x src_h shown at dst_w x dst_h. Colour panels: multiplied (0xffRRGGBB),
  * the gap dark and three columns in each cell. DMG: blended (0xAARRGGBB), the pale screen over the gaps, nothing over the dots. */
@@ -164,7 +184,7 @@ static uint32_t rr_lcd_real_texel(int x, int y, int dst_w, int dst_h, int src_w,
     const double fx = fmod(x + 0.5, cell_w), fy = fmod(y + 0.5, cell_h);
     const double gap_w = fmax(1.0, cell_w / p->gap_div), gap_h = fmax(1.0, cell_h / p->gap_div);
     const bool gap = fx >= cell_w - gap_w || fy >= cell_h - gap_h;
-    if (panel == RR_PANEL_DMG) return gap ? (uint32_t)p->light << 24 | p->paper : 0u;
+    if (rr_lcd_kind(panel) == RR_PANEL_DMG) return gap ? (uint32_t)p->light << 24 | p->paper : 0u;
     const int third = (int)(fx * 3.0 / (cell_w - gap_w > 1.0 ? cell_w - gap_w : 1.0));
     const double v = gap ? p->gap_level : 1.0;
     const int r = (int)lround(255.0 * v * (third == 0 ? 1.0 : p->off_level));

@@ -23,7 +23,7 @@ from pathlib import Path
 import threading
 from typing import Callable
 
-from . import control, firewall_check, internet_key, invitation, reach
+from . import control, firewall_check, internet_key, invitation, lobby_check, reach
 from .lobby import game_dict, game_from_dict
 from .lobby_check import LocalLibrary, game_config
 from .worker_client import WorkerProcess, worker_command
@@ -34,6 +34,8 @@ INTERNET = True
 CHAT_KEPT = 200
 NOTICES_KEPT = 50
 ROOM_CAPACITY = 4                  # the host and up to three guests
+FIREWALL_RECHECK = 15.0            # seconds between two reads of a firewall that said blocked or doubtful (a rule added meanwhile)
+FIREWALL_SOON = 2.0                # the window came back to the front (from Windows' firewall page): read again after this
 
 
 def host_config(address: str, port: int, name: str, sharing: str, log_dir, tests: bool = False, internet: bool = False,
@@ -107,10 +109,11 @@ class LobbyModel:
         self.public: str | None = None
         self.reach: str | None = None
         self.link: dict | None = None       # {tier, prediction, delay, slow, path} of the match being launched or played
-        # A host's room: whether Windows' firewall lets guests in (`firewall_check`: open, blocked, unknown; None before it
-        # was read), and why not in words for a log. A blocked room also leaves the notice `firewall_blocked`.
+        # A host's room: whether this PC's firewall lets guests in (`firewall_check`: open, blocked, doubt, unknown; None
+        # before it was read), why not in words for a log, and in a word for the window with the kind of network (`Verdict`).
+        # A blocked room also leaves the notice `firewall_blocked`.
         self.firewall: str | None = None
-        self.firewall_detail: str = ''
+        self.firewall_detail = self.firewall_cause = self.firewall_network = ''
         self.address: tuple | None = None   # a host's address and port, for its invitation text
         self.phase = 'lobby'
         self.revision: int | None = None
@@ -127,6 +130,11 @@ class LobbyModel:
         self.last_back: dict | None = None
         self.matches: list[dict] = []       # match_over events, in order (bounded by the worker's event list)
         self.errors: collections.deque = collections.deque(maxlen=NOTICES_KEPT)
+        # A match that runs takes a member (lobby 7): the open seats, what waiting members asked, how each let-in went.
+        self.vacant = 0
+        self.asks: dict[int, str] = {}      # guest -> 'play' / 'watch' (shown to the host only)
+        self.listed: dict[int, str] = {}    # guest -> the tag of the online account that asked (host only: « Block »)
+        self.late: collections.deque = collections.deque(maxlen=NOTICES_KEPT)     # late_join events, in order
 
     def apply(self, event: dict) -> None:
         name = event.get('event') if isinstance(event, dict) else None
@@ -142,6 +150,17 @@ class LobbyModel:
         self.revision, self.phase, self.seats_max = event.get('revision'), event.get('phase', 'lobby'), event.get('seats_max', 0)
         self.sharing = event.get('sharing', 'per_player')
         self.selection, self.players, self.me = event.get('selection', 0), list(event.get('players', [])), event.get('me', self.me)
+        self.vacant = event.get('vacant', 0)
+        self.asks = {player['guest']: player['asked'] for player in self.players if player.get('asked', 'none') != 'none'}
+
+    def _on_lobby_ask(self, event: dict) -> None:
+        if event.get('want') == 'none':
+            self.asks.pop(event.get('guest'), None)
+        else:
+            self.asks[event.get('guest')] = event.get('want')
+
+    def _on_late_join(self, event: dict) -> None:
+        self.late.append(dict(event))
 
     def _on_lobby_selection(self, event: dict) -> None:
         self.selection, self.game = event.get('selection', 0), event.get('game')
@@ -149,7 +168,8 @@ class LobbyModel:
 
     def _on_lobby_check(self, event: dict) -> None:
         if event.get('selection') == self.selection:
-            self.checks[event.get('guest')] = {key: event.get(key) for key in ('name', 'status', 'reasons', 'version', 'text')}
+            self.checks[event.get('guest')] = {key: event.get(key) for key in ('name', 'status', 'reasons', 'version', 'text',
+                                                                                 'run_options')}
 
     def _on_lobby_chat(self, event: dict) -> None:
         line = {key: event.get(key) for key in ('sender', 'name', 'text', 'ascii')}
@@ -188,13 +208,34 @@ class LobbyModel:
             if self.secret is not None and self.address is not None:
                 self.key = self.invitation = _key(self.public, self.address[1], self.secret, self.tests)
 
-    def set_firewall(self, state: str, detail: str = '') -> None:
-        """What `firewall_check` read for this host's room; a blocked one is said once in the notices."""
+    def set_firewall(self, state: str, detail: str = '', cause: str = '', network: str = '') -> None:
+        """What `firewall_check` read for this host's room. A room that becomes blocked is said once in the notices; one that
+        was blocked and reads open now (the player added a rule meanwhile) says so once too. Read again and the same: nothing."""
         with self.lock:
             self.version += 1
+            before = self.firewall
             self.firewall, self.firewall_detail = state, detail
-            if state == firewall_check.BLOCKED:
+            self.firewall_cause, self.firewall_network = cause, network
+            if state == firewall_check.BLOCKED and before != firewall_check.BLOCKED:
                 self.notices.append({'code': 'firewall_blocked', 'detail': detail})
+            elif state == firewall_check.OPEN and before in (firewall_check.BLOCKED, firewall_check.DOUBT):
+                self.notices.append({'code': 'firewall_ok', 'detail': ''})
+
+    def _on_joined(self, event: dict) -> None:
+        """The host's room: a guest got in. A firewall read as blocking guests is then wrong (Windows let this one through):
+        the warning goes and a notice says so. A rule that lets in the local network only still keeps Internet guests out, so
+        a guest from this network does not lift that one."""
+        if self.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT):
+            return
+        import ipaddress
+        try:
+            local = not ipaddress.ip_address(str(event.get('address') or '')).is_global
+        except ValueError:
+            return
+        if local and self.firewall_cause == 'remote':
+            return
+        self.firewall, self.firewall_detail, self.firewall_cause = firewall_check.OPEN, 'a guest got in', ''
+        self.notices.append({'code': 'firewall_ok', 'detail': ''})
 
     def _on_joined_room(self, event: dict) -> None:
         self.room, self.me = 'joined', event.get('guest')
@@ -207,6 +248,22 @@ class LobbyModel:
 
     def _on_host_gone(self, event: dict) -> None:
         self.room, self.room_detail, self.room_code = 'host_gone', event.get('detail', ''), event.get('code', 'other')
+        ping = event.get('ping')
+        if self.room_code == 'too_far' and isinstance(ping, int) and not isinstance(ping, bool):
+            self.room_detail = str(ping)        # the room's max ping turned this PC away: the window says the figure
+
+    def _on_listed(self, event: dict) -> None:
+        """A member let in by an online ask's pass (host): its account's tag, which the host may block (M2)."""
+        guest, tag = event.get('guest'), event.get('tag')
+        if isinstance(guest, int) and not isinstance(guest, bool) and isinstance(tag, str):
+            self.listed[guest] = tag
+            for old in list(self.listed)[:-64]:         # members come and go: the last 64 are kept
+                self.listed.pop(old, None)
+
+    def _on_ping_refused(self, event: dict) -> None:
+        """The host's room turned a member away: its link was above the room's max ping (M2, the online list)."""
+        words = {'name': str(event.get('name') or '?'), 'ping': int(event.get('ping') or 0), 'max': int(event.get('max') or 0)}
+        self.notices.append({'code': 'ping_refused', 'detail': '', 'words': words})
 
     def _on_match_over(self, event: dict) -> None:
         self.matches.append({key: event.get(key) for key in ('match_id', 'outcome', 'detail')})
@@ -326,8 +383,9 @@ class LobbyController:
                              daemon=True).start()
         if (event.get('event') == 'room_open' and self.model.secret is not None and not self.model.tests
                 and self.firewall is not None):
-            threading.Thread(target=self._firewall, args=(event.get('address'), event.get('port')), name='room-firewall',
-                             daemon=True).start()
+            self._firewall_where = (event.get('address'), event.get('port'))
+            self._firewall_reading = True
+            threading.Thread(target=self._firewall, args=self._firewall_where, name='room-firewall', daemon=True).start()
         if event.get('event') == 'lobby_check_request':
             threading.Thread(target=self._check, args=(event,), name='lobby-check', daemon=True).start()
 
@@ -350,13 +408,38 @@ class LobbyController:
             self.model.set_public(found.ipv4 or found.ipv6, found.state)
 
     def _firewall(self, address: str, port: int) -> None:
-        """A host's room: can guests get through Windows' firewall to the worker that holds the port? Never raises."""
+        """A host's room: can guests get through this PC's firewall to the worker that holds the port? Never raises."""
         try:
-            state, detail = self.firewall(worker_command()[0], address or '', int(port or 0), self.model.internet)
+            verdict = self.firewall(worker_command()[0], address or '', int(port or 0), self.model.internet)
         except Exception as error:
-            state, detail = firewall_check.UNKNOWN, type(error).__name__
+            verdict = firewall_check.Verdict(firewall_check.UNKNOWN, type(error).__name__)
         if not getattr(self, '_closed', False):
-            self.model.set_firewall(state, detail)
+            self.model.set_firewall(*verdict)
+        self._firewall_read_at, self._firewall_reading = self._clock(), False
+
+    _firewall_where = None
+    _firewall_reading = False
+    _firewall_read_at = 0.0
+
+    @staticmethod
+    def _clock() -> float:
+        import time
+        return time.monotonic()
+
+    def recheck_firewall(self, soon: bool = False) -> bool:
+        """The firewall read again while the room is open and its last reading said blocked or doubtful (Arthur, 7 Dec 2026:
+        he set his firewall up during the test, the warning stayed): every FIREWALL_RECHECK seconds from the window's poll, or
+        FIREWALL_SOON after the window comes back to the front (`soon`: from Windows' firewall page). One read at a time,
+        on a thread; True when one starts."""
+        where = self._firewall_where
+        if (where is None or self._firewall_reading or getattr(self, '_closed', False) or self.firewall is None
+                or self.model.firewall not in (firewall_check.BLOCKED, firewall_check.DOUBT)):
+            return False
+        if self._clock() - self._firewall_read_at < (FIREWALL_SOON if soon else FIREWALL_RECHECK):
+            return False
+        self._firewall_reading = True
+        threading.Thread(target=self._firewall, args=where, name='room-firewall', daemon=True).start()
+        return True
 
     def _check(self, event: dict) -> None:
         """A guest: look for the host's pick in this PC's library and answer it. Never raises: a pick this PC cannot read is
@@ -366,18 +449,25 @@ class LobbyController:
             game = game_from_dict(event['game'])
             answer = self.library.check(game)
             status, reasons, version, found = answer.status, answer.reasons, answer.version, answer.found
+            run_options, entry = answer.run_options, answer.entry
         except Exception as error:      # said to the host as "could not check"; the converter goes on
             game, found, status, reasons, version = None, None, control.CHECK_FAILED, 0, (0, 0, 0)
+            run_options, entry = '', None
             answer_text = f'could not check ({type(error).__name__})'
         else:
             answer_text = answer.text
         with self._lock:
             self._game, self._selection, self._found = game, selection, found if status == control.CHECK_SAME else None
-        record = {'selection': selection, 'status': status, 'reasons': reasons, 'version': list(version), 'text': answer_text}
+        # lobby 8: what differs, named (« Standard vidéo : PAL ici, NTSC chez l'hôte »), and the export it is about (its
+        # « reconvert » button)
+        differs = lobby_check.option_differences(game.run_options, run_options) if game is not None else []
+        record = {'selection': selection, 'status': status, 'reasons': reasons, 'version': list(version), 'text': answer_text,
+                  'run_options': run_options, 'differs': differs, 'entry': entry}
         self.answers.append(record)
         del self.answers[:-NOTICES_KEPT]
         if self.worker is not None:
-            self.worker.call('lobby_answer', selection=selection, status=status, reasons=reasons, version=list(version))
+            self.worker.call('lobby_answer', selection=selection, status=status, reasons=reasons, version=list(version),
+                             run_options=run_options)
         if self.on_answer is not None:
             self.on_answer(record)
 
@@ -439,11 +529,30 @@ class LobbyController:
         """In a shared match, the host: `seat_map.SHARED_ALL` ("everyone") or `seat_map.SHARED_TURNS`."""
         self.worker.share_mode(mode)
 
-    def launch(self, settings: dict | None = None, need_ready: bool = False) -> str:
-        """The host starts the match of its pick with the guests who have it. '' when asked, else why not."""
+    def launch(self, settings: dict | None = None, need_ready: bool = False, keep_open: bool = False) -> str:
+        """The host starts the match of its pick with the guests who have it (`keep_open`: seats kept open for a member who
+        arrives, on a proven machine). '' when asked, else why not."""
         with self._lock:
             entry = self._entry
         if entry is None:
             return 'no game is picked'
-        self.worker.call('lobby_launch', game=self.game_for(entry), settings=settings or {}, need_ready=need_ready)
+        self.worker.call('lobby_launch', game=self.game_for(entry), settings=settings or {}, need_ready=need_ready,
+                         keep_open=bool(keep_open))
         return ''
+
+    def let_in(self, guest: int) -> None:
+        """The host lets a waiting member (or invites a spectator) into the match that runs: the lowest open seat."""
+        self.worker.call('lobby_let_in', guest=int(guest))
+
+    def watch(self, guest: int) -> None:
+        """The host lets a waiting member watch the match that runs."""
+        self.worker.call('lobby_watch', guest=int(guest))
+
+    def invite_to_play(self, guest: int) -> None:
+        """The host invites a member who watches only (let in from the online list) to play: in the lobby, its « Ready »
+        and the next launch count it again."""
+        self.worker.call('lobby_watch_only', guest=int(guest), on=False)
+
+    def ask(self, want: str) -> None:
+        """A waiting member asks the host to play or to watch ('none' withdraws): the host only sees it."""
+        self.worker.call('lobby_ask', want=want)

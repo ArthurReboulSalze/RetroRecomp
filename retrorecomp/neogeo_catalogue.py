@@ -3,9 +3,10 @@ from functools import lru_cache
 import hashlib
 import json
 from .paths import ASSETS
+from . import catalogue_pins
 
 RESOURCE = 'assets/neogeo-catalogue.json'
-SHA256 = '2e1df16d21ea9eab1705c9cb6baa2eae5ee65974f800da6de12ee9b502f7d80a'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 LOADER = 'ef0f9bd94e31689def44b49e0f8351e0206b622d'
 
 

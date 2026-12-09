@@ -6,7 +6,7 @@
     python tools/hostkit_ab.py build-gb PROJECT WORK                                        Game Boy (see below)
     python tools/hostkit_ab.py run EXE SCRIPT OUT [--timeout S]
     python tools/hostkit_ab.py compare OUT_A OUT_B
-    python tools/hostkit_ab.py script FAMILY SCRIPT [--pad-pages row|skip]    the standard battery
+    python tools/hostkit_ab.py script FAMILY SCRIPT                           the standard battery
     python tools/hostkit_ab.py pads SCENARIO SCRIPT                           a pad slot scenario (writes SCRIPT.probes)
     python tools/hostkit_ab.py check-pads OUT SCRIPT.probes FAMILY            which player each probe drove
 
@@ -43,6 +43,10 @@ iteration dpad buttons`, active low, when they change). PROJECT is a kept conver
 of the converter that made it: the project of the tree before the change is A, the same project with the host files of the
 tree after it (or a conversion made with that tree) is B. `script gb --gb play|autofire|states|ui` writes the scripts. The window
 of a Game Boy export has the offscreen driver's window ID 1, which `GetKeyboardFocus` answers.
+
+The scripts reach the pages of F2 through its tiles (1.7.4, one Controls tile since 1.9.0: `Script.pages`). Between 1.7.4 and 3 December 2026 they did not: what they
+pressed in the menus was not what they say, and since 1.9.0 a game could end at the Quit tile long before the end of its script. `run` now says so (exit
+code 4) when a game ends before the script does. The former scripts, for a build before the tiles, are those of the release of that build.
 
 A host refactor is "unchanged" when the old and the new build of the SAME game give the same
 runs. Both sides must be built the same way, from the same project, with the same
@@ -296,8 +300,10 @@ def play(exe: Path, script: Path, out: Path, timeout: int, extra=(), seed: Path 
         shutil.copytree(seed_datas, box / 'datas')
     if seed:   # quick states (datas/states) another run left behind
         shutil.copytree(seed, box / 'datas' / 'states', dirs_exist_ok=True)
+    # RETRORECOMP_NO_REWIND (HOST_KIT D53): no Rewind row on the machines that offer it, so a build of before D53 and one after
+    # show the same pages and the scripts' row counts (COMBO_ROWS) hold on both sides of a comparison.
     environment = {**os.environ, 'SDL_VIDEODRIVER': 'offscreen', 'SDL_RENDER_DRIVER': 'software',
-                   'SDL_AUDIODRIVER': 'dummy', 'RRAB_SCRIPT': str(script), 'RRAB_OUT': str(out)}
+                   'SDL_AUDIODRIVER': 'dummy', 'RRAB_SCRIPT': str(script), 'RRAB_OUT': str(out), 'RETRORECOMP_NO_REWIND': '1'}
     for name in ('RETRORECOMP_HOST_TEST_FRAMES', 'RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_TIMING_REPORT',
                  'RETRORECOMP_HOST_TEST_NO_AUDIO'):
         environment.pop(name, None)
@@ -308,6 +314,15 @@ def play(exe: Path, script: Path, out: Path, timeout: int, extra=(), seed: Path 
     (out / 'stderr.txt').write_bytes(done.stderr)
     (out / 'returncode.txt').write_text(str(done.returncode))
     return done.returncode
+
+
+def ended_early(script: Path, out: Path) -> str:
+    """Why this run proves less than its script says: the game ended before the script's last command. '' when it did not."""
+    last = int(script.read_text(encoding='ascii').splitlines()[-1].split()[0])
+    log = out / 'frames.log'
+    seen = [int(line.split()[1]) for line in log.read_text(encoding='ascii').splitlines() if line.startswith('P ')] if log.is_file() else []
+    reached = max(seen, default=0)
+    return f'ENDED EARLY: the last picture is of iteration {reached}, the script goes on to {last}' if reached < last - 2 else ''
 
 
 def collect(out: Path) -> dict:
@@ -358,12 +373,18 @@ def compare(a: Path, b: Path, ignore_events: tuple = (), ignore_files: tuple = (
     return 1 if differing else 0
 
 
-PLAYER1_KEYS = ('W', 'X', 'C', 'V', 'A', 'S', 'D', 'Q', 'E', 'Return', 'Left_Shift', 'Right_Shift', 'Up', 'Down', 'Left', 'Right')
+PLAYER1_KEYS = ('S', 'D', 'F', 'V', 'E', 'R', 'T', 'Q', 'W', 'Return', 'Left_Shift', 'Right_Shift', 'Up', 'Down', 'Left', 'Right')
 PLAYER2_KEYS = ('Keypad_8', 'Keypad_9', 'Keypad_6', 'Keypad_4', 'Keypad_7', 'Keypad_0', 'Keypad_.', 'Keypad_Enter',
                 'Keypad_/', 'Keypad_*', 'Keypad_+', 'Keypad_5', 'Keypad_2', 'Keypad_1', 'Keypad_3')
 PAD_BUTTONS = ('a', 'b', 'x', 'y', 'back', 'start', 'leftshoulder', 'rightshoulder', 'leftstick', 'rightstick',
                'dpup', 'dpdown', 'dpleft', 'dpright')
-LANGUAGES = 5
+LANGUAGES = 5               # player 1's keys above and below are the defaults since 1.7.6 (S D F / E R T; W X C / A S D before)
+KEYBOARD_ROW = 6            # X68000: the options row Keyboard, from the first one (F3, CRT style, F4, Sync to display, F6, F7, Keyboard)
+# The rows at the end of a control page, from the last one up: Restore defaults, the Gamepad row (gamepad pages), then player 1's combinations, Quit the farthest
+# (rrhk_page_rows; a machine with sticks has its dead zone row before Restore defaults). The number of Up presses from the first row.
+COMBO_ROWS = int(re.search(r'#define RRHK_COMBO_ROWS (\d+)', (ROOT / 'native/hostkit/hostkit_internal.h').read_text(encoding='utf-8')).group(1))
+DEVICE_ROW_UPS = 2
+QUIT_PAD_UPS, QUIT_KEY_UPS = COMBO_ROWS + 2, COMBO_ROWS + 1
 
 
 class Script:
@@ -395,23 +416,21 @@ class Script:
         self.now += after
         return self
 
+    def pages(self, after=4):
+        """From the game to the first page of F2, player 1's keyboard: F2 (the tiles of 1.7.4), Return on Controls (the first tile, 1.9.0), Return
+        on player 1's keyboard. From there Left and Right turn every page in the order they always had (the players', the machine's own, the options),
+        and F2 closes. Left and Right on the tiles only move the selection: a script that turns pages without this ends at the Quit tile."""
+        return self.tap('F2', 4).tap('Return', 4).tap('Return', after)
+
     def text(self):
         return '\n'.join(self.lines) + '\n'
 
 
-def battery(family: str, players: int = 2, gun: bool = False, pages: int = 5, lead: int = 40, soak: int = 2400,
-            options: bool = True, pad_pages: str = '') -> str:
+def battery(family: str, players: int = 2, gun: bool = False, pages: int = 5, lead: int = 40, soak: int = 2400) -> str:
     """One long script for the whole shell: input, menus in every language, preferences, states.
 
-    `pages` is the number of F2 pages (2 per player, the machine's own page, the options).
-    `pad_pages` is for the Gamepad row of the F2 gamepad pages (HOST_KIT.md divergence 10), which adds a row to those
-    pages: '' is the script as it was; 'row' adds the one `Up` that keeps the combination rows reached by wrapping
-    round the page (use it on the build with the row); 'skip' never draws a gamepad page (pages are crossed with several
-    presses in one iteration and the controller bindings are left out), so that every picture of the run is comparable
-    with a build that has no such row."""
-    skip = pad_pages == 'skip'
-    pad_index = {2 * n + 1 for n in range(players)}        # the F2 pages of the gamepads
-    shown = [n for n in range(pages if options else pages - 1) if not (skip and n in pad_index)]
+    `pages` is the number of F2 pages (2 per player, the machine's own page, the options). The pages are reached through the tiles (`Script.pages`), so
+    both sides of a comparison must be builds of 1.9.0 or later; a comparison with an earlier build uses the script of its own release."""
     s = Script()
     s.at(lead)
     # Controllers appear while the game runs (hot-plug), one per player.
@@ -428,14 +447,14 @@ def battery(family: str, players: int = 2, gun: bool = False, pages: int = 5, le
                             ('leftx', 32000), ('lefty', -16001), ('lefty', 15999), ('lefty', 16001), ('lefty', 32000)):
             s.say(f'axis {p} {axis} {value}', 3).say(f'axis {p} {axis} 0', 2)
     # 3. Opposite directions cancel; two buttons at once.
-    s.say('hold Left', 0).say('hold Right', 0).say('hold Up', 0).say('hold Down', 0).say('hold W', 0).say('hold X', 3)
-    for key in ('Left', 'Right', 'Up', 'Down', 'W', 'X'):
+    s.say('hold Left', 0).say('hold Right', 0).say('hold Up', 0).say('hold Down', 0).say('hold S', 0).say('hold D', 3)
+    for key in ('Left', 'Right', 'Up', 'Down', 'S', 'D'):
         s.say(f'release {key}', 0)
     s.at(s.now + 3)
     # 4. Autofire: off, on, held for 24 iterations, off again.
-    s.hold('W', 12).tap('F6', 3).hold('W', 24).hold('Right_Shift', 6).tap('F6', 3).hold('W', 10)
+    s.hold('S', 12).tap('F6', 3).hold('S', 24).hold('Right_Shift', 6).tap('F6', 3).hold('S', 10)
     # 4b. A few thousand iterations of play: a key now and then, as a person would.
-    keys = ('Return', 'W', 'Right', 'X', 'Left', 'C', 'Down', 'Up', 'S', 'Return')
+    keys = ('Return', 'S', 'Right', 'D', 'Left', 'F', 'Down', 'Up', 'R', 'Return')
     for n in range(soak // 40):
         s.hold(keys[n % len(keys)], 5).at(s.now + 34)
     # 5. Filters and display modes, with a few frames of each.
@@ -446,89 +465,64 @@ def battery(family: str, players: int = 2, gun: bool = False, pages: int = 5, le
     s.tap('F4', 4).at(s.now + 130)       # long enough for the notice of the last key to expire
     # 6. State: save, play on, load, reset, save again.
     s.tap('F8', 12).hold('Right', 15).tap('F9', 12).tap('F1', 2, shift=True).at(s.now + 20).tap('F8', 12).at(s.now + 130)
-    # 7. The menus in each language: help, every F2 page, back to the game.
+    # 7. The menus in each language: help, the tiles, every F2 page, back to the game.
     for language in range(LANGUAGES):
         s.tap('F1', 4).say(f'capture help-{language}.bmp', 2).tap('F1', 4)
-        s.tap('F2', 4).say(f'capture f2-{language}-0.bmp', 2)
-        swept = pages if options else pages - 1
-        for before, page in zip(shown, shown[1:]):
-            s.jump('Right', page - before) if skip else s.tap('Right', 3)
-            s.say(f'capture f2-{language}-{page}.bmp', 2)
-        if skip:
-            s.jump('Left', swept - 1, 2)
-        else:
-            for _ in range(swept - 1):
-                s.tap('Left', 2)
+        s.tap('F2', 4).say(f'capture tiles-{language}.bmp', 2).tap('Return', 4).say(f'capture tiles-controls-{language}.bmp', 2)
+        s.tap('Return', 4).say(f'capture f2-{language}-0.bmp', 2)
+        for page in range(1, pages):
+            s.tap('Right', 3).say(f'capture f2-{language}-{page}.bmp', 2)
         s.tap('F2', 4)
         s.tap('F7', 5)        # next language; five turns come back to the first
-    # 8. Bindings: rebind a key and a controller button of player 1 and player 2, quit/restart combinations.
-    s.tap('F2', 3).tap('Down', 2).tap('Return', 3).tap('J', 3).say('capture bound-key.bmp', 2)
-    s.tap('Down', 2).tap('Return', 3).tap('Escape', 3).tap('Up', 2)
-    if skip:      # keyboard page only: back to the first row, then round to the combination rows
-        for _ in range(2):
-            s.tap('Up', 2)
-    else:
-        s.tap('Right', 3).tap('Return', 3).say('button 0 leftstick 1', 2).say('button 0 leftstick 0', 4)
-        s.say('capture bound-pad.bmp', 2).tap('Down', 2).tap('Return', 3).say('button 0 rightstick 1', 2).say('button 0 rightstick 0', 4)
-        for turn in range(3):      # the combination rows sit after the actions: go round from the top
-            if pad_pages == 'row' and turn == 2:   # the Gamepad row is now the last one: a second up, in the same iteration
-                s.say('press Up')
-            s.tap('Up', 2)
-    s.tap('Return', 3).say('hold K', 4).say('release K', 4)
-    if skip:
-        s.say('capture combo.bmp', 2).tap('Delete', 3).tap('Up', 2).tap('Return', 3).tap('Escape', 3)
-        s.jump('Right', 2)      # player 2's keyboard page
-    else:
-        s.say('capture combo.bmp', 2).tap('Delete', 3).tap('Left', 3).tap('Up', 2).tap('Return', 3).tap('Escape', 3)
-        s.tap('Right', 3).tap('Right', 3)      # player 2's pages
-    if pad_pages == 'row':      # player 2's gamepad page (the old script got there): its Gamepad row is one more to step over
-        s.say('press Down')
-    s.tap('Down', 2).tap('Return', 3).tap('L', 3).tap('Escape', 3).tap('F2', 3)
-    # 9. The machine's own page and the options.
-    if gun or family == 'cps1':
-        s.tap('F2', 3)
-        if skip:
-            s.jump('Right', pages - 2)
-        else:
-            for _ in range(pages - 2):
-                s.tap('Right', 3)
+    # 8. Bindings: rebind a key and a controller button of player 1, the quit combinations, a key of player 2; then used in play.
+    s.pages().tap('Down', 2).tap('Return', 3).tap('J', 3).say('capture bound-key.bmp', 2)
+    s.tap('Down', 2).tap('Return', 3).tap('Escape', 3).tap('Up', 2).tap('Up', 2)
+    s.jump('Up', QUIT_KEY_UPS).say('capture quit-key.bmp', 2).tap('Return', 3).say('hold K', 4).say('release K', 4)
+    s.say('capture combo.bmp', 2).tap('Delete', 3).say('capture combo-cleared.bmp', 2).jump('Down', QUIT_KEY_UPS)
+    s.tap('Right', 3).tap('Return', 3).say('button 0 leftstick 1', 2).say('button 0 leftstick 0', 4)
+    s.say('capture bound-pad.bmp', 2).tap('Down', 2).tap('Return', 3).say('button 0 rightstick 1', 2).say('button 0 rightstick 0', 4).tap('Up', 2)
+    s.jump('Up', QUIT_PAD_UPS).say('capture quit-pad.bmp', 2).tap('Return', 3).say('button 0 back 1', 3).say('button 0 back 0', 4)
+    s.say('capture combo-pad.bmp', 2).jump('Down', QUIT_PAD_UPS)
+    if players > 1:
+        s.tap('Right', 3).tap('Down', 2).tap('Return', 3).tap('L', 3).say('capture bound-key-2.bmp', 2)
+    s.tap('F2', 4).say('capture after-bindings.bmp', 2).hold('J', 6).hold('L', 6).hold('Down', 6)
+    for button in ('leftstick', 'rightstick', 'dpup'):
+        s.say(f'button 0 {button} 1', 5).say(f'button 0 {button} 0', 5)
+    # 9. The machine's own page (CPS-1: the DIP switches) and the options.
+    if family == 'cps1':
+        s.pages()
+        for _ in range(pages - 2):
+            s.tap('Right', 3)
         s.say('capture machine-page.bmp', 2)
         for _ in range(4):
             s.tap('Down', 2).tap('Return', 3)
         s.tap('-', 3).tap('Return', 3).tap('Up', 2).tap('Return', 3).tap('-', 3)
-        s.say('capture machine-page-2.bmp', 2)
-        if options:
-            s.tap('Right', 3)
-    elif options:
-        s.tap('F2', 3)
-        if skip:
-            s.jump('Right', pages - 1)
-        else:
-            for _ in range(pages - 1):
-                s.tap('Right', 3)
-    if options:
-        s.say('capture options.bmp', 2)
-        for _ in range(3):
-            s.tap('Down', 2).tap('Return', 3)       # an option row runs its function key or changes the filter
-        s.jump('Left', 1 if gun or family == 'cps1' else 2) if skip else s.tap('Left', 3)
-    s.tap('F2', 4)      # closes the page the sweep ended on; another Escape would quit the game
+        s.say('capture machine-page-2.bmp', 2).tap('F2', 4)
+    s.pages()
+    for _ in range(pages - 1):
+        s.tap('Right', 3)
+    s.say('capture options.bmp', 2)
+    for _ in range(2):      # the two rows after the filter; not the next one, Sync to display: it measures the screen, which the harness does not model
+        s.tap('Down', 2).tap('Return', 3)
+    s.say('capture options-2.bmp', 2).tap('F2', 4)
     # 10. Pointer: aim, fire, secondary, aux, leave the window; then the pointer page of F2.
     if gun:
         shots = ((300, 200, 0), (300, 200, 1), (450, 250, 2), (450, 250, 4), (600, 300, 1), (10, 10, 0), (2000, 2000, 1))
         for n, (x, y, mask) in enumerate(shots):
             s.say(f'mouse {x} {y} {mask}', 4).say(f'capture pointer-{n}.bmp', 3)
-        s.say('mouse 300 200 0', 3).tap('F2', 3)
-        if skip:
-            s.jump('Right', 2 * players)
-        else:
-            for _ in range(2 * players):
-                s.tap('Right', 3)
+        # every row the two sides have, changed and put back; then the reticle in play; then the next shape kept, in every display mode
+        s.say('mouse 300 200 0', 3).pages()
+        for _ in range(2 * players):
+            s.tap('Right', 3)
         s.say('capture pointer-page.bmp', 2)
-        for _ in range(4):
-            s.tap('Down', 2).tap('Return', 3)       # shape, size, colour, turbo
-        s.say('capture pointer-page-2.bmp', 2).tap('F2', 4)
-        s.say('mouse 400 300 1', 4).say('capture pointer-new.bmp', 3).say('mouse 400 300 0', 3)
-        s.tap('F4', 4).say('mouse 400 300 1', 4).say('capture pointer-display.bmp', 3).say('mouse 400 300 0', 3).tap('F4', 4).tap('F4', 4)
+        for row in range(3):                   # shape, size, colour
+            s.tap('Return', 3).say(f'capture pointer-row-{row}.bmp', 2).tap('-', 3).tap('Down', 2)
+        s.tap('F2', 4).say('mouse 400 300 1', 4).say('capture pointer-new.bmp', 3).say('mouse 400 300 0', 8).pages()
+        for _ in range(2 * players):
+            s.tap('Right', 3)
+        s.tap('Return', 3).say('capture pointer-page-2.bmp', 2).tap('F2', 4)
+        for n in range(4):
+            s.tap('F4', 6).say('mouse 400 300 1', 4).say(f'capture pointer-display-{n}.bmp', 3).say('mouse 400 300 0', 8)
     # 10a. NES: sprite flicker reduction on and off.
     if family == 'nes':
         s.tap('F5', 6).say('capture sprites.bmp', 2).tap('F5', 6)
@@ -559,7 +553,7 @@ def x68_script(kind: str) -> str:
     if kind == 'play':
         for p in range(2):
             s.say(f'attach {p}', 3)
-        for key in ('Up', 'Down', 'Left', 'Right', 'W', 'X', 'Return', 'Z', 'C'):
+        for key in ('Up', 'Down', 'Left', 'Right', 'S', 'D', 'Return', 'Z', 'F'):
             s.hold(key, 4)
         for p in range(2):
             for button in ('a', 'b', 'dpup', 'dpdown', 'dpleft', 'dpright', 'start', 'x', 'y', 'back', 'leftshoulder', 'leftstick'):
@@ -567,8 +561,8 @@ def x68_script(kind: str) -> str:
             for axis, value in (('leftx', -32000), ('leftx', -16001), ('leftx', 16001), ('leftx', 32000),
                                 ('lefty', -32000), ('lefty', -16001), ('lefty', 16001), ('lefty', 32000)):
                 s.say(f'axis {p} {axis} {value}', 3).say(f'axis {p} {axis} 0', 2)
-        s.say('hold W', 0).say('hold X', 3).say('release W', 0).say('release X', 3)
-        keys = ('Return', 'W', 'Right', 'X', 'Left', 'Down', 'Up', 'Return')
+        s.say('hold S', 0).say('hold D', 3).say('release S', 0).say('release D', 3)
+        keys = ('Return', 'S', 'Right', 'D', 'Left', 'Down', 'Up', 'Return')
         for n in range(40):
             s.hold(keys[n % len(keys)], 5).at(s.now + 20)
         for shot in range(4):                    # sharp, xBR, Scale2x, scanlines
@@ -578,33 +572,33 @@ def x68_script(kind: str) -> str:
         s.tap('F4', 8).at(s.now + 230).say('capture display-3.bmp', 2)
     elif kind == 'autofire':
         s.say('attach 0', 3).say('attach 1', 3)
-        s.hold('W', 12).tap('F6', 3).hold('W', 24).hold('X', 24).hold('Return', 24)
+        s.hold('S', 12).tap('F6', 3).hold('S', 24).hold('D', 24).hold('Return', 24)
         s.say('button 0 a 1', 0).say('button 1 a 1', 20).say('button 0 a 0', 0).say('button 1 a 0', 4)
-        s.say('hold W', 0).say('button 0 a 1', 10).say('release W', 0).say('button 0 a 0', 4)
-        s.tap('F6', 3).hold('W', 12)
-        s.say('press F ctrlalt', 3).hold('W', 24).say('press F ctrlalt', 3).hold('W', 12)
+        s.say('hold S', 0).say('button 0 a 1', 10).say('release S', 0).say('button 0 a 0', 4)
+        s.tap('F6', 3).hold('S', 12)
+        s.say('press F ctrlalt', 3).hold('S', 24).say('press F ctrlalt', 3).hold('S', 12)
     elif kind == 'states':
         # F8 at 100, F9 at 200, with no input: the machine after the load runs again what followed the save. F9 with no state first.
         s.at(60).tap('F9', 4).at(100).tap('F8', 4).at(200).tap('F9', 4).at(300)
     elif kind == 'keyboard':
         s.say('press K ctrlalt', 4)
-        for key in ('W', 'X', 'Return', 'Escape', 'F2', 'F5', 'F8', 'F9', 'F10', 'A', 'Space', 'Tab', 'Left_Shift'):
+        for key in ('S', 'D', 'Return', 'Escape', 'F2', 'F5', 'F8', 'F9', 'F10', 'E', 'Space', 'Tab', 'Left_Shift'):
             s.hold(key, 4)
         s.tap('F8', 4).tap('F9', 4)
         s.say('press K ctrlalt', 4)
-        for key in ('W', 'X', 'F8', 'F9'):
+        for key in ('S', 'D', 'F8', 'F9'):
             s.hold(key, 4)
     elif kind == 'keyrow':
-        # The F2 row Keyboard (1.6.9): the options page is the last of five, the row the fifth (F3, F4, F6, F7, Keyboard).
-        # Enter hands the keyboard to the computer: W, X and Enter then reach the guest, not the pad. F2 itself belongs to
+        # The F2 row Keyboard (1.6.9): the options page is the last of five.
+        # Enter hands the keyboard to the computer: S, D and Enter then reach the guest, not the pad. F2 itself belongs to
         # the guest in that mode, so Ctrl+Alt+O opens the options to give the keyboard back; player.cfg keeps the choice.
-        s.tap('F2', 4).jump('Right', 4).say('capture keyrow-game.bmp', 2)
-        s.jump('Down', 4).tap('Return', 4).say('capture keyrow-computer.bmp', 2).tap('Escape', 4)
-        for key in ('W', 'X', 'Return'):
+        s.pages().jump('Right', 4).say('capture keyrow-game.bmp', 2)
+        s.jump('Down', KEYBOARD_ROW).tap('Return', 4).say('capture keyrow-computer.bmp', 2).tap('F2', 4)      # F2: Escape would go back to the tiles
+        for key in ('S', 'D', 'Return'):
             s.hold(key, 4)
         s.say('press O ctrlalt', 4).say('capture keyrow-reopened.bmp', 2).tap('Return', 4)
         s.say('capture keyrow-back.bmp', 2).tap('Escape', 4)
-        for key in ('W', 'X'):
+        for key in ('S', 'D'):
             s.hold(key, 4)
         s.say('press K ctrlalt', 4)
     elif kind == 'mouse':
@@ -615,16 +609,15 @@ def x68_script(kind: str) -> str:
     elif kind == 'ui':
         for language in range(LANGUAGES):
             s.tap('F1', 4).say(f'capture ui-help-{language}.bmp', 2).tap('Tab', 4).say(f'capture ui-help2-{language}.bmp', 2).tap('Tab', 3).tap('F1', 4)
-            s.tap('F2', 4).say(f'capture ui-f2-{language}-0.bmp', 2)
+            s.tap('F2', 4).say(f'capture ui-tiles-{language}.bmp', 2).tap('Return', 4).say(f'capture ui-controls-{language}.bmp', 2)
+            s.tap('Return', 4).say(f'capture ui-f2-{language}-0.bmp', 2)
             for page in range(1, 5):
                 s.tap('Right', 3).say(f'capture ui-f2-{language}-{page}.bmp', 2)
-            for _ in range(4):
-                s.tap('Left', 2)
             s.tap('F2', 4)
             s.tap('F11', 4).say(f'capture ui-pause-{language}.bmp', 2).tap('F11', 4)
             s.tap('F7', 5)
         # rebinding: a key and a button of player 1, then Delete clears them; the Pause binding
-        s.tap('F2', 3).tap('Down', 2).tap('Down', 2).tap('Down', 2).tap('Down', 2).tap('Down', 2).tap('Down', 2).tap('Down', 2)   # the Pause row
+        s.pages().tap('Down', 2).tap('Down', 2).tap('Down', 2).tap('Down', 2).tap('Down', 2).tap('Down', 2).tap('Down', 2)   # the Pause row
         s.tap('Return', 3).tap('P', 3).say('capture ui-bound-key.bmp', 2)
         s.tap('Right', 3).tap('Return', 3).say('attach 0', 3).say('button 0 leftstick 1', 2).say('button 0 leftstick 0', 4)
         s.say('capture ui-bound-pad.bmp', 2).tap('Delete', 3).say('capture ui-cleared.bmp', 2).tap('Left', 3).tap('F2', 4)
@@ -638,7 +631,7 @@ def x68_script(kind: str) -> str:
     return s.text()
 
 
-def sms_script(kind: str, gg: bool = False) -> str:
+def sms_script(kind: str, gg: bool = False, gun: bool = False) -> str:
     """Scripts for the Master System (two players) and the Game Gear (one) on the kit (HOST_KIT.md phase 4). The shell of the
     former host and the kit differ on purpose in the pictures of menus and notices, so the scripts are split by what they prove:
 
@@ -655,7 +648,7 @@ def sms_script(kind: str, gg: bool = False) -> str:
     if kind == 'play':
         for p in range(players):
             s.say(f'attach {p}', 3)
-        keys = ('Up', 'Down', 'Left', 'Right', 'W', 'X') + (('Return',) if gg else ())
+        keys = ('Up', 'Down', 'Left', 'Right', 'S', 'D') + (('Return',) if gg else ())
         for key in keys:
             s.hold(key, 4)
         if not gg:
@@ -668,11 +661,11 @@ def sms_script(kind: str, gg: bool = False) -> str:
                                 ('leftx', 12001), ('leftx', 15999), ('leftx', 16001), ('lefty', -16001), ('lefty', -15999),
                                 ('lefty', 12001), ('lefty', 16001), ('lefty', 32000)):
                 s.say(f'axis {p} {axis} {value}', 3).say(f'axis {p} {axis} 0', 2)
-        s.say('hold Left', 0).say('hold Right', 0).say('hold Up', 0).say('hold Down', 0).say('hold W', 0).say('hold X', 3)
-        for key in ('Left', 'Right', 'Up', 'Down', 'W', 'X'):
+        s.say('hold Left', 0).say('hold Right', 0).say('hold Up', 0).say('hold Down', 0).say('hold S', 0).say('hold D', 3)
+        for key in ('Left', 'Right', 'Up', 'Down', 'S', 'D'):
             s.say(f'release {key}', 0)
         s.at(s.now + 3)
-        order = ('W', 'Right', 'X', 'Left', 'Down', 'Up', 'W', 'X') + (('Return',) if gg else ())
+        order = ('S', 'Right', 'D', 'Left', 'Down', 'Up', 'S', 'D') + (('Return',) if gg else ())
         for n in range(60):
             s.hold(order[n % len(order)], 5).at(s.now + 20)
         for shot in range(4):                    # sharp, xBR, Scale2x, scanlines
@@ -682,31 +675,30 @@ def sms_script(kind: str, gg: bool = False) -> str:
         s.tap('F4', 8).at(s.now + 190).say('capture display-3.bmp', 2)
     elif kind == 'autofire':
         s.say('attach 0', 3).say('attach 1', 3)
-        s.hold('W', 12).tap('F6', 3).at(s.now + 190).hold('W', 24).hold('X', 24)
+        s.hold('S', 12).tap('F6', 3).at(s.now + 190).hold('S', 24).hold('D', 24)
         s.say('button 0 a 1', 0).say('button 0 b 1', 20).say('button 0 a 0', 0).say('button 0 b 0', 4)
         if not gg:
             s.hold('Keypad_8', 24).say('button 1 a 1', 20).say('button 1 a 0', 4)
         s.hold('Return' if gg else 'Keypad_9', 6)
-        s.tap('F6', 3).at(s.now + 190).hold('W', 12)
+        s.tap('F6', 3).at(s.now + 190).hold('S', 12)
     elif kind == 'states':
         # F9 with no state, F8 at 260, play, F9 at 400 and again after more play, no input from the player.
         s.at(60).tap('F9', 4).at(s.now + 190).say('capture states-nothing.bmp', 2)
         s.hold('Right', 30).tap('F8', 4).at(s.now + 190).hold('Left', 30).hold('Right', 12).tap('F9', 4).at(s.now + 190)
-        s.say('capture states-loaded.bmp', 2).hold('X', 6).tap('F8', 4).at(s.now + 40)
+        s.say('capture states-loaded.bmp', 2).hold('D', 6).tap('F8', 4).at(s.now + 40)
     elif kind == 'ui':
         for language in range(LANGUAGES):
             s.tap('F1', 4).say(f'capture ui-help-{language}.bmp', 2).tap('F1', 4)
-            s.tap('F2', 4).say(f'capture ui-f2-{language}-0.bmp', 2)
-            for page in range(1, 2 * players + 1):
+            s.tap('F2', 4).say(f'capture ui-tiles-{language}.bmp', 2).tap('Return', 4).say(f'capture ui-controls-{language}.bmp', 2)
+            s.tap('Return', 4).say(f'capture ui-f2-{language}-0.bmp', 2)
+            for page in range(1, 2 * players + 1 + gun):      # the players', the Light Phaser's, the options
                 s.tap('Right', 3).say(f'capture ui-f2-{language}-{page}.bmp', 2)
-            for _ in range(2 * players):
-                s.tap('Left', 2)
             s.tap('F2', 4)
             s.tap('P' if gg else 'Return', 4).say(f'capture ui-pause-{language}.bmp', 2).tap('F1', 4)
             s.say(f'capture ui-pause-help-{language}.bmp', 2).tap('F1', 4).tap('P' if gg else 'Return', 4)
             s.tap('F7', 5)
         # rebinding: a key and a button of player 1, the combinations; Shift+F1 restarts the guest and the window comes back.
-        s.tap('F2', 3).tap('Down', 2).tap('Return', 3).tap('J', 3).say('capture ui-bound-key.bmp', 2)
+        s.pages().tap('Down', 2).tap('Return', 3).tap('J', 3).say('capture ui-bound-key.bmp', 2)
         s.tap('Right', 3).tap('Return', 3).say('attach 0', 3).say('button 0 leftstick 1', 2).say('button 0 leftstick 0', 4)
         s.say('capture ui-bound-pad.bmp', 2)
         s.tap('F2', 4)
@@ -733,7 +725,7 @@ def gb_script(kind: str) -> str:
     s.at(60)
     if kind == 'play':
         s.say('attach 0', 3)
-        for key in ('Up', 'Down', 'Left', 'Right', 'W', 'X', 'Return', 'Left_Shift', 'Right_Shift'):
+        for key in ('Up', 'Down', 'Left', 'Right', 'S', 'D', 'Return', 'Left_Shift', 'Right_Shift'):
             s.hold(key, 4)
         for button in ('a', 'b', 'back', 'start', 'dpup', 'dpdown', 'dpleft', 'dpright'):   # the shoulders were a second binding of A and B on the former host
             s.say(f'button 0 {button} 1', 3).say(f'button 0 {button} 0', 2)
@@ -741,7 +733,7 @@ def gb_script(kind: str) -> str:
                             ('leftx', 15999), ('leftx', 16001), ('lefty', -16001), ('lefty', -15999), ('lefty', 16001),
                             ('lefty', 32000)):
             s.say(f'axis 0 {axis} {value}', 3).say(f'axis 0 {axis} 0', 2)
-        order = ('W', 'Right', 'X', 'Left', 'Down', 'Up', 'W', 'X', 'Return', 'Right_Shift')
+        order = ('S', 'Right', 'D', 'Left', 'Down', 'Up', 'S', 'D', 'Return', 'Right_Shift')
         for n in range(60):
             s.hold(order[n % len(order)], 5).at(s.now + 20)
         for shot in range(4):                    # sharp, xBR, Scale2x, scanlines
@@ -750,20 +742,20 @@ def gb_script(kind: str) -> str:
             s.tap('F4', 8).at(s.now + 190).say(f'capture display-{shot}.bmp', 2)
         s.tap('F4', 8).at(s.now + 190).say('capture display-3.bmp', 2)
     elif kind == 'opposite':      # opposite directions cancel in the kit's pad word (the former host sent both to the cartridge)
-        s.say('hold Left', 0).say('hold Right', 0).say('hold Up', 0).say('hold Down', 0).say('hold W', 0).say('hold X', 3)
-        for key in ('Left', 'Right', 'Up', 'Down', 'W', 'X'):
+        s.say('hold Left', 0).say('hold Right', 0).say('hold Up', 0).say('hold Down', 0).say('hold S', 0).say('hold D', 3)
+        for key in ('Left', 'Right', 'Up', 'Down', 'S', 'D'):
             s.say(f'release {key}', 0)
         s.at(s.now + 3)
     elif kind == 'autofire':
         s.say('attach 0', 3)
-        s.hold('W', 12).tap('F6', 3).at(s.now + 190).hold('W', 24).hold('X', 24)
+        s.hold('S', 12).tap('F6', 3).at(s.now + 190).hold('S', 24).hold('D', 24)
         s.say('button 0 b 1', 0).say('button 0 a 1', 20).say('button 0 b 0', 0).say('button 0 a 0', 4)
         s.hold('Return', 6)
-        s.tap('F6', 3).at(s.now + 190).hold('W', 12)
+        s.tap('F6', 3).at(s.now + 190).hold('S', 12)
     elif kind == 'states':
         s.at(60).tap('F9', 4).at(s.now + 190).say('capture states-nothing.bmp', 2)
         s.hold('Right', 30).tap('F8', 4).at(s.now + 190).hold('Left', 30).hold('Right', 12).tap('F9', 4).at(s.now + 190)
-        s.say('capture states-loaded.bmp', 2).hold('X', 6).tap('F8', 4).at(s.now + 40)
+        s.say('capture states-loaded.bmp', 2).hold('D', 6).tap('F8', 4).at(s.now + 40)
     elif kind == 'load':          # a state written by the other host (--seed-datas): load it and watch the continuation
         s.at(60).tap('F9', 4).at(s.now + 190)
         for shot in range(4):
@@ -771,17 +763,16 @@ def gb_script(kind: str) -> str:
     elif kind == 'ui':
         for language in range(LANGUAGES):
             s.tap('F1', 4).say(f'capture ui-help-{language}.bmp', 2).tap('F1', 4)
-            s.tap('F2', 4).say(f'capture ui-f2-{language}-0.bmp', 2)
+            s.tap('F2', 4).say(f'capture ui-tiles-{language}.bmp', 2).tap('Return', 4).say(f'capture ui-controls-{language}.bmp', 2)
+            s.tap('Return', 4).say(f'capture ui-f2-{language}-0.bmp', 2)
             for page in range(1, 3):
                 s.tap('Right', 3).say(f'capture ui-f2-{language}-{page}.bmp', 2)
-            for _ in range(2):
-                s.tap('Left', 2)
             s.tap('F2', 4)
             s.tap('P', 4).say(f'capture ui-pause-{language}.bmp', 2).tap('F1', 4)
             s.say(f'capture ui-pause-help-{language}.bmp', 2).tap('F1', 4).tap('P', 4)
             s.tap('F7', 5)
         # rebinding: a key and a button of player 1, the combinations; Shift+F1 restarts the machine.
-        s.tap('F2', 3).tap('Down', 2).tap('Return', 3).tap('J', 3).say('capture ui-bound-key.bmp', 2)
+        s.pages().tap('Down', 2).tap('Return', 3).tap('J', 3).say('capture ui-bound-key.bmp', 2)
         s.tap('Right', 3).tap('Return', 3).say('attach 0', 3).say('button 0 leftstick 1', 2).say('button 0 leftstick 0', 4)
         s.say('capture ui-bound-pad.bmp', 2)
         s.tap('F2', 4)
@@ -803,26 +794,27 @@ def pad_scenario(name: str) -> tuple[str, list]:
     the Gamepad row of the F2 gamepad pages changes it, hot-plug, and the capture on a player without a pad.
 
     Returns the script and its probes: (iteration, expected) where a probe presses button A of a virtual
-    controller (and, for 'kb+pad', the first player's W key) and `expected` is the set of players
-    whose pad word must show it. `check_pads` reads them back from events.log."""
+    controller (and, for 'kb+pad', the first player's S key) and `expected` is the set of players
+    whose pad word must show it. `check_pads` reads them back from events.log. Use a game without a gun: in a gun game the first
+    player's A fires the gun and is left out of the pad word (28 November 2026), so every probe of player 1 reads WRONG there."""
     s, probes, shots = Script(), [], []
 
     def probe(slot, expect, key=False):
         probes.append((s.now, sorted(expect)))
         if key:
-            s.say('hold W', 0)
+            s.say('hold S', 0)
         s.say(f'button {slot} a 1', 2)
         s.say(f'button {slot} a 0', 0)
         if key:
-            s.say('release W', 0)
+            s.say('release S', 0)
         s.at(s.now + 3)
 
     def row(page_presses, *steps):
-        """F2, `page_presses` times Right (page 1 is player 1's gamepad, 3 player 2's), Up to the Gamepad row, then steps."""
-        s.tap('F2', 3)
+        """The pages of F2, `page_presses` times Right (page 1 is player 1's gamepad, 3 player 2's), Up to the Gamepad row, then steps."""
+        s.pages()
         for _ in range(page_presses):
             s.tap('Right', 3)
-        s.tap('Up', 3)
+        s.jump('Up', DEVICE_ROW_UPS)
         for step in steps:
             if step == 'capture':
                 shots.append(1)
@@ -873,7 +865,7 @@ def pad_scenario(name: str) -> tuple[str, list]:
         probe(0, [0])                                            # player 1, automatic, gets Pad One back
     elif name == 'combo':      # the quit combination is captured from the selected player's own pad only
         s.say(f'attachx 0 {PAD_A}', 4).say(f'attachx 1 {PAD_B}', 4)
-        s.tap('F2', 3).tap('Right', 3).tap('Up', 3).tap('Up', 3).tap('Up', 3)   # player 1's gamepad page, Quit row
+        s.pages().tap('Right', 3).jump('Up', QUIT_PAD_UPS)                    # player 1's gamepad page, Quit row
         s.tap('Return', 3)
         s.say('button 1 b 1', 2).say('button 1 b 0', 4)                       # player 2's pad: ignored
         shots.append(1)
@@ -912,11 +904,11 @@ def pad_scenario(name: str) -> tuple[str, list]:
         probe(1, [0]); probe(0, [])                               # Pad One is pinned to player 1 wherever it is plugged
         row(1, 'capture')
     elif name == 'capture':    # the F2 binding of a player without a pad says so
-        s.tap('F2', 3).tap('Right', 3).tap('Return', 3).say(f'capture {name}-p1.bmp', 2).tap('Escape', 3)
+        s.pages().tap('Right', 3).tap('Return', 3).say(f'capture {name}-p1.bmp', 2).tap('Escape', 3)
         s.say(f'capture {name}-p1-after.bmp', 2)
         s.tap('Right', 3).tap('Right', 3).tap('Return', 3).say(f'capture {name}-p2.bmp', 2).tap('Escape', 3).tap('F2', 4)
         s.say(f'attachx 0 {PAD_A}', 4)
-        s.tap('F2', 3).tap('Right', 3).tap('Right', 3).tap('Right', 3).tap('Return', 3).say(f'capture {name}-p2-with-pad1.bmp', 2)
+        s.pages().tap('Right', 3).tap('Right', 3).tap('Right', 3).tap('Return', 3).say(f'capture {name}-p2-with-pad1.bmp', 2)
         s.tap('Escape', 3).tap('Left', 3).tap('Left', 3).tap('Return', 3).say(f'capture {name}-p1-with-pad.bmp', 2)
         s.say('button 0 leftstick 1', 2).say('button 0 leftstick 0', 4).say(f'capture {name}-p1-bound.bmp', 2).tap('F2', 4)
     else:
@@ -1002,14 +994,11 @@ def main() -> int:
     p.add_argument('--x68', choices=('play', 'autofire', 'keyboard', 'keyrow', 'mouse', 'ui', 'states'), default='play', help='the X68000 script to write')
     p.add_argument('--shift', type=int, default=0, help='X68000: add this to every iteration (the former host presents nothing for its first frame, the kit does)')
     p.add_argument('--players', type=int, default=2); p.add_argument('--gun', action='store_true')
-    p.add_argument('--no-options-page', action='store_true', help='leave the options page of F2 alone (for hosts built before the Linux fix of game_options.h)')
     p.add_argument('--soak', type=int, default=2400, help='iterations of play between the sweeps and the menus')
-    p.add_argument('--pad-pages', choices=('row', 'skip'), default='',
-                   help="the Gamepad row of the F2 gamepad pages: 'row' for the build that has it, 'skip' to never draw those pages")
     p.add_argument('--pages', type=int, default=0, help='F2 pages (default: 2 per player, the machine page, the options)')
     args = parser.parse_args()
     if args.command == 'script' and args.family in ('sms', 'gg'):
-        args.out.write_text(sms_script(args.sms, args.family == 'gg'), encoding='ascii')
+        args.out.write_text(sms_script(args.sms, args.family == 'gg', args.gun), encoding='ascii')
         return 0
     if args.command == 'script' and args.family == 'gb':
         args.out.write_text(gb_script(args.gb), encoding='ascii')
@@ -1022,7 +1011,7 @@ def main() -> int:
         return 0
     if args.command == 'script':
         pages = args.pages or 2 * args.players + (1 if args.gun or args.family == 'cps1' else 0) + 1
-        args.out.write_text(battery(args.family, args.players, args.gun, pages, soak=args.soak, options=not args.no_options_page, pad_pages=args.pad_pages), encoding='ascii')
+        args.out.write_text(battery(args.family, args.players, args.gun, pages, soak=args.soak), encoding='ascii')
         return 0
     if args.command == 'pads':
         text, probes = pad_scenario(args.scenario)
@@ -1049,6 +1038,10 @@ def main() -> int:
     if args.command == 'run':
         code = play(args.exe.resolve(), args.script.resolve(), args.out.resolve(), args.timeout, args.env, args.seed_states, args.seed_datas, args.arg)
         print('exit', code)
+        short = ended_early(args.script.resolve(), args.out.resolve())
+        if short:
+            print(short)
+            return 4
         return 0 if code == 0 else 1
     return compare(args.a.resolve(), args.b.resolve(), tuple(args.ignore_events), tuple(args.ignore_files))
 

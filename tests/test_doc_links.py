@@ -13,6 +13,29 @@ class DocLinkTests(unittest.TestCase):
         report = check_links(ROOT, public=True)
         self.assertGreater(report.files, 10)
         self.assertEqual(report.broken, [])
+        self.assertEqual(report.private, [], 'a public page links to a file the public repository does not hold')
+
+    def test_a_link_from_a_public_file_to_a_local_one_fails_the_public_check(self):
+        # 4 December 2026: a reader of the public repository cannot open a local document; name it as plain text.
+        from unittest import mock
+        import contextlib
+        import io
+        import sys
+        import tools.check_doc_links as cdl
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'docs').mkdir()
+            (root / 'README.md').write_text('[public](docs/PUBLIC.md) [local](docs/LOCAL.md)\n', encoding='utf-8')
+            (root / 'docs/PUBLIC.md').write_text('# Public\n', encoding='utf-8')
+            (root / 'docs/LOCAL.md').write_text('# Local\n', encoding='utf-8')
+            with mock.patch.object(cdl, 'markdown_files', lambda root, public: [root / 'README.md']), \
+                    mock.patch('tools.prepare_publication.PUBLIC_SET', {'README.md', 'docs/PUBLIC.md'}):
+                report = cdl.check_links(root, public=True)
+                self.assertEqual((report.broken, report.private), ([], [('README.md', 'docs/LOCAL.md')]))
+                with mock.patch.object(sys, 'argv', ['check_doc_links.py', '--root', temp, '--public']), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(cdl.main(), 1)
+                self.assertIn('not public: README.md: docs/LOCAL.md', out.getvalue())
 
     def test_local_documentation_links_resolve(self):
         if not (ROOT / 'docs/PROJECT_STATE.md').exists():

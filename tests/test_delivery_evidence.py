@@ -167,7 +167,8 @@ class AdaptersAgreeTests(unittest.TestCase):
                                             'audible_frames', 'last_audible_frame'))
         _, from_x68 = self.x68000([1, 2])
         self.assertEqual(tuple(from_x68), ('frames', 'distinct_pictures', 'distinct_audio_blocks', 'distinct_ram_states',
-                                           'distinct_program_counters', 'nonblack_frames', 'nonzero_samples'))
+                                           'distinct_program_counters', 'last_picture_change_frame', 'nonblack_frames',
+                                           'nonzero_samples'))
 
 
 class PackedReplayTests(unittest.TestCase):

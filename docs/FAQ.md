@@ -103,8 +103,9 @@ contains the game, so keep it for yourself.
 
 26 machines, plus the ScummVM adventures: the [table](../README.md#console-support) has them all. Planned for 1.15.0: the Mega-CD,
 the 32X, the CD-i, Sega's System 16, 18, 24 and 32, X Board and Y Board, and Konami's 68000 boards. Several already convert games
-on my PC, but I still have to play them properly, so there is no date. The Saturn waits, and the Commodore 64 is at its first
-tests ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
+on my PC, but I still have to play them properly, so there is no date. The Saturn has started (mstan shared his private Saturn
+work with us, and a first game runs in my tests), and the Commodore 64 is at its first tests
+([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ### Can it turn any MAME game into a program?
 
@@ -167,6 +168,8 @@ PC, one inside the browser doesn't help the app). In 1.15.0 a cut download shoul
 ### A game fails or is slow. What do I send, and where?
 
 Update first: several reported games already work in the newest version, and some are [known to fail](KNOWN_FAILURES.md#the-list).
+To see what went wrong yourself, right-click the game in the list and choose **Open the conversion log**: every conversion
+keeps its whole log in `datas/logs/conversions` beside the converter (the newest 20).
 Then right-click the game and choose **Report this problem** (you see everything before it leaves), or write on
 [Discord](https://discord.gg/VZeJYfNZgz) or [GitHub](https://github.com/ArthurReboulSalze/RetroRecomp/issues). Give the exact
 version of the game, your system, what you see and the [conversion report](../CONTRIBUTING.md#reports-and-roms), plus your

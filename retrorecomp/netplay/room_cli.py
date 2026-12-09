@@ -84,7 +84,8 @@ def _parser() -> argparse.ArgumentParser:
                            '("everyone" OR-merged, "turns" one at a time); a handheld is shared, or linked ("link": one console per seat) '
                            'when the link of its profile is proven (netplay_link_seats)')
     host.add_argument('--tier', choices=TIER_MODES, default='auto',
-                      help='the tier of the match: automatic (the default: rollback when the game keeps snapshots, else delay), '
+                      help='the tier of the match: automatic (the default: rollback when the game keeps snapshots and its '
+                           'machine does not ask for delay, else delay), '
                            'or delay / rollback to force one (a check between two PCs)')
     host.add_argument('--prediction', type=int, default=DEFAULT_PREDICTION,
                       help="the rollback tier's cap: the most frames that run on a guess (1 to %d)" % control.MAX_ROLLBACK)
@@ -289,8 +290,9 @@ def main(argv: list[str], tests: bool = False) -> int:
     _netplay-room` never sets it and the command line has no flag for it."""
     args = _parser().parse_args(argv)
     if args.command == 'addresses':
-        from .lan_transport import local_addresses
-        found = local_addresses()
-        say('\n'.join(found) if found else 'no address of a local network was found on this PC')
+        from .lan_transport import local_networks
+        found = local_networks()
+        say('\n'.join(f'{item.address}  {item.adapter} ({item.kind})' if item.adapter else item.address
+                      for item in found) if found else 'no address of a local network was found on this PC')
         return 0
     return run_host(args, tests) if args.command == 'host' else run_guest(args, tests)

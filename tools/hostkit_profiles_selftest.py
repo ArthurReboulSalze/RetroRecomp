@@ -68,7 +68,7 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
     run([cmake, '-S', out, '-B', out / 'build', '-G', generator, *cmake_target_args(),
          f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}'], log=log)
     run([cmake, '--build', out / 'build', '--config', 'Release', '--parallel', '4'], log=log)
-    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
+    env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     for name in ('RETRORECOMP_HOST_TEST_FRAMES', 'RETRORECOMP_TIMING_REPORT', 'RETRORECOMP_HOST_TEST_NO_AUDIO',
                  'RETRORECOMP_HOST_TEST_FILTER', 'RETRO_RECOMP_SETTINGS', 'RETRORECOMP_NETPLAY_PIPE'):
         env.pop(name, None)
@@ -79,8 +79,35 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
     result = subprocess.run([str(executable)], cwd=out, env=env, capture_output=True, text=True, timeout=timeout,
                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
     seconds = time.perf_counter() - started
+    problems = copy_problems(executable.parent / 'datas')
     shutil.rmtree(executable.parent / 'datas', ignore_errors=True)
-    return result.returncode, result.stdout + result.stderr, seconds
+    output = result.stdout + result.stderr + ''.join(f'\nFAIL copy: {problem}' for problem in problems)
+    return result.returncode or (1 if problems else 0), output, seconds
+
+
+def copy_problems(datas: Path) -> list[str]:
+    """The copies the game's F2 switch made (datas/copy-made-N.ini, from copy-base-N.ini) against the converter's own copy of the
+    same base file (game_profiles.profile_text): the same body, unit for unit, in the same encoding; only the header differs (the
+    game writes schema, enabled and created_by). An empty list: they agree."""
+    from retrorecomp import game_profiles
+    problems, pairs = [], sorted(datas.glob('copy-base-*.ini'))
+    if not pairs:
+        return ['no copy was left to compare']
+    for source in pairs:
+        made = source.with_name(source.name.replace('copy-base-', 'copy-made-'))
+        if not made.is_file():
+            problems.append(f'{made.name} missing')
+            continue
+        text, encoding = game_profiles._decode(source.read_bytes())
+        game_text, game_encoding = game_profiles._decode(made.read_bytes())
+        newline = '\r\n' if '\r\n' in text or (not text and os.name == 'nt') else '\n'
+        header = newline.join(('[Retro-Recomp.Profile]', 'schema=1', 'enabled=1', 'created_by=game', '')) + newline
+        expected = header + game_profiles.strip_base_only(text)
+        if game_encoding != encoding:
+            problems.append(f'{made.name}: {game_encoding}, the base file is {encoding}')
+        elif game_text != expected:
+            problems.append(f'{made.name}: {game_text!r} != {expected!r}')
+    return problems
 
 
 def main() -> int:

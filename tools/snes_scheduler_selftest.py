@@ -88,8 +88,10 @@ def main():
         # allowed. The old interrupt loop ran to its step cap instead.
         lines = 312 if pal else 262
         expected = 225 * 1364 + 39 * lines * 1364
+        if not pal:
+            expected -= 19 * 4           # line 240 of an NTSC console's odd fields is 4 clocks short: 19 of these 39
         if name=='overscan-busy-switch':expected+=15*1364
-        assert abs(native['master_cycles'] - expected) < 64, (name, native['master_cycles'], expected)
+        assert 0 <= native['master_cycles'] - expected < 64, (name, native['master_cycles'], expected)
         # None of these authored cartridges reads or writes an APU port.
         # Its independent clock must still run for every completed frame,
         # including time parked in WAI, from power-on rather than first I/O.

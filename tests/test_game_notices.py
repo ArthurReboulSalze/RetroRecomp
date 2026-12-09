@@ -20,14 +20,21 @@ UPSTREAM_NOTICES = {
     'm68k-recomp-core': ('licenses/segagenesisrecomp.md',),      # the page holds the submodule's terms too
     'snesrecomp': ('licenses/snesrecomp.md',),
     'pcenginerecomp': ('licenses/pcenginerecomp.md',),
-    'libchdr': ('licenses/libchdr.md',),
+    'libchdr': ('licenses/libchdr.md', 'licenses/disc-decoders.md'),       # the CD-i and the Mega-CD compile two of its decoders alone
     'beetle-psx-libretro': ('licenses/beetle-psx.md',),
     'Vulkan-Headers': ('licenses/beetle-psx.md',),                # the page holds Khronos's MIT terms too
-    # Geolith's own BSD terms cover the Neo Geo machine; the CPS family and the X68000 compile only its Musashi copy.
-    'geolith-libretro': ('licenses/geolith.md', 'licenses/musashi.md'),
+    # Geolith's own BSD terms cover the Neo Geo machine; the CPS family and the X68000 compile only its Musashi copy, with the Z80 beside it
+    # (superzazu's, MIT, its own page); the Sega System 32 has no 68000 and compiles that Z80 alone.
+    'geolith-libretro': ('licenses/geolith.md', 'licenses/musashi.md', 'licenses/superzazu-z80.md'),
     'lithogen': ('licenses/lithogen.md',),
-    'ymfm': ('licenses/cps1-ymfm.md',),
-    'mame': ('licenses/cps1-machine.md',),
+    'cdipc': ('licenses/cdipc.md',),
+    'segagenesisrecomp-cd': ('licenses/segacdrecomp.md',), 'm68k-recomp-core-cd': ('licenses/segacdrecomp.md',),
+    'segacdrecomp': ('licenses/segacdrecomp.md',),              # the page holds the terms of the Genesis engine and cores it pins, and of ares
+    'sh2-recomp-core': ('licenses/sh2-recomp-core.md',),         # the SH-2 of the Sega 32X (in development)
+    'ares-s32x': ('licenses/s32x-machine.md',), 'mame-s32x': ('licenses/s32x-machine.md',), 'chaotix-recompiled': ('licenses/s32x-machine.md',),
+    'ymfm': ('licenses/cps1-ymfm.md', 'licenses/sega-arcade.md'),
+    'mame': ('licenses/cps1-machine.md', 'licenses/konami-machine.md', 'licenses/konami-gx400.md', 'licenses/sega-system16.md', 'licenses/sega-xboard.md', 'licenses/sega-yboard.md', 'licenses/sega-system24.md'),
+    'mame-sys32': ('licenses/sys32-mame.md',),                  # the Sega System 32 (in development): its catalogue, its board model and the V60 core
     'gbarecomp': ('licenses/gbarecomp.md',),
     'arm-recomp-core': ('licenses/gbarecomp.md',),               # the page holds the submodule's MIT terms too
     'px68k': ('licenses/x68000-machine.md',),
@@ -51,6 +58,7 @@ NOT_COMPILED = {
     ('md', 'rbengine'): 'a submodule of the engine that only upstream\'s own tests link',
     ('x68', 'px68k-libretro'): 'the private GPL comparison mode: nothing is compiled or shipped',
     ('atarist', 'segagenesisrecomp'): 'the generator\'s 68000 decoder runs at conversion time; the bodies are Hatari\'s handlers',
+    ('cdi', 'm68k-recomp-core-scc68070'): 'four rules of the search for code, written again in the converter (licenses/m68k-recomp-core-scc68070.md)',
     ('atarist', 'm68k-recomp-core'): 'the generator\'s 68000 decoder runs at conversion time; the bodies are Hatari\'s handlers',
 }
 

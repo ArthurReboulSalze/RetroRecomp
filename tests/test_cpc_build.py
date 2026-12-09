@@ -77,12 +77,12 @@ class BuildTests(unittest.TestCase):
         adapter = (ASSETS / 'native' / 'hostkit' / 'adapters' / 'rrhk_cpc.inc').read_text(encoding='utf-8')
         self.assertIn('static bool c_stereo;', adapter)                     # false: the built-in speaker's mono
         self.assertIn('stereo[2 * i] = stereo[2 * i + 1] = mono;', adapter)
-        # The row and its two values are RrhkText rows (rrhk_text.h), read in the game language: tests/test_hostkit_text.py checks
-        # every row of every adapter has the five languages, ASCII.
-        for row in ('c_sound_row', 'c_sound_mono', 'c_sound_stereo'):
-            self.assertIn(f'static const RrhkText {row} = {{', adapter)
-        self.assertIn('rrhk_text(&c_sound_row), c_sound_value()', adapter)
-        self.assertIn('#include "hostkit/adapters/rrhk_text.h"', adapter)
+        # The row and its two values are in the CPC's own word table (runtime:cpc, native/hostkit/words/cpc.inc, registered by
+        # the adapter), so in the five languages (tests/test_languages.py).
+        catalogue = (ASSETS / 'native' / 'hostkit' / 'words' / 'cpc.inc').read_text(encoding='ascii')
+        for text in ('Sound: %s', 'mono (built-in speaker)', 'stereo (headphone jack)'):
+            self.assertIn(f'"{text}"', adapter)
+            self.assertIn(f'{{"{text}",', catalogue)
         self.assertIn('t->option_rows = c_option_rows; t->key_event = c_key_event;', adapter)
 
     def test_the_players_resources_and_its_game_header(self):

@@ -117,9 +117,9 @@ def play_environment(game, profile=None, headless=False) -> tuple[dict, str | No
     if game is None:
         environment = dict(os.environ)
         environment.pop(game_profiles.ENV, None)
+        environment.pop(game_profiles.SHARED_ENV, None)
     else:
-        asked = game if profile is None else dataclasses.replace(game, custom_settings=bool(profile))
-        environment = game_profiles.launch_environment(asked)
+        environment = game_profiles.launch_environment(game, profile=profile)
     if headless:
         environment.update(HEADLESS_ENVIRONMENT)
     return environment, environment.get(game_profiles.ENV)
@@ -147,6 +147,9 @@ def cmd_play(args, popen=subprocess.Popen) -> int:
     if args.profile and (game is None or not game_profiles.supported(game) or not game_profiles.has_profile(game.executable)):
         return cli.fail(args, 'play', cli.REFUSED, 'this game has no custom-settings profile: `profile GAME enable` makes one.')
     environment, profile_name = play_environment(game, args.profile, args.headless)
+    if not args.headless:
+        from .device_settings import share_devices
+        share_devices(path)
     log = new_game_log(path)           # what the game says (datas/logs/games), kept small; None: nowhere
     output = open(log, 'wb') if log is not None else subprocess.DEVNULL
     try:
@@ -286,22 +289,54 @@ def covers_apply(args, chosen) -> int:
 
 # ---- sync --------------------------------------------------------------------------------------------------------------
 
+SYNC_EVERY = 5.0        # seconds between two lines of one step of the base's update
+
+
+def base_steps(say):
+    """The steps of the base's update (`online.update_base`) as the window's own sentences, in English: one line when a step
+    begins, one when it ends and at most one every SYNC_EVERY seconds between."""
+    import time
+    from .i18n import tr
+    from .shared_batch import BASE_STEPS, plan_line, step_figures
+    last = {'stage': None, 'at': 0.0}
+
+    def progress(stage, done, total):
+        english = lambda key, **values: tr(key, 'en', **values).replace('\u2026', '...')     # a console may lack the character
+        if stage == 'base_plan':
+            say(plan_line(done, total, english))
+        elif stage in BASE_STEPS:
+            now = time.monotonic()
+            if stage == last['stage'] and done < total and now - last['at'] < SYNC_EVERY:
+                return
+            last.update(stage=stage, at=now)
+            say(english('prep_' + stage, **step_figures(stage, done, total)))
+    return progress
+
+
 def cmd_sync(args, sync=None) -> int:
     from . import base_sync
+    from .i18n import tr
+    from .knowledge_exchange import base_facts
+    from .shared_batch import update_problem
     inventory, preferences = load_inventory(False)
     say = cli.log_line(args)
     record = (sync or base_sync.sync)(inventory, preferences, threading.Event(), send=not args.no_send,
                                       say=lambda step: say({'base': 'Updating the shared base...',
                                                             'collect': 'Counting what can be sent...',
-                                                            'send': 'Sending...'}[step]))
+                                                            'send': 'Sending...'}[step]), progress=base_steps(say))
     base = record.get('base') or {}
     result = {'base_version': base.get('version'), 'base_previous': base.get('previous'),
               'base_downloaded_bytes': base.get('downloaded_bytes', 0), 'base_error': base.get('error'),
+              'base_needed_bytes': base.get('needed_bytes'), 'base_free_bytes': base.get('free_bytes'),      # with the error 'room'
+              # with 'host' (the file's host) and 'offline' (the service); the two sizes when a file was on its way
+              'base_host': base.get('host'), 'base_received_bytes': base.get('received_bytes'), 'base_file_bytes': base.get('file_bytes'),
+              'base_store': base_facts()['store'],
               'signed_in': record['signed_in'], 'sign_in_needed': record['sign_in_needed'],
               'pending_games': record['pending_games'], 'sent': record['sent'], 'error': record['error']}
 
     def text(r):
-        lines = [f"Shared base: version {r['base_version']}" if not r['base_error'] else f"Shared base: {r['base_error']}"]
+        problem = update_problem(base, lambda key, **values: tr(key, 'en', **values)) or r['base_error']
+        lines = [f"Shared base: version {r['base_version']}" if not r['base_error'] else f"Shared base: {problem}"]
         if r['sign_in_needed']:
             lines.append('Not signed in: sending needs a sign-in (Knowledge menu in the window); the base is up to date.')
         elif r['sent'] is not None:

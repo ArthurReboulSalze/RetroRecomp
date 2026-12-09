@@ -28,7 +28,7 @@ Metal Combat, Bazooka Blitzkrieg, X Zone and Tin Star. Catalogue recognition
 does not mean these additional ROMs have been gameplay-tested. Every gun sits on controller port 2; the standard
 controller remains on port 1.
 
-**Mega Drive Konami Justifier** (28 November 2026): checked on one cartridge, Lethal Enforcers (USA, CRC32 CA2BF99D), headless with a
+**Mega Drive Konami Justifier** (28 November 2026): checked on one cartridge, Lethal Enforcers (the European dump, CRC32 CA2BF99D, long called USA here), headless with a
 scripted aim given to the core. The conversion is 100 % native on its demo and play routes. In "2 PLAYERS GUN & GUN" each gun's shot
 lands on its aim to the pixel (two points each, from the game's own hit spark), each player scores, the native and
 reference runs of the same two-gun script match, and a save state taken in the middle gives the same picture and counters.
@@ -39,6 +39,18 @@ instructions interpreted in 3,300 frames). Nobody has played it by hand, and no 
 entry (`pointer_input(player, ...)`, HOST_KIT D37), so alone it is the second pad's stick or a second mouse. The core has
 no plug switch: a second gun that is never aimed answers exactly as an unplugged one (buttons released, no light). The
 multiplayer wiring of the two guns belongs to the multiplayer work.
+
+**Regional dumps** (3 December 2026). The Mega Drive catalogue knows a cartridge by its CRC32 under any file name: Lethal Enforcers (Europe, USA, Japan, a prototype), Lethal Enforcers II (Europe, USA), T2
+(World, Japan, a prototype) and Body Count (Europe, Brazil, five prototypes), from MAME 0.289's list. Before, the dumps other than the one tried were known by their file name only.
+Only the one that was tried is tried: the sensor's offsets of the others are taken to be the same. Gunfight 3 in 1 (Taiwan), Death Caliber and Deer Hunter (Russia) read a gun or a mouse nobody has described: no gun.
+
+**The Menacer's scale and offset, measured** (3 December 2026, Menacer 6-Game Cartridge, CRC32 936B85F7, a real conversion with scripted aims, headless). In « Pest Control » a round light follows the gun. With
+no scale at all (320 of 320) its centre was read for aims 2 dots apart across the picture, which gives the light's place for 120 places of the H counter; then every scale from 280 to 300 and every offset
+from 70 to 95 was tried on aims from 40 to 280. The best pair is **289 of 320 and an offset of 82 (`$52`)**: mean error 0.0, 1.2 dots on the average (root mean square), 3 at worst, where the light moves by steps of one to
+four dots. 288 cannot be told from it (1.2, worst 3, mean -0.5); 290, the notes' number, is a little worse (1.4, worst 4, mean +0.6). Down the picture the light is one line above the aim. So the code keeps 289,
+now as our measure. The same sensor's answer was not compared with a console, and T2 and Body Count were not measured.
+
+**Mega-CD**: the same model, by the disc's header number ([MEGACD.md](MEGACD.md)).
 
 ## Super Nintendo Konami Justifier (one or two guns)
 
@@ -76,8 +88,9 @@ picture reloads. Nobody has played it by hand, and the window's mouse path was n
 Move the mouse to aim and left-click to fire. A small red cross is the default.
 The cross uses two display-pixel-wide strokes on both 16-bit profiles.
 The gun page of F2, after the four control pages, holds the gun settings; F5
-no longer opens them. Choose cross or dot, size 1–12, and red, white or pure
-green (Enter/A or + next, - previous). The overlay is drawn after
+no longer opens them. Choose cross, dot or hidden, size 1–12, and red, white or pure
+green (Enter/A or + next, - previous). A real light gun that acts as a mouse, its border and two such guns:
+[CONTROLS.md](CONTROLS.md#real-light-guns). The overlay is drawn after
 the game and scanlines, without changing the console framebuffer. Mouse
 coordinates follow the actual game rectangle in windowed, integer fullscreen,
 fractional fullscreen and HiDPI modes. Bars outside that rectangle are offscreen.
@@ -171,12 +184,15 @@ documentation and original implementation sources were consulted for protocol
 facts; no external emulator gun implementation was copied:
 
 - [Eke-Eke's Mega Drive lightgun hardware notes](https://gendev.spritesmind.net/mirrors/eke/gen_lightgun.pdf):
-  Menacer/Justifier pins, supported games, counters and game offsets.
+  Menacer/Justifier pins, supported games, counters and game offsets. **The Mega Drive catalogue's offsets are the ones these notes give** (H counter `$52` for the Menacer
+  cartridge, `$84` for T2, `$44` for Body Count, `$18` for Lethal Enforcers II; 8 lines for T2, 16 for Body Count), looked up on 3 December 2026 in the history of release 0.20.0.
+  The Menacer cartridge's is also measured by us (below); the other three are not.
 - [fullsnes, SNES controllers: Konami Justifier](https://problemkaputt.de/fullsnes.htm) and the
   [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers): the Super Nintendo Justifier's serial
   word, gun selection and latch line; [bsnes](https://github.com/bsnes-emu/bsnes) consulted for its behaviour only.
 - [Genesis Plus GX lightgun implementation](https://github.com/ekeeke/Genesis-Plus-GX/blob/master/core/input_hw/lightgun.c):
-  comparison of documented Menacer counter conversion.
+  comparison of documented Menacer counter conversion, for facts only: its terms are noncommercial and no code was copied. One number was its own, the Menacer's 289 dots of 320 on the Mega Drive (the
+  notes above say 290): **it is now our measure** (below). The Mega-CD's numbers are measured by us ([MEGACD.md](MEGACD.md)).
 - [Super Famicom controller documentation](https://wiki.superfamicom.org/controllers):
   Scope serial data, auto-read, one-shot buttons and latch line.
 - [Super Famicom register documentation](https://wiki.superfamicom.org/registers):

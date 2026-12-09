@@ -26,8 +26,9 @@ bool mbL = false, mbR = false;
 
 typedef struct { uint16_t key; uint8_t code; } KeyCode;
 
-/* Host key -> X68000 scan code. Order matters: duplicates (two entries for
- * the 0 key, BREAK/PAUSE, both SHIFT/CTRL/ALT keys) each emit their code. */
+/* Host key -> X68000 scan code. Order matters: duplicates (BREAK/PAUSE, both
+ * SHIFT/CTRL/ALT keys) each emit their code. The 0 key is 0x0b alone: the
+ * key "_" (0x34) has its own host key, where specification 3.2 gave 0 both. */
 static const KeyCode main_keys[] = {
    {RETROK_ESCAPE, 0x01}, {RETROK_1, 0x02}, {RETROK_2, 0x03}, {RETROK_3, 0x04},
    {RETROK_4, 0x05}, {RETROK_5, 0x06}, {RETROK_6, 0x07}, {RETROK_7, 0x08},
@@ -43,7 +44,7 @@ static const KeyCode main_keys[] = {
    {RETROK_RIGHTBRACKET, 0x29},
    {RETROK_z, 0x2a}, {RETROK_x, 0x2b}, {RETROK_c, 0x2c}, {RETROK_v, 0x2d},
    {RETROK_b, 0x2e}, {RETROK_n, 0x2f}, {RETROK_m, 0x30}, {RETROK_COMMA, 0x31},
-   {RETROK_PERIOD, 0x32}, {RETROK_SLASH, 0x33}, {RETROK_0, 0x34},
+   {RETROK_PERIOD, 0x32}, {RETROK_SLASH, 0x33}, {RETROK_UNDERSCORE, 0x34},
    {RETROK_SPACE, 0x35}, {RETROK_HOME, 0x36}, {RETROK_DELETE, 0x37},
    {RETROK_PAGEDOWN, 0x38}, {RETROK_PAGEUP, 0x39}, {RETROK_END, 0x3a},
    {RETROK_LEFT, 0x3b}, {RETROK_UP, 0x3c}, {RETROK_RIGHT, 0x3d}, {RETROK_DOWN, 0x3e},
@@ -58,6 +59,10 @@ static const KeyCode main_keys[] = {
    {RETROK_F1, 0x63}, {RETROK_F2, 0x64}, {RETROK_F3, 0x65}, {RETROK_F4, 0x66},
    {RETROK_F5, 0x67}, {RETROK_F6, 0x68}, {RETROK_F7, 0x69}, {RETROK_F8, 0x6a},
    {RETROK_F9, 0x6b}, {RETROK_F10, 0x6c},
+   /* XF1 to XF5 without COMPOSE, which stops every other key while held: host
+    * keys no X68000 key used, below the 320 the frame reads. */
+   {RETROK_F13, 0x55}, {RETROK_F14, 0x56}, {RETROK_F15, 0x57},
+   {RETROK_MODE, 0x58}, {RETROK_MENU, 0x59},
    {RETROK_LSHIFT, 0x70}, {RETROK_RSHIFT, 0x70}, {RETROK_LCTRL, 0x71},
    {RETROK_RCTRL, 0x71}, {RETROK_LSUPER, 0x72}, {RETROK_RSUPER, 0x73},
    {RETROK_LALT, 0x72}, {RETROK_RALT, 0x73}

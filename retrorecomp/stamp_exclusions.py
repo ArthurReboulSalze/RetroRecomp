@@ -17,10 +17,13 @@ NOT_INPUTS = (
     # and is already in the game key (the disc's digest) and in the packed game's bytes; listed as a game input it moved the
     # PlayStation's simulation identity (its engine files) without changing any game.
     'native/chd_sectors/chd_sectors.c',
+    'native/disc_pack_checks.c',                    # tools/disc_pack_selftest.py: prints what the pack reader reads, never in a game
     'assets/Retro-Recomp-banner.png', 'assets/Retro-Recomp-consoles.png',
     'assets/RetroRecomp-UI-JP.otf', 'assets/RetroRecomp-UI-SC.otf', 'assets/RetroRecomp-Mono.ttf', 'assets/board-',
     # Discord's white symbol on the toolbar's Discord button (gui_icons.discord_picture): read by the interface only.
     'assets/discord-symbol-white.png',
+    # The start-up picture's cartridge and wordmark (splash.startup_picture, tools/prepare_logo.py --splash): read by the interface only.
+    'assets/Retro-Recomp-splash.png',
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
     # The window's conversion time estimates (time_estimates.py): read by the interface only.
     'assets/conversion-times.json',
@@ -41,11 +44,18 @@ NOT_INPUTS = (
     'licenses/SingleStepTests-sm83.md', 'licenses/SingleStepTests-huc6280.md',
     # The m68k-recomp-core author's permission for the Atari ST (13 Nov 2026): a document of the repository, embedded in no game.
     'licenses/m68k-recomp-core-atari-st-permission.md',
+    # The notice of four rules of the CD-i's converter: embedded in no game.
+    'licenses/m68k-recomp-core-scc68070.md',
+    # tools/cdi_translate_selftest.py: the checking build of the CD-i's translated regions, never in a game.
+    'native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc',
     # Developer harnesses (tools/cps1_vector_selftest.py, tools/cps1_z80_vector_selftest.py, tools/neogeo_vector_selftest.py,
     # tools/neogeo_z80_vector_selftest.py, tools/cps1_kabuki_selftest.py, tools/cps1_eeprom_selftest.py, tools/cps1_qsound_selftest.py,
     # tools/cps1_persistence_selftest.py, tools/x68000_vector_selftest.py, tools/gameboy_sm83_vector_selftest.py, tools/pce_huc6280_vector_selftest.py, tools/pce_huc6280_native_vector_selftest.py): never built
     # into a game, so they move no stamp.
     'native/cps1_vector_checks.c', 'native/cps1_z80_vector_checks.c', 'native/neogeo_vector_checks.c',
+    # tools/xboard_chips_selftest.py and tools/sega_math_selftest.py: hand-worked values of the chips; tools/sega_cabinet_probe.py: the headless runner; never in a game
+    'native/sega_xboard_chip_checks.c', 'native/sega_math_checks.c', 'native/sega_cabinet_probe.c', 'native/sega_yboard_chip_checks.c',
+    'native/m68000_board_checks.c', 'native/m68000_board_forms_checks.c',       # tools/m68000_boards_selftest.py: authored order programs, every form; never in a game
     'native/neogeo_z80_vector_checks.c', 'native/cps1_kabuki_checks.c',
     'native/cps1_eeprom_checks.c', 'native/cps1_qsound_checks.c', 'native/cps1_persistence_checks.c',
     'native/x68000_vector_checks.c', 'native/gb_sm83_vector_checks.c', 'native/pce_huc6280_vector_checks.cpp',
@@ -56,6 +66,13 @@ NOT_INPUTS = (
     # The box filter of the sound chips (levels over guest cycles to samples): its header is the group `shares:audio_box` (the SG-1000 is the
     # first machine to build with it). tools/audio_box_selftest.py builds its checks, never in a game.
     'native/audio_box_checks.c',
+    # The checks of the arcade boards' neutral chips (tools/upd7759_selftest.py, sega_chips_selftest.py, ym_opn_selftest.py), never in a game.
+    'native/upd7759_checks.c', 'native/sega_chip_checks.c', 'native/ym_opn_checks.cpp', 'native/sega_protection_checks.c',
+    # tools/sega16_selftest.py and tools/sys16_probe.py: the checks of the mapper and of the picture, and the reference program, never in a game
+    'native/sega16_checks.c', 'native/sys16_probe.c', 'native/sys16_probe_guns.h',
+    'native/arcade_player/arcade_saves_checks.c',    # tools/arcade_saves_selftest.py: the cabinet's save file with a stand-in board
+    'native/arcade_player_checks.c',                # tools/arcade_player_selftest.py: the core of the shared arcade player with a made-up board, never in a game
+    'native/z80_board_checks.c',                    # tools/z80_boards_selftest.py: the checks of the boards' sound Z80, never in a game
     # tools/crt_look_selftest.py: the checks of the CRT and LCD looks (HOST_KIT D35; their code is in scanlines.h and scanline_sdl.h),
     # never in a game.
     'native/crt_look_checks.c',
@@ -71,6 +88,16 @@ NOT_INPUTS = (
     'native/z80_costs_emit.c', 'native/z80_costs_checks.c',   # tools/z80_costs_selftest.py: a machine's instruction costs, emitter against reference, never in a game
     # tools/upd765_selftest.py and tools/cpc_hardware_selftest.py: the Amstrad CPC's chip checks, never in a game.
     'native/upd765/upd765_checks.c', 'native/cpc_machine/cpc_hardware_checks.c',
+    # The Sega System 32's development programs: the V60's checks (tools/sys32_v60_selftest.py) and the headless runner (tools/sys32_probe.py).
+    'native/sys32_machine/sys32_v60_checks.cpp', 'native/sys32_machine/sys32_probe.c',
+    'native/konami_machine/konami_probe.c',         # tools/konami_mame_compare.py: the board without a window, never in a game
+    'native/konami_machine/konami_chip_checks.c',   # tools/konami_chips_selftest.py: the Konami chips on authored data, never in a game
+    'native/gx400_machine/gx400_chip_checks.c',     # tools/gx400_chips_selftest.py: the VLM5030 and the picture of the GX400 boards on authored data, never in a game
+    # The SH-2 chain's self-test (tools/sh2_chain_selftest.py): the checks and the decoder dump, never in a game
+    'native/sh2_chain/sh2_chain_checks.c',
+    'native/sh2_chain/sh2_decode_dump.c',
+    'native/sh2_chain/sh2_onchip_checks.c',
+    'native/s32x_machine/s32x_board_checks.c',      # tools/s32x_board_selftest.py: the adapter on an authored cartridge, never in a game
     'native/z80_learned_set_checks.c',   # tools/z80_learn_cap_selftest.py: the learned-window set has no bound, never in a game
     # Developer harnesses that no game build compiles (they were game inputs of every machine): the banked CPU's differential
     # vectors (tools/banked_vector_selftest.py), the pixel paths against their references (tools/pixel_optimization_selftest.py),
@@ -102,6 +129,8 @@ NOT_INPUTS = (
     'native/amiga_machine/amiga_display_checks.cpp',
     # tools/amiga_rollback_selftest.py (a multiplayer session's in-process snapshot on an authored slave): the same, a check, never in a game.
     'native/amiga_machine/amiga_rollback_checks.cpp',
+    # tools/amiga_cd32_pad_selftest.py (the CD32 pad's seven buttons read through an authored slave): the same, a check, never in a game.
+    'native/amiga_machine/amiga_cd32_pad_checks.cpp',
     # Stage 7's bus model in shadow (after 1.7.3): compiled into the display self-test and, on request (RR_AMIGA_SHADOW, off by default),
     # into a private reference player; never into a game while it controls nothing. It joins the Amiga's game files when it takes control.
     'native/amiga_machine/amiga_bus.h', 'native/amiga_machine/amiga_bus.cpp',

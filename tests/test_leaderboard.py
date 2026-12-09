@@ -10,7 +10,7 @@ import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
-from retrorecomp import online
+from retrorecomp import online, online_board
 from retrorecomp.gui import Application
 from retrorecomp.gui_leaderboard import board_messages, next_place, podium_paths
 from tests.tk_cleanup import release_tk
@@ -56,7 +56,9 @@ class BoardPortraits(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         for patcher in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://retro-recomp.com'}),
-                        patch('retrorecomp.online._account_path', return_value=self.folder / 'account.json')):
+                        patch('retrorecomp.online._account_path', return_value=self.folder / 'account.json'),
+                        patch('retrorecomp.online_account._account_path', return_value=self.folder / 'account.json'),
+                        patch('retrorecomp.online_board._account_path', return_value=self.folder / 'account.json')):
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -162,6 +164,89 @@ class LoadingTheBoard(unittest.TestCase):
             messages = list(board_messages('all', lambda exc: 'offline'))
         self.assertEqual(messages, [('board', (None, 'offline', {}), {})])
         portrait.assert_not_called()
+
+
+class KeptBoard(unittest.TestCase):
+    """The last board shows at once, with its date, while the fresh one loads (2 December 2026: a line that loses packets)."""
+
+    def setUp(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for item in (patch('retrorecomp.paths.data_directory', return_value=folder),
+                     patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'http://127.0.0.1:9'})):     # nothing answers there
+            self.enterContext(item)
+
+    def fetch(self, period='all', **fields):
+        answer = {'entries': [entry for entry, _ in rows(900, 800, 700)], 'you': {'rank': 4, 'total': 12}, **fields}
+        with patch.object(online_board, '_call', return_value=(200, answer)), patch.object(online_board.time, 'time', return_value=1764700000.9):
+            return online.board(period)
+
+    def test_the_public_part_is_kept_by_period_and_by_service_never_the_players_own(self):
+        self.assertIsNone(online.kept_board())
+        board = self.fetch()
+        self.assertEqual(online.kept_board(), ({'entries': board['entries']}, 1764700000))
+        self.assertIsNone(online.kept_board('month'))
+        self.fetch('month')
+        self.assertIsNotNone(online.kept_board('month'))
+        with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://elsewhere.example'}):
+            self.assertIsNone(online.kept_board())
+        online._board_path('all').write_text('{damaged', encoding='utf-8')
+        self.assertIsNone(online.kept_board())
+
+    def test_a_preview_or_an_empty_board_is_not_kept(self):
+        self.fetch(demo=True)
+        self.fetch(entries=[])
+        self.assertIsNone(online.kept_board())
+
+    def test_the_kept_board_comes_before_any_request_then_the_fresh_one_or_one_calm_word(self):
+        kept = {'entries': self.fetch()['entries']}
+        with patch('retrorecomp.online.board', return_value={'entries': []}) as fresh, \
+                patch('retrorecomp.online.shop', return_value={}):
+            messages = board_messages('all', str)
+            self.assertEqual(next(messages), ('kept', (kept, 1764700000, {}), {}))
+            fresh.assert_not_called()
+            self.assertEqual(next(messages)[0], 'board')
+        with patch('retrorecomp.online.board', side_effect=online.ServiceConnectionError()):
+            self.assertEqual([message[0] for message in board_messages('all', str)], ['kept', 'stale'])
+
+    def test_the_window_keeps_the_last_board_and_says_its_date(self):
+        import threading
+        import time
+        from retrorecomp.gui_leaderboard import board_date
+        from tools.gui_patching import keep_window_data_in, patch_gui
+        release_tk(self)
+        keep_window_data_in(self, online._account_path().parent)
+        self.fetch()
+        for name in ('fetch_announcement', 'refresh_player', 'quiet_refresh_collection', 'refresh_first_use', 'enable_drops'):
+            self.enterContext(patch.object(Application, name))
+        try:
+            root = tk.Tk()
+        except tk.TclError as error:
+            self.skipTest(str(error))
+        self.addCleanup(root.destroy)
+        with patch_gui('load_preferences', return_value={'language': 'en', 'startup_update_check': False}):
+            app = Application(root)
+        gate = threading.Event()
+
+        def board(period):
+            gate.wait(10)
+            raise online.ServiceConnectionError()
+        date = board_date(1764700000)
+        with patch('retrorecomp.online.board', side_effect=board), patch('retrorecomp.gui_leaderboard.SENDING_AVAILABLE', True):
+            app.show_leaderboard()
+            window = app.board_window
+            self.addCleanup(gate.set)
+
+            def wait(text):
+                until = time.monotonic() + 10
+                while window.board_note.cget('text') != text and time.monotonic() < until:
+                    root.update()
+                    time.sleep(0.01)
+                self.assertEqual(window.board_note.cget('text'), text)
+                self.assertEqual(len(window.board_table.rows), 3)
+            wait(f'Board of {date}. Loading the latest one…')
+            gate.set()
+            wait(f'The latest board could not be loaded: this is the one of {date}.')
+        window.destroy()
 
 
 class PodiumFrames(unittest.TestCase):
@@ -509,6 +594,48 @@ class RulesPanel(unittest.TestCase):
 class SimpleEvent:
     def __init__(self, widget):
         self.widget = widget
+
+
+
+class UnsharedNumbers(OnACanvas):
+    """Arthur, 7 December 2026: a player who does not share their numbers (the service sends numbers = false and 0 games) shows
+    « – » in the Games column, with a « Not shared » hint; a sharer's real 0 stays 0."""
+
+    def test_a_dash_for_an_unshared_player_and_a_zero_for_a_sharer(self):
+        board = rows(900, 800)
+        board[0][0].update(games=0, numbers=True)          # shares, converted nothing yet
+        board[1][0].update(games=0, numbers=False)         # does not share: the service forced 0
+        self.app.draw_board_rows(self.canvas, board, 760, 'P1', {})
+        dashes = self.texts('board_unshared')
+        self.assertEqual(dashes, ['–'])
+        texts = [self.canvas.itemcget(item, 'text') for item in self.canvas.find_all() if self.canvas.type(item) == 'text']
+        self.assertEqual(texts.count('–'), 1)
+        self.assertIn(self.app.count_text(0), texts)                       # the sharer's 0
+        hint = self.canvas.tag_bind('board_unshared', '<Enter>')
+        self.assertTrue(hint)                                              # the hint
+        self.assertEqual(self.app.tr('board_not_shared'), 'Non partagé')
+        self.app.draw_board_rows(self.canvas, board, 760, 'P1', {})        # drawn again: one hint, not two
+        self.assertEqual(self.canvas.tag_bind('board_unshared', '<Enter>'), hint)
+
+
+    def test_the_hint_shows_under_the_hovered_row_of_a_scrolled_board(self):
+        board = rows(*range(990, 890, -10))                 # ten rows, two non-sharers far apart
+        for index in (1, 8):
+            board[index][0].update(games=0, numbers=False)
+        self.canvas.configure(height=120)
+        self.canvas.pack()
+        self.root.update()
+        self.app.draw_board_rows(self.canvas, board, 760, 'P1', {})
+        self.canvas.yview_moveto(0.5)                        # scrolled: the second non-sharer in view
+        self.root.update()
+        dashes = [item for item in self.canvas.find_withtag('board_unshared') if self.canvas.type(item) == 'text']
+        self.assertEqual(len(dashes), 2)
+        tip, real = self.canvas._unshared_hint, self.canvas.find_withtag
+        with patch.object(self.canvas, 'find_withtag', side_effect=lambda tag: (dashes[1],) if tag == 'current' else real(tag)):
+            left, top, height = tip.anchor()
+        box = self.canvas.bbox(dashes[1])
+        self.assertEqual(top, round(self.canvas.winfo_rooty() + box[1] - self.canvas.canvasy(0)))   # that row, where it shows
+        self.assertLess(height, 30)                                                                    # one row, not the union
 
 
 if __name__ == '__main__':

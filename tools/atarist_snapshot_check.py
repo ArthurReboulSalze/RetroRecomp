@@ -110,7 +110,8 @@ target_compile_options(checks PRIVATE -O2 -g -fno-fast-math)
     return build_executable(folder / 'build', 'checks')
 
 
-def run_one(driver: Path, name: str, image: bytes, frames: int, disk: bytes | None, events: list[str], save_at: int, span: int, writes: bool) -> dict:
+def run_one(driver: Path, name: str, image: bytes, frames: int, disk: bytes | None, events: list[str], save_at: int, span: int, writes: bool, cross: str = '') -> dict:
+    """cross: '' (one process), 'export' (this process saves the state to a file and ends) or 'import' (another process loads that file with no frame run and replays)."""
     folder = WORK / 'runs'
     folder.mkdir(parents=True, exist_ok=True)
     stem = f'{name}-{save_at}{"-w" if writes else ""}'
@@ -124,6 +125,8 @@ def run_one(driver: Path, name: str, image: bytes, frames: int, disk: bytes | No
         command += ['--events', str(folder / f'{stem}.events')]
     if writes:
         command.append('--writes')
+    if cross:
+        command += [f'--{cross}', str(folder / f'{stem}.state')]
     done = subprocess.run(command, cwd=folder, capture_output=True, text=True, timeout=600, env=dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy'))
     line = next((entry for entry in done.stdout.splitlines() if entry.startswith('{')), None)
     if line is None:
@@ -153,6 +156,17 @@ def main(arguments) -> int:
                 failures.append(f'{name}@{save_at}: {result.get("failed")}')
         if name in EXERCISES and not exercised:
             failures.append(f'{name}: no save frame held what it is there to exercise ({EXERCISES[name]}): the pass proves nothing')
+    # a state that leaves its process (session ABI 11, a player let in to a running match): one process saves it, another that has run no frame loads it and replays
+    for name, (image, frames, disk, events, saves, span) in catalog.items():
+        if wanted and name not in wanted:
+            continue
+        save_at = saves[len(saves) // 2]
+        first = run_one(driver, name, image, frames, disk, events, save_at, span, False, 'export')
+        result = run_one(driver, name, image, frames, disk, events, save_at, span, False, 'import') if first.get('ok') is True else first
+        ok = result.get('ok') is True
+        print(f"{name:8} save at {save_at:4} loaded by another process: {'ok  ' if ok else 'FAIL'}" + ('' if ok else f" {result.get('failed')} (first divergence after {result.get('diverged_at', '?')} frames)"), flush=True)
+        if not ok:
+            failures.append(f'{name}@{save_at} in another process: {result.get("failed")}')
     # the table of sectors a game wrote: on the floppy program (the session's disk is in drive A)
     image, frames, disk, events, saves, span = catalog['floppy']
     result = run_one(driver, 'floppy', image, frames, disk, events, 150, span, True)

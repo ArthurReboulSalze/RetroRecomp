@@ -194,27 +194,25 @@ static uint64_t machine_digest(void) { return smsrecomp_digest(); }
 #endif
 static bool state_ready(void) { return true; }
 static bool frame_edge(void);
-/* The game's quick state file names it for the kit (state_path); the kit's last session (HOST_KIT.md D38) is that path with
- * ".last". The runtime saves and loads one file only (gamestate.inc, a game input of every machine, left as it is), so a request for
- * the last session sets the F8 file aside with the kit's hold helpers (rrhk_hold_begin / rrhk_hold_finish), and any hold a stopped
- * process left is recovered when the path is first asked and when the game closes. */
-static wchar_t quick_file[RETRO_PATH_CAP], hold_file[RETRO_PATH_CAP], last_file[RETRO_PATH_CAP];
-static int last_request;             /* RR_QUICKSAVE or RR_QUICKLOAD while one is served for the last session, else 0 */
-static bool last_paths(void) {
+/* The game's quick state file names it for the kit (state_path); the kit's last session (HOST_KIT.md D38) is that path with ".last",
+ * which the runtime saves and loads by its path (smsrecomp_request_state_file): the F8 file is never touched. A game of 1.12.1 or
+ * earlier set the F8 file aside around that request; one that was killed there left it as ".hold", given back when the path is first asked. */
+static wchar_t quick_file[RETRO_PATH_CAP];
+static bool quick_path(void) {
     if (quick_file[0]) return true;
+    wchar_t held[RETRO_PATH_CAP];
     wchar_t directory[RETRO_PATH_CAP], slug[128];
     if (!retro_game_directory(directory) || !rr_from_utf8(sms_game_slug, slug, 128)) return false;
     if (swprintf(quick_file, RETRO_PATH_CAP, L"%ls" RR_SLASH_W L"%ls-quicksave.state", directory, slug) <= 0 ||
-        rr_wide_copy(hold_file, RETRO_PATH_CAP, quick_file) || rr_wide_append(hold_file, RETRO_PATH_CAP, L".hold") ||
-        rr_wide_copy(last_file, RETRO_PATH_CAP, quick_file) || rr_wide_append(last_file, RETRO_PATH_CAP, L".last")) {
+        rr_wide_copy(held, RETRO_PATH_CAP, quick_file) || rr_wide_append(held, RETRO_PATH_CAP, L".hold")) {
         quick_file[0] = 0;
         return false;
     }
-    rrhk_hold_recover(quick_file, hold_file);     /* before any request: a hold a stopped process left */
+    rrhk_hold_recover(quick_file, held);
     return true;
 }
 static bool state_path(wchar_t *path, size_t capacity) {
-    return last_paths() && rr_wide_copy(path, capacity, quick_file) == 0;     /* 0: copied */
+    return quick_path() && rr_wide_copy(path, capacity, quick_file) == 0;     /* 0: copied */
 }
 static bool last_session(const wchar_t *path) {
     const size_t n = path ? wcslen(path) : 0;
@@ -237,24 +235,14 @@ static bool resume_possible(void) {
 static bool state_file(const wchar_t *path, bool load) {
     if (LINKED()) return false;      /* a quick state of one console would break the pair: not offered while linked */
     if (!last_session(path)) return smsrecomp_request_state(load ? RR_QUICKLOAD : RR_QUICKSAVE);
-    if (last_request || !last_paths()) return false;
     {   /* the game's folder of datas, as the runtime makes it before a write: a first close finds none */
         wchar_t directory[RETRO_PATH_CAP];
         if (!retro_game_directory(directory) || !retro_make_directories(directory)) return false;
     }
-    if (!rrhk_hold_begin(quick_file, hold_file, last_file, load)) return false;
-    last_request = load ? RR_QUICKLOAD : RR_QUICKSAVE;
-    if (smsrecomp_request_state(last_request)) return true;
-    rrhk_hold_finish(quick_file, hold_file, last_file, false);
-    last_request = 0;
-    return false;
+    return smsrecomp_request_state_file(path, load);
 }
 static void state_completed(int operation, int result) {
     const bool load = operation == RR_QUICKLOAD;
-    if (last_request) {
-        if (!rrhk_hold_finish(quick_file, hold_file, last_file, !load && result == RR_STATE_OK)) result = RR_STATE_IO_ERROR;
-        last_request = 0;
-    }
     if (load) {
         if (result == RR_STATE_OK) audio_output_clear();
         rrhk_autofire_reset();
@@ -349,13 +337,13 @@ static void help_lines(int slot, const char **lines, int *count) {
 }
 
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
-    (void)ui; (void)y;
+    (void)ui;
     const char *line = NULL;
     if (sms_light_phaser) line = rrhk_tr("Gun: mouse/left click", "Gun : souris/clic gauche");
 #ifdef RETRO_GAME_GEAR
     line = rrhk_tr("Enter / pad Start: cartridge Start", "Entree / Start manette : Start jeu");
 #endif
-    if (line) rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, RR_MENU_HINT_LINE, line, RR_MENU_ACCENT);
+    if (line) rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y, line, RR_MENU_ACCENT);   /* under the keys (the F1 page measures it) */
 }
 
 static void window_icon(SDL_Window *window) { smsrecomp_set_window_icon(window); }
@@ -415,8 +403,8 @@ static void settings_loaded(RrhkUi *ui) {
     ui->filter = filter >= 0 && filter < RR_FILTERS ? filter : 0;
     ui->fullscreen = mode >= 0 && mode < 3 ? mode : 0;
     /* Light Phaser: [LightPhaser] dot_size 1..5, shape cross|dot, color red|white|green. */
-    int dot = (int)rr_ini_int(L"LightPhaser", L"dot_size", 1, file);
-    ui->pointer_size = dot >= 1 && dot <= 5 ? dot : 1;
+    int dot = (int)rr_ini_int(L"LightPhaser", L"dot_size", 0, file);
+    if (dot >= 1 && dot <= 5) ui->pointer_size = dot;     /* none there: the kit's default (3), not the former 1 (7 December 2026) */
     read_text(file, L"LightPhaser", L"shape", value, sizeof value);
     ui->pointer_shape = !strcmp(value, "dot");
     read_text(file, L"LightPhaser", L"color", value, sizeof value);
@@ -653,6 +641,5 @@ void host_shutdown(void) {
     input_sample_counter = 0;
     cart_flush(true);
     rrhk_close();
-    if (quick_file[0]) rrhk_hold_recover(quick_file, hold_file);   /* D38: a request the close cut short */
     SDL_Quit();
 }

@@ -95,16 +95,17 @@ class PageTests(unittest.TestCase):
     def test_the_machines_in_progress_are_named_as_such_and_none_is_a_profile(self):
         text = qg.short(_page())
         names = {profile.name.casefold() for profile in ALL_PROFILES}
-        self.assertEqual(qg.COMING_MACHINES['Sega Saturn'], 'in progress')
-        self.assertEqual(qg.COMING_MACHINES['Commodore 64'], 'in progress')
+        self.assertEqual(qg.COMING_MACHINES['Sega Saturn'], 'in development')
+        self.assertEqual(qg.COMING_MACHINES['Commodore 64'], 'studied')
         for name, status in qg.COMING_MACHINES.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
-            percent = qg.COMING_GAUGES.get(name)
-            self.assertIn(f' | {status} | ', line)
-            self.assertIn(f' ~{percent} % † |' if percent is not None else f' | {qg.COMING_NOTES.get(name, "not started")} |', line)
+            self.assertIn(f' | {status} | {qg.COMING_NOTES.get(name, "not started")} | ', line)
             self.assertIn(qg.COMING_ANCHOR, line)
             self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')
         self.assertIn('nothing of it can be converted', text)
+        # Each status a row uses is explained under the table, and only those.
+        for status, legend in qg.COMING_LEGEND.items():
+            self.assertEqual(legend in text, status in qg.COMING_MACHINES.values(), status)
 
 
 class ReadmeTests(unittest.TestCase):

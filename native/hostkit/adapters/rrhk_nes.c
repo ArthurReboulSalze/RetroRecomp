@@ -8,6 +8,8 @@
 #include <SDL.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 #include "platform_io.h"
@@ -39,6 +41,40 @@ static const RrhkAction actions[ACTIONS] = {
 
 /* Host-only extra sprites per scanline (F5); the Zapper options have their own F2 page. */
 static int extra_sprites;
+
+/* Precision mode (G10, docs/HOST_KIT.md D57; rule 13: each optimised piece keeps its exact version, selectable). ON is the host's
+ * --exact (retro_nes.h): no deferred PPU clock, no batched APU cycles, no cached mix level, no MMC1 A12 shortcut. The machine reads the
+ * flag when it powers on and when a state is restored (rr_ppu_lazy_reset), so a toggle in the middle of a game goes through the
+ * machine's own in-process snapshot, the one a rewind and a multiplayer rollback use: saved (the pending PPU and APU cycles run first),
+ * the flag flipped, loaded again, which sets the machine up for the new mode. The game goes on from the same state: no reset, no
+ * progress lost, and a snapshot that cannot be made or is refused leaves the machine and the flag as they were. The F5 extra sprites
+ * are a display unlock of their own row and stay as they are in both modes. In a reference conversion (RETRO_RECOMP_NES_EXACT=1)
+ * every shortcut is already absent: the row changes nothing there. */
+static bool exact_apply(bool on) {
+    if ((rr_nes_exact != 0) == on) return true;
+    const size_t size = rr_nes_snap_bound();
+    void *image = size ? malloc(size) : NULL;
+    bool done = false;
+    if (image && rr_nes_snap_save(image, size) == size) {
+        rr_nes_exact = on;
+        done = rr_nes_snap_load(image, size);
+        if (!done) rr_nes_exact = !on;          /* a refused image leaves the machine untouched */
+    }
+    free(image);
+    return done;
+}
+
+/* The row's own: -1 reads; 0 or 1 sets it and keeps it in the game's settings (NES.Machine, precision_mode), the row's press; 2 or 3
+ * set 0 or 1 for this match only, never kept (the kit applies the host's value in a session). Returns the value now. The change is at
+ * once in every case, so a match needs no relaunch for it. */
+static bool precision(int set) {
+    if (set >= 0 && exact_apply((set & 1) != 0) && set < 2) {
+        RrhkUi *ui = rrhk_ui();
+        if (!rrhk_write_ready() || !rr_display_save(ui->ini_file, ui->data_dir, L"NES.Machine", L"precision_mode", rr_nes_exact))
+            snprintf(ui->status, sizeof ui->status, "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
+    }
+    return rr_nes_exact;
+}
 
 /* The Four Score (players 3 and 4) is wired for the games that read it (RR_NES_FOUR_SCORE, the converter's catalogue): four
  * controllers, two per port, in the quick states and in a session's four port words. */
@@ -89,6 +125,10 @@ static void pointer_input(int player, RrhkPointer p) {
 static void settings_loaded(RrhkUi *ui) {
     extra_sprites = rr_ini_int(L"NES.Video", L"reduce_sprite_flicker", 0, ui->ini_file) == 1;
     rr_nes_extra_sprites(extra_sprites != 0);
+    /* Precision mode, kept with the game's settings. The host's --exact is already on when it was given and is never turned off here. */
+    if (rr_ini_int(L"NES.Machine", L"precision_mode", 0, ui->ini_file) == 1 && !exact_apply(true))
+        fprintf(stderr, "[host] Precision mode could not be applied: the game starts on its normal paths\n");
+    if (rr_nes_exact) fprintf(stderr, "[host] Precision mode ON: the NES machine's exact paths, without its shortcuts\n");
 }
 
 /* F5 sprite flicker reduction. F6 autofire is the shell's own key, with its notice (divergence 11). */
@@ -124,11 +164,8 @@ static void option_rows(int slot, RrhkOptionRows *rows) {
 }
 
 static void help_lines(int slot, const char **lines, int *count) {
-    static char sprites[64];
-    if (slot != 0) return;
-    snprintf(sprites, sizeof sprites, rrhk_tr("F5 Sprite flicker reduction: %s", "F5 Reduction scintillement : %s"),
-             extra_sprites ? "ON" : "OFF");
-    lines[(*count)++] = sprites;
+    /* short, half a line like the others (Arthur, 7 December 2026); its state is on the options list */
+    if (slot == 0) lines[(*count)++] = rr_tr("F5  Flicker reduction");
 }
 
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
@@ -160,8 +197,9 @@ const RrhkMachine *rrhk_adapter(void) {
             .state_path = state_path, .state_ready = state_ready, .state_file = rr_nes_state_file, .resume = true,
             .pointer_input = pointer_input,
             .page = RR_NES_ZAPPER ? &rrhk_pointer_page : NULL,
-            .settings_loaded = settings_loaded, .option_rows = option_rows, .help_lines = help_lines,
+            .settings_loaded = settings_loaded, .option_rows = option_rows, .help_lines = help_lines, .precision = precision,
             .help_controls = help_controls, .key_event = key_event, .before_frame = before_frame,
+            .rewind = true,  /* D53: its rollback (multiplayer smooth mode) proves a copy loaded and run again gives the same digests */
             .snap_bound = rr_nes_snap_bound, .snap_save = rr_nes_snap_save, .snap_load = rr_nes_snap_load,
             .digest = rr_nes_digest, .session_option = session_option,
             .side_effects = side_effects, .session_save = session_save, .session_save_put = session_save_put,

@@ -25,10 +25,10 @@
 #include "hostkit/hostkit.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
+#include "hostkit/words/cpc.inc"   /* its own game-menu words (rr_words_add) */
 #include "display_settings.h"
 #include "rrhk_boot_keys.h"
 #include "rrhk_cpc_keys.h"
-#include "hostkit/adapters/rrhk_text.h"
 #include <math.h>
 
 /* The four libretro mouse ids rrhk_computer.inc names (no mouse on these games: they only keep its code compiling). */
@@ -40,7 +40,7 @@
 #endif
 
 /* The actions, in menu order; the bit of an action is 1 << its index. */
-enum { C_UP, C_DOWN, C_LEFT, C_RIGHT, C_FIRE1, C_FIRE2, C_START, C_SELECT, C_PAUSE, C_ACTIONS };
+enum { C_UP, C_DOWN, C_LEFT, C_RIGHT, C_FIRE1, C_FIRE2, C_START, C_SELECT, C_PAUSE, C_KEY1, C_ACTIONS = C_KEY1 + RRHK_KEY_ROWS };
 #define C_NO_PAD ((SDL_GameControllerButton)SDL_CONTROLLER_BUTTON_INVALID)
 static const RrhkAction c_actions[C_ACTIONS] = {
    {"Up", L"Up", 1u << C_UP, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_UP}},
@@ -51,7 +51,8 @@ static const RrhkAction c_actions[C_ACTIONS] = {
    {"Button 2", L"Second fire", 1u << C_FIRE2, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_B}, NULL, SDLK_w},
    {"Start (SPACE)", L"Start", 1u << C_START, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_START}},
    {"Select (RETURN)", L"Select", 1u << C_SELECT, RRHK_SYSTEM, 0, {SDL_SCANCODE_RSHIFT, SDL_SCANCODE_UNKNOWN}, {SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_BACK}},
-   {"Pause", L"Pause", 1u << C_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {C_NO_PAD, C_NO_PAD}}};
+   {"Pause", L"Pause", 1u << C_PAUSE, RRHK_SYSTEM, 0, {SDL_SCANCODE_UNKNOWN, SDL_SCANCODE_UNKNOWN}, {C_NO_PAD, C_NO_PAD}},
+   RRHK_KEY_ACTIONS(C_KEY1)};
 #define C_BIT(action) (1u << (action))
 
 #define RRC_UP C_UP
@@ -65,7 +66,7 @@ static const RrhkAction c_actions[C_ACTIONS] = {
 #define RRC_BIT(action) C_BIT(action)
 #define RRC_INI_SECTION L"CPC"
 #define RRC_KEYBOARD_ON "Full CPC keyboard: ON (ESC sent to the CPC)"
-#define RRC_GUEST_FKEY_LAST SDL_SCANCODE_UNKNOWN      /* the CPC's f0-f9 are the keypad's: F1-F12 stay Retro-Recomp's */
+#define RRC_HELP_FKEYS rrhk_tr("F1-F9, F10: the CPC's f1-f9, f0", "F1-F9, F10 : f1-f9, f0 du CPC")
 #define RRC_HELP_DISKS                                /* one disk a game for now: no disk key to list */
 #include "hostkit/adapters/rrhk_computer.inc"
 
@@ -81,13 +82,6 @@ static void c_keymap_build(void) {
 
 static void c_press(uint8_t held[CPC_KEY_ROWS], unsigned key) {
    if (key < CPC_KEY_ROWS * 8) held[key >> 3] |= (uint8_t)(1u << (key & 7));
-}
-
-/* A scancode bound to an action of a player, which the guest does not see while the pad has the keyboard. */
-static int c_bound(SDL_Scancode k) {
-   const RrhkUi *ui = rrhk_ui();
-   for (int p = 0; p < 2; p++) for (int a = 0; a < C_ACTIONS; a++) if (ui->keys[p][a] == k && k != SDL_SCANCODE_UNKNOWN) return 1;
-   return 0;
 }
 
 /* The joystick lines of a pad word (CPC_JOY_* bits, a bit set: pressed). The main button is the stick's default fire, pin 6, read
@@ -115,6 +109,8 @@ static void c_all_keys(uint8_t held[CPC_KEY_ROWS], const Uint8 *state) {
       if (state[k] && c_keymap[k] != 0xFF) c_press(held, c_keymap[k]);
 }
 
+static const uint8_t c_fkey_keys[10] = {CPC_KEY_F1, CPC_KEY_F2, CPC_KEY_F3, CPC_KEY_F4, CPC_KEY_F5, CPC_KEY_F6, CPC_KEY_F7, CPC_KEY_F8, CPC_KEY_F9, CPC_KEY_F0};
+
 /* The inputs of the frame to come, written on the board's PPI lines. */
 static void c_inputs(CpcMachine *m) {
    static Uint8 boot_state[SDL_NUM_SCANCODES];
@@ -131,19 +127,14 @@ static void c_inputs(CpcMachine *m) {
    if (rrhk_boot_keys_frame(&rr_boot_keys, (uint32_t)m->frames, boot_state)) {
       /* The boot key sequence owns the keyboard: its keys only, nothing keyboard-derived of the player's or the host's. */
       c_all_keys(held, boot_state);
-   } else if (rrc_session()) {
-      /* A match: the frame's words and the host's keys only, the same on every seat (session ABI 9). */
-      if (guest_keyboard) c_all_keys(held, keys);
-      else c_pad_keys(held, ca.pad[0]);
    } else if (live) {
-      if (keys && !((mod & KMOD_CTRL) && (mod & KMOD_ALT))) {
-         for (int k = 0; k < SDL_NUM_SCANCODES; k++) {
-            if (!keys[k] || c_keymap[k] == 0xFF) continue;
-            if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && player_host_fkey(k, mod)) continue;
-            if (!guest_keyboard && (c_bound((SDL_Scancode)k) || k == SDL_SCANCODE_ESCAPE)) continue;
-            c_press(held, c_keymap[k]);
-         }
-      }
+      /* The player's keyboard and the keys the pads hold, then the pad's keyboard aliases. In a match: the frame's words and the host's
+       * keys only, the same on every seat (session ABI 9). */
+      for (int k = 0; k < SDL_NUM_SCANCODES; k++)
+         if (rrc_guest_key(k, mod) && c_keymap[k] != 0xFF) c_press(held, c_keymap[k]);
+      /* F1-F9 and F10 are the CPC's f1-f9 and f0 (R26: a function key the guest has goes to it; the keypad's are the same keys) */
+      for (int f = 0; f < 10; f++)
+         if (rrc_guest_key(SDL_SCANCODE_F1 + f, mod)) c_press(held, c_fkey_keys[f]);
       if (!guest_keyboard) c_pad_keys(held, ca.pad[0]);
    }
    memcpy(m->ppi.keys, held, sizeof held);
@@ -176,13 +167,7 @@ void rrhk_options_audio_reset(void);
 #define C_ROW_SOUND (SDL_NUM_SCANCODES + 2)     /* the row's key: past the computers' keyboard row (+1), before the kit's own (+16) */
 static bool c_stereo;
 
-/* The adapter's texts in the five game languages (rrhk_text.h: en, fr, it, es, de; ASCII, as the games write them). */
-static const RrhkText c_sound_row = {"Sound: %s", "Son : %s", "Audio: %s", "Sonido: %s", "Ton: %s"};
-static const RrhkText c_sound_mono = {"mono (built-in speaker)", "mono (haut-parleur)", "mono (altoparlante)", "mono (altavoz)",
-                                      "Mono (Lautsprecher)"};
-static const RrhkText c_sound_stereo = {"stereo (headphone jack)", "stereo (prise casque)", "stereo (cuffie)", "estereo (auriculares)",
-                                        "Stereo (Kopfhoerer)"};
-static const char *c_sound_value(void) { return rrhk_text(c_stereo ? &c_sound_stereo : &c_sound_mono); }
+static const char *c_sound_value(void) { return rr_tr(c_stereo ? "stereo (headphone jack)" : "mono (built-in speaker)"); }
 
 /* sound.cfg beside player.cfg (its folder: player_config without "player.cfg"). */
 static bool c_sound_path(wchar_t *wide, size_t capacity) {
@@ -226,14 +211,14 @@ static void c_sound(CpcMachine *m) {
 
 static void c_option_rows(int slot, RrhkOptionRows *rows) {
    x_option_rows(slot, rows);
-   if (slot == 1) rrhk_option_row_icon(rows, C_ROW_SOUND, RR_ICON_ROW_HEADPHONES, rrhk_text(&c_sound_row), c_sound_value());
+   if (slot == 1) rrhk_option_row_icon(rows, C_ROW_SOUND, RR_ICON_ROW_HEADPHONES, "Sound: %s", c_sound_value());
 }
 static bool c_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
    char plate[96];
    if ((int)key != C_ROW_SOUND) return x_key_event(ui, key, running);
    c_stereo = !c_stereo;
    c_sound_save();
-   snprintf(plate, sizeof plate, rrhk_text(&c_sound_row), c_sound_value());
+   snprintf(plate, sizeof plate, rr_tr("Sound: %s"), c_sound_value());
    rrhk_notice(plate, 2500);
    return true;
 }
@@ -242,7 +227,7 @@ static bool c_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
 static struct { bool reset; uint64_t frame; } ch;
 
 static int c_players(void) { return 2; }
-static bool c_run_frame(uint16_t p1, uint16_t p2) { ca.pad[0] = p1; ca.pad[1] = p2; fast_forward = x_fast_forward(); return true; }
+static bool c_run_frame(uint16_t p1, uint16_t p2) { rrc_pads(p1, p2); fast_forward = x_fast_forward(); return true; }
 static void c_pause(bool paused) {
    static bool was;
    if (paused == was) return;
@@ -265,11 +250,35 @@ static bool c_state_path(wchar_t *path, size_t capacity) { return cpc_game_state
 
 static void c_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    (void)ui;
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; D: fire (and SPACE), S: second fire; player 2's pad: keys 6 5 R T G F",
-                                  "Fleches : manette 1 ; D : tir (et ESPACE), S : second tir ; manette 2 : touches 6 5 R T G F"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter: SPACE; right Shift: RETURN; Ctrl+Alt+K: the CPC keyboard (and ESC)",
-                                                 "Entree : ESPACE ; Maj droite : RETURN ; Ctrl+Alt+K : le clavier CPC (et ESC)"));
+   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; Enter: SPACE", "Fleches : manette 1 ; Entree : ESPACE"));
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("D: fire (and SPACE); S: second fire", "D : tir (et ESPACE) ; S : second tir"));
+   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Right Shift: RETURN; Ctrl+Alt+K: keyboard", "Maj droite : RETURN ; Ctrl+Alt+K : clavier"));
+   rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr("Pad 2: keys 6 5 R T G F", "Manette 2 : touches 6 5 R T G F"));
 }
+
+/* The CPC's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
+#define C_KEY_COLUMNS 13
+static const RrhkGuestKey c_guest_keys[] = {
+   {"ESC", NULL, SDL_SCANCODE_ESCAPE}, {"1", NULL, SDL_SCANCODE_1}, {"2", NULL, SDL_SCANCODE_2}, {"3", NULL, SDL_SCANCODE_3}, {"4", NULL, SDL_SCANCODE_4},
+   {"5", NULL, SDL_SCANCODE_5}, {"6", NULL, SDL_SCANCODE_6}, {"7", NULL, SDL_SCANCODE_7}, {"8", NULL, SDL_SCANCODE_8}, {"9", NULL, SDL_SCANCODE_9},
+   {"0", NULL, SDL_SCANCODE_0}, {"-", NULL, SDL_SCANCODE_MINUS}, {"^", NULL, SDL_SCANCODE_EQUALS},
+   {"TAB", NULL, SDL_SCANCODE_TAB}, {"Q", NULL, SDL_SCANCODE_Q}, {"W", NULL, SDL_SCANCODE_W}, {"E", NULL, SDL_SCANCODE_E}, {"R", NULL, SDL_SCANCODE_R},
+   {"T", NULL, SDL_SCANCODE_T}, {"Y", NULL, SDL_SCANCODE_Y}, {"U", NULL, SDL_SCANCODE_U}, {"I", NULL, SDL_SCANCODE_I}, {"O", NULL, SDL_SCANCODE_O},
+   {"P", NULL, SDL_SCANCODE_P}, {"@", NULL, SDL_SCANCODE_LEFTBRACKET}, {"[", NULL, SDL_SCANCODE_RIGHTBRACKET},
+   {"CAP", "CAPS LOCK", SDL_SCANCODE_CAPSLOCK}, {"A", NULL, SDL_SCANCODE_A}, {"S", NULL, SDL_SCANCODE_S}, {"D", NULL, SDL_SCANCODE_D}, {"F", NULL, SDL_SCANCODE_F},
+   {"G", NULL, SDL_SCANCODE_G}, {"H", NULL, SDL_SCANCODE_H}, {"J", NULL, SDL_SCANCODE_J}, {"K", NULL, SDL_SCANCODE_K}, {"L", NULL, SDL_SCANCODE_L},
+   {":", NULL, SDL_SCANCODE_SEMICOLON}, {";", NULL, SDL_SCANCODE_APOSTROPHE}, {"]", NULL, SDL_SCANCODE_BACKSLASH},
+   {"SH", "SHIFT", SDL_SCANCODE_LSHIFT}, {"Z", NULL, SDL_SCANCODE_Z}, {"X", NULL, SDL_SCANCODE_X}, {"C", NULL, SDL_SCANCODE_C}, {"V", NULL, SDL_SCANCODE_V},
+   {"B", NULL, SDL_SCANCODE_B}, {"N", NULL, SDL_SCANCODE_N}, {"M", NULL, SDL_SCANCODE_M}, {",", NULL, SDL_SCANCODE_COMMA}, {".", NULL, SDL_SCANCODE_PERIOD},
+   {"/", NULL, SDL_SCANCODE_SLASH}, {"\\", NULL, SDL_SCANCODE_NONUSBACKSLASH}, {"RET", "RETURN", SDL_SCANCODE_RETURN},
+   {"CTL", "CONTROL", SDL_SCANCODE_LCTRL}, {"CPY", "COPY", SDL_SCANCODE_LALT}, {"SPC", "SPACE", SDL_SCANCODE_SPACE}, {"ENT", "ENTER (keypad)", SDL_SCANCODE_KP_ENTER},
+   {"CLR", "CLR", SDL_SCANCODE_DELETE}, {"DEL", "DEL", SDL_SCANCODE_BACKSPACE}, {"^", "CURSOR UP", SDL_SCANCODE_UP}, {"v", "CURSOR DOWN", SDL_SCANCODE_DOWN},
+   {"<", "CURSOR LEFT", SDL_SCANCODE_LEFT}, {">", "CURSOR RIGHT", SDL_SCANCODE_RIGHT}, {0}, {0}, {0},
+   {"f0", NULL, SDL_SCANCODE_KP_0}, {"f1", NULL, SDL_SCANCODE_KP_1}, {"f2", NULL, SDL_SCANCODE_KP_2}, {"f3", NULL, SDL_SCANCODE_KP_3},
+   {"f4", NULL, SDL_SCANCODE_KP_4}, {"f5", NULL, SDL_SCANCODE_KP_5}, {"f6", NULL, SDL_SCANCODE_KP_6}, {"f7", NULL, SDL_SCANCODE_KP_7},
+   {"f8", NULL, SDL_SCANCODE_KP_8}, {"f9", NULL, SDL_SCANCODE_KP_9}, {"f.", NULL, SDL_SCANCODE_KP_PERIOD}, {0}, {0}};
+static const char *c_pad_default(int player, int action) { (void)player; return action == C_START ? "SPACE" : action == C_SELECT ? "RETURN" : NULL; }
 
 const RrhkMachine *rrhk_adapter(void) {
    static RrhkMachine machine_table;
@@ -277,14 +286,15 @@ const RrhkMachine *rrhk_adapter(void) {
       RrhkMachine *t = &machine_table;
       memset(t, 0, sizeof *t);
       t->ini_section = L"CPC"; t->console_name = "Amstrad CPC";
+      t->words = RR_WORDS_CPC_ROWS; t->word_count = RR_WORDS_CPC_COUNT;
       t->table_players = 2; t->players = c_players;
       t->actions = c_actions; t->action_count = C_ACTIONS;
       t->up = C_UP; t->down = C_DOWN; t->left = C_LEFT; t->right = C_RIGHT; t->start = C_START;
       t->max_width = CPC_SCREEN_WIDTH; t->max_height = CPC_SCREEN_HEIGHT;
       t->frame_seconds = 64.0 * 312.0 / 1000000.0;              /* the firmware's screen: 312 lines of 64 us */
       t->own_audio = true; t->driven = true; t->state_deferred = false;
-      t->video_section = L"CPC"; t->autofire_section = L"CPC"; t->indexed_bindings = true; t->bindings_clearable = true;
-      t->machine_fkeys = 0;
+      t->video_section = L"CPC"; t->autofire_section = L"CPC"; t->indexed_bindings = true;
+      t->machine_fkeys = 10;
       t->reset = c_reset; t->run_frame = c_run_frame; t->pause = c_pause;
       t->pixels = c_pixels; t->visible_width = c_width; t->visible_height = c_height; t->raster_height = c_height;
       t->display_width = c_display_width;
@@ -304,7 +314,8 @@ const RrhkMachine *rrhk_adapter(void) {
       t->option_rows = c_option_rows; t->key_event = c_key_event;   /* the computers' keyboard row, then the sound's output */
       t->frame_start = x_frame_start; t->finished = x_finished;
       t->event = x_event; t->keyboard_pad = x_keyboard_pad; t->fast_forward = x_fast_forward; t->game_rect = x_game_rect;
-      t->help_page = x_help_page; t->action_held = x_action_held;
+      t->help_page = x_help_page; t->action_held = x_action_held; t->combo_actions = 1u << RRC_PAUSE;
+      rrc_pad_key_table(t, c_guest_keys, sizeof c_guest_keys / sizeof c_guest_keys[0], C_KEY_COLUMNS, C_KEY1, c_pad_default);
    }
    return &machine_table;
 }
@@ -319,7 +330,7 @@ static bool cpc_host_open(const char *title, int scale) {
    rrhk_autofire_reset();
    host_audio_init(CPC_AUDIO_RATE);
    c_sound_load();                              /* the player's sound output for this game: mono unless sound.cfg says stereo */
-   rrhk_notice(rrhk_tr("F1: help | Ctrl+Alt+K: CPC keyboard", "F1 : aide | Ctrl+Alt+K : clavier CPC"), 2400);
+   rrc_start_notice("CPC");
    return true;
 }
 

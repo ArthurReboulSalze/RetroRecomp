@@ -27,6 +27,7 @@ Below, `retro-recomp` stands for either. `retro-recomp COMMAND --help` lists eve
 
 ```
 retro-recomp convert ROM [--output DIR] [--language en|fr|...] [--no-cover] [--no-online-cover] ...
+retro-recomp convert ROM --patch FILE [--patch-name NAME] [--patch-system ID] [--patch-on-file] ...
 retro-recomp batch ROM... [--rom-dir DIR] [--output DIR] [--jobs N] [--no-overwrite] [--force] ...
 retro-recomp inspect ROM
 retro-recomp memory [ROM] [--import-manifest FILE]
@@ -34,11 +35,28 @@ retro-recomp recipe make|apply ...
 retro-recomp setup
 ```
 
+`convert --patch` applies your own patch (a ROM hack or a translation: IPS, UPS, BPS, PPF or xdelta) to a copy of the ROM, as the
+window's right-click « Apply a hack / translation… » does, and converts that copy as a game of its own, « Title [hack] » (the name
+comes from the patch file, or `--patch-name`). The ROM itself is only read; the copy is kept in `datas/patched`. A patch made for
+another dump is refused before anything is converted (exit code 5); IPS carries no checksum, so an IPS patch is not checked.
+`--patch-system` is for a patch that makes the game another machine's with the same processor (a Game Gear game made a
+Master System one, « GG2SMS »): the copy takes that machine's extension and converts as its game. For a game on several
+disks (its `.m3u`), repeat `--patch` once per disk: a checked patch (BPS, UPS, xdelta) finds its disk itself, an unchecked one
+(IPS) needs the disk number in its file name (« Disk 2 »).
+An IPS goes on the machine's own image when the file is that image in another form (an SNES or PC Engine copier header, an
+N64 byte order, a Mega Drive `.smd`), the form patch authors use; `--patch-on-file` puts it on the file as it is instead, for an old
+patch made on a headered dump.
+An arcade set (a ZIP romset) takes `--patch` once per file of the set it changes: a checked patch finds its file, an
+unchecked one is named after the file it is for (« 36.11f.ips »); the new set is identified by the machine's own reader.
+
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.
 
 `inspect` identifies a ROM without touching it. `setup` prepares the compiler and the pinned sources. `batch` writes its record
 (`datas/Retro-Recomp-batch.json` in the output folder) and prints it. Without `--language` a console folder keeps the language its
 games already use. Machine options (BIOS files, RAM sizes...) are flags named after the Options window; `--help` lists them.
+Each game converted (by `convert`, `batch` or the window) also leaves what it said in
+`datas/logs/conversions/<title>-<date>.log`, with its outcome and, for a failure, the error's trace (the newest 20 are kept,
+each cut to its last 64 KB); a failed game's log path is printed, and the batch record names it (`conversion_log`).
 
 ```
 python RetroRecomp.py batch --rom-dir ~/roms/sms --output ~/Games --jobs 2 --low-priority
@@ -66,8 +84,9 @@ retro-recomp play GAME [--system ID] [--profile | --no-profile] [--headless] [--
 ```
 
 `GAME` is an executable path or a title (whole, or a part that only one game has; otherwise the command lists the matches and
-refuses). The game starts on its custom-settings profile when the line is ticked and the profile exists; `--profile` forces it,
-`--no-profile` refuses it. A game is never started in a multiplayer session from here. The game's output goes to
+refuses). The game starts on its custom-settings profile when its switch is on (the line ticked, or « Settings: This game » chosen
+in the game's F2 Options) and the profile exists; `--profile` forces it, `--no-profile` refuses it (the game is told to use the
+console's settings, `RETRO_RECOMP_SETTINGS_SHARED=1`). A game is never started in a multiplayer session from here. The game's output goes to
 `datas/logs/games/<title>-<date>.log` (the newest 20 are kept, each cut to 64 KB), whose path is printed.
 `--headless` sets SDL's offscreen video and dummy audio (`SDL_VIDEODRIVER=offscreen`, `SDL_AUDIODRIVER=dummy`): no window and no
 sound. `--timeout` stops the game after that many seconds (exit code 124).
@@ -98,7 +117,11 @@ retro-recomp sync [--no-send]
 
 The Knowledge menu's « Sync with the shared base »: the local base is updated, then, when you are signed in, new discoveries are
 sent. It never asks anything. Signed out, only the base is updated and the answer says `sign_in_needed` (sign in from the window).
-`--no-send` updates the base only.
+`--no-send` updates the base only. `base_error` is `room` when the disk has not got the room of a complete base: it is asked before
+the download, and `base_needed_bytes` and `base_free_bytes` give both figures (null otherwise). It is `offline` when the Retro-Recomp service does not answer and `host`
+when the host of the complete base's file (GitHub) does not, or cuts: `base_host` names the one that failed, `base_received_bytes` and `base_file_bytes` how far the file came. The next
+update goes on from there. `base_store` is the same word as in `doctor`. Each step of the base's update is said as in the window (asking, downloading, checking and
+unpacking, installing), with its figures: on stdout, or on stderr under `--json`, whose envelope does not change.
 
 ### profile
 
@@ -119,7 +142,9 @@ retro-recomp doctor [--output FILE.zip | FOLDER] [--logs N]
 Writes one bundle to attach to a bug report (default `datas/doctor/retro-recomp-doctor-<date>.zip`): `doctor.json` and `doctor.txt`
 (converter version and whether it is packaged, Python and Tk versions when run from sources, the operating system and Linux
 distribution, the dependency check of the window, the toolchain, each `.deps` pin against its checkout, free disk, total and free memory, the
-core budget's view (conversions running, share, compile jobs, and what "Automatic" and the maximum mean on this PC) and the newest `N` (default 5) logs: the converter's own, the games', the shared-source setup log, and the last
+core budget's view (conversions running, share, compile jobs, and what "Automatic" and the maximum mean on this PC), the local path base
+(`shared_base`: `version`; `store`, which is `copy` for the program's own copy read in place, `archive` for a complete base kept as downloaded, or `files`
+for one a release before 1.15.0 unpacked; `files` and `bytes` in `datas/knowledge/base`; `copy_version`) and the newest `N` (default 5) logs: the converter's own, the games', the conversions', the shared-source setup log, and the last
 batch record. **It redacts** the user name and the computer's name, the home folder and every absolute path (`<app>`, `<games>`,
 `<datas>`, `<home>`, `<path>`), e-mail addresses, the account token and IP addresses; `doctor.json` lists what was redacted. It
 reads no ROM, save, cover or account file and makes no network call. The exit code is 3 when the dependencies are not ready.
@@ -142,10 +167,11 @@ failure; scripts that test for 1 should test for non-zero.
 
 ## JSON
 
-`--json` prints one object on stdout, with the keys below in every command; a new key means a new `schema` number.
+`--json` prints one object on stdout, with the keys below in every command; a new key means a new `schema` number (2 since 1.15.0:
+`sync` and `doctor` say how the shared base is kept).
 
 ```json
-{"schema": 1, "command": "games", "ok": true, "exit_code": 0, "status": "ok", "result": {}, "error": null}
+{"schema": 2, "command": "games", "ok": true, "exit_code": 0, "status": "ok", "result": {}, "error": null}
 ```
 
 `status` is the name of the exit code (`game_exit` for a `play` whose game returned non-zero); `error` is `{"message": "..."}` when
@@ -157,10 +183,14 @@ failure; scripts that test for 1 should test for non-zero.
 | `play` | `executable title exit_code timed_out headless custom_settings_profile log` |
 | `covers` | `dry_run candidates found not_found unavailable deferred github_limit_returns_at games[]` (`title system identity result`) |
 | `covers apply` | `dry_run would_change[] without_cover[] already_applied[] busy[] applied[] refused[]` |
-| `sync` | `base_version base_previous base_downloaded_bytes base_error signed_in sign_in_needed pending_games sent error` |
+| `sync` | `base_version base_previous base_downloaded_bytes base_error base_needed_bytes base_free_bytes base_host base_received_bytes base_file_bytes base_store signed_in sign_in_needed pending_games sent error` |
 | `profile` | `title system executable action supported ticked profile_exists profile active` |
-| `doctor` | the content of `doctor.json` (`converter system resources dependencies redacted files`) and `bundle` |
+| `doctor` | the content of `doctor.json` (`converter system resources dependencies shared_base redacted files`) and `bundle` |
 | `inspect`, `memory`, `recipe`, `convert`, `batch`, `setup` | what they print without `--json` (the ROM's metadata, the record of the batch...), inside `result` |
+
+A file that holds several games (an Amiga archive of two WHDLoad installs: [variants](ARCHITECTURE.md#variants-one-file-several-games))
+gives one game per install: `batch` lists each in its record, and `convert` converts each, its `result` being then the list of their
+results (one game: its result, as before).
 
 ## Where things are
 
@@ -170,6 +200,7 @@ failure; scripts that test for 1 should test for non-zero.
 | Compiled games | `Games/<console>/` in the games folder, each with `datas/reports/<game>/conversion-report.json` |
 | Batch record | `<output>/datas/Retro-Recomp-batch.json` |
 | Game logs | `datas/logs/games/` |
+| Conversion logs | `datas/logs/conversions/` |
 | Doctor bundles | `datas/doctor/` |
 | A game's saves, settings and profile | `datas/` beside the game's own executable; profiles in `datas/profiles/<name>.ini` |
 | Covers kept per game | `datas/game-cards/<machine>/<identity>/` |

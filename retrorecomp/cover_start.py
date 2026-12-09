@@ -52,7 +52,14 @@ def command(system: str, exe: Path, folder: Path, frames: int) -> tuple[list[str
         return [str(exe), '--frames', str(frames)], {}, lambda result, out, place: _line(out, rf'mode=native frames={frames}\b')
     if system in ('md', 'snes'):           # console16.py:645
         return [str(exe), '--frames', str(frames), '--report', str(report)], {}, reported
-    if system in ('ng', 'cps1', 'cps2', 'pce', 'pcecd', 'psx', 'amiga', 'a1200', 'atarist', 'n64'):
+    if system in ('ng', 'cps1', 'cps2', 'pce', 'pcecd', 'psx', 'amiga', 'a1200', 'atarist', 'n64',
+                  'konami', 'gx400',      # the Konami boards (in development): the same line as the CPS-1, kept for their player
+                  'sys16', 'sys18',      # the Sega System 16 and 18 (in development): the same
+                  'cdi',         # the Philips CD-i (in development): the same line, kept for its player
+                  'sys32',       # the Sega System 32 (in development): the shared arcade player's line
+                  'megacd',     # the Mega-CD (in development): the same line, kept for its player
+                  's32x',       # the Sega 32X (in development): the same
+                  'sys24', 'xboard', 'yboard'):     # the Sega System 24, X and Y Board (in development): the same
         # neogeo_conversion.py:107, cps1_conversion.py:78, pce_conversion.py:276, pcecd_conversion.py:237, psx_conversion.py:167,
         # amiga_conversion.py:564, atarist_conversion.py:441, n64_conversion.py:306
         return [str(exe), '--headless', '--frames', str(frames), '--report', str(report)], {}, reported

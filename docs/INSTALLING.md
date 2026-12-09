@@ -196,8 +196,8 @@ with `rpm -q` and, with your consent, installs the missing ones through
 `pkexec dnf install`. To do it yourself, the command is in
 [LINUX.md](LINUX.md). On **Bazzite**, an image-based system
 where `dnf install` does not apply to the system, install them in a toolbox or
-distrobox container and run Retro-Recomp there. Bazzite itself has not been
-tested.
+distrobox container and run Retro-Recomp there. We have not tested Bazzite
+ourselves; a player reports that it works well (December 2026).
 
 **Any distribution (per-user `.run` installer):** download
 `Retro-Recomp-<version>-linux-x86_64-install.run` from the same release. Browsers

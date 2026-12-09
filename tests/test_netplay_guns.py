@@ -7,8 +7,10 @@ from dataclasses import replace
 from pathlib import Path
 import struct
 import unittest
+from unittest.mock import patch
 
-from retrorecomp.netplay import control, gun_modes, input_records as wire, lobby, rollback, seat_map, session_pipe as pipe
+from retrorecomp.netplay import (control, gun_modes, input_records as wire, lobby, lobby_check, lockstep, rollback, seat_map,
+                                 session_pipe as pipe)
 from tests.test_netplay_rollback import Host, NO_ACKS, SteppedGame, own, settle
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,11 +22,11 @@ class PipeTests(unittest.TestCase):
     def test_the_numbers_are_the_headers(self):
         header = (ROOT / 'native/hostkit/hostkit_session.h').read_text(encoding='utf-8')
         self.assertIn(f'RRHK_SESSION_ABI {pipe.ABI}', header)
-        self.assertEqual(pipe.ABI, 10)
+        self.assertEqual(pipe.ABI, 11)
         self.assertIn(f'RRHK_POINTER_BYTES = {pipe.POINTER_BYTES}', header)
         self.assertIn(f'RRHK_RUN_POINTER = {pipe.RUN_POINTER}', header)
         self.assertIn(f'RRHK_CAP_GUN_PAD = {pipe.CAP_GUN_PAD}', header)
-        self.assertEqual(wire.PROTO, 4)
+        self.assertEqual(wire.PROTO, 5)
         self.assertEqual((wire.POINTER_BYTES, wire.POINTER_LIMIT, wire.POINTER_BITS, wire.NO_POINTER),
                          (pipe.POINTER_BYTES, pipe.POINTER_LIMIT, pipe.PTR_BITS, pipe.NO_POINTER))
         self.assertEqual((seat_map.NO_POINTER, seat_map.POINTER_OFFSCREEN), (pipe.NO_POINTER, pipe.PTR_OFFSCREEN))
@@ -174,6 +176,10 @@ class DriverTests(unittest.TestCase):
     def test_a_one_gun_game_with_everyone_on_the_controls_is_refused_with_its_reason(self):
         game = SteppedGame(caps=pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT | pipe.CAP_POINTER, guns=1)
         host = Host(self, cap=4, game=game, sharing=seat_map.SHARED_ALL)
+        # The stepped game never closes: the driver would wait the whole CLOSE_WITHIN (12 s) for it before it ends.
+        closing = patch.object(lockstep, 'CLOSE_WITHIN', 0.5)
+        closing.start()
+        self.addCleanup(closing.stop)
         host.driver.start()
         try:
             self.assertTrue(host.driver.wait_for(lambda driver: driver.outcome is not None, 20), host.driver.snapshot())
@@ -243,7 +249,11 @@ class LobbyTests(unittest.TestCase):
                   'rom': {'sha256': self.SHA}}
         self.assertEqual(gun_modes.of_report(europe, 'md'), gun_modes.TWO_GUNS)
         self.assertEqual(gun_modes.guns_of_report({'peripheral': {'device': 'justifier'}}), 1)       # a report before guns
-        for wrong in (0, 3, True, '2', None):
+        # an arcade board's set says its guns; a match carries two of three, and the third player of such a game is told
+        self.assertEqual([gun_modes.guns_of_report({'peripheral': {'device': 'cabinet_gun', 'guns': guns}}) for guns in (1, 2, 3)], [1, 2, 2])
+        self.assertEqual([gun_modes.note(gun_modes.TWO_GUNS, 'sys18', seats) for seats in (0, 2, 3, 4)],
+                         ['mp_gun_note_two_guns', 'mp_gun_note_two_guns', 'mp_gun_note_third', 'mp_gun_note_two_guns'])      # 4: an old report without its players
+        for wrong in (0, -1, True, '2', None):
             self.assertEqual(gun_modes.guns_of_report({'peripheral': {'device': 'menacer', 'guns': wrong}}), 1, wrong)
 
     def test_only_the_modes_a_game_can_play_are_offered_and_the_others_refused_with_why(self):
@@ -278,6 +288,56 @@ class LobbyTests(unittest.TestCase):
                 self.assertEqual(actions, [], (machine, refused))
                 self.assertTrue(refusal.reason.startswith('mp_gun_refused_'), (machine, refused))
                 self.assertEqual(room.game.gun_mode, mode)
+
+    def test_a_gun_on_port_2_beside_a_pad_is_played_turn_by_turn_never_a_gun_and_a_pad(self):
+        """The PlayStation's Die Hard Trilogy 2 and Gunfighter (3 Dec 2026): port 1 a DualShock, port 2 the gun, one player on the
+        console. « A gun and a pad » would give seat 2 port 2's pad, which is the gun: seat 2 nothing. Offered as on a machine
+        whose gun takes port 2: turns only, from the host's own report; nothing on the wire, the digest or a comparison."""
+        from tests.test_netplay_lobby import report
+        T, P = gun_modes.TURNS, gun_modes.GUN_AND_PAD
+        port2 = {'light_guns': {'port1': 'DualShock', 'port2': 'GunCon', 'evidence': 'tested'}, 'rom': {'sha256': self.SHA}}
+        self.assertTrue(gun_modes.gun_on_port2(port2))
+        for raw in ({'light_guns': {'port1': 'Justifier', 'port2': 'DualShock'}},
+                    {'light_guns': {'port1': 'GunCon', 'port2': 'GunCon'}}, {'light_guns': {'port1': 'DualShock', 'port2': 'DualShock'}},
+                    {'light_guns': None}, {'zapper': True}, {}, None, []):
+            self.assertFalse(gun_modes.gun_on_port2(raw), raw)
+        self.assertEqual(gun_modes.of_report(port2, 'psx'), T)
+        self.assertEqual(gun_modes.choices(T, 'psx', True), (T,))
+        self.assertEqual(gun_modes.choices(P, 'psx', True), (T,))
+        self.assertEqual(gun_modes.choices(gun_modes.TWO_GUNS, 'psx', True), (gun_modes.TWO_GUNS,))
+        self.assertEqual(gun_modes.refusal(T, P, 'psx', True), 'mp_gun_refused_no_pad')
+        self.assertEqual(gun_modes.note(T, 'psx', port2=True), 'mp_gun_note_no_pad')
+        saved = dict(gun_modes.REVIEWED)
+        try:                                            # the reviewed table never gives it either
+            gun_modes.REVIEWED[self.SHA] = P
+            self.assertEqual(gun_modes.of_report(port2, 'psx'), T)
+            self.assertEqual(gun_modes.of_report(dict(port2, light_guns={'port1': 'Justifier', 'port2': 'DualShock'}), 'psx'), P)
+        finally:
+            gun_modes.REVIEWED.clear()
+            gun_modes.REVIEWED.update(saved)
+        # the host's pick, from its report, through the window and back to the worker
+        raw = dict(report(machine='psx'), light_guns=port2['light_guns'])
+        game = lobby_check.game_from_report(raw, 'Die Hard Trilogy 2').game
+        self.assertEqual((game.gun_mode, game.gun_port2), (T, True))
+        self.assertFalse(lobby_check.game_from_report(report(machine='psx')).game.gun_port2)
+        shown = lobby.game_dict(game)
+        self.assertEqual((shown['gun_choices'], shown['gun_note'], shown['gun_port2']), (['turns'], 'mp_gun_note_no_pad', True))
+        self.assertTrue(lobby.game_from_dict(shown).gun_port2)
+        older = dict(shown)
+        del older['gun_port2']                          # a window before it: port 1's gun, as before
+        self.assertFalse(lobby.game_from_dict(older).gun_port2)
+        with self.assertRaises(ValueError):
+            lobby.game_from_dict(dict(shown, gun_port2='yes'))
+        room = lobby.HostLobby('Arthur', 4)
+        room.select(game, 0.0)
+        actions, refusal = room.set_gun_mode(P, 1.0)
+        self.assertEqual((actions, refusal.reason, room.game.gun_mode), ([], 'mp_gun_refused_no_pad', T))
+        self.assertEqual(room.sharing, seat_map.SHARED_TURNS)
+        # not the wire's, not the identity's: a guest's copy says False and still is the same game
+        guest = control.decode(*control.encode(control.Select(3, game))).game
+        self.assertFalse(guest.gun_port2)
+        self.assertEqual((guest, guest.digest()), (game, game.digest()))
+        self.assertEqual(lobby_check.compare(game, guest), 0)
 
     def test_the_pick_carries_its_gun_mode_on_the_wire_and_in_the_window_dict(self):
         for mode in gun_modes.MODES:

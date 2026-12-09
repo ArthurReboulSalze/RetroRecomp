@@ -399,23 +399,55 @@ def start_sparkle(canvas):
 
 
 # The site's pin: a small pixel trophy in its tier's colour.
+# The medal pins (bronze, silver, gold: no pixel art of their own) are this glyph in their tier's colour.
 PIN = ('X.XXX.X', 'X.XXX.X', '.XXXXX.', '..XXX..', '...X...', '..XXX..', '.XXXXX.')
 PIN_CELL = 2
-PIN_SIZE = len(PIN) * PIN_CELL
+# The pin's box: the shop's pixel art fits it at a whole number of pixels per cell (a 16 x 16 pin at 1, an 8 x 8 one at 2), never
+# resampled, so it stays crisp; a smaller one is centred in it (Arthur, 8 Dec 2026: his circuit pin was drawn as this glyph).
+PIN_SIZE = 16
+PIN_GRID_LIMIT = 32
 PIN_COLOURS = {'bronze': '#cd7f32', 'silver': '#c0c7d1', 'gold': '#ffd24a'}
 
 
+def pin_pixels(data):
+    """The pin's own pixel art from the shop (`pixels`: rows of palette letters, '.' clear; `palette`: letter -> '#rrggbb'),
+    as (rows, cell); None for a pin without one (the medal pins) or with a malformed one."""
+    pixels, palette = data.get('pixels'), data.get('palette')
+    if (not isinstance(pixels, list) or not pixels or not isinstance(palette, dict) or len(pixels) > PIN_GRID_LIMIT
+            or not all(isinstance(row, str) and len(row) <= PIN_GRID_LIMIT for row in pixels)):
+        return None
+    colours = {letter: _colour(value, None) for letter, value in palette.items() if isinstance(letter, str)}
+    rows = [[colours.get(letter) for letter in row] for row in pixels]
+    if not any(any(row) for row in rows):
+        return None
+    return rows, max(1, PIN_SIZE // max(len(rows), max(len(row) for row in rows)))
+
+
 def draw_pin(canvas, x, y, pin, tags=()):
-    """The equipped pin with its top-left corner at (x, y); its width."""
+    """The equipped pin in its PIN_SIZE box, top-left corner at (x, y); its width. The shop's pixel art when the pin has one,
+    else the medal glyph in the tier's colour."""
     data = pin.get('data') if isinstance(pin, dict) else None
     if not isinstance(data, dict):
         return 0
+    art = pin_pixels(data)
+    if art is not None:
+        rows, cell = art
+        width, height = max(len(row) for row in rows) * cell, len(rows) * cell
+        left, top = x + (PIN_SIZE - width) // 2, y + (PIN_SIZE - height) // 2
+        for row, line in enumerate(rows):
+            for column, colour in enumerate(line):
+                if colour:
+                    canvas.create_rectangle(left + column * cell, top + row * cell, left + (column + 1) * cell,
+                                            top + (row + 1) * cell, fill=colour, outline='', tags=tags)
+        return PIN_SIZE
     colour = _colour(data.get('color'), PIN_COLOURS.get(data.get('tier'), COLORS['gold']))
+    offset = (PIN_SIZE - len(PIN) * PIN_CELL) // 2
     for row, line in enumerate(PIN):
         for column, cell in enumerate(line):
             if cell == 'X':
-                canvas.create_rectangle(x + column * PIN_CELL, y + row * PIN_CELL, x + (column + 1) * PIN_CELL,
-                                        y + (row + 1) * PIN_CELL, fill=colour, outline='', tags=tags)
+                canvas.create_rectangle(x + offset + column * PIN_CELL, y + offset + row * PIN_CELL,
+                                        x + offset + (column + 1) * PIN_CELL, y + offset + (row + 1) * PIN_CELL,
+                                        fill=colour, outline='', tags=tags)
     return PIN_SIZE
 
 
@@ -503,7 +535,7 @@ BADGE_COLOR = '#e5484d'
 
 # Play game of Compiled Games is the main button of its row: gold, as large as the gold Add ROMs of the queue (Arthur, 29 Nov 2026:
 # back to the size of the other toolbar buttons, it had grown to 46 x 44), with a larger picture than its neighbours' 18 px:
-# 24 px in the 40 x 34 button, its padding cut by the 6 px the picture gained (Hero.Toolbar.Primary.TButton). Fixed like the
+# 24 px, the size of the toolbar's pictograms (Add ROMs and Play game are plain Toolbar buttons since 3 Dec 2026). Fixed like the
 # neighbours' pictures, so it stays their size at any scaling. Convert / regenerate has its own wide picture (gui_icons).
 HERO_SIZE = 24
 # Front-end and Multiplayer, the two buttons in the middle of the bar: a bit larger than their neighbours, not as large as
@@ -586,15 +618,6 @@ def _toolbar_styles(style):
     # The header's small controls: selectors and the account's two buttons.
     style.configure('Header.TButton', width=-1, padding=(7, 2))
     style.configure('Header.TCombobox', padding=(4, 1))
-    # The main button of a row (Play game of Compiled Games): the size of Toolbar.Primary (8 5 around 18 px), the padding
-    # cut by 3 px a side for its 24 px picture (HERO_SIZE), and a brighter border on the gold (the colours of Primary.TButton,
-    # which it inherits, for the normal, hover and greyed looks).
-    style.configure('Hero.Toolbar.Primary.TButton', padding=(5, 2), borderwidth=2, bordercolor=c['gold_hover'],
-                    lightcolor=c['gold_hover'], darkcolor=c['gold_hover'])
-    style.map('Hero.Toolbar.Primary.TButton',
-              bordercolor=[('disabled', c['border']), ('!disabled', c['gold_hover'])],
-              lightcolor=[('disabled', c['panel']), ('!disabled', c['gold_hover'])],
-              darkcolor=[('disabled', c['panel']), ('!disabled', c['gold_hover'])])
     # The tick boxes of the New paths list, on the list's own dark field.
     style.configure('NewPaths.TCheckbutton', background=c['field'])
     style.map('NewPaths.TCheckbutton', background=[('active', c['field'])])
@@ -606,11 +629,21 @@ def _toolbar_styles(style):
     # at 100 % against their 36 x 34: its 32 px pixel picture, gui_icons.CONVERT_BASE, with the padding cut by 3 px a side), set
     # apart by its solid accent outline, two pixels thick where the rounded skin draws `rrline` (one pixel, the theme's border
     # width, with square corners). Brighter under the pointer, the theme's border when greyed. A light focus ring: the accent one
-    # would not show on it.
-    style.configure('Convert.Toolbar.TButton', bordercolor=c['gold'], focuscolor=c['text'], rrline=2, padding=(3, 2))
+    # would not show on it. Its word stands at the right of the picture: more room on that side, so that it does not touch the outline.
+    style.configure('Convert.Toolbar.TButton', bordercolor=c['gold'], focuscolor=c['text'], rrline=2, padding=(3, 2, 8, 2))
     style.map('Convert.Toolbar.TButton',
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
                            ('!disabled', c['gold'])])
+    # Report a problem (Arthur, 6 Dec 2026, U2): a plain pictogram with no frame, the window's own background, and no yellow even
+    # under the pointer: a light highlight there, nothing else.
+    style.configure('Plain.Toolbar.TButton', background=c['background'], bordercolor=c['background'],
+                    lightcolor=c['background'], darkcolor=c['background'], focuscolor=c['text'], relief='flat',
+                    padding=(0, 2))       # no side padding: its picture's own margin is the gap a framed neighbour shows (7 Dec)
+    style.map('Plain.Toolbar.TButton',
+              background=[('disabled', c['background']), ('pressed', c['selected']), ('active', c['hover'])],
+              bordercolor=[('disabled', c['background']), ('pressed', c['selected']), ('active', c['hover'])],
+              lightcolor=[('pressed', c['selected']), ('active', c['hover'])],
+              darkcolor=[('pressed', c['selected']), ('active', c['hover'])])
     style.map('Feature.Toolbar.TButton',
               bordercolor=[('disabled', c['border']), ('pressed', c['gold_hover']), ('active', c['gold_hover']),
                            ('!disabled', c['gold'])],

@@ -36,7 +36,7 @@ EVENT_LIMIT = 1000                              # a room's events kept in `event
 DEFAULTS = {
     'phase': lambda: 'hello', 'outcome': lambda: None, 'detail': lambda: '', 'delay': lambda: None,
     'next_run': lambda: 0, 'game_frame': lambda: -1, 'paused': lambda: None, 'stats': dict, 'pauses': list,
-    'desync': lambda: None, 'measured': lambda: None, 'boot_digest': lambda: None, 'exit_code': lambda: None,
+    'desync': lambda: None, 'measured': lambda: None, 'chosen_from': lambda: None, 'boot_digest': lambda: None, 'exit_code': lambda: None,
     'exit_reason': lambda: None, 'pace': dict, 'hello': lambda: None, 'history': list, 'digests': dict,
     'pace_trace': list, 'sharing': lambda: 'per_player', 'token': lambda: 0, 'tier': lambda: 'delay',
     'rollback_depths': list, 'history_frames': lambda: 0, 'history_digest': lambda: '', 'restarts': list, 'states': list,
@@ -239,7 +239,7 @@ class WorkerProcess:
         if name not in DEFAULTS:
             raise AttributeError(name)
         value = self.status.get(name, DEFAULTS[name]())
-        if name in ('desync', 'paused', 'measured') and value is not None:
+        if name in ('desync', 'paused', 'measured', 'chosen_from') and value is not None:
             return tuple(value)
         if name == 'pauses':
             return [tuple(item) for item in value]
