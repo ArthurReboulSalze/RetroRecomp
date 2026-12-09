@@ -1,0 +1,334 @@
+//! Drawing into the window's pixel buffer (0x00RRGGBB per pixel): rectangles, rounded rectangles and discs with
+//! antialiased edges, pictures (premultiplied ARGB) and glyph coverage masks, all inside a clip rectangle.
+
+use crate::theme::Rgb;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+impl Rect {
+    pub const fn new(x: i32, y: i32, w: i32, h: i32) -> Rect {
+        Rect { x, y, w, h }
+    }
+    pub fn right(&self) -> i32 {
+        self.x + self.w
+    }
+    pub fn bottom(&self) -> i32 {
+        self.y + self.h
+    }
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x && y >= self.y && x < self.right() && y < self.bottom()
+    }
+    pub fn intersect(&self, other: Rect) -> Rect {
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        let (r, b) = (self.right().min(other.right()), self.bottom().min(other.bottom()));
+        Rect::new(x, y, (r - x).max(0), (b - y).max(0))
+    }
+    pub fn inset(&self, dx: i32, dy: i32) -> Rect {
+        Rect::new(self.x + dx, self.y + dy, (self.w - 2 * dx).max(0), (self.h - 2 * dy).max(0))
+    }
+    pub fn is_empty(&self) -> bool {
+        self.w <= 0 || self.h <= 0
+    }
+    pub fn centre(&self) -> (i32, i32) {
+        (self.x + self.w / 2, self.y + self.h / 2)
+    }
+}
+
+/// A picture, premultiplied ARGB (0xAARRGGBB).
+#[derive(Clone, Debug, Default)]
+pub struct Image {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u32>,
+}
+
+#[inline]
+fn blend(dst: u32, colour: Rgb, alpha: u32) -> u32 {
+    if alpha >= 255 {
+        return colour;
+    }
+    if alpha == 0 {
+        return dst;
+    }
+    let inverse = 255 - alpha;
+    let channel = |shift: u32| {
+        let value = ((colour >> shift) & 0xff) * alpha + ((dst >> shift) & 0xff) * inverse;
+        ((value + 128 + ((value + 128) >> 8)) >> 8) << shift
+    };
+    channel(16) | channel(8) | channel(0)
+}
+
+#[inline]
+fn blend_premultiplied(dst: u32, source: u32) -> u32 {
+    let alpha = source >> 24;
+    if alpha == 255 {
+        return source & 0xffffff;
+    }
+    if alpha == 0 {
+        return dst;
+    }
+    let inverse = 255 - alpha;
+    let channel = |shift: u32| {
+        let below = ((dst >> shift) & 0xff) * inverse;
+        let value = ((source >> shift) & 0xff) + ((below + 128 + ((below + 128) >> 8)) >> 8);
+        value.min(255) << shift
+    };
+    channel(16) | channel(8) | channel(0)
+}
+
+pub struct Canvas<'a> {
+    pub pixels: &'a mut [u32],
+    pub width: i32,
+    pub clip: Rect,
+    /// Options › « Rounded corners » off: every rounded shape is drawn square.
+    pub square: bool,
+}
+
+impl<'a> Canvas<'a> {
+    pub fn new(pixels: &'a mut [u32], width: i32, height: i32) -> Canvas<'a> {
+        debug_assert!(pixels.len() >= (width * height) as usize);
+        Canvas { pixels, width, clip: Rect::new(0, 0, width, height), square: false }
+    }
+
+    /// Run `draw` with the clip narrowed to `rect`, then put the clip back.
+    pub fn clipped(&mut self, rect: Rect, draw: impl FnOnce(&mut Canvas)) {
+        let saved = self.clip;
+        self.clip = saved.intersect(rect);
+        if !self.clip.is_empty() {
+            draw(self);
+        }
+        self.clip = saved;
+    }
+
+    #[inline]
+    pub fn blend_pixel(&mut self, x: i32, y: i32, colour: Rgb, alpha: u32) {
+        if self.clip.contains(x, y) {
+            let index = (y * self.width + x) as usize;
+            self.pixels[index] = blend(self.pixels[index], colour, alpha);
+        }
+    }
+
+    pub fn fill(&mut self, rect: Rect, colour: Rgb) {
+        let area = rect.intersect(self.clip);
+        if area.is_empty() {
+            return;
+        }
+        for y in area.y..area.bottom() {
+            let start = (y * self.width + area.x) as usize;
+            self.pixels[start..start + area.w as usize].fill(colour);
+        }
+    }
+
+    pub fn fill_alpha(&mut self, rect: Rect, colour: Rgb, alpha: u32) {
+        let area = rect.intersect(self.clip);
+        for y in area.y..area.bottom() {
+            for x in area.x..area.right() {
+                let index = (y * self.width + x) as usize;
+                self.pixels[index] = blend(self.pixels[index], colour, alpha);
+            }
+        }
+    }
+
+    /// A one-pixel-wide frame of `width` px inside `rect`.
+    pub fn frame(&mut self, rect: Rect, colour: Rgb, width: i32) {
+        self.fill(Rect::new(rect.x, rect.y, rect.w, width), colour);
+        self.fill(Rect::new(rect.x, rect.bottom() - width, rect.w, width), colour);
+        self.fill(Rect::new(rect.x, rect.y + width, width, rect.h - 2 * width), colour);
+        self.fill(Rect::new(rect.right() - width, rect.y + width, width, rect.h - 2 * width), colour);
+    }
+
+    /// A dashed one-pixel frame (dashes and gaps of `dash` px).
+    pub fn dashed_frame(&mut self, rect: Rect, colour: Rgb, dash: i32) {
+        let on = |i: i32| (i / dash) % 2 == 0;
+        for x in 0..rect.w {
+            if on(x) {
+                self.blend_pixel(rect.x + x, rect.y, colour, 255);
+                self.blend_pixel(rect.x + x, rect.bottom() - 1, colour, 255);
+            }
+        }
+        for y in 0..rect.h {
+            if on(y) {
+                self.blend_pixel(rect.x, rect.y + y, colour, 255);
+                self.blend_pixel(rect.right() - 1, rect.y + y, colour, 255);
+            }
+        }
+    }
+
+    /// The coverage (0..=1) of the pixel (x, y) by a rounded rectangle with outer corner `radius`.
+    fn rounded_coverage(rect: Rect, radius: f32, x: i32, y: i32) -> f32 {
+        let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+        let (left, top) = (rect.x as f32 + radius, rect.y as f32 + radius);
+        let (right, bottom) = (rect.right() as f32 - radius, rect.bottom() as f32 - radius);
+        let dx = if px < left { left - px } else if px > right { px - right } else { 0.0 };
+        let dy = if py < top { top - py } else if py > bottom { py - bottom } else { 0.0 };
+        if dx == 0.0 || dy == 0.0 {
+            return 1.0;
+        }
+        (radius - (dx * dx + dy * dy).sqrt() + 0.5).clamp(0.0, 1.0)
+    }
+
+    pub fn round_rect(&mut self, rect: Rect, radius: i32, colour: Rgb) {
+        let radius = if self.square { 0 } else { radius.min(rect.w / 2).min(rect.h / 2).max(0) };
+        if radius == 0 {
+            self.fill(rect, colour);
+            return;
+        }
+        // the middle band, then the corner rows with their coverage
+        self.fill(Rect::new(rect.x, rect.y + radius, rect.w, rect.h - 2 * radius), colour);
+        for row in (0..radius).chain(rect.h - radius..rect.h) {
+            let y = rect.y + row;
+            for column in 0..rect.w {
+                let x = rect.x + column;
+                let inner = column >= radius && column < rect.w - radius;
+                let cover = if inner { 1.0 } else { Self::rounded_coverage(rect, radius as f32, x, y) };
+                self.blend_pixel(x, y, colour, (cover * 255.0) as u32);
+            }
+        }
+    }
+
+    /// A rounded frame `width` px thick inside `rect`.
+    pub fn round_frame(&mut self, rect: Rect, radius: i32, width: i32, colour: Rgb) {
+        let radius = if self.square { 0 } else { radius.min(rect.w / 2).min(rect.h / 2).max(0) };
+        if radius == 0 {
+            self.frame(rect, colour, width);
+            return;
+        }
+        let inner = rect.inset(width, width);
+        let inner_radius = (radius - width).max(0) as f32;
+        let area = rect.intersect(self.clip);
+        let band = radius.max(width);
+        for y in area.y..area.bottom() {
+            let near_edge = y < rect.y + band || y >= rect.bottom() - band;
+            for x in area.x..area.right() {
+                if !near_edge && x >= rect.x + band && x < rect.right() - band {
+                    continue;
+                }
+                let outer = Self::rounded_coverage(rect, radius as f32, x, y);
+                let hole = if !inner.contains(x, y) {
+                    0.0
+                } else if inner_radius > 0.0 {
+                    Self::rounded_coverage(inner, inner_radius, x, y)
+                } else {
+                    1.0
+                };
+                let cover = (outer - hole).clamp(0.0, 1.0);
+                if cover > 0.0 {
+                    let index = (y * self.width + x) as usize;
+                    self.pixels[index] = blend(self.pixels[index], colour, (cover * 255.0) as u32);
+                }
+            }
+        }
+    }
+
+    pub fn disc(&mut self, cx: f32, cy: f32, radius: f32, colour: Rgb) {
+        let area = Rect::new((cx - radius - 1.0) as i32, (cy - radius - 1.0) as i32, (radius * 2.0 + 3.0) as i32,
+                             (radius * 2.0 + 3.0) as i32);
+        for y in area.y..area.bottom() {
+            for x in area.x..area.right() {
+                let distance = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+                let cover = (radius - distance + 0.5).clamp(0.0, 1.0);
+                if cover > 0.0 {
+                    self.blend_pixel(x, y, colour, (cover * 255.0) as u32);
+                }
+            }
+        }
+    }
+
+    pub fn ring(&mut self, cx: f32, cy: f32, radius: f32, width: f32, colour: Rgb) {
+        let area = Rect::new((cx - radius - 1.0) as i32, (cy - radius - 1.0) as i32, (radius * 2.0 + 3.0) as i32,
+                             (radius * 2.0 + 3.0) as i32);
+        for y in area.y..area.bottom() {
+            for x in area.x..area.right() {
+                let distance = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+                let cover = (radius - distance + 0.5).clamp(0.0, 1.0) - (radius - width - distance + 0.5).clamp(0.0, 1.0);
+                if cover > 0.0 {
+                    self.blend_pixel(x, y, colour, (cover * 255.0) as u32);
+                }
+            }
+        }
+    }
+
+    /// An antialiased line `width` px thick (for small marks: chevrons, the spinner, ticks).
+    pub fn line(&mut self, from: (f32, f32), to: (f32, f32), width: f32, colour: Rgb) {
+        let (min_x, max_x) = (from.0.min(to.0) - width, from.0.max(to.0) + width);
+        let (min_y, max_y) = (from.1.min(to.1) - width, from.1.max(to.1) + width);
+        let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+        let length2 = (dx * dx + dy * dy).max(1e-6);
+        for y in min_y.floor() as i32..=max_y.ceil() as i32 {
+            for x in min_x.floor() as i32..=max_x.ceil() as i32 {
+                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                let t = (((px - from.0) * dx + (py - from.1) * dy) / length2).clamp(0.0, 1.0);
+                let distance = ((px - from.0 - t * dx).powi(2) + (py - from.1 - t * dy).powi(2)).sqrt();
+                let cover = (width / 2.0 - distance + 0.5).clamp(0.0, 1.0);
+                if cover > 0.0 {
+                    self.blend_pixel(x, y, colour, (cover * 255.0) as u32);
+                }
+            }
+        }
+    }
+
+    pub fn image(&mut self, image: &Image, x: i32, y: i32) {
+        let target = Rect::new(x, y, image.width as i32, image.height as i32).intersect(self.clip);
+        for row in target.y..target.bottom() {
+            let source_row = ((row - y) as usize) * image.width;
+            let dst_row = (row * self.width) as usize;
+            for column in target.x..target.right() {
+                let source = image.pixels[source_row + (column - x) as usize];
+                let index = dst_row + column as usize;
+                self.pixels[index] = blend_premultiplied(self.pixels[index], source);
+            }
+        }
+    }
+
+    /// A coverage mask (one byte per pixel) in `colour`.
+    pub fn mask(&mut self, mask: &[u8], width: usize, height: usize, x: i32, y: i32, colour: Rgb) {
+        let target = Rect::new(x, y, width as i32, height as i32).intersect(self.clip);
+        for row in target.y..target.bottom() {
+            let source_row = ((row - y) as usize) * width;
+            let dst_row = (row * self.width) as usize;
+            for column in target.x..target.right() {
+                let alpha = mask[source_row + (column - x) as usize] as u32;
+                if alpha > 0 {
+                    let index = dst_row + column as usize;
+                    self.pixels[index] = blend(self.pixels[index], colour, alpha);
+                }
+            }
+        }
+    }
+}
+
+/// A picture of `colour` everywhere, its alpha taken from `image` (a pictogram drawn once, shown in another colour).
+pub fn tinted(image: &Image, colour: Rgb) -> Image {
+    let pixels = image.pixels.iter().map(|&pixel| {
+        let alpha = pixel >> 24;
+        let channel = |shift: u32| ((((colour >> shift) & 0xff) * alpha + 127) / 255) << shift;
+        (alpha << 24) | channel(16) | channel(8) | channel(0)
+    }).collect();
+    Image { width: image.width, height: image.height, pixels }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blending_and_clipping() {
+        let mut pixels = vec![0u32; 16 * 16];
+        let mut canvas = Canvas::new(&mut pixels, 16, 16);
+        canvas.clipped(Rect::new(0, 0, 8, 16), |c| c.fill(Rect::new(4, 4, 8, 8), 0xffffff));
+        assert_eq!(pixels[4 * 16 + 7], 0xffffff);
+        assert_eq!(pixels[4 * 16 + 8], 0);
+        assert_eq!(blend(0, 0xffffff, 128), 0x808080);
+        let mut pixels = vec![0u32; 20 * 20];
+        let mut canvas = Canvas::new(&mut pixels, 20, 20);
+        canvas.round_rect(Rect::new(0, 0, 20, 20), 6, 0xffffff);
+        assert_eq!(pixels[0], 0, "the corner is cut");
+        assert_eq!(pixels[10 * 20], 0xffffff);
+    }
+}

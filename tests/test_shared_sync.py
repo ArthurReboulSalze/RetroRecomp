@@ -22,7 +22,6 @@ from retrorecomp.batch import convert_batch, identify
 from retrorecomp.core import ConversionError
 from retrorecomp import imported_store
 from tests.test_online import OTHER, SHA, FakeService, collected
-from tools.gui_patching import patch_gui
 
 ENGINE = 'c' * 40
 EXT = '.exe' if os.name == 'nt' else ''
@@ -159,19 +158,6 @@ class SharedBaseTests(unittest.TestCase):
                 for key, cursor in json.loads(call[3])['roms'].items()}
         self.assertEqual([sent[key] for key in keys], [20, 21, 22, 0, 0, 0])
 
-    def test_the_window_says_when_the_shared_base_is_full(self):
-        from retrorecomp import gui
-        owner = gui.Application.__new__(gui.Application)
-        owner.messages, owner.language = Queue(), 'fr'
-        outcome = {'paths': {}, 'error': None, 'base': None,
-                   'summary': {'asked': 1300, 'roms': 640, 'records': 640, 'observations': 0, 'new': 640, 'enriched': 0,
-                               'served': 1300, 'deferred': 660, 'dropped': {}}}
-        with patch('retrorecomp.shared_batch.prepare', return_value=outcome):
-            owner.prepare_shared_paths(['sms:' + 'ef' * 32], True, quiet=True)
-        lines = []
-        while not owner.messages.empty():
-            lines.append(owner.messages.get_nowait()[1])
-        self.assertIn('Base commune pleine : 640 jeux sur 1300 intégrés ; les autres au prochain lot.', lines)
 
     def test_fetch_goes_by_128_roms_and_each_rom_keeps_its_cursor(self):
         keys = [f'sms:{number:064x}' for number in range(300)]
@@ -410,83 +396,6 @@ class SharedBaseTests(unittest.TestCase):
         self.assertEqual(self.server.calls, [])
         collect.assert_not_called()
         self.assertFalse(self.bank.exists())
-
-    def test_the_window_runs_nothing_without_its_options(self):
-        from retrorecomp import gui
-        owner = gui.Application.__new__(gui.Application)
-        owner.messages, owner.language, owner.updating, owner.auto_sending = Queue(), 'en', False, False
-        owner.send_after_batch = Mock(get=Mock(return_value=False))
-        with patch_gui('SENDING_AVAILABLE', True), \
-                patch('retrorecomp.online.prepare_batch') as prepare, patch('retrorecomp.online.send_after_batch') as send:
-            # Without the option the local base still applies (its qualified paths), but nothing is fetched.
-            prepare.return_value = {'paths': {}, 'summary': None, 'error': None, 'base': None}
-            self.assertEqual(owner.prepare_shared_paths(['sms:' + 'ef' * 32], False), {})
-            # A batch's own preparation says where it stands (gui_sharing.preparation_progress).
-            prepare.assert_called_once_with(['sms:' + 'ef' * 32], False, progress=ANY)
-            prepare.reset_mock()
-            owner.send_new_discoveries()
-            prepare.assert_not_called()
-            send.assert_not_called()
-            self.assertFalse(owner.auto_sending)
-            # A failed automatic send is one quiet log line, and is tried again later.
-            owner.auto_sent(None, online.ServiceConnectionError())
-            text = owner.messages.get_nowait()[1]
-            self.assertIn(owner.tr('online_unreachable'), text)
-            self.assertTrue(owner.messages.empty())
-            # A fetch that fails leaves the batch as it would be offline.
-            prepare.return_value = {'paths': {}, 'summary': None, 'error': online.ServiceError(503, 'busy'), 'base': None}
-            self.assertEqual(owner.prepare_shared_paths(['sms:' + 'ef' * 32], True), {})
-            self.assertIn('busy', owner.messages.get_nowait()[1])
-
-
-    def test_batch_end_sends_are_spaced_and_a_waiting_one_leaves_with_the_window(self):
-        from retrorecomp import gui
-        owner = gui.Application.__new__(gui.Application)
-        owner.app, owner.busy, owner.converting, owner.auto_sending = Mock(), False, False, False
-        owner.app.after.return_value = 'later'
-        sent = []
-        def send():
-            sent.append(True)
-            owner.auto_sending = True
-            owner.last_sent_at = time.monotonic()
-        owner.send_new_discoveries = send
-        # The first batch end sends at once; one ending soon after waits for SEND_EVERY.
-        owner.send_discoveries_soon()
-        self.assertEqual(len(sent), 1)
-        owner.auto_sending = False
-        owner.send_discoveries_soon()
-        owner.send_discoveries_soon()
-        self.assertEqual(len(sent), 1)
-        owner.app.after.assert_called_once()
-        self.assertGreater(owner.app.after.call_args[0][0], (gui.SEND_EVERY - 5) * 1000)
-        self.assertTrue(owner.discoveries_waiting)
-        # Due while a batch runs: that batch sends; otherwise it leaves.
-        owner.busy = owner.converting = True
-        owner.deferred_send_due()
-        self.assertEqual(len(sent), 1)
-        self.assertIsNone(owner.deferred_send)
-        # Due during an import, an export or a ROM search: it waits again, not dropped.
-        owner.converting = False
-        owner.app.after.reset_mock()
-        owner.deferred_send_due()
-        self.assertEqual(len(sent), 1)
-        self.assertEqual(owner.app.after.call_args[0], (gui.BUSY_SEND_RETRY * 1000, owner.deferred_send_due))
-        self.assertEqual(owner.deferred_send, 'later')
-        owner.busy, owner.deferred_send = False, None
-        owner.send_discoveries_soon()
-        owner.deferred_send_due()
-        self.assertEqual(len(sent), 2)
-        # Closing with a send still waiting: it leaves, and the window waits for it.
-        owner.auto_sending, owner.deferred_send = False, 'later'
-        self.assertTrue(owner.send_before_closing())
-        owner.app.after_cancel.assert_called_with('later')
-        self.assertEqual(len(sent), 3)
-        self.assertTrue(owner.send_before_closing())   # still sending
-        owner.auto_sending = False
-        self.assertFalse(owner.send_before_closing())  # done: the window closes
-        # Nothing waiting: closing is immediate.
-        owner.closing_send_deadline = None
-        self.assertFalse(owner.send_before_closing())
 
 
 if __name__ == '__main__':

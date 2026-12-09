@@ -25,7 +25,11 @@ Disk space does the same before removing the `.deb`. See [installation](INSTALLI
 
 For a portable copy, extract the archive into a writable local folder. Run `./Retro-Recomp` (or make
 it executable with `chmod +x Retro-Recomp`). Python is included; no virtual
-environment is needed to open the converter. To create or refresh a local
+environment is needed to open the converter. The file is the window with the
+converter appended: the first start of a version unpacks the converter once (about
+80 MB) into `~/.cache/Retro-Recomp/runtime` (`$XDG_CACHE_HOME` when set), and every
+later start runs it from there. A version no start has used for a week is removed
+there once another is unpacked; deleting that folder is safe. To create or refresh a local
 launcher with its icon after moving the folder, run
 `./Retro-Recomp _install-launcher`. Dolphin may ask you to trust that launcher.
 Generated games have their own cover launchers beside their native executables.
@@ -260,9 +264,11 @@ not establish whole-game framerate or physical latency on another machine.
 
 ## Build the package
 
-Use native Linux Python 3.13 with Tk installed. In a virtual environment, install
+Use native Linux Python 3.13 and Rust (Cargo builds the window, which the package carries). In a virtual environment, install
 `requirements.txt` and `PyInstaller==6.22.3`, then run
-`python tools/package_linux.py`. The build audits allowlisted resources and all
-compiled Retro-Recomp Python modules before replacing `Export/Retro-Recomp`.
+`python tools/package_linux.py`. PyInstaller builds the converter as a folder,
+which the build audits (allowlisted resources and all compiled Retro-Recomp
+Python modules) and appends to the window (`prepare_publication.make_one_file`,
+read by `gui/src/runtime.rs`) before replacing `Export/Retro-Recomp`.
 The `.build/linux-package/audit.json` report records the executable hash and
 build platform. The tarball contains only the converter and two usage/build guides.

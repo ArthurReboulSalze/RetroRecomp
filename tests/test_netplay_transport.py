@@ -1002,7 +1002,6 @@ class FuzzTests(unittest.TestCase):
             self.assertTrue(isinstance(launch_settings(fields), (Settings, Refusal)))
 
 
-
 # ---- 10. the fixes after the transport review (TRANSPORT_REVIEW.md, N1 to N5, L1, L3, L4, L7): no socket, no thread ----
 
 class FakeSock:

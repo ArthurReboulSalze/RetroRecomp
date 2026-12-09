@@ -1,0 +1,803 @@
+//! What opens over the window: a menu (with one level of submenu), the list of a field, a dialog, and the file picker. One
+//! at a time; each draws itself, answers the mouse and the keys, and tells the window what was chosen (`Outcome`).
+
+use crate::app::Action;
+use crate::gfx::Rect;
+use crate::paint::{thumb, Look, Paint, Scale, State};
+use crate::text::{Style, Text};
+use winit::keyboard::{Key, NamedKey};
+
+pub enum Outcome {
+    Nothing,
+    Redraw,
+    Close,
+    Act(Action),
+    /// Do this and keep the overlay open (a card waiting for the converter's answer).
+    Stay(Action),
+    /// A field asks for the clipboard's text.
+    Paste,
+    /// The picker asks for a folder's entries.
+    Navigate(String),
+    /// The picker's choice: files, or one folder.
+    Picked(Vec<String>),
+}
+
+// --- menus ------------------------------------------------------------------------------------------------------------
+
+pub enum Item {
+    Command { label: String, enabled: bool, action: Action },
+    Radio { label: String, checked: bool, enabled: bool, action: Action },
+    Cascade { label: String, enabled: bool, items: Vec<Item> },
+    Separator,
+}
+
+pub struct Menu {
+    pub at: (i32, i32),
+    pub items: Vec<Item>,
+    /// An entry shown in gold and bold: what the menu is mostly for (Knowledge › Sync).
+    pub accent: Option<usize>,
+    hover: Option<usize>,
+    sub: Option<(usize, Box<Menu>)>,
+    rects: Vec<Rect>,
+    frame: Rect,
+}
+
+fn item_label(item: &Item) -> Option<(&str, bool)> {
+    match item {
+        Item::Command { label, enabled, .. } | Item::Radio { label, enabled, .. } | Item::Cascade { label, enabled, .. } => Some((label, *enabled)),
+        Item::Separator => None,
+    }
+}
+
+impl Menu {
+    pub fn new(at: (i32, i32), items: Vec<Item>) -> Menu {
+        Menu { at, items, accent: None, hover: None, sub: None, rects: Vec::new(), frame: Rect::default() }
+    }
+
+    fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32)) {
+        let (style, bold) = (Style::ui(s.pt(9.0)), Style::bold(s.pt(9.0)));
+        let (row, separator, pad) = (s.px(26.0), s.px(9.0), s.px(12.0));
+        let mark = s.px(18.0);
+        // each label measured in the face it is drawn in: the accent entry is bold, so wider
+        let accent = self.accent;
+        let width = self.items.iter().enumerate()
+            .filter_map(|(index, item)| item_label(item).map(|(label, enabled)| (index, label, enabled)))
+            .map(|(index, label, enabled)| text.width(label, if accent == Some(index) && enabled { bold } else { style }))
+            .max().unwrap_or(0)
+            + 2 * pad + 2 * mark + 4;
+        let width = width.min(window.0 - s.px(8.0));
+        let height: i32 = self.items.iter().map(|item| if matches!(item, Item::Separator) { separator } else { row }).sum::<i32>() + s.px(8.0);
+        let x = self.at.0.min(window.0 - width - 2).max(2);
+        let y = if self.at.1 + height > window.1 - 2 { (self.at.1 - height).max(2) } else { self.at.1 };
+        self.frame = Rect::new(x, y, width, height);
+        self.rects.clear();
+        let mut top = y + s.px(4.0);
+        for item in &self.items {
+            let h = if matches!(item, Item::Separator) { separator } else { row };
+            self.rects.push(Rect::new(x + 1, top, width - 2, h));
+            top += h;
+        }
+    }
+
+    pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
+        self.layout(p.text, p.s, window);
+        let pal = p.pal;
+        p.c.fill(self.frame, pal.border);
+        p.c.fill(self.frame.inset(1, 1), pal.button);
+        let style = p.ui(9.0);
+        let (pad, mark) = (p.px(12.0), p.px(18.0));
+        for (index, item) in self.items.iter().enumerate() {
+            let rect = self.rects[index];
+            let Some((label, enabled)) = item_label(item) else {
+                let y = rect.y + rect.h / 2;
+                p.c.fill(Rect::new(rect.x + pad / 2, y, rect.w - pad, 1), pal.subtle_border);
+                continue;
+            };
+            let lit = enabled && (self.hover == Some(index) || self.sub.as_ref().is_some_and(|(at, _)| *at == index));
+            if lit {
+                p.c.fill(rect, pal.selected);
+            }
+            let accent = self.accent == Some(index) && enabled;
+            let ink = if !enabled { pal.disabled } else if lit { pal.gold_hover } else if accent { pal.gold } else { pal.text };
+            let text_rect = Rect::new(rect.x + pad + mark, rect.y, rect.w - 2 * pad - 2 * mark, rect.h);
+            p.text_left(text_rect, label, if accent { p.bold(9.0) } else { style }, ink);
+            if let Item::Radio { checked: true, .. } = item {
+                p.c.disc((rect.x + pad + mark / 2) as f32, (rect.y + rect.h / 2) as f32, p.s.0 * 3.5, ink);
+            }
+            if let Item::Cascade { .. } = item {
+                p.chevron((rect.right() - pad - mark / 2, rect.y + rect.h / 2), p.s.0 * 8.0, ink);
+            }
+        }
+        if let Some((_, sub)) = &mut self.sub {
+            sub.paint(p, window);
+        }
+    }
+
+    fn open_sub(&mut self, index: usize) {
+        if self.sub.as_ref().is_some_and(|(at, _)| *at == index) {
+            return;
+        }
+        let rect = self.rects[index];
+        if let Item::Cascade { items, enabled: true, .. } = &mut self.items[index] {
+            let items = std::mem::take(items);
+            self.close_sub();
+            self.sub = Some((index, Box::new(Menu::new((rect.right() - 2, rect.y - 4), items))));
+        } else {
+            self.close_sub();
+        }
+    }
+
+    fn close_sub(&mut self) {
+        if let Some((index, sub)) = self.sub.take() {
+            if let Item::Cascade { items, .. } = &mut self.items[index] {
+                *items = sub.items;
+            }
+        }
+    }
+
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        self.frame.contains(x, y) || self.sub.as_ref().is_some_and(|(_, sub)| sub.contains(x, y))
+    }
+
+    pub fn hover(&mut self, x: i32, y: i32) -> bool {
+        if let Some((_, sub)) = &mut self.sub {
+            if sub.contains(x, y) {
+                return sub.hover(x, y);
+            }
+        }
+        let found = self.rects.iter().position(|rect| rect.contains(x, y)).filter(|&index| !matches!(self.items[index], Item::Separator));
+        let changed = found != self.hover;
+        self.hover = found;
+        if let Some(index) = found {
+            if matches!(self.items[index], Item::Cascade { .. }) {
+                self.open_sub(index);
+            } else if self.sub.is_some() {
+                self.close_sub();
+            }
+            return true;
+        }
+        changed
+    }
+
+    pub fn click(&mut self, x: i32, y: i32) -> Outcome {
+        if let Some((_, sub)) = &mut self.sub {
+            if sub.contains(x, y) {
+                return sub.click(x, y);
+            }
+        }
+        if !self.frame.contains(x, y) {
+            return Outcome::Close;
+        }
+        match self.rects.iter().position(|rect| rect.contains(x, y)).map(|index| (index, &self.items[index])) {
+            Some((_, Item::Command { enabled: true, action, .. })) | Some((_, Item::Radio { enabled: true, action, .. })) => Outcome::Act(action.clone()),
+            Some((index, Item::Cascade { .. })) => {
+                self.open_sub(index);
+                Outcome::Redraw
+            }
+            _ => Outcome::Nothing,
+        }
+    }
+}
+
+// --- the list of a field ----------------------------------------------------------------------------------------------
+
+pub struct Dropdown {
+    pub anchor: Rect,
+    pub items: Vec<String>,
+    pub selected: usize,
+    pub pick: fn(usize) -> Action,
+    hover: Option<usize>,
+    first: usize,
+    frame: Rect,
+    row: i32,
+    shown: usize,
+}
+
+const DROPDOWN_ROWS: usize = 14;
+
+impl Dropdown {
+    pub fn new(anchor: Rect, items: Vec<String>, selected: usize, pick: fn(usize) -> Action) -> Dropdown {
+        let first = selected.saturating_sub(DROPDOWN_ROWS / 2);
+        Dropdown { anchor, items, selected, pick, hover: Some(selected), first, frame: Rect::default(), row: 0, shown: 0 }
+    }
+
+    fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32)) {
+        let style = Style::ui(s.pt(9.0));
+        self.row = s.px(24.0);
+        let width = self.items.iter().map(|item| text.width(item, style)).max().unwrap_or(0) + s.px(28.0);
+        let width = width.max(self.anchor.w).min(window.0 - 4);
+        let below = window.1 - self.anchor.bottom() - 4;
+        let above = self.anchor.y - 4;
+        let wanted = self.items.len().min(DROPDOWN_ROWS);
+        let fit_below = (below / self.row).max(0) as usize;
+        let fit_above = (above / self.row).max(0) as usize;
+        let (shown, down) = if fit_below >= wanted || fit_below >= fit_above { (wanted.min(fit_below).max(1), true) } else { (wanted.min(fit_above).max(1), false) };
+        self.shown = shown;
+        self.first = self.first.min(self.items.len().saturating_sub(shown));
+        let height = shown as i32 * self.row + 2;
+        let x = self.anchor.x.min(window.0 - width - 2).max(2);
+        let y = if down { self.anchor.bottom() + 1 } else { self.anchor.y - height - 1 };
+        self.frame = Rect::new(x, y, width, height);
+    }
+
+    pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
+        self.layout(p.text, p.s, window);
+        let pal = p.pal;
+        p.c.fill(self.frame, pal.gold);
+        p.c.fill(self.frame.inset(1, 1), pal.field);
+        let style = p.ui(9.0);
+        let scrolls = self.items.len() > self.shown;
+        let bar = if scrolls { p.px(10.0) } else { 0 };
+        for slot in 0..self.shown {
+            let index = self.first + slot;
+            let Some(item) = self.items.get(index) else { break };
+            let rect = Rect::new(self.frame.x + 1, self.frame.y + 1 + slot as i32 * self.row, self.frame.w - 2 - bar, self.row);
+            let lit = self.hover == Some(index);
+            if lit || index == self.selected {
+                p.c.fill(rect, pal.selected);
+            }
+            let ink = if lit { pal.gold_hover } else { pal.text };
+            p.text_left(Rect::new(rect.x + p.px(8.0), rect.y, rect.w - p.px(12.0), rect.h), item, style, ink);
+        }
+        if scrolls {
+            let track = Rect::new(self.frame.right() - 1 - bar, self.frame.y + 1, bar, self.frame.h - 2);
+            p.scrollbar(track, self.first as f32, self.shown as f32, self.items.len() as f32, false);
+        }
+    }
+
+    fn at(&self, x: i32, y: i32) -> Option<usize> {
+        if !self.frame.contains(x, y) {
+            return None;
+        }
+        let index = self.first + ((y - self.frame.y - 1).max(0) / self.row.max(1)) as usize;
+        (index < self.items.len()).then_some(index)
+    }
+
+    pub fn hover(&mut self, x: i32, y: i32) -> bool {
+        let found = self.at(x, y);
+        let changed = found.is_some() && found != self.hover;
+        if found.is_some() {
+            self.hover = found;
+        }
+        changed
+    }
+
+    pub fn wheel(&mut self, lines: i32) {
+        let last = self.items.len().saturating_sub(self.shown);
+        self.first = (self.first as i32 - lines).clamp(0, last as i32) as usize;
+    }
+
+    pub fn click(&mut self, x: i32, y: i32) -> Outcome {
+        match self.at(x, y) {
+            Some(index) => Outcome::Act((self.pick)(index)),
+            None if self.frame.contains(x, y) => Outcome::Nothing,
+            None => Outcome::Close,
+        }
+    }
+
+    pub fn key(&mut self, key: &Key) -> Outcome {
+        let last = self.items.len().saturating_sub(1);
+        let current = self.hover.unwrap_or(self.selected);
+        let next = match key {
+            Key::Named(NamedKey::ArrowDown) => (current + 1).min(last),
+            Key::Named(NamedKey::ArrowUp) => current.saturating_sub(1),
+            Key::Named(NamedKey::Home) => 0,
+            Key::Named(NamedKey::End) => last,
+            Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space) => return Outcome::Act((self.pick)(current)),
+            _ => return Outcome::Nothing,
+        };
+        self.hover = Some(next);
+        if next < self.first {
+            self.first = next;
+        } else if next >= self.first + self.shown.max(1) {
+            self.first = next + 1 - self.shown.max(1);
+        }
+        Outcome::Redraw
+    }
+}
+
+// --- dialogs ----------------------------------------------------------------------------------------------------------
+
+pub struct Choice {
+    pub label: String,
+    pub note: String,
+    pub primary: bool,
+    pub action: Action,
+}
+
+pub struct Dialog {
+    pub title: String,
+    pub message: String,
+    pub choices: Vec<Choice>,
+    /// What Escape and closing the dialog do.
+    pub escape: Action,
+    hover: Option<usize>,
+    focus: usize,
+    rects: Vec<Rect>,
+    frame: Rect,
+}
+
+impl Dialog {
+    pub fn new(title: String, message: String, choices: Vec<Choice>, escape: Action) -> Dialog {
+        let focus = choices.iter().position(|choice| choice.primary).unwrap_or(0);
+        Dialog { title, message, choices, escape, hover: None, focus, rects: Vec::new(), frame: Rect::default() }
+    }
+
+    /// A message with one OK button.
+    pub fn message(title: String, message: String, ok: String) -> Dialog {
+        Dialog::new(title, message, vec![Choice { label: ok, note: String::new(), primary: true, action: Action::None }], Action::None)
+    }
+
+    pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
+        let pal = p.pal;
+        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
+        let width = p.px(460.0).min(window.0 - p.px(24.0));
+        let pad = p.px(22.0);
+        let inner = width - 2 * pad;
+        let (title_style, body, note) = (p.bold(9.0), p.ui(9.0), p.ui(9.0));
+        let stacked = self.choices.iter().any(|choice| !choice.note.is_empty());
+        let line = p.text.line_height(body);
+        let message_lines = if self.message.is_empty() { Vec::new() } else { p.text.wrap(&self.message, inner, body) };
+        let button_h = p.px(32.0);
+        let mut height = pad + p.text.line_height(title_style) + pad / 2 + message_lines.len() as i32 * line;
+        let notes: Vec<Vec<String>> = self.choices.iter().map(|choice| p.text.wrap(&choice.note, inner, note)).collect();
+        if stacked {
+            for lines in &notes {
+                height += p.px(14.0) + button_h + if lines.iter().any(|l| !l.is_empty()) { p.px(4.0) + lines.len() as i32 * line } else { 0 };
+            }
+        } else {
+            height += p.px(18.0) + button_h;
+        }
+        height += pad;
+        let height = height.min(window.1 - p.px(16.0));
+        let frame = Rect::new((window.0 - width) / 2, (window.1 - height) / 2, width, height);
+        self.frame = frame;
+        p.c.fill(frame, pal.gold);
+        p.c.fill(frame.inset(1, 1), pal.panel);
+        let mut y = frame.y + pad;
+        p.text.draw(p.c, &self.title.to_uppercase(), frame.x + pad, y, title_style, pal.gold);
+        y += p.text.line_height(title_style) + pad / 2;
+        for text in &message_lines {
+            p.text.draw(p.c, text, frame.x + pad, y, body, pal.text);
+            y += line;
+        }
+        self.rects.clear();
+        if stacked {
+            for (index, choice) in self.choices.iter().enumerate() {
+                y += p.px(14.0);
+                let rect = Rect::new(frame.x + pad, y, inner, button_h);
+                self.rects.push(rect);
+                let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
+                p.button_face(rect, if choice.primary { Look::Primary } else { Look::Plain }, state);
+                p.text_centred(rect, &choice.label, body, if choice.primary { pal.gold_text } else { pal.text });
+                y += button_h;
+                if notes[index].iter().any(|l| !l.is_empty()) {
+                    y += p.px(4.0);
+                    for text in &notes[index] {
+                        p.text.draw(p.c, text, frame.x + pad, y, note, pal.muted);
+                        y += line;
+                    }
+                }
+            }
+        } else {
+            y += p.px(18.0);
+            let mut right = frame.right() - pad;
+            let gap = p.px(8.0);
+            let mut rects = Vec::new();
+            for choice in self.choices.iter().rev() {
+                let w = (p.text.width(&choice.label, body) + p.px(28.0)).max(p.px(90.0)).min(inner);
+                rects.push(Rect::new(right - w, y, w, button_h));
+                right -= w + gap;
+            }
+            rects.reverse();
+            for (index, (choice, rect)) in self.choices.iter().zip(&rects).enumerate() {
+                let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
+                p.button_face(*rect, if choice.primary { Look::Primary } else { Look::Plain }, state);
+                p.text_centred(*rect, &choice.label, body, if choice.primary { pal.gold_text } else { pal.text });
+            }
+            self.rects = rects;
+        }
+    }
+
+    pub fn hover(&mut self, x: i32, y: i32) -> bool {
+        let found = self.rects.iter().position(|rect| rect.contains(x, y));
+        let changed = found != self.hover;
+        self.hover = found;
+        changed
+    }
+
+    pub fn click(&mut self, x: i32, y: i32) -> Outcome {
+        match self.rects.iter().position(|rect| rect.contains(x, y)) {
+            Some(index) => Outcome::Act(self.choices[index].action.clone()),
+            None => Outcome::Nothing,
+        }
+    }
+
+    pub fn key(&mut self, key: &Key) -> Outcome {
+        match key {
+            Key::Named(NamedKey::Escape) => Outcome::Act(self.escape.clone()),
+            Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space) => Outcome::Act(self.choices[self.focus].action.clone()),
+            Key::Named(NamedKey::Tab) | Key::Named(NamedKey::ArrowDown) | Key::Named(NamedKey::ArrowRight) => {
+                self.focus = (self.focus + 1) % self.choices.len().max(1);
+                Outcome::Redraw
+            }
+            Key::Named(NamedKey::ArrowUp) | Key::Named(NamedKey::ArrowLeft) => {
+                self.focus = (self.focus + self.choices.len().max(1) - 1) % self.choices.len().max(1);
+                Outcome::Redraw
+            }
+            _ => Outcome::Nothing,
+        }
+    }
+}
+
+// --- the file picker ----------------------------------------------------------------------------------------------------
+
+#[derive(Clone)]
+pub struct Entry {
+    pub name: String,
+    pub dir: bool,
+    pub size: u64,
+}
+
+/// The words the picker shows, in the interface language.
+pub struct PickerWords {
+    pub title: String,
+    pub choose: String,
+    pub cancel: String,
+    pub all_files: String,
+    pub rom_files: String,
+}
+
+pub struct Picker {
+    pub folders_only: bool,
+    pub words: PickerWords,
+    pub path: String,
+    pub parent: String,
+    pub entries: Vec<Entry>,
+    pub places: Vec<String>,
+    pub patterns: Vec<String>,
+    pub only_roms: bool,
+    selected: Vec<usize>,
+    anchor: Option<usize>,
+    first: usize,
+    hover: Option<PickerHit>,
+    last_click: Option<(usize, std::time::Instant)>,
+    shown: Vec<usize>,
+    // layout
+    frame: Rect,
+    list: Rect,
+    row: i32,
+    rows: usize,
+    places_rects: Vec<Rect>,
+    up: Rect,
+    filter: Rect,
+    choose: Rect,
+    cancel: Rect,
+    bar: Rect,
+    pub error: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum PickerHit {
+    Entry(usize),
+    Place(usize),
+    Up,
+    Filter,
+    Choose,
+    Cancel,
+}
+
+impl Picker {
+    pub fn new(folders_only: bool, words: PickerWords, start: String, patterns: Vec<String>) -> Picker {
+        Picker { folders_only, words, path: start, parent: String::new(), entries: Vec::new(), places: Vec::new(), patterns,
+                 only_roms: true, selected: Vec::new(), anchor: None, first: 0, hover: None, last_click: None, shown: Vec::new(),
+                 frame: Rect::default(), list: Rect::default(), row: 0, rows: 0, places_rects: Vec::new(), up: Rect::default(),
+                 filter: Rect::default(), choose: Rect::default(), cancel: Rect::default(), bar: Rect::default(), error: None }
+    }
+
+    /// A folder's entries arrived.
+    pub fn show(&mut self, path: String, parent: String, entries: Vec<Entry>, places: Vec<String>) {
+        self.path = path;
+        self.parent = parent;
+        self.entries = entries;
+        self.places = places;
+        self.selected.clear();
+        self.anchor = None;
+        self.first = 0;
+        self.error = None;
+        self.refilter();
+    }
+
+    fn matches(&self, entry: &Entry) -> bool {
+        if entry.dir {
+            return true;
+        }
+        if self.folders_only {
+            return false;
+        }
+        if !self.only_roms {
+            return true;
+        }
+        let name = entry.name.to_lowercase();
+        self.patterns.iter().any(|pattern| pattern.strip_prefix('*').is_some_and(|suffix| name.ends_with(&suffix.to_lowercase())))
+    }
+
+    fn refilter(&mut self) {
+        self.shown = (0..self.entries.len()).filter(|&index| self.matches(&self.entries[index])).collect();
+        self.selected.clear();
+        self.first = 0;
+    }
+
+    fn join(&self, name: &str) -> String {
+        let separator = if self.path.contains('\\') && !self.path.contains('/') { '\\' } else { '/' };
+        if self.path.ends_with(['/', '\\']) { format!("{}{name}", self.path) } else { format!("{}{separator}{name}", self.path) }
+    }
+
+    fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32)) {
+        let width = s.px(760.0).min(window.0 - s.px(24.0));
+        let height = s.px(520.0).min(window.1 - s.px(24.0));
+        self.frame = Rect::new((window.0 - width) / 2, (window.1 - height) / 2, width, height);
+        let pad = s.px(14.0);
+        let side = s.px(170.0).min(width / 3);
+        let top = self.frame.y + pad + s.px(24.0) + s.px(8.0);
+        let bottom = self.frame.bottom() - pad - s.px(32.0) - s.px(10.0);
+        self.up = Rect::new(self.frame.x + pad, top, s.px(32.0), s.px(28.0));
+        self.bar = Rect::new(self.up.right() + s.px(6.0), top, width - 2 * pad - self.up.w - s.px(6.0), s.px(28.0));
+        let list_top = top + s.px(28.0) + s.px(8.0);
+        self.places_rects = (0..self.places.len()).map(|index| {
+            Rect::new(self.frame.x + pad, list_top + index as i32 * s.px(28.0), side - s.px(8.0), s.px(26.0))
+        }).collect();
+        self.list = Rect::new(self.frame.x + pad + side, list_top, width - 2 * pad - side, bottom - list_top);
+        self.row = s.px(24.0);
+        self.rows = (self.list.h / self.row).max(1) as usize;
+        let button_y = self.frame.bottom() - pad - s.px(32.0);
+        let style = Style::ui(s.pt(9.0));
+        let choose_w = (text.width(&self.words.choose, style) + s.px(28.0)).max(s.px(100.0));
+        let cancel_w = (text.width(&self.words.cancel, style) + s.px(28.0)).max(s.px(100.0));
+        self.choose = Rect::new(self.frame.right() - pad - choose_w, button_y, choose_w, s.px(32.0));
+        self.cancel = Rect::new(self.choose.x - s.px(8.0) - cancel_w, button_y, cancel_w, s.px(32.0));
+        let filter_label = if self.only_roms { &self.words.rom_files } else { &self.words.all_files };
+        let filter_w = text.width(filter_label, style) + s.px(40.0);
+        self.filter = Rect::new(self.frame.x + pad, button_y, filter_w.min(self.cancel.x - self.frame.x - 2 * pad), s.px(32.0));
+    }
+
+    pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
+        self.layout(p.text, p.s, window);
+        let pal = p.pal;
+        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
+        p.c.fill(self.frame, pal.gold);
+        p.c.fill(self.frame.inset(1, 1), pal.panel);
+        let pad = p.px(14.0);
+        let (style, title) = (p.ui(9.0), p.bold(9.0));
+        p.text_left(Rect::new(self.frame.x + pad, self.frame.y + pad, self.frame.w - 2 * pad, p.px(24.0)), &self.words.title, title, pal.gold);
+        // the way up and the folder shown
+        let up_state = State { hover: self.hover == Some(PickerHit::Up), ..State::default() };
+        p.button_face(self.up, Look::Plain, up_state);
+        let (cx, cy) = self.up.centre();
+        let size = p.s.0 * 5.0;
+        p.c.line((cx as f32 - size, cy as f32 + size / 2.0), (cx as f32, cy as f32 - size / 2.0), p.s.0 * 1.8, pal.text);
+        p.c.line((cx as f32, cy as f32 - size / 2.0), (cx as f32 + size, cy as f32 + size / 2.0), p.s.0 * 1.8, pal.text);
+        p.c.fill(self.bar, pal.field);
+        p.c.frame(self.bar, pal.border, 1);
+        let shown_path = self.path.clone();
+        p.text_left(self.bar.inset(p.px(8.0), 0), &shown_path, style, pal.text);
+        // the places
+        for (index, place) in self.places.iter().enumerate() {
+            let rect = self.places_rects[index];
+            if self.hover == Some(PickerHit::Place(index)) {
+                p.c.round_rect(rect, p.px(3.0), pal.hover);
+            }
+            let name = place.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(place);
+            p.icon(crate::icons::Icon::Folder, pal.muted, p.px(16.0), false, (rect.x + p.px(14.0), rect.y + rect.h / 2));
+            p.text_left(Rect::new(rect.x + p.px(28.0), rect.y, rect.w - p.px(30.0), rect.h), name, style, pal.text);
+        }
+        // the entries
+        p.c.fill(self.list, pal.field);
+        p.c.frame(self.list, pal.border, 1);
+        let bar = p.px(12.0);
+        let inner = Rect::new(self.list.x + 1, self.list.y + 1, self.list.w - 2 - bar, self.list.h - 2);
+        if let Some(error) = self.error.clone() {
+            p.paragraph(inner.inset(p.px(8.0), p.px(8.0)), &error, style, pal.error);
+        }
+        let size_w = p.px(90.0);
+        p.c.clipped(inner, |c| {
+            let mut paint = Paint { c, text: p.text, icons: p.icons, pal, s: p.s };
+            for slot in 0..self.rows + 1 {
+                let Some(&index) = self.shown.get(self.first + slot) else { break };
+                let entry = &self.entries[index];
+                let rect = Rect::new(inner.x, inner.y + slot as i32 * self.row, inner.w, self.row);
+                let position = self.first + slot;
+                if self.selected.contains(&position) {
+                    paint.c.fill(rect, pal.selected);
+                } else if self.hover == Some(PickerHit::Entry(position)) {
+                    paint.c.fill(rect, pal.hover);
+                }
+                let icon_x = rect.x + paint.px(14.0);
+                if entry.dir {
+                    paint.icon(crate::icons::Icon::Folder, pal.gold, paint.px(16.0), false, (icon_x, rect.y + rect.h / 2));
+                }
+                let name_rect = Rect::new(rect.x + paint.px(28.0), rect.y, rect.w - paint.px(32.0) - size_w, rect.h);
+                paint.text_left(name_rect, &entry.name, style, pal.text);
+                if !entry.dir {
+                    let size = human_size(entry.size);
+                    let y = rect.y + (rect.h - paint.text.line_height(style)) / 2;
+                    paint.text_right(rect.right() - paint.px(8.0), y, size_w, &size, style, pal.muted);
+                }
+            }
+        });
+        let track = Rect::new(self.list.right() - 1 - bar, self.list.y + 1, bar, self.list.h - 2);
+        p.scrollbar(track, self.first as f32, self.rows as f32, self.shown.len() as f32, false);
+        // the buttons
+        if !self.folders_only {
+            let label = if self.only_roms { self.words.rom_files.clone() } else { self.words.all_files.clone() };
+            let state = State { hover: self.hover == Some(PickerHit::Filter), ..State::default() };
+            p.dropdown_field(self.filter, &label, style, state, pal.field);
+        }
+        let can_choose = self.folders_only || !self.selected.is_empty();
+        let choose_state = State { hover: self.hover == Some(PickerHit::Choose), disabled: !can_choose, ..State::default() };
+        p.button_face(self.choose, Look::Primary, choose_state);
+        p.text_centred(self.choose, &self.words.choose, style, if can_choose { pal.gold_text } else { pal.disabled });
+        p.button_face(self.cancel, Look::Plain, State { hover: self.hover == Some(PickerHit::Cancel), ..State::default() });
+        p.text_centred(self.cancel, &self.words.cancel, style, pal.text);
+    }
+
+    fn hit(&self, x: i32, y: i32) -> Option<PickerHit> {
+        if self.up.contains(x, y) {
+            return Some(PickerHit::Up);
+        }
+        if !self.folders_only && self.filter.contains(x, y) {
+            return Some(PickerHit::Filter);
+        }
+        if self.choose.contains(x, y) {
+            return Some(PickerHit::Choose);
+        }
+        if self.cancel.contains(x, y) {
+            return Some(PickerHit::Cancel);
+        }
+        if let Some(index) = self.places_rects.iter().position(|rect| rect.contains(x, y)) {
+            return Some(PickerHit::Place(index));
+        }
+        if self.list.contains(x, y) {
+            let position = self.first + ((y - self.list.y - 1).max(0) / self.row.max(1)) as usize;
+            if position < self.shown.len() {
+                return Some(PickerHit::Entry(position));
+            }
+        }
+        None
+    }
+
+    pub fn hover(&mut self, x: i32, y: i32) -> bool {
+        let found = self.hit(x, y);
+        let changed = found != self.hover;
+        self.hover = found;
+        changed
+    }
+
+    pub fn wheel(&mut self, lines: i32) {
+        let last = self.shown.len().saturating_sub(self.rows);
+        self.first = (self.first as i32 - lines).clamp(0, last as i32) as usize;
+    }
+
+    fn finish(&self) -> Outcome {
+        if self.folders_only {
+            // the folder selected in the list, else the one shown
+            let chosen = self.selected.first().map(|&position| self.join(&self.entries[self.shown[position]].name));
+            return Outcome::Picked(vec![chosen.unwrap_or_else(|| self.path.clone())]);
+        }
+        let files: Vec<String> = self.selected.iter().map(|&position| &self.entries[self.shown[position]])
+            .filter(|entry| !entry.dir).map(|entry| self.join(&entry.name)).collect();
+        if files.is_empty() { Outcome::Nothing } else { Outcome::Picked(files) }
+    }
+
+    pub fn click(&mut self, x: i32, y: i32, ctrl: bool, shift: bool) -> Outcome {
+        match self.hit(x, y) {
+            Some(PickerHit::Up) => Outcome::Navigate(self.parent.clone()),
+            Some(PickerHit::Place(index)) => Outcome::Navigate(self.places[index].clone()),
+            Some(PickerHit::Cancel) => Outcome::Close,
+            Some(PickerHit::Choose) => self.finish(),
+            Some(PickerHit::Filter) => {
+                self.only_roms = !self.only_roms;
+                self.refilter();
+                Outcome::Redraw
+            }
+            Some(PickerHit::Entry(position)) => {
+                let now = std::time::Instant::now();
+                let double = self.last_click.is_some_and(|(at, when)| at == position && now.duration_since(when).as_millis() < 450);
+                self.last_click = Some((position, now));
+                let entry = &self.entries[self.shown[position]];
+                if double {
+                    if entry.dir {
+                        return Outcome::Navigate(self.join(&entry.name));
+                    }
+                    self.selected = vec![position];
+                    return self.finish();
+                }
+                if shift && !self.folders_only {
+                    let start = self.anchor.unwrap_or(position);
+                    self.selected = (start.min(position)..=start.max(position)).collect();
+                } else if ctrl && !self.folders_only {
+                    if let Some(at) = self.selected.iter().position(|&p| p == position) {
+                        self.selected.remove(at);
+                    } else {
+                        self.selected.push(position);
+                    }
+                    self.anchor = Some(position);
+                } else {
+                    self.selected = vec![position];
+                    self.anchor = Some(position);
+                }
+                Outcome::Redraw
+            }
+            None if !self.frame.contains(x, y) => Outcome::Nothing,
+            None => Outcome::Nothing,
+        }
+    }
+
+    pub fn key(&mut self, key: &Key, shift: bool) -> Outcome {
+        match key {
+            Key::Named(NamedKey::Escape) => Outcome::Close,
+            Key::Named(NamedKey::Backspace) => Outcome::Navigate(self.parent.clone()),
+            Key::Named(NamedKey::Enter) => {
+                if let [position] = self.selected[..] {
+                    let entry = &self.entries[self.shown[position]];
+                    if entry.dir && !self.folders_only {
+                        return Outcome::Navigate(self.join(&entry.name));
+                    }
+                }
+                self.finish()
+            }
+            Key::Named(NamedKey::ArrowDown) | Key::Named(NamedKey::ArrowUp) => {
+                if self.shown.is_empty() {
+                    return Outcome::Nothing;
+                }
+                let current = self.selected.last().copied();
+                let next = match (key, current) {
+                    (Key::Named(NamedKey::ArrowDown), Some(at)) => (at + 1).min(self.shown.len() - 1),
+                    (Key::Named(NamedKey::ArrowUp), Some(at)) => at.saturating_sub(1),
+                    _ => 0,
+                };
+                if shift && !self.folders_only {
+                    let start = self.anchor.unwrap_or(next);
+                    self.selected = (start.min(next)..=start.max(next)).collect();
+                } else {
+                    self.selected = vec![next];
+                    self.anchor = Some(next);
+                }
+                if next < self.first {
+                    self.first = next;
+                } else if next >= self.first + self.rows {
+                    self.first = next + 1 - self.rows;
+                }
+                Outcome::Redraw
+            }
+            _ => Outcome::Nothing,
+        }
+    }
+
+    /// The scrollbar's thumb position, for a drag (not used yet: the wheel scrolls).
+    #[allow(dead_code)]
+    fn thumb(&self, track: Rect) -> (i32, i32) {
+        thumb(track, self.first as f32, self.rows as f32, self.shown.len() as f32)
+    }
+}
+
+fn human_size(bytes: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes as f64;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    if unit == 0 { format!("{bytes} B") } else { format!("{value:.1} {}", UNITS[unit]) }
+}
+
+/// The open overlay.
+pub enum Overlay {
+    Menu(Menu),
+    Dropdown(Dropdown),
+    Dialog(Dialog),
+    Picker(Picker),
+    Sheet(crate::sheet::Sheet),
+    Prompt(crate::prompt::Prompt),
+}

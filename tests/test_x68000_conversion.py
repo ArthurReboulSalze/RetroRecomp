@@ -145,14 +145,6 @@ class ConverterTests(unittest.TestCase):
         for extra in ({**record,'truncated':True}, {**record,'source_identity':'b'*64}):
             with self.assertRaises(ConversionError):extend_observations(record,extra)
 
-    def test_memory_view_reads_small_summary_without_instruction_data(self):
-        from retrorecomp.memory_view import summaries
-        p=self.root/('a'*64)/'compilation.json';p.parent.mkdir()
-        p.write_text(json.dumps({'title':'Authored X68000','guarded_variants':42}))
-        with patch('retrorecomp.memory_view.library_root',return_value=self.root):
-            rows,cache=summaries('x68')
-        self.assertEqual(rows[0]['entries'],42)
-        self.assertEqual(rows[0]['title'],'Authored X68000')
 
     def test_payload_does_not_modify_inputs_and_preserves_exact_resource_identity(self):
         source,m = machine(self.playlist('one.xdf\ntwo.xdf'), self.ipl,self.cgrom)
@@ -250,18 +242,6 @@ class ConverterTests(unittest.TestCase):
         self.assertIsNone(conversion.reusable_observations(old, m))        # not the file the receipt names
         (old/'converter-qualification.json').write_text('not json')
         self.assertIsNone(conversion.reusable_observations(old, m))
-
-    def test_the_memory_view_lists_a_game_once_under_its_game_key(self):
-        from retrorecomp.memory_view import summaries
-        library, converter = self.memory_places()
-        source, m = machine(self.playlist('one.xdf\ntwo.xdf'), self.ipl, self.cgrom)
-        entry = conversion.game_entry(source)
-        entry.mkdir(parents=True)
-        (entry/'compilation.json').write_text(json.dumps({'title': 'Authored', 'guarded_variants': 7}))
-        (conversion.machine_memory(source, m)).mkdir()
-        rows, _ = summaries('x68', titles={source.game_key: 'From the collection'})
-        self.assertEqual([(row['identity'], row['title'], row['entries']) for row in rows],
-                         [(source.game_key, 'From the collection', 7)])
 
 
 if __name__=='__main__': unittest.main()

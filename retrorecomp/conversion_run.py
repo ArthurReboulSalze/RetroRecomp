@@ -1,0 +1,314 @@
+"""A conversion run of the queue, without an interface: the firmware its games need, its part of the running line
+(BatchSide: the rows' items, options, recovery journal, shared paths and results) and its records. Shared by the Tk window
+(gui_conversion.py) and the bridge of the Rust interface (ui_bridge.py); `window` is whichever of the two hosts the run."""
+from __future__ import annotations
+
+from pathlib import Path
+import threading
+import time
+
+from . import online
+from .batch import convert_batch
+from .gui_common import SENDING_AVAILABLE
+from .i18n import log_text
+from .paths import save_game_language, save_game_pad_light, selected_bios_path, data_directory
+
+
+def short_error(message: str, limit: int = 90) -> str:
+    """The first line of a conversion's error, cut to `limit` characters: what the queue row shows after « Error »."""
+    line = next((part.strip() for part in message.splitlines() if part.strip()), '')
+    return line if len(line) <= limit else line[:limit - 1].rstrip() + '…'
+
+
+def check_firmware(items, options, language, tr):
+    """What the machines of `items` need before they convert (BIOS, DSP ROM, Kickstart, IPL): ValueError if missing."""
+    if any(item.system == 'ng' and not item.error for item in items):
+        from .neogeo import validate_bios
+        bios = selected_bios_path(options.get('ng_bios'))
+        if bios is None:
+            raise ValueError(tr('ng_bios_required'))
+        try:
+            validate_bios(bios)
+        except ValueError as exc:
+            raise ValueError(tr('ng_bios_invalid', error=str(exc))) from exc
+    if any(item.system == 'gba' and not item.error for item in items):
+        from .gba import bios_status
+        if bios_status(options.get('gba_bios')) != 'known':
+            raise ValueError(tr('gba_bios_required'))
+    if any(item.system in ('cps1', 'cps2') and not item.error for item in items):
+        from . import cps1_qsound
+        # every CPS-2 set has the QSound board; only the QSound sets of the CPS-1 do
+        if any(item.system == 'cps2' or cps1_qsound.path_needs_dsp_rom(item.path) for item in items
+               if item.system in ('cps1', 'cps2') and not item.error):
+            try:
+                cps1_qsound.validate_dsp_rom(options.get('qsound_rom'))
+            except ValueError as exc:
+                raise ValueError(tr('qsound_rom_required') + ' ' + tr('qsound_rom_invalid', error=str(exc))) from exc
+    if any(item.system in ('amiga', 'a1200') and not item.error for item in items):
+        from . import amiga_kickstart
+        # Only the installs that ask for a Kickstart need one; the others convert without (a header read decides)
+        for item in items:
+            system = item.system
+            if system in ('amiga', 'a1200') and not item.error:
+                amiga_kickstart.require(options.get(f'{system}_kickstart'), item.path, language, plain_68000=system == 'amiga',
+                                        slave=item.variant or None)     # one game of several: its own slave
+    for item in items:
+        if item.system == 'x68' and not item.error:
+            from .x68000 import machine
+            machine(item.path,options.get('x68_ipl'),options.get('x68_cgrom'),options.get('x68_ram',2))
+
+
+class RunHost:
+    """What a run's host does for its line, the same in the Tk window (gui_conversion.ConversionMixin) and the bridge of the
+    Rust interface (ui_bridge.py): the shared base's source, the rows' keys, the batch's log lines and the exports it
+    remembers. The host gives `messages`, `tr`, `language` and `compiled_inventory`."""
+
+    def share_source(self, line, enabled, keys, systems):
+        """The Neo Geo source of the shared base (shared_batch.start_source) is one for the whole process: a line keeps
+        one over the union of every key and console its units and reconversions asked, so that a later unit or task
+        never replaces it with less while earlier games still run. Started as soon as the union holds a Neo Geo game
+        (with only a first unit, the call of 1.10.0)."""
+        state = getattr(line, 'shared_source', None)
+        if state is None:
+            return self.start_shared_source(enabled, list(keys), set(systems))
+        with state['lock']:
+            known = (len(state['keys']), 'ng' in state['systems'])
+            state['keys'].update(keys)
+            state['systems'].update(systems)
+            if 'ng' not in state['systems'] or known == (len(state['keys']), True):
+                return              # no Neo Geo, or nothing new for the source that already runs
+            self.start_shared_source(enabled, sorted(state['keys']), set(state['systems']))
+
+    @staticmethod
+    def row_keys(item):
+        """What two rows of one line must not share while they run: the ROM's identity, and the executable name its
+        title gives (two convert_batch calls never see each other's names)."""
+        if item.error or not item.system:
+            return ()
+        from .core import executable_name
+        return (('id', item.system, item.sha256), ('name', item.system, executable_name(item.title).casefold()))
+
+    def batch_line(self, text):
+        """A line of a running batch (batch.py and core.py write French): the log shows it in the player's language."""
+        self.messages.put(('log', log_text(text, self.language)))
+
+    def remember_export(self, result, preferences):
+        if result.get('status') not in ('success','current','existing') or not result.get('report'):return
+        from .compiled_games import game_from_report, refresh
+        # Called by the conversion worker, before its result/done events. A
+        # close-after-current-games cannot kill a late inventory writer.
+        try:
+            game = game_from_report(Path(result['report']),Path(result['executable']).parent,
+                                    source=result.get('rom',''))
+            self.compiled_inventory.remember(refresh(game,preferences))
+            self.compiled_inventory.save()
+            self.messages.put(('collection_changed',))
+            self.note_conversion(result, game)
+        except (OSError,ValueError,TypeError,KeyError):pass
+
+    def note_conversion(self, result, game):
+        """A game converted successfully while signed in: the next send tells
+        the service (the gift for a game the base already knew, the depth
+        coins; online.note_conversion). Skipped games are not conversions.
+        What the shared base became for the game travels with the note: the
+        conversion that set its paths aside says so (imported_hints_rejected)."""
+        if result.get('status') != 'success' or not SENDING_AVAILABLE:
+            return
+        identity, rejected = game.identity, bool(result.get('imported_hints_rejected'))
+        try:
+            if game.system == 'ng':
+                # The base knows a Neo Geo game by cartridge and BIOS together, and its
+                # conversion says itself when it set imported hints aside.
+                from .knowledge_exchange import report_game_key
+                identity, flagged = report_game_key(result.get('report'))
+                if identity is None:
+                    return
+                rejected = rejected or flagged
+            online.note_conversion(game.system, identity, rejected=rejected)
+        except Exception:
+            pass
+
+
+class BatchSide:
+    """The queue's part of a running line (live_queue.py): the rows' items by their number in the run, the run's
+    options, its recovery journal, the shared base's paths and the results. `add` and `take_back` run on Tk's thread
+    before and after the line takes the rows; the rest runs in the line's threads (events one at a time)."""
+
+    def __init__(self, window, settings, recovered, ask_covers, inventory_preferences):
+        self.window, self.settings, self.recovered = window, settings, recovered
+        self.ask_covers, self.inventory_preferences = ask_covers, inventory_preferences
+        self.items, self.rows, self.results = [], [], {}
+        self.lock = threading.Lock()
+        self.journal, self.journal_failed, self.checkpoint_failed = None, False, False
+        self.shared, self.asked = {}, set()
+        self.line, self.taken = None, 0       # the line, and how many of `items` it took (the journal holds those only)
+        self.started = time.perf_counter()
+        # A selected-only conversion must leave the other recovered rows
+        # recoverable, including after a later window close or crash.
+        self.recovered_indices = {}
+        if recovered is not None:
+            for index, row in enumerate(recovered.definition['items']):
+                if str(index) not in recovered.done:
+                    # By file and game: two games of one archive share a path (docs/ARCHITECTURE.md, « Variants »).
+                    self.recovered_indices.setdefault((row['path'], row.get('variant', '')), []).append(index)
+
+    def add(self, rows):
+        with self.lock:
+            self.rows.extend(rows)
+            self.items.extend(self.window.items[row] for row in rows)
+
+    def taken_up_to(self, start, count):
+        """Called by the line, under its lock, once it took rows start..start+count: only those reach the journal."""
+        with self.lock:
+            self.taken = start + count
+
+    def take_back(self, count):
+        with self.lock:
+            del self.rows[len(self.rows) - count:]
+            del self.items[len(self.items) - count:]
+
+    def save_rows(self):
+        """The recovery journal holds every row of the run: written with the first ones, extended with those that join."""
+        from .queue_state import BatchJournal
+        with self.lock:
+            taken = self.items[:self.taken]
+            if self.journal_failed or not taken:
+                return
+            try:
+                if self.journal is None:
+                    self.journal = BatchJournal.create(data_directory() / 'pending-batches', taken,
+                                                       self.settings['output'])
+                elif len(self.journal.definition['items']) < len(taken):
+                    self.journal.extend(taken[len(self.journal.definition['items']):])
+            except (OSError, ValueError):
+                self.journal_failed = True
+                self.window.messages.put(('log', self.window.tr('queue_save_failed')))
+
+    def event(self, kind, index, value):
+        window = self.window
+        if kind == 'result':
+            self.results[index] = value
+            if not self.checkpoint_failed:
+                try:
+                    with self.lock:
+                        if self.journal is not None and index < len(self.journal.definition['items']):
+                            self.journal.result(index, value)
+                    if self.recovered is not None:
+                        item = self.items[index]
+                        for saved_index in self.recovered_indices.get((str(item.path), item.variant), []):
+                            self.recovered.result(saved_index, value)
+                except (OSError, ValueError):
+                    self.checkpoint_failed = True
+                    window.messages.put(('log', window.tr('queue_save_failed')))
+            window.remember_export(value, self.inventory_preferences)
+            if self.ask_covers:
+                window.check_missing_cover(self.rows[index], value)
+        window.messages.put((kind, index, value))
+
+    def convert_unit(self, indices, forward, first):
+        """One unit of the line: the batch chosen with Convert (`first`, the call of 1.10.0: a failure there ends the
+        run as before), or rows that joined it: a failure there is the failure of those rows only (error results with
+        its message); the run, its first rows and its summary go on."""
+        if first:
+            return self._convert_unit(indices, forward, first)
+        ended = set()
+
+        def tracked(kind, local, value):
+            if kind == 'result':
+                ended.add(local)
+            forward(kind, local, value)
+        try:
+            return self._convert_unit(indices, tracked, first)
+        except Exception as exc:
+            message = str(exc) or type(exc).__name__
+            self.window.messages.put(('log', message))
+            for local, index in enumerate(indices):
+                if local not in ended:
+                    item = self.items[index]
+                    tracked('result', local, {'rom': str(item.path), 'title': item.title, 'system': item.system,
+                                              'sha256': item.sha256, 'status': 'error', 'message': message})
+            return unit_record([self.results.get(index) for index in indices])
+
+    def _convert_unit(self, indices, forward, first):
+        from .queue_state import convert_in_groups
+        window, settings = self.window, self.settings
+        options, use_shared = settings['options'], settings['use_shared']
+        self.save_rows()
+        items = [self.items[index] for index in indices]
+        # The shared base's paths for these ROMs join the imported banks first; each conversion checks them again.
+        keys = window.shared_rom_keys([(item.system, item.sha256, item.path) for item in items
+                                       if item.system and item.sha256 and not item.error], options)
+        systems = {item.system for item in items}
+        with self.lock:
+            fresh = [key for key in keys if key not in self.asked]
+            self.asked.update(keys)
+        if first:
+            self.shared.update(window.prepare_shared_paths(keys, use_shared))
+        elif fresh:
+            self.shared.update(window.prepare_shared_paths(fresh, use_shared, quiet=True))
+        # One Neo Geo source for the whole line, over everything it asked (share_source).
+        window.share_source(self.line, use_shared, keys, systems)
+        # The line lowered the Stop flag when it opened (open_line): no unit lowers it again (clear_stop).
+        return convert_in_groups(items, settings['output'], jobs=settings['jobs'], per_console=settings['per_console'],
+            cancel=window.cancel, stop_now=window.stop_now, convert=convert_batch, clear_stop=False,
+            **options, shared_paths=self.shared,
+            emit=window.batch_line, on_event=forward)
+
+    def finish(self, units, count):
+        """The run's record, then what followed a batch in 1.10.0 (shared paths set aside, journal, game language).
+        A run nothing joined keeps its unit's own record and file; otherwise one record for every row of the run
+        (queue_state.merge_records), written once."""
+        window, settings = self.window, self.settings
+        items = self.items[:count]
+        try:
+            failure = next((unit.error for unit in units if unit.error is not None), None)
+            if failure is not None:
+                raise failure
+            if len(units) == 1 and len(units[0].entries) == count:
+                record = units[0].record
+            else:
+                from .library import atomic_json
+                from .queue_state import merge_records
+                results = [self.results.get(index) for index in range(count)]
+                record = merge_records(items, results, units, [unit.record for unit in units if unit.record],
+                                       settings['jobs'], time.perf_counter() - self.started, settings['output'])
+                if None in results:
+                    record['cancelled'] = True      # rows that never started (Stop)
+                directory = settings['output'] / 'datas'
+                directory.mkdir(parents=True, exist_ok=True)
+                atomic_json(directory / 'Retro-Recomp-batch.json', record)
+            window.forget_rejected_shared(self.shared, record['games'])
+            if self.journal is not None:
+                try:
+                    self.journal.finish(record)
+                except OSError:
+                    window.messages.put(('log', window.tr('queue_save_failed')))
+            if self.recovered is not None and not self.recovered.pending_items():
+                try:
+                    self.recovered.discard()
+                    window.recovered_batch = None
+                except OSError:
+                    window.messages.put(('log', window.tr('queue_save_failed')))
+            for folder in {Path(game['executable']).parent for game in record['games']
+                           if game['status'] == 'success'}:
+                save_game_language(folder, window.language)
+                # D61: a choice made in a game's F2 stays. The window's choice as the run started (run_settings, Tk's
+                # thread): Tk is never called from this thread (« main thread is not in main loop »)
+                save_game_pad_light(folder, settings.get('pad_light'), keep=True)
+            return record
+        finally:
+            if self.journal is not None:
+                self.journal.close()
+
+
+def unit_record(results):
+    """The record of a joined unit that failed: its rows' results counted as convert_batch counts them (merge_records
+    adds it to the others)."""
+    games = [result for result in results if result is not None]
+    count = lambda status: sum(result['status'] == status for result in games)
+    return {'requested': len(results), 'games': games, 'cancelled': False,
+            'pending': len(results) - len(games) + count('stopped'), 'stopped': count('stopped'),
+            'succeeded': count('success'), 'failed': count('error'), 'unrecognized': count('unrecognized'),
+            'skipped': count('skipped'), 'duplicates': count('duplicate'), 'existing': count('existing'),
+            'current': count('current'),
+            'pending_installations': sum(bool(result.get('pending_install')) for result in games)}

@@ -324,24 +324,6 @@ class UpdateTests(BaseHarness):
         handler.close_connection = True
         handler.connection.shutdown(2)
 
-    def test_the_sentences_in_every_language(self):
-        from retrorecomp import gui
-        owner = gui.Application.__new__(gui.Application)
-        facts = {'host': 'release-assets.githubusercontent.com', 'received_bytes': 125829120, 'file_bytes': 275775488}
-        for code in LANGUAGES:
-            owner.language = code
-            say = lambda key, code=code, **values: tr(key, code, **values)
-            for result, key, parts in (
-                    ({'error': 'host', **facts}, 'base_error_host', ('release-assets.githubusercontent.com', '120.0 MiB', '263.0 MiB')),
-                    ({'error': 'offline', 'host': 'retro-recomp.com'}, 'base_error_service', ('retro-recomp.com',)),
-                    ({'error': 'offline', 'host': 'retro-recomp.com', 'received_bytes': 0, 'file_bytes': 5 * 1048576}, 'base_error_service_cut',
-                     ('retro-recomp.com', '5.0 MiB'))):
-                sentence = shared_batch.update_problem(result, say)
-                for piece in parts:
-                    self.assertIn(piece, sentence, f'{code} {key}')
-                self.assertNotIn('{', sentence)
-                self.assertEqual(owner.base_update_line({'version': 1, **result}), say('base_update_failed', error=sentence))
-
 
 if __name__ == '__main__':
     unittest.main()

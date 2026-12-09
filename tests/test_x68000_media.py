@@ -231,6 +231,5 @@ class BlankUserDiskTests(unittest.TestCase):
             self.assertEqual((identify_disk(path).format, identify_disk(path).size), ('xdf', XDF_BYTES))
 
 
-
 if __name__ == '__main__':
     unittest.main()

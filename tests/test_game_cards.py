@@ -179,52 +179,6 @@ class CardTests(TestCase):
         path=self.root/'Game';path.write_bytes(data)
         self.assertEqual(elf_icon(path),image)
 
-    def test_gui_source_lookup_delivers_exact_path_before_requesting_manual_input(self):
-        from retrorecomp.gui import Application
-        from retrorecomp.platforms import target_id
-        source=self.root/'roms/renamed.sms';source.parent.mkdir()
-        source.write_bytes(self.payload)
-        self.game.target=target_id()
-        owner=Application.__new__(Application)
-        owner.busy=owner.updating=owner.close_when_idle=False
-        owner.compiled_inventory=Inventory(self.root/'compiled.json');owner.compiled_inventory.remember(self.game)
-        owner.items={};owner.cancel=Event();owner.messages=Queue();owner.set_controls=Mock()
-        owner.compiled_view=Mock();owner.language='en';owner.begin_reconvert=Mock()
-        owner.preferences=Mock(return_value={'rom_paths':{'sms':str(source.parent)}})
-        # The build tools of the test machine are not the subject here.
-        owner.ensure_build_tools=Mock(return_value=True)
-        with patch('tkinter.filedialog.askdirectory',side_effect=AssertionError('Should find the exact source before asking')):
-            with patch('retrorecomp.rom_sources.data_directory',return_value=self.root/'converter'):
-                owner.reconvert_games([self.game])
-                kind,pairs,level,skip_missing=owner.messages.get(timeout=10)
-            self.assertEqual((kind,level,skip_missing),('sources_ready',None,False))
-            owner.finish_source_lookup(pairs)
-            owner.begin_reconvert.assert_called_once_with([(self.game,source)],None)
-
-    def test_bulk_metadata_is_explicit_and_skips_already_saved_cards(self):
-        from retrorecomp.game_card_view import GameCardView
-        view=GameCardView.__new__(GameCardView)
-        view.cards=self.cards;view.owner=Mock();view.owner.language='en'
-        view.tr=lambda key,**kwargs:key
-        view.pending=False;view.controls=Mock();view.run=Mock()
-        self.cards.save_metadata(self.game,'en',{'description':'Already saved'})
-        view.search_games([self.game])
-        view.run.assert_not_called()
-        view.search_games([self.game],refresh=True)
-        self.assertEqual(view.run.call_args.args[0],'candidates')
-
-    def test_automatic_card_selection_never_starts_online_search(self):
-        from retrorecomp.game_card_view import GameCardView
-        view=GameCardView.__new__(GameCardView)
-        view.owner=Mock();view.owner.language='fr';view.tr=lambda key:key
-        view.token=0;view.title=Mock();view.message=Mock();view.draw_cover=Mock()
-        view.show_metadata=Mock();view.controls=Mock();view.localize=Mock();view.run=Mock()
-        view.cards=self.cards
-        with patch.object(metadata,'search',side_effect=AssertionError('Manual only')):
-            view.select(self.game)
-            self.assertEqual(view.run.call_args.args[0],'loaded')
-            # The selection callback reads the local card only.
-            self.assertEqual(view.run.call_args.kwargs,{'busy':False})
 
     def test_wikidata_filters_wrong_console_and_sequel_and_marks_general_dates(self):
         def entity(title,platform):
@@ -247,4 +201,4 @@ class CardTests(TestCase):
 
     def test_native_cards_do_not_change_other_console_knowledge(self):
         from retrorecomp.compilation_inputs import INTERFACE_MODULES
-        self.assertTrue({'game_details','game_metadata','rom_sources','game_card_view'}<=INTERFACE_MODULES)
+        self.assertTrue({'game_details','game_metadata','rom_sources'}<=INTERFACE_MODULES)

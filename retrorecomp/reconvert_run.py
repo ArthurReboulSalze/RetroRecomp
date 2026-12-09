@@ -1,0 +1,161 @@
+"""A reconversion of Compiled Games on the running line, without an interface: one task per game (ReconvertSide) and the
+rebuilt report it retires. Shared by the Tk window (gui_collection.py) and the bridge of the Rust interface
+(ui_bridge_games.py); `window` is whichever of the two hosts the line."""
+from __future__ import annotations
+
+from pathlib import Path
+import threading
+
+from .batch import identify
+from .systems import get_profile
+
+
+def reconvert_options(preferences: dict, level=None):
+    """(options, use_shared, per_console) of a reconversion from the window's preferences: always rebuilt, but only the
+    player shell when nothing else changed; "Go further" (`level`) runs a discovery at that level, whatever the console's
+    setting. The compression option is set for the games this reconversion publishes."""
+    from .gui_common import INTERFACE_PREFERENCES
+    from .packing import set_compression
+    options = dict(preferences)
+    set_compression(options.get('compress_games', True))
+    use_shared = options.pop('use_shared_base', False)
+    # Games converted at once per console (the line's limit), as in the queue.
+    per_console = options.get('console_jobs') or {}
+    for key in (*INTERFACE_PREFERENCES, 'output', 'jobs', 'overwrite'):
+        options.pop(key, None)
+    options['force'] = True
+    options['rediscover'] = False
+    if level:
+        options['scan_level'] = level
+        options['rediscover'] = True
+    return options, use_shared, per_console
+
+
+def retire_rebuilt(game, written: Path) -> bool:
+    """After a reconversion: the report the scan rebuilt for this executable (compiled_games.rebuild_report) leaves once the
+    conversion wrote its own in another folder, so that one report names the game. Only a rebuilt report that still names
+    this executable and dump goes."""
+    import shutil
+    from .compiled_games import read_json
+    if not game.rebuilt or not game.report:
+        return False
+    old = Path(game.report)
+    try:
+        data = read_json(old)
+        if (old.parent == written.parent or not data.get('rebuilt') or data.get('executable') != Path(game.executable).name
+                or (data.get('rom') or {}).get('sha256') != game.identity
+                or old.parent.parent != Path(game.executable).parent / 'datas' / 'reports'):
+            return False
+        shutil.rmtree(old.parent)
+        return True
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
+class ReconvertSide:
+    """The reconversions of a running line: one task per game (the conversion of 1.10.0's begin_reconvert, unchanged),
+    their counts, results and shared paths. The shared base is asked once per reconversion asked, by its first task."""
+
+    def __init__(self, window, line):
+        self.window, self.line = window, line
+        self.counts = {'success': 0, 'failed': 0}
+        self.errors, self.results, self.shared = [], [], {}
+        self.lock = threading.Lock()
+
+    def tasks(self, chosen, options, jobs, per_console, use_shared):
+        """(console, keys, work) for the line: one cartridge never converts twice at once (its identity is the key)."""
+        window = self.window
+        prepared, once = {}, threading.Lock()
+
+        def shared_paths():
+            # Like a batch from the queue: the shared base's paths first.
+            with once:
+                if 'paths' not in prepared:
+                    keys = window.shared_rom_keys([(game.system, game.identity, source) for game, source in chosen],
+                                                  options)
+                    prepared['paths'] = window.prepare_shared_paths(keys, use_shared)
+                    window.share_source(self.line, use_shared, keys, {game.system for game, _ in chosen})
+                    with self.lock:
+                        self.shared.update(prepared['paths'])
+                return prepared['paths']
+
+        def convert(pair):
+            from .queue_state import console_jobs
+            from .batch import _convert_in_budget, _embedded_export_identity, reported_owner
+            from .freshness import digest
+            from .compiled_games import game_from_report, refresh, read_json
+            game,source = pair
+            if window.cancel.is_set():return None
+            shared = shared_paths()
+            item = identify(source,game.system,identity=game.identity)
+            if item.error or item.sha256 != game.identity:
+                raise ValueError(window.tr('source_mismatch',title=game.title))
+            game.source=str(source.resolve())
+            window.compiled_inventory.remember(game)
+            window.compiled_inventory.save()
+            from .game_details import Cards
+            item.cover=Cards().override(game)
+            target = Path(game.executable)
+            report = read_json(game.report) if game.report else {}
+            # Old exports carry neither a receipt nor a marker: accept the
+            # reports beside them, as a conversion from the queue does.
+            if target.is_file() and not (report.get('export_receipt',{}).get('sha256') == digest(target)
+                or _embedded_export_identity(target)==game.identity
+                or reported_owner(target,game.identity)):
+                raise ValueError(window.tr('game_unverified'))
+            item.title = game.title
+            # The standard the player forced before, never the one Auto picked (that made every reconverted game
+            # « forced NTSC »: Arthur's Contra against an Auto export, 7 Dec 2026).
+            from .simulation_identity import forced_in
+            forced = forced_in(report)
+            # « Reconvert in NTSC » from the multiplayer room: this game takes the host's standard (None: Auto), once
+            asked = getattr(window, 'reconvert_standard', None) or {}
+            if game.identity in asked:
+                forced = asked.pop(game.identity)
+            if forced in get_profile(item.system).video_modes:item.standard_override = forced
+            folder = target.parent/'datas/reports'/item.key
+            folder.mkdir(parents=True,exist_ok=True)
+            games_at_once=console_jobs(jobs,per_console,game.system)
+            result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
+                folder,target,[],lambda text:window.messages.put(('log',text)),
+                {**options,'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared})
+            with self.lock:
+                self.results.append({**result,'system':item.system,'sha256':item.sha256})
+            window.messages.put(('reconverted',game.system,game.identity,result['status'],result.get('message','')))
+            if result['status'] in ('success','current'):
+                retire_rebuilt(game, Path(result['report']))
+                game = game_from_report(Path(result['report']),target.parent,source=str(source))
+                window.compiled_inventory.remember(refresh(game,{}))
+                window.note_conversion(result, game)
+            return result
+
+        def work(pair):
+            try:
+                result = convert(pair)
+                if result is None:return
+                with self.lock:
+                    self.counts['success' if result['status'] in ('success','current') else 'failed'] += 1
+                    if result['status']=='error':self.errors.append(result.get('message',''))
+            except Exception as exc:
+                with self.lock:
+                    self.counts['failed'] += 1
+                    self.errors.append(str(exc))
+                window.messages.put(('log',str(exc)))
+                window.messages.put(('reconverted',pair[0].system,pair[0].identity,'error',str(exc)))
+
+        return [(game.system, (('id', game.system, game.identity),), lambda pair=(game, source): work(pair))
+                for game, source in chosen]
+
+    def finish(self):
+        """At the line's end: the inventory saved, the shared paths that broke a game set aside, the counts."""
+        window = self.window
+        try:
+            window.compiled_inventory.save()
+        except Exception as exc:
+            self.counts['failed'] += 1
+            self.errors.append(str(exc))
+            window.messages.put(('log',str(exc)))
+        window.forget_rejected_shared(self.shared, self.results)
+        counts = dict(self.counts)
+        if self.errors:counts['detail']=' · '.join(self.errors[:2])
+        return counts

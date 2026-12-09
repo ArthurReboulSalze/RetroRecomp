@@ -7,7 +7,6 @@ import time
 import unittest
 from unittest.mock import patch
 
-from retrorecomp.credits_demo import ScrollState, EffectsGovernor
 from retrorecomp.credits_music import TRACKS, MusicSession, MusicPlayer, choose_track
 from retrorecomp.compilation_inputs import INTERFACE_MODULES
 
@@ -22,51 +21,7 @@ def run_frames(governor, fps, seconds, start=0.):
 
 
 class CreditsTests(unittest.TestCase):
-    def test_effects_shed_in_stages_and_never_return_in_the_same_opening(self):
-        governor = EffectsGovernor('full')
-        stages,_ = run_frames(governor, 30, 20)
-        self.assertEqual(set(stages), {'full'})
-        governor = EffectsGovernor('full')
-        stages,now = run_frames(governor, 18, 8)
-        self.assertEqual(stages[0], 'full')
-        self.assertEqual(governor.stage, 'light')  # 18 fps is below 20 but above 15
-        self.assertLess(stages.index('light')/18, 3.5)  # one warm-up second and one window
-        self.assertEqual(stages, sorted(stages, key=('full','light','minimal').index))
-        stages,_ = run_frames(governor, 60, 20, now)
-        self.assertEqual(set(stages), {'light'})  # faster later, but no flicker back
-        governor = EffectsGovernor('full')
-        stages,_ = run_frames(governor, 12, 10)
-        self.assertEqual(governor.stage, 'minimal')
-        self.assertEqual([s for i,s in enumerate(stages) if i == 0 or s != stages[i-1]], ['full','light','minimal'])
-        stages,_ = run_frames(EffectsGovernor('light'), 12, 10)
-        self.assertEqual(stages[-1], 'minimal')
 
-    def test_warm_up_and_hidden_time_are_not_measured(self):
-        governor = EffectsGovernor('full')
-        stages,now = run_frames(governor, 5, 1)  # the first second is always ignored
-        stages,now = run_frames(governor, 30, 6, now)
-        self.assertEqual(set(stages), {'full'})
-        governor.reset(now+30)  # minimized for half a minute, then shown again
-        stages,_ = run_frames(governor, 30, 6, now+30)
-        self.assertEqual(set(stages), {'full'})
-
-    def test_remembered_stage_is_upgraded_once_when_the_machine_is_comfortable(self):
-        governor = EffectsGovernor('light')
-        stages,now = run_frames(governor, 24, 20)
-        self.assertEqual(set(stages), {'light'})  # fine, but not comfortably so
-        governor = EffectsGovernor('light')
-        stages,now = run_frames(governor, 30, 20)
-        self.assertEqual(governor.stage, 'full')
-        self.assertGreater(stages.index('full')/30, 4)  # several strong seconds first
-        stages,now = run_frames(governor, 18, 10, now)
-        self.assertEqual(governor.stage, 'light')  # the richer stage proved too slow
-        stages,_ = run_frames(governor, 60, 20, now)
-        self.assertEqual(set(stages), {'light'})  # tried once per opening only
-        governor = EffectsGovernor('minimal')
-        run_frames(governor, 30, 20)
-        self.assertEqual(governor.stage, 'light')  # one stage richer, not two
-        self.assertEqual(EffectsGovernor('bogus').stage, 'full')
-        self.assertEqual(EffectsGovernor(None).stage, 'full')
 
     def test_random_choice_never_repeats_and_reaches_all_tracks(self):
         last = None
@@ -105,41 +60,6 @@ class CreditsTests(unittest.TestCase):
                 self.assertFalse(MusicSession(path).muted)
                 self.assertEqual(MusicSession(path).effects, 'full')
 
-    def test_scrolling_resumes_after_interaction_and_holds_while_dragging(self):
-        state = ScrollState()
-        state.maximum = 500
-        state.wait = 0
-        state.tick(1)
-        self.assertEqual(state.position, 20)
-        state.manual(180)
-        state.tick(1)
-        self.assertEqual(state.position, 180)
-        state.tick(1, hovering=True)
-        self.assertEqual(state.position, 180)
-        state.tick(1)
-        self.assertEqual(state.position, 180)
-        state.tick(1)
-        self.assertEqual(state.position, 200)
-        state.manual(900)
-        self.assertEqual(state.position, 500)
-        state.manual(-50)
-        self.assertEqual(state.position, 0)
-
-    def test_last_credit_pauses_then_reverses_without_jumping(self):
-        state = ScrollState()
-        state.maximum, state.position, state.wait = 500, 490, 0
-        state.tick(1)
-        self.assertEqual(state.position, 500)
-        state.tick(4)
-        self.assertEqual(state.position, 500)
-        state.tick(1)
-        state.tick(.1)
-        self.assertEqual(state.position, 478)
-        self.assertEqual(state.direction, -1)
-        state.position = 3
-        state.tick(1)
-        self.assertEqual(state.position, 0)
-        self.assertEqual(state.direction, 1)
 
     def test_missing_player_does_not_leave_a_thread_or_crash_ui(self):
         with patch('retrorecomp.credits_music.Decoder', side_effect=OSError('no device')):
@@ -199,4 +119,4 @@ class CreditsTests(unittest.TestCase):
         self.assertFalse(active)
 
     def test_converter_ui_does_not_invalidate_game_profiles(self):
-        self.assertTrue({'credits_demo','credits_music','dialogs'} <= INTERFACE_MODULES)
+        self.assertTrue({'credits_music','ui_bridge_extras'} <= INTERFACE_MODULES)

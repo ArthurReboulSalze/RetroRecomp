@@ -73,22 +73,6 @@ class RegistryTests(unittest.TestCase):
         # RetroRecomp.py's package-qualification hook covers every console too.
         self.assertIn('system_ids()', (REPO / 'RetroRecomp.py').read_text(encoding='utf-8'))
 
-    def test_partial_lists_only_name_known_consoles(self):
-        # These lists have their own meaning (a subset, e.g. no gun layout for
-        # the X68000); they may never name a console that has no profile.
-        from retrorecomp import compiled_games_view, cover_references, cover_sources, game_metadata, knowledge_build, random_routes
-        ids = set(system_ids())
-        for name, listed in {
-            'random_routes.CONSOLES': random_routes.CONSOLES,
-            'compiled_games_view.SHARED_CONSOLES': compiled_games_view.SHARED_CONSOLES,
-            'knowledge_build.SYSTEMS': knowledge_build.SYSTEMS,
-            'cover_references.SYSTEMS': cover_references.SYSTEMS,
-            'cover_sources.SS_SYSTEMS': cover_sources.SS_SYSTEMS,
-            'cover_sources.TGDB_SYSTEMS': cover_sources.TGDB_SYSTEMS,
-            'game_metadata.PLATFORMS': game_metadata.PLATFORMS,
-        }.items():
-            with self.subTest(name):
-                self.assertTrue(set(listed) <= ids, set(listed) - ids)
 
     def test_feedback_kinds_are_disjoint_and_come_from_the_profiles(self):
         seen, shared = set(), {other for _, others, _ in FEEDBACK_FAMILIES for other in others}
@@ -288,36 +272,6 @@ class ProfileContractTests(unittest.TestCase):
                 # ArcadeItalia knows MAME sets: only the arcade boards ask it
                 self.assertEqual(catalogues.arcadeitalia, profile.id in ('cps1', 'cps2', 'sys16', 'sys18', 'konami', 'gx400', 'ng', 'sys32', 'xboard', 'yboard', 'sys24'))
 
-    def test_library_layout_equals_the_library_root_and_the_memory_window(self):
-        import os
-        from retrorecomp import memory_view
-        from retrorecomp.library import library_root
-        # Since 1.6.3 the memory window reads the profile's layout itself: one record per console, laid out as
-        # the profile says, is found by memory_view.summaries (a console without a reader has none).
-        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': folder}):
-            base = Path(folder).resolve()
-            for number, profile in enumerate([p for p in ALL_PROFILES if p.library_layout is not None], 1):
-                layout = profile.library_layout
-                with self.subTest(profile.id):
-                    self.assertEqual(library_root(profile.id), base / layout.folder if layout.folder else base)
-                    if not layout.summary_glob:
-                        with self.assertRaises(KeyError):
-                            memory_view.summaries(profile.id)
-                        continue
-                    identity = format(number, 'x').rjust(64, '0')
-                    *folders, name = layout.summary_glob.split('/')
-                    # The key is in the record's folder name ('folder_suffix') or in the folder above it.
-                    parts = [identity if layout.identity == 'grandfolder' and index == 0 else f'title-{identity}'
-                             for index, _ in enumerate(folders)]
-                    record = library_root(profile.id).joinpath(*parts, name)
-                    record.parent.mkdir(parents=True)
-                    record.write_text('{"title": "Synthetic"}' if record.suffix == '.json' else 'a\n', encoding='utf-8')
-                    rows, _ = memory_view.summaries(profile.id)
-                    self.assertEqual([row['identity'] for row in rows], [identity])
-        laid_out = [p for p in ALL_PROFILES if p.library_layout is not None]     # an emulated machine learns nothing
-        self.assertEqual({p.id for p in laid_out if p.library_layout.identity == 'grandfolder'}, {'nes'})
-        self.assertEqual({p.id: p.library_layout.companion for p in laid_out if p.library_layout.companion},
-                         {'sms': 'observations.log', 'gg': 'observations.log', 'gb': 'entries.trace', 'gbc': 'entries.trace'})
 
     def test_input_layout_equals_the_random_route_pads_and_scripts(self):
         from retrorecomp import random_routes as routes
@@ -340,20 +294,6 @@ class ProfileContractTests(unittest.TestCase):
                     written = routes.write_route(route, Path(folder))
                     self.assertEqual(written.name, route.name + layout.script_suffix)
 
-    def test_shared_knowledge_equals_the_sharing_lists(self):
-        from retrorecomp import compiled_games_view, knowledge_build, path_profiles
-        tiers = {tier: tuple(p.id for p in ALL_PROFILES
-                             if p.shared_knowledge and p.shared_knowledge.tier == tier)
-                 for tier in ('stable', 'experimental')}
-        self.assertEqual(tiers['stable'], path_profiles.STABLE_SHARED)
-        self.assertEqual(sorted(tiers['experimental']), sorted(path_profiles.EXPERIMENTAL_SHARED))
-        self.assertEqual(sorted(tiers['stable'] + tiers['experimental']), sorted(path_profiles.SHARED_SYSTEMS))
-        self.assertEqual(tiers['stable'], compiled_games_view.SHARED_CONSOLES)
-        self.assertEqual(tuple(p.id for p in ALL_PROFILES if p.shared_knowledge and p.shared_knowledge.site_builder),
-                         knowledge_build.SYSTEMS)
-        self.assertEqual(sorted(p.id for p in ALL_PROFILES if p.shared_knowledge and p.shared_knowledge.withdrawable),
-                         sorted(path_profiles.WITHDRAWABLE))
-        self.assertEqual(get_profile('x68').shared_knowledge.tier, 'experimental')
 
     def test_the_x68000_the_pc_engine_the_gba_the_amiga_and_the_atari_st_decline_the_quick_check_from_shared_paths(self):
         # Paths other players qualified allow the quick check (main route only) on every machine that shares, except the Atari ST (what its received rows add is code no route ran), the PC Engine, whose record is made from all its routes, the Game Boy Advance and the two Amigas (500 and 1200), whose RAM code does not all travel (a first conversion runs its own passes), and the X68000, whose

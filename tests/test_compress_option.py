@@ -12,20 +12,15 @@ import json
 import os
 from pathlib import Path
 import tempfile
-import tkinter as tk
-from tkinter import ttk
 import unittest
 from unittest.mock import MagicMock, patch
 
 from retrorecomp import packing
 from retrorecomp.delivery_evidence import deliver_packed
-from retrorecomp.gui import Application
 from retrorecomp.gui_common import INTERFACE_PREFERENCES
 from retrorecomp.i18n import STRINGS, tr
 from retrorecomp.languages import LANGUAGES
 from retrorecomp.publishing import publish_executable
-from tools.gui_patching import patch_gui, keep_windows_invisible
-keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def no_upx(*args, **options):
@@ -198,34 +193,6 @@ class CommandLineTests(unittest.TestCase):
 class WindowOptionTests(unittest.TestCase):
     """The option in the window: saved with the preferences, never passed to a converter, applied when a batch starts."""
 
-    def test_it_is_an_interface_preference_and_applied_by_both_conversion_paths(self):
-        self.assertIn('compress_games', INTERFACE_PREFERENCES)
-        from tools.gui_patching import gui_source
-        self.assertEqual(gui_source().count("set_compression(options.get('compress_games', True))"), 2)
-
-    def test_a_started_batch_sets_the_compression_of_its_publications(self):
-        self.addCleanup(packing.set_compression, packing.compression_enabled())
-        window = MagicMock()
-        window.busy = window.updating = window.importing = False
-        window.table.get_children.return_value = ['row']
-        window.table.selection.return_value = ['row']
-        window.items = {'row': MagicMock(system='sms', error=None)}
-        window.output.get.return_value = '  Games  '
-        for enabled in (False, True):
-            window.preferences.return_value = {
-                'passes': 3, 'frames': 100, 'jobs': 1, 'output': 'Games', 'compress_games': enabled,
-                'use_shared_base': False}
-            packing.set_compression(not enabled)
-            window.busy = False   # the first start leaves the window busy
-            with patch('retrorecomp.gui_conversion.save_preferences'), \
-                    patch('retrorecomp.gui_conversion.threading.Thread'), \
-                    patch('retrorecomp.gui_conversion.messagebox'):
-                from retrorecomp.gui_conversion import ConversionMixin
-                # The options are read and checked by batch_settings (shared with games joining a running line).
-                window.batch_settings = lambda rows: ConversionMixin.batch_settings(window, rows)
-                window.check_firmware = lambda rows, options: None
-                ConversionMixin.start(window)
-            self.assertEqual(packing.compression_enabled(), enabled)
 
     def test_every_language_has_the_label_and_the_explanation(self):
         for key in ('compress_games', 'compress_games_note'):
@@ -237,83 +204,6 @@ class WindowOptionTests(unittest.TestCase):
         self.assertIn('false positive', note)
         for code in LANGUAGES:
             self.assertIn('Windows Defender', tr('compress_games_note', code), code)
-
-
-@unittest.skipUnless(os.environ.get('DISPLAY') or os.name == 'nt', 'needs a Tk display (kept hidden)')
-class RealWindowTests(unittest.TestCase):
-    """The real widgets, in a window that is never shown. Preferences are read from a dict and never written."""
-
-    def open(self, preferences=None):
-        folder = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
-        for item in (patch_gui('load_preferences', return_value=preferences or {}),
-                     patch_gui('preferred_games_root', return_value=(folder / 'exports', False)),
-                     patch_gui('data_directory', return_value=folder),
-                     patch('retrorecomp.compiled_games.data_directory', return_value=folder),
-                     patch_gui('save_preferences'),
-                     patch_gui('save_cover_settings')):
-            item.start()
-            self.addCleanup(item.stop)
-        try:
-            root = tk.Tk()
-        except tk.TclError as error:
-            self.skipTest(str(error))
-        root.withdraw()
-        window = Application(root)
-        self.addCleanup(self.close, root)
-        root.update_idletasks()
-        for name in ('deiconify', 'grab_set'):
-            patcher = patch.object(tk.Toplevel, name)
-            patcher.start()
-            self.addCleanup(patcher.stop)
-        return root, window
-
-    @staticmethod
-    def close(root):
-        def widgets(parent):
-            yield parent
-            for child in parent.winfo_children():
-                yield from widgets(child)
-        owners = {name: widget for widget in widgets(root) for name in (widget._tclCommands or [])}
-        for job in root.tk.call('after', 'info'):
-            command = root.tk.call('after', 'info', job)[0]
-            owners.get(command, root).after_cancel(job)
-        root.destroy()
-
-    @staticmethod
-    def walk(widget):
-        for child in widget.winfo_children():
-            yield child
-            yield from RealWindowTests.walk(child)
-
-    def test_on_by_default_and_saved_with_the_preferences(self):
-        _, window = self.open({})
-        self.assertTrue(window.compress_games.get())
-        self.assertIs(window.preferences()['compress_games'], True)
-
-    def test_a_saved_choice_comes_back(self):
-        _, window = self.open({'compress_games': False})
-        self.assertFalse(window.compress_games.get())
-        self.assertIs(window.preferences()['compress_games'], False)
-        window.compress_games.set(True)
-        self.assertIs(window.preferences()['compress_games'], True)
-
-    def test_the_option_sits_in_options_common_with_its_explanation(self):
-        root, window = self.open({})
-        window.show_options()
-        root.update_idletasks()
-        boxes = [w for w in self.walk(window.options_panel) if isinstance(w, ttk.Checkbutton)
-                 and w.cget('text') == window.tr('compress_games')]
-        self.assertEqual(len(boxes), 1)
-        # Since 6 December 2026 the explanation is an « i » beside the check box, not a line of text.
-        notes = [w for w in self.walk(window.options_panel) if hasattr(w, 'note_text')
-                 and w.note_text() == window.tr('compress_games_note')]
-        self.assertEqual(len(notes), 1)
-        self.assertEqual(str(boxes[0].master), str(notes[0].master))   # on the same line
-        boxes[0].invoke()
-        self.assertIs(window.preferences()['compress_games'], False)
-        with patch_gui('save_preferences') as saved:
-            window.close_options()
-        self.assertIs(saved.call_args.args[0]['compress_games'], False)
 
 
 if __name__ == '__main__':

@@ -75,16 +75,11 @@ def _git_head(folder: Path) -> str | None:
 
 def converter() -> dict:
     from . import __version__
-    from .paths import ROOT
+    from .paths import ROOT, program
     frozen = bool(getattr(sys, 'frozen', False))
-    found = {'version': __version__, 'packaged': frozen, 'program': sys.executable if frozen else str(ROOT / 'RetroRecomp.py')}
+    found = {'version': __version__, 'packaged': frozen, 'program': str(program()) if frozen else str(ROOT / 'RetroRecomp.py')}
     if not frozen:
         found['python'] = platform.python_version()
-        try:
-            import tkinter
-            found['tk'] = str(tkinter.TkVersion)
-        except Exception as error:               # no Tk is a finding, not a failure
-            found['tk'] = f'unavailable ({type(error).__name__})'
     return found
 
 

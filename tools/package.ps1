@@ -7,10 +7,10 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'La compilation du lecteur MOD a échoué.' }
     $playerGamepad = python -B tools/build_player_gamepad.py
     if ($LASTEXITCODE -ne 0) { throw 'La compilation du contrôleur a échoué.' }
-    python -X utf8 tools/prepare_logo.py
-    if ($LASTEXITCODE -ne 0) { throw 'La préparation du logo a échoué.' }
+    # The window (gui/, Rust): the program the player starts, the converter appended to it below (make_one_file).
+    $window = python -c "from pathlib import Path; from tools.prepare_publication import build_window; print(build_window(Path('.').resolve()))"
+    if ($LASTEXITCODE -ne 0) { throw 'La compilation de la fenêtre (gui) a échoué.' }
     python -c "from pathlib import Path; from retrorecomp.metadata import write_converter_version; write_converter_version(Path('.build/converter-version.txt'))"
-    python -B tools/build_splash.py .build/splash.png
     if ($LASTEXITCODE -ne 0) { throw 'Les métadonnées Windows sont indisponibles.' }
     # Bundle declared resources only; local game profiles and old logos stay local.
     $resourcePaths = @(python -c "from tools.prepare_publication import BUNDLED_FILES; print(chr(10).join(sorted(BUNDLED_FILES)))")
@@ -34,16 +34,16 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Les formes des modules sont indisponibles.' }
     $resourceArguments += '--add-data'
     $resourceArguments += ((Join-Path $projectRoot '.build\packaging-forms\module-forms.json') + ';.')
-    # What the converter never uses stays out, so the onefile unpack at each start writes less (packaging_exclude_args; the
-    # hook above leaves Tcl's time zones and message catalogues out the same way).
-    # The _tkinter hook copies one PyInstaller's (prepare_publication.PYINSTALLER_VERSION): any other version stops here.
+    # What the converter never uses stays out, so its one unpacking writes less (packaging_exclude_args: Tk, Tcl,
+    # Pillow's AVIF codec). Packaging is qualified with one PyInstaller (prepare_publication.PYINSTALLER_VERSION).
     python -c "import sys, PyInstaller; from tools.prepare_publication import PYINSTALLER_VERSION as v; sys.exit(0 if PyInstaller.__version__ == v else 'PyInstaller ' + PyInstaller.__version__ + ' found, ' + v + ' needed (tools/prepare_publication.py).')"
     if ($LASTEXITCODE -ne 0) { throw 'Version de PyInstaller inattendue.' }
     $excludeArguments = @(python -c "import json; from tools.prepare_publication import packaging_exclude_args; print(json.dumps(packaging_exclude_args()))" | ConvertFrom-Json)
     if ($LASTEXITCODE -ne 0 -or $excludeArguments.Count -lt 2) { throw 'La liste des modules exclus est indisponible.' }
-    $pyinstallerArguments = @('--noconfirm', '--onefile', '--windowed', '--name', 'Retro-Recomp',
+    # A folder build: the window carries it and unpacks it once per version (tools/runtime_payload.py, gui/src/runtime.rs),
+    # rather than a onefile converter that unpacks itself at every start.
+    $pyinstallerArguments = @('--noconfirm', '--onedir', '--contents-directory', '_internal', '--windowed', '--name', 'Retro-Recomp',
         '--icon', "$projectRoot\assets\Retro-Recomp.ico",
-        '--splash', "$projectRoot\.build\splash.png",
         '--version-file', "$projectRoot\.build\converter-version.txt",
         '--add-binary', "$creditsAudio;credits-runtime",
         '--add-binary', "$playerGamepad;player-runtime",
@@ -55,12 +55,16 @@ try {
     ConvertTo-Json -InputObject $pyinstallerArguments | Set-Content -LiteralPath $argumentsFile -Encoding UTF8
     python -c "import json, sys; import PyInstaller.__main__ as main; main.run(json.load(open(sys.argv[1], encoding='utf-8-sig')))" $argumentsFile
     if ($LASTEXITCODE -ne 0) { throw 'La compilation de Retro-Recomp.exe a échoué.' }
+    # The one file: the window, with the converter's icon and version details, and the audited folder build appended.
+    $oneFile = Join-Path $projectRoot '.build\packaged\Retro-Recomp.exe'
+    python -X utf8 -c "import sys; from pathlib import Path; from tools.prepare_publication import make_one_file; print(make_one_file(*map(Path, sys.argv[1:5]), icon=Path(sys.argv[5]), version_file=Path(sys.argv[6]))['build'])" $window "$projectRoot\.build\packaged\Retro-Recomp" $oneFile $projectRoot "$projectRoot\assets\Retro-Recomp.ico" "$projectRoot\.build\converter-version.txt"
+    if ($LASTEXITCODE -ne 0) { throw "L'assemblage de Retro-Recomp.exe a échoué." }
     # -NoInstall leaves Export untouched (checks of the packaged build only).
     if ($NoInstall) {
-        Write-Output (Join-Path $projectRoot '.build\packaged\Retro-Recomp.exe')
+        Write-Output $oneFile
         return
     }
-    python -X utf8 tools/install_converter.py "$projectRoot\.build\packaged\Retro-Recomp.exe" "$projectRoot\Export\Retro-Recomp.exe"
+    python -X utf8 tools/install_converter.py $oneFile "$projectRoot\Export\Retro-Recomp.exe"
     if ($LASTEXITCODE -ne 0) { throw "L'installation de Retro-Recomp.exe a échoué." }
     Write-Output (Join-Path $projectRoot 'Export\Retro-Recomp.exe')
 } finally {

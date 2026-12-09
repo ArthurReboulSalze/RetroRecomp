@@ -196,7 +196,7 @@ class Cards:
         checksums are not used. A title that found a box is kept for the game (game_titles.remember, shown by the library)."""
         from .artwork import resolve_cover
         from .cover_settings import load_settings
-        from .gui_cover_search import clean_typed
+        from .cover_requests import clean_typed
         from . import game_titles
         cache = boxart_cache_directory(game.system)
         settings = load_settings()

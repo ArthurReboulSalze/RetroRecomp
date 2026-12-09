@@ -428,7 +428,6 @@ class CoverSourceTests(unittest.TestCase):
                 _atomic(network, png())
 
 
-
 class ArcadeAndAmigaNames(unittest.TestCase):
     """ArcadeItalia for the arcade sets, never for consoles; WHDLoad archive names as titles (Arthur, 20 Nov 2026)."""
 

@@ -94,7 +94,6 @@ class MapperTests(unittest.TestCase):
                          (5, seat_map.SYS_KEYBOARD, None, KEYS))
 
 
-
 class GuestModelTests(unittest.TestCase):
     def test_a_guests_model_knows_the_seats_names_from_its_launch_request(self):
         from retrorecomp.netplay.lobby_client import LobbyModel

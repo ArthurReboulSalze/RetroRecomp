@@ -1,0 +1,32 @@
+[package]
+name = "retro-recomp-gui"
+version = "1.15.0"
+edition = "2024"
+description = "Retro-Recomp's window: the interface in Rust, the converter's services over a JSON bridge (retrorecomp/ui_bridge.py)"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "RetroRecomp-gui"
+path = "src/main.rs"
+
+# Three crates and their own needs: a window and its events (winit), a CPU frame buffer shown in it (softbuffer), and glyphs
+# (fontdue). Every drawing, the PNG reader and the JSON are ours. On Linux, X11 and Wayland are both offered, their client
+# libraries opened at run time (nothing to link).
+[dependencies]
+fontdue = { version = "0.9", default-features = false }
+softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita-notitle"] }
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+incremental = false
+
+# The tests draw and decode: fast enough unoptimised, but the glyph rasteriser likes some optimisation.
+[profile.dev.package.fontdue]
+opt-level = 2

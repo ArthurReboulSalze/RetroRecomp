@@ -1129,7 +1129,6 @@ class StartChoiceTests(unittest.TestCase):
                 self.assertTrue(all(frame >= pce_conversion.walk_start(presses) for frame in down[presses:]), name)
 
 
-
 class RouteRepairTests(unittest.TestCase):
     """The walk's Run pairs can leave a game's pause on: one more press where the picture stands still, kept when the game answers."""
     FRAMES, SEED, PRESSES = 6000, 12345, 2
@@ -1216,7 +1215,6 @@ class RouteRepairTests(unittest.TestCase):
             pce_conversion.repair_route('long-1', self.FRAMES, self.SEED, self.PRESSES, folder,
                                         self.trace(folder, 'long-1', self.still_from(self.pairs(rows)[0])), play, lambda text: None)
             self.assertLessEqual(len(calls), pce_conversion.REPAIR_ATTEMPTS)
-
 
 
 class IdentityBoundTests(unittest.TestCase):

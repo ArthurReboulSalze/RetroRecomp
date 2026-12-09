@@ -1,0 +1,126 @@
+//! The interface's words in the player's language: templates from the converter's catalogues (retrorecomp/i18n.py and
+//! assets/locales, sent by the bridge), filled here. The fields are Python's: {name}, {name:g}, {name:.1f}, and {{ }}.
+
+use std::collections::HashMap;
+
+#[derive(Default)]
+pub struct Strings {
+    templates: HashMap<String, String>,
+}
+
+/// A value for a field: text, or a number formatted by the field's spec.
+#[derive(Clone, Debug)]
+pub enum Arg {
+    S(String),
+    N(f64),
+}
+
+impl From<&str> for Arg {
+    fn from(text: &str) -> Arg {
+        Arg::S(text.to_string())
+    }
+}
+impl From<String> for Arg {
+    fn from(text: String) -> Arg {
+        Arg::S(text)
+    }
+}
+impl From<usize> for Arg {
+    fn from(value: usize) -> Arg {
+        Arg::N(value as f64)
+    }
+}
+impl From<i64> for Arg {
+    fn from(value: i64) -> Arg {
+        Arg::N(value as f64)
+    }
+}
+impl From<f64> for Arg {
+    fn from(value: f64) -> Arg {
+        Arg::N(value)
+    }
+}
+
+impl Strings {
+    pub fn set(&mut self, templates: HashMap<String, String>) {
+        self.templates = templates;
+    }
+
+    pub fn has(&self, key: &str) -> bool {
+        self.templates.contains_key(key)
+    }
+
+    /// The template of `key` (the key itself when the catalogue lacks it: visible, never a crash).
+    pub fn raw<'a>(&'a self, key: &'a str) -> &'a str {
+        self.templates.get(key).map_or(key, String::as_str)
+    }
+
+    pub fn t(&self, key: &str) -> String {
+        format(self.raw(key), &[])
+    }
+
+    pub fn f(&self, key: &str, args: &[(&str, Arg)]) -> String {
+        format(self.raw(key), args)
+    }
+}
+
+fn number(value: f64, spec: &str) -> String {
+    if let Some(digits) = spec.strip_prefix('.').and_then(|rest| rest.strip_suffix('f')) {
+        return format!("{value:.*}", digits.parse().unwrap_or(6));
+    }
+    // `g` and no spec: integers without a fraction, others as short as they read (Python's str of a float)
+    if value.fract() == 0.0 && value.abs() < 1e15 {
+        format!("{}", value as i64)
+    } else if spec == "g" {
+        let text = format!("{value:.6}");
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        format!("{value}")
+    }
+}
+
+pub fn format(template: &str, args: &[(&str, Arg)]) -> String {
+    let mut out = String::with_capacity(template.len() + 16);
+    let mut rest = template;
+    while let Some(at) = rest.find(['{', '}']) {
+        out.push_str(&rest[..at]);
+        let tail = &rest[at..];
+        if tail.starts_with("{{") || tail.starts_with("}}") {
+            out.push(tail.as_bytes()[0] as char);
+            rest = &tail[2..];
+            continue;
+        }
+        if tail.starts_with('}') {
+            out.push('}');
+            rest = &tail[1..];
+            continue;
+        }
+        let Some(end) = tail.find('}') else {
+            out.push_str(tail);
+            return out;
+        };
+        let field = &tail[1..end];
+        let (name, spec) = field.split_once(':').unwrap_or((field, ""));
+        match args.iter().find(|(key, _)| *key == name) {
+            Some((_, Arg::S(text))) => out.push_str(text),
+            Some((_, Arg::N(value))) => out.push_str(&number(*value, spec)),
+            None => out.push_str(&tail[..=end]),
+        }
+        rest = &tail[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn python_fields() {
+        assert_eq!(format("{count} ROMs, {kib:.1f} KiB, {p:g} %", &[("count", 3usize.into()), ("kib", 1.25.into()), ("p", 97.5.into())]),
+                   "3 ROMs, 1.2 KiB, 97.5 %");
+        assert_eq!(format("{{literal}} {missing}", &[]), "{literal} {missing}");
+        assert_eq!(format("{n:g}", &[("n", 4.0.into())]), "4");
+    }
+}

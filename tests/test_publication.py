@@ -45,8 +45,8 @@ class PublicationTests(unittest.TestCase):
             namespace = {}
             exec(hook.read_text(encoding='utf-8'), namespace)
             self.assertEqual(namespace['hiddenimports'], list(PUBLIC_MODULES) + list(RUNTIME_MODULES))
-            # The Linux interface needs Pillow's Tk bridge (ImageTk pictures).
-            self.assertIn('PIL._tkinter_finder', namespace['hiddenimports'])
+            # The window is the Rust program: Pillow's Tk bridge is no longer frozen in.
+            self.assertNotIn('PIL._tkinter_finder', namespace['hiddenimports'])
         tools = Path(__file__).resolve().parents[1] / 'tools'
         self.assertIn('write_module_hook', (tools / 'package.ps1').read_text(encoding='utf-8'))
         self.assertIn('write_module_hook(hooks)', (tools / 'package_linux.py').read_text(encoding='utf-8'))

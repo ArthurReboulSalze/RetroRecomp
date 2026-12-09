@@ -96,6 +96,17 @@ class Game:
         return not self.report
 
 
+def base_key(game) -> str:
+    """How the shared base names this game: 'system:identity', except Neo Geo,
+    named by cartridge and BIOS together, which only its report holds."""
+    if game.system == 'ng' and game.report:
+        from .knowledge_exchange import report_game_key
+        identity = report_game_key(game.report)[0]
+        if identity:
+            return f'ng:{identity}'
+    return f'{game.system}:{game.identity}'
+
+
 class Inventory:
     def __init__(self, path=None, *, base=None):
         self.path = (Path(path) if path else data_directory() / 'compiled-games.json').resolve()

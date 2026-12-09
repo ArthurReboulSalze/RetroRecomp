@@ -25,8 +25,6 @@ from retrorecomp import knowledge, knowledge_exchange, online
 from retrorecomp import imported_store
 from tests.test_online import SHA, FakeService, collected
 from tests.test_shared_sync import ENGINE, calls_to, sms_record
-from tools.gui_patching import keep_windows_invisible
-keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 IDENTITY = 'ab' * 32
 KEY = f'sms:{IDENTITY}'
@@ -593,16 +591,6 @@ class PublishedBaseTests(BaseHarness):
         online.note_conversion('sms', IDENTITY)
         self.assertEqual(online.converted_outcomes()[KEY]['sources'], [47])
 
-    def test_the_window_tells_the_note_when_the_conversion_set_the_base_paths_aside(self):
-        from retrorecomp import gui
-        owner = gui.Application.__new__(gui.Application)
-        game = type('Game', (), {'system': 'sms', 'identity': IDENTITY})()
-        with patch.object(online, 'note_conversion') as note:
-            owner.note_conversion({'status': 'success', 'imported_hints_rejected': True}, game)
-            owner.note_conversion({'status': 'success'}, game)
-            owner.note_conversion({'status': 'error', 'imported_hints_rejected': True}, game)
-        self.assertEqual([(call.args, call.kwargs) for call in note.call_args_list],
-                         [(('sms', IDENTITY), {'rejected': True}), (('sms', IDENTITY), {'rejected': False})])
 
     def test_claims_carry_the_outcome_only_for_the_games_that_have_one(self):
         built = entry(part(47, 'extended', (0x100,)), part(52, 'quick', (0x180,)))
@@ -733,188 +721,8 @@ class PublishedBaseTests(BaseHarness):
 
     # --- 426 converter_outdated ---------------------------------------------------
 
-    def test_an_outdated_converter_is_told_to_update_and_its_games_stay_pending(self):
-        self.sign_in()
-        self.server.mode = 'outdated'
-        self.server.minimum = '1.5.3'
-        found = collected()
-        with self.assertRaises(online.ServiceError) as caught:
-            online.send(online.pending(found))
-        self.assertEqual((caught.exception.status, caught.exception.reason, caught.exception.detail),
-                         (426, 'converter_outdated', '1.5.3'))
-        self.assertEqual(online.pending(found)['games'], 1, 'nothing was marked as shared')
-        # A service that gives no detail: the minimum comes from GET status.
-        self.server.minimum = None
-        with self.assertRaises(online.ServiceError) as caught:
-            online.send(online.pending(found))
-        self.assertEqual(caught.exception.detail, '1.5.3')
-        self.assertEqual(online.pending(found)['games'], 1)
-        self.assertEqual(online.minimum_converter(online.ServiceError(426, 'converter_outdated', 'not a version'), ask=False), '')
-        self.assertEqual(online.minimum_converter(online.ServiceError(426, 'converter_outdated', '1.6.0'), ask=False), '1.6.0')
-        # The window turns it into a real message, in every language.
-        from retrorecomp import gui
-        from retrorecomp.i18n import tr
-        from retrorecomp.languages import LANGUAGES
-        owner = gui.Application.__new__(gui.Application)
-        error = online.ServiceError(426, 'converter_outdated', '1.5.3')
-        plain = online.ServiceError(426, 'converter_outdated')
-        for code in LANGUAGES:
-            owner.language = code
-            message = owner.service_problem(error)
-            self.assertIn('1.5.3', message, code)
-            self.assertEqual(message, tr('online_outdated_min', code, minimum='1.5.3'))
-            self.assertNotIn('converter_outdated', message)
-            self.assertNotIn('{', owner.service_problem(plain))
-            if code != 'en':
-                self.assertNotEqual(message, tr('online_outdated_min', 'en', minimum='1.5.3'), code)
-                self.assertNotEqual(owner.service_problem(plain), tr('online_outdated', 'en'), code)
 
     # --- The window's log lines ---------------------------------------------------
-
-    def test_the_window_says_what_the_base_gave_in_every_language(self):
-        from queue import Queue
-        from retrorecomp import gui
-        from retrorecomp.i18n import tr
-        from retrorecomp.languages import LANGUAGES
-        owner = gui.Application.__new__(gui.Application)
-        owner.messages = Queue()
-        def lines(base, summary=None, error=None, quiet=False):
-            owner.log_published_base(base, summary, error, quiet)
-            found = []
-            while not owner.messages.empty():
-                found.append(owner.messages.get_nowait())
-            return found
-        def log(base, **extra):
-            return [item[1] for item in lines(base, **extra) if item[0] == 'log']
-        received = {'version': 412, 'games': 3, 'asked': 5, 'note': None, 'error': None, 'offline': False, 'update': None}
-        for code in LANGUAGES:
-            owner.language = code
-            owner.base_notice_given = False
-            text = log(received)
-            self.assertEqual(text, [tr('shared_base_received', code, version=412, games=3)])
-            self.assertIn('412', text[0])
-            self.assertIn('3', text[0])
-            if code != 'en':
-                self.assertNotEqual(text[0], tr('shared_base_received', 'en', version=412, games=3), code)
-            self.assertEqual(len(log({**received, 'games': 0})), 1)
-            self.assertEqual(log({**received, 'games': 0}, summary={'roms': 0}), [], 'the sync of the account says it')
-            self.assertEqual(len(log({'version': 4, 'games': 0, 'asked': 1, 'note': 'format', 'format': 2, 'error': None})), 1)
-            problem = log({'version': 4, 'games': 0, 'asked': 1, 'note': None, 'error': online.ServiceError(200, 'verify'),
-                           'offline': False})
-            self.assertEqual(problem, [tr('shared_base_unavailable', code, error=tr('base_error_verify', code))])
-            self.assertEqual(log({'version': None, 'games': 0, 'asked': 1, 'note': 'no_base', 'error': None}), [])
-            # An update that came in is said, with its size.
-            updated = {**received, 'games': 0, 'update': {'source': 'delta', 'version': 412, 'previous': 410,
-                                                          'downloaded_bytes': 3 * 1048576, 'error': None}}
-            self.assertEqual(log(updated)[0], tr('base_updated', code, version=412, size='3.0 MiB'))
-            # No connection: the local base is said to be used, and with none, the full discovery,
-            # in the log and as one notice per session.
-            offline = {'version': 412, 'games': 0, 'asked': 1, 'note': None, 'offline': True,
-                       'error': online.ServiceConnectionError(), 'update': None}
-            self.assertEqual(log(offline), [tr('base_local_offline', code, version=412)])
-            nothing = {'version': None, 'games': 0, 'asked': 1, 'note': None, 'offline': True,
-                       'error': online.ServiceConnectionError(), 'update': None}
-            first = lines(nothing)
-            self.assertEqual(first, [('log', tr('base_none', code)), ('notice', tr('base_none', code))])
-            self.assertEqual(lines(nothing), [('log', tr('base_none', code))], 'the notice comes once')
-            self.assertEqual(lines(nothing, quiet=True), [], 'a game asked for in the middle of a batch says nothing')
-            if code != 'en':
-                self.assertNotEqual(tr('base_none', code), tr('base_none', 'en'))
-        self.assertEqual(lines(None), [])
-
-    def test_the_knowledge_menu_item_reports_in_every_language(self):
-        from retrorecomp import gui
-        from retrorecomp.i18n import tr
-        from retrorecomp.languages import LANGUAGES
-        owner = gui.Application.__new__(gui.Application)
-        for code in LANGUAGES:
-            owner.language = code
-            done = {'version': 9, 'previous': 7, 'downloaded_bytes': 2048, 'source': 'delta', 'error': None}
-            self.assertEqual(owner.base_update_line(done), tr('base_updated', code, version=9, size='2 KiB'))
-            self.assertEqual(owner.base_update_line({**done, 'source': None, 'downloaded_bytes': 0}),
-                             tr('base_up_to_date', code, version=9))
-            for failure, phrase in (('offline', 'online_unreachable'), ('verify', 'base_error_verify'),
-                                    ('no_base', 'base_error_nobase'), ('no_path', 'base_error_nopath'),
-                                    ('format', 'base_error_format'), ('disk', 'base_error_disk'),
-                                    ('unavailable', 'base_error_unavailable')):
-                self.assertEqual(owner.base_update_line({**done, 'source': None, 'error': failure}),
-                                 tr('base_update_failed', code, error=tr(phrase, code)), (code, failure))
-            self.assertIn('service', owner.base_update_line({**done, 'source': None, 'error': 'service'}))
-            for key in ('knowledge_sync', 'knowledge_sync_signin'):
-                self.assertNotEqual(tr(key, code), '')
-                if code != 'en':
-                    self.assertNotEqual(tr(key, code), tr(key, 'en'), (code, key))
-
-    def test_the_sync_is_the_first_knowledge_entry_and_stands_out(self):
-        # The owner's request of 28 November 2026: the sync with the shared base first, in gold and bold.
-        import tkinter as tk
-        from unittest import mock
-        from retrorecomp import gui, gui_sharing
-        from retrorecomp.branding import COLORS
-        try:
-            root = tk.Tk()
-        except tk.TclError:
-            self.skipTest('no display')
-        root.withdraw()
-        try:
-            owner = gui.Application.__new__(gui.Application)
-            owner.app, owner.language = root, 'en'
-            owner.knowledge_button = tk.Button(root)
-            shown = {}
-            with mock.patch.object(gui_sharing, 'SENDING_AVAILABLE', True),                     mock.patch.object(gui_sharing.online, 'account', return_value={'name': 'x'}),                     mock.patch.object(gui_sharing, 'popup_menu', lambda menu, x, y: shown.setdefault('menu', menu)):
-                owner.knowledge_menu()
-            menu = shown['menu']
-            self.assertEqual(menu.entrycget(0, 'label'), owner.tr('knowledge_sync'))
-            self.assertEqual(str(menu.entrycget(0, 'foreground')), COLORS['gold'])
-            self.assertIn('bold', str(menu.entrycget(0, 'font')))
-            labels = [menu.entrycget(index, 'label') for index in range(menu.index('end') + 1)
-                      if menu.type(index) == 'command']
-            self.assertEqual(labels, [owner.tr('knowledge_sync'), owner.tr('knowledge_import'), owner.tr('knowledge_export'),
-                                      owner.tr('memory')])      # Game memory joined the book's menu (6 December 2026)
-        finally:
-            root.destroy()
-
-    def test_sync_updates_the_base_then_sends_once_signed_in(self):
-        # One Knowledge entry both ways: the base update chains the send of this
-        # account's discoveries; signed out (or offline) it stops after the base.
-        from retrorecomp import gui
-        from retrorecomp.i18n import tr
-        owner = gui.Application.__new__(gui.Application)
-        owner.language, owner.compiled_view, owner.closing_send = 'en', None, False
-        owner.busy, owner.manual_sending, owner.messages = True, False, __import__('queue').Queue()
-        owner.set_controls = lambda enabled: None
-        reports, collected_kinds = [], []
-        owner.knowledge_report = reports.append
-        owner.collect_discoveries = collected_kinds.append
-        done = {'version': 9, 'previous': 7, 'downloaded_bytes': 2048, 'source': 'delta', 'error': None}
-        line = owner.base_update_line(done)
-        owner.syncing, owner.sync_line = True, ''
-        with patch.object(online, 'account', return_value=None):
-            owner.knowledge_done(('base_updated', done), None)
-        self.assertEqual(reports, [line + '\n\n' + tr('knowledge_sync_signin', 'en')])
-        self.assertEqual(collected_kinds, [])
-        reports.clear()
-        owner.syncing = True
-        offline = {**done, 'source': None, 'error': 'offline'}
-        with patch.object(online, 'account', return_value={'token': 't'}):
-            owner.knowledge_done(('base_updated', offline), None)
-        self.assertEqual(reports, [owner.base_update_line(offline)])
-        self.assertEqual(collected_kinds, [], 'offline, the send is not tried')
-        reports.clear()
-        owner.syncing = True
-        with patch.object(online, 'account', return_value={'token': 't'}):
-            owner.knowledge_done(('base_updated', done), None)
-        self.assertEqual((reports, collected_kinds, owner.sync_line, owner.syncing),
-                         ([], ['send_collect'], line, False))
-        # Nothing new to send: one notice with both results, then the line is spent.
-        with patch.object(online, 'pending', return_value={'games': 0}):
-            owner.knowledge_done(('send_collect', {}), None)
-        self.assertEqual(reports, [line + '\n\n' + tr('knowledge_send_none', 'en')])
-        self.assertEqual(owner.sync_line, '')
-        # The plain base update (the startup choice) does not send.
-        reports.clear()
-        owner.knowledge_done(('base_updated', done), None)
-        self.assertEqual((reports, collected_kinds), ([line], ['send_collect']))
 
 
 if __name__ == '__main__':

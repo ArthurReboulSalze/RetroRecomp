@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from retrorecomp import batch, core, gui_updates, i18n, platforms
+from retrorecomp import batch, core, i18n, platforms
 
 
 class SdlInstallTests(unittest.TestCase):
@@ -124,18 +124,6 @@ class SdlInstallTests(unittest.TestCase):
             self.assertFalse(core.dependencies_ready())
             self.install()
             self.assertTrue(core.dependencies_ready())
-
-    def test_the_two_build_messages_are_translated_for_the_window_and_the_log(self):
-        for text, key in (('Compilation de SDL2 statique (première utilisation)…', 'deps_step_sdl'),
-                          ('Compilation de SDL2 statique (nouveaux réglages)…', 'deps_step_sdl_again')):
-            self.assertEqual(i18n.STRINGS[key][1], text)
-            self.assertIn(text, i18n.LOG_TRANSLATIONS)
-            for code in ('it', 'es', 'de', 'zh', 'ja', 'ru'):
-                self.assertTrue(i18n.catalog(code)['ui'][key])
-        import inspect
-        source = inspect.getsource(gui_updates)
-        self.assertIn("'Compilation de SDL2 statique (nouveaux réglages)…': 'deps_step_sdl_again'", source)
-        self.assertNotIn('first conversion', i18n.STRINGS['deps_intro'][0])      # the dialog is also the update dialog
 
 
 class PrepareSharedTests(unittest.TestCase):

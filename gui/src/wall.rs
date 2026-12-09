@@ -1,0 +1,759 @@
+//! The front-end (front_end.py, front_end_view.py): the compiled games as a wall of box art, one console at a time, in place of
+//! the queue or Compiled Games, or full screen. The same games as Compiled Games (`Games::list`), never a second list.
+//!
+//! This file holds what the wall is: its shelves (the search and the favourites over every console, then each console that
+//! has games), their order, the grid's geometry and its moves, the search's on-screen keyboard, the actions menu's rows and
+//! their measures, and the covers kept in memory. wall_draw.rs lays it out and draws it; wall_app.rs does what the keys, the
+//! pointer, the gamepad and the services' answers ask. Every picture is a function of the state and the clock: the strip's
+//! band and the menu's wheel ease to rest with `Glide`, which needs no timer of its own.
+
+use crate::games::Game;
+use crate::gfx::Image;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::Instant;
+
+pub const FAVORITES: &str = "favorites";
+pub const SEARCH: &str = "search";
+pub const ORDERS: [&str; 3] = ["last_played", "title", "converted"];
+pub const DEFAULT_ASPECT: f32 = 0.72;
+const ASPECT_RANGE: (f32, f32) = (0.62, 1.45);
+/// Text and margins in the window, and full screen (read from the sofa).
+pub const SCALE_TV: f32 = 1.6;
+pub const MIN_COLUMNS: usize = 4;
+pub const MAX_COLUMNS: usize = 12;
+/// The chosen cover grows a little, around the middle of its bottom edge.
+pub const FOCUS_GROWTH: f32 = 1.08;
+/// The covers kept scaled in memory, by their size in bytes (two pictures each: their slot's and the chosen one's).
+const KEEP_BYTES: usize = 96 << 20;
+pub const MENU_SLOTS: usize = 15;
+pub const MAX_QUERY: usize = 40;
+/// The search's keyboard (gamepad, mouse): letters in order, digits, then space (two cells), delete and done.
+pub const KEYBOARD: [[&str; 10]; 4] = [
+    ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"],
+    ["K", "L", "M", "N", "O", "P", "Q", "R", "S", "T"],
+    ["U", "V", "W", "X", "Y", "Z", "0", "1", "2", "3"],
+    ["4", "5", "6", "7", "8", "9", "space", "space", "delete", "done"],
+];
+
+/// How the front-end names a game in what it remembers: its console and ROM identity (a game moved keeps its date).
+pub fn played_key(game: &Game) -> String {
+    format!("{}:{}", game.system, game.identity)
+}
+
+/// No case, no accents (the letters of the eight languages' Latin scripts), as the search compares a title and a query.
+pub fn searchable(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars().flat_map(char::to_lowercase) {
+        let base = match c {
+            'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+            'ç' | 'ć' | 'č' => 'c',
+            'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+            'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' => 'i',
+            'ñ' | 'ń' | 'ň' => 'n',
+            'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ō' | 'ő' | 'ø' => 'o',
+            'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'ś' | 'š' => 's',
+            'ź' | 'ż' | 'ž' => 'z',
+            'ł' => 'l',
+            'ř' => 'r',
+            'ť' => 't',
+            'ď' => 'd',
+            'й' => 'и',
+            'ё' => 'е',
+            other => other,
+        };
+        if !('\u{300}'..='\u{36f}').contains(&base) {
+            out.push(base);
+        }
+    }
+    out
+}
+
+/// The games whose title holds every word of `query`.
+pub fn search<'a>(games: impl Iterator<Item = (usize, &'a Game)>, query: &str) -> Vec<usize> {
+    let words: Vec<String> = searchable(query).split_whitespace().map(str::to_string).collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    games.filter(|(_, game)| {
+        let title = searchable(&game.title);
+        words.iter().all(|word| title.contains(word.as_str()))
+    }).map(|(index, _)| index).collect()
+}
+
+/// The strip as a band around the chosen entry: the indices drawn left and right of it, nearest first; each once.
+pub fn carousel(count: usize, chosen: usize) -> (Vec<usize>, Vec<usize>) {
+    if count == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let others = count - 1;
+    let right = (1..=others - others / 2).map(|step| (chosen + step) % count).collect();
+    let left = (1..=others / 2).map(|step| (chosen + count - step % count) % count).collect();
+    (left, right)
+}
+
+/// The keyboard's cell reached by a move: a key two cells wide is one stop, the edges wrap.
+pub fn keyboard_move(row: usize, column: usize, dx: i32, dy: i32) -> (usize, usize) {
+    let rows = KEYBOARD.len() as i32;
+    let columns = KEYBOARD[0].len() as i32;
+    if dy != 0 {
+        return ((row as i32 + dy).rem_euclid(rows) as usize, column);
+    }
+    let key = KEYBOARD[row][column];
+    let mut column = column as i32;
+    for _ in 0..columns {
+        column = (column + dx).rem_euclid(columns);
+        if KEYBOARD[row][column as usize] != key {
+            break;
+        }
+    }
+    (row, column as usize)
+}
+
+/// `query` after one key: a character, « space » or « delete ».
+pub fn type_key(query: &str, key: &str) -> String {
+    if key == "delete" {
+        let mut query = query.to_string();
+        query.pop();
+        return query;
+    }
+    let key = if key == "space" { " " } else { key };
+    let mut chars = key.chars();
+    let (Some(c), None) = (chars.next(), chars.next()) else { return query.to_string() };
+    if c.is_control() || query.chars().count() >= MAX_QUERY || c == ' ' && query.trim().is_empty() {
+        return query.to_string();
+    }
+    format!("{query}{}", c.to_lowercase())
+}
+
+/// The shape of a console's slots from its covers' width / height: their median, kept between a tall box and a wide one.
+pub fn cell_aspect(ratios: &[f32]) -> f32 {
+    let mut ratios: Vec<f32> = ratios.iter().copied().filter(|ratio| ratio.is_finite() && *ratio > 0.0).collect();
+    if ratios.is_empty() {
+        return DEFAULT_ASPECT;
+    }
+    ratios.sort_by(f32::total_cmp);
+    let middle = ratios.len() / 2;
+    let median = if ratios.len() % 2 == 1 { ratios[middle] } else { (ratios[middle - 1] + ratios[middle]) / 2.0 };
+    median.clamp(ASPECT_RANGE.0, ASPECT_RANGE.1)
+}
+
+/// `size` scaled to fit inside `bound` without distortion; never zero.
+pub fn fit(size: (i32, i32), bound: (i32, i32)) -> (i32, i32) {
+    if size.0 <= 0 || size.1 <= 0 {
+        return bound;
+    }
+    let scale = (bound.0 as f32 / size.0 as f32).min(bound.1 as f32 / size.1 as f32);
+    (((size.0 as f32 * scale).round() as i32).max(1), ((size.1 as f32 * scale).round() as i32).max(1))
+}
+
+/// The wall's geometry (front_end.Grid): its columns, a cover's and a tile's size, the gaps and the room above the first row.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Grid {
+    pub columns: usize,
+    pub cover_w: i32,
+    pub cover_h: i32,
+    pub tile_w: i32,
+    pub tile_h: i32,
+    pub gap: i32,
+    pub margin: i32,
+    pub title_lines: usize,
+    pub top: i32,
+}
+
+impl Grid {
+    pub fn rows(&self, count: usize) -> usize {
+        count.div_ceil(self.columns.max(1))
+    }
+    pub fn height(&self, count: usize) -> i32 {
+        self.top + self.margin + self.rows(count) as i32 * self.tile_h
+    }
+    /// A tile's top-left corner in the scrolled wall.
+    pub fn origin(&self, index: usize) -> (i32, i32) {
+        let (row, column) = (index / self.columns.max(1), index % self.columns.max(1));
+        (self.margin + column as i32 * self.tile_w, self.top + row as i32 * self.tile_h)
+    }
+    /// The tiles whose row shows between `top` and `top + height`, a row more on each side.
+    pub fn visible(&self, top: i32, height: i32, count: usize) -> std::ops::Range<usize> {
+        if count == 0 || self.tile_h <= 0 {
+            return 0..0;
+        }
+        let first = ((top - self.top).div_euclid(self.tile_h) - 1).max(0) as usize;
+        let last = (((top + height - self.top).div_euclid(self.tile_h) + 2).max(0) as usize).min(self.rows(count));
+        (first * self.columns).min(count)..(last * self.columns).min(count)
+    }
+    pub fn at(&self, x: i32, y: i32, count: usize) -> Option<usize> {
+        if x < self.margin || y < self.top || self.tile_w <= 0 || self.tile_h <= 0 {
+            return None;
+        }
+        let column = ((x - self.margin) / self.tile_w) as usize;
+        let row = ((y - self.top) / self.tile_h) as usize;
+        let index = row * self.columns + column;
+        (column < self.columns && index < count).then_some(index)
+    }
+}
+
+/// Covers per row before the player chooses: slots about 150 px wide for a tall box at scale 1.
+pub fn auto_columns(width: i32, aspect: f32, scale: f32) -> usize {
+    let gap = (22.0 * scale).round();
+    let margin = (16.0 * scale).round();
+    let target = (250.0 * scale).min((140.0 * scale).max(208.0 * scale * aspect));
+    let usable = (width as f32 - 2.0 * margin).max(1.0);
+    (((usable + gap) / (target + gap)).floor() as usize).clamp(MIN_COLUMNS, MAX_COLUMNS)
+}
+
+/// The wall for a view `width` px wide: `columns` slots of the console's `aspect` per row, stretched to the width; two lines
+/// of title under wide covers, one under narrower ones, none under the narrowest (the details line names the chosen game).
+pub fn grid(width: i32, aspect: f32, scale: f32, line: i32, columns: Option<usize>) -> Grid {
+    let columns = columns.unwrap_or_else(|| auto_columns(width, aspect, scale)).clamp(MIN_COLUMNS, MAX_COLUMNS);
+    let gap = 6.max((22.0 * scale * (6.0 / columns as f32).min(1.0)).round() as i32);
+    let margin = (16.0 * scale).round() as i32;
+    let usable = (width - 2 * margin).max(1);
+    let tile_w = (usable / columns as i32).max(1);
+    let cover_w = (tile_w - gap).max(16);
+    let cover_h = ((cover_w as f32 / aspect).round() as i32).max(16);
+    let title_lines = if cover_w as f32 >= 110.0 * scale { 2 } else if cover_w as f32 >= 70.0 * scale { 1 } else { 0 };
+    let tile_h = cover_h + if title_lines > 0 { (10.0 * scale).round() as i32 + title_lines as i32 * line } else { 0 } + gap;
+    let top = margin + (cover_h as f32 * (FOCUS_GROWTH - 1.0)).ceil() as i32 + (8.0 * scale).round() as i32;
+    Grid { columns, cover_w, cover_h, tile_w, tile_h, gap, margin, title_lines, top }
+}
+
+/// The tile reached by one step: left and right go on to the row before or after, up and down keep the column.
+pub fn step(index: usize, count: usize, columns: usize, dx: i32, dy: i32) -> usize {
+    if count == 0 {
+        return 0;
+    }
+    let index = index.min(count - 1) as i64;
+    let (count, columns) = (count as i64, columns.max(1) as i64);
+    if dx != 0 {
+        return (index + dx as i64).clamp(0, count - 1) as usize;
+    }
+    if dy != 0 {
+        let target = index + dy as i64 * columns;
+        if target < 0 {
+            return index as usize;
+        }
+        if target >= count {
+            return if index / columns < (count - 1) / columns { (count - 1) as usize } else { index as usize };
+        }
+        return target as usize;
+    }
+    index as usize
+}
+
+/// How a plain menu's rows use `room` px: (font choice, line, rows shown). The spacing shrinks first, then the text.
+pub fn menu_rows(count: usize, room: i32, texts: &[i32], pad: i32, least_pad: i32) -> (usize, i32, usize) {
+    let (count, room) = (count.max(1), room.max(0));
+    for (choice, text) in texts.iter().enumerate() {
+        let line = (text + pad).min(room / count as i32);
+        if line >= text + least_pad {
+            return (choice, line, count);
+        }
+    }
+    let line = texts[texts.len() - 1] + least_pad;
+    (texts.len() - 1, line, count.min((room / line.max(1)) as usize).max(1))
+}
+
+/// The first row of a scrolled menu: the chosen row stays in view with `context` rows around it, moving no more than needed.
+pub fn menu_window(count: usize, visible: usize, index: usize, first: usize, context: usize) -> usize {
+    if visible >= count {
+        return 0;
+    }
+    let context = context.min(visible.saturating_sub(1) / 2) as i64;
+    let (index, visible, count) = (index as i64, visible as i64, count as i64);
+    let first = (first as i64).min(index - context).max(index + context + 1 - visible);
+    first.clamp(0, count - visible) as usize
+}
+
+/// A centred menu's slots: odd, no more than the room holds, than MENU_SLOTS or than 2 * count - 1.
+pub fn menu_slots(count: usize, room: i32, line: i32) -> usize {
+    let slots = ((room.max(0) / line.max(1)) as usize).min(2 * count.max(1) - 1).min(MENU_SLOTS).max(1);
+    if slots % 2 == 1 { slots } else { slots - 1 }
+}
+
+/// How much of a row shows at `distance` rows from the centre of a wheel with `half` rows each side.
+pub fn menu_fade(distance: f32, half: usize) -> f32 {
+    if half == 0 {
+        return 1.0;
+    }
+    let reach = (distance.abs() / (half as f32 + 0.5)).min(1.0);
+    1.0 - 0.68 * reach * reach
+}
+
+/// A distance that eases to nothing (×0.55 every 16 ms): the strip's band and the menu's wheel slide under their centre.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Glide {
+    from: f32,
+    since: Option<Instant>,
+}
+
+impl Glide {
+    pub fn start(&mut self, distance: f32, now: Instant) {
+        self.from = distance + self.offset(now);
+        self.since = Some(now);
+    }
+    pub fn offset(&self, now: Instant) -> f32 {
+        let Some(since) = self.since else { return 0.0 };
+        let steps = (now.saturating_duration_since(since).as_secs_f32() / 0.016).floor();
+        let value = self.from * 0.55f32.powf(steps);
+        if value.abs() < 1.5 { 0.0 } else { value }
+    }
+    pub fn moving(&self, now: Instant) -> bool {
+        self.offset(now) != 0.0
+    }
+}
+
+/// What the front-end keeps between two sessions (front_end.Memory, its file the converter's).
+#[derive(Default, Debug)]
+pub struct Memory {
+    pub console: String,
+    pub order: String,
+    pub columns: HashMap<String, usize>,
+    pub played: HashMap<String, f64>,
+}
+
+/// An entry of the strip: the search, the favourites or a console, with its games (indices in `Games::list`).
+#[derive(Clone, Debug)]
+pub struct Shelf {
+    pub id: String,
+    pub name: String,
+    pub games: Vec<usize>,
+}
+
+/// What a row of the actions menu does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum WAct {
+    Play,
+    ChooseCovers(Vec<String>),
+    Refresh(Vec<String>),
+    Find(Vec<String>),
+    FindTitle(String),
+    FindTyped(String),
+    FindMissing,
+    Apply(Vec<String>),
+    ApplyShelf,
+    ApplyGo(Vec<String>),
+    Undo(String),
+    Favorite(Vec<String>, bool),
+    Host(String),
+    OpenSearch,
+    NextOrder,
+    Tv,
+    OpenFolder(String),
+    Custom(String),
+    CustomReset(String),
+    CustomResetGo(String),
+    Reconvert(Vec<String>),
+    SelectNone,
+    Leave,
+    LeaveGo,
+    Quit,
+    QuitGo,
+    Shelf(usize),
+    Nothing,
+}
+
+#[derive(Clone, Debug)]
+pub struct MenuRow {
+    pub label: String,
+    pub enabled: bool,
+    pub act: WAct,
+    /// The short note shown under the menu while this row is chosen.
+    pub note: Option<String>,
+}
+
+/// The actions menu, a question (« Leave the front-end? ») or the consoles' menu, over the wall.
+#[derive(Clone, Debug)]
+pub struct WallMenu {
+    pub heading: String,
+    pub rows: Vec<MenuRow>,
+    pub index: usize,
+    pub first: usize,
+    /// A question or the consoles: always a plain list; the actions turn like a wheel unless Options chose the whole list.
+    pub plain: bool,
+    pub consoles: bool,
+    pub glide: Glide,
+    pub visible: usize,
+    pub line: i32,
+}
+
+impl WallMenu {
+    pub fn new(heading: String, rows: Vec<MenuRow>, index: usize, plain: bool) -> WallMenu {
+        WallMenu { heading, rows, index, first: 0, plain, consoles: false, glide: Glide::default(), visible: 1, line: 1 }
+    }
+
+    /// Choose row `index`: the wheel slides to it (no further than just past its slots), a list just shows it.
+    pub fn go(&mut self, index: usize, now: Instant) {
+        let travel = index as i32 - self.index as i32;
+        self.index = index;
+        if travel != 0 && !self.plain {
+            let reach = (self.visible / 2 + 1) as i32;
+            self.glide.start((travel.clamp(-reach, reach) * self.line) as f32, now);
+        }
+    }
+
+    /// The next enabled row that way, round from one end to the other.
+    pub fn step(&mut self, step: i32, now: Instant) {
+        let count = self.rows.len() as i32;
+        if step == 0 || count == 0 {
+            return;
+        }
+        let mut index = (self.index as i32 + step).rem_euclid(count);
+        while !self.rows[index as usize].enabled && index != self.index as i32 {
+            index = (index + step).rem_euclid(count);
+        }
+        self.go(index as usize, now);
+    }
+
+    /// Row `index`, or the nearest enabled one `direction` from it, else the other way.
+    pub fn select(&mut self, index: i32, direction: i32, now: Instant) {
+        let count = self.rows.len() as i32;
+        let index = index.clamp(0, count - 1);
+        let way = if direction == 0 { 1 } else { direction };
+        for way in [way, -way] {
+            let mut target = index;
+            while (0..count).contains(&target) && !self.rows[target as usize].enabled {
+                target += way;
+            }
+            if (0..count).contains(&target) {
+                self.go(target as usize, now);
+                return;
+            }
+        }
+    }
+
+    pub fn page(&mut self, direction: i32, now: Instant) {
+        let step = if self.plain { self.visible.saturating_sub(1) } else { self.visible / 2 }.max(1) as i32;
+        self.select(self.index as i32 + direction * step, direction, now);
+    }
+}
+
+/// A cover read: its picture at its slot's size and at the chosen size, and its shape.
+pub struct Cover {
+    pub normal: Image,
+    pub grown: Image,
+    pub bound: (i32, i32),
+}
+
+/// The covers: where each game's picture is (None: it has none), its shape, and the scaled pictures kept, least used first out.
+#[derive(Default)]
+pub struct Covers {
+    pub paths: HashMap<String, Option<String>>,
+    pub ratios: HashMap<String, f32>,
+    pub images: HashMap<String, Cover>,
+    used: VecDeque<String>,
+    bytes: usize,
+    /// Asked of the services and not answered yet.
+    pub asked: HashSet<String>,
+    /// Given to the decoder for this bound and not back yet.
+    pub decoding: HashSet<String>,
+}
+
+impl Covers {
+    pub fn keep(&mut self, key: String, cover: Cover) {
+        self.drop_image(&key);
+        self.bytes += (cover.normal.pixels.len() + cover.grown.pixels.len()) * 4;
+        self.images.insert(key.clone(), cover);
+        self.used.push_back(key);
+        while self.bytes > KEEP_BYTES {
+            let Some(old) = self.used.pop_front() else { break };
+            if let Some(cover) = self.images.remove(&old) {
+                self.bytes -= (cover.normal.pixels.len() + cover.grown.pixels.len()) * 4;
+            }
+        }
+    }
+    pub fn drop_image(&mut self, key: &str) {
+        if let Some(cover) = self.images.remove(key) {
+            self.bytes -= (cover.normal.pixels.len() + cover.grown.pixels.len()) * 4;
+            self.used.retain(|used| used != key);
+        }
+    }
+    /// Forget a game's cover entirely (a new one was given, or « Refresh »): it is read again.
+    pub fn forget(&mut self, key: &str) {
+        self.drop_image(key);
+        self.paths.remove(key);
+        self.ratios.remove(key);
+        self.asked.remove(key);
+        self.decoding.remove(key);
+    }
+    pub fn clear(&mut self) {
+        *self = Covers::default();
+    }
+    /// The pictures of another size are no longer of use: they are made again at the new one.
+    pub fn resized(&mut self, bound: (i32, i32)) {
+        let stale: Vec<String> = self.images.iter().filter(|(_, cover)| cover.bound != bound).map(|(key, _)| key.clone()).collect();
+        for key in stale {
+            self.drop_image(&key);
+        }
+        self.decoding.clear();
+    }
+}
+
+/// A search of box art waiting for the one that runs (front_end_actions.find_covers): what it is for, its games, a typed title.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Search {
+    pub identity: String,
+    pub keys: Vec<String>,
+    pub typed: String,
+}
+
+#[derive(Default)]
+pub struct FrontEnd {
+    pub open: bool,
+    pub fullscreen: bool,
+    /// Opened from Compiled Games: leaving goes back there.
+    pub from_games: bool,
+    pub loaded: bool,
+    pub shelves: Vec<Shelf>,
+    pub shelf: usize,
+    /// The games of the shelf shown, in their order (indices in `Games::list`).
+    pub games: Vec<usize>,
+    pub focus: usize,
+    pub selected: HashSet<String>,
+    pub anchor: usize,
+    pub query: String,
+    pub search_open: bool,
+    pub editing: bool,
+    pub kb: (usize, usize),
+    pub return_shelf: String,
+    pub scroll: i32,
+    pub memory: Memory,
+    pub list_menu: bool,
+    pub online_cover: bool,
+    pub menu: Option<WallMenu>,
+    pub strip: Glide,
+    pub covers: Covers,
+    pub aspects: HashMap<String, f32>,
+    pub refreshing: HashSet<String>,
+    pub searching: Option<(usize, usize, usize)>,
+    pub search_result: Option<(usize, usize, usize)>,
+    pub search_queue: VecDeque<Search>,
+    pub search_now: Option<Search>,
+    pub search_keys: HashSet<String>,
+    pub limit: Option<String>,
+    pub facts: HashMap<String, Vec<String>>,
+    pub pad: bool,
+    pub pad_enabled: bool,
+    pub badge: (usize, Option<Instant>),
+    /// The last layout's grid and the wall's height: the keys move and page with them.
+    pub grid: Grid,
+    pub view_h: i32,
+    /// The layout changed what the focused tile's place is: scroll to it once laid out.
+    pub see_after_layout: bool,
+    /// Games given to the box-art window: their covers are read again once it closes.
+    pub cover_watch: Vec<String>,
+    /// The view the covers were last asked for (shelf, first tile shown, games): asked again when it changes.
+    pub asked_view: Option<(String, usize, usize)>,
+    pub focused_window: bool,
+    pub last_click: Option<(usize, Instant)>,
+    /// « Quit Retro-Recomp? » answered yes: the window closes as its close button does.
+    pub quit: bool,
+    /// Keys the gamepad gave to a dialog of the window, handled with the keyboard's.
+    pub pad_keys: Vec<winit::keyboard::NamedKey>,
+}
+
+impl FrontEnd {
+    pub fn shelf_id(&self) -> &str {
+        self.shelves.get(self.shelf).map_or("", |shelf| shelf.id.as_str())
+    }
+
+    /// The strip index of a shelf id; the first console when it is not there (the favourites with no console).
+    pub fn index_of(&self, id: &str) -> usize {
+        self.shelves.iter().position(|shelf| shelf.id == id)
+            .or_else(|| self.shelves.iter().position(|shelf| shelf.id != FAVORITES && shelf.id != SEARCH)).unwrap_or(0)
+    }
+
+    /// The strip's entries: the search (while open) and the favourites over every console, then the consoles with games,
+    /// in the order of their names (missing games left out, as front_end.shelves).
+    pub fn build_shelves(&mut self, list: &[Game], order: &[String], names: &HashMap<String, String>, favourites: &str, searching: &str) {
+        let mut consoles: Vec<Shelf> = Vec::new();
+        for system in order {
+            let games: Vec<usize> = list.iter().enumerate().filter(|(_, game)| &game.system == system && game.status != "missing")
+                .map(|(index, _)| index).collect();
+            if !games.is_empty() {
+                consoles.push(Shelf { id: system.clone(), name: names.get(system).cloned().unwrap_or_else(|| system.clone()), games });
+            }
+        }
+        let shown: Vec<usize> = consoles.iter().flat_map(|shelf| shelf.games.iter().copied()).collect();
+        let mut shelves = Vec::new();
+        if self.search_open {
+            let found = search(shown.iter().map(|&index| (index, &list[index])), &self.query);
+            shelves.push(Shelf { id: SEARCH.into(), name: searching.into(), games: found });
+        }
+        let favourite_games = shown.iter().copied().filter(|&index| list[index].favorite).collect();
+        shelves.push(Shelf { id: FAVORITES.into(), name: favourites.into(), games: favourite_games });
+        shelves.extend(consoles);
+        self.shelves = shelves;
+    }
+
+    /// The games of a shelf in the memory's order: the last played first, by title, or the newest export first.
+    pub fn sorted(&self, games: &[usize], list: &[Game]) -> Vec<usize> {
+        let mut games = games.to_vec();
+        let title = |index: usize| (list[index].title.to_lowercase(), list[index].executable.clone());
+        match self.memory.order.as_str() {
+            "title" => games.sort_by_cached_key(|&index| title(index)),
+            "converted" => games.sort_by_cached_key(|&index| (std::cmp::Reverse(list[index].modified), title(index))),
+            _ => {
+                let played = |index: usize| self.memory.played.get(&played_key(&list[index])).copied().unwrap_or(0.0);
+                games.sort_by(|&a, &b| played(b).total_cmp(&played(a)).then_with(|| title(a).cmp(&title(b))));
+            }
+        }
+        games
+    }
+
+    pub fn focused<'a>(&self, list: &'a [Game]) -> Option<&'a Game> {
+        self.games.get(self.focus).and_then(|&index| list.get(index))
+    }
+
+    /// The games the menu acts on: the selection, else the focused game.
+    pub fn chosen(&self, list: &[Game]) -> Vec<String> {
+        if !self.selected.is_empty() {
+            return self.games.iter().filter_map(|&index| list.get(index)).filter(|game| self.selected.contains(&game.key))
+                .map(|game| game.key.clone()).collect();
+        }
+        self.focused(list).map(|game| vec![game.key.clone()]).unwrap_or_default()
+    }
+
+    /// The shelf's games whose saved cover was looked for and is not there.
+    pub fn missing(&self, list: &[Game]) -> Vec<String> {
+        self.games.iter().filter_map(|&index| list.get(index))
+            .filter(|game| matches!(self.covers.paths.get(&game.key), Some(None))).map(|game| game.key.clone()).collect()
+    }
+
+    pub fn columns(&self) -> Option<usize> {
+        self.memory.columns.get(self.shelf_id()).copied()
+    }
+
+    pub fn aspect(&self) -> f32 {
+        self.aspects.get(self.shelf_id()).copied().unwrap_or(DEFAULT_ASPECT)
+    }
+
+    /// Once a dozen covers of the shelf are known, its slots take their shape (once per console; again for each search).
+    pub fn settle_aspect(&mut self, list: &[Game]) -> bool {
+        let shelf = self.shelf_id().to_string();
+        if shelf.is_empty() || self.aspects.contains_key(&shelf) {
+            return false;
+        }
+        let found: Vec<f32> = self.games.iter().filter_map(|&index| list.get(index))
+            .filter_map(|game| self.covers.ratios.get(&game.key).copied()).collect();
+        if found.is_empty() || found.len() < 12.min(self.games.len()) {
+            return false;
+        }
+        self.aspects.insert(shelf, cell_aspect(&found));
+        true
+    }
+
+    pub fn animated(&self, now: Instant) -> bool {
+        self.strip.moving(now) || self.menu.as_ref().is_some_and(|menu| menu.glide.moving(now))
+            || self.badge.0 > 0 || self.badge.1.is_some_and(|until| until > now)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn game(title: &str, system: &str, favorite: bool) -> Game {
+        Game { key: format!("/{system}/{title}"), title: title.into(), system: system.into(), favorite, identity: "0".repeat(64),
+               status: "covered".into(), ..Game::default() }
+    }
+
+    #[test]
+    fn the_search_ignores_case_and_accents() {
+        let list = [game("Pokémon Rouge", "gb", false), game("Super Mario Land", "gb", false)];
+        assert_eq!(search(list.iter().enumerate(), "POKEMON"), vec![0]);
+        assert_eq!(search(list.iter().enumerate(), "mario land"), vec![1]);
+        assert!(search(list.iter().enumerate(), "  ").is_empty());
+    }
+
+    #[test]
+    fn the_strip_goes_round_its_chosen_entry() {
+        assert_eq!(carousel(5, 0), (vec![4, 3], vec![1, 2]));
+        assert_eq!(carousel(4, 1), (vec![0], vec![2, 3]));
+        assert_eq!(carousel(1, 0), (vec![], vec![]));
+    }
+
+    #[test]
+    fn the_keyboard_wraps_and_its_wide_key_is_one_stop() {
+        assert_eq!(keyboard_move(3, 5, 1, 0), (3, 6));
+        assert_eq!(keyboard_move(3, 6, 1, 0), (3, 8));
+        assert_eq!(keyboard_move(0, 9, 1, 0), (0, 0));
+        assert_eq!(keyboard_move(0, 0, 0, -1), (3, 0));
+        assert_eq!(type_key("", "space"), "");
+        assert_eq!(type_key("ab", "C"), "abc");
+        assert_eq!(type_key("abc", "delete"), "ab");
+    }
+
+    #[test]
+    fn moves_keep_the_column_and_land_on_the_last_tile() {
+        assert_eq!(step(0, 10, 4, 0, 1), 4);
+        assert_eq!(step(5, 10, 4, 0, 1), 9);
+        assert_eq!(step(9, 10, 4, 0, 1), 9);
+        assert_eq!(step(1, 10, 4, 0, -1), 1);
+        assert_eq!(step(3, 10, 4, 1, 0), 4);
+    }
+
+    #[test]
+    fn the_grid_fills_the_width_and_finds_its_tiles() {
+        let grid = grid(1000, DEFAULT_ASPECT, 1.0, 16, None);
+        assert!((MIN_COLUMNS..=MAX_COLUMNS).contains(&grid.columns));
+        assert!(grid.margin + grid.columns as i32 * grid.tile_w <= 1000 - grid.margin);
+        let (x, y) = grid.origin(grid.columns + 1);
+        assert_eq!(grid.at(x + 1, y + 1, 100), Some(grid.columns + 1));
+        assert_eq!(grid.at(x + 1, y + 1, grid.columns), None);
+        assert_eq!(grid.visible(0, 10, 3), 0..3);
+        let narrow = crate::wall::grid(1000, DEFAULT_ASPECT, 1.0, 16, Some(12));
+        assert_eq!(narrow.columns, 12);
+        assert!(narrow.title_lines < grid.title_lines || grid.title_lines == 0);
+    }
+
+    #[test]
+    fn menus_fit_their_room() {
+        assert_eq!(menu_rows(4, 400, &[20, 16], 12, 4), (0, 32, 4));
+        let (choice, line, visible) = menu_rows(30, 300, &[20, 16], 12, 4);
+        assert_eq!((choice, line), (1, 20));
+        assert_eq!(visible, 15);
+        assert_eq!(menu_window(30, 10, 0, 0, 1), 0);
+        assert_eq!(menu_window(30, 10, 20, 0, 1), 12);
+        assert_eq!(menu_slots(3, 1000, 20), 5);
+        assert_eq!(menu_slots(40, 1000, 20), MENU_SLOTS);
+        assert_eq!(menu_slots(40, 100, 20), 5);
+        assert!(menu_fade(3.0, 3) < menu_fade(1.0, 3));
+    }
+
+    #[test]
+    fn a_glide_comes_to_rest() {
+        let now = Instant::now();
+        let mut glide = Glide::default();
+        glide.start(100.0, now);
+        assert_eq!(glide.offset(now), 100.0);
+        assert!(glide.offset(now + std::time::Duration::from_millis(40)) < 50.0);
+        assert!(!glide.moving(now + std::time::Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn shelves_list_the_search_the_favourites_then_the_consoles() {
+        let list = vec![game("Zelda", "nes", true), game("Alex Kidd", "sms", false), game("Metroid", "nes", false)];
+        let mut wall = FrontEnd::default();
+        let names = HashMap::from([("nes".to_string(), "NES".to_string()), ("sms".to_string(), "Master System".to_string())]);
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, "Favourites", "Search");
+        assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(), [FAVORITES, "nes", "sms"]);
+        assert_eq!(wall.shelves[0].games, vec![0]);
+        wall.memory.order = "title".into();
+        assert_eq!(wall.sorted(&wall.shelves[1].games, &list), vec![2, 0]);
+        wall.search_open = true;
+        wall.query = "kid".into();
+        wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, "Favourites", "Search");
+        assert_eq!(wall.shelves[0].id, SEARCH);
+        assert_eq!(wall.shelves[0].games, vec![1]);
+        assert_eq!(wall.index_of("gone"), 2);
+    }
+
+    #[test]
+    fn the_median_cover_shapes_the_slots() {
+        assert_eq!(cell_aspect(&[]), DEFAULT_ASPECT);
+        assert_eq!(cell_aspect(&[0.7, 0.7, 3.0]), 0.7);
+        assert_eq!(cell_aspect(&[3.0, 3.0]), 1.45);
+    }
+}

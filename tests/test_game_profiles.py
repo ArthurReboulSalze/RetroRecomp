@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import re
 import tempfile
-import tkinter as tk
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -14,8 +13,6 @@ from unittest.mock import Mock, patch
 from retrorecomp import game_profiles
 from retrorecomp.compiled_games import Game, Inventory
 from retrorecomp.platforms import target_id
-from tools.gui_patching import keep_windows_invisible
-keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = ('[Interface]\nlanguage=fr\nstart_help=0\n\n'
@@ -265,189 +262,6 @@ class Library(Fixture):
         inventory.set_custom_settings(game, False)
         self.assertFalse(Inventory(path).games[game.key].custom_settings)
         self.assertNotIn('custom_settings', path.read_text(encoding='utf-8'))
-
-
-class Window(Fixture):
-    """The real window (hidden): the right-click menu of Compiled Games, the shared launch, the queue's Play."""
-
-    def setUp(self):
-        super().setUp()
-        from retrorecomp.gui import Application
-        from tools.gui_patching import keep_window_data_in, patch_gui
-        keep_window_data_in(self, self.folder.parent / 'window-datas')
-        try:
-            self.root = tk.Tk()
-        except tk.TclError:
-            self.skipTest('no display')
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
-        quiet = patch.object(Application, 'quiet_refresh_collection')
-        quiet.start()
-        self.addCleanup(quiet.stop)
-        with patch_gui('load_preferences', return_value={'language': 'fr'}), \
-                patch_gui('preferred_games_root', return_value=(self.folder.parent / 'exports', False)):
-            self.app = Application(self.root)
-        self.app.compiled_inventory = Inventory(self.folder.parent / 'compiled-games.json')
-
-    def open_view(self, game):
-        self.app.compiled_inventory.remember(game)
-        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
-            self.app.toggle_compiled_games()
-        view = self.app.compiled_view
-        view.render()
-        self.root.update()
-        return view
-
-    def right_click(self, view, game):
-        row = next(row for row in view.rows if view.rows[row].executable == game.executable)
-        view.table.selection_set(row)
-        view.table.identify_row = lambda y: row
-        shown = []
-        with patch('retrorecomp.compiled_games_view.popup_menu', side_effect=lambda menu, x, y: shown.append(menu)):
-            view.context_menu(SimpleNamespace(y=0, x_root=0, y_root=0))
-        menu = shown[0]
-        entries = {}
-        for index in range(menu.index('end') + 1):
-            if menu.type(index) in ('command', 'checkbutton'):
-                entries[menu.entrycget(index, 'label')] = (index, menu.entrycget(index, 'state'))
-        return menu, entries
-
-    def launch(self, game, process=None):
-        process = process or Mock(**{'poll.return_value': None})
-        with patch('retrorecomp.compiled_games_view.subprocess.Popen', return_value=process) as popen, \
-                patch('retrorecomp.game_logs.new_game_log', return_value=None):
-            started = self.app.launch_compiled_game(game)
-        return started, popen
-
-    def test_the_menu_ticks_unticks_and_resets_and_a_launch_follows_the_tick(self):
-        game = self.game()
-        view = self.open_view(game)
-        tr = view.tr
-        menu, entries = self.right_click(view, game)
-        self.assertEqual(entries[tr('custom_settings')][1], 'normal')
-        self.assertNotIn(tr('custom_settings_reset'), entries)                    # no profile yet: no reset
-        order = [menu.entrycget(i, 'label') for i in range(menu.index('end') + 1) if menu.type(i) != 'separator']
-        self.assertEqual(order.index(tr('custom_settings')), order.index(tr('open_folder')) + 1)
-        # Not ticked: a launch passes nothing.
-        started, popen = self.launch(game)
-        self.assertTrue(started)
-        self.assertNotIn(game_profiles.ENV, popen.call_args.kwargs['env'])
-        view.game_process = None
-        # Tick: the profile is made, the library keeps it, the next launch passes it.
-        menu.invoke(entries[tr('custom_settings')][0])
-        self.assertTrue((self.folder / 'datas' / 'profiles' / 'Example.ini').is_file())
-        self.assertTrue(self.app.compiled_inventory.games[game.key].custom_settings)
-        started, popen = self.launch(game)
-        self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Example.ini')
-        view.game_process = None
-        # The menu now shows the tick and offers the reset; the played date was written once per launch.
-        menu, entries = self.right_click(view, game)
-        self.assertTrue(menu.getvar(menu.entrycget(entries[tr('custom_settings')][0], 'variable')))
-        self.assertIn(tr('custom_settings_reset'), entries)
-        # Untick: the profile stays, a launch passes nothing; tick again: used as it was.
-        profile = self.folder / 'datas' / 'profiles' / 'Example.ini'
-        profile.write_text(profile.read_text(encoding='utf-8') + '[Mine]\nx=1\n', encoding='utf-8')
-        menu.invoke(entries[tr('custom_settings')][0])
-        self.assertFalse(self.app.compiled_inventory.games[game.key].custom_settings)
-        self.assertTrue(profile.is_file())
-        started, popen = self.launch(game)
-        self.assertNotIn(game_profiles.ENV, popen.call_args.kwargs['env'])
-        view.game_process = None
-        menu, entries = self.right_click(view, game)
-        menu.invoke(entries[tr('custom_settings')][0])
-        self.assertIn('[Mine]\nx=1', profile.read_text(encoding='utf-8'))
-        # Reset: after the question; the profile is made again from the machine's settings.
-        menu, entries = self.right_click(view, game)
-        with patch('retrorecomp.compiled_games_view.messagebox.askyesno', return_value=False) as ask:
-            menu.invoke(entries[tr('custom_settings_reset')][0])
-        self.assertIn(game.title, ask.call_args.args[1])
-        self.assertIn('[Mine]', profile.read_text(encoding='utf-8'))                # declined: untouched
-        with patch('retrorecomp.compiled_games_view.messagebox.askyesno', return_value=True):
-            menu.invoke(entries[tr('custom_settings_reset')][0])
-        self.assertNotIn('[Mine]', profile.read_text(encoding='utf-8'))
-        self.assertTrue(self.app.compiled_inventory.games[game.key].custom_settings)   # the tick is not changed
-
-    def test_reset_waits_for_the_game_the_converter_started(self):
-        game = self.game(custom_settings=True)
-        view = self.open_view(game)
-        profile = game_profiles.create_profile(game)
-        profile.write_text('[Mine]\nx=1\n', encoding='utf-8')
-        started, popen = self.launch(game)                                         # still running (poll() is None)
-        self.assertTrue(started)
-        self.assertTrue(self.app.game_running(game))
-        menu, entries = self.right_click(view, game)
-        with patch('retrorecomp.compiled_games_view.messagebox.askyesno', return_value=True) as ask, \
-                patch('tkinter.messagebox.showinfo') as note:
-            menu.invoke(entries[view.tr('custom_settings_reset')][0])
-            self.assertFalse(self.app.reset_custom_settings(game))
-        ask.assert_not_called()
-        self.assertEqual(note.call_args.args[1], view.tr('custom_settings_running'))
-        # the launch gave this profile of converter 1.12.1 its switch (its tick was on); the reset was refused
-        self.assertEqual(profile.read_text(encoding='utf-8'), '[Retro-Recomp.Profile]\nenabled=1\n[Mine]\nx=1\n')
-        view.game_process.poll.return_value = 0                                     # the game ended
-        self.assertFalse(self.app.game_running(game))
-        self.assertTrue(self.app.reset_custom_settings(game))
-        self.assertNotIn('[Mine]', profile.read_text(encoding='utf-8'))
-
-    def test_an_export_of_1_10_0_has_its_entries_greyed_with_the_reason(self):
-        game = self.game('1.10.0')
-        view = self.open_view(game)
-        menu, entries = self.right_click(view, game)
-        label = f"{view.tr('custom_settings')} ({view.tr('custom_settings_old_hint')})"
-        self.assertEqual(entries[label][1], 'disabled')
-        self.assertNotIn(view.tr('custom_settings_reset'), entries)
-        self.assertEqual(self.app.custom_settings_hint(game), 'custom_settings_old_hint')
-        self.assertFalse(self.app.toggle_custom_settings(game))
-        self.assertFalse((self.folder / 'datas' / 'profiles').exists())
-        self.assertIsNone(self.app.custom_settings_hint(self.game('1.11.0', system='scummvm')))
-        with patch.object(game_profiles, 'NOT_OFFERED', frozenset(('scummvm',))):      # the line a machine without D36 gets
-            self.assertEqual(self.app.custom_settings_hint(self.game('1.11.0', system='scummvm')), 'custom_settings_not_offered')
-        self.assertIsNone(self.app.custom_settings_hint(self.game('1.11.0')))
-
-    def test_a_compatible_export_of_1_10_0_is_not_greyed(self):
-        game = self.game('1.10.0', compatible='1.11.0')
-        self.assertIsNone(self.app.custom_settings_hint(game))
-
-    def test_a_profile_that_cannot_be_written_ticks_nothing(self):
-        game = self.game()
-        self.app.compiled_inventory.remember(game)
-        with patch('retrorecomp.game_profiles.create_profile', side_effect=PermissionError('read-only')), \
-                patch('tkinter.messagebox.showerror') as error:
-            self.assertFalse(self.app.toggle_custom_settings(game))
-        error.assert_called_once()
-        self.assertFalse(self.app.compiled_inventory.games[game.key].custom_settings)
-
-    def test_the_queues_play_passes_the_profile_too(self):
-        from retrorecomp.gui_conversion import ConversionMixin
-        game = self.game(custom_settings=True)
-        self.app.compiled_inventory.remember(game)
-        game_profiles.create_profile(game)
-        stub = SimpleNamespace(busy=False, table=SimpleNamespace(selection=lambda: ('row',)),
-                               results={'row': {'executable': str(self.exe)}}, queue_game=None,
-                               game_environment_for=self.app.game_environment_for)
-        with patch('retrorecomp.gui_conversion.subprocess.Popen', return_value=Mock()) as popen:
-            ConversionMixin.play(stub)
-        self.assertEqual(popen.call_args.kwargs['env'][game_profiles.ENV], 'Example.ini')
-        self.assertEqual(popen.call_args.kwargs['cwd'], self.exe.parent)
-        # A game that is not in the library, or not ticked, passes nothing.
-        stub.results = {'row': {'executable': str(self.folder / 'Unknown.exe')}}
-        with patch('retrorecomp.gui_conversion.subprocess.Popen', return_value=Mock()) as popen, \
-                patch.dict(os.environ, {game_profiles.ENV: 'Inherited.ini'}):
-            ConversionMixin.play(stub)
-        self.assertNotIn(game_profiles.ENV, popen.call_args.kwargs['env'])
-        game_profiles.untick(game, self.app.compiled_inventory)
-        stub.results = {'row': {'executable': str(self.exe)}}
-        with patch('retrorecomp.gui_conversion.subprocess.Popen', return_value=Mock()) as popen:
-            ConversionMixin.play(stub)
-        self.assertNotIn(game_profiles.ENV, popen.call_args.kwargs['env'])
-
-    def test_every_launch_of_a_game_in_the_window_goes_through_the_environment(self):
-        # The window starts a converted game in these two places only (a session has its own: SessionGame).
-        from retrorecomp import compiled_games_view, gui_conversion
-        for module in (compiled_games_view, gui_conversion):
-            source = Path(module.__file__).read_text(encoding='utf-8')
-            self.assertEqual(len(re.findall(r'Popen\(\[str\(path\)\]', source)), 1, module.__name__)
-            self.assertRegex(source, r'Popen\(\[str\(path\)\][^\n]*\n?[^\n]*env=self\.')
 
 
 class Switch(Fixture):
