@@ -5,9 +5,14 @@ use super::*;
 use crate::model::Row;
 use std::io::Write as _;
 
+/// The Python of the converter's services for the previews: `python` on Windows (where `python3` is the Store's stub).
+fn python() -> &'static str {
+    if cfg!(windows) { "python" } else { "python3" }
+}
+
 fn strings(root: &std::path::Path, language: &str) -> Strings {
     let script = "import json,sys; from retrorecomp.ui_bridge import interface_strings; print(json.dumps(interface_strings(sys.argv[1])))";
-    let output = std::process::Command::new("python3").args(["-B", "-c", script, language]).current_dir(root).output().unwrap();
+    let output = std::process::Command::new(python()).args(["-B", "-c", script, language]).current_dir(root).output().unwrap();
     let json = Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("strings");
     let mut strings = Strings::default();
     strings.set(json.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
@@ -20,7 +25,7 @@ fn options_answer(root: &std::path::Path, language: &str) -> Json {
 class C:\n    def event(self,*a,**k): pass\n\
 b = Bridge(C()); b.language = sys.argv[1]; print(json.dumps(b.op_options()))";
     let data = std::env::temp_dir().join("retro-recomp-preview-data");
-    let output = std::process::Command::new("python3").args(["-B", "-c", script, language]).current_dir(root)
+    let output = std::process::Command::new(python()).args(["-B", "-c", script, language]).current_dir(root)
         .env("RETRO_RECOMP_DATA_DIR", &data).output().unwrap();
     Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("options")
 }
@@ -45,7 +50,7 @@ fn preview() {
     ui.ready = true;
     ui.version = "1.15.0".into();
     ui.platform = "Linux version".into();
-    ui.languages = vec![("en".into(), "English".into()), ("fr".into(), "Français".into())];
+    ui.languages = vec![("en".into(), "English".into()), ("fr".into(), "Français".into()), ("de".into(), "Deutsch".into())];
     for (id, label, name) in [("sms", "Master System", "Sega Master System"), ("nes", "NES", "Nintendo Entertainment System")] {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: name.into(),
@@ -317,7 +322,7 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
 
 /// A signed-in player with a band, a sparkling name, a badge and a pin.
 fn signed_in(ui: &mut Ui) {
-    let view = Json::parse(r##"{"available":true,"signed":true,"email":"player@example.org","name":"Pixelwitch","chosen":true,
+    let view = Json::parse(r##"{"available":true,"signed":true,"email":"player@example.org","name":"ΔƦԵɧƯԄ","chosen":true,
         "title":{"en":"Cartridge archaeologist"},"rank":12,"total":48210,"pending":3,"coins":1250,
         "looks":{"name_style":{"style":"sparkle","colors":["#f2c94c","#fff6d5"]},"header_theme":{"theme":"night"},
                  "badges":[{"id":"sms","label":"SMS","color":"#e04040"}],"top":["sms"],

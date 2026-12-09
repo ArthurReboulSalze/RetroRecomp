@@ -31,6 +31,8 @@ impl App {
         if self.ui.options_open {
             self.save_options();
         } else if !self.ui.busy() {
+            // from the front-end the page takes its place (it was drawn under it: Arthur, 9 Dec 2026)
+            self.leave_front_end();
             self.request("options", Json::Obj(Vec::new()), Pending::Options);
         }
     }
@@ -60,6 +62,7 @@ impl App {
             Pending::SaveOptions => {
                 if let Some(error) = error {
                     // a number out of its range, an empty games folder, a locked keyring: the page stays open
+                    self.ui.then_front_end = false;
                     self.message(error);
                     return;
                 }
@@ -71,6 +74,9 @@ impl App {
                 self.request("space_cancel", Json::Obj(Vec::new()), Pending::Ignore);
                 if answer.get("output_changed").bool() {
                     self.reload_queue();
+                }
+                if std::mem::take(&mut self.ui.then_front_end) {
+                    self.enter_front_end(false);
                 }
             }
             Pending::Estimate(key) => {
@@ -218,6 +224,12 @@ impl App {
                         self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(rect, entries, chosen, Action::OptionPicked)));
                     }
                     Kind::Button { .. } => self.ui.pressed = Some(target),
+                    // an « i »: its explanation stays up until the pointer moves on (a hover shows it after a moment)
+                    Kind::Note => {
+                        if let Some(tip) = widget.tip.clone().filter(|tip| !tip.trim().is_empty()) {
+                            self.ui.tooltip = Some((tip, self.mouse));
+                        }
+                    }
                     _ => {}
                 }
             }

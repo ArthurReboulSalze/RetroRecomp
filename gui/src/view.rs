@@ -16,6 +16,7 @@ const HEADER: f32 = 79.0;              // round(132 * 0.6), gui_drawing.HEADER_H
 const WORDMARK_CELL: f32 = 3.0;        // round(5 * 0.6)
 const STRIPE: f32 = 2.0;
 const BUTTON: f32 = 34.0;
+const BAR_GAP: f32 = 8.0;              // between two buttons of the toolbar
 const PANEL: f32 = 136.0;              // gui_panel.PANEL_MIN
 const PANEL_GAP: f32 = 6.0;
 const SMALL: f32 = 46.0;
@@ -163,6 +164,8 @@ impl Btn {
 pub enum Target {
     Button(Btn),
     SystemField,
+    /// The small « i » beside the console field: what Automatic and Convert all do.
+    SystemInfo,
     LanguageField,
     VideoField,
     Heading(usize),
@@ -207,7 +210,9 @@ pub struct Layout {
     pub wordmark: (i32, i32, i32),
     pub wordmark_right: i32,
     pub tagline: (i32, i32),
+    /// The console field and its « i », above Convert all; the language field, under the video timing (the left panel).
     pub system_field: Rect,
+    pub system_info: Rect,
     pub language_field: Rect,
     pub divider: i32,
     pub corner: crate::account::Corner,
@@ -297,16 +302,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l.wordmark = (edge, top.max(2), cell);
     l.wordmark_right = edge + crate::theme::wordmark().1 * cell;
     l.tagline = (edge, top.max(2) + 8 * cell + s.px(6.0));
-    let field_style = small_style(s);
-    let labels = system_entries(ui).into_iter().chain(ui.languages.iter().map(|(_, name)| name.clone()));
-    let widest = labels.map(|label| text.width(&label, field_style)).max().unwrap_or(s.px(90.0));
-    let field_w = (widest + s.px(32.0)).min(width / 4).max(s.px(80.0));
-    let field_h = text.line_height(field_style) + s.px(8.0);
-    let first = (header_h - 2 * field_h - s.px(6.0)) / 2;
+    // the account's corner runs to the right edge: the console and language fields moved to the left panel
     let right = width - edge;
-    l.system_field = Rect::new(right - field_w, first, field_w, field_h);
-    l.language_field = Rect::new(right - field_w, first + field_h + s.px(6.0), field_w, field_h);
-    l.divider = right - field_w - s.px(18.0);
+    l.divider = right + s.px(16.0);
     l.corner = crate::account::layout(ui, text, s, l.header, l.divider, l.wordmark_right);
     // --- the toolbar
     let bar_top = header_h + s.px(STRIPE) + s.px(16.0);
@@ -322,28 +320,28 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         l.wall = Some(crate::wall_draw::layout(ui, text, s, Rect::new(0, 0, width, height)));
         return l;
     }
+    // one gap between every button of a group (Arthur, 9 Dec 2026: the spacing was uneven, 12, 8 and 6)
+    let gap = s.px(BAR_GAP);
+    // the left group: the view's own buttons, the output folder and the new paths. Options open leaves them in place (greyed
+    // where they do nothing there) and the front-end has none: the bar never changes shape under the pointer.
     if ui.wall.open {
         // the front-end: no queue's or collection's buttons, Full screen left of Discord
     } else if ui.games.open && !ui.options_open {
-        place(&mut l, Btn::Switch, &mut x, s.px(40.0), 0);
-        // Compiled Games' own buttons follow the switch: Play, Scan games, Add a games folder, and Stop while a line runs
-        place(&mut l, Btn::Play, &mut x, s.px(40.0), s.px(12.0));
-        place(&mut l, Btn::ScanGames, &mut x, square, s.px(8.0));
-        place(&mut l, Btn::ScanFolder, &mut x, square, s.px(6.0));
+        // Compiled Games' own buttons: Play, Scan games, Add a games folder, and Stop while a line runs
+        place(&mut l, Btn::Play, &mut x, s.px(40.0), 0);
+        place(&mut l, Btn::ScanGames, &mut x, square, gap);
+        place(&mut l, Btn::ScanFolder, &mut x, square, gap);
         if ui.converting {
-            place(&mut l, Btn::GamesStop, &mut x, square, s.px(6.0));
+            place(&mut l, Btn::GamesStop, &mut x, square, gap);
         }
     } else {
-        place(&mut l, Btn::Switch, &mut x, s.px(40.0), 0);
-        if !ui.options_open {
-            place(&mut l, Btn::AddRoms, &mut x, s.px(40.0), s.px(12.0));
-            place(&mut l, Btn::AddFolder, &mut x, square, s.px(8.0));
-            place(&mut l, Btn::Clear, &mut x, square, s.px(6.0));
-        }
+        place(&mut l, Btn::AddRoms, &mut x, s.px(40.0), 0);
+        place(&mut l, Btn::AddFolder, &mut x, square, gap);
+        place(&mut l, Btn::Clear, &mut x, square, gap);
     }
     if !ui.wall.open {
-        place(&mut l, Btn::OpenFolder, &mut x, square, s.px(12.0));
-        place(&mut l, Btn::NewPaths, &mut x, square, s.px(8.0));
+        place(&mut l, Btn::OpenFolder, &mut x, square, gap);
+        place(&mut l, Btn::NewPaths, &mut x, square, gap);
     }
     let left_end = x;
     let mut right_x = width - edge;
@@ -358,17 +356,20 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         place_right(&mut l, Btn::Credits, square, 0);
     }
     for btn in [Btn::Help, Btn::Update, Btn::Options, Btn::Knowledge, Btn::Discord] {
-        place_right(&mut l, btn, square, s.px(8.0));
+        place_right(&mut l, btn, square, gap);
     }
     if ui.wall.open {
-        place_right(&mut l, Btn::FullScreen, square, s.px(8.0));
+        place_right(&mut l, Btn::FullScreen, square, gap);
     }
-    let centre_w = s.px(44.0) * 2 + s.px(8.0) + s.px(6.0) + s.px(30.0);
+    // the middle: the queue / Compiled Games switch (moved here, Arthur 9 Dec 2026), Front-end, Multiplayer and Visible
+    let feature = s.px(44.0);
+    let centre_w = feature * 3 + gap * 3 + s.px(30.0);
     let mut centre_x = left_end + ((right_x - left_end) - centre_w) / 2;
-    centre_x = centre_x.max(left_end + s.px(8.0));
-    place(&mut l, Btn::FrontEnd, &mut centre_x, s.px(44.0), 0);
-    place(&mut l, Btn::Multiplayer, &mut centre_x, s.px(44.0), s.px(8.0));
-    place(&mut l, Btn::Visible, &mut centre_x, s.px(30.0), s.px(6.0));
+    centre_x = centre_x.max(left_end + gap);
+    place(&mut l, Btn::Switch, &mut centre_x, feature, 0);
+    place(&mut l, Btn::FrontEnd, &mut centre_x, feature, gap);
+    place(&mut l, Btn::Multiplayer, &mut centre_x, feature, gap);
+    place(&mut l, Btn::Visible, &mut centre_x, s.px(30.0), gap);
     // --- the status line
     let foot = small_style(s);
     let foot_h = text.line_height(foot).max(s.px(12.0));
@@ -395,19 +396,26 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let big_w = words.into_iter().max().unwrap_or(0).max(s.px(PANEL) - s.px(PANEL_GAP) - small).min(width / 4);
     let panel_w = big_w + s.px(PANEL_GAP) + small;
     l.panel = Rect::new(edge, area_top, panel_w, area_h);
-    let block = s.px(PANEL_BUTTONS).min(area_h / 2);
+    // the console field (Automatic, or one console) with its « i », above the buttons it governs (Arthur, 9 Dec 2026)
+    let field_style = small_style(s);
+    let field_h = text.line_height(field_style) + s.px(8.0);
+    let info_w = s.px(18.0);
+    l.system_field = Rect::new(edge, area_top, panel_w - info_w - s.px(4.0), field_h);
+    l.system_info = Rect::new(edge + panel_w - info_w, area_top, info_w, field_h);
+    let top = area_top + field_h + s.px(8.0);
+    let block = s.px(PANEL_BUTTONS).min((area_h - field_h - s.px(8.0)) / 2);
     let big_gap = s.px(6.0);
     let all_h = (block - big_gap) * 3 / 5;
-    l.buttons.push((Btn::ConvertAll, Rect::new(edge, area_top, big_w, all_h)));
-    l.buttons.push((Btn::Convert, Rect::new(edge, area_top + all_h + big_gap, big_w, block - all_h - big_gap)));
+    l.buttons.push((Btn::ConvertAll, Rect::new(edge, top, big_w, all_h)));
+    l.buttons.push((Btn::Convert, Rect::new(edge, top + all_h + big_gap, big_w, block - all_h - big_gap)));
     let small_gap = s.px(4.0);
     let small_h = (block - 2 * small_gap) / 3;
     for (index, btn) in [Btn::Pause, Btn::Stop, Btn::Retry].into_iter().enumerate() {
-        let y = area_top + index as i32 * (small_h + small_gap);
+        let y = top + index as i32 * (small_h + small_gap);
         let h = if index == 2 { block - 2 * (small_h + small_gap) } else { small_h };
         l.buttons.push((btn, Rect::new(edge + big_w + s.px(PANEL_GAP), y, small, h)));
     }
-    let mut y = area_top + block;
+    let mut y = top + block;
     let style = ui_style(s);
     let line = text.line_height(style);
     if ui.pill_text().is_some() {
@@ -416,11 +424,14 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         y += s.px(12.0) + pill_h;
     }
     // the video timing at the foot, then the tip above it when there is room, the text in what is left
+    // and the language field under it, at the very foot of the panel (Arthur, 9 Dec 2026)
     let video_h = text.line_height(style) + s.px(8.0);
-    let video_y = l.panel.bottom() - video_h;
+    let language_y = l.panel.bottom() - field_h;
+    let video_y = language_y - s.px(4.0) - video_h;
     l.video_icon = Rect::new(edge, video_y, s.px(18.0), video_h);
     let video_x = edge + s.px(18.0) + s.px(6.0);
     l.video_field = Rect::new(video_x, video_y, (panel_w - (video_x - edge)).min(s.px(110.0)), video_h);
+    l.language_field = Rect::new(edge, language_y, (video_x - edge) + l.video_field.w, field_h);
     let info = info_text(ui);
     let info_top = y + s.px(8.0);
     let mut lines = text.wrap(&info, panel_w - 2, style);
@@ -540,36 +551,19 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
         }
     }
     if let Some(wall) = &l.wall {
-        if !ui.wall.fullscreen {
-            if l.system_field.contains(x, y) {
-                return Some(Target::SystemField);
-            }
-            if l.language_field.contains(x, y) {
-                return Some(Target::LanguageField);
-            }
-        }
         return crate::wall_draw::hit(ui, wall, x, y).map(Target::Wall);
     }
     if let Some(placed) = &l.options {
-        if l.system_field.contains(x, y) {
-            return Some(Target::SystemField);
-        }
-        if l.language_field.contains(x, y) {
-            return Some(Target::LanguageField);
-        }
         return crate::options::hit(ui, placed, x, y);
     }
     if let Some(games) = &l.games {
-        if l.system_field.contains(x, y) {
-            return Some(Target::SystemField);
-        }
-        if l.language_field.contains(x, y) {
-            return Some(Target::LanguageField);
-        }
         return crate::games::hit(ui, games, x, y);
     }
     if l.system_field.contains(x, y) {
         return Some(Target::SystemField);
+    }
+    if l.system_info.inset(-3, -3).contains(x, y) {
+        return Some(Target::SystemInfo);
     }
     if l.language_field.contains(x, y) {
         return Some(Target::LanguageField);
@@ -691,7 +685,6 @@ fn paint_overlays(ui: &mut Ui, l: &Layout, p: &mut Paint) {
 }
 
 fn paint_header(ui: &mut Ui, l: &Layout, p: &mut Paint) {
-    let pal = p.pal;
     // the shop's band when the account equips one, and the text colours that read on it
     let shades = crate::account::paint_band_and_ink(ui, l.header, &l.corner, p);
     let (ink, _, gold) = shades;
@@ -710,15 +703,6 @@ fn paint_header(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     p.text.draw(p.c, &tagline, l.tagline.0, l.tagline.1, tag, ink);
     let phase = (ui.clock.elapsed().as_secs_f32() % crate::looks::SPARKLE_PERIOD) / crate::looks::SPARKLE_PERIOD;
     crate::account::paint(ui, &l.corner, shades, phase, p);
-    // the divider and its gold tip
-    p.c.fill(Rect::new(l.divider, p.px(14.0), 1, l.header.h - 2 * p.px(14.0)), pal.subtle_border);
-    p.c.fill(Rect::new(l.divider - 1, p.px(14.0), 3, p.px(12.0)), pal.gold);
-    let locked = ui.converting || ui.scanning.is_some();
-    for (target, rect, value, disabled) in [(crate::view::Target::SystemField, l.system_field, system_display(ui), locked),
-                                            (crate::view::Target::LanguageField, l.language_field, language_display(ui), false)] {
-        let state = State { hover: ui.hover == Some(target), disabled, ..State::default() };
-        p.dropdown_field(rect, &value, small_style(p.s), state, pal.field);
-    }
 }
 
 fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
@@ -830,12 +814,21 @@ fn paint_panel(ui: &Ui, l: &Layout, p: &mut Paint) {
         let lit = ui.hover == Some(Target::TipArrow);
         p.chevron(l.tip_arrow.centre(), p.px(12.0) as f32, if lit { pal.gold_hover } else { pal.gold });
     }
+    // the console field and its « i », above Convert all
+    let locked = ui.converting || ui.scanning.is_some();
+    let state = State { hover: ui.hover == Some(Target::SystemField), disabled: locked, ..State::default() };
+    p.dropdown_field(l.system_field, &system_display(ui), small_style(p.s), state, pal.field);
+    let lit = ui.hover == Some(Target::SystemInfo);
+    p.icon(Icon::Info, if lit { pal.gold } else { pal.muted }, p.px(14.0), false, l.system_info.centre());
     // the video timing
     let video = ui.video_choice();
     p.icon(Icon::Screen, pal.muted, p.px(18.0), false, l.video_icon.centre());
     let state = State { hover: ui.hover == Some(Target::VideoField), disabled: video.is_none(), ..State::default() };
     let shown = video.map(|(entries, chosen)| entries[chosen].clone()).unwrap_or_else(|| ui.strings.t("auto"));
     p.dropdown_field(l.video_field, &shown, style, state, pal.field);
+    // the language, under it
+    let state = State { hover: ui.hover == Some(Target::LanguageField), ..State::default() };
+    p.dropdown_field(l.language_field, &language_display(ui), small_style(p.s), state, pal.field);
 }
 
 fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
@@ -1053,5 +1046,110 @@ fn paint_tooltip(p: &mut Paint, text: &str, at: (i32, i32), size: (i32, i32)) {
     for text in &lines {
         p.text.draw(p.c, text, x + 1 + pad_x, top, style, pal.text);
         top += line;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text() -> Text {
+        Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap()
+    }
+
+    fn ui() -> Ui {
+        let mut ui = Ui::new();
+        ui.ready = true;
+        ui.languages = vec![("en".into(), "English".into()), ("fr".into(), "Français".into())];
+        ui
+    }
+
+    fn rect_of(l: &Layout, btn: Btn) -> crate::gfx::Rect {
+        l.buttons.iter().find(|(b, _)| *b == btn).map(|(_, rect)| *rect).unwrap_or_else(|| panic!("{btn:?} is not in the bar"))
+    }
+
+    /// The gaps between neighbours of `group` (left to right), in pixels.
+    fn gaps(l: &Layout, group: &[Btn]) -> Vec<i32> {
+        group.windows(2).map(|pair| rect_of(l, pair[1]).x - rect_of(l, pair[0]).right()).collect()
+    }
+
+    #[test]
+    fn a_group_of_the_toolbar_has_one_gap_between_its_buttons_at_every_scale() {
+        // Arthur, 9 Dec 2026: the spacing was uneven (12, 8, 6 on the left). One gap everywhere.
+        let mut text = text();
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let s = Scale(scale);
+            let l = layout(&ui(), &mut text, s, (1100, 800));
+            let gap = s.px(BAR_GAP);
+            for group in [&[Btn::AddRoms, Btn::AddFolder, Btn::Clear, Btn::OpenFolder, Btn::NewPaths][..],
+                          &[Btn::Switch, Btn::FrontEnd, Btn::Multiplayer, Btn::Visible][..],
+                          &[Btn::Discord, Btn::Knowledge, Btn::Options, Btn::Update, Btn::Help][..]] {
+                assert!(gaps(&l, group).iter().all(|&g| g == gap), "{group:?} at {scale}: {:?} instead of {gap}", gaps(&l, group));
+            }
+        }
+    }
+
+    #[test]
+    fn the_switch_stands_in_the_middle_left_of_the_front_end_in_every_view() {
+        let mut text = text();
+        let s = Scale(1.0);
+        let l = layout(&ui(), &mut text, s, (1100, 800));
+        let (switch, front_end) = (rect_of(&l, Btn::Switch), rect_of(&l, Btn::FrontEnd));
+        assert_eq!(front_end.x - switch.right(), s.px(BAR_GAP));
+        assert!(switch.x > rect_of(&l, Btn::NewPaths).right() && switch.right() < rect_of(&l, Btn::Help).x, "between the groups");
+        // Compiled Games keeps it there, its own buttons at the left
+        let mut games = ui();
+        games.games.open = true;
+        let l = layout(&games, &mut text, s, (1100, 800));
+        assert_eq!(rect_of(&l, Btn::Switch), switch);
+        assert!(rect_of(&l, Btn::Play).x < switch.x);
+    }
+
+    #[test]
+    fn the_console_field_stands_above_convert_all_and_the_language_under_the_video_timing() {
+        let mut text = text();
+        let l = layout(&ui(), &mut text, Scale(1.0), (1100, 800));
+        let convert_all = rect_of(&l, Btn::ConvertAll);
+        assert!(l.system_field.bottom() <= convert_all.y && l.system_field.x == convert_all.x, "the console field is above");
+        assert!(l.system_info.x >= l.system_field.right() && l.system_info.right() <= l.panel.right(), "its « i » is beside it, in the panel");
+        assert!(l.video_field.bottom() <= l.language_field.y, "the language is under the video timing");
+        assert!(l.language_field.bottom() <= l.panel.bottom(), "and at the foot of the panel");
+        // the header holds none of them any more: the account's corner reaches the right edge
+        assert!(l.system_field.y > l.header.bottom() && l.language_field.y > l.header.bottom());
+        assert!(l.corner.board.right() >= 1100 - EDGE as i32 - 2, "{:?}", l.corner.board);
+    }
+
+    #[test]
+    fn nothing_of_the_panel_overlaps_at_the_least_height() {
+        let mut text = text();
+        let mut narrow = ui();
+        narrow.queue.rows.clear();
+        let l = layout(&narrow, &mut text, Scale(1.0), (1060, 530));
+        let fields = [l.system_field, l.video_field, l.language_field];
+        for (index, a) in fields.iter().enumerate() {
+            assert!(a.y >= l.panel.y && a.bottom() <= l.panel.bottom(), "{a:?} inside the panel {:?}", l.panel);
+            for b in &fields[index + 1..] {
+                assert!(a.bottom() <= b.y || b.bottom() <= a.y, "{a:?} and {b:?} overlap");
+            }
+        }
+        let last_button = l.buttons.iter().filter(|(btn, _)| matches!(btn, Btn::ConvertAll | Btn::Convert | Btn::Pause | Btn::Stop | Btn::Retry))
+            .map(|(_, rect)| rect.bottom()).max().unwrap_or(0);
+        assert!(last_button <= l.video_field.y, "the buttons end above the video timing: {last_button} / {:?}", l.video_field);
+    }
+
+    #[test]
+    fn options_leave_the_queue_buttons_in_the_bar_greyed_and_the_front_end_stays_reachable() {
+        // Arthur, 9 Dec 2026: opening Options made buttons disappear on the left; the front-end could not be reached from them.
+        let mut text = text();
+        let mut options = ui();
+        let queue = layout(&options, &mut text, Scale(1.0), (1100, 800)).buttons;
+        options.options_open = true;
+        let open = layout(&options, &mut text, Scale(1.0), (1100, 800)).buttons;
+        let kinds = |buttons: &Vec<(Btn, crate::gfx::Rect)>| buttons.iter().map(|(btn, rect)| (*btn, *rect)).collect::<Vec<_>>();
+        for (btn, rect) in kinds(&queue).into_iter().filter(|(btn, _)| matches!(btn, Btn::AddRoms | Btn::AddFolder | Btn::Clear | Btn::OpenFolder | Btn::NewPaths | Btn::Switch | Btn::FrontEnd)) {
+            assert_eq!(kinds(&open).iter().find(|(b, _)| *b == btn).map(|(_, r)| *r), Some(rect), "{btn:?} keeps its place");
+        }
+        assert!(!options.enabled(Btn::AddRoms) && !options.enabled(Btn::AddFolder) && !options.enabled(Btn::Clear), "greyed, they act on the queue");
+        assert!(options.enabled(Btn::FrontEnd) && options.enabled(Btn::Options) && options.enabled(Btn::Switch), "the others stay");
     }
 }

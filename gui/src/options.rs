@@ -964,7 +964,9 @@ pub fn hit(ui: &Ui, placed: &Placed, x: i32, y: i32) -> Option<Target> {
                 continue;
             }
             let interactive = !matches!(widget.kind, Kind::Text { .. }) || widget.tip.is_some();
-            if interactive && Rect::new(widget.rect.x, widget.rect.y - scroll, widget.rect.w, widget.rect.h).contains(x, y) {
+            // an « i » is small: its hit goes a few pixels beyond it
+            let slop = if matches!(widget.kind, Kind::Note) { 4 } else { 0 };
+            if interactive && Rect::new(widget.rect.x, widget.rect.y - scroll, widget.rect.w, widget.rect.h).inset(-slop, -slop).contains(x, y) {
                 return Some(Target::Opt(number, index));
             }
         }

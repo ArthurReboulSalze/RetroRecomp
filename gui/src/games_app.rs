@@ -124,6 +124,11 @@ impl App {
 
     /// The queue / Compiled Games switch (gui_collection.toggle_compiled_games): Options close first (saved).
     pub(crate) fn toggle_games(&mut self) {
+        if self.ui.wall.open {
+            // from the front-end the switch leads to Compiled Games: the front-end closes, whichever view it came from
+            self.leave_front_end();
+            self.ui.games.open = false;
+        }
         if self.ui.options_open {
             self.toggle_options();
             self.ui.games.open = true;
