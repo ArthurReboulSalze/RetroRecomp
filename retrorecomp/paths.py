@@ -5,11 +5,25 @@ import os
 import sys
 import tempfile
 
+LAUNCHER_VARIABLE = 'RETRO_RECOMP_LAUNCHER'
+
+
+def program() -> Path:
+    """The file the player starts. A packaged converter on Linux is unpacked from the window's one file
+    (tools/runtime_payload.py, gui/src/runtime.rs), which names itself in RETRO_RECOMP_LAUNCHER: that file, not the unpacked
+    copy, is the installation (its folder holds datas and Games; an update replaces it). Otherwise this executable."""
+    if getattr(sys, 'frozen', False):
+        named = os.environ.get(LAUNCHER_VARIABLE)
+        if named and Path(named).is_file():
+            return Path(named)
+    return Path(sys.executable)
+
+
 def workspace_directory() -> Path:
     """Reuse the local project's compiler cache when its app is in Export."""
     if not getattr(sys, 'frozen', False):
         return Path(__file__).resolve().parents[1]
-    application = Path(sys.executable).resolve().parent
+    application = program().resolve().parent
     project = application.parent
     if (application.name.casefold() == 'export' and
             (project / 'RetroRecomp.py').is_file() and
@@ -25,7 +39,7 @@ APP_NAME = "Retro-Recomp"
 
 def export_directory() -> Path:
     """Sources export under Export; the packaged app uses its own folder."""
-    return Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else ROOT / 'Export'
+    return program().resolve().parent if getattr(sys, 'frozen', False) else ROOT / 'Export'
 
 
 def games_directory(saved: str | None = None, *, system_id: str = "sms") -> Path:
@@ -71,7 +85,7 @@ def real_data_directory() -> Path:
 
 
 def running_tests() -> bool:
-    """True for a unittest or pytest run, for the self-tests that say so (RETRO_RECOMP_TESTING=1) and for a script of tests/ and the self-tests and gui_smoke of tools/.
+    """True for a unittest or pytest run, for the self-tests that say so (RETRO_RECOMP_TESTING=1) and for a script of tests/ and the self-tests of tools/.
 
     Never for a packaged application. The check reads how the process was started, so importing unittest
     (the converter's own tools do) is not enough to count as a test run."""
@@ -87,7 +101,7 @@ def running_tests() -> bool:
         return False
     script = Path(script).resolve()
     return script.parent == ROOT / 'tests' or (
-        script.parent == ROOT / 'tools' and (script.name.endswith('_selftest.py') or script.name == 'gui_smoke.py'))
+        script.parent == ROOT / 'tools' and script.name.endswith('_selftest.py'))
 
 
 def _test_scratch_directory() -> Path:

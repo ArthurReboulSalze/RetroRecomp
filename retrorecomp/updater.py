@@ -383,7 +383,8 @@ def restart_command(pid: int) -> tuple[list[str], Path]:
     RetroRecomp.py. The new process waits for `pid` first (`wait_for_restart`), as `_finish-update` waits for the update
     helper: the single-instance check (gui.claim_instance) would otherwise find the old window and leave."""
     if getattr(sys, "frozen", False):
-        executable = Path(sys.executable).resolve()
+        from .paths import program
+        executable = program().resolve()
         return [str(executable), "_restart", str(pid)], executable.parent
     from .paths import ROOT                 # the checkout this source run belongs to (never this module's own file)
     script = ROOT / "RetroRecomp.py"

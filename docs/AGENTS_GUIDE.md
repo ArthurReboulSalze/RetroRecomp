@@ -24,11 +24,12 @@ keep other terms ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
 | Path | What is there |
 |---|---|
 | `RetroRecomp.py` | Entry point: interface, command line ([COMMAND_LINE.md](COMMAND_LINE.md)), internal stamp commands |
-| `retrorecomp/` | The converter (Python): pipeline, interface, per-machine discovery and code generation; the window is `gui.py` plus the `gui_*.py` mixins ([ARCHITECTURE.md](ARCHITECTURE.md)) |
+| `retrorecomp/` | The converter (Python): pipeline, the window's services (`ui_bridge*.py`), per-machine discovery and code generation ([ARCHITECTURE.md](ARCHITECTURE.md)) |
 | `retrorecomp/systems/` | One `SystemProfile` per machine: identity, status, CPUs, devices, options |
 | `retrorecomp/stamp_inputs.py`, `compilation_inputs.py` | What each stamp hashes and which role every file has |
 | `retrorecomp/path_profiles.py`, `report_schema.py` | CPU-keyed paths (schema 3) and the common conversion report (v2) |
 | `native/` | C and C++ runtime and host code compiled into exported games; `native/hostkit/` is the common host kit |
+| `gui/` | The window, in Rust (winit, softbuffer, fontdue; no `unsafe`); `RetroRecomp.py` starts it (`retrorecomp/window.py`) and it asks the converter over `RetroRecomp.py _bridge` (`retrorecomp/ui_bridge.py`): [BUILDING.md](BUILDING.md#the-window) |
 | `tools/` | Self-tests, release check, qualification campaigns, publication and documentation checks |
 | `tests/` | The `unittest` suite, which needs no ROM |
 | `assets/`, `profiles/`, `licenses/` | Pictures, fonts, locales, the knowledge snapshot, example profile, notices |
@@ -43,7 +44,7 @@ Python 3.14. Run from the repository root:
 python -B -m unittest discover -s tests -q
 python -B tools/prepare_publication.py --tracked
 python -B tools/check_doc_links.py --public
-python -B tools/gui_smoke.py
+(cd gui && cargo test)
 python -B tools/qualification_gauges.py --check
 ```
 
@@ -109,12 +110,12 @@ that converts a real game needs the player's own ROM, outside the repository.
   the eight interface languages; characters must exist in the font subsets
   (`tests/test_languages.py` checks this).
 - **A test run never writes the real `Export/datas`.** `paths.data_directory()` gives a unittest, pytest, `tests/` script,
-  self-test or `gui_smoke` process a scratch folder (and `RETRO_RECOMP_DATA_DIR` redirects any tool);
+  or self-test process a scratch folder (and `RETRO_RECOMP_DATA_DIR` redirects any tool);
   `tests/test_data_directory_guard.py` checks it. A tool outside these still needs the variable.
-- **A test never shows a window.** A test or self-test that creates a Tk window calls
-  `tools.gui_patching.keep_windows_invisible()` at import: each window stays mapped (geometry, `winfo_*` and events
-  work) but fully transparent, without a taskbar button on Windows. `tests/test_hidden_windows.py` checks every such
-  module. The owner works at the PC while suites run.
+- **A test never shows a window.** The converter has no window of its own (no Tk); the Rust window's tests run its logic
+  without one, and its pictures are drawn offscreen (`RETRO_RECOMP_PREVIEW`, [BUILDING.md](BUILDING.md#the-window)).
+  A bridge started by a test takes a scratch data folder and never the installation's single instance. The owner works
+  at the PC while suites run.
 - Do not push, publish or release without being asked.
 
 ## Command line

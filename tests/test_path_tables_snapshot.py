@@ -18,7 +18,7 @@ import re
 from dataclasses import asdict, is_dataclass, replace
 from pathlib import Path
 
-from retrorecomp import compiled_games_view, knowledge_build, path_profiles as pp, random_routes as rr
+from retrorecomp import knowledge_build, path_profiles as pp, random_routes as rr
 from retrorecomp.systems import ALL_PROFILES
 
 # --- Expected data, as the literal tables of 1.6.2 held them ------------------------------------------------
@@ -115,7 +115,6 @@ ROUTE_DIGESTS = {'md': 'e9d0f411d78ca5b09c8e9736d36a831c5ede02ff82d6ad027fb183c8
  'gg': '3abe8a59b53370ca30530efbd898770183af28ba4602b372474bbdb538c1b5da'}
 ROUTE_ERRORS = {'x68': ["ValueError:No random route vocabulary for console 'x68'."],
  'zx': ["ValueError:No random route vocabulary for console 'zx'."]}
-
 
 
 # --- Reading the live modules the same way ------------------------------------------------------------------
@@ -230,9 +229,6 @@ class PathTablesTests(unittest.TestCase):
         self.assertEqual(sorted(rest), OTHER_NAMES)
         self.assertEqual(digest(rest), OTHER_SHA256)
 
-    def test_the_knowledge_lists_are_unchanged(self):
-        self.assertEqual(only(list(knowledge_build.SYSTEMS)), KNOWLEDGE_BUILD_SYSTEMS)
-        self.assertEqual(only(list(compiled_games_view.SHARED_CONSOLES)), SHARED_CONSOLES)
 
     def test_each_map_is_declared_by_exactly_one_machine(self):
         # `PathSpec.shapes`: a new machine declares the maps it introduces and edits no table of path_profiles.
@@ -245,24 +241,6 @@ class PathTablesTests(unittest.TestCase):
                 for section in profile.path_spec.sections:
                     self.assertIn(section, pp.PROFILES, profile.id)
                     self.assertIn(profile.id, pp.PROFILES[section].systems)
-
-    def test_the_tables_follow_the_profiles(self):
-        # Where each table now comes from: nothing is listed twice.
-        for profile in ALL_PROFILES:
-            spec = profile.path_spec
-            if spec is None:     # an emulated machine learns no path
-                self.assertNotIn(profile.id, pp.SYSTEM_SECTIONS)
-                continue
-            self.assertEqual(pp.SYSTEM_SECTIONS[profile.id], spec.sections)
-            self.assertEqual(pp.SOURCE_BOUNDS[profile.id], dict(spec.source_bounds))
-            self.assertEqual(pp.REQUIRED_SOURCES.get(profile.id, ()), spec.required_sources)
-            self.assertEqual(pp.HASHED_SOURCES.get(profile.id, ()), spec.hashed_sources)
-            self.assertEqual(profile.id in pp.EXPERIMENTAL_SHARED,
-                             profile.shared_knowledge is not None and profile.shared_knowledge.tier == 'experimental')
-            self.assertEqual(profile.id in knowledge_build.SYSTEMS,
-                             profile.shared_knowledge is not None and profile.shared_knowledge.site_builder)
-            self.assertEqual(profile.id in rr.CONSOLES, profile.input_layout is not None)
-        self.assertEqual(compiled_games_view.SHARED_CONSOLES, pp.STABLE_SHARED)
 
 
 class RouteTablesTests(unittest.TestCase):

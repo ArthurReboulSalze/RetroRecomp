@@ -147,7 +147,6 @@ class PublishedSetTests(unittest.TestCase):
         self.assertEqual(sorted(declared_sets(self.data) - self.moved()), [])
 
 
-
 class SetGuardControlTests(unittest.TestCase):
     """The set guard sees a moved record (a positive control: the real file has no release recorded yet)."""
 

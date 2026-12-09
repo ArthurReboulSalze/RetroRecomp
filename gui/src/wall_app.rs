@@ -1,0 +1,1257 @@
+//! What the front-end does (front_end_view.py, front_end_actions.py, gui_front_end.py): opening and leaving it, full screen,
+//! moving on the wall with the keys, the pointer and the gamepad, the search and its keyboard, the actions menu and its
+//! questions, the covers (asked of the services, decoded and scaled off the window's thread) and the box-art searches.
+
+use crate::app::{Action, App, Pending, UserEvent};
+use crate::games_app::GPending;
+use crate::gfx::Image;
+use crate::json::{obj, Json};
+use crate::overlay::Overlay;
+use crate::prompt::{Button, Field, Prompt};
+use crate::wall::{fit, keyboard_move, played_key, step, type_key, Cover, MenuRow, Search, WAct, WallMenu, FAVORITES,
+                  FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SEARCH};
+use crate::wall_draw::{entry_label, Tool, WHit};
+use std::collections::HashSet;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use winit::event_loop::EventLoopProxy;
+use winit::keyboard::{Key, NamedKey};
+
+/// What an answer of the services is for.
+pub enum WPending {
+    Memory,
+    Menu(String),
+    Find,
+    Facts(String),
+    Pad,
+    Apply(Vec<String>),
+}
+
+/// A cover decoded off the window's thread, at its slot's size and the chosen size.
+pub struct Decoded {
+    pub key: String,
+    pub cover: Option<Cover>,
+    pub ratio: Option<f32>,
+    pub generation: usize,
+}
+
+struct Job {
+    key: String,
+    path: String,
+    bound: (i32, i32),
+    generation: usize,
+}
+
+/// One thread reads the covers' PNG files and scales them; a job of an older size is skipped (the wall changed meanwhile).
+pub struct Decoder {
+    jobs: mpsc::Sender<Job>,
+    generation: Arc<AtomicUsize>,
+}
+
+impl Decoder {
+    fn start(proxy: EventLoopProxy<UserEvent>) -> Decoder {
+        let (jobs, inbox) = mpsc::channel::<Job>();
+        let generation = Arc::new(AtomicUsize::new(0));
+        let current = generation.clone();
+        std::thread::Builder::new().name("retro-recomp-covers".into()).spawn(move || {
+            while let Ok(job) = inbox.recv() {
+                if job.generation != current.load(Ordering::Relaxed) {
+                    continue;
+                }
+                let image = std::fs::read(&job.path).ok().and_then(|file| crate::png::decode(&file));
+                let (cover, ratio) = match image {
+                    Some(image) if image.width > 0 && image.height > 0 => {
+                        let size = (image.width as i32, image.height as i32);
+                        let grown = ((job.bound.0 as f32 * FOCUS_GROWTH).round() as i32, (job.bound.1 as f32 * FOCUS_GROWTH).round() as i32);
+                        let scaled = |bound: (i32, i32)| -> Image {
+                            let (w, h) = fit(size, bound);
+                            crate::png::resize(&image, w as usize, h as usize)
+                        };
+                        (Some(Cover { normal: scaled(job.bound), grown: scaled(grown), bound: job.bound }),
+                         Some(image.width as f32 / image.height as f32))
+                    }
+                    _ => (None, None),
+                };
+                let done = Decoded { key: job.key, cover, ratio, generation: job.generation };
+                if proxy.send_event(UserEvent::Cover(Box::new(done))).is_err() {
+                    return;
+                }
+            }
+        }).ok();
+        Decoder { jobs, generation }
+    }
+}
+
+impl App {
+    fn wall_request(&mut self, op: &str, fields: Json, pending: WPending) {
+        self.request(op, fields, Pending::Wall(pending));
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    // --- opening, leaving, full screen ----------------------------------------------------------------------------------
+
+    pub(crate) fn toggle_front_end(&mut self) {
+        if self.ui.wall.open {
+            self.leave_front_end();
+        } else {
+            self.enter_front_end(false);
+        }
+    }
+
+    pub(crate) fn enter_front_end(&mut self, fullscreen: bool) {
+        if self.ui.wall.open || self.ui.options_open || !self.ui.ready {
+            return;
+        }
+        let wall = &mut self.ui.wall;
+        wall.open = true;
+        wall.from_games = self.ui.games.open;
+        wall.menu = None;
+        self.ui.games.open = false;
+        self.ui.games.editing = None;
+        self.ui.hover = None;
+        self.ui.tooltip = None;
+        if !self.ui.wall.loaded {
+            self.wall_request("front_end", Json::Obj(Vec::new()), WPending::Memory);
+        }
+        if !self.ui.games.loaded {
+            self.reload_games();
+        } else {
+            self.games_request("games_refresh", obj([("every", Json::Num(20.0))]), GPending::Plain);
+        }
+        self.wall_rebuild(true);
+        self.wall_request("pad", obj([("on", true.into())]), WPending::Pad);
+        if fullscreen {
+            self.set_wall_fullscreen(true);
+        }
+    }
+
+    pub(crate) fn leave_front_end(&mut self) {
+        if !self.ui.wall.open {
+            return;
+        }
+        if self.ui.wall.fullscreen {
+            self.set_wall_fullscreen(false);
+        }
+        let wall = &mut self.ui.wall;
+        wall.open = false;
+        wall.menu = None;
+        wall.editing = false;
+        wall.pad = false;
+        wall.pad_enabled = false;
+        self.ui.games.open = wall.from_games;
+        self.ui.hover = None;
+        self.ui.tooltip = None;
+        self.request("pad", obj([("on", false.into())]), Pending::Ignore);
+        if self.ui.games.open {
+            self.card_follow();
+        }
+    }
+
+    pub(crate) fn set_wall_fullscreen(&mut self, on: bool) {
+        self.ui.wall.fullscreen = on;
+        if let Some(window) = &self.window {
+            window.set_fullscreen(on.then_some(winit::window::Fullscreen::Borderless(None)));
+            window.focus_window();
+        }
+        self.ui.tooltip = None;
+        self.redraw();
+    }
+
+    fn toggle_tv(&mut self) {
+        let on = !self.ui.wall.fullscreen;
+        self.set_wall_fullscreen(on);
+    }
+
+    // --- the shelves ----------------------------------------------------------------------------------------------------
+
+    /// The shelves read again from the collection (it changed, or the language did), the shelf shown kept.
+    pub(crate) fn wall_rebuild(&mut self, keep_focus: bool) {
+        let current = if self.ui.wall.shelf_id().is_empty() { self.ui.wall.memory.console.clone() } else { self.ui.wall.shelf_id().to_string() };
+        self.build_shelves();
+        let index = self.ui.wall.index_of(&current);
+        self.select_shelf(index, keep_focus, false);
+    }
+
+    fn build_shelves(&mut self) {
+        let ui = &mut self.ui;
+        let names = ui.systems.iter().map(|(id, system)| (id.clone(), system.name.clone())).collect();
+        // the consoles in the order of their names, as every list of consoles the window shows
+        let mut order = ui.system_order.clone();
+        order.sort_by_cached_key(|id| ui.systems.get(id).map_or(id.to_lowercase(), |system| system.name.to_lowercase()));
+        let (favourites, searching) = (ui.strings.t("front_end_favorites"), ui.strings.t("front_end_search"));
+        ui.wall.build_shelves(&ui.games.list, &order, &names, &favourites, &searching);
+    }
+
+    fn select_shelf(&mut self, index: usize, keep_focus: bool, slide: bool) {
+        let now = self.now();
+        let ui = &mut self.ui;
+        let wall = &mut ui.wall;
+        if wall.shelves.is_empty() {
+            wall.games.clear();
+            wall.focus = 0;
+            return;
+        }
+        let index = index % wall.shelves.len();
+        let previous = if keep_focus { wall.focused(&ui.games.list).map(|game| game.key.clone()) } else { None };
+        if slide && index != wall.shelf {
+            let count = wall.shelves.len();
+            let forward = (index + count - wall.shelf) % count;
+            let distance = 110.0 * if wall.fullscreen { 1.15 } else { 1.0 } * self.scale;
+            wall.strip.start(if forward <= count - forward { distance } else { -distance }, now);
+        }
+        wall.shelf = index;
+        let id = wall.shelves[index].id.clone();
+        let changed = id != SEARCH && id != wall.memory.console;
+        if id != SEARCH {
+            wall.memory.console = id.clone();
+        }
+        wall.selected.clear();
+        wall.games = wall.sorted(&wall.shelves[index].games, &ui.games.list);
+        wall.focus = previous.and_then(|key| wall.games.iter().position(|&at| ui.games.list[at].key == key)).unwrap_or(0);
+        wall.menu = None;
+        wall.scroll = 0;
+        if changed && wall.loaded {
+            self.wall_request("front_end_save", obj([("console", id.into())]), WPending::Pad);
+        }
+        self.wall_see(self.ui.wall.focus);
+    }
+
+    fn switch(&mut self, direction: i32) {
+        let wall = &self.ui.wall;
+        if wall.menu.is_none() && !wall.shelves.is_empty() && !wall.editing {
+            let count = wall.shelves.len() as i32;
+            let index = (wall.shelf as i32 + direction).rem_euclid(count) as usize;
+            self.select_shelf(index, false, true);
+        }
+    }
+
+    fn toggle_favorites(&mut self) {
+        if self.ui.wall.editing {
+            self.finish_editing();
+        }
+        let wall = &mut self.ui.wall;
+        if wall.shelf_id() == FAVORITES {
+            let back = wall.index_of(&wall.return_shelf.clone());
+            self.select_shelf(back, false, true);
+        } else {
+            if wall.shelf_id() != SEARCH {
+                wall.return_shelf = wall.shelf_id().to_string();
+            }
+            let index = wall.index_of(FAVORITES);
+            self.select_shelf(index, false, true);
+        }
+    }
+
+    fn open_search(&mut self) {
+        let wall = &mut self.ui.wall;
+        wall.menu = None;
+        if !wall.search_open {
+            if wall.shelf_id() != FAVORITES {
+                wall.return_shelf = wall.shelf_id().to_string();
+            }
+            wall.search_open = true;
+        }
+        wall.editing = true;
+        wall.kb = (0, 0);
+        self.refresh_search();
+    }
+
+    fn refresh_search(&mut self) {
+        self.build_shelves();
+        self.ui.wall.aspects.remove(SEARCH);
+        let index = self.ui.wall.index_of(SEARCH);
+        self.select_shelf(index, false, false);
+    }
+
+    fn finish_editing(&mut self) {
+        self.ui.wall.editing = false;
+        if self.ui.wall.query.trim().is_empty() {
+            self.close_search();
+        }
+    }
+
+    fn close_search(&mut self) {
+        let wall = &mut self.ui.wall;
+        wall.editing = false;
+        wall.search_open = false;
+        wall.query.clear();
+        let back = wall.return_shelf.clone();
+        self.build_shelves();
+        let index = self.ui.wall.index_of(&back);
+        self.select_shelf(index, false, false);
+    }
+
+    fn type_search(&mut self, key: &str) {
+        if key == "done" {
+            self.finish_editing();
+            return;
+        }
+        let query = type_key(&self.ui.wall.query, key);
+        if query != self.ui.wall.query {
+            self.ui.wall.query = query;
+            self.refresh_search();
+        }
+    }
+
+    fn set_order(&mut self, order: &str) {
+        let wall = &mut self.ui.wall;
+        wall.memory.order = order.to_string();
+        let focused = wall.focused(&self.ui.games.list).map(|game| game.key.clone());
+        wall.games = wall.sorted(&wall.games, &self.ui.games.list);
+        if let Some(key) = focused {
+            wall.focus = wall.games.iter().position(|&at| self.ui.games.list[at].key == key).unwrap_or(0);
+        }
+        self.wall_request("front_end_save", obj([("order", order.into())]), WPending::Pad);
+        let focus = self.ui.wall.focus;
+        self.wall_see(focus);
+    }
+
+    fn change_columns(&mut self, change: i32) {
+        let wall = &mut self.ui.wall;
+        if wall.shelves.is_empty() || wall.menu.is_some() {
+            return;
+        }
+        let current = self.layout.wall.as_ref().map_or(wall.grid.columns, |l| l.grid.columns).max(MIN_COLUMNS);
+        let columns = (current as i32 + change).clamp(MIN_COLUMNS as i32, MAX_COLUMNS as i32) as usize;
+        if columns == current {
+            return;
+        }
+        let shelf = wall.shelf_id().to_string();
+        wall.memory.columns.insert(shelf.clone(), columns);
+        let fields = obj([("columns", Json::Obj(vec![(shelf, Json::Num(columns as f64))]))]);
+        self.wall_request("front_end_save", fields, WPending::Pad);
+        self.ui.wall.see_after_layout = true;
+    }
+
+    // --- moving -----------------------------------------------------------------------------------------------------------
+
+    fn wall_go(&mut self, index: usize) {
+        let count = self.ui.wall.games.len();
+        if count == 0 {
+            return;
+        }
+        let index = index.min(count - 1);
+        if index != self.ui.wall.focus {
+            self.ui.wall.focus = index;
+            self.wall_see(index);
+        }
+    }
+
+    /// Scroll so the tile shows, its growth and frame included.
+    fn wall_see(&mut self, index: usize) {
+        let wall = &mut self.ui.wall;
+        let grid = wall.grid;
+        if grid.columns == 0 {
+            wall.see_after_layout = true;
+            return;
+        }
+        let px = |value: f32| (value * if wall.fullscreen { crate::wall::SCALE_TV } else { 1.0 } * self.scale).round() as i32;
+        let (_, y) = grid.origin(index);
+        let top = y - (grid.cover_h as f32 * (FOCUS_GROWTH - 1.0)).round() as i32 - px(8.0);
+        let bottom = top + grid.tile_h + px(8.0);
+        if top < wall.scroll {
+            wall.scroll = top.max(0);
+        } else if bottom > wall.scroll + wall.view_h {
+            wall.scroll = (bottom - wall.view_h).max(0);
+        }
+    }
+
+    fn wall_step(&mut self, dx: i32, dy: i32) {
+        let now = self.now();
+        let wall = &mut self.ui.wall;
+        if wall.editing {
+            wall.kb = keyboard_move(wall.kb.0, wall.kb.1, dx, dy);
+            return;
+        }
+        if let Some(menu) = &mut wall.menu {
+            menu.step(if dy != 0 { dy } else { dx }, now);
+            return;
+        }
+        let target = step(wall.focus, wall.games.len(), wall.grid.columns, dx, dy);
+        self.wall_go(target);
+    }
+
+    fn wall_page(&mut self, direction: i32) {
+        let now = self.now();
+        let wall = &mut self.ui.wall;
+        if let Some(menu) = &mut wall.menu {
+            menu.page(direction, now);
+            return;
+        }
+        let rows = (wall.view_h / wall.grid.tile_h.max(1)).max(1) as i32;
+        let target = (wall.focus as i32 + direction * rows * wall.grid.columns.max(1) as i32).clamp(0, wall.games.len().max(1) as i32 - 1);
+        self.wall_go(target as usize);
+    }
+
+    fn wall_end(&mut self, direction: i32) {
+        let now = self.now();
+        let wall = &mut self.ui.wall;
+        if let Some(menu) = &mut wall.menu {
+            let last = menu.rows.len() as i32 - 1;
+            menu.select(if direction < 0 { 0 } else { last }, -direction, now);
+        } else {
+            let last = wall.games.len().saturating_sub(1);
+            self.wall_go(if direction < 0 { 0 } else { last });
+        }
+    }
+
+    /// A letter or digit jumps to the next game whose title starts with it.
+    fn wall_letter(&mut self, typed: &str) {
+        let Some(c) = typed.chars().next().filter(|c| !c.is_whitespace() && !c.is_control()) else { return };
+        let wall = &self.ui.wall;
+        if wall.menu.is_some() || wall.games.is_empty() {
+            return;
+        }
+        let c = c.to_lowercase().to_string();
+        let count = wall.games.len();
+        for offset in 1..=count {
+            let index = (wall.focus + offset) % count;
+            if self.ui.games.list[wall.games[index]].title.to_lowercase().starts_with(&c) {
+                self.wall_go(index);
+                break;
+            }
+        }
+    }
+
+    // --- the actions menu -------------------------------------------------------------------------------------------------
+
+    fn open_menu(&mut self) {
+        let wall = &self.ui.wall;
+        if wall.games.is_empty() || wall.editing {
+            return;
+        }
+        if wall.menu.is_some() {
+            self.ui.wall.menu = None;
+            return;
+        }
+        let chosen = wall.chosen(&self.ui.games.list);
+        if chosen.len() == 1 {
+            // what only the game's files say (custom settings, the undo of a cover) is asked first
+            let key = chosen[0].clone();
+            self.wall_request("game_menu", obj([("key", key.clone().into())]), WPending::Menu(key));
+        } else {
+            self.show_menu(None);
+        }
+    }
+
+    fn show_menu(&mut self, info: Option<&Json>) {
+        let ui = &self.ui;
+        let wall = &ui.wall;
+        let list = &ui.games.list;
+        let Some(game) = wall.focused(list) else { return };
+        let chosen = wall.chosen(list);
+        let idle = self.can_reconvert();
+        let missing = wall.missing(list);
+        let row = |label: String, enabled: bool, act: WAct| MenuRow { label, enabled, act, note: None };
+        let noted = |label: String, enabled: bool, act: WAct, note: &str| MenuRow { label, enabled, act, note: Some(ui.tr(note)) };
+        let tv = ui.tr(if wall.fullscreen { "front_end_tv_leave" } else { "front_end_tv" });
+        let find_missing = noted(ui.strings.f("front_end_find_missing", &[("count", missing.len().into())]), !missing.is_empty(),
+                                 WAct::FindMissing, "front_end_only_note");
+        let apply_shelf = row(ui.tr("front_end_apply_shelf"), !wall.games.is_empty(), WAct::ApplyShelf);
+        let rows = if chosen.len() > 1 {
+            let favourite = chosen.iter().all(|key| ui.games.game(key).is_some_and(|game| game.favorite));
+            let count = [("count", chosen.len().into())];
+            vec![
+                noted(ui.tr("front_end_refresh_cover"), true, WAct::Refresh(chosen.clone()), "front_end_refresh_note"),
+                noted(ui.strings.f("front_end_find_covers", &count), true, WAct::Find(chosen.clone()), "front_end_only_note"),
+                find_missing,
+                row(ui.strings.f("front_end_choose_covers", &count), true, WAct::ChooseCovers(chosen.clone())),
+                row(ui.tr("front_end_apply_selection"), true, WAct::Apply(chosen.clone())),
+                apply_shelf,
+                row(ui.tr(if favourite { "favorite_remove" } else { "favorite_add" }), true, WAct::Favorite(chosen.clone(), !favourite)),
+                row(ui.tr("reconvert"), idle, WAct::Reconvert(chosen.clone())),
+                row(ui.tr("front_end_select_none"), true, WAct::SelectNone),
+                row(tv, true, WAct::Tv),
+                row(ui.tr("front_end_leave"), true, WAct::Leave),
+                row(ui.tr("front_end_quit"), true, WAct::Quit),
+            ]
+        } else {
+            let key = game.key.clone();
+            let info = info.cloned().unwrap_or(Json::Null);
+            let mut rows = vec![
+                row(ui.tr("play"), true, WAct::Play),
+                row(ui.tr("card_choose_cover"), true, WAct::ChooseCovers(vec![key.clone()])),
+                noted(ui.tr("front_end_refresh_cover"), true, WAct::Refresh(vec![key.clone()]), "front_end_refresh_note"),
+                noted(ui.tr("front_end_find_cover"), true, WAct::Find(vec![key.clone()]), "front_end_only_note"),
+                noted(ui.tr("front_end_find_by_title"), true, WAct::FindTitle(key.clone()), "front_end_only_note"),
+                find_missing,
+                row(ui.tr("front_end_apply_cover"), true, WAct::Apply(vec![key.clone()])),
+                apply_shelf,
+            ];
+            if info.get("undo_cover").bool() {
+                rows.push(row(ui.tr("front_end_undo_cover"), true, WAct::Undo(key.clone())));
+            }
+            rows.push(row(ui.tr(if game.favorite { "favorite_remove" } else { "favorite_add" }), true,
+                          WAct::Favorite(vec![key.clone()], !game.favorite)));
+            // Host: the Multiplayer window on the host's page with this game (greyed, with why, on a console that has none)
+            let mut host = ui.tr("mp_host_game");
+            let offered = ui.systems.get(&game.system).is_some_and(|system| system.session);
+            if !offered {
+                host = format!("{host} ({})", ui.tr("mp_not_offered"));
+            }
+            rows.push(row(host, offered, WAct::Host(key.clone())));
+            rows.push(row(ui.tr("front_end_search_open"), true, WAct::OpenSearch));
+            let next = ORDERS[(ORDERS.iter().position(|order| *order == wall.memory.order).unwrap_or(0) + 1) % ORDERS.len()];
+            let order = ui.tr(&format!("front_end_order_{next}"));
+            rows.push(row(ui.strings.f("front_end_next_order", &[("order", order.into())]), true, WAct::NextOrder));
+            rows.push(row(tv, true, WAct::Tv));
+            rows.push(row(ui.tr("open_folder"), true, WAct::OpenFolder(key.clone())));
+            let hint = info.get("custom_hint").opt_str().map(str::to_string);
+            let tick = if info.get("custom_on").bool() { "[x] " } else { "[ ] " };
+            rows.push(MenuRow { label: format!("{tick}{}", ui.tr("custom_settings")), enabled: hint.is_none() && !info.is_null(),
+                                act: WAct::Custom(key.clone()), note: hint.map(|hint| ui.tr(&hint)) });
+            if info.get("custom_profile").bool() {
+                rows.push(row(ui.tr("custom_settings_reset"), true, WAct::CustomReset(key.clone())));
+            }
+            rows.push(row(ui.tr("reconvert"), idle, WAct::Reconvert(vec![key])));
+            rows.push(row(ui.tr("front_end_leave"), true, WAct::Leave));
+            rows.push(row(ui.tr("front_end_quit"), true, WAct::Quit));
+            rows
+        };
+        let heading = if wall.selected.len() > 1 {
+            ui.strings.f("front_end_selected", &[("count", wall.selected.len().into())])
+        } else {
+            game.title.clone()
+        };
+        let plain = wall.list_menu;
+        self.ui.wall.menu = Some(WallMenu::new(heading, rows, 0, plain));
+    }
+
+    /// A question in the menu's place: Yes / No (or OK alone), `no_first` choosing No at first.
+    fn ask(&mut self, heading: String, yes: Option<WAct>, no_first: bool) {
+        let ui = &self.ui;
+        let rows = match yes {
+            Some(act) => vec![MenuRow { label: ui.tr("front_end_yes"), enabled: true, act, note: None },
+                              MenuRow { label: ui.tr("front_end_no"), enabled: true, act: WAct::Nothing, note: None }],
+            None => vec![MenuRow { label: ui.tr("front_end_ok"), enabled: true, act: WAct::Nothing, note: None }],
+        };
+        let index = if no_first && rows.len() == 2 { 1 } else { 0 };
+        self.ui.wall.menu = Some(WallMenu::new(heading, rows, index, true));
+    }
+
+    /// X and Y together on the pad, or a click on the console shown: every entry of the strip, the chosen one on its row.
+    fn open_consoles_menu(&mut self) {
+        let heading = self.ui.tr("front_end_consoles");
+        let wall = &self.ui.wall;
+        if wall.editing || wall.shelves.is_empty() {
+            return;
+        }
+        if let Some(menu) = &wall.menu {
+            if menu.consoles {
+                self.ui.wall.menu = None;
+            }
+            return;
+        }
+        let rows: Vec<MenuRow> = wall.shelves.iter().enumerate().filter(|(_, shelf)| shelf.id != SEARCH).map(|(index, shelf)| MenuRow {
+            label: format!("{}  ({})", entry_label(&self.ui, index), shelf.games.len()), enabled: true, act: WAct::Shelf(index), note: None,
+        }).collect();
+        let index = rows.iter().position(|row| row.act == WAct::Shelf(wall.shelf)).unwrap_or(0);
+        let mut menu = WallMenu::new(heading, rows, index, true);
+        menu.consoles = true;
+        self.ui.wall.menu = Some(menu);
+    }
+
+    fn wall_accept(&mut self) {
+        if let Some(menu) = &self.ui.wall.menu {
+            let row = &menu.rows[menu.index];
+            if row.enabled {
+                let act = row.act.clone();
+                self.ui.wall.menu = None;
+                self.wall_act(act);
+            }
+            return;
+        }
+        self.wall_act(WAct::Play);
+    }
+
+    fn wall_back(&mut self) {
+        let wall = &mut self.ui.wall;
+        if wall.menu.is_some() {
+            wall.menu = None;
+        } else if !wall.selected.is_empty() {
+            wall.selected.clear();
+        } else if wall.search_open && (wall.editing || wall.shelf_id() == SEARCH) {
+            self.close_search();
+        } else {
+            self.wall_act(WAct::Leave);
+        }
+    }
+
+    pub(crate) fn wall_act(&mut self, act: WAct) {
+        match act {
+            WAct::Play => {
+                let Some(game) = self.ui.wall.focused(&self.ui.games.list) else { return };
+                let (key, played) = (game.key.clone(), played_key(game));
+                if self.ui.games.playing.is_some() {
+                    return;
+                }
+                let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64());
+                self.ui.wall.memory.played.insert(played, now);
+                self.games_request("play", obj([("key", key.clone().into())]), GPending::Play(key));
+            }
+            WAct::ChooseCovers(keys) => {
+                self.ui.wall.cover_watch = keys.clone();
+                self.games_request("covers_open", obj([("keys", keys.into()), ("kind", "card".into())]), GPending::Plain);
+            }
+            WAct::Refresh(keys) => {
+                for key in &keys {
+                    self.ui.wall.refreshing.insert(key.clone());
+                    self.ui.wall.covers.forget(key);
+                }
+                self.ui.wall.asked_view = None;
+            }
+            WAct::Find(keys) => self.find_covers(keys, None, String::new()),
+            WAct::FindTitle(key) => {
+                let Some(game) = self.ui.games.game(&key) else { return };
+                let title = game.title.clone();
+                let ui = &self.ui;
+                let buttons = vec![
+                    Button { label: ui.tr("cover_title_search"), primary: true, action: Action::Wall(WAct::FindTyped(key)) },
+                    Button { label: ui.tr("knowledge_cancel"), primary: false, action: Action::None },
+                ];
+                let intro = ui.strings.f("cover_title_ask", &[("title", title.as_str().into())]);
+                let mut card = Prompt::new(ui.tr("cover_title_window"), intro, buttons, Action::None);
+                card.fields = vec![Field { label: String::new(), text: title, shown: true, width: 416.0 }];
+                card.focus(0);
+                self.ui.overlay = Some(Overlay::Prompt(card));
+            }
+            WAct::FindTyped(key) => {
+                let typed = match &self.ui.overlay {
+                    Some(Overlay::Prompt(card)) => card.field(0).trim().to_string(),
+                    _ => String::new(),
+                };
+                self.ui.overlay = None;
+                if !typed.is_empty() {
+                    self.find_covers(vec![key], None, typed);
+                }
+            }
+            WAct::FindMissing => {
+                let missing = self.ui.wall.missing(&self.ui.games.list);
+                let shelf = self.ui.wall.shelf_id().to_string();
+                self.find_covers(missing, Some(shelf), String::new());
+            }
+            WAct::Apply(keys) => self.wall_request("covers_apply", obj([("keys", keys.clone().into())]), WPending::Apply(keys)),
+            WAct::ApplyShelf => {
+                let keys: Vec<String> = self.ui.wall.games.iter().map(|&at| self.ui.games.list[at].key.clone()).collect();
+                self.wall_act(WAct::Apply(keys));
+            }
+            WAct::ApplyGo(keys) => self.games_request("covers_apply", obj([("keys", keys.into()), ("go", true.into())]), GPending::Plain),
+            WAct::Undo(key) => {
+                self.ui.wall.cover_watch = vec![key.clone()];
+                self.games_request("cover_undo", obj([("key", key.into())]), GPending::Plain);
+            }
+            WAct::Favorite(keys, value) => {
+                for game in self.ui.games.list.iter_mut().filter(|game| keys.contains(&game.key)) {
+                    game.favorite = value;
+                }
+                self.games_request("favorite", obj([("keys", keys.into()), ("value", value.into())]), GPending::Plain);
+                self.refilter_games();
+                let focus = self.ui.wall.focus;
+                let on_favourites = self.ui.wall.shelf_id() == FAVORITES;
+                self.wall_rebuild(true);
+                if on_favourites {
+                    let last = self.ui.wall.games.len().saturating_sub(1);
+                    self.ui.wall.focus = focus.min(last);
+                }
+            }
+            WAct::Host(key) => self.mp_open(Some(key), false),
+            WAct::OpenSearch => self.open_search(),
+            WAct::NextOrder => {
+                let index = ORDERS.iter().position(|order| *order == self.ui.wall.memory.order).unwrap_or(0);
+                self.set_order(ORDERS[(index + 1) % ORDERS.len()]);
+            }
+            WAct::Tv => self.toggle_tv(),
+            WAct::OpenFolder(key) => {
+                // the file manager would open behind a full-screen wall
+                if self.ui.wall.fullscreen {
+                    self.set_wall_fullscreen(false);
+                }
+                self.open_game_folder(&key);
+            }
+            WAct::Custom(key) => self.games_request("custom_settings", obj([("key", key.into())]), GPending::Custom),
+            WAct::CustomReset(key) => {
+                if self.ui.games.playing.is_some() {
+                    self.games_request("custom_settings_reset", obj([("key", key.into())]), GPending::Custom);
+                } else {
+                    let question = self.ui.tr("custom_settings_reset_question");
+                    self.ask(question, Some(WAct::CustomResetGo(key)), true);
+                }
+            }
+            WAct::CustomResetGo(key) => self.games_request("custom_settings_reset", obj([("key", key.into())]), GPending::Custom),
+            WAct::Reconvert(keys) => {
+                if !keys.is_empty() && self.can_reconvert() {
+                    self.ui.games.looking_up = true;
+                    self.ui.games.note = Some(self.ui.tr("rom_searching"));
+                    let fields = obj([("keys", keys.into()), ("level", Json::Null), ("skip_missing", false.into())]);
+                    self.games_request("reconvert", fields, GPending::Reconvert);
+                }
+            }
+            WAct::SelectNone => self.ui.wall.selected.clear(),
+            WAct::Leave => {
+                let question = self.ui.tr("front_end_leave_question");
+                self.ask(question, Some(WAct::LeaveGo), false);
+            }
+            WAct::LeaveGo => self.leave_front_end(),
+            WAct::Quit => {
+                let question = self.ui.tr("front_end_quit_question");
+                self.ask(question, Some(WAct::QuitGo), true);
+            }
+            // through the window's own closing (a running conversion asks first, the sends end), in about_to_wait
+            WAct::QuitGo => self.ui.wall.quit = true,
+            WAct::Shelf(index) => self.select_shelf(index, false, true),
+            WAct::Nothing => {}
+        }
+    }
+
+    // --- covers -----------------------------------------------------------------------------------------------------------
+
+    /// Search each game's box art online, one search at a time; a request made meanwhile waits, the same one is asked once.
+    fn find_covers(&mut self, keys: Vec<String>, identity: Option<String>, typed: String) {
+        if keys.is_empty() {
+            return;
+        }
+        let mut identity = identity.unwrap_or_else(|| {
+            let mut sorted = keys.clone();
+            sorted.sort();
+            sorted.join("|")
+        });
+        if !typed.is_empty() {
+            identity = format!("{identity}\u{1}{typed}");
+        }
+        let wall = &mut self.ui.wall;
+        if wall.search_now.as_ref().is_some_and(|now| now.identity == identity) || wall.search_queue.iter().any(|waiting| waiting.identity == identity) {
+            return;
+        }
+        let search = Search { identity, keys, typed };
+        if wall.searching.is_some() {
+            wall.search_queue.push_back(search);
+            return;
+        }
+        self.start_search(search);
+    }
+
+    fn start_search(&mut self, search: Search) {
+        let wall = &mut self.ui.wall;
+        wall.searching = Some((0, search.keys.len(), 0));
+        wall.search_result = None;
+        wall.search_keys = search.keys.iter().cloned().collect();
+        let fields = obj([("keys", search.keys.clone().into()), ("typed", search.typed.clone().into())]);
+        wall.search_now = Some(search);
+        self.wall_request("wall_find", fields, WPending::Find);
+    }
+
+    fn next_search(&mut self) {
+        self.ui.wall.search_now = None;
+        if let Some(search) = self.ui.wall.search_queue.pop_front() {
+            self.start_search(search);
+        }
+    }
+
+    /// A cover came back from the decoder.
+    pub(crate) fn wall_decoded(&mut self, done: Decoded) {
+        let Some(decoder) = &self.wall_decoder else { return };
+        if done.generation != decoder.generation.load(Ordering::Relaxed) {
+            return;
+        }
+        let wall = &mut self.ui.wall;
+        wall.covers.decoding.remove(&done.key);
+        if let Some(ratio) = done.ratio {
+            wall.covers.ratios.insert(done.key.clone(), ratio);
+        }
+        match done.cover {
+            Some(cover) => wall.covers.keep(done.key, cover),
+            None => {
+                wall.covers.paths.insert(done.key, None);
+            }
+        }
+        if wall.settle_aspect(&self.ui.games.list) {
+            self.ui.wall.see_after_layout = true;
+        }
+        self.redraw();
+    }
+
+    /// What must move on its own: covers to ask for and decode, the ring of recompilations, the pad's gate, the slides.
+    pub(crate) fn wall_tick(&mut self) -> Option<Instant> {
+        if !self.ui.wall.open {
+            return None;
+        }
+        let now = self.now();
+        if let Some(l) = &self.layout.wall {
+            let (grid, view_h) = (l.grid, l.wall.h);
+            let wall = &mut self.ui.wall;
+            let bound = (grid.cover_w, grid.cover_h);
+            if grid != wall.grid {
+                if bound != (wall.grid.cover_w, wall.grid.cover_h) {
+                    wall.covers.resized(bound);
+                    if let Some(decoder) = &self.wall_decoder {
+                        decoder.generation.fetch_add(1, Ordering::Relaxed);
+                    }
+                }
+                wall.grid = grid;
+            }
+            wall.view_h = view_h;
+            let most = (grid.height(wall.games.len()) - view_h).max(0);
+            wall.scroll = wall.scroll.clamp(0, most);
+            if wall.see_after_layout {
+                wall.see_after_layout = false;
+                let focus = wall.focus;
+                self.wall_see(focus);
+            }
+            self.wall_covers(bound);
+        }
+        // the facts of the chosen game's saved card
+        if let Some(game) = self.ui.wall.focused(&self.ui.games.list) {
+            let key = game.key.clone();
+            if !self.ui.wall.facts.contains_key(&key) {
+                self.ui.wall.facts.insert(key.clone(), Vec::new());
+                let language = self.ui.language.clone();
+                self.wall_request("wall_facts", obj([("key", key.clone().into()), ("language", language.into())]), WPending::Facts(key));
+            }
+        }
+        // a cover given in the box-art window: read again once it closes
+        if self.ui.covers.is_none() && !self.ui.wall.cover_watch.is_empty() {
+            for key in std::mem::take(&mut self.ui.wall.cover_watch) {
+                self.ui.wall.covers.forget(&key);
+            }
+            self.ui.wall.asked_view = None;
+        }
+        // the pads act while the window is in front and no game runs
+        let enabled = self.ui.wall.focused_window && self.ui.games.playing.is_none();
+        if self.ui.wall.pad && enabled != self.ui.wall.pad_enabled {
+            self.ui.wall.pad_enabled = enabled;
+            self.request("pad_enable", obj([("on", enabled.into())]), Pending::Ignore);
+        }
+        // the recompilations' ring: their number while they run, a green tick 3 s once done
+        let count = if self.ui.converting { self.ui.counts.2.saturating_sub(self.ui.counts.1) } else { 0 };
+        let wall = &mut self.ui.wall;
+        if count != wall.badge.0 {
+            wall.badge = (count, if count == 0 && wall.badge.0 > 0 { Some(now + Duration::from_secs(3)) } else { None });
+        }
+        if wall.badge.1.is_some_and(|until| until <= now) {
+            wall.badge.1 = None;
+            self.redraw();
+        }
+        if self.ui.wall.animated(now) {
+            self.redraw();
+            return Some(now + Duration::from_millis(if self.ui.wall.badge.0 > 0 && !self.ui.wall.strip.moving(now) { 50 } else { 16 }));
+        }
+        None
+    }
+
+    /// Ask the services for the shelf's covers (the ones on screen first) and decode the ones on screen.
+    fn wall_covers(&mut self, bound: (i32, i32)) {
+        let wall = &self.ui.wall;
+        let list = &self.ui.games.list;
+        let visible = wall.grid.visible(wall.scroll, wall.view_h, wall.games.len());
+        let view = (wall.shelf_id().to_string(), visible.start, wall.games.len());
+        let unknown = |key: &String| !wall.covers.paths.contains_key(key);
+        if wall.asked_view.as_ref() != Some(&view) {
+            let mut keys: Vec<String> = visible.clone().filter_map(|index| list.get(wall.games[index])).map(|game| game.key.clone())
+                .filter(|key| unknown(key)).collect();
+            let shown: HashSet<String> = keys.iter().cloned().collect();
+            keys.extend(wall.games.iter().filter_map(|&at| list.get(at)).map(|game| game.key.clone())
+                .filter(|key| unknown(key) && !shown.contains(key)));
+            self.ui.wall.asked_view = Some(view);
+            if !keys.is_empty() {
+                for key in &keys {
+                    self.ui.wall.covers.asked.insert(key.clone());
+                }
+                self.request("wall_covers", obj([("keys", keys.into())]), Pending::Ignore);
+            }
+        }
+        let (wall, list) = (&self.ui.wall, &self.ui.games.list);
+        let jobs: Vec<(String, String)> = visible.filter_map(|index| list.get(wall.games[index]))
+            .filter(|game| !wall.covers.images.contains_key(&game.key) && !wall.covers.decoding.contains(&game.key))
+            .filter_map(|game| wall.covers.paths.get(&game.key).cloned().flatten().map(|path| (game.key.clone(), path))).collect();
+        if jobs.is_empty() {
+            return;
+        }
+        if self.wall_decoder.is_none() {
+            self.wall_decoder = Some(Decoder::start(self.proxy.clone()));
+        }
+        let Some(decoder) = &self.wall_decoder else { return };
+        let generation = decoder.generation.load(Ordering::Relaxed);
+        for (key, path) in jobs {
+            self.ui.wall.covers.decoding.insert(key.clone());
+            let _ = decoder.jobs.send(Job { key, path, bound, generation });
+        }
+    }
+
+    // --- the services' answers and events -------------------------------------------------------------------------------
+
+    pub(crate) fn wall_answer(&mut self, pending: WPending, answer: &Json, error: Option<String>) {
+        match pending {
+            WPending::Memory => {
+                let wall = &mut self.ui.wall;
+                wall.loaded = true;
+                wall.memory.console = answer.get("console").str().to_string();
+                let order = answer.get("order").str();
+                wall.memory.order = if ORDERS.contains(&order) { order.to_string() } else { ORDERS[0].to_string() };
+                wall.memory.columns = answer.get("columns").obj().iter()
+                    .map(|(system, count)| (system.clone(), (count.num() as usize).clamp(MIN_COLUMNS, MAX_COLUMNS))).collect();
+                wall.memory.played = answer.get("played").obj().iter().map(|(key, stamp)| (key.clone(), stamp.num())).collect();
+                wall.list_menu = answer.get("menu").str() == "list";
+                wall.online_cover = answer.get("online_cover").bool();
+                let console = wall.memory.console.clone();
+                if wall.open {
+                    self.build_shelves();
+                    let index = self.ui.wall.index_of(&console);
+                    self.select_shelf(index, false, false);
+                }
+            }
+            WPending::Menu(key) => {
+                if error.is_none() && self.ui.wall.open && self.ui.wall.focused(&self.ui.games.list).is_some_and(|game| game.key == key) {
+                    self.show_menu(Some(answer));
+                }
+            }
+            WPending::Find => {
+                if error.is_some() || !answer.get("started").bool() {
+                    self.ui.wall.searching = None;
+                    self.next_search();
+                }
+            }
+            WPending::Facts(key) => {
+                let facts = answer.get("facts").arr().iter().map(|fact| fact.str().to_string()).collect();
+                self.ui.wall.facts.insert(key, facts);
+            }
+            WPending::Pad => {
+                if matches!(answer.get("available"), Json::Bool(_)) {
+                    self.ui.wall.pad = answer.get("available").bool() && self.ui.wall.open;
+                    self.ui.wall.pad_enabled = false;
+                }
+            }
+            WPending::Apply(keys) => {
+                if let Some(error) = error {
+                    self.message(error);
+                    return;
+                }
+                let text = answer.get("text").str().to_string();
+                let go = (answer.get("ready").num() > 0.0).then_some(WAct::ApplyGo(keys));
+                self.ask(text, go, true);
+            }
+        }
+    }
+
+    pub(crate) fn wall_event(&mut self, name: &str, event: &Json) -> bool {
+        match name {
+            "wall_cover" => {
+                let key = event.get("key").str().to_string();
+                let wall = &mut self.ui.wall;
+                wall.covers.asked.remove(&key);
+                let path = event.get("path").opt_str().map(str::to_string);
+                if path.is_none() && wall.refreshing.remove(&key) && wall.online_cover {
+                    // « Refresh »: a cover still missing is searched online when the online covers are on
+                    self.find_covers(vec![key.clone()], None, String::new());
+                }
+                self.ui.wall.refreshing.remove(&key);
+                self.ui.wall.covers.paths.insert(key, path);
+            }
+            "wall_found" => {
+                let key = event.get("key").str().to_string();
+                let (done, total, found) = (event.get("done").num() as usize, event.get("total").num() as usize, event.get("found").num() as usize);
+                let wall = &mut self.ui.wall;
+                if event.get("path").opt_str().is_some() {
+                    wall.covers.forget(&key);
+                    wall.asked_view = None;
+                }
+                if let Some(limit) = event.get("limit").opt_str() {
+                    wall.limit = Some(limit.to_string());
+                } else if done >= total {
+                    wall.limit = None;
+                }
+                if done >= total {
+                    wall.searching = None;
+                    wall.search_result = Some((total, total, found));
+                    self.next_search();
+                } else {
+                    wall.searching = Some((done, total, found));
+                }
+            }
+            "pad" => {
+                if self.ui.wall.open {
+                    let button = event.get("button").str().to_string();
+                    self.wall_pad(&button, event.get("dx").num() as i32, event.get("dy").num() as i32);
+                }
+            }
+            "pad_lost" => {
+                self.ui.wall.pad = false;
+            }
+            _ => return false,
+        }
+        self.redraw();
+        true
+    }
+
+    /// The collection changed (a scan, a reconversion, favourites): the shelves follow; after a scan every cover is read again.
+    pub(crate) fn wall_list_changed(&mut self, scanned: bool) {
+        if scanned {
+            let wall = &mut self.ui.wall;
+            wall.covers.clear();
+            wall.aspects.clear();
+            wall.facts.clear();
+            wall.asked_view = None;
+            if let Some(decoder) = &self.wall_decoder {
+                decoder.generation.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        if self.ui.wall.open {
+            self.wall_rebuild(true);
+            self.ui.wall.asked_view = None;
+        }
+    }
+
+    // --- keys, pointer, wheel, gamepad ------------------------------------------------------------------------------------
+
+    pub(crate) fn wall_key(&mut self, key: &Key, typed: Option<&str>, control: bool, shift: bool) -> bool {
+        let named = |name: NamedKey| matches!(key, Key::Named(found) if *found == name);
+        if named(NamedKey::F11) {
+            self.toggle_tv();
+            return true;
+        }
+        if self.ui.wall.editing {
+            match key {
+                Key::Named(NamedKey::Enter) => self.finish_editing(),
+                Key::Named(NamedKey::Escape) => self.close_search(),
+                Key::Named(NamedKey::Backspace) => self.type_search("delete"),
+                Key::Named(NamedKey::ArrowLeft) => self.wall_step(-1, 0),
+                Key::Named(NamedKey::ArrowRight) => self.wall_step(1, 0),
+                Key::Named(NamedKey::ArrowUp) => self.wall_step(0, -1),
+                Key::Named(NamedKey::ArrowDown) => self.wall_step(0, 1),
+                Key::Named(NamedKey::Space) => self.type_search("space"),
+                _ => {
+                    if let Some(text) = typed.filter(|text| !control && text.chars().all(|c| !c.is_control())) {
+                        for c in text.chars() {
+                            self.type_search(&c.to_string());
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+        match key {
+            Key::Named(NamedKey::ArrowLeft) if control => self.switch(-1),
+            Key::Named(NamedKey::ArrowRight) if control => self.switch(1),
+            Key::Named(NamedKey::ArrowLeft) => self.wall_step(-1, 0),
+            Key::Named(NamedKey::ArrowRight) => self.wall_step(1, 0),
+            Key::Named(NamedKey::ArrowUp) => self.wall_step(0, -1),
+            Key::Named(NamedKey::ArrowDown) => self.wall_step(0, 1),
+            Key::Named(NamedKey::PageUp) => self.wall_page(-1),
+            Key::Named(NamedKey::PageDown) => self.wall_page(1),
+            Key::Named(NamedKey::Home) => self.wall_end(-1),
+            Key::Named(NamedKey::End) => self.wall_end(1),
+            Key::Named(NamedKey::Enter) => self.wall_accept(),
+            Key::Named(NamedKey::Escape | NamedKey::Backspace) => self.wall_back(),
+            Key::Named(NamedKey::Tab) => self.switch(if shift { -1 } else { 1 }),
+            Key::Named(NamedKey::Space | NamedKey::ContextMenu) => self.open_menu(),
+            Key::Named(NamedKey::F10) if shift => self.open_menu(),
+            Key::Named(NamedKey::F3) => self.open_search(),
+            Key::Character(text) if control && text.eq_ignore_ascii_case("f") => self.open_search(),
+            Key::Character(text) if control && text.eq_ignore_ascii_case("a") => {
+                let wall = &mut self.ui.wall;
+                if wall.menu.is_none() {
+                    wall.selected = wall.games.iter().map(|&at| self.ui.games.list[at].key.clone()).collect();
+                }
+            }
+            Key::Character(text) if text == "-" => self.change_columns(-1),
+            Key::Character(text) if text == "+" || text == "=" => self.change_columns(1),
+            Key::Character(text) if !control => self.wall_letter(text),
+            _ => return false,
+        }
+        true
+    }
+
+    pub(crate) fn wall_press(&mut self, hit: WHit, right: bool, control: bool, shift: bool) {
+        let now = self.now();
+        if self.ui.wall.editing && !right {
+            if let WHit::Key(row, column) = hit {
+                self.ui.wall.kb = (row, column);
+                self.type_search(KEYBOARD[row][column]);
+                return;
+            }
+            if !matches!(hit, WHit::Tool(_)) {
+                self.finish_editing();
+                if self.ui.wall.shelf_id() != SEARCH {
+                    return;
+                }
+            }
+        }
+        if self.ui.wall.menu.is_some() && !matches!(hit, WHit::Tool(_) | WHit::Tab(_)) {
+            if right {
+                return;
+            }
+            match hit {
+                WHit::MenuMark(direction) => {
+                    if let Some(menu) = &mut self.ui.wall.menu {
+                        menu.page(direction, now);
+                    }
+                }
+                WHit::MenuRow(index) => {
+                    let Some(menu) = &mut self.ui.wall.menu else { return };
+                    if index == menu.index || menu.plain {
+                        menu.index = index;
+                        self.wall_accept();
+                    } else {
+                        menu.go(index, now);
+                    }
+                }
+                WHit::Menu => {}
+                _ => self.ui.wall.menu = None,
+            }
+            return;
+        }
+        match hit {
+            WHit::Tool(tool) => match tool {
+                Tool::Screen => self.toggle_tv(),
+                Tool::Favorites => self.toggle_favorites(),
+                Tool::Search => {
+                    if self.ui.wall.editing {
+                        self.finish_editing();
+                    } else {
+                        self.open_search();
+                    }
+                }
+                Tool::Fewer => self.change_columns(-1),
+                Tool::More => self.change_columns(1),
+                Tool::Scan => {
+                    if !self.ui.games.working && !self.ui.converting {
+                        self.ui.games.working = true;
+                        self.ui.games.note = Some(self.ui.tr("scanning_games"));
+                        self.games_request("games_scan", obj([("folder", Json::Null)]), GPending::Started);
+                    }
+                }
+                Tool::Count | Tool::Badge => {}
+            },
+            WHit::Tab(index) => {
+                if index == self.ui.wall.shelf {
+                    self.open_consoles_menu();
+                } else {
+                    self.select_shelf(index, false, true);
+                }
+            }
+            WHit::Tile(index) => {
+                let key = self.ui.games.list[self.ui.wall.games[index]].key.clone();
+                if right {
+                    if !self.ui.wall.selected.contains(&key) {
+                        self.ui.wall.selected.clear();
+                        self.ui.wall.anchor = index;
+                    }
+                    self.wall_go(index);
+                    self.open_menu();
+                    return;
+                }
+                let double = self.ui.wall.last_click.is_some_and(|(at, when)| at == index && when.elapsed() < Duration::from_millis(450));
+                self.ui.wall.last_click = Some((index, now));
+                let wall = &mut self.ui.wall;
+                if control || shift {
+                    if wall.selected.is_empty() && !shift {
+                        if let Some(&at) = wall.games.get(wall.focus) {
+                            wall.selected.insert(self.ui.games.list[at].key.clone());
+                        }
+                    }
+                    if shift {
+                        let (low, high) = (wall.anchor.min(index), wall.anchor.max(index));
+                        for &at in &wall.games[low..=high.min(wall.games.len() - 1)] {
+                            wall.selected.insert(self.ui.games.list[at].key.clone());
+                        }
+                    } else {
+                        if !wall.selected.remove(&key) {
+                            wall.selected.insert(key);
+                        }
+                        wall.anchor = index;
+                    }
+                } else {
+                    wall.selected.clear();
+                    wall.anchor = index;
+                }
+                self.wall_go(index);
+                if double && !control && !shift {
+                    self.wall_act(WAct::Play);
+                }
+            }
+            WHit::Wall if right => {}
+            _ => {}
+        }
+    }
+
+    pub(crate) fn wall_wheel(&mut self, lines: i32, over_strip: bool, control: bool) {
+        let notches = if lines.abs() >= 3 { lines / 3 } else { lines.signum() };
+        let now = self.now();
+        if over_strip {
+            for _ in 0..notches.abs() {
+                self.switch(if notches > 0 { -1 } else { 1 });
+            }
+            return;
+        }
+        if control {
+            self.change_columns(if notches > 0 { -1 } else { 1 });
+            return;
+        }
+        if let Some(menu) = &mut self.ui.wall.menu {
+            for _ in 0..notches.abs() {
+                menu.step(if notches > 0 { -1 } else { 1 }, now);
+            }
+            return;
+        }
+        let wall = &mut self.ui.wall;
+        let step = (wall.grid.tile_h / 3).max(40);
+        wall.scroll = (wall.scroll - notches * step).max(0);
+        wall.asked_view = None;
+    }
+
+    /// The gamepad (front_end.GridPad's events): the wall, the search's keyboard, the menu, or a dialog of the window.
+    pub(crate) fn wall_pad(&mut self, button: &str, dx: i32, dy: i32) {
+        if self.ui.overlay.is_some() {
+            // a dialog of the window (the closing card, a question): the directions move, A answers, B is Escape
+            let key = match button {
+                "move" if dx < 0 => NamedKey::ArrowLeft,
+                "move" if dx > 0 => NamedKey::ArrowRight,
+                "move" if dy < 0 => NamedKey::ArrowUp,
+                "move" => NamedKey::ArrowDown,
+                "a" => NamedKey::Enter,
+                "b" => NamedKey::Escape,
+                _ => return,
+            };
+            self.ui.wall.pad_keys.push(key);
+            return;
+        }
+        if self.ui.wall.editing && button != "move" {
+            match button {
+                "a" => {
+                    let (row, column) = self.ui.wall.kb;
+                    self.type_search(KEYBOARD[row][column]);
+                }
+                "x" => self.type_search("delete"),
+                "y" => self.type_search("space"),
+                "start" | "back" => self.finish_editing(),
+                "b" => self.close_search(),
+                _ => {}
+            }
+            return;
+        }
+        let menu = self.ui.wall.menu.is_some();
+        match button {
+            "move" => self.wall_step(dx, dy),
+            "a" => self.wall_accept(),
+            "b" => self.wall_back(),
+            "l2" => self.change_columns(1),
+            "r2" => self.change_columns(-1),
+            "consoles" => self.open_consoles_menu(),
+            "start" | "y" => self.open_menu(),
+            "x" if !menu => self.toggle_tv(),
+            "lb" | "rb" if menu => {
+                let now = self.now();
+                if let Some(menu) = &mut self.ui.wall.menu {
+                    menu.page(if button == "lb" { -1 } else { 1 }, now);
+                }
+            }
+            "lb" => self.switch(-1),
+            "rb" => self.switch(1),
+            "back" if !menu => self.open_search(),
+            _ => {}
+        }
+    }
+}

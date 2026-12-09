@@ -143,7 +143,6 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(frames, sorted(frames))
 
 
-
 class QuickStateTests(unittest.TestCase):
     """The MSX's quick states: the shared envelope, the build binding, the damaged copies the conversion feeds the game."""
 

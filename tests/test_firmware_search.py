@@ -1,8 +1,3 @@
-"""Find firmware in a folder (retrorecomp/firmware_search.py, retrorecomp/gui_firmware.py).
-
-Every file here is synthetic: a few authored bytes that pass the converter's own structural checks (a Kickstart header, a TOS
-header, MSX ROM signatures), or, for the checks that rest on the digests of real images, a recogniser patched to accept a
-marker. No firmware byte is in the repository."""
 import hashlib
 import os
 import tempfile
@@ -13,8 +8,6 @@ from unittest.mock import Mock, patch
 
 from retrorecomp import firmware_search as fs
 from retrorecomp.systems import get_profile
-from tools.gui_patching import keep_windows_invisible
-keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def kickstart(size=256 * 1024, fill=0):
@@ -351,147 +344,6 @@ class ReviewTests(unittest.TestCase):
         values = fs.to_apply(lines, {'gba_bios': True, 'psx_bios': True, 'ng_bios': False}, {'psx_bios': 1})
         self.assertEqual(values, {'gba_bios': 'g1', 'psx_bios': 'p2'})
         self.assertEqual(fs.to_apply(lines, {'psx_bios': True}, {'psx_bios': 9}), {'psx_bios': 'p1'})
-
-
-class WindowTests(unittest.TestCase):
-    def pump_until(self, root, condition, seconds=5.0):
-        import time
-        end = time.monotonic() + seconds
-        while not condition() and time.monotonic() < end:
-            root.update()
-            time.sleep(0.01)
-        return condition()
-
-    def apply_with(self, status):
-        """apply_firmware_choices on a Mock window over a real (hidden) Tk root, `status` standing for the firmware check."""
-        import tkinter as tk
-        from retrorecomp.gui_firmware import FirmwareSearchMixin
-        try:
-            root = tk.Tk()
-        except tk.TclError:
-            self.skipTest('no display')
-        root.withdraw()
-        self.addCleanup(root.destroy)
-        app = Mock(app=root, language='en')
-        app.tr = lambda key, **values: key
-        lines = [fs.Line('ng_bios', 'ng_bios_label', ('Neo Geo',), (fs.Hit('ng_bios', Path('n.zip'), 'r'),), '', False, False,
-                         False, True),
-                 fs.Line('qsound_rom', 'qsound_rom', ('CPS-1.5',), (fs.Hit('qsound_rom', Path('q.zip'), 'r'),), '', False, False,
-                         False, True),
-                 fs.Line('gba_bios', 'gba_bios', ('GBA',), (fs.Hit('gba_bios', Path('a'), 'r'), fs.Hit('gba_bios', Path('b'), 'r')),
-                         'set', False, False, False, False),
-                 fs.Line('psx_bios', 'psx_bios', ('PS',), (fs.Hit('psx_bios', Path('p1'), 'r'), fs.Hit('psx_bios', Path('p2'), 'r')),
-                         '', False, True, False, False)]
-        controls = {'ng_bios': (Mock(get=Mock(return_value=True)), None),
-                    'qsound_rom': (Mock(get=Mock(return_value=True)), None),
-                    'gba_bios': (Mock(get=Mock(return_value=False)), Mock(current=Mock(return_value=1))),
-                    'psx_bios': (Mock(get=Mock(return_value=True)), Mock(current=Mock(return_value=1)))}
-        done = Mock()
-        with patch('retrorecomp.gui_options.firmware_status', side_effect=status):
-            values = FirmwareSearchMixin.apply_firmware_choices(app, lines, controls, done=done)
-            self.assertTrue(self.pump_until(root, lambda: done.called), 'the dialog never closed')
-        done.assert_called_once_with()
-        return app, values
-
-    def test_apply_writes_only_the_ticked_fields_and_checks_the_verifiable_ones_off_tk(self):
-        app, values = self.apply_with(lambda tr, language, name, value: (True, name + ' ok'))
-        self.assertEqual(values, {'ng_bios': 'n.zip', 'qsound_rom': 'q.zip', 'psx_bios': 'p2'})
-        app.ng_bios.set.assert_called_once_with('n.zip')
-        app.psx_bios.set.assert_called_once_with('p2')
-        app.gba_bios.set.assert_not_called()
-        app.ng_bios_status.set.assert_called_once_with('ng_bios ok')     # the rows with a Check button
-        app.qsound_rom_status.set.assert_called_once_with('qsound_rom ok')
-
-    def test_use_closes_even_when_a_check_raises_or_is_slow(self):
-        """Arthur, 8 Dec 2026: « Use » did nothing, the dialog stayed (an exception in the check). A check that raises is said
-        invalid, a slow one is waited for off Tk's thread, and the dialog closes in both cases."""
-        import time
-        def status(tr, language, name, value):
-            if name == 'ng_bios':
-                raise RuntimeError('share gone')
-            time.sleep(0.3)
-            return True, 'slow ok'
-        app, values = self.apply_with(status)
-        app.ng_bios_status.set.assert_called_once_with('ng_bios_invalid')
-        app.qsound_rom_status.set.assert_called_once_with('slow ok')
-        self.assertIn('ng_bios', values)
-
-    def test_use_in_the_real_window_writes_and_closes(self):
-        """The real converter window (hidden): « Use » writes the fields and closes the dialog. Options' own check_firmware was
-        hidden by the batch's method of the same name from 27 Nov to 8 Dec 2026 (TypeError: the dialog stayed open)."""
-        from tests.test_toolbar import ToolbarWindow, all_widgets
-        from tkinter import ttk
-        harness = ToolbarWindow('run')
-        harness.run = lambda: None
-        harness.setUp()
-        self.addCleanup(harness.doCleanups)
-        app, root = harness.app, harness.root
-        root.deiconify()
-        root.geometry('1100x760+0+0')
-        root.update()
-        found = fs.Search(Path('nas/bios'), files=3, hits={
-            'ng_bios': [fs.Hit('ng_bios', Path('nas/bios/neogeo.zip'), 'Neo Geo BIOS', (0,), 'a', known=True)],
-            'amiga_kickstart': [fs.Hit('amiga_kickstart', Path('nas/bios/amiga'), 'Kickstart 1.3', (0,), 'b', known=True)]})
-        with patch('retrorecomp.firmware_search.search', return_value=found), \
-                patch('retrorecomp.gui_options.firmware_status', return_value=(False, 'checked')):
-            app.open_firmware_dialog(Path('nas/bios'))
-            words = app.tr('firmware_search_apply')
-            def use_button():
-                dialog = getattr(app, 'firmware_dialog', None)
-                return dialog and next((w for w in all_widgets(dialog) if isinstance(w, ttk.Button)
-                                        and str(w.cget('text')) == words), None)
-            self.assertTrue(self.pump_until(root, use_button))
-            texts = [str(w.cget('text')) for w in all_widgets(app.firmware_dialog) if w.winfo_class() == 'Label']
-            self.assertIn(app.tr('firmware_search_folder'), texts)               # the Kickstart line names a whole folder
-            use_button().invoke()
-            self.assertTrue(self.pump_until(root, lambda: app.firmware_dialog is None), 'Use left the dialog open')
-        self.assertEqual(app.ng_bios.get(), str(Path('nas/bios/neogeo.zip')))
-        self.assertEqual(app.ng_bios_status.get(), 'checked')
-
-    def test_a_line_names_its_machine_once(self):
-        from retrorecomp.gui_firmware import FirmwareSearchMixin
-        app = Mock(option_text=lambda label: label)
-        name = lambda machines, label: FirmwareSearchMixin.firmware_line_name(app, machines, label)
-        self.assertEqual(name(('ZX Spectrum',), 'ZX Spectrum: your own 48K ROM'), 'ZX Spectrum: your own 48K ROM')
-        self.assertEqual(name(('Neo Geo',), 'Neo Geo BIOS archive'), 'Neo Geo BIOS archive')
-        self.assertEqual(name(('Capcom CPS-1', 'Capcom CPS-2'), 'QSound DSP ROM'), 'Capcom CPS-1 / Capcom CPS-2 · QSound DSP ROM')
-
-    def test_no_method_of_the_window_is_defined_by_two_of_its_parts(self):
-        """The window is one class made of mixins: a method defined in two of them is silently hidden in one (Options'
-        check_firmware, 27 Nov to 8 Dec 2026). Every name is defined once."""
-        from retrorecomp.gui import Application
-        owners = {}
-        for base in Application.__mro__[1:]:
-            for name, value in vars(base).items():
-                if callable(value) and not name.startswith('__') and base is not object:
-                    owners.setdefault(name, []).append(base.__name__)
-        self.assertEqual({name: where for name, where in owners.items() if len(where) > 1}, {})
-
-    def test_the_review_is_built_with_one_checkbox_per_line_in_a_hidden_window(self):
-        import tkinter as tk
-        from retrorecomp.gui_firmware import FirmwareSearchMixin
-        try:
-            root = tk.Tk()
-        except tk.TclError:
-            self.skipTest('no display')
-        root.withdraw()                     # never shown
-        self.addCleanup(root.destroy)
-        app = Mock(ui_font='TkDefaultFont')
-        app.tr = lambda key, **values: key
-        app.option_text = lambda label: label
-        app.firmware_line_name = lambda machines, label: FirmwareSearchMixin.firmware_line_name(app, machines, label)
-        result = fs.Search(Path('.'), files=12)
-        lines, missing = fs.review(fs.Search(Path('.'), hits={
-            'gba_bios': [fs.Hit('gba_bios', Path('g'), 'GBA BIOS', (0,), 'a')],
-            'psx_bios': [fs.Hit('psx_bios', Path('p1'), 'SCPH', (0,), 'b'), fs.Hit('psx_bios', Path('p2'), 'SCPH', (0,), 'c')]}),
-            {'gba_bios': 'already/here.bin'})
-        body = tk.Frame(root)
-        controls = FirmwareSearchMixin.build_firmware_review(app, body, result, lines, missing, close=lambda: None)
-        self.assertEqual(set(controls), {'gba_bios', 'psx_bios'})
-        self.assertFalse(controls['gba_bios'][0].get())       # already set: not ticked
-        self.assertFalse(controls['psx_bios'][0].get())       # two different images, same preference: the player chooses
-        self.assertEqual(controls['psx_bios'][1].current(), 0)
-        self.assertIsNone(controls['gba_bios'][1])
 
 
 if __name__ == '__main__':

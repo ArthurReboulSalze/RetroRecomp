@@ -2,6 +2,9 @@
 
 Run with the project's Linux venv and PyInstaller 6.22.3 installed. Outputs an
 independently runnable ELF and a tar.gz with that executable and usage notes.
+The ELF is the window (gui/, Rust) with the converter's folder appended
+(tools/runtime_payload.py): its first start unpacks the converter once, later
+starts run it directly.
 """
 import argparse
 import importlib.metadata
@@ -15,8 +18,8 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.prepare_publication import (BUNDLED_FILES, PACKER, PYINSTALLER_VERSION, audit_sources, audit_executable, packaging_exclude_args,
-                                      write_module_forms, write_module_hook)
+from tools.prepare_publication import (BUNDLED_FILES, PACKER, PYINSTALLER_VERSION, audit_sources, build_window, make_one_file,
+                                      packaging_exclude_args, write_module_forms, write_module_hook)
 from retrorecomp import __version__
 
 
@@ -26,31 +29,21 @@ def main():
     args = parser.parse_args()
     if platform.system() != 'Linux' or platform.machine() != 'x86_64':
         parser.error('This first package is qualified on native Linux x86-64 only.')
-    for name, version in [('PyInstaller', PYINSTALLER_VERSION), ('tkinterdnd2','0.6.4'), ('SecretStorage','3.5.0')]:
+    for name, version in [('PyInstaller', PYINSTALLER_VERSION), ('SecretStorage','3.5.0')]:
         if importlib.metadata.version(name) != version:
             parser.error(f'Install {name}=={version} in the build venv.')
     audit_sources(ROOT)
     from tools.build_credits_audio import build as build_credits_audio
     credits_audio = build_credits_audio()
     from tools.build_player_gamepad import build as build_gamepad
-    from tools.build_splash import build as build_splash
     gamepad = build_gamepad()
     stage = ROOT/'.build/linux-package'
     hooks = stage/'hooks'
     hooks.mkdir(parents=True, exist_ok=True)
-    # Include only the native Tk extension for this build, not the wheel's
-    # Windows/macOS/ARM or Tcl 9 variants. No foreign executable code is loaded.
-    (hooks/'hook-tkinterdnd2.py').write_text('''from pathlib import Path
-import tkinter, tkinterdnd2
-p = Path(tkinterdnd2.__file__).parent
-variant = "linux-x64" + ("-tcl9" if tkinter.TclVersion >= 9 else "")
-dest = "tkinterdnd2/tkdnd/" + variant
-datas = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.tcl")]
-binaries = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.so")]
-''', encoding='utf-8')
-    command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onefile',
+    # The window (gui/, Rust): the program the player starts, the converter appended to it below.
+    window = build_window(ROOT)
+    command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--onedir', '--contents-directory', '_internal',
         '--name', 'Retro-Recomp', *packaging_exclude_args(), '--exclude-module', 'pytest',
-        '--splash', str(build_splash(stage/'splash.png', __version__)),
         '--distpath', str(stage/'dist'), '--workpath', str(stage/'work'),
         '--specpath', str(stage), '--additional-hooks-dir', str(hooks),
         '--add-binary', str(credits_audio)+':credits-runtime',
@@ -69,7 +62,7 @@ binaries = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.so")]
     # Preserve the actual dependency notices, including cryptography's bundled
     # OpenSSL notices, in the binary alongside our hand-maintained attributions.
     notices = {}
-    for name in ('tkinterdnd2','SecretStorage','jeepney','cryptography','cffi','pycparser'):
+    for name in ('SecretStorage','jeepney','cryptography','cffi','pycparser'):
         dist = importlib.metadata.distribution(name)
         count = 0
         for entry in dist.files or ():
@@ -84,21 +77,18 @@ binaries = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.so")]
             raise RuntimeError('Missing dependency license: '+name)
     command.append(str(ROOT/'RetroRecomp.py'))
     subprocess.run(command, cwd=ROOT, check=True)
-    built = stage/'dist/Retro-Recomp'
-    proof = audit_executable(built, ROOT)
-    from PyInstaller.archive.readers import CArchiveReader
-    archive = CArchiveReader(str(built))
+    folder = stage/'dist/Retro-Recomp'
     for name, contents in notices.items():
-        if archive.extract(name) != contents:
+        if (folder/'_internal'/name).read_bytes() != contents:
             raise RuntimeError('Missing runtime notice: '+name)
-    if archive.toc.get(PACKER, ('',))[-1] != 'b':
+    if not os.access(folder/'_internal'/PACKER, os.X_OK):
         raise RuntimeError('The bundled UPX would not be executable once unpacked.')
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     # Atomic replacement preserves games, cover caches and private settings.
     destination = output/'Retro-Recomp'
     temporary = output/'.Retro-Recomp.pending'
-    temporary.write_bytes(built.read_bytes())
+    proof = make_one_file(window, folder, temporary, ROOT)
     temporary.chmod(0o755)
     temporary.replace(destination)
     archive_path = output/f'Retro-Recomp-{__version__}-linux-x86_64.tar.gz'
@@ -106,11 +96,10 @@ binaries = [(str(f), dest) for f in (p/"tkdnd"/variant).glob("*.so")]
         package.add(destination, arcname='Retro-Recomp/Retro-Recomp', recursive=False)
         package.add(ROOT/'docs/LINUX.md', arcname='Retro-Recomp/README.md', recursive=False)
         package.add(ROOT/'docs/BUILDING.md', arcname='Retro-Recomp/BUILDING.md', recursive=False)
-    proof.update(bytes=destination.stat().st_size, target='linux-x86_64',
+    proof.update(target='linux-x86_64',
                  build_glibc=platform.libc_ver(), archive=archive_path.name)
     (stage/'audit.json').write_text(json.dumps(proof, indent=2)+'\n', encoding='utf-8')
-    subprocess.run([str(destination), '_install-launcher'], check=True,
-                   env={**os.environ, 'PYINSTALLER_SUPPRESS_SPLASH_SCREEN': '1'})
+    subprocess.run([str(destination), '_install-launcher'], check=True)
     print(json.dumps({'executable':str(destination), 'sha256':proof['sha256'],
                       'bytes':proof['bytes'], 'archive':str(archive_path)}))
 

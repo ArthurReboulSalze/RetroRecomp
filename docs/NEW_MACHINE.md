@@ -320,7 +320,7 @@ For the release that ships the machine (and every release after it):
   and reviewed.
 - [ ] **The candidate in a player's conditions**: copies of real exports of the previous release converted again with online
   covers on, and the machine's games delivered for the maintainer.
-- [ ] **Checks**: the suite, `prepare_publication.py --tracked`, `check_doc_links.py --public`, `gui_smoke.py`, `status_lint.py`,
+- [ ] **Checks**: the suite, `prepare_publication.py --tracked`, `check_doc_links.py --public`, `cargo test` in `gui/`, `status_lint.py`,
   `qualification_gauges.py --check`, `release_stamps.py --check`.
 
 Gate: the maintainer's publication go. Nothing is pushed, tagged or published before it.

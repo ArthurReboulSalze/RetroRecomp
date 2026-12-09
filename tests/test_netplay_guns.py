@@ -189,7 +189,6 @@ class DriverTests(unittest.TestCase):
             host.driver.join(30)
 
 
-
 class LobbyTests(unittest.TestCase):
     """The lobby's side (lobby version 5): the report says a gun, the reviewed table by dump says modes b and c, the pick carries
     its gun mode, the mode in force follows it and the host may choose another for a game the table does not know."""

@@ -1,0 +1,451 @@
+"""The services of the Rust window (retrorecomp/ui_bridge.py): the protocol, the requests the window makes and the events it reads,
+with no Tk anywhere. No ROM: the queue is fed small authored files, and the preferences land in the test run's scratch folder."""
+from __future__ import annotations
+
+import json
+import queue
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from retrorecomp import ui_bridge
+from retrorecomp.i18n import STRINGS, tr
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Conversation:
+    """The window's side of a bridge served in a thread: requests in, answers and events out, as JSON lines."""
+
+    def __init__(self):
+        self.requests = queue.Queue()
+        self.lines = queue.Queue()
+        self.number = 0
+        outer = self
+
+        class Writer:
+            def write(self, data):
+                for line in data.decode('utf-8').splitlines():
+                    outer.lines.put(json.loads(line))
+
+            def flush(self):
+                pass
+
+        def reader():
+            while True:
+                line = self.requests.get()
+                if line is None:
+                    return
+                yield line
+
+        self.thread = threading.Thread(target=ui_bridge.serve, args=(reader(), Writer()), daemon=True)
+        self.thread.start()
+        self.events = []
+
+    def ask(self, op, **fields):
+        self.number += 1
+        self.requests.put(json.dumps({'id': self.number, 'op': op, **fields}).encode('utf-8'))
+        while True:
+            message = self.lines.get(timeout=60)
+            if message.get('re') == self.number:
+                return message
+            self.events.append(message)
+
+    def wait_for(self, name, timeout=60):
+        for index, event in enumerate(self.events):
+            if event.get('ev') == name:
+                return self.events.pop(index)
+        while True:
+            message = self.lines.get(timeout=timeout)
+            if message.get('ev') == name:
+                return message
+            self.events.append(message)
+
+    def close(self):
+        self.ask('quit')
+        self.requests.put(None)
+        self.thread.join(10)
+
+
+class BridgeTest(unittest.TestCase):
+    def setUp(self):
+        # The games folder in a scratch folder too: a new language is written into each console's games there
+        # (op_strings), never into the real Export/Games.
+        self.games = tempfile.TemporaryDirectory()
+        self.window = Conversation()
+        self.window.ask('preferences', values={'output': self.games.name, 'custom_output': True, 'language': 'en'})
+        self.assertEqual(Path(self.window.ask('hello')['output']), Path(self.games.name).resolve())
+
+    def tearDown(self):
+        self.window.close()
+        self.games.cleanup()
+
+    def test_hello_gives_what_the_window_draws(self):
+        answer = self.window.ask('hello', protocol=ui_bridge.PROTOCOL)
+        self.assertEqual(answer['protocol'], ui_bridge.PROTOCOL)
+        self.assertTrue(answer['systems'])
+        self.assertTrue(all({'id', 'label', 'name', 'video_modes', 'fallback_display'} <= set(system) for system in answer['systems']))
+        self.assertEqual(len(answer['languages']), 8)
+        self.assertEqual(set(answer['strings']), set(STRINGS))
+        self.assertTrue(0.05 <= answer['log_split'] <= 0.95)
+        self.assertIn(answer['system_mode'], ['auto', *(system['id'] for system in answer['systems'])])
+
+    def test_strings_follow_the_language_and_keep_their_fields(self):
+        french = self.window.ask('strings', language='fr')['strings']
+        self.assertEqual(french['ready'], STRINGS['ready'][1])
+        self.assertIn('{count}', french['starting'])
+        for key in ('picker_choose', 'picker_cancel', 'picker_rom_files', 'picker_all_files', 'dialog_ok', 'dialog_yes', 'dialog_no'):
+            self.assertTrue(french[key])
+        self.assertEqual(self.window.ask('hello')['language'], 'fr')
+        games = Path(self.games.name)
+        Path(games, 'Nintendo NES').mkdir()
+        self.window.ask('strings', language='de')
+        self.assertIn('language = de', (games / 'Nintendo NES' / 'datas' / 'Retro-Recomp.ini').read_text())
+
+    def test_the_window_reads_this_pc_itself(self):
+        # the file picker's folders, the clipboard, the licences, the credits and the window's own links are the window's
+        # (gui/src/local.rs, credits.rs), not services
+        for op in ('list_dir', 'clipboard_get', 'clipboard_set', 'notices', 'notice', 'credits', 'open_link'):
+            self.assertIn('error', self.window.ask(op))
+
+    def test_hello_is_kept_for_the_next_start(self):
+        # what the window draws with before the bridge answers, next time (gui/src/local.rs reads it)
+        from retrorecomp.paths import data_directory
+        from retrorecomp.ui_bridge import START_FILE
+        hello = self.window.ask('hello')
+        kept = json.loads((data_directory() / START_FILE).read_text(encoding='utf-8'))
+        self.assertEqual(kept['protocol'], hello['protocol'])
+        self.assertEqual(kept['strings'], hello['strings'])
+        self.assertNotIn('update_error', kept)
+        self.window.ask('strings', language='de')
+        kept = json.loads((data_directory() / START_FILE).read_text(encoding='utf-8'))
+        self.assertEqual(kept['language'], 'de')
+        self.assertEqual(kept['strings']['ready'], self.window.ask('strings', language='de')['strings']['ready'])
+
+    def test_a_scan_sends_rows_then_its_end_and_a_path_given_again_is_named(self):
+        self.window.ask('hello')
+        with tempfile.TemporaryDirectory() as folder:
+            rom = Path(folder, 'Authored Test.sms')
+            rom.write_bytes(bytes(range(256)) * 128)
+            self.assertEqual(self.window.ask('scan', paths=[folder]), {'re': self.window.number})
+            rows = self.window.wait_for('rows')['rows']
+            done = self.window.wait_for('scan_done')
+            self.assertEqual(done['again'], [])
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            self.assertTrue(set(ui_bridge.ITEM_FIELDS) <= set(row))
+            self.assertEqual(Path(row['path']).name, rom.name)
+            self.assertTrue(row['key'].startswith('r'))
+            self.window.ask('scan', paths=[str(rom)])
+            again = self.window.wait_for('scan_done')['again']
+            self.assertEqual([Path(path).name for path in again], [rom.name])
+            info = self.window.ask('row_info', key=row['key'])
+            self.assertFalse(info['conversion_log'])
+            self.window.ask('remove', keys=[row['key']])
+            self.window.ask('scan', paths=[str(rom)])
+            self.assertEqual(len(self.window.wait_for('rows')['rows']), 1)
+            self.window.wait_for('scan_done')
+
+    def test_converting_nothing_is_refused_with_the_window_words(self):
+        self.window.ask('hello')
+        answer = self.window.ask('convert', keys=['r999'])
+        self.assertEqual(answer['error'], STRINGS['need_rom'][0])
+        self.assertEqual(self.window.ask('stop', now=True), {'re': self.window.number, 'stopped': False})
+
+    def test_an_unknown_request_answers_an_error(self):
+        self.assertIn('unknown request', self.window.ask('nothing_like_it')['error'])
+
+    def test_preferences_are_merged(self):
+        self.window.ask('preferences', values={'log_split': 0.3})
+        self.assertEqual(self.window.ask('hello')['log_split'], 0.3)
+
+    # --- Options (ui_bridge_options.py) -------------------------------------------------------------------------------
+    def test_options_give_the_values_and_every_machine_page(self):
+        from retrorecomp.gui_common import PROFILES
+        from retrorecomp.scan_levels import LEVELS
+        answer = self.window.ask('options')
+        values = answer['values']
+        self.assertEqual(Path(values['output']), Path(self.games.name))
+        self.assertTrue(values['custom_output'])
+        for key in ('passes', 'frames', 'jobs', 'theme', 'pad_light', 'front_end_menu', 'object_store_gb'):
+            self.assertIsInstance(values[key], str, key)
+        self.assertEqual(answer['scan_levels'], list(LEVELS))
+        self.assertEqual({machine['id'] for machine in answer['machines']}, {profile.id for profile in PROFILES})
+        neo_geo = next(machine for machine in answer['machines'] if machine['id'] == 'ng')
+        bios = next(option for option in neo_geo['options'] if option['name'] == 'ng_bios')
+        self.assertTrue(bios['check'])
+        self.assertEqual(bios['status'], STRINGS['ng_bios_missing'][0])
+        self.assertEqual(bios['patterns'], ['*.zip'])
+        for machine in answer['machines']:
+            self.assertIn(machine['tab'], STRINGS)
+            self.assertIn(machine['note'], STRINGS)
+            for option in machine['options']:
+                if option['kind'] == 'choice':
+                    self.assertIn(values[option['name']], [choice['value'] for choice in option['choices']])
+        self.assertTrue(answer['covers']['providers'])
+        self.assertGreaterEqual(answer['max_jobs'], 1)
+
+    def test_options_are_saved_with_the_window_checks(self):
+        from retrorecomp.paths import load_preferences
+        values = self.window.ask('options')['values']
+        values.update({'passes': '5', 'scan_passes/nes': '2', 'scan_level/nes': 'thorough', 'console_jobs/nes': '',
+                       'theme': 'ocean', 'pad_light': 'off', 'rom_paths/nes': '/somewhere/roms', 'object_store_gb': '7',
+                       'compress_games': False, 'extended': False})
+        answer = self.window.ask('save_options', values=values)
+        self.assertNotIn('error', answer)
+        self.assertFalse(answer['output_changed'])
+        saved = load_preferences()
+        self.assertEqual((saved['passes'], saved['theme'], saved['pad_light'], saved['object_store_gb']), (5, 'ocean', 'off', 7))
+        self.assertEqual(saved['console_scan']['nes'], {'level': 'thorough', 'passes': 2})
+        self.assertEqual(saved['rom_paths'], {'nes': '/somewhere/roms'})
+        self.assertEqual(saved['backend'], 'functions')
+        self.assertFalse(saved['compress_games'])
+        self.assertEqual(self.window.ask('hello')['theme'], 'ocean')
+        again = self.window.ask('options')['values']
+        self.assertEqual((again['passes'], again['scan_passes/nes'], again['rom_paths/nes']), ('5', '2', '/somewhere/roms'))
+        invalid = STRINGS['invalid_limits'][0]
+        for change in ({'passes': '11'}, {'frames': 'many'}, {'scan_frames/nes': '0'}, {'custom_output': True, 'output': ' '}):
+            self.assertEqual(self.window.ask('save_options', values={**again, **change})['error'], invalid, change)
+        self.assertEqual(load_preferences()['passes'], 5)       # a refused page saves nothing
+        moved = self.window.ask('save_options', values={**again, 'custom_output': False})
+        self.assertTrue(moved['output_changed'])
+
+    def test_the_page_tasks_answer(self):
+        self.assertIsInstance(self.window.ask('level_estimate', console='nes', level='standard')['text'], str)
+        self.window.ask('firmware_status', name='ng_bios', value='')
+        status = self.window.wait_for('firmware_status')
+        self.assertEqual((status['name'], status['ok'], status['text']), ('ng_bios', False, STRINGS['ng_bios_missing'][0]))
+        self.assertIn(self.window.ask('discoveries_clear')['key'], ('discoveries_cache_done', 'discoveries_cache_empty'))
+        self.window.ask('space_measure')
+        parts = {}
+        while len(parts) < 3:
+            event = self.window.wait_for('space', timeout=120)
+            parts[event['part']] = event
+        self.assertIn(parts['store']['phase'], ('measured', 'error'))
+        self.assertIn(parts['tools']['phase'], ('measured', 'unavailable', 'error'))
+        self.window.ask('space_cancel')
+        self.assertEqual(self.window.ask('open_url', which='https://example.com'), {'re': self.window.number})
+
+    def test_hello_gives_what_compiled_games_needs(self):
+        answer = self.window.ask('hello')
+        self.assertIsInstance(answer['target'], str)
+        self.assertTrue(answer['boxart'])
+        self.assertTrue(answer['cover_patterns'])
+        self.assertTrue(all(isinstance(system['session'], bool) for system in answer['systems']))
+
+    def test_compiled_games_list_and_scan_an_empty_folder(self):
+        self.window.ask('hello')
+        answer = self.window.ask('games')
+        self.assertEqual((answer['games'], answer['unidentified'], answer['rebuilt']), ([], [], 0))
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertTrue(self.window.ask('games_scan', folder=folder)['started'])
+            # the default games folder is read too, as the Tk window does: only this folder's part is known
+            done = self.window.wait_for('games_done')
+            self.assertIsNone(done['error'])
+            self.assertFalse([game for game in done['games'] if Path(game['executable']).is_relative_to(Path(folder).resolve())])
+        self.assertEqual(self.window.ask('favorite', keys=['/gone'], value=True), {'re': self.window.number})
+        self.assertIn('error', self.window.ask('game_menu', key='/gone'))
+        plan = self.window.ask('delete_plan', keys=['/gone'])
+        self.assertEqual((plan['plans'], plan['refused']), ([], []))
+
+    def test_a_queue_row_opens_the_box_art_window(self):
+        self.window.ask('hello')
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, 'Authored Test.sms').write_bytes(bytes(range(256)) * 128)
+            self.window.ask('scan', paths=[folder])
+            row = self.window.wait_for('rows')['rows'][0]
+            self.window.wait_for('scan_done')
+            self.window.ask('covers_open', keys=[row['key']], kind='queue')
+            rows = self.window.wait_for('covers')['rows']
+            self.assertEqual(len(rows), 1)
+            self.assertEqual((rows[0]['kind'], rows[0]['state'], rows[0]['key']), ('queue', 'waiting', f"row/{row['key']}"))
+            self.assertIsNone(rows[0]['thumb'])
+            picture = Path(folder, 'not an image.png')
+            picture.write_bytes(b'nothing')
+            self.window.ask('cover_give', key=rows[0]['key'], path=str(picture))
+            refused = self.window.wait_for('covers')['rows'][0]
+            self.assertEqual(refused['state'], 'waiting')
+            self.assertTrue(refused['message'])
+            self.window.ask('covers_close')
+
+    def test_a_game_record_names_its_shared_base_only_for_the_shared_consoles(self):
+        from retrorecomp.compiled_games import Game
+        from retrorecomp.ui_bridge_games import game_record
+        game = Game(executable='/export/Game', system='sms', identity='ab' * 32, title='Authored', level='extended', favorite=True)
+        record = game_record(game, frozenset({'sms'}))
+        self.assertEqual((record['title'], record['level'], record['favorite']), ('Authored', 'extended', True))
+        self.assertEqual(record['base_key'], 'sms:' + 'ab' * 32)
+        self.assertNotIn('base_key', game_record(game, frozenset()))
+        json.dumps(record)
+
+    # --- the account, the knowledge, the leaderboard and Game memory (ui_bridge_online.py) ---------------------------------
+    def test_signed_out_the_corner_says_so_without_the_network(self):
+        from unittest.mock import patch
+        with patch('retrorecomp.online.account', return_value=None):
+            view = self.window.ask('account')
+            self.assertFalse(view['signed'])
+            self.assertIn('available', view)
+            # a background reading answers too, later, and the requests sent meanwhile are not held behind it
+            self.assertFalse(self.window.ask('player', force=True)['signed'])
+            self.assertEqual(self.window.ask('closing'), {'re': self.window.number, 'wait': 0})
+
+    def test_only_the_site_pages_known_open(self):
+        from unittest.mock import patch
+        with patch('retrorecomp.ui_bridge_online.SENDING_AVAILABLE', True), \
+                patch('retrorecomp.online.service_url', return_value='https://site.invalid'), \
+                patch('webbrowser.open_new_tab') as opened:
+            self.window.ask('open_url', which='site:/account#shop')
+            self.window.ask('open_url', which='site://elsewhere.invalid/')
+            self.window.ask('open_url', which='site:/account/../admin')
+        self.assertEqual([call.args[0] for call in opened.call_args_list], ['https://site.invalid/account#shop'])
+
+    def test_no_converted_game_has_nothing_to_collect(self):
+        # the scratch data folder is the whole run's: other tests may have recorded games in it
+        from unittest.mock import patch
+        with patch('retrorecomp.compiled_games.Inventory.snapshot', return_value=[]):
+            answer = self.window.ask('knowledge_collect', kind='collect')
+        self.assertTrue(answer.get('empty'), answer)
+
+    def test_the_hello_says_where_each_console_keeps_its_game_memory(self):
+        # the window reads the records itself (gui/src/memory.rs): the hello gives it the folder and the profile's layout
+        import os
+        from unittest.mock import patch
+        from retrorecomp.library import library_root
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': folder}):
+            systems = {system['id']: system for system in self.window.ask('hello')['systems']}
+            self.assertEqual(systems['x68']['memory'], {'folder': str(library_root('x68')), 'glob': '*/compilation.json',
+                                                        'identity': 'folder_suffix', 'companion': None})
+        self.assertEqual(systems['nes']['memory']['identity'], 'grandfolder')
+        self.assertEqual(systems['sms']['memory']['companion'], 'observations.log')
+        self.assertTrue(all(system['memory'] is None or set(system['memory']) == {'folder', 'glob', 'identity', 'companion'}
+                            for system in systems.values()))
+        for gone in ('memory', 'memory_folder', 'open_game_folder'):
+            self.assertIn('error', self.window.ask(gone, system='x68', key='k'), gone)
+
+    def test_a_board_event_gives_what_the_window_draws(self):
+        from retrorecomp.ui_bridge import Bridge
+        answer = {'entries': [{'rank': 1, 'pseudonym': 'Ann', 'total': 900, 'games': 4, 'numbers': False,
+                               'counts': {'sms': {'gold': 2, 'diamond': 1}, 'nes': {'gold': 1}}, 'title': 'Archivist'}],
+                  'you': {'rank': 7, 'total': 120}, 'demo': True}
+        event = Bridge.board_event(object.__new__(Bridge), 'board', [(answer, None, {}), {}])
+        json.dumps(event)
+        entry = event['entries'][0]
+        self.assertEqual((event['kind'], event['demo'], event['you']), ('board', True, {'rank': 7, 'total': 120}))
+        self.assertEqual((entry['name'], entry['shared'], entry['counts']), ('Ann', False, {'gold': 3, 'diamond': 1}))
+        self.assertIsNone(entry['frame'])
+        failed = Bridge.board_event(object.__new__(Bridge), 'board', [(answer, 'offline', {}), {}])
+        self.assertEqual((failed['error'], failed['entries']), ('offline', []))
+
+    def test_the_welcome_waits_for_nothing_when_the_start_up_look_is_off(self):
+        hello = self.window.ask('hello')
+        self.assertEqual(hello['ready_en'], tr('ready', 'en'))
+        self.assertIs(hello['start_front_end'], False)
+        self.window.ask('preferences', values={'startup_update_check': False})
+        self.assertEqual(self.window.ask('announcement'), {'re': self.window.number, 'kind': 'nothing', 'text': ''})
+
+    def test_the_front_end_remembers_what_it_is_told(self):
+        memory = self.window.ask('front_end')
+        self.assertIn(memory['order'], ('last_played', 'title', 'converted'))
+        self.assertIn(memory['menu'], ('wheel', 'list'))
+        self.window.ask('front_end_save', console='sms', order='title', columns={'sms': 7, 'nes': 99})
+        memory = self.window.ask('front_end')
+        self.assertEqual((memory['console'], memory['order']), ('sms', 'title'))
+        self.assertEqual(memory['columns'].get('sms'), 7)
+        self.assertNotIn('nes', memory['columns'])          # out of MIN_COLUMNS..MAX_COLUMNS: refused
+
+    def test_the_wall_answers_for_games_it_does_not_know(self):
+        self.window.ask('wall_covers', keys=['/no/such/game'])
+        event = self.window.wait_for('wall_cover')
+        self.assertEqual((event['key'], event['path']), ('/no/such/game', None))
+        self.assertEqual(self.window.ask('wall_facts', key='/no/such/game', language='en')['facts'], [])
+        self.assertIs(self.window.ask('wall_find', keys=['/no/such/game'])['started'], False)
+        self.assertIs(self.window.ask('pad', on=False)['available'], False)
+        self.window.ask('pad_enable', on=False)
+
+    def test_the_multiplayer_window_opens_with_its_games_and_addresses(self):
+        hello = self.window.ask('hello')
+        self.assertTrue(all(len(system['handheld']) == 2 for system in hello['systems']))
+        opened = self.window.ask('mp_open')
+        self.assertTrue({'internet', 'internet_warning', 'name', 'auto_ready', 'port', 'example', 'example_code', 'friends'} <= set(opened))
+        loaded = self.window.wait_for('mp_games')
+        self.assertTrue(all({'key', 'title', 'system', 'stale'} <= set(game) for game in loaded['games']))
+        self.assertTrue(all({'address', 'adapter', 'kind'} <= set(found) for found in loaded['addresses']))
+        # the example invitation reads back as its address, port and code; anything else is said to be bad
+        parsed = self.window.ask('mp_parse', text=opened['example'])
+        self.assertEqual((parsed['address'], parsed['port'], parsed['code']), ('192.168.1.20', opened['port'], opened['example_code']))
+        self.assertIs(self.window.ask('mp_parse', text='not an invitation')['bad'], True)
+        self.assertIs(self.window.ask('mp_parse', text='RR2-ABCDE')['key'], True)
+        self.assertEqual(self.window.ask('mp_close'), {'re': self.window.number})
+
+    def test_a_room_that_cannot_open_says_why_with_a_window_key(self):
+        self.window.ask('mp_open')
+        self.window.wait_for('mp_games')
+        answer = self.window.ask('mp_host', key='/no/such/game', address='192.168.1.20', port=47620, name='Arthur')
+        self.assertEqual(answer['error'], 'mp_games_none')
+        answer = self.window.ask('mp_join', by='address', address='192.168.1.20', port='47620', code='not a code', name='Lucas')
+        self.assertIn(answer['error'], STRINGS)
+        # with no room, the lobby's requests are refused or do nothing
+        self.assertIs(self.window.ask('mp_pick', key='/no/such/game')['refused'], True)
+        self.assertIs(self.window.ask('mp_launch')['refused'], True)
+        self.assertEqual(self.window.ask('mp_ready', on=True), {'re': self.window.number})
+        self.window.ask('mp_close')
+
+    def test_nearby_keeps_the_friends_and_forgets_unknown_calls(self):
+        self.assertEqual(self.window.ask('nearby_add', address='example.com')['error'], 'mp_nearby_friend_bad')
+        self.assertEqual(self.window.ask('nearby_add', address='100.64.0.7')['friends'], ['100.64.0.7'])
+        self.assertEqual(self.window.ask('mp_open')['friends'], ['100.64.0.7'])
+        self.assertIs(self.window.ask('mp_call_answer', call=99, yes=True)['gone'], True)
+        self.assertEqual(self.window.ask('online_answer', call=99, choice='accept'), {'re': self.window.number})
+        self.assertIs(self.window.ask('visible', on=False)['on'], False)
+        self.window.ask('mp_close')
+
+    def test_an_empty_queue_has_no_estimate_and_no_patch(self):
+        self.assertEqual(self.window.ask('estimate', keys=[])['text'], '')
+        self.assertFalse(self.window.ask('patch_offer', key='nothing')['offered'])
+
+    def test_the_build_tools_check_answers_without_installing(self):
+        answer = self.window.ask('tools_check')
+        self.assertIsInstance(answer['ready'], bool)
+        self.assertIsInstance(answer['missing'], dict)          # the tools to install, by name
+
+    def test_a_manual_report_preview_names_no_game(self):
+        if not ui_bridge.SENDING_AVAILABLE:
+            self.skipTest('no report service in this build')
+        answer = self.window.ask('report_preview', kind='manual')
+        self.assertIn('signed_in', answer)
+        self.assertEqual(answer['title'], '')
+        self.assertIn('preview', answer)
+
+    def test_hello_says_whether_the_converter_is_packaged_and_takes_no_instance_in_a_test(self):
+        hello = self.window.ask('hello')
+        self.assertIs(hello['frozen'], False)
+        self.assertEqual(hello['update_error'], '')
+        self.assertNotIn('another', hello)
+
+
+class BridgeProcessTest(unittest.TestCase):
+    def test_the_bridge_never_imports_tk_and_answers_on_stdout_alone(self):
+        script = ('import sys, json; from retrorecomp import ui_bridge; '
+                  'assert "tkinter" not in sys.modules, "tkinter imported"; '
+                  'code = ui_bridge.serve(); '
+                  'assert "tkinter" not in sys.modules, "tkinter imported by a request"; sys.exit(code)')
+        process = subprocess.run([sys.executable, '-B', '-c', script], cwd=ROOT, capture_output=True, timeout=120,
+                                 input=b'{"id":1,"op":"hello"}\n{"id":2,"op":"options"}\n{"id":3,"op":"quit"}\n')
+        self.assertEqual(process.returncode, 0, process.stderr.decode(errors='replace'))
+        lines = [json.loads(line) for line in process.stdout.decode('utf-8').splitlines()]
+        self.assertEqual([line.get('re') for line in lines], [1, 2, 3])
+        self.assertNotIn('error', lines[1])
+        self.assertNotIn('tkinter', process.stderr.decode(errors='replace'))
+
+    def test_the_entry_point_reaches_the_bridge_without_the_interface(self):
+        process = subprocess.run([sys.executable, '-B', 'RetroRecomp.py', '_bridge'], cwd=ROOT, capture_output=True, timeout=120,
+                                 input=b'{"id":7,"op":"quit"}\n')
+        self.assertEqual(process.returncode, 0, process.stderr.decode(errors='replace'))
+        self.assertEqual(json.loads(process.stdout.decode('utf-8').splitlines()[0]), {'re': 7})
+
+
+if __name__ == '__main__':
+    unittest.main()

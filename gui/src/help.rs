@@ -1,0 +1,381 @@
+//! Help (gui_window.show_help): how Retro-Recomp works in five steps, each beside the toolbar buttons it names; the keys every
+//! game shares; how to play together; then the guides, a problem report and the FAQ. One page on the scene's colours that
+//! scrolls when the window is shorter than it.
+
+use crate::extras::{button, button_width, Hits, Scene, XAct};
+use crate::gfx::Rect;
+use crate::i18n::Strings;
+use crate::icons::Icon;
+use crate::paint::{thumb, Paint};
+use crate::text::Style;
+use crate::theme::Rgb;
+use winit::keyboard::{Key, NamedKey};
+
+/// Each step and the buttons it names, as on the toolbar: Add ROMs, Convert all (gold), Play and the Front-end (gold), New
+/// paths, Knowledge.
+const STEPS: [&[(Icon, bool)]; 5] = [&[(Icon::AddRoms, false)], &[(Icon::ConvertAll, true)], &[(Icon::Play, false), (Icon::FrontEnd, true)],
+                                     &[(Icon::NewPaths, false)], &[(Icon::BookIn, false)]];
+/// The keys every game shares (the host kit's own): caps as on the keyboard, never translated.
+const KEYS: [(&str, &str); 8] = [("F1", "help_key_help"), ("F2", "help_key_menu"), ("Home", "help_key_pad"), ("F3", "help_key_filters"),
+                                 ("F4", "help_key_fullscreen"), ("F8 F9", "help_key_states"), ("F12", "help_key_learning"),
+                                 ("Ctrl+Alt+K", "help_key_keyboard")];
+const WAYS: [&str; 3] = ["help_mp_local", "help_mp_internet", "help_mp_vpn"];
+const MODES: [(&str, &str); 3] = [("mp_sharing_per_player", "help_mp_link_note"), ("mp_sharing_everyone", ""), ("mp_sharing_turns", "help_mp_turns_note")];
+const WIDTH: f32 = 680.0;
+
+#[derive(Default)]
+pub struct Help {
+    pub scroll: i32,
+    content_h: i32,
+    view: Rect,
+    bar: Rect,
+    drag: Option<i32>,
+    pub hits: Hits,
+}
+
+/// Draws at `y` (already scrolled) and says the height a piece takes: the same code measures and paints.
+struct Pen<'p, 'a, 'b> {
+    p: &'p mut Paint<'a, 'b>,
+    x: i32,
+    y: i32,
+    room: i32,
+}
+
+impl Pen<'_, '_, '_> {
+    fn lines(&mut self, text: &str, x: i32, room: i32, style: Style, colour: Rgb) -> i32 {
+        let line = self.p.text.line_height(style);
+        let mut y = self.y;
+        for shown in self.p.text.wrap(text, room, style) {
+            self.p.text.draw(self.p.c, &shown, x, y, style, colour);
+            y += line;
+        }
+        y - self.y
+    }
+
+    /// A key cap or a mode's name: words in gold on the scene's background with the tile's edge.
+    fn cap(&mut self, x: i32, y: i32, words: &str, scene: &Scene) -> (i32, i32) {
+        let style = self.p.bold(8.0);
+        let w = self.p.text.width(words, style) + self.p.px(12.0);
+        let h = self.p.text.line_height(style) + self.p.px(2.0);
+        let rect = Rect::new(x, y, w, h);
+        self.p.c.fill(rect, scene.tile);
+        self.p.c.fill(rect.inset(1, 1), scene.background);
+        self.p.text_centred(rect, words, style, scene.gold);
+        (w, h)
+    }
+}
+
+impl Help {
+    pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), strings: &Strings, sending: bool) {
+        self.hits.clear();
+        let scene = Scene::of(&p.pal);
+        p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+        let width = p.px(WIDTH).min(size.0 - p.px(24.0));
+        let most_h = size.1 - p.px(24.0);
+        let height = if self.content_h > 0 { self.content_h.min(most_h) } else { most_h };
+        let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
+        p.c.fill(frame, scene.gold);
+        p.c.fill(frame.inset(1, 1), scene.background);
+        self.hits.card = frame;
+        let bar_w = p.px(10.0);
+        self.view = frame.inset(1, 1);
+        let scrolls = self.content_h > self.view.h;
+        self.scroll = self.scroll.clamp(0, (self.content_h - self.view.h).max(0));
+        let pad = p.px(24.0);
+        let room = self.view.w - 2 * pad - if scrolls { bar_w } else { 0 };
+        let saved = p.c.clip;
+        p.c.clip = saved.intersect(self.view);
+        let top = self.view.y + p.px(12.0) - self.scroll;
+        let mut pen = Pen { p, x: frame.x + pad, y: top, room };
+        self.body(&mut pen, &scene, strings, sending);
+        self.content_h = pen.y + p_px(&pen, 14.0) - top + p_px(&pen, 12.0);
+        let p = pen.p;
+        p.c.clip = saved;
+        self.bar = Rect::new(self.view.right() - bar_w, self.view.y, bar_w, self.view.h);
+        if scrolls {
+            p.scrollbar(self.bar, self.scroll as f32, self.view.h as f32, self.content_h as f32, self.drag.is_some());
+        }
+        // what lies outside the view cannot be clicked
+        let view = self.view;
+        self.hits.retain_inside(view);
+    }
+
+    fn body(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings, sending: bool) {
+        let t = |key: &str| strings.t(key);
+        // the wordmark, drawn as the header draws it, in the ink that reads on this scene
+        let cell = pen.p.px(3.0).max(2);
+        let (cells, _) = crate::theme::wordmark();
+        for (column, row, hyphen) in cells {
+            pen.p.c.fill(Rect::new(pen.x + column * cell, pen.y + row * cell, cell, cell), if hyphen { scene.gold } else { scene.text });
+        }
+        pen.y += 8 * cell + pen.p.px(10.0);
+        let title = pen.p.bold(13.0);
+        pen.p.text.draw(pen.p.c, &t("help_title").to_uppercase(), pen.x, pen.y, title, scene.gold);
+        pen.y += pen.p.text.line_height(title) + pen.p.px(2.0);
+        let (x, room) = (pen.x, pen.room);
+        let style = pen.p.ui(10.0);
+        pen.y += pen.lines(&t("help_intro"), x, room, style, scene.text) + pen.p.px(12.0);
+        for (index, buttons) in STEPS.iter().enumerate() {
+            self.step(pen, scene, strings, index + 1, buttons);
+            pen.y += pen.p.px(6.0);
+        }
+        pen.y += pen.p.px(6.0);
+        self.keys(pen, scene, strings);
+        pen.y += pen.p.px(10.0);
+        self.together(pen, scene, strings);
+        pen.y += pen.p.px(14.0);
+        // the foot: what never leaves the PC, then the buttons
+        let button_h = pen.p.px(30.0);
+        let small = pen.p.ui(8.0);
+        let mut right = pen.x + pen.room;
+        let mut list = vec![(t("close"), XAct::Close, false), (t("help_guides"), XAct::Open(crate::extras::HELP_URL), false)];
+        if sending {
+            list.push((t("report_title"), XAct::Report, false));
+        }
+        for (words, act, primary) in list {
+            let w = button_width(pen.p, &words);
+            right -= w;
+            button(pen.p, &mut self.hits, Rect::new(right, pen.y, w, button_h), &words, act, primary, false);
+            right -= pen.p.px(8.0);
+        }
+        let private = t("help_private");
+        let room = right - pen.x - pen.p.px(8.0);
+        let lines = pen.p.text.wrap(&private, room.max(pen.p.px(80.0)), small);
+        let line_h = pen.p.text.line_height(small);
+        let mut y = pen.y + (button_h - line_h * lines.len() as i32).max(0) / 2;
+        for line in &lines {
+            pen.p.text.draw(pen.p.c, line, pen.x, y, small, scene.muted);
+            y += line_h;
+        }
+        pen.y = y.max(pen.y + button_h) + pen.p.px(10.0);
+        // the FAQ: the site's page in the player's language, else docs/FAQ.md
+        let link = pen.p.ui(9.0);
+        let words = t("help_faq");
+        let w = pen.p.text.width(&words, link);
+        let h = pen.p.text.line_height(link);
+        let colour = if self.hits.is(&XAct::Faq) { scene.gold_hover } else { scene.gold };
+        pen.p.text.draw(pen.p.c, &words, pen.x, pen.y, link, colour);
+        pen.p.c.fill(Rect::new(pen.x, pen.y + h - pen.p.px(2.0), w, pen.p.px(1.0).max(1)), colour);
+        self.hits.push(Rect::new(pen.x, pen.y, w, h), XAct::Faq);
+        pen.y += h;
+    }
+
+    /// A step: its number and buttons on the left, its title and text on the right.
+    fn step(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings, number: usize, buttons: &[(Icon, bool)]) {
+        let p = &mut *pen.p;
+        let pad = p.px(10.0);
+        let (head, body) = (p.bold(10.0), p.ui(9.0));
+        let left = p.px(56.0);
+        let text_x = pen.x + pad + left + p.px(8.0);
+        let text_room = pen.room - 2 * pad - left - p.px(8.0);
+        let title = p.text.wrap(&strings.t(&format!("help_step{number}")), text_room, head);
+        let text = p.text.wrap(&strings.t(&format!("help_step{number}_text")), text_room, body);
+        let text_h = title.len() as i32 * p.text.line_height(head) + text.len() as i32 * p.text.line_height(body) + p.px(2.0);
+        let badge_h = p.px(4.0) + p.px(42.0) * buttons.len() as i32;
+        let h = 2 * pad + text_h.max(badge_h);
+        let card = Rect::new(pen.x, pen.y, pen.room, h);
+        p.c.fill(card, scene.edge);
+        p.c.fill(card.inset(1, 1), scene.card);
+        let number_style = p.bold(9.0);
+        p.text.draw(p.c, &number.to_string(), card.x + pad + p.px(2.0), card.y + pad, number_style, scene.gold);
+        let mut top = card.y + pad + p.px(2.0);
+        for (icon, gold) in buttons {
+            let face = Rect::new(card.x + pad + p.px(17.0), top, p.px(36.0), p.px(36.0));
+            p.c.fill(face, if *gold { scene.gold } else { scene.rim });
+            let edge = if *gold { p.px(2.0) } else { p.px(1.0) }.max(1);
+            p.c.fill(face.inset(edge, edge), scene.face);
+            p.icon(*icon, if *gold { scene.gold } else { scene.text }, p.px(24.0), false, face.centre());
+            top += p.px(42.0);
+        }
+        let mut y = card.y + pad + p.px(2.0);
+        for line in &title {
+            p.text.draw(p.c, line, text_x, y, head, scene.text);
+            y += p.text.line_height(head);
+        }
+        for line in &text {
+            p.text.draw(p.c, line, text_x, y, body, scene.muted);
+            y += p.text.line_height(body);
+        }
+        pen.y += h;
+    }
+
+    /// The keys every game shares: each cap over its word, in as many rows as the width needs.
+    fn keys(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings) {
+        let pad = pen.p.px(12.0);
+        let start = pen.y;
+        let (head, word, small) = (pen.p.bold(9.0), pen.p.ui(8.0), pen.p.ui(8.0));
+        // measure: the cells' widths, then rows that fit
+        let cells: Vec<(i32, String)> = KEYS.iter().map(|(cap, key)| {
+            let label = strings.t(key);
+            let cap_w = pen.p.text.width(cap, pen.p.bold(8.0)) + pen.p.px(12.0);
+            (cap_w.max(pen.p.text.width(&label, word)), label)
+        }).collect();
+        let room = pen.room - 2 * pad;
+        let gap = pen.p.px(16.0);
+        let mut rows: Vec<Vec<usize>> = vec![Vec::new()];
+        let mut used = 0;
+        for (index, (w, _)) in cells.iter().enumerate() {
+            let last = rows.last_mut().unwrap();
+            if !last.is_empty() && used + gap + w > room {
+                rows.push(vec![index]);
+                used = *w;
+            } else {
+                used += if last.is_empty() { *w } else { gap + w };
+                last.push(index);
+            }
+        }
+        let note = pen.p.text.wrap(&strings.t("help_keys_note"), room, small);
+        let cap_h = pen.p.text.line_height(pen.p.bold(8.0)) + pen.p.px(2.0);
+        let row_h = cap_h + pen.p.px(3.0) + pen.p.text.line_height(word) + pen.p.px(6.0);
+        let h = 2 * pad + pen.p.text.line_height(head) + pen.p.px(6.0) + rows.len() as i32 * row_h + pen.p.px(2.0)
+            + note.len() as i32 * pen.p.text.line_height(small);
+        let card = Rect::new(pen.x, start, pen.room, h);
+        pen.p.c.fill(card, scene.tile);
+        pen.p.c.fill(card.inset(1, 1), scene.card);
+        let x0 = card.x + pad;
+        let mut y = card.y + pad;
+        pen.p.text.draw(pen.p.c, &strings.t("help_keys"), x0, y, head, scene.gold);
+        y += pen.p.text.line_height(head) + pen.p.px(6.0);
+        for row in &rows {
+            let mut x = x0;
+            for &index in row {
+                let (w, label) = &cells[index];
+                let cap = KEYS[index].0;
+                let cap_w = pen.p.text.width(cap, pen.p.bold(8.0)) + pen.p.px(12.0);
+                pen.cap(x + (w - cap_w) / 2, y, cap, scene);
+                let label_w = pen.p.text.width(label, word);
+                pen.p.text.draw(pen.p.c, label, x + (w - label_w) / 2, y + cap_h + pen.p.px(3.0), word, scene.text);
+                x += w + gap;
+            }
+            y += row_h;
+        }
+        y += pen.p.px(2.0);
+        for line in &note {
+            pen.p.text.draw(pen.p.c, line, x0, y, small, scene.muted);
+            y += pen.p.text.line_height(small);
+        }
+        pen.y = card.bottom();
+    }
+
+    /// Playing together: the same game in the same version, the three ways to meet, the controller modes, the guide.
+    fn together(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings) {
+        let pad = pen.p.px(12.0);
+        let start = pen.y;
+        let x0 = pen.x + pad;
+        let room = pen.room - 2 * pad;
+        // drawn twice: once to measure (off the canvas), once in place on its card
+        let measure = self.together_body(pen, scene, strings, x0, room, start + pad, false);
+        let h = measure - start + pad;
+        let card = Rect::new(pen.x, start, pen.room, h);
+        pen.p.c.fill(card, scene.tile);
+        pen.p.c.fill(card.inset(1, 1), scene.card);
+        self.together_body(pen, scene, strings, x0, room, start + pad, true);
+        pen.y = card.bottom();
+    }
+
+    fn together_body(&mut self, pen: &mut Pen, scene: &Scene, strings: &Strings, x0: i32, room: i32, top: i32, draw: bool) -> i32 {
+        let (head, body, bold, small) = (pen.p.bold(9.0), pen.p.ui(9.0), pen.p.bold(9.0), pen.p.ui(8.0));
+        let saved = pen.p.c.clip;
+        if !draw {
+            pen.p.c.clip = Rect::new(0, 0, 0, 0);
+        }
+        let mut y = top;
+        pen.p.text.draw(pen.p.c, &strings.t("help_mp_title"), x0, y, head, scene.gold);
+        y += pen.p.text.line_height(head) + pen.p.px(3.0);
+        pen.y = y;
+        y += pen.lines(&strings.t("help_mp_intro"), x0, room, body, scene.text) + pen.p.px(6.0);
+        for key in WAYS {
+            let bar_x = x0;
+            let text_x = x0 + pen.p.px(12.0);
+            let text_room = room - pen.p.px(12.0);
+            let way_top = y;
+            pen.y = y;
+            y += pen.lines(&strings.t(key), text_x, text_room, bold, scene.text);
+            pen.y = y;
+            y += pen.lines(&strings.t(&format!("{key}_text")), text_x, text_room, small, scene.muted);
+            pen.p.c.fill(Rect::new(bar_x, way_top, pen.p.px(3.0).max(1), y - way_top), scene.gold);
+            y += pen.p.px(5.0);
+        }
+        y += pen.p.px(3.0);
+        pen.p.text.draw(pen.p.c, &strings.t("help_mp_controls"), x0, y, bold, scene.text);
+        y += pen.p.text.line_height(bold) + pen.p.px(3.0);
+        // the three modes in two columns
+        let column_w = (room - pen.p.px(14.0)) / 2;
+        let mut row_bottom = y;
+        for (index, (mode, note)) in MODES.iter().enumerate() {
+            let x = x0 + (index as i32 % 2) * (column_w + pen.p.px(14.0));
+            if index % 2 == 0 {
+                y = row_bottom;
+            }
+            let (_, cap_h) = pen.cap(x, y, &strings.t(mode), scene);
+            let mut bottom = y + cap_h;
+            if !note.is_empty() {
+                pen.y = bottom + pen.p.px(2.0);
+                bottom = pen.y + pen.lines(&strings.t(note), x, column_w, small, scene.muted);
+            }
+            row_bottom = row_bottom.max(bottom + pen.p.px(4.0));
+        }
+        y = row_bottom + pen.p.px(4.0);
+        let words = strings.t("help_mp_guide");
+        let w = button_width(pen.p, &words);
+        let h = pen.p.px(28.0);
+        if draw {
+            button(pen.p, &mut self.hits, Rect::new(x0, y, w, h), &words, XAct::Open(crate::extras::MULTIPLAYER_URL), false, false);
+        }
+        pen.p.c.clip = saved;
+        y + h
+    }
+
+    pub fn moved(&mut self, x: i32, y: i32) -> bool {
+        if let Some(grab) = self.drag {
+            let (_, h) = thumb(self.bar, 0.0, self.view.h as f32, self.content_h as f32);
+            let room = (self.bar.h - h).max(1) as f32;
+            let share = ((y - grab - self.bar.y) as f32 / room).clamp(0.0, 1.0);
+            self.scroll = (share * (self.content_h - self.view.h).max(0) as f32).round() as i32;
+            return true;
+        }
+        self.hits.moved(x, y)
+    }
+
+    /// A press: a button's act, or the scrollbar's page or thumb.
+    pub fn press(&mut self, x: i32, y: i32) -> Option<XAct> {
+        if self.content_h > self.view.h && self.bar.contains(x, y) {
+            let (top, h) = thumb(self.bar, self.scroll as f32, self.view.h as f32, self.content_h as f32);
+            if y < top {
+                self.scroll -= self.view.h;
+            } else if y >= top + h {
+                self.scroll += self.view.h;
+            } else {
+                self.drag = Some(y - top);
+            }
+            return None;
+        }
+        self.hits.at(x, y)
+    }
+
+    pub fn release(&mut self) {
+        self.drag = None;
+    }
+
+    pub fn wheel(&mut self, lines: i32, step: i32) {
+        self.scroll -= lines * step;
+    }
+
+    pub fn key(&mut self, key: &Key, step: i32) -> Option<XAct> {
+        match key {
+            Key::Named(NamedKey::Escape) => return Some(XAct::Close),
+            Key::Named(NamedKey::ArrowDown) => self.scroll += step,
+            Key::Named(NamedKey::ArrowUp) => self.scroll -= step,
+            Key::Named(NamedKey::PageDown) => self.scroll += self.view.h * 4 / 5,
+            Key::Named(NamedKey::PageUp) => self.scroll -= self.view.h * 4 / 5,
+            Key::Named(NamedKey::Home) => self.scroll = 0,
+            Key::Named(NamedKey::End) => self.scroll = self.content_h,
+            _ => {}
+        }
+        None
+    }
+}
+
+fn p_px(pen: &Pen, value: f32) -> i32 {
+    pen.p.px(value)
+}

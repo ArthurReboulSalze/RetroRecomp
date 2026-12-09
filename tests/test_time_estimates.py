@@ -180,34 +180,6 @@ class TextTests(unittest.TestCase):
             self.assertIn(key, STRINGS)
 
 
-class WithPathsTests(unittest.TestCase):
-    def test_the_owner_s_a1200_figure_shows_only_once_the_machine_shares_paths(self):
-        from unittest.mock import patch
-        from retrorecomp.gui_estimates import EstimatesMixin
-
-        class Window(EstimatesMixin):
-            def tr(self, key, **values):
-                return tr(key, **values)
-
-        # Arthur, 16 Nov 2026: about 20 to 25 min of recompilation without discovery when the A1200 shares paths.
-        self.assertEqual(te.with_paths_time('a1200'), (1200, 1500))
-        self.assertIn('owner', te.table()['with_paths']['a1200']['source'])
-        self.assertIsNone(te.with_paths_time('md'))
-        window = Window()
-        with patch.object(te, 'paths_effect', return_value=None):                    # a machine that does not share
-            self.assertNotIn('estimate_paths', window.level_estimate_text('a1200'))
-        text = window.level_estimate_text('a1200')                                     # the A1200 shares since 1.7.9
-        self.assertIn('estimate_paths_native', text)
-        self.assertIn('estimate_paths_time:span=time_range:high=time_minutes:minutes=25,low=time_minutes:minutes=20', text)
-        bad = copy.deepcopy(TABLE)
-        bad['with_paths'] = {'aa': {'seconds': [1500, 1200], 'source': 'x'}}
-        with self.assertRaises(ValueError):
-            te.validate(bad)
-        bad['with_paths'] = {'zz': {'seconds': [1200, 1500], 'source': 'x'}}
-        with self.assertRaises(ValueError):
-            te.validate(bad)
-
-
 class MeasureToolTests(unittest.TestCase):
     def report(self, **changes):
         data = {'system': 'aa', 'version': '1.7.5', 'target': 'windows-x86_64', 'created_utc': 'x',

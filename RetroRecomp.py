@@ -11,18 +11,23 @@ if sys.argv[1:] == ['_netplay-worker']:
     # one game's pipes and its lockstep driver. Handled before the converter's heavy imports: no window, no Tk.
     from retrorecomp.netplay.worker import main as _netplay_worker
     sys.exit(_netplay_worker())
+if sys.argv[1:] == ['_bridge']:
+    # The services of the Rust interface (gui/): JSON lines on stdin and stdout (retrorecomp/ui_bridge.py). No window, no Tk.
+    from retrorecomp.ui_bridge import serve as _bridge
+    sys.exit(_bridge())
+if sys.argv[1:] in ([], ['gui']) and __name__ == '__main__':
+    # The window (retrorecomp/window.py), started before the converter's heavy imports: it draws at once from what it reads
+    # itself, and its bridge (`_bridge` above) loads the converter beside it. The portable tools go on PATH first (Windows
+    # only: updater.use_installed_tools does nothing elsewhere, and importing it costs a start more than the rest).
+    if os.name == 'nt':
+        from retrorecomp.updater import use_installed_tools
+        use_installed_tools()
+    from retrorecomp.window import launch
+    sys.exit(launch())
 if sys.argv[1:2] == ['_netplay-room']:
     # The command line of the two-PC test (retrorecomp/netplay/room_cli.py): hosts or joins a room with no window.
     from retrorecomp.netplay.room_cli import main as _netplay_room
     sys.exit(_netplay_room(sys.argv[2:]))
-# The window's start (Arthur, 7 December 2026: the start-up picture stood still a few seconds): the moving picture opens now,
-# with Tk and Pillow only, and the converter below is imported while it moves (retrorecomp/splash.py).
-from retrorecomp.splash import early_start as _early_start
-_EARLY = _early_start(sys.argv)
-if _EARLY:
-    _EARLY.preload(('retrorecomp.core', 'retrorecomp.library', 'retrorecomp.batch', 'retrorecomp.systems',
-                    'retrorecomp.systems.registry', 'retrorecomp.cli_support', 'retrorecomp.cli_commands',
-                    'retrorecomp.cli_doctor', 'retrorecomp.gui'))
 from retrorecomp.core import ConversionError, convert, dependencies, read_rom
 from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
@@ -168,9 +173,6 @@ def game_languages(folders) -> dict:
 
 
 def main() -> int:
-    # The packaged converter shows a start-up picture while it unpacks; the
-    # converters it starts itself (bridges, update checks) must not.
-    os.environ.setdefault('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1')
     if len(sys.argv)==3 and sys.argv[1] in ('_compilation-stamps','_compilation-inputs'):
         # Package qualification only: no ROM access, GUI or compiler launch.
         from retrorecomp.compatibility import stamp_keys
@@ -249,22 +251,20 @@ def main() -> int:
         return apply_update(Path(sys.argv[2]), sys.argv[3])
     if len(sys.argv) == 5 and sys.argv[1] == '_finish-update':
         from retrorecomp.updater import finish_update
-        from retrorecomp.gui import launch
+        from retrorecomp.window import launch
 
         try:
             error = finish_update(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]))
         except Exception as exc:
             error = str(exc)
-        launch(update_error=error)
-        return 0
+        return launch(update_error=error)
     if len(sys.argv) == 3 and sys.argv[1] == '_restart' and sys.argv[2].isdigit():
         # Options › « Save and restart Retro-Recomp » (updater.start_restart): the window opens once the previous one closed.
         from retrorecomp.updater import wait_for_restart
-        from retrorecomp.gui import launch
+        from retrorecomp.window import launch
 
         wait_for_restart(int(sys.argv[2]))
-        launch()
-        return 0
+        return launch()
     if len(sys.argv) == 4 and sys.argv[1] == '_install-pending':
         from retrorecomp.publishing import install_pending
         return install_pending(Path(sys.argv[2]), sys.argv[3])
@@ -423,8 +423,10 @@ def main() -> int:
     log_to = cli.log_line(args)
     try:
         if args.command in (None, "gui"):
-            from retrorecomp.gui import launch
-            launch(early=_EARLY)
+            from retrorecomp.updater import use_installed_tools
+            from retrorecomp.window import launch
+            use_installed_tools()
+            return launch()
         elif args.command in ("games", "play", "covers", "sync", "profile", "doctor"):
             return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "covers": cli_commands.cmd_covers,
                     "sync": cli_commands.cmd_sync, "profile": cli_commands.cmd_profile,

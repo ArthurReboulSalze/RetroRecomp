@@ -371,7 +371,7 @@ the dependency itself is unchanged. See [game-state format and limits](GAME_STAT
 
 | Area | Files |
 | --- | --- |
-| Desktop/CLI | `RetroRecomp.py`, `retrorecomp/gui.py` and `retrorecomp/gui_*.py` (the window, below), `retrorecomp/i18n.py` |
+| Desktop/CLI | `RetroRecomp.py`, `gui/` and `retrorecomp/ui_bridge*.py` (the window, below), `retrorecomp/i18n.py` |
 | Console profiles | `retrorecomp/systems/__init__.py`, `retrorecomp/systems/master_system.py` |
 | Conversion and CPU adaptations | `retrorecomp/core.py`, `retrorecomp/cpu.py`, `native/banked_*` |
 | Learning and file identity | `retrorecomp/library.py`, `native/learning.c`, `native/manifest.inc` |
@@ -383,33 +383,46 @@ the dependency itself is unchanged. See [game-state format and limits](GAME_STAT
 
 ### The window
 
-The window is the `Application` class of `retrorecomp/gui.py`, assembled from
-mixins that each hold one responsibility (standard 12). `gui.py` keeps the
-constructor, closing, the single-instance check, the start-up picture and
-`launch`, and re-exports every name the module had before the split.
+The window is a Rust program, `gui/` (`RetroRecomp-gui`): it draws everything itself (winit for the window and its
+events, softbuffer to put pixels on screen, fontdue to rasterise the bundled fonts) and holds no converter logic. It
+starts `RetroRecomp.py _bridge` and asks it for everything else: newline-separated JSON requests and answers, plus events
+(the log, a conversion's progress, the music). `RetroRecomp.py` starts the window through `retrorecomp/window.py`, which
+finds or builds it before the converter's heavy imports, and the bridge keeps one converter per installation folder (a
+second start raises the first window).
 
-| Module | Responsibility |
+The window does not wait for the bridge to draw. Each `hello` is kept in the data folder (`window-start.json`,
+`ui_bridge.START_FILE`), and the next start opens with it, the preferences read again on top (`gui/src/local.rs`). The
+bridge's own hello, a moment later, replaces it. That file is a cache: the strings and the machines stay the converter's,
+never copied into Rust. What only reads this PC is the window's own, with no bridge: the file picker's folders and the
+clipboard (`local.rs`, answered through the same path as the bridge's answers), the bundled licences, and the web pages
+of fixed addresses it opens (Help's documents, Discord, the credits' projects: `extras.rs`, `credits.rs`, which also holds the
+credits' list). The bridge opens only the addresses it must work out: the FAQ, the site's pages, a cover service's page.
+
+| Rust module | Responsibility |
 | --- | --- |
-| `gui_common.py`, `gui_drawing.py` | shared constants and helpers; portraits, styled names, pins, badges, header themes, icons |
-| `gui_window.py` | header, background, buttons, language, help, credits and legal notices |
-| `gui_queue.py` | the ROM queue: restoring, dropping and importing paths, the list and its menu |
-| `gui_conversion.py` | running a batch: preferences, start, stop, progress, results |
-| `gui_collection.py` | converted games, new paths, going deeper and reconverting |
-| `gui_updates.py` | updates of the converter and of the shared base, build tools |
-| `gui_options.py` | the options window and its pages |
-| `gui_firmware.py` | « Find firmware in a folder… »: its dialog and review (the search itself is `firmware_search.py`, interface code too) |
-| `gui_sharing.py`, `gui_reports.py` | discoveries, the shared base and sending; problem reports |
-| `gui_account.py`, `gui_leaderboard.py` | the player corner and sign-in; leaderboard, achievement and closing cards |
-| `gui_panel.py`, `gui_spinner.py`, `gui_toggle.py` | conversion mode's layout: the left panel with Convert all and Convert beside a column of Pause, Stop and Retry, the conversions indicator and the window's one information text, the handle that moves the split between the list and the log (`gui_panel`); Pause itself suspends the conversions' process trees (`conversion_pause`, with `core_budget.pause`); the small spinning circle shown in both modes (`gui_spinner`); the toggle of « Visible » (`gui_toggle`) |
-| `gui_welcome.py` | the log panel's welcome (an English ASCII terminal typed in until a real line is written) and the developer's message to every player (read and checked by `announcement.py`, interface code too) |
-| `console_menu.py` | the short labels of the console menu (data by profile id, interface only) and the sizes of the field and its list |
-| `gui_multiplayer.py`, `multiplayer_view.py` | the toolbar's Multiplayer button and its window: Local or Internet, the lobby (« dashboard »: seats, each player's check, the input mode, the chat), the launch and the match; everything the room does goes through `netplay/lobby_client.py` and its worker ([MULTIPLAYER.md](MULTIPLAYER.md)) |
+| `app.rs`, `view.rs`, `model.rs` | the state of the window, its layout and painting, the queue's rows |
+| `paint.rs`, `raster.rs`, `text.rs`, `gfx.rs`, `icons.rs`, `png.rs` | drawing: shapes, text layout, the toolbar's pictures, PNG reading |
+| `overlay.rs`, `prompt.rs`, `sheet.rs`, `form.rs` | menus, dialogs, the file picker, lists of choices, text fields |
+| `options*.rs`, `games*.rs`, `covers.rs`, `memory.rs` | Options, Compiled Games, box art, Game memory |
+| `account*.rs`, `board.rs`, `welcome.rs` | the player corner and sign-in, the leaderboard, the log's welcome |
+| `wall*.rs`, `mp*.rs` | the front-end, multiplayer |
+| `help.rs`, `credits.rs`, `extras*.rs` | Help, the credits and their music, notices, updates, build tools, problem reports, estimates, ROM patches, the firmware search |
+| `bridge.rs`, `json.rs`, `i18n.rs`, `theme.rs`, `looks.rs` | the converter's services, JSON, the strings, the colour themes, the shop's looks |
+| `local.rs` | the early start, the file picker's folders, the clipboard, the licences, opening a web page |
 
-All of them are interface modules: no stamp hashes them
-(`INTERFACE_MODULES` in `retrorecomp/stamp_inputs.py`). A test or a tool that
-replaces a name of the window uses `tools/gui_patching.patch_gui`, which
-patches it in every window module that has it, and reads the window's source
-through `gui_source()`.
+| Python module | Services |
+| --- | --- |
+| `ui_bridge.py` | the protocol, the queue, scans, conversions, the log |
+| `ui_bridge_options.py`, `options_service.py` | Options |
+| `ui_bridge_games.py`, `reconvert_run.py`, `cover_requests.py` | Compiled Games, reconversions, box art |
+| `ui_bridge_online.py`, `board_data.py` | the account, sharing, the leaderboard (Game memory is read by the window itself: `gui/src/memory.rs`) |
+| `ui_bridge_front_end.py` | the front-end |
+| `ui_bridge_multiplayer.py`, `ui_bridge_nearby.py`, `multiplayer_services.py` | multiplayer |
+| `ui_bridge_extras.py` | the FAQ's address, the credits' music, updates, build tools, reports, estimates, patches, firmware search |
+| `queue_import.py`, `conversion_run.py`, `shared_run.py` | what a queued path becomes, a conversion line, the sends after a batch |
+
+All of them are interface modules: no stamp hashes them (`INTERFACE_MODULES` in `retrorecomp/stamp_inputs.py`).
+`branding.py`, the old Tk window's colours, is imported by nothing but stays unchanged because every host stamp hashes it.
 
 AI exploration is a future direction. The current converter learns from
 fixed conversion scripts; it does not ship a local LLM or AI player.

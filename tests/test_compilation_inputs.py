@@ -198,7 +198,6 @@ class CompilationInputTests(unittest.TestCase):
             self.assertNotEqual(before,inputs.knowledge_stamp('nes',sha))
 
 
-
 class InputRoleTests(unittest.TestCase):
     """The player shell is classified the same way on every machine."""
 

@@ -75,7 +75,6 @@ class SpecialControlsTests(unittest.TestCase):
         for kind in sc.KINDS:
             self.assertIn(sc.label_key(kind), STRINGS)
         self.assertIn('special_controls', STRINGS)
-        self.assertIn('special_category_gun', STRINGS)
         self.assertTrue(set(sc.ANALOG_KINDS.values()) | set(sc.INPUT_KINDS.values()) <= set(sc.KINDS))
 
 

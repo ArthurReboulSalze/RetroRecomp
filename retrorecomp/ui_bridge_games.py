@@ -1,0 +1,789 @@
+"""The services of the Rust window's Compiled Games and box-art window (gui/src/games.rs, covers.rs), mixed into the bridge
+(ui_bridge.Bridge): the collection (its games, scans and quiet refreshes, favourites, Play, custom settings, Delete game),
+the selected game's card (its cover and its details), the reconversions with their ROM lookup, and the box-art requests
+with their application to the executables. The views themselves (filters, sorting, words, layout) are Rust's; the games
+cross the bridge as plain records (`game_record`), named by their key (the executable's normalised path).
+
+Long work runs in workers and answers with events: games_progress / games_done (a scan), games_changed (the collection was
+written: the window asks `games` again), card / card_cover / meta_found / meta_saved (the card), explored, lookup_ask /
+lookup_end (a reconversion's ROM lookup), reconverted (a game of a reconversion ended), covers (the box-art window's rows),
+cover_applied (an executable got its cover), played (a game started from the window ended)."""
+from __future__ import annotations
+
+from dataclasses import asdict
+import hashlib
+import os
+from pathlib import Path
+import subprocess
+import threading
+import time
+
+from . import core_budget, run_priority
+from .compiled_games import Game, base_key, default_roots, gone, refresh, refresh_changed, scan
+from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
+    saved_card_cover
+from .path_profiles import STABLE_SHARED
+from .paths import data_directory
+from .platforms import target_id
+from .reconvert_run import ReconvertSide, reconvert_options
+from .systems import get_profile
+
+THUMBNAILS = 'ui-thumbnails'
+THUMBNAIL_BOUND = 512           # the card's picture and the box-art window's are drawn from this size at most
+THUMBNAILS_KEPT = 400
+APPLY_RETRY = 1.5               # an image given while a line runs is looked at again after this (gui_covers.APPLY_RETRY_MS)
+
+
+def thumbnail(payload: bytes | None) -> str | None:
+    """A PNG of at most THUMBNAIL_BOUND px a side for an image's bytes (any format the box-art reader takes), kept in the data
+    folder by its digest: what the Rust window reads (its own decoder reads PNG only). None when there is no image."""
+    if not payload:
+        return None
+    folder = data_directory() / THUMBNAILS
+    path = folder / (hashlib.sha1(payload).hexdigest() + '.png')
+    if path.is_file():
+        return str(path)
+    try:
+        from io import BytesIO
+        from PIL import Image
+        with Image.open(BytesIO(payload)) as source:
+            image = source.convert('RGBA')
+        image.thumbnail((THUMBNAIL_BOUND, THUMBNAIL_BOUND), Image.Resampling.LANCZOS)
+        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            pictures = sorted(folder.glob('*.png'), key=lambda item: item.stat().st_mtime)
+            for old in pictures[:max(0, len(pictures) - THUMBNAILS_KEPT)]:
+                old.unlink()
+        except OSError:
+            pass
+        partial = path.with_suffix('.part')
+        image.save(partial, format='PNG')
+        os.replace(partial, path)
+        return str(path)
+    except (OSError, ValueError):
+        return None
+
+
+def request_key(key) -> str:
+    """A box-art request's key ((system, identity), or ('row', queue key)) as the window writes it."""
+    return f'{key[0]}/{key[1]}'
+
+
+def game_record(game, shared=frozenset()) -> dict:
+    """What the window knows of a compiled game: the fields it shows, filters and sorts on."""
+    record = {'key': game.key, 'executable': game.executable, 'system': game.system, 'identity': game.identity,
+              'title': game.title, 'level': game.level, 'version': game.version, 'compatible': game.compatible,
+              'hints': game.hints, 'status': game.status, 'favorite': game.favorite, 'reportless': game.reportless,
+              'rebuilt': game.rebuilt, 'target': game.target, 'modified': game.modified}
+    if game.system in shared:
+        record['base_key'] = base_key(game)
+    return record
+
+
+class GamesServices(CoverApplier):
+    """The Compiled Games requests of the bridge (op_*); `self` is the Bridge (inventory, preferences, language, channel)."""
+
+    def games_setup(self):
+        self.games_running = False             # a scan, a rescan or a quiet refresh is at work
+        self.games_refreshed_at = 0.0
+        self.unidentified, self.rebuilt_games = [], []
+        self.game_process, self.played = None, None
+        self.looking_up = False
+        self.lookup = None
+        self.lookup_cancel = threading.Event()
+        self.deferred_reconversions = []
+        self.delete_plans = []
+        self.meta_rows = {}
+        self.cover_list = CoverRequests()
+        self.cover_shown = []                  # the requests the box-art window lists, in their order
+        self.cover_retry = None
+        self.cover_lock = threading.Lock()
+
+    # --- the collection -----------------------------------------------------------------------------------------------
+    def game(self, key):
+        game = self.compiled_inventory.games.get(key)
+        if game is None:
+            raise ValueError(self.tr('game_launch_failed'))
+        return game
+
+    def chosen_games(self, keys):
+        return [game for game in (self.compiled_inventory.games.get(key) for key in keys) if game is not None]
+
+    def games_records(self):
+        return [game_record(game, STABLE_SHARED) for game in self.compiled_inventory.snapshot()]
+
+    def op_games(self):
+        """The collection as it is now, and what the status line says of the last scan."""
+        if self.compiled_inventory.relocation_pending:
+            self.compiled_inventory.relocate()
+        return {'games': self.games_records(), 'unidentified': [Path(path).name for path in self.unidentified],
+                'rebuilt': len(self.rebuilt_games)}
+
+    def games_work(self, callback):
+        """A scan or a rescan in a worker: one at a time, and never while a line or an update runs."""
+        if self.games_running or self.line is not None:
+            return False
+        self.games_running = True
+
+        def worker():
+            error = None
+            try:
+                callback()
+            except Exception as exc:
+                error = str(exc) or type(exc).__name__
+            self.games_running = False
+            self.channel.event('games_done', games=self.games_records(), error=error,
+                               unidentified=[Path(path).name for path in self.unidentified], rebuilt=len(self.rebuilt_games))
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-games').start()
+        return True
+
+    def op_games_scan(self, folder=None):
+        """Scan games (with `folder`: a folder the player added, kept among the collection's roots)."""
+        from .ui_bridge import conversion_preferences
+        if folder:
+            path = str(Path(folder).expanduser().resolve())
+            if path not in self.compiled_inventory.roots:
+                self.compiled_inventory.roots.append(path)
+        preferences = conversion_preferences(self.saved)
+        roots = [*default_roots(preferences), *map(Path, self.compiled_inventory.roots)]
+
+        def work():
+            found, rebuilt = [], []
+            scan(self.compiled_inventory, roots, preferences, unidentified=found, rebuilt=rebuilt,
+                 progress=lambda count: self.channel.event('games_progress', count=count))
+            self.unidentified, self.rebuilt_games = found, rebuilt
+        return {'started': self.games_work(work)}
+
+    def op_games_rescan(self, keys):
+        """Rescan the selected games (their binary checked again); a deleted one leaves the list."""
+        from .ui_bridge import conversion_preferences
+        games, preferences = self.chosen_games(keys), conversion_preferences(self.saved)
+
+        def work():
+            for game in games:
+                fresh = refresh(Game(**asdict(game)), preferences, verify_binary=True)
+                if fresh.status == 'missing' and gone(fresh.executable):
+                    self.compiled_inventory.forget(fresh)
+                else:
+                    self.compiled_inventory.remember(fresh)
+            self.compiled_inventory.save()
+        return {'started': bool(games) and self.games_work(work)}
+
+    def op_games_refresh(self, keys=None, every=0):
+        """Re-read, in the background, the rows whose files changed (at most once per `every` seconds); games_changed when
+        some did."""
+        from .ui_bridge import conversion_preferences
+        if self.games_running or self.line is not None or time.monotonic() - self.games_refreshed_at < every:
+            return {}
+        self.games_running, self.games_refreshed_at = True, time.monotonic()
+        games = self.chosen_games(keys) if keys else None
+        preferences = conversion_preferences(self.saved)
+
+        def worker():
+            try:
+                changed = refresh_changed(self.compiled_inventory, preferences, games)
+            except Exception:
+                changed = 0
+            self.games_running = False
+            if changed:
+                self.channel.event('games_changed')
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-refresh').start()
+        return {}
+
+    def op_favorite(self, keys, value):
+        self.compiled_inventory.set_favorites(self.chosen_games(keys), bool(value))
+        return {}
+
+    def op_explored(self):
+        """« Games to explore »: the games someone already finished at the Thorough level (online.explored, cached half an
+        hour there), as an event."""
+        def worker():
+            from . import online
+            try:
+                found = online.explored() if online.sending_available() else {'games': {}, 'explorer': None}
+            except Exception:
+                found = {'games': {}, 'explorer': None}
+            games = found.get('games') or {}
+            self.channel.event('explored', games=sorted(games), explorer=found.get('explorer'),
+                               depth=found.get('depth') or {})
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-explored').start()
+        return {}
+
+    # --- one game ---------------------------------------------------------------------------------------------------------
+    def game_running(self, game):
+        return (self.game_process is not None and self.game_process.poll() is None
+                and getattr(self.played, 'executable', None) == game.executable)
+
+    def op_game_menu(self, key):
+        """What the right-click menu of one game needs that only its files say."""
+        from . import game_profiles
+        game = self.game(key)
+        hint = None
+        if not game_profiles.supported(game):
+            hint = 'custom_settings_old_hint' if game_profiles.offered(game) else 'custom_settings_not_offered'
+        return {'custom_hint': hint, 'custom_on': game_profiles.active(game),
+                'custom_profile': game_profiles.supported(game) and game_profiles.has_profile(game.executable),
+                'undo_cover': self.cover_undo_possible(game)}
+
+    def op_custom_settings(self, key):
+        """Tick « Custom settings » (the machine's settings copied into the game's profile the first time) or untick it."""
+        from . import game_profiles
+        game = self.game(key)
+        if not game_profiles.supported(game):
+            return {'on': False}
+        if game_profiles.active(game):
+            game_profiles.untick(game, self.compiled_inventory)
+            return {'on': False}
+        try:
+            game_profiles.tick(game, self.compiled_inventory)
+        except OSError:
+            raise ValueError(self.tr('custom_settings_failed')) from None
+        return {'on': True}
+
+    def op_custom_settings_reset(self, key):
+        from . import game_profiles
+        game = self.game(key)
+        if not (game_profiles.supported(game) and game_profiles.has_profile(game.executable)):
+            return {}
+        if self.game_running(game):
+            raise ValueError(self.tr('custom_settings_running'))
+        try:
+            game_profiles.create_profile(game, replace=True)
+        except OSError:
+            raise ValueError(self.tr('custom_settings_failed')) from None
+        return {}
+
+    def op_play(self, key):
+        """Start one compiled game (one at a time); `played` when it ends, its discoveries then read again."""
+        game = self.game(key)
+        if self.game_process is not None and self.game_process.poll() is None:
+            return {'started': False}
+        if game.target != target_id():
+            raise ValueError(self.tr('game_other_platform'))
+        from . import device_settings, game_profiles
+        from .game_logs import new_game_log
+        path = Path(game.executable)
+        try:
+            device_settings.share_devices(game.executable)
+            environment = game_profiles.launch_environment(game)
+            log = new_game_log(path)
+            output = open(log, 'wb') if log is not None else subprocess.DEVNULL
+            try:
+                process = subprocess.Popen([str(path)], cwd=path.parent, stdout=output, stderr=subprocess.STDOUT,
+                                           env=environment, creationflags=run_priority.player_flags())
+            finally:
+                if log is not None:
+                    output.close()
+        except OSError:
+            raise ValueError(self.tr('game_launch_failed')) from None
+        self.game_process, self.played = process, game
+        try:
+            self.played_memory().mark_played(game)
+        except Exception:
+            pass
+
+        def watch():
+            process.wait()
+            self.channel.event('played', key=game.key)
+            self.op_games_refresh([game.key])
+        threading.Thread(target=watch, daemon=True, name='retro-recomp-played').start()
+        return {'started': True}
+
+    def op_delete_plan(self, keys):
+        """« Delete game… »: what would go for each game (game_removal.plan), kept for `delete`; the titles refused."""
+        from .game_removal import Refused, plan, share_out
+        from .ui_bridge import conversion_preferences
+        games = self.chosen_games(keys)
+        if self.games_running or self.line is not None:
+            raise ValueError(self.tr('delete_game_busy'))
+        if any(self.game_running(game) for game in games):
+            raise ValueError(self.tr('delete_game_running'))
+        roots = [*default_roots(conversion_preferences(self.saved)), *map(Path, self.compiled_inventory.roots)]
+        plans, refused = [], []
+        leaving = {game.identity for game in games}
+        for game in games:
+            try:
+                plans.append(plan(game, roots, leaving))
+            except Refused:
+                refused.append(game.title)
+        share_out(plans)
+        self.delete_plans = plans
+        return {'plans': [{'title': item.game.title, 'files': [str(path) for path in item.files]} for item in plans],
+                'trash': all(item.trash for item in plans), 'saves': sum(len(item.saves) for item in plans),
+                'kept': any(getattr(item, 'kept', None) for item in plans), 'refused': refused}
+
+    def op_delete(self, with_saves=False):
+        from .game_removal import delete
+        plans, self.delete_plans = self.delete_plans, []
+        errors = []
+        for item in plans:
+            try:
+                delete(item, bool(with_saves))
+                self.compiled_inventory.forget(item.game)
+            except (OSError, subprocess.SubprocessError) as error:
+                errors.append(f'{item.game.title}: {error}')
+        self.compiled_inventory.save()
+        return {'done': len(plans) - len(errors), 'errors': errors}
+
+    # --- the card: its cover and its details ------------------------------------------------------------------------------
+    def card_worker(self, name, key, work):
+        def worker():
+            try:
+                values = work()
+            except Exception as exc:
+                values = {'error': str(exc) or type(exc).__name__}
+            self.channel.event(name, key=key, **values)
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-card').start()
+
+    def op_card(self, key, language):
+        """The card of one game, from what is saved (an export's icon at worst): `card`."""
+        from .game_details import Cards
+        game = self.game(key)
+
+        def work():
+            cards = Cards()
+            return {'cover': thumbnail(cards.cover(game)), 'metadata': cards.metadata(game, language)}
+        self.card_worker('card', key, work)
+        return {}
+
+    def op_card_cover(self, key, typed=''):
+        """« Find cover »: the conversion's own box search, online; `typed`, the title the player gave after a miss."""
+        from .game_details import Cards
+        game = self.game(key)
+
+        def work():
+            try:
+                return {'cover': thumbnail(Cards().online_cover(game, typed)), 'missed': False}
+            except Exception:
+                return {'cover': None, 'missed': True}
+        self.card_worker('card_cover', key, work)
+        return {}
+
+    def op_meta_search(self, key, language, refresh=True):
+        """The entries the details services know for a game (`meta_found`); `known` when it has details and `refresh` is off."""
+        from .game_details import Cards
+        from .game_metadata import search
+        game = self.game(key)
+
+        def work():
+            if not refresh and Cards().metadata(game, language):
+                return {'known': True, 'rows': []}
+            rows = search(game.title, game.system, language) or []
+            self.meta_rows[key] = rows
+            return {'known': False, 'rows': [{'title': row.get('title', ''), 'release': row.get('release', ''),
+                                              'provider': row.get('provider', '')} for row in rows]}
+        self.card_worker('meta_found', key, work)
+        return {}
+
+    def op_meta_save(self, key, language, index):
+        """The entry chosen, completed (its article) and saved with the card: `meta_saved`."""
+        from .game_details import Cards
+        from .game_metadata import complete
+        game = self.game(key)
+        rows = self.meta_rows.pop(key, [])
+        if not 0 <= index < len(rows):
+            raise ValueError(self.tr('card_failed'))
+        row = rows[index]
+        self.card_worker('meta_saved', key, lambda: {'metadata': Cards().save_metadata(game, language, complete(row))})
+        return {}
+
+    # --- reconversions ----------------------------------------------------------------------------------------------------
+    def joinable(self):
+        line = self.line
+        return line is not None and not self.cancel.is_set() and line.accepting()
+
+    def can_reconvert(self):
+        return not self.looking_up and not self.cleaning and (self.line is None or self.joinable())
+
+    def op_reconvert(self, keys, level=None, skip_missing=False):
+        """Reconvert (or « Go further » at `level`): the ROMs found off the window's thread, then asked for by console
+        (lookup_ask) when some are missing; `skip_missing` (new paths) leaves those for later."""
+        games = self.chosen_games(keys)
+        if not games or not self.can_reconvert():
+            return {'started': False}
+        if any(game.target and game.target != target_id() for game in games):
+            raise ValueError(self.tr('game_other_platform'))
+        from .ui_bridge import conversion_preferences
+        options = conversion_preferences(self.saved)
+        known = [*self.compiled_inventory.snapshot(),
+                 *(Game('', item.system, item.sha256, item.title, source=str(item.path))
+                   for item in self.items.values() if item.system and item.sha256)]
+        self.looking_up = True
+        self.lookup_cancel.clear()
+
+        def worker():
+            from .rom_sources import RomSources
+            try:
+                pairs = RomSources().resolve(games, options, known=known, cancel=self.lookup_cancel)
+            except Exception:
+                pairs = [(game, None) for game in games]
+            if skip_missing:
+                pairs = [(game, source) for game, source in pairs if source is not None]
+            self.lookup = {'pairs': list(pairs), 'level': level, 'asked': {}, 'asking': None}
+            self.locate_missing()
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-lookup').start()
+        return {'started': True}
+
+    def saved_rom_folder(self, system):
+        text = str((self.saved.get('rom_paths') or {}).get(system) or '').strip()
+        return text if text and Path(text).expanduser().is_dir() else ''
+
+    def locate_missing(self):
+        """The ROMs still missing (gui_collection.locate_missing): the folder of each console's ROMs is asked for, at most
+        twice per console (the second time with the choice to skip them); then the reconversion starts with what was
+        found, the games skipped logged."""
+        state = self.lookup
+        if state is None or self.lookup_cancel.is_set():
+            return self.end_lookup(False)
+        missing = {}
+        for game, source in state['pairs']:
+            if source is None:
+                missing.setdefault(game.system, []).append(game)
+        for system, games in missing.items():
+            times = state['asked'].get(system, 0)
+            if times >= 2:
+                continue
+            state['asking'] = system
+            self.channel.event('lookup_ask', system=system, console=get_profile(system).name, count=len(games),
+                               titles=[game.title for game in games], again=times == 1,
+                               start=self.saved_rom_folder(system))
+            return None
+        chosen = [(game, source) for game, source in state['pairs'] if source is not None]
+        for game, source in state['pairs']:
+            if source is None:
+                self.log(self.tr('rom_skipped', title=game.title))
+        started = False
+        if chosen:
+            started = self.begin_reconvert(chosen, state['level'])
+        return self.end_lookup(started)
+
+    def end_lookup(self, started):
+        self.lookup, self.looking_up = None, False
+        self.channel.event('lookup_end', started=bool(started))
+        if self.line is None and self.deferred_reconversions:
+            waiting, self.deferred_reconversions = self.deferred_reconversions, []
+            for chosen, level in waiting:
+                self.begin_reconvert(chosen, level)
+
+    def op_lookup_answer(self, folder=None, skip=False):
+        """The answer to lookup_ask: a folder to search, or (skip) the console's games left out; neither cancels."""
+        state = self.lookup
+        if state is None or state['asking'] is None:
+            return {}
+        system, state['asking'] = state['asking'], None
+        if skip:
+            state['asked'][system] = 2
+            threading.Thread(target=self.locate_missing, daemon=True).start()
+            return {}
+        if not folder:
+            self.lookup_cancel.set()
+            self.end_lookup(False)
+            return {}
+        state['asked'][system] = state['asked'].get(system, 0) + 1
+        games = [game for game, source in state['pairs'] if source is None and game.system == system]
+
+        def worker():
+            from .rom_sources import RomSources
+            try:
+                found = RomSources().resolve(games, {'rom_paths': {system: str(folder)}}, cancel=self.lookup_cancel)
+            except Exception:
+                found = [(game, None) for game in games]
+            sources = {id(game): source for game, source in found if source is not None}
+            state['pairs'] = [(game, sources.get(id(game), source)) for game, source in state['pairs']]
+            if sources:
+                paths = dict(self.saved.get('rom_paths') or {})
+                paths[system] = str(folder)
+                self.set_preferences({'rom_paths': paths})
+            self.log(self.tr('rom_folder_found', console=get_profile(system).name, found=len(sources), total=len(found),
+                             folder=str(folder)))
+            self.locate_missing()
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-lookup').start()
+        return {}
+
+    def op_lookup_cancel(self):
+        if self.lookup is not None:
+            self.lookup_cancel.set()
+            self.end_lookup(False)
+        return {}
+
+    def begin_reconvert(self, chosen, level=None):
+        """Reconvert (game, source) pairs: one task per game on the line; a new line when none runs. False when nothing
+        was handed (the line was closing: kept for its end; stopped: refused)."""
+        from .ui_bridge import conversion_preferences
+        preferences = conversion_preferences(self.saved)
+        options, use_shared, per_console = reconvert_options(preferences, level)
+        line = self.line
+        if line is not None and not self.joinable():
+            if self.cancel.is_set():
+                self.log(self.tr('queue_closed'))
+                return False
+            self.deferred_reconversions.append((chosen, level))
+            return False
+        if line is not None:
+            side = line.reconvert_side or ReconvertSide(self, line)
+
+            def taken():
+                line.reconvert_side = side
+            if not line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared), taken):
+                self.deferred_reconversions.append((chosen, level))
+                return False
+            self.log(self.tr('queue_joined', count=len(chosen)))
+            self.counts()
+            return True
+        jobs = core_budget.resolve_conversions(preferences.get('jobs', 0))
+        line = self.open_line(jobs, per_console)
+        side = line.reconvert_side = ReconvertSide(self, line)
+        line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared))
+        self.counts()
+        threading.Thread(target=self.run_line, args=(line,), daemon=True, name='retro-recomp-line').start()
+        return True
+
+    # --- the box-art window -----------------------------------------------------------------------------------------------
+    def covers_event(self):
+        """The box-art window's rows as they are now (`covers`); none when it is closed."""
+        entries = self.cover_list.entries
+        rows = []
+        for key in self.cover_shown:
+            request = entries.get(key)
+            if request is None:
+                continue
+            picture = request.payload if request.payload is not None else request.current
+            game = request.game
+            identity = getattr(game, 'identity', None) or getattr(game, 'sha256', '')
+            try:
+                console = get_profile(game.system).name
+            except (KeyError, ValueError, TypeError):
+                console = game.system or ''
+            rows.append({'key': request_key(key), 'title': game.title, 'console': console, 'kind': request.kind,
+                         'state': request.state, 'message': request.message, 'current': request.current is not None,
+                         'thumb': thumbnail(picture), 'can_title': bool(game.system and identity)})
+        self.channel.event('covers', rows=rows, busy=self.line is not None)
+
+    def show_cover_rows(self, requests):
+        for request in requests:
+            if request is not None and request.key not in self.cover_shown:
+                self.cover_shown.append(request.key)
+        self.covers_event()
+
+    def cover_request(self, key):
+        system, _, rest = str(key).partition('/')
+        return self.cover_list.entries.get((system, rest))
+
+    def op_covers_open(self, keys, kind='card'):
+        """« Choose box art… »: the queue's rows (`kind` queue) or Compiled Games' games (card) in the box-art window."""
+        with self.cover_lock:
+            requests = []
+            if kind == 'queue':
+                for row in keys:
+                    item = self.items.get(row)
+                    if item is None:
+                        continue
+                    current = image_bytes(item.cover) if item.cover else None
+                    requests.append(self.cover_list.add(item, item.path, row, kind='queue', current=current))
+            else:
+                for game in self.chosen_games(keys):
+                    source = Path(game.source) if game.source else None
+                    if source is None or not source.exists():
+                        source = next((item.path for item in self.items.values()
+                                       if item.system == game.system and item.sha256 == game.identity
+                                       and item.path.exists()), None)
+                    requests.append(self.cover_list.add(game, source, kind='card', current=saved_card_cover(game)))
+            self.show_cover_rows(requests)
+        return {}
+
+    def check_missing_cover(self, row, result):
+        """A game of a batch that ended without box art joins the window (gui_covers.check_missing_cover); never raises."""
+        from .cover_requests import EXPORTED
+        if result.get('status') not in EXPORTED or not result.get('report') or not result.get('executable'):
+            return
+        try:
+            from .compiled_games import game_from_report, read_json
+            report = Path(result['report'])
+            if not box_art_missing(read_json(report)):
+                return
+            game = game_from_report(report, Path(result['executable']).parent, source=result.get('rom', ''))
+        except (OSError, ValueError, TypeError, KeyError):
+            return
+        with self.cover_lock:
+            request = self.cover_list.add(game, Path(result.get('rom', '')), row)
+            if request is None or request.kind != 'missing':
+                return
+            self.log(self.tr('cover_ask_listed', title=game.title))
+            self.show_cover_rows([request])
+
+    def op_cover_give(self, key, path):
+        """An image for one game of the window (chosen or dropped): a queue row takes it as its chosen box art, an exported
+        game keeps it as its own cover and gets it applied once nothing else runs."""
+        with self.cover_lock:
+            request = self.cover_request(key)
+            if request is None or request.state == 'applying':
+                return {}
+            if (request.kind == 'queue' and self.line is not None and request.row in self.active
+                    and request.row not in self.results):
+                self.cover_list.refuse(request.key, 'cover_pick_busy')
+                self.covers_event()
+                return {}
+            try:
+                payload = read_cover(Path(path))
+                cover = Path(path)
+                if request.kind != 'queue':
+                    from .game_details import Cards
+                    cover = Cards().set_cover(request.game, payload, override=True)
+            except CoverRefused as refused:
+                self.cover_list.refuse(request.key, refused.key)
+                self.covers_event()
+                return {}
+            except (OSError, ValueError) as error:
+                request.state = 'failed'
+                self.cover_list.refuse(request.key, str(error))
+                self.covers_event()
+                return {}
+            self.cover_list.give(request.key, payload)
+            item = self.items.get(request.row) if request.row else None
+            row = None
+            if item is not None and (request.kind == 'queue' or (item.system, item.sha256) == request.key):
+                item.cover, row = cover, request.row
+            self.log(self.tr('cover_ask_given', title=request.game.title, name=Path(path).name))
+            self.covers_event()
+        if request.kind != 'queue':
+            self.channel.event('cover_applied', system=request.game.system, identity=request.game.identity,
+                               cover=thumbnail(payload), phase='ready')
+        self.apply_dropped_covers()
+        return {'row': row}
+
+    def op_cover_title(self, key, typed):
+        """The box searched by the title the player typed (game_details.Cards.online_cover), given like a chosen file."""
+        from types import SimpleNamespace
+        from .cover_requests import clean_typed
+        request = self.cover_request(key)
+        typed = clean_typed(typed)
+        if request is None or request.state == 'applying' or not typed:
+            return {}
+        game = request.game
+        identity = getattr(game, 'identity', None) or game.sha256
+        asked = SimpleNamespace(system=game.system, identity=identity, title=game.title, report='')
+
+        def work():
+            from .game_details import Cards
+            error = ''
+            try:
+                Cards().online_cover(asked, typed)
+            except Exception as exc:
+                error = str(exc) or type(exc).__name__
+            found = None if error else Cards().override(asked)
+            if found is None:
+                with self.cover_lock:
+                    request.state = 'failed'
+                    self.cover_list.refuse(request.key, error or 'No front cover found')
+                    self.covers_event()
+                return
+            self.op_cover_give(key, str(found))
+        threading.Thread(target=work, daemon=True, name='cover-title-search').start()
+        return {}
+
+    def op_cover_skip(self, key):
+        with self.cover_lock:
+            request = self.cover_request(key)
+            if request is not None:
+                self.cover_list.skip(request.key)
+                self.covers_event()
+        return {}
+
+    def op_covers_close(self):
+        """The window closes: the games without box art still waiting are skipped (and the later ones of this batch)."""
+        with self.cover_lock:
+            waiting = [request for request in self.cover_list.open() if request.kind == 'missing']
+            if waiting:
+                self.log(self.tr('cover_ask_closed', count=len(waiting)))
+            self.cover_list.close()
+            self.cover_shown = []
+        return {}
+
+    def op_cover_never(self):
+        """« Don't ask again »: the option is turned off and saved, the window closes."""
+        self.set_preferences({'ask_missing_cover': False})
+        self.log(self.tr('cover_ask_never_log'))
+        return self.op_covers_close()
+
+    def cover_game_busy(self, game):
+        from .core import executable_name
+        if self.game_running(game):
+            return True
+        line = self.line
+        if line is None:
+            return False
+        keys = {('id', game.system, game.identity), ('name', game.system, executable_name(game.title).casefold()),
+                ('name', game.system, Path(game.executable).stem.casefold())}
+        with line.condition:
+            entries = [*line.rows, *line.tasks]
+            return any(entry.state != 'done' and entry.keys & keys for entry in entries)
+
+    def apply_dropped_covers(self):
+        """The images given to exported games reach their executables once no line runs (gui_covers.apply_dropped_covers)."""
+        with self.cover_lock:
+            if not any(request.state == 'ready' and request.kind != 'queue' for request in self.cover_list.entries.values()):
+                return
+            if self.line is not None or self.cleaning:
+                if self.cover_retry is None:
+                    def again():
+                        self.cover_retry = None
+                        self.apply_dropped_covers()
+                    self.cover_retry = threading.Timer(APPLY_RETRY, again)
+                    self.cover_retry.daemon = True
+                    self.cover_retry.start()
+                self.covers_event()
+                return
+            ready = self.cover_list.take_ready()
+            self.covers_event()
+        self.log(self.tr('cover_ask_applying_log', count=len(ready)))
+        jobs = []
+        for request in ready:
+            payload = request.payload
+            if payload is None:
+                from .game_details import Cards
+                chosen = Cards().override(request.game)
+                payload = chosen.read_bytes() if chosen else None
+            jobs.append((request.game, payload))
+
+        def each(outcome):
+            game = outcome.game
+            with self.cover_lock:
+                self.cover_list.finished((game.system, game.identity), outcome.applied,
+                                         '' if outcome.applied else self.cover_apply_reason(outcome))
+                self.covers_event()
+        self.start_cover_apply(jobs, each)
+
+    def op_covers_apply(self, keys, go=False):
+        """« Apply the front-end covers to the games »: the sentence of the plan; with `go`, the work starts."""
+        plan = self.cover_apply_plan(self.chosen_games(keys))
+        text = self.tr('cover_apply_question', count=len(plan['ready']), without=len(plan['without']),
+                       busy=len(plan['busy']), same=len(plan['same']))
+        if go and plan['ready']:
+            self.start_cover_apply(plan['ready'])
+        return {'text': text, 'ready': len(plan['ready'])}
+
+    def op_cover_undo(self, key):
+        self.undo_applied_cover(self.game(key))
+        return {}
+
+    def game_message(self, kind, rest):
+        """The messages of a reconversion and of the box art (Messages.put): events of the window, or the cover's next step."""
+        if kind == 'reconverted':
+            system, identity, status, message = rest
+            self.channel.event('reconverted', system=system, identity=identity, status=status, message=message)
+            with self.cover_lock:
+                request = self.cover_list.finished((system, identity), status in ('success', 'current'), message)
+                if request is not None:
+                    applied = request.state == 'applied'
+                    self.log(self.tr('cover_ask_applied_log' if applied else 'cover_ask_failed_log',
+                                     title=request.game.title, error=message))
+                    self.covers_event()
+        elif kind == 'collection_changed':
+            self.channel.event('games_changed')
+        elif kind == 'cover_applied':
+            game = rest[0]
+            if hasattr(game, 'identity'):
+                self.channel.event('cover_applied', system=game.system, identity=game.identity, cover=None, phase='done')
+        elif kind == 'cover_missing':
+            pass        # the bridge lists those games itself (check_missing_cover)
+
