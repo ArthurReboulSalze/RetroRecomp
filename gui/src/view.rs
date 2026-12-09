@@ -318,6 +318,10 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     };
     if ui.wall.open && ui.wall.fullscreen {
         l.wall = Some(crate::wall_draw::layout(ui, text, s, Rect::new(0, 0, width, height)));
+        // the header is not drawn here, so nothing of it may answer: its corner (Leaderboard, Sign in, the portrait) lay under the bar's
+        // right-hand buttons and took their clicks (Arthur, 9 Dec 2026)
+        l.header = Rect::default();
+        l.corner = crate::account::Corner::default();
         return l;
     }
     // one gap between every button of a group (Arthur, 9 Dec 2026: the spacing was uneven, 12, 8 and 6)
@@ -1138,6 +1142,35 @@ mod tests {
         u.player.looks = crate::looks::Looks::from_json(&Json::parse(r##"{"badges":[{"id":"b","label":"X68K","color":"#3355aa"}],
             "top":[],"pin":{"pixels":["ab","ba"],"palette":{"a":"#ff0000","b":"#00ff00"}}}"##).unwrap());
         u
+    }
+
+    #[test]
+    fn every_button_of_the_front_end_bar_is_hit_where_it_is_drawn_windowed_and_full_screen_at_two_scales() {
+        // Arthur, 9 Dec 2026: in the full-screen front-end the buttons toward the right opened the leaderboard: the header is not drawn
+        // there, but its corner (the Leaderboard and Sign-in buttons, the portrait) still answered clicks over the bar.
+        use crate::wall_draw::WHit;
+        let mut text = text();
+        for (fullscreen, scale, size) in [(false, 1.0, (1120, 800)), (true, 1.0, (1920, 1080)), (true, 2.0, (3840, 2160)), (false, 2.0, (2240, 1600)),
+                                          (true, 1.0, (1280, 720)), (false, 1.0, (1060, 530))] {
+            let mut u = signed_corner(false);
+            u.wall.open = true;
+            u.wall.fullscreen = fullscreen;
+            let l = layout(&u, &mut text, Scale(scale), size);
+            let wall = l.wall.as_ref().expect("the front-end is laid out");
+            assert!(!wall.tools.is_empty(), "the bar has its tools");
+            for (tool, rect) in &wall.tools {
+                let (x, y) = rect.centre();
+                assert_eq!(hit(&u, &l, x, y), Some(Target::Wall(WHit::Tool(*tool))), "{tool:?} at ({x}, {y}), full screen {fullscreen}, scale {scale}, {size:?}");
+            }
+            if fullscreen {
+                // nothing of the unseen header answers: no button, no corner, no portrait
+                assert!(l.buttons.is_empty() && l.header.w == 0, "a full-screen front-end has no header: {:?}", l.header);
+                for (x, y) in [(size.0 - 40, 20), (size.0 - 100, 55), (size.0 - 150, 30), (size.0 / 2, 30)] {
+                    assert!(!matches!(hit(&u, &l, x, y), Some(Target::Button(_) | Target::Portrait | Target::PlayerName | Target::PlayerLines)),
+                            "({x}, {y}) over the bar must not reach the header's corner: {:?}", hit(&u, &l, x, y));
+                }
+            }
+        }
     }
 
     #[test]

@@ -374,6 +374,8 @@ pub struct App {
     pub(crate) text: Option<Text>,
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
+    /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
+    layout_key: (i32, i32, u32, [bool; 4]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -436,7 +438,7 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), bridge: None, pending: HashMap::new(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 4]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
             drag: None, hover_since: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
@@ -1425,6 +1427,7 @@ impl App {
 
     /// Hit-tests the main view at (x, y) and updates the hover target and cursor; true when the target changed.
     fn main_hover(&mut self, x: i32, y: i32) -> bool {
+        self.fresh_layout();
         let target = view::hit(&self.ui, &self.layout, x, y);
         if target == self.ui.hover {
             return false;
@@ -1457,7 +1460,22 @@ impl App {
         }
     }
 
+    /// Hit-tests come from the layout of the size, scale and views the pointer is over now: after a resize, a scale change or a switch to
+    /// full screen, the paint that rebuilds the layout may not have run yet, and a click would reach the previous window's buttons.
+    fn fresh_layout(&mut self) {
+        let (Some(window), Some(text)) = (&self.window, &mut self.text) else { return };
+        let size = window.inner_size();
+        let dimensions = (size.width as i32, size.height as i32);
+        if layout_key(&self.ui, dimensions, self.scale) == self.layout_key || dimensions.0 <= 0 || dimensions.1 <= 0 {
+            return;
+        }
+        self.layout = view::layout(&self.ui, text, Scale(self.scale), dimensions);
+        self.layout_key = layout_key(&self.ui, dimensions, self.scale);
+        crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
+    }
+
     fn pointer_pressed(&mut self, button: MouseButton, event_loop: &ActiveEventLoop) {
+        self.fresh_layout();
         let (x, y) = self.mouse;
         self.ui.tooltip = None;
         self.hover_since = None;
@@ -1882,6 +1900,7 @@ impl App {
         let s = Scale(self.scale);
         let dimensions = (size.width as i32, size.height as i32);
         self.layout = view::layout(&self.ui, text, s, dimensions);
+        self.layout_key = layout_key(&self.ui, dimensions, self.scale);
         crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
         let last = self.ui.queue.rows.len().saturating_sub(self.layout.rows_shown);
         self.ui.table_first = self.ui.table_first.min(last);
@@ -2203,6 +2222,21 @@ mod protocol_tests {
     use super::*;
 
     #[test]
+    fn a_change_of_size_scale_or_view_makes_the_layout_stale() {
+        // the hit test rebuilds the layout when this key differs from the one it was built for (the full-screen switch, a resize, a DPI change)
+        let mut ui = Ui::new();
+        let base = layout_key(&ui, (1120, 800), 1.0);
+        assert_eq!(base, layout_key(&ui, (1120, 800), 1.0));
+        assert_ne!(base, layout_key(&ui, (1920, 1080), 1.0), "resized");
+        assert_ne!(base, layout_key(&ui, (1120, 800), 1.5), "scale changed");
+        ui.wall.open = true;
+        let front_end = layout_key(&ui, (1120, 800), 1.0);
+        assert_ne!(base, front_end, "the front-end opened");
+        ui.wall.fullscreen = true;
+        assert_ne!(front_end, layout_key(&ui, (1120, 800), 1.0), "full screen switched on at the same size");
+    }
+
+    #[test]
     fn only_an_error_text_is_a_failure_and_a_games_error_is_not() {
         // « Report a problem » showed an empty box and no form (9 Dec 2026): the preview's answer carried the game's error,
         // empty for a manual report, under the key that means a failed request. It is `game_error` now.
@@ -2220,4 +2254,10 @@ mod protocol_tests {
         assert!(Dialog::notice("Retro-Recomp".into(), "  \n ".into(), "OK".into()).is_none());
         assert!(Dialog::notice("Retro-Recomp".into(), "A line to read".into(), "OK".into()).is_some());
     }
+}
+
+/// What decides the shape of the main layout besides the data: the window's size and scale, the front-end (and its full screen),
+/// Options and Compiled Games.
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 4]) {
+    (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open])
 }
