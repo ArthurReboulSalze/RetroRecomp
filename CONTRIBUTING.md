@@ -85,7 +85,7 @@ normal priority (`--normal-priority` to keep the normal class) and every process
 test run with its own scratch data folder. It takes half the logical cores (`-j` or
 `RETRO_RECOMP_TEST_JOBS` for another number): a full run is a heavy job.
 
-Run `python -B tools/gui_smoke.py` after interface changes. Native changes
+Run `cargo test` in `gui/` after interface changes, and look at the window's offscreen pictures (`RETRO_RECOMP_PREVIEW`, [docs/BUILDING.md](docs/BUILDING.md#the-window)). Native changes
 require the relevant CPU, input and host self-tests (`tools/*_selftest.py`);
 some need a compiler or locally supplied ROMs and cannot run in the public CI
 job. See [docs/BUILDING.md](docs/BUILDING.md).

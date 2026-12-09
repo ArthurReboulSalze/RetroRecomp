@@ -1,0 +1,812 @@
+"""The services the Rust interface (gui/) asks of the converter, over the bridge: newline-separated JSON on the standard
+input and output of `RetroRecomp.py bridge`. No interface here: the window, its state, its words and its drawings live in
+Rust; this process reads the preferences, identifies ROMs, runs and stops conversions and opens folders, with the same code
+as the Tk window (queue_import, conversion_run, shared_run, live_queue).
+
+Each request is {"id": n, "op": name, ...}; its answer is {"re": n, ...} ({"re": n, "error": text} when it failed). Requests
+are taken in order; one that waits for the network (`background`, ui_bridge_online.py) answers from a worker when it ends, so
+answers may come out of order. What the converter says on its own (a log line, a game that starts or ends, the end of a run) is {"ev": name, ...}. Protocol version:
+PROTOCOL, given by `hello`; the window refuses another."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+import threading
+import time
+import traceback
+
+from . import core_budget, run_priority, version_text
+from .batch import BatchItem
+from .conversion_run import BatchSide, RunHost, check_firmware
+from .cover_requests import COVER_EXTENSIONS
+from .gui_common import LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE
+from .i18n import STRINGS, catalog, extended_default, game_boy_validation_default, log_text, tr
+from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
+from .packing import compression_from_preferences, set_compression
+from .paths import (
+    ROOT, ASSETS, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
+    preferred_games_root, save_preferences, selected_bios_path,
+)
+from .platforms import open_local
+from .queue_import import (
+    conversion_log, expand_paths, prepare_path, prepared_rows, queue_key, readable_title, rom_patterns,
+)
+from .shared_run import SharedBaseRun
+from .ui_bridge_extras import ExtrasServices
+from .ui_bridge_front_end import FrontEndServices
+from .ui_bridge_games import GamesServices
+from .ui_bridge_multiplayer import MultiplayerServices
+from .ui_bridge_nearby import NearbyServices
+from .ui_bridge_online import OnlineServices
+from .ui_bridge_options import OptionsServices
+
+PROTOCOL = 1
+# What the window draws with at its next start, before this process has answered (gui/src/local.rs): the last hello, kept in
+# the data folder. A cache: the hello that follows replaces it, so nothing here is ever the only copy of anything.
+START_FILE = 'window-start.json'
+# Hello fields that hold for one start only, never kept.
+START_SKIPPED = ('another', 'update_error')
+# Fields of a BatchItem the window shows or sends back.
+ITEM_FIELDS = ('title', 'system', 'size', 'error', 'refusal', 'video_hint', 'standard_override', 'variant', 'skipped',
+               'unknown', 'sha256')
+
+
+def _plain(value):
+    """What json cannot write as it is: paths and sets as text and lists, anything else by its text."""
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, (set, frozenset, tuple)):
+        return list(value)
+    return str(value)
+
+
+def interface_strings(language: str) -> dict:
+    """Every string of the interface in `language`, as templates ({name} fields left for the window to fill), English where
+    the language's catalog has no entry (i18n.tr's own rule)."""
+    language = language_code(language)
+    if language in ('en', 'fr'):
+        return {key: texts[language == 'fr'] for key, texts in STRINGS.items()}
+    ui = catalog(language).get('ui', {})
+    return {key: ui.get(key, texts[0]) for key, texts in STRINGS.items()}
+
+
+def conversion_preferences(saved: dict) -> dict:
+    """The window's preferences (gui_conversion.preferences) from the saved ones, each read with the window's default: what a
+    run converts with. Unknown keys are kept, so a save never loses what another version wrote."""
+    from . import object_store
+    from .queue_state import normalize_console_jobs
+    from .scan_levels import normalize as normalize_scan
+    output, custom = preferred_games_root(saved)
+    jobs = saved.get('jobs', 0)
+    values = dict(saved)
+    values.update(
+        output=str(output), custom_output=custom, coverage_default_revision=2, gb_validation_default_revision=1,
+        backend='banked' if extended_default(saved) else 'functions',
+        gb_deep_validation=game_boy_validation_default(saved),
+        console_scan=_scan_entries(normalize_scan(saved.get('console_scan'))),
+        passes=saved.get('passes', 3) if isinstance(saved.get('passes', 3), int) else 3,
+        frames=saved.get('frames', 3600) if isinstance(saved.get('frames', 3600), int) else 3600,
+        jobs=min(jobs, core_budget.max_conversions()) if isinstance(jobs, int) and jobs >= 0 else 0,
+        console_jobs=normalize_console_jobs(saved.get('console_jobs')),
+        use_cover=bool(saved.get('use_cover', True)), online_cover=bool(saved.get('online_cover', True)),
+        icon_tags=bool(saved.get('icon_tags', True)), ask_missing_cover=saved.get('ask_missing_cover', True) is not False,
+        use_shared_base=saved.get('use_shared_base', True) is not False,
+        send_after_batch=saved.get('send_after_batch', True) is not False,
+        compress_games=compression_from_preferences(saved),
+        low_priority_conversions=saved.get('low_priority_conversions') is True,
+        object_store=saved.get(object_store.PREFERENCE_ENABLED, True) is not False,
+        object_store_gb=object_store.settings(saved)['gb'],
+        overwrite=bool(saved.get('overwrite', True)), force=False, pad_light=pad_light_choice(saved),
+        feedback_paths={key: str(value) for key, value in feedback_search_paths(saved).items()},
+    )
+    for _, key in console_options('path'):
+        resolved = selected_bios_path(saved.get(key.name)) if saved.get(key.name) else None
+        values[key.name] = str(resolved) if resolved else ''
+    for _, key in console_options('choice'):
+        values[key.name] = saved.get(key.name, key.default)
+    for _, key in console_options('flag'):
+        if key.label and key.name != 'gb_deep_validation':
+            values[key.name] = bool(saved.get(key.name, key.default))
+    return values
+
+
+class Channel:
+    """The bridge's two streams: answers and events written whole, one line each, under a lock (workers write too)."""
+
+    def __init__(self, reader, writer):
+        self.reader, self.writer = reader, writer
+        self.lock = threading.Lock()
+
+    def send(self, message: dict) -> None:
+        line = json.dumps(message, ensure_ascii=False, separators=(',', ':'), default=_plain).encode('utf-8') + b'\n'
+        with self.lock:
+            try:
+                self.writer.write(line)
+                self.writer.flush()
+            except (OSError, ValueError):
+                pass                    # the window went away: the bridge ends when its input closes
+
+    def event(self, event: str, /, **values) -> None:
+        self.send({'ev': event, **values})
+
+    def requests(self):
+        for line in self.reader:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(message, dict):
+                yield message
+
+
+class Messages:
+    """What the run's code puts in the window's message queue (`messages.put`), sent at once as events. The rows of a run are
+    known to the line by their number in it (`active`); the window knows them by their key."""
+
+    def __init__(self, bridge):
+        self.bridge = bridge
+
+    def put(self, message):
+        kind, rest = message[0], message[1:]
+        bridge = self.bridge
+        if kind == 'log':
+            bridge.log(rest[0])
+        elif kind in ('start', 'result'):
+            index, value = rest
+            key = bridge.active[index] if index < len(bridge.active) else None
+            if key is None:
+                return
+            if kind == 'start':
+                bridge.running.add(key)
+                bridge.job_started[key] = time.monotonic()
+                bridge.channel.event('job_start', key=key)
+            else:
+                bridge.running.discard(key)
+                bridge.finished += 1
+                bridge.results[key] = value
+                bridge.channel.event('job_result', key=key, result=value)
+            bridge.counts()
+        elif kind == 'prep_progress':
+            stage, done, total = rest
+            figures = {}
+            if stage is not None:
+                from . import shared_batch
+                figures = shared_batch.step_figures(stage, done, total)
+            bridge.channel.event('prep', stage=stage, figures=figures)
+        elif kind == 'notice':
+            bridge.channel.event('notice', text=rest[0])
+        elif kind == 'queue_changed':
+            bridge.counts()
+        else:
+            bridge.game_message(kind, rest)
+
+
+class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
+             NearbyServices, ExtrasServices):
+    """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
+
+    def __init__(self, channel: Channel):
+        from .compiled_games import Inventory
+        self.channel = channel
+        self.saved = load_preferences()
+        self.language = language_code(self.saved.get('language'))
+        self.items: dict[str, BatchItem] = {}
+        self.results: dict[str, dict] = {}
+        self.next_key = 0
+        self.messages = Messages(self)
+        self.cancel, self.stop_now, self.stop_update = threading.Event(), threading.Event(), threading.Event()
+        self.line = None
+        self.active: list[str] = []         # the line's rows by number: their keys
+        self.running: set[str] = set()
+        self.finished = 0
+        self.converting = False
+        self.conversion_pause = None
+        self.recovered_batch = None
+        self.compiled_inventory = Inventory()
+        self.scan_cancel = threading.Event()
+        self.base_notice_given = False
+        self.cleaning = False              # Options removes folders: no run starts meanwhile
+        self.games_setup()
+        self.online_setup()
+        self.front_end_setup()
+        self.multiplayer_setup()
+        self.extras_setup()
+
+    # --- what the run's code asks of its host -----------------------------------------------------------------------------
+    def tr(self, key, **values):
+        return tr(key, self.language, **values)
+
+    def log(self, text):
+        self.channel.event('log', lines=[text])
+
+    # --- requests ---------------------------------------------------------------------------------------------------------
+    def handle(self, request: dict):
+        """The answer to a request, or LATER when a `background` operation answers from its worker."""
+        op = request.get('op', '')
+        method = getattr(self, 'op_' + op, None)
+        if method is None:
+            raise ValueError(f'unknown request: {op}')
+        values = {key: value for key, value in request.items() if key not in ('id', 'op')}
+        if not getattr(method, 'background', False):
+            return method(**values)
+        number = request.get('id')
+
+        def worker():
+            try:
+                self.channel.send({'re': number, **(method(**values) or {})})
+            except Exception as exc:
+                self.channel.send({'re': number, 'error': failure_text(exc, self.language)})
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-' + op).start()
+        return LATER
+
+    def op_hello(self, protocol=PROTOCOL):
+        """What the window needs to open. `another`: a converter of this installation already runs and was asked to come to
+        the front (window.claim_instance): this window closes at once."""
+        from .window import UPDATE_ERROR_VARIABLE, claim_instance, serve_instance
+        from .paths import running_tests
+        # a test's bridge never takes (nor asks) the installation's own converter
+        if os.environ.get('RETRO_RECOMP_SINGLE_INSTANCE', '1') != '0' and not running_tests():
+            server = claim_instance()
+            if server is None:
+                return {'protocol': PROTOCOL, 'another': True}
+            if server:
+                self.instance_server = server
+                serve_instance(server, lambda: self.channel.event('raise'))
+        from .console_menu import alphabetical, menu_label
+        output, _ = preferred_games_root(self.saved)
+        from .multiplayer_services import handheld
+        from .netplay.lobby_check import session_capable
+        from .platforms import target_id
+        systems = [{'id': profile.id, 'label': menu_label(profile), 'name': profile.name,
+                    'video_modes': list(profile.video_modes),
+                    'fallback_display': getattr(profile, 'fallback_display', 'cycles'),
+                    'session': session_capable(profile.id), 'memory': memory_layout(profile),
+                    'handheld': list(handheld(profile.id))}
+                   for profile in alphabetical(PROFILES)]
+        mode = self.saved.get('system_mode', 'auto')
+        if mode not in ('auto', *(profile.id for profile in PROFILES)):
+            mode = 'auto'
+        split = self.saved.get('log_split')
+        answer = {'protocol': PROTOCOL, 'version': version_text(), 'platform': PLATFORMS[LOCAL_PLATFORM],
+                'languages': [{'code': code, 'name': name} for code, name in zip(LANGUAGES, LANGUAGE_NAMES)],
+                'language': self.language, 'strings': interface_strings(self.language), 'systems': systems,
+                'system_mode': mode, 'theme': str(self.saved.get('theme') or 'retro'), 'output': str(output),
+                'rounded_corners': self.saved.get('rounded_corners', True) is not False,
+                'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 0.95 else 0.5,
+                'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
+                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE,
+                'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),
+                'cover_patterns': ['*' + suffix for suffix in COVER_EXTENSIONS],
+                'ready_en': tr('ready', 'en'), 'start_front_end': self.saved.get('start_front_end') is True,
+                'start_front_end_fullscreen': self.saved.get('start_front_end_fullscreen') is True,
+                'frozen': bool(getattr(sys, 'frozen', False)), 'update_error': os.environ.get(UPDATE_ERROR_VARIABLE, '')}     # the log's welcome is in English in every language (gui_welcome)
+        self.save_start(answer)
+        return answer
+
+    def save_start(self, values: dict):
+        """Keep `values` (a hello) as what the window opens with next time (START_FILE); a failed write only costs that."""
+        from .library import atomic_json
+        self.start_values = {key: value for key, value in values.items() if key not in START_SKIPPED}
+        try:
+            atomic_json(data_directory() / START_FILE, self.start_values)
+        except OSError:
+            pass
+
+    def op_strings(self, language):
+        """A new interface language: its strings, kept in the preferences and in each export folder's games."""
+        from .batch import system_output
+        from .paths import save_game_language
+        self.language = language_code(language)
+        self.set_preferences({'language': self.language})
+        output = Path(conversion_preferences(self.saved)['output']).expanduser()
+        for profile in PROFILES:
+            folder = system_output(output, profile.id)
+            if folder.is_dir():
+                try:
+                    save_game_language(folder, self.language)
+                except OSError:
+                    pass
+        strings = interface_strings(self.language)
+        if getattr(self, 'start_values', None):
+            self.save_start({**self.start_values, 'language': self.language, 'strings': strings})
+        return {'strings': strings}
+
+    def op_preferences(self, values):
+        self.set_preferences(values)
+        return {}
+
+    def set_preferences(self, values: dict):
+        self.saved = {**load_preferences(), **values}
+        save_preferences(self.saved)
+
+    def op_open(self, key=None, what=None):
+        """Open with the system a row's conversion log (`key`, what=conversion_log) or the games folder (what=output): only
+        the converter knows where those are. The window opens the folders it knows itself (local.rs open_folder)."""
+        if what == 'conversion_log' and key is not None:
+            path = conversion_log(self.results.get(key, {}), self.items.get(key))
+        elif what == 'output':
+            path = Path(conversion_preferences(self.saved)['output']).expanduser().resolve()
+            path.mkdir(parents=True, exist_ok=True)
+        else:
+            path = None
+        if path is None:
+            return {'opened': False}
+        open_local(path)
+        return {'opened': True}
+
+    def op_start_roms(self):
+        """The ROMs of the installation's ROMS folder, queued at start when no unfinished run was restored (gui.launch)."""
+        from .systems import discover_roms
+        folder = ROOT / 'ROMS'
+        return {'paths': [str(path) for path in discover_roms(folder)] if folder.is_dir() else []}
+
+    def op_open_url(self, which):
+        """A page in the web browser: a page of the site (`site:/account`, SITE_PAGES), or a cover service's page for its key
+        (`cover:<id>`). Only these: the window never sends an address of its own (it opens its fixed ones itself, local.rs)."""
+        import webbrowser
+        from .cover_sources import PROVIDERS
+        if which.startswith('site:'):
+            self.open_site(which[5:])
+        elif which.startswith('cover:') and which[6:] in PROVIDERS:
+            webbrowser.open_new_tab(PROVIDERS[which[6:]][1])
+        return {}
+
+    def op_row_info(self, key):
+        """What the row's menu offers that only the files know: a conversion log to open, and a patch (op_patch_offer)."""
+        item = self.items.get(key)
+        return {'conversion_log': bool(item is not None and conversion_log(self.results.get(key, {}), item)),
+                'patch': self.op_patch_offer(key)}
+
+    # --- the queue --------------------------------------------------------------------------------------------------------
+    def row(self, prepared) -> dict:
+        """One prepared game as the window's row: a new key, the item's fields, its status and its existing export."""
+        item = prepared['item']
+        key = f'r{self.next_key}'
+        self.next_key += 1
+        self.items[key] = item
+        if prepared.get('result'):
+            self.results[key] = prepared['result']
+        row = {name: getattr(item, name, None) for name in ITEM_FIELDS}
+        row.update(key=key, path=str(item.path), status=prepared['status'], result=prepared.get('result'),
+                   cover=bool(item.cover), set_aside=prepared.get('set_aside'))
+        return row
+
+    def op_scan(self, paths, mode='auto'):
+        """Add files or folders: walked and read in a worker; rows come as `rows` events, then `scan_done`. A path already in
+        the queue is named in `again` (the window says so, or adds it to a running line)."""
+        self.scan_cancel.clear()
+        paths = [Path(path) for path in paths]
+        output = Path(conversion_preferences(self.saved)['output']).expanduser()
+        known = {item.path for item in self.items.values()}
+        queued = {queue_key(item) for item in self.items.values()}
+        several = {item.path for item in self.items.values() if item.variant}
+
+        def notice(key):
+            self.log(self.tr(key))
+
+        def found(count):
+            self.channel.event('scan_progress', found=count, done=0, total=0)
+
+        def worker():
+            from .core import outside_conversions
+            again, logs = [], []
+            try:
+                with outside_conversions():
+                    suspects, refused = [], set()
+                    files, logs = expand_paths(paths, self.tr, found, self.scan_cancel, notice, suspects)
+                    batch, last = [], time.monotonic()
+                    for done, path in enumerate(files, 1):
+                        if self.scan_cancel.is_set():
+                            break
+                        try:
+                            if path.resolve() in known and path.resolve() not in several:
+                                again.append(str(path.resolve()))
+                                continue
+                            prepared = prepare_path(path, mode, output, readable_title)
+                            if prepared['status'] in ('unrecognized', 'invalid'):
+                                refused.add(path)
+                            known.add(prepared['item'].path)
+                            rows = [row for row in prepared_rows(prepared) if queue_key(row['item']) not in queued]
+                            if not rows:
+                                again.append(str(path.resolve()))
+                            batch.extend(self.row(row) for row in rows)
+                        except OSError:
+                            pass
+                        if batch and (time.monotonic() - last > 0.08 or done == len(files)):
+                            self.channel.event('rows', rows=batch)
+                            batch, last = [], time.monotonic()
+                        self.channel.event('scan_progress', found=len(files), done=done, total=len(files))
+                    if batch:
+                        self.channel.event('rows', rows=batch)
+                    logs.extend(self.tr(note, folder=name) for note, name, roms in suspects
+                                if all(Path(rom) in refused for rom in roms))
+            except Exception as exc:        # the window says what stopped the scan: the worker never ends in silence
+                logs.append(f'{type(exc).__name__}: {exc}')
+            for line in logs:
+                self.log(line)
+            self.channel.event('scan_done', again=again)
+            self.learn_titles()
+
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-scan').start()
+        return {}
+
+    def learn_titles(self):
+        """After rows were added, in the scan's worker: with « online covers » on, fetch the DATs the waiting rows' machines
+        still lack (game_titles, once per machine a week), then retitle the rows still waiting from them (queue_import
+        .readable_title) and send the new titles as one `titles` event. Nothing is retitled while a line converts: a running
+        game's export is found by its title."""
+        from . import game_titles
+        if self.converting or not self.saved.get('online_cover', True):
+            return
+
+        def waiting():
+            return [(key, item) for key, item in list(self.items.items())
+                    if key not in self.results and not item.error and item.system and item.sha256 and not item.title_checked]
+        systems = sorted({item.system for _, item in waiting()} & game_titles.DAT_SYSTEMS)
+        learned = {system for system in systems if game_titles.dat_index(system, download=True) is not None}
+        if not learned or self.converting:
+            return
+        titles = {}
+        for key, item in waiting():
+            if item.system in learned:
+                readable_title(item, False)
+                if item.file_title:
+                    titles[key] = item.title
+        if titles:
+            self.channel.event('titles', titles=titles)
+            self.log(self.tr('titles_readable', count=len(titles)))
+
+    def op_scan_cancel(self):
+        self.scan_cancel.set()
+        return {}
+
+    def op_restore(self):
+        """The rows of a run the window left unfinished (queue_state.recover), as at the start of the Tk window."""
+        from .queue_state import recover
+        journal = recover(data_directory() / 'pending-batches')
+        if journal is None:
+            return {'rows': []}
+        self.recovered_batch = journal
+        self.set_preferences({'output': journal.definition['output'], 'custom_output': True})
+        rows = []
+        for item in journal.pending_items():
+            rows.append(self.row({'item': item, 'status': 'invalid' if item.error else 'waiting', 'result': None}))
+        return {'rows': rows}
+
+    def op_remove(self, keys):
+        for key in keys:
+            item = self.items.pop(key, None)
+            self.results.pop(key, None)
+            if item is None or self.recovered_batch is None:
+                continue
+            journal = self.recovered_batch
+            for index, saved in enumerate(journal.definition['items']):
+                # this row's game only: two games of one archive share a path
+                if (saved['path'], saved.get('variant', '')) == (str(item.path), item.variant):
+                    try:
+                        journal.result(index, {'status': 'removed'})
+                    except OSError:
+                        pass
+        return {}
+
+    def op_set_video(self, key, mode):
+        """A row's video timing (None: automatic). A converted row whose choice changed loses its result: it converts again."""
+        item = self.items[key]
+        from .systems import get_profile
+        before = item.standard_override
+        item.standard_override = mode if mode in get_profile(item.system).video_modes else None
+        dropped = bool(self.results.get(key)) and item.standard_override != before
+        if dropped:
+            self.results.pop(key)
+        return {'standard_override': item.standard_override, 'dropped': dropped}
+
+    def op_set_cover(self, key, path=None):
+        self.items[key].cover = Path(path) if path else None
+        return {}
+
+    def op_set_system(self, mode):
+        """The console menu: saved, and the queue identified again by the window (scan with the new mode)."""
+        self.set_preferences({'system_mode': mode})
+        return {}
+
+    # --- a run ------------------------------------------------------------------------------------------------------------
+    def settings(self, keys):
+        """The run's options from the saved preferences (gui_conversion.batch_settings): ValueError with the sentence to show."""
+        options = conversion_preferences(self.saved)
+        options['language'] = self.language
+        set_compression(options.get('compress_games', True))
+        if not 1 <= options['passes'] <= 10 or not 1 <= options['frames'] <= 10000 or options['jobs'] < 0:
+            raise ValueError(self.tr('invalid_limits'))
+        if not str(options.get('output', '')).strip():
+            raise ValueError(self.tr('need_output'))
+        output = Path(options.pop('output')).expanduser().resolve()
+        per_console = options.get('console_jobs') or {}
+        shared_jobs = core_budget.resolve_conversions(options.pop('jobs'))
+        use_shared = options.pop('use_shared_base', False)
+        # What the Tk window's preferences hold, less its interface's own (gui_conversion.batch_settings): nothing else.
+        known = {key.name for _, key in console_options('path', 'choice')}
+        known.update(key.name for _, key in console_options('flag') if key.label)
+        options = {key: value for key, value in options.items() if key in known or key in CONVERSION_KEYS}
+        check_firmware([self.items[key] for key in keys], options, self.language, self.tr)
+        return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
+                'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
+
+    def op_convert(self, keys):
+        """Convert these rows (the window's order): a new line, or the rows join the running one."""
+        keys = [key for key in dict.fromkeys(keys) if key in self.items]
+        if not keys:
+            raise ValueError(self.tr('need_rom'))
+        if self.cleaning:
+            raise ValueError(self.tr('object_store_busy'))
+        if self.line is not None:
+            return {'joined': self.join(keys)}
+        settings = self.settings(keys)
+        line = self.open_line(settings['jobs'], settings['per_console'])
+        self.attach_batch(line, settings)
+        self.hand(line, keys, first=True)
+        self.start_estimate_clock(keys)
+        threading.Thread(target=self.run_line, args=(line,), daemon=True, name='retro-recomp-line').start()
+        return {'joined': len(keys)}
+
+    def open_line(self, jobs, per_console):
+        """A new line, for a run of the queue or a reconversion (gui_conversion.open_line)."""
+        from .core import reset_stop
+        from .live_queue import LiveLine
+        reset_stop()
+        self.cancel.clear()
+        self.stop_now.clear()
+        self.active, self.running, self.finished = [], set(), 0
+        self.converting = True
+        line = self.line = LiveLine(int(jobs), per_console, self.cancel,
+                                    on_change=lambda: self.messages.put(('queue_changed',)))
+        line.batch_side = line.reconvert_side = None
+        line.low_priority = bool(self.saved.get('low_priority_conversions') is True)
+        line.shared_source = {'keys': set(), 'systems': set(), 'lock': threading.Lock()}
+        return line
+
+    def attach_batch(self, line, settings):
+        """The queue's part of the line; a game of it that ends without box art joins the box-art window when the options
+        ask for it (ask_missing_cover and use_cover)."""
+        preferences = conversion_preferences(self.saved)
+        ask_covers = bool(preferences.get('ask_missing_cover') and preferences.get('use_cover'))
+        with self.cover_lock:
+            self.cover_list.new_batch()
+            self.cover_shown = [key for key in self.cover_shown if key in self.cover_list.entries]
+        side = BatchSide(self, settings, self.recovered_batch, ask_covers, preferences)
+        side.line = line
+        line.batch_side = side
+        line.on_row_event = side.event
+        line.convert_unit = side.convert_unit
+
+    def hand(self, line, keys, first=False):
+        side = line.batch_side
+        side.add(keys)
+        start = line.add_rows([(self.items[key].system, self.row_keys(self.items[key])) for key in keys], first=first,
+                              on_taken=side.taken_up_to)
+        if start is None:
+            side.take_back(len(keys))
+            return None
+        self.active.extend(keys)
+        if not first:
+            side.save_rows()
+        self.counts()
+        return start
+
+    def join(self, keys):
+        line = self.line
+        if line is None or self.cancel.is_set() or not line.accepting():
+            return 0
+        pending = {self.active[index] for index in line.pending_rows() if index < len(self.active)}
+        keys = [key for key in keys if key not in pending]
+        if not keys:
+            return 0
+        if line.batch_side is None:
+            self.attach_batch(line, self.settings(keys))      # a reconversion's line: the queue's first rows bring their run
+        else:
+            check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr)
+        if self.hand(line, keys) is None:
+            return 0
+        self.log(self.tr('queue_joined', count=len(keys)))
+        return len(keys)
+
+    def run_line(self, line):
+        record = fatal = counts = None
+        try:
+            with run_priority.conversions(line.low_priority):
+                units = line.run()
+            if line.batch_side is not None and line.rows:
+                record = line.batch_side.finish(units, len(line.rows))
+            if line.reconvert_side is not None:
+                counts = line.reconvert_side.finish()
+        except Exception as exc:
+            fatal = str(exc) or type(exc).__name__
+            traceback.print_exc()
+        finally:
+            self.stop_shared_source()
+        self.line = None
+        self.converting = False
+        self.stop_estimate_clock()
+        self.resume()
+        from .core import reset_stop
+        reset_stop()
+        if record is not None:
+            self.announce(record)
+        self.channel.event('line_done', record=_summary(record), fatal=log_text(fatal, self.language) if fatal else None,
+                           unfinished=sorted(self.running), counts=counts)
+        self.running.clear()
+        if line.batch_side is not None and line.rows:
+            self.refresh_first_use()         # tools and engines built by this line are ready now
+            self.send_discoveries_soon()     # this account's new discoveries leave (at most every SEND_EVERY)
+        self.apply_dropped_covers()          # the images given during the run reach their games now
+        if self.deferred_reconversions and not self.looking_up:
+            waiting, self.deferred_reconversions = self.deferred_reconversions, []
+            for chosen, level in waiting:
+                self.begin_reconvert(chosen, level)
+
+    def announce(self, record):
+        minutes, seconds = divmod(int(record.get('elapsed_seconds') or 0), 60)
+        line = self.tr('batch_finished', total=record.get('requested', 0), succeeded=record.get('succeeded', 0),
+                       failed=record.get('failed', 0), minutes=minutes, seconds=seconds)
+        self.channel.event('log', lines=['', '=' * 72, line, '=' * 72])
+
+    def counts(self):
+        """The indicator's numbers: games running, finished and in the line, and the pause."""
+        line = self.line
+        pending = tasks_running = tasks_done = 0
+        if line is not None:
+            pending = len({self.active[index] for index in line.pending_rows() if index < len(self.active)})
+            # the reconversions on the line, counted with the queue's rows (gui_conversion.update_queue_pill)
+            tasks_running, tasks_done, _ = line.task_counts()
+            pending += line.pending_tasks()
+        pause = self.conversion_pause
+        done = self.finished + tasks_done
+        self.channel.event('counts', running=len(self.running) + tasks_running, done=done, total=done + pending,
+                           paused=pause is not None and pause.active, held=pause is not None and pause.settled(),
+                           converting=self.line is not None, stopping=self.cancel.is_set())
+
+    def op_stop(self, now=False):
+        """« Stop now »: no more games start and the running ones are killed; otherwise the running ones finish."""
+        if self.line is None or self.cancel.is_set():
+            return {'stopped': False}
+        if now:
+            self.stop_now.set()
+        self.cancel.set()
+        if now:
+            from .core import stop_processes
+            stop_processes()
+        self.resume()
+        self.line.wake()
+        self.counts()
+        return {'stopped': True}
+
+    def op_pause(self):
+        if self.line is None or self.cancel.is_set() or self.conversion_pause is not None:
+            return {}
+        from .conversion_pause import Pause
+        self.conversion_pause = Pause()
+        self.conversion_pause.start()
+        self.log(self.tr('paused_log'))
+        self.counts()
+        threading.Thread(target=self.watch_pause, daemon=True, name='retro-recomp-pause').start()
+        return {}
+
+    def watch_pause(self):
+        """« Pausing… » until every conversion waits, then « Paused »: the indicator follows."""
+        while self.conversion_pause is not None:
+            self.counts()
+            if self.conversion_pause is not None and self.conversion_pause.settled():
+                return
+            time.sleep(0.4)
+
+    def op_resume(self):
+        if self.resume() and self.line is not None:
+            self.log(self.tr('resumed_log'))
+        self.counts()
+        return {}
+
+    def resume(self):
+        pause = self.conversion_pause
+        if pause is None:
+            return False
+        try:
+            pause.stop()
+        finally:
+            self.conversion_pause = None
+        return True
+
+    def close(self):
+        """The window closed: a pause never outlives it, a running line stops now."""
+        self.resume()
+        if self.line is not None:
+            self.op_stop(now=True)
+        self.scan_cancel.set()
+        self.lookup_cancel.set()
+        if self.cover_retry is not None:
+            self.cover_retry.cancel()
+        self.online_close()
+        self.front_end_close()
+        self.multiplayer_stop()
+        self.extras_close()
+        server = getattr(self, 'instance_server', None)
+        if server is not None:
+            server.close()
+
+
+# What a run reads besides the machines' own options: the keys of the Tk window's preferences that are not its interface's
+# (gui_common.INTERFACE_PREFERENCES), output, jobs and use_shared_base being taken out before.
+CONVERSION_KEYS = frozenset(('language', 'backend', 'console_scan', 'passes', 'frames', 'use_cover', 'online_cover', 'icon_tags',
+                             'overwrite', 'force'))
+
+
+def memory_layout(profile):
+    """Where a machine keeps the game memory the window lists (Knowledge › Game memory, gui/src/memory.rs reads it): its
+    library folder and its profile's library layout; None when it keeps none the window can summarise."""
+    from .library import library_root
+    layout = profile.library_layout
+    if not (layout and layout.summary_glob):
+        return None
+    return {'folder': str(library_root(profile.id)), 'glob': layout.summary_glob, 'identity': layout.identity,
+            'companion': layout.companion}
+
+
+def _scan_entries(saved):
+    """The per-console scan entries as the window writes them: the standard level is left out (console_scan_preferences)."""
+    entries = {}
+    for console, entry in saved.items():
+        entry = {key: value for key, value in entry.items() if not (key == 'level' and value == 'standard')}
+        if entry:
+            entries[console] = entry
+    return entries
+
+
+def _summary(record):
+    """The fields of a run's record the window shows (the games are already known to it, one by one)."""
+    if record is None:
+        return None
+    return {key: value for key, value in record.items() if key != 'games'}
+
+
+# What a `background` operation's handle() returns: its answer comes later, from its worker.
+LATER = object()
+
+
+def failure_text(exc, language) -> str:
+    if not isinstance(exc, (ValueError, OSError)):
+        traceback.print_exc()
+    return log_text(str(exc) or type(exc).__name__, language)
+
+
+def serve(reader=None, writer=None) -> int:
+    """`RetroRecomp.py bridge`: answer the window until its input closes. Requests run one at a time in order; long work
+    (a scan, a run) goes to workers and answers at once. stdout carries the protocol alone: anything else printed goes to
+    stderr."""
+    if writer is None:
+        out = os.dup(sys.stdout.fileno())
+        os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+        sys.stdout = sys.stderr
+        writer = os.fdopen(out, 'wb', buffering=0)
+    reader = reader or sys.stdin.buffer
+    from .updater import use_installed_tools
+    use_installed_tools()                  # the converter's own portable tools first on PATH: the conversions run here
+    channel = Channel(reader, writer)
+    bridge = Bridge(channel)
+    try:
+        for request in channel.requests():
+            number = request.get('id')
+            if request.get('op') == 'quit':
+                channel.send({'re': number})
+                break
+            try:
+                answer = bridge.handle(request)
+                if answer is not LATER:
+                    channel.send({'re': number, **(answer or {})})
+            except Exception as exc:
+                channel.send({'re': number, 'error': failure_text(exc, bridge.language)})
+    finally:
+        bridge.close()
+    return 0

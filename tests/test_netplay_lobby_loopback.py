@@ -1039,7 +1039,6 @@ class LobbyTierTests(unittest.TestCase):
         shutil.rmtree(out, ignore_errors=True)         # kept only when something above failed
 
 
-
 class RelaunchTests(unittest.TestCase):
     """Session ABI 9 (Arthur, 19 Nov 2026): the host changes a run-changing option in a match. Its game sends RELAUNCH, the match
     ends for both seats (outcome and lobby reason 'relaunch', no save written back) and the room launches it again at once with

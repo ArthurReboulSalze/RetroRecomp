@@ -20,7 +20,6 @@ from pathlib import Path
 import retrorecomp
 from retrorecomp import report_schema
 from retrorecomp.compilation_inputs import INTERFACE_MODULES
-from tools.gui_patching import gui_source
 from retrorecomp.report_schema import (MEASURES, REQUIRED_KEYS, SCHEMA_VERSION, ReportShapeError,
                                        fallback_summary, read_report)
 from retrorecomp.snes_chips import device_entry, device_summary, main_interpreted
@@ -344,22 +343,6 @@ class SummaryParity(unittest.TestCase):
             self.assertEqual(fallback_summary(read_report(report)), fallback_summary(path))
             self.assertEqual(read_report(report), read_report(path))
 
-    def test_the_callers_read_reports_through_the_summary_and_no_longer_replicate_it(self):
-        folder = Path(retrorecomp.__file__).parent
-        expressions = (
-            "main_interpreted(c) for c in report['final_checks']",
-            "device=device_summary(report)",
-            "c.get('audio_interpreted_opcodes', 0) for c in report['final_checks']",
-            "p for p in measured if p is not None",
-            "c.get('interpreter_cycles', 0) for c in report['final_checks']",
-            "reference_vdp_trace_match=report.get('reference_vdp_trace_match')")
-        for module in ('batch.py', 'gui.py'):
-            # gui.py stands for the whole window: gui.py and the gui_*.py modules (docs/ARCHITECTURE.md).
-            source = (gui_source() if module == 'gui.py' else (folder / module).read_text(encoding='utf-8')).replace('"', "'")
-            with self.subTest(module=module):
-                self.assertIn('fallback_summary(report, lenient=True)', source)
-                for expression in expressions:
-                    self.assertNotIn(expression, source)
 
     def test_what_changed_on_purpose_and_what_is_kept(self):
         # Game Boy measured 900 interpreted instructions. The old expression read a key its rows never had
@@ -666,15 +649,6 @@ class OtherProcessorsTests(unittest.TestCase):
         from tools.campaign import fallback_figures, fallback_text
         self.assertIn('i8751: emulated (40 i8751 instructions)', fallback_text(fallback_figures(report)))
 
-    def test_the_queue_says_each_other_processor_and_each_emulated_chip(self):
-        from retrorecomp.gui import Application
-        window = Application.__new__(Application)
-        window.language = 'en'
-        self.assertEqual(window.other_processors({}), [])
-        self.assertEqual(window.other_processors({'other_cpus': {'sub': {'arch': 'm68000', 'interpreted_opcodes': 0}, 'sub2': {'arch': 'sh2', 'interpreted_opcodes': 7}},
-                                                  'emulated_processors': {'i8751': 40, 'V25': None}}),
-                         ['processor 2 (68000) 0 instructions', 'processor 3 (SH-2) 7 instructions',
-                          'i8751 emulated on purpose: 40 instructions', 'V25 emulated on purpose: ? instructions'])
 
     def test_a_released_machine_has_no_such_section(self):
         from retrorecomp.systems import ALL_PROFILES
@@ -907,7 +881,6 @@ class CompiledUnobservedTests(unittest.TestCase):
             row['native_entries'] = 0
         scenario = read_report(data)['cpus'][0]['scenarios'][0]
         self.assertEqual((scenario['native'], scenario['compiled_unobserved']), (0, 1))
-
 
 
 HASH_KEYS = ('cpu_hash', 'ram_hash', 'vram_hash', 'cram_hash', 'vsram_hash', 'vdp_register_hash', 'frame_hash',

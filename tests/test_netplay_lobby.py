@@ -1048,15 +1048,6 @@ class WindowApiTests(unittest.TestCase):
         model.apply({'event': 'launch_refused', 'detail': 'x'})
         self.assertEqual(model.errors[-1]['code'], 'launch_refused')
 
-    def test_the_compiled_games_right_click_hosts_only_where_a_session_is_possible(self):
-        from retrorecomp import i18n
-        from retrorecomp.netplay.lobby_check import session_capable
-        source = (ROOT / 'retrorecomp/compiled_games_view.py').read_text(encoding='utf-8')
-        self.assertIn("self.owner.show_multiplayer(pick=game)", source)
-        self.assertIn("session_capable(single.system)", source)
-        self.assertTrue(session_capable('nes') and session_capable('gg') and not session_capable('scummvm'))
-        for key in ('mp_host_game', 'mp_not_offered'):
-            self.assertIn(key, i18n.UI if hasattr(i18n, 'UI') else (ROOT / 'retrorecomp/i18n.py').read_text(encoding='utf-8'))
 
     def test_close_is_safe_twice_and_from_any_thread(self):
         import threading

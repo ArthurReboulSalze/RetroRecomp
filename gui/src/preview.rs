@@ -1,0 +1,493 @@
+//! The window drawn offscreen at several sizes and scales, into PPM pictures, to look at without opening a window:
+//! `RETRO_RECOMP_PREVIEW=<folder> cargo test preview -- --ignored` (the strings come from the converter, so Python runs).
+
+use super::*;
+use crate::model::Row;
+use std::io::Write as _;
+
+fn strings(root: &std::path::Path, language: &str) -> Strings {
+    let script = "import json,sys; from retrorecomp.ui_bridge import interface_strings; print(json.dumps(interface_strings(sys.argv[1])))";
+    let output = std::process::Command::new("python3").args(["-B", "-c", script, language]).current_dir(root).output().unwrap();
+    let json = Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("strings");
+    let mut strings = Strings::default();
+    strings.set(json.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
+    strings
+}
+
+/// The `options` answer of the services, read with a scratch data folder (never the player's preferences).
+fn options_answer(root: &std::path::Path, language: &str) -> Json {
+    let script = "import json,sys; from retrorecomp.ui_bridge import Bridge\n\
+class C:\n    def event(self,*a,**k): pass\n\
+b = Bridge(C()); b.language = sys.argv[1]; print(json.dumps(b.op_options()))";
+    let data = std::env::temp_dir().join("retro-recomp-preview-data");
+    let output = std::process::Command::new("python3").args(["-B", "-c", script, language]).current_dir(root)
+        .env("RETRO_RECOMP_DATA_DIR", &data).output().unwrap();
+    Json::parse(String::from_utf8_lossy(&output.stdout).trim()).expect("options")
+}
+
+fn row(key: &str, title: &str, system: &str, status: &str, result: &str) -> Row {
+    let mut row = Row::from_json(&Json::parse(&format!(
+        r#"{{"key":"{key}","path":"/roms/{title}.bin","title":"{title}","system":"{system}","size":524288,"video_hint":"ntsc","status":"{status}"}}"#)).unwrap());
+    row.result = Json::parse(result).unwrap_or(Json::Null);
+    row
+}
+
+#[test]
+#[ignore]
+fn preview() {
+    let Some(folder) = std::env::var_os("RETRO_RECOMP_PREVIEW") else { return };
+    let folder = PathBuf::from(folder);
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let language = std::env::var("RETRO_RECOMP_PREVIEW_LANGUAGE").unwrap_or_else(|_| "en".into());
+    let mut ui = Ui::new();
+    ui.strings = strings(&root, &language);
+    ui.language = language.clone();
+    ui.ready = true;
+    ui.version = "1.15.0".into();
+    ui.platform = "Linux version".into();
+    ui.languages = vec![("en".into(), "English".into()), ("fr".into(), "Français".into())];
+    for (id, label, name) in [("sms", "Master System", "Sega Master System"), ("nes", "NES", "Nintendo Entertainment System")] {
+        ui.system_order.push(id.into());
+        ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: name.into(),
+                                              video_modes: vec!["pal".into(), "ntsc".into()], fallback_display: "cycles".into(), session: true, memory: Some(crate::memory::Layout { folder: "/library".into(), glob: "*/compilation.json".into(), grandfolder: false, companion: None }),
+                                              handheld: (false, false) });
+    }
+    ui.queue.rows = vec![
+        row("r0", "Alex Kidd in Miracle World", "sms", "created", r#"{"status":"success","interpreter_cycles":12,"executable":"/x"}"#),
+        row("r1", "A very long title that never fits in its column whatever the width of the window", "nes", "error",
+            r#"{"status":"error","message":"the build failed: a long message from the compiler that goes on and on"}"#),
+        row("r2", "Sonic the Hedgehog", "sms", "converting", ""),
+        row("r3", "Wonder Boy", "sms", "waiting", ""),
+    ];
+    ui.queue.selected.insert("r0".into());
+    ui.converting = true;
+    ui.counts = (1, 2, 4);
+    for index in 0..40 {
+        ui.log.push(&format!("[{index:02}] Converting a game: a line of the log long enough to wrap at the width of the panel, as long ones do."));
+    }
+    let mut text = Text::load(&root.join("assets"), language == "zh").unwrap();
+    let mut icons = Icons::default();
+    ui.discord = std::fs::read(root.join("assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
+    let mut shots: Vec<(&str, i32, i32, f32, bool)> =
+        vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
+             ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
+             ("options-least", 1060, 530, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
+             ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
+             ("games-delete", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
+             ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
+             ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
+             ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
+             ("wall-tv", 1920, 1080, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
+             ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
+             ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
+             ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
+             ("mp-lobby", 1120, 940, 1.0, false), ("mp-lobby-guest", 1120, 940, 1.0, false), ("mp-lobby-least", 1060, 530, 1.0, false),
+             ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
+             ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("credits", 1120, 940, 1.0, false),
+             ("credits-least", 1060, 530, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
+             ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false)];
+    if language != "en" {
+        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "board"
+                                          | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
+    }
+    // RETRO_RECOMP_PREVIEW_ONLY=help,credits: only the pictures whose names start so
+    if let Ok(only) = std::env::var("RETRO_RECOMP_PREVIEW_ONLY") {
+        shots.retain(|shot| only.split(',').any(|start| shot.0.starts_with(start)));
+    }
+    games(&mut ui, &root);
+    let answer = options_answer(&root, &language);
+    for (name, width, height, scale, empty) in shots {
+        if empty {
+            ui.queue.rows.clear();
+            ui.converting = false;
+        }
+        ui.overlay = None;
+        ui.covers = None;
+        ui.board = None;
+        ui.memory = None;
+        if name.starts_with("signed") || name.starts_with("board") {
+            signed_in(&mut ui);
+        }
+        if name.starts_with("board") {
+            ui.board = Some(board(&ui, &root));
+        }
+        if name == "memory" {
+            let mut memory = crate::memory::Memory::default();
+            memory.system = "sms".into();
+            memory.status = "3 games".into();
+            memory.rows = (0..3).map(|index| crate::memory::MemoryRow {
+                title: ["Alex Kidd in Miracle World", "A very long title that never fits in its column whatever the width of the window",
+                        "Wonder Boy"][index].into(), identity: format!("{index:012}"), entries: (index != 1).then_some(1200 + index as i64),
+                kib: 42.5 }).collect();
+            ui.memory = Some(memory);
+        }
+        if name.starts_with("welcome") {
+            ui.log.clear();
+            let mut welcome = crate::welcome::Welcome::new(format!("v{} · {} — Ready", ui.version, ui.platform));
+            let now = Instant::now();
+            let typing = name == "welcome-typing";
+            welcome.shown(true, if typing { now.checked_sub(Duration::from_millis(400)).unwrap_or(now) } else { now });
+            if !typing {
+                welcome.set_news(Some(crate::welcome::News::Message("Retro-Recomp 1.15 is coming: the multiplayer gets an online \
+                    list of rooms, and the front-end a new wheel menu. Thank you for every report sent this month!".split_whitespace().collect::<Vec<_>>().join(" "))), now);
+                welcome.shown(false, now);
+            }
+            ui.log.welcome = Some(welcome);
+        }
+        extras(&mut ui, &root, name);
+        ui.mp = Default::default();
+        ui.visible = false;
+        if name.starts_with("mp-") {
+            multiplayer(&mut ui, name);
+        }
+        ui.wall.open = name.starts_with("wall");
+        if ui.wall.open {
+            front_end(&mut ui, &root, name);
+        }
+        ui.options_open = name.starts_with("options");
+        ui.games.open = name.starts_with("games");
+        if name == "games-covers" {
+            let rows = r#"{"busy":false,"rows":[
+                {"key":"sms/1","title":"Alex Kidd in Miracle World","console":"Sega Master System","kind":"missing","state":"waiting","message":"","current":false,"thumb":null,"can_title":true},
+                {"key":"nes/2","title":"A very long title that never fits in its column whatever the width","console":"NES","kind":"missing","state":"failed","message":"no image found","current":false,"thumb":null,"can_title":true},
+                {"key":"sms/3","title":"Wonder Boy","console":"Sega Master System","kind":"missing","state":"applied","message":"","current":false,"thumb":null,"can_title":true}]}"#;
+            let mut window = crate::covers::CoverWindow::default();
+            window.update(&Json::parse(rows).unwrap());
+            window.titled = Some("nes/2".into());
+            window.typed = "Very long title".into();
+            ui.covers = Some(window);
+        }
+        if ui.options_open {
+            let machine = if name == "options-neogeo" { "ng" } else { "scummvm" };
+            ui.options.load(&answer, &ui.strings, machine);
+            ui.options.statuses.insert("discoveries".into(), ui.strings.t("discoveries_cache_done"));
+            ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":12,"removable_size":3221225472,"kept":1,"kept_size":1048576}"#).unwrap());
+            ui.options.space.insert("store".into(), Json::parse(r#"{"phase":"measured","used":524288000,"free":1073741824,"available":true}"#).unwrap());
+            ui.options.editing = Some(crate::form::Editing { key: "output".into(), cursor: 5, anchor: 12, scroll: 0 });
+            ui.options.scroll = if name == "options-least" { [0, 200, 0] } else { [0; 3] };
+        }
+        let s = Scale(scale);
+        let mut layout = view::layout(&ui, &mut text, s, (width, height));
+        if let Some(wall) = &layout.wall {
+            // as the decoder does: each cover fitted to its slot, and to the chosen size
+            let grid = wall.grid;
+            let bound = (grid.cover_w, grid.cover_h);
+            let grown = ((bound.0 as f32 * crate::wall::FOCUS_GROWTH).round() as i32, (bound.1 as f32 * crate::wall::FOCUS_GROWTH).round() as i32);
+            for cover in ui.wall.covers.images.values_mut() {
+                let source = cover.grown.clone();
+                let scaled = |bound: (i32, i32)| {
+                    let (w, h) = crate::wall::fit((source.width as i32, source.height as i32), bound);
+                    crate::png::resize(&source, w as usize, h as usize)
+                };
+                if cover.bound != bound {
+                    cover.normal = scaled(bound);
+                    cover.grown = scaled(grown);
+                    cover.bound = bound;
+                }
+            }
+            ui.wall.grid = grid;
+            ui.wall.view_h = wall.wall.h;
+            layout = view::layout(&ui, &mut text, s, (width, height));
+        }
+        if name == "games-delete" {
+            let rows = vec![
+                crate::sheet::SheetRow { cells: vec!["Alex Kidd in Miracle World".into()], tick: None, indent: false },
+                crate::sheet::SheetRow { cells: vec!["/home/player/Retro-Recomp/Export/sms/Alex Kidd/Alex Kidd.exe".into()], tick: None, indent: true },
+                crate::sheet::SheetRow { cells: vec!["/home/player/Retro-Recomp/Export/sms/Alex Kidd/report.json".into()], tick: None, indent: true },
+            ];
+            let buttons = vec![
+                Choice { label: ui.tr("delete_game_confirm"), note: String::new(), primary: false, action: Action::None },
+                Choice { label: ui.tr("knowledge_cancel"), note: String::new(), primary: true, action: Action::None },
+            ];
+            let mut sheet = crate::sheet::Sheet::new(ui.tr("delete_game_title"), ui.strings.f("delete_game_question", &[("count", 1usize.into())]),
+                                                     rows, buttons, Action::None);
+            sheet.notes = vec![(ui.tr("delete_game_trash"), crate::sheet::Tone::Muted)];
+            sheet.check = Some((ui.strings.f("delete_game_saves", &[("count", 2usize.into())]), false, true));
+            sheet.after = vec![(ui.tr("delete_game_kept"), crate::sheet::Tone::Muted)];
+            ui.overlay = Some(Overlay::Sheet(sheet));
+        }
+        if name == "menu" {
+            let items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None }, Item::Separator,
+                             Item::Cascade { label: ui.tr("video_timing"), enabled: true, items: vec![
+                                 Item::Radio { label: ui.tr("auto"), checked: true, enabled: true, action: Action::None }] },
+                             Item::Command { label: ui.tr("open_conversion_log"), enabled: false, action: Action::None }];
+            ui.overlay = Some(Overlay::Menu(Menu::new((600, 300), items)));
+        }
+        let mut pixels = vec![0u32; (width * height) as usize];
+        let mut canvas = Canvas::new(&mut pixels, width, height);
+        let pal = ui.pal;
+        let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s };
+        view::paint(&mut ui, &layout, &mut paint);
+        let started = Instant::now();
+        for _ in 0..10 {
+            view::paint(&mut ui, &layout, &mut paint);
+        }
+        eprintln!("{name}: {:.1} ms a frame", started.elapsed().as_secs_f64() * 100.0);
+        let mut file = std::fs::File::create(folder.join(format!("{name}-{language}.ppm"))).unwrap();
+        write!(file, "P6\n{width} {height}\n255\n").unwrap();
+        let bytes: Vec<u8> = pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect();
+        file.write_all(&bytes).unwrap();
+    }
+}
+
+/// A collection to show: every status, a favourite, levels, a selected game with its card.
+fn games(ui: &mut Ui, root: &std::path::Path) {
+    let records = [
+        ("Alex Kidd in Miracle World", "sms", "covered", "thorough", 0, true),
+        ("A very long title that never fits in its column whatever the width of the window", "nes", "fallback", "standard", 2, false),
+        ("Sonic the Hedgehog", "sms", "new_hints", "extended", 5, false),
+        ("Wonder Boy", "sms", "no_hints", "standard", 0, false),
+        ("Metroid", "nes", "missing", "", 0, false),
+        ("Zelda", "nes", "changed", "standard", 1, true),
+    ];
+    ui.games.list = records.iter().enumerate().map(|(index, &(title, system, status, level, hints, favorite))| crate::games::Game {
+        key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
+        identity: format!("{index:064}"), title: title.into(), level: level.into(), version: "1.14.2".into(),
+        compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
+        reportless: index == 3, rebuilt: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
+    }).collect();
+    ui.games.loaded = true;
+    ui.games.selected.insert("/export/0".into());
+    ui.games.card.key = Some("/export/0".into());
+    ui.games.card.metadata = Json::parse(r#"{"release":"1986","developer":"Sega","publisher":"Sega","genre":"Platform","players":"1",
+        "description":"Alex sets off to rescue the kingdom of Radaxian, punching rocks and playing rock-paper-scissors with its bosses.",
+        "provider":"Wikipedia","language":"en","license":"CC BY-SA 4.0"}"#).unwrap();
+    ui.games.card.cover = std::fs::read(root.join("assets/Retro-Recomp-icon-128.png")).ok().and_then(|file| crate::png::decode(&file));
+    ui.games.log_line("[sms] Wonder Boy : Converted (98 % native)");
+    ui.games.log_line("[nes] Metroid : ROM not found");
+    let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);
+    ui.games.refilter(strings, systems, order);
+}
+
+/// The front-end on the collection: a few covers, the others without, the chosen game, a pad.
+fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
+    use crate::wall::{Cover, MenuRow, WAct, WallMenu};
+    // more games on the Master System, so the wall scrolls
+    let base = ui.games.list.len();
+    for index in 0..14 {
+        let mut game = ui.games.list[0].clone();
+        game.key = format!("/export/extra{index}");
+        game.title = format!("Extra game number {index} with a title long enough to be cut");
+        game.favorite = index % 5 == 0;
+        ui.games.list.push(game);
+    }
+    let names = ui.systems.iter().map(|(id, system)| (id.clone(), system.name.clone())).collect();
+    let order = ui.system_order.clone();
+    let wall = &mut ui.wall;
+    wall.fullscreen = name == "wall-tv";
+    wall.memory.order = "title".into();
+    wall.search_open = name == "wall-search";
+    wall.editing = name == "wall-search";
+    wall.query = if wall.editing { "alex".into() } else { String::new() };
+    wall.build_shelves(&ui.games.list, &order, &names, "Favourites", "Search");
+    wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else { "sms" });
+    wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
+    wall.focus = 1.min(wall.games.len().saturating_sub(1));
+    wall.pad = name != "wall";
+    wall.facts.insert(ui.games.list[wall.games[wall.focus]].key.clone(), vec!["1986".into(), "Sega".into()]);
+    let picture = std::fs::read(root.join("assets/Retro-Recomp-icon-256.png")).ok().and_then(|file| crate::png::decode(&file));
+    for (position, &at) in wall.games.iter().enumerate() {
+        let key = ui.games.list[at].key.clone();
+        if position % 3 == 2 {
+            wall.covers.paths.insert(key, None);
+        } else if let Some(picture) = &picture {
+            wall.covers.paths.insert(key.clone(), Some(String::new()));
+            let _ = base;
+            wall.covers.keep(key, Cover { normal: picture.clone(), grown: picture.clone(), bound: (-1, -1) });
+        }
+    }
+    wall.selected.clear();
+    if name == "wall-menu" {
+        let rows = ["Play", "Choose box art…", "Refresh the box art", "Search box art online", "Search box art by title…",
+                    "Search the missing box art (4)", "Apply this cover to the game", "Add to favourites", "Host a multiplayer room",
+                    "Search a title", "Sort: by title", "Full screen", "Open folder", "[ ] Custom settings", "Reconvert", "Leave", "Quit"];
+        let rows = rows.iter().enumerate().map(|(index, label)| MenuRow { label: label.to_string(), enabled: index != 8,
+            act: WAct::Nothing, note: (index == 3).then(|| "Only the front-end shows it; the game keeps its icon.".to_string()) }).collect();
+        let mut menu = WallMenu::new("Alex Kidd in Miracle World".into(), rows, 3, false);
+        menu.visible = 15;
+        wall.menu = Some(menu);
+    } else if name == "wall-question" {
+        let rows = vec![MenuRow { label: "Yes".into(), enabled: true, act: WAct::Nothing, note: None },
+                        MenuRow { label: "No".into(), enabled: true, act: WAct::Nothing, note: None }];
+        wall.menu = Some(WallMenu::new("Leave the front-end?".into(), rows, 0, true));
+    } else {
+        wall.menu = None;
+    }
+}
+
+/// A signed-in player with a band, a sparkling name, a badge and a pin.
+fn signed_in(ui: &mut Ui) {
+    let view = Json::parse(r##"{"available":true,"signed":true,"email":"player@example.org","name":"Pixelwitch","chosen":true,
+        "title":{"en":"Cartridge archaeologist"},"rank":12,"total":48210,"pending":3,"coins":1250,
+        "looks":{"name_style":{"style":"sparkle","colors":["#f2c94c","#fff6d5"]},"header_theme":{"theme":"night"},
+                 "badges":[{"id":"sms","label":"SMS","color":"#e04040"}],"top":["sms"],
+                 "pin":{"pixels":[".aa.","abba","abba",".aa."],"palette":{"a":"#f2c94c","b":"#ffffff"}}}}"##).unwrap();
+    ui.player.take(&view);
+}
+
+/// A leaderboard of 30 players, the one signed in among them, out of view.
+fn board(ui: &Ui, root: &std::path::Path) -> crate::board::Board {
+    let mut board = crate::board::Board::new(&root.join("assets"));
+    board.ticket = 1;
+    board.signed = true;
+    board.mine = Some("Pixelwitch".into());
+    let names = ["Mega Collector", "A player whose pseudonym goes on and on", "Retro Fan", "Pixelwitch"];
+    let entries: Vec<String> = (0..30).map(|index| {
+        let name = if index == 24 { names[3].to_string() } else if index < 3 { names[index].to_string() } else { format!("Player {index}") };
+        let looks = match index {
+            0 => r##"{"name_style":{"style":"gold"},"badges":[{"id":"nes","label":"NES","color":"#c03030"}],"top":["nes"],"hover":{"effect":"spin"}}"##,
+            1 => r##"{"name_style":{"style":"gradient","colors":["#ff6ec7","#7aa2ff"]},"pin":{"pixels":["aa","aa"],"palette":{"a":"#7aa2ff"}}}"##,
+            _ => "{}",
+        };
+        format!(r#"{{"rank":{},"name":"{name}","total":{},"games":{},"shared":{},"counts":{{"gold":{},"platinum":{},"diamond":{}}},
+            "title":{{"en":"{}"}},"looks":{looks}}}"#, index + 1, 900_000 / (index + 1), 40 - index, index % 5 != 3, 30 - index, index % 7, index % 3,
+            if index < 3 { "Cartridge archaeologist" } else { "" })
+    }).collect();
+    let event = Json::parse(&format!(r#"{{"ticket":1,"kind":"board","entries":[{}],"you":{{"rank":25,"total":36000}}}}"#, entries.join(","))).unwrap();
+    board.take(&event, &ui.strings, &ui.language);
+    board.settle();
+    board
+}
+
+/// The Multiplayer window as each shot shows it: its pages, a host's and a guest's room, the details, the call dialog.
+fn multiplayer(ui: &mut Ui, name: &str) {
+    use crate::mp::{Address, MpGame, Page, Tone};
+    ui.visible = true;
+    ui.nearby_count = 3;
+    let mp = &mut ui.mp;
+    mp.open = true;
+    mp.loaded = true;
+    mp.internet_ready = true;
+    mp.internet_warning = true;
+    mp.default_port = "47620".into();
+    mp.examples = ("RR1-192.168.1.20-47620-AAECAwQFBgcICQoLDA0ODw".into(), "AAECA-wQFBg-cICQo".into());
+    mp.sharing = "per_player".into();
+    mp.keep_open = true;
+    mp.games = vec![MpGame { key: "sms/1".into(), title: "Alex Kidd in Miracle World".into(), system: "sms".into(), stale: false },
+                    MpGame { key: "nes/2".into(), title: "Contra".into(), system: "nes".into(), stale: true }];
+    mp.consoles = vec!["nes".into(), "sms".into()];
+    mp.host_console = "sms".into();
+    mp.host_game = Some("sms/1".into());
+    mp.addresses = vec![Address { address: "192.168.1.20".into(), adapter: "Ethernet".into(), kind: String::new() },
+                        Address { address: "10.42.0.1".into(), adapter: "Wi-Fi".into(), kind: "hotspot".into() }];
+    mp.page = match name {
+        "mp-entry" | "mp-warn" => Page::Entry,
+        "mp-host" | "mp-host-least" => Page::Host,
+        "mp-join" => Page::Join,
+        "mp-nearby" => Page::Nearby,
+        "mp-online" => Page::Online,
+        _ => Page::Lobby,
+    };
+    if name == "mp-warn" || name == "mp-online" || name == "mp-host-least" {
+        mp.internet = true;
+        mp.confirmed = name != "mp-warn";
+    }
+    if name == "mp-host-least" {
+        mp.public_open = true;
+        mp.host_status = ("The room could not open: this port cannot be used: choose another".into(), Tone::Error);
+    }
+    if name == "mp-join" {
+        mp.join_by_key = false;
+        mp.join_address = "192.168.1.20".into();
+        mp.join_port = "47620".into();
+        mp.join_code = "AAECA-wQFBg-cICQo".into();
+        mp.join_status = ("Could not join the room: no answer from the host".into(), Tone::Error);
+        mp.firewall_note = true;
+    }
+    if name == "mp-nearby" {
+        mp.near = vec![crate::mp::Near { address: "192.168.1.31".into(), name: "Lucas".into(), state: 0, ..Default::default() },
+                       crate::mp::Near { address: "192.168.1.44".into(), name: "Camille".into(), state: 1, machine: "nes".into(), taken: 1, seats: 2 }];
+        mp.near_status = ("Calling Lucas…".into(), Tone::Muted);
+        mp.call_dialog = Some(crate::mp::CallDialog { address: "192.168.1.31".into(), name: "Lucas".into(), hosting: true,
+                                                      console: "sms".into(), game: Some("sms/1".into()) });
+    }
+    if name == "mp-online" {
+        let room = |game: &str, host: &str, ping: Option<i64>, mine: bool| crate::mp::OnlineRoom {
+            room: format!("{game}-{host}"), system: "nes".into(), game: game.into(), seats: 2, taken: 1, mode: "rollback".into(),
+            host: host.into(), state: "lobby".into(), public: ping.is_some(), ping, watching: 0, spectators: 2, age: 30.0,
+            play: true, watch: ping.is_some(), mine,
+        };
+        mp.online = crate::mp::OnlineList { rooms: vec![room("Contra", "Lucas", Some(38), true), room("Double Dragon II", "", None, false)],
+                                            loaded: true, ..Default::default() };
+    }
+    if mp.page == Page::Lobby {
+        let guest = name == "mp-lobby-guest";
+        mp.role = Some(if guest { "guest" } else { "host" }.into());
+        mp.lobby_console = "nes".into();
+        mp.lobby_key = Some("nes/2".into());
+        mp.room_internet = !guest;
+        let player = |seat: i64, guest: i64, name: &str, ready: bool, check: &str| crate::mp::Player {
+            seat, guest, name: name.into(), ready, check: check.into(), role: "none".into(), asked: "none".into(), ..Default::default()
+        };
+        let mut camille = player(2, 5, "Camille", false, "other");
+        camille.reasons = vec!["engine".into(), "options".into()];
+        camille.differs = vec![crate::mp::Differ { label: "mp_option_standard".into(), label_is_key: true, name: "standard".into(),
+                                                   here: Json::Str("ntsc".into()), there: Json::Str("pal".into()) }];
+        mp.room = Some(crate::mp::Room {
+            room: if guest { "joined" } else { "open" }.into(), phase: "lobby".into(), me: Some(if guest { 3 } else { 0 }), seats_max: 2,
+            sharing: "per_player".into(), selection: 1,
+            players: vec![player(0, 0, "Arthur", false, "none"), player(1, 3, "Lucas", guest, "same"), camille],
+            game: Some(crate::mp::GameInfo { title: "Contra".into(), machine: "nes".into(), gun_mode: "none".into(), ..Default::default() }),
+            address: Some(("192.168.1.20".into(), 47620)), internet: !guest,
+            invitation: "RR2-7H3QK-M9XPA-2ZD4R-K8W3N-QTV6E-5JH2A-YB7CD".into(), code: "7H3QK-M9XPA-2ZD4R".into(),
+            public: (!guest).then(|| "203.0.113.7".into()), reach: (!guest).then(|| "upnp".into()), firewall: None,
+            back: Some(("1".into(), "ended".into())), late: crate::mp::Late { offered: true, most_watchers: 2, ..Default::default() },
+            ..Default::default()
+        });
+        mp.link = crate::mp::Link { tier: Some("rollback".into()), prediction: Some(2.0), path: Some("lan".into()), ..Default::default() };
+        mp.publish.reason = "mp_publish_need_account".into();
+        mp.publish.watch = true;
+        mp.chat = vec![crate::mp::ChatLine { name: Some("Lucas".into()), text: "Ready when you are! This line is long enough to wrap in the chat box at its width.".into() },
+                       crate::mp::ChatLine { name: None, text: "The match ended.".into() },
+                       crate::mp::ChatLine { name: Some("Arthur".into()), text: "Go".into() }];
+        mp.chat_to_end();
+        mp.details_open = name == "mp-details";
+    }
+}
+
+/// Help, the credits and the other panels, as the window shows them.
+fn extras(ui: &mut Ui, root: &std::path::Path, name: &str) {
+    use crate::extras::*;
+    use crate::extras_app::Panel;
+    ui.extras.panels.clear();
+    let panel = match name {
+        "help" | "help-least" | "help-hidpi" => Panel::Help(crate::help::Help::default()),
+        "credits" | "credits-least" => {
+            let mut credits = crate::credits::Credits::new("full");
+            credits.title = "Night Vector".into();
+            credits.status = "playing".into();
+            credits.values = vec![0.0, 3.0, 17.0, 0.0, 40.0, 22.0, 60.0, 8.0, 12000.0, 9000.0];
+            Panel::Credits(Box::new(credits))
+        }
+        "notices" => {
+            let mut notices = Notices::open(root);
+            notices.choose(1);
+            Panel::Notices(notices)
+        }
+        "notes" => Panel::Notes(Notes {
+            question: "Retro-Recomp 1.16.0 is available (42.5 MB). Download it and restart?".into(),
+            view: TextView::new("1.16.0\n\n- The Rust window replaces the Tk one.\n- Faster scans.\n".repeat(12), false), hits: Default::default(),
+        }),
+        "report" | "report-least" => {
+            let mut memo = Memo::focused();
+            memo.insert("The game starts, then the screen stays black after the title. It happens every time I press Start on the second level.");
+            Panel::Report(Report {
+                kind: "conversion".into(), key: Some("r1".into()), game: None, log: String::new(),
+                facts: ReportFacts { title: "Alex Kidd in Miracle World".into(), console: "Sega Master System".into(),
+                                     error: "the build failed:\nundefined reference to `sms_bank'\nld returned 1\nmake: *** [all] Error 1\nmore".into(),
+                                     log_kib: 12.4, has_log: true, details: 14, required: false },
+                preview: Some(TextView::new("game: {\"system\": \"sms\"}\n\nerror:\nthe build failed".into(), true)),
+                showing: name == "report", memo, sending: false, hits: Default::default(),
+            })
+        }
+        "progress" => {
+            let mut progress = Progress::new(ui.tr("tools_title"), ui.strings.f("tools_step_download", &[("name", "LLVM MinGW".into())]));
+            progress.share = Some(0.42);
+            progress.detail = "42.0 / 100.0 MB".into();
+            progress.note = "The first conversion takes longer: the shared pieces are built once.".into();
+            Panel::Progress(progress)
+        }
+        _ => return,
+    };
+    ui.extras.panels.push(panel);
+}

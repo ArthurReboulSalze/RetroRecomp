@@ -288,20 +288,6 @@ class PassTests(unittest.TestCase):
                 self.assertTrue(guest.open_room())
             self.assertEqual(made[-1], expected)
 
-    def test_sign_out_withdraws_before_the_token_goes(self):
-        """F3: gui_account.sign_out runs the published room's withdraw first, then online.sign_out."""
-        from types import SimpleNamespace
-        from unittest.mock import patch
-        from retrorecomp import gui_account
-        order = []
-        app = SimpleNamespace(busy=False, updating=False, app=None, tr=lambda key, **values: key,
-                              multiplayer_signing_out=lambda: (lambda: order.append('withdraw')),
-                              knowledge_task=lambda work, key: work())
-        with patch.object(gui_account.messagebox, 'askyesno', return_value=True), \
-                patch.object(gui_account.online, 'sign_out', lambda: order.append('sign_out')), \
-                patch.object(gui_account.online, 'account', lambda: {'email': ''}):
-            gui_account.AccountMixin.sign_out(app)
-        self.assertEqual(order, ['withdraw', 'sign_out'])
 
     def test_let_in_during_a_match_is_the_hosts_invite(self):
         room = lobbies.HostLobby('Arthur', 4)

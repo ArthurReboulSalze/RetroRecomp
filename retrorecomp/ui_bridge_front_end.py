@@ -1,0 +1,204 @@
+"""The front-end's services for the Rust interface (ui_bridge.py): what it remembers (front_end.Memory), the covers of its wall,
+the box-art searches it asks for, the facts of a game's saved card, and the gamepad. No interface here: the wall, its strip,
+its menus, its on-screen keyboard and every sentence it shows live in Rust (gui/src/wall*.rs); the rules are the Tk view's
+(front_end_view.py), whose logic stays shared in front_end.py.
+
+Covers cross as PNG files (ui_bridge_games.thumbnail), one `wall_cover` event each, read by a single worker in the order the
+window asks (the covers on screen first); a new request replaces what was still waiting. Box-art searches run one at a time
+(`wall_find`): the window keeps the queue of the ones waiting. The gamepad is read by a thread of its own every 40 ms while
+the front-end shows (`pad`): front_end.GridPad turns the pads' state into events, and the window says when they must not act
+(`pad_enable`: another window in front, a game running)."""
+from __future__ import annotations
+
+import threading
+import time
+
+from .ui_bridge_games import thumbnail
+
+PAD_EVERY = 0.04
+
+
+class FrontEndServices:
+    """Mixin of ui_bridge.Bridge: the front-end's memory, its covers, the searches of box art and the gamepad."""
+
+    def front_end_setup(self):
+        self.wall_lock = threading.Condition()
+        self.wall_wanted = []               # the keys still to read, in the window's order
+        self.wall_thread = None
+        self.wall_finding = False
+        self.wall_stop = threading.Event()
+        self.pad_thread = None
+        self.pad_on = threading.Event()     # the pads act (the window is in front, no game runs)
+        self.pad_closing = threading.Event()
+        self.front_end_cards = None
+        self.pad_controller = None
+
+    def played_memory(self):
+        """The front-end's memory (front_end.Memory), shared by the wall and every launch of a compiled game."""
+        memory = getattr(self, 'front_end_memory', None)
+        if memory is None:
+            from .front_end import Memory
+            memory = self.front_end_memory = Memory()
+        return memory
+
+    def wall_cards(self):
+        if self.front_end_cards is None:
+            from .game_details import Cards
+            self.front_end_cards = Cards()
+        return self.front_end_cards
+
+    # --- what the front-end remembers --------------------------------------------------------------------------------
+    def op_front_end(self):
+        """The memory (console shown, order, covers per row, when each game was last played) and the preferences the wall
+        follows: the actions menu's style and whether a missing cover is searched online when refreshed."""
+        memory = self.played_memory()
+        return {'console': memory.console, 'order': memory.order, 'columns': dict(memory.columns),
+                'played': dict(memory.played), 'menu': 'list' if self.saved.get('front_end_menu') == 'list' else 'wheel',
+                'online_cover': bool(self.saved.get('online_cover', True))}
+
+    def op_front_end_save(self, console=None, order=None, columns=None):
+        """The console shown, the order or a console's covers per row changed (front_end.Memory checks nothing more: the
+        window's values are its own, within MIN_COLUMNS..MAX_COLUMNS)."""
+        from .front_end import MAX_COLUMNS, MIN_COLUMNS, ORDERS
+        memory = self.played_memory()
+        if isinstance(console, str) and console:
+            memory.console = console[:24]
+        if order in ORDERS:
+            memory.order = order
+        if isinstance(columns, dict):
+            for system, count in columns.items():
+                if isinstance(system, str) and type(count) is int and MIN_COLUMNS <= count <= MAX_COLUMNS:
+                    memory.columns[system[:24]] = count
+        memory.save()
+        return {}
+
+    # --- the wall's covers ---------------------------------------------------------------------------------------------
+    def op_wall_covers(self, keys):
+        """Read the saved cover of each game (Cards.cached_cover: nothing searched, nothing read from the executable), in
+        this order, replacing the keys still waiting: a `wall_cover` event each, its PNG or none."""
+        with self.wall_lock:
+            self.wall_wanted = [key for key in keys if isinstance(key, str)]
+            self.wall_lock.notify()
+            if self.wall_thread is None:
+                self.wall_thread = threading.Thread(target=self.wall_reader, daemon=True, name='retro-recomp-wall')
+                self.wall_thread.start()
+        return {}
+
+    def wall_reader(self):
+        while True:
+            with self.wall_lock:
+                while not self.wall_wanted and not self.wall_stop.is_set():
+                    self.wall_lock.wait()
+                if self.wall_stop.is_set():
+                    return
+                key = self.wall_wanted.pop(0)
+            game = self.compiled_inventory.games.get(key)
+            path = None
+            if game is not None:
+                try:
+                    path = thumbnail(self.wall_cards().cached_cover(game))
+                except Exception:
+                    path = None
+            self.channel.event('wall_cover', key=key, path=path)
+
+    def op_wall_find(self, keys, typed=''):
+        """Search the box art of these games online (Cards.online_cover), one after the other: `wall_found` after each,
+        with the count, and when GitHub's hourly limit returns once it is spent (HH:MM, local time). One search at a time:
+        the window waits for the last event (done == total) before it asks the next."""
+        games = [game for game in (self.compiled_inventory.games.get(key) for key in keys) if game is not None]
+        if self.wall_finding or not games:
+            return {'started': False}
+        self.wall_finding = True
+        cards, stop, typed = self.wall_cards(), self.wall_stop, str(typed or '')[:120]
+
+        def worker():
+            from .front_end_common import search_limit_returns
+            found = 0
+            try:
+                for done, game in enumerate(games, 1):
+                    if stop.is_set():
+                        return
+                    try:
+                        payload = cards.online_cover(game, typed) if typed else cards.online_cover(game)
+                    except Exception:
+                        payload = None
+                    found += bool(payload)
+                    limit = None
+                    if done == len(games) or not payload:
+                        try:
+                            returns = search_limit_returns()
+                        except Exception:
+                            returns = None
+                        limit = time.strftime('%H:%M', time.localtime(returns)) if returns else None
+                    self.channel.event('wall_found', key=game.key, path=thumbnail(payload) if payload else None,
+                                       done=done, total=len(games), found=found, limit=limit)
+            finally:
+                self.wall_finding = False
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-wall-find').start()
+        return {'started': True}
+
+    def op_wall_facts(self, key, language):
+        """The year and developer of a game's saved card (Compiled Games' « Fetch details »), for the details line."""
+        game = self.compiled_inventory.games.get(key)
+        if game is None:
+            return {'facts': []}
+        try:
+            data = self.wall_cards().metadata(game, language)
+        except (OSError, ValueError):
+            return {'facts': []}
+        release = str(data.get('release') or '')[:4]
+        return {'facts': [value for value in (release if release.isdigit() else '', str(data.get('developer') or ''))
+                          if value]}
+
+    # --- the gamepad ---------------------------------------------------------------------------------------------------
+    def op_pad(self, on):
+        """Read the pads while the front-end shows (`on`), or stop. `available`: the gamepad library opened."""
+        if not on:
+            self.pad_closing.set()
+            self.pad_on.clear()
+            return {'available': False}
+        if self.pad_thread is not None and self.pad_thread.is_alive():
+            return {'available': True}
+        from .paths import PAD_LIGHTS
+        from .player_gamepad import Controller
+        light = self.saved.get('pad_light')
+        try:
+            controller = Controller(light=light if light in PAD_LIGHTS else 'orange')
+        except (OSError, AttributeError):
+            return {'available': False}
+        self.pad_closing.clear()
+        self.pad_thread = threading.Thread(target=self.pad_reader, args=(controller,), daemon=True, name='retro-recomp-pad')
+        self.pad_thread.start()
+        return {'available': True}
+
+    def op_pad_enable(self, on):
+        """The pads act (True) or wait (False: another window in front, a game running, a dialog of the system)."""
+        (self.pad_on.set if on else self.pad_on.clear)()
+        return {}
+
+    def pad_reader(self, controller):
+        from .front_end import GridPad
+        pad = GridPad()
+        self.pad_controller = controller
+        try:
+            while not self.pad_closing.is_set():
+                try:
+                    events = pad.update(controller.poll(), time.monotonic(), self.pad_on.is_set())
+                except OSError:
+                    self.channel.event('pad_lost')
+                    return
+                for event in events:
+                    if isinstance(event, tuple):
+                        self.channel.event('pad', button='move', dx=event[1], dy=event[2])
+                    else:
+                        self.channel.event('pad', button=event, dx=0, dy=0)
+                self.pad_closing.wait(PAD_EVERY)
+        finally:
+            self.pad_controller = None
+            controller.close()
+
+    def front_end_close(self):
+        self.wall_stop.set()
+        self.pad_closing.set()
+        with self.wall_lock:
+            self.wall_lock.notify_all()

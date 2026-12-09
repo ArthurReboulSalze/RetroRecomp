@@ -1,0 +1,671 @@
+"""The bridge's services for the rest of the window (ui_bridge.py): the FAQ's address, the credits' music, the updates of the converter and of the shared base, the build tools a first conversion needs, problem
+reports, the time estimates, ROM patches and the firmware search of a folder. No interface here: the window draws and words
+everything (gui/src/extras*.rs), and opens its own links and the licences itself (gui/src/local.rs); this mixin reads, checks, downloads and sends with the converter's own modules."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+import threading
+import time
+import webbrowser
+
+from . import online
+from .gui_common import FAQ_FALLBACK_URL, SENDING_AVAILABLE, UPDATE_CHECK_EVERY, base_is_newer, update_error_text
+from .i18n import STRINGS, log_text
+from .paths import program
+from .ui_bridge_online import background
+
+MUSIC_EVERY = 0.05          # seconds between two `music` events while the credits play
+CLOCK_EVERY = 1.0           # seconds between two `clock` events while a line runs
+# What core.dependencies says while it builds the shared pieces (French log keys), as the window's step keys.
+DEPENDENCY_STEPS = {'Téléchargement de smsggrecomp…': 'deps_step_engine', 'Téléchargement de SDL…': 'deps_step_sdl_fetch',
+                    'Mise à jour de smsggrecomp vers la version épinglée…': 'deps_step_engine_update',
+                    'Mise à jour de SDL vers la version épinglée…': 'deps_step_sdl_update',
+                    'Compilation du traducteur Z80 → C…': 'deps_step_translator',
+                    'Compilation de SDL2 statique (première utilisation)…': 'deps_step_sdl',
+                    'Compilation de SDL2 statique (nouveaux réglages)…': 'deps_step_sdl_again'}
+
+
+def shared_pieces_unreachable(error: str) -> bool:
+    """Whether core.dependencies stopped because Git could not reach a pinned source (128 is how Git ends on a fatal error)."""
+    return error.startswith(('Commande interrompue (128)', 'Impossible de récupérer'))
+
+
+def update_fields(update) -> dict | None:
+    """What the window shows of a software update."""
+    if update is None:
+        return None
+    return {'version': update.version, 'size': update.size, 'notes': update.notes, 'page': update.page}
+
+
+class ExtrasServices:
+    """Help, the credits, updates, build tools, reports, estimates, patches and the firmware search, for the Bridge."""
+
+    def extras_setup(self):
+        self.music = None                    # the credits' MusicPlayer while they are open
+        self.music_session = None
+        self.music_stop = threading.Event()
+        self.update_found = None             # the software Update the last look found (offered, then downloaded)
+        self.updating = False
+        self.first_use_state = None          # what a first conversion would still download or build (refresh_first_use)
+        self.job_started: dict[str, float] = {}
+        self.batch_started = None
+        self.batch_estimate = None
+        self.clock_generation = 0
+        self.firmware_cancel = threading.Event()
+        self.firmware_lines = []
+        self.patching = False
+        self.tools_running = False
+
+    # --- the FAQ ----------------------------------------------------------------------------------------------------------
+    @background
+    def op_open_faq(self):
+        """The FAQ in the interface language when the site's page answers (a quick look), else docs/FAQ.md on GitHub."""
+        address, target = online.site_page('faq', self.language), FAQ_FALLBACK_URL
+        if address:
+            try:
+                import urllib.request
+                request = urllib.request.Request(address, method='HEAD', headers={'User-Agent': 'Retro-Recomp'})
+                with urllib.request.urlopen(request, timeout=4) as answer:
+                    if answer.status == 200:
+                        target = address
+            except Exception:
+                pass
+        webbrowser.open_new_tab(target)
+        return {}
+
+    # --- the credits ---------------------------------------------------------------------------------------------------
+    def op_music_open(self):
+        """The credits opened: a track starts (credits_music.py) and `music` events say where it stands until music_close."""
+        from .credits_music import MusicSession
+        self.op_music_close()
+        if self.music_session is None:
+            self.music_session = MusicSession()
+        player = self.music = self.music_session.open()
+        stop = self.music_stop = threading.Event()
+
+        def tell():
+            last = None
+            while not stop.wait(MUSIC_EVERY):
+                values = list(player.values)
+                state = (player.status, values)
+                if state != last:
+                    last = state
+                    self.channel.event('music', status=player.status, values=values)
+        threading.Thread(target=tell, daemon=True, name='retro-recomp-music').start()
+        return {'title': player.title, 'muted': player.muted, 'effects': self.music_session.effects}
+
+    def op_music_mute(self, muted):
+        if self.music is not None:
+            self.music.muted = bool(muted)
+            self.music_session.set_muted(bool(muted))
+        return {}
+
+    def op_music_effects(self, stage):
+        if self.music_session is not None and stage in ('full', 'light', 'minimal'):
+            self.music_session.set_effects(stage)
+        return {}
+
+    def op_music_close(self):
+        self.music_stop.set()
+        if self.music is not None:
+            self.music.close()
+            self.music = None
+        return {}
+
+    # --- updates -------------------------------------------------------------------------------------------------------
+    def look_at_base(self, force=False):
+        """The base check (the site's manifest only), None when it cannot be made."""
+        check = getattr(online, 'check_base', None)
+        if check is None:
+            return None
+        try:
+            info = check(force=True) if force else check()
+        except Exception:
+            return None
+        return info if isinstance(info, dict) and not info.get('error') else None
+
+    def startup_update_due(self, now=None):
+        if self.saved.get('startup_update_check', True) is False:
+            return False
+        now = time.time() if now is None else now
+        last = self.saved.get('last_update_check')
+        return not isinstance(last, (int, float)) or last > now or now - last >= UPDATE_CHECK_EVERY
+
+    @background
+    def op_update_look(self, startup=False):
+        """Look for a new converter and a new shared base. At start (`startup`) only when the option asks and the last look is
+        old enough, and silently: a side that cannot be reached is `known: false`. A click looks at once, and says why the
+        software side could not be read (`error`)."""
+        if startup and not self.startup_update_due():
+            return {'looked': False}
+        from .updater import check_for_update
+        software, software_known, error = None, False, None
+        try:
+            software, software_known = check_for_update(), True
+        except Exception as exc:
+            error = update_error_text(exc, self.language)
+        base = self.look_at_base(force=not startup)
+        if software_known or base is not None:
+            self.set_preferences({'last_update_check': time.time()})
+        self.update_found = software if software_known else self.update_found
+        news = base if base is not None and base_is_newer(base) else None
+        return {'looked': True, 'software_known': software_known, 'software': update_fields(software),
+                'base_known': base is not None, 'base': {'latest': news['latest']} if news else None,
+                'error': error if startup is False and not software_known else None,
+                'frozen': bool(getattr(sys, 'frozen', False))}
+
+    @background
+    def op_update_base(self):
+        """Bring the shared base up to date (online.update_base); the log line and, on a failure, its sentence."""
+        self.updating = True
+        try:
+            if getattr(online, 'update_base', None) is None:
+                result = {'error': 'offline'}
+            else:
+                try:
+                    result = self.update_base_told()
+                except Exception as exc:
+                    result = {'error': str(exc) or type(exc).__name__}
+        finally:
+            self.updating = False
+        if result.get('error'):
+            from . import shared_batch
+            problem = shared_batch.update_problem(result, self.tr) or result['error']
+            text = self.tr('base_update_error', error=problem)
+            self.log(text)
+            return {'error': text}
+        self.log(self.base_update_line(result))
+        version = result.get('version')
+        current = result.get('previous') == version and not result.get('downloaded_bytes')
+        return {'version': version, 'current': current,
+                'size': self.byte_size(result.get('downloaded_bytes', 0)) if result.get('source') else None}
+
+    @background
+    def op_update_download(self):
+        """Download the update the last look found and start the helper that replaces this converter; the window closes
+        when this answers `started`. Only a frozen converter updates itself."""
+        from .updater import discard_update, prepare_update, start_update_helper
+        update = self.update_found
+        if update is None or not getattr(sys, 'frozen', False):
+            raise ValueError(self.tr('update_current'))
+        self.updating = True
+        self.stop_update.clear()
+        try:
+            job_dir, token = prepare_update(update, program(), self.stop_update.is_set)
+            if self.stop_update.is_set():
+                discard_update(job_dir, program())
+                return {'started': False}
+            try:
+                start_update_helper(job_dir, token)
+            except Exception:
+                discard_update(job_dir, program())
+                raise
+        except Exception as exc:
+            return {'started': False, 'error': update_error_text(exc, self.language)}
+        finally:
+            self.updating = False
+        return {'started': True}
+
+    def op_update_stop(self):
+        """Closing during an update: its worker stops at its next step and removes what it downloaded."""
+        self.stop_update.set()
+        return {'running': self.updating}
+
+    def op_startup(self):
+        """Once the window is open: what an earlier converter closed during an update left on the disk, the reports kept
+        while the service could not take them, and what a first conversion would still need (the queue's estimate)."""
+        def worker():
+            from . import knowledge_exchange, updater
+            try:
+                knowledge_exchange.clean_leftovers()
+                if getattr(sys, 'frozen', False):
+                    updater.clean_leftovers(program())
+            except Exception:
+                pass
+            self.send_kept_reports()
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-leftovers').start()
+        self.refresh_first_use()
+        return {}
+
+    # --- the build tools -----------------------------------------------------------------------------------------------
+    def op_tools_check(self):
+        """What a conversion needs first: `ready`, or what is missing (Windows: git and the compiler; Linux: packages, or
+        commands to install by hand) and whether the shared pieces must be built. `note`: the first use takes longer."""
+        from .updater import missing_build_tools
+        try:
+            missing = missing_build_tools()
+        except Exception:
+            return {'ready': True}           # the conversion reports its own precise error
+        from .core import dependencies_ready
+        note = self.first_use_note()
+        if not missing:
+            return {'ready': dependencies_ready(), 'missing': {}, 'note': note}
+        return {'ready': False, 'missing': {key: list(value) if isinstance(value, (list, tuple, set)) else value
+                                            for key, value in missing.items()},
+                'windows': os.name == 'nt', 'note': note}
+
+    @background
+    def op_tools_install(self, missing=None):
+        """Install what is missing, then build the shared pieces; `tools_progress` events follow the downloads and steps."""
+        from . import updater
+        missing = missing or {}
+        last = {'at': 0.0}
+
+        def progress(label, done, total):
+            now = time.monotonic()
+            if now - last['at'] >= 0.15 or done >= total:
+                last['at'] = now
+                self.channel.event('tools_progress', label=label, done=done, total=total)
+
+        def step(text):
+            key = DEPENDENCY_STEPS.get(text, text)
+            self.channel.event('tools_progress', step=self.tr(key) if key in STRINGS else log_text(key, self.language))
+        self.tools_running = True
+        try:
+            if os.name == 'nt':
+                if missing.get('git'):
+                    updater.install_git(progress)
+                if missing.get('compiler'):
+                    updater.install_toolchain(progress)
+            elif missing.get('packages'):
+                updater.install_linux_packages(missing['packages'], progress)
+            from .core import dependencies, dependencies_ready, reset_stop
+            if not dependencies_ready():
+                reset_stop()
+                step('deps_step_start')
+                dependencies(emit=step)
+                unready = updater.unready_dependencies()
+                if unready:
+                    raise updater.ToolInstallError('The shared pieces were built, but this file is still missing: '
+                                                   + ', '.join(unready))
+        except Exception as error:
+            text = str(error) or type(error).__name__
+            if shared_pieces_unreachable(text):
+                self.log(log_text(text, self.language))
+                return {'ok': False, 'error': self.tr('deps_download_failed')}
+            manual = ('' if os.name == 'nt' or not missing.get('packages') or 'sudo ' in text else
+                      'sudo ' + ' '.join(updater.linux_install_command(missing.get('packages', ()))))
+            return {'ok': False, 'error': self.tr('tools_failed', error=text) + ('\n\n' + manual if manual else '')}
+        finally:
+            self.tools_running = False
+            self.refresh_first_use()
+        self.log(self.tr('tools_done'))
+        return {'ok': True}
+
+    # --- problem reports -----------------------------------------------------------------------------------------------
+    def report_roots(self, rom=None, games=None):
+        """Folders whose names must not leave the computer: the games folder, the ROM's folder, the options' ROM folders."""
+        from .ui_bridge import conversion_preferences
+        roots = [('<games>', games or conversion_preferences(self.saved)['output'])]
+        if rom:
+            roots.append(('<rom>', str(Path(rom).parent)))
+        paths = self.saved.get('rom_paths') if isinstance(self.saved.get('rom_paths'), dict) else {}
+        roots += [('<rom>', str(value).strip()) for value in paths.values() if str(value).strip()]
+        return roots
+
+    @staticmethod
+    def read_report_file(path):
+        try:
+            data = json.loads(Path(path).read_text(encoding='utf-8'))
+        except (OSError, ValueError, TypeError):
+            return None
+        return data if isinstance(data, dict) else None
+
+    def report_context(self, key=None, game=None, log=''):
+        """What a failed queue row (`key`) or a compiled game (`game`, its key in Compiled Games) lets a report carry. `log`:
+        the window's log lines that name the game."""
+        from .batch import system_output
+        from .ui_bridge import conversion_preferences
+        output = Path(conversion_preferences(self.saved)['output']).expanduser()
+        if key is not None:
+            item, result = self.items.get(key), self.results.get(key, {})
+            if item is None:
+                return {}
+            report = result.get('report')
+            if not report and item.system and item.sha256:
+                report = system_output(output, item.system) / 'datas/reports' / item.key / 'conversion-report.json'
+            games = system_output(output, item.system) if item.system else None
+            return {'game': {'system': item.system, 'identity': item.sha256, 'title': item.title},
+                    'error': result.get('message') or item.error or None, 'log': log,
+                    'report': self.read_report_file(report) if report else None,
+                    'roots': self.report_roots(item.path, str(games) if games else None)}
+        if game is not None:
+            found = self.compiled_inventory.games.get(game)
+            if found is None:
+                return {}
+            executable = Path(found.executable)
+            return {'game': {'system': found.system, 'identity': found.identity, 'title': found.title}, 'error': None,
+                    'log': log, 'report': self.read_report_file(found.report) if found.report else None,
+                    'roots': self.report_roots(found.source, str(executable.parent.parent))}
+        return {}
+
+    def op_report_preview(self, kind='manual', key=None, game=None, log=''):
+        """What a report will carry, before the player's message: the game, its error, the sizes, and the whole as text."""
+        if not SENDING_AVAILABLE:
+            raise ValueError(self.tr('online_unreachable'))
+        context = self.report_context(key, game, log) if kind != 'manual' else {}
+        body = online.build_report(kind, game=context.get('game'), error=context.get('error'), log=context.get('log'),
+                                   report=context.get('report'), language=self.language,
+                                   roots=context.get('roots', ())) if kind != 'manual' else {}
+        parts = []
+        if body.get('game'):
+            parts.append('game: ' + json.dumps(body['game'], ensure_ascii=False))
+        if body.get('error'):
+            parts.append('error:\n' + body['error'])
+        if body.get('report'):
+            parts.append('report:\n' + json.dumps(body['report'], ensure_ascii=False, indent=1))
+        if body.get('log'):
+            parts.append('log:\n' + body['log'])
+        game_fields = context.get('game') or {}
+        console = ''
+        if game_fields.get('system'):
+            from .systems import get_profile
+            console = get_profile(game_fields['system']).name
+        return {'signed_in': bool(online.account()), 'title': game_fields.get('title', ''), 'console': console,
+                'error': body.get('error') or '', 'log_kib': round(len((body.get('log') or '').encode('utf-8')) / 1024, 1),
+                'has_log': bool(body.get('log')), 'details': len(body['report']) if body.get('report') else 0,
+                'preview': '\n\n'.join(parts), 'required': kind == 'manual' or not body.get('error')}
+
+    @background
+    def op_report_send(self, message, kind='manual', key=None, game=None, log=''):
+        """Send the report. A service that cannot take it now: it waits in datas/reports-to-send (`kept`)."""
+        from . import report_queue
+        context = self.report_context(key, game, log) if kind != 'manual' else {}
+        body = None
+        try:
+            body = online.build_report(kind, game=context.get('game'), error=context.get('error'), log=context.get('log'),
+                                       report=context.get('report'), message=message, language=self.language,
+                                       roots=context.get('roots', ()))
+            identifier = online.post_report(body)
+        except Exception as error:
+            if body is not None and report_queue.worth_keeping(error) and report_queue.keep(body):
+                text = self.tr('report_kept', error=self.service_problem(error))
+                self.log(text)
+                return {'kept': True, 'text': text}
+            signed_out = isinstance(error, online.ServiceError) and getattr(error, 'status', None) == 401
+            return {'error': self.tr('report_failed', error=self.service_problem(error)), 'signed_out': signed_out}
+        text = self.tr('report_sent', id=identifier)
+        self.log(text)
+        threading.Thread(target=self.send_kept_reports, daemon=True, name='retro-recomp-kept-reports').start()
+        return {'id': identifier, 'text': text}
+
+    def send_kept_reports(self):
+        """The reports kept since the service last refused them, with a line in the log (a worker's call)."""
+        from . import report_queue
+        try:
+            if not SENDING_AVAILABLE or not online.account() or not report_queue.waiting():
+                return
+            result = report_queue.send_waiting()
+        except Exception:
+            return
+        if result['sent']:
+            self.log(self.tr('kept_reports_sent', ids=', '.join(str(one) for one in result['sent'])))
+        if result['refused']:
+            self.log(self.tr('kept_reports_refused', count=result['refused']))
+
+    # --- time estimates ------------------------------------------------------------------------------------------------
+    def refresh_first_use(self):
+        """Look, in a worker, at what a first conversion would still download or build; `estimate_stale` tells the window."""
+        def worker():
+            state = {'tools_missing': False, 'shared_missing': False}
+            try:
+                from .updater import missing_build_tools
+                state['tools_missing'] = bool(missing_build_tools())
+            except Exception:
+                pass
+            try:
+                from .core import dependencies_ready
+                state['shared_missing'] = not dependencies_ready()
+            except Exception:
+                pass
+            self.first_use_state = state
+            self.channel.event('estimate_stale')
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-first-use').start()
+
+    def row_level(self, system):
+        from .scan_levels import normalize
+        entry = normalize(self.saved.get('console_scan')).get(system) or {}
+        return entry.get('level', 'standard') if isinstance(entry, dict) else 'standard'
+
+    def rows_estimate(self, keys, first_use=True):
+        from . import core_budget, time_estimates
+        from .queue_state import normalize_console_jobs
+        entries = [(self.items[key].system, self.row_level(self.items[key].system)) for key in keys
+                   if key in self.items and self.items[key].system and not self.items[key].error]
+        if not entries:
+            return None
+        jobs = self.saved.get('jobs', 0)
+        jobs = core_budget.resolve_conversions(jobs if isinstance(jobs, int) and jobs >= 0 else 0)
+        state = self.first_use_state if first_use else None
+        try:
+            converted = {game.system for game in self.compiled_inventory.snapshot()} if state is not None else None
+        except Exception:
+            converted = None
+        return time_estimates.queue_estimate(
+            entries, jobs=jobs, per_console=normalize_console_jobs(self.saved.get('console_jobs')),
+            tools_missing=bool(state and state.get('tools_missing')), shared_missing=bool(state and state.get('shared_missing')),
+            converted_machines=converted)
+
+    def duration(self, seconds, *, up=False):
+        from . import time_estimates
+        return time_estimates.duration_text(seconds, self.tr, up=up)
+
+    def span(self, low, high):
+        from . import time_estimates
+        return time_estimates.span_text(low, high, self.tr)
+
+    def op_estimate(self, keys):
+        """The queue's estimate in sentences: the time, other players' paths, what is not counted, the first use."""
+        from . import time_estimates
+        estimate = self.rows_estimate(keys)
+        if estimate is None or not time_estimates.table():
+            return {'text': ''}
+        lines = []
+        if estimate.games:
+            lines.append(self.tr('estimate_queue', span=self.span(estimate.typical, estimate.high),
+                                 reference=time_estimates.reference_label()))
+            if estimate.paths:
+                lines.append(self.tr('estimate_paths_queue'))
+        if estimate.unknown:
+            lines.append(self.tr('estimate_unknown', count=estimate.unknown))
+        if estimate.first_build:
+            lines.append(self.tr('estimate_first_build', time=self.duration(estimate.first_build, up=True)))
+        elif estimate.first_download:
+            lines.append(self.tr('estimate_first_download'))
+        return {'text': ' '.join(lines)}
+
+    def first_use_note(self):
+        """Said where the build tools and shared pieces are offered: the first conversion takes longer, and why."""
+        from . import time_estimates
+        data = time_estimates.table()
+        if not data:
+            return ''
+        seconds, _ = time_estimates.first_use(shared_missing=True, data=data)
+        return self.tr('first_use_note', time=self.duration(seconds, up=True), reference=time_estimates.reference_label())
+
+    def start_estimate_clock(self, keys):
+        """A new line: its estimate in the log, then a `clock` event each second until it ends."""
+        from . import time_estimates
+        self.batch_started = time.monotonic()
+        self.job_started = {}
+        self.batch_estimate = estimate = self.rows_estimate(keys, first_use=False)
+        if estimate is not None and estimate.games and time_estimates.table():
+            self.log(self.tr('estimate_log', span=self.span(estimate.typical, estimate.high),
+                             reference=time_estimates.reference_label()))
+        self.clock_generation += 1
+        generation = self.clock_generation
+
+        def tick():
+            while generation == self.clock_generation and self.line is not None:
+                self.channel.event('clock', **self.clock_texts())
+                time.sleep(CLOCK_EVERY)
+        threading.Thread(target=tick, daemon=True, name='retro-recomp-clock').start()
+
+    def clock_texts(self):
+        """The line under the status (elapsed against the usual time), each running game's status cell, and the Stop
+        dialog's sentence."""
+        from . import time_estimates
+        started, estimate = self.batch_started, self.batch_estimate
+        if started is None:
+            return {'line': '', 'rows': {}, 'stop': ''}
+        elapsed = time.monotonic() - started
+        clock = time_estimates.elapsed_text(elapsed)
+        if estimate is None or not estimate.games:
+            line, stop = self.tr('estimate_elapsed', elapsed=clock), ''
+        else:
+            span = self.span(estimate.typical, estimate.high)
+            longest = self.duration(estimate.longest, up=True)
+            line = (self.tr('estimate_running_over', elapsed=clock, span=span, longest=longest) if elapsed > estimate.high
+                    else self.tr('estimate_running', elapsed=clock, span=span))
+            stop = self.tr('stop_elapsed', elapsed=clock, span=span, longest=longest,
+                           reference=time_estimates.reference_label())
+        rows = {}
+        for key in list(self.running):
+            item, began = self.items.get(key), self.job_started.get(key)
+            if item is None or began is None:
+                continue
+            ticking = time_estimates.elapsed_text(time.monotonic() - began)
+            found = time_estimates.game_time(item.system, self.row_level(item.system))
+            rows[key] = (self.tr('converting_clock', elapsed=ticking) if found is None
+                         else self.tr('converting_elapsed', elapsed=ticking, typical=self.duration(found.typical)))
+        return {'line': line, 'rows': rows, 'stop': stop}
+
+    def stop_estimate_clock(self):
+        self.clock_generation += 1
+        self.batch_started = None
+        self.channel.event('clock', line='', rows={}, stop='')
+
+    # --- ROM patches ---------------------------------------------------------------------------------------------------
+    def op_patch_offer(self, key):
+        """What the row's menu offers: a patch at all, the sibling machines a patch may make it, and on the file as it is."""
+        from . import rom_patch
+        item = self.items.get(key)
+        if item is None or self.patching or not rom_patch.offered(item):
+            return {'offered': False, 'others': [], 'on_file': False}
+        return {'offered': True, 'others': [[other.id, other.name] for other in rom_patch.other_machines(item.system)],
+                'on_file': rom_patch.has_copier_header(item.path), 'folder': str(item.path.parent),
+                'patterns': ['*' + suffix for suffix in rom_patch.PATCH_SUFFIXES]}
+
+    def op_patch_suggest(self, key, patch):
+        """A patch that says it makes the game another machine's (« GG2SMS »): that machine and the game's own, to ask."""
+        from . import rom_patch
+        from .systems import get_profile
+        item = self.items.get(key)
+        if item is None:
+            return {}
+        suggested = rom_patch.suggested_system(Path(patch), item.system)
+        if not suggested:
+            return {}
+        return {'system': suggested, 'machine': get_profile(suggested).name, 'original': get_profile(item.system).name}
+
+    @background
+    def op_patch_apply(self, key, patches, system=None, on_file=False):
+        """Patch a copy of the row's dump (rom_patch.py): the copy's path to queue, and the log line; or the refusal."""
+        from . import rom_patch
+        item = self.items.get(key)
+        if item is None or self.patching:
+            return {'error': ''}
+        self.patching = True
+        self.log(self.tr('patch_applying', title=item.title))
+        try:
+            game = rom_patch.apply(item.path, [Path(path) for path in patches], system=item.system, result_system=system,
+                                   on_file=bool(on_file))
+        except (rom_patch.PatchError, OSError) as error:
+            if isinstance(error, OSError):
+                error = rom_patch.PatchError('patch_unreadable', str(error))
+            values = {'expected': '', 'found': '', 'feature': '', **error.values}
+            reason = self.tr(error.key, **values) if error.key in rom_patch.WINDOW_KEYS else str(error)
+            text = self.tr('patch_refused', reason=reason)
+            self.log(text)
+            return {'error': text}
+        finally:
+            self.patching = False
+        if self.line is not None:
+            self.log(self.tr('patch_kept_aside', title=game.title))
+            return {'path': None}
+        check = self.tr('patch_check_done' if game.record['patch']['checked'] else 'patch_check_none')
+        crc = game.record.get('original', {}).get('crc32')
+        form = game.record['patch'].get('applied_form') or ''
+        if crc and form in rom_patch.FORM_WORDS:
+            check += ' ' + self.tr('patch_form_' + form, crc=crc)
+        elif crc and not game.record['patch']['checked']:
+            check += ' ' + self.tr('patch_dump_crc', crc=crc)
+        self.log(self.tr('patch_applied', title=game.title, check=check))
+        return {'path': str(game.path)}
+
+    # --- the firmware search of a folder -------------------------------------------------------------------------------
+    @background
+    def op_firmware_search(self, folder, current=None):
+        """Walk `folder` (firmware_search.py), `firmware_progress` events counting the files, then the review: one line per
+        option found, best candidate first, with the notes the window shows. `current`: the Options' fields as typed."""
+        from . import firmware_search
+        self.firmware_cancel = cancel = threading.Event()
+        last = {'at': 0.0}
+
+        def seen(files, _folder):
+            now = time.monotonic()
+            if now - last['at'] >= 0.1:
+                last['at'] = now
+                self.channel.event('firmware_progress', files=files)
+        try:
+            result = firmware_search.search(Path(folder), cancel=cancel, progress=seen)
+        except OSError:
+            result = firmware_search.Search(Path(folder), unreadable=1)
+        if cancel.is_set() or result.cancelled:
+            return {'cancelled': True}
+        lines, missing = firmware_search.review(result, current or {})
+        self.firmware_lines = lines
+        shown = []
+        for line in lines:
+            notes = []
+            if getattr(firmware_search.RECOGNISERS.get(line.option), 'target', 'file') == 'folder':
+                notes.append(self.tr('firmware_search_folder'))
+            if line.same:
+                notes.append(self.tr('firmware_search_same'))
+            elif line.current:
+                notes.append(self.tr('firmware_search_already', path=line.current))
+            if line.ambiguous or line.weak:
+                notes.append(self.tr('firmware_search_several', count=len(line.candidates)))
+            shown.append({'option': line.option, 'title': self.firmware_line_name(line.machines, line.label),
+                          'candidates': [f'{hit.path}  ·  {_shorten(hit.role)}' for hit in line.candidates],
+                          'notes': notes, 'ticked': bool(line.ticked)})
+        summary = [self.tr('firmware_search_summary', files=result.files, links=result.links, large=result.large)]
+        if result.limited:
+            summary.append(self.tr('firmware_search_limit', files=result.files))
+        if missing:
+            summary.append(self.tr('firmware_search_missing',
+                                   names='; '.join(self.firmware_line_name(machines, label) for label, machines in missing)))
+        return {'lines': shown, 'summary': '\n'.join(summary)}
+
+    def op_firmware_cancel(self):
+        self.firmware_cancel.set()
+        return {}
+
+    def op_firmware_use(self, ticked, chosen=None):
+        """{option: path} for the ticked lines of the last review (`chosen`: the candidate picked per option)."""
+        from .firmware_search import to_apply
+        chosen = {option: int(index) for option, index in (chosen or {}).items()}
+        return {'values': to_apply(self.firmware_lines, dict(ticked), chosen)}
+
+    def firmware_line_name(self, machines, label):
+        """« Neo Geo · Neo Geo BIOS archive »: the machines, then the option; the option alone when it already names one."""
+        text = self.tr(label) if label in STRINGS else label
+        if any(text.startswith(machine) for machine in machines):
+            return text
+        return ' / '.join(machines) + ' · ' + text
+
+    def extras_close(self):
+        self.op_music_close()
+        self.firmware_cancel.set()
+        self.stop_update.set()
+        self.clock_generation += 1
+
+
+ROLE_CHARACTERS = 160     # a folder of many images is described by its first ones
+
+
+def _shorten(text: str, limit: int = ROLE_CHARACTERS) -> str:
+    return text if len(text) <= limit else text[:limit - 1].rstrip('; ') + '…'

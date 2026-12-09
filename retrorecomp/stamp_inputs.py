@@ -56,40 +56,26 @@ def sharing(group: str) -> tuple:
     return tuple(profile.id for profile in ALL_PROFILES if group in profile.stamp_groups)
 
 
-INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips',
+INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',
                                # The compiled-code cache (ccache objects, recorded compiler profiles) and its Options line: it
                                # gives back what the compiler made from the same inputs, so it changes how long a build takes,
                                # never what it builds (a build with it is byte for byte one without it, docs/BUILDING.md).
-                               'object_store', 'gui_object_store',
-                               # The window, split by responsibility (gui.py assembles the Application).
-                               'gui_common', 'gui_drawing', 'gui_window', 'gui_queue', 'gui_conversion',
-                               'gui_collection', 'gui_updates', 'gui_options', 'gui_sharing', 'gui_reports',
-                               'gui_account', 'gui_leaderboard', 'console_menu',
-                               # Conversion mode's left panel and folded log, the window's small spinning circle and its toggle.
-                               'gui_panel', 'gui_spinner', 'gui_toggle',
-                               # The closing card (a route from this PC to the shared base, two cards for the two ways of
-                               # sending; Pillow pictures from rounded_ui; Arthur's pick of 19 Nov 2026).
-                               'closing_card_view',
+                               'object_store',
+                               # The services of the window (the Rust program in gui/, which asks them over `RetroRecomp.py _bridge`),
+                               # split by responsibility, and what opens the window (window.py).
+                               'gui_common', 'queue_import', 'conversion_run', 'shared_run', 'ui_bridge', 'window',
+                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'cover_requests', 'ui_bridge_online',
+                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
+                               'console_menu',
                                # Find firmware in a folder (Options): reads the player's files, writes only the Options fields.
-                               'gui_firmware', 'firmware_search',
-                               # Box art not found (Options): asks the player for a cover, applied by Reconvert.
-                               'gui_covers',
+                               'firmware_search',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
-                               'gui_front_end', 'front_end', 'front_end_view', 'front_end_menu',
-                               # front_end_view.py's parts (rule 12): what they share, the drawing, the actions.
-                               'front_end_common', 'front_end_drawing', 'front_end_actions',
-                               # The toolbar's and the queue's own pictures (polylines registered in ICON_PATHS).
-                               'gui_icons',
-                               # Multiplayer: host or join a room, local or Internet (the lobby of retrorecomp/netplay); its
-                               # rounded cards and round button (rounded_ui, Pillow pictures, proposal A of 19 Nov 2026).
-                               'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
-                               # multiplayer_view.py's parts (rule 12): what they share, the first pages, the lobby.
-                               'multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby', 'multiplayer_nearby',
-                               # the « Online games » page and the lobby's « Publish » card (M2)
-                               'multiplayer_online',
+                               'front_end', 'front_end_common',
+                               # the multiplayer window's logic without an interface, shared by the bridge's services
+                               'multiplayer_services',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
                                # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
@@ -99,19 +85,11 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'game_profiles',
                                # This PC's wheels and camera gun, copied between the consoles' settings files before a game starts.
                                'device_settings',
-                               # The converter's rounded look (8 px): one skin for every ttk button, field, check box, frame and
-                               # scroll thumb, built with Pillow; rounded_ui's pill buttons ask it (Arthur's pick of 19 Nov 2026).
-                               'rounded_skin',
                                # Conversion time estimates in the window (assets/conversion-times.json); a conversion never reads them.
-                               'gui_estimates', 'time_estimates',
+                               'time_estimates',
                                # The log panel's welcome and the developer's message to the players, read from the site at start.
-                               'gui_welcome', 'announcement',
-                               # The window's colour themes (Options › Colour theme): a palette overlaid on branding.COLORS, which stays untouched.
-                               'themes',
-                               'dropfiles', 'updater', 'linux_desktop', 'queue_state', 'tk_threads', 'tk_later',
-                               # The start-up picture (splash.StartupSplash), opened before the converter is imported, and its
-                               # beat while the window builds.
-                               'splash', 'splash_tick',
+                               'announcement',
+                               'updater', 'linux_desktop', 'queue_state',
                                # The conversion line that takes new games while it runs (the window's runs and
                                # reconversions); it calls convert_in_groups and changes nothing a game is or does.
                                'live_queue',
@@ -122,9 +100,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'conversion_pause',
                                # A cover applied to an export's executable and its start check (never a reconversion); the readable
                                # title of a dump (its fingerprint in a DAT, its media, a typed one).
-                               'cover_apply', 'cover_start', 'game_titles', 'gui_titles', 'gui_cover_search',
-                               'credits_demo', 'credits_music', 'dialogs',
-                               'compiled_games', 'compiled_games_view', 'memory_view',
+                               'cover_apply', 'cover_start', 'game_titles',
+                               'credits_music', 'compiled_games',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
                                'game_removal',
                                # The newest version an export is compatible with (the library only; reads the stamps).
@@ -178,7 +155,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'upstreams',
                                # Measures the time of each phase of a conversion; changes nothing a game is or does.
                                'timings',
-                               'game_details','game_metadata','game_card_view','rom_sources',
+                               'game_details','game_metadata','rom_sources',
                                # Sharing discoveries never runs during a conversion.
                                'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
                                # knowledge_exchange.py's parts (rule 12): the .rrknowledge document and the base's archive.
@@ -375,7 +352,8 @@ HOST_MODULES = frozenset((
     # Placing the finished EXE beside the others, and the identity trailer appended to it (its bytes are part of the
     # published file: a change of its layout or SCHEMA rebuilds every export).
     'publishing', 'windows', 'export_identity',
-    # Converter-only shells.
+    # Converter-only shells. branding.py held the Tk window's colours and wordmark: no module imports it since the window became
+    # the Rust program, but it stays, unchanged, because every host stamp hashes it (removing it would mark every export stale).
     'branding', 'player_gamepad',
     # Player shells written as patches: the Game Boy platform layer on the host kit (1.6.3);
     # Mega Drive sound delivery.

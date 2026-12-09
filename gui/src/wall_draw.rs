@@ -1,0 +1,991 @@
+//! The front-end laid out, drawn and hit (front_end_drawing.py, front_end_menu.py): the strip of consoles with its round tools
+//! and the recompilations' ring, the wall of covers with its scrollbar, the search's keyboard and the actions menu over it, and
+//! the details line with the keys or the pad's buttons. Text and margins grow by SCALE_TV in full screen; the two bars far less
+//! (`cx`), so they stay thin. Nothing overflows: titles are cut to their lines, the strip shows the entries that fit, the menu
+//! shrinks its spacing then its text and scrolls what still does not fit.
+
+use crate::app::Ui;
+use crate::gfx::Rect;
+use crate::icons::Icon;
+use crate::paint::{Paint, Scale};
+use crate::text::{Style, Text};
+use crate::theme::{mix, Palette, Rgb};
+use crate::wall::{carousel, fit, grid, menu_fade, menu_rows, menu_slots, menu_window, Grid, FAVORITES, FOCUS_GROWTH, KEYBOARD,
+                  MAX_COLUMNS, MIN_COLUMNS, SCALE_TV, SEARCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+/// The gamepad's face buttons, in their colours (gui_icons.PAD_FACES); white letters read on each.
+const PAD_FACES: [(&str, Rgb); 4] = [("A", 0x3c7d4a), ("B", 0x8a3b3b), ("X", 0x365f8f), ("Y", 0x84742a)];
+const SHADOW: Rgb = 0x0f0f0f;
+/// In a hint's buttons: the buttons around it are pressed together (drawn as « + »).
+const CHORD: &str = "&";
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tool {
+    Badge,
+    Scan,
+    Favorites,
+    Search,
+    Fewer,
+    Count,
+    More,
+    Screen,
+}
+
+/// What is under the pointer in the front-end.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum WHit {
+    Tool(Tool),
+    Tab(usize),
+    Tile(usize),
+    Key(usize, usize),
+    MenuRow(usize),
+    MenuMark(i32),
+    Menu,
+    Bar,
+    Wall,
+    Details,
+}
+
+/// The actions menu's box and rows (front_end_menu.MenuBox): `first` is the row in the top slot (negative at a wheel's
+/// padded top), `half` the slots each side of the middle (None for a plain list), `hidden` the rows beyond the slots.
+#[derive(Clone, Debug, Default)]
+pub struct MenuBox {
+    pub rect: Rect,
+    pub line: i32,
+    pub big: bool,
+    pub rows_top: i32,
+    pub first: i32,
+    pub visible: usize,
+    pub half: Option<usize>,
+    pub hidden: (usize, usize),
+    pub note_lines: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct WallLayout {
+    pub area: Rect,
+    pub strip: Rect,
+    pub wall: Rect,
+    pub bar: Rect,
+    pub details: Rect,
+    pub grid: Grid,
+    pub scale: f32,
+    pub tools: Vec<(Tool, Rect)>,
+    pub tabs: Vec<(usize, Rect, usize)>,
+    pub tab_zone: (i32, i32),
+    pub keyboard: Option<(Rect, i32, i32, i32)>,
+    pub keys: Vec<(Rect, usize, usize)>,
+    pub menu: Option<MenuBox>,
+}
+
+/// The wall's own scale (1, or SCALE_TV full screen) times the window's.
+fn wall_scale(ui: &Ui) -> f32 {
+    if ui.wall.fullscreen { SCALE_TV } else { 1.0 }
+}
+
+struct Sizes {
+    s: Scale,
+    wall: f32,
+    bars: f32,
+}
+
+impl Sizes {
+    fn new(ui: &Ui, s: Scale) -> Sizes {
+        let wall = wall_scale(ui);
+        Sizes { s, wall, bars: if wall > 1.0 { 1.15 } else { 1.0 } }
+    }
+    fn px(&self, value: f32) -> i32 {
+        ((value * self.wall * self.s.0).round() as i32).max(1)
+    }
+    fn cx(&self, value: f32) -> i32 {
+        ((value * self.bars * self.s.0).round() as i32).max(1)
+    }
+    fn ui(&self, points: f32) -> Style {
+        Style::ui(self.s.pt(points) * self.wall)
+    }
+    fn bold(&self, points: f32) -> Style {
+        Style::bold(self.s.pt(points) * self.wall)
+    }
+    fn bar_ui(&self, points: f32) -> Style {
+        Style::ui(self.s.pt(points) * self.bars)
+    }
+    fn bar_bold(&self, points: f32) -> Style {
+        Style::bold(self.s.pt(points) * self.bars)
+    }
+}
+
+/// A shelf's name in the strip: the search shows its query; a console, the label every list of the window shows.
+pub fn entry_label(ui: &Ui, index: usize) -> String {
+    let shelf = &ui.wall.shelves[index];
+    if shelf.id == SEARCH && !ui.wall.query.is_empty() {
+        return ui.wall.query.clone();
+    }
+    ui.systems.get(&shelf.id).map_or_else(|| shelf.name.clone(), |system| system.label.clone())
+}
+
+fn entry_width(ui: &Ui, text: &mut Text, z: &Sizes, index: usize, chosen: bool) -> i32 {
+    let shelf = &ui.wall.shelves[index];
+    let font = if chosen { z.bar_bold(12.0) } else { z.bar_ui(10.0) };
+    let icon = if shelf.id == FAVORITES || shelf.id == SEARCH { z.cx(20.0) } else { 0 };
+    let caret = if shelf.id == SEARCH && ui.wall.editing { z.cx(6.0) } else { 0 };
+    icon + text.width(&entry_label(ui, index), font) + caret + text.width(&format!("  {}", shelf.games.len()), z.bar_ui(8.0))
+}
+
+/// `text` in at most `lines` lines of `room` px, the last one cut with « … » (front_end.clamp_lines).
+pub fn clamp_lines(text: &mut Text, words: &str, room: i32, style: Style, lines: usize) -> Vec<String> {
+    let mut wrapped = text.wrap(words, room.max(1), style);
+    if wrapped.is_empty() {
+        wrapped.push(String::new());
+    }
+    if wrapped.len() > lines {
+        let rest = wrapped[lines - 1..].join(" ");
+        wrapped.truncate(lines - 1);
+        wrapped.push(rest);
+    }
+    let last = wrapped.pop().unwrap_or_default();
+    wrapped.push(text.elide(&last, room.max(1), style));
+    wrapped
+}
+
+pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> WallLayout {
+    let z = Sizes::new(ui, s);
+    let wall = &ui.wall;
+    let mut l = WallLayout { area, scale: z.wall, ..WallLayout::default() };
+    l.strip = Rect::new(area.x + s.px(12.0), area.y + s.px(4.0), area.w - 2 * s.px(12.0), z.cx(38.0));
+    l.details = Rect::new(area.x, area.bottom() - z.cx(44.0), area.w, z.cx(44.0));
+    let bar = s.px(12.0);
+    let top = l.strip.bottom();
+    l.wall = Rect::new(area.x, top, area.w - bar, (l.details.y - top).max(1));
+    l.bar = Rect::new(area.right() - bar, top, bar, l.wall.h);
+    let line = text.line_height(z.ui(9.0));
+    l.grid = grid(l.wall.w, wall.aspect(), z.wall * s.0, line, wall.columns());
+    strip_layout(ui, text, &z, &mut l);
+    if wall.editing {
+        let (cell_w, cell_h, pad) = (z.px(46.0), z.px(40.0), z.px(14.0));
+        let width = cell_w * KEYBOARD[0].len() as i32 + pad * 2;
+        let height = cell_h * KEYBOARD.len() as i32 + pad * 2 + z.px(34.0);
+        let rect = Rect::new(l.wall.x + (l.wall.w - width) / 2, l.wall.bottom() - height - z.px(16.0), width, height);
+        let mut y = rect.y + pad + z.px(34.0);
+        for (row, keys) in KEYBOARD.iter().enumerate() {
+            let mut column = 0;
+            while column < keys.len() {
+                let mut span = 1;
+                while column + span < keys.len() && keys[column + span] == keys[column] {
+                    span += 1;
+                }
+                let x0 = rect.x + pad + column as i32 * cell_w + 2;
+                let x1 = rect.x + pad + (column + span) as i32 * cell_w - 2;
+                l.keys.push((Rect::new(x0, y, x1 - x0, cell_h), row, column));
+                column += span;
+            }
+            y += cell_h;
+        }
+        l.keyboard = Some((rect, cell_w, cell_h, pad));
+    }
+    if let Some(menu) = &wall.menu {
+        l.menu = Some(menu_layout(text, &z, menu, l.wall));
+    }
+    l
+}
+
+fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
+    let wall = &ui.wall;
+    let strip = l.strip;
+    let height = z.cx(26.0);
+    let top = strip.y + strip.h / 2 - z.cx(1.0) - height / 2;
+    let (gap, icon_w) = (z.cx(7.0), z.cx(34.0));
+    let mut x1 = strip.right();
+    let push = |l: &mut WallLayout, tool: Tool, x0: i32, x1: i32| l.tools.push((tool, Rect::new(x0, top, x1 - x0, height)));
+    push(l, Tool::Screen, x1 - icon_w, x1);
+    x1 -= icon_w + gap;
+    let side = z.cx(26.0);
+    let number = l.grid.columns.to_string();
+    let inner = z.cx(18.0) + text.width(&number, z.bar_bold(10.0)) + z.cx(10.0);
+    let x0 = x1 - side * 2 - inner;
+    push(l, Tool::Fewer, x0, x0 + side);
+    push(l, Tool::Count, x0 + side, x1 - side);
+    push(l, Tool::More, x1 - side, x1);
+    x1 = x0 - gap;
+    for tool in [Tool::Search, Tool::Favorites, Tool::Scan] {
+        push(l, tool, x1 - icon_w, x1);
+        x1 -= icon_w + gap;
+    }
+    if wall.badge.0 > 0 || wall.badge.1.is_some_and(|until| until > Instant::now()) {
+        push(l, Tool::Badge, x1 - height, x1);
+        x1 -= height;
+    }
+    let tools_left = x1 + gap - z.cx(4.0);
+    if wall.shelves.is_empty() {
+        return;
+    }
+    let glyph = z.cx(30.0);
+    let (zone_left, zone_right) = (strip.x + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
+    l.tab_zone = (zone_left, zone_right);
+    let size = entry_width(ui, text, z, wall.shelf, true);
+    let centre = (strip.x + strip.w / 2).min(zone_right - size / 2) + wall.strip.offset(Instant::now()).round() as i32;
+    let spacing = z.cx(30.0);
+    let x = centre - size / 2;
+    l.tabs.push((wall.shelf, Rect::new(x, strip.y, size, strip.h), 0));
+    let (left, right) = carousel(wall.shelves.len(), wall.shelf);
+    let mut edge = x + size + spacing;
+    for (distance, index) in right.into_iter().enumerate() {
+        let size = entry_width(ui, text, z, index, false);
+        if edge + size > zone_right {
+            break;
+        }
+        l.tabs.push((index, Rect::new(edge, strip.y, size, strip.h), distance + 1));
+        edge += size + spacing;
+    }
+    let mut edge = x - spacing;
+    for (distance, index) in left.into_iter().enumerate() {
+        let size = entry_width(ui, text, z, index, false);
+        if edge - size < zone_left {
+            break;
+        }
+        l.tabs.push((index, Rect::new(edge - size, strip.y, size, strip.h), distance + 1));
+        edge -= size + spacing;
+    }
+}
+
+fn menu_layout(text: &mut Text, z: &Sizes, menu: &crate::wall::WallMenu, wall: Rect) -> MenuBox {
+    let (tab, focus, title, small) = (z.ui(11.0), z.bold(9.0), z.ui(9.0), z.ui(10.0));
+    let widest = menu.rows.iter().map(|row| text.width(&row.label, tab)).max().unwrap_or(0);
+    let width = widest.max(text.width(&menu.heading, focus)).max(z.px(160.0)) + z.px(56.0);
+    let width = width.min(wall.w - 2 * z.px(12.0)).max(z.px(160.0));
+    let mut frame = z.px(56.0);
+    let notes: Vec<&String> = menu.rows.iter().filter_map(|row| row.note.as_ref()).collect();
+    if !notes.is_empty() {
+        let lines = notes.iter().map(|note| clamp_lines(text, note, width - z.px(40.0), title, 3).len()).max().unwrap_or(0);
+        frame += lines as i32 * text.line_height(title) + z.px(14.0);
+    }
+    let (margin, mut mark) = (z.px(12.0), z.px(16.0));
+    let mut room = wall.h - 2 * margin - frame;
+    let count = menu.rows.len();
+    let (line, visible, half, first, hidden, big);
+    if !menu.plain {
+        room -= 2 * mark;
+        let mut font_line = text.line_height(tab) + z.px(4.0);
+        big = room / font_line >= 5;
+        if !big {
+            font_line = text.line_height(small) + z.px(4.0);
+        }
+        line = font_line;
+        visible = menu_slots(count, room, line);
+        half = Some(visible / 2);
+        first = menu.index as i32 - (visible / 2) as i32;
+        hidden = (first.max(0) as usize, (count as i32 - first - visible as i32).max(0) as usize);
+    } else {
+        let texts = [text.line_height(tab), text.line_height(small)];
+        let (mut choice, mut row_line, mut shown) = menu_rows(count, room, &texts, z.px(12.0), z.px(4.0));
+        if shown >= count {
+            mark = 0;
+        } else {
+            (choice, row_line, shown) = menu_rows(count, room - 2 * mark, &texts, z.px(12.0), z.px(4.0));
+        }
+        big = choice == 0;
+        line = row_line;
+        visible = shown;
+        half = None;
+        let top_row = menu_window(count, visible, menu.index, menu.first, 1);
+        first = top_row as i32;
+        hidden = (top_row, count - top_row - visible);
+    }
+    let height = line * visible as i32 + frame + 2 * mark;
+    let rect = Rect::new(wall.x + (wall.w - width) / 2, wall.y + margin.max((wall.h - height) / 2), width, height);
+    let note = menu.rows.get(menu.index).and_then(|row| row.note.clone());
+    let note_lines = note.map(|note| clamp_lines(text, &note, width - z.px(40.0), title, 3)).unwrap_or_default();
+    MenuBox { rect, line, big, rows_top: rect.y + z.px(40.0) + mark, first, visible, half, hidden, note_lines }
+}
+
+pub fn hit(ui: &Ui, l: &WallLayout, x: i32, y: i32) -> Option<WHit> {
+    let wall = &ui.wall;
+    if l.strip.contains(x, y) {
+        if let Some((tool, _)) = l.tools.iter().find(|(_, rect)| rect.contains(x, y)) {
+            return Some(WHit::Tool(*tool));
+        }
+        if !wall.editing {
+            if let Some((index, _, _)) = l.tabs.iter().find(|(_, rect, _)| x >= rect.x && x <= rect.right()) {
+                return Some(WHit::Tab(*index));
+            }
+        }
+        return None;
+    }
+    if l.details.contains(x, y) {
+        return Some(WHit::Details);
+    }
+    if l.bar.contains(x, y) {
+        return Some(WHit::Bar);
+    }
+    if !l.wall.contains(x, y) {
+        return None;
+    }
+    if let (Some(menu), Some(rect)) = (&wall.menu, &l.menu) {
+        let r = rect.rect;
+        if x < r.x || x > r.right() {
+            return Some(WHit::Wall);
+        }
+        let bottom = rect.rows_top + rect.line * rect.visible as i32;
+        if rect.hidden.0 > 0 && y >= rect.rows_top - l.scale_px(16.0) && y < rect.rows_top {
+            return Some(WHit::MenuMark(-1));
+        }
+        if rect.hidden.1 > 0 && y >= bottom && y < bottom + l.scale_px(16.0) {
+            return Some(WHit::MenuMark(1));
+        }
+        if y >= rect.rows_top && y < bottom {
+            let index = match rect.half {
+                None => rect.first + (y - rect.rows_top) / rect.line.max(1),
+                Some(half) => {
+                    let middle = rect.rows_top + half as i32 * rect.line + menu.glide.offset(Instant::now()).round() as i32;
+                    menu.index as i32 + (y - middle).div_euclid(rect.line.max(1))
+                }
+            };
+            if index >= 0 && (index as usize) < menu.rows.len() && menu.rows[index as usize].enabled {
+                return Some(WHit::MenuRow(index as usize));
+            }
+        }
+        return Some(if r.contains(x, y) { WHit::Menu } else { WHit::Wall });
+    }
+    if wall.editing {
+        if let Some((_, row, column)) = l.keys.iter().find(|(rect, _, _)| rect.contains(x, y)) {
+            return Some(WHit::Key(*row, *column));
+        }
+    }
+    let index = l.grid.at(x - l.wall.x, y - l.wall.y + wall.scroll, wall.games.len());
+    Some(index.map_or(WHit::Wall, WHit::Tile))
+}
+
+impl WallLayout {
+    fn scale_px(&self, value: f32) -> i32 {
+        (value * self.scale).round() as i32
+    }
+}
+
+/// The colour of an entry of the strip, by its distance from the chosen one.
+fn entry_colour(pal: &Palette, distance: usize) -> Rgb {
+    match distance {
+        0 => pal.gold_hover,
+        1 => pal.muted,
+        2 => mix(pal.background, pal.muted, 0.75),
+        _ => pal.disabled,
+    }
+}
+
+pub fn paint(ui: &Ui, l: &WallLayout, p: &mut Paint) {
+    let pal = p.pal;
+    let z = Sizes::new(ui, p.s);
+    p.c.fill(l.area, pal.background);
+    paint_strip(ui, l, &z, p);
+    let (text, icons, s) = (&mut *p.text, &mut *p.icons, p.s);
+    p.c.clipped(l.wall, |c| {
+        let mut inner = Paint { c, text, icons, pal, s };
+        paint_wall(ui, l, &z, &mut inner);
+    });
+    let total = l.grid.height(ui.wall.games.len()).max(l.wall.h) as f32;
+    p.scrollbar(l.bar, ui.wall.scroll as f32, l.wall.h as f32, total, ui.hover == Some(crate::view::Target::Wall(WHit::Bar)));
+    paint_details(ui, l, &z, p);
+}
+
+fn hovered(ui: &Ui, tool: Tool) -> bool {
+    ui.hover == Some(crate::view::Target::Wall(WHit::Tool(tool)))
+}
+
+fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
+    let pal = p.pal;
+    let wall = &ui.wall;
+    let strip = l.strip;
+    let middle = strip.y + strip.h / 2 - z.cx(1.0);
+    p.c.fill(Rect::new(l.area.x, strip.bottom() - 1, l.area.w, 1), pal.subtle_border);
+    let radius = z.cx(9.0);
+    let chip = |p: &mut Paint, rect: Rect, active: bool, hover: bool| -> Rgb {
+        p.c.round_rect(rect, radius, if active || hover { pal.gold } else { pal.subtle_border });
+        p.c.round_rect(rect.inset(1, 1), radius - 1, if active { pal.selected } else if hover { pal.hover } else { pal.button });
+        if active { pal.gold_hover } else { pal.text }
+    };
+    let rect_of = |tool: Tool| l.tools.iter().find(|(found, _)| *found == tool).map(|(_, rect)| *rect);
+    if let Some(rect) = rect_of(Tool::Screen) {
+        let colour = chip(p, rect, false, hovered(ui, Tool::Screen));
+        let (cx, cy) = (rect.x + rect.w / 2, middle);
+        let (far, arm, near, width) = (z.cx(6.0) as f32, z.cx(4.0) as f32, z.cx(2.0) as f32, z.cx(2.0) as f32);
+        for sx in [-1.0f32, 1.0] {
+            for sy in [-1.0f32, 1.0] {
+                let (cx, cy) = (cx as f32, cy as f32);
+                let points = if wall.fullscreen {
+                    [(cx + sx * near, cy + sy * (near + arm)), (cx + sx * near, cy + sy * near), (cx + sx * (near + arm), cy + sy * near)]
+                } else {
+                    [(cx + sx * far, cy + sy * (far - arm)), (cx + sx * far, cy + sy * far), (cx + sx * (far - arm), cy + sy * far)]
+                };
+                p.c.line(points[0], points[1], width, colour);
+                p.c.line(points[1], points[2], width, colour);
+            }
+        }
+    }
+    if let (Some(fewer), Some(more)) = (rect_of(Tool::Fewer), rect_of(Tool::More)) {
+        let whole = Rect::new(fewer.x, fewer.y, more.right() - fewer.x, fewer.h);
+        let lit = hovered(ui, Tool::Fewer) || hovered(ui, Tool::More) || hovered(ui, Tool::Count);
+        p.c.round_rect(whole, radius, if lit { pal.gold } else { pal.subtle_border });
+        p.c.round_rect(whole.inset(1, 1), radius - 1, pal.button);
+        let columns = l.grid.columns;
+        for (tool, rect, enabled) in [(Tool::Fewer, fewer, columns > MIN_COLUMNS), (Tool::More, more, columns < MAX_COLUMNS)] {
+            if hovered(ui, tool) {
+                p.c.round_rect(rect.inset(2, 2), radius - 2, pal.hover);
+            }
+            let colour = if enabled { pal.text } else { pal.disabled };
+            let (cx, half, width) = ((rect.x + rect.w / 2) as f32, z.cx(4.0) as f32, z.cx(2.0) as f32);
+            p.c.line((cx - half, middle as f32), (cx + half + 1.0, middle as f32), width, colour);
+            if tool == Tool::More {
+                p.c.line((cx, middle as f32 - half), (cx, middle as f32 + half + 1.0), width, colour);
+            }
+        }
+        let (gx, cell) = (fewer.right() + z.cx(3.0), z.cx(4.0));
+        for row in 0..2 {
+            for column in 0..2 {
+                p.c.fill(Rect::new(gx + column * (cell + 2), middle - cell - 1 + row * (cell + 2), cell, cell), pal.gold);
+            }
+        }
+        let style = z.bar_bold(10.0);
+        let line = p.text.line_height(style);
+        p.text.draw(p.c, &columns.to_string(), gx + z.cx(16.0), middle - line / 2, style, pal.text);
+    }
+    if let Some(rect) = rect_of(Tool::Search) {
+        let colour = chip(p, rect, wall.search_open, hovered(ui, Tool::Search));
+        p.icon(Icon::Loupe, colour, z.cx(16.0), false, (rect.x + rect.w / 2, middle));
+    }
+    if let Some(rect) = rect_of(Tool::Favorites) {
+        let active = wall.shelf_id() == FAVORITES;
+        let colour = chip(p, rect, active, hovered(ui, Tool::Favorites));
+        let (icon, colour) = if active { (Icon::Star, pal.gold) } else { (Icon::StarOutline, colour) };
+        p.icon(icon, colour, z.cx(16.0), false, (rect.x + rect.w / 2, middle));
+    }
+    if let Some(rect) = rect_of(Tool::Scan) {
+        let colour = chip(p, rect, ui.games.working, hovered(ui, Tool::Scan));
+        p.icon(Icon::Refresh, colour, z.cx(18.0), false, (rect.x + rect.w / 2, middle));
+    }
+    if let Some(rect) = rect_of(Tool::Badge) {
+        let (cx, cy) = ((rect.x + rect.w / 2) as f32, middle as f32);
+        let radius = (rect.w / 2 - z.cx(2.0)) as f32;
+        let width = z.cx(2.0) as f32;
+        if wall.badge.0 == 0 {
+            p.c.ring(cx, cy, radius, width, pal.green);
+            let unit = z.cx(1.0) as f32;
+            p.c.line((cx - 5.0 * unit, cy), (cx - unit, cy + 4.0 * unit), width, pal.green);
+            p.c.line((cx - unit, cy + 4.0 * unit), (cx + 5.0 * unit, cy - 4.0 * unit), width, pal.green);
+        } else {
+            p.c.ring(cx, cy, radius, width, pal.subtle_border);
+            let start = -(ui.clock.elapsed().as_secs_f32() * 4.2) % std::f32::consts::TAU;
+            let steps = 8;
+            for step in 0..steps {
+                let a = start + step as f32 / steps as f32 * 1.75;
+                let b = start + (step + 1) as f32 / steps as f32 * 1.75;
+                let point = |angle: f32| (cx + radius * angle.cos(), cy + radius * angle.sin());
+                p.c.line(point(a), point(b), width, pal.gold);
+            }
+            let style = z.bar_bold(10.0);
+            let number = wall.badge.0.to_string();
+            let (w, h) = (p.text.width(&number, style), p.text.line_height(style));
+            p.text.draw(p.c, &number, cx as i32 - w / 2, cy as i32 - h / 2, style, pal.text);
+        }
+    }
+    // the entries: the chosen one in the middle, the band sliding under it
+    for &(index, rect, distance) in &l.tabs {
+        let shelf = &wall.shelves[index];
+        let chosen = distance == 0;
+        let font = if chosen { z.bar_bold(12.0) } else { z.bar_ui(10.0) };
+        let colour = entry_colour(&pal, distance);
+        let mut x = rect.x;
+        if shelf.id == FAVORITES || shelf.id == SEARCH {
+            let icon = if shelf.id == FAVORITES { Icon::Star } else { Icon::Loupe };
+            p.icon(icon, colour, z.cx(14.0), false, (x + z.cx(7.0), middle));
+            x += z.cx(20.0);
+        }
+        let label = entry_label(ui, index);
+        let line = p.text.line_height(font);
+        x += p.text.draw(p.c, &label, x, middle - line / 2, font, colour);
+        if shelf.id == SEARCH && wall.editing && chosen {
+            p.c.fill(Rect::new(x + z.cx(2.0), middle - z.cx(8.0), z.cx(2.0), z.cx(16.0)), pal.gold);
+            x += z.cx(6.0);
+        }
+        let count = z.bar_ui(8.0);
+        let count_line = p.text.line_height(count);
+        p.text.draw(p.c, &format!("  {}", shelf.games.len()), x, middle + z.cx(1.0) - count_line / 2, count,
+                    if chosen { pal.gold } else { pal.disabled });
+        if chosen {
+            p.c.fill(Rect::new(rect.x, strip.bottom() - z.cx(5.0), rect.w, z.cx(3.0)), pal.gold);
+        }
+    }
+    if !wall.shelves.is_empty() {
+        pill(p, z, strip.x, middle, "LB", None);
+        pill(p, z, l.tab_zone.1 + z.cx(8.0), middle, "RB", None);
+    }
+}
+
+/// A gamepad button (gui_icons.pad_button): A, B, X and Y round in their colours, the shoulders, triggers, View and Menu as
+/// pills; a keyboard key is the same pill with its name. Its left edge at `x`, its middle at `y`; returns its width.
+fn pill(p: &mut Paint, z: &Sizes, x: i32, y: i32, text: &str, face: Option<Rgb>) -> i32 {
+    let pal = p.pal;
+    let (width, height) = pill_size(p, z, text);
+    let fill = face.unwrap_or(pal.border);
+    let ink = if face.is_some() { 0xffffff } else if Palette::contrast(pal.text, fill) >= Palette::contrast(pal.background, fill) {
+        pal.text
+    } else {
+        pal.background
+    };
+    let rect = Rect::new(x, y - height / 2, width, height);
+    let radius = height / 2;
+    p.c.round_rect(rect, radius, mix(fill, 0x000000, 0.32));
+    p.c.round_rect(Rect::new(rect.x, rect.y, rect.w, rect.h - 1), radius, fill);
+    p.c.fill(Rect::new(rect.x + radius / 2 + 1, rect.y + 1, rect.w - radius - 2, 1), mix(fill, 0xffffff, 0.38));
+    let style = z.bar_bold(8.0);
+    let (cx, cy) = (rect.x + width / 2, y);
+    match text {
+        "MENU" => {
+            let unit = z.cx(1.0);
+            for row in [-4, 0, 4] {
+                p.c.fill(Rect::new(cx - 5 * unit, cy + row * unit - unit, 10 * unit, 2 * unit), ink);
+            }
+        }
+        "VIEW" => {
+            let unit = z.cx(1.0);
+            p.c.frame(Rect::new(cx - 5 * unit, cy - 2 * unit, 7 * unit, 7 * unit), ink, unit.max(1));
+            p.c.frame(Rect::new(cx - 2 * unit, cy - 5 * unit, 7 * unit, 7 * unit), ink, unit.max(1));
+        }
+        _ => {
+            let (w, h) = (p.text.width(text, style), p.text.line_height(style));
+            p.text.draw(p.c, text, cx - w / 2, cy - h / 2, style, ink);
+        }
+    }
+    width
+}
+
+fn pill_size(p: &mut Paint, z: &Sizes, text: &str) -> (i32, i32) {
+    let height = z.cx(20.0) - z.cx(20.0) % 2;
+    let pictured = matches!(text, "A" | "B" | "X" | "Y");
+    if pictured {
+        return (height, height);
+    }
+    let inner = match text {
+        "MENU" | "VIEW" => z.cx(10.0),
+        _ => p.text.width(text, z.bar_bold(8.0)),
+    };
+    let width = height.max(inner + height / 2 + 2);
+    (width + width % 2, height)
+}
+
+fn paint_wall(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
+    let pal = p.pal;
+    let wall = &ui.wall;
+    let list = &ui.games.list;
+    if wall.games.is_empty() {
+        let message = if !wall.shelves.iter().any(|shelf| shelf.id != FAVORITES && shelf.id != SEARCH) {
+            ui.tr("front_end_empty")
+        } else if wall.shelf_id() == FAVORITES {
+            ui.tr("front_end_favorites_empty")
+        } else if wall.query.trim().is_empty() {
+            ui.tr("front_end_search_hint")
+        } else {
+            ui.strings.f("front_end_search_none", &[("query", wall.query.trim().into())])
+        };
+        let style = z.ui(11.0);
+        let lines = p.text.wrap(&message, l.wall.w - z.px(80.0), style);
+        let line = p.text.line_height(style);
+        let mut y = l.wall.y + l.wall.h / if wall.editing { 4 } else { 2 } - lines.len() as i32 * line / 2;
+        for text in lines {
+            let w = p.text.width(&text, style);
+            p.text.draw(p.c, &text, l.wall.x + (l.wall.w - w) / 2, y, style, pal.muted);
+            y += line;
+        }
+    }
+    let visible = l.grid.visible(wall.scroll, l.wall.h, wall.games.len());
+    let focus = (!wall.editing && visible.contains(&wall.focus)).then_some(wall.focus);
+    for index in visible.clone() {
+        if Some(index) != focus {
+            paint_tile(ui, l, z, p, index, false);
+        }
+    }
+    if let Some(index) = focus {
+        paint_tile(ui, l, z, p, index, true);
+    }
+    if wall.editing {
+        paint_keyboard(ui, l, z, p);
+    }
+    if wall.menu.is_some() {
+        paint_menu(ui, l, z, p);
+    }
+    let _ = list;
+}
+
+fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, focus: bool) {
+    let pal = p.pal;
+    let wall = &ui.wall;
+    let Some(game) = wall.games.get(index).and_then(|&at| ui.games.list.get(at)) else { return };
+    let grid = &l.grid;
+    let (ox, oy) = grid.origin(index);
+    let (tile_x, tile_y) = (l.wall.x + ox, l.wall.y + oy - wall.scroll);
+    let mut x = tile_x + grid.gap / 2;
+    let mut y = tile_y;
+    let (mut width, mut height) = (grid.cover_w, grid.cover_h);
+    if focus {
+        let (grown_w, grown_h) = ((width as f32 * FOCUS_GROWTH).round() as i32, (height as f32 * FOCUS_GROWTH).round() as i32);
+        x -= (grown_w - width) / 2;
+        y -= grown_h - height;
+        (width, height) = (grown_w, grown_h);
+    }
+    let bottom = y + height;
+    let cover = wall.covers.images.get(&game.key);
+    let frame = match cover {
+        Some(cover) => {
+            let image = if focus { &cover.grown } else { &cover.normal };
+            let size = fit((image.width as i32, image.height as i32), (width, height));
+            let left = x + (width - size.0) / 2;
+            p.c.image(image, left, bottom - image.height as i32);
+            Rect::new(left, bottom - image.height as i32, image.width as i32, image.height as i32)
+        }
+        None => {
+            let rect = Rect::new(x, y, width, height);
+            if matches!(wall.covers.paths.get(&game.key), Some(None)) {
+                placeholder(ui, z, p, game, rect, focus);
+            } else {
+                p.c.fill(rect, pal.subtle_border);
+                p.c.fill(rect.inset(1, 1), pal.field);
+            }
+            rect
+        }
+    };
+    if wall.selected.contains(&game.key) {
+        p.c.frame(frame, pal.gold_hover, z.px(3.0));
+        let r = z.px(11.0) as f32;
+        let (cx, cy) = (frame.x as f32 + r + z.px(4.0) as f32, frame.y as f32 + r + z.px(4.0) as f32);
+        p.c.disc(cx, cy, r, pal.gold_text);
+        p.c.disc(cx, cy, r - z.px(1.5) as f32, pal.gold);
+        let width = z.px(2.5) as f32;
+        p.c.line((cx - r * 0.45, cy), (cx - r * 0.1, cy + r * 0.4), width, pal.gold_text);
+        p.c.line((cx - r * 0.1, cy + r * 0.4), (cx + r * 0.5, cy - r * 0.35), width, pal.gold_text);
+    }
+    if focus {
+        let pad = z.px(4.0);
+        p.c.frame(Rect::new(frame.x - pad, frame.y - pad, frame.w + 2 * pad, frame.h + 2 * pad), pal.gold, z.px(3.0));
+    }
+    if game.favorite {
+        let size = z.px(16.0);
+        p.icon(Icon::Star, pal.gold, size, false, (frame.right() - z.px(6.0) - size / 2, frame.y + z.px(4.0) + size / 2));
+    }
+    if grid.title_lines == 0 {
+        return;
+    }
+    let style = if focus { z.bold(9.0) } else { z.ui(9.0) };
+    let lines = clamp_lines(p.text, &game.title, grid.cover_w + grid.gap / 2, style, grid.title_lines);
+    let line = p.text.line_height(style);
+    let mut text_y = tile_y + grid.cover_h + z.px(10.0) + if focus { z.px(4.0) } else { 0 };
+    for text in lines {
+        let w = p.text.width(&text, style);
+        p.text.draw(p.c, &text, tile_x + (grid.tile_w - w) / 2, text_y, style, if focus { pal.gold_hover } else { pal.text });
+        text_y += line;
+    }
+}
+
+/// A game without a cover: its console, its title and « + Add a cover ».
+fn placeholder(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, rect: Rect, focus: bool) {
+    let pal = p.pal;
+    p.c.fill(rect, pal.subtle_border);
+    p.c.fill(rect.inset(1, 1), pal.panel);
+    let inner = rect.w - z.px(16.0);
+    let small = z.ui(8.0);
+    let system = ui.systems.get(&game.system).map_or(String::new(), |system| system.name.to_uppercase());
+    let small_line = p.text.line_height(small);
+    let mut y = rect.y + z.px(12.0);
+    for text in clamp_lines(p.text, &system, inner, small, 2) {
+        let w = p.text.width(&text, small);
+        p.text.draw(p.c, &text, rect.x + (rect.w - w) / 2, y, small, pal.gold);
+        y += small_line;
+    }
+    let bold = z.bold(11.0);
+    let lines = clamp_lines(p.text, &game.title, inner, bold, 4);
+    let line = p.text.line_height(bold);
+    let mut y = rect.y + rect.h / 2 - lines.len() as i32 * line / 2;
+    for text in lines {
+        let w = p.text.width(&text, bold);
+        p.text.draw(p.c, &text, rect.x + (rect.w - w) / 2, y, bold, pal.text);
+        y += line;
+    }
+    let add = format!("+ {}", ui.tr("front_end_add_cover"));
+    let lines = clamp_lines(p.text, &add, inner, small, 2);
+    let mut y = rect.bottom() - z.px(12.0) - lines.len() as i32 * small_line;
+    for text in lines {
+        let w = p.text.width(&text, small);
+        p.text.draw(p.c, &text, rect.x + (rect.w - w) / 2, y, small, if focus { pal.gold_hover } else { pal.muted });
+        y += small_line;
+    }
+}
+
+fn shadowed_box(p: &mut Paint, z: &Sizes, rect: Rect) {
+    let pal = p.pal;
+    p.c.fill(Rect::new(rect.x + 6, rect.y + 6, rect.w, rect.h), SHADOW);
+    p.c.fill(rect, pal.gold);
+    let width = z.px(2.0);
+    p.c.fill(rect.inset(width, width), pal.panel);
+}
+
+fn paint_keyboard(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
+    let pal = p.pal;
+    let wall = &ui.wall;
+    let Some((rect, _, _, pad)) = l.keyboard else { return };
+    shadowed_box(p, z, rect);
+    let tab = z.ui(11.0);
+    let line = p.text.line_height(tab);
+    let text_y = rect.y + pad + z.px(8.0) - line / 2;
+    let shown_text = if wall.query.is_empty() { ui.tr("front_end_search_hint") } else { wall.query.clone() };
+    let shown = p.text.elide(&shown_text, rect.w - pad * 2 - z.px(90.0), tab);
+    let w = p.text.draw(p.c, &shown, rect.x + pad, text_y, tab, if wall.query.is_empty() { pal.disabled } else { pal.gold_hover });
+    if !wall.query.is_empty() {
+        p.c.fill(Rect::new(rect.x + pad + w + z.px(2.0), rect.y + pad - z.px(2.0), z.px(2.0), z.px(20.0)), pal.gold);
+    }
+    let count = ui.strings.f("games_count", &[("count", wall.games.len().into())]);
+    let small = z.ui(9.0);
+    p.text_right(rect.right() - pad, rect.y + pad + z.px(8.0) - p.text.line_height(small) / 2, rect.w / 3, &count, small, pal.muted);
+    let chosen = KEYBOARD[wall.kb.0][wall.kb.1];
+    for &(cell, row, column) in &l.keys {
+        let key = KEYBOARD[row][column];
+        let active = row == wall.kb.0 && key == chosen;
+        let face = Rect::new(cell.x, cell.y + 2, cell.w, cell.h - 4);
+        p.c.round_rect(face, z.px(7.0), if active { pal.gold } else { pal.subtle_border });
+        p.c.round_rect(face.inset(1, 1), z.px(7.0) - 1, if active { pal.selected } else { pal.button });
+        let colour = if active { pal.gold_hover } else { pal.text };
+        let (cx, cy, unit) = ((face.x + face.w / 2) as f32, (face.y + face.h / 2) as f32, z.px(5.0) as f32);
+        let width = z.px(2.0) as f32;
+        match key {
+            "space" => {
+                let points = [(cx - unit * 3.0, cy - unit / 2.0), (cx - unit * 3.0, cy + unit), (cx + unit * 3.0, cy + unit), (cx + unit * 3.0, cy - unit / 2.0)];
+                for pair in points.windows(2) {
+                    p.c.line(pair[0], pair[1], width, colour);
+                }
+            }
+            "delete" => {
+                p.c.line((cx + unit * 2.0, cy), (cx - unit * 2.0, cy), width, colour);
+                p.c.line((cx - unit, cy - unit), (cx - unit * 2.0, cy), width, colour);
+                p.c.line((cx - unit * 2.0, cy), (cx - unit, cy + unit), width, colour);
+            }
+            _ => {
+                let (label, style) = if key == "done" { ("OK", z.bold(11.0)) } else { (key, tab) };
+                let (w, h) = (p.text.width(label, style), p.text.line_height(style));
+                p.text.draw(p.c, label, cx as i32 - w / 2, cy as i32 - h / 2, style, colour);
+            }
+        }
+    }
+}
+
+fn paint_menu(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
+    let pal = p.pal;
+    let (Some(menu), Some(b)) = (&ui.wall.menu, &l.menu) else { return };
+    shadowed_box(p, z, b.rect);
+    let focus = z.bold(9.0);
+    let heading = p.text.elide(&menu.heading, b.rect.w - z.px(32.0), focus);
+    let line = p.text.line_height(focus);
+    p.text.draw(p.c, &heading, b.rect.x + z.px(20.0), b.rect.y + z.px(18.0) - line / 2, focus, pal.gold_hover);
+    let (font, far) = if b.big { (z.ui(11.0), z.ui(10.0)) } else { (z.ui(10.0), z.ui(9.0)) };
+    let band = |p: &mut Paint, y: i32| p.c.fill(Rect::new(b.rect.x + z.px(8.0), y, b.rect.w - 2 * z.px(8.0), b.line), pal.selected);
+    let mut rows_bottom = b.rows_top + b.line * b.visible as i32;
+    let row_text = |p: &mut Paint, label: &str, y: i32, style: Style, colour: Rgb| {
+        let h = p.text.line_height(style);
+        let room = b.rect.w - z.px(36.0);
+        let label = p.text.elide(label, room, style);
+        p.text.draw(p.c, &label, b.rect.x + z.px(20.0), y + b.line / 2 - h / 2, style, colour);
+    };
+    match b.half {
+        None => {
+            let mut y = b.rows_top;
+            for index in b.first.max(0) as usize..(b.first.max(0) as usize + b.visible).min(menu.rows.len()) {
+                let row = &menu.rows[index];
+                if index == menu.index {
+                    band(p, y);
+                }
+                let colour = if !row.enabled { pal.disabled } else if index == menu.index { pal.gold_hover } else { pal.text };
+                row_text(p, &row.label, y, font, colour);
+                y += b.line;
+            }
+        }
+        Some(half) => {
+            let middle = b.rows_top + half as i32 * b.line;
+            band(p, middle);
+            let offset = menu.glide.offset(Instant::now());
+            let (low, high) = (b.rows_top - 1, b.rows_top + b.visible as i32 * b.line + 1);
+            let reach = half + 1 + (offset.abs() as i32 / b.line.max(1)) as usize;
+            let from = menu.index.saturating_sub(reach);
+            let to = (menu.index + reach + 1).min(menu.rows.len());
+            let rows_clip = Rect::new(b.rect.x, low, b.rect.w, high - low);
+            let (text, icons, s) = (&mut *p.text, &mut *p.icons, p.s);
+            p.c.clipped(rows_clip, |c| {
+                let mut inner = Paint { c, text, icons, pal, s };
+                for index in from..to {
+                    let y = middle as f32 + (index as f32 - menu.index as f32) * b.line as f32 + offset;
+                    if y < low as f32 || y + b.line as f32 > high as f32 {
+                        continue;
+                    }
+                    let distance = (y - middle as f32) / b.line as f32;
+                    let row = &menu.rows[index];
+                    let colour = if index == menu.index && distance.abs() < 0.5 {
+                        pal.gold_hover
+                    } else {
+                        mix(pal.panel, if row.enabled { pal.text } else { pal.disabled }, menu_fade(distance, half))
+                    };
+                    row_text(&mut inner, &row.label, y.round() as i32, if distance.abs() < 1.5 { font } else { far }, colour);
+                }
+            });
+        }
+    }
+    if b.half.is_some() || b.hidden.0 > 0 || b.hidden.1 > 0 {
+        let x = b.rect.x + b.rect.w / 2;
+        mark(p, z, x, b.rows_top - z.px(8.0), -1, b.hidden.0);
+        mark(p, z, x, rows_bottom + z.px(8.0), 1, b.hidden.1);
+        rows_bottom += z.px(16.0);
+    }
+    let title = z.ui(9.0);
+    let line = p.text.line_height(title);
+    let mut y = rows_bottom + z.px(8.0);
+    for text in &b.note_lines {
+        p.text.draw(p.c, text, b.rect.x + z.px(20.0), y, title, pal.muted);
+        y += line;
+    }
+}
+
+/// « More rows this way »: a small triangle and the number of rows hidden there.
+fn mark(p: &mut Paint, z: &Sizes, x: i32, y: i32, direction: i32, hidden: usize) {
+    if hidden == 0 {
+        return;
+    }
+    let pal = p.pal;
+    let (half, tall) = (z.px(7.0), z.px(5.0));
+    for row in 0..=2 * tall {
+        let share = row as f32 / (2 * tall) as f32;
+        let w = (2.0 * half as f32 * share).round() as i32;
+        let yy = if direction < 0 { y - tall + row } else { y + tall - row };
+        p.c.fill(Rect::new(x - w / 2, yy, w.max(1), 1), pal.gold);
+    }
+    let small = z.ui(8.0);
+    let h = p.text.line_height(small);
+    p.text.draw(p.c, &hidden.to_string(), x + half + z.px(6.0), y - h / 2, small, pal.muted);
+}
+
+/// « Played today », « yesterday », « N days ago » or « never ».
+fn played_text(ui: &Ui, stamp: Option<f64>) -> String {
+    let Some(stamp) = stamp.filter(|stamp| *stamp > 0.0) else { return ui.tr("front_end_never_played") };
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64());
+    let days = ((now - stamp) / 86400.0).floor() as i64;
+    match days {
+        ..=0 => ui.tr("front_end_played_today"),
+        1 => ui.tr("front_end_played_yesterday"),
+        _ => ui.strings.f("front_end_played_days", &[("days", days.into())]),
+    }
+}
+
+/// The hints of the details line: the keys, or the pad's buttons when a gamepad is there.
+fn hints(ui: &Ui) -> Vec<(Vec<String>, &'static str)> {
+    let wall = &ui.wall;
+    let screen = if wall.fullscreen { "front_end_windowed" } else { "front_end_fullscreen" };
+    let key = |name: &str| ui.tr(name);
+    let one = |glyph: &str| vec![glyph.to_string()];
+    match (wall.editing, wall.pad) {
+        (true, true) => vec![(one("A"), "front_end_kb_type"), (one("B"), "front_end_cancel"), (one("X"), "front_end_kb_delete"),
+                             (one("Y"), "front_end_key_space"), (one("MENU"), "front_end_kb_done")],
+        (true, false) => vec![(vec![key("front_end_key_enter")], "front_end_kb_done"), (vec![key("front_end_key_escape")], "front_end_cancel")],
+        (false, true) => vec![(one("A"), "play"), (one("B"), "front_end_back"), (one("X"), screen), (one("Y"), "front_end_actions"),
+                              (one("VIEW"), "front_end_search"), (vec!["X".into(), CHORD.into(), "Y".into()], "front_end_consoles"),
+                              (vec!["L2".into(), "R2".into()], "front_end_density")],
+        (false, false) => vec![(vec![key("front_end_key_enter")], "play"), (vec![key("front_end_key_escape")], "front_end_back"),
+                               (one("F11"), screen), (vec![key("front_end_key_space")], "front_end_actions"),
+                               (one("Ctrl+F"), "front_end_search"), (vec!["-".into(), "+".into()], "front_end_density")],
+    }
+}
+
+fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
+    let pal = p.pal;
+    let wall = &ui.wall;
+    let d = l.details;
+    p.c.fill(d, pal.header);
+    p.c.fill(Rect::new(d.x, d.y, d.w, 1), pal.subtle_border);
+    let middle = d.y + d.h / 2;
+    let hint = z.bar_ui(9.0);
+    let hint_line = p.text.line_height(hint);
+    // right to left, the hints; those that do not fit beside the title's least room are left out, the leftmost first
+    let least = d.x + z.cx(16.0) + z.cx(180.0);
+    let mut x = d.right() - z.cx(14.0);
+    for (glyphs, key) in hints(ui).into_iter().rev() {
+        let label = ui.tr(key);
+        let mut need = p.text.width(&label, hint) + z.cx(6.0) + z.cx(13.0);
+        for glyph in &glyphs {
+            need += if glyph == CHORD { p.text.width("+", hint) + z.cx(3.0) } else { pill_size(p, z, glyph).0 + z.cx(3.0) };
+        }
+        if x - need < least {
+            break;
+        }
+        x -= p.text.width(&label, hint);
+        p.text.draw(p.c, &label, x, middle - hint_line / 2, hint, pal.muted);
+        x -= z.cx(6.0);
+        for glyph in glyphs.iter().rev() {
+            if glyph == CHORD {
+                let plus = p.text.width("+", hint);
+                p.text.draw(p.c, "+", x - plus, middle - hint_line / 2, hint, pal.muted);
+                x -= plus + z.cx(3.0);
+                continue;
+            }
+            let size = pill_size(p, z, glyph).0;
+            let face = PAD_FACES.iter().find(|(name, _)| name == glyph).map(|(_, face)| *face);
+            pill(p, z, x - size, middle, glyph, face);
+            x -= size + z.cx(3.0);
+        }
+        x -= z.cx(13.0);
+    }
+    let list = &ui.games.list;
+    let Some(game) = wall.focused(list) else { return };
+    let order = ui.tr(&format!("front_end_order_{}", wall.memory.order));
+    let mut facts = vec![ui.systems.get(&game.system).map_or(String::new(), |system| system.name.clone())];
+    facts.extend(wall.facts.get(&game.key).cloned().unwrap_or_default());
+    facts.push(played_text(ui, wall.memory.played.get(&crate::wall::played_key(game)).copied()));
+    let lit = game.stars() as usize;
+    if lit > 0 {
+        facts.push(format!("{}{}", "★".repeat(lit), "☆".repeat(3 - lit.min(3))));
+    }
+    if game.status == "fallback" {
+        facts.push(ui.tr("front_end_fallback"));
+    }
+    facts.push(ui.strings.f("front_end_sorted", &[("order", order.into())]));
+    if let Some((done, total, _)) = wall.searching {
+        let mut text = ui.strings.f("front_end_searching", &[("done", done.into()), ("total", total.into())]);
+        if !wall.search_queue.is_empty() {
+            text += &format!(" · {}", ui.strings.f("front_end_search_waiting", &[("count", wall.search_queue.len().into())]));
+        }
+        facts.insert(0, text);
+    } else if let Some((_, total, found)) = wall.search_result {
+        facts.insert(0, ui.strings.f("front_end_search_done", &[("found", found.into()), ("total", total.into())]));
+    }
+    if wall.searching.is_some() || wall.search_result.is_some() {
+        if let Some(time) = &wall.limit {
+            facts.insert(1, ui.strings.f("front_end_search_later", &[("time", time.as_str().into())]));
+        }
+    }
+    if !wall.selected.is_empty() {
+        facts.insert(0, ui.strings.f("front_end_selected", &[("count", wall.selected.len().into())]));
+    }
+    facts.retain(|fact| !fact.is_empty());
+    let left = d.x + z.cx(16.0);
+    let room = (x - left - z.cx(20.0)).max(z.cx(40.0));
+    let title_style = z.bar_bold(11.0);
+    let title = p.text.elide(&game.title, room, title_style);
+    let title_line = p.text.line_height(title_style);
+    p.text.draw(p.c, &title, left, middle - z.cx(8.0) - title_line / 2, title_style, pal.text);
+    let facts = p.text.elide(&facts.join("  ·  "), room, hint);
+    p.text.draw(p.c, &facts, left, middle + z.cx(10.0) - hint_line / 2, hint, pal.muted);
+}
+
+/// The hint of a tool of the strip.
+pub fn tool_tip(ui: &Ui, tool: Tool, columns: usize) -> String {
+    match tool {
+        Tool::Badge => ui.strings.f("queue_pill", &[("count", ui.wall.badge.0.into())]),
+        Tool::Favorites => ui.tr("front_end_tip_favorites"),
+        Tool::Search => ui.tr("front_end_tip_search"),
+        Tool::Fewer => ui.tr("front_end_fewer_covers"),
+        Tool::More => ui.tr("front_end_more_covers"),
+        Tool::Count => ui.strings.f("front_end_per_row", &[("count", columns.into())]),
+        Tool::Screen => ui.tr(if ui.wall.fullscreen { "front_end_tv_leave" } else { "front_end_tv" }),
+        Tool::Scan => format!("{}\n{}", ui.tr("scan_games"), ui.tr("tip_scan_games")),
+    }
+}

@@ -15,19 +15,9 @@ PROFILES = available_profiles()
 
 LOCAL_PLATFORM = 'windows-x64' if os.name == 'nt' else target_id()
 PLATFORMS = {LOCAL_PLATFORM: 'Windows version' if os.name == 'nt' else 'Linux version'}
-# The window's side margin: the header's banner and fields, every row of the body and the status bar keep it, so the
-# panels' edges line up with the green dot (bottom-left corner) and the gold squares (bottom-right corner).
-EDGE = 12
-# The status bar's marks: the dot and the squares' outer edges sit EDGE from the window's side and bottom.
-STATUS_MARK = 12
-HELP_URL = 'https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/INDEX.md'
-# The FAQ when the site's own page does not answer (3 December 2026: the site's page comes later).
+# The FAQ when the site's own page does not answer (3 December 2026: the site's page comes later). The window's other
+# addresses (Help, Discord, the credits) are its own: gui/src/extras.rs and credits.rs.
 FAQ_FALLBACK_URL = 'https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/FAQ.md'
-# The Retro-Recomp community's Discord server (Arthur, 21 Nov 2026), opened by the toolbar's Discord button.
-DISCORD_URL = 'https://discord.gg/VZeJYfNZgz'
-MULTIPLAYER_URL = 'https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/docs/MULTIPLAYER.md'
-UPX_SOURCE_URL = ('https://github.com/ArthurReboulSalze/RetroRecomp/blob/'
-                  '3846c13bf21575ecb9dbaecead2943f72403e5c9/licenses/upx-5.3.0-src.tar.xz')
 
 
 def update_error_text(error: Exception | str, language: str) -> str:
@@ -37,97 +27,6 @@ def update_error_text(error: Exception | str, language: str) -> str:
     if isinstance(error, UpdateServiceError):
         return tr('update_service_failed', language)
     return tr('update_failed', language, error=str(error))
-
-
-UPSTREAM_CREDITS = (
-    ('Master System', (
-        ('mstan/smsggrecomp', 'https://github.com/mstan/smsggrecomp', 'credits_sms_recompiler'),
-        ('mstan/z80-recomp-core', 'https://github.com/mstan/z80-recomp-core', 'credits_native_core'),
-        ('superzazu/z80', 'https://github.com/superzazu/z80', 'credits_reference_cpu'),
-    )),
-    ('Game Gear', (
-        ('mstan/smsggrecomp', 'https://github.com/mstan/smsggrecomp', 'credits_sms_recompiler'),
-        ('mstan/z80-recomp-core', 'https://github.com/mstan/z80-recomp-core', 'credits_native_core'),
-        ('superzazu/z80', 'https://github.com/superzazu/z80', 'credits_reference_cpu'),
-    )),
-    ('Game Boy', (
-        ('arcanite24/gb-recompiled', 'https://github.com/arcanite24/gb-recompiled', 'credits_recompiler'),
-    )),
-    ('Nintendo NES', (
-        ('mstan/nesrecomp', 'https://github.com/mstan/nesrecomp', 'credits_recompiler'),
-    )),
-    ('Mega Drive', (
-        ('mstan/segagenesisrecomp', 'https://github.com/mstan/segagenesisrecomp', 'credits_recompiler'),
-        ('mstan/m68k-recomp-core', 'https://github.com/mstan/m68k-recomp-core', 'credits_68000'),
-    )),
-    ('Super Nintendo', (
-        ('RetroPortingToolKit/snesrecomp', 'https://github.com/RetroPortingToolKit/snesrecomp', 'credits_recompiler'),
-    )),
-    ('Neo Geo', (
-        ('libretro/geolith-libretro', 'https://github.com/libretro/geolith-libretro', 'credits_hardware'),
-        ('carmiker/lithogen', 'https://github.com/carmiker/lithogen', 'credits_cartridge_loader'),
-        ('mstan/segagenesisrecomp', 'https://github.com/mstan/segagenesisrecomp', 'credits_68000'),
-    )),
-    ('Capcom CPS-1', (
-        ('mamedev/mame', 'https://github.com/mamedev/mame', 'credits_cps1_board'),
-        ('aaronsgiles/ymfm', 'https://github.com/aaronsgiles/ymfm', 'credits_cps1_sound'),
-        ('libretro/geolith-libretro', 'https://github.com/libretro/geolith-libretro', 'credits_cps1_cpu'),
-        ('mstan/m68k-recomp-core', 'https://github.com/mstan/m68k-recomp-core', 'credits_68000'),
-    )),
-    ('Sharp X68000', (
-        ('hissorii/px68k', 'https://github.com/hissorii/px68k', 'credits_x68_hardware'),
-        ('libretro/geolith-libretro', 'https://github.com/libretro/geolith-libretro', 'credits_x68_cpu'),
-        ('mstan/segagenesisrecomp', 'https://github.com/mstan/segagenesisrecomp', 'credits_68000'),
-        ('mstan/m68k-recomp-core', 'https://github.com/mstan/m68k-recomp-core', 'credits_68000'),
-        ('libretro/px68k-libretro', 'https://github.com/libretro/px68k-libretro', 'credits_x68_reference'),
-    )),
-    ('Capcom CPS-2', (
-        ('mamedev/mame', 'https://github.com/mamedev/mame', 'credits_cps2_board'),
-        ('libretro/geolith-libretro', 'https://github.com/libretro/geolith-libretro', 'credits_cps1_cpu'),
-        ('mstan/m68k-recomp-core', 'https://github.com/mstan/m68k-recomp-core', 'credits_68000'),
-    )),
-    ('PC Engine / TurboGrafx-16', (
-        ('rages4calm/pcenginerecomp', 'https://github.com/rages4calm/pcenginerecomp', 'credits_recompiler'),
-    )),
-    ('PC Engine CD / TurboGrafx-CD', (
-        ('rages4calm/pcenginerecomp', 'https://github.com/rages4calm/pcenginerecomp', 'credits_recompiler'),
-        ('rtissera/libchdr', 'https://github.com/rtissera/libchdr', 'credits_chd'),
-    )),
-    ('Game Boy Advance', (
-        ('mstan/gbarecomp', 'https://github.com/mstan/gbarecomp', 'credits_recompiler'),
-        ('mstan/arm-recomp-core', 'https://github.com/mstan/arm-recomp-core', 'credits_arm_core'),
-    )),
-    # Credited before they join the converter: their upstreams are chosen and in use on the specialists' branches.
-    ('Commodore Amiga', (
-        ('dirkwhoffmann/vAmiga', 'https://github.com/dirkwhoffmann/vAmiga', 'credits_amiga_hardware'),
-        ('temisu/ancient', 'https://github.com/temisu/ancient', 'credits_amiga_crunchmania'),
-        ('mstan/m68k-recomp-core', 'https://github.com/mstan/m68k-recomp-core', 'credits_68000'),
-    )),
-    ('Atari ST', (
-        ('hatari/hatari', 'https://github.com/hatari/hatari', 'credits_atarist_hardware'),
-    )),
-    ('Nintendo 64', (
-        ('libretro/mupen64plus-libretro-nx', 'https://github.com/libretro/mupen64plus-libretro-nx', 'credits_n64_machine'),
-    )),
-    ('Sony PlayStation', (
-        ('libretro/beetle-psx-libretro', 'https://github.com/libretro/beetle-psx-libretro', 'credits_psx_machine'),
-    )),
-    ('Adventure (ScummVM)', (
-        ('scummvm/scummvm', 'https://github.com/scummvm/scummvm', 'credits_scummvm_engine'),
-        ('freetype/freetype', 'https://github.com/freetype/freetype', 'credits_scummvm_font'),
-    )),
-)
-# People outside the project whose work is in it, oldest first: the name, the address of the contribution (it opens on a
-# click), the key of the line that says what it brought. Shown in the credits after « Made by Retro-Recomp » (Arthur,
-# 4 December 2026); a new contributor is one row here and one line in the eight languages.
-CONTRIBUTORS = (
-    ('popcar2', 'https://github.com/ArthurReboulSalze/RetroRecomp/pull/11', 'credits_contributor_snes_rom_map'),
-)
-# A line under a machine's name in the credits: its terms, or where it stands.
-UPSTREAM_CREDIT_NOTES = {
-    'Sharp X68000': 'credits_x68_status',
-    'Adventure (ScummVM)': 'credits_emulated',
-}
 
 
 # Sending discoveries needs the Retro-Recomp web service (online.py); until it
@@ -195,53 +94,3 @@ RESTART_OPTIONS = ('theme',)
 def restart_needed(started: dict, current: dict) -> bool:
     """True when an option of RESTART_OPTIONS is not what the window started with."""
     return any(started.get(name) != current.get(name) for name in RESTART_OPTIONS)
-
-
-MONO_FAMILIES = ('RetroRecomp Mono', 'Consolas', 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono', 'Cascadia Mono', 'Menlo',
-                 'Monaco', 'Courier New', 'Courier')
-_mono_cache: dict = {}
-
-
-def mono_family(root) -> str:
-    """A true fixed-width family for the log, on Windows and Linux. Tk draws a missing family (Consolas on Linux) with
-    a proportional face, so the candidates are checked for being installed and for -fixed metrics, then Tk's own
-    TkFixedFont, then the first family Tk reports as fixed. The answer is kept per window."""
-    key = str(root)
-    if key in _mono_cache:
-        return _mono_cache[key]
-    import tkinter.font as tkfont
-    try:
-        from .ui_fonts import load_fonts
-        load_fonts()      # the bundled Share Tech Mono subset first (no-op once the window has loaded it): the same log face everywhere
-    except Exception:
-        pass
-    found = None
-    try:
-        installed = {name.lower(): name for name in tkfont.families(root)}
-
-        def fixed(family):
-            font = tkfont.Font(root=root, family=family, size=9)
-            try:
-                return bool(font.metrics('fixed')) and font.measure('i') == font.measure('W') > 0
-            finally:
-                del font
-        for family in MONO_FAMILIES:
-            if family.lower() in installed and fixed(installed[family.lower()]):
-                found = installed[family.lower()]
-                break
-        if found is None:
-            actual = tkfont.nametofont('TkFixedFont', root=root).actual('family')
-            if actual and fixed(actual):
-                found = actual
-        if found is None:
-            found = next((name for name in sorted(installed.values()) if not name.startswith('@') and fixed(name)),
-                         None)
-    except Exception:
-        found = None
-    if found is None:
-        try:
-            found = tkfont.nametofont('TkFixedFont', root=root).actual('family')
-        except Exception:
-            found = None
-    _mono_cache[key] = found or 'Courier'
-    return _mono_cache[key]

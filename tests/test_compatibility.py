@@ -4,15 +4,12 @@ no export; the library is a temporary file."""
 import json
 import os
 import tempfile
-import tkinter as tk
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from retrorecomp import compatibility
 from retrorecomp.compiled_games import Game, Inventory
-from tools.gui_patching import keep_windows_invisible
-keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 STAMPS = {'md': ('g' * 64, 'h' * 64, 'b' * 64), 'gb': ('G' * 64, 'H' * 64, 'B' * 64)}
 TABLE = {'1.9.0': {'md': dict(zip(compatibility.ROLES, STAMPS['md'])), 'gb': dict(zip(compatibility.ROLES, STAMPS['gb']))}}
@@ -107,52 +104,6 @@ class InTheLibrary(unittest.TestCase):
             from retrorecomp.compiled_games import refresh_changed
             self.assertEqual(refresh_changed(self.inventory), 1)
         update.assert_called_once_with(self.inventory)
-
-
-class InTheList(unittest.TestCase):
-    """Compiled games shows the compatible version; its hint names both."""
-
-    def setUp(self):
-        from retrorecomp.gui import Application
-        from tools.gui_patching import keep_window_data_in, patch_gui
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        folder = Path(self.temp.name).resolve()
-        keep_window_data_in(self, folder / 'datas')
-        try:
-            self.root = tk.Tk()
-        except tk.TclError:
-            self.skipTest('no display')
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
-        # The window's quiet refresh of the collection (1.5 s after it opens, and on focus) restamps every row with the
-        # real shipped table and the running stamps, which clears this test's made-up compatible version: on a loaded
-        # PC the test outlasts 1.5 s and failed once in a full suite (20 Nov 2026). The rows here are set by hand.
-        quiet = patch.object(Application, 'quiet_refresh_collection')
-        quiet.start()
-        self.addCleanup(quiet.stop)
-        with patch_gui('load_preferences', return_value={'language': 'fr'}), \
-                patch_gui('preferred_games_root', return_value=(folder / 'exports', False)):
-            self.app = Application(self.root)
-
-    def test_the_version_column_shows_the_compatible_version_and_the_hint_names_both(self):
-        app = self.app
-        sonic, old = game('Sonic', index=1), game('Old', version='1.8.0', index=2)
-        sonic.compatible = '1.9.1'
-        for row in (sonic, old):
-            app.compiled_inventory.remember(row)
-        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
-            app.toggle_compiled_games()
-        view = app.compiled_view
-        view.render()
-        self.root.update()
-        shown = {view.rows[row].title: view.table.set(row, 'version') for row in view.rows}
-        self.assertEqual(shown, {'Sonic': '1.9.1', 'Old': '1.8.0'})
-        row = next(row for row in view.rows if view.rows[row] is sonic)
-        with patch.object(view, 'hovered_version', return_value=(row, sonic)):
-            self.assertEqual(view.version_hint(), 'Converti avec 1.9.0 · compatible 1.9.1')
-        with patch.object(view, 'hovered_version', return_value=(None, None)):
-            self.assertEqual(view.version_hint(), '')
 
 
 if __name__ == '__main__':

@@ -729,7 +729,6 @@ class SharedByAllTests(unittest.TestCase):
             'retrorecomp.systems.hooks', 'retrorecomp.systems.lookup', 'retrorecomp.systems.specs', 'native/platform_io.h'})
 
 
-
 def unit_coverage_problems(system: str, build_files) -> list:
     """For a machine with stamp units: what a unit's build compiles (`build_files(unit)`, the native files it stages or
     compiles, and what they include) that its stamp does not list, and the files a unit owns that its build never uses.

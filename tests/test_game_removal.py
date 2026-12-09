@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import tempfile
-import tkinter as tk
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -13,8 +12,6 @@ from unittest.mock import patch
 from retrorecomp import game_removal
 from retrorecomp.compiled_games import Inventory, scan
 from retrorecomp.feedback import encode
-from tools.gui_patching import keep_windows_invisible
-keep_windows_invisible()      # this module maps real windows: transparent, Arthur works at this PC
 
 
 def export(console: Path, name: str, identity: str):
@@ -131,98 +128,6 @@ class Plans(Scratch):
             game_removal.plan(self.alpha, [self.root / 'elsewhere'])
 
 
-class FromTheCollection(Scratch):
-    """The collection's « Delete game… » and its Delete key: the dialog, then the game leaves the list at once."""
-    def setUp(self):
-        super().setUp()
-        from tools.gui_patching import keep_window_data_in, patch_gui
-        from tests.tk_cleanup import release_tk
-        release_tk(self)
-        keep_window_data_in(self, self.root / 'datas')
-        try:
-            self.tk = tk.Tk()
-        except tk.TclError:
-            self.skipTest('no display')
-        self.tk.withdraw()
-        self.addCleanup(self.tk.destroy)
-        from retrorecomp.gui import Application
-        with patch_gui('load_preferences', return_value={'language': 'en'}), \
-                patch_gui('preferred_games_root', return_value=(self.games, False)):
-            self.app = Application(self.tk)
-        self.app.compiled_inventory = self.inventory
-        self.app.toggle_compiled_games()
-        self.tk.update()
-        self.view = self.app.compiled_view
-        self.view.inventory = self.inventory
-        self.view.render()
-        self.tk.update()
-        for patcher in (patch('retrorecomp.compiled_games_view.default_roots', return_value=[self.games]),
-                        patch.object(game_removal, 'trash_available', return_value=False)):
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    def select(self, title):
-        row = next(r for r, g in self.view.rows.items() if g.title == title)
-        self.view.table.selection_set(row)
-        self.view.table.focus(row)
-
-    def titles(self):
-        return sorted(g.title for g in self.view.rows.values())
-
-    def test_the_delete_key_deletes_after_the_dialog_and_the_list_follows(self):
-        self.select('Alpha')
-        with patch.object(type(self.view), 'delete_dialog', return_value=False) as dialog:
-            # The table's own <Delete> binding, run as Tk runs it (a withdrawn window gets no keyboard focus to generate it)
-            import re
-            script = str(self.view.table.bind('<Delete>'))
-            self.assertTrue(script)
-            self.tk.eval('foreach _ {1} {' + re.sub(r'%[A-Za-z#]', '0', script) + '}')   # its « break » ends the loop
-            self.tk.update()
-        dialog.assert_called_once()
-        self.assertFalse(self.alpha_exe.exists())
-        self.assertEqual(self.titles(), ['Beta'])
-        self.assertEqual([g.title for g in Inventory(self.inventory.path).snapshot()], ['Beta'])
-        self.assertTrue((self.console / 'datas/games' / f'Alpha-{"a" * 12}.sav').exists())
-
-    def test_cancel_deletes_nothing(self):
-        self.select('Alpha')
-        with patch.object(type(self.view), 'delete_dialog', return_value=None):
-            self.view.delete_games()
-        self.assertTrue(self.alpha_exe.exists())
-        self.assertEqual(self.titles(), ['Alpha', 'Beta'])
-
-    def test_refused_while_a_conversion_runs(self):
-        self.select('Alpha')
-        self.app.busy = True
-        try:
-            with patch('retrorecomp.compiled_games_view.messagebox.showinfo') as told, \
-                    patch.object(type(self.view), 'delete_dialog') as dialog:
-                self.view.delete_games()
-        finally:
-            self.app.busy = False
-        told.assert_called_once()
-        dialog.assert_not_called()
-        self.assertTrue(self.alpha_exe.exists())
-
-    def test_the_dialog_names_the_files_and_keeps_the_saves_unticked(self):
-        self.select('Alpha')
-        plan = game_removal.plan(self.alpha, [self.games])
-        shown = {}
-        def look(window):
-            self.tk.update()
-            texts = [w for w in all_widgets(window) if w.winfo_class() == 'Text']
-            shown['listing'] = texts[0].get('1.0', 'end-1c')
-            box = next(w for w in all_widgets(window) if w.winfo_class() == 'TCheckbutton')
-            shown['saves'] = (box.cget('text'), box.instate(['selected']))
-            window.destroy()
-        with patch.object(self.tk, 'wait_window', side_effect=look):
-            self.assertIsNone(self.view.delete_dialog([plan]))
-        self.assertIn('Alpha', shown['listing'])
-        self.assertIn(str(self.alpha_exe), shown['listing'])
-        self.assertIn(str(self.alpha_report.parent), shown['listing'])
-        self.assertEqual(shown['saves'], (self.app.tr('delete_game_saves', count=2), False))
-
-
 def all_widgets(widget):
     yield widget
     for child in widget.winfo_children():
@@ -231,9 +136,11 @@ def all_widgets(widget):
 
 class NotInTheFrontEnd(unittest.TestCase):
     def test_the_front_end_offers_no_delete(self):
-        package = Path(__file__).resolve().parents[1] / 'retrorecomp'
-        source = ''.join((package / f'{name}.py').read_text(encoding='utf-8')       # the view and its parts
-                         for name in ('front_end_view', 'front_end_common', 'front_end_drawing', 'front_end_actions'))
+        root = Path(__file__).resolve().parents[1]
+        # the wall (gui/src/wall*.rs, the Rust window) and the bridge's front-end services
+        sources = sorted((root / 'gui/src').glob('wall*.rs')) + [root / 'retrorecomp/ui_bridge_front_end.py', root / 'retrorecomp/front_end_common.py']
+        self.assertEqual(len(sources), 5)
+        source = ''.join(path.read_text(encoding='utf-8') for path in sources)
         self.assertNotIn('delete_game', source)
         self.assertNotIn('game_removal', source)
 

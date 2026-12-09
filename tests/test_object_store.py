@@ -14,8 +14,6 @@ from unittest.mock import patch
 
 from retrorecomp import console16_optimization, core_budget, object_store, updater
 from retrorecomp.stamp_inputs import INTERFACE_MODULES
-from tools.gui_patching import keep_windows_invisible
-keep_windows_invisible()      # OptionsRow maps real windows: transparent, Arthur works at this PC
 
 
 class Scratch(unittest.TestCase):
@@ -118,7 +116,7 @@ class SettingsAndEnvironment(Scratch):
             self.assertIsNone(classify(parts), parts)
 
     def test_the_modules_are_hashed_by_no_stamp(self):
-        self.assertLessEqual({'object_store', 'gui_object_store'}, INTERFACE_MODULES)
+        self.assertLessEqual({'object_store'}, INTERFACE_MODULES)
 
 
 class RecordedProfiles(Scratch):
@@ -310,54 +308,3 @@ if __name__ == '__main__':
     unittest.main()
 
 
-@unittest.skipUnless(os.environ.get('DISPLAY') or os.name == 'nt', 'needs a Tk display (kept hidden)')
-class OptionsRow(Scratch):
-    """Options › Common › Disk space: the cache's line in the real widgets of a window never shown; preferences come from a
-    dict and are never written."""
-
-    def open(self, preferences):
-        import tkinter as tk
-        from retrorecomp.gui import Application
-        from tests.test_compress_option import RealWindowTests
-        from tools.gui_patching import patch_gui
-        helper = RealWindowTests()
-        helper.enterContext = self.enterContext
-        helper.addCleanup = self.addCleanup
-        helper.skipTest = self.skipTest
-        root, window = RealWindowTests.open(helper, preferences)
-        self.walk = RealWindowTests.walk
-        return root, window, patch_gui
-
-    def test_on_by_default_saved_with_the_preferences_and_any_size_allowed(self):
-        _, window, _ = self.open({})
-        self.assertTrue(window.object_store.get())
-        saved = window.preferences()
-        self.assertEqual((saved['object_store'], saved['object_store_gb']), (True, 5))
-        _, window, _ = self.open({'object_store': False, 'object_store_gb': 40})
-        self.assertFalse(window.object_store.get())
-        self.assertEqual(window.preferences()['object_store_gb'], 40)
-        window.object_store_gb.set('nonsense')
-        self.assertEqual(window.preferences()['object_store_gb'], 5)
-
-    def test_the_row_sits_in_disk_space_and_warns_when_the_disk_is_too_small(self):
-        from tkinter import ttk
-        root, window, patch_gui = self.open({})
-        with patch.object(object_store, 'free_bytes', return_value=2 * 1024 ** 3), \
-                patch.object(object_store, 'usage', return_value=0), \
-                patch.object(object_store, 'supported', return_value=True):
-            window.show_options()
-            root.update_idletasks()
-            boxes = [w for w in self.walk(window.options_panel) if isinstance(w, ttk.Checkbutton)
-                     and w.cget('text') == window.tr('object_store_enabled')]
-            self.assertEqual(len(boxes), 1)
-            self.assertTrue(str(boxes[0]).startswith(str(window.disk_frame)))
-            window.object_store_state = {'phase': 'measured', 'used': 0, 'free': 2 * 1024 ** 3, 'available': True}
-            window.object_store_gb.set('1')
-            window.render_object_store()
-            self.assertNotIn(window.tr('object_store_too_large', size=window.size_text(2 * 1024 ** 3)),
-                             window.object_store_status.get())
-            window.object_store_gb.set('30')          # allowed, and said to be larger than the disk
-            window.render_object_store()
-            self.assertIn(window.tr('object_store_too_large', size=window.size_text(2 * 1024 ** 3)),
-                          window.object_store_status.get())
-            self.assertEqual(window.preferences()['object_store_gb'], 30)

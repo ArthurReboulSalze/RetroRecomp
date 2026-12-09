@@ -1,0 +1,528 @@
+//! What Options does (options.rs places and draws it): opening and saving through the converter's services, the clicks,
+//! the keys of a field, the wheel, the lists, the file pickers, the confirmations, and the answers and events of its tasks.
+
+use crate::app::{json_args, Action, App, Drag, Pending};
+use crate::form::{Edit, Editing};
+use crate::i18n::Arg;
+use crate::json::{obj, Json};
+use crate::options::{most_scroll, Act, Kind, OptKind, Pick};
+use crate::overlay::{Choice, Dialog, Dropdown, Overlay, Picker, PickerWords};
+use crate::paint::{thumb, Scale};
+use crate::theme::Palette;
+use crate::view::Target;
+use winit::keyboard::Key;
+
+/// The fields that hold a whole number: typing anything else is refused.
+fn numeric(key: &str) -> bool {
+    matches!(key, "frames" | "object_store_gb") || ["scan_passes/", "scan_frames/", "console_jobs/"].iter().any(|prefix| key.starts_with(prefix))
+}
+
+impl App {
+    fn s(&self) -> Scale {
+        Scale(self.scale)
+    }
+
+    fn option_scroll(&self, column: usize) -> i32 {
+        if column < 3 { self.ui.options.scroll[column] } else { 0 }
+    }
+
+    /// The Options button: open the page (its values read again from the converter), or save it and close it.
+    pub(crate) fn toggle_options(&mut self) {
+        if self.ui.options_open {
+            self.save_options();
+        } else if !self.ui.busy() {
+            self.request("options", Json::Obj(Vec::new()), Pending::Options);
+        }
+    }
+
+    fn save_options(&mut self) {
+        self.ui.options.editing = None;
+        let values = self.ui.options.to_json();
+        self.request("save_options", obj([("values", values)]), Pending::SaveOptions);
+    }
+
+    pub(crate) fn options_answer(&mut self, pending: Pending, answer: &Json, error: Option<String>) {
+        match pending {
+            Pending::Options => {
+                if let Some(error) = error {
+                    self.message(error);
+                    return;
+                }
+                let mode = self.ui.system_mode.clone();
+                self.ui.options.load(answer, &self.ui.strings, &mode);
+                self.ui.rounded = self.ui.options.flag("rounded_corners");
+                self.ui.options_open = true;
+                self.ui.hover = None;
+                self.ui.tooltip = None;
+                self.request("space_measure", Json::Obj(Vec::new()), Pending::Ignore);
+                self.request_estimate();
+            }
+            Pending::SaveOptions => {
+                if let Some(error) = error {
+                    // a number out of its range, an empty games folder, a locked keyring: the page stays open
+                    self.message(error);
+                    return;
+                }
+                self.ui.options_open = false;
+                self.ui.options.editing = None;
+                self.ui.options.picking = None;
+                self.ui.hover = None;
+                self.ui.tooltip = None;
+                self.request("space_cancel", Json::Obj(Vec::new()), Pending::Ignore);
+                if answer.get("output_changed").bool() {
+                    self.reload_queue();
+                }
+            }
+            Pending::Estimate(key) => {
+                self.ui.options.estimates.insert(key, answer.get("text").str().to_string());
+            }
+            Pending::Paste => {
+                let pasted: String = answer.get("text").str().trim().chars().filter(|c| !c.is_control()).collect();
+                if let Some(mut edit) = self.ui.options.editing.take() {
+                    if !(numeric(&edit.key) && !pasted.chars().all(|c| c.is_ascii_digit())) {
+                        let mut text = self.ui.options.text(&edit.key).to_string();
+                        edit.insert(&mut text, &pasted);
+                        self.ui.options.set_text(&edit.key, text);
+                    }
+                    self.ui.options.editing = Some(edit);
+                }
+            }
+            Pending::Discoveries => {
+                let text = match error {
+                    Some(error) => error,
+                    None => self.ui.strings.f(answer.get("key").str(), &[("error", Arg::S(answer.get("error").display()))]),
+                };
+                self.ui.options.statuses.insert("discoveries".into(), text);
+            }
+            Pending::SpaceFree(part) => {
+                if error.is_some() || !answer.get("started").bool() {
+                    self.ui.options.cleaning = false;
+                    self.ui.options.space.remove(&part);
+                    self.request("space_measure", Json::Obj(Vec::new()), Pending::Ignore);
+                    if let Some(error) = error {
+                        self.message(error);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn options_event(&mut self, name: &str, event: &Json) {
+        let o = &mut self.ui.options;
+        match name {
+            "firmware_status" => {
+                o.statuses.insert(event.get("name").str().to_string(), event.get("text").display());
+            }
+            "space" => {
+                o.space.insert(event.get("part").str().to_string(), event.clone());
+            }
+            "cleaning_done" => o.cleaning = false,
+            "feedback_done" => {
+                let system = event.get("system").str().to_string();
+                o.importing.remove(&system);
+                let text = if event.get("error").is_null() {
+                    let report = event.get("report");
+                    let mut values = json_args(report);
+                    values.push(("kib".into(), Arg::N(report.get("bytes").num() / 1024.0)));
+                    let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+                    self.ui.strings.f("feedback_import_summary", &values)
+                } else {
+                    self.ui.strings.t("feedback_import_error")
+                };
+                self.ui.options.statuses.insert(format!("feedback/{system}"), text);
+            }
+            "option_action" => {
+                let text = match event.get("error").opt_str() {
+                    Some(error) => error.to_string(),
+                    None => {
+                        let values = json_args(event.get("values"));
+                        let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+                        self.ui.strings.f(event.get("key").str(), &values)
+                    }
+                };
+                o.actions.insert(event.get("name").str().to_string(), (event.get("phase").str().to_string(), text));
+            }
+            _ => {}
+        }
+    }
+
+    /// The time one game of the machine shown takes at its level, asked once per machine and level.
+    fn request_estimate(&mut self) {
+        let Some(machine) = self.ui.options.current().filter(|machine| machine.scan) else { return };
+        let id = machine.id.clone();
+        let level = self.ui.options.text(&format!("scan_level/{id}")).to_string();
+        let key = format!("{id}/{level}");
+        if !self.ui.options.estimates.contains_key(&key) {
+            self.request("level_estimate", obj([("console", id.into()), ("level", level.into())]), Pending::Estimate(key));
+        }
+    }
+
+    /// Something the converter is doing for the page: its spinner turns.
+    pub(crate) fn option_spinning(&self) -> bool {
+        self.ui.options_open && (self.ui.options.cleaning || self.ui.options.actions.values().any(|(phase, _)| phase == "working"))
+    }
+
+    /// Whether `target` is a field the keys can go to.
+    pub(crate) fn option_field_at(&self, target: Option<Target>) -> bool {
+        let Some(Target::Opt(column, index)) = target else { return false };
+        let Some(widget) = self.layout.options.as_ref().and_then(|placed| placed.widget(column, index)) else { return false };
+        if !widget.enabled {
+            return false;
+        }
+        match widget.kind {
+            Kind::Field { .. } => true,
+            Kind::Number { .. } => self.mouse.0 < widget.rect.right() - self.s().px(16.0),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn option_press(&mut self, target: Target) {
+        let Some(placed) = self.layout.options.clone() else { return };
+        let (x, y) = self.mouse;
+        match target {
+            Target::OptBar(number) => {
+                let column = &placed.columns[number];
+                let scroll = self.ui.options.scroll[number];
+                let (top, h) = thumb(column.bar, scroll as f32, column.view.h as f32, column.content as f32);
+                if y >= top && y < top + h {
+                    self.drag = Some(Drag::OptionThumb(number, y - top));
+                } else {
+                    let page = column.view.h * 9 / 10;
+                    let step = if y < top { -page } else { page };
+                    self.ui.options.scroll[number] = (scroll + step).clamp(0, most_scroll(column));
+                }
+            }
+            Target::Opt(number, index) => {
+                let Some(widget) = placed.widget(number, index).cloned() else { return };
+                if !widget.enabled {
+                    return;
+                }
+                let scroll = self.option_scroll(number);
+                let rect = crate::gfx::Rect::new(widget.rect.x, widget.rect.y - scroll, widget.rect.w, widget.rect.h);
+                match widget.kind {
+                    Kind::Check { key, .. } => {
+                        let on = !self.ui.options.flag(&key);
+                        self.ui.options.values.insert(key.clone(), crate::options::Val::Bool(on));
+                        self.option_toggled(&key);
+                    }
+                    Kind::Number { key, least, most, empty } if x >= rect.right() - self.s().px(16.0) => {
+                        let step = if y < rect.y + rect.h / 2 { 1 } else { -1 };
+                        let value = self.ui.options.text(&key).trim().parse::<i64>().unwrap_or(empty - step);
+                        self.ui.options.set_text(&key, (value + step).clamp(least, most).to_string());
+                    }
+                    Kind::Field { key, secret } => self.focus_field(key, secret, rect, x),
+                    Kind::Number { key, .. } => self.focus_field(key, false, rect, x),
+                    Kind::Choice { pick, entries, chosen } => {
+                        self.ui.options.picking = Some(pick);
+                        self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(rect, entries, chosen, Action::OptionPicked)));
+                    }
+                    Kind::Button { .. } => self.ui.pressed = Some(target),
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn focus_field(&mut self, key: String, secret: bool, rect: crate::gfx::Rect, x: i32) {
+        let text = self.ui.options.text(&key).to_string();
+        let shift = self.mods.shift_key();
+        let mut edit = match self.ui.options.editing.take() {
+            Some(edit) if edit.key == key => edit,
+            _ => Editing::new(key, &text),
+        };
+        let s = self.s();
+        if let Some(measure) = self.text.as_mut() {
+            let style = crate::text::Style::ui(s.pt(9.0));
+            let shown = crate::form::shown_text(&text, secret);
+            edit.place(&text, &shown, x - rect.x - s.px(6.0), measure, style, shift);
+        }
+        self.ui.options.editing = Some(edit);
+    }
+
+    pub(crate) fn option_release(&mut self, target: Target) {
+        let Target::Opt(number, index) = target else { return };
+        let Some(widget) = self.layout.options.as_ref().and_then(|placed| placed.widget(number, index)).cloned() else { return };
+        if let (Kind::Button { act, .. }, true) = (widget.kind, widget.enabled) {
+            self.option_act(act);
+        }
+    }
+
+    /// A check box changed: what follows from it at once.
+    fn option_toggled(&mut self, key: &str) {
+        let o = &mut self.ui.options;
+        match key {
+            "custom_output" => {
+                if o.flag("custom_output") {
+                    let path = o.custom_path.clone().unwrap_or_else(|| o.default_output.clone());
+                    o.set_text("output", path);
+                } else {
+                    o.custom_path = Some(o.text("output").to_string());
+                    let default = o.default_output.clone();
+                    o.set_text("output", default);
+                }
+            }
+            "rounded_corners" => self.ui.rounded = o.flag("rounded_corners"),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn option_picked(&mut self, index: usize) {
+        let Some(pick) = self.ui.options.picking.take() else { return };
+        match pick {
+            Pick::Value(key, values) => {
+                let Some(value) = values.get(index).cloned() else { return };
+                self.ui.options.set_text(&key, value.clone());
+                if key == "theme" {
+                    self.ui.pal = Palette::named(&value);       // the window takes it at once: no restart
+                } else if key == "pad_light" {
+                    let output = self.ui.options.text("output").to_string();
+                    self.request("pad_light", obj([("choice", value.into()), ("output", output.into())]), Pending::Ignore);
+                } else if key.starts_with("scan_level/") {
+                    self.request_estimate();
+                }
+            }
+            Pick::Machine => {
+                if let Some(machine) = self.ui.options.machines.get(index) {
+                    self.ui.options.machine = machine.id.clone();
+                    self.ui.options.scroll[2] = 0;
+                    self.request_estimate();
+                }
+            }
+            Pick::Provider => self.ui.options.provider = index.min(self.ui.options.providers.len().saturating_sub(1)),
+        }
+    }
+
+    fn option_act(&mut self, act: Act) {
+        let t = |app: &App, key: &str| app.ui.strings.t(key);
+        match act {
+            Act::Close => self.save_options(),
+            Act::BrowseOutput => {
+                let title = t(self, "pick_output");
+                self.path_picker("output".into(), true, Vec::new(), title);
+            }
+            Act::Browse { key, folder } => {
+                let option = self.ui.options.current().and_then(|machine| machine.options.iter().find(|option| option.name == key)).cloned();
+                let (patterns, title) = match &option {
+                    Some(option) => {
+                        let label = if option.label_key { t(self, &option.label) } else { option.label.clone() };
+                        (option.patterns.clone(), if option.title_is_label { label } else { t(self, "browse") })
+                    }
+                    None => (Vec::new(), t(self, if key.starts_with("rom_paths/") { "rom_folder" } else { "feedback_folder" })),
+                };
+                self.path_picker(key, folder, patterns, title);
+            }
+            Act::CheckFirmware(name) => {
+                let value = self.ui.options.text(&name).to_string();
+                self.request("firmware_status", obj([("name", name.into()), ("value", value.into())]), Pending::Ignore);
+            }
+            Act::Default(key) => self.ui.options.set_text(&key, String::new()),
+            Act::FeedbackImport(system) => {
+                let o = &mut self.ui.options;
+                if !o.importing.insert(system.clone()) {
+                    return;
+                }
+                o.statuses.insert(format!("feedback/{system}"), self.ui.strings.t("feedback_import_busy"));
+                let fields = obj([("system", system.into()), ("output", o.text("output").to_string().into()),
+                                  ("custom_output", o.flag("custom_output").into()), ("feedback_paths", o.feedback_paths())]);
+                self.request("feedback_import", fields, Pending::Ignore);
+            }
+            Act::Action(system, name) => {
+                self.request("option_action", obj([("system", system.into()), ("name", name.into())]), Pending::Ignore);
+            }
+            Act::FreeDisk | Act::RemoveTools | Act::ClearStore | Act::ClearDiscoveries => self.confirm(act),
+            Act::CoverLink(provider) => self.request("open_url", obj([("which", format!("cover:{provider}").into())]), Pending::Ignore),
+            Act::AccountSign => self.account_act(crate::account_app::AAct::Sign),
+            Act::AccountSite => self.account_act(crate::account_app::AAct::Site("/account")),
+            Act::AccountShop => self.account_act(crate::account_app::AAct::Site("/account#shop")),
+            Act::AccountItems => self.account_act(crate::account_app::AAct::Site("/account#items")),
+            // the search of a folder comes with a later step of the Rust window
+            Act::FirmwareSearch => self.firmware_pick(),
+        }
+    }
+
+    /// Ask before removing anything (gui_options' confirmations); removing folders defaults to « No ».
+    fn confirm(&mut self, act: Act) {
+        let ui = &self.ui;
+        let size = |bytes: f64| Arg::S(crate::options::size_text(&ui.strings, &ui.language, bytes));
+        let figure = |part: &str, name: &str| ui.options.space.get(part).map_or(0.0, |state| state.get(name).num());
+        let (message, careful) = match act {
+            Act::FreeDisk => (ui.strings.f("disk_space_confirm", &[("count", Arg::N(figure("disk", "removable"))),
+                                                                   ("size", size(figure("disk", "removable_size")))]), true),
+            Act::RemoveTools => (ui.strings.f("tools_space_confirm", &[("size", size(figure("tools", "size")))]), true),
+            Act::ClearStore => (ui.strings.f("object_store_clear_confirm", &[("size", size(figure("store", "used")))]), false),
+            _ => (ui.strings.t("discoveries_cache_confirm"), false),
+        };
+        let choices = vec![
+            Choice { label: ui.strings.t("dialog_no"), note: String::new(), primary: careful, action: Action::None },
+            Choice { label: ui.strings.t("dialog_yes"), note: String::new(), primary: !careful, action: Action::OptionConfirmed(act) },
+        ];
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
+    }
+
+    pub(crate) fn option_confirmed(&mut self, act: Act) {
+        if self.ui.busy() {
+            return;
+        }
+        let part = match act {
+            Act::FreeDisk => "disk",
+            Act::RemoveTools => "tools",
+            Act::ClearStore => "store",
+            Act::ClearDiscoveries => {
+                self.request("discoveries_clear", Json::Obj(Vec::new()), Pending::Discoveries);
+                return;
+            }
+            _ => return,
+        };
+        // the line says what is happening until the converter's figures come
+        let phase = if part == "store" { "clearing" } else { "working" };
+        self.ui.options.space.insert(part.into(), obj([("part", part.into()), ("phase", phase.into())]));
+        self.ui.options.cleaning = true;
+        self.request("space_free", obj([("part", part.into())]), Pending::SpaceFree(part.into()));
+    }
+
+    /// The in-app file picker for a value of the page: a folder, or a file of `patterns`.
+    fn path_picker(&mut self, key: String, folders: bool, patterns: Vec<String>, title: String) {
+        let ui = &self.ui;
+        let filter = if patterns.is_empty() { ui.strings.t("picker_all_files") } else { patterns.join(" ") };
+        let words = PickerWords { title, choose: ui.strings.t("picker_choose"), cancel: ui.strings.t("picker_cancel"),
+                                  all_files: ui.strings.t("picker_all_files"), rom_files: filter };
+        let current = std::path::PathBuf::from(ui.options.text(&key));
+        let start = if current.is_dir() {
+            current
+        } else if let Some(parent) = current.parent().filter(|parent| parent.is_dir() && !parent.as_os_str().is_empty()) {
+            parent.to_path_buf()
+        } else {
+            std::path::PathBuf::from(&self.home_dir)
+        };
+        let start = start.to_string_lossy().into_owned();
+        let mut picker = Picker::new(folders, words, start.clone(), patterns.clone());
+        picker.only_roms = !patterns.is_empty();
+        self.ui.overlay = Some(Overlay::Picker(picker));
+        self.ui.picker_for = Some(key);
+        self.list_dir(start, folders);
+    }
+
+    /// Files dropped while Options are open: the field under the pointer takes the first one. False when no field is there.
+    pub(crate) fn option_drop(&mut self, paths: &[String]) -> bool {
+        if !self.ui.options_open {
+            return false;
+        }
+        let target = self.layout.options.as_ref().and_then(|placed| crate::options::hit(&self.ui, placed, self.mouse.0, self.mouse.1));
+        let Some(Target::Opt(number, index)) = target else { return true };
+        let Some(widget) = self.layout.options.as_ref().and_then(|placed| placed.widget(number, index)).cloned() else { return true };
+        if let (Kind::Field { key, .. }, true, Some(path)) = (widget.kind, widget.enabled, paths.first()) {
+            if key == "output" || self.ui.options.current().is_some_and(|machine| machine.options.iter().any(|option| option.name == key))
+                || key.starts_with("rom_paths/") || key.starts_with("feedback_paths/") {
+                self.ui.options.editing = None;
+                self.option_path_picked(key, vec![path.clone()]);
+            }
+        }
+        true
+    }
+
+    pub(crate) fn option_path_picked(&mut self, key: String, paths: Vec<String>) {
+        let Some(path) = paths.into_iter().next() else { return };
+        self.ui.options.set_text(&key, path.clone());
+        if key == "output" {
+            self.ui.options.custom_path = Some(path);
+        }
+        // a firmware the window can verify is checked at once
+        let checked = self.ui.options.current().is_some_and(|machine| machine.options.iter()
+            .any(|option| option.name == key && option.kind == OptKind::Path && option.check));
+        if checked {
+            self.option_act(Act::CheckFirmware(key));
+        }
+    }
+
+    pub(crate) fn option_key(&mut self, key: &Key, typed: Option<&str>) {
+        let Some(mut edit) = self.ui.options.editing.take() else { return };
+        let control = self.mods.control_key() || self.mods.super_key();
+        let secret = self.secret(&edit.key);
+        let typed = typed.filter(|typed| !numeric(&edit.key) || typed.chars().all(|c| c.is_ascii_digit()));
+        let mut text = self.ui.options.text(&edit.key).to_string();
+        let result = edit.key(&mut text, key, typed, control, self.mods.shift_key(), secret);
+        self.ui.options.set_text(&edit.key, text);
+        match result {
+            Edit::Done => return,
+            Edit::Next(forward) => {
+                self.focus_next(&edit.key, forward);
+                return;
+            }
+            Edit::Paste => self.request("clipboard_get", Json::Obj(Vec::new()), Pending::Paste),
+            Edit::Copy(chosen) => self.request("clipboard_set", obj([("text", chosen.into())]), Pending::Ignore),
+            Edit::Nothing | Edit::Changed | Edit::Moved => {}
+        }
+        self.ui.options.editing = Some(edit);
+    }
+
+    /// Whether the field `key` hides its text (a cover service's password or key).
+    fn secret(&self, key: &str) -> bool {
+        let Some(rest) = key.strip_prefix("cover/") else { return false };
+        let (provider, field) = rest.split_once('/').unwrap_or((rest, ""));
+        self.ui.options.providers.iter().find(|known| known.id == provider)
+            .and_then(|known| known.fields.iter().find(|(name, _)| name == field)).is_some_and(|(_, secret)| *secret)
+    }
+
+    /// Tab: the next field of the page (Shift+Tab the one before), its column scrolled to show it.
+    fn focus_next(&mut self, key: &str, forward: bool) {
+        let Some(placed) = &self.layout.options else { return };
+        let fields: Vec<(usize, String, crate::gfx::Rect)> = placed.columns.iter().enumerate().flat_map(|(number, column)| {
+            column.widgets.iter().filter(|widget| widget.enabled).filter_map(move |widget| match &widget.kind {
+                Kind::Field { key, .. } | Kind::Number { key, .. } => Some((number, key.clone(), widget.rect)),
+                _ => None,
+            })
+        }).collect();
+        if fields.is_empty() {
+            return;
+        }
+        let at = fields.iter().position(|(_, known, _)| known == key).unwrap_or(0);
+        let next = if forward { (at + 1) % fields.len() } else { (at + fields.len() - 1) % fields.len() };
+        let (number, key, rect) = fields[next].clone();
+        if number < 3 {
+            let view = placed.columns[number].view;
+            let margin = self.s().px(8.0);
+            let scroll = &mut self.ui.options.scroll[number];
+            if rect.y - *scroll < view.y {
+                *scroll = rect.y - view.y - margin;
+            } else if rect.bottom() - *scroll > view.bottom() {
+                *scroll = rect.bottom() - view.bottom() + margin;
+            }
+        }
+        let text = self.ui.options.text(&key).to_string();
+        let mut edit = Editing::new(key, &text);
+        edit.anchor = 0;            // the whole text chosen, as a tab into a field does
+        self.ui.options.editing = Some(edit);
+    }
+
+    /// The wheel scrolls the column under the pointer; over the machines' list it steps to the machine before or after.
+    pub(crate) fn option_wheel(&mut self, lines: i32) {
+        let Some(placed) = self.layout.options.clone() else { return };
+        let (x, y) = self.mouse;
+        let over_machines = placed.columns.get(3).is_some_and(|column| column.widgets.iter()
+            .any(|widget| matches!(widget.kind, Kind::Choice { pick: Pick::Machine, .. }) && widget.rect.contains(x, y)));
+        if over_machines {
+            let o = &self.ui.options;
+            let at = o.machines.iter().position(|machine| machine.id == o.machine).unwrap_or(0) as i32;
+            let next = (at - lines.signum()).clamp(0, o.machines.len() as i32 - 1) as usize;
+            self.ui.options.picking = Some(Pick::Machine);
+            self.option_picked(next);
+            return;
+        }
+        for (number, column) in placed.columns.iter().take(3).enumerate() {
+            if column.view.contains(x, y) {
+                let step = lines * self.s().px(16.0);
+                self.ui.options.scroll[number] = (self.ui.options.scroll[number] - step).clamp(0, most_scroll(column));
+            }
+        }
+    }
+
+    pub(crate) fn option_thumb(&mut self, number: usize, grab: i32, y: i32) {
+        let Some(column) = self.layout.options.as_ref().and_then(|placed| placed.columns.get(number)) else { return };
+        let (_, h) = thumb(column.bar, 0.0, column.view.h as f32, column.content as f32);
+        let room = (column.bar.h - h).max(1) as f32;
+        let share = ((y - grab - column.bar.y) as f32 / room).clamp(0.0, 1.0);
+        self.ui.options.scroll[number] = (share * most_scroll(column) as f32).round() as i32;
+    }
+}

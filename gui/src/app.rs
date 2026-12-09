@@ -1,0 +1,2154 @@
+//! The window's state and what it does: the answers and events of the converter's services (bridge.rs), the actions of the
+//! buttons, menus and keys, and the window's own events (winit). Drawing and placing are view.rs's.
+
+use crate::bridge::{converter_root, Bridge, Incoming};
+use crate::gfx::{Canvas, Image};
+use crate::i18n::{Arg, Strings};
+use crate::icons::Icons;
+use crate::json::{obj, Json};
+use crate::model::{Log, Queue, Row, RowTexts, System};
+use crate::options::{Act, Options};
+use crate::overlay::{Choice, Dialog, Dropdown, Entry, Item, Menu, Outcome, Overlay, Picker, PickerWords};
+use crate::paint::{thumb, Paint, Scale};
+use crate::text::Text;
+use crate::theme::Palette;
+use crate::view::{self, Btn, Layout, Target, DAILY_TIPS};
+use std::collections::{HashMap, HashSet};
+use std::num::NonZeroU32;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+use winit::application::ApplicationHandler;
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
+use winit::keyboard::{Key, ModifiersState, NamedKey};
+use winit::window::{CursorIcon, Window, WindowId};
+
+pub enum UserEvent {
+    Bridge(Incoming),
+    /// A cover of the front-end, decoded and scaled off the window's thread (wall_app.rs).
+    Cover(Box<crate::wall_app::Decoded>),
+}
+
+/// What a button, a menu entry, a list or a dialog asks for.
+#[derive(Clone, Debug)]
+pub enum Action {
+    None,
+    Btn(Btn),
+    SystemPicked(usize),
+    LanguagePicked(usize),
+    VideoPicked(usize),
+    SetVideo(Option<String>),
+    Retry,
+    AutoCover,
+    OpenRomFolder,
+    OpenGameFolder,
+    OpenConversionLog,
+    RemoveSelected,
+    Clear,
+    SelectAll,
+    StopNow,
+    StopWait,
+    CloseNow,
+    CloseWait,
+    /// An entry of a list of Options (the list being opened says which: `Options::picking`).
+    OptionPicked(usize),
+    /// A button of Options the player confirmed.
+    OptionConfirmed(Act),
+    /// Something of Compiled Games or the box-art window (games_app.rs).
+    Games(crate::games_app::GAct),
+    /// A sheet's button, with what was ticked and chosen in its list.
+    Sheet(Box<Action>, crate::sheet::Answer),
+    /// The account, the Knowledge menu and the leaderboard (account_app.rs, board.rs).
+    Account(crate::account_app::AAct),
+    /// Something of the front-end (wall_app.rs).
+    Wall(crate::wall::WAct),
+    /// Something of the Multiplayer window (mp_app.rs).
+    Mp(crate::mp_app::MAct),
+    /// Something of Help, the credits, updates, reports, patches or the firmware search (extras_app.rs).
+    Extra(crate::extras::XAct),
+    /// The build tools accepted: install what is missing, then convert these rows.
+    ToolsInstall(Vec<String>, Json),
+}
+
+/// What an answer of the services is for.
+pub(crate) enum Pending {
+    Hello,
+    Strings(String),
+    Restore,
+    StartRoms,
+    Scan,
+    ListDir,
+    Convert { before: Vec<(String, String)>, new_line: bool, keys: Vec<String> },
+    RowMenu((i32, i32)),
+    SetVideo(String),
+    Options,
+    SaveOptions,
+    Estimate(String),
+    Paste,
+    Discoveries,
+    SpaceFree(String),
+    Games(crate::games_app::GPending),
+    Account(crate::account_app::APending),
+    Announcement,
+    Wall(crate::wall_app::WPending),
+    Mp(crate::mp_app::MPending),
+    Extra(crate::extras_app::XPending),
+    Ignore,
+}
+
+pub(crate) enum Drag {
+    Handle { moved: bool },
+    TableThumb(i32),
+    LogThumb(i32),
+    OptionThumb(usize, i32),
+    GamesThumb(i32),
+    BoardThumb(i32),
+    WallThumb(i32),
+}
+
+/// The queue as it was before the console field changed: each game by its file and variant, with its video choice, its
+/// console and whether it was selected (gui_queue.reload_queue).
+type Remembered = HashMap<(String, String), (Option<String>, String, bool)>;
+
+/// Everything the window shows.
+pub struct Ui {
+    pub strings: Strings,
+    pub pal: Palette,
+    pub systems: HashMap<String, System>,
+    pub system_order: Vec<String>,
+    pub languages: Vec<(String, String)>,
+    pub language: String,
+    pub system_mode: String,
+    pub version: String,
+    pub platform: String,
+    pub sending_available: bool,
+    pub ready: bool,
+    pub failure: Option<String>,
+    pub queue: Queue,
+    pub log: Log,
+    pub status: (String, Vec<(String, Arg)>),
+    pub converting: bool,
+    pub stopping: bool,
+    pub paused: bool,
+    pub held: bool,
+    pub counts: (usize, usize, usize),
+    pub scanning: Option<(usize, usize, usize)>,
+    pub log_share: f32,
+    pub tip: usize,
+    pub table_first: usize,
+    pub hover: Option<Target>,
+    pub pressed: Option<Target>,
+    pub overlay: Option<Overlay>,
+    pub tooltip: Option<(String, (i32, i32))>,
+    pub spin: f32,
+    pub discord: Option<Image>,
+    pub options: Options,
+    pub options_open: bool,
+    /// Options › « Rounded corners »: off draws every rounded shape square.
+    pub rounded: bool,
+    /// The value a file picker opened by Options fills (None: the picker adds ROMs to the queue).
+    pub picker_for: Option<String>,
+    /// Compiled Games, shown in place of the queue when `games.open`.
+    pub games: crate::games::Games,
+    /// The box-art window, over the main window while open.
+    pub covers: Option<crate::covers::CoverWindow>,
+    /// The platform games are built for here (« Linux », « Windows »), as the reports name it.
+    pub target: String,
+    /// The player's corner of the header: the account as the converter last read it.
+    pub player: crate::account::Player,
+    /// The Leaderboard button's trophy (assets/board-trophy.png).
+    pub trophy: Option<Image>,
+    /// The leaderboard's window, over the main window while open.
+    pub board: Option<crate::board::Board>,
+    /// Knowledge › Game memory's window, over the main window while open.
+    pub memory: Option<crate::memory::Memory>,
+    /// When the window opened: the clock of its animations (a sparkling name).
+    pub clock: Instant,
+    /// What the Knowledge menu's steps keep between them.
+    pub knowledge: crate::account_app::Knowledge,
+    /// The front-end (wall.rs).
+    pub wall: crate::wall::FrontEnd,
+    /// The Multiplayer window (mp.rs), over the main window while open, and the pictures it drew.
+    pub mp: crate::mp::Mp,
+    pub mp_pictures: crate::mp_draw::Pictures,
+    /// « Visible » on, and the PCs nearby it counts (the gold badge on the Multiplayer button).
+    pub visible: bool,
+    pub nearby_count: usize,
+    /// Help, the credits and the other panels, and what their flows keep (extras_app.rs).
+    pub extras: crate::extras_app::Extras,
+    /// The credits' effects stage, changed while drawing: told to the converter after the frame.
+    pub extras_stage: Option<&'static str>,
+    drag_handle: bool,
+}
+
+impl Ui {
+    fn new() -> Ui {
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
+        Ui {
+            strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
+            languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
+            sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
+            status: ("ready".into(), Vec::new()), converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
+            scanning: None, log_share: 0.5, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
+            tooltip: None, spin: 0.0, discord: None, options: Options::default(), options_open: false, rounded: true, picker_for: None,
+            games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
+            clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
+            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false,
+        }
+    }
+
+    pub(crate) fn tr(&self, key: &str) -> String {
+        self.strings.t(key)
+    }
+
+    #[cfg(test)]
+    pub fn default_for_tests() -> Ui {
+        Ui::new()
+    }
+
+    pub fn status_text(&self) -> String {
+        let (key, values) = &self.status;
+        // while a batch runs the indicator already says it; the clock goes under (gui_estimates.render_status)
+        let text = if key == "batch_running" {
+            String::new()
+        } else {
+            let values: Vec<(&str, Arg)> = values.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+            self.strings.f(key, &values)
+        };
+        match (text.is_empty(), self.clock_line()) {
+            (_, "") => text,
+            (true, line) => line.to_string(),
+            (false, line) => format!("{text}\n{line}"),
+        }
+    }
+
+    pub(crate) fn set_status(&mut self, key: &str, values: Vec<(&str, Arg)>) {
+        self.status = (key.to_string(), values.into_iter().map(|(name, value)| (name.to_string(), value)).collect());
+    }
+
+    pub fn detail_text(&self) -> String {
+        let selection = self.queue.selection();
+        if let [row] = selection[..] {
+            return RowTexts { strings: &self.strings, systems: &self.systems }.detail(row, &self.queue.rows);
+        }
+        // the whole queue's estimate under the shared settings' line (gui_queue.selection_changed)
+        if self.extras.estimate.is_empty() || self.busy() {
+            self.tr("shared")
+        } else {
+            format!("{}\n{}", self.tr("shared"), self.extras.estimate)
+        }
+    }
+
+    pub fn pill_text(&self) -> Option<String> {
+        if !self.converting {
+            return None;
+        }
+        let (running, done, total) = self.counts;
+        let mut parts = Vec::new();
+        if self.paused {
+            parts.push(self.tr(if self.held { "paused_word" } else { "pausing_word" }));
+        }
+        parts.push(self.strings.f("queue_indicator", &[("running", running.into()), ("done", done.into()), ("total", total.into())]));
+        Some(parts.join(" · "))
+    }
+
+    pub fn count_text(&self) -> String {
+        let count = self.queue.rows.len();
+        format!("{count} ROM{}", if count == 1 { "" } else { "s" })
+    }
+
+    pub fn dragging_handle(&self) -> bool {
+        self.drag_handle
+    }
+
+    pub fn busy(&self) -> bool {
+        self.converting || self.scanning.is_some() || self.options.cleaning || self.knowledge.busy
+    }
+
+    /// A line of the queue runs (not only reconversions of Compiled Games).
+    pub fn queue_converting(&self) -> bool {
+        self.converting && !self.games.reconverting
+    }
+
+    pub fn enabled(&self, btn: Btn) -> bool {
+        if !self.ready {
+            return false;
+        }
+        match btn {
+            Btn::AddRoms | Btn::AddFolder | Btn::OpenFolder | Btn::Discord | Btn::Switch => true,
+            Btn::Play => self.games.chosen().len() == 1 && self.games.playing.is_none(),
+            Btn::ScanGames | Btn::ScanFolder => !self.games.working && !self.converting,
+            Btn::GamesStop => self.converting && !self.stopping,
+            Btn::NewPaths => !self.converting && !self.games.new_paths(&self.target).is_empty(),
+            Btn::Clear | Btn::ConvertAll => !self.busy() && !self.options_open,
+            // Options open only while nothing runs (gui_options.show_options); open, the button closes them
+            Btn::Options => self.options_open || !self.busy(),
+            Btn::Convert => !self.queue.selected.is_empty() && self.scanning.is_none() && !self.stopping,
+            Btn::Pause | Btn::Stop => self.converting && !self.stopping,
+            Btn::Retry => !self.busy() && !self.queue.failed_keys().is_empty(),
+            Btn::Knowledge => !self.busy() && !self.options_open,
+            Btn::Board => self.player.available,
+            Btn::FrontEnd => !self.options_open,
+            Btn::FullScreen => self.wall.open,
+            Btn::Sign => self.player.available && !self.busy(),
+            Btn::Multiplayer | Btn::Visible | Btn::Help | Btn::Credits => true,
+            Btn::Update => !self.extras.updating && !self.busy(),
+            Btn::Report => self.sending_available,
+        }
+    }
+
+    /// The video timing's entries and the chosen one, when one game is selected and the window is free.
+    pub fn video_choice(&self) -> Option<(Vec<String>, usize)> {
+        let selection = self.queue.selection();
+        let [row] = selection[..] else { return None };
+        if row.error.is_some() || self.converting {
+            return None;
+        }
+        let system = self.systems.get(&row.system)?;
+        let mut entries = vec![self.tr("auto")];
+        entries.extend(system.video_modes.iter().map(|mode| mode.to_uppercase()));
+        let chosen = row.standard_override.as_ref()
+            .and_then(|mode| system.video_modes.iter().position(|known| known == mode)).map_or(0, |at| at + 1);
+        Some((entries, chosen))
+    }
+
+    fn tooltip_for(&self, target: Target, elided: bool, info: &str) -> Option<String> {
+        let text = match target {
+            // from Compiled Games, the switch leads back to the queue
+            Target::Button(Btn::Switch) if self.games.open && !self.options_open => self.tr("tip_conversion_queue"),
+            Target::Button(Btn::FullScreen) if self.wall.fullscreen => format!("{}\n{}", self.tr("front_end_window"), self.tr("tip_front_end_fullscreen")),
+            Target::Wall(crate::wall_draw::WHit::Tool(tool)) => crate::wall_draw::tool_tip(self, tool, self.wall.grid.columns),
+            Target::Button(Btn::Update) if self.extras.news() => {
+                format!("{}\n\n{}", crate::app::App::news_lines(self).join("\n"), self.tr("tip_check_updates"))
+            }
+            Target::Button(btn) => {
+                let (name, tip) = btn.words(self.paused);
+                let tip = self.tr(tip);
+                match name {
+                    Some(name) => format!("{}\n{tip}", self.tr(name).trim_end_matches('…')),
+                    None => tip,
+                }
+            }
+            Target::SystemField => format!("{}\n{}", self.tr("console_format"), self.tr("tip_console_format")),
+            Target::LanguageField => format!("{}\n{}", self.tr("language"), self.tr("tip_language")),
+            Target::VideoField => {
+                let key = if self.converting { "tip_video_busy" } else if self.queue.selected.len() != 1 { "tip_video_one_row" } else { "tip_video_timing" };
+                format!("{}\n{}", self.tr("video_timing"), self.tr(key))
+            }
+            Target::Portrait if self.player.available => self.tr(if self.player.signed { "tip_portrait" } else { "tip_account" }),
+            Target::TipArrow => self.tr("daily_tip_next"),
+            Target::Info if elided => info.to_string(),
+            _ => return None,
+        };
+        (!text.trim().is_empty()).then_some(text)
+    }
+}
+
+pub struct App {
+    pub ui: Ui,
+    pub(crate) text: Option<Text>,
+    pub(crate) icons: Icons,
+    pub(crate) layout: Layout,
+    pub(crate) bridge: Option<Bridge>,
+    pub(crate) pending: HashMap<u64, Pending>,
+    pub(crate) assets: PathBuf,
+    pub(crate) proxy: EventLoopProxy<UserEvent>,
+    pub(crate) context: Option<softbuffer::Context<Rc<Window>>>,
+    pub(crate) window: Option<Rc<Window>>,
+    pub(crate) surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
+    pub(crate) scale: f32,
+    pub(crate) mouse: (i32, i32),
+    pub(crate) mods: ModifiersState,
+    pub(crate) drag: Option<Drag>,
+    pub(crate) hover_since: Option<Instant>,
+    pub(crate) dropped: Vec<String>,
+    pub(crate) waiting_scans: Vec<(Vec<String>, bool)>,
+    pub(crate) scan_quiet: bool,
+    pub(crate) scan_added: Vec<String>,
+    pub(crate) reload: Option<(Remembered, (String, Vec<(String, Arg)>))>,
+    pub(crate) close_when_idle: bool,
+    pub(crate) started: Instant,
+    pub(crate) chinese: bool,
+    pub(crate) rom_patterns: Vec<String>,
+    pub(crate) roms_dir: String,
+    pub(crate) home_dir: String,
+    /// The window ends at its next quiet moment: the update's helper started (it replaces the converter), or another
+    /// converter of this installation runs and was raised instead.
+    pub(crate) exit_now: bool,
+    /// Where box art is looked for first (BoxArt), and the image files a cover may be.
+    pub(crate) boxart_dir: String,
+    pub(crate) cover_patterns: Vec<String>,
+    /// A reconversion's ROM lookup asks for a folder: the console, how many games, where the picker opens.
+    pub(crate) lookup_words: Option<(String, usize, String)>,
+    /// The last click on a row of Compiled Games, for a double click.
+    pub(crate) last_click: Option<(Target, Instant)>,
+    /// The window closes at this time, or as soon as a send it waits for ends (gui.send_before_closing).
+    pub(crate) close_deadline: Option<Instant>,
+    /// The front-end's covers are decoded by a thread of their own, started with the first cover.
+    pub(crate) wall_decoder: Option<crate::wall_app::Decoder>,
+    /// The converter's folder, when found (local.rs lists its ROMS folder among the picker's places).
+    pub(crate) root: Option<PathBuf>,
+    /// The number of the next request local.rs answers: far above the bridge's own numbers, so the two never meet.
+    pub(crate) local_next: u64,
+    /// The window opened from the start the converter left last time (local.rs) and has not had the bridge's hello yet.
+    pub(crate) early: bool,
+    /// Options › « Start in Front-end mode » for an early start, taken once the window exists: (full screen).
+    pub(crate) front_end_at_start: Option<bool>,
+}
+
+/// The first number of the requests local.rs answers.
+const LOCAL_REQUESTS: u64 = 1 << 40;
+/// The bridge's protocol this window speaks (ui_bridge.PROTOCOL); an early start's saved hello must carry it too.
+const PROTOCOL: f64 = 1.0;
+
+impl App {
+    pub fn new(proxy: EventLoopProxy<UserEvent>) -> App {
+        let root = converter_root();
+        // a packaged converter's assets are in its unpack folder: the one it names (retrorecomp/window.py), or the one this
+        // program unpacked it to (runtime.rs)
+        let assets = std::env::var_os("RETRO_RECOMP_ASSETS").map(PathBuf::from).filter(|folder| folder.is_dir())
+            .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
+            .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
+        let mut app = App {
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), bridge: None, pending: HashMap::new(),
+            assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
+            drag: None, hover_since: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
+            reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
+            roms_dir: String::new(), home_dir: String::new(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
+            last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
+            front_end_at_start: None,
+        };
+        match Text::load(&app.assets, false) {
+            Ok(text) => app.text = Some(text),
+            Err(error) => app.ui.failure = Some(error),
+        }
+        app.ui.discord = std::fs::read(app.assets.join("discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
+        match root {
+            None => app.ui.failure = Some("The converter (RetroRecomp.py or Retro-Recomp) was not found beside this program (RETRO_RECOMP_ROOT names its folder).".into()),
+            Some(root) => {
+                // drawn at once from what the converter left last time; its hello, below, comes a moment later
+                if let Some(answer) = crate::local::start_answer(&crate::local::data_folder(&root), PROTOCOL) {
+                    app.hello(&answer);
+                    app.early = true;
+                    app.front_end_at_start = answer.get("start_front_end").bool().then(|| answer.get("start_front_end_fullscreen").bool());
+                }
+                let proxy = app.proxy.clone();
+                match Bridge::start(&root, move |line| {
+                    let _ = proxy.send_event(UserEvent::Bridge(line));
+                }) {
+                    Ok(bridge) => {
+                        app.bridge = Some(bridge);
+                        app.request("hello", obj([("protocol", Json::Num(PROTOCOL))]), Pending::Hello);
+                    }
+                    Err(error) => app.ui.failure = Some(error),
+                }
+            }
+        }
+        app
+    }
+
+    pub(crate) fn request(&mut self, op: &str, fields: Json, pending: Pending) {
+        if crate::local::serves(op) {
+            // answered here, on a thread (a clipboard tool may take a moment), through the same path as the bridge's answers
+            let number = self.local_next;
+            self.local_next += 1;
+            self.pending.insert(number, pending);
+            let (op, proxy, root) = (op.to_string(), self.proxy.clone(), self.root.clone());
+            let _ = std::thread::Builder::new().name("local-request".into()).spawn(move || {
+                let answer = crate::local::answer(&op, &fields, root.as_deref());
+                let _ = proxy.send_event(UserEvent::Bridge(Incoming::Answer(number, answer)));
+            });
+            return;
+        }
+        if let Some(bridge) = &mut self.bridge {
+            let number = bridge.send(op, fields);
+            self.pending.insert(number, pending);
+        }
+    }
+
+    pub(crate) fn redraw(&self) {
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    // --- the services' answers and events ---------------------------------------------------------------------------------
+
+    fn on_bridge(&mut self, incoming: Incoming, event_loop: &ActiveEventLoop) {
+        match incoming {
+            Incoming::Answer(number, answer) => {
+                let Some(pending) = self.pending.remove(&number) else { return };
+                let error = answer.get("error").opt_str().map(str::to_string);
+                self.on_answer(pending, answer, error);
+            }
+            Incoming::Event(name, event) => self.on_event(&name, &event),
+            Incoming::Closed(why) => {
+                self.bridge = None;
+                if self.close_when_idle {
+                    event_loop.exit();
+                    return;
+                }
+                if !self.ui.ready {
+                    self.ui.failure.get_or_insert(why);
+                } else {
+                    self.ui.converting = false;
+                    self.ui.ready = false;
+                    self.ui.failure = Some(why);
+                }
+            }
+        }
+        self.redraw();
+    }
+
+    fn on_answer(&mut self, pending: Pending, answer: Json, error: Option<String>) {
+        match pending {
+            Pending::Hello => {
+                if let Some(error) = error {
+                    self.ui.failure = Some(error);
+                    return;
+                }
+                if answer.get("another").bool() {
+                    self.exit_now = true;
+                    return;
+                }
+                let early = std::mem::take(&mut self.early);
+                self.hello(&answer);
+                self.request("restore", Json::Obj(Vec::new()), Pending::Restore);
+                // Options › « Start in Front-end mode », and « …in full screen » (an early start entered it already)
+                if !early && answer.get("start_front_end").bool() {
+                    self.enter_front_end(answer.get("start_front_end_fullscreen").bool());
+                }
+                self.request("announcement", Json::Obj(Vec::new()), Pending::Announcement);
+                self.account_start();
+                self.extras_start(&answer);
+            }
+            Pending::Strings(code) => {
+                if error.is_some() {
+                    return;
+                }
+                self.ui.language = code;
+                self.take_strings(answer.get("strings"));
+                self.ui.options.sort(&self.ui.strings);
+                self.ui.wall.facts.clear();
+                if self.ui.wall.open {
+                    self.wall_rebuild(true);
+                }
+            }
+            Pending::Restore => {
+                let rows = answer.get("rows").arr();
+                if rows.is_empty() {
+                    self.request("start_roms", Json::Obj(Vec::new()), Pending::StartRoms);
+                } else {
+                    let count = rows.len();
+                    self.add_rows(rows);
+                    self.ui.log.push(&self.ui.strings.f("queue_restored", &[("count", count.into())]));
+                    self.ui.set_status("queue_restored", vec![("count", count.into())]);
+                }
+            }
+            Pending::Announcement => {
+                let news = match answer.get("kind").str() {
+                    "message" if !answer.get("text").str().is_empty() => Some(crate::welcome::News::Message(answer.get("text").str().to_string())),
+                    "offline" => Some(crate::welcome::News::Offline),
+                    _ => None,
+                };
+                if let Some(welcome) = &mut self.ui.log.welcome {
+                    welcome.set_news(news, Instant::now());
+                }
+            }
+            Pending::StartRoms => {
+                let paths: Vec<String> = answer.get("paths").arr().iter().map(|path| path.str().to_string()).collect();
+                if !paths.is_empty() {
+                    self.scan(paths, true);
+                }
+            }
+            Pending::Scan => {
+                if let Some(error) = error {
+                    self.ui.scanning = None;
+                    self.ui.log.push(&error);
+                }
+            }
+            Pending::ListDir => {
+                if let Some(Overlay::Picker(picker)) = &mut self.ui.overlay {
+                    match error {
+                        Some(error) => picker.error = Some(error),
+                        None => {
+                            let entries = answer.get("entries").arr().iter().map(|entry| Entry {
+                                name: entry.get("name").str().to_string(), dir: entry.get("dir").bool(), size: entry.get("size").num() as u64,
+                            }).collect();
+                            let places = answer.get("roots").arr().iter().map(|place| place.str().to_string()).collect();
+                            picker.show(answer.get("path").str().to_string(), answer.get("parent").str().to_string(), entries, places);
+                        }
+                    }
+                }
+            }
+            Pending::Convert { before, new_line, keys } => match error {
+                Some(error) => {
+                    if new_line {
+                        self.ui.converting = false;
+                        for (key, status) in before {
+                            if let Some(row) = self.ui.queue.get_mut(&key) {
+                                row.status = status;
+                            }
+                        }
+                        self.ui.set_status("ready", Vec::new());
+                    }
+                    self.message(error);
+                }
+                None if !new_line => {
+                    if answer.get("joined").num() > 0.0 {
+                        for key in keys {
+                            if let Some(row) = self.ui.queue.get_mut(&key) {
+                                if row.status != "converting" {
+                                    row.status = "waiting".into();
+                                }
+                            }
+                        }
+                    }
+                }
+                None => {}
+            },
+            Pending::RowMenu(at) => {
+                let info = if error.is_none() { answer } else { Json::Null };
+                self.open_row_menu(at, &info);
+            }
+            Pending::SetVideo(key) => {
+                if error.is_some() {
+                    return;
+                }
+                if let Some(row) = self.ui.queue.get_mut(&key) {
+                    row.standard_override = answer.get("standard_override").opt_str().map(str::to_string);
+                    if answer.get("dropped").bool() {
+                        row.result = Json::Null;
+                        row.status = "waiting".into();
+                    }
+                }
+            }
+            Pending::Options | Pending::SaveOptions | Pending::Estimate(_) | Pending::Paste | Pending::Discoveries | Pending::SpaceFree(_) => {
+                self.options_answer(pending, &answer, error);
+            }
+            Pending::Games(pending) => self.games_answer(pending, &answer, error),
+            Pending::Wall(pending) => self.wall_answer(pending, &answer, error),
+            Pending::Account(pending) => self.account_answer(pending, &answer, error),
+            Pending::Extra(pending) => self.extra_answer(pending, &answer, error),
+            Pending::Mp(pending) => self.mp_answer(pending, &answer, error),
+            Pending::Ignore => {}
+        }
+    }
+
+    fn hello(&mut self, answer: &Json) {
+        let ui = &mut self.ui;
+        ui.version = answer.get("version").display();
+        ui.platform = answer.get("platform").display();
+        ui.languages = answer.get("languages").arr().iter()
+            .map(|entry| (entry.get("code").str().to_string(), entry.get("name").str().to_string())).collect();
+        ui.language = answer.get("language").str().to_string();
+        ui.system_order.clear();
+        ui.systems.clear();
+        for entry in answer.get("systems").arr() {
+            let system = System {
+                id: entry.get("id").str().to_string(), label: entry.get("label").str().to_string(), name: entry.get("name").str().to_string(),
+                video_modes: entry.get("video_modes").arr().iter().map(|mode| mode.str().to_string()).collect(),
+                fallback_display: entry.get("fallback_display").str().to_string(), session: entry.get("session").bool(), memory: crate::memory::Layout::from_json(entry.get("memory")),
+                handheld: (entry.get("handheld").arr().first().is_some_and(Json::bool), entry.get("handheld").arr().get(1).is_some_and(Json::bool)),
+            };
+            ui.system_order.push(system.id.clone());
+            ui.systems.insert(system.id.clone(), system);
+        }
+        ui.system_mode = answer.get("system_mode").str().to_string();
+        ui.pal = Palette::named(answer.get("theme").str());
+        ui.rounded = answer.get("rounded_corners").bool();
+        ui.log_share = answer.get("log_split").opt_num().unwrap_or(0.5).clamp(0.15, 0.85) as f32;
+        ui.sending_available = answer.get("sending_available").bool();
+        self.rom_patterns = answer.get("rom_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
+        self.roms_dir = answer.get("roms").str().to_string();
+        self.home_dir = answer.get("home").str().to_string();
+        self.boxart_dir = answer.get("boxart").str().to_string();
+        self.cover_patterns = answer.get("cover_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
+        self.ui.target = answer.get("target").str().to_string();
+        self.take_strings(answer.get("strings"));
+        // the bridge's hello after an early start: the welcome already playing goes on, unless its words changed (an update)
+        if self.ui.log.lines.is_empty() {
+            let subtitle = format!("v{} · {} — {}", self.ui.version, self.ui.platform, answer.get("ready_en").str());
+            if self.ui.log.welcome.as_ref().is_none_or(|welcome| welcome.subtitle != subtitle) {
+                self.ui.log.welcome = Some(crate::welcome::Welcome::new(subtitle));
+            }
+        }
+        if !self.ui.ready {
+            self.ui.ready = true;
+            self.ui.set_status("ready", Vec::new());
+        }
+    }
+
+    fn take_strings(&mut self, strings: &Json) {
+        self.ui.strings.set(strings.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
+        let chinese = self.ui.language == "zh";
+        if chinese != self.chinese {
+            if let Ok(text) = Text::load(&self.assets, chinese) {
+                self.text = Some(text);
+                self.chinese = chinese;
+            }
+        }
+    }
+
+    fn on_event(&mut self, name: &str, event: &Json) {
+        match name {
+            "raise" => {
+                // a second start of this installation's converter: this window comes to the front
+                if let Some(window) = &self.window {
+                    window.set_minimized(false);
+                    window.focus_window();
+                }
+            }
+            "log" => {
+                for line in event.get("lines").arr() {
+                    self.ui.log.push(line.str());
+                    self.ui.games.log_line(line.str());
+                }
+            }
+            "rows" => self.add_rows(event.get("rows").arr()),
+            "scan_progress" => {
+                let (found, done, total) = (event.get("found").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
+                self.ui.scanning = Some((found, done, total));
+                if !self.scan_quiet && self.reload.is_none() {
+                    if total > 0 {
+                        self.ui.set_status("import_reading", vec![("done", done.into()), ("total", total.into())]);
+                    } else {
+                        self.ui.set_status("import_scanning", vec![("count", found.into())]);
+                    }
+                }
+            }
+            "scan_done" => self.scan_done(event.get("again").arr()),
+            "titles" => {
+                // readable titles learned from a machine's DAT for rows still waiting (ui_bridge.learn_titles)
+                for row in &mut self.ui.queue.rows {
+                    if let Some(title) = event.get("titles").get(&row.key).opt_str() {
+                        row.title = title.to_string();
+                    }
+                }
+                self.sort();
+            }
+            "job_start" => {
+                let key = event.get("key").str();
+                if let Some(index) = self.ui.queue.index_of(key) {
+                    self.ui.queue.rows[index].status = "converting".into();
+                    self.show_row(index);
+                }
+                if !self.ui.stopping {
+                    self.ui.set_status("batch_running", Vec::new());
+                }
+            }
+            "job_result" => {
+                let key = event.get("key").str();
+                let mut result = event.get("result").clone();
+                if let Some(row) = self.ui.queue.get_mut(key) {
+                    // an export found up to date keeps what its conversion said (gui_conversion.drain)
+                    if matches!(result.get("status").str(), "existing" | "current") && row.result.get("status").str() == "success" {
+                        if let (Json::Obj(mut merged), Json::Obj(newer)) = (row.result.clone(), result.clone()) {
+                            for (name, value) in newer {
+                                match merged.iter_mut().find(|(known, _)| *known == name) {
+                                    Some(slot) => slot.1 = value,
+                                    None => merged.push((name, value)),
+                                }
+                            }
+                            result = Json::Obj(merged);
+                        }
+                    }
+                    row.status = Row::status_of(&result);
+                    row.result = result;
+                }
+                if !self.ui.stopping {
+                    self.ui.set_status("batch_running", Vec::new());
+                }
+            }
+            "prep" => {
+                let stage = event.get("stage");
+                if stage.is_null() {
+                    if self.ui.status.0.starts_with("prep_") {
+                        self.ui.set_status("batch_running", Vec::new());
+                    }
+                } else {
+                    let key = format!("prep_{}", stage.str());
+                    if self.ui.strings.has(&key) && !self.ui.stopping {
+                        let values = json_args(event.get("figures"));
+                        self.ui.status = (key, values);
+                    }
+                }
+            }
+            "notice" => self.message(event.get("text").display()),
+            "counts" => {
+                self.ui.counts = (event.get("running").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
+                self.ui.paused = event.get("paused").bool();
+                self.ui.held = event.get("held").bool();
+                if event.get("stopping").bool() {
+                    self.ui.stopping = true;
+                }
+            }
+            "line_done" => {
+                self.ui.converting = false;
+                self.ui.stopping = false;
+                self.ui.paused = false;
+                self.ui.held = false;
+                for key in event.get("unfinished").arr() {
+                    if let Some(row) = self.ui.queue.get_mut(key.str()) {
+                        row.status = "waiting".into();
+                    }
+                }
+                if self.ui.games.reconverting {
+                    self.games_line_done(event.get("counts"));
+                }
+                let (record, fatal) = (event.get("record"), event.get("fatal"));
+                if !fatal.is_null() {
+                    self.ui.set_status("fatal", vec![("error", fatal.display().into())]);
+                } else if !record.is_null() {
+                    self.ui.status = ("summary".into(), json_args(record));
+                }
+                if self.close_when_idle {
+                    if let Some(bridge) = &mut self.bridge {
+                        bridge.quit();
+                    }
+                    self.bridge = None;
+                }
+            }
+            _ => {
+                if !self.extra_event(name, event) && !self.mp_event(name, event) && !self.account_event(name, event) && !self.wall_event(name, event)
+                    && !self.games_event(name, event) {
+                    self.options_event(name, event);
+                }
+            }
+        }
+    }
+
+    fn add_rows(&mut self, rows: &[Json]) {
+        let mut requests = Vec::new();
+        for value in rows {
+            let mut row = Row::from_json(value);
+            self.scan_added.push(row.key.clone());
+            if let Some((remembered, _)) = &self.reload {
+                if let Some((choice, system, selected)) = remembered.get(&(row.path.clone(), row.variant.clone())) {
+                    if row.error.is_none() && row.system == *system && choice.is_some() {
+                        row.standard_override = choice.clone();
+                        requests.push((row.key.clone(), choice.clone()));
+                    }
+                    if *selected {
+                        self.ui.queue.selected.insert(row.key.clone());
+                    }
+                }
+            }
+            self.ui.queue.rows.push(row);
+        }
+        for (key, mode) in requests {
+            let fields = obj([("key", key.clone().into()), ("mode", mode.into())]);
+            self.request("set_video", fields, Pending::SetVideo(key));
+        }
+        self.sort();
+    }
+
+    fn sort(&mut self) {
+        let texts = RowTexts { strings: &self.ui.strings, systems: &self.ui.systems };
+        self.ui.queue.apply_sort(|row, column| texts.column(row, column, &[]));
+    }
+
+    pub(crate) fn scan(&mut self, paths: Vec<String>, quiet: bool) {
+        if self.ui.scanning.is_some() {
+            self.waiting_scans.push((paths, quiet));
+            return;
+        }
+        self.ui.scanning = Some((0, 0, 0));
+        self.scan_quiet = quiet;
+        self.scan_added.clear();
+        if !quiet && self.reload.is_none() {
+            self.ui.set_status("import_scanning", vec![("count", 0usize.into())]);
+        }
+        let mode = self.ui.system_mode.clone();
+        self.request("scan", obj([("paths", paths.into()), ("mode", mode.into())]), Pending::Scan);
+    }
+
+    fn scan_done(&mut self, again: &[Json]) {
+        self.ui.scanning = None;
+        self.ask_estimate(false);
+        let added = std::mem::take(&mut self.scan_added);
+        if let Some((remembered, status)) = self.reload.take() {
+            // a game of an archive the player had removed from the list stays out
+            let keys: HashSet<String> = self.ui.queue.rows.iter()
+                .filter(|row| !remembered.contains_key(&(row.path.clone(), row.variant.clone()))).map(|row| row.key.clone()).collect();
+            if !keys.is_empty() {
+                self.request("remove", obj([("keys", keys.iter().cloned().collect::<Vec<_>>().into())]), Pending::Ignore);
+                self.ui.queue.remove(&keys);
+            }
+            self.ui.status = status;
+        } else if !self.scan_quiet {
+            self.ui.set_status("drop_added", vec![("count", added.len().into())]);
+        }
+        // a path given again joins a running line, unless it is already waiting or converting there (gui_queue.already_queued)
+        let mut join = added;
+        if self.ui.converting {
+            let again: HashSet<&str> = again.iter().map(|path| path.str()).collect();
+            let duplicate = self.ui.tr("duplicate");
+            let mut lines = Vec::new();
+            for row in &self.ui.queue.rows {
+                if !again.contains(row.path.as_str()) {
+                    continue;
+                }
+                if matches!(row.status.as_str(), "waiting" | "converting") {
+                    lines.push(format!("{} : {duplicate}", row.title));
+                } else {
+                    join.push(row.key.clone());
+                }
+            }
+            for line in lines {
+                self.ui.log.push(&line);
+            }
+            if !join.is_empty() && !self.ui.stopping {
+                self.convert(join, false);
+            }
+        }
+        if !self.waiting_scans.is_empty() {
+            let (paths, quiet) = self.waiting_scans.remove(0);
+            self.scan(paths, quiet);
+        }
+    }
+
+    // --- actions ----------------------------------------------------------------------------------------------------------
+
+    fn act(&mut self, action: Action, event_loop: &ActiveEventLoop) {
+        match action {
+            Action::None => {}
+            Action::Btn(btn) => {
+                if !self.ui.enabled(btn) {
+                    return;
+                }
+                match btn {
+                    Btn::AddRoms => self.open_picker(false),
+                    Btn::AddFolder => self.open_picker(true),
+                    Btn::Clear => self.act(Action::Clear, event_loop),
+                    Btn::OpenFolder => self.request("open", obj([("what", "output".into())]), Pending::Ignore),
+                    Btn::Discord => crate::local::open_page(crate::extras::DISCORD_URL),
+                    Btn::ConvertAll => {
+                        let keys = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
+                        self.convert(keys, true);
+                    }
+                    Btn::Convert => {
+                        let keys = self.ui.queue.selected_keys();
+                        self.convert(keys, true);
+                    }
+                    Btn::Pause => {
+                        let op = if self.ui.paused { "resume" } else { "pause" };
+                        self.request(op, Json::Obj(Vec::new()), Pending::Ignore);
+                    }
+                    Btn::Stop => self.stop_dialog(Action::StopNow, Action::StopWait),
+                    Btn::Retry => self.act(Action::Retry, event_loop),
+                    Btn::Options => {
+                        self.toggle_options();
+                        self.ui.games.open = false;
+                    }
+                    Btn::GamesStop => self.stop_dialog(Action::StopNow, Action::StopWait),
+                    Btn::Knowledge => self.knowledge_menu(),
+                    Btn::FrontEnd => self.toggle_front_end(),
+                    Btn::FullScreen => {
+                        let on = !self.ui.wall.fullscreen;
+                        self.set_wall_fullscreen(on);
+                    }
+                    Btn::Board => self.account_act(crate::account_app::AAct::Board),
+                    Btn::Sign => self.account_act(crate::account_app::AAct::Sign),
+                    Btn::Multiplayer => self.mp_open(None, self.ui.nearby_count > 0 && self.ui.visible),
+                    Btn::Visible => self.mp_visible(),
+                    Btn::Help | Btn::Credits | Btn::Update | Btn::Report => self.extra_button(btn),
+                    _ => self.games_button(btn),
+                }
+            }
+            Action::SystemPicked(index) => {
+                let mode = if index == 0 { "auto".to_string() } else { self.ui.system_order.get(index - 1).cloned().unwrap_or_default() };
+                if mode.is_empty() || mode == self.ui.system_mode || self.ui.busy() {
+                    return;
+                }
+                self.ui.system_mode = mode.clone();
+                self.request("set_system", obj([("mode", mode.into())]), Pending::Ignore);
+                self.reload_queue();
+            }
+            Action::LanguagePicked(index) => {
+                if let Some((code, _)) = self.ui.languages.get(index).cloned() {
+                    if code != self.ui.language {
+                        self.request("strings", obj([("language", code.clone().into())]), Pending::Strings(code));
+                    }
+                }
+            }
+            Action::VideoPicked(index) => {
+                let Some(key) = self.ui.queue.selected_keys().first().cloned() else { return };
+                let system = self.ui.queue.rows.iter().find(|row| row.key == key).and_then(|row| self.ui.systems.get(&row.system));
+                let mode = if index == 0 { None } else { system.and_then(|system| system.video_modes.get(index - 1).cloned()) };
+                self.act(Action::SetVideo(mode), event_loop);
+            }
+            Action::SetVideo(mode) => {
+                let keys = self.ui.queue.selected_keys();
+                if keys.len() != 1 || self.ui.converting {
+                    return;
+                }
+                let key = keys[0].clone();
+                self.request("set_video", obj([("key", key.clone().into()), ("mode", mode.into())]), Pending::SetVideo(key));
+            }
+            Action::Retry => {
+                let keys = self.ui.queue.failed_keys();
+                if keys.is_empty() || self.ui.busy() {
+                    return;
+                }
+                self.ui.queue.selected = keys.iter().cloned().collect();
+                self.convert(keys, true);
+            }
+            Action::AutoCover => {
+                for key in self.ui.queue.selected_keys() {
+                    self.request("set_cover", obj([("key", key.clone().into())]), Pending::Ignore);
+                    if let Some(row) = self.ui.queue.get_mut(&key) {
+                        row.cover = false;
+                    }
+                }
+            }
+            Action::OpenRomFolder | Action::OpenGameFolder => {
+                // the dump's folder, or the one its export's executable sits in: the row knows both
+                let row = self.ui.queue.selection().first().map(|row| match action {
+                    Action::OpenRomFolder => row.path.clone(),
+                    _ => row.result.get("executable").str().to_string(),
+                });
+                if let Some(folder) = row.as_deref().and_then(|file| std::path::Path::new(file).parent()) {
+                    crate::local::open_folder(folder);
+                }
+            }
+            Action::OpenConversionLog => {
+                if let Some(key) = self.ui.queue.selected_keys().first().cloned() {
+                    self.request("open", obj([("key", key.into()), ("what", "conversion_log".into())]), Pending::Ignore);
+                }
+            }
+            Action::RemoveSelected => {
+                if self.ui.busy() {
+                    return;
+                }
+                let keys: HashSet<String> = self.ui.queue.selected.clone();
+                if keys.is_empty() {
+                    return;
+                }
+                self.request("remove", obj([("keys", keys.iter().cloned().collect::<Vec<_>>().into())]), Pending::Ignore);
+                self.ui.queue.remove(&keys);
+                self.clamp_table();
+                self.ask_estimate(false);
+            }
+            Action::Clear => {
+                self.ui.queue.selected = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
+                self.act(Action::RemoveSelected, event_loop);
+            }
+            Action::SelectAll => self.ui.queue.selected = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect(),
+            Action::StopNow | Action::StopWait => {
+                if !self.ui.converting || self.ui.stopping {
+                    return;
+                }
+                let now = matches!(action, Action::StopNow);
+                self.request("stop", obj([("now", now.into())]), Pending::Ignore);
+                self.ui.stopping = true;
+                self.ui.set_status(if now { "stopping" } else { "stopping_wait" }, Vec::new());
+            }
+            Action::CloseNow => {
+                // a send left waiting by the spacing leaves with the window first (gui.send_before_closing)
+                if self.close_deadline.is_none() && self.bridge.is_some() && self.ui.player.signed && self.ui.player.available {
+                    self.close_deadline = Some(Instant::now() + Duration::from_secs(30));
+                    self.request("closing", Json::Obj(Vec::new()), Pending::Account(crate::account_app::APending::Closing));
+                    return;
+                }
+                // the services stop the running line at once when they end (ui_bridge.Bridge.close)
+                if let Some(bridge) = &mut self.bridge {
+                    bridge.quit();
+                }
+                self.bridge = None;
+                event_loop.exit();
+            }
+            Action::CloseWait => {
+                self.close_when_idle = true;
+                self.act(Action::StopWait, event_loop);
+            }
+            Action::OptionPicked(index) => self.option_picked(index),
+            Action::OptionConfirmed(act) => self.option_confirmed(act),
+            Action::Games(act) => self.games_act(act),
+            Action::Sheet(action, answer) if matches!(*action, Action::Extra(crate::extras::XAct::FirmwareUse)) => self.firmware_use(&answer.ticks),
+            Action::Sheet(action, answer) => self.sheet_answer(*action, answer),
+            Action::Account(act) => self.account_act(act),
+            Action::Wall(act) => self.wall_act(act),
+            Action::Mp(act) => self.mp_act(act),
+            Action::Extra(act) => self.extra_act(act),
+            Action::ToolsInstall(keys, missing) => self.tools_install(keys, missing),
+        }
+    }
+
+    pub(crate) fn convert(&mut self, keys: Vec<String>, new_request: bool) {
+        if keys.is_empty() {
+            let need = self.ui.tr("need_rom");
+            self.message(need);
+            return;
+        }
+        let new_line = !self.ui.converting;
+        // a first conversion needs the build tools and the shared pieces: offered, installed, then this line starts
+        if new_line && !self.tools_before(&keys) {
+            return;
+        }
+        let mut before = Vec::new();
+        if new_line {
+            // the rows wait at once: the line's first events can come before the answer
+            for key in &keys {
+                if let Some(row) = self.ui.queue.get_mut(key) {
+                    before.push((key.clone(), std::mem::replace(&mut row.status, "waiting".into())));
+                }
+            }
+            self.ui.converting = true;
+            self.ui.stopping = false;
+            self.ui.counts = (0, 0, keys.len());
+            self.ui.log.clear();
+            self.ui.set_status("starting", vec![("count", keys.len().into())]);
+        } else if !new_request && self.ui.stopping {
+            return;
+        }
+        let pending = Pending::Convert { before, new_line, keys: keys.clone() };
+        self.request("convert", obj([("keys", keys.into())]), pending);
+    }
+
+    pub(crate) fn reload_queue(&mut self) {
+        if self.ui.queue.rows.is_empty() {
+            return;
+        }
+        let mut remembered = Remembered::new();
+        let mut paths = Vec::new();
+        for row in &self.ui.queue.rows {
+            remembered.insert((row.path.clone(), row.variant.clone()),
+                              (row.standard_override.clone(), row.system.clone(), self.ui.queue.selected.contains(&row.key)));
+            if !paths.contains(&row.path) {
+                paths.push(row.path.clone());
+            }
+        }
+        let keys: Vec<String> = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
+        self.request("remove", obj([("keys", keys.into())]), Pending::Ignore);
+        self.ui.queue.rows.clear();
+        self.ui.queue.selected.clear();
+        self.ui.table_first = 0;
+        self.reload = Some((remembered, self.ui.status.clone()));
+        self.scan(paths, true);
+    }
+
+    pub(crate) fn message(&mut self, text: String) {
+        let ok = self.ui.tr("dialog_ok");
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::message("Retro-Recomp".into(), text, ok)));
+    }
+
+    fn stop_dialog(&mut self, now: Action, wait: Action) {
+        let ui = &self.ui;
+        let choices = vec![
+            Choice { label: ui.tr("stop_now"), note: ui.tr("stop_now_note"), primary: false, action: now },
+            Choice { label: ui.tr("stop_wait"), note: ui.tr("stop_wait_note"), primary: true, action: wait },
+        ];
+        // how long the batch has run against its usual time, so a long step is not taken for a frozen conversion
+        let running = ui.extras.clock_stop.clone();
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new(ui.tr("stop_title"), running, choices, Action::None)));
+    }
+
+    fn open_picker(&mut self, folders: bool) {
+        let ui = &self.ui;
+        let words = PickerWords {
+            title: ui.tr(if folders { "pick_folder" } else { "pick_roms" }), choose: ui.tr("picker_choose"), cancel: ui.tr("picker_cancel"),
+            all_files: ui.tr("picker_all_files"), rom_files: ui.tr("picker_rom_files"),
+        };
+        let start = if std::path::Path::new(&self.roms_dir).is_dir() { self.roms_dir.clone() } else { self.home_dir.clone() };
+        self.ui.overlay = Some(Overlay::Picker(Picker::new(folders, words, start.clone(), self.rom_patterns.clone())));
+        self.list_dir(start, folders);
+    }
+
+    pub(crate) fn list_dir(&mut self, path: String, folders: bool) {
+        self.request("list_dir", obj([("path", path.into()), ("files", (!folders).into())]), Pending::ListDir);
+    }
+
+    fn open_row_menu(&mut self, at: (i32, i32), info: &Json) {
+        let has_log = info.get("conversion_log").bool();
+        let ui = &self.ui;
+        let selection = ui.queue.selection();
+        if selection.is_empty() {
+            return;
+        }
+        let one = selection.len() == 1;
+        let free = !ui.busy();
+        let row = if one { Some(selection[0]) } else { None };
+        let command = |label: String, enabled: bool, action: Action| Item::Command { label, enabled, action };
+        let mut items = vec![command(ui.tr("start_selected"), ui.enabled(Btn::Convert), Action::Btn(Btn::Convert))];
+        if selection.iter().any(|row| matches!(row.status.as_str(), "error" | "stopped")) {
+            items.push(command(ui.tr("retry"), free, Action::Retry));
+        }
+        let report = Action::Extra(crate::extras::XAct::ReportRow(selection[0].key.clone()));
+        items.push(command(ui.tr("report_problem"), one && ui.sending_available, report));
+        items.push(Item::Separator);
+        items.push(command(ui.tr("cover_into_exe"), selection.iter().any(|row| row.error.is_none()), Action::Games(crate::games_app::GAct::QueueCovers)));
+        items.push(command(ui.tr("auto_cover"), free, Action::AutoCover));
+        if let Some(row) = row.filter(|row| row.error.is_none()) {
+            if let Some(system) = ui.systems.get(&row.system) {
+                let mut video = vec![Item::Radio { label: ui.tr("auto"), checked: row.standard_override.is_none(), enabled: true,
+                                                   action: Action::SetVideo(None) }];
+                for mode in &system.video_modes {
+                    video.push(Item::Radio { label: mode.to_uppercase(), checked: row.standard_override.as_deref() == Some(mode),
+                                             enabled: true, action: Action::SetVideo(Some(mode.clone())) });
+                }
+                items.push(Item::Cascade { label: ui.tr("video_timing"), enabled: free, items: video });
+            }
+        }
+        items.extend(self.patch_items(info, one && free));
+        items.push(Item::Separator);
+        items.push(command(ui.tr("open_rom_folder"), one, Action::OpenRomFolder));
+        let executable = row.is_some_and(|row| !row.result.get("executable").str().is_empty());
+        items.push(command(ui.tr("open_game_folder"), executable, Action::OpenGameFolder));
+        items.push(command(ui.tr("open_conversion_log"), one && has_log, Action::OpenConversionLog));
+        items.push(Item::Separator);
+        let remove = ui.strings.f("remove_from_list", &[("count", selection.len().into())]);
+        items.push(command(remove, free, Action::RemoveSelected));
+        items.push(command(ui.tr("clear"), free, Action::Clear));
+        items.push(command(ui.tr("select_all"), true, Action::SelectAll));
+        self.ui.overlay = Some(Overlay::Menu(Menu::new(at, items)));
+    }
+
+    // --- the list ---------------------------------------------------------------------------------------------------------
+
+    fn clamp_table(&mut self) {
+        let last = self.ui.queue.rows.len().saturating_sub(self.layout.rows_shown);
+        self.ui.table_first = self.ui.table_first.min(last);
+    }
+
+    fn show_row(&mut self, index: usize) {
+        let shown = self.layout.rows_shown.max(1);
+        if index < self.ui.table_first {
+            self.ui.table_first = index;
+        } else if index >= self.ui.table_first + shown {
+            self.ui.table_first = index + 1 - shown;
+        }
+    }
+
+    fn click_row(&mut self, index: usize) {
+        let queue = &mut self.ui.queue;
+        let key = queue.rows[index].key.clone();
+        if self.mods.shift_key() {
+            let start = queue.anchor.unwrap_or(index).min(queue.rows.len() - 1);
+            queue.selected = queue.rows[start.min(index)..=start.max(index)].iter().map(|row| row.key.clone()).collect();
+        } else if self.mods.control_key() || self.mods.super_key() {
+            if !queue.selected.remove(&key) {
+                queue.selected.insert(key);
+            }
+            queue.anchor = Some(index);
+        } else {
+            queue.selected = HashSet::from([key]);
+            queue.anchor = Some(index);
+        }
+    }
+
+    fn move_selection(&mut self, step: i32) {
+        let rows = self.ui.queue.rows.len();
+        if rows == 0 {
+            return;
+        }
+        let current = self.ui.queue.rows.iter().rposition(|row| self.ui.queue.selected.contains(&row.key));
+        let next = match current {
+            Some(at) => (at as i32 + step).clamp(0, rows as i32 - 1) as usize,
+            None => 0,
+        };
+        if self.mods.shift_key() {
+            let start = self.ui.queue.anchor.unwrap_or(next).min(rows - 1);
+            self.ui.queue.selected = self.ui.queue.rows[start.min(next)..=start.max(next)].iter().map(|row| row.key.clone()).collect();
+        } else {
+            self.ui.queue.selected = HashSet::from([self.ui.queue.rows[next].key.clone()]);
+            self.ui.queue.anchor = Some(next);
+        }
+        self.show_row(next);
+    }
+
+    fn sort_by(&mut self, index: usize) {
+        let column = self.layout.columns[index].0;
+        let reverse = matches!(self.ui.queue.sort, Some((sorted, reverse)) if sorted == column && !reverse);
+        self.ui.queue.sort = Some((column, reverse));
+        self.sort();
+    }
+
+    // --- the pointer ------------------------------------------------------------------------------------------------------
+
+    fn pointer_moved(&mut self, x: i32, y: i32) {
+        self.mouse = (x, y);
+        if let Some(drag) = &mut self.drag {
+            let l = &self.layout;
+            match drag {
+                Drag::Handle { moved } => {
+                    *moved = true;
+                    let (top, height) = l.split_room;
+                    let handle = l.handle.h;
+                    let reference = (height - handle).max(Scale(self.scale).px(520.0) - handle) as f32;
+                    let pointer = (y - top - handle / 2) as f32;
+                    self.ui.log_share = (pointer / reference).clamp(0.05, 0.95);
+                }
+                Drag::TableThumb(grab) => {
+                    let total = self.ui.queue.rows.len() as f32;
+                    let shown = l.rows_shown as f32;
+                    let (_, thumb_h) = thumb(l.table_bar, 0.0, shown, total);
+                    let room = (l.table_bar.h - thumb_h).max(1) as f32;
+                    let share = ((y - *grab - l.table_bar.y) as f32 / room).clamp(0.0, 1.0);
+                    self.ui.table_first = (share * (total - shown).max(0.0)).round() as usize;
+                }
+                Drag::LogThumb(grab) => {
+                    let total = self.ui.log.lines.len() as f32;
+                    let shown = l.log_rows as f32;
+                    let (_, thumb_h) = thumb(l.log_bar, 0.0, shown, total);
+                    let room = (l.log_bar.h - thumb_h).max(1) as f32;
+                    let share = ((y - *grab - l.log_bar.y) as f32 / room).clamp(0.0, 1.0);
+                    let first = (share * (total - shown).max(0.0)).round();
+                    self.ui.log.scroll = (total - shown - first).max(0.0) as usize;
+                }
+                Drag::OptionThumb(column, grab) => {
+                    let (column, grab) = (*column, *grab);
+                    self.option_thumb(column, grab, y);
+                }
+                Drag::GamesThumb(grab) => {
+                    let grab = *grab;
+                    self.games_thumb(grab, y);
+                }
+                Drag::BoardThumb(grab) => {
+                    let grab = *grab;
+                    if let Some(board) = &mut self.ui.board {
+                        board.drag_thumb(grab, y);
+                    }
+                }
+                Drag::WallThumb(grab) => {
+                    if let Some(wall) = &l.wall {
+                        let total = wall.grid.height(self.ui.wall.games.len()).max(wall.wall.h) as f32;
+                        let shown = wall.wall.h as f32;
+                        let (_, thumb_h) = thumb(wall.bar, 0.0, shown, total);
+                        let room = (wall.bar.h - thumb_h).max(1) as f32;
+                        let share = ((y - *grab - wall.bar.y) as f32 / room).clamp(0.0, 1.0);
+                        self.ui.wall.scroll = (share * (total - shown).max(0.0)).round() as i32;
+                    }
+                }
+            }
+            self.redraw();
+            return;
+        }
+        if self.ui.overlay.is_none() {
+            if let Some(changed) = self.panel_moved(x, y) {
+                if let Some(window) = &self.window {
+                    window.set_cursor(CursorIcon::Default);
+                }
+                if changed {
+                    self.redraw();
+                }
+                return;
+            }
+        }
+        if let Some(overlay) = &mut self.ui.overlay {
+            let changed = match overlay {
+                Overlay::Menu(menu) => menu.hover(x, y),
+                Overlay::Dropdown(list) => list.hover(x, y),
+                Overlay::Dialog(dialog) => dialog.hover(x, y),
+                Overlay::Picker(picker) => picker.hover(x, y),
+                Overlay::Sheet(sheet) => sheet.hover(x, y),
+                Overlay::Prompt(card) => {
+                    let changed = card.hover(x, y);
+                    if let Some(window) = &self.window {
+                        window.set_cursor(if card.over_field() { CursorIcon::Text } else { CursorIcon::Default });
+                    }
+                    changed
+                }
+            };
+            if changed {
+                self.redraw();
+            }
+            return;
+        }
+        if self.ui.mp.open {
+            if self.mp_hover(x, y) {
+                self.redraw();
+            }
+            return;
+        }
+        if let Some(memory) = &mut self.ui.memory {
+            if memory.hover(x, y) {
+                self.redraw();
+            }
+            return;
+        }
+        if let Some(board) = &mut self.ui.board {
+            let changed = board.hover(x, y);
+            // a row whose games are hidden says why (the player does not share their numbers)
+            let hint = board.hint_at(x, y, &self.ui.strings).map(|text| (text, (x, y)));
+            if hint.as_ref().map(|(text, _)| text) != self.ui.tooltip.as_ref().map(|(text, _)| text) {
+                self.ui.tooltip = hint;
+                self.redraw();
+            }
+            if changed {
+                self.redraw();
+            }
+            return;
+        }
+        if let Some(window) = &mut self.ui.covers {
+            if window.hover(x, y) {
+                if let Some(win) = &self.window {
+                    win.set_cursor(if window.hover == Some(crate::covers::Hit::Field) { CursorIcon::Text } else { CursorIcon::Default });
+                }
+                self.redraw();
+            }
+            return;
+        }
+        if self.main_hover(x, y) {
+            self.redraw();
+        }
+    }
+
+    /// Hit-tests the main view at (x, y) and updates the hover target and cursor; true when the target changed.
+    fn main_hover(&mut self, x: i32, y: i32) -> bool {
+        let target = view::hit(&self.ui, &self.layout, x, y);
+        if target == self.ui.hover {
+            return false;
+        }
+        self.ui.hover = target;
+        self.ui.tooltip = None;
+        self.hover_since = target.map(|_| Instant::now());
+        let field = self.option_field_at(target);
+        if let Some(window) = &self.window {
+            window.set_cursor(match target {
+                _ if field => CursorIcon::Text,
+                Some(Target::Handle) => CursorIcon::NsResize,
+                Some(Target::EmptyState) | Some(Target::TipArrow) => CursorIcon::Pointer,
+                Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
+                Some(Target::PlayerName) if self.ui.player.may_choose() => CursorIcon::Pointer,
+                _ => CursorIcon::Default,
+            });
+        }
+        true
+    }
+
+    /// After a view changes under a still pointer (Options, Compiled Games, the front end), the hover cleared by that
+    /// change is found again at the pointer, so the next click on a button lands without first moving the mouse.
+    fn refresh_hover(&mut self) {
+        let (x, y) = self.mouse;
+        let quiet = self.drag.is_none() && self.ui.overlay.is_none() && self.ui.extras.panels.is_empty() && !self.ui.mp.open
+            && self.ui.memory.is_none() && self.ui.board.is_none() && self.ui.covers.is_none();
+        if quiet && x >= 0 && y >= 0 && self.main_hover(x, y) {
+            self.redraw();
+        }
+    }
+
+    fn pointer_pressed(&mut self, button: MouseButton, event_loop: &ActiveEventLoop) {
+        let (x, y) = self.mouse;
+        self.ui.tooltip = None;
+        self.hover_since = None;
+        if let Some(overlay) = &mut self.ui.overlay {
+            let outcome = match (overlay, button) {
+                (Overlay::Menu(menu), MouseButton::Left) => menu.click(x, y),
+                (Overlay::Menu(_), _) => Outcome::Close,
+                (Overlay::Dropdown(list), MouseButton::Left) => list.click(x, y),
+                (Overlay::Dropdown(_), _) => Outcome::Close,
+                (Overlay::Dialog(dialog), MouseButton::Left) => dialog.click(x, y),
+                (Overlay::Picker(picker), MouseButton::Left) => picker.click(x, y, self.mods.control_key(), self.mods.shift_key()),
+                (Overlay::Sheet(sheet), MouseButton::Left) => sheet.click(x, y),
+                (Overlay::Prompt(card), MouseButton::Left) => card.click(x, y),
+                _ => Outcome::Nothing,
+            };
+            self.outcome(outcome, event_loop);
+            self.redraw();
+            return;
+        }
+        if !self.ui.extras.panels.is_empty() {
+            if button == MouseButton::Left {
+                self.panel_pressed(x, y);
+            }
+            self.redraw();
+            return;
+        }
+        if self.ui.mp.open {
+            if button == MouseButton::Left {
+                self.mp_pressed(x, y);
+            }
+            self.redraw();
+            return;
+        }
+        if let Some(memory) = &mut self.ui.memory {
+            if button == MouseButton::Left {
+                let ask = memory.click(x, y);
+                self.memory_ask(ask);
+            }
+            self.redraw();
+            return;
+        }
+        if let Some(board) = &mut self.ui.board {
+            if button == MouseButton::Left {
+                if let Some(grab) = board.thumb_grab(y) {
+                    self.drag = Some(Drag::BoardThumb(grab));
+                } else {
+                    let ask = board.click(x, y);
+                    self.board_ask(ask);
+                }
+            }
+            self.redraw();
+            return;
+        }
+        if self.ui.covers.is_some() {
+            if button == MouseButton::Left {
+                self.covers_click(x, y);
+            }
+            self.redraw();
+            return;
+        }
+        let target = view::hit(&self.ui, &self.layout, x, y);
+        if !self.option_field_at(target) {
+            self.ui.options.editing = None;
+        }
+        // the header's account corner: a click opens the account (or the sign-in), the name asks for a pseudonym, a
+        // right-click offers the site's pages
+        if let Some(corner @ (Target::Portrait | Target::PlayerName | Target::PlayerLines)) = target {
+            use crate::account_app::AAct;
+            match (button, corner) {
+                (MouseButton::Right, _) => self.account_act(AAct::Menu((x, y))),
+                (MouseButton::Left, Target::Portrait) => self.account_act(AAct::Portrait),
+                (MouseButton::Left, Target::PlayerName) => self.account_act(AAct::Name),
+                _ => {}
+            }
+            self.redraw();
+            return;
+        }
+        if self.ui.wall.open {
+            match (button, target) {
+                (MouseButton::Left, Some(target @ (Target::Button(_) | Target::SystemField | Target::LanguageField))) => self.press(target),
+                (MouseButton::Left, Some(Target::Wall(crate::wall_draw::WHit::Bar))) => {
+                    if let Some(wall) = &self.layout.wall {
+                        let total = wall.grid.height(self.ui.wall.games.len()).max(wall.wall.h) as f32;
+                        let (top, height) = thumb(wall.bar, self.ui.wall.scroll as f32, wall.wall.h as f32, total);
+                        if y >= top && y < top + height {
+                            self.drag = Some(Drag::WallThumb(y - top));
+                        } else {
+                            let page = if y < top { -wall.wall.h } else { wall.wall.h };
+                            self.ui.wall.scroll = (self.ui.wall.scroll + page * 9 / 10).max(0);
+                        }
+                    }
+                }
+                (MouseButton::Left | MouseButton::Right, Some(Target::Wall(hit))) => {
+                    let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
+                    self.wall_press(hit, button == MouseButton::Right, control, shift);
+                }
+                _ => {}
+            }
+            self.redraw();
+            return;
+        }
+        if self.ui.games.open && !self.ui.options_open {
+            match (button, target) {
+                (MouseButton::Left, Some(target @ (Target::Button(_) | Target::SystemField | Target::LanguageField))) => self.press(target),
+                (MouseButton::Left, Some(target)) => self.games_press(target, false),
+                (MouseButton::Right, Some(target)) => self.games_press(target, true),
+                (_, None) => self.ui.games.editing = None,
+                _ => {}
+            }
+            self.redraw();
+            return;
+        }
+        match (button, target) {
+            (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar(_) | Target::OptColumn(_)))) => self.option_press(target),
+            (MouseButton::Left, Some(target)) => self.press(target),
+            (MouseButton::Right, Some(Target::Row(index))) => {
+                let key = self.ui.queue.rows[index].key.clone();
+                if !self.ui.queue.selected.contains(&key) {
+                    self.ui.queue.selected = HashSet::from([key.clone()]);
+                    self.ui.queue.anchor = Some(index);
+                }
+                let keys = self.ui.queue.selected_keys();
+                if keys.len() == 1 {
+                    self.request("row_info", obj([("key", keys[0].clone().into())]), Pending::RowMenu((x, y)));
+                } else {
+                    self.open_row_menu((x, y), &Json::Null);
+                }
+            }
+            _ => {}
+        }
+        self.redraw();
+    }
+
+    fn press(&mut self, target: Target) {
+        let l = self.layout.clone();
+        match target {
+            Target::Button(_) => self.ui.pressed = Some(target),
+            Target::SystemField if self.ui.ready && !self.ui.busy() => {
+                let entries = view::system_entries(&self.ui);
+                let chosen = if self.ui.system_mode == "auto" { 0 } else {
+                    self.ui.system_order.iter().position(|id| *id == self.ui.system_mode).map_or(0, |at| at + 1)
+                };
+                self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(l.system_field, entries, chosen, Action::SystemPicked)));
+            }
+            Target::LanguageField if self.ui.ready => {
+                let entries: Vec<String> = self.ui.languages.iter().map(|(_, name)| name.clone()).collect();
+                let chosen = self.ui.languages.iter().position(|(code, _)| *code == self.ui.language).unwrap_or(0);
+                self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(l.language_field, entries, chosen, Action::LanguagePicked)));
+            }
+            Target::VideoField => {
+                if let Some((entries, chosen)) = self.ui.video_choice() {
+                    self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(l.video_field, entries, chosen, Action::VideoPicked)));
+                }
+            }
+            Target::Heading(index) => self.sort_by(index),
+            Target::Row(index) => self.click_row(index),
+            Target::TableEmpty => self.ui.queue.selected.clear(),
+            Target::EmptyState => self.open_picker(false),
+            Target::TipArrow => self.ui.tip = (self.ui.tip + 1) % DAILY_TIPS,
+            Target::Handle => {
+                self.drag = Some(Drag::Handle { moved: false });
+                self.ui.drag_handle = true;
+            }
+            Target::TableBar => {
+                let total = self.ui.queue.rows.len() as f32;
+                let (top, h) = thumb(l.table_bar, self.ui.table_first as f32, l.rows_shown as f32, total);
+                let y = self.mouse.1;
+                if y >= top && y < top + h {
+                    self.drag = Some(Drag::TableThumb(y - top));
+                } else {
+                    let page = l.rows_shown.max(1);
+                    self.ui.table_first = if y < top { self.ui.table_first.saturating_sub(page) } else { self.ui.table_first + page };
+                    self.clamp_table();
+                }
+            }
+            Target::LogBar => {
+                let total = self.ui.log.lines.len() as f32;
+                let shown = l.log_rows as f32;
+                let first = (total - shown - self.ui.log.scroll as f32).max(0.0);
+                let (top, h) = thumb(l.log_bar, first, shown, total);
+                let y = self.mouse.1;
+                if y >= top && y < top + h {
+                    self.drag = Some(Drag::LogThumb(y - top));
+                } else {
+                    self.scroll_log(if y < top { l.log_rows as i32 } else { -(l.log_rows as i32) });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(Drag::Handle { moved: true }) = self.drag {
+            self.ui.log_share = self.ui.log_share.clamp(0.15, 0.85);
+            let share = Json::Num((self.ui.log_share as f64 * 1000.0).round() / 1000.0);
+            self.request("preferences", obj([("values", obj([("log_split", share)]))]), Pending::Ignore);
+        }
+        self.drag = None;
+        self.ui.drag_handle = false;
+        self.panel_released();
+        if self.ui.mp.open {
+            self.mp_release();
+        }
+        match self.ui.pressed.take() {
+            Some(Target::Button(btn)) if self.ui.hover == Some(Target::Button(btn)) => self.act(Action::Btn(btn), event_loop),
+            Some(target @ Target::Opt(..)) if self.ui.hover == Some(target) => self.option_release(target),
+            _ => {}
+        }
+        self.redraw();
+    }
+
+    fn scroll_log(&mut self, lines: i32) {
+        let most = self.ui.log.lines.len().saturating_sub(self.layout.log_rows) as i32;
+        self.ui.log.scroll = (self.ui.log.scroll as i32 + lines).clamp(0, most) as usize;
+    }
+
+    fn wheel(&mut self, lines: i32) {
+        if let Some(overlay) = &mut self.ui.overlay {
+            match overlay {
+                Overlay::Dropdown(list) => list.wheel(lines),
+                Overlay::Picker(picker) => picker.wheel(lines),
+                Overlay::Sheet(sheet) => sheet.wheel(lines),
+                _ => {}
+            }
+            self.redraw();
+            return;
+        }
+        if self.panel_wheel(lines) {
+            self.redraw();
+            return;
+        }
+        if self.ui.mp.open {
+            self.mp_wheel(lines);
+            self.redraw();
+            return;
+        }
+        if let Some(memory) = &mut self.ui.memory {
+            memory.scroll(-lines);
+            self.redraw();
+            return;
+        }
+        if let Some(board) = &mut self.ui.board {
+            board.scroll(-lines);
+            self.redraw();
+            return;
+        }
+        if let Some(window) = &mut self.ui.covers {
+            window.wheel(lines);
+            self.redraw();
+            return;
+        }
+        if self.ui.wall.open {
+            let (x, y) = self.mouse;
+            let over_strip = self.layout.wall.as_ref().is_some_and(|wall| wall.strip.contains(x, y));
+            let control = self.mods.control_key() || self.mods.super_key();
+            self.wall_wheel(lines, over_strip, control);
+            self.redraw();
+            return;
+        }
+        if self.ui.games.open && !self.ui.options_open {
+            self.games_wheel(lines);
+            self.redraw();
+            return;
+        }
+        if self.ui.options_open {
+            self.option_wheel(lines);
+            self.redraw();
+            return;
+        }
+        let (x, y) = self.mouse;
+        let l = &self.layout;
+        if l.body.contains(x, y) || l.table_bar.contains(x, y) || l.heading.contains(x, y) {
+            let first = self.ui.table_first as i32 - lines;
+            self.ui.table_first = first.max(0) as usize;
+            self.clamp_table();
+        } else if l.log.contains(x, y) {
+            self.scroll_log(lines);
+        }
+        self.redraw();
+    }
+
+    fn outcome(&mut self, outcome: Outcome, event_loop: &ActiveEventLoop) {
+        match outcome {
+            Outcome::Nothing => {}
+            Outcome::Redraw => self.redraw(),
+            Outcome::Close => {
+                self.ui.overlay = None;
+                // a reconversion's ROM lookup waits for its folder: a closed picker cancels it
+                if let Some(purpose) = self.ui.picker_for.take() {
+                    if purpose == "lookup" {
+                        self.games_act(crate::games_app::GAct::LookupCancel);
+                    }
+                }
+                self.ui.options.picking = None;
+            }
+            Outcome::Act(action) => {
+                self.ui.overlay = None;
+                self.act(action, event_loop);
+            }
+            Outcome::Stay(action) => self.act(action, event_loop),
+            Outcome::Paste => self.prompt_paste(),
+            Outcome::Navigate(path) => {
+                let folders = matches!(&self.ui.overlay, Some(Overlay::Picker(picker)) if picker.folders_only);
+                self.list_dir(path, folders);
+            }
+            Outcome::Picked(paths) => {
+                self.ui.overlay = None;
+                match self.ui.picker_for.take() {
+                    Some(key) if self.extras_picked(&key, paths.clone()) => {}
+                    Some(key) if self.games_picked(&key, Some(paths.clone())) => {}
+                    Some(key) if self.knowledge_picked(&key, paths.clone()) => {}
+                    Some(key) => self.option_path_picked(key, paths),
+                    None => self.scan(paths, false),
+                }
+            }
+        }
+    }
+
+    fn key(&mut self, key: &Key, typed: Option<&str>, event_loop: &ActiveEventLoop) {
+        if let Some(overlay) = &mut self.ui.overlay {
+            let outcome = match overlay {
+                Overlay::Menu(_) if matches!(key, Key::Named(NamedKey::Escape)) => Outcome::Close,
+                Overlay::Menu(_) => Outcome::Nothing,
+                Overlay::Dropdown(_) if matches!(key, Key::Named(NamedKey::Escape)) => Outcome::Close,
+                Overlay::Dropdown(list) => list.key(key),
+                Overlay::Dialog(dialog) => dialog.key(key),
+                Overlay::Picker(picker) => picker.key(key, self.mods.shift_key()),
+                Overlay::Sheet(sheet) => sheet.key(key),
+                Overlay::Prompt(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
+            };
+            self.outcome(outcome, event_loop);
+            self.redraw();
+            return;
+        }
+        if self.panel_key(key, typed) {
+            self.redraw();
+            return;
+        }
+        if self.ui.mp.open {
+            self.mp_key(key, typed);
+            self.redraw();
+            return;
+        }
+        if let Some(memory) = &mut self.ui.memory {
+            let ask = memory.key(key);
+            self.memory_ask(ask);
+            self.redraw();
+            return;
+        }
+        if let Some(board) = &mut self.ui.board {
+            let ask = board.key(key);
+            self.board_ask(ask);
+            self.redraw();
+            return;
+        }
+        if self.ui.covers.is_some() {
+            self.covers_key(key, typed);
+            self.redraw();
+            return;
+        }
+        if self.ui.wall.open {
+            let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
+            if self.wall_key(key, typed, control, shift) {
+                self.redraw();
+            }
+            return;
+        }
+        if self.ui.options_open {
+            self.option_key(key, typed);
+            self.redraw();
+            return;
+        }
+        if self.ui.games.open && self.games_key(key, typed) {
+            self.redraw();
+            return;
+        }
+        let control = self.mods.control_key() || self.mods.super_key();
+        match key {
+            Key::Named(NamedKey::Escape) => self.ui.tooltip = None,
+            _ if self.ui.games.open => return,
+            Key::Named(NamedKey::Delete) => self.act(Action::RemoveSelected, event_loop),
+            Key::Named(NamedKey::ArrowDown) => self.move_selection(1),
+            Key::Named(NamedKey::ArrowUp) => self.move_selection(-1),
+            Key::Named(NamedKey::PageDown) => self.move_selection(self.layout.rows_shown.max(1) as i32),
+            Key::Named(NamedKey::PageUp) => self.move_selection(-(self.layout.rows_shown.max(1) as i32)),
+            Key::Character(text) if control && text.eq_ignore_ascii_case("a") => self.act(Action::SelectAll, event_loop),
+            Key::Character(text) if control && text.eq_ignore_ascii_case("o") => self.act(Action::Btn(Btn::AddRoms), event_loop),
+            _ => return,
+        }
+        self.redraw();
+    }
+
+    // --- drawing ----------------------------------------------------------------------------------------------------------
+
+    fn paint(&mut self) {
+        let spinning = self.option_spinning();
+        let (Some(window), Some(surface), Some(text)) = (&self.window, &mut self.surface, &mut self.text) else { return };
+        let size = window.inner_size();
+        let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+        if surface.resize(width, height).is_err() {
+            return;
+        }
+        let Ok(mut buffer) = surface.buffer_mut() else { return };
+        let s = Scale(self.scale);
+        let dimensions = (size.width as i32, size.height as i32);
+        self.layout = view::layout(&self.ui, text, s, dimensions);
+        crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
+        let last = self.ui.queue.rows.len().saturating_sub(self.layout.rows_shown);
+        self.ui.table_first = self.ui.table_first.min(last);
+        if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() {
+            self.ui.spin = (self.started.elapsed().as_secs_f32() * 1.1).fract();
+        }
+        let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
+        canvas.square = !self.ui.rounded;
+        let pal = self.ui.pal;
+        let layout = self.layout.clone();
+        let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
+        view::paint(&mut self.ui, &layout, &mut paint);
+        let _ = buffer.present();
+        self.refresh_hover();
+    }
+
+    /// The next moment something must move on its own: the spinner's next frame, a hint to show.
+    fn next_wake(&mut self) -> Option<Instant> {
+        let mut wake: Option<Instant> = self.games_tick();
+        if let Some(at) = self.mp_tick() {
+            wake = Some(wake.map_or(at, |other| other.min(at)));
+        }
+        if let Some(at) = self.wall_tick() {
+            wake = Some(wake.map_or(at, |other| other.min(at)));
+        }
+        // the log's welcome plays while its panel shows, and jumps to its end when hidden
+        let log_shown = !self.ui.games.open && !self.ui.options_open;
+        if let Some(welcome) = &mut self.ui.log.welcome {
+            let now = Instant::now();
+            welcome.shown(log_shown, now);
+            if welcome.animated(now) {
+                wake = Some(now + Duration::from_millis(20));
+                self.redraw();
+            }
+        }
+        if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
+            let at = Instant::now() + Duration::from_millis(50);
+            wake = Some(wake.map_or(at, |other| other.min(at)));
+        }
+        // the account's animations: a card's rolling count, the podium rising, the footer's spinner, a sparkling name
+        let prompt = matches!(&self.ui.overlay, Some(Overlay::Prompt(card)) if card.animated());
+        let board = self.ui.board.as_ref().is_some_and(|board| board.animated());
+        let sparkle = self.ui.player.signed && self.ui.player.looks.sparkles();
+        let every = if prompt || board || !self.ui.player.sending.is_empty() { Some(40) } else if sparkle { Some(150) } else { None };
+        if let Some(every) = every {
+            let at = Instant::now() + Duration::from_millis(every);
+            wake = Some(wake.map_or(at, |other| other.min(at)));
+            self.redraw();
+        }
+        if let Some(every) = self.panels_animated() {
+            let at = Instant::now() + Duration::from_millis(every);
+            wake = Some(wake.map_or(at, |other| other.min(at)));
+            self.redraw();
+        }
+        if let Some(stage) = self.ui.extras_stage.take() {
+            self.credits_stage(stage);
+        }
+        if let Some(deadline) = self.close_deadline {
+            wake = Some(wake.map_or(deadline, |other| other.min(deadline)));
+        }
+        if let (Some(since), None, None) = (self.hover_since, &self.ui.tooltip, &self.ui.overlay) {
+            let at = since + Duration::from_millis(450);
+            if at <= Instant::now() {
+                let info = view::info_text(&self.ui);
+                if let Some(target) = self.ui.hover {
+                    let text = match target {
+                        Target::Row(index) => self.cut_cell(index),
+                        Target::GRow(_) => None,
+                        Target::Opt(column, index) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
+                            .and_then(|widget| widget.tip.clone()).filter(|tip| !tip.trim().is_empty()),
+                        _ => self.ui.tooltip_for(target, self.layout.info_elided, &info),
+                    };
+                    self.ui.tooltip = text.map(|text| (text, self.mouse));
+                }
+                self.hover_since = None;
+                self.redraw();
+            } else {
+                wake = Some(wake.map_or(at, |other| other.min(at)));
+            }
+        }
+        wake
+    }
+
+    /// The whole text of the cell under the pointer when the list shows it cut (« … »): a row's hint.
+    fn cut_cell(&mut self, index: usize) -> Option<String> {
+        let text = self.text.as_mut()?;
+        let l = &self.layout;
+        let x = self.mouse.0 - l.heading.x;
+        let &(column, _, width) = l.columns.iter().find(|&&(_, at, w)| x >= at && x < at + w)?;
+        let rows = &self.ui.queue.rows;
+        let value = RowTexts { strings: &self.ui.strings, systems: &self.ui.systems }.column(rows.get(index)?, column, rows);
+        let room = width - 2 * Scale(self.scale).px(8.0);
+        (text.width(&value, crate::text::Style::ui(Scale(self.scale).pt(9.0))) > room).then_some(value)
+    }
+
+    fn create_window(&mut self, event_loop: &ActiveEventLoop) {
+        // the design size (1120 x 940 at 96 dpi), never beyond the screen; the least size likewise (gui_window.LEAST_HEIGHT)
+        let (mut room_w, mut room_h) = (1120.0, 940.0);
+        if let Some(monitor) = event_loop.primary_monitor() {
+            let logical = monitor.size().to_logical::<f64>(monitor.scale_factor());
+            room_w = logical.width - 40.0;
+            room_h = logical.height - 90.0;
+        }
+        let mut attributes = Window::default_attributes()
+            .with_title("Retro-Recomp")
+            .with_inner_size(LogicalSize::new(1120f64.min(room_w), 940f64.min(room_h)))
+            .with_min_inner_size(LogicalSize::new(1060f64.min(room_w), 530f64.min(room_h)));
+        if let Some((width, height, rgba)) = std::fs::read(self.assets.join("Retro-Recomp-icon-64.png")).ok().and_then(|file| crate::png::decode_rgba(&file)) {
+            attributes = attributes.with_window_icon(winit::window::Icon::from_rgba(rgba, width as u32, height as u32).ok());
+        }
+        #[cfg(all(unix, not(target_os = "macos")))]
+        {
+            // what Linux desktops match the launcher's StartupWMClass and the Wayland app id against
+            use winit::platform::wayland::WindowAttributesExtWayland;
+            use winit::platform::x11::WindowAttributesExtX11;
+            attributes = WindowAttributesExtX11::with_name(attributes, "Retro-Recomp", "Retro-Recomp");
+            attributes = WindowAttributesExtWayland::with_name(attributes, "Retro-Recomp", "Retro-Recomp");
+        }
+        let window = match event_loop.create_window(attributes) {
+            Ok(window) => Rc::new(window),
+            Err(error) => {
+                eprintln!("Retro-Recomp: no window: {error}");
+                event_loop.exit();
+                return;
+            }
+        };
+        self.scale = window.scale_factor() as f32;
+        let context = softbuffer::Context::new(window.clone());
+        let surface = context.as_ref().ok().and_then(|context| softbuffer::Surface::new(context, window.clone()).ok());
+        if surface.is_none() {
+            eprintln!("Retro-Recomp: no drawing surface");
+            event_loop.exit();
+            return;
+        }
+        self.context = context.ok();
+        self.surface = surface;
+        self.window = Some(window);
+    }
+}
+
+/// The fields of a record as format values: numbers and texts.
+pub(crate) fn json_args(value: &Json) -> Vec<(String, Arg)> {
+    value.obj().iter().filter_map(|(name, value)| match value {
+        Json::Num(number) => Some((name.clone(), Arg::N(*number))),
+        Json::Str(text) => Some((name.clone(), Arg::S(text.clone()))),
+        Json::Bool(flag) => Some((name.clone(), Arg::N(*flag as u8 as f64))),
+        _ => None,
+    }).collect()
+}
+
+impl ApplicationHandler<UserEvent> for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.window.is_none() {
+            self.create_window(event_loop);
+            if let Some(fullscreen) = self.front_end_at_start.take() {
+                self.enter_front_end(fullscreen);
+            }
+        }
+    }
+
+    fn new_events(&mut self, _event_loop: &ActiveEventLoop, cause: StartCause) {
+        if let StartCause::ResumeTimeReached { .. } = cause {
+            if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
+                self.redraw();
+            }
+        }
+    }
+
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+        match event {
+            UserEvent::Bridge(incoming) => self.on_bridge(incoming, event_loop),
+            UserEvent::Cover(done) => self.wall_decoded(*done),
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => self.close_window(event_loop),
+            WindowEvent::RedrawRequested => self.paint(),
+            WindowEvent::Resized(_) => self.redraw(),
+            WindowEvent::Focused(focused) if !focused || !self.ui.ready => self.ui.wall.focused_window = focused,
+            WindowEvent::Focused(true) if self.ui.ready => {
+                self.ui.wall.focused_window = true;
+                // games played or converted elsewhere meanwhile: what changed is read again, at most every 20 s
+                if self.ui.games.open {
+                    self.request("games_refresh", obj([("every", Json::Num(20.0))]), Pending::Ignore);
+                }
+                // back from a page of the site (a purchase, a new portrait): the corner is read again when it is due
+                self.player_focus();
+                self.mp_focus();
+            }
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.scale = scale_factor as f32;
+                self.redraw();
+            }
+            WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
+            WindowEvent::CursorMoved { position: PhysicalPosition { x, y }, .. } => self.pointer_moved(x as i32, y as i32),
+            WindowEvent::CursorLeft { .. } => {
+                self.mouse = (-1, -1);
+                if self.drag.is_none() && self.ui.overlay.is_none() {
+                    self.ui.hover = None;
+                    self.ui.tooltip = None;
+                    self.hover_since = None;
+                    self.redraw();
+                }
+            }
+            WindowEvent::MouseInput { state: ElementState::Pressed, button, .. } => self.pointer_pressed(button, event_loop),
+            WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. } => self.pointer_released(event_loop),
+            WindowEvent::MouseWheel { delta, .. } => {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => (y * 3.0).round() as i32,
+                    MouseScrollDelta::PixelDelta(position) => (position.y / (24.0 * self.scale as f64)).round() as i32,
+                };
+                if lines != 0 {
+                    self.ui.tooltip = None;
+                    self.wheel(lines);
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                self.key(&event.logical_key, event.text.as_deref(), event_loop);
+            }
+            WindowEvent::DroppedFile(path) => self.dropped.push(path.to_string_lossy().into_owned()),
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        self.idle(event_loop);
+    }
+
+    fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        if let Some(bridge) = &mut self.bridge {
+            bridge.quit();
+        }
+    }
+}
+
+impl App {
+    /// The close button, or « Quit » of the front-end: a running conversion asks first.
+    fn close_window(&mut self, event_loop: &ActiveEventLoop) {
+        // a room open asks first: leaving ends a match for this player (the question names the converter closing)
+        if self.mp_may_close() {
+            self.redraw();
+            return;
+        }
+        if self.ui.converting && !self.close_when_idle {
+            self.stop_dialog(Action::CloseNow, Action::CloseWait);
+            self.redraw();
+        } else if self.ui.extras.updating && !matches!(self.ui.overlay, Some(Overlay::Dialog(_))) {
+            // an update runs: closing stops it at its next step, and what it downloaded is removed (gui_updates.update_may_close)
+            let ui = &self.ui;
+            let choices = vec![
+                Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: false, action: Action::CloseNow },
+                Choice { label: ui.tr("dialog_no"), note: String::new(), primary: true, action: Action::None },
+            ];
+            self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), ui.tr("close_during_update"), choices, Action::None)));
+            self.redraw();
+        } else {
+            self.act(Action::CloseNow, event_loop);
+        }
+    }
+
+    fn idle(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(deadline) = self.close_deadline {
+            let sending = self.ui.player.sending.iter().any(|key| key == "sending_discoveries");
+            let answered = !self.pending.values().any(|pending| matches!(pending, Pending::Account(crate::account_app::APending::Closing)));
+            if answered && (!sending || Instant::now() >= deadline) || self.bridge.is_none() {
+                if let Some(bridge) = &mut self.bridge {
+                    bridge.quit();
+                }
+                self.bridge = None;
+                event_loop.exit();
+                return;
+            }
+        }
+        if self.exit_now {
+            if let Some(bridge) = &mut self.bridge {
+                bridge.quit();
+            }
+            self.bridge = None;
+            event_loop.exit();
+            return;
+        }
+        // the front-end: « Quit Retro-Recomp? » answered yes, and the pad's moves in a dialog of the window
+        if std::mem::take(&mut self.ui.wall.quit) {
+            if self.ui.wall.fullscreen {
+                self.set_wall_fullscreen(false);
+            }
+            self.close_window(event_loop);
+        }
+        for key in std::mem::take(&mut self.ui.wall.pad_keys) {
+            self.key(&Key::Named(key), None, event_loop);
+        }
+        if !self.dropped.is_empty() && self.ui.ready {
+            let paths = std::mem::take(&mut self.dropped);
+            // dropped on a path field of Options, a file or folder fills it; anywhere else, it joins the queue
+            if !self.covers_drop(&paths) && !self.option_drop(&paths) {
+                if self.ui.games.open && !self.ui.options_open {
+                    self.ui.games.open = false; // ROMs dropped on Compiled Games join the queue, shown again
+                }
+                self.scan(paths, false);
+            }
+            self.redraw();
+        }
+        match self.next_wake() {
+            Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(at)),
+            None => event_loop.set_control_flow(ControlFlow::Wait),
+        }
+    }
+
+}
+
+#[cfg(test)]
+#[path = "preview.rs"]
+mod preview;

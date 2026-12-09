@@ -246,7 +246,6 @@ class ProfileTests(unittest.TestCase):
                 profile_for_path(path)
 
 
-
 class SeveralGamesTests(unittest.TestCase):
     """An archive of several games (« Bloodwych&ExtendedLevels.lha », B22 of the feedback register) gives one game per slave, each
     with its own identity, row, report and export; every way back to a game (reconversion, upgrade, the ROM lookup, multiplayer)
@@ -398,24 +397,6 @@ class SeveralGamesTests(unittest.TestCase):
         self.assertEqual([game['sha256'] for game in record['games']], [self.identity(slave) for slave in self.SLAVES])
         self.assertEqual(record['succeeded'], 2)
 
-    def test_the_kickstart_asked_for_is_the_chosen_games(self):
-        from retrorecomp import amiga_kickstart
-        both = self.folder / 'Kick.lha'
-        both.write_bytes(level1('Pack/Plain.Slave', hunk_file(slave_code())) + level1('Pack/Kick.Slave', hunk_file(slave_code(kick=['34005.a500'])))
-                         + level1('Pack/data/Disk.1', b'\x01' * 64) + b'\x00')
-        self.assertIsNone(amiga_kickstart.kickstart_request(both))
-        self.assertIsNone(amiga_kickstart.kickstart_request(both, 'Pack/Plain.Slave'))
-        self.assertIsNotNone(amiga_kickstart.kickstart_request(both, 'Pack/Kick.Slave'))
-        # Review M4: the window's check before a batch (check_conversion_firmware) stops the game that asks for one, with no Kickstart set.
-        from unittest.mock import MagicMock
-        from retrorecomp.batch import identify_all
-        from retrorecomp.gui_conversion import ConversionMixin
-        window = MagicMock(language='en')
-        window.items = {str(n): item for n, item in enumerate(identify_all(both))}
-        with patch('retrorecomp.paths.selected_bios_path', return_value=None):
-            with self.assertRaises(ValueError):
-                ConversionMixin.check_conversion_firmware(window, ['1'], {})            # Kick.Slave
-            ConversionMixin.check_conversion_firmware(window, ['0'], {})                # Plain.Slave: no Kickstart asked
 
     def test_one_machine_per_archive_the_amiga_1200_when_a_game_asks_for_it(self):
         from retrorecomp.batch import identify_all
@@ -430,65 +411,6 @@ class SeveralGamesTests(unittest.TestCase):
         self.assertEqual([(item.system, item.error) for item in identify_all(moved)], [('a1200', '')] * 2)
         self.assertEqual([item.system for item in identify_all(moved, 'amiga')], ['amiga', 'amiga'])
 
-    def test_the_readable_title_lookup_leaves_each_game_its_own_name(self):
-        # Review L5: the skip lives in readable_title itself, so every caller has it (the queue's, apply_titles).
-        from retrorecomp.batch import identify_all
-        from retrorecomp.gui_titles import TitlesMixin
-        with patch('retrorecomp.game_titles.readable_title', side_effect=AssertionError('looked up')):
-            for item in identify_all(self.path):
-                TitlesMixin.readable_title(None, item, False)
-                self.assertFalse(item.file_title)
-
-    def test_the_window_adds_one_row_per_game(self):
-        from types import SimpleNamespace
-        from retrorecomp.gui_queue import QueueMixin
-        window = SimpleNamespace(readable_title=lambda item, has_export: None)
-        prepared = QueueMixin._prepare_path(window, self.path, 'auto', self.folder / 'Games')
-        rows = QueueMixin._prepared_rows(prepared)
-        self.assertEqual([(row['status'], row['item'].variant) for row in rows], [('waiting', slave) for slave in self.SLAVES])
-
-    def test_a_restored_queue_tells_the_games_of_one_archive_apart(self):
-        # Review M2: the recovered rows were matched by path: converting or removing one game marked the other done too.
-        from unittest.mock import MagicMock
-        from retrorecomp.batch import identify_all
-        from retrorecomp.gui_conversion import BatchSide
-        from retrorecomp.queue_state import BatchJournal, recover
-        from retrorecomp.gui_queue import QueueMixin
-        items = identify_all(self.path)
-        BatchJournal.create(self.folder / 'queue', items, self.folder / 'Games').close()
-        recovered = recover(self.folder / 'queue')
-        self.addCleanup(recovered.close)
-        side = BatchSide(MagicMock(), {'output': self.folder / 'Games'}, recovered, False, {})
-        side.items = [items[0]]
-        side.event('result', 0, {'status': 'success'})
-        self.assertEqual(recovered.done, {'0': 'success'})            # the other game stays pending
-        self.assertEqual([item.variant for item in recovered.pending_items()], [self.SLAVES[1]])
-        window = MagicMock(busy=False, recovered_batch=recovered)
-        window.items = {'b': items[1]}
-        window.table.selection.return_value = ['b']
-        QueueMixin.remove_selected(window)
-        self.assertEqual(recovered.done, {'0': 'success', '1': 'removed'})
-
-    def test_reloading_the_queue_keeps_each_games_choices_and_leaves_a_removed_game_out(self):
-        # Review M3: reload_queue (another output folder) keyed the chosen cover and PAL/NTSC choice by path.
-        from unittest.mock import MagicMock
-        from retrorecomp.batch import identify_all
-        from retrorecomp.gui_queue import QueueMixin
-        first, second = identify_all(self.path)
-        first.cover = self.folder / 'first.png'
-        window = MagicMock(busy=False)
-        window.items = {'b': second}             # the first game was removed from the list, the second has no cover chosen
-        window.results, window.row_status = {}, {}
-        window.table.selection.return_value = []
-        added = iter(('r1', 'r2'))
-
-        def add_paths(paths):
-            for path in paths:
-                for item in identify_all(path):
-                    window.items[next(added)] = item
-        window.add_paths.side_effect = add_paths
-        QueueMixin.reload_queue(window)
-        self.assertEqual([(item.variant, item.cover) for item in window.items.values()], [(self.SLAVES[1], None)])
 
     def test_a_refused_archive_of_several_slaves_says_so_in_its_row(self):
         # Review L1: when no slave of several can be read as a game, the row named « Unknown console »; it names the Amiga.

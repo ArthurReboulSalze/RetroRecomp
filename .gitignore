@@ -3,6 +3,7 @@
 .build/
 build/
 dist/
+gui/target/
 output/
 Output/
 Games/

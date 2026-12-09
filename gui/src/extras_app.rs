@@ -1,0 +1,942 @@
+//! The window's side of the panels of extras.rs, help.rs and credits.rs, and of the flows around them: Help and the credits
+//! (their music, the legal notices), the updates of the converter and of the shared base, the build tools a first conversion
+//! needs, problem reports, the time estimates, ROM patches and the firmware search of a folder. The converter does the work
+//! (ui_bridge_extras.py); this file asks, words the answers and shows them.
+
+use crate::app::{Action, App, Pending, Ui};
+use crate::credits::Credits;
+use crate::extras::{MemoKey, Notes, Notices, Progress, Report, ReportFacts, TextView, XAct};
+use crate::help::Help;
+use crate::i18n::Arg;
+use crate::json::{obj, Json};
+use crate::overlay::{Choice, Dialog, Item, Overlay, Picker, PickerWords};
+use crate::paint::Paint;
+use crate::sheet::{Sheet, SheetRow, Tone};
+use crate::view::Btn;
+use std::collections::HashMap;
+use winit::keyboard::Key;
+
+/// A panel over the window; the last one opened takes the pointer and the keys.
+pub enum Panel {
+    Help(Help),
+    Credits(Box<Credits>),
+    Notices(Notices),
+    Notes(Notes),
+    Report(Report),
+    Progress(Progress),
+}
+
+/// A software update the last look found.
+#[derive(Clone, Default)]
+pub struct Software {
+    pub version: String,
+    pub size: f64,
+    pub notes: String,
+    pub page: String,
+}
+
+/// What the window keeps for its panels and flows.
+#[derive(Default)]
+pub struct Extras {
+    pub panels: Vec<Panel>,
+    pub software: Option<Software>,
+    /// The shared base's newer version, when the last look found one.
+    pub base: Option<String>,
+    pub frozen: bool,
+    /// A look, a download or an update of the base runs.
+    pub updating: bool,
+    /// The build tools and shared pieces were found ready this session: conversions start at once.
+    pub tools_ready: bool,
+    /// The line under the status while a line runs, and the Stop dialog's sentence (the converter's clock).
+    pub clock_line: String,
+    pub clock_stop: String,
+    /// The whole queue's estimate, said when no single row is chosen; asked again when it may have changed.
+    pub estimate: String,
+    pub estimate_keys: Vec<String>,
+    /// A patch being chosen: the row, the machine it makes the game, on the file as it is.
+    patch: Option<(String, Option<String>, bool, Vec<String>)>,
+    /// The firmware search's lines: their option names, in the sheet's order.
+    firmware: Vec<String>,
+}
+
+impl Extras {
+    pub fn news(&self) -> bool {
+        self.software.is_some() || self.base.is_some()
+    }
+}
+
+pub(crate) enum XPending {
+    Music,
+    Look { manual: bool },
+    Base { then: bool },
+    Download,
+    ToolsCheck(Vec<String>),
+    ToolsInstall(Vec<String>),
+    ReportPreview,
+    ReportSend,
+    Estimate(Vec<String>),
+    PatchSuggest,
+    PatchApply,
+    FirmwareSearch,
+    FirmwareUse,
+    Paste,
+}
+
+impl Ui {
+    /// The line under the status while a line runs: the converter's clock against the usual time.
+    pub fn clock_line(&self) -> &str {
+        if self.converting { &self.extras.clock_line } else { "" }
+    }
+}
+
+impl App {
+    fn x_request(&mut self, op: &str, fields: Json, pending: XPending) {
+        self.request(op, fields, Pending::Extra(pending));
+    }
+
+    /// The panel on top, painted last (view.rs paints them all, bottom first).
+    pub(crate) fn paint_panels(ui: &mut Ui, p: &mut Paint, size: (i32, i32)) -> Option<&'static str> {
+        let mut changed = None;
+        let mut panels = std::mem::take(&mut ui.extras.panels);
+        for panel in panels.iter_mut() {
+            match panel {
+                Panel::Help(help) => help.paint(p, size, &ui.strings, ui.sending_available),
+                Panel::Credits(credits) => changed = credits.paint(p, size, &ui.strings, &ui.version),
+                Panel::Notices(notices) => {
+                    let (title, upx, close) = (ui.tr("credits_notices"), ui.tr("upx_source_link"), ui.tr("close"));
+                    notices.paint(p, size, (&title, &upx, &close));
+                }
+                Panel::Notes(notes) => {
+                    let (heading, go, later) = (ui.tr("update_whats_new"), ui.tr("update_download_restart"), ui.tr("update_choice_later"));
+                    notes.paint(p, size, (&heading, &go, &later));
+                }
+                Panel::Report(report) => report.paint(p, size, &ui.strings),
+                Panel::Progress(progress) => progress.paint(p, size),
+            }
+        }
+        ui.extras.panels = panels;
+        changed
+    }
+
+    /// A stage of the credits' effects that changed while drawing: the converter remembers it for the next opening.
+    pub(crate) fn credits_stage(&mut self, stage: &'static str) {
+        self.request("music_effects", obj([("stage", stage.into())]), Pending::Ignore);
+    }
+
+    pub(crate) fn panels_animated(&self) -> Option<u64> {
+        self.ui.extras.panels.iter().filter_map(|panel| match panel {
+            Panel::Credits(_) => Some(33),
+            Panel::Progress(progress) if progress.share.is_none() => Some(40),
+            _ => None,
+        }).min()
+    }
+
+    // --- the pointer and the keys ---------------------------------------------------------------------------------------
+
+    /// The pointer moved: true when a panel took it (whether or not it needs drawing again, said by `redraw`).
+    pub(crate) fn panel_moved(&mut self, x: i32, y: i32) -> Option<bool> {
+        let panel = self.ui.extras.panels.last_mut()?;
+        Some(match panel {
+            Panel::Help(help) => help.moved(x, y),
+            Panel::Credits(credits) => credits.moved(x, y),
+            Panel::Notices(notices) => notices.view.dragged(y) || notices.hits.moved(x, y),
+            Panel::Notes(notes) => notes.view.dragged(y) || notes.hits.moved(x, y),
+            Panel::Report(report) => report.preview.as_mut().is_some_and(|view| view.dragged(y)) || report.hits.moved(x, y),
+            Panel::Progress(progress) => progress.hits.moved(x, y),
+        })
+    }
+
+    pub(crate) fn panel_pressed(&mut self, x: i32, y: i32) -> bool {
+        let Some(panel) = self.ui.extras.panels.last_mut() else { return false };
+        let act = match panel {
+            // the panels that only show close on a press on the dimmed window around them
+            Panel::Help(help) if help.hits.outside(x, y) => Some(XAct::Close),
+            Panel::Credits(credits) if credits.hits.outside(x, y) => Some(XAct::Close),
+            Panel::Notices(notices) if notices.hits.outside(x, y) => Some(XAct::Close),
+            Panel::Help(help) => help.press(x, y),
+            Panel::Credits(credits) => credits.press(x, y),
+            Panel::Notices(notices) => if notices.view.press(x, y) { None } else { notices.hits.at(x, y) },
+            Panel::Notes(notes) => if notes.view.press(x, y) { None } else { notes.hits.at(x, y) },
+            Panel::Report(report) => {
+                let act = if report.showing && report.preview.as_mut().is_some_and(|view| view.press(x, y)) { None } else { report.hits.at(x, y) };
+                report.memo.focused = act == Some(XAct::Memo) || report.memo.focused && act.is_none();
+                act
+            }
+            Panel::Progress(progress) => progress.hits.at(x, y),
+        };
+        if let Some(act) = act {
+            self.extra_act(act);
+        }
+        true
+    }
+
+    pub(crate) fn panel_released(&mut self) {
+        for panel in self.ui.extras.panels.iter_mut() {
+            match panel {
+                Panel::Help(help) => help.release(),
+                Panel::Credits(credits) => credits.release(),
+                Panel::Notices(notices) => notices.view.release(),
+                Panel::Notes(notes) => notes.view.release(),
+                Panel::Report(report) => {
+                    if let Some(view) = &mut report.preview {
+                        view.release();
+                    }
+                }
+                Panel::Progress(_) => {}
+            }
+        }
+    }
+
+    pub(crate) fn panel_wheel(&mut self, lines: i32) -> bool {
+        let step = crate::paint::Scale(self.scale).px(40.0);
+        let (x, y) = self.mouse;
+        let Some(panel) = self.ui.extras.panels.last_mut() else { return false };
+        match panel {
+            Panel::Help(help) => help.wheel(lines, step),
+            Panel::Credits(credits) => credits.wheel(lines, step as f32 * 65.0 / 40.0),
+            Panel::Notices(notices) => notices.wheel(x, y, lines),
+            Panel::Notes(notes) => notes.view.scroll(-lines),
+            Panel::Report(report) => {
+                if let Some(view) = &mut report.preview {
+                    view.scroll(-lines);
+                }
+            }
+            Panel::Progress(_) => {}
+        }
+        true
+    }
+
+    pub(crate) fn panel_key(&mut self, key: &Key, typed: Option<&str>) -> bool {
+        let control = self.mods.control_key() || self.mods.super_key();
+        let step = crate::paint::Scale(self.scale).px(35.0);
+        let escape = matches!(key, Key::Named(winit::keyboard::NamedKey::Escape));
+        let Some(panel) = self.ui.extras.panels.last_mut() else { return false };
+        let act = match panel {
+            Panel::Help(help) => help.key(key, step),
+            Panel::Credits(credits) => credits.key(key, step as f32),
+            Panel::Notices(notices) => {
+                notices.view.key(key);
+                escape.then_some(XAct::Close)
+            }
+            Panel::Notes(notes) => {
+                if matches!(key, Key::Named(winit::keyboard::NamedKey::Enter)) {
+                    Some(XAct::Download)
+                } else {
+                    notes.view.key(key);
+                    escape.then_some(XAct::Close)
+                }
+            }
+            Panel::Report(report) if report.memo.focused => match report.memo.key(key, typed, control) {
+                MemoKey::Escape => Some(XAct::Close),
+                MemoKey::Paste => {
+                    self.x_request("clipboard_get", Json::Obj(Vec::new()), XPending::Paste);
+                    None
+                }
+                MemoKey::Changed | MemoKey::Nothing => None,
+            },
+            Panel::Report(_) => escape.then_some(XAct::Close),
+            Panel::Progress(progress) => (escape && progress.cancel.is_some()).then_some(XAct::Cancel),
+        };
+        if let Some(act) = act {
+            self.extra_act(act);
+        }
+        true
+    }
+
+    // --- what a click asks ----------------------------------------------------------------------------------------------
+
+    pub(crate) fn extra_button(&mut self, btn: Btn) {
+        match btn {
+            Btn::Help => self.ui.extras.panels.push(Panel::Help(Help::default())),
+            Btn::Credits => {
+                self.ui.extras.panels.push(Panel::Credits(Box::new(Credits::new("full"))));
+                self.x_request("music_open", Json::Obj(Vec::new()), XPending::Music);
+            }
+            Btn::Update => self.check_updates(),
+            Btn::Report => self.report(None, None),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn extra_act(&mut self, act: XAct) {
+        match act {
+            XAct::Close => self.close_panel(),
+            XAct::Open(address) => crate::local::open_page(address),
+            XAct::Faq => self.request("open_faq", Json::Obj(Vec::new()), Pending::Ignore),
+            XAct::Report => self.report(None, None),
+            XAct::ReportRow(key) => self.report(Some(key), None),
+            XAct::ReportGame(game) => self.report(None, Some(game)),
+            XAct::Notices => {
+                let bundle = self.assets.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+                self.ui.extras.panels.push(Panel::Notices(Notices::open(&bundle)));
+            }
+            XAct::Notice(index) => {
+                if let Some(Panel::Notices(notices)) = self.ui.extras.panels.last_mut() {
+                    notices.choose(index);
+                }
+            }
+            XAct::Mute => {
+                if let Some(Panel::Credits(credits)) = self.ui.extras.panels.last_mut() {
+                    credits.muted = !credits.muted;
+                    let muted = credits.muted;
+                    self.request("music_mute", obj([("muted", muted.into())]), Pending::Ignore);
+                }
+            }
+            XAct::PreviewToggle => {
+                if let Some(Panel::Report(report)) = self.ui.extras.panels.last_mut() {
+                    report.showing = !report.showing;
+                }
+            }
+            XAct::Send => self.report_send(),
+            XAct::Download => {
+                self.close_panel();
+                self.download_update();
+            }
+            XAct::Cancel => {
+                self.request("firmware_cancel", Json::Obj(Vec::new()), Pending::Ignore);
+                self.close_panel();
+            }
+            XAct::Memo => {}
+            XAct::UpdateBase => self.update_base(false),
+            XAct::UpdateBoth => self.update_base(true),
+            XAct::UpdateSoftware => {
+                if let Some(software) = self.ui.extras.software.clone() {
+                    self.offer_software(software);
+                }
+            }
+            XAct::Patch(system, on_file) => self.patch_pick(system, on_file),
+            XAct::PatchAs(system) => self.patch_apply(system),
+            XAct::FirmwareUse => {}
+        }
+    }
+
+    fn close_panel(&mut self) {
+        if let Some(Panel::Credits(_)) = self.ui.extras.panels.pop() {
+            self.request("music_close", Json::Obj(Vec::new()), Pending::Ignore);
+        }
+    }
+
+    // --- answers and events ---------------------------------------------------------------------------------------------
+
+    pub(crate) fn extra_answer(&mut self, pending: XPending, answer: &Json, error: Option<String>) {
+        match pending {
+            XPending::Music => {
+                if let Some(Panel::Credits(credits)) = self.ui.extras.panels.iter_mut().rev().find(|panel| matches!(panel, Panel::Credits(_))) {
+                    if error.is_some() {
+                        credits.status = "unavailable".into();
+                        return;
+                    }
+                    credits.title = answer.get("title").str().to_string();
+                    credits.muted = answer.get("muted").bool();
+                    let effects = answer.get("effects").str().to_string();
+                    let (title, muted, status) = (credits.title.clone(), credits.muted, credits.status.clone());
+                    let mut fresh = Credits::new(&effects);
+                    (fresh.title, fresh.muted, fresh.status) = (title, muted, status);
+                    **credits = fresh;
+                }
+            }
+            XPending::Look { manual } => self.look_done(manual, answer, error),
+            XPending::Base { then } => self.base_done(then, answer, error),
+            XPending::Download => {
+                self.ui.extras.updating = false;
+                if answer.get("started").bool() {
+                    // the helper replaces this converter once it has closed
+                    self.exit_now = true;
+                    return;
+                }
+                self.ui.set_status("ready", Vec::new());
+                if let Some(text) = error.or_else(|| answer.get("error").opt_str().map(str::to_string)) {
+                    self.message(text);
+                }
+            }
+            XPending::ToolsCheck(keys) => self.tools_checked(keys, answer, error),
+            XPending::ToolsInstall(keys) => {
+                if let Some(Panel::Progress(_)) = self.ui.extras.panels.last() {
+                    self.ui.extras.panels.pop();
+                }
+                if answer.get("ok").bool() {
+                    self.ui.extras.tools_ready = true;
+                    let done = self.ui.tr("tools_done");
+                    self.message(done);
+                    self.convert(keys, true);
+                } else {
+                    let text = error.unwrap_or_else(|| answer.get("error").str().to_string());
+                    self.message(text);
+                }
+            }
+            XPending::ReportPreview => self.report_preview(answer, error),
+            XPending::ReportSend => {
+                if let Some(Panel::Report(_)) = self.ui.extras.panels.last() {
+                    self.ui.extras.panels.pop();
+                }
+                let text = error.or_else(|| answer.get("error").opt_str().map(str::to_string))
+                    .unwrap_or_else(|| answer.get("text").str().to_string());
+                self.message(text);
+            }
+            XPending::Estimate(keys) => {
+                if error.is_none() && keys == self.ui.extras.estimate_keys {
+                    self.ui.extras.estimate = answer.get("text").str().to_string();
+                }
+            }
+            XPending::PatchSuggest => self.patch_suggested(answer),
+            XPending::PatchApply => {
+                if let Some(text) = answer.get("error").opt_str().filter(|text| !text.is_empty()).map(str::to_string).or(error) {
+                    self.message(text);
+                } else if let Some(path) = answer.get("path").opt_str() {
+                    self.scan(vec![path.to_string()], false);
+                }
+            }
+            XPending::FirmwareSearch => self.firmware_found(answer, error),
+            XPending::FirmwareUse => {
+                if let Json::Obj(values) = answer.get("values") {
+                    for (option, path) in values.clone() {
+                        self.option_path_picked(option, vec![path.str().to_string()]);
+                    }
+                }
+            }
+            XPending::Paste => {
+                if let Some(Panel::Report(report)) = self.ui.extras.panels.last_mut() {
+                    report.memo.insert(answer.get("text").str());
+                }
+            }
+        }
+    }
+
+    pub(crate) fn extra_event(&mut self, name: &str, event: &Json) -> bool {
+        match name {
+            "music" => {
+                if let Some(Panel::Credits(credits)) = self.ui.extras.panels.iter_mut().find(|panel| matches!(panel, Panel::Credits(_))) {
+                    credits.music(event);
+                }
+            }
+            "clock" => {
+                self.ui.extras.clock_line = event.get("line").str().to_string();
+                self.ui.extras.clock_stop = event.get("stop").str().to_string();
+                let rows: HashMap<&str, &str> = event.get("rows").obj().iter().map(|(key, text)| (key.as_str(), text.str())).collect();
+                for row in self.ui.queue.rows.iter_mut() {
+                    row.clock = rows.get(row.key.as_str()).map_or(String::new(), |text| text.to_string());
+                }
+            }
+            "estimate_stale" => self.ask_estimate(true),
+            "tools_progress" => {
+                let strings = &self.ui.strings;
+                if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
+                    if let Some(step) = event.get("step").opt_str() {
+                        progress.step = step.to_string();
+                        progress.share = None;
+                        progress.detail = strings.t("deps_step_hint");
+                    } else {
+                        let (label, done, total) = (event.get("label").str(), event.get("done").num(), event.get("total").num());
+                        if total > 0.0 {
+                            progress.share = Some((done / total) as f32);
+                            if matches!(label, "Download" | "Install") {
+                                progress.step = strings.t(if label == "Install" { "tools_step_packages" } else { "tools_step_fetch" });
+                                progress.detail = format!("{} %", (done * 100.0 / total.max(1.0)) as i64);
+                            } else {
+                                progress.step = strings.f("tools_step_download", &[("name", Arg::S(label.to_string()))]);
+                                progress.detail = format!("{:.1} / {:.1} MB", done / 1_048_576.0, total / 1_048_576.0);
+                            }
+                        }
+                    }
+                }
+            }
+            "firmware_progress" => {
+                let text = self.ui.strings.f("firmware_search_progress", &[("files", Arg::N(event.get("files").num()))]);
+                if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
+                    progress.step = text;
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Once the window is open: what an earlier update left, the kept reports, the start-up look for updates.
+    pub(crate) fn extras_start(&mut self, hello: &Json) {
+        self.ui.extras.frozen = hello.get("frozen").bool();
+        // an update that could not finish (updater.finish_update): said once the window is open
+        if let Some(error) = hello.get("update_error").opt_str().filter(|error| !error.is_empty()) {
+            let text = self.ui.strings.f("update_failed", &[("error", Arg::S(error.to_string()))]);
+            self.message(text);
+        }
+        self.request("startup", Json::Obj(Vec::new()), Pending::Ignore);
+        self.x_request("update_look", obj([("startup", true.into())]), XPending::Look { manual: false });
+    }
+
+    // --- updates --------------------------------------------------------------------------------------------------------
+
+    /// The Update button: with something known to be new it offers that; otherwise it looks, and says what it found.
+    fn check_updates(&mut self) {
+        if self.ui.extras.updating || self.ui.busy() {
+            return;
+        }
+        if self.ui.extras.news() {
+            self.offer_news();
+            return;
+        }
+        self.ui.extras.updating = true;
+        self.ui.set_status("checking_updates", Vec::new());
+        self.x_request("update_look", obj([("startup", false.into())]), XPending::Look { manual: true });
+    }
+
+    fn look_done(&mut self, manual: bool, answer: &Json, error: Option<String>) {
+        if manual {
+            self.ui.extras.updating = false;
+            self.ui.set_status("ready", Vec::new());
+        }
+        if let Some(error) = error {
+            if manual {
+                self.message(error);
+            }
+            return;
+        }
+        if !answer.get("looked").bool() {
+            return;
+        }
+        self.ui.extras.frozen = answer.get("frozen").bool();
+        if answer.get("software_known").bool() {
+            let software = answer.get("software");
+            self.ui.extras.software = (!software.is_null()).then(|| Software {
+                version: software.get("version").str().to_string(), size: software.get("size").num(),
+                notes: software.get("notes").str().to_string(), page: software.get("page").str().to_string(),
+            });
+        }
+        if answer.get("base_known").bool() {
+            self.ui.extras.base = answer.get("base").get("latest").opt_str().map(str::to_string)
+                .or_else(|| answer.get("base").get("latest").opt_num().map(crate::json::number_text));
+        }
+        if !manual {
+            return;
+        }
+        if self.ui.extras.news() {
+            self.offer_news();
+        } else if let Some(error) = answer.get("error").opt_str() {
+            self.message(error.to_string());
+        } else {
+            let current = self.ui.tr("update_current");
+            self.message(current);
+        }
+    }
+
+    /// The lines that say what is new (the Update button's hint, the question).
+    pub(crate) fn news_lines(ui: &Ui) -> Vec<String> {
+        let mut lines = Vec::new();
+        if let Some(software) = &ui.extras.software {
+            lines.push(ui.strings.f("update_news_software", &[("version", Arg::S(software.version.clone()))]));
+        }
+        if let Some(base) = &ui.extras.base {
+            lines.push(ui.strings.f("update_news_base", &[("version", Arg::S(base.clone()))]));
+        }
+        lines
+    }
+
+    /// The software alone goes straight to its own question; with a new base, the choices that exist.
+    fn offer_news(&mut self) {
+        let (software, base) = (self.ui.extras.software.clone(), self.ui.extras.base.clone());
+        match (software, base) {
+            (Some(software), None) => self.offer_software(software),
+            (software, Some(_)) => {
+                let ui = &self.ui;
+                let mut choices = Vec::new();
+                let choice = |label: String, primary: bool, act: XAct| Choice { label, note: String::new(), primary, action: Action::Extra(act) };
+                if software.is_some() {
+                    choices.push(choice(ui.tr("update_choice_both"), true, XAct::UpdateBoth));
+                }
+                choices.push(choice(ui.tr("update_choice_base"), software.is_none(), XAct::UpdateBase));
+                if software.is_some() {
+                    choices.push(choice(ui.tr("update_choice_software"), false, XAct::UpdateSoftware));
+                }
+                choices.push(Choice { label: ui.tr("update_choice_later"), note: String::new(), primary: false, action: Action::None });
+                let lines = App::news_lines(ui).iter().map(|line| format!("• {line}")).collect::<Vec<_>>().join("\n");
+                let message = format!("{}\n\n{lines}", ui.tr("update_choice_question"));
+                self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
+            }
+            (None, None) => {}
+        }
+    }
+
+    fn offer_software(&mut self, software: Software) {
+        let ui = &self.ui;
+        if !ui.extras.frozen {
+            let text = ui.strings.f("update_source", &[("version", Arg::S(software.version)), ("page", Arg::S(software.page))]);
+            self.message(text);
+            return;
+        }
+        let megabytes = (software.size / 1_048_576.0 * 10.0).round() / 10.0;
+        let question = ui.strings.f("update_available", &[("version", Arg::S(software.version)), ("megabytes", Arg::N(megabytes))]);
+        if software.notes.trim().is_empty() {
+            let choices = vec![
+                Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: true, action: Action::Extra(XAct::Download) },
+                Choice { label: ui.tr("dialog_no"), note: String::new(), primary: false, action: Action::None },
+            ];
+            self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), question, choices, Action::None)));
+            return;
+        }
+        let notes = Notes { question, view: TextView::new(software.notes, false), hits: Default::default() };
+        self.ui.extras.panels.push(Panel::Notes(notes));
+    }
+
+    fn download_update(&mut self) {
+        let Some(software) = self.ui.extras.software.clone() else { return };
+        if self.ui.extras.updating {
+            return;
+        }
+        self.ui.extras.updating = true;
+        self.ui.set_status("downloading_update", vec![("version", Arg::S(software.version))]);
+        self.x_request("update_download", Json::Obj(Vec::new()), XPending::Download);
+    }
+
+    fn update_base(&mut self, then: bool) {
+        if self.ui.extras.updating || self.ui.busy() {
+            return;
+        }
+        self.ui.extras.updating = true;
+        self.ui.set_status("updating_base", Vec::new());
+        self.x_request("update_base", Json::Obj(Vec::new()), XPending::Base { then });
+    }
+
+    fn base_done(&mut self, then: bool, answer: &Json, error: Option<String>) {
+        self.ui.extras.updating = false;
+        self.ui.set_status("ready", Vec::new());
+        if let Some(text) = error.or_else(|| answer.get("error").opt_str().map(str::to_string)) {
+            self.message(text);
+            return;
+        }
+        self.ui.extras.base = None;
+        if then {
+            if let Some(software) = self.ui.extras.software.clone() {
+                if self.ui.extras.frozen {
+                    self.download_update();
+                } else {
+                    self.offer_software(software);
+                }
+                return;
+            }
+        }
+        let version = answer.get("version").display();
+        let key = if answer.get("current").bool() { "base_current" } else { "base_update_finished" };
+        let text = self.ui.strings.f(key, &[("version", Arg::S(version))]);
+        self.message(text);
+    }
+
+    // --- the build tools ------------------------------------------------------------------------------------------------
+
+    /// Before a new line: the build tools and shared pieces, checked once a session. False when the conversion waits.
+    pub(crate) fn tools_before(&mut self, keys: &[String]) -> bool {
+        if self.ui.extras.tools_ready {
+            return true;
+        }
+        self.x_request("tools_check", Json::Obj(Vec::new()), XPending::ToolsCheck(keys.to_vec()));
+        false
+    }
+
+    fn tools_checked(&mut self, keys: Vec<String>, answer: &Json, error: Option<String>) {
+        if error.is_some() || answer.get("ready").bool() {
+            self.ui.extras.tools_ready = true; // the conversion reports its own precise error
+            self.convert(keys, true);
+            return;
+        }
+        let ui = &self.ui;
+        let missing = answer.get("missing").clone();
+        let note = answer.get("note").str().to_string();
+        let with_note = |text: String| if note.is_empty() { text } else { format!("{text}\n\n{note}") };
+        let message = if missing.obj().iter().all(|(_, value)| value.is_null() || value.arr().is_empty() && !value.bool()) {
+            // tools present, shared pieces not built yet: prepared now, behind the progress panel
+            format!("{}\n\n{}", with_note(ui.tr("deps_intro")), ui.tr("deps_question"))
+        } else {
+            let text = if answer.get("windows").bool() {
+                let items: Vec<String> = ["git", "compiler"].iter().filter(|key| missing.get(key).bool())
+                    .map(|key| ui.tr(&format!("tools_item_{key}"))).collect();
+                ui.strings.f("tools_intro", &[("items", Arg::S(format!("\n• {}", items.join("\n• "))))])
+            } else if !missing.get("packages").arr().is_empty() {
+                let packages: Vec<&str> = missing.get("packages").arr().iter().map(Json::str).collect();
+                ui.strings.f("tools_intro_linux", &[("count", Arg::N(packages.len() as f64)), ("packages", Arg::S(packages.join(" ")))])
+            } else {
+                let commands: Vec<&str> = missing.get("commands").arr().iter().map(Json::str).collect();
+                let text = ui.strings.f("tools_manual_linux", &[("commands", Arg::S(commands.join(", ")))]);
+                self.message(text);
+                return;
+            };
+            format!("{}\n\n{}", with_note(format!("{text}\n\n{}", ui.tr("tools_deps_note"))), ui.tr("tools_question"))
+        };
+        let choices = vec![
+            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: true, action: Action::ToolsInstall(keys, missing) },
+            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: false, action: Action::None },
+        ];
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
+    }
+
+    pub(crate) fn tools_install(&mut self, keys: Vec<String>, missing: Json) {
+        let ui = &self.ui;
+        let mut progress = Progress::new(ui.tr("tools_title"), ui.tr("tools_preparing"));
+        progress.note = String::new();
+        self.ui.extras.panels.push(Panel::Progress(progress));
+        self.x_request("tools_install", obj([("missing", missing)]), XPending::ToolsInstall(keys));
+    }
+
+    // --- problem reports ------------------------------------------------------------------------------------------------
+
+    /// A report: about a queue row (`key`), a compiled game (`game`), or of the player's own words. It needs an account.
+    pub(crate) fn report(&mut self, key: Option<String>, game: Option<String>) {
+        if !self.ui.sending_available {
+            return;
+        }
+        if !self.ui.player.signed {
+            self.account_act(crate::account_app::AAct::Sign);
+            return;
+        }
+        let title = match (&key, &game) {
+            (Some(key), _) => self.ui.queue.rows.iter().find(|row| row.key == *key).map(|row| row.title.clone()),
+            (_, Some(game)) => self.ui.games.list.iter().find(|record| record.key == *game).map(|record| record.title.clone()),
+            _ => None,
+        };
+        let kind = if title.is_some() { "conversion" } else { "manual" };
+        let log = title.as_deref().map(|title| self.session_log_for(title)).unwrap_or_default();
+        let mut fields = vec![("kind".to_string(), Json::from(kind)), ("log".to_string(), Json::from(log.clone()))];
+        if let Some(key) = &key {
+            fields.push(("key".into(), key.clone().into()));
+        }
+        if let Some(game) = &game {
+            fields.push(("game".into(), game.clone().into()));
+        }
+        let report = Report {
+            kind: kind.into(), key, game, log, facts: ReportFacts::default(), preview: None, showing: false,
+            memo: crate::extras::Memo::focused(), sending: false, hits: Default::default(),
+        };
+        self.ui.extras.panels.push(Panel::Report(report));
+        self.x_request("report_preview", Json::Obj(fields), XPending::ReportPreview);
+    }
+
+    /// The log lines of this session that name the game, else the last hundred.
+    fn session_log_for(&self, title: &str) -> String {
+        let lines = &self.ui.log.lines;
+        let naming: Vec<&str> = lines.iter().map(String::as_str).filter(|line| line.contains(title)).collect();
+        if naming.is_empty() {
+            lines.iter().skip(lines.len().saturating_sub(100)).map(String::as_str).collect::<Vec<_>>().join("\n")
+        } else {
+            naming.join("\n")
+        }
+    }
+
+    fn report_preview(&mut self, answer: &Json, error: Option<String>) {
+        if let Some(error) = error {
+            if let Some(Panel::Report(_)) = self.ui.extras.panels.last() {
+                self.ui.extras.panels.pop();
+            }
+            self.message(error);
+            return;
+        }
+        if let Some(Panel::Report(report)) = self.ui.extras.panels.last_mut() {
+            report.facts = ReportFacts {
+                title: answer.get("title").str().to_string(), console: answer.get("console").str().to_string(),
+                error: answer.get("error").str().to_string(), log_kib: answer.get("log_kib").num(), has_log: answer.get("has_log").bool(),
+                details: answer.get("details").num() as usize, required: answer.get("required").bool(),
+            };
+            let preview = answer.get("preview").str();
+            report.preview = (!preview.is_empty()).then(|| TextView::new(preview.to_string(), true));
+        }
+    }
+
+    fn report_send(&mut self) {
+        let Some(Panel::Report(report)) = self.ui.extras.panels.last_mut() else { return };
+        if !report.can_send() {
+            return;
+        }
+        report.sending = true;
+        let mut fields = vec![("message".to_string(), Json::from(report.memo.text.trim().to_string())),
+                              ("kind".to_string(), Json::from(report.kind.clone())), ("log".to_string(), Json::from(report.log.clone()))];
+        if let Some(key) = &report.key {
+            fields.push(("key".into(), key.clone().into()));
+        }
+        if let Some(game) = &report.game {
+            fields.push(("game".into(), game.clone().into()));
+        }
+        self.x_request("report_send", Json::Obj(fields), XPending::ReportSend);
+    }
+
+    // --- time estimates -------------------------------------------------------------------------------------------------
+
+    /// The queue's estimate, asked again when its games changed (or `again`: what a first conversion needs changed).
+    pub(crate) fn ask_estimate(&mut self, again: bool) {
+        let keys: Vec<String> = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
+        if !again && keys == self.ui.extras.estimate_keys {
+            return;
+        }
+        self.ui.extras.estimate_keys = keys.clone();
+        if keys.is_empty() {
+            self.ui.extras.estimate.clear();
+            return;
+        }
+        self.x_request("estimate", obj([("keys", keys.clone().into())]), XPending::Estimate(keys));
+    }
+
+    // --- ROM patches ----------------------------------------------------------------------------------------------------
+
+    /// The row menu's patch entries, from what row_info says of the row.
+    pub(crate) fn patch_items(&self, info: &Json, free: bool) -> Vec<Item> {
+        let patch = info.get("patch");
+        let offered = free && patch.get("offered").bool();
+        let ui = &self.ui;
+        let mut items = vec![Item::Command { label: ui.tr("apply_patch"), enabled: offered, action: Action::Extra(XAct::Patch(None, false)) }];
+        if offered {
+            for other in patch.get("others").arr() {
+                let label = ui.strings.f("apply_patch_as", &[("machine", Arg::S(other.at(1).str().to_string()))]);
+                items.push(Item::Command { label, enabled: true, action: Action::Extra(XAct::Patch(Some(other.at(0).str().to_string()), false)) });
+            }
+            if patch.get("on_file").bool() {
+                items.push(Item::Command { label: ui.tr("apply_patch_on_file"), enabled: true, action: Action::Extra(XAct::Patch(None, true)) });
+            }
+        }
+        items
+    }
+
+    /// The patch's files, chosen in the picker (several for a game on several disks).
+    fn patch_pick(&mut self, system: Option<String>, on_file: bool) {
+        let keys = self.ui.queue.selected_keys();
+        let [key] = &keys[..] else { return };
+        let Some(row) = self.ui.queue.rows.iter().find(|row| row.key == *key) else { return };
+        let folder = std::path::Path::new(&row.path).parent().map(|folder| folder.to_string_lossy().into_owned()).unwrap_or_default();
+        let patterns: Vec<String> = [".ips", ".ups", ".bps", ".ppf", ".xdelta", ".vcdiff", ".delta", ".xd", ".xd3", ".patch"]
+            .iter().map(|suffix| format!("*{suffix}")).collect();
+        self.ui.extras.patch = Some((key.clone(), system, on_file, Vec::new()));
+        let ui = &self.ui;
+        let words = PickerWords {
+            title: ui.tr("pick_patch"), choose: ui.tr("picker_choose"), cancel: ui.tr("picker_cancel"), all_files: ui.tr("picker_all_files"),
+            rom_files: patterns.join(" "),
+        };
+        let start = if std::path::Path::new(&folder).is_dir() { folder } else { self.home_dir.clone() };
+        self.ui.picker_for = Some("patch".into());
+        self.ui.overlay = Some(Overlay::Picker(Picker::new(false, words, start.clone(), patterns)));
+        self.list_dir(start, false);
+    }
+
+    /// A file picker opened by this file answered: true when it was one of its own.
+    pub(crate) fn extras_picked(&mut self, key: &str, paths: Vec<String>) -> bool {
+        match key {
+            "patch" => {
+                let Some((row, system, on_file, _)) = self.ui.extras.patch.take() else { return true };
+                if paths.is_empty() {
+                    return true;
+                }
+                let first = paths[0].clone();
+                self.ui.extras.patch = Some((row.clone(), system.clone(), on_file, paths));
+                if system.is_some() {
+                    self.patch_apply(system);
+                } else {
+                    self.x_request("patch_suggest", obj([("key", row.into()), ("patch", first.into())]), XPending::PatchSuggest);
+                }
+                true
+            }
+            "firmware_search" => {
+                if let Some(folder) = paths.into_iter().next() {
+                    self.firmware_search(folder);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// A patch that says it makes the game another machine's (« GG2SMS »): the player confirms.
+    fn patch_suggested(&mut self, answer: &Json) {
+        let Some(system) = answer.get("system").opt_str().map(str::to_string) else {
+            self.patch_apply(None);
+            return;
+        };
+        let ui = &self.ui;
+        let question = ui.strings.f("patch_other_machine", &[("machine", Arg::S(answer.get("machine").str().to_string())),
+                                                              ("original", Arg::S(answer.get("original").str().to_string()))]);
+        let choices = vec![
+            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: true, action: Action::Extra(XAct::PatchAs(Some(system))) },
+            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: false, action: Action::Extra(XAct::PatchAs(None)) },
+        ];
+        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), question, choices, Action::Extra(XAct::PatchAs(None)))));
+    }
+
+    fn patch_apply(&mut self, system: Option<String>) {
+        let Some((key, chosen, on_file, paths)) = self.ui.extras.patch.take() else { return };
+        if paths.is_empty() {
+            return;
+        }
+        let system = system.or(chosen);
+        let fields = obj([("key", key.into()), ("patches", paths.into()), ("system", system.map_or(Json::Null, Json::from)),
+                          ("on_file", on_file.into())]);
+        self.x_request("patch_apply", fields, XPending::PatchApply);
+    }
+
+    // --- the firmware search of a folder --------------------------------------------------------------------------------
+
+    /// Options › « Find firmware in a folder… »: the folder, chosen in the picker.
+    pub(crate) fn firmware_pick(&mut self) {
+        let ui = &self.ui;
+        let words = PickerWords {
+            title: ui.tr("firmware_search_choose"), choose: ui.tr("picker_choose"), cancel: ui.tr("picker_cancel"),
+            all_files: ui.tr("picker_all_files"), rom_files: ui.tr("picker_all_files"),
+        };
+        let start = self.home_dir.clone();
+        self.ui.picker_for = Some("firmware_search".into());
+        self.ui.overlay = Some(Overlay::Picker(Picker::new(true, words, start.clone(), Vec::new())));
+        self.list_dir(start, true);
+    }
+
+    fn firmware_search(&mut self, folder: String) {
+        let ui = &self.ui;
+        let mut progress = Progress::new(ui.tr("firmware_search_title"), ui.strings.f("firmware_search_progress", &[("files", Arg::N(0.0))]));
+        progress.cancel = Some(ui.tr("knowledge_cancel"));
+        self.ui.extras.panels.push(Panel::Progress(progress));
+        let current: Vec<(String, Json)> = self.ui.options.path_values().into_iter().map(|(name, value)| (name, Json::from(value))).collect();
+        self.x_request("firmware_search", obj([("folder", folder.into()), ("current", Json::Obj(current))]), XPending::FirmwareSearch);
+    }
+
+    fn firmware_found(&mut self, answer: &Json, error: Option<String>) {
+        if let Some(Panel::Progress(_)) = self.ui.extras.panels.last() {
+            self.ui.extras.panels.pop();
+        } else {
+            return; // cancelled meanwhile
+        }
+        if let Some(error) = error {
+            self.message(error);
+            return;
+        }
+        if answer.get("cancelled").bool() {
+            return;
+        }
+        let ui = &self.ui;
+        let lines = answer.get("lines").arr();
+        let summary = answer.get("summary").str().to_string();
+        if lines.is_empty() {
+            let text = format!("{}\n\n{summary}", ui.tr("firmware_search_none"));
+            self.message(text);
+            return;
+        }
+        let mut rows = Vec::new();
+        let mut options = Vec::new();
+        for line in lines {
+            let mut detail = line.get("candidates").at(0).str().to_string();
+            for note in line.get("notes").arr() {
+                detail.push_str("\n");
+                detail.push_str(note.str());
+            }
+            rows.push(SheetRow { cells: vec![line.get("title").str().to_string()], tick: Some(line.get("ticked").bool()), indent: false });
+            rows.push(SheetRow { cells: vec![detail], tick: None, indent: true });
+            options.push(line.get("option").str().to_string());
+        }
+        let buttons = vec![
+            Choice { label: ui.tr("firmware_search_apply"), note: String::new(), primary: true, action: Action::Extra(XAct::FirmwareUse) },
+            Choice { label: ui.tr("knowledge_cancel"), note: String::new(), primary: false, action: Action::None },
+        ];
+        let mut sheet = Sheet::new(ui.tr("firmware_search_title"), ui.tr("firmware_search_note"), rows, buttons, Action::None);
+        sheet.after = summary.lines().map(|line| (line.to_string(), Tone::Muted)).collect();
+        self.ui.extras.firmware = options;
+        self.ui.overlay = Some(Overlay::Sheet(sheet));
+    }
+
+    /// The sheet's Use: the ticked lines' paths go to their Options fields (as Browse does), checked where they can be.
+    pub(crate) fn firmware_use(&mut self, ticks: &[bool]) {
+        let options = std::mem::take(&mut self.ui.extras.firmware);
+        // each option has two rows in the sheet: its tick box, then its file
+        let ticked: Vec<(String, Json)> = options.iter().enumerate()
+            .map(|(index, option)| (option.clone(), Json::Bool(ticks.get(index * 2).copied().unwrap_or(false)))).collect();
+        self.x_request("firmware_use", obj([("ticked", Json::Obj(ticked))]), XPending::FirmwareUse);
+    }
+}

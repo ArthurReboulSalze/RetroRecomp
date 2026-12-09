@@ -15,7 +15,6 @@ import shutil
 import sys
 import tempfile
 import time
-import tkinter as tk
 import types
 import unittest
 from dataclasses import asdict
@@ -25,10 +24,7 @@ from unittest.mock import patch
 
 from retrorecomp import compiled_games, game_removal
 from retrorecomp.compiled_games import Inventory, folder_system, game_from_report, rebuild_report, scan
-from retrorecomp.compiled_games_view import attention, game_status, reportless_note
 from retrorecomp.feedback import encode
-from tools.gui_patching import keep_windows_invisible
-keep_windows_invisible()      # the window test maps a real window: transparent, Arthur works at this PC
 
 NOTICE = b'\r\n## RetroRecomp\r\n\r\nMIT License\r\n'
 
@@ -338,109 +334,6 @@ class Lobby(Scratch):
         answer = LocalLibrary(self.inventory).check(host)
         self.assertNotEqual(answer.status, control.CHECK_SAME)
         self.assertNotEqual(answer.status, control.CHECK_MISSING)          # found: the lobby says what is missing instead
-
-
-class Labels(unittest.TestCase):
-    def game(self, **fields):
-        return compiled_games.Game('C:/G/Sonic.exe', 'md', 'c' * 64, 'Sonic', **fields)
-
-    def test_the_conversion_column_and_the_review_filter(self):
-        self.assertEqual(game_status(self.game()), 'game_reportless')
-        self.assertEqual(game_status(self.game(status='covered')), 'game_reportless')
-        self.assertEqual(game_status(self.game(status='missing')), 'game_missing')       # its own word wins
-        self.assertEqual(game_status(self.game(report='r', rebuilt=True)), 'game_rebuilt')
-        self.assertEqual(game_status(self.game(report='r', rebuilt=True, status='new_hints')), 'game_new_hints')
-        self.assertEqual(game_status(self.game(report='r')), 'game_no_hints')
-        self.assertTrue(attention(self.game()))
-        self.assertFalse(attention(self.game(report='r')))
-        self.assertFalse(attention(self.game(report='r', rebuilt=True)))     # repaired: a row like the others
-
-    def test_the_status_line_names_three_files_then_an_ellipsis(self):
-        tr = lambda key, **values: key + ''.join(f'|{name}={value}' for name, value in values.items())
-        self.assertEqual(reportless_note(tr, 0, []), '')
-        note = reportless_note(tr, 2, [Path(f'/G/Master System/{n}.exe') for n in 'ABCD'], [Path('/G/x.exe')])
-        self.assertIn('reportless_rebuilt|count=1', note)
-        self.assertIn('reportless_listed|count=2', note)
-        self.assertIn('reportless_unlisted|count=4|names=A.exe, B.exe, C.exe, \u2026', note)
-        self.assertIn(str(Path('datas', 'reports')), note)
-
-    def test_a_reconversion_retires_the_rebuilt_report(self):
-        from retrorecomp.gui_collection import retire_rebuilt
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp).resolve()
-            exe = marked(root / 'Mega Drive/Sonic.exe', 'c' * 64)
-            old = rebuild_report(exe, 'md', 'c' * 64, 'Sonic')
-            game = game_from_report(old)
-            written = report_for(exe, 'c' * 64, name='Sonic_The_Hedgehog')      # the ROM's title names the folder
-            self.assertFalse(retire_rebuilt(game, old))                        # the same folder: kept
-            self.assertTrue(retire_rebuilt(game, written))
-            self.assertFalse(old.parent.exists())
-            self.assertTrue(written.exists())
-            self.assertFalse(retire_rebuilt(game_from_report(written), written))
-
-
-class InTheCollection(Scratch):
-    """Scan games from the window: the rows, their Conversion word, the status line and the detail line."""
-    def setUp(self):
-        super().setUp()
-        from tools.gui_patching import keep_window_data_in, patch_gui
-        from tests.tk_cleanup import release_tk
-        release_tk(self)
-        keep_window_data_in(self, self.root / 'datas')
-        try:
-            self.tk = tk.Tk()
-        except tk.TclError:
-            self.skipTest('no display')
-        self.tk.withdraw()
-        self.addCleanup(self.tk.destroy)
-        from retrorecomp.gui import Application
-        with patch_gui('load_preferences', return_value={'language': 'fr'}), \
-                patch_gui('preferred_games_root', return_value=(self.games, False)):
-            self.app = Application(self.tk)
-        self.app.compiled_inventory = self.inventory
-        with patch('retrorecomp.compiled_games_view.CompiledGamesView.scan'):
-            self.app.toggle_compiled_games()
-        self.tk.update()
-        self.view = self.app.compiled_view
-        self.view.inventory = self.inventory
-        roots = patch('retrorecomp.compiled_games_view.default_roots', return_value=[self.games])
-        roots.start()
-        self.addCleanup(roots.stop)
-
-    def scan_and_wait(self):
-        self.view.scan()
-        deadline = time.monotonic() + 30
-        while self.view.running and time.monotonic() < deadline:
-            self.tk.update()
-            time.sleep(0.01)
-        self.tk.update()
-        self.assertFalse(self.view.running)
-
-    def row(self, title):
-        return next((row, game) for row, game in self.view.rows.items() if game.title == title)
-
-    def test_scan_repairs_the_copy_and_names_what_it_cannot_list(self):
-        marked(self.games / 'Mega Drive/Sonic.exe', 'c' * 64)
-        marked(self.games / 'Super Nintendo/Mario.exe', 'd' * 64)
-        (self.games / 'Super Nintendo/datas').write_text('not a folder')     # this one cannot be repaired
-        unmarked(self.games / 'Master System/Operation Wolf.exe')
-        self.scan_and_wait()
-        row, game = self.row('Sonic')
-        self.assertEqual(self.view.table.item(row, 'values')[-1], 'Rapport recréé')
-        self.assertEqual(self.view.table.item(row, 'values')[3:5], ('', '—'))  # level and version: unknown, not zero
-        missing, _ = self.row('Mario')
-        self.assertEqual(self.view.table.item(missing, 'values')[-1], 'Rapport absent')
-        self.assertIn('reportless', self.view.table.item(missing, 'tags'))
-        status = self.view.status.get()
-        self.assertIn('1 rapports manquants recréés', status)
-        self.assertIn('1 jeux listés sans leur rapport', status)
-        self.assertIn('Operation Wolf.exe', status)
-        self.view.table.selection_set(row)
-        self.tk.update()
-        self.assertIn('Rapport recréé depuis l’exécutable', self.view.detail.get())
-        self.view.table.selection_set(missing)
-        self.tk.update()
-        self.assertIn('seul l’exécutable a été copié', self.view.detail.get())
 
 
 if __name__ == '__main__':

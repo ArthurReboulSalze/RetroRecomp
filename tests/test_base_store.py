@@ -249,22 +249,6 @@ class StoreTests(BaseHarness):
 
     # --- What the window says of an update (2 December 2026: 30 silent seconds) ---------------------------------
 
-    def window(self, language='en'):
-        """(the interface's progress methods over real messages, the statuses shown, the log)."""
-        from queue import Queue
-        import threading
-        from retrorecomp import gui
-        owner = gui.Application.__new__(gui.Application)
-        owner.language, owner.messages, owner.compiled_view = language, Queue(), None
-        owner.cancel, owner.converting, owner.syncing = threading.Event(), False, False
-        owner.status_key, owner.status_values = 'updating_base', {}
-        shown, log = [], []
-
-        def set_status(key, **values):
-            owner.status_key, owner.status_values = key, values
-            shown.append(owner.tr(key, **values))
-        owner.set_status, owner.write_log = set_status, log.extend
-        return owner, shown, log
 
     def drain(self, owner):
         while not owner.messages.empty():
@@ -278,21 +262,6 @@ class StoreTests(BaseHarness):
         self.assertEqual(online.update_base()['version'], 1)
         self.publish(2, {KEY: (two[0], [1, 2])}, entries=[two])
 
-    def test_the_window_shows_each_step_of_a_difference_and_one_line_at_its_start(self):
-        self.two_bases()
-        owner, shown, log = self.window()
-        size = shared_batch.byte_size(self.server.base['manifest']['deltas']['1']['bytes'])
-        with patch.object(type(owner), 'PREP_EVERY', 0.0):
-            self.assertEqual(owner.update_base_told()['version'], 2)
-        self.drain(owner)
-        self.assertEqual([text for at, text in enumerate(shown) if text not in shown[:at]], [
-            'Shared base: asking the service for its version…',
-            f'Shared base: downloading the difference 0 / {size}', f'Shared base: downloading the difference {size} / {size}',
-            'Shared base: checking and unpacking 0 / 1 games', 'Shared base: checking and unpacking 1 / 1 games',
-            'Shared base: installing 0 / 1 games', 'Shared base: installing 1 / 1 games',
-            f'Shared base updated to no. 2 ({size} downloaded).'])
-        self.assertEqual(log, [f'Shared base: updating from no. 1 to no. 2 ({size} to download).'], 'no step took a second')
-        self.assertEqual(owner.status_key, 'base_updated')
 
     def test_the_unfinished_files_of_a_killed_update_go_after_an_hour_and_nothing_else(self):
         import os, time
@@ -311,64 +280,6 @@ class StoreTests(BaseHarness):
         self.assertEqual(sorted(path.name for path in entries.glob('*.json')), kept)
         self.assertEqual(local_base()['version'], 1)
 
-    def test_closing_stops_the_update_at_any_step_and_the_base_in_use_stays_whole(self):
-        from retrorecomp.knowledge_exchange import base_directory, local_base
-        import threading
-        self.two_bases()
-        for step in ('base_ask', 'base_plan', 'base_delta', 'base_check', 'base_install'):
-            with self.subTest(step=step):
-                owner, _, _ = self.window()
-                owner.stop_update = threading.Event()
-                plain = owner.preparation_progress
-
-                def closing_at(step=step):
-                    inner = plain()
-
-                    def progress(stage, done, total):
-                        if stage == step:
-                            owner.stop_update.set()
-                        inner(stage, done, total)
-                    progress.told = False
-                    return progress
-                owner.preparation_progress = closing_at
-                self.assertEqual(owner.update_base_told()['error'], 'stopped')
-                self.assertEqual(local_base()['version'], 1)
-                self.assertEqual([path.name for path in base_directory().rglob('*') if path.suffix in ('.part', '.tmp')], [])
-        self.assertEqual(online.update_base()['version'], 2, 'the next update goes through')
-
-    def test_a_flag_left_by_a_stopped_batch_hides_nothing_and_a_batch_being_stopped_keeps_its_status(self):
-        self.two_bases()
-        owner, shown, _ = self.window()
-        owner.cancel.set()
-        owner.update_base_told()
-        self.drain(owner)
-        self.assertTrue(shown)
-        owner, shown, _ = self.window()
-        owner.cancel.set()
-        owner.converting = True
-        owner.show_preparation('base_install', 3, 9)
-        owner.show_preparation('base_done', 2, 100)
-        self.assertEqual(shown, [])
-
-    def test_a_failure_during_the_install_keeps_the_base_and_clears_the_status(self):
-        self.two_bases()
-        owner, shown, log = self.window()
-        real = os.replace
-
-        def refuse_entries(source, target):
-            if os.path.basename(os.path.dirname(target)) == 'entries':
-                raise OSError('the disk refuses')
-            real(source, target)
-        with patch('retrorecomp.knowledge_base_archive.os.replace', side_effect=refuse_entries), \
-                patch.object(type(owner), 'PREP_LOGGED', 0.0):
-            result = owner.update_base_told()
-            self.drain(owner)
-        self.assertEqual((result['error'], result['version']), ('disk', 1))
-        self.assertEqual(knowledge_exchange.local_base()['version'], 1, 'the earlier base stays')
-        self.assertIn('Shared base: installing 0 / 1 games', shown)
-        self.assertEqual(owner.status_key, 'updating_base', 'the step is gone: base_update_done then says ready')
-        # The step that failed says how far it went, never its total.
-        self.assertEqual(log[-1], 'Shared base: installing 0 / 1 games (0 s)')
 
     def many(self, version, count=40):
         """Publish `count` games, each with an entry of its own for this version."""
@@ -993,22 +904,6 @@ class BaseSizeBoundsTests(unittest.TestCase):
         self.assertEqual(caught.exception.reason, 'too_large')
         self.assertGreater(knowledge_exchange.BASE_ZIP_MEMBERS, 5370 * 10)
 
-    def test_a_too_large_archive_has_its_own_reason_in_the_update_and_in_every_language(self):
-        from retrorecomp import gui, shared_batch
-        from retrorecomp.i18n import tr
-        from retrorecomp.languages import LANGUAGES
-        too_large = knowledge_exchange.BaseArchiveError('too_large', 'the archive is too large')
-        self.assertEqual(online._error_code(too_large), 'too_large')
-        self.assertIn('too_large', online.BASE_ERRORS)
-        self.assertEqual(online._error_code(knowledge_exchange.BaseArchiveError('format')), 'verify')
-        owner = gui.Application.__new__(gui.Application)
-        for code in LANGUAGES:
-            owner.language = code
-            phrase = tr('base_error_toolarge', code)
-            self.assertNotEqual(phrase, tr('base_error_format', code))
-            self.assertNotEqual(phrase, tr('base_error_verify', code))
-            line = owner.base_update_line({'version': 28, 'error': 'too_large'})
-            self.assertEqual(line, tr('base_update_failed', code, error=phrase))
 
     def test_the_batch_line_names_every_error_the_base_can_return(self):
         from retrorecomp import shared_batch

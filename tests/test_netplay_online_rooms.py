@@ -544,28 +544,6 @@ class ReviewExitTests(Base):
         listing.step(0.0)
         self.assertEqual((self.site.counts['publish'], self.site.counts['withdraw'], self.site.rooms), (1, 1, {}))
 
-    def test_the_service_waits_for_the_withdraw_when_it_closes(self):
-        from retrorecomp.multiplayer_online import OnlineService
-        service = OnlineService(site=self.host)
-        service.publish(lambda: offer())
-        service.listing.step(0.0)
-        self.site.delay['withdraw'] = 0.8               # a slow line: without the wait, close would return before it lands
-        service.close()
-        self.assertEqual((self.site.counts['withdraw'], self.site.rooms), (1, {}), 'withdrawn before close returns')
-
-    def test_sign_out_withdraws_through_the_service_and_the_converter_asks_for_it_first(self):
-        from types import SimpleNamespace
-        from retrorecomp.gui_multiplayer import MultiplayerMixin
-        from retrorecomp.multiplayer_online import OnlineService
-        service = OnlineService(site=self.host)
-        service.publish(lambda: offer())
-        service.listing.step(0.0)
-        app = SimpleNamespace(multiplayer_window=SimpleNamespace(online=service))
-        withdraw = MultiplayerMixin.multiplayer_signing_out(app)
-        withdraw()
-        self.assertEqual((self.site.counts['withdraw'], self.site.rooms, service.listing), (1, {}, None))
-        self.assertIsNone(MultiplayerMixin.multiplayer_signing_out(SimpleNamespace(multiplayer_window=None)))
-        service.close()
 
     def test_a_publish_in_flight_at_sign_out_is_withdrawn_with_the_token_read_then(self):
         """Second review F5: the token is gone when the publish lands; the withdraw uses the one withdraw_now read."""

@@ -5,8 +5,6 @@ import unittest
 from unittest.mock import patch
 import zlib
 
-from tools.gui_patching import keep_windows_invisible
-keep_windows_invisible()      # EntryTests maps a real window: transparent, the owner works at this PC
 
 from retrorecomp import cover_sources as api
 from retrorecomp import game_titles as gt
@@ -135,7 +133,7 @@ class DatTests(unittest.TestCase):
         self.assertIn('redistributes none', notices)
         self.assertIn('credits_game_names', TEXTS)
         self.assertIn('CC BY-SA 4.0', TEXTS['credits_game_names'][0])
-        self.assertIn('self.tr(\'credits_game_names\')', (root / 'retrorecomp' / 'credits_demo.py').read_text(encoding='utf-8'))
+        self.assertIn('strings.t("credits_game_names")', (root / 'gui/src/credits.rs').read_text(encoding='utf-8'))
 
     def test_a_dat_the_server_does_not_have_is_remembered_as_absent_but_a_host_that_is_down_is_not(self):
         with patch.object(api, 'request', side_effect=api.CoverServiceError('none', down=False)) as asked:
@@ -151,22 +149,6 @@ class DatTests(unittest.TestCase):
         with patch.object(api, 'request', side_effect=AssertionError('asked')):
             for system in ('psx', 'cps1', 'amiga', 'neogeo', 'sys16'):
                 self.assertIsNone(gt.dat_index(system, download=True))
-
-
-class EntryTests(unittest.TestCase):
-    def test_the_typed_title_entry_is_a_widget_for_the_cover_picker(self):
-        import tkinter as tk
-        from retrorecomp.gui_cover_search import cover_title_entry, clean_typed
-        try:
-            root = tk.Tk()
-        except tk.TclError:
-            self.skipTest('no display')
-        self.addCleanup(root.destroy)
-        frame = tk.Frame(root)
-        frame.pack()
-        value = cover_title_entry(frame, lambda key, **values: key, '  Kick  Off 2 ')
-        self.assertEqual(clean_typed(value.get()), 'Kick Off 2')
-        self.assertEqual(len(frame.winfo_children()), 2)
 
 
 class TitleTests(unittest.TestCase):
@@ -262,29 +244,6 @@ class TypedSearchTests(unittest.TestCase):
         return Game(executable=str(self.root / 'K.exe'), system='amiga', identity='9' * 64, title='Kickoff2_v1.3_0034',
                     report='', source=str(self.root / 'Kickoff2_v1.3_0034.lha'))
 
-    def test_a_typed_title_is_searched_alone_and_kept_when_it_finds_a_box(self):
-        from retrorecomp import game_details
-        from retrorecomp.gui_cover_search import clean_typed
-        seen = {}
-
-        def fake(rom, title, cache, **options):
-            seen.update(rom=rom, title=title, boxes_only=options.get('boxes_only'))
-            return {'data': b'png', 'style': 'front', 'source_page': ''}
-        cards = game_details.Cards.__new__(game_details.Cards)
-        cards.set_cover = lambda *a, **k: None
-        with patch('retrorecomp.artwork.resolve_cover', fake), \
-                patch('retrorecomp.game_details.boxart_cache_directory', lambda system: self.root / 'BoxArt' / system), \
-                patch('retrorecomp.cover_settings.load_settings', lambda: {'box_3d': False}):
-            self.assertEqual(cards.online_cover(self.game(), '  Kick   Off 2\x00 '), b'png')
-        self.assertEqual(seen['title'], 'Kick Off 2')
-        self.assertEqual(seen['rom'].name, 'Kick Off 2.rom')          # not the file's name, not its bytes
-        self.assertFalse(seen['rom'].parent.exists())
-        self.assertTrue(seen['boxes_only'])
-        found = gt.saved('amiga', '9' * 64)
-        self.assertEqual((found.text, found.source), ('Kick Off 2', 'typed'))
-        self.assertEqual(clean_typed('a\tb\n c'), 'a b c')
-        self.assertEqual(clean_typed('x' * 300), 'x' * 120)
-        self.assertEqual(clean_typed(None), '')
 
     def test_a_search_that_finds_nothing_keeps_no_title(self):
         from retrorecomp import game_details

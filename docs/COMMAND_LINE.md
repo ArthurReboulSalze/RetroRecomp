@@ -140,7 +140,7 @@ retro-recomp doctor [--output FILE.zip | FOLDER] [--logs N]
 ```
 
 Writes one bundle to attach to a bug report (default `datas/doctor/retro-recomp-doctor-<date>.zip`): `doctor.json` and `doctor.txt`
-(converter version and whether it is packaged, Python and Tk versions when run from sources, the operating system and Linux
+(converter version and whether it is packaged, the Python version when run from sources, the operating system and Linux
 distribution, the dependency check of the window, the toolchain, each `.deps` pin against its checkout, free disk, total and free memory, the
 core budget's view (conversions running, share, compile jobs, and what "Automatic" and the maximum mean on this PC), the local path base
 (`shared_base`: `version`; `store`, which is `copy` for the program's own copy read in place, `archive` for a complete base kept as downloaded, or `files`
