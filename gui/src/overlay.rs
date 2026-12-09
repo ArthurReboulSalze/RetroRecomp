@@ -324,6 +324,12 @@ impl Dialog {
     }
 
     /// A message with one OK button.
+    /// A message the player reads, or None when it has no words: a box with a title and an OK and nothing to read is worse
+    /// than none (a failure that carried no text showed one, 9 December 2026).
+    pub fn notice(title: String, message: String, ok: String) -> Option<Dialog> {
+        (!message.trim().is_empty()).then(|| Dialog::message(title, message, ok))
+    }
+
     pub fn message(title: String, message: String, ok: String) -> Dialog {
         Dialog::new(title, message, vec![Choice { label: ok, note: String::new(), primary: true, action: Action::None }], Action::None)
     }
