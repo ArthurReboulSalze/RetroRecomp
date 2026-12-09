@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 import subprocess
 import sys
 
@@ -964,7 +965,10 @@ def make_one_file(window: Path, folder: Path, destination: Path, source: Path, *
     shutil.copyfile(window, head)
     try:
         if os.name == "nt":
+            from PyInstaller import config as pyinstaller_config
             from PyInstaller.utils.win32 import icon as icons, versioninfo
+            # CopyIcons reads PyInstaller's work folder even for a plain .ico; outside a PyInstaller run nobody set it (KeyError).
+            pyinstaller_config.CONF.setdefault("workpath", tempfile.gettempdir())
             if icon is not None:
                 icons.CopyIcons(str(head), str(icon))
             if version_file is not None:
