@@ -54,6 +54,17 @@ class NativeDialogTests(unittest.TestCase):
             native_dialog._release(dialog)
 
     @unittest.skipUnless(sys.platform == 'win32', 'the Explorer dialog')
+    def test_a_shell_item_gives_back_its_file_system_path(self):
+        # what the dialog hands back (IShellItem.GetDisplayName) read through the same vtable calls
+        folder = os.path.realpath(tempfile.gettempdir())
+        item = native_dialog._shell_item(folder)
+        self.assertIsNotNone(item)
+        try:
+            self.assertEqual(os.path.normcase(os.path.realpath(native_dialog._item_path(item))), os.path.normcase(folder))
+        finally:
+            native_dialog._release(item)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'the Explorer dialog')
     def test_a_network_path_makes_a_shell_item_or_none_never_an_error(self):
         # a path of a server that does not answer is no reason to fail: the dialog opens where it can
         self.assertIsNone(native_dialog._shell_item('\\\\no-such-server.invalid\\share'))
