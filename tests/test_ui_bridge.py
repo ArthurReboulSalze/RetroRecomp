@@ -419,6 +419,10 @@ class BridgeTest(unittest.TestCase):
         self.assertIn('signed_in', answer)
         self.assertEqual(answer['title'], '')
         self.assertIn('preview', answer)
+        # an answer's `error` means the request failed: the window closes the form and says it. The game's error is its own key,
+        # empty here: under `error` it closed « Report a problem » on an empty box (9 December 2026).
+        self.assertNotIn('error', answer)
+        self.assertEqual(answer['game_error'], '')
 
     def test_hello_says_whether_the_converter_is_packaged_and_takes_no_instance_in_a_test(self):
         hello = self.window.ask('hello')

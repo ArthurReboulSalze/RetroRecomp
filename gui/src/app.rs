@@ -356,6 +356,12 @@ impl Ui {
     }
 }
 
+/// The failure an answer carries: its `error` text. An answer that is not a failure never has that key (the report preview's
+/// own error is `game_error`): the window takes the key for a failed request, closes what it was opening and says why.
+pub(crate) fn failure_of(answer: &Json) -> Option<String> {
+    answer.get("error").opt_str().map(str::to_string)
+}
+
 pub struct App {
     pub ui: Ui,
     pub(crate) text: Option<Text>,
@@ -490,7 +496,7 @@ impl App {
         match incoming {
             Incoming::Answer(number, answer) => {
                 let Some(pending) = self.pending.remove(&number) else { return };
-                let error = answer.get("error").opt_str().map(str::to_string);
+                let error = failure_of(&answer);
                 self.on_answer(pending, answer, error);
             }
             Incoming::Event(name, event) => self.on_event(&name, &event),
@@ -1142,7 +1148,9 @@ impl App {
 
     pub(crate) fn message(&mut self, text: String) {
         let ok = self.ui.tr("dialog_ok");
-        self.ui.overlay = Some(Overlay::Dialog(Dialog::message("Retro-Recomp".into(), text, ok)));
+        if let Some(dialog) = Dialog::notice("Retro-Recomp".into(), text, ok) {
+            self.ui.overlay = Some(Overlay::Dialog(dialog));
+        }
     }
 
     fn stop_dialog(&mut self, now: Action, wait: Action) {
@@ -2166,3 +2174,27 @@ impl App {
 #[cfg(test)]
 #[path = "preview.rs"]
 mod preview;
+
+#[cfg(test)]
+mod protocol_tests {
+    use super::*;
+
+    #[test]
+    fn only_an_error_text_is_a_failure_and_a_games_error_is_not() {
+        // « Report a problem » showed an empty box and no form (9 Dec 2026): the preview's answer carried the game's error,
+        // empty for a manual report, under the key that means a failed request. It is `game_error` now.
+        let preview = Json::parse(r#"{"re":4,"signed_in":true,"game_error":"","preview":"","required":true}"#).unwrap();
+        assert_eq!(failure_of(&preview), None);
+        let failed_game = Json::parse(r#"{"re":5,"game_error":"the build failed","preview":"error:\nthe build failed"}"#).unwrap();
+        assert_eq!(failure_of(&failed_game), None, "a game that failed is still a report to write");
+        assert_eq!(failure_of(&Json::parse(r#"{"re":6,"error":"the service is unreachable"}"#).unwrap()).as_deref(), Some("the service is unreachable"));
+        assert_eq!(failure_of(&Json::parse(r#"{"re":7,"error":null}"#).unwrap()), None);
+    }
+
+    #[test]
+    fn a_message_with_no_words_is_no_dialog() {
+        assert!(Dialog::notice("Retro-Recomp".into(), String::new(), "OK".into()).is_none());
+        assert!(Dialog::notice("Retro-Recomp".into(), "  \n ".into(), "OK".into()).is_none());
+        assert!(Dialog::notice("Retro-Recomp".into(), "A line to read".into(), "OK".into()).is_some());
+    }
+}

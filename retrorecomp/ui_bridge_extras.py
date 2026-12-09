@@ -343,7 +343,9 @@ class ExtrasServices:
         return {}
 
     def op_report_preview(self, kind='manual', key=None, game=None, log=''):
-        """What a report will carry, before the player's message: the game, its error, the sizes, and the whole as text."""
+        """What a report will carry, before the player's message: the game, its error, the sizes, and the whole as text.
+        The game's error is `game_error`: an answer's `error` is a failure of the request itself (the window closes the form and
+        says it), and the empty one of a manual report closed the form on an empty box (9 December 2026)."""
         if not SENDING_AVAILABLE:
             raise ValueError(self.tr('online_unreachable'))
         context = self.report_context(key, game, log) if kind != 'manual' else {}
@@ -365,7 +367,7 @@ class ExtrasServices:
             from .systems import get_profile
             console = get_profile(game_fields['system']).name
         return {'signed_in': bool(online.account()), 'title': game_fields.get('title', ''), 'console': console,
-                'error': body.get('error') or '', 'log_kib': round(len((body.get('log') or '').encode('utf-8')) / 1024, 1),
+                'game_error': body.get('error') or '', 'log_kib': round(len((body.get('log') or '').encode('utf-8')) / 1024, 1),
                 'has_log': bool(body.get('log')), 'details': len(body['report']) if body.get('report') else 0,
                 'preview': '\n\n'.join(parts), 'required': kind == 'manual' or not body.get('error')}
 

@@ -729,7 +729,7 @@ impl App {
         if let Some(Panel::Report(report)) = self.ui.extras.panels.last_mut() {
             report.facts = ReportFacts {
                 title: answer.get("title").str().to_string(), console: answer.get("console").str().to_string(),
-                error: answer.get("error").str().to_string(), log_kib: answer.get("log_kib").num(), has_log: answer.get("has_log").bool(),
+                error: answer.get("game_error").str().to_string(), log_kib: answer.get("log_kib").num(), has_log: answer.get("has_log").bool(),
                 details: answer.get("details").num() as usize, required: answer.get("required").bool(),
             };
             let preview = answer.get("preview").str();
