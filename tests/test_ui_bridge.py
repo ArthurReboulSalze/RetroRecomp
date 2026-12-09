@@ -206,7 +206,7 @@ class BridgeTest(unittest.TestCase):
         self.assertFalse(saved['compress_games'])
         self.assertEqual(self.window.ask('hello')['theme'], 'ocean')
         again = self.window.ask('options')['values']
-        self.assertEqual((again['passes'], again['scan_passes/nes'], again['rom_paths/nes']), ('5', '2', '/somewhere/roms'))
+        self.assertEqual((again['passes'], again['scan_passes/nes'], Path(again['rom_paths/nes'])), ('5', '2', Path('/somewhere/roms').absolute()))
         invalid = STRINGS['invalid_limits'][0]
         for change in ({'passes': '11'}, {'frames': 'many'}, {'scan_frames/nes': '0'}, {'custom_output': True, 'output': ' '}):
             self.assertEqual(self.window.ask('save_options', values={**again, **change})['error'], invalid, change)
