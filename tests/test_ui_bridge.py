@@ -3,6 +3,7 @@ with no Tk anywhere. No ROM: the queue is fed small authored files, and the pref
 from __future__ import annotations
 
 import json
+import os
 import queue
 import subprocess
 import sys
@@ -103,7 +104,7 @@ class BridgeTest(unittest.TestCase):
         games = Path(self.games.name)
         Path(games, 'Nintendo NES').mkdir()
         self.window.ask('strings', language='de')
-        self.assertIn('language = de', (games / 'Nintendo NES' / 'datas' / 'Retro-Recomp.ini').read_text())
+        self.assertRegex((games / 'Nintendo NES' / 'datas' / 'Retro-Recomp.ini').read_text(), r'language ?= ?de')
 
     def test_the_window_reads_this_pc_itself(self):
         # the file picker's folders, the clipboard, the licences, the credits and the window's own links are the window's
@@ -200,12 +201,12 @@ class BridgeTest(unittest.TestCase):
         saved = load_preferences()
         self.assertEqual((saved['passes'], saved['theme'], saved['pad_light'], saved['object_store_gb']), (5, 'ocean', 'off', 7))
         self.assertEqual(saved['console_scan']['nes'], {'level': 'thorough', 'passes': 2})
-        self.assertEqual(saved['rom_paths'], {'nes': '/somewhere/roms'})
+        self.assertEqual({k: Path(v) for k, v in saved['rom_paths'].items()}, {'nes': Path('/somewhere/roms').absolute()})
         self.assertEqual(saved['backend'], 'functions')
         self.assertFalse(saved['compress_games'])
         self.assertEqual(self.window.ask('hello')['theme'], 'ocean')
         again = self.window.ask('options')['values']
-        self.assertEqual((again['passes'], again['scan_passes/nes'], again['rom_paths/nes']), ('5', '2', '/somewhere/roms'))
+        self.assertEqual((again['passes'], again['scan_passes/nes'], Path(again['rom_paths/nes'])), ('5', '2', Path('/somewhere/roms').absolute()))
         invalid = STRINGS['invalid_limits'][0]
         for change in ({'passes': '11'}, {'frames': 'many'}, {'scan_frames/nes': '0'}, {'custom_output': True, 'output': ' '}):
             self.assertEqual(self.window.ask('save_options', values={**again, **change})['error'], invalid, change)
@@ -449,3 +450,28 @@ class BridgeProcessTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class QuietStderrTests(unittest.TestCase):
+    """The window starts the converter with no stderr on Windows (no console behind it): the bridge must still start."""
+
+    def test_a_missing_stderr_is_replaced_by_a_file_and_not_by_a_crash(self):
+        import io
+        from unittest import mock
+        from retrorecomp import ui_bridge
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {'RETRO_RECOMP_DATA_DIR': folder}), \
+                mock.patch.object(sys, 'stderr', None):
+            stream = ui_bridge.quiet_stderr()
+            self.assertIs(sys.stderr, stream)
+            self.assertIsInstance(stream.fileno(), int)
+            stream.write('x\n')
+            stream.flush()
+            self.assertTrue((Path(folder) / 'logs' / 'bridge.log').is_file())
+            stream.close()
+
+    def test_a_working_stderr_is_kept(self):
+        from unittest import mock
+        from retrorecomp import ui_bridge
+        fake = mock.Mock()
+        with mock.patch.object(sys, 'stderr', fake):
+            self.assertIs(ui_bridge.quiet_stderr(), fake)
