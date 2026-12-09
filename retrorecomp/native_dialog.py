@@ -1,0 +1,239 @@
+"""The system's own dialog to choose a folder or files, for the window's pickers.
+
+The window (gui/) draws a picker of its own, but it only knows what the program can list itself: no network place of
+Windows (a NAS reached by \\\\server\\share), none of what a file manager adds. The system's dialog knows them all, so the window asks
+the converter for it first (the bridge's `native_pick`) and keeps its own picker for where there is none.
+
+- Windows: the Explorer dialog (IFileOpenDialog, through ctypes: no new package), folder or file mode, with the
+  network places in its tree, an owner window when the window gives its handle.
+- Linux: zenity, else kdialog, when one is installed.
+- Elsewhere, or when the dialog cannot be created: `available` is false and the window's own picker is shown.
+
+Nothing here runs in a test: `running_tests()` makes `pick` answer "not available" (a test of the plumbing builds the
+dialog and reads it back, never shows it)."""
+from __future__ import annotations
+
+import ctypes
+import os
+import shutil
+import subprocess
+import sys
+from ctypes import wintypes
+
+from . import paths
+
+# IFileDialog options (shobjidl.h)
+FOS_NOCHANGEDIR = 0x8
+FOS_PICKFOLDERS = 0x20
+FOS_FORCEFILESYSTEM = 0x40
+FOS_ALLOWMULTISELECT = 0x200
+FOS_PATHMUSTEXIST = 0x800
+FOS_FILEMUSTEXIST = 0x1000
+SIGDN_FILESYSPATH = 0x80058000
+ERROR_CANCELLED = 0x800704C7
+
+CLSID_FILE_OPEN_DIALOG = '{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}'
+IID_FILE_OPEN_DIALOG = '{D57C7288-D4AD-4768-BE02-9D969532D960}'
+IID_SHELL_ITEM = '{43826D1E-E718-42EE-BC55-A1E261C37BFE}'
+
+# vtable slots (IUnknown takes 0..2)
+_SHOW, _SET_FILE_TYPES, _SET_FILE_TYPE_INDEX, _SET_OPTIONS, _GET_OPTIONS = 3, 4, 5, 9, 10
+_SET_DEFAULT_FOLDER, _SET_FOLDER, _SET_TITLE, _GET_RESULT, _GET_RESULTS = 11, 12, 17, 20, 27
+_ITEM_DISPLAY_NAME = 5
+_ARRAY_COUNT, _ARRAY_ITEM = 7, 8
+
+
+def available() -> bool:
+    """True when a dialog of the system can be tried here (not whether one exists on this Linux)."""
+    return not paths.running_tests() and (sys.platform == 'win32' or bool(_linux_tool()))
+
+
+def filter_pairs(patterns, all_files='All files') -> list[tuple[str, str]]:
+    """The file types of a dialog for patterns like ['*.nes', '*.zip']: the files asked for, then every file."""
+    suffixes = [pattern for pattern in patterns if isinstance(pattern, str) and pattern.startswith('*.')]
+    pairs = [(' '.join(suffixes), ';'.join(suffixes))] if suffixes else []
+    pairs.append((all_files, '*.*'))
+    return pairs
+
+
+def pick(kind: str, title: str = '', start: str = '', patterns=(), multiple: bool = False, owner: int = 0,
+         all_files: str = 'All files') -> dict:
+    """Ask the player for a folder (`kind` 'folder') or files ('files'). The answer: {'available': False} when there is no
+    dialog to show, else {'available': True, 'paths': [...]} (empty when the player cancelled)."""
+    if kind not in ('folder', 'files') or not available():
+        return {'available': False, 'paths': []}
+    start = start if isinstance(start, str) and os.path.isdir(start) else ''
+    try:
+        if sys.platform == 'win32':
+            chosen = _windows(kind, title, start, filter_pairs(patterns, all_files), multiple, int(owner or 0))
+        else:
+            chosen = _linux(kind, title, start, patterns, multiple, all_files)
+    except Exception:  # a broken COM call or a tool that failed to start: the window's own picker takes over
+        return {'available': False, 'paths': []}
+    if chosen is None:
+        return {'available': False, 'paths': []}
+    return {'available': True, 'paths': chosen}
+
+
+# --- Windows ---------------------------------------------------------------------------------------------------------
+
+class _Guid(ctypes.Structure):
+    _fields_ = [('a', ctypes.c_uint32), ('b', ctypes.c_uint16), ('c', ctypes.c_uint16), ('d', ctypes.c_ubyte * 8)]
+
+
+def _guid(text: str) -> _Guid:
+    import uuid
+    value = uuid.UUID(text)
+    return _Guid(value.time_low, value.time_mid, value.time_hi_version, (ctypes.c_ubyte * 8)(*value.bytes[8:]))
+
+
+class _FilterSpec(ctypes.Structure):
+    _fields_ = [('name', wintypes.LPCWSTR), ('spec', wintypes.LPCWSTR)]
+
+
+def _method(pointer, slot: int, *types):
+    """A COM interface's method by vtable slot: a function taking the interface then `types`, returning the HRESULT."""
+    table = ctypes.cast(ctypes.cast(pointer, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+    prototype = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, *types)
+    function = prototype(table[slot])
+    return lambda *arguments: function(pointer, *arguments) & 0xFFFFFFFF
+
+
+def _release(pointer) -> None:
+    if pointer and pointer.value:
+        _method(pointer, 2)()
+
+
+def _shell_item(path: str):
+    """The shell's item for a folder (None when it cannot be made, say a path that no longer exists)."""
+    item = ctypes.c_void_p()
+    iid = _guid(IID_SHELL_ITEM)
+    ctypes.windll.shell32.SHCreateItemFromParsingName.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(_Guid),
+                                                                  ctypes.POINTER(ctypes.c_void_p)]
+    ctypes.windll.shell32.SHCreateItemFromParsingName.restype = ctypes.c_long
+    if ctypes.windll.shell32.SHCreateItemFromParsingName(path, None, ctypes.byref(iid), ctypes.byref(item)) < 0:
+        return None
+    return item
+
+
+def _item_path(item) -> str:
+    text = ctypes.c_void_p()
+    if _method(item, _ITEM_DISPLAY_NAME, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p))(SIGDN_FILESYSPATH, ctypes.byref(text)):
+        return ''
+    try:
+        return ctypes.wstring_at(text.value) if text.value else ''
+    finally:
+        ctypes.windll.ole32.CoTaskMemFree(ctypes.c_void_p(text.value))
+
+
+def make_dialog(kind: str, title: str, start: str, types, multiple: bool):
+    """The open dialog, set up and not shown: (interface pointer, the filter specs kept alive until it is released)."""
+    ole32 = ctypes.windll.ole32
+    ole32.CoInitializeEx(None, 2)  # apartment; S_FALSE or "already another mode" are fine for a dialog
+    dialog = ctypes.c_void_p()
+    clsid, iid = _guid(CLSID_FILE_OPEN_DIALOG), _guid(IID_FILE_OPEN_DIALOG)
+    ole32.CoCreateInstance.argtypes = [ctypes.POINTER(_Guid), ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(_Guid),
+                                       ctypes.POINTER(ctypes.c_void_p)]
+    ole32.CoCreateInstance.restype = ctypes.c_long
+    result = ole32.CoCreateInstance(ctypes.byref(clsid), None, 1 | 4, ctypes.byref(iid), ctypes.byref(dialog))  # in-proc | local
+    if result < 0 or not dialog.value:
+        raise OSError(f'CoCreateInstance: {result & 0xFFFFFFFF:#x}')
+    options = ctypes.c_uint32()
+    _method(dialog, _GET_OPTIONS, ctypes.POINTER(ctypes.c_uint32))(ctypes.byref(options))
+    flags = options.value | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR | FOS_PATHMUSTEXIST
+    flags |= FOS_PICKFOLDERS if kind == 'folder' else FOS_FILEMUSTEXIST
+    if multiple and kind != 'folder':
+        flags |= FOS_ALLOWMULTISELECT
+    _method(dialog, _SET_OPTIONS, ctypes.c_uint32)(flags)
+    if title:
+        _method(dialog, _SET_TITLE, wintypes.LPCWSTR)(title)
+    keep = []
+    if kind != 'folder' and types:
+        specs = (_FilterSpec * len(types))(*[_FilterSpec(name, spec) for name, spec in types])
+        keep.append(specs)
+        _method(dialog, _SET_FILE_TYPES, ctypes.c_uint32, ctypes.POINTER(_FilterSpec))(len(types), specs)
+        _method(dialog, _SET_FILE_TYPE_INDEX, ctypes.c_uint32)(1)
+    if start:
+        folder = _shell_item(start)
+        if folder:
+            _method(dialog, _SET_FOLDER, ctypes.c_void_p)(folder)
+            _release(folder)
+    return dialog, keep
+
+
+def _windows(kind: str, title: str, start: str, types, multiple: bool, owner: int) -> list[str]:
+    dialog, _keep = make_dialog(kind, title, start, types, multiple)
+    try:
+        shown = _method(dialog, _SHOW, ctypes.c_void_p)(owner or None)
+        if shown == ERROR_CANCELLED:
+            return []
+        if shown:
+            raise OSError(f'Show: {shown:#x}')
+        found = []
+        if multiple and kind != 'folder':
+            array = ctypes.c_void_p()
+            _method(dialog, _GET_RESULTS, ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(array))
+            count = ctypes.c_uint32()
+            _method(array, _ARRAY_COUNT, ctypes.POINTER(ctypes.c_uint32))(ctypes.byref(count))
+            for index in range(count.value):
+                item = ctypes.c_void_p()
+                _method(array, _ARRAY_ITEM, ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p))(index, ctypes.byref(item))
+                found.append(_item_path(item))
+                _release(item)
+            _release(array)
+        else:
+            item = ctypes.c_void_p()
+            _method(dialog, _GET_RESULT, ctypes.POINTER(ctypes.c_void_p))(ctypes.byref(item))
+            found.append(_item_path(item))
+            _release(item)
+        return [path for path in found if path]
+    finally:
+        _release(dialog)
+
+
+# --- Linux -----------------------------------------------------------------------------------------------------------
+
+def _linux_tool() -> str | None:
+    for tool in ('zenity', 'kdialog'):
+        if shutil.which(tool):
+            return tool
+    return None
+
+
+def linux_command(tool: str, kind: str, title: str, start: str, patterns, multiple: bool, all_files: str) -> list[str]:
+    """The command line of zenity or kdialog for the same question."""
+    suffixes = [pattern for pattern in patterns if isinstance(pattern, str) and pattern.startswith('*.')]
+    folder = start.rstrip('/') + '/' if start else ''
+    if tool == 'zenity':
+        command = ['zenity', '--file-selection']
+        if kind == 'folder':
+            command.append('--directory')
+        if multiple and kind != 'folder':
+            command += ['--multiple', '--separator=\n']
+        if title:
+            command.append(f'--title={title}')
+        if folder:
+            command.append(f'--filename={folder}')
+        if kind != 'folder' and suffixes:
+            command.append('--file-filter=' + ' '.join(suffixes) + ' | ' + ' '.join(suffixes))
+            command.append(f'--file-filter={all_files} | *')
+        return command
+    command = ['kdialog']
+    if title:
+        command += ['--title', title]
+    if kind == 'folder':
+        return command + ['--getexistingdirectory', folder or '.']
+    if multiple:
+        command += ['--multiple', '--separate-output']
+    return command + ['--getopenfilename', folder or '.', ' '.join(suffixes + ['*']) if suffixes else '*']
+
+
+def _linux(kind: str, title: str, start: str, patterns, multiple: bool, all_files: str):
+    tool = _linux_tool()
+    if not tool:
+        return None
+    command = linux_command(tool, kind, title, start, patterns, multiple, all_files)
+    done = subprocess.run(command, capture_output=True, text=True, timeout=3600)
+    if done.returncode != 0:
+        return []  # cancelled
+    return [line for line in done.stdout.split('\n') if line.strip()]

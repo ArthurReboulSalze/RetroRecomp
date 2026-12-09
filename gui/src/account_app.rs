@@ -443,6 +443,8 @@ impl App {
                 let text = answer.get("text").str().to_string();
                 if let Some(card) = self.prompt() {
                     card.paste(&text);
+                } else if let Some(Overlay::Picker(picker)) = &mut self.ui.overlay {
+                    picker.paste(&text);
                 }
             }
             APending::Collect(kind) => {

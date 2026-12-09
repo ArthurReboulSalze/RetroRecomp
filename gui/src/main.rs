@@ -24,6 +24,7 @@ mod local;
 mod looks;
 mod memory;
 mod model;
+mod native_pick;
 mod mp;
 mod mp_app;
 mod mp_draw;

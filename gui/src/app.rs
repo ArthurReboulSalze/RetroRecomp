@@ -80,6 +80,8 @@ pub(crate) enum Pending {
     StartRoms,
     Scan,
     ListDir,
+    /// The system's dialog for a folder or files (native_pick.rs).
+    NativePick,
     Convert { before: Vec<(String, String)>, new_line: bool, keys: Vec<String> },
     RowMenu((i32, i32)),
     SetVideo(String),
@@ -186,6 +188,11 @@ pub struct Ui {
 }
 
 impl Ui {
+    /// What Options just saved that other views follow: the front-end's actions menu, the wheel or the whole list.
+    pub(crate) fn follow_options(&mut self) {
+        self.wall.list_menu = self.options.text("front_end_menu") == "list";
+    }
+
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
@@ -390,6 +397,7 @@ pub struct App {
     pub(crate) rom_patterns: Vec<String>,
     pub(crate) roms_dir: String,
     pub(crate) home_dir: String,
+    pub(crate) native: crate::native_pick::State,
     /// The window ends at its next quiet moment: the update's helper started (it replaces the converter), or another
     /// converter of this installation runs and was raised instead.
     pub(crate) exit_now: bool,
@@ -432,7 +440,7 @@ impl App {
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
             drag: None, hover_since: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
-            roms_dir: String::new(), home_dir: String::new(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
+            roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
             front_end_at_start: None,
         };
@@ -585,6 +593,7 @@ impl App {
                     self.ui.log.push(&error);
                 }
             }
+            Pending::NativePick => self.native_picked(&answer, error),
             Pending::ListDir => {
                 if let Some(Overlay::Picker(picker)) = &mut self.ui.overlay {
                     match error {
@@ -1171,8 +1180,8 @@ impl App {
             all_files: ui.tr("picker_all_files"), rom_files: ui.tr("picker_rom_files"),
         };
         let start = if std::path::Path::new(&self.roms_dir).is_dir() { self.roms_dir.clone() } else { self.home_dir.clone() };
-        self.ui.overlay = Some(Overlay::Picker(Picker::new(folders, words, start.clone(), self.rom_patterns.clone())));
-        self.list_dir(start, folders);
+        let picker = Picker::new(folders, words, start.clone(), self.rom_patterns.clone());
+        self.show_picker(picker, start);
     }
 
     pub(crate) fn list_dir(&mut self, path: String, folders: bool) {
@@ -1740,13 +1749,7 @@ impl App {
             Outcome::Redraw => self.redraw(),
             Outcome::Close => {
                 self.ui.overlay = None;
-                // a reconversion's ROM lookup waits for its folder: a closed picker cancels it
-                if let Some(purpose) = self.ui.picker_for.take() {
-                    if purpose == "lookup" {
-                        self.games_act(crate::games_app::GAct::LookupCancel);
-                    }
-                }
-                self.ui.options.picking = None;
+                self.picker_closed();
             }
             Outcome::Act(action) => {
                 self.ui.overlay = None;
@@ -1760,14 +1763,30 @@ impl App {
             }
             Outcome::Picked(paths) => {
                 self.ui.overlay = None;
-                match self.ui.picker_for.take() {
-                    Some(key) if self.extras_picked(&key, paths.clone()) => {}
-                    Some(key) if self.games_picked(&key, Some(paths.clone())) => {}
-                    Some(key) if self.knowledge_picked(&key, paths.clone()) => {}
-                    Some(key) => self.option_path_picked(key, paths),
-                    None => self.scan(paths, false),
-                }
+                self.picker_picked(paths);
             }
+        }
+    }
+
+    /// A picker (the window's or the system's) was closed with nothing chosen.
+    pub(crate) fn picker_closed(&mut self) {
+        // a reconversion's ROM lookup waits for its folder: a closed picker cancels it
+        if let Some(purpose) = self.ui.picker_for.take() {
+            if purpose == "lookup" {
+                self.games_act(crate::games_app::GAct::LookupCancel);
+            }
+        }
+        self.ui.options.picking = None;
+    }
+
+    /// Folders or files were chosen in a picker, for what `picker_for` says (no purpose: games to add).
+    pub(crate) fn picker_picked(&mut self, paths: Vec<String>) {
+        match self.ui.picker_for.take() {
+            Some(key) if self.extras_picked(&key, paths.clone()) => {}
+            Some(key) if self.games_picked(&key, Some(paths.clone())) => {}
+            Some(key) if self.knowledge_picked(&key, paths.clone()) => {}
+            Some(key) => self.option_path_picked(key, paths),
+            None => self.scan(paths, false),
         }
     }
 
@@ -1779,7 +1798,7 @@ impl App {
                 Overlay::Dropdown(_) if matches!(key, Key::Named(NamedKey::Escape)) => Outcome::Close,
                 Overlay::Dropdown(list) => list.key(key),
                 Overlay::Dialog(dialog) => dialog.key(key),
-                Overlay::Picker(picker) => picker.key(key, self.mods.shift_key()),
+                Overlay::Picker(picker) => picker.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
                 Overlay::Sheet(sheet) => sheet.key(key),
                 Overlay::Prompt(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
             };

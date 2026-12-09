@@ -598,6 +598,17 @@ class ExtrasServices:
         self.log(self.tr('patch_applied', title=game.title, check=check))
         return {'path': str(game.path)}
 
+    # --- the system's dialog to choose a folder or files ---------------------------------------------------------------
+    @background
+    def op_native_pick(self, kind='folder', title='', start='', patterns=None, multiple=False, owner=0, all_files='All files'):
+        """The system's own dialog (Explorer on Windows, with the network places a NAS sits in; zenity or kdialog on Linux)
+        for a folder (`kind` 'folder') or files ('files', `patterns` like ['*.nes'], `multiple`), over the window whose handle
+        is `owner`. The answer: {'available': False} when there is none (the window shows its own picker), else
+        {'available': True, 'paths': [...]}, empty when the player cancelled (native_dialog.py)."""
+        from . import native_dialog
+        return native_dialog.pick(kind, str(title or ''), str(start or ''), patterns if isinstance(patterns, list) else [],
+                                  bool(multiple), int(owner) if isinstance(owner, (int, float)) else 0, str(all_files or 'All files'))
+
     # --- the firmware search of a folder -------------------------------------------------------------------------------
     @background
     def op_firmware_search(self, folder, current=None):

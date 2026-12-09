@@ -75,14 +75,14 @@ fn preview() {
     ui.discord = std::fs::read(root.join("assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
-             ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
+             ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
              ("options-least", 1060, 530, 1.0, false), ("options-neogeo", 1120, 940, 1.0, false), ("games", 1120, 940, 1.0, false),
              ("games-least", 1060, 530, 1.0, false), ("games-hidpi", 2240, 1880, 2.0, false), ("games-covers", 1120, 940, 1.0, false),
              ("games-delete", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
              ("welcome-typing", 1120, 940, 1.0, true), ("wall", 1120, 940, 1.0, false), ("wall-least", 1060, 530, 1.0, false),
-             ("wall-tv", 1920, 1080, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
+             ("wall-tv", 1920, 1080, 1.0, false), ("wall-menu", 1120, 940, 1.0, false), ("wall-menu-list", 1120, 940, 1.0, false), ("wall-search", 1120, 940, 1.0, false),
              ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
@@ -218,6 +218,18 @@ fn preview() {
                              Item::Command { label: ui.tr("open_conversion_log"), enabled: false, action: Action::None }];
             ui.overlay = Some(Overlay::Menu(Menu::new((600, 300), items)));
         }
+        if name == "picker" {
+            // the window's own picker, where the system's dialog is not there: many places (drives, a NAS) in a column that scrolls
+            let words = PickerWords { title: ui.tr("pick_folder"), choose: ui.tr("picker_choose"), cancel: ui.tr("picker_cancel"),
+                                      all_files: ui.tr("picker_all_files"), rom_files: ui.tr("picker_rom_files") };
+            let mut picker = Picker::new(true, words, "D:/ROMS".into(), Vec::new());
+            let places = ["C:/Users/Arthur/ROMS", "C:/Users/Arthur", "A:/", "B:/", "C:/", "D:/", "E:/", "F:/", "G:/", "H:/", "K:/", "N:/",
+                          "S:/", "T:/", "X:/", "Y:/", "Z:/"].iter().map(|place| place.to_string()).collect();
+            let entries = ["Atari 2600", "Game Boy", "Master System", "Mega Drive", "NES", "Neo Geo", "SNES"].iter()
+                .map(|name| Entry { name: name.to_string(), dir: true, size: 0 }).collect();
+            picker.show("D:/ROMS".into(), "D:/".into(), entries, places);
+            ui.overlay = Some(Overlay::Picker(picker));
+        }
         let mut pixels = vec![0u32; (width * height) as usize];
         let mut canvas = Canvas::new(&mut pixels, width, height);
         let pal = ui.pal;
@@ -302,13 +314,13 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
         }
     }
     wall.selected.clear();
-    if name == "wall-menu" {
+    if name == "wall-menu" || name == "wall-menu-list" {
         let rows = ["Play", "Choose box art…", "Refresh the box art", "Search box art online", "Search box art by title…",
                     "Search the missing box art (4)", "Apply this cover to the game", "Add to favourites", "Host a multiplayer room",
                     "Search a title", "Sort: by title", "Full screen", "Open folder", "[ ] Custom settings", "Reconvert", "Leave", "Quit"];
         let rows = rows.iter().enumerate().map(|(index, label)| MenuRow { label: label.to_string(), enabled: index != 8,
             act: WAct::Nothing, note: (index == 3).then(|| "Only the front-end shows it; the game keeps its icon.".to_string()) }).collect();
-        let mut menu = WallMenu::new("Alex Kidd in Miracle World".into(), rows, 3, false);
+        let mut menu = WallMenu::new("Alex Kidd in Miracle World".into(), rows, 3, name == "wall-menu-list");
         menu.visible = 15;
         wall.menu = Some(menu);
     } else if name == "wall-question" {

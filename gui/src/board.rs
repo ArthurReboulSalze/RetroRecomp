@@ -7,7 +7,7 @@
 use crate::gfx::{Image, Rect};
 use crate::i18n::{Arg, Strings};
 use crate::json::Json;
-use crate::looks::{badges_width, compact_number, draw_badges, draw_name, draw_pin, effect_picture, portrait, title_in, Effect, Face, Looks,
+use crate::looks::{badges_width, compact_number, draw_badges, draw_name, draw_pin, draw_rank_mark, effect_picture, portrait, title_in, Effect, Face, Looks,
                    PIN_SIZE};
 use crate::paint::{thumb, Look, Paint, State};
 use crate::raster::{Fill, Pic};
@@ -619,15 +619,14 @@ impl Board {
         }
         let colour = if you { pal.gold_hover } else { pal.text };
         let medal = entry.rank.filter(|rank| (1..=3).contains(rank)).map(|rank| self.medal(rank as usize, pal.gold));
+        // the rank: a disc in the medal's colour (a quieter gold for the rest, the full one for the player's own row) with the
+        // number knocked out of it, so the row shows through the digits
         let chip = Rect::new(self.columns[0].0 + p.px(8.0), middle - p.px(10.0), p.px(34.0), p.px(20.0));
-        if medal.is_none() && you {
-            p.c.round_rect(chip, chip.h / 2, pal.gold);
-            p.c.round_rect(chip.inset(1, 1), chip.h / 2 - 1, pal.selected);
-        } else {
-            p.c.round_rect(chip, chip.h / 2, medal.unwrap_or(if you { pal.selected } else { pal.card }));
-        }
         let rank = entry.rank.map_or(String::new(), |rank| rank.to_string());
-        p.text_centred(chip, &rank, p.bold(9.0), if medal.is_some() { pal.gold_text } else { colour });
+        let disc = medal.unwrap_or(if you { pal.gold } else { mix(pal.card, pal.gold, 0.55) });
+        if !rank.is_empty() {
+            draw_rank_mark(p, chip.centre(), chip.h, &rank, disc);
+        }
         // the name where its column's caption starts, then the badge, the pin and the title
         let (name_left, name_w) = self.columns[1];
         let (x0, x_end) = (name_left + p.px(10.0), name_left + name_w - p.px(8.0));

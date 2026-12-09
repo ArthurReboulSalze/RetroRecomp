@@ -66,6 +66,9 @@ impl App {
                     self.message(error);
                     return;
                 }
+                // « Wheel » or « Whole list » for the front-end's actions menu: the next menu follows it (it was read once, at
+                // the front-end's first opening, so both values drew the wheel until the next start: 9 Dec 2026)
+                self.ui.follow_options();
                 self.ui.options_open = false;
                 self.ui.options.editing = None;
                 self.ui.options.picking = None;
@@ -411,9 +414,8 @@ impl App {
         let start = start.to_string_lossy().into_owned();
         let mut picker = Picker::new(folders, words, start.clone(), patterns.clone());
         picker.only_roms = !patterns.is_empty();
-        self.ui.overlay = Some(Overlay::Picker(picker));
         self.ui.picker_for = Some(key);
-        self.list_dir(start, folders);
+        self.show_picker(picker, start);
     }
 
     /// Files dropped while Options are open: the field under the pointer takes the first one. False when no field is there.

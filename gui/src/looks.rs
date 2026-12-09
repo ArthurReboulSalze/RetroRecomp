@@ -308,14 +308,63 @@ pub fn draw_badges(p: &mut Paint, x: i32, middle: i32, badges: &[Badge], top: &[
         p.text_centred(rect, &badge.label, style, 0xffffff);
         if top.contains(&badge.id) {
             p.c.round_frame(Rect::new(rect.x - 1, rect.y - 1, rect.w + 2, rect.h + 2), radius + 1, 1, p.pal.gold);
-            let mark = Style::bold(p.s.pt(6.0));
-            let w = p.text.width("1", mark);
-            let h = p.text.line_height(mark);
-            p.text.draw(p.c, "1", rect.right() + 1 - w / 2, rect.y - 1 - h / 2, mark, p.pal.gold_hover);
+            // the first place of that console: a yellow disc on the badge's corner, the « 1 » knocked out of it (Arthur, 9 Dec 2026)
+            let gold = p.pal.gold;
+            draw_rank_mark(p, (rect.right() - p.px(1.0), rect.y - p.px(1.0)), p.px(13.0), "1", gold);
         }
         left += width + gap;
     }
     (left - gap - x).max(0)
+}
+
+/// A rank's mark: a disc of `colour`, `height` px across (a capsule when the digits need more room), centred on `centre`, with
+/// `digit` knocked out of it: the hole shows what is behind (the row, the badge). It is drawn as a coverage mask of the disc less
+/// the digits' own, so the edges stay crisp at any scale (Arthur, 9 Dec 2026: the « 1 » in gold on gold was barely visible).
+pub fn draw_rank_mark(p: &mut Paint, centre: (i32, i32), height: i32, digit: &str, colour: Rgb) {
+    let (mask, w, h) = rank_mask(p.text, height, digit);
+    p.c.mask(&mask, w, h, centre.0 - w as i32 / 2, centre.1 - h as i32 / 2, colour);
+}
+
+/// The coverage of a mark `height` px high (a pixel of margin all round), as wide as its digits need, less that of `digit` in
+/// bold, centred in it: (coverage, width, height).
+pub fn rank_mask(text: &mut Text, height: i32, digit: &str) -> (Vec<u8>, usize, usize) {
+    let height = height.max(6);
+    let style = Style::bold((height as f32 * 0.66).max(7.0));
+    let wanted = text.width(digit, style) + height / 2;
+    let (w, h) = ((wanted.max(height) + 2) as usize, (height + 2) as usize);
+    let radius = height as f32 / 2.0;
+    let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
+    // the digits alone, drawn in white on black in a scratch picture, then centred by their own ink
+    let (sw, sh) = (w * 2, h * 2);
+    let mut scratch = vec![0u32; sw * sh];
+    text.draw(&mut Canvas::new(&mut scratch, sw as i32, sh as i32), digit, 2, 2, style, 0xffffff);
+    let ink: Vec<(usize, usize)> = (0..sw * sh).filter(|&at| scratch[at] & 0xff != 0).map(|at| (at % sw, at / sw)).collect();
+    let (left, right) = ink.iter().fold((usize::MAX, 0), |(low, high), &(x, _)| (low.min(x), high.max(x)));
+    let (top, bottom) = ink.iter().fold((usize::MAX, 0), |(low, high), &(_, y)| (low.min(y), high.max(y)));
+    let shift = if ink.is_empty() { (0, 0) } else {
+        ((w as i32 - (right + left + 1) as i32) / 2, (h as i32 - (bottom + top + 1) as i32) / 2)
+    };
+    // the capsule's spine: from one centre of its ends to the other (a point for a disc)
+    let reach = (w as f32 / 2.0 - radius - 1.0).max(0.0);
+    let mut mask = vec![0u8; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            // the shape's coverage: 4 x 4 samples in the pixel
+            let mut inside = 0;
+            for sy in 0..4 {
+                for sx in 0..4 {
+                    let dx = x as f32 + (sx as f32 + 0.5) / 4.0 - cx;
+                    let dy = y as f32 + (sy as f32 + 0.5) / 4.0 - cy;
+                    let along = dx.clamp(-reach, reach);
+                    inside += ((dx - along) * (dx - along) + dy * dy <= radius * radius) as u32;
+                }
+            }
+            let (gx, gy) = (x as i32 - shift.0, y as i32 - shift.1);
+            let glyph = if gx >= 0 && gy >= 0 && (gx as usize) < sw && (gy as usize) < sh { scratch[gy as usize * sw + gx as usize] & 0xff } else { 0 };
+            mask[y * w + x] = ((inside * 255 / 16) * (255 - glyph) / 255) as u8;
+        }
+    }
+    (mask, w, h)
 }
 
 /// The equipped pin in its box, top left at (x, y): the shop's pixel art, or the medal glyph in its tier's colour.
@@ -594,6 +643,24 @@ pub fn effect_picture(effect: Effect, diameter: i32, progress: f32, scale: f32) 
 mod tests {
     use super::*;
     use crate::json::Json as J;
+
+    #[test]
+    fn a_rank_mark_is_a_disc_with_its_digit_knocked_out() {
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        for height in [14, 20, 28] {
+            let (mask, w, h) = rank_mask(&mut text, height, "1");
+            assert_eq!((w, h), (height as usize + 2, height as usize + 2), "one digit: a disc");
+            assert_eq!(mask[(h / 2) * w], 0, "outside the disc, at its edge row: nothing");
+            let solid = mask.iter().filter(|&&c| c == 255).count();
+            let hole = mask[(h / 4) * w + w / 2 - 1..(h / 4) * w + w / 2 + 2].iter().chain(mask[(h / 2) * w + w / 2 - 1..(h / 2) * w + w / 2 + 2].iter()).filter(|&&c| c < 128).count();
+            assert!(solid > (w * h) / 3, "the disc is mostly solid at {height}: {solid}");
+            assert!(hole > 0, "the digit is a hole in the middle at {height}");
+            // the disc's own ring is solid on the left, where no digit goes
+            assert_eq!(mask[(h / 2) * w + 2], 255);
+        }
+        let (_, w, h) = rank_mask(&mut text, 20, "100");
+        assert!(w > h, "three digits widen the mark into a capsule: {w} x {h}");
+    }
 
     #[test]
     fn numbers_are_cut_never_rounded_up() {
