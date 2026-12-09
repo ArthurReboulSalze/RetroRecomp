@@ -781,14 +781,32 @@ def failure_text(exc, language) -> str:
     return log_text(str(exc) or type(exc).__name__, language)
 
 
+def quiet_stderr():
+    """A usable stderr. The Rust window has no console on Windows, so the converter it starts inherits no stderr and a windowed
+    build then has `sys.stderr = None` (9 December 2026: « 'NoneType' object has no attribute 'fileno' » at the window's start).
+    Then what the bridge prints goes to datas/logs/bridge.log, or nowhere when that cannot be opened."""
+    if sys.stderr is not None:
+        return sys.stderr
+    try:
+        from .paths import data_directory
+        folder = data_directory() / 'logs'
+        folder.mkdir(parents=True, exist_ok=True)
+        stream = open(folder / 'bridge.log', 'a', encoding='utf-8', buffering=1)
+    except OSError:
+        stream = open(os.devnull, 'w', encoding='utf-8')
+    sys.stderr = stream
+    return stream
+
+
 def serve(reader=None, writer=None) -> int:
     """`RetroRecomp.py bridge`: answer the window until its input closes. Requests run one at a time in order; long work
     (a scan, a run) goes to workers and answers at once. stdout carries the protocol alone: anything else printed goes to
     stderr."""
     if writer is None:
+        err = quiet_stderr()
         out = os.dup(sys.stdout.fileno())
-        os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-        sys.stdout = sys.stderr
+        os.dup2(err.fileno(), sys.stdout.fileno())
+        sys.stdout = err
         writer = os.fdopen(out, 'wb', buffering=0)
     reader = reader or sys.stdin.buffer
     from .updater import use_installed_tools
