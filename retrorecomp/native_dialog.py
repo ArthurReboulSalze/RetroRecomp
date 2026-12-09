@@ -108,6 +108,7 @@ def _shell_item(path: str):
     """The shell's item for a folder (None when it cannot be made, say a path that no longer exists)."""
     item = ctypes.c_void_p()
     iid = _guid(IID_SHELL_ITEM)
+    ctypes.windll.ole32.CoInitializeEx(None, 2)  # the shell wants COM started on the thread (a second call is harmless)
     ctypes.windll.shell32.SHCreateItemFromParsingName.argtypes = [wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(_Guid),
                                                                   ctypes.POINTER(ctypes.c_void_p)]
     ctypes.windll.shell32.SHCreateItemFromParsingName.restype = ctypes.c_long
