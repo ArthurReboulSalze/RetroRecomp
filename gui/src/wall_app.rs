@@ -97,6 +97,10 @@ impl App {
     pub(crate) fn toggle_front_end(&mut self) {
         if self.ui.wall.open {
             self.leave_front_end();
+        } else if self.ui.options_open {
+            // Options are saved and closed first, then the front-end opens in their place (options_answer)
+            self.ui.then_front_end = true;
+            self.toggle_options();
         } else {
             self.enter_front_end(false);
         }
