@@ -25,7 +25,7 @@ pub const MAX_COLUMNS: usize = 12;
 pub const FOCUS_GROWTH: f32 = 1.08;
 /// The covers kept scaled in memory, by their size in bytes (two pictures each: their slot's and the chosen one's).
 const KEEP_BYTES: usize = 96 << 20;
-pub const MENU_SLOTS: usize = 15;
+pub const MENU_SLOTS: usize = 7;
 pub const MAX_QUERY: usize = 40;
 /// The search's keyboard (gamepad, mouse): letters in order, digits, then space (two cells), delete and done.
 pub const KEYBOARD: [[&str; 10]; 4] = [

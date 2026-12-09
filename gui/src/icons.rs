@@ -129,9 +129,9 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool, strokes: Option<u32>) -
             p.ring(12.0, 12.0, 3.0, 2.0, None, Fill::Ink);
         }
         Icon::Info => {
-            p.ring(12.0, 12.0, 10.0, 2.0, None, Fill::Ink);
-            p.rect(11.0, 6.0, 13.0, 8.0, 0.5, Fill::Ink);
-            p.rect(11.0, 10.0, 13.0, 18.0, 0.0, Fill::Ink);
+            p.ring(12.0, 12.0, 9.5, 2.0, None, Fill::Ink);
+            p.disc(12.0, 7.7, 1.8, Fill::Ink);
+            p.rect(10.7, 10.9, 13.3, 17.6, 0.0, Fill::Ink);
         }
         Icon::Help => {
             p.ring(12.0, 12.0, 10.0, 2.0, None, Fill::Ink);

@@ -513,8 +513,16 @@ impl Picker {
                  typed: String::new(), error: None }
     }
 
-    /// A folder's entries arrived.
-    pub fn show(&mut self, path: String, parent: String, entries: Vec<Entry>, places: Vec<String>) {
+    /// A folder's entries arrived. A network folder (a UNC path) is remembered for the next pickers' column of places.
+    pub fn show(&mut self, path: String, parent: String, entries: Vec<Entry>, mut places: Vec<String>) {
+        if path.starts_with("\\\\") || path.starts_with("//") {
+            *last_network() = path.clone();
+        }
+        let network = last_network().clone();
+        if !network.is_empty() && !places.contains(&network) {
+            // after the folders of the player (the first two), before the drives
+            places.insert(places.len().min(2), network);
+        }
         self.path = path;
         self.parent = parent;
         self.entries = entries;
@@ -634,13 +642,15 @@ impl Picker {
         p.c.frame(self.list, pal.border, 1);
         let bar = p.px(12.0);
         let inner = Rect::new(self.list.x + 1, self.list.y + 1, self.list.w - 2 - bar, self.list.h - 2);
-        if let Some(error) = self.error.clone() {
-            p.paragraph(inner.inset(p.px(8.0), p.px(8.0)), &error, style, pal.error);
+        // a folder that cannot be listed (not there, not reachable, no right) says so in place of the entries
+        let failed = self.error.clone();
+        if let Some(error) = &failed {
+            p.paragraph(inner.inset(p.px(8.0), p.px(8.0)), error, style, pal.error);
         }
         let size_w = p.px(90.0);
         p.c.clipped(inner, |c| {
             let mut paint = Paint { c, text: p.text, icons: p.icons, pal, s: p.s };
-            for slot in 0..self.rows + 1 {
+            for slot in 0..if failed.is_some() { 0 } else { self.rows + 1 } {
                 let Some(&index) = self.shown.get(self.first + slot) else { break };
                 let entry = &self.entries[index];
                 let rect = Rect::new(inner.x, inner.y + slot as i32 * self.row, inner.w, self.row);
@@ -895,6 +905,12 @@ fn human_size(bytes: u64) -> String {
     if unit == 0 { format!("{bytes} B") } else { format!("{value:.1} {}", UNITS[unit]) }
 }
 
+/// The last network folder (UNC path) a picker listed this session: offered in the column of places.
+fn last_network() -> std::sync::MutexGuard<'static, String> {
+    static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// The open overlay.
 pub enum Overlay {
     Menu(Menu),
@@ -922,17 +938,50 @@ mod picker_tests {
     fn a_long_column_of_places_stays_in_its_frame_and_scrolls() {
         // the drives overflowed the frame (9 Dec 2026): 40 places do not fit in a 480 px window
         let (mut picker, mut text) = picker(40);
+        let total = picker.places.len();
         let shown = |picker: &Picker| picker.places_rects.iter().filter(|rect| rect.w > 0).count();
-        assert!(shown(&picker) < 40 && shown(&picker) == picker.places_fit);
+        assert!(shown(&picker) < total && shown(&picker) == picker.places_fit);
         assert!(picker.places_rects.iter().filter(|rect| rect.w > 0).all(|rect| rect.bottom() <= picker.places_area.bottom()), "inside the frame");
         let (x, y) = picker.places_area.centre();
         picker.hover(x, y);
         picker.wheel(-3);
         assert_eq!(picker.places_first, 3);
         picker.wheel(-1000);
-        assert_eq!(picker.places_first, 40 - picker.places_fit, "no further than the last place");
+        assert_eq!(picker.places_first, total - picker.places_fit, "no further than the last place");
         picker.layout(&mut text, Scale(1.0), (1120, 480));
-        assert!(picker.places_rects[39].w > 0 && picker.places_rects[0].w == 0, "the last places show, the first are scrolled out");
+        assert!(picker.places_rects[total - 1].w > 0 && picker.places_rects[0].w == 0, "the last places show, the first are scrolled out");
+    }
+
+    #[test]
+    fn a_network_folder_is_chosen_like_any_and_offered_again() {
+        // the NAS of Arthur's ROMs: the typed path is listed (here by a fake lister: the entries arrive as the window's list_dir gives them),
+        // « Choose » takes it, and the next picker offers it among its places
+        let (mut picker, _) = picker(3);
+        let unc = r"\\192.168.1.33\Batocera\roms";
+        let entries = vec![Entry { name: "nes".into(), dir: true, size: 0 }, Entry { name: "snes".into(), dir: true, size: 0 }];
+        picker.show(unc.into(), r"\\192.168.1.33\Batocera".into(), entries, vec!["C:\\".into()]);
+        assert_eq!(picker.path, unc);
+        assert!(matches!(picker.finish(), Outcome::Picked(paths) if paths == vec![unc.to_string()]), "the folder shown is the one chosen");
+        // a subfolder of it is chosen by its UNC path too
+        picker.selected = vec![1];
+        assert!(matches!(picker.finish(), Outcome::Picked(paths) if paths == vec![format!(r"{unc}\snes")]));
+        let (next, _) = self::picker(2);
+        assert!(next.places.iter().any(|place| place == unc), "offered again: {:?}", next.places);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_listed_says_so_in_place_of_the_entries() {
+        let (mut picker, _) = picker(2);
+        picker.show("C:\\".into(), "C:\\".into(), vec![Entry { name: "old".into(), dir: true, size: 0 }], Vec::new());
+        picker.error = Some("\\nas\none: the network path was not found".into());
+        // painted: the error and none of the previous folder's entries
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        let mut icons = crate::icons::Icons::default();
+        let mut pixels = vec![0u32; 1120 * 480];
+        let mut canvas = crate::gfx::Canvas::new(&mut pixels, 1120, 480);
+        let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal: crate::theme::Palette::named("retro"), s: Scale(1.0) };
+        picker.paint(&mut paint, (1120, 480));
+        assert!(picker.error.is_some());
     }
 
     #[test]

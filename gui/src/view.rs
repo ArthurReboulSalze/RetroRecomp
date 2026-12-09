@@ -396,13 +396,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let big_w = words.into_iter().max().unwrap_or(0).max(s.px(PANEL) - s.px(PANEL_GAP) - small).min(width / 4);
     let panel_w = big_w + s.px(PANEL_GAP) + small;
     l.panel = Rect::new(edge, area_top, panel_w, area_h);
-    // the console field (Automatic, or one console) with its « i », above the buttons it governs (Arthur, 9 Dec 2026)
+    // the console field (Automatic, or one console) with its « i »: under the buttons, above the hint (Arthur, 9 Dec 2026)
     let field_style = small_style(s);
     let field_h = text.line_height(field_style) + s.px(8.0);
     let info_w = s.px(18.0);
-    l.system_field = Rect::new(edge, area_top, panel_w - info_w - s.px(4.0), field_h);
-    l.system_info = Rect::new(edge + panel_w - info_w, area_top, info_w, field_h);
-    let top = area_top + field_h + s.px(8.0);
+    let top = area_top;
     let block = s.px(PANEL_BUTTONS).min((area_h - field_h - s.px(8.0)) / 2);
     let big_gap = s.px(6.0);
     let all_h = (block - big_gap) * 3 / 5;
@@ -418,6 +416,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let mut y = top + block;
     let style = ui_style(s);
     let line = text.line_height(style);
+    l.system_field = Rect::new(edge, y + s.px(8.0), panel_w - info_w - s.px(4.0), field_h);
+    l.system_info = Rect::new(edge + panel_w - info_w, y + s.px(8.0), info_w, field_h);
+    y += s.px(8.0) + field_h;
     if ui.pill_text().is_some() {
         let pill_h = line.max(s.px(14.0)) + s.px(8.0) + 2;
         l.pill = Some(Rect::new(edge, y + s.px(12.0), panel_w, pill_h));
@@ -819,7 +820,9 @@ fn paint_panel(ui: &Ui, l: &Layout, p: &mut Paint) {
     let state = State { hover: ui.hover == Some(Target::SystemField), disabled: locked, ..State::default() };
     p.dropdown_field(l.system_field, &system_display(ui), small_style(p.s), state, pal.field);
     let lit = ui.hover == Some(Target::SystemInfo);
-    p.icon(Icon::Info, if lit { pal.gold } else { pal.muted }, p.px(14.0), false, l.system_info.centre());
+    let (mx, my) = l.system_info.centre();
+    let mark = p.px(16.0);
+    p.note_mark(Rect::new(mx - mark / 2, my - mark / 2, mark, mark), lit);
     // the video timing
     let video = ui.video_choice();
     p.icon(Icon::Screen, pal.muted, p.px(18.0), false, l.video_icon.centre());
@@ -1106,17 +1109,64 @@ mod tests {
     }
 
     #[test]
-    fn the_console_field_stands_above_convert_all_and_the_language_under_the_video_timing() {
+    fn the_console_field_stands_under_the_buttons_above_the_hint_and_the_language_under_the_video_timing() {
         let mut text = text();
         let l = layout(&ui(), &mut text, Scale(1.0), (1100, 800));
-        let convert_all = rect_of(&l, Btn::ConvertAll);
-        assert!(l.system_field.bottom() <= convert_all.y && l.system_field.x == convert_all.x, "the console field is above");
+        let convert = rect_of(&l, Btn::Convert);
+        assert!(l.system_field.y >= convert.bottom() && l.system_field.x == convert.x, "the console field is under the buttons");
+        assert!(l.system_field.bottom() <= l.info.y, "and above the hint");
         assert!(l.system_info.x >= l.system_field.right() && l.system_info.right() <= l.panel.right(), "its « i » is beside it, in the panel");
         assert!(l.video_field.bottom() <= l.language_field.y, "the language is under the video timing");
         assert!(l.language_field.bottom() <= l.panel.bottom(), "and at the foot of the panel");
         // the header holds none of them any more: the account's corner reaches the right edge
         assert!(l.system_field.y > l.header.bottom() && l.language_field.y > l.header.bottom());
         assert!(l.corner.board.right() >= 1100 - EDGE as i32 - 2, "{:?}", l.corner.board);
+    }
+
+    fn signed_corner(long: bool) -> Ui {
+        use crate::json::Json;
+        let mut u = ui();
+        u.player.available = true;
+        u.player.signed = true;
+        u.player.name = if long { "A player whose pseudonym is rather long".into() } else { "Arthur".into() };
+        u.player.title = Json::parse(r#"{"id":"t","name":{"en":"Interpreter engineer of the very long title"}}"#).unwrap();
+        u.player.total = 204_100;
+        u.player.rank = Some(7);
+        u.player.coins = Some(958);
+        u.player.pending = 1_000_000;
+        u.player.chosen = !long;
+        u.player.looks = crate::looks::Looks::from_json(&Json::parse(r##"{"badges":[{"id":"b","label":"X68K","color":"#3355aa"}],
+            "top":[],"pin":{"pixels":["ab","ba"],"palette":{"a":"#ff0000","b":"#00ff00"}}}"##).unwrap());
+        u
+    }
+
+    #[test]
+    fn the_account_corner_has_two_groups_on_a_common_left_edge_inside_the_header() {
+        // Arthur, 9 Dec 2026: the identity (badge, name, title) on top, the numbers (points, rank, coins, paths awaiting) apart below
+        let mut text = text();
+        for (long, scale, size) in [(false, 1.0, (1100, 800)), (true, 1.0, (1060, 530)), (true, 2.0, (2200, 1600))] {
+            let l = layout(&signed_corner(long), &mut text, Scale(scale), size);
+            let corner = &l.corner;
+            assert!(corner.score.len() >= 2, "points and paths awaiting are two lines");
+            let (title, _) = corner.title.as_ref().map(|(text, rect)| (text.clone(), *rect)).expect("a title");
+            let title_rect = corner.title.as_ref().unwrap().1;
+            let _ = title;
+            // one left edge for the numbers, the name and the title standing right of their own badge and pin
+            assert!(corner.score.iter().all(|(_, rect)| rect.x == corner.score[0].1.x), "the numbers share a left edge");
+            assert!(corner.name.x > corner.score[0].1.x && title_rect.x > corner.score[0].1.x || corner.name.x >= corner.score[0].1.x);
+            // the groups: identity, a gap wider than the line gap, then the numbers
+            let gap_inside = title_rect.y - corner.name.bottom();
+            let gap_between = corner.score[0].1.y - title_rect.bottom();
+            assert!(gap_between > gap_inside, "the groups are apart ({gap_between} against {gap_inside}) at {size:?}");
+            assert!(corner.score.windows(2).all(|pair| pair[0].1.bottom() <= pair[1].1.y), "no line over another");
+            // all inside the header, between the wordmark and the portrait, the toolbar untouched
+            let mut rects = vec![corner.name, title_rect];
+            rects.extend(corner.score.iter().map(|(_, rect)| *rect));
+            for rect in rects {
+                assert!(rect.y >= l.header.y && rect.bottom() <= l.header.bottom(), "{rect:?} in the header {:?} at {size:?}", l.header);
+                assert!(rect.x >= l.wordmark_right && rect.right() <= corner.portrait.x, "{rect:?} between the wordmark and the portrait");
+            }
+        }
     }
 
     #[test]

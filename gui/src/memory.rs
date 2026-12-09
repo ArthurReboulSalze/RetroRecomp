@@ -358,6 +358,11 @@ impl Memory {
             .into_iter().find(|(rect, _)| rect.contains(x, y)).map(|(_, hit)| hit)
     }
 
+    /// The pointer is over the console field (closed), which a wheel changes.
+    pub fn over_field(&self, x: i32, y: i32) -> bool {
+        !self.loading && self.field.contains(x, y)
+    }
+
     pub fn hover(&mut self, x: i32, y: i32) -> bool {
         let found = self.hit(x, y);
         let changed = found != self.hover;

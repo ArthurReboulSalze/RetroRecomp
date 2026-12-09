@@ -41,6 +41,7 @@ mod sheet;
 mod text;
 mod theme;
 mod view;
+mod wheel_pick;
 mod wall;
 mod wall_app;
 mod wall_draw;

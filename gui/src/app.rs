@@ -937,7 +937,7 @@ impl App {
 
     // --- actions ----------------------------------------------------------------------------------------------------------
 
-    fn act(&mut self, action: Action, event_loop: &ActiveEventLoop) {
+    pub(crate) fn act(&mut self, action: Action, event_loop: &ActiveEventLoop) {
         match action {
             Action::None => {}
             Action::Btn(btn) => {
@@ -1591,7 +1591,7 @@ impl App {
         self.redraw();
     }
 
-    fn press(&mut self, target: Target) {
+    pub(crate) fn press(&mut self, target: Target) {
         let l = self.layout.clone();
         match target {
             Target::Button(_) => self.ui.pressed = Some(target),
@@ -1678,7 +1678,11 @@ impl App {
         self.ui.log.scroll = (self.ui.log.scroll as i32 + lines).clamp(0, most) as usize;
     }
 
-    fn wheel(&mut self, lines: i32) {
+    fn wheel(&mut self, lines: i32, event_loop: &ActiveEventLoop) {
+        if self.wheel_dropdown(lines, event_loop) {
+            self.redraw();
+            return;
+        }
         if let Some(overlay) = &mut self.ui.overlay {
             match overlay {
                 Overlay::Dropdown(list) => list.wheel(lines),
@@ -2093,7 +2097,7 @@ impl ApplicationHandler<UserEvent> for App {
                 };
                 if lines != 0 {
                     self.ui.tooltip = None;
-                    self.wheel(lines);
+                    self.wheel(lines, event_loop);
                 }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
