@@ -28,6 +28,7 @@ from retrorecomp.konami_machine import BOARDS, COIN_FRAME
 
 COIN_FRAMES = {**COIN_FRAME, **gx400_board.COIN_FRAME}
 AUDIO_RATES = {'xmen': 62500, 'rng': 48000}                           # the others: 3,579,545 / 64
+GAINS = {'rng': 4}                                                   # ours is that many times louder on purpose (konami_board.c, pcm_gain): taken off before comparing
 WIDTHS = {**{name: board['width'] for name, board in BOARDS.items()}, **dict.fromkeys(('salamand', 'blkpnthr', 'nemesis', 'gx400', 'gradius', 'konamigt', 'rf2_gx400', 'hcrash', 'citybomb', 'nyanpani'), 256)}
 HEIGHT = 224
 # Where the 68000 reads each port (the low byte of a word).
@@ -175,14 +176,14 @@ def play_events(game: dict, frames: int, seed: int = 68000) -> list[tuple[int, s
     return sorted(rows, key=lambda row: row[0])
 
 
-def compare_sound(mame_wav: Path, pcm: Path, wanted: int) -> dict:
+def compare_sound(mame_wav: Path, pcm: Path, wanted: int, gain: int = 1) -> dict:
     """Levels and averaged spectra of one-second windows that sound on both sides."""
     import numpy
     import wave
     with wave.open(str(mame_wav), 'rb') as file:
         data = numpy.frombuffer(file.readframes(file.getnframes()), dtype='<i2').astype(float).reshape(-1, file.getnchannels()).mean(axis=1)
         rate = file.getframerate()
-    ours = numpy.frombuffer(pcm.read_bytes(), dtype='<i2').astype(float).reshape(-1, 2).mean(axis=1)
+    ours = numpy.frombuffer(pcm.read_bytes(), dtype='<i2').astype(float).reshape(-1, 2).mean(axis=1) / gain
     if rate != wanted:
         raise SystemExit(f'MAME wrote the sound at {rate} Hz, {wanted} expected.')
     levels, mame_spectrum, our_spectrum, silent = [], 0.0, 0.0, 0
@@ -255,7 +256,7 @@ def compare(name: str, probe: Path, board: Path, mame: Path, roms: str, frames: 
     if (odd := work / 'mame' / 'ports.txt').is_file():
         summary['resting_ports_that_differ'] = odd.read_text(encoding='ascii').splitlines()
     if sound:
-        summary['sound'] = compare_sound(work / 'mame.wav', work / 'ours.pcm', audio_rate) if (work / 'mame.wav').is_file() else {'compared': False}
+        summary['sound'] = compare_sound(work / 'mame.wav', work / 'ours.pcm', audio_rate, GAINS.get(game['board'], 1)) if (work / 'mame.wav').is_file() else {'compared': False}
     (work / 'report.json').write_text(json.dumps({**summary, 'frames': results}, indent=1), encoding='utf-8')
     return summary
 

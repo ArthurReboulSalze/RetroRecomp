@@ -10,6 +10,7 @@ from unittest import mock
 
 from retrorecomp import arcade_game, arcade_regions, konami_board, konami_catalogue, konami_machine, konami_routes
 from retrorecomp.core import ConversionError
+from retrorecomp.systems import get_profile
 from tools import konami_chips_selftest
 
 
@@ -111,6 +112,19 @@ class RouteTests(unittest.TestCase):
             machine = {'xmen': konami_machine.XMEN, 'rng': konami_machine.RNG}.get(game['board'], konami_machine.MACHINE)
             self.assertLessEqual({port for port, entry in game['inputs'].items() if port != 'EEPROMOUT'}, set(machine.ports))
             self.assertIn(game['set'], arcade_game.game_source(machine, game, game['title']))
+
+    def test_every_ram_that_may_hold_code_is_a_window_of_the_path_profile(self):
+        spec = get_profile('konami').path_spec
+        windows, bounds = spec.shapes[0][2]['windows'], dict(spec.source_bounds)
+        for name, board in konami_machine.BOARDS.items():
+            self.assertTrue(bounds['maincpu'][0] <= board['program'] <= bounds['maincpu'][1], name)
+            self.assertLessEqual(konami_machine.BANKED.get(name, (0, 0))[1], bounds['audiocpu'][1], name)
+            for base in board['work']:
+                self.assertTrue(any(low <= base and base + konami_machine.WORK_BYTES.get(name, 0x4000) <= high for low, high in windows), name)
+
+    def test_run_and_gun_offers_the_switches_a_player_can_use(self):
+        rows = arcade_game.dip_rows(konami_machine.RNG, konami_catalogue.by_set()['rungun'])
+        self.assertEqual([row['name'] for row in rows], ['Number of players', 'Sound Output', 'Freeze'])
 
     def test_the_sound_bank_of_run_and_gun_starts_past_its_fixed_part(self):
         game = konami_catalogue.by_set()['rungun']        # rungun.cpp: the bank's eight pages from 0x10000 of the sound ROM

@@ -174,8 +174,9 @@ class BoardTests(unittest.TestCase):
     def test_the_wheels_and_the_pedals(self):
         sets = gx400_catalogue.by_set()
         self.assertEqual({name for name, game in sets.items() if game.get('analogue')}, {'konamigt', 'rf2', 'hcrash', 'hcrashc', 'citybomb', 'citybombj'})
-        self.assertEqual(gx400_board.controls(sets['hcrash']), {'toggles': [], 'analogs': [('ARCADE_WHEEL', 0, 0, 0, 0, 0, 255, 128, 50, 5), ('ARCADE_PEDAL', 0, 1, 0, 1, 0, 128, 0, 30, 10)]})
-        self.assertEqual([row[0] for row in gx400_board.controls(sets['konamigt'])['analogs']], ['ARCADE_DIAL'])
+        self.assertEqual(gx400_board.controls(sets['hcrash']), {'toggles': [], 'analogs': [('ARCADE_WHEEL', 0, 0, 0, 0, 0, 255, 128, 50, 8), ('ARCADE_PEDAL', 0, 1, 0, 1, 0, 128, 0, 30, 10)]})
+        # a held direction takes the wheel to its end in 16 frames, the Sega cabinets' rule (MAME's step: 26); a dial keeps MAME's
+        self.assertEqual([(row[0], row[-1]) for row in gx400_board.controls(sets['konamigt'])['analogs']], [('ARCADE_DIAL', 5)])
         # Konami GT's lever: the window says « Gear: High » when its bit is set (the high gear, read from the dials on the model)
         self.assertEqual(gx400_board.controls(sets['konamigt'])['toggles'], [('IN1', 0x10, 'Gear Shift')])
         self.assertEqual(arcade_game.toggle_notices(gx400_board.controls(sets['konamigt'])), [(1, 1, 'Gear Shift')])

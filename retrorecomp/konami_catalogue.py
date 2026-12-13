@@ -14,7 +14,7 @@ MAX_BYTES = 1024 * 1024
 LABEL = 'Konami'
 REASONS = {
     'bootleg_or_hack': 'Bootleg and modified sets are outside the supported Konami scope.',
-    'not_working': 'This set is not working in its reference description.',
+    'not_working': 'MAME marks this game as not working, so nothing here could be checked against it: it is not converted.',
     'no_sound_cpu': 'Cue Brick, a board without a sound processor, is not supported yet.',
     'rotation_board': 'Premier Soccer, a board with a rotating layer and another sound chip, is not supported yet.',
     'two_screens': 'A cabinet with two screens (the six-player X-Men, the twin Run and Gun) is not supported yet.',

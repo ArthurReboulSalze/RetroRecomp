@@ -37,8 +37,10 @@ static const board_type board_types[] = {
     {.name = "xmen", .family = &konami3_family, .main_clock = 16000000, .sound_clock = 8000000, .ym_clock = 4000000, .rom_bytes = 0x100000, .ram = {0x110000, 0}, .left = 8, .width = 304,
      .palette_size = 2048, .ym_gain = 13107, .pcm_gain = 65536, .swapped = 1, .ym_swapped = 1, .z80_rom = 0x8000, .z80_bank = 0xc000, .z80_ram = 0xc000, .z80_ram_bytes = 0x2000},
     /* Run and Gun: no YM2151; its sound clock is 64 times the 054539's 48,000 samples a second, and the 054539's two sides reach the speakers crossed */
+    /* pcm_gain: four times MAME's route, on purpose. At MAME's the loudest sample of five minutes is 2,955 of 32,767, 14 dB or more under the other boards; how loud a cabinet
+     * plays is its amplifier's setting. */
     {.name = "rng", .family = &konami4_family, .main_clock = 16000000, .sound_clock = 8000000, .ym_clock = 3072000, .rom_bytes = 0x300000, .ram = {0x380000, 0},
-     .ram_bytes = 0x20000, .left = 72, .width = 416, .palette_size = 1024, .pcm_gain = 65536, .swapped = 1, .z80_rom = 0x8000, .z80_bank = 0xc000, .z80_bank_base = 0x10000, .z80_ram = 0xc000,
+     .ram_bytes = 0x20000, .left = 72, .width = 416, .palette_size = 1024, .pcm_gain = 4 * 65536, .swapped = 1, .z80_rom = 0x8000, .z80_bank = 0xc000, .z80_bank_base = 0x10000, .z80_ram = 0xc000,
      .z80_ram_bytes = 0x2000},
 };
 

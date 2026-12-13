@@ -228,9 +228,50 @@ static void drawing(void)
     video.flip_x = 0;
 }
 
+/* ------------------------------------------------------------------ YM3812 (built where the pinned ymfm is there) */
+#ifdef WITH_YM_OPL
+#include "ym_opl/ym_opl.h"
+enum { POLL = 37, BEATS = 400, TIMER_A = 200, PERIOD = 4 * (256 - TIMER_A) * 72 };
+/* The program waits on timer A's flag, looking every 37 clocks, and starts the timer again at each beat: the clock of the last beat. */
+static uint64_t beats(ym_opl *chip, uint64_t now, uint64_t *samples, unsigned count)
+{
+    while (count) {
+        now += POLL;
+        while (*samples < now / YM_OPL_CLOCKS_PER_SAMPLE) { ym_opl_generate(chip); ++*samples; }
+        if (!(ym_opl_read(chip, 0, now) & 0x40)) continue;
+        ym_opl_write(chip, 0, 4, now);
+        ym_opl_write(chip, 1, 0x80, now); ym_opl_write(chip, 1, 0x00, now); ym_opl_write(chip, 1, 0x01, now);
+        count--;
+    }
+    return now;
+}
+static void tempo(void)
+{
+    static uint8_t state[4096], again[4096];
+    ym_opl *chip = ym_opl_create(), *other = ym_opl_create();
+    const size_t size = chip ? ym_opl_state_bytes(chip) : 0;
+    check(chip && other && size <= sizeof state, "two YM3812");
+    if (!chip || !other || size > sizeof state) return;
+    ym_opl_write(chip, 0, 2, 0); ym_opl_write(chip, 1, TIMER_A, 0); ym_opl_write(chip, 0, 4, 0); ym_opl_write(chip, 1, 0x01, 0);
+    uint64_t samples = 0, same;
+    const uint64_t beat = (PERIOD + POLL - 1) / POLL * POLL, half = beats(chip, 0, &samples, BEATS / 2);
+    ym_opl_state_get(chip, state); same = samples;
+    const uint64_t end = beats(chip, half, &samples, BEATS / 2);
+    check(half == BEATS / 2 * beat && end == BEATS * beat, "a timer started again at every beat keeps the tempo");
+    check(ym_opl_state_set(other, state, size) && beats(other, half, &same, BEATS / 2) == end, "and from a saved state");
+    ym_opl_state_get(chip, state); ym_opl_state_get(other, again);
+    check(!memcmp(state, again, size), "to the same state");
+    state[16] = 2;
+    check(!ym_opl_state_set(other, state, size) && !ym_opl_state_set(other, again, size - 1), "a damaged state is refused");
+    ym_opl_destroy(chip); ym_opl_destroy(other);
+}
+#else
+static void tempo(void) {}
+#endif
+
 int main(void)
 {
-    speech(); older_sound(); waves(); drawing();
+    speech(); older_sound(); waves(); drawing(); tempo();
     printf("{\"passed\": %d, \"failed\": %d}\n", passed, failed);
     return 0;
 }

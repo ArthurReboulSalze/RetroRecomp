@@ -1,6 +1,6 @@
 /* YM3812 (OPL2) over ymfm (BSD-3-Clause, Aaron Giles), pinned in retrorecomp/ym_opl.py. MIT, Retro-Recomp.
  *
- * The chip knows nothing of the machine. The board keeps the time, in clocks of the chip (`now`); one sample is 72 clocks and moves the two timers by as much, so the
+ * The chip knows nothing of the machine. The board keeps the time, in clocks of the chip (`now`); one sample is 72 clocks and the two timers run on the clock itself, so the
  * board takes the samples up to the clock of an access before the access. The interrupt is a status bit alone: no board that uses this module wires it. */
 #ifndef YM_OPL_H
 #define YM_OPL_H

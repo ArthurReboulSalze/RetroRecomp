@@ -102,7 +102,7 @@ def revisions() -> dict:
 def audio_model(game: dict) -> dict:
     if game['board'] == 'rng':
         return {'chips': ['two K054539 (after MAME), the music one at 0.6, its timer driving the Z80\'s NMI', 'K054321 (after MAME)'], 'rate': 48000,
-                'channels': 2, 'analogue_stage': 'none: MAME\'s gains, no filter'}
+                'channels': 2, 'analogue_stage': 'none: four times MAME\'s gains (a chosen level), no filter'}
     if game['board'] == 'xmen':
         return {'chips': ['YM2151 (ymfm)', 'K054539 (after MAME), straight lines between its 48,000 samples a second', 'K054321 (after MAME)'], 'rate': 4000000 / 64,
                 'channels': 2, 'analogue_stage': 'none: MAME\'s gains, no filter'}
@@ -122,7 +122,8 @@ MACHINE = ArcadeMachine(
     board_text='Retro-Recomp Konami 68000 board adapted from MAME (BSD-3-Clause)', revisions=revisions, routes=routes,
     controls=lambda game: {'start_is_button1': not konami_routes.has_start(game)})
 XMEN = replace(MACHINE, ports=XMEN_PORTS)
-RNG = replace(MACHINE, ports=RNG_PORTS)
+# Run and Gun's switches as the player sees them: not « Monitors » (one window here: at 2 the board shows two pictures in turn), nor the bits MAME names for its own developers.
+RNG = replace(MACHINE, ports=RNG_PORTS, dips=lambda game: [row for row in game['switches'] if row['name'] != 'Monitors' and not row['name'].endswith(('(Unknown)', '(DEBUG)'))])
 
 
 def machine_for(path: Path) -> ArcadeMachine:
