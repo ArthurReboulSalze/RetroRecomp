@@ -53,5 +53,8 @@ native/msx_machine/emu2413/LICENSE -text
 *.inputs text eol=lf
 *.profdata binary
 # The Sega Saturn engine patches: applied byte for byte to the engine, never converted.
-native/saturn_machine/patches/engine.patch -text
-native/saturn_machine/patches/sh2-core.patch -text
+native/saturn_machine/patches/01-word-lanes.patch -text
+native/saturn_machine/patches/02-sh2-dma.patch -text
+native/saturn_machine/patches/03-machine-state.patch -text
+native/saturn_machine/patches/04-converter.patch -text
+native/saturn_machine/patches/05-sh2-core-word-lanes.patch -text

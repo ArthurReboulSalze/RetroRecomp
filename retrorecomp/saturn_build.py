@@ -71,7 +71,7 @@ def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn') -
 def host_cmake(host: Path) -> str:
     """The title's CMake lines that put our shell in the game (RR_SATURN_HOST, set by the adapted title build on the game's own
     configure only): the engine's runner becomes `saturn_runner_main`, called by our entry point, and hands the machine to our host
-    (SATURNLLR_EXTERNAL_HOST, engine.patch). The engine's own SDL3 window and launcher are off (the game is configured as the
+    (SATURNLLR_EXTERNAL_HOST, 04-converter.patch). The engine's own SDL3 window and launcher are off (the game is configured as the
     preparation build is); the shell links the converter's static SDL2."""
     from . import __version__, hostkit
     sources = ' '.join(f'"${{RR_HOST}}/{name}"' for name in (*HOST_SOURCES, *hostkit.sources('saturn')))

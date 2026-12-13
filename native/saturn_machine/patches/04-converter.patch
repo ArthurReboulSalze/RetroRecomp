@@ -1,0 +1,340 @@
+diff --git a/engine/boot_direct.c b/engine/boot_direct.c
+index 7bbdd5d..1c0ff6c 100644
+--- a/engine/boot_direct.c
++++ b/engine/boot_direct.c
+@@ -85,7 +85,9 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+     if (!memchr(ip + 0x40, SATURN_SMPC_NORTH_AMERICA_AREA, 10))
+         return "disc region does not match the North American console";
+     const uint32_t ip_size = saturn_read_be(ip + 0xe0, 4);
+-    if (ip_size < 0x1000 || ip_size > 0x8000 || (ip_size & 3) ||
++    /* The smallest Initial Program holds the System ID, the security code and one area code
++       (0xe20 bytes; Power Slave declares 0xe2c): the application test below checks the rest. */
++    if (ip_size < SYSTEM_ID_BYTES + SECURITY_BYTES + AREA_BYTES || ip_size > 0x8000 || (ip_size & 3) ||
+         !copy_data(disc, fad + 1, ip + DATA_BYTES, ip_size - DATA_BYTES))
+         return "invalid or unreadable Saturn Initial Program";
+     if (fingerprint(ip + SYSTEM_ID_BYTES, SECURITY_BYTES) != UINT64_C(0xe056f7985d43eb3c))
+diff --git a/engine/disc.cpp b/engine/disc.cpp
+index 6386585..1481e0a 100644
+--- a/engine/disc.cpp
++++ b/engine/disc.cpp
+@@ -31,7 +31,8 @@ DiscHeader Disc::read_saturn_header()
+     if (field(sector, 0, 16) != "SEGA SEGASATURN")
+         throw std::runtime_error("Missing Saturn System ID on track 1");
+     const auto size = big_endian_word(sector, 0xe0);
+-    if (size < 0x1000 || size > 0x8000 || (size & 3) ||
++    /* System ID, security code and one area code at least (Power Slave declares 0xe2c). */
++    if (size < 0xe20 || size > 0x8000 || (size & 3) ||
+         (size + DataSector{}.size() - 1) / DataSector{}.size() > tracks().front().end_lba)
+         throw std::runtime_error("Invalid Saturn Initial Program size");
+     return {field(sector, 0x20, 10), field(sector, 0x2a, 6),
+diff --git a/engine/execution_map.h b/engine/execution_map.h
+index 68e2417..593e301 100644
+--- a/engine/execution_map.h
++++ b/engine/execution_map.h
+@@ -28,8 +28,10 @@ typedef struct {
+         size_t size;
+         uint8_t *bytes;
+         bool *captured;
++        uint64_t not_before;  /* the first field at which the image may be taken (0: the entry's first reach) */
+     } images[16];
+     unsigned image_count;
++    uint64_t field;           /* the machine's field count, for images taken from a given field on */
+     uint8_t rom_bits[SATURN_EXEC_ROM_BYTES / 16];
+     uint8_t low_bits[SATURN_EXEC_RAM_BYTES / 16], high_bits[SATURN_EXEC_RAM_BYTES / 16];
+     bool low_seen[SATURN_EXEC_RAM_BYTES / SATURN_EXEC_PAGE_BYTES];
+@@ -56,7 +58,7 @@ static inline void saturn_execution_mark(SaturnExecutionMap *map, uint32_t physi
+ {
+ #if SATURNLLR_DEBUG_RINGS
+     for (unsigned i=0;i<map->image_count;++i) {
+-        if (physical==map->images[i].entry && !*map->images[i].captured) {
++        if (physical==map->images[i].entry && !*map->images[i].captured && map->field>=map->images[i].not_before) {
+             const uint32_t base=map->images[i].base;
+             const uint8_t *bank=base>=0x06000000 ? high_ram : low_ram;
+             memcpy(map->images[i].bytes,bank+(base & (SATURN_EXEC_RAM_BYTES-1)),map->images[i].size);
+diff --git a/engine/machine.c b/engine/machine.c
+index 10cc08a..5c75181 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -40,6 +40,13 @@
+ 
+ enum { WORK_RAM_SIZE = 1024 * 1024 };
+ 
++enum { MORE_MISS_INDEX = 2 * SATURN_NATIVE_MISS_MORE };   /* open addressing, never more than half full */
++struct SaturnMoreMisses {
++    unsigned count[2];
++    SaturnNativeMiss rows[2][SATURN_NATIVE_MISS_MORE];
++    uint32_t index[2][MORE_MISS_INDEX];                    /* row + 1; 0 is empty */
++};
++
+ typedef struct {
+     SaturnMachine *machine;
+     Sh2Context context;
+@@ -81,6 +88,7 @@ struct SaturnMachine {
+ #endif
+ #ifdef SATURNLLR_FUNCTION_CPU
+     SaturnFunctionImages functions;
++    struct SaturnMoreMisses *more_misses;   /* allocated at the first place past the stats' table; kept across a state load */
+     SaturnDigitalPad latched_pads[2];
+     uint64_t event_clock;
+     bool event_pending, function_write_fault;
+@@ -661,6 +669,7 @@ void saturn_machine_destroy(SaturnMachine *machine)
+         for (unsigned i = 0; i < 2; ++i)
+             saturn_function_fiber_destroy(machine->cpu[i].fiber);
+         free(machine->functions.binding);
++        free(machine->more_misses);
+ #endif
+ #ifdef SATURNLLR_BLOCK_AUDIO
+         saturn_scsp_release_code(&machine->sound);
+@@ -1028,6 +1037,8 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+     for (unsigned i = 0; i < 2; ++i)
+         saturn_function_fiber_destroy(machine->cpu[i].fiber);
+     saturn_function_images_reset(&machine->functions);
++    if (machine->more_misses)
++        memset(machine->more_misses, 0, sizeof(*machine->more_misses));
+     memcpy(machine->latched_pads, machine->pads, sizeof(machine->pads));
+     machine->event_clock = 0;
+     machine->event_pending = true;
+@@ -1444,6 +1455,9 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+     if (video_edges & SATURN_VBLANK_OUT) {
+         machine->vblank = false;
+         ++machine->frames;
++#if SATURNLLR_DEBUG_RINGS
++        machine->execution->field = machine->frames;
++#endif
+         machine->scu.irq_pending |= SCU_IRQ_VBLANK_OUT;
+     }
+     if (video_edges & SATURN_HBLANK_IN)
+@@ -1639,6 +1653,28 @@ static void clear_function_execution(SaturnCpu *cpu)
+     cpu->stats.in_fallback = false;
+ }
+ 
++static bool record_more_miss(SaturnCpu *cpu, uint32_t pc, uint32_t source, SaturnNativeMissReason reason)
++{
++    SaturnMachine *machine = cpu->machine;
++    if (!machine->more_misses && !(machine->more_misses = calloc(1, sizeof(*machine->more_misses))))
++        return false;
++    struct SaturnMoreMisses *more = machine->more_misses;
++    const unsigned c = cpu != &machine->cpu[SATURN_MASTER];
++    uint32_t slot = (pc * UINT32_C(2654435761) ^ source * UINT32_C(40503) ^ (uint32_t)reason) & (MORE_MISS_INDEX - 1);
++    for (uint32_t at; (at = more->index[c][slot]) != 0; slot = (slot + 1) & (MORE_MISS_INDEX - 1)) {
++        SaturnNativeMiss *row = &more->rows[c][at - 1];
++        if (row->target_pc == pc && row->source_pc == source && row->reason == reason) {
++            ++row->hits;
++            return true;
++        }
++    }
++    if (more->count[c] == SATURN_NATIVE_MISS_MORE)
++        return false;
++    more->rows[c][more->count[c]] = (SaturnNativeMiss){pc, source, reason, machine->frames, 1};
++    more->index[c][slot] = ++more->count[c];
++    return true;
++}
++
+ static void use_function_fallback(SaturnCpu *cpu, uint32_t pc,
+                                   SaturnNativeMissReason reason, uint32_t source)
+ {
+@@ -1675,7 +1711,7 @@ static void use_function_fallback(SaturnCpu *cpu, uint32_t pc,
+     else if (row < SATURN_NATIVE_MISS_ROWS) {
+         stats->misses[row] = (SaturnNativeMiss){pc, source, reason, cpu->machine->frames, 1};
+         ++stats->miss_count;
+-    } else
++    } else if (!record_more_miss(cpu, pc, source, reason))
+         ++stats->miss_overflow;
+     ++stats->fallback_episodes;
+     stats->in_fallback = true;
+@@ -2243,6 +2279,12 @@ bool saturn_machine_write_execution_map(const SaturnMachine *machine, FILE *outp
+ 
+ bool saturn_machine_capture_code_image(SaturnMachine *machine, uint32_t entry, uint32_t base,
+                                       size_t size, uint8_t *bytes, bool *captured)
++{
++    return saturn_machine_capture_code_image_after(machine, entry, base, size, bytes, captured, 0);
++}
++
++bool saturn_machine_capture_code_image_after(SaturnMachine *machine, uint32_t entry, uint32_t base,
++                                            size_t size, uint8_t *bytes, bool *captured, uint64_t not_before)
+ {
+ #if SATURNLLR_DEBUG_RINGS
+     const bool low=base>=0x00200000 && base<0x00300000;
+@@ -2254,15 +2296,31 @@ bool saturn_machine_capture_code_image(SaturnMachine *machine, uint32_t entry, u
+     SaturnExecutionMap *map=machine->execution;
+     const unsigned i=map->image_count++;
+     map->images[i].entry=entry;map->images[i].base=base;map->images[i].size=size;
+-    map->images[i].bytes=bytes;map->images[i].captured=captured;
++    map->images[i].bytes=bytes;map->images[i].captured=captured;map->images[i].not_before=not_before;
+     *captured=false;
+     return true;
+ #else
+-    (void)machine;(void)entry;(void)base;(void)size;(void)bytes;(void)captured;
++    (void)machine;(void)entry;(void)base;(void)size;(void)bytes;(void)captured;(void)not_before;
+     return false;
+ #endif
+ }
+ 
++size_t saturn_machine_more_misses(const SaturnMachine *machine, unsigned cpu, const SaturnNativeMiss **rows)
++{
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (machine && cpu < 2 && rows && machine->more_misses) {
++        *rows = machine->more_misses->rows[cpu];
++        return machine->more_misses->count[cpu];
++    }
++#else
++    (void)machine;
++    (void)cpu;
++#endif
++    if (rows)
++        *rows = NULL;
++    return 0;
++}
++
+ unsigned saturn_machine_last_cpu(const SaturnMachine *machine)
+ {
+     return machine->last_cpu;
+@@ -2792,6 +2850,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     const Sh2FunctionCode *const *const function_code = machine->functions.code;
+     const size_t function_count = machine->functions.count;
+     uint8_t *const function_binding = machine->functions.binding;
++    struct SaturnMoreMisses *const more_misses = machine->more_misses;
+     const SaturnFunctionHandoff *const function_handoffs = machine->functions.handoffs;
+     const size_t function_handoff_count = machine->functions.handoff_count;
+ #endif
+@@ -2836,6 +2895,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     machine->functions.code = function_code;
+     machine->functions.count = function_count;
+     machine->functions.binding = function_binding;
++    machine->more_misses = more_misses;
+     machine->functions.handoffs = function_handoffs;
+     machine->functions.handoff_count = function_handoff_count;
+     if (state->binding_count)
+@@ -3014,6 +3074,7 @@ static const char *relocate_state(SaturnMachine *image, const SaturnMachine *liv
+     image->functions.code = live->functions.code;
+     image->functions.count = live->functions.count;
+     image->functions.binding = live->functions.binding;
++    image->more_misses = live->more_misses;
+     image->functions.handoffs = live->functions.handoffs;
+     image->functions.handoff_count = live->functions.handoff_count;
+ #endif
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index fa42443..bac7853 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -52,7 +52,7 @@ typedef enum {
+     SATURN_MISS_MODULE_MISMATCH, SATURN_MISS_UNIMPLEMENTED, SATURN_MISS_CODE_WRITE,
+     SATURN_MISS_SOUND_CPU
+ } SaturnNativeMissReason;
+-enum { SATURN_NATIVE_MISS_ROWS = 32 };
++enum { SATURN_NATIVE_MISS_ROWS = 512 };   /* room for the late hot places after the boot's one-off misses */
+ typedef struct {
+     uint32_t target_pc, source_pc;
+     SaturnNativeMissReason reason;
+@@ -68,6 +68,11 @@ typedef struct {
+     uint64_t hle_wait_steps;
+ } SaturnCpuStats;
+ 
++/* The places past the table above, kept apart so these stats stay small to copy: every one up to SATURN_NATIVE_MISS_MORE per CPU
++   (beyond, only miss_overflow counts them). Rows of a CPU (0 master, 1 slave) in their first-seen order; valid until the next step. */
++enum { SATURN_NATIVE_MISS_MORE = 16384 };
++size_t saturn_machine_more_misses(const SaturnMachine *, unsigned cpu, const SaturnNativeMiss **rows);
++
+ typedef struct {
+     uint64_t native_steps, interpreted_steps;
+     uint32_t word;
+@@ -188,6 +193,10 @@ const uint8_t *saturn_machine_low_ram(const SaturnMachine *machine, size_t *byte
+    Caller owns the output buffer and captured flag until the machine stops. */
+ bool saturn_machine_capture_code_image(SaturnMachine *, uint32_t entry, uint32_t base,
+                                       size_t size, uint8_t *bytes, bool *captured);
++/* The same, taken at the entry's first reach on or after a given field: the code a game loads later over an earlier image at the same
++   place, or rewrites in place. */
++bool saturn_machine_capture_code_image_after(SaturnMachine *, uint32_t entry, uint32_t base,
++                                            size_t size, uint8_t *bytes, bool *captured, uint64_t not_before);
+ const uint8_t *saturn_machine_vdp1_ram(const SaturnMachine *machine, size_t *bytes,
+                                       uint32_t *command_offset);
+ const uint8_t *saturn_machine_vdp1_framebuffers(const SaturnMachine *machine, size_t *bytes,
+diff --git a/runner/bios.c b/runner/bios.c
+index 40bfce6..f731d6a 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -87,6 +87,12 @@ extern const struct SaturnScuDspCatalog saturn_scu_dsp_catalog;
+ #else
+ #define SATURN_LLE "0"
+ #endif
++#ifdef SATURNLLR_EXTERNAL_HOST
++/* A host of its own (a player shell) takes the machine once the runner has set it up: BIOS, native code, sound and DSP
++ * programs, disc and battery. It drives the frames through the machine API and returns the exit code. */
++bool saturn_external_host_requested(void);
++int saturn_external_host(SaturnMachine *machine, const char *battery_path);
++#endif
+ static const char saturn_build_quality[] = "SATURNLLR_BUILD_V1|profile=" SATURNLLR_BUILD_PROFILE_NAME
+     "|rings=" SATURN_STRINGIFY(SATURNLLR_DEBUG_RINGS) "|optimized=" SATURN_OPTIMIZED
+     "|ndebug=" SATURN_NDEBUG "|qa_stop=" SATURN_QA_STOP "|lle=" SATURN_LLE "|END";
+@@ -491,6 +497,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+         const char *path;
+         uint8_t *bytes;
+         bool captured;
++        uint64_t not_before;
+     } code_images[16] = {0};
+     unsigned code_image_count=0;
+     SaturnPerfWindow perf_window = {0};
+@@ -641,8 +648,22 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             times_path = argv[++i];
+         else if (strcmp(argv[i], "--perf") == 0 && !perf_path && i + 1 < argc)
+             perf_path = argv[++i];
+-        else if (strcmp(argv[i], "--capture-code-image") == 0 && code_image_count<16 && i+1<argc) {
++        else if ((strcmp(argv[i], "--capture-code-image") == 0 || strcmp(argv[i], "--capture-code-image-after") == 0) &&
++                 code_image_count<16 && i+1<argc) {
++            /* --capture-code-image-after field:entry:base:size:new-file takes the image at the entry's first reach on or after
++               that field. */
+             const char *part=argv[++i];
++            if (argv[i-1][strlen("--capture-code-image")]) {
++                char *end;
++                errno=0;
++                const unsigned long long field=strtoull(part,&end,0);
++                if (errno || end==part || *end!=':') {
++                    fputs("Expected field:entry:base:size:new-file for a later code image\n",stderr);
++                    return 2;
++                }
++                code_images[code_image_count].not_before=field;
++                part=end+1;
++            }
+             uint32_t values[3];
+             for (unsigned v=0;v<3;++v) {
+                 char *end;
+@@ -1023,8 +1044,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     saturn_machine_set_video_target(machine, fit_width, fit_height);
+     for (unsigned c=0;c<code_image_count;++c) {
+         code_images[c].bytes=malloc(code_images[c].size);
+-        if (!saturn_machine_capture_code_image(machine,code_images[c].entry,code_images[c].base,
+-                code_images[c].size,code_images[c].bytes,&code_images[c].captured)) {
++        if (!saturn_machine_capture_code_image_after(machine,code_images[c].entry,code_images[c].base,
++                code_images[c].size,code_images[c].bytes,&code_images[c].captured,code_images[c].not_before)) {
+             fputs("Invalid code image preparation span\n",stderr);
+             for (unsigned image=0;image<=c;++image) free(code_images[image].bytes);
+             saturn_machine_destroy(machine);
+@@ -1121,6 +1142,15 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     }
+     if (pad_ok && (pad_replay_path || pad_record_path))
+         saturn_machine_set_pad_poll(machine, saturn_pad_replay_poll, &pad_replay);
++#ifdef SATURNLLR_EXTERNAL_HOST
++    if (result == SH2_STEP_OK && saturn_external_host_requested()) {
++        const int code = saturn_external_host(machine, battery_path);
++        saturn_machine_destroy(machine);
++        saturn_cue_close(disc);
++        free(bytes);
++        return code;
++    }
++#endif
+     printf("reset pc=%08" PRIx32 " sp=%08" PRIx32 " sr=%08" PRIx32 "\n",
+            state->pc, state->r[15], state->sr);
+     unsigned pulse[2] = {0};
+@@ -1387,8 +1417,10 @@ review_finished:
+         const SaturnCpuStats *s = sh2_stats[i];
+         printf("native_episodes processor=%s episodes=%" PRIu64 " rebound=%" PRIu64 " in_fallback=%u overflow=%" PRIu64 "\n",
+                processors[i], s->fallback_episodes, s->native_rebounds, s->in_fallback, s->miss_overflow);
+-        for (unsigned j = 0; j < s->miss_count; ++j) {
+-            const SaturnNativeMiss *m = &s->misses[j];
++        const SaturnNativeMiss *more;
++        const size_t more_count = saturn_machine_more_misses(machine, i, &more);
++        for (size_t j = 0; j < s->miss_count + more_count; ++j) {
++            const SaturnNativeMiss *m = j < s->miss_count ? &s->misses[j] : &more[j - s->miss_count];
+             printf("native_miss processor=%s target=%08x source=%08x reason=%s first_field=%" PRIu64 " hits=%" PRIu64 "\n",
+                    processors[i], m->target_pc, m->source_pc, miss_reasons[m->reason], m->first_field, m->hits);
+         }

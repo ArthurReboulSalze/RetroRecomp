@@ -108,7 +108,7 @@ class ProjectTests(unittest.TestCase):
 
     def _licensed_engine(self) -> Path:
         engine = self.root / 'engine'
-        for name in ('THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
+        for name in ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
                      'external/m68k-recomp-core/LICENSE', 'external/m68k-recomp-core/LICENSE-SCOPE.md', 'external/m68k-recomp-core/LICENSES/a.txt',
                      'external/shared-cores/x/LICENSE', 'external/shared-cores/x/LICENSE-SCOPE.md', 'external/shared-cores/x/licenses/b',
                      'external/musashi/readme.txt'):
@@ -120,7 +120,7 @@ class ProjectTests(unittest.TestCase):
         engine = self._licensed_engine()
         host = saturn_build.stage_host(self.root / 'project', 'cd' * 32, engine, 'GAME')
         notices = (host / 'notices.txt').read_text(encoding='utf-8')
-        for name in ('external/m68k-recomp-core/LICENSES/a.txt', 'external/shared-cores/x/licenses/b', 'external/musashi/readme.txt'):
+        for name in ('LICENSE', 'LICENSING.md', 'external/m68k-recomp-core/LICENSES/a.txt', 'external/shared-cores/x/licenses/b', 'external/musashi/readme.txt'):
             self.assertIn(f'terms of {name}', notices)
         config = (host / 'saturn_game_config.h').read_text(encoding='utf-8')
         self.assertIn('#define RR_SATURN_GAME_NAME "GAME"', config)

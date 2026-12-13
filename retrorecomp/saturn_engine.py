@@ -5,7 +5,8 @@ this repository. A conversion uses a staged copy:
 
 * exported at the pinned commit with `git archive` (each submodule at the commit the tree records), so local edits in the checkout never
   reach a game;
-* with our patch series applied (`native/saturn_machine/patches`: the engine's and its SH-2 core's, each generated from the tested tree);
+* with our patch series applied (`native/saturn_machine/patches`, in order: 01 to 03 and 05 are offered to the engine's author as pull
+  requests and go away once merged, 04 is what only this converter needs);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
 
@@ -23,12 +24,13 @@ from pathlib import Path
 
 from .paths import ROOT
 
-# The engine's commit our patches apply to (its title checkout pins the same).
-ENGINE_COMMIT = 'cc19d945637607b67f43f7e60037c39585daa534'
+# The engine's commit our patches apply to.
+ENGINE_COMMIT = '41a0fde992de04996928890b653ded23bf1f0d58'
 ENGINE_URL = 'https://github.com/mstan/saturnllr.git'
 PATCHES = ROOT / 'native' / 'saturn_machine' / 'patches'
-# (patch file, the folder of the staged tree it applies to)
-SERIES = (('engine.patch', ''), ('sh2-core.patch', 'external/sh2-recomp-core'))
+# (patch file, the folder of the staged tree it applies to). Upstream: 01 saturnllr#10, 02 saturnllr#11, 03 saturnllr#15, 05 sh2-recomp-core#7.
+SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-state.patch', ''), ('04-converter.patch', ''),
+          ('05-sh2-core-word-lanes.patch', 'external/sh2-recomp-core'))
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))
@@ -36,8 +38,6 @@ ADAPTATIONS = (
     ('tools/build_title.py', (
         # Our build folders live in the converter's data folder, which may be on the system drive.
         ("    if args.build.drive.lower() == 'c:':\n        raise ValueError('Build output must stay off the system drive')\n", ''),
-        # The core budget bounds the jobs (core_budget.compile_jobs), not a fixed three.
-        ("    if args.jobs < 1 or args.jobs > 3:\n", "    if args.jobs < 1:\n"),
         # The revisions come from the converter: a staged copy is not a git repository.
         ("    p.add_argument('--shader-compiler',type=Path)\n",
          "    p.add_argument('--shader-compiler',type=Path)\n"
@@ -50,7 +50,7 @@ ADAPTATIONS = (
          "                                            'rev-parse','HEAD'],text=True).strip()}\n",
          "             'core':args.rr_core_id}\n"),
         # Our toolchain's own configure values (the static runtime, no link timestamp), and the revisions the title records.
-        ("               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT=direct']\n",
+        ("               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT='+('firmware' if firmware else 'direct')]\n",
          "               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT=direct', *args.rr_configure,\n"
          "               '-DRR_SATURN_engine_COMMIT='+args.rr_engine_id, '-DRR_SATURN_source_COMMIT='+digest(args.title_root/'title.json'),\n"
          "               '-DRR_SATURN_ui_COMMIT=none']\n"),
@@ -79,7 +79,7 @@ ADAPTATIONS = (
          "'sound_ranges':data['prepare']['sound_ranges'],"),
         ("    capture_keys=('schema','bios','disc','tracks','frames','engine')\n",
          "    capture_keys=('schema','bios','disc','tracks','frames','engine','sound_ranges')\n"),
-        # A capture module may be taken from a given field on (`after_field`, engine.patch's --capture-code-image-after): the code a
+        # A capture module may be taken from a given field on (`after_field`, 04-converter.patch's --capture-code-image-after): the code a
         # game loads later over an earlier image, or rewrites in place (saturn_title.overlay_modules). Each capture carries its option.
         ("            capture_images.append((path,spec))\n",
          "            capture_images.append((path,('--capture-code-image-after',hex(item['after_field'])+':'+spec)"
@@ -107,7 +107,7 @@ ADAPTATIONS = (
 # The licence files of the parts compiled into a game, read from the staged engine at its pinned revision (the full terms go into the
 # game's notices; none is copied into this repository). Globs below the staged tree, in this order; a pattern that finds nothing is an
 # error, so that a moved file never drops a notice silently.
-LICENCE_FILES = ('THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
+LICENCE_FILES = ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
                  'external/m68k-recomp-core/LICENSE', 'external/m68k-recomp-core/LICENSE-SCOPE.md', 'external/m68k-recomp-core/LICENSES/*',
                  'external/shared-cores/*/LICENSE', 'external/shared-cores/*/LICENSE-SCOPE.md', 'external/shared-cores/*/[Ll][Ii][Cc][Ee][Nn][Ss][Ee][Ss]/*',
                  'external/musashi/readme.txt')

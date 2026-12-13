@@ -1,0 +1,122 @@
+diff --git a/include/sh2_recomp/sh7604_system.h b/include/sh2_recomp/sh7604_system.h
+index 0a370cb..3836bd3 100644
+--- a/include/sh2_recomp/sh7604_system.h
++++ b/include/sh2_recomp/sh7604_system.h
+@@ -35,11 +35,19 @@ typedef enum {
+ } Sh7604WatchdogEvent;
+ 
+ typedef enum {
+-    SH7604_SYSTEM_UNMAPPED,
++    SH7604_SYSTEM_UNMAPPED, /* No register is mapped at this address. */
+     SH7604_SYSTEM_WRITTEN,
+-    SH7604_SYSTEM_CACHE_PURGE
++    SH7604_SYSTEM_CACHE_PURGE,
++    /* An implemented register refused the value; nothing was written. */
++    SH7604_SYSTEM_REJECTED
+ } Sh7604SystemWrite;
+ 
++/* One byte lane of a word access to the 8-bit on-chip module area. */
++typedef struct {
++    uint32_t address;
++    uint8_t value;
++} Sh7604SystemLane;
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+@@ -53,10 +61,23 @@ bool sh7604_system_read(const Sh7604System *system, uint32_t address,
+                         unsigned size, uint32_t *value);
+ 
+ /* Apply operating-mode changes and clear cache validity and replacement
+- * state when the result requests a purge. CP itself reads as zero. */
++ * state when the result requests a purge. CP itself reads as zero.
++ * SH7604_SYSTEM_REJECTED means an implemented register refused the value and
++ * nothing was written; SH7604_SYSTEM_UNMAPPED means no register is mapped. */
+ Sh7604SystemWrite sh7604_system_write(Sh7604System *system, uint32_t address,
+                                      unsigned size, uint32_t value);
+ 
++/* Split an aligned word access into the two byte lanes the bus carries it as:
++ * the even address takes bits 15-8 and the odd one bits 7-0, the big-endian
++ * lane order of every other SH-2 data access. False outside the 8-bit on-chip
++ * module area (0xFFFFFE00-0xFFFFFEFF) or on an unaligned address. The 8-bit
++ * modules have one byte register per address, and the manual does not specify
++ * the word behavior of every register in this area, so the library fixes this
++ * lane order for every consumer; a data word of zero does not distinguish the
++ * even-high from the even-low interpretation, so consumers pinning the order
++ * must use nonzero bytes. */
++bool sh7604_system_word_lanes(uint32_t address, uint16_t value, Sh7604SystemLane lanes[2]);
++
+ #ifdef __cplusplus
+ }
+ #endif
+diff --git a/src/sh7604_system.c b/src/sh7604_system.c
+index 3fa223a..257bf75 100644
+--- a/src/sh7604_system.c
++++ b/src/sh7604_system.c
+@@ -225,9 +225,12 @@ Sh7604SystemWrite sh7604_system_write(Sh7604System *system, uint32_t address,
+         system->serial_baud = (uint8_t)value;
+         return SH7604_SYSTEM_WRITTEN;
+     case SH7604_SERIAL_CONTROL:
+-        /* The machine has no serial interrupt source wired yet. */
++        /* Transmit with the serial interrupts enabled is refused while no
++           serial interrupt source is wired: the register is implemented, so
++           the access is rejected rather than unmapped, and nothing is
++           written. */
+         if ((value & SERIAL_TE) && (value & (SERIAL_TIE | SERIAL_TEIE)))
+-            return SH7604_SYSTEM_UNMAPPED;
++            return SH7604_SYSTEM_REJECTED;
+         system->serial_control = (uint8_t)value;
+         if (!(value & SERIAL_TE)) {
+             system->serial_deadline = 0;
+@@ -256,3 +259,14 @@ Sh7604SystemWrite sh7604_system_write(Sh7604System *system, uint32_t address,
+         return SH7604_SYSTEM_UNMAPPED;
+     }
+ }
++
++bool sh7604_system_word_lanes(uint32_t address, uint16_t value, Sh7604SystemLane lanes[2])
++{
++    if ((address & 1) || address - UINT32_C(0xFFFFFE00) >= 0x100)
++        return false;
++    lanes[0].address = address;
++    lanes[0].value = (uint8_t)(value >> 8);
++    lanes[1].address = address + 1;
++    lanes[1].value = (uint8_t)value;
++    return true;
++}
+diff --git a/tests/sh7604_system_test.c b/tests/sh7604_system_test.c
+index 2c20256..4df2cd6 100644
+--- a/tests/sh7604_system_test.c
++++ b/tests/sh7604_system_test.c
+@@ -56,6 +56,32 @@ int main(void)
+     assert(sh7604_system_read(&system, SH7604_INTERRUPT_CONTROL, 2, &value) && value == 0x8101);
+     assert(sh7604_system_write(&system, 0xfffffe68, 2, 0xffff) == SH7604_SYSTEM_WRITTEN);
+     assert(sh7604_system_read(&system, 0xfffffe68, 2, &value) && value == 0x7f00);
++    /* An aligned word in the 8-bit on-chip module area is two byte lanes, the
++       even address carrying the high byte; odd and outside addresses have none. */
++    Sh7604SystemLane lanes[2];
++    assert(sh7604_system_word_lanes(SH7604_SERIAL_CONTROL, 0x1234, lanes));
++    assert(lanes[0].address == SH7604_SERIAL_CONTROL && lanes[0].value == 0x12);
++    assert(lanes[1].address == SH7604_SERIAL_TX && lanes[1].value == 0x34);
++    assert(!sh7604_system_word_lanes(SH7604_SERIAL_MODE + 1, 0x1234, lanes));
++    assert(!sh7604_system_word_lanes(SH7604_SERIAL_MODE - 2, 0x1234, lanes));
++    assert(!sh7604_system_word_lanes(0xffffff00, 0x1234, lanes));
++    /* The nonzero lanes land in two different registers, which tells the
++       even-high lane order apart from the even-low one. */
++    assert(sh7604_system_word_lanes(SH7604_SERIAL_MODE, 0x1234, lanes));
++    assert(sh7604_system_write(&system, lanes[0].address, 1, lanes[0].value) == SH7604_SYSTEM_WRITTEN);
++    assert(sh7604_system_write(&system, lanes[1].address, 1, lanes[1].value) == SH7604_SYSTEM_WRITTEN);
++    assert(sh7604_system_read(&system, SH7604_SERIAL_MODE, 1, &value) && value == 0x12);
++    assert(sh7604_system_read(&system, SH7604_SERIAL_BAUD, 1, &value) && value == 0x34);
++    /* The register layer still maps only single bytes in this area; the word
++       split stays the consumer's job. */
++    assert(sh7604_system_write(&system, SH7604_SERIAL_MODE, 2, 0x1234) == SH7604_SYSTEM_UNMAPPED);
++    /* The serial control register refuses transmit with its serial interrupts
++       enabled while no serial interrupt source is wired: an implemented access
++       is rejected rather than unmapped, and leaves the register unchanged. */
++    assert(sh7604_system_write(&system, SH7604_SERIAL_CONTROL, 1, 0xa0) == SH7604_SYSTEM_REJECTED);
++    assert(sh7604_system_write(&system, SH7604_SERIAL_CONTROL, 1, 0x24) == SH7604_SYSTEM_REJECTED);
++    assert(sh7604_system_read(&system, SH7604_SERIAL_CONTROL, 1, &value) && value == 0x20);
++    assert(sh7604_system_write(&system, 0xfffffe06, 1, 0x5a) == SH7604_SYSTEM_UNMAPPED);
+     sh7604_system_power_on(&system);
+     assert(sh7604_system_read(&system, SH7604_INTERRUPT_PRIORITY_A, 2, &value) && value == 0);
+     assert(sh7604_system_read(&system, SH7604_CACHE_CONTROL, 1, &value) && value == 0);
