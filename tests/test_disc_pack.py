@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+import struct
 import sys
 import tempfile
 import unittest
@@ -184,13 +185,34 @@ class DiscPackTests(unittest.TestCase):
         self.assertEqual(self.all_sectors(path), [image(0, 20), image(40, 12, mode=0), image(90, 5, mode=0)])
 
 
-@unittest.skipUnless(disc_pack.zstd, 'this Python has no compression.zstd')
+class ZstdChoiceTests(unittest.TestCase):
+    setUp, keep = DiscPackTests.setUp, DiscPackTests.keep
+
+    def test_a_library_that_is_absent_or_of_another_release_is_not_taken(self):
+        self.assertIsNone(disc_pack._library_zstd(['rr-no-such-library.so']))
+
+    def test_a_game_packed_without_zstd_says_so(self):
+        disc, lines = self.keep(mixed(self.folder)), []
+        with mock.patch.object(disc_pack, 'can_compress', return_value=False):
+            held = disc_pack.write_for_game([disc], self.folder / 'out.pack', lines.append)
+        self.assertEqual(held.version, disc_pack.VERSION)
+        self.assertTrue(any('uncompressed' in line and '1.5.7' in line for line in lines), lines)
+
+
+@unittest.skipUnless(disc_pack.can_compress(), 'neither this Python nor a libzstd of the pinned release compresses')
 class CompressedPackTests(unittest.TestCase):
     setUp, keep, all_sectors = DiscPackTests.setUp, DiscPackTests.keep, DiscPackTests.all_sectors
 
     def both(self, *discs):
         raw, small = self.folder / 'raw.pack', self.folder / 'small.pack'
         return raw, disc_pack.write(discs, raw), small, disc_pack.write(discs, small, compress=True)
+
+    def test_the_pinned_release_gives_the_pinned_bytes(self):
+        """The same frame from Python 3.14's module (Windows) and from a libzstd loaded by ctypes (the Linux converter, 3.13): the hashes were taken on Windows."""
+        block = b''.join(hashlib.sha256(struct.pack('<I', n // 7)).digest()[:16] + bytes([n % 5]) * 48 for n in range(292))
+        held = disc_pack.zstd.compress(block, level=disc_pack.ZSTD_LEVEL)
+        self.assertEqual(hashlib.sha256(held).hexdigest(), '4837faaf4fb597c36a620540a75ec5625159ba4c3b550112cd91f46ba61d6cab')
+        self.assertEqual(disc_pack.zstd.decompress(held), block)
 
     def test_this_python_compresses_with_the_pinned_release(self):
         self.assertTrue(disc_pack.can_compress(), 'disc_pack.ZSTD_VERSION is not the zstd of the Python that builds Retro-Recomp')

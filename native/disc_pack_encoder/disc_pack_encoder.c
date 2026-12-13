@@ -22,6 +22,42 @@
 #include <io.h>
 #endif
 
+/* A frame must not depend on the system that makes it, and libm's answers do (Windows and glibc differ in the last bit). libFLAC calls two of its functions whose
+ * results can differ, cosf (its windows) and log (its estimate of an order): the linker takes these instead, made of +, -, *, / and frexp alone, which give the
+ * same bits everywhere. A small inaccuracy could only cost a few bytes: every frame is decoded and compared. */
+float cosf(float x);
+double log(double x);
+double frexp(double x, int *exponent);
+
+float cosf(float x)
+{
+    const double turn = 6.283185307179586;
+    double r = x;
+    while (r > turn / 2) r -= turn;             /* the windows stay within 0 and four turns */
+    while (r < -turn / 2) r += turn;
+    const double square = r * r;
+    double term = 1, sum = 1;
+    for (int n = 1; n <= 16; n++) {
+        term *= -square / ((2 * n - 1) * (2 * n));
+        sum += term;
+    }
+    return (float)sum;
+}
+
+double log(double x)                            /* x > 0 and finite, as libFLAC asks it */
+{
+    int exponent;
+    double m = frexp(x, &exponent);             /* exact: 0.5 <= m < 1 */
+    if (m < 0.7071067811865476) { m *= 2; exponent--; }
+    const double t = (m - 1) / (m + 1), square = t * t;
+    double power = t, sum = 0;
+    for (int k = 1; k < 30; k += 2) {
+        sum += power / k;
+        power *= square;
+    }
+    return 2 * sum + exponent * 0.6931471805599453;
+}
+
 enum { MOST = 8 * 2352 };
 static uint8_t in[MOST], out[4 * MOST];
 static FLAC__int32 samples[MOST / 2];
