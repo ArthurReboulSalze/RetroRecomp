@@ -21,6 +21,7 @@ others use the same resource id in their converter).
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import io
 import itertools
@@ -31,6 +32,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import zipfile
 
 from . import packing, recovered
@@ -61,16 +63,33 @@ STANDARD_SIZES = tuple(1 << bits for bits in range(13, 23)) + (48 * 1024,)
 
 
 class CannotGiveBack(ValueError):
-    """Why this export does not give its original back, when the player can be told: `key` is the sentence (i18n)."""
+    """Why this export does not give its original back, when the player can be told: `key` is the sentence (i18n), `values`
+    what it names. `lasting` when another try would end the same way, so the original's folder is to be asked for."""
 
-    def __init__(self, key: str):
+    def __init__(self, key: str, **values):
         super().__init__(key)
-        self.key = key
+        self.key, self.values = key, values
+
+    @property
+    def lasting(self) -> bool:
+        return self.key in ('rom_export_old', 'rom_export_audio')
 
 
-def _room(directory: Path, size: int) -> None:
-    if shutil.disk_usage(directory).free < size + SPARE:
-        raise CannotGiveBack('rom_export_room')
+def _no_room(size: int) -> CannotGiveBack:
+    return CannotGiveBack('rom_export_room', size=(size >> 20) + 1, folder=tempfile.gettempdir())
+
+
+def _full(error: OSError) -> bool:
+    return error.errno == errno.ENOSPC or getattr(error, 'winerror', None) in (39, 112)     # ERROR_(HANDLE_)DISK_FULL
+
+
+def _room(directory: Path, size: int, spare: int = SPARE) -> None:
+    if shutil.disk_usage(directory).free < size + spare:
+        raise _no_room(size + spare)
+
+
+# One take-back at a time: several discs checked against the same free space, then copied together, would fill the disk.
+_TAKING = threading.Lock()
 
 
 def supports(system: str) -> bool:
@@ -96,9 +115,12 @@ def _unpack(executable: Path, scratch: Path) -> bytes:
         done = subprocess.run([str(tool), '-d', '-q', '-o', str(target), str(executable)], capture_output=True,
                               timeout=packing.upx_timeout(executable), creationflags=flags)
     finally:
-        if private is not None:
-            private.unlink(missing_ok=True)
-    return (target if done.returncode == 0 and target.is_file() else executable).read_bytes()
+        if private is not None:                                    # packing._linux_tool gives a private folder
+            shutil.rmtree(private, ignore_errors=True)
+    if done.returncode == 0 and target.is_file():
+        return target.read_bytes()
+    _room(scratch, 8 * executable.stat().st_size, spare=32 << 20)    # an unpacking that failed for want of room says so
+    return executable.read_bytes()
 
 
 def _pe_resources(data: bytes) -> dict:
@@ -230,7 +252,7 @@ def _from_array(data: bytes, family: str, size: int | None, identity: str) -> by
 
 def _program(executable: Path) -> tuple[bytes, dict]:
     """(the unpacked program, its resources)."""
-    with tempfile.TemporaryDirectory(prefix='rr-unpack-') as folder:
+    with tempfile.TemporaryDirectory(prefix='rr-unpack-', ignore_cleanup_errors=True) as folder:
         data = _unpack(executable, Path(folder))
     return data, {**_elf_resources(data), **_pe_resources(data)}
 
@@ -248,7 +270,13 @@ def recover(executable, system: str, identity: str, *, size: int | None = None) 
                 return found
         family = ARRAYS.get(system)
         return _from_array(data, family, size, identity) if family else None
-    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError):
+    except CannotGiveBack:
+        raise
+    except OSError as error:
+        if _full(error):
+            raise _no_room(executable.stat().st_size) from None
+        return None
+    except (RuntimeError, subprocess.SubprocessError, ValueError):
         return None
 
 
@@ -653,20 +681,56 @@ READERS = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a120
            'cdi': _cdi_files, 'x68': _x68_files}
 
 
+def _quick(game, report: dict) -> bool:
+    """What the export and its report tell without taking anything: the lookup asks this for every game, and the original is
+    taken once, when the game is converted (a whole collection of discs is not copied twice, with nothing to show)."""
+    from . import cover_apply, disc_pack
+    executable = Path(game.executable)
+    if not executable.is_file():
+        return False
+    size = executable.stat().st_size
+    rom = report.get('rom') or {}
+    if game.system in ('amiga', 'a1200'):
+        if rom.get('sha256') != game.identity:
+            return False
+        if not isinstance(report.get('recovery'), dict):
+            raise CannotGiveBack('rom_export_old')
+    if game.system == 'cdi':
+        pack = disc_pack.find(executable)
+        if pack is None or len(pack.discs) != 1:
+            return False
+        if any(codec not in (disc_pack.STORED, disc_pack.ZSTD) for codec, _, _ in pack.blocks):
+            raise CannotGiveBack('rom_export_audio')
+        need = sum(track.sectors * track.sector_bytes for track in pack.discs[0][0])
+    elif game.system in ('psx', 'pcecd'):
+        held = cover_apply.held_disc(executable)
+        if held is None or held.kind != game.system or size > MAX_DISC_EXECUTABLE:
+            return False
+        if game.system == 'pcecd' and rom.get('format') == 'cue' and not isinstance(report.get('recovery'), dict):
+            raise CannotGiveBack('rom_export_old')
+        need = size
+    else:
+        if size > MAX_EXECUTABLE:
+            return False
+        need = size
+    # A disc is copied whole; a cartridge or a few floppies ask for little, and are not refused on a nearly full disk.
+    _room(Path(tempfile.gettempdir()), need, SPARE if game.system in ('psx', 'pcecd', 'cdi') else 32 << 20)
+    return True
+
+
 def available(game, explain=None) -> bool:
-    """Whether the game's own executable gives its original back (takes it into a scratch folder, then forgets it). `explain`
-    is given the sentence's key when the export cannot and the player can be told why."""
+    """Whether to ask the game's own executable for its original. `explain` is given the CannotGiveBack when it cannot and the
+    player can be told why. The proof itself is write's: what fails there is said then, and the folder asked for next time."""
     if not supports(game.system):
         return False
-    with tempfile.TemporaryDirectory(prefix='rr-rom-') as folder:
-        try:
-            return write(game, folder) is not None
-        except CannotGiveBack as why:
-            if explain is not None:
-                explain(why.key)
-            return False
-        finally:
-            recovered.forget(folder)
+    try:
+        return _quick(game, _report(game))
+    except CannotGiveBack as why:
+        if explain is not None:
+            explain(why)
+        return False
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, IndexError, struct.error):
+        return False
 
 
 def write(game, directory) -> Path | None:
@@ -674,19 +738,24 @@ def write(game, directory) -> Path | None:
     `recovered.forget`): the file a conversion reads, or None. CannotGiveBack when there is a reason to tell."""
     report = _report(game)
     directory = Path(directory)
-    try:
-        reader = READERS.get(game.system)
-        if reader is not None:
-            return reader(game, report, directory)
-        data = recover(game.executable, game.system, game.identity, size=_size(report))
-        if data is None:
-            return _msx_disks(game, report, directory) if game.system == 'msx2plus' else None
-        target = directory / file_name(game, report)
-        target.write_bytes(data)
-        if game.system == 'cpc':
-            _start_file(report, target)
-        return target
-    except CannotGiveBack:
-        raise
-    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, IndexError, struct.error):
-        return None
+    with _TAKING:
+        try:
+            reader = READERS.get(game.system)
+            if reader is not None:
+                return reader(game, report, directory)
+            data = recover(game.executable, game.system, game.identity, size=_size(report))
+            if data is None:
+                return _msx_disks(game, report, directory) if game.system == 'msx2plus' else None
+            target = directory / file_name(game, report)
+            target.write_bytes(data)
+            if game.system == 'cpc':
+                _start_file(report, target)
+            return target
+        except CannotGiveBack:
+            raise
+        except OSError as error:
+            if _full(error):
+                raise _no_room(Path(game.executable).stat().st_size) from None
+            raise CannotGiveBack('rom_export_failed', reason=error.strerror or str(error)) from None
+        except (RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, IndexError, struct.error):
+            return None

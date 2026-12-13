@@ -244,8 +244,9 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | Philips CD-i | The disc, its sectors compressed | The disc digest, computed again | enough for a disc without CD audio; with it, the disc is asked for |
 | PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: new conversions only |
 
-A disc needs its size free on the scratch disk (plus 512 MB), checked first. When an export cannot give its original back (too
-old, CD audio, no room), the log says so and the file is asked for as before. Not covered: ZX Spectrum (the game embeds a machine
+The search only looks at what each export and its report say; the original is read once, when the game is converted, one at a
+time. A disc needs its size free in the temporary folder (plus 512 MB), checked first. When an export cannot give its original back
+(too old, CD audio, no room), the log says so and the file is asked for as before. Not covered: ZX Spectrum (the game embeds a machine
 image, not the file), arcade and Neo Geo.
 
 **Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000 and CD-i. The Amiga and Atari ST game stamps move

@@ -52,13 +52,17 @@ def retire_rebuilt(game, written: Path) -> bool:
         return False
 
 
-def keep_original_source(report_path: Path, source: str, original: dict | None = None) -> None:
+def keep_original_source(report_path: Path, source: str, original: dict | None = None, *, scratch=None) -> None:
     """A report of an original read back from the export names the player's own file, not the scratch copy that is gone, with
-    the name, size and format the earlier report recorded (`original`, its `rom`)."""
+    the name, size and format the earlier report recorded (`original`, its `rom`). With `scratch`, only a report that names a
+    file under it is touched: a conversion that failed late has written one and published nothing."""
     from .compiled_games import read_json
     from .library import atomic_json
     try:
         data = read_json(report_path)
+        if scratch is not None and not (recovered.under(data.get('source_rom'), scratch)
+                                        or recovered.under((data.get('rom') or {}).get('path'), scratch)):
+            return
         source = source or str((original or {}).get('path') or '')     # CD reports name it in `rom` alone
         data['source_rom'] = source
         rom = data.get('rom')
@@ -113,20 +117,30 @@ class ReconvertSide:
             if not isinstance(source, rom_from_export.Embedded):
                 return convert_from(game, source)
             import tempfile
-            with tempfile.TemporaryDirectory(prefix='rr-rom-') as folder:
+
+            def ask_its_folder_next_time():
+                failed = getattr(window, 'take_back_failed', None)
+                if failed is not None:
+                    failed.add((game.system, game.identity))
+            with tempfile.TemporaryDirectory(prefix='rr-rom-', ignore_cleanup_errors=True) as folder:
                 try:
                     try:
                         taken = rom_from_export.write(game, folder)
                     except rom_from_export.CannotGiveBack as why:
-                        raise ValueError(window.tr(why.key, title=game.title)) from None
+                        if why.lasting:
+                            ask_its_folder_next_time()
+                        raise ValueError(window.tr(why.key, title=game.title, **why.values)) from None
                     if taken is None:
-                        raise ValueError(window.tr('source_mismatch', title=game.title))
+                        ask_its_folder_next_time()
+                        raise ValueError(window.tr('rom_export_none', title=game.title))
+                    if window.cancel.is_set():
+                        return None
                     window.messages.put(('log', window.tr('rom_from_export', title=game.title)))
-                    return convert_from(game, taken, recovered_from_export=True)
+                    return convert_from(game, taken, scratch=folder)
                 finally:
                     recovered.forget(folder)
 
-        def convert_from(game, source, recovered_from_export=False):
+        def convert_from(game, source, scratch=None):
             from .queue_state import console_jobs
             from .batch import _convert_in_budget, _embedded_export_identity, reported_owner
             from .freshness import digest
@@ -136,7 +150,7 @@ class ReconvertSide:
             if item.error or item.sha256 != game.identity:
                 raise ValueError(window.tr('source_mismatch',title=game.title))
             # An original read back from the export lives only for this conversion: the game keeps its own source.
-            kept_source = game.source if recovered_from_export else str(source.resolve())
+            kept_source = game.source if scratch else str(source.resolve())
             game.source = kept_source
             window.compiled_inventory.remember(game)
             window.compiled_inventory.save()
@@ -163,14 +177,18 @@ class ReconvertSide:
             folder = target.parent/'datas/reports'/item.key
             folder.mkdir(parents=True,exist_ok=True)
             games_at_once=console_jobs(jobs,per_console,game.system)
-            result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
-                folder,target,[],lambda text:window.messages.put(('log',text)),
-                {**options,'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared})
+            try:
+                result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
+                    folder,target,[],lambda text:window.messages.put(('log',text)),
+                    {**options,'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared})
+            finally:
+                if scratch:             # published or not, no report keeps the scratch copy as the player's source
+                    keep_original_source(folder/'conversion-report.json', kept_source, report.get('rom'), scratch=scratch)
             with self.lock:
                 self.results.append({**result,'system':item.system,'sha256':item.sha256})
             window.messages.put(('reconverted',game.system,game.identity,result['status'],result.get('message','')))
             if result['status'] in ('success','current'):
-                if recovered_from_export:
+                if scratch:
                     keep_original_source(Path(result['report']), kept_source, report.get('rom'))
                 retire_rebuilt(game, Path(result['report']))
                 game = game_from_report(Path(result['report']),target.parent,source=kept_source)

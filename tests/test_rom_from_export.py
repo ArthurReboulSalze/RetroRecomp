@@ -2,9 +2,12 @@
 
 Each test builds a small PE or ELF that holds authored bytes the way an export holds a cartridge (a resource, a symbol, a C
 array with the cartridge's own marks), and checks that only bytes whose SHA-256 is the game's identity come back."""
+import errno
 import hashlib
 import io
 import json
+import os
+import queue
 import struct
 import tempfile
 import threading
@@ -14,12 +17,14 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import (amiga, amiga_conversion, atarist, cdi, disc_pack, msx_disk, pcecd_build, pcecd_conversion, pcecd_disc, psx, psx_disc, psx_pack,
+from retrorecomp import (amiga, batch, amiga_conversion, atarist, cdi, disc_pack, msx_disk, pcecd_build, pcecd_conversion, pcecd_disc, psx, psx_disc, psx_pack,
                          reconvert_run, recovered, rom_from_export as reader, x68000,
                          x68000_media)
 from test_amiga_lha import level0
 from test_amiga_whdload import hunk_file, slave_code
 import test_cdi_disc
+if os.name == 'nt':
+    import _winapi
 import test_pcecd_disc
 from test_psx_disc import SECTOR, raw_sector, user_sectors
 
@@ -278,7 +283,7 @@ class DiscAndDiskTests(unittest.TestCase):
     def refused(self, game):
         """The sentence's key the window is given when the export cannot give the original back."""
         said = []
-        self.assertFalse(reader.available(game, said.append))
+        self.assertFalse(reader.available(game, lambda why: said.append(why.key)))
         return said
 
     def test_a_cpc_disk_and_the_player_s_start_command(self):
@@ -373,9 +378,10 @@ class FlowTests(unittest.TestCase):
 
     def test_the_lookup_takes_back_only_the_games_without_a_rom(self):
         from retrorecomp.ui_bridge_games import GamesServices
-        found, missing, unreadable = ('found', Path('a.sms')), ('missing', None), ('unreadable', None)
-        with patch.object(reader, 'available', side_effect=lambda game, explain=None: game == 'missing'):
-            host = SimpleNamespace(lookup_cancel=threading.Event())
+        named = lambda name: SimpleNamespace(system=name, identity=name, title=name)
+        found, missing, unreadable = (named('found'), Path('a.sms')), (named('missing'), None), (named('unreadable'), None)
+        with patch.object(reader, 'available', side_effect=lambda game, explain=None: game.system == 'missing'):
+            host = SimpleNamespace(lookup_cancel=threading.Event(), log=lambda text: None, tr=lambda key, **values: key)
             pairs = GamesServices.take_back_from_exports(host, [found, missing, unreadable])
         self.assertEqual(pairs[0], found)
         self.assertIsInstance(pairs[1][1], reader.Embedded)
@@ -397,6 +403,167 @@ class FlowTests(unittest.TestCase):
             reconvert_run.keep_original_source(path, '', {'path': r'D:\roms\D.chd', 'name': 'D.chd', 'format': 'chd'})
             data = json.loads(path.read_text('utf-8'))
         self.assertEqual((data['source_rom'], data['rom']['path'], data['rom']['name']), (r'D:\roms\D.chd',) * 2 + ('D.chd',))
+
+
+def scratch_folder(case) -> Path:
+    folder = tempfile.TemporaryDirectory()
+    case.addCleanup(folder.cleanup)
+    return Path(folder.name)
+
+
+class FailureTests(unittest.TestCase):
+    """The ways the take-back failed badly (review of 13 December 2026): each says the right thing and leaves the rest alone."""
+
+    def game(self, system='md', size=32768):
+        folder = scratch_folder(self)
+        rom = authored(size, 21)
+        exe = folder / 'Game.exe'
+        exe.write_bytes(pe_with_resources({103: rom}))
+        return SimpleNamespace(system=system, executable=str(exe), identity=digest(rom), report='', source='', title='Game')
+
+    def test_a_claim_holds_however_the_scratch_folder_is_spelled(self):
+        folder = scratch_folder(self)
+        real = folder / 'a long folder name'
+        real.mkdir()
+        (real / 'rebuilt.zip').write_bytes(b'rebuilt')
+        link = folder / 'link'
+        if os.name == 'nt':
+            _winapi.CreateJunction(str(real), str(link))       # no privilege needed, as a short %TEMP% spelling
+        else:
+            os.symlink(real, link)
+        claim = recovered.Claim(digest(b'rebuilt'), 'the game')
+        recovered.claim(link / 'rebuilt.zip', claim)
+        self.assertEqual(recovered.claimed((link / 'rebuilt.zip').resolve(), digest(b'rebuilt')), claim)
+        recovered.forget(link)
+        self.assertIsNone(recovered.claimed(real / 'rebuilt.zip', digest(b'rebuilt')))
+
+    def test_forgetting_while_another_game_claims(self):
+        folder = scratch_folder(self)
+
+        class Meanwhile(str):
+            def startswith(self, *args):
+                recovered._CLAIMS['claimed meanwhile'] = None
+                return super().startswith(*args)
+        with patch.dict(recovered._CLAIMS, {Meanwhile('another'): None}, clear=True):
+            recovered.forget(folder)
+
+    def test_one_game_s_error_leaves_the_others_and_ends_the_lookup(self):
+        from retrorecomp.ui_bridge_games import GamesServices
+        games = [SimpleNamespace(system='md', identity=name, title=name) for name in ('full', 'fine')]
+
+        def available(game, explain=None):
+            if game.title == 'full':
+                raise OSError(28, 'No space left on device')
+            return True
+        said = []
+        host = SimpleNamespace(lookup_cancel=threading.Event(), log=said.append,
+                               tr=lambda key, **values: f'{key}:{values.get("title", values.get("count"))}')
+        with patch.object(reader, 'available', side_effect=available):
+            pairs = GamesServices.take_back_from_exports(host, [(game, None) for game in games])
+        self.assertEqual([type(source) for _, source in pairs], [type(None), reader.Embedded])
+        self.assertEqual(said, ['rom_export_failed:full', 'rom_export_planned:1'])
+        ended = threading.Event()
+        host = SimpleNamespace(log=said.append, end_lookup=lambda started: ended.set())
+        GamesServices.lookup_thread(host, lambda: (_ for _ in ()).throw(OSError('gone')))
+        self.assertTrue(ended.wait(10))
+
+    def test_no_room_is_said_as_such(self):
+        game = self.game()
+        full = OSError(errno.ENOSPC, 'No space left on device')
+        with patch.object(Path, 'write_bytes', side_effect=full), self.assertRaises(reader.CannotGiveBack) as caught:
+            reader.write(game, scratch_folder(self))
+        self.assertEqual(caught.exception.key, 'rom_export_room')
+        said = []
+        with patch.object(reader.shutil, 'disk_usage', return_value=SimpleNamespace(free=0)):
+            self.assertFalse(reader.available(game, lambda why: said.append((why.key, why.lasting, why.values['folder']))))
+        self.assertEqual(said, [('rom_export_room', False, tempfile.gettempdir())])
+
+    def test_one_take_back_at_a_time(self):
+        inside, most, started = [0], [0], threading.Barrier(2)
+
+        def slow(game, report, directory):
+            inside[0] += 1
+            most[0] = max(most[0], inside[0])
+            threading.Event().wait(0.2)
+            inside[0] -= 1
+        game = SimpleNamespace(system='psx', report='', executable='x')
+        folder = scratch_folder(self)
+
+        def take():
+            started.wait(10)
+            reader.write(game, folder)
+        with patch.dict(reader.READERS, {'psx': slow}):
+            threads = [threading.Thread(target=take) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(30)
+        self.assertEqual(most[0], 1)
+
+    def test_the_lookup_copies_no_disc(self):
+        folder = scratch_folder(self)
+        (folder / 'd.bin').write_bytes(b''.join(raw_sector(n, u) for n, u in enumerate(user_sectors()[0])))
+        cue = folder / 'd.cue'
+        cue.write_text('FILE "d.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+        program = folder / 'program'
+        program.write_bytes(pe_with_resources({101: authored(4096)}))
+        exe = psx_pack.write_embedded(cue, program, folder / 'game.exe')
+        game = SimpleNamespace(system='psx', executable=str(exe), identity=psx.read_input(cue).sha256, report='', title='D')
+        with patch.object(reader, '_copy', side_effect=AssertionError('copied at the lookup')):
+            self.assertTrue(reader.available(game))
+
+    def test_an_export_that_gave_nothing_has_its_folder_asked_next_time(self):
+        from retrorecomp.ui_bridge_games import GamesServices
+        game = SimpleNamespace(system='md', identity='x', title='Game')
+        host = SimpleNamespace(lookup_cancel=threading.Event(), log=lambda text: None, take_back_failed={('md', 'x')})
+        with patch.object(reader, 'available', return_value=True):
+            self.assertEqual(GamesServices.take_back_from_exports(host, [(game, None)]), [(game, None)])
+
+    def test_on_linux_the_private_packer_is_a_folder(self):
+        folder = scratch_folder(self)
+        private = folder / 'upx-private'
+        private.mkdir()
+        (private / 'upx').write_bytes(b'tool')
+        exe = folder / 'Game'
+        exe.write_bytes(b'program')
+        with patch.object(reader, 'os', SimpleNamespace(name='posix')), \
+                patch.object(reader.packing, '_linux_tool', return_value=(private / 'upx', private)), \
+                patch.object(reader.packing, 'upx_timeout', return_value=10), \
+                patch.object(reader.subprocess, 'run', return_value=SimpleNamespace(returncode=1)):
+            self.assertEqual(reader._unpack(exe, folder), b'program')
+        self.assertFalse(private.exists())
+
+    def test_a_conversion_that_fails_late_keeps_the_player_s_source(self):
+        folder = scratch_folder(self)
+        report = folder / 'datas/reports/key/conversion-report.json'
+        report.parent.mkdir(parents=True)
+        report.write_text(json.dumps({'rom': {'name': 'Game.md', 'path': r'D:\roms\Game.md', 'sha256': 'x'}}), 'utf-8')
+        game = SimpleNamespace(system='md', identity='x', title='Game', source=r'D:\roms\Game.md', report=str(report),
+                               executable=str(folder / 'Game.exe'))
+
+        def take(game, directory):
+            (Path(directory) / 'Game.md').write_bytes(b'taken')
+            return Path(directory) / 'Game.md'
+
+        def fails_at_publication(games_at_once, index, item, total, profile, output, reports, target, *rest):
+            scratch = str(item.path)
+            (reports / 'conversion-report.json').write_text(
+                json.dumps({'source_rom': scratch, 'rom': {'name': 'Game.md', 'path': scratch, 'sha256': 'x'}}), 'utf-8')
+            raise OSError('the executable is read-only')
+        window = SimpleNamespace(cancel=threading.Event(), messages=queue.Queue(), tr=lambda key, **values: key,
+                                 compiled_inventory=SimpleNamespace(remember=lambda g: None, save=lambda: None),
+                                 shared_rom_keys=lambda entries, options: [], prepare_shared_paths=lambda keys, enabled: {},
+                                 share_source=lambda *args: None)
+        side = reconvert_run.ReconvertSide(window, None)
+        item = lambda source, system, identity='': SimpleNamespace(path=source, system=system, sha256=identity, error=None,
+                                                                    key='key', title='', cover=None, standard_override=None)
+        with patch.object(reader, 'write', side_effect=take), patch.object(reconvert_run, 'identify', side_effect=item), \
+                patch.object(batch, '_convert_in_budget', side_effect=fails_at_publication), \
+                patch('retrorecomp.game_details.Cards.override', return_value=None):
+            for _, _, work in side.tasks([(game, reader.Embedded())], {}, 1, {}, False):
+                work()
+        data = json.loads(report.read_text('utf-8'))
+        self.assertEqual((data['source_rom'], data['rom']['path']), (r'D:\roms\Game.md',) * 2, side.errors)
 
 
 if __name__ == '__main__':
