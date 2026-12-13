@@ -28,14 +28,17 @@ class BundledCatalogueTests(unittest.TestCase):
         self.assertEqual(data['source']['revision'], builder.MAME_REVISION)
         self.assertEqual(len(games), 233)
         phase1 = [game for game in games if cps1_catalogue.supported(game)]
-        self.assertEqual(len(phase1), 147)
-        # 129 sets of the CPS-1 boards (28 families) and the 18 sets of the QSound boards (5 families), which were a tier of their own
+        self.assertEqual(len(phase1), 164)
+        # 145 sets of the CPS-1 boards (31 families, with Forgotten Worlds' dials, Pang! 3's EEPROM and the CPS Changer's Street Fighter
+        # Zero since 13 December 2026) and the 19 sets of the QSound boards (6 families), which were a tier of their own
         # (experimental) from 1.6.7 and have been 'supported' like the others since 5 November 2026
-        self.assertTrue(all(cps1_catalogue.tier(game) == 'supported' for game in games))
+        experimental = {game['set'] for game in games if cps1_catalogue.supported(game) and cps1_catalogue.tier(game) != 'supported'}
+        self.assertEqual(len(experimental), 17)        # Forgotten Worlds' 10 sets, Pang! 3's 3 and the CPS Changer's 4, until played
+        self.assertLessEqual({'forgottn', 'lostwrld', 'pang3', 'sfzch', 'wofch'}, experimental)
         qsound = [game for game in phase1 if game['machine'] == 'qsound']
-        self.assertEqual((len(qsound), len({game['parent'] or game['set'] for game in qsound})), (18, 5))
-        self.assertEqual(len(phase1) - len(qsound), 129)
-        self.assertEqual(len({game['parent'] or game['set'] for game in phase1 if game['machine'] != 'qsound'}), 28)
+        self.assertEqual((len(qsound), len({game['parent'] or game['set'] for game in qsound})), (19, 6))
+        self.assertEqual(len(phase1) - len(qsound), 145)
+        self.assertEqual(len({game['parent'] or game['set'] for game in phase1 if game['machine'] != 'qsound'}), 31)
         self.assertEqual(sum(game['rotation'] == 270 for game in phase1), 13)
         for game in games:
             self.assertIn(game['board'], data['boards'])
@@ -46,12 +49,15 @@ class BundledCatalogueTests(unittest.TestCase):
         self.assertEqual(sets['sf2']['ports'][0], 0x36)
         self.assertEqual((sets['wof']['support'], sets['wof']['reason'], sets['wof']['tier']), ('phase1', '', 'supported'))
         self.assertEqual(cps1_catalogue.tier(sets['ffight']), 'supported')
+        for name in ('forgottn', 'pang3', 'sfzch', 'wofch'):
+            self.assertFalse(cps1_catalogue.qualification_candidate(sets[name]), name)
         self.assertTrue(cps1_catalogue.qualification_candidate(sets['wof']))       # the QSound boards are evidence like the others
         # a board of an experimental tier would not be: the rule reads the catalogue's column, not a set's name
         self.assertFalse(cps1_catalogue.qualification_candidate(dict(sets['wof'], tier='experimental')))
-        self.assertEqual((sets['wofch']['support'], sets['wofch']['reason']), ('excluded', 'cps_changer'))
+        for name in ('wofch', 'sfzch', 'sfach', 'sfzbch', 'forgottn', 'lostwrld', 'pang3', 'pang3j'):
+            self.assertEqual((sets[name]['support'], sets[name]['reason']), ('phase1', ''), name)
+        self.assertEqual(sets['pang3b']['reason'], 'bootleg_or_hack')
         self.assertEqual(sets['sf2qp1']['reason'], 'bootleg_or_hack')
-        self.assertEqual(sets['forgottn']['reason'], 'dial')
         self.assertEqual(sets['1941']['rotation'], 270)
 
     def test_file_sizes_include_continued_parts(self):

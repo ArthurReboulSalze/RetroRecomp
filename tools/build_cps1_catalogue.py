@@ -32,7 +32,7 @@ NOTICE = ('Derived from MAME src/mame/capcom/cps1.cpp and cps1_v.cpp, license BS
 OUTPUT = ROOT / 'assets/cps1-catalogue.json'
 # Programmable logic dumps document the boards; they are never loaded.
 PLD_REGIONS = frozenset(('aboardplds', 'bboardplds', 'cboardplds', 'dboardplds', 'plds', 'pal', 'patchpld'))
-PHASE1_MACHINES = frozenset(('cps1_10MHz', 'cps1_12MHz', 'qsound'))
+PHASE1_MACHINES = frozenset(('cps1_10MHz', 'cps1_12MHz', 'qsound', 'pang3', 'forgottn'))
 
 
 def rom_sets(text: str, macros: dict) -> dict:
@@ -40,12 +40,15 @@ def rom_sets(text: str, macros: dict) -> dict:
 
 
 # The boards that join the converter in a tier of their own are listed here, and the catalogue's `tier` column says 'experimental' for them
-# (never a test on a set name). None since 5 November 2026: the CPS-1.5 (QSound) boards left the experimental tier on the owner's decision
-# (docs/CPS1.md), so every row is 'supported'; the column stays for the next board family that joins in a tier of its own.
-EXPERIMENTAL_TIER_MACHINES = frozenset()
+# (never a test on a set name). The CPS-1.5 (QSound) boards left the experimental tier on 5 November 2026 (owner's decision, docs/CPS1.md).
+# Since 13 December 2026: Forgotten Worlds' dials, Pang! 3's EEPROM board and the CPS Changer's cartridges ('cons' sets), until played.
+EXPERIMENTAL_TIER_MACHINES = frozenset(('forgottn', 'pang3'))
+EXPERIMENTAL_TIER_KINDS = frozenset(('cons',))
 # The machines whose sound CPU is a Kabuki Z80: their set names an init function with the keys of the decryption.
 KABUKI_MACHINES = frozenset(('qsound',))
-EXCLUDED_MACHINES = {'wofhfh': 'qsound', 'forgottn': 'dial', 'pang3': 'eeprom', 'ganbare': 'timekeeper'}
+EXCLUDED_MACHINES = {'wofhfh': 'qsound', 'ganbare': 'timekeeper'}
+# Start-up handling of a set that the converter reproduces: Pang! 3's program decryption (cps1_board.py), and its EEPROM.
+INIT_MACHINES = {'pang3': 'init_pang3'}
 GFX_TYPES = {'GFXTYPE_SPRITES': 1, 'GFXTYPE_SCROLL1': 2, 'GFXTYPE_SCROLL2': 4,
              'GFXTYPE_SCROLL3': 8, 'GFXTYPE_STARS': 16}
 BOARD_FIELDS = ('id_address', 'id_value', 'mult_factor1', 'mult_factor2', 'mult_result_lo',
@@ -107,10 +110,15 @@ def configurations(raw_text: str, macros: dict) -> dict:
     return result
 
 
+def changer_inputs(ports: dict) -> dict:
+    """The CPS Changer's pads (MAME's CONS sets) have a Select where a cabinet has its coin slot: the player's Coin button."""
+    return {name: dict(block, inputs=[[mask, 'coin' if action == 'select' else action, player]
+                                      for mask, action, player in block['inputs']])
+            for name, block in ports.items()}
+
+
 def support(row: dict, config: dict, kabuki: dict) -> tuple[str, str]:
     title, company = row['title'].casefold(), row['company'].casefold()
-    if row['kind'] == 'cons':
-        return 'excluded', 'cps_changer'
     if 'bootleg' in company or 'bootleg' in title or 'hack' in company or 'hack' in title:
         return 'excluded', 'bootleg_or_hack'
     if 'MACHINE_NOT_WORKING' in row['flags']:
@@ -119,7 +127,8 @@ def support(row: dict, config: dict, kabuki: dict) -> tuple[str, str]:
         return 'excluded', EXCLUDED_MACHINES[row['machine']]
     if row['machine'] not in PHASE1_MACHINES:
         return 'excluded', 'other_hardware'
-    if row['init'] != 'empty_init' and not (row['machine'] in KABUKI_MACHINES and row['init'] in kabuki):
+    if row['init'] != 'empty_init' and not (row['machine'] in KABUKI_MACHINES and row['init'] in kabuki) \
+            and INIT_MACHINES.get(row['machine']) != row['init']:
         return 'excluded', 'special_init'
     if config['board'].startswith('HACK_B_'):
         return 'excluded', 'bootleg_or_hack'
@@ -172,10 +181,14 @@ def build(cache: Path, *, offline: bool = False) -> dict:
         status, reason = support(row, config, kabuki)
         if status == 'phase1' and any(load.get('no_dump') for region in sets[row['set']] for load in region['loads']):
             status, reason = 'excluded', 'incomplete_dump'
+        inputs = port_blocks[row['input']]
+        if row['kind'] == 'cons':
+            inputs = changer_inputs(inputs)
         row = dict(row, support=status, reason=reason, regions=sets[row['set']],
-                   tier='experimental' if row['machine'] in EXPERIMENTAL_TIER_MACHINES else 'supported', **{
+                   tier='experimental' if row['machine'] in EXPERIMENTAL_TIER_MACHINES or row['kind'] in EXPERIMENTAL_TIER_KINDS
+                   else 'supported', **{
             'board': config['board'], 'mapper': config['mapper'], 'ports': [config['in2'], config['in3'], config['out2']],
-            'kludge': config['kludge'], 'board_note': config['note'], 'inputs': port_blocks[row['input']],
+            'kludge': config['kludge'], 'board_note': config['note'], 'inputs': inputs,
             # MAME marks guessed or undumped PAL equations in its notes.
             'mapper_verified': not re.search(r'\b(wrong|unverified|guess)', config['note'], re.I)})
         games.append(row)

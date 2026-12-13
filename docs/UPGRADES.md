@@ -19,6 +19,14 @@ now reads the machines the IPF itself names (its INFO record): a disk set whose 
 row naming the Amiga (or "Not an Atari ST disk") with the reason in the eight languages. Dual format Amiga and ST images, and images that name
 no machine, stay the ST's. The Atari ST's game stamp moves (`atarist.py`).
 
+## CPS-1: Forgotten Worlds, Pang! 3 and the CPS Changer (next release)
+
+Three reports of 13 December 2026: the sets excluded for the rotary dial, the serial EEPROM and the CPS Changer now convert, in the
+experimental tier ([CPS1.md](CPS1.md#forgotten-worlds-pang-3-and-the-cps-changer)). `native/cps1_machine.*` and `cps1_host.c` move the
+**CPS-1 and CPS-2 game stamps** (they share the board code). The catalogue gained sets, so CPS-1 leaves `LEGACY_GAME_STAMPS`:
+**CPS-1 exports of 1.12 convert again** (CPS-2 and the other machines keep their quick upgrade). Quick states of CPS-1 games are unchanged
+except on the new boards, which had none.
+
 ## PC Engine CD: the drive answers past the disc's tracks; SuperGrafx games are refused (next release)
 
 - **Nine disc games converted again.** Some ask the CD directory with a byte that is no BCD, or ask CD audio from a track past the
