@@ -19,6 +19,12 @@ now reads the machines the IPF itself names (its INFO record): a disk set whose 
 row naming the Amiga (or "Not an Atari ST disk") with the reason in the eight languages. Dual format Amiga and ST images, and images that name
 no machine, stay the ST's. The Atari ST's game stamp moves (`atarist.py`).
 
+## Mega-CD: shared paths (next release)
+
+The Mega-CD joins the experimental tier of the base ([MEGACD.md](MEGACD.md#4-a-conversion), `megacd_knowledge.py`): a conversion reads the paths it
+received as build input and writes your library's record from its fresh reference runs and from what play recorded (F12). The report gains a `knowledge`
+block. Only the **Mega-CD game stamp** moves (`megacd_conversion.py`, the new module, `path_records` in its stamp groups); no other machine's.
+
 ## CPS-1: Forgotten Worlds, Pang! 3 and the CPS Changer (next release)
 
 Three reports of 13 December 2026: the sets excluded for the rotary dial, the serial EEPROM and the CPS Changer now convert, in the

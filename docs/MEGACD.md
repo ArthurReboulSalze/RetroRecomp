@@ -163,7 +163,18 @@ word RAM (`$200400`) put to zero by hand brought the cursor back, but no word is
 `datas/fallbacks/megacd-<disc>.rrfb`: the address and the words of a 68000 instruction in RAM, four bytes at a Z80 address, and for the BIOS the address and the length only, no byte. The numbers are the Mega Drive's (5, 6, 7), in
 this machine's own file. The next conversion of the disc makes those places native and checks its result as always; a row that is not one of ours is left out. Measured on Final Fight CD (USA): a game converted from a route
 of 900 frames played a 4,200-frame session with 36.2 and 53.1 million interpreted instructions of the two 68000; converted again with the record of that session, the same session has none on the three processors and the
-same machine at every frame. The record stays on your PC: the machine shares nothing. A multiplayer match records nothing.
+same machine at every frame. The record stays on your PC. A multiplayer match records nothing.
+
+**Shared paths** (13 December 2026, `megacd_knowledge.py`). The Mega-CD shares its paths in the experimental tier of the base, like the Amiga and the
+PlayStation, and one line withdraws it (`path_profiles.EXPERIMENTAL_SHARED`). A path is a number about the player's own images, never a byte of them: an
+instruction's address, its length and where its bytes lie in the data track of the disc (user data from its first sector) or in the BIOS, in the section of its
+68000 (`m68k` for the console's, `m68k-sub` for the CD unit's, each checked against its own windows). A record names the disc by its digest, which is
+also the game's key, and the BIOS by its SHA-256; rows of two BIOS never mix. It is made only from the fresh reference runs of a conversion that passed every
+check and from the instructions your game ran in play (F12) that this conversion made native, and written into your library (`compilation.json`); received
+paths (the qualified base for its engine revision, an imported file, your library) are rebuilt from your own disc and BIOS and only tell the build where to
+make native code, checked like the rest. The search is bounded: the first 256 MiB of the data track, at most 128 searches, 32 in a row that find nothing end it
+(about 0.1 s each on a 256 MiB image, measured). The CD unit's BIOS (unpacked into its program RAM) and the Z80's places stay private, counted. A path is
+qualified for the engine revision that validated it (`GENERATOR_REVISION`, pinned in `tests/megacd_generator_pins.json`).
 
 **The clocks that turn over** (3 December 2026, after the 32X froze on a 32-bit count of master clocks, 80 s into a game). Read: every absolute time of this machine has 64 bits (the two 68000, the Z80, the drive, the CD controller,
 the PCM, the CD audio, the sound output); the bus's 32-bit stamps begin again at each frame. Run: the self-test begins a machine's clocks just before they turn over, and 1,200 frames are those of a machine begun at zero;

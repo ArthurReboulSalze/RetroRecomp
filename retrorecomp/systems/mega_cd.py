@@ -15,7 +15,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SimulationSource, SystemProfile, UnsupportedConsoleError
-from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
+from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape, SharedKnowledge
 
 # Where code may run. The main 68000: the BIOS, the window on the CD unit's program RAM, the word RAM and the console's work RAM. The CD unit's
 # 68000: its program RAM and the word RAM as it sees it. The Z80: its own 8 KiB.
@@ -45,7 +45,8 @@ class MegaCdProfile(SystemProfile):
     # The game will end with its disc, read in place from the end of the file: nothing may follow it (as the PlayStation).
     identity_trailer = False
     host_adapter = 'adapters/rrhk_megacd.c'
-    stamp_groups = ('conversion_gates', 'disc_pack', 'guns16', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules', 'md_prefetch')
+    stamp_groups = ('conversion_gates', 'disc_pack', 'guns16', 'z80_boards', 'megadrive_codegen', 'megadrive_z80', 'neogeo_build', 'm68000_state_rules', 'md_prefetch',
+                   'path_records')
     # The Mega Drive's numbers in this machine's own file: 5 an instruction of the BIOS (its address and its length, no byte), 6 a 68000 instruction in RAM, 7 the Z80's
     # RAM; the processor is in the high byte of the auxiliary word (native/megacd_machine/megacd_main.c, megacd_conversion.hints).
     feedback_kinds = frozenset({5, 6, 7})
@@ -73,6 +74,10 @@ class MegaCdProfile(SystemProfile):
                                                                  address_align=2)),
                                  ('z80', 'megacd-sound', dict(roles=('disc', 'bios'), caps={'insn': 32768}, windows=((0, 0x2000),),
                                                               length=(1, 4), guard='derived'))))
+    # The paths travel as the experimental tier of the base (retrorecomp/megacd_knowledge.py): rows of the player's disc and BIOS for both 68000,
+    # qualified for the engine revision that validated them, withdrawn with the machine's name (path_profiles.EXPERIMENTAL_SHARED). The quick
+    # check is not taken from received paths: what a route reaches is found by playing it.
+    shared_knowledge = SharedKnowledge('experimental', withdrawable=True, quick_check_from_shared=False, module='megacd_knowledge')
     report_shape = ReportShape('megacd_conversion', 'megacd_checks')
     # The cover folder of libretro was checked on 2 December 2026. ScreenScraper, TheGamesDB and IGDB are not reviewed yet (None).
     catalogues = Catalogues(libretro='libretro-thumbnails/Sega_-_Mega-CD_-_Sega_CD', screenscraper=20, thegamesdb=21,        # read 2 December 2026

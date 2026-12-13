@@ -317,9 +317,9 @@ class ProfileContractTests(unittest.TestCase):
         # input routes (mouse, keyboard) are found by replaying them and are not carried by the shared paths. The MSX2+ replays its routes whatever it received
         # (its RAM windows that are not in the cartridge or the disks stay private), and so does the PlayStation (one pass; code a game decompresses stays private).
         declined = {p.id for p in ALL_PROFILES if p.shared_knowledge and not p.shared_knowledge.quick_check_from_shared}
-        self.assertEqual(declined, {'x68', 'pce', 'gba', 'amiga', 'a1200', 'atarist', 'psx', 'msx2plus', 'gbc'})
+        self.assertEqual(declined, {'x68', 'pce', 'gba', 'amiga', 'a1200', 'atarist', 'psx', 'msx2plus', 'gbc', 'megacd'})
         for profile in ALL_PROFILES:
-            if profile.shared_knowledge and profile.id not in ('x68', 'pce', 'gba', 'amiga', 'a1200', 'atarist', 'psx', 'msx2plus', 'gbc'):
+            if profile.shared_knowledge and profile.id not in ('x68', 'pce', 'gba', 'amiga', 'a1200', 'atarist', 'psx', 'msx2plus', 'gbc', 'megacd'):
                 self.assertIs(profile.shared_knowledge.quick_check_from_shared, True, profile.id)
 
     def test_host_adapter_equals_the_host_kit_table(self):

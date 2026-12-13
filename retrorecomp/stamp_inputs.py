@@ -1559,6 +1559,7 @@ INPUTS = _resolve({
         'retrorecomp.megacd_disc',
         'retrorecomp.megacd_build',
         'retrorecomp.megacd_engine',
+        'retrorecomp.megacd_knowledge',
         'retrorecomp.megacd_patches',
         'retrorecomp.megacd_player',
         'retrorecomp.megacd_routes',
