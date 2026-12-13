@@ -1298,6 +1298,7 @@
     "coleco_bios_label": "ColecoVision: твоя собственная BIOS (8 КиБ, обязательна)",
     "zxs_rom128_label": "ZX Spectrum: твоё собственное ПЗУ 128K (32 КиБ или две его половины по 16 КиБ рядом, необязательно)",
     "md_realtec_mapper": "Маппер Realtec не поддерживается.",
+    "md_mapper_chip": "Картридж больше 4 МиБ с собственным чипом (например, Paprium) не поддерживается.",
     "megacd_jp_needs_mega_cd_2": "Японским дискам нужен BIOS Mega-CD 2 (2.00 или новее).",
     "md_prototype_no_header": "Прототип без заголовка Mega Drive не поддерживается.",
     "amiga_several_slaves": "содержит несколько слейвов WHDLoad ({log}): в одном архиве ожидается одна установка.",

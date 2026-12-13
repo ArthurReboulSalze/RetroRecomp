@@ -231,6 +231,9 @@ static int game(unsigned frames) {
  * adapter: the Team Player's sequence, the 4 Way Play's selection and signature, the J-Cart's two pads at both addresses, a
  * plain pad when the game speaks neither, and the adapters' state in the rollback snapshot. */
 extern int rr_md_tap_mode;
+size_t rr_md_tap_live_size(void);
+void rr_md_tap_live_save(void *data);
+void rr_md_tap_live_load(const void *data);
 extern void rr16_md_extra_pads(uint16_t p3, uint16_t p4);
 #define PAD_U 0x01
 #define PAD_D 0x02
@@ -245,6 +248,18 @@ static void multitap(void) {
     GenesisBus *b = &g_machine.bus;
     const uint16_t pads[4] = {PAD_U | PAD_A, PAD_D | PAD_B, PAD_L | PAD_C, PAD_R | PAD_S};
     b->pad[0] = pads[0]; b->pad[1] = pads[1]; rr16_md_extra_pads(pads[2], pads[3]);
+    /* The 4 Way Play alone: two plain pads until the game selects it, then its signature. */
+    {
+        uint8_t idle[64]; CHECK(rr_md_tap_live_size() <= sizeof idle); rr_md_tap_live_save(idle);
+        rr_md_tap_mode = 3;
+        gbus_write8(b, 0xa10009, 0x40); gbus_write8(b, 0xa1000b, 0x40);
+        CHECK(io(0xa10003, 0x40) == (0x40 | (~(PAD_U) & 0x3f)));
+        CHECK(io(0xa10005, 0x40) == (0x40 | (~(PAD_D | PAD_B) & 0x3f)));
+        gbus_write8(b, 0xa1000b, 0x7f); gbus_write8(b, 0xa10005, 0x7c);
+        CHECK(io(0xa10003, 0x40) == 0x7c);
+        rr_md_tap_live_load(idle);
+        gbus_write8(b, 0xa1000b, 0x40);
+    }
     rr_md_tap_mode = 1;
     /* The Team Player as games identify it, with TH alone as an output ($70 / $30 written, TR left high): 3, then F. */
     gbus_write8(b, 0xa10009, 0x40);
