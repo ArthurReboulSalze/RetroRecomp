@@ -4,6 +4,10 @@ The player plugs nothing and chooses nothing: the converter picks the adapter a 
 private bus copy answers it. Players 3 and 4 are the host kit's third and fourth pads (alone: two more controllers; in a
 multiplayer session: the session's port words 3 and 4, set inside `run_frame`).
 
+* **4 Way Play alone** (`WAYPLAY`): a game known only by its probe (no `4` in its header, not in the table). Both ports are
+  plain pads until the game selects the adapter on port B, as with the real one plugged and unused; a Team Player there
+  would answer a plain read of port A with Left and Right held (player report #220, a homebrew whose library carries the
+  probe).
 * **Ports** (`RR_MD_TAP_PORTS`): one adapter on the two control ports that answers both protocols, as later Team Player
   units did. Port A speaks the Team Player's protocol (a game identifies it with TH alone, `3` then `F`, and drives TR for the
   data): TH high resets its counter; each change of the TH or TR the game drives, with TH low, advances it; the reads give the identification nibbles 3, F, 0,
@@ -25,8 +29,8 @@ declare it), the game's own 4 Way Play probe (the instruction that writes `$7C` 
 """
 from .core import ConversionError
 
-NONE, PORTS, JCART = 0, 1, 2
-NAMES = {NONE: None, PORTS: 'team_player_and_4_way_play', JCART: 'j_cart'}
+NONE, PORTS, JCART, WAYPLAY = 0, 1, 2, 3
+NAMES = {NONE: None, PORTS: 'team_player_and_4_way_play', JCART: 'j_cart', WAYPLAY: '4_way_play'}
 
 # Codemasters' J-Cart dumps, keyed by SHA-256 (reviewed 17 November 2026 against MAME's jcart.cpp list of J-Cart games; each
 # dump's code addresses $38FFFE or $3FFFFE). The value is the title, for the review only.
@@ -53,17 +57,31 @@ def detect(rom) -> dict:
         return {'multitap': NAMES[JCART], 'players': 4}
     team_player = b'4' in data[0x190:0x1a0] or rom.sha256 in TEAM_PLAYER_DUMPS
     way_play = any(probe in data for probe in WAYPLAY_PROBE)
-    if team_player or way_play:
+    if team_player:
         return {'multitap': NAMES[PORTS], 'players': 4}
+    if way_play:
+        return {'multitap': NAMES[WAYPLAY], 'players': 4}
     return {'multitap': None, 'players': 2}
 
 
 def header_lines(rom) -> str:
     """The defines of retro_md_game.h."""
     found = detect(rom)
-    mode = {NAMES[PORTS]: PORTS, NAMES[JCART]: JCART}.get(found['multitap'], NONE)
+    mode = {NAMES[PORTS]: PORTS, NAMES[JCART]: JCART, NAMES[WAYPLAY]: WAYPLAY}.get(found['multitap'], NONE)
     return f'#define RR_MD_MULTITAP {mode}\n#define RR_MD_PLAYERS {found["players"]}\n'
 
+
+# The six-button pad resets its TH counter after about 1.5 ms without a TH change (24 lines); the engine resets it only at
+# each frame's start, so a game that reads the pad twice in a frame saw a saturated counter: directions gone, and the
+# terminator nibble a game takes for « no controller » (player report #74, Zombies Ate My Neighbors).
+PAD_TIMEOUT_C = r'''/* retrorecomp/megadrive_multitap.py: the six-button pad's own timeout. */
+#define RR_MD_PAD_TIMEOUT (24ull * 3420ull)
+static uint64_t rr_md_pad_edge[2];
+static int rr_md_pad_expired(int port) {
+    const uint64_t now = ym_abs_68k_stamp();
+    return now < rr_md_pad_edge[port] || now - rr_md_pad_edge[port] > RR_MD_PAD_TIMEOUT;
+}
+'''
 
 TAP_C = r'''
 /* Multitaps (retrorecomp/megadrive_multitap.py): the Team Player and the 4 Way Play on the control ports, the J-Cart on the
@@ -85,9 +103,15 @@ typedef struct {
 static RrMdTap rr_md_tap = {{0, 0}, 0x60, 0, 0, 0, 1, {0}, {0}};
 int rr_md_tap_mode = RR_MD_MULTITAP;
 void rr16_md_extra_pads(uint16_t p3, uint16_t p4) { rr_md_tap.pad[0] = p3; rr_md_tap.pad[1] = p4; }
-size_t rr_md_tap_live_size(void) { return sizeof rr_md_tap; }
-void rr_md_tap_live_save(void *data) { memcpy(data, &rr_md_tap, sizeof rr_md_tap); }
-void rr_md_tap_live_load(const void *data) { memcpy(&rr_md_tap, data, sizeof rr_md_tap); }
+size_t rr_md_tap_live_size(void) { return sizeof rr_md_tap + sizeof rr_md_pad_edge; }
+void rr_md_tap_live_save(void *data) {
+    memcpy(data, &rr_md_tap, sizeof rr_md_tap);
+    memcpy((uint8_t *)data + sizeof rr_md_tap, rr_md_pad_edge, sizeof rr_md_pad_edge);
+}
+void rr_md_tap_live_load(const void *data) {
+    memcpy(&rr_md_tap, data, sizeof rr_md_tap);
+    memcpy(rr_md_pad_edge, (const uint8_t *)data + sizeof rr_md_tap, sizeof rr_md_pad_edge);
+}
 void rr_md_tap_reads(uint32_t out[3]) { memcpy(out, rr_md_tap.reads, sizeof rr_md_tap.reads); }
 /* The first read of players 3/4 through an adapter is said once on stderr (the evidence of a session's log). */
 /* Once per run, on stderr: the game reached an adapter's identification (Team Player types, 4 Way Play signature). */
@@ -138,7 +162,8 @@ static uint8_t rr_md_tap_team_player(const GenesisBus *b) {
     return rr_md_tap_merge(b, 0, (uint8_t)(0x60 | tl | nibble));
 }
 static uint8_t rr_md_tap_port(const GenesisBus *b, int port) {
-    if (rr_md_tap_mode != 1) return pad_read(b, port);
+    if (rr_md_tap_mode != 1 && rr_md_tap_mode != 3) return pad_read(b, port);
+    if (rr_md_tap_mode == 3 && !rr_md_tap.wp_active) return pad_read(b, port);   /* 4 Way Play alone, not selected yet */
     if (port == 1) return rr_md_tap.wp_active ? 0x7f : rr_md_tap_merge(b, 1, 0x7f);   /* no pad of its own */
     if (rr_md_tap.wp_active) {
         if (rr_md_tap.wp_latch & 4) return rr_md_tap_merge(b, 0, 0x7c);
@@ -151,7 +176,7 @@ static uint8_t rr_md_tap_port(const GenesisBus *b, int port) {
 }
 /* A write to a data port (before the bus stores it). */
 static void rr_md_tap_write(const GenesisBus *b, int port, uint8_t v) {
-    if (rr_md_tap_mode != 1) return;
+    if (rr_md_tap_mode != 1 && rr_md_tap_mode != 3) return;
     const uint8_t outputs = b->io_ctrl[port];
     if (port == 0) {
         /* Only the lines the game drives change; TH and TR keep their level otherwise (both high at power-on). */
@@ -186,6 +211,14 @@ def bus(source: str) -> str:
         if source.count(old) != count:
             raise ConversionError('Pinned Mega Drive controller ports changed; multitap adaptation refused.')
         source = source.replace(old, new)
+    replace('static uint8_t pad_read(const GenesisBus *b, int port)',
+            PAD_TIMEOUT_C + 'static uint8_t pad_read(const GenesisBus *b, int port)')
+    replace('        uint8_t c = b->pad_th_count[port];', '        uint8_t c = rr_md_pad_expired(port) ? 0 : b->pad_th_count[port];')
+    replace('    uint8_t th = new_data & 0x40;\n', '    uint8_t th = new_data & 0x40;\n'
+            '    if (b->pad_th_prev[port] != th) {\n'
+            '        if (rr_md_pad_expired(port)) b->pad_th_count[port] = 0;\n'
+            '        rr_md_pad_edge[port] = ym_abs_68k_stamp();\n'
+            '    }\n')
     replace('static uint16_t io_read(const GenesisBus *b, uint32_t a)', TAP_C + 'static uint16_t io_read(const GenesisBus *b, uint32_t a)')
     replace('        case 0x02: return pad_read(b, 0);', '        case 0x02: return rr_md_tap_port(b, 0);')
     replace('        case 0x04: return pad_read(b, 1);', '        case 0x04: return rr_md_tap_port(b, 1);')

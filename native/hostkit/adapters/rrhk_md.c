@@ -128,7 +128,7 @@ bool rr16_md_session_save_put(const void *in, size_t size);
 bool rr16_md_session_save_commit(void);
 static void session_begin(uint64_t clock) {
     (void)clock;
-    if (RR_MD_MULTITAP == 1) rr_md_tap_mode = rrhk_session_ports() >= 3 ? 1 : 0;
+    if (RR_MD_MULTITAP == 1 || RR_MD_MULTITAP == 3) rr_md_tap_mode = rrhk_session_ports() >= 3 ? RR_MD_MULTITAP : 0;
 }
 /* Multiplayer (hostkit_session.h): md_backend.c gives the digest, holds the guest's cartridge save and gives the in-process
  * snapshot of the rollback tier and of the host's F8 / F9 for everyone (none in a build without step code: delay tier). */

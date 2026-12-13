@@ -167,6 +167,22 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Mega Drive: the six-button pad times out, and the 4 Way Play alone (next release)
+
+Two controllers that did not answer in players' reports of 13 December 2026:
+
+- **Six-button games (#74, Zombies Ate My Neighbors).** The pad's TH counter was reset once a frame only, so a game that read
+  the pad twice in a frame saw it saturated: directions gone, and the last nibble read as « no controller ». It now also
+  resets after about 1.5 ms (24 lines) without a TH change, as the real pad does (`retrorecomp/megadrive_multitap.py`, the
+  time is the 68000's own stamp; the rollback snapshot carries it).
+- **A game known only by its 4 Way Play probe (#220).** A homebrew's controller library carries the probe even when the game
+  does not use a multitap; the converter then answered port A as a Team Player too, and a plain read saw Left and Right held.
+  Such a game now gets the 4 Way Play alone (two plain pads until it selects the adapter); a game whose header declares the
+  Team Player keeps both.
+
+The refusal of a cartridge above 4 MiB with its own chip is now translated (#189). **What moves:** the Mega Drive's game and
+host stamps (and the 32X's).
+
 ## Sega System 32 leaves the experimental status (next release)
 
 The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a
