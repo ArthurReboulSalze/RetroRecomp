@@ -83,6 +83,14 @@ static int rr_md_pad_expired(int port) {
 }
 '''
 
+# The engine gave the extra buttons and the terminator for every pulse from the third and the fourth on. After the fourth pulse the pad answers like an
+# ordinary one until it rests (ares; MAME 0.289 agrees up to the sixth). Virtua Fighter (32X) reads again 0.11 ms after a full read, got the terminator,
+# took it for « no controller » and never read the pad again.
+FOURTH_PULSE = (('            if (c >= 3)                        /* ?1CB MXYZ (extras)           */',
+                 '            if (c == 3)                        /* ?1CB MXYZ (extras)           */'),
+                ('        if (c >= 4)                            /* ?0SA1111 (terminator)        */',
+                 '        if (c == 4)                            /* ?0SA1111 (terminator)        */'))
+
 TAP_C = r'''
 /* Multitaps (retrorecomp/megadrive_multitap.py): the Team Player and the 4 Way Play on the control ports, the J-Cart on the
  * cartridge. Players 3 and 4 come from rr16_md_extra_pads. The multiplayer rollback snapshot keeps this state
@@ -216,6 +224,8 @@ def bus(source: str) -> str:
     replace('static uint8_t pad_read(const GenesisBus *b, int port)',
             PAD_TIMEOUT_C + 'static uint8_t pad_read(const GenesisBus *b, int port)')
     replace('        uint8_t c = b->pad_th_count[port];', '        uint8_t c = rr_md_pad_expired(port) ? 0 : b->pad_th_count[port];')
+    for old, new in FOURTH_PULSE:
+        replace(old, new)
     replace('    uint8_t th = new_data & 0x40;\n', '    uint8_t th = new_data & 0x40;\n'
             '    if (b->pad_th_prev[port] != th) {\n'
             '        if (rr_md_pad_expired(port)) b->pad_th_count[port] = 0;\n'

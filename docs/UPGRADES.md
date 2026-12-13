@@ -195,6 +195,12 @@ The video chip stored a data word sent while the current command was a read or u
 nothing, as in ares and MAME. Seen in Knuckles' Chaotix (32X): one wrong 8 x 8 cell, flickering with the scroll. `native/md_vdp_fifo.inc` moves
 the **Mega Drive and 32X game stamps**; games that never send such a word are unchanged.
 
+## Six-button pad: ordinary again after its fourth pulse (next release)
+
+A game that read a six-button pad past the fourth TH pulse got the extra buttons and the terminator again; Virtua Fighter (32X) took that for « no
+controller » and stopped reading the pad. It now reads an ordinary pad until the pad rests, as in ares. `retrorecomp/megadrive_multitap.py` moves the
+**Mega Drive and 32X game stamps**, `megacd_patches.py` the **Mega-CD game stamp**.
+
 ## Mega Drive: a cartridge that starts through its illegal instruction (next release)
 
 Micro Machines Military and Micro Machines Turbo Tournament 96 were refused (« reset stack is outside writable RAM »). Their reset PC is 0:

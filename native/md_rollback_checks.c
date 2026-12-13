@@ -319,7 +319,19 @@ static void multitap(void) {
     rr_md_tap_mode = 0;
     gbus_write8(b, 0xa10009, 0x40);
     CHECK(io(0xa10003, 0x40) == (0x40 | (~PAD_U & 0x3f)));   /* no adapter: the ordinary pad */
-    printf(",\"multitap\":{\"team_player\":true,\"way_play\":true,\"j_cart\":true,\"plain_pad\":true,\"snapshot\":true}");
+    /* The six-button pad, U and A held, one pair of reads (TH low, TH high) per pulse: two ordinary, the signature and the
+     * extra buttons, the terminator, then ordinary again for as long as the pad does not rest. */
+    {
+        static const uint8_t low[7] = {0x22, 0x22, 0x20, 0x2f, 0x22, 0x22, 0x22}, high[7] = {0x7e, 0x7e, 0x7f, 0x7e, 0x7e, 0x7e, 0x7e};
+        const uint8_t kind = b->pad_type[0];
+        b->pad_type[0] = 1; gbus_write8(b, 0xa10003, 0x40); b->pad_th_count[0] = 0;
+        for (int pulse = 0; pulse < 7; ++pulse) {
+            CHECK(io(0xa10003, 0x00) == low[pulse]);
+            CHECK(io(0xa10003, 0x40) == high[pulse]);
+        }
+        b->pad_type[0] = kind; b->pad_th_count[0] = 0;
+    }
+    printf(",\"multitap\":{\"team_player\":true,\"way_play\":true,\"j_cart\":true,\"plain_pad\":true,\"six_button_pad\":true,\"snapshot\":true}");
 }
 static int checks_main(int argc, wchar_t **argv) {
     CHECK(argc >= 2 && rr16_init(true));

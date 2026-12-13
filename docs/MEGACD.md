@@ -277,6 +277,7 @@ The pads were scripted and no one has played. **Not done: the Internet, Windows 
 
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
 disc gets three-button ones. The header's `M` (mouse) is read and not used yet.
+A six-button pad answers like an ordinary one past its fourth TH pulse, as on the Mega Drive. Open: its sequence restarts at each frame here, not after 1.5 ms of rest as in our Mega Drive games.
 
 **Light guns** (3 December 2026, interpreting machine, headless, with a scripted aim). Which disc reads which gun is reviewed data keyed by the number in the header (`guns16.MEGACD`): the header's own
 list never says which gun, and is not complete. Read on the 68 discs of the maintainer's library: `G` on Corpse Killer, Mad Dog McCree, Mad Dog II and Who Shot Johnny Rock?, **not on Snatcher**, which has a gun in its options;
