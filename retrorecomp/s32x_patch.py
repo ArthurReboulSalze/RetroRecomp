@@ -144,12 +144,15 @@ def probe(text: str) -> str:
 
 
 def cmake(text: str, runs: list[str]) -> str:
+    """The 32X's sources, before the block that gives the sources listed so far their cross-file optimization and their profile (console16_optimization): the translated SH-2 code
+    is called from the runtime and calls it at every memory access, so it takes both; the 68000's and the Z80's translations do not."""
     sources = ['s32x_board.c', 's32x_md.c', 'sh2_runtime.c', 'sh2_onchip.c', *runs]
     turns = os.environ.get('RETRO_RECOMP_S32X_TURNS', '')              # a developer's way back to the order by turns (s32x_board.h)
     if turns.isdigit():
         text += f'\ntarget_compile_definitions(game PRIVATE RR_S32X_TURNS={int(turns)})\n'
-    return text + ('\nfile(GLOB SH2_CORE CONFIGURE_DEPENDS "sh2core/src/*.c")\ntarget_sources(game PRIVATE ' + ' '.join(sources) + ' ${SH2_CORE})\n'
-                   'target_include_directories(game PRIVATE sh2core/include sh2core/src)\n')
+    mark = '# Keep large cartridge translations in ordinary objects.'
+    return replace_once(text, mark, 'file(GLOB SH2_CORE CONFIGURE_DEPENDS "sh2core/src/*.c")\ntarget_sources(game PRIVATE ' + ' '.join(sources) + ' ${SH2_CORE})\n'
+                                    'target_include_directories(game PRIVATE sh2core/include sh2core/src)\n' + mark)
 
 
 EDITS = (('native/genesis_bus.c', bus), ('native/m68k_interp.c', interpreter), ('md_cart.inc', cartridge), ('steps/md_step_index.c', step_index),

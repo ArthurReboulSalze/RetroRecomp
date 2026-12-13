@@ -164,11 +164,17 @@ def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entr
     return analysis
 
 
-def build(project: Path, sdl: Path) -> Path:
-    """The game's executable, without a training run."""
+def build(project: Path, sdl: Path, *, optimize: bool = False, emit: Callable[[str], None] = print) -> Path:
+    """The game's executable. `optimize`: with the Mega Drive's own cross-file optimization and profile of a short private run (console16_optimization.build_game), the SH-2 side
+    included; they change how fast the same C runs, never what it does, and the routes are played and compared after it."""
     program, generator = toolchain()
     folder = project / 'build'
-    run([program, '-S', project, '-B', folder, '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}', '-DCMAKE_BUILD_TYPE=Release'],
+    if optimize:
+        from .console16_optimization import build_game
+        build_game(project, program, generator, sdl, emit, 'md')
+        return build_executable(folder, 'game')
+    run([program, '-S', project, '-B', folder, '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}', '-DCMAKE_BUILD_TYPE=Release',
+         '-DRR16_PROFILE_MODE=', '-DRR16_CLANG_PGO=OFF'],
         log=project / 'build.log', timeout=600)
     run([program, '--build', folder, '--config', 'Release', '--target', 'game', '--parallel', build_jobs()], log=project / 'build.log', timeout=BUILD_TIMEOUT)
     built = build_executable(folder, 'game')

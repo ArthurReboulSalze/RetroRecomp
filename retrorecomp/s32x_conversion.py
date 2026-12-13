@@ -255,10 +255,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             side_by_side = max(side_by_side, found)
             return found
 
-        def built(what: str) -> tuple[Path, dict]:
+        def built(what: str, optimize: bool = False) -> tuple[Path, dict]:
             phase = time.perf_counter()
             analysis = s32x_build.stage(project, rom, engine, compiler, standard=standard, title=title, presentation=presentation, emit=emit, **learned.arguments())
-            game = s32x_build.build(project, sdl)
+            game = s32x_build.build(project, sdl, optimize=optimize, emit=emit)
             timings[what] = round(time.perf_counter() - phase, 3)
             return game, analysis
         game, _ = built('reference_build')
@@ -278,7 +278,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         timings['reference_runs'] = round(time.perf_counter() - phase, 3)
         for number in range(1, PASSES + 1):
             known = learned.size()
-            game, analysis = built(f'native_build_{number}')
+            game, analysis = built(f'native_build_{number}', optimize=number > 1)        # the first one teaches the Z80's code; the file a player gets comes from a later one
             phase = time.perf_counter()
             with stages.phase('native_runs'):
                 runs = replay_routes(plan, stop_after_failure(lambda row: probe(game, checks / 'native', row[0], row[1], script=row[2])), workers=workers(len(plan)))
@@ -292,7 +292,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             emit(f'Sega 32X pass {number}: the routes match the reference; interpreted 68000 {sum(run["interpreted_opcodes"] for run in runs)}, '
                  + ', '.join(f'{cpu} SH-2 {sum(run["s32x"][cpu]["interpreted"] for run in runs)}' for cpu in ('master', 'slave'))
                  + f', Z80 {sum(run["audio_interpreted_opcodes"] for run in runs)}.')
-            if learned.size() == known:
+            if learned.size() == known and number > 1:
                 break
         phase = time.perf_counter()
         packed = project / ('packed-game' + game.suffix)
@@ -323,7 +323,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     report = {**base_report(rom, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'passes': history, 'game_states': quick_state, 'rollback_snapshot': rollback,
               'compiler': {'engine': REPOSITORIES['md'][0], 'engine_revision': REPOSITORIES['md'][1], 'license': 'PolyForm Noncommercial 1.0.0', 'sh2_core_revision': SH2_REVISION,
                            'native_cpu': 'guarded code of the four processors, made from observed runs', **{key: analysis[key] for key in ('translated_instructions', 'guarded_ram_variants')},
-                           **{key: value for key, value in analysis.items() if key.startswith('sh2_')}},
+                           **{key: value for key, value in analysis.items() if key.startswith('sh2_')},
+                           **{key: value for key, value in json.loads((project / 'hardware-optimization.json').read_text(encoding='utf-8')).items() if key in ('profile_guided', 'compiler_profile', 'profile_source')}},
               'firmware': {'boot': 'a replacement written for Retro-Recomp, driven by the cartridge\'s module header; no Sega file is used'},
               'native_validation': {'passed': True, **delivered.validation_fields(), 'reference_before_learning': True, 'cpu_agreement': True,
                                     'reference_kind': 'the same machine with every instruction interpreted', 'cpu_fidelity_validated': False, 'independent_cpu_oracle': False,
