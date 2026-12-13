@@ -27,7 +27,7 @@ class Tree(unittest.TestCase):
         return path
 
     def prefs(self, **extra):
-        return {'rom_root': str(self.root), **extra}
+        return {'rom_root': str(self.root), 'rom_model': 'batocera', **extra}
 
 
 class TableTests(unittest.TestCase):
@@ -104,6 +104,25 @@ class MappingTests(Tree):
         self.assertEqual(rom_sources.search_folders(prefs, 'gb'), [other, self.root / 'gb'])
         prefs = self.prefs(rom_paths={'gb': str(self.root / 'gb')})
         self.assertEqual(rom_sources.search_folders(prefs, 'gb'), [self.root / 'gb'])
+
+
+class NoModelTests(Tree):
+    def test_without_a_family_only_typed_names_are_used(self):
+        self.write('gb/a.gb')
+        self.write('mine/b.gb')
+        prefs = self.prefs(rom_model='')
+        self.assertEqual(rfm.state(prefs)['model'], '')
+        self.assertEqual(rom_sources.search_folders(prefs, 'gb'), [])
+        self.assertEqual(rfm.create(prefs, ['gb']), ([], [('gb', 'no_folder')]))
+        prefs = self.prefs(rom_model='', rom_folder_names={'gb': 'mine'})
+        self.assertEqual(rom_sources.search_folders(prefs, 'gb'), [self.root / 'mine'])
+
+    def test_a_folder_typed_for_two_machines_is_shared(self):
+        self.write('sega/a.sms')
+        self.write('sega/b.gg')
+        prefs = self.prefs(rom_model='', rom_folder_names={'sms': 'sega', 'gg': 'sega'})
+        self.assertEqual(rfm.add_paths(prefs, 'sms', rom_sources.walk_files), [self.root / 'sega' / 'a.sms'])
+        self.assertEqual(rfm.add_paths(prefs, 'gg', rom_sources.walk_files), [self.root / 'sega' / 'b.gg'])
 
 
 class SharedFolderTests(Tree):

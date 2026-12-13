@@ -18,7 +18,7 @@ fidelity. See [ARCHITECTURE.md](ARCHITECTURE.md#machines-that-run-on-an-emulator
 
 | Converted | Not yet |
 | --- | --- |
-| Cartridge images in any of the three byte orders (`.z64` big-endian, `.v64` byte-swapped, `.n64` word-swapped; a `.rom` whose content is a cartridge image), NTSC and PAL | The 64DD and its disks; the Transfer Pak; the Voice Recognition Unit |
+| Cartridge images in any of the three byte orders (`.z64` big-endian, `.v64` byte-swapped, `.n64` word-swapped; a `.rom` whose content is a cartridge image; or a ZIP holding exactly one, unpacked into the data folder), NTSC and PAL | The 64DD and its disks; the Transfer Pak; the Voice Recognition Unit |
 | The Expansion Pak (8 MiB) always present; in each pad a memory pak (the default), a Rumble Pak or nothing, chosen in the game (F2) and kept per game | The Transfer Pak in a pad |
 | Four pads with the analog stick, the C buttons on the right stick, rumble; quick states (F8/F9); the cartridge's saves and the memory paks kept in the game's data folder | A played-through game |
 | Windows with a graphics card that has Vulkan 1.1; Linux, witnessed headless (two games converted on a Debian 13 PC, section 6) | A game played on Linux; integrated graphics (unverified: one machine measured, section 6) |

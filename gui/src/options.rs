@@ -171,6 +171,9 @@ pub struct Options {
     pub scroll: [i32; 3],
     pub editing: Option<Editing>,
     pub picking: Option<Pick>,
+    /// The BIOS files a search finds stay where they are: the box « copy them into Retro-Recomp's folder » is unticked. The box is
+    /// drawn here and in the ROM folders sheet, one choice for both, ticked at each start.
+    pub firmware_in_place: bool,
 }
 
 const GAP: f32 = 8.0;
@@ -178,6 +181,9 @@ const COLUMN_GAP: f32 = 8.0;
 const PAD: f32 = 10.0;
 const NOTE: f32 = 16.0;
 const CHECK: f32 = 15.0;
+
+/// The check box of `Options::firmware_in_place`: not a saved value.
+const FIRMWARE_COPY: &str = "firmware_copy";
 
 impl Options {
     /// The answer of `options`: the values and what the page is built from.
@@ -256,7 +262,18 @@ impl Options {
     }
 
     pub fn flag(&self, key: &str) -> bool {
+        if key == FIRMWARE_COPY {
+            return !self.firmware_in_place;
+        }
         matches!(self.values.get(key), Some(Val::Bool(true)))
+    }
+
+    pub fn set_flag(&mut self, key: &str, on: bool) {
+        if key == FIRMWARE_COPY {
+            self.firmware_in_place = !on;
+        } else {
+            self.values.insert(key.to_string(), Val::Bool(on));
+        }
     }
 
     pub fn set_text(&mut self, key: &str, text: String) {
@@ -707,6 +724,7 @@ fn second(ui: &Ui, f: &mut Flow) {
     f.section(t("options_firmware"));
     f.line(vec![Piece::Button(Act::FirmwareSearch, t("firmware_search"), free, tip(&ui.strings, "tip_firmware_search")),
                 Piece::Note(t("firmware_search_explain"))]);
+    f.check(FIRMWARE_COPY, t("firmware_copy"), free, tip(&ui.strings, "firmware_copy_tip"), None, 0.0);
     f.end();
     // the account: who is signed in, signing in or out, the account's pages on the site
     f.section(t("options_account"));

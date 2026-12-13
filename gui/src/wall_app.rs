@@ -8,7 +8,7 @@ use crate::gfx::Image;
 use crate::json::{obj, Json};
 use crate::overlay::Overlay;
 use crate::prompt::{Button, Field, Prompt};
-use crate::wall::{fit, keyboard_move, played_key, step, type_key, Cover, MenuRow, Search, WAct, WallMenu, ALL, FAVORITES,
+use crate::wall::{fit, icon_key, keyboard_move, played_key, step, type_key, Cover, MenuRow, Search, WAct, WallMenu, ALL, FAVORITES,
                   FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SEARCH};
 use crate::wall_draw::{entry_label, Tool, WHit};
 use std::collections::HashSet;
@@ -26,7 +26,13 @@ pub enum WPending {
     Facts(String),
     Pad,
     Apply(Vec<String>),
+    /// A machine's icon, for its games without a cover.
+    Icon(String),
 }
+
+/// What stands for a game whose machine has no icon: never the converter's own logo (Arthur, 13 Dec 2026).
+pub const CARTRIDGE: &str = "Retro-Recomp-cartridge.png";
+pub const ICON_SHARE: f32 = 0.86;
 
 /// A cover decoded off the window's thread, at its slot's size and the chosen size.
 pub struct Decoded {
@@ -40,6 +46,8 @@ struct Job {
     key: String,
     path: String,
     bound: (i32, i32),
+    /// The share of the slot the picture takes: a cover all of it, a machine's icon a little less.
+    share: f32,
     generation: usize,
 }
 
@@ -65,7 +73,7 @@ impl Decoder {
                         let size = (image.width as i32, image.height as i32);
                         let grown = ((job.bound.0 as f32 * FOCUS_GROWTH).round() as i32, (job.bound.1 as f32 * FOCUS_GROWTH).round() as i32);
                         let scaled = |bound: (i32, i32)| -> Image {
-                            let (w, h) = fit(size, bound);
+                            let (w, h) = fit(size, ((bound.0 as f32 * job.share) as i32, (bound.1 as f32 * job.share) as i32));
                             crate::png::resize(&image, w as usize, h as usize)
                         };
                         (Some(Cover { normal: scaled(job.bound), grown: scaled(grown), bound: job.bound }),
@@ -773,7 +781,12 @@ impl App {
         match done.cover {
             Some(cover) => wall.covers.keep(done.key, cover),
             None => {
-                wall.covers.paths.insert(done.key, None);
+                if let Some(system) = done.key.strip_prefix(&icon_key("")) {
+                    let cartridge = self.assets.join(CARTRIDGE).to_string_lossy().into_owned();
+                    wall.covers.icons.insert(system.to_string(), Some(cartridge));
+                } else {
+                    wall.covers.paths.insert(done.key, None);
+                }
             }
         }
         if wall.settle_aspect(&self.ui.games.list) {
@@ -878,10 +891,21 @@ impl App {
             }
         }
         let (wall, list) = (&self.ui.wall, &self.ui.games.list);
+        // the machines whose games on screen have no cover: their icons stand in
+        let bare: HashSet<String> = visible.clone().filter_map(|index| list.get(wall.games[index]))
+            .filter(|game| matches!(wall.covers.paths.get(&game.key), Some(None))).map(|game| game.system.clone()).collect();
+        let unasked: Vec<String> = bare.iter().filter(|system| !wall.covers.icons.contains_key(*system)).cloned().collect();
+        let icons: Vec<(String, String)> = bare.iter().filter_map(|system| wall.covers.icons.get(system).cloned().flatten().map(|path| (icon_key(system), path)))
+            .filter(|(key, _)| !wall.covers.images.contains_key(key) && !wall.covers.decoding.contains(key)).collect();
+        for system in unasked {
+            self.ui.wall.covers.icons.insert(system.clone(), None);
+            self.wall_request("wall_icon", obj([("system", system.clone().into())]), WPending::Icon(system));
+        }
+        let (wall, list) = (&self.ui.wall, &self.ui.games.list);
         let jobs: Vec<(String, String)> = visible.filter_map(|index| list.get(wall.games[index]))
             .filter(|game| !wall.covers.images.contains_key(&game.key) && !wall.covers.decoding.contains(&game.key))
             .filter_map(|game| wall.covers.paths.get(&game.key).cloned().flatten().map(|path| (game.key.clone(), path))).collect();
-        if jobs.is_empty() {
+        if jobs.is_empty() && icons.is_empty() {
             return;
         }
         if self.wall_decoder.is_none() {
@@ -889,9 +913,10 @@ impl App {
         }
         let Some(decoder) = &self.wall_decoder else { return };
         let generation = decoder.generation.load(Ordering::Relaxed);
-        for (key, path) in jobs {
+        let jobs = jobs.into_iter().map(|job| (job, 1.0)).chain(icons.into_iter().map(|job| (job, ICON_SHARE)));
+        for ((key, path), share) in jobs {
             self.ui.wall.covers.decoding.insert(key.clone());
-            let _ = decoder.jobs.send(Job { key, path, bound, generation });
+            let _ = decoder.jobs.send(Job { key, path, bound, share, generation });
         }
     }
 
@@ -899,6 +924,13 @@ impl App {
 
     pub(crate) fn wall_answer(&mut self, pending: WPending, answer: &Json, error: Option<String>) {
         match pending {
+            // without an icon (an unknown machine, nothing cached while offline), Retro-Recomp's cartridge
+            WPending::Icon(system) => {
+                let icon = answer.get("path").opt_str().map(str::to_string);
+                let path = icon.unwrap_or_else(|| self.assets.join(CARTRIDGE).to_string_lossy().into_owned());
+                self.ui.wall.covers.icons.insert(system, Some(path));
+                self.redraw();
+            }
             WPending::Memory => {
                 let wall = &mut self.ui.wall;
                 wall.loaded = true;
@@ -1118,6 +1150,7 @@ impl App {
         match hit {
             WHit::Tool(tool) => match tool {
                 Tool::Screen => self.toggle_tv(),
+                Tool::Close => self.leave_front_end(),
                 Tool::Favorites => self.toggle_favorites(),
                 Tool::Search => {
                     if self.ui.wall.editing {

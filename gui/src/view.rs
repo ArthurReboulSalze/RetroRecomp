@@ -218,6 +218,8 @@ pub struct Layout {
     pub language_field: Rect,
     pub divider: i32,
     pub corner: crate::account::Corner,
+    /// The small logo of the front-end's bar, which has no header.
+    pub logo: Rect,
     pub buttons: Vec<(Btn, Rect)>,
     pub panel: Rect,
     pub pill: Option<Rect>,
@@ -309,7 +311,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l.divider = right + s.px(16.0);
     l.corner = crate::account::layout(ui, text, s, l.header, l.divider, l.wordmark_right);
     // --- the toolbar
-    let bar_top = header_h + s.px(STRIPE) + s.px(16.0);
+    // the front-end has no header (Arthur, 13 Dec 2026): a small logo and the four middle buttons are all its bar holds
+    let bar_top = if ui.wall.open { s.px(8.0) } else { header_h + s.px(STRIPE) + s.px(16.0) };
     let button_h = s.px(BUTTON);
     let square = button_h;
     let mut x = edge;
@@ -325,6 +328,13 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         l.header = Rect::default();
         l.corner = crate::account::Corner::default();
         return l;
+    }
+    if ui.wall.open {
+        l.header = Rect::default();
+        l.corner = crate::account::Corner::default();
+        // at the left edge, smaller than the buttons beside it
+        let logo = s.px(24.0);
+        l.logo = Rect::new(edge, bar_top + (button_h - logo) / 2, logo, logo);
     }
     // one gap between every button of a group (Arthur, 9 Dec 2026: the spacing was uneven, 12, 8 and 6)
     let gap = s.px(BAR_GAP);
@@ -351,21 +361,20 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     }
     let left_end = x;
     let mut right_x = width - edge;
-    let mut place_right = |l: &mut Layout, btn: Btn, w: i32, gap: i32| {
-        right_x -= gap + w;
-        l.buttons.push((btn, Rect::new(right_x, bar_top, w, button_h)));
-    };
-    if ui.sending_available {
-        place_right(&mut l, Btn::Report, s.px(30.0), 0);
-        place_right(&mut l, Btn::Credits, square, s.px(3.0));
-    } else {
-        place_right(&mut l, Btn::Credits, square, 0);
-    }
-    for btn in [Btn::Help, Btn::Update, Btn::Options, Btn::Knowledge, Btn::Discord] {
-        place_right(&mut l, btn, square, gap);
-    }
-    if ui.wall.open {
-        place_right(&mut l, Btn::FullScreen, square, gap);
+    if !ui.wall.open {
+        let mut place_right = |l: &mut Layout, btn: Btn, w: i32, gap: i32| {
+            right_x -= gap + w;
+            l.buttons.push((btn, Rect::new(right_x, bar_top, w, button_h)));
+        };
+        if ui.sending_available {
+            place_right(&mut l, Btn::Report, s.px(30.0), 0);
+            place_right(&mut l, Btn::Credits, square, s.px(3.0));
+        } else {
+            place_right(&mut l, Btn::Credits, square, 0);
+        }
+        for btn in [Btn::Help, Btn::Update, Btn::Options, Btn::Knowledge, Btn::Discord] {
+            place_right(&mut l, btn, square, gap);
+        }
     }
     // the middle: the queue / Compiled Games switch (moved here, Arthur 9 Dec 2026), Front-end, Multiplayer and Visible
     let feature = s.px(44.0);
@@ -376,6 +385,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     place(&mut l, Btn::FrontEnd, &mut centre_x, feature, gap);
     place(&mut l, Btn::Multiplayer, &mut centre_x, feature, gap);
     place(&mut l, Btn::Visible, &mut centre_x, s.px(30.0), gap);
+    if ui.wall.open {
+        let top = bar_top + button_h;
+        l.wall = Some(crate::wall_draw::layout(ui, text, s, Rect::new(0, top, width, height - top)));
+        return l;
+    }
     // --- the status line
     let foot = small_style(s);
     let foot_h = text.line_height(foot).max(s.px(12.0));
@@ -384,10 +398,6 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let area_top = bar_top + button_h + s.px(10.0);
     let area_bottom = l.footer.y - s.px(4.0);
     let area_h = (area_bottom - area_top).max(s.px(100.0));
-    if ui.wall.open {
-        l.wall = Some(crate::wall_draw::layout(ui, text, s, Rect::new(0, area_top, width, area_bottom - area_top)));
-        return l;
-    }
     if ui.options_open {
         l.options = Some(crate::options::build(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h)));
         return l;
@@ -627,6 +637,17 @@ pub fn paint(ui: &mut Ui, l: &Layout, p: &mut Paint) {
         paint_overlays(ui, l, p);
         return;
     }
+    if let (true, Some(wall)) = (ui.ready, &l.wall) {
+        if let Some(logo) = &ui.logo {
+            p.c.image(&crate::png::resize(logo, l.logo.w as usize, l.logo.h as usize), l.logo.x, l.logo.y);
+        }
+        for (btn, rect) in l.buttons.clone() {
+            paint_button(ui, p, btn, rect);
+        }
+        crate::wall_draw::paint(ui, wall, p);
+        paint_overlays(ui, l, p);
+        return;
+    }
     paint_header(ui, l, p);
     // the stripe under the header: grey, gold under the wordmark
     let stripe = Rect::new(0, l.header.bottom(), width, p.px(STRIPE));
@@ -646,9 +667,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, p: &mut Paint) {
         }
         paint_button(ui, p, btn, rect);
     }
-    if let Some(wall) = &l.wall {
-        crate::wall_draw::paint(ui, wall, p);
-    } else if let Some(placed) = &l.options {
+    if let Some(placed) = &l.options {
         crate::options::paint(ui, placed, p);
     } else if let Some(games) = &l.games {
         crate::games::paint(ui, games, p);
@@ -712,8 +731,7 @@ fn paint_header(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     }
     let tag = small_style(p.s);
     let corner = &l.corner;
-    let corner_left = corner.score.iter().map(|(_, rect)| rect.x).chain([corner.name.x, corner.portrait.x]).min().unwrap_or(l.divider);
-    let room = (corner_left - l.tagline.0 - p.px(16.0)).max(0);
+    let room = (corner.left() - l.tagline.0 - p.px(16.0)).max(0);
     let tagline = p.text.elide(&ui.strings.t("brand_tagline"), room, tag);
     p.text.draw(p.c, &tagline, l.tagline.0, l.tagline.1, tag, ink);
     let phase = (ui.clock.elapsed().as_secs_f32() % crate::looks::SPARKLE_PERIOD) / crate::looks::SPARKLE_PERIOD;
@@ -1151,7 +1169,7 @@ mod tests {
         let mut u = ui();
         u.player.available = true;
         u.player.signed = true;
-        u.player.name = if long { "A player whose pseudonym is rather long".into() } else { "Arthur".into() };
+        u.player.name = if long { "A player whose name is very long".into() } else { "Arthur".into() };
         u.player.title = Json::parse(r#"{"id":"t","name":{"en":"Interpreter engineer of the very long title"}}"#).unwrap();
         u.player.total = 204_100;
         u.player.rank = Some(7);
@@ -1193,31 +1211,45 @@ mod tests {
     }
 
     #[test]
-    fn the_account_corner_has_two_groups_on_a_common_left_edge_inside_the_header() {
-        // Arthur, 9 Dec 2026: the identity (badge, name, title) on top, the numbers (points, rank, coins, paths awaiting) apart below
+    fn the_account_corner_is_one_group_the_name_large_against_the_portrait_and_the_small_values_left_of_it() {
+        // Arthur, 13 Dec 2026: the portrait with air around it, the name the first thing read, the values small at its left
         let mut text = text();
-        for (long, scale, size) in [(false, 1.0, (1100, 800)), (true, 1.0, (1060, 530)), (true, 2.0, (2200, 1600))] {
-            let l = layout(&signed_corner(long), &mut text, Scale(scale), size);
-            let corner = &l.corner;
-            assert!(corner.score.len() >= 2, "points and paths awaiting are two lines");
-            let (title, _) = corner.title.as_ref().map(|(text, rect)| (text.clone(), *rect)).expect("a title");
-            let title_rect = corner.title.as_ref().unwrap().1;
-            let _ = title;
-            // one left edge for the numbers, the name and the title standing right of their own badge and pin
-            assert!(corner.score.iter().all(|(_, rect)| rect.x == corner.score[0].1.x), "the numbers share a left edge");
-            assert!(corner.name.x > corner.score[0].1.x && title_rect.x > corner.score[0].1.x || corner.name.x >= corner.score[0].1.x);
-            // the groups: identity, a gap wider than the line gap, then the numbers
-            let gap_inside = title_rect.y - corner.name.bottom();
-            let gap_between = corner.score[0].1.y - title_rect.bottom();
-            assert!(gap_between > gap_inside, "the groups are apart ({gap_between} against {gap_inside}) at {size:?}");
-            assert!(corner.score.windows(2).all(|pair| pair[0].1.bottom() <= pair[1].1.y), "no line over another");
-            // all inside the header, between the wordmark and the portrait, the toolbar untouched
-            let mut rects = vec![corner.name, title_rect];
-            rects.extend(corner.score.iter().map(|(_, rect)| *rect));
-            for rect in rects {
-                assert!(rect.y >= l.header.y && rect.bottom() <= l.header.bottom(), "{rect:?} in the header {:?} at {size:?}", l.header);
-                assert!(rect.x >= l.wordmark_right && rect.right() <= corner.portrait.x, "{rect:?} between the wordmark and the portrait");
+        for (long, framed, scale, size) in [(false, false, 1.0, (1100, 800)), (true, true, 1.0, (1060, 530)), (true, false, 2.0, (2120, 1060)),
+                                            (false, true, 2.0, (2200, 1600))] {
+            let mut u = signed_corner(long);
+            if framed {
+                let frame = crate::gfx::Image { width: 2, height: 2, pixels: vec![0xffff_ffff; 4] };
+                u.player.frame = Some((frame, crate::looks::Hold { hole: 0.65, fit: None }));
             }
+            let l = layout(&u, &mut text, Scale(scale), size);
+            let corner = &l.corner;
+            let title = corner.title.as_ref().expect("a title").1;
+            assert_eq!(corner.numbers.len(), 4, "points, rank, coins and what waits at {size:?}");
+            let side = if framed { crate::looks::frame_side(0.65, corner.portrait.w).unwrap() } else { corner.portrait.w };
+            assert!(side * 10 >= l.header.h * 6 && side * 10 <= l.header.h * 8, "the portrait has air around it: {side} of {}", l.header.h);
+            assert!(corner.name.right() == title.right(), "the name and the title end together");
+            let badge = corner.badge.expect("a badge");
+            let gap = corner.name.x - badge.right();
+            assert!(gap >= (6.0 * scale) as i32 && gap <= (8.0 * scale) as i32 && badge.centre().1 == corner.name.centre().1, "the badge against the name: {gap}");
+            assert!(corner.pin.expect("a pin").right() < title.x, "the pin keeps the title's line");
+            assert!(title.y >= corner.name.bottom() && corner.notes.iter().all(|(_, rect)| rect.y >= title.bottom()), "no line over another");
+            let cells: Vec<(crate::gfx::Rect, crate::gfx::Rect)> = corner.numbers.iter().map(|(_, _, value, word)| (*value, *word)).collect();
+            assert!(cells[0].0.y == cells[1].0.y && cells[2].0.y == cells[3].0.y && cells[2].0.y >= cells[0].0.bottom(), "two by two");
+            assert!(cells[0].0.x == cells[2].0.x && cells[0].1.x == cells[2].1.x && cells[1].1.x == cells[3].1.x && cells[0].1.right() < cells[1].0.x, "in aligned columns");
+            let lines = corner.notes.iter().map(|(_, rect)| *rect).chain([corner.name, title]).collect::<Vec<_>>();
+            let first = corner.numbers[0].2.x;
+            assert!(lines.iter().chain([&badge]).all(|rect| rect.x > cells[1].1.right()), "and left of the name");
+            assert!(first >= l.wordmark_right, "nothing over the wordmark at {size:?}");
+            let ring = (side - corner.portrait.w) / 2;
+            assert!(lines.iter().all(|rect| rect.right() <= corner.portrait.x - ring && rect.bottom() <= l.header.bottom() && rect.y >= l.header.y));
+            assert!(corner.portrait.right() + ring <= corner.board.x, "the frame stays off the buttons");
+            let mut bare = signed_corner(long);
+            bare.player.looks.badges.clear();
+            bare.player.frame = u.player.frame.take();
+            let without = layout(&bare, &mut text, Scale(scale), size).corner;
+            u.player.frame = bare.player.frame.take();
+            assert!(without.badge.is_none() && without.name.right() == corner.name.right(), "without a badge the name keeps its place");
+            assert_eq!(hit(&u, &l, corner.numbers[0].2.centre().0, corner.numbers[0].2.centre().1), Some(Target::PlayerLines));
         }
     }
 

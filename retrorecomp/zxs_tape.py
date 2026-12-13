@@ -1,12 +1,14 @@
-"""ZX Spectrum tapes: a `.tap` loaded on the reference machine, then snapshotted (docs/ZX_SPECTRUM.md, section 8). MIT, our own.
+"""ZX Spectrum tapes: a `.tap` or `.tzx` loaded on the reference machine, then snapshotted (docs/ZX_SPECTRUM.md, section 8). MIT,
+our own.
 
 A converted game starts from a machine image taken after its program loaded (retrorecomp/zxs_snapshot.py), so a tape is not run
 in the game: the converter boots the reference interpreter on the player's ROM, types `LOAD ""` (the 128K: ENTER on « Tape
 Loader »), lets the tape load (native/zxs_machine/zxs_tape.inc: the ROM's loader read block by block, other loaders played as
 signals), and takes the machine's image once the last block is read. From there the conversion is a snapshot's.
 
-Not covered, and refused or stated: `.tzx` (custom timings), tapes that load more levels later (the load is refused when a block is
-never read), a tape whose loader asks for a key before the last block.
+A `.tzx` is read by zxs_tzx: of standard blocks only, it is loaded exactly as its `.tap`; with turbo or other timings, the
+runner plays its segments. Not covered, and refused or stated: the blocks zxs_tzx refuses, tapes that load more levels later (the
+load is refused when a block is never read), a loader that waits for a key before the last block.
 
 The `.tap` layout: blocks of a 16-bit little-endian length and that many bytes (a flag byte, the data, a parity byte). A header
 block (flag 00h, 19 bytes) carries the type (0 a program) and the ten-character name.
@@ -18,9 +20,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import zxs_tzx
 from .zxs_snapshot import PAGE, Snapshot
 
-EXTENSIONS = ('.tap',)
+EXTENSIONS = ('.tap', '.tzx')
 # A 128K tape loads at most a few hundred KiB; every program tape is far below.
 MAX_BYTES = 0x100000
 # The frames of the load run before it gives up: a long tape plays for several minutes of the machine's time (15,000 frames are five
@@ -36,8 +39,10 @@ class Tape:
     data: bytes
     sha256: str
     model: str                  # '48k' or '128k': a .tap does not say, the file's name does (« 128K »)
-    blocks: tuple               # the blocks' bytes, flag and parity included
+    blocks: tuple               # the data blocks' bytes, flag and parity included
     member: str = ''
+    format: str = 'tap'         # the file's: 'tap' or 'tzx'
+    segments: tuple | None = None   # a .tzx that is not of standard blocks only (zxs_tzx.parse); else the blocks are a .tap
 
     @property
     def size(self) -> int:
@@ -54,6 +59,10 @@ class Tape:
 
 def is_tape(path) -> bool:
     return Path(path).suffix.casefold() in EXTENSIONS
+
+
+def tap_bytes(blocks: tuple) -> bytes:
+    return b''.join(len(block).to_bytes(2, 'little') + block for block in blocks)
 
 
 def blocks_of(data: bytes, name: str = 'tape') -> tuple:
@@ -83,7 +92,7 @@ def _from_zip(path: Path) -> tuple[bytes, str]:
         with zipfile.ZipFile(path) as bundle:
             names = [n for n in bundle.namelist() if not n.endswith('/') and Path(n).suffix.casefold() in EXTENSIONS]
             if len(names) != 1:
-                raise ValueError(f'{path.name}: the ZIP must hold exactly one ZX Spectrum tape (.tap).')
+                raise ValueError(f'{path.name}: the ZIP must hold exactly one ZX Spectrum tape (.tap or .tzx).')
             if bundle.getinfo(names[0]).file_size > MAX_BYTES:
                 raise ValueError(f'{path.name}: larger than any ZX Spectrum tape the converter reads.')
             return bundle.read(names[0]), names[0]
@@ -92,7 +101,7 @@ def _from_zip(path: Path) -> tuple[bytes, str]:
 
 
 def zip_holds_tape(path: Path) -> bool:
-    """True when a ZIP holds exactly one .tap (its names only)."""
+    """True when a ZIP holds exactly one .tap or .tzx (its names only)."""
     import zipfile
     try:
         with zipfile.ZipFile(path) as bundle:
@@ -102,7 +111,7 @@ def zip_holds_tape(path: Path) -> bool:
 
 
 def read_tape(path) -> Tape:
-    """The tape at `path` (.tap, or a ZIP holding one)."""
+    """The tape at `path` (.tap, .tzx, or a ZIP holding one)."""
     path = Path(path)
     if path.suffix.casefold() == '.zip':
         data, member = _from_zip(path)
@@ -110,8 +119,18 @@ def read_tape(path) -> Tape:
         if path.stat().st_size > MAX_BYTES:
             raise ValueError(f'{path.name}: larger than any ZX Spectrum tape the converter reads.')
         data, member = path.read_bytes(), ''
-    return Tape(path=path, data=data, sha256=hashlib.sha256(data).hexdigest(), model=model_of(member or path.name),
-                blocks=blocks_of(data, path.name), member=member)
+    model = model_of(member or path.name)
+    segments = None
+    if Path(member or path.name).suffix.casefold() == '.tzx':
+        segments = zxs_tzx.parse(data, model, path.name)
+        blocks = zxs_tzx.data_blocks(segments)
+        if zxs_tzx.standard_tap(segments) is not None:
+            segments = None
+        form = 'tzx'
+    else:
+        blocks, form = blocks_of(data, path.name), 'tap'
+    return Tape(path=path, data=data, sha256=hashlib.sha256(data).hexdigest(), model=model, blocks=blocks, member=member,
+                format=form, segments=segments)
 
 
 def boot_image(model: str) -> bytes:
@@ -148,25 +167,31 @@ def load(tape: Tape, reference_exe: Path, rom_path: Path, folder: Path, emit=pri
     from . import zxs_build
     folder.mkdir(parents=True, exist_ok=True)
     start = boot_image(tape.model)
-    tape_file, image_file, script = folder / 'tape.tap', folder / 'loaded.image', folder / 'load.inputs'
-    tape_file.write_bytes(tape.data)
+    program = tape.segments is not None
+    tape_file = folder / ('tape.segments' if program else 'tape.tap')
+    image_file, script = folder / 'loaded.image', folder / 'load.inputs'
+    tape_file.write_bytes(zxs_tzx.program(tape.segments) if program else tap_bytes(tape.blocks))
     image_file.unlink(missing_ok=True)
     script.write_text(load_script(tape.model), encoding='ascii', newline='\n')
     emit(f'ZX Spectrum: loading the tape on the reference machine ({len(tape.blocks)} block(s), {tape.model.upper()}).')
     report = zxs_build.run(reference_exe, rom_path, start,
-                           ['--frames', str(LOAD_FRAMES), '--script', str(script), '--tape', str(tape_file),
+                           ['--frames', str(LOAD_FRAMES), '--script', str(script),
+                            '--tape-program' if program else '--tape', str(tape_file),
                             '--image-out', str(image_file), '--tape-settle', str(SETTLE_FRAMES)])
     record = report.get('tape') or {}
     if record.get('stop') == 'more blocks asked':
         raise ValueError(f'{tape.path.name}: the game asks for more than the tape holds (a part is missing, or it loads from '
                          'another tape).')
+    if record.get('stop') in ('reset', 'load error'):
+        raise ValueError(f'{tape.path.name}: the load failed ({"the program reset the machine" if record["stop"] == "reset" else "tape loading error"} '
+                         'after a block): a loader this machine cannot follow, or a damaged tape.')
     if record.get('stop') != 'loaded' or not image_file.is_file():
         raise ValueError(f'{tape.path.name}: the tape did not load: {record.get("read", 0)} of {record.get("blocks", "?")} block(s) '
                          f'read on a {tape.model.upper()} (a game that loads more later, a loader that waits for a key, or one '
                          'this machine cannot follow).')
     image = image_file.read_bytes()
     tape_file.unlink(missing_ok=True)
-    return image, {'format': 'tap', 'blocks': record['blocks'], 'flash_loaded': record['flash_loaded'], 'played': record['played'],
+    return image, {'format': tape.format, 'timing': 'custom' if program else 'standard', 'blocks': record['blocks'], 'flash_loaded': record['flash_loaded'], 'played': record['played'],
                    'image_frame': record['image_frame'], 'name': tape.name}
 
 
@@ -182,7 +207,7 @@ def snapshot_of(tape: Tape, image: bytes) -> Snapshot:
     banks = {bank: image[IMAGE_HEADER + bank * PAGE:IMAGE_HEADER + (bank + 1) * PAGE] for bank in range(8)}
     if tape.model != '128k':
         banks = {bank: banks[bank] for bank in (5, 2, 0)}
-    return Snapshot(path=tape.path, data=tape.data, sha256=tape.sha256, format='tap', version=0, model=tape.model,
+    return Snapshot(path=tape.path, data=tape.data, sha256=tape.sha256, format=tape.format, version=0, model=tape.model,
                     hardware=tape.model.upper(), registers=regs, border=image[7] & 7,
                     port_7ffd=image[8] if tape.model == '128k' else None,
                     ay_select=image[9] if tape.model == '128k' else None,

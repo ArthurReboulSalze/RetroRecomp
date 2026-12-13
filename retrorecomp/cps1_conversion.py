@@ -243,7 +243,9 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         raise ConversionError(f'{label} identifies romsets by CRC; TOML cartridge profiles do not apply.')
     game_set = read_set(Path(path))
     if not game_set.supported:
-        raise ConversionError(f'{label} set {game_set.set_name} is not supported yet: {game_set.reason}')
+        # The catalogue's sentence, not its reason key (a player read « not supported yet: dial », 13 December 2026).
+        why = cps1_catalogue.unsupported_reason(cps1_catalogue.by_set()[game_set.set_name])
+        raise ConversionError(f'{label} set {game_set.set_name} is not supported yet: {why}')
     game = cps1_catalogue.by_set()[game_set.set_name]
     if (game['machine'] == 'cps2') != cps2:
         raise ConversionError(f'{label} set {game_set.set_name} is a {game["machine"]} board.')
@@ -446,7 +448,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         'knowledge': knowledge_block(record, promotion, hints_used, board_tier, family),
         'qualification_scope': {
             'controls': f'players 1 to {player_count(game)}: joystick, up to six buttons, Start, coin; '
-                        'validation routes drive players 1 and 2' + {
+                        'validation routes drive players 1 and 2' + ({'forgottn': '; rotary dial: mouse (player 1) or buttons 2 and 3'}.get(game['machine'], '')) + {
                             'init_ecofghtr': '; spinner: mouse (player 1) or buttons 2 and 3',
                             'init_pzloop2': '; paddle: mouse (player 1) or Left and Right'}.get(game.get('init'), ''),
             'dip_switches': ("the game's settings are in its test menu, opened by the service switch of the F2 switch page" if test_menu_switch(game)

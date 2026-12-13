@@ -344,11 +344,12 @@ static const uint64_t icon_switches[18] = {
     0x0ull, 0x0ull, 0x155555555555554ull, 0x6aaaaaaaaaaaaa9ull, 0x6a5656565656569ull, 0x6a4676764646769ull, 0x6a4676764646769ull,
     0x6a4676764646769ull, 0x6a4676764646769ull, 0x6a7646467676469ull, 0x6a7646467676469ull, 0x6a7646467676469ull,
     0x6a7646467676469ull, 0x6a5656565656569ull, 0x6aaaaaaaaaaaaa9ull, 0x155555555555554ull, 0x0ull, 0x0ull};
+/* The mark: the chip of the 2026 logo, R and its mirror image. Drawn in tools/prepare_logo.py (MENU). */
 static const uint64_t icon_logo[20] = {
-    0x1555555555554ull, 0x4f00000000001ull, 0x4fc0000000001ull, 0x4c00000000001ull, 0x40ffff02aaa81ull, 0x40ffff02aaa81ull,
-    0x43f03f0a80a81ull, 0x43f03f0a80a81ull, 0x43ffff0aaaa81ull, 0x40ffff02aaa81ull, 0x40fc3f02a0a81ull, 0x43f03f0a80a81ull,
-    0x43f03f0a80a81ull, 0x4000000000001ull, 0x42aaaaaaaaa81ull, 0x4000000000001ull, 0x42aaabfeaaa81ull, 0x400000f000001ull,
-    0x4000000000001ull, 0x1555555555554ull};
+    0x7fffffffffffdull, 0xf000000000003ull, 0xc0ffff00aaaa3ull, 0xccffffc2aaaa3ull, 0xcfc03f0a802a3ull, 0xcfc03f0a802a3ull,
+    0xcffffc02aaaa3ull, 0xcffff000aaaa3ull, 0xcfcfc0002a2a3ull, 0xcfc3f000a82a3ull, 0xcfc0fc02a02a3ull, 0xcfc03f0a802a3ull,
+    0xc000000000003ull, 0xcaaaafffaaaa3ull, 0xc00000f000003ull, 0xc000000000003ull, 0x7fffffffffffdull, 0x57cf3cf3cf3d5ull,
+    0x57cf3cf3cf3d5ull, 0x5555555555555ull};
 static const uint64_t icon_keyboard_small[9] = {
     0x55555554ull, 0x1aaaaaaa9ull, 0x199999999ull, 0x1aaaaaaa9ull, 0x199999999ull, 0x1aaaaaaa9ull, 0x1abffffa9ull, 0x1aaaaaaa9ull,
     0x55555554ull};
@@ -519,10 +520,10 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     /* </row table> */};
 int rr_menu_icon_width(int icon) { return icon >= 0 && icon < RR_ICON_COUNT ? icons[icon].w : 0; }
 
-/* The value of one cell, -1 for a cell that is not drawn (the mark's plate is rounded: its four corner cells). */
+/* The value of one cell, -1 for a cell that is not drawn (value 0; value 1 in the mark, whose 0 is its black). */
 static int icon_cell(int icon, int row, int cx) {
     const int value = (int)((icons[icon].rows[row] >> (2 * cx)) & 3);
-    if (icon == RR_ICON_LOGO) return (row == 0 || row == icons[icon].h - 1) && (cx == 0 || cx == icons[icon].w - 1) ? -1 : value;
+    if (icon == RR_ICON_LOGO) return value == 1 ? -1 : value;
     return value ? value : -1;
 }
 

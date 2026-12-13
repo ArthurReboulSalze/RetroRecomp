@@ -152,6 +152,8 @@ impl Text {
 
     /// The font and glyph that draw `character` in `face`: its own face first, then the others.
     fn pick(&mut self, face: Face, character: char) -> (u8, u16) {
+        // the interface's faces have no no-break space: the plain one, not the fixed-width face's wide one
+        let character = if character == '\u{a0}' { ' ' } else { character };
         if let Some(&found) = self.chosen.get(&(face, character)) {
             return found;
         }
@@ -411,6 +413,7 @@ mod tests {
         assert!(changed > 60, "something is drawn for it: {changed} pixels");
         // a space is still a space: it never becomes a « ? »
         assert_ne!(text.pick(Face::Ui, ' '), text.pick(Face::Ui, '?'));
+        assert_eq!(text.width("48\u{a0}210", style), text.width("48 210", style), "a no-break space is as wide as a space");
     }
 
     #[test]

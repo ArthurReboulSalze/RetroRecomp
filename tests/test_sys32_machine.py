@@ -1,7 +1,9 @@
-"""The Sega System 32's side of the shared arcade loop (retrorecomp/sys32_machine.py): what it declares of a set. No ROM, no compiler."""
+"""The Sega System 32's side of the shared arcade loop (retrorecomp/sys32_machine.py): what it declares of a set. No ROM; the one check of native
+code (the repair of a saved EEPROM) needs a compiler and is skipped without one."""
 import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import unittest
 from unittest import mock
@@ -128,6 +130,64 @@ class MachineTests(unittest.TestCase):
         for name, game in self.games.items():
             found = {control for port in machine.PORTS for _, control, _ in game['inputs'].get(port, {}).get('inputs', ())}
             self.assertLessEqual({'service', 'service1'}, found, name)
+
+
+def _check_word(words):
+    """The game's check word over a block's other words, low byte first (a second reading of sys32_gun_save.c)."""
+    value = 0xdebdeb00
+    for byte in [*b''.join(word.to_bytes(2, 'little') for word in words), None]:
+        if byte is not None:
+            value = value & 0xffffff00 | byte
+        for _ in range(8):
+            carry, value = value >> 31, value << 1 & 0xffffffff
+            if carry:
+                value ^= 0x10210000
+    return value >> 16
+
+
+def _eeprom(*blocks):
+    """64 words, high byte first: four of a header, then two blocks of a check word and 29 words. Authored values, the limits at words 7 to 10 of a block."""
+    words = [0x1111, 0x2222, 0x3333, 0]
+    for limits, damaged in blocks:
+        body = [3, 0, 0x0100, 0x0101, 0x0300, 0x0108, *limits, *range(19)]
+        words += [_check_word(body) ^ damaged, *body]
+    return b''.join(word.to_bytes(2, 'big') for word in words)
+
+
+class GunSaveTests(unittest.TestCase):
+    """A save that keeps Alien3's empty gun limits (a game closed during the first start's adjustment, or an older save) gets them set on loading."""
+    EMPTY, SET, OWN = (0x817f,) * 4, (0xff00, 0xff01, 0xff00, 0xff01), (0xf010, 0xe808, 0xf212, 0xea0a)
+
+    def test_only_empty_limits_in_a_sound_copy_are_set(self):
+        try:
+            from retrorecomp.core import run, toolchain
+            from retrorecomp.platforms import build_executable, cmake_target_args
+            cmake, generator = toolchain()
+        except Exception as error:      # no compiler in this installation
+            self.skipTest(f'no C toolchain: {error}')
+        native = ASSETS / 'native'
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            (project / 'main.c').write_text('#include <stdio.h>\n#include "sys32_board.h"\n'
+                'int main(int n, char **a) { unsigned char e[128]; FILE *f = fopen(a[1], "rb"); if (!f || fread(e, 1, 128, f) != 128) return 1; fclose(f);\n'
+                'sys32_eeprom_set_empty_guns(e); f = fopen(a[2], "wb"); return !f || fwrite(e, 1, 128, f) != 128 || fclose(f); }\n', encoding='utf-8')
+            includes = ' '.join(f'"{(native / name).as_posix()}"' for name in ('sys32_machine', 'sega_arcade', 'v60', '.'))
+            (project / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.20)\nproject(gun C)\n'
+                f'add_executable(gun main.c "{(native / "sys32_machine/sys32_gun_save.c").as_posix()}")\ntarget_include_directories(gun PRIVATE {includes})\n', encoding='utf-8')
+            run([cmake, '-S', project, '-B', project / 'build', '-G', generator, *cmake_target_args()], log=project / 'build.log')
+            run([cmake, '--build', project / 'build', '--config', 'Release'], log=project / 'build.log', timeout=600)
+            program = build_executable(project / 'build', 'gun')
+
+            def loaded(image):
+                (project / 'in').write_bytes(image)
+                subprocess.run([str(program), str(project / 'in'), str(project / 'out')], check=True, timeout=60)
+                return (project / 'out').read_bytes()
+
+            self.assertEqual(loaded(_eeprom((self.EMPTY, 0), (self.EMPTY, 0))), _eeprom((self.SET, 0), (self.SET, 0)))
+            self.assertEqual(loaded(_eeprom((self.EMPTY, 1), (self.EMPTY, 0))), _eeprom((self.EMPTY, 1), (self.SET, 0)))          # a damaged copy is left
+            for kept in (_eeprom((self.OWN, 0), (self.OWN, 0)), _eeprom((self.SET, 0), (self.SET, 0)), b'\xff' * 128,
+                         _eeprom(((0x817f, 0x817f, 0xf212, 0xea0a), 0), (self.OWN, 0))):                                          # one gun set: the player's
+                self.assertEqual(loaded(kept), kept)
 
 
 if __name__ == '__main__':

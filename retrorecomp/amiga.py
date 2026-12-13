@@ -12,6 +12,7 @@ import posixpath
 import re
 from pathlib import Path
 
+from . import recovered
 from .core import ConversionError
 from .paths import ASSETS
 
@@ -163,6 +164,7 @@ class AmigaInput:
     exp_mem: int
     archive_sha256: str = ''      # the archive's own SHA-256 ('' = the identity itself)
     variant: str = ''             # the slave chosen in an archive of several games ('' = the install's only game)
+    content_sha256: str = ''      # the file's own digest when it was rebuilt from the game's export
 
     @property
     def game_key(self) -> str:
@@ -171,7 +173,7 @@ class AmigaInput:
     def data(self) -> bytes:
         """The archive's bytes, checked again against the archive's SHA-256 read at the start."""
         blob = self.path.read_bytes()
-        if hashlib.sha256(blob).hexdigest() != (self.archive_sha256 or self.sha256):
+        if hashlib.sha256(blob).hexdigest() != (self.content_sha256 or self.archive_sha256 or self.sha256):
             raise ConversionError(f'{self.path.name} changed during the conversion.')
         return blob
 
@@ -214,6 +216,13 @@ def read_input(path, variant: str = '') -> AmigaInput:
     if size > MAX_ARCHIVE_BYTES:
         raise ConversionError(f'{path.name} is larger than an Amiga floppy install ({size} bytes).')
     blob = path.read_bytes()
+    claim = recovered.claimed(path, hashlib.sha256(blob).hexdigest())
+    if claim is not None:       # an archive rebuilt from the game's export keeps the game's identity and its slave
+        install = amiga_whdload.install(blob, choose=claim.slave)
+        slave = install.slave
+        return AmigaInput(path, claim.identity, size, (slave.name.split('\n', 1)[0].strip() or path.stem)[:160], install.slave_path,
+                          slave.version, slave.kickemu, slave.base_mem, slave.exp_mem, archive_sha256=claim.archive_sha256,
+                          variant=claim.variant, content_sha256=claim.content_sha256)
     if variant and variant not in {m.name for m in _game_slaves(blob)}:
         raise ConversionError(f'{path.name} holds no game {variant!r} among several.')
     try:

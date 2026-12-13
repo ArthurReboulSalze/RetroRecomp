@@ -212,7 +212,7 @@ impl App {
                 match widget.kind {
                     Kind::Check { key, .. } => {
                         let on = !self.ui.options.flag(&key);
-                        self.ui.options.values.insert(key.clone(), crate::options::Val::Bool(on));
+                        self.ui.options.set_flag(&key, on);
                         self.option_toggled(&key);
                     }
                     Kind::Number { key, least, most, empty } if x >= rect.right() - self.s().px(16.0) => {

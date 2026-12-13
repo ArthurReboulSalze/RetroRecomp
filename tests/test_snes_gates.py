@@ -28,6 +28,32 @@ class DeviceLiveness(unittest.TestCase):
         with self.assertRaises(ConversionError):
             supernintendo.validate_device_liveness([device_check(), long_run])
 
+    def test_a_demo_waiting_on_a_language_choice_passes_when_a_route_goes_through_it(self):
+        # A European Super FX cartridge: the demo presses nothing and stays on the choice from frame 274; the play route runs the game.
+        demo = device_check(frames=3600, picture=274, device=274, audible=274)
+        play = dict(device_check(frames=3600, picture=3599, device=3599, audible=3598), scenario='play')
+        supernintendo.validate_device_liveness([demo, play])
+
+    def test_a_demo_is_refused_unless_a_route_keeps_picture_device_and_sound_alive(self):
+        demo = device_check(frames=3600, picture=274, device=274, audible=274)
+        alive = dict(picture=3599, device=3599, audible=3598)
+        for name, others in (
+                ('both still', [dict(demo, scenario='play')]),
+                ('play silent at the end', [dict(device_check(frames=3600, **dict(alive, audible=274)), scenario='play')]),
+                ('play picture frozen', [dict(device_check(frames=3600, **dict(alive, picture=274)), scenario='play')]),
+                ('play without the chip running', [dict(device_check(frames=3600, **dict(alive, device=274)), scenario='play')]),
+                ('a second demo only', [device_check(frames=3600, **alive)]),
+                ('an ordinary cartridge only', [dict(device_check(frames=3600, chip='none', mode=None, **alive), scenario='play')]),
+                ('a route too short to judge', [dict(device_check(frames=1199, picture=1199, device=1199, audible=1199), scenario='play')])):
+            with self.subTest(name), self.assertRaisesRegex(ConversionError, 'stopped doing anything'):
+                supernintendo.validate_device_liveness([demo, *others])
+
+    def test_a_stuck_route_that_presses_buttons_is_refused_even_beside_a_live_one(self):
+        live = dict(device_check(frames=3600, picture=3599, device=3599, audible=3598), scenario='advanced')
+        stuck = dict(device_check(frames=3600, picture=274, device=274, audible=274), scenario='play')
+        with self.assertRaisesRegex(ConversionError, 'play run'):
+            supernintendo.validate_device_liveness([stuck, live])
+
     def test_a_static_screen_that_keeps_its_music_is_accepted(self):
         supernintendo.validate_device_liveness([device_check(picture=46, device=46, audible=1199)])
         supernintendo.validate_device_liveness([device_check(frames=18000, picture=60, device=60, audible=17990)])

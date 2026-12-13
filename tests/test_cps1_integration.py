@@ -89,7 +89,8 @@ class ControlTests(unittest.TestCase):
 
     def test_qsound_boards_offer_the_service_switch_of_their_test_menu(self):
         games = cps1_catalogue.by_set()
-        qsound = [game for game in cps1_catalogue.games() if game.get('machine') == 'qsound' and cps1_catalogue.supported(game)]
+        qsound = [game for game in cps1_catalogue.games() if game.get('machine') == 'qsound' and cps1_catalogue.supported(game)
+                  and game['kind'] != 'cons']             # the CPS Changer's cartridge (wofch) has no test menu switch
         self.assertEqual(len(qsound), 18)
         for game in qsound:
             count, rows = dip_table(game)

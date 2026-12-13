@@ -2,15 +2,15 @@
 2026 as an experimental, developer-only profile: see docs/ZX_SPECTRUM.md).
 
 What it converts: snapshots of the 16K, 48K and 128K (and the +2, a 128K with another menu ROM), `.z80` versions 1 to 3
-and `.sna`, and `.tap` tapes (loaded on the reference machine, then snapshotted: zxs_tape), from a file or a ZIP holding one; on
+`.sna` and `.szx`, and `.tap` and `.tzx` tapes (loaded on the reference machine, then snapshotted: zxs_tape), from a file or a ZIP holding one; on
 the shared banked Z80 chain the Master System and the MSX use, with the ULA, the beeper, the 128K paging and the AY-3-8910 in our
-own C. Not yet: `.tzx` tapes, the +2A and +3, disks, the Interface 1.
+own C. Not yet: the +2A and +3, disks (`.trd`, `.scl`, +3 `.dsk`: refused with a sentence), the Interface 1.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SimulationSource, SystemProfile
+from . import Capabilities, ConsoleMismatchError, Cpu, OptionKey, SimulationSource, SystemProfile, UnsupportedConsoleError
 from ..z80_chain import Z80Machine, Z80RegionMap
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
@@ -32,8 +32,8 @@ ROM_BOUNDS = (0x4000, 0x8000)
 class ZxSpectrumProfile(SystemProfile):
     id = 'zxs'
     name = 'ZX Spectrum'
-    extensions = ('.z80', '.sna', '.tap')
-    archived_rom_limits = (('.z80', 0x30000), ('.sna', 0x30000), ('.tap', 0x100000))
+    extensions = ('.z80', '.sna', '.szx', '.tap', '.tzx', '.trd', '.scl')      # the disks only to be refused with a reason
+    archived_rom_limits = (('.z80', 0x30000), ('.sna', 0x30000), ('.szx', 0x100000), ('.tap', 0x100000), ('.tzx', 0x100000))
     export_folder = 'ZX Spectrum'
     # The 48K runs 69,888 T-states a frame and the 128K 70,908, both close to 50 Hz: the machine had no 60 Hz model.
     video_modes = ('pal',)
@@ -43,8 +43,8 @@ class ZxSpectrumProfile(SystemProfile):
     simulation_sources = (SimulationSource('generated/game_banked_index.c'), SimulationSource('generated/game_banked_ops_*.c'),
                           SimulationSource('generated/game_banked.h'), SimulationSource('zxs_banked_loop.inc'))
     linux = 'witnessed'
-    scope_note = ('ZX Spectrum 16K, 48K and 128K snapshots (.z80, .sna) and .tap tapes (loaded, then snapshotted): converted with the ULA\'s contention and the floating '
-                  'bus; no .tzx, +2A, +3 or disks')
+    scope_note = ('ZX Spectrum 16K, 48K and 128K snapshots (.z80, .sna, .szx) and .tap and .tzx tapes (loaded, then snapshotted): converted with the ULA\'s '
+                  'contention and the floating bus; no +2A, +3 or disks')
     # One processor; the ULA, the beeper and the AY-3-8910 are chips of our own C, not CPUs.
     cpus = (Cpu('z80', 'main', 'cycles'),)
     media_kinds = ('snapshot',)
@@ -155,9 +155,9 @@ class ZxSpectrumProfile(SystemProfile):
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         if suffix == '.zip':
-            from ..zxs_snapshot import zip_holds_snapshot
+            from ..zxs_snapshot import zip_holds_disk, zip_holds_snapshot
             from ..zxs_tape import zip_holds_tape
-            if not zip_holds_snapshot(path) and not zip_holds_tape(path):
+            if not zip_holds_snapshot(path) and not zip_holds_tape(path) and not zip_holds_disk(path):
                 return None
         elif suffix not in self.extensions:
             return None
@@ -166,13 +166,22 @@ class ZxSpectrumProfile(SystemProfile):
         return self
 
     def read_rom(self, path: Path):
-        """The snapshot or the tape at `path`: either gives its SHA-256, its size and its model."""
-        from ..zxs_snapshot import read_snapshot
+        """The snapshot or the tape at `path`: either gives its SHA-256, its size and its model. What is recognised and not
+        converted (a disk, another model, a tape block the runner does not play) is refused with its interface string."""
+        from ..zxs_snapshot import DISK_EXTENSIONS, Refused, disk_refusal, read_snapshot, zip_holds_disk
         from ..zxs_tape import is_tape, read_tape, zip_holds_tape
         path = Path(path)
-        if is_tape(path) or path.suffix.casefold() == '.zip' and zip_holds_tape(path):
-            return read_tape(path)
-        return read_snapshot(path)
+        suffix = path.suffix.casefold()
+        try:
+            if suffix in DISK_EXTENSIONS or suffix == '.zip' and zip_holds_disk(path):
+                raise disk_refusal(path)
+            if is_tape(path) or suffix == '.zip' and zip_holds_tape(path):
+                return read_tape(path)
+            return read_snapshot(path)
+        except Refused as error:
+            refused = UnsupportedConsoleError(str(error))          # the row names the machine and says why (batch.identify)
+            refused.refusal, refused.detected_system = error.refusal, self.id
+            raise refused from None
 
     def default_video_mode(self, path: Path) -> str:
         return 'pal'

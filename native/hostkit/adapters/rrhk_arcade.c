@@ -90,6 +90,11 @@ static void pointer_input(int player, RrhkPointer p)
  * Each window frame spends about SETTING_MS on it. In a match it is left for the next start alone (the host's saved memory is the match's anyway). */
 #define SETTING_MS 14
 static bool setting;
+/* Until the adjustment has run to its end the board's memory is half set: nothing of it is kept (the save file, a state, the last session), so that a game closed
+ * during it plays it again at the next start instead of keeping empty limits for ever. */
+static bool half_set;
+static void setting_begin(void) { setting = half_set = arcade_set_guns_begin(arcade_game.gun_setting, GUN_SETTING_SETTLE); }
+static bool state_ready(void) { return !setting && rr16_state_ready(); }
 static bool setting_frame(void)
 {
     if (rrhk_session_active()) { setting = false; return false; }
@@ -98,6 +103,7 @@ static bool setting_frame(void)
     do done = arcade_set_guns_step(20); while (done >= 0 && done < 100 && SDL_GetPerformanceCounter() - begun < budget);
     if (done < 0 || done >= 100) {
         setting = false;
+        half_set = done < 0;
         fprintf(stderr, done < 0 ? "[host] the guns' adjustment failed; the game starts as it is\n" : "[host] guns set by the game's own adjustment (a first start)\n");
         rrhk_notice(rr_tr(done < 0 ? "Guns not set: the game asks for it" : "Guns set"), 2000);
         return true;
@@ -127,7 +133,7 @@ static bool run_frame(uint16_t p1, uint16_t p2)
     }
     arcade_hints_frame();
     arcade_step(&held);
-    if (!rrhk_session_silent()) { arcade_saves_frame(SDL_GetTicks64()); toggle_notices(); }
+    if (!rrhk_session_silent()) { if (!half_set) arcade_saves_frame(SDL_GetTicks64()); toggle_notices(); }
     sound_waits = true;
     static const char *told;
     const char *reason = arcade_stopped();
@@ -136,7 +142,12 @@ static bool run_frame(uint16_t p1, uint16_t p2)
     return true;
 }
 static uint64_t input_frame(void) { return arcade_frame_index(); }
-static void reset(void) { arcade_restart(); arcade_window_discontinuity(); }
+static void reset(void)
+{
+    arcade_restart();
+    if (setting) setting_begin();                                       /* the adjustment from its first row again */
+    arcade_window_discontinuity();
+}
 
 /* ------------------------------------------------------------------ picture */
 static ArcadePicture shown(void) { ArcadePicture picture; arcade_machine()->picture(0, &picture); return picture; }
@@ -306,7 +317,7 @@ const RrhkMachine *rrhk_adapter(void)
             .actions = actions, .action_count = ROWS, .up = ROW_UP, .down = ROW_DOWN, .left = ROW_LEFT, .right = ROW_RIGHT, .start = ARCADE_START,
             .max_width = turned_side, .max_height = turned_side, .frame_seconds = seconds, .reset = reset, .run_frame = run_frame, .pause = pause_sound,
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height, .raster_height = visible_height, .display_width = display_width,
-            .audio = audio, .interpreted = interpreted, .audio_interpreted = sound_interpreted, .state_path = rr16_state_path, .state_ready = rr16_state_ready,
+            .audio = audio, .interpreted = interpreted, .audio_interpreted = sound_interpreted, .state_path = rr16_state_path, .state_ready = state_ready,
             .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_controls = help_controls,
             .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
             /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
@@ -331,8 +342,9 @@ int arcade_window(void)
     /* D49: a gun set on its first start (no saved memory yet) plays its own adjustment, a few frames a window frame with a notice (setting_frame), so that a
      * player alone with a mouse is not stopped by it (Laser Ghost asks for two players' buttons together, Alien3 its test menu for the gun limits a blank
      * EEPROM lacks). The saved memory keeps it from then on. */
-    setting = arcade_saves_fresh() && arcade_game.gun_setting && arcade_set_guns_begin(arcade_game.gun_setting, GUN_SETTING_SETTLE);
+    if (arcade_saves_fresh() && arcade_game.gun_setting) setting_begin();
     int result = rrhk_main(rrhk_adapter(), arcade_game.title, sideways() ? 2 : 3);
+    if (half_set) arcade_saves_side_effects(false);
     if (!arcade_saves_close()) { fprintf(stderr, "The cabinet's saved memory could not be written.\n"); result = result ? result : 3; }
     if (resampler) SDL_FreeAudioStream(resampler);
     resampler = NULL;

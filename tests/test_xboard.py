@@ -8,7 +8,7 @@ from unittest.mock import patch
 import zipfile
 import zlib
 
-from retrorecomp import sega_cabinets, sys16_catalogue, sys18_catalogue, xboard, xboard_board, xboard_catalogue
+from retrorecomp import arcade_game, sega_cabinets, sys16_catalogue, sys18_catalogue, xboard, xboard_board, xboard_catalogue
 from retrorecomp.paths import ASSETS
 from retrorecomp.systems.sega_xboard import SEGA_XBOARD
 from tools import build_xboard_catalogue as builder
@@ -112,6 +112,16 @@ class BoardTests(unittest.TestCase):
                 self.assertEqual(at, sorted(at))
                 self.assertLess(at[-1], frames)
                 self.assertEqual(text.startswith(xboard_board.gun_setting()), set_first)
+
+    def test_the_window_sets_the_guns_of_line_of_fire_on_a_first_start(self):
+        """A player with one pointer cannot leave the game's own adjustment screen (both guns are asked for): the game carries its rows, played unseen."""
+        sets = xboard_catalogue.by_set()
+        for name, carried in (('loffire', True), ('loffirej', True), ('loffireu', True), ('aburner2', False), ('smgp', False)):
+            rows = xboard_board.MACHINE.gun_setting(sets[name])
+            self.assertEqual(rows is not None, carried, name)
+            if carried:
+                self.assertEqual('\n'.join(rows), xboard_board.gun_setting())
+                self.assertIn('"' + '\\n'.join(rows) + '\\n"', arcade_game.game_source(xboard_board.MACHINE, sets[name], 'Line of Fire'))
 
     def test_a_reversed_pedal_rests_at_its_high_end(self):
         sets = xboard_catalogue.by_set()

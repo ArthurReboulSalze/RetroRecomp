@@ -138,8 +138,9 @@ def _identified(path: Path, selected_system: str | None, system=None, variant: s
         if getattr(exc, 'refusal', None):
             # The machine's own source, refused as it is (an Amiga archive of several games): the row names the machine and says
             # why in the words of `exc.refusal`, an interface string, instead of « Unknown console ».
+            # A format no machine reads (format_routing.UnreadFormatError) names no machine: it is an unrecognised row, with its reason.
             return BatchItem(path, title, system=exc.detected_system, error=str(exc), refusal=exc.refusal,
-                             selected_system=selected_system or ""), system
+                             unknown=not exc.detected_system, selected_system=selected_system or ""), system
         return BatchItem(path, title, error=str(exc), unknown=True,
                          selected_system=selected_system or ""), None
     except (ConversionError, OSError, ValueError) as exc:

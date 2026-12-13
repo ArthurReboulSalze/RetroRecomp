@@ -444,6 +444,8 @@ pub struct Cover {
 pub struct Covers {
     pub paths: HashMap<String, Option<String>>,
     pub ratios: HashMap<String, f32>,
+    /// The picture that stands for a machine's games without a cover: its icon, else the cartridge. None: asked of the services.
+    pub icons: HashMap<String, Option<String>>,
     pub images: HashMap<String, Cover>,
     used: VecDeque<String>,
     bytes: usize,
@@ -451,6 +453,11 @@ pub struct Covers {
     pub asked: HashSet<String>,
     /// Given to the decoder for this bound and not back yet.
     pub decoding: HashSet<String>,
+}
+
+/// What a machine's icon is kept under among the covers' pictures: no game's key (a file's path) starts so.
+pub fn icon_key(system: &str) -> String {
+    format!("machine:{system}")
 }
 
 impl Covers {

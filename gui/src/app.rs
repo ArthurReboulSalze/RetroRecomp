@@ -153,6 +153,8 @@ pub struct Ui {
     pub tooltip: Option<(String, (i32, i32))>,
     pub spin: f32,
     pub discord: Option<Image>,
+    /// The converter's own icon, the front-end's small logo.
+    pub logo: Option<Image>,
     pub options: Options,
     pub options_open: bool,
     /// Front-end pressed while Options are open: the page is saved and closed, then the front-end opens (options_answer).
@@ -208,7 +210,7 @@ impl Ui {
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, log_share: 0.5, log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false,
@@ -398,6 +400,7 @@ impl Ui {
                 format!("{}\n{}", self.tr("video_timing"), self.tr(key))
             }
             Target::Portrait if self.player.available => self.tr(if self.player.signed { "tip_portrait" } else { "tip_account" }),
+            Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Info if elided => info.to_string(),
             _ => return None,
@@ -499,6 +502,7 @@ impl App {
             Err(error) => app.ui.failure = Some(error),
         }
         app.ui.discord = std::fs::read(app.assets.join("discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
+        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-icon-128.png")).ok().and_then(|file| crate::png::decode(&file));
         match root {
             None => app.ui.failure = Some("The converter (RetroRecomp.py or Retro-Recomp) was not found beside this program (RETRO_RECOMP_ROOT names its folder).".into()),
             Some(root) => {
@@ -1029,6 +1033,8 @@ impl App {
                     _ => self.games_button(btn),
                 }
             }
+            // the entry under the machines: their ROM folders
+            Action::SystemPicked(index) if index > self.ui.system_order.len() => self.roms_open(),
             Action::SystemPicked(index) => {
                 let mode = if index == 0 { "auto".to_string() } else { self.ui.system_order.get(index - 1).cloned().unwrap_or_default() };
                 if mode.is_empty() || mode == self.ui.system_mode || self.ui.busy() {
@@ -1675,7 +1681,9 @@ impl App {
                 let chosen = if self.ui.system_mode == "auto" { 0 } else {
                     self.ui.system_order.iter().position(|id| *id == self.ui.system_mode).map_or(0, |at| at + 1)
                 };
-                self.ui.overlay = Some(Overlay::Dropdown(Dropdown::new(l.system_field, entries, chosen, Action::SystemPicked)));
+                let mut list = Dropdown::new(l.system_field, entries, chosen, Action::SystemPicked);
+                list.footer = Some((crate::icons::Icon::Folder, self.ui.tr("roms_open")));
+                self.ui.overlay = Some(Overlay::Dropdown(list));
             }
             Target::SystemInfo => {
                 // a click keeps the explanation up (a hover shows it after a moment): it goes with the next move or click

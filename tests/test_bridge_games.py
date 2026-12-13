@@ -3,13 +3,14 @@ part of the Bridge replaces another's method. No game is started and nothing is 
 from __future__ import annotations
 
 import ast
+import tempfile
 import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from retrorecomp import firmware_search, game_profiles, game_removal, ui_bridge
+from retrorecomp import firmware_search, firmware_store, game_profiles, game_removal, ui_bridge
 from retrorecomp.compiled_games import Game
 from retrorecomp.i18n import tr
 from tests.bridge_host import bridge
@@ -110,6 +111,18 @@ class Firmware(unittest.TestCase):
         with patch.object(firmware_search, 'to_apply', return_value={'ng_bios': 'x'}) as apply:
             self.assertEqual(owner.op_firmware_use({'ng_bios': True}, {'ng_bios': '1'}), {'values': {'ng_bios': 'x'}})
         apply.assert_called_once_with(['lines'], {'ng_bios': True}, {'ng_bios': 1})
+
+    def test_with_copy_the_paths_name_the_copies_and_a_failed_one_is_said(self):
+        owner = host(firmware_lines=['lines'])
+        with tempfile.TemporaryDirectory() as folder:
+            source, missing, store = Path(folder) / 'gba_bios.bin', str(Path(folder) / 'gone.bin'), Path(folder) / 'store'
+            source.write_bytes(b'bios')
+            found = {'gba_bios': str(source), 'ng_bios': missing}
+            with patch.object(firmware_search, 'to_apply', return_value=found), \
+                    patch.object(firmware_store, 'store_directory', return_value=store):
+                answer = owner.op_firmware_use({'gba_bios': True, 'ng_bios': True}, copy=True)
+            self.assertEqual(answer, {'values': {'gba_bios': str(store / 'gba_bios.bin'), 'ng_bios': missing}, 'failed': ['ng_bios']})
+            self.assertEqual(source.read_bytes(), b'bios')
 
 
 class OneDefinition(unittest.TestCase):

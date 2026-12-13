@@ -304,8 +304,8 @@ identical, the index moved by 19,456 bytes, launch check passed).
 ## The machine's icon, when there is no cover
 
 A game whose cover is not found (or with covers switched off) takes **its machine's icon**; with the preference
-`machine_icon_always` every game takes it, whatever its cover. Retro-Recomp's own icon is used only when neither can be
-had: offline with nothing cached, or a machine the set has no icon for (Philips CD-i and Sega System 18 so far).
+`machine_icon_always` every game takes it, whatever its cover. Retro-Recomp's cartridge is used only when neither can be
+had: offline with nothing cached, or a machine the set has no icon for yet.
 
 The icons are the public set [retro-machines-icons](https://github.com/ArthurReboulSalze/retro-machines-icons) (MIT, by
 Retro-Recomp's author). `retrorecomp/machine_icons.py` pins one commit and the SHA-256 of one PNG a machine: a file is
@@ -316,7 +316,7 @@ The preference is read when a game's icon is made and is no part of its request,
 reconversion. A game already converted takes the machine's icon through « Apply the front-end covers » (or
 `covers apply`), which rewrites the icon in the executable as for a cover. A Windows game converted before this with no
 cover has no icon resource to rewrite: it gets one at its next conversion. In the report, `artwork.stand_in` is
-`machine` or `retro_recomp`, and `artwork.source` still says why the cover is not there (`missing`, `disabled`,
+`machine` or `cartridge`, and `artwork.source` still says why the cover is not there (`missing`, `disabled`,
 `forced`); neither counts as box art (the front-end does not show it as one, and the window still asks for a cover).
 
 ## Readable titles, and a title typed when the search misses

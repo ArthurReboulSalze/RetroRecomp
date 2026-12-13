@@ -6,9 +6,10 @@ import shutil
 import tempfile
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 
-from retrorecomp import zxs_roms, zxs_snapshot, zxs_tape
+from retrorecomp import zxs_roms, zxs_snapshot, zxs_tape, zxs_tzx
 from retrorecomp.report_schema import read_report
 from retrorecomp.systems import (ALL_PROFILES, ConsoleMismatchError, get_profile,
                                  profile_for_path)
@@ -335,6 +336,186 @@ class TapeTests(unittest.TestCase):
         self.assertEqual(script[0], f'150 key {row} {bit} 1')
         self.assertEqual([int(line.split()[0]) for line in script], sorted(int(line.split()[0]) for line in script))
         self.assertEqual(len(zxs_tape.load_script('128k').splitlines()), 2)     # ENTER on « Tape Loader »
+
+
+def szx_block(name: bytes, body: bytes) -> bytes:
+    return name + len(body).to_bytes(4, 'little') + body
+
+
+def szx(banks: dict, machine=1, joystick=None, keyb=None, creator=b'', extra=b'', compress=True, pages=None) -> bytes:
+    """A ZX-State snapshot: F=12h A=34h, BC=5678h, PC=6000h, SP=FF00h, I=3Fh, R=55h, IM 1, both IFF, 1,000 T into the frame."""
+    registers = bytearray(37)
+    registers[0], registers[1] = 0x12, 0x34
+    registers[2:4] = (0x5678).to_bytes(2, 'little')
+    registers[8], registers[9] = 0x9A, 0xBC
+    registers[20:22] = (0xFF00).to_bytes(2, 'little')
+    registers[22:24] = (0x6000).to_bytes(2, 'little')
+    registers[24], registers[25], registers[26], registers[27], registers[28] = 0x3F, 0x55, 1, 1, 1
+    registers[29:33] = (1000).to_bytes(4, 'little')
+    out = b'ZXST' + bytes((1, 4, machine, 0))
+    if creator:
+        out += szx_block(b'CRTR', b'x' * 32 + bytes(4) + creator)
+    out += szx_block(b'Z80R', bytes(registers)) + szx_block(b'SPCR', bytes((5, 0x13, 0, 0)) + bytes(4))
+    if joystick is not None:
+        out += szx_block(b'JOY\0', bytes(4) + bytes((joystick, 8)))
+    if keyb is not None:
+        out += szx_block(b'KEYB', bytes(4) + bytes((keyb,)))
+    out += szx_block(b'AY\0\0', bytes((0, 7)) + bytes(range(16)))
+    for page in pages or (tuple(range(8)) if machine in (2, 3) else (5,) if machine == 0 else (5, 2, 0)):
+        memory = zlib.compress(banks[page]) if compress else banks[page]
+        out += szx_block(b'RAMP', bytes((compress, 0, page)) + memory)
+    return out + extra
+
+
+class SzxTests(unittest.TestCase):
+    """`.szx` snapshots (zxs_snapshot), built here from Spectaculator's ZX-State documentation."""
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+
+    def read(self, data: bytes, name='a.szx'):
+        path = self.folder / name
+        path.write_bytes(data)
+        return zxs_snapshot.read_snapshot(path)
+
+    def test_a_48k_reads_with_f_before_a_and_its_memory(self):
+        for compressed in (True, False):
+            snap = self.read(szx(BANKS, compress=compressed))
+            self.assertEqual((snap.format, snap.model, snap.border, snap.port_7ffd, snap.ay_registers, snap.tstates),
+                             ('szx', '48k', 5, None, None, 1000))
+            self.assertEqual({name: snap.registers[name] for name in ('af', 'af_', 'bc', 'pc', 'sp', 'i', 'r', 'im', 'iff1')},
+                             {'af': 0x3412, 'af_': 0xBC9A, 'bc': 0x5678, 'pc': 0x6000, 'sp': 0xFF00, 'i': 0x3F, 'r': 0x55,
+                              'im': 1, 'iff1': 1})
+            self.assertEqual(snap.banks, {bank: BANKS[bank] for bank in (5, 2, 0)})
+
+    def test_a_128k_a_16k_and_a_plus2_read(self):
+        snap = self.read(szx(BANKS, machine=2))
+        self.assertEqual((snap.model, snap.port_7ffd, snap.ay_select, snap.ay_registers), ('128k', 0x13, 7, tuple(range(16))))
+        self.assertEqual(sorted(snap.banks), list(range(8)))
+        self.assertEqual(self.read(szx(BANKS, machine=3)).hardware, '+2')
+        self.assertEqual(sorted(self.read(szx(BANKS, machine=0)).banks), [5])
+
+    def test_the_old_libspectrum_wrote_a_before_f(self):
+        self.assertEqual(self.read(szx(BANKS, creator=b'libspectrum: 0.5.0')).registers['af'], 0x1234)
+        self.assertEqual(self.read(szx(BANKS, creator=b'libspectrum: 1.4.4')).registers['af'], 0x3412)
+
+    def test_the_joystick_is_the_joy_blocks_or_the_keyboard_blocks(self):
+        for joystick, keyb, expected in ((0, None, 'kempston'), (2, None, 'cursor'), (3, None, 'sinclair-right'),
+                                         (4, None, 'sinclair-left'), (None, 0, 'kempston'), (8, 2, 'cursor'), (8, 8, None),
+                                         (None, None, None)):
+            self.assertEqual(self.read(szx(BANKS, joystick=joystick, keyb=keyb)).joystick, expected, (joystick, keyb))
+
+    def test_it_reads_in_a_zip(self):
+        bundle = self.folder / 'game.zip'
+        with zipfile.ZipFile(bundle, 'w') as archive:
+            archive.writestr('game.szx', szx(BANKS))
+        self.assertTrue(zxs_snapshot.zip_holds_snapshot(bundle))
+        self.assertEqual(zxs_snapshot.read_snapshot(bundle).format, 'szx')
+
+    def test_what_is_not_converted_is_refused_with_its_reason(self):
+        for data, key in ((szx(BANKS, machine=5), 'zxs_refused_machine'), (szx(BANKS, machine=7), 'zxs_refused_machine'),
+                          (szx(BANKS, extra=szx_block(b'ROM\0', bytes(6))), 'zxs_refused_paged'),
+                          (szx(BANKS, extra=szx_block(b'IF2R', bytes(4))), 'zxs_refused_paged'),
+                          (szx(BANKS, extra=szx_block(b'IF1\0', bytes((5, 0)) + bytes(38))), 'zxs_refused_paged'),
+                          (szx(BANKS, pages=(5, 2)), 'zxs_refused_damaged'), (szx(BANKS, pages=(5, 2, 0, 0)), 'zxs_refused_damaged'),
+                          (szx(BANKS)[:-5], 'zxs_refused_damaged'), (b'ZXSTxx', 'zxs_refused_damaged'),
+                          (b'ZXST' + bytes((1, 4, 1, 0)), 'zxs_refused_damaged')):
+            with self.assertRaises(zxs_snapshot.Refused) as caught:
+                self.read(data)
+            self.assertEqual(caught.exception.refusal, key, caught.exception)
+
+
+def tzx_file(*blocks: bytes) -> bytes:
+    return b'ZXTape!\x1a\x01\x14' + b''.join(blocks)
+
+
+def tzx_standard(data: bytes) -> bytes:
+    return b'\x10' + (500).to_bytes(2, 'little') + len(data).to_bytes(2, 'little') + data
+
+
+def tzx_turbo(data: bytes, zero=780, one=1560) -> bytes:
+    words = b''.join(value.to_bytes(2, 'little') for value in (2168, 667, 735, zero, one, 3223))
+    return b'\x11' + words + b'\x08' + (100).to_bytes(2, 'little') + len(data).to_bytes(3, 'little') + data
+
+
+class TzxTests(unittest.TestCase):
+    """`.tzx` tapes (retrorecomp/zxs_tzx.py), built here from the version 1.20 specification."""
+    BODIES = (tap_file()[2:21], tap_file()[23:])
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+
+    def read(self, data: bytes, name='Game.tzx'):
+        path = self.folder / name
+        path.write_bytes(data)
+        return zxs_tape.read_tape(path)
+
+    def test_standard_blocks_only_are_the_tap(self):
+        tape = self.read(tzx_file(b'\x30\x02hi', tzx_standard(self.BODIES[0]), b'\x20\x00\x00', tzx_standard(self.BODIES[1])))
+        self.assertEqual((tape.format, tape.segments, tape.blocks, tape.name), ('tzx', None, self.BODIES, 'demo'))
+        self.assertEqual(zxs_tape.tap_bytes(tape.blocks), tap_file())
+
+    def test_custom_timings_tones_pulses_loops_and_levels_are_segments(self):
+        loop = b'\x24\x03\x00' + b'\x12' + (2168).to_bytes(2, 'little') + (10).to_bytes(2, 'little') + b'\x25'
+        pulses = b'\x13\x02' + (667).to_bytes(2, 'little') + (735).to_bytes(2, 'little')
+        level = b'\x2B' + (1).to_bytes(4, 'little') + b'\x01'
+        tape = self.read(tzx_file(tzx_turbo(self.BODIES[0]), loop, pulses, level, b'\x2A' + bytes(4)))
+        self.assertEqual([segment[0] for segment in tape.segments], ['data', 'tone', 'tone', 'tone', 'pulses', 'level', 'stop'])
+        self.assertEqual(tape.segments[0][1], False)                                       # not for the ROM's flash load
+        program = zxs_tzx.program(tape.segments)
+        self.assertEqual(program[:8], b'ZXTP' + (7).to_bytes(4, 'little'))
+        self.assertEqual(self.read(tzx_file(tzx_turbo(self.BODIES[0]), b'\x2A' + bytes(4)), 'Game 128K.tzx').segments[-1][0],
+                         'data')                                                          # 2Ah stops a 48K only
+
+    def test_a_turbo_block_of_standard_timing_may_be_flash_loaded(self):
+        tape = self.read(tzx_file(tzx_turbo(self.BODIES[0], 855, 1710)))
+        self.assertTrue(tape.segments[0][1])
+
+    def test_what_is_not_played_is_refused_with_its_reason(self):
+        good = tzx_standard(self.BODIES[0])
+        for block, key in ((b'\x15' + bytes(8), 'zxs_refused_recording'), (b'\x19' + bytes(4), 'zxs_refused_recording'),
+                           (b'\x18' + bytes(4), 'zxs_refused_recording'), (b'\x23\x01\x00', 'zxs_refused_flow'),
+                           (b'\x28' + bytes(2), 'zxs_refused_flow'), (b'\x26' + bytes(2), 'zxs_refused_flow'),
+                           (b'\x40' + bytes(4), 'zxs_refused_block'), (b'\x16' + bytes(4), 'zxs_refused_block'),
+                           (b'\x77' + bytes(4), 'zxs_refused_block'), (b'\x25', 'zxs_refused_damaged'),
+                           (b'\x24\x02\x00', 'zxs_refused_damaged'), (tzx_turbo(self.BODIES[0])[:-3], 'zxs_refused_damaged')):
+            with self.assertRaises(zxs_snapshot.Refused) as caught:
+                self.read(tzx_file(good, block))
+            self.assertEqual(caught.exception.refusal, key, (block[:1], caught.exception))
+        with self.assertRaises(zxs_snapshot.Refused):
+            self.read(tzx_file(b'\x30\x02hi'))                                           # no data at all
+        with self.assertRaises(zxs_snapshot.Refused):
+            self.read(b'not a tape at all')
+
+    def test_the_rows_say_why_and_name_the_machine(self):
+        from retrorecomp.batch import identify
+        from retrorecomp.i18n import STRINGS
+        profile = get_profile('zxs')
+        files = {'game.trd': bytes(655360), 'game.scl': b'SINCLAIR', 'menu.tzx': tzx_file(b'\x28' + bytes(2)),
+                 'plus3.szx': szx(BANKS, machine=5)}
+        keys = {'game.trd': 'zxs_refused_disk', 'game.scl': 'zxs_refused_disk', 'menu.tzx': 'zxs_refused_flow',
+                'plus3.szx': 'zxs_refused_machine'}
+        bundle = self.folder / 'disks.zip'
+        with zipfile.ZipFile(bundle, 'w') as archive:
+            archive.writestr('one.trd', bytes(16))
+        for name, data in files.items():
+            (self.folder / name).write_bytes(data)
+        for name, key in (*keys.items(), ('disks.zip', 'zxs_refused_disk')):
+            item = identify(self.folder / name)
+            self.assertEqual((item.system, item.refusal, item.unknown), (profile.id, key, False), name)
+            self.assertIn(key, STRINGS)
+
+    def test_a_plus3_disk_is_told_from_the_cpcs(self):
+        def dsk(sectors, size=2):
+            head = bytearray(b'MV - CPCEMU Disk-File\r\nDisk-Info\r\n'.ljust(0x100, b'\0'))
+            track = bytearray(0x100)
+            track[:10] = b'Track-Info'
+            track[0x15] = len(sectors)
+            for i, number in enumerate(sectors):
+                track[0x18 + 8 * i:0x20 + 8 * i] = bytes((0, 0, number, size, 0, 0, 0, 0))
+            return bytes(head + track)
+        self.assertTrue(zxs_snapshot.is_plus3_disk(dsk(range(1, 10))))
+        for other in (dsk(range(0xC1, 0xCA)), dsk(range(1, 9)), dsk(range(1, 10), 3), b'', bytes(0x200)):
+            self.assertFalse(zxs_snapshot.is_plus3_disk(other))
 
 
 class RomTests(unittest.TestCase):
