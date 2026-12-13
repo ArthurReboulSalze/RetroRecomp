@@ -215,13 +215,18 @@ class SessionGame:
                 self._write = None
 
     def finish(self, timeout: float = 10.0) -> int | None:
-        """Closes the worker's end and waits for the game; a game still there after `timeout` is ended. Its exit code."""
+        """Closes the worker's end and waits for the game; a game still there after `timeout` is ended. Its exit code, or
+        None when even the ended game is not gone 5 s later (a loaded PC: suite 45, 7 Dec 2026). Never raises: a game slow to
+        close must not turn a match that ended into a fault of its driver."""
         self.close_pipe()
         try:
             code = self.process.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             self.process.kill()
-            code = self.process.wait(timeout=5)
+            try:
+                code = self.process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                code = None             # killed; the system takes it when it can
         if self._read is not None:
             try:
                 os.close(self._read)
