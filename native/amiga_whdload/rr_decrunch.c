@@ -135,11 +135,68 @@ static int huff_read(Bits *b, const Huff *h, uint32_t *out) {
     return 0;
 }
 
+/* ---- RNC method 1, the older form ------------------------------------------------------------------------------ */
+/* The same four first bytes, then the two lengths only: a 12-byte header with no checksum. The stream is read from its last byte
+ * towards the header and the output written from its end: a literal run, a match, a literal run... with fixed codes, bits most
+ * significant first, raw bytes between the bit bytes. The first bit byte holds an anchor, its lowest set bit, below its bits. The
+ * format was learnt from Teemu Suutari's "ancient" (BSD-2-Clause, RNCDecompressor.cpp), and checked against its test file; the
+ * code is ours. With no checksum, the proof is that the output and the stream end together. */
+typedef struct Back { const uint8_t *start, *p; uint32_t buf; int count, bad; } Back;
+
+static uint32_t back_byte(Back *b) {
+    if (b->p <= b->start) { b->bad = 1; return 0; }
+    return *--b->p;
+}
+static uint32_t back_bits(Back *b, int n) {
+    uint32_t v = 0;
+    while (n--) {
+        if (!b->count) { b->buf = back_byte(b); b->count = 8; }
+        b->count--;
+        v = v << 1 | (b->buf >> b->count & 1u);
+    }
+    return v;
+}
+
+static uint32_t rnc1_old(const uint8_t *data, uint8_t *out, const char **why) {
+    static const uint8_t run_bits[6] = {1, 1, 2, 2, 3, 10}, run_base[6] = {0, 1, 2, 5, 8, 15};       /* the next class after all ones */
+    static const uint8_t length_bits[5] = {0, 0, 1, 2, 10}, length_base[5] = {2, 3, 4, 6, 10};
+    uint32_t unpacked = be32(data + 4), o = unpacked;
+    Back b = {data + 12, data + 12 + be32(data + 8), 0, 0, 0};
+    b.buf = back_byte(&b);
+    for (int i = 0; i < 7 && !b.count; i++) if (b.buf >> i & 1u) { b.buf >>= i + 1; b.count = 7 - i; }
+    for (;;) {
+        uint32_t n = 0;
+        for (int i = 0; i < 6; i++) {
+            uint32_t v = back_bits(&b, run_bits[i]);
+            n = run_base[i] + v;
+            if (v != (1u << run_bits[i]) - 1u) break;
+        }
+        if (n > o || b.bad) break;
+        while (n--) out[--o] = (uint8_t)back_byte(&b);
+        if (!o || b.bad) break;
+        int c = 0;                                                                                  /* 0, 10, 110, 1110, 1111 */
+        while (c < 4 && back_bits(&b, 1)) c++;
+        uint32_t length = length_base[c] + back_bits(&b, length_bits[c]), distance;
+        if (length == 2) distance = back_bits(&b, 1) ? 64 + back_bits(&b, 9) : back_bits(&b, 6);
+        else if (!back_bits(&b, 1)) distance = 32 + back_bits(&b, 8);
+        else distance = back_bits(&b, 1) ? 288 + back_bits(&b, 12) : back_bits(&b, 5);
+        distance = distance ? distance + length - 1 : 1;                                            /* past the match, or a run of one byte */
+        if (b.bad || length > o || distance > unpacked - o) { b.bad = 1; break; }
+        while (length--) { o--; out[o] = out[o + distance]; }
+    }
+    if (o || b.bad || b.p != b.start) {
+        *why = "RNC1 packed CRC mismatch, and not an older RNC1 without checksums (a damaged or protected file)";
+        return 0;
+    }
+    return unpacked;
+}
+
+/* The form with checksums; without them, the older one. */
 static uint32_t rnc1(const uint8_t *data, size_t size, uint8_t *out, size_t cap, const char **why) {
     uint32_t unpacked = be32(data + 4), packed = be32(data + 8);
-    if (18 + (size_t)packed > size) { *why = "RNC1 data shorter than its header says (an older RNC1 with a 12-byte header)"; return 0; }
+    if (12 + (size_t)packed > size) { *why = "RNC1 data shorter than its header says"; return 0; }
     if (unpacked > cap) { *why = "RNC1 output larger than the room given"; return 0; }
-    if (crc16(data + 18, packed) != be16(data + 14)) { *why = "RNC1 packed CRC mismatch (an older RNC1 without checksums, or a protected file)"; return 0; }
+    if (18 + (size_t)packed > size || crc16(data + 18, packed) != be16(data + 14)) return rnc1_old(data, out, why);
     Bits b = {data + 18, data + 18 + packed, 0, 0, 0};
     bits_init(&b);
     if (bits_read(&b, 1)) { *why = "RNC1 with a lock bit"; }       /* the lock flag: no effect on unpacking */

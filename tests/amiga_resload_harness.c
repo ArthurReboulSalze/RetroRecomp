@@ -156,9 +156,11 @@ static void crc_and_control(void) {
 static void packed_formats(void) {
     static const unsigned char rnc2_data[] = {0x52,0x4e,0x43,0x02,0,0,0,9,0,0,0,7,0x0f,0xa6,0xb3,0xca,0,1,0x04,0x61,0x62,0x63,0x9e,0x02,0x00};
     static const unsigned char tpwm_data[] = {0x54,0x50,0x57,0x4d,0,0,0,9,0x10,0x61,0x62,0x63,0x03,0x03};
-    const unsigned char *sets[2] = {rnc2_data, tpwm_data};
-    const uint32_t sizes[2] = {sizeof rnc2_data, sizeof tpwm_data};
-    for (int n = 0; n < 2; n++) {
+    /* The older RNC1: a 12-byte header without checksums, read backwards. Authored, as the two above. */
+    static const unsigned char old_rnc1[] = {0x52,0x4e,0x43,0x01,0x00,0x00,0x00,0x09,0x00,0x00,0x00,0x07,0x00,0x41,0x05,0x61,0x62,0x63,0xdb};
+    const unsigned char *sets[3] = {rnc2_data, tpwm_data, old_rnc1};
+    const uint32_t sizes[3] = {sizeof rnc2_data, sizeof tpwm_data, sizeof old_rnc1};
+    for (int n = 0; n < 3; n++) {
         RrResload r = make(17, 0);
         uint32_t regs[16] = {0};
         memcpy(mem + 0x8000, sets[n], sizes[n]);
@@ -167,6 +169,13 @@ static void packed_formats(void) {
         CHECK(rr_resload_call(&r, 0x18, regs) == RR_RESLOAD_RETURN && regs[0] == 9);
         CHECK(!memcmp(mem + 0x9000, "abcabcabc", 9));
     }
+    /* One bit of it changed: its stream no longer ends with its output, the only proof it has. */
+    RrResload r = make(17, 0);
+    uint32_t regs[16] = {0};
+    memcpy(mem + 0x8000, old_rnc1, sizeof old_rnc1);
+    mem[0x8000 + sizeof old_rnc1 - 1] ^= 0x20;
+    regs[8] = 0x8000; regs[9] = 0x9000;
+    CHECK(rr_resload_call(&r, 0x18, regs) == RR_RESLOAD_REFUSED && strstr(r.message, "RNC1"));
 }
 
 static void refusals(void) {

@@ -1724,7 +1724,8 @@ types no Return, four key rows).
 - An install that accepts only the Kickstart 3.1 of the Amiga 1200 or 4000 (made for a 68020) is the Amiga 1200's, whatever
   its slave's flags say: Spot, Jouster 3, Super Loopz AGA and Leading Lap AGA were converted as Amiga 500 games and refused.
 - `resload_Decrunch` and `resload_LoadFileDecrunch` unpack RNC method 2 (checked against the file's own CRCs) and TPWM.
-  The older RNC1 without checksums (some Core Design, Rod Land and Thunder Hawk files) is not read yet; the message says so.
+  So is the older RNC1, a 12-byte header without checksums (Rod Land, Chuck Rock, Thunder Hawk): its stream and its output
+  must end together.
 - An LHA directory entry (`-lhd-`) is skipped (Alien Breed 3D 2 AGA was refused).
 - `resload_Relocate` takes an executable with no HUNK_END between its hunks (packers leave them out).
 
@@ -1733,7 +1734,9 @@ it is converted again.
 
 **Proof:** `tests/test_amiga_resload.py` (authored RNC2 and TPWM data, a Relocate without HUNK_ENDs), `tests/test_amiga_kickstart.py`
 (which installs need a 68020); RNC2 unpacks 137 real blocks of Alien 3 and Shaq Fu with their CRCs right, TPWM 855 of 865
-blocks of Turrican 3, Historyline and Pro Tennis Tour 2.
+blocks of Turrican 3, Historyline and Pro Tennis Tour 2; the older RNC1 equals the original of the test file of
+[ancient](https://github.com/temisu/ancient) (read for the format, BSD-2-Clause; no code of it is here) and ends right on
+47 blocks of Rod Land, 31 of Thunder Hawk and 4 of Chuck Rock.
 
 ## Commodore Amiga 500 and 1200: archives with several slaves (next release)
 
