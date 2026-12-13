@@ -989,6 +989,15 @@ and its own file) moves no existing unit nor another machine, an edit moves exac
 unit's stamp and refuses a set without one, the release table holds one key per unit); `tests/test_stamp_isolation.py`
 (the unit coverage check and its negative control); every machine's stamps compared before and after.
 
+## Konami 68000 and Konami GX400: the sound, checked before the exit (next release)
+
+Both machines are in development, for developers only: no player has a game of theirs.
+
+- **What moves:** the **game** stamps of every Konami 68000 set (`konami_board.c`: Run and Gun's level, four times MAME's; its page of switches; the path profile covers its memories) and of every GX400 set
+  (`ym_opl.cpp`/`.h`: the YM3812's timers run on the chip's clock, so the music of Kitten Kaboodle and City Bomber keeps its tempo; a held direction turns Hyper Crash's wheel as on the Sega cabinets).
+  No other machine's stamp moves: `ym_opl` belongs to the GX400 alone.
+- **Quick states** made before are refused cleanly on every set of both machines, as after any change of their board's sources.
+
 ## Konami 68000: the board of Run and Gun (next release)
 
 The machine (`konami`, in development, for developers only) gains a tenth board type, `rng` (Run and Gun and Slam Dunk on one screen, [KONAMI.md](KONAMI.md)).
