@@ -675,8 +675,6 @@ STRINGS = {
     'rom_from_export': ('{title}: original read back from the exported game.', '{title} : original repris du jeu exporté.'),
     'rom_export_old': ('{title}: this export is too old to give its original back; choose the original’s folder.',
                        '{title} : cet export est trop ancien pour rendre son original ; choisissez le dossier de l’original.'),
-    'rom_export_audio': ('{title}: this disc’s CD audio cannot be read back; choose the disc’s folder.',
-                         '{title} : l’audio CD de ce disque ne peut pas être repris ; choisissez le dossier du disque.'),
     'rom_export_room': ('{title}: not enough free space to read the original back ({size} MB needed in {folder}).',
                         '{title} : pas assez de place pour reprendre l’original ({size} Mo nécessaires dans {folder}).'),
     'rom_export_failed': ('{title}: the original could not be read back ({reason}).',

@@ -17,12 +17,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import (amiga, batch, amiga_conversion, atarist, cdi, disc_pack, msx_disk, pcecd_build, pcecd_conversion, pcecd_disc, psx, psx_disc, psx_pack,
-                         reconvert_run, recovered, rom_from_export as reader, x68000,
-                         x68000_media)
+from retrorecomp import (amiga, amiga_conversion, atarist, batch, cdi, disc_pack, disc_unpack, megacd, msx_disk, pcecd_build, pcecd_conversion,
+                         pcecd_disc, psx, psx_disc, psx_pack, reconvert_run, recovered, rom_from_export as reader,
+                         scummvm_export, x68000, x68000_media)
 from test_amiga_lha import level0
 from test_amiga_whdload import hunk_file, slave_code
 import test_cdi_disc
+import test_megacd
 if os.name == 'nt':
     import _winapi
 import test_pcecd_disc
@@ -350,7 +351,7 @@ class DiscAndDiskTests(unittest.TestCase):
         target = reader.write(self.game('pcecd', exe, identity, report), self.scratch)
         self.assertEqual(digest(target.read_bytes()), identity)
 
-    def test_a_cd_i_disc_from_its_pack_unless_it_has_audio_to_decode(self):
+    def test_a_cd_i_disc_from_its_pack(self):
         folder = self.folder / 'set'
         folder.mkdir()
         sheet = test_cdi_disc.write_cue(folder, test_cdi_disc.label())
@@ -367,10 +368,80 @@ class DiscAndDiskTests(unittest.TestCase):
         game = self.game('cdi', exe, identity, {'rom': {'name': 'Authored.chd'}})
         target = reader.write(game, self.scratch)
         self.assertEqual((target.name, cdi.read_input(target).sha256), ('Authored.cue', identity))
-        pack = disc_pack.find(exe)
-        flac = SimpleNamespace(discs=pack.discs, blocks=((disc_pack.FLAC, 1, 0),))
-        with patch.object(disc_pack, 'find', return_value=flac):
-            self.assertEqual(self.refused(game), ['rom_export_audio'])
+
+    def mega_cd_disc(self):
+        """A data track, then CD audio with a pregap the dump leaves out and one it keeps."""
+        folder = self.folder / 'mega'
+        folder.mkdir()
+        data = [test_megacd.raw_sector(test_megacd.boot_sector() if n == 0 else bytes([n]) * 2048, n) for n in range(40)]
+        (folder / 'd (Track 1).bin').write_bytes(b''.join(data))
+        (folder / 'd (Track 2).bin').write_bytes(authored(30 * 2352, 2))
+        (folder / 'd (Track 3).bin').write_bytes(authored(50 * 2352, 3))
+        sheet = folder / 'd.cue'
+        sheet.write_text('FILE "d (Track 1).bin" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n'
+                         'FILE "d (Track 2).bin" BINARY\n  TRACK 02 AUDIO\n    PREGAP 00:02:00\n    INDEX 01 00:00:00\n'
+                         'FILE "d (Track 3).bin" BINARY\n  TRACK 03 AUDIO\n    INDEX 00 00:00:00\n    INDEX 01 00:00:20\n', 'utf-8')
+        identity = megacd.read_input(sheet).sha256
+        disc = psx_disc.read_cue(sheet)
+        try:
+            disc_pack.write([disc], self.folder / 'mega.pack')
+        finally:
+            disc.close()
+        program = self.folder / 'program'
+        program.write_bytes(pe_with_resources({101: authored(4096)}))
+        exe = self.folder / 'mega.exe'
+        disc_pack.attach(program, self.folder / 'mega.pack', exe)
+        return self.game('megacd', exe, identity, {'rom': {'name': 'Authored.chd'}})
+
+    def test_a_mega_cd_disc_with_its_audio_tracks_and_pregaps(self):
+        game = self.mega_cd_disc()
+        self.assertTrue(reader.available(game))
+        target = reader.write(game, self.scratch)
+        self.assertEqual((target.name, megacd.read_input(target).sha256), ('Authored.cue', game.identity))
+        self.assertEqual(sorted(path.suffix for path in self.scratch.iterdir()), ['.bin', '.bin', '.bin', '.cue'])
+
+    def test_blocks_only_a_game_decodes_go_through_the_game_s_reader(self):
+        game = self.mega_cd_disc()
+        pack = disc_pack.find(game.executable)
+        encoded = SimpleNamespace(discs=pack.discs, blocks=((disc_pack.FLAC, 1, 0), (disc_pack.DATA, 1, 0)))
+
+        def unpack(executable, directory, emit=print):
+            for number, name in enumerate(('d (Track 1).bin', 'd (Track 2).bin', 'd (Track 3).bin'), 1):
+                (directory / f'{number}.bin').write_bytes((self.folder / 'mega' / name).read_bytes())
+        with patch.object(disc_pack, 'find', return_value=encoded), patch.object(disc_unpack, 'unpack', unpack):
+            self.assertTrue(reader.available(game))                  # CD audio is no reason to ask for the folder
+            target = reader.write(game, self.scratch)
+        self.assertEqual(megacd.read_input(target).sha256, game.identity)
+
+    def test_an_adventure_game_s_files_from_its_pack(self):
+        folder = self.folder / 'Authored Adventure'
+        (folder / 'sub').mkdir(parents=True)
+        (folder / 'GAME.000').write_bytes(authored(5000, 5))
+        (folder / 'sub/SOUND.SOU').write_bytes(authored(700, 6))
+        identity = digest('\n'.join(sorted(f'{name}\t{path.stat().st_size}' for name, path in scummvm_export.game_files(folder))).encode())
+        program = self.folder / 'runtime'
+        program.write_bytes(pe_with_resources({101: authored(4096)}))
+        exe = self.folder / 'adventure.exe'
+        scummvm_export.write_pack(program, folder, exe, 'target=x\n', extra=(('.rr/legal.md', b'legal'),))
+        report = {'rom': {'sha256': identity, 'path': str(folder)}, 'recovery': scummvm_export.recovery_record(folder)}
+        game = self.game('scummvm', exe, identity, report)
+        self.assertTrue(reader.available(game))
+        target = reader.write(game, self.scratch)
+        self.assertEqual((target.name, scummvm_export.recovery_record(target)), ('Authored Adventure', report['recovery']))
+        # A file that is not what the conversion read, of the same size: the names and sizes alone would accept it.
+        report['recovery']['files'][0][2] = '0' * 64
+        other = self.folder / 'other'
+        other.mkdir()
+        self.assertIsNone(reader.write(self.game('scummvm', exe, identity, report), other))
+        del report['recovery']
+        self.assertEqual(self.refused(self.game('scummvm', exe, identity, report)), ['rom_export_old'])
+
+    def test_a_32x_cartridge_is_its_resource(self):
+        rom = authored(65536, 4)
+        program = self.folder / 's32x.exe'
+        program.write_bytes(pe_with_resources({103: rom}))
+        target = reader.write(self.game('s32x', program, digest(rom), {'rom': {'name': 'Authored (USA).32x'}}), self.scratch)
+        self.assertEqual((target.name, target.read_bytes()), ('Authored (USA).32x', rom))
 
 
 class FlowTests(unittest.TestCase):

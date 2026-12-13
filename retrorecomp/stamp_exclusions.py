@@ -18,6 +18,9 @@ NOT_INPUTS = (
     # PlayStation's simulation identity (its engine files) without changing any game.
     'native/chd_sectors/chd_sectors.c',
     'native/disc_pack_checks.c',                    # tools/disc_pack_selftest.py: prints what the pack reader reads, never in a game
+    # The converter's helper that writes a game's disc out again, to take an original back from its export (retrorecomp/disc_unpack.py):
+    # it runs in the converter only, around the reader the game already has; no game compiles it.
+    'native/disc_pack_unpack.c',
     'assets/Retro-Recomp-banner.png', 'assets/Retro-Recomp-consoles.png',
     # The front-end's picture for a game whose machine has no icon (gui/src/wall_app.rs): read by the interface only.
     'assets/Retro-Recomp-cartridge.png',

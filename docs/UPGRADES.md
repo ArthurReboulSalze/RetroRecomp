@@ -268,24 +268,25 @@ naming the player's own file as its source, and keeps its identity, so its saves
 
 | Machine | What the export holds | Proof | Exports already delivered |
 |---|---|---|---|
-| Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy Advance, Nintendo 64, PC Engine, MSX cartridges | The cartridge (a resource or symbol; a C array for the Sega 8-bit machines and the Game Boy) | SHA-256 = the game's identity | enough |
+| Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy Advance, Nintendo 64, PC Engine, Sega 32X, MSX cartridges | The cartridge (a resource or symbol; a C array for the Sega 8-bit machines and the Game Boy) | SHA-256 = the game's identity | enough |
 | PlayStation | The whole disc, uncompressed (all tracks and discs), or the EBOOT | The disc digests, computed again, give the identity | enough |
 | Atari ST | The disk images as they are | The image is the identity; for a ZIP, each disk matches the report's SHA-256 | enough |
 | Amiga | The slave and data files | The report's `recovery` record: each file's SHA-256 (and the icon's ToolTypes, no other byte of it) | new conversions only; older ones ask for the archive |
 | Amstrad CPC | The disk as it is (and a start command the player had written beside it) | SHA-256 = the game's identity | enough |
 | MSX2+ disk games | The disks, one after the other | The identity of the disk set, computed again | enough |
 | Sharp X68000 | Each disk as the machine stores it | Each disk matches the report's SHA-256; the set gives the identity | enough |
-| Philips CD-i | The disc, its sectors compressed | The disc digest, computed again | enough for a disc without CD audio; with it, the disc is asked for |
+| Philips CD-i, Mega-CD | The disc, its sectors compressed and its CD audio in FLAC; written out again by the game's own disc reader, built once on the PC | The disc digest, computed again | enough |
+| Adventure (ScummVM) | The game's files, one after the other | The report's `recovery` record: each file's SHA-256 (the identity is of names and sizes only) | new conversions only; older ones ask for the folder |
 | PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: new conversions only |
 
 The search only looks at what each export and its report say; the original is read once, when the game is converted, one at a
 time. A disc needs its size free in the temporary folder (plus 512 MB), checked first. When an export cannot give its original back
-(too old, CD audio, no room), the log says so and the file is asked for as before. Not covered: ZX Spectrum (the game embeds a machine
+(too old, no room), the log says so and the file is asked for as before. Not covered: ZX Spectrum (the game embeds a machine
 image, not the file), arcade and Neo Geo.
 
-**Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000 and CD-i. The Amiga and Atari ST game stamps move
-(their readers know a rebuilt archive, and the Amiga's report gains the record), and the PC Engine CD one (its report gains the
-record); no exe grows.
+**Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000, CD-i and Mega-CD. The Amiga and Atari ST game stamps move
+(their readers know a rebuilt archive, and the Amiga's report gains the record), and the PC Engine CD and Adventure ones (their
+reports gain the record); no exe grows.
 
 ## Every machine: the new logo (next release)
 

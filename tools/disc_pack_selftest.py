@@ -124,6 +124,20 @@ def main() -> int:
                 frame = encoder.sound(bytes(block))
             assert hashlib.sha256(frame).hexdigest() == '54bd6afb7d709e640f4b409e21c8b701a53b667edba296bb4cedcae00397808e', (len(frame), hashlib.sha256(frame).hexdigest())
             checks += 1
+            # The converter's take-back helper (disc_unpack): the sectors of a game's one disc, track by track, as the dump holds them.
+            from retrorecomp import disc_unpack
+            one = folder / 'one.pack'
+            disc_pack.write_for_game(discs[:1], one)
+            alone = folder / ('seul é' + exe.suffix)
+            disc_pack.attach(exe, one, alone)
+            taken = folder / 'taken'
+            taken.mkdir()
+            disc_unpack.unpack(alone, taken)
+            for number, track in enumerate(discs[0].tracks, 1):
+                unit = 2048 if track.mode == 'MODE1/2048' else 2352
+                held = b''.join(track.source.read(track.offset + sector * track.source.stride, unit) for sector in range(-track.stored_pregap, track.length))
+                assert (taken / f'{number}.bin').read_bytes() == held, ('take-back', number)
+                checks += 1
             disc_pack.attach(exe, small, game)
             for done in (read(small), read('-', game)):
                 assert done.returncode == 0 and done.stdout.splitlines() == lines, 'version 2: ' + done.stdout[-400:]
