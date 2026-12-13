@@ -192,6 +192,9 @@ profiles, the same at both rounds of its demonstration; that silence was not com
 **The YM2612's timers at 50 Hz** (same day, found by that reading): the engine rebuilt their time from the number of the frame with 262 lines, so it went back at each frame of 313 and the timers ran 16 % slow. An authored
 program polls timer A: 2,782 overflows in 100 frames where 3,318 are due, and now 3,318. European games made before this correction have the fault.
 
+A data word sent to the VDP under a read or undefined command changes no memory (13 December 2026, after ares and MAME 0.289; Knuckles' Chaotix showed the fault on the
+32X, the same chip). The address still steps, as in ares; MAME 0.289 does not step it. Open: no test on a console or test ROM here settles that step.
+
 The VDP's window and sprite tables use the address bits of each width, as on the Mega Drive side (registers 3 and 5; found with Rolling Thunder 2 on the Mega Drive,
 3 December 2026). This engine's own shadow/highlight, newer than the Mega Drive's pin, gives the 256 cases of the authored grid
 (`tools/megadrive_shadow_selftest.py`'s pattern), in its batched and its scalar rows: nothing to carry.
