@@ -856,7 +856,7 @@ X68000 too, without asking again**.
       real screen of the colour panels was calmed the same day, still the strongest: TFT matrix 0.60, columns 0.84, boost 40
       (were 0.50, 0.68, 110), half the tint; STN in the same proportions; DMG unchanged. The light kept depends on the picture,
       because the boost clips the light parts. At three window pixels a cell, the mean of the shell's own drawing against the
-      plain picture (`.build/lcd-soft`): on Mario Kart Super Circuit's title screen, the real screen 70 % before and 77 % now,
+      plain picture: on Mario Kart Super Circuit's title screen, the real screen 70 % before and 77 % now,
       the soft screen 93 % (the figures Arthur was shown); on white, 57 %, 70 % and 86 %; on mid grey, 81 %, 80 % and 96 %.
       The review's 73 % and 89 % were the table's own reckoning for white, without the clipped boost. F3 walks the soft screen, then the real one (`retro_menu.h`: an LCD look sets its LCD style
       as a CRT look its CRT style); the « LCD style » row goes soft screen, real screen, grid (`rr_menu_style_step`, from the
@@ -1124,7 +1124,7 @@ X68000 too, without asking again**.
     before. Once released (Ctrl+Alt+M or a middle click), the cursor follows this rule.
   * **ScummVM** is not on the kit: its own backend draws the game's cursor and hides the system one, unchanged.
 * <a id="d40"></a>**D40 — Wheels and pedals** (a player's request, Arthur's go of 2 December 2026: « un système simple, un peu universel »;
-  study `.build/next-version/real-light-guns.md`, section 5). `native/hostkit/shell/rrhk_wheel.inc`, included by `rrhk_input.c`.
+  project's study). `native/hostkit/shell/rrhk_wheel.inc`, included by `rrhk_input.c`.
   * **Any joystick, learned by moving it.** F2 › Controls › **Wheel and pedals**: no list of models and no degrees, which the PC does
     not know. Four steps, each ended by Enter or by any button: at rest, the wheel turned right **to the full lock the player wants**,
     the accelerator, the brake. The axis that moved most since the rest is the one. A control that did not move is left out, so a

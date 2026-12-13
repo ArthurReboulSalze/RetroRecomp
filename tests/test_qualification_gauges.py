@@ -108,6 +108,29 @@ class PageTests(unittest.TestCase):
             self.assertEqual(legend in text, status in qg.COMING_MACHINES.values(), status)
 
 
+class MachineCountTests(unittest.TestCase):
+    """The number of machines of the public pages: the supported ones that are statically recompiled (Arthur, 4 December 2026)."""
+
+    def test_the_pages_give_the_registrys_number(self):
+        for name in {name for name, _ in qg.COUNTED}:
+            page = (qg.REPO / name).read_text(encoding='utf-8')
+            self.assertEqual(qg.counted(name, page), page, f'{name}: run python tools/qualification_gauges.py --write')
+
+    def test_the_emulator_cores_and_the_emulated_categories_are_left_out(self):
+        supported = {profile.id for profile in RECOMPILED if profile.status == 'supported'}
+        self.assertLessEqual(set(qg.EMULATOR_CORE), supported)
+        self.assertEqual(qg.recompiled_count(), len(supported) - len(qg.EMULATOR_CORE))
+        # The pages say « five more » beside the number.
+        self.assertEqual(len(qg.EMULATOR_CORE), 5)
+
+    def test_every_sentence_is_rewritten_and_a_lost_one_is_refused(self):
+        number = str(qg.recompiled_count())
+        text = 'Static recompiler for 1 retro machines badge/recompiled_machines-1-6 alt="1 statically recompiled machines" 1 machines are statically recompiled'
+        self.assertEqual(qg.counted('README.md', text), text.replace('1', number))
+        with self.assertRaises(ValueError):
+            qg.counted('docs/INDEX.md', 'Thirty-three machines are covered today')
+
+
 class ReadmeTests(unittest.TestCase):
     def test_the_readme_block_agrees_with_the_matrix(self):
         readme = qg.README.read_text(encoding='utf-8')
