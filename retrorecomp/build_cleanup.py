@@ -96,7 +96,7 @@ _MSX = re.compile(r'([0-9a-f]{12})-[0-9a-f]{8}')
 _FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('sys16', _CPS1), ('sys18', _CPS1), ('sys32', _CPS1), ('sys24', _CPS1), ('xboard', _CPS1), ('yboard', _CPS1), ('s32x', _PCE), ('pce', _PCE), ('pcecd', _PCE), ('psx', _PCE), ('msx', _MSX), ('cpc', _PCE), ('scummvm', _PCE),
          ('zxs', _MSX),   # the ZX Spectrum: laid out as the MSX's, on the same Z80 chain
          ('konami', _CPS1), ('gx400', _CPS1),   # the Konami boards: konami/<set>-<sha12>, as the CPS-1's
-         ('megacd', _PCE),   # the Mega-CD (in development): megacd/<sha12>
+         ('megacd', _PCE),   # the Mega-CD: megacd/<sha12>
          ('sg1000', _PCE),   # the SG-1000: <sha12>, no BIOS
          ('cdi', _PCE),      # the Philips CD-i (in development): cdi/<sha12>
          ('saturn', _PCE),   # the Sega Saturn (in development): saturn/<sha12>

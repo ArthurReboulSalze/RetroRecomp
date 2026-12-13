@@ -46,6 +46,7 @@ Y Board. The others on their way are in [Next machines](#next-machines-order-of-
 | Amstrad CPC | supported (since 1.10.0) | disk timing for the protections that measure it, a game on several disks, the optimisations left out of 1.10.0 |
 | Sega System 16 and System 18 | supported (13 December 2026) | known limits in [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) |
 | Konami 68000 and Konami GX400 | supported (13 December 2026) | known limits in [KONAMI.md](KONAMI.md#9-what-supported-means-here) and [KONAMI_GX400.md](KONAMI_GX400.md#8-what-supported-means-here) |
+| Mega-CD | supported (13 December 2026) | known limits in [MEGACD.md](MEGACD.md#8-what-supported-means-here) |
 | Adventure games (ScummVM) | supported (since 1.7.1), emulated and 0 % native | Ogg Vorbis, FLAC and MP3 decoders; more engine families witnessed on Linux |
 
 Each machine's progress through the qualification list, with its bar and percentage, is in the [README](../README.md#console-support) and in
@@ -228,7 +229,7 @@ hardware).
 | Order | Machine | Status | Processors | Difficulty | What is reused | What is new |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Sega System 16 A/B and System 18 | supported (13 December 2026) | 68000 + Z80 | 2 | the 68000 and Z80 pair of the CPS-1; the System 18 has the Mega Drive's video chip | the boards; the encrypted FD1094 / FD1089 CPUs (one key per game) |
-| 2 | Mega-CD | in progress | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS; engine gate passed, experimental profile begun ([MEGACD.md](MEGACD.md)) |
+| 2 | Mega-CD | supported (13 December 2026) | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS; discs of every zone, with your own BIOS ([MEGACD.md](MEGACD.md)) |
 | 3 | Konami arcade boards (68000 + Z80) | supported (13 December 2026) | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family, X-Men, Run and Gun and the GX400 boards ([KONAMI.md](KONAMI.md), [KONAMI_GX400.md](KONAMI_GX400.md)) |
 | 4 | Sega X Board, System 24 and Y Board | supported (13 December 2026) | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes ([SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md), [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)) |
 | 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory |

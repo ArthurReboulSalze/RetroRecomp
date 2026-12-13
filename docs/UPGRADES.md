@@ -233,6 +233,13 @@ block. Three discs gain a written route into play. Only the **Mega-CD game stamp
 `path_records` in its stamp groups); no other machine's. The same stamp also carries one video correction: a word sent to the VDP under a read command is
 dropped, not stored.
 
+## Mega-CD leaves the experimental tier (next release)
+
+The Mega-CD is supported from 13 December 2026 on the owner's play test; it is listed in every installation and converts from the window.
+
+- **Stamps:** only the Mega-CD game stamp moves (its profile and its conversion); no other machine's.
+- **Saved files:** the machine was not offered before, so no player has exports to upgrade.
+
 ## CPS-1: Forgotten Worlds, Pang! 3 and the CPS Changer (next release)
 
 Three reports of 13 December 2026: the sets excluded for the rotary dial, the serial EEPROM and the CPS Changer now convert, in the

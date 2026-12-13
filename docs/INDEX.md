@@ -3,7 +3,7 @@
 Retro-Recomp turns the game files you own (cartridge dumps, arcade romsets, disk images) into standalone Windows or
 Linux programs. It translates as much of each game as possible into native code, checks that code against a reference
 processor, and keeps a counted interpreter as a fallback for the rest: what still runs interpreted is always reported,
-never hidden. 30 machines are statically recompiled, and five more are supported on an emulator core inside the game:
+never hidden. 31 machines are statically recompiled, and five more are supported on an emulator core inside the game:
 the [table of the machines](../README.md#console-support) names them all. Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
 
 ## Find it fast
@@ -72,7 +72,7 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [Sega System 32](SYSTEM32.md) | none (its main processor is a NEC V60) | sound | none | none | none |
 | [Sega X Board](SEGA_XBOARD.md) | main, sub | sound | none | none | none |
 | [Sega Y Board](SEGA_YBOARD.md) | three | sound | none | none | none |
-| [Mega-CD](MEGACD.md) (in development) | main, sub | sound | none | none | none |
+| [Mega-CD](MEGACD.md) | main, sub | sound | none | none | none |
 | [Commodore Amiga](AMIGA.md) | main | none | none | none | none |
 | [Atari ST](ATARI_ST.md) | main | none | none | none | none |
 | [MSX](MSX.md) | none | main | none | none | none |
@@ -168,7 +168,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Sega System 16 and System 18** — [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) (supported: romsets converted, keys, boards, what « supported » means here).
 - **The shared arcade player** — [ARCADE_PLAYER.md](ARCADE_PLAYER.md): the program and the conversion loop of the arcade machines that joined after 1.12.1.
 - **Amstrad CPC** — [AMSTRAD_CPC.md](AMSTRAD_CPC.md) (supported since 1.10.0: CPC 6128 disk games on the 6128's firmware; scope, the firmware, the five measures, the panel, multiplayer, the optimisation plan).
-- **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone, converted for development only; scope, route, licences, the engine gate, the five measures).
+- **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (supported: discs of every zone with your own BIOS; scope, route, licences, the engine gate, the five measures, what « supported » means here).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (supported: the Teenage Mutant Ninja Turtles family, X-Men and Run and Gun; scope, route, comparison with MAME, what « supported » means here).
 - **Konami GX400 arcade boards** — [KONAMI_GX400.md](KONAMI_GX400.md) (supported: nineteen sets; scope, comparison with MAME, the five measures, what « supported » means here).
 - **Philips CD-i** — [CDI.md](CDI.md) (supported: CHD or CUE discs with your own player ROM; the pointer on mouse or pad, saves, code translated to C, what is refused and why, the known limits).

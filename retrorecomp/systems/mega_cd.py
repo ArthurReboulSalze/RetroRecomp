@@ -1,11 +1,11 @@
-"""Mega-CD / Sega CD profile (experimental, developer only, from 2 December 2026: see docs/MEGACD.md).
+"""Mega-CD / Sega CD profile (in development from 2 December 2026, supported from 13 December 2026: see docs/MEGACD.md).
 
 What it converts: a Mega-CD disc as the player gives it (a CHD, or a CUE sheet with its BIN files, or an ISO), from every zone (US, Europe at
 50 Hz, Japan), with the player's own BIOS of the disc's zone (checked by its hash, never shipped). The machine is the Mega Drive's picture, sound and
 Z80 around two 68000: the console's own and the CD unit's, with the drive, its controller, the RF5C164 sample chip and the rotation and scaling chip.
 
-The profile recognises a Mega-CD disc by its boot sector and the BIOS files by their hash. The conversion exists (`megacd_conversion.py`) and is
-offered nowhere yet: developer only, `available` false, until the lead opens the machine. Its engine is mstan's segacdrecomp, pinned.
+The profile recognises a Mega-CD disc by its boot sector and the BIOS files by their hash; `megacd_conversion.py` converts it. Its engine is mstan's
+segacdrecomp, pinned.
 
 The Mega-CD is a machine of its own: it reuses the Mega Drive's files as they are and changes none of them.
 """
@@ -29,11 +29,9 @@ class MegaCdProfile(SystemProfile):
     claimed_by_content = ('.bin', '.img')      # a bare raw image: claimed by its boot sector only, never by the extension stage
     export_folder = 'Mega-CD'
     video_modes = ('ntsc', 'pal')
-    status = 'experimental'
-    linux = 'pending'
-    developer_only = True
-    scope_note = ("Mega-CD / Sega CD discs of every zone with the player's own BIOS of the disc's zone (a Japanese disc: a Mega-CD 2 BIOS); "
-                  'in development: no installation offers it yet')
+    status = 'supported'       # the owner's decision of 13 December 2026, after his play test (G14; docs/QUALIFICATION.md)
+    linux = 'witnessed'        # December 2026: Sonic CD converted on Debian 13 (WSL), same simulation identity (docs/MEGACD.md)
+    scope_note = "Mega-CD / Sega CD discs of every zone with the player's own BIOS of the disc's zone (a Japanese disc: a Mega-CD 2 BIOS)"
     # Three processors, three counters that are never added. The CD unit's 68000 has the role `sub` (decided for every machine with several main CPUs).
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('disc',)
@@ -86,11 +84,11 @@ class MegaCdProfile(SystemProfile):
     identify = Identify(path_order=62)
 
     def available(self) -> bool:
-        from ..megacd_conversion import developer_available
-        return developer_available()
+        from ..megacd_conversion import converter_available
+        return converter_available()
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
+        # Nothing is claimed, opened or announced by an installation without the machine's files; a chosen console says why.
         if suffix not in self.extensions + self.claimed_by_content + ('.zip',) or selected_system != self.id and not self.available():
             return None
         if suffix == '.zip':
@@ -105,7 +103,7 @@ class MegaCdProfile(SystemProfile):
         if isinstance(verdict, str):
             raise UnsupportedConsoleError(verdict)
         if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Mega-CD disc; the Mega-CD is in development and no installation offers it yet.')
+            raise UnsupportedConsoleError(f'{path.name}: a Mega-CD disc; this installation does not carry the Mega-CD files.')
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Mega-CD; choose Automatic or Mega-CD.', self.id)
         return self

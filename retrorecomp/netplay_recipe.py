@@ -89,7 +89,7 @@ LEFT_OUT = {
     'sg1000': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
     'coleco': 'it has a multiplayer session (rollback) but its paths are not shared, so recipe mode is not established for it',
     'scummvm': 'emulated: it translates no code and has no path to carry; recipe mode is not wired for it',
-    'megacd': 'in development: it has a multiplayer session (delay tier); its path sharing is recent and recipe mode is not established for it',
+    'megacd': 'it has a multiplayer session (delay tier); its path sharing is recent and recipe mode is not established for it',
     'konami': 'it has a multiplayer session (rollback) but no path record (its whole program is translated at once), so recipe mode is not established for it',
     'gx400': 'it has a multiplayer session (rollback) but its paths are not shared (what its games load in RAM is learned by each conversion), so recipe mode is not established for it',
     'zxs': 'it has a multiplayer session (rollback) but no path record, so recipe mode is not established for it',

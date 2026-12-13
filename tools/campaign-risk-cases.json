@@ -15,6 +15,13 @@
       {"title": "Laser Ghost", "set": "lghost", "category": "light-guns", "reason": "Three light guns whose adjustment the save keeps and a first start sets", "source": "docs/SEGA_SYSTEM16.md"},
       {"title": "Shadow Dancer", "set": "shdancer", "category": "plain-5873", "reason": "An unencrypted set of the 171-5873 ROM board with the Mega Drive video chip beside the tiles", "source": "docs/SEGA_SYSTEM16.md"}
     ],
+    "megacd": [
+      {"title": "Sonic CD", "category": "regression-baseline", "reason": "The owner's play test (G14); video scenes, rotating stages, the backup memory and CD audio looping", "source": "docs/MEGACD.md"},
+      {"title": "Lunar - Eternal Blue", "category": "cd-unit-word-ram", "reason": "The main 68000 reads word RAM the CD unit holds, which once stopped the run; the most code left to the interpreter after the opening", "source": "docs/MEGACD.md"},
+      {"title": "Final Fight CD", "category": "track-jump", "reason": "A track jump once reported the old position; scaled sprites; a Japanese disc and a European disc on a BIOS of their own", "source": "docs/MEGACD.md"},
+      {"title": "Batman Returns", "category": "cd-interrupt", "reason": "The interrupt handler of the CD controller once ran again until it overwrote its stack", "source": "docs/MEGACD.md"},
+      {"title": "Mad Dog McCree II - The Lost Gold", "category": "light-gun-video", "reason": "Full-screen video and the light gun; the game waits on the H counter before it writes its colours", "source": "docs/MEGACD.md"}
+    ],
     "cdi": [
       {"title": "Hotel Mario", "category": "regression-baseline", "reason": "The owner's play test (G14); its title menu reads the pointer's travel, which the pad's directions must answer", "source": "docs/CDI.md"},
       {"title": "Zelda's Adventure", "category": "long-load", "reason": "Code loaded all along the game and a name page that only an opening of presses passes; a timer defect of the pinned engine once froze it", "source": "docs/CDI.md"},
