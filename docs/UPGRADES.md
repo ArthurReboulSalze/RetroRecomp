@@ -193,6 +193,12 @@ embeds a machine image, not the file), disks, CDs, arcade, Neo Geo and Amiga, wh
 
 **Moves:** no stamp (converter only; no exported game changes).
 
+## Every machine: the new logo (next release)
+
+The logo of 2026 replaces the former one: the application's icons (`assets/Retro-Recomp.ico` and `-icon-<size>.png`,
+drawn by `tools/prepare_logo.py`; 16, 20 and 24 pixels by hand) and the mark in the games' menus (`native/retro_menu.c`).
+They are host inputs: the host stamps of every machine move, no game or build stamp does.
+
 ## Every machine: the machine's icon for a game with no cover (next release)
 
 A game with no cover takes its machine's icon, else Retro-Recomp's ([BOXART.md](BOXART.md#the-machines-icon-when-there-is-no-cover)).
