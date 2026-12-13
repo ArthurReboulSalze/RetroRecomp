@@ -66,7 +66,7 @@ class Nintendo64Profile(SystemProfile):
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         from ..n64 import CONTENT_EXTENSIONS, recognise
-        if suffix not in self.extensions and suffix not in CONTENT_EXTENSIONS:
+        if suffix not in self.extensions and suffix not in CONTENT_EXTENSIONS and suffix != '.zip':
             return None
         if not recognise(path):
             return None

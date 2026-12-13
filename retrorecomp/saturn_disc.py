@@ -15,7 +15,9 @@ from pathlib import Path
 from . import psx_disc
 
 DiscError = psx_disc.DiscError
-EXTENSIONS = ('.chd', '.cue', '.iso')
+# A disc as the player keeps it: a CHD, a CUE sheet or CloneCD control file, an ISO, a bare raw image (.bin or .img, claimed by the
+# header sector's signature through the common raw reader) and an M3U of discs (the first one is converted).
+EXTENSIONS = ('.chd', '.cue', '.iso', '.ccd', '.img', '.bin', '.m3u')
 HARDWARE_ID = b'SEGA SEGASATURN '
 USER = 2048
 PVD_SECTOR = 16

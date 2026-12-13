@@ -220,7 +220,7 @@ class ExtensionSetTests(unittest.TestCase):
         # so a new machine moves no other machine's stamp. The nine keep exactly what they had.
         mib = 1024 * 1024
         before = {'.sms': 4 * mib + 512, '.gg': 4 * mib + 512, '.gb': 8 * mib, '.nes': 128 * mib + 528, '.md': 8 * mib,
-                  '.gen': 8 * mib, '.sfc': 8 * mib + 512, '.smc': 8 * mib + 512, '.fig': 8 * mib + 512,
+                  '.gen': 8 * mib, '.sfc': 8 * mib + 512, '.smc': 8 * mib + 512, '.fig': 8 * mib + 512, '.swc': 8 * mib + 512,
                   '.bin': 8 * mib, '.rom': 8 * mib}
         limits = systems.MAX_ARCHIVED_ROM_BYTES
         self.assertEqual({key: limits[key] for key in before}, before)

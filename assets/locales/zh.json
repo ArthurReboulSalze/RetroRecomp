@@ -1541,7 +1541,22 @@
     "options_saturn_note": "Sega Saturn 配置（开发中，仅限开发者）：CUE/BIN、CHD 或 ISO 光盘，需要你自己的 BIOS（先支持美版 MPR-17933），按校验值检查，绝不提供。目前还不转换任何内容。",
     "saturn_bios": "Sega Saturn BIOS（文件或文件夹）",
     "scan_note_saturn": "尚未转换：Sega Saturn 仍在开发中，因此不适用任何分析级别。",
-    "saturn_bios_needed": "此 BIOS 还无法启动 Saturn 游戏。请使用美版 BIOS 1.01，即 MPR-17933（512 KiB 的文件）。"
+    "saturn_bios_needed": "此 BIOS 还无法启动 Saturn 游戏。请使用美版 BIOS 1.01，即 MPR-17933（512 KiB 的文件）。",
+    "fmt_fds": ".fds：不读取 Famicom Disk System 磁盘。只读取 NES 卡带（.nes）。",
+    "fmt_amiga_disk": "不读取 Amiga 磁盘（.adf、.adz、.dms、.ipf）。只读取 WHDLoad 安装包（.lha）。",
+    "fmt_hdf": ".hdf：不读取硬盘映像。",
+    "fmt_c64": "不读取 Commodore 64 文件（.d64、.t64、.g64、.crt、.tap）：暂不支持 Commodore 64。",
+    "fmt_archive": "不打开 7z 和 RAR 压缩包。请先解压，然后添加文件。",
+    "fmt_disc_image": "不读取 Alcohol（.mds、.mdf）和 Nero（.nrg）光盘映像。请使用 .cue 加 .bin、.iso 或 .chd。",
+    "fmt_cdt": ".cdt：不读取 Amstrad CPC 磁带。只读取 .dsk 磁盘。",
+    "fmt_cas": ".cas：不读取磁带映像。",
+    "fmt_ndd": ".ndd：不读取 Nintendo 64DD 磁盘。只读取卡带。",
+    "fmt_sgx": ".sgx：不读取 SuperGrafx 游戏。只读取 PC Engine 的 HuCard（.pce）。",
+    "fmt_cpc_snapshot": "这个 .sna 是 Amstrad CPC 快照。不读取 CPC 快照，只读取 .dsk 磁盘。",
+    "fmt_atari_dim": "这个 .dim 是 Atari ST 磁盘（不是 X68000）。不读取 Atari ST 的 .dim；请使用 .st、.msa、.stx 或 .ipf。",
+    "fmt_sufami": "这个 .st 是 Sufami Turbo 卡带（不是 Atari ST 磁盘）。它需要 Sufami Turbo 主卡带，而该卡带暂不支持。",
+    "fmt_msx_disk": "这个磁盘既不是 Amstrad CPC 磁盘，也不是 MSX 磁盘（360 或 720 KiB，带 FAT12 引导区）。不读取。",
+    "fmt_group": "{reason} 已跳过：{count}。"
   },
   "runtime": {
     "F12  Fallback hints": "F12  回退提示",

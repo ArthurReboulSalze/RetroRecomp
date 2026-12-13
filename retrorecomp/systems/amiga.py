@@ -33,7 +33,8 @@ class AmigaProfile(SystemProfile):
     # The third-party components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/vamiga.md',)
     name = 'Commodore Amiga'
-    extensions = ('.lha',)
+    # .lzh is the same archive format under its other name (the LHA tools write both).
+    extensions = ('.lha', '.lzh')
     export_folder = 'Amiga'
     video_modes = ('native',)
     status = 'supported'

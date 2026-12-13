@@ -66,6 +66,7 @@ docs/*
 !docs/AGENTS_GUIDE.md
 !docs/AGENT_TEAM.md
 !docs/COMMAND_LINE.md
+!docs/FORMATS.md
 !docs/HOST_KIT.md
 !docs/QUALIFICATION.md
 !docs/NEW_MACHINE.md

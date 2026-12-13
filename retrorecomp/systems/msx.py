@@ -242,9 +242,9 @@ class Msx2PlusProfile(Msx2Profile):
     linux = 'witnessed'         # the panel of nine converted on a Debian 13 PC, 14 November 2026: every route's fields equal Windows'
     # A .mx2 with no other hint and a .rom or ZIP chosen or in an msx2+ folder (identify_path below); a .dsk, or an M3U of
     # them (rom_sources.disk_sets groups "(Disk n of m)" files into one, marked with this machine).
-    extensions = ('.mx2', '.dsk')
+    extensions = ('.mx2', '.dsk', '.di1', '.di2')
     archived_rom_limits = (('.mx2', 0x200000),)
-    disk_set = (('.dsk',), 'msx2plus-sets')
+    disk_set = (('.dsk', '.di1', '.di2'), 'msx2plus-sets')
     # The MSX2's catalogues (there is no MSX2+ folder in libretro-thumbnails), with the reviewed references of
     # assets/cover-references.json for the titles they name otherwise.
     catalogues = Catalogues(libretro='libretro-thumbnails/Microsoft_-_MSX2', screenscraper=117, thegamesdb=4929,
@@ -286,7 +286,7 @@ class Msx2PlusProfile(Msx2Profile):
         msx2+ folder, or with MSX2+ chosen, is the MSX2+'s; a file known to be at least MSX2 with nothing saying which (a .mx2,
         or a ZIP holding one, outside those folders) is the MSX2+'s, which runs nearly every MSX2 game while the reverse is
         false. A plain .rom with no hint is not taken: it goes where it went before (the MSX1's content check)."""
-        if suffix in ('.m3u', '.dsk'):
+        if suffix in ('.m3u', '.dsk', '.di1', '.di2'):
             if suffix == '.m3u':
                 from ..rom_sources import playlist_owner
                 if playlist_owner(path) != self.id:
@@ -336,7 +336,7 @@ class Msx2PlusProfile(Msx2Profile):
         return None                                       # a ZIP with no hint: left as before
 
     def read_rom(self, path: Path):
-        if path.suffix.casefold() in ('.dsk', '.m3u'):
+        if path.suffix.casefold() in ('.dsk', '.di1', '.di2', '.m3u'):
             from ..msx_disk import read_disks
             return read_disks(path)
         return super().read_rom(path)

@@ -97,10 +97,11 @@ class SnesProfile(SystemProfile):
     # The third-party components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/snesrecomp.md',)
     name = 'Super Nintendo'
-    # .fig is the Pro Fighter copier's extension: a 512-byte copier header before the image, like .smc.
-    extensions = ('.sfc', '.smc', '.fig')
+    # .fig is the Pro Fighter copier's extension: a 512-byte copier header before the image, like .smc. .swc is the Super Wild Card's:
+    # the same 512-byte header, read as a .smc.
+    extensions = ('.sfc', '.smc', '.fig', '.swc')
     archived_rom_limits = (('.sfc', 8 * 1024 * 1024 + 512), ('.smc', 8 * 1024 * 1024 + 512),
-                           ('.fig', 8 * 1024 * 1024 + 512))
+                           ('.fig', 8 * 1024 * 1024 + 512), ('.swc', 8 * 1024 * 1024 + 512))
     export_folder = 'Super Nintendo'
     video_modes = ('ntsc', 'pal')
     cpus = (Cpu('65816', 'main', 'instructions'), Cpu('spc700', 'sound', 'instructions'))
