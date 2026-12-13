@@ -30,6 +30,24 @@ RUN_MB = 64                 # peak memory of one run without a capture: 11 MB me
 CAPTURE_RUN_MB = 128        # the same for a run that captures its code: 72 MB measured, in the larger format
 
 
+def recovery_record(cue) -> dict:
+    """What a later reconversion needs to take a CUE disc back from the exported game (rom_from_export): the sheet itself, whose
+    bytes are part of the disc's identity, and each image's name, size and SHA-256. No byte of the disc."""
+    from . import psx_disc
+    cue = Path(cue)
+    disc = psx_disc.read_cue(cue)
+    try:
+        images = [Path(source.path) for source in disc.sources]
+    finally:
+        disc.close()
+    files = []
+    for image in images:
+        with open(image, 'rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        files.append([image.resolve().relative_to(cue.resolve().parent).as_posix(), image.stat().st_size, digest])
+    return {'cue': cue.read_bytes().decode('latin-1'), 'files': files}
+
+
 def _system() -> dict:
     from .systems import get_profile
     profile = get_profile('pcecd')
@@ -221,6 +239,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     manifest = json.loads((module / 'module.json').read_text(encoding='utf-8')) if module else {}
     report = {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(), 'system': _system(), 'target': target_id(),
               'rom': item.metadata(), 'converted': True,
+              **({'recovery': recovery_record(item.path)} if item.identity.container == 'cue' else {}),
               'disc': {'container': item.identity.container, 'title': item.identity.title, 'carried': 'appended to the executable and read in place',
                        'ipl': item.identity.metadata()['ipl']},
               'firmware': {'system_card': card.metadata() | {'carried': 'embedded in the executable (resource 103); never shipped by Retro-Recomp'}},

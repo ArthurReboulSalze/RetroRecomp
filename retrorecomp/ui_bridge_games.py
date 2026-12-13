@@ -100,6 +100,7 @@ class GamesServices(CoverApplier):
         self.cover_shown = []                  # the requests the box-art window lists, in their order
         self.cover_retry = None
         self.cover_lock = threading.Lock()
+        self.take_back_failed = set()     # exports that did not give their original back: their folder is asked for
 
     # --- the collection -----------------------------------------------------------------------------------------------
     def game(self, key):
@@ -427,18 +428,37 @@ class GamesServices(CoverApplier):
                 pairs = [(game, source) for game, source in pairs if source is not None]
             self.lookup = {'pairs': list(pairs), 'level': level, 'asked': {}, 'asking': None}
             self.locate_missing()
-        threading.Thread(target=worker, daemon=True, name='retro-recomp-lookup').start()
+        self.lookup_thread(worker)
         return {'started': True}
 
+    def lookup_thread(self, work):
+        """A step of the lookup, off the window's thread. Whatever happens in it the lookup ends: the window would wait for
+        ever and refuse every reconversion."""
+        def guarded():
+            try:
+                work()
+            except Exception as exc:
+                self.log(str(exc))
+                self.end_lookup(False)
+        threading.Thread(target=guarded, daemon=True, name='retro-recomp-lookup').start()
+
     def take_back_from_exports(self, pairs):
-        """The games whose ROM was not found, given the cartridge their own export holds (rom_from_export, checked against
-        their identity); the others stay without, and their folder is asked for."""
+        """The games whose ROM was not found, to be read from their own export when they are converted (rom_from_export,
+        checked against their identity); the others stay without, and their folder is asked for."""
         from . import rom_from_export
-        out = []
+        failed = getattr(self, 'take_back_failed', set())
+        out, planned = [], 0
         for game, source in pairs:
-            if source is None and not self.lookup_cancel.is_set() and rom_from_export.available(game):
-                source = rom_from_export.Embedded()
+            if source is None and not self.lookup_cancel.is_set() and (game.system, game.identity) not in failed:
+                try:
+                    if rom_from_export.available(
+                            game, lambda why: self.log(self.tr(why.key, title=game.title, **why.values))):
+                        source, planned = rom_from_export.Embedded(), planned + 1
+                except Exception as exc:                       # this game's folder is asked for, the others go on
+                    self.log(self.tr('rom_export_failed', title=game.title, reason=str(exc)))
             out.append((game, source))
+        if planned:
+            self.log(self.tr('rom_export_planned', count=planned))
         return out
 
     def saved_rom_folder(self, system):
@@ -494,7 +514,7 @@ class GamesServices(CoverApplier):
         system, state['asking'] = state['asking'], None
         if skip:
             state['asked'][system] = 2
-            threading.Thread(target=self.locate_missing, daemon=True).start()
+            self.lookup_thread(self.locate_missing)
             return {}
         if not folder:
             self.lookup_cancel.set()
@@ -518,7 +538,7 @@ class GamesServices(CoverApplier):
             self.log(self.tr('rom_folder_found', console=get_profile(system).name, found=len(sources), total=len(found),
                              folder=str(folder)))
             self.locate_missing()
-        threading.Thread(target=worker, daemon=True, name='retro-recomp-lookup').start()
+        self.lookup_thread(worker)
         return {}
 
     def op_lookup_cancel(self):
