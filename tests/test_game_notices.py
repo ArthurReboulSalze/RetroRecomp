@@ -31,7 +31,7 @@ UPSTREAM_NOTICES = {
     'saturnllr': ('licenses/saturn-engine.md',),           # the Sega Saturn: the engine and the cores it compiles
     'segagenesisrecomp-cd': ('licenses/segacdrecomp.md',), 'm68k-recomp-core-cd': ('licenses/segacdrecomp.md',),
     'segacdrecomp': ('licenses/segacdrecomp.md',),              # the page holds the terms of the Genesis engine and cores it pins, and of ares
-    'sh2-recomp-core': ('licenses/sh2-recomp-core.md',),         # the SH-2 of the Sega 32X (in development)
+    'sh2-recomp-core': ('licenses/sh2-recomp-core.md',),         # the SH-2 of the Sega 32X
     'ares-s32x': ('licenses/s32x-machine.md',), 'mame-s32x': ('licenses/s32x-machine.md',), 'chaotix-recompiled': ('licenses/s32x-machine.md',),
     'ymfm': ('licenses/cps1-ymfm.md', 'licenses/sega-arcade.md'),
     'mame': ('licenses/cps1-machine.md', 'licenses/konami-machine.md', 'licenses/konami-gx400.md', 'licenses/sega-system16.md', 'licenses/sega-xboard.md', 'licenses/sega-yboard.md', 'licenses/sega-system24.md'),

@@ -292,6 +292,13 @@
       {"title": "Salamander", "set": "salamand", "category": "speech", "reason": "A VLM5030 speech chip beside the YM2151 and the K007232", "source": "docs/KONAMI_GX400.md"},
       {"title": "Hyper Crash", "set": "hcrash", "category": "wheel-pedal", "reason": "A wheel and a pedal through a converter; its play route parts from MAME at a DIVS", "source": "docs/KONAMI_GX400.md"},
       {"title": "City Bomber", "set": "citybomb", "category": "ym3812-timers", "reason": "A YM3812 whose timers give the tempo; joystick by default, not its wheel", "source": "docs/KONAMI_GX400.md"}
+    ],
+    "s32x": [
+      {"title": "Motocross Championship", "category": "start-time", "reason": "Its 68000 counts on the second the start takes to add up the cartridge: a start that answers at once stopped the picture for good", "source": "docs/SEGA_32X.md"},
+      {"title": "NBA Jam Tournament Edition", "category": "serial-eeprom-four-players", "reason": "A 24C04 the header does not name, and the Team Player read over several frames, which a quick state must keep", "source": "docs/SEGA_32X.md"},
+      {"title": "Virtua Fighter", "category": "code-in-the-cache", "reason": "Loops loaded over each other in the data array of the SH-2 cache", "source": "docs/SEGA_32X.md"},
+      {"title": "Doom", "category": "frame-buffer-swap", "reason": "Keeps its data behind the picture and reads it while a swap waits; a little code that changes", "source": "docs/SEGA_32X.md"},
+      {"title": "Virtua Racing Deluxe", "category": "data-port", "reason": "Writes one word more than it declares to the 68000's data port; a heavy frame", "source": "docs/SEGA_32X.md"}
     ]
   }
 }

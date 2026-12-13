@@ -748,7 +748,7 @@ INPUTS = _resolve({
     ('md', 'snes', 's32x'): (
         'retrorecomp.cartridge16',
     ),
-    # The Sega 32X (in development, developer only, docs/SEGA_32X.md): its cartridge reader and the
+    # The Sega 32X (docs/SEGA_32X.md): its cartridge reader and the
     # SH-2 chain (the pinned core, the generator of native runs, the runtime), which knows no machine, the adapter's board and its join
     # to the staged Mega Drive. Nothing is offered yet.
     ('s32x',): (
