@@ -108,6 +108,41 @@ class Line(unittest.TestCase):
         self.assertTrue(self.done()['fatal'])
         self.assertIsNone(self.bridge.line)
 
+    def test_stop_leaves_the_rows_that_never_started_to_the_recovery(self):
+        self.bridge.op_convert(['a'])
+        self.assertTrue(self.converter.started.wait(WAIT))
+        self.bridge.op_convert(['b'])
+        journal = self.bridge.line.batch_side.journal
+        self.assertEqual([item['title'] for item in journal.definition['items']], ['a', 'b'])
+        self.bridge.op_stop()
+        self.done()
+        self.assertEqual(self.converter.calls, [['a']])
+        self.assertNotIn('b', self.results())
+
+    def test_a_reconversion_asked_while_the_line_closes_waits_for_its_end_and_a_stopped_one_is_refused(self):
+        self.bridge.saved = {}
+        line = self.bridge.open_line(1, {})
+        self.bridge.joinable = lambda: False
+        self.assertFalse(self.bridge.begin_reconvert(['game']))
+        self.assertEqual(self.bridge.deferred_reconversions, [(['game'], None)])
+        self.assertIs(self.bridge.line, line, 'never a second line')
+        self.bridge.cancel.set()
+        self.assertFalse(self.bridge.begin_reconvert(['other']))
+        self.assertEqual(len(self.bridge.deferred_reconversions), 1)
+        self.bridge.cancel.clear()
+        with patch.object(self.bridge, 'begin_reconvert') as begin:
+            self.bridge.run_line(line)
+        begin.assert_called_once_with(['game'], None)
+        self.assertEqual(self.bridge.deferred_reconversions, [])
+
+    def test_a_reconversion_joins_the_running_line(self):
+        line = self.bridge.open_line(1, {})
+        with patch('retrorecomp.ui_bridge_games.ReconvertSide') as side, patch.object(line, 'add_tasks', return_value=True) as add:
+            self.assertTrue(self.bridge.begin_reconvert(['game']))
+        add.assert_called_once()
+        side.assert_called_once_with(self.bridge, line)
+        self.assertIs(self.bridge.line, line)
+
     def test_low_priority_is_off_by_default_and_the_line_takes_the_saved_choice(self):
         line = self.bridge.open_line(1, {})
         self.assertFalse(line.low_priority)

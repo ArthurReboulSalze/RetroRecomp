@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from retrorecomp import multiplayer_services as services
+from retrorecomp.i18n import tr
 from retrorecomp.netplay import nearby, online_list
 from tests.bridge_host import bridge, events
 
@@ -137,11 +138,145 @@ class Calls(unittest.TestCase):
         owner.nearby_give(Call(nearby.JOIN), room())
         owner.nearby_visible.accept.assert_called_once()
 
+    def test_a_pending_call_gets_the_room_once_open_and_ends_with_a_room_that_failed(self):
+        call = Call(nearby.JOIN)
+        owner = self.host(nearby_pending=call, mp_role='host')
+        owner.nearby_visible.call_address.return_value = '192.168.1.2'
+        owner.nearby_hand_over()                                   # still opening: nothing sent, the caller waits
+        self.assertIs(owner.nearby_pending, call)
+        owner.mp_model = room
+        owner.nearby_hand_over()
+        owner.nearby_visible.accept.assert_called_once_with(call, 'text')
+        self.assertIsNone(owner.nearby_pending)
+        owner = self.host(nearby_pending=call)                      # the room failed or was closed
+        owner.nearby_hand_over()
+        owner.nearby_visible.drop.assert_called_once_with(call)
+        self.assertIsNone(owner.nearby_pending)
+
+    def test_the_room_a_host_call_opened_is_sent_then_the_guest_or_its_closing_ends_the_call(self):
+        model = room()
+        owner = self.host(mp_role='host', mp_model=lambda: model, nearby_cancel=threading.Event(),
+                          nearby_hosting={'address': '192.168.1.2', 'opened': True, 'text': None})
+        owner.nearby_watch_room()
+        self.assertEqual(owner.nearby_hosting['text'], 'text')
+        model.players = [{'guest': 1}]
+        owner.nearby_watch_room()
+        self.assertTrue(owner.nearby_cancel.is_set())
+        self.assertIsNone(owner.nearby_hosting)
+        elsewhere = self.host(mp_role='host', mp_model=room, nearby_cancel=threading.Event(),
+                              nearby_hosting={'address': '10.0.0.2', 'opened': True, 'text': None})
+        elsewhere.nearby_watch_room()
+        self.assertIsNone(elsewhere.nearby_hosting['text'], "another network's room is never sent")
+        elsewhere.mp_model = lambda: None
+        elsewhere.nearby_watch_room()
+        self.assertTrue(elsewhere.nearby_cancel.is_set(), 'the player closed the room')
+
+    def test_a_room_nobody_came_into_is_closed(self):
+        for players, closed in (([], 1), ([{'guest': 1}], 0)):
+            owner = self.host(mp_role='host', mp_model=lambda players=players: room(players=players), mp_leave_room=Mock(),
+                              nearby_hosting={'opened': True})
+            owner.nearby_end_hosting(close=True)
+            self.assertEqual(owner.mp_leave_room.call_count, closed)
+            self.assertEqual(len(events(owner, 'mp_nearby_closed')), closed)
+
     def test_an_address_typed_by_hand_must_be_on_a_private_network(self):
         owner = self.host()
         self.assertIn('error', owner.op_nearby_add('example.com'))
         self.assertIn('error', owner.op_nearby_add('8.8.8.8'))
         self.assertEqual(owner.op_nearby_add(' 192.168.1.9 '), {'friends': ['192.168.1.9']})
+
+
+class Asks(unittest.TestCase):
+    """The asks of the online list for this PC's published room, and the list itself."""
+
+    def host(self, **attributes):
+        self.answers = []
+        patcher = patch.object(services, 'answer_ask', side_effect=lambda listing, controller, ask, accept, auto, name:
+                               self.answers.append((ask.tag, accept, auto, name)) or accept)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        model = room(internet=True, sharing='link', listed={5: TAG})
+        values = {'mp_role': 'host', 'mp_controller': SimpleNamespace(model=model, worker=Mock()), 'mp_online_asks': {},
+                  'mp_online': Mock(listing=Mock(room='r')), 'nearby_questions': 0, 'mp_online_pending_watch': (),
+                  'mp_closing': threading.Event(), 'publish_snapshot': None, 'publish_sent': None,
+                  'publish_choices': {'on': True, 'public': True, 'watch': True, 'ping': None}}
+        return bridge(**{**values, **attributes})
+
+    def ask(self, role='play', tag=TAG, name='Lucas'):
+        return SimpleNamespace(ask=1, role=role, tag=tag, name=name)
+
+    def test_a_play_ask_is_put_to_the_player_and_a_block_refuses_that_account_from_then_on(self):
+        owner = self.host()
+        owner.mp_online_heard(self.ask())
+        question = events(owner, 'online_question')[0]
+        self.assertEqual((question['name'], self.answers), ('Lucas', []))
+        owner.op_online_answer(question['call'], 'block')
+        owner.op_online_answer(question['call'], 'accept')           # answered once
+        self.assertEqual(self.answers, [(TAG, False, False, 'Lucas')])
+        self.assertEqual(owner.saved['mp_online_blocked'], [TAG])
+        owner.mp_online_heard(self.ask())
+        self.assertEqual(len(events(owner, 'online_question')), 1, 'refused without a question')
+        self.assertEqual(self.answers[-1][:3], (TAG, False, False))
+
+    def test_an_unnamed_asker_is_named_in_words(self):
+        owner = self.host()
+        owner.mp_online_heard(self.ask(name=online_list.UNNAMED))
+        question = events(owner, 'online_question')[0]
+        self.assertEqual(question['name'], '')                        # the window says its own words
+        owner.op_online_answer(question['call'], 'accept')
+        self.assertEqual(self.answers, [(TAG, True, False, tr('mp_online_unnamed', 'en'))])
+
+    def test_a_watch_ask_is_answered_alone_in_public_and_refused_on_request(self):
+        with patch.object(services, 'online_pseudonym', return_value='Arthur'):
+            owner = self.host()
+            owner.mp_online_heard(self.ask('watch'))
+            self.assertEqual(self.answers.pop()[1:3], (True, True))
+            owner.publish_choices['public'] = False
+            owner.mp_online_heard(self.ask('watch'))
+            self.assertEqual(self.answers.pop()[1:3], (False, True))
+        self.assertEqual(events(owner, 'online_question'), [])
+
+    def test_a_listed_member_can_be_blocked_from_the_room(self):
+        owner = self.host()
+        owner.op_online_block(6)
+        self.assertNotIn('mp_online_blocked', owner.saved)
+        owner.op_online_block(5)
+        self.assertEqual(owner.saved['mp_online_blocked'], [TAG])
+
+    def test_the_room_is_told_its_probes_and_ping_only_when_published(self):
+        owner = self.host()
+        with patch.object(services, 'online_pseudonym', return_value='Arthur'):
+            owner.op_publish(on=True, public=True, ping='80')
+            worker = owner.mp_controller.worker
+            worker.call.assert_any_call('online_probes', on=True)
+            worker.call.assert_any_call('online_max_ping', ms=80)
+            owner.mp_online.publish.assert_called()
+            owner.publish_left()
+        owner.mp_online.unpublish.assert_called()
+        self.assertFalse(owner.publish_choices['on'], 'the next room starts unpublished')
+
+    def test_signing_in_again_with_the_box_ticked_publishes_again(self):
+        owner = self.host()
+        owner.mp_online.listing = None
+        with patch.object(services, 'online_pseudonym', return_value='Arthur'):
+            owner.publish_draw()
+        owner.mp_online.publish.assert_called_once()
+
+    def test_an_ask_for_a_room_that_left_the_list_is_gone(self):
+        owner = self.host()
+        owner.mp_online.reader.view = SimpleNamespace(rooms=[SimpleNamespace(room='here')])
+        self.assertEqual(owner.op_online_ask('gone', 'play'), {'gone': True})
+        self.assertEqual(owner.op_online_ask('here', 'other'), {'gone': True})
+        self.assertEqual(owner.op_online_ask('here', 'watch'), {})
+        owner.mp_online.ask.assert_called_once()
+
+    def test_the_account_signs_out_after_its_room_is_withdrawn(self):
+        order = []
+        owner = self.host(knowledge_lock=threading.Lock(), player_view=lambda view: {})
+        owner.mp_online.sign_out.side_effect = lambda: order.append('room')
+        with patch('retrorecomp.ui_bridge_online.online.sign_out', side_effect=lambda: order.append('token')):
+            owner.op_sign_out()
+        self.assertEqual(order, ['room', 'token'])
 
 
 if __name__ == '__main__':
