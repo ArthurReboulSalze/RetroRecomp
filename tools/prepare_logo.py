@@ -1,26 +1,32 @@
 """Make every picture of Retro-Recomp's logo from its master, MEDIAS/RetroRecomp_logo.png.
 
-    python -B tools/prepare_logo.py                      # the icons, the banners, the headers
+    python -B tools/prepare_logo.py                      # the icons, then the banners
     python -B tools/prepare_logo.py --source FILE.png    # first make the master from a new transparent drawing
     python -B tools/prepare_logo.py --menu               # print the in-game menu's bitmap (native/retro_menu.c)
 
 At 16, 20 and 24 pixels a scaled drawing turns to mud: those three are drawn pixel by pixel here, as is the mark of
-the games' menu. The banners and headers keep their lettering: only the box where the emblem sits is redrawn.
+the games' menu. The banners and the README's headers carry the lettering alone, never the logo (Arthur, 13 December
+2026: the logo goes in the front-end only).
 """
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from retrorecomp.artwork import ICON_SIZES
+from retrorecomp.branding import COLORS, GLYPHS, wordmark_rectangles
 from retrorecomp.paths import ROOT
 
 MASTER = 'MEDIAS/RetroRecomp_logo.png'
 MASTER_SIDE = 1024
 CLEAR = (0, 0, 0, 0)
 COLOURS = {'.': CLEAR, 'k': (0, 0, 0, 255), 'w': (255, 255, 255, 255), 'g': (232, 176, 21, 255)}
+
+# The lettering's width in cells: each letter and the column after it, the last column left out.
+WORDMARK_CELLS = sum(len(GLYPHS[letter][0]) + 1 for letter in 'Retro-Recomp') - 1
+TAGLINE = 'YOUR ROMS. EVERY PLATFORM. MADE SIMPLE.'
 
 # '.' nothing, 'k' black, 'w' white, 'g' gold. The frame, R and its mirror image, the stripe with its arrow, the pins.
 SMALL = {
@@ -163,16 +169,73 @@ def icon(logo: Image.Image, size: int) -> Image.Image:
     return image
 
 
-def emblem_in(picture: Path, box: tuple, logo: Image.Image, fill=CLEAR) -> None:
-    """Redraw one box of a picture: cleared, then the logo centred in it, as large as it fits."""
-    with Image.open(picture) as source:
-        image = source.convert('RGBA')
-    left, top, right, bottom = box
-    image.paste(fill, box)
-    scale = min((right - left) / logo.width, (bottom - top) / logo.height)
-    fitted = logo.resize((round(logo.width * scale), round(logo.height * scale)), Image.Resampling.LANCZOS)
-    image.alpha_composite(fitted, (left + (right - left - fitted.width) // 2, top + (bottom - top - fitted.height) // 2))
-    image.save(picture, optimize=True)
+def wordmark(draw: ImageDraw.ImageDraw, x: int, y: int, cell: int) -> None:
+    for (left, top, right, bottom), colour in wordmark_rectangles(x, y, cell):
+        draw.rectangle((left, top, right - 1, bottom - 1), fill=colour)
+
+
+def centred(picture: Image.Image) -> Image.Image:
+    """A header's lines of lettering, each centred, the block in the middle of the picture; their pixels unchanged."""
+    alpha = picture.getchannel('A')
+    filled = [alpha.crop((0, y, picture.width, y + 1)).getbbox() is not None for y in range(picture.height)] + [False]
+    lines = [y for y in range(len(filled)) if filled[y] != (filled[y - 1] if y else False)]
+    tops, bottoms = lines[0::2], lines[1::2]
+    moved = Image.new('RGBA', picture.size, CLEAR)
+    shift = (picture.height - (bottoms[-1] - tops[0])) // 2 - tops[0]
+    for top, bottom in zip(tops, bottoms):
+        line = picture.crop((0, top, picture.width, bottom))
+        line = line.crop(line.getchannel('A').getbbox())
+        moved.paste(line, ((picture.width - line.width) // 2, top + shift))
+    return moved
+
+
+def site_banner(consoles: Image.Image) -> Image.Image:
+    """The wide banner: the lettering and its motto on the left, the consoles drawn at its right."""
+    image = Image.new('RGBA', (2700, 396), COLORS['header'])
+    draw = ImageDraw.Draw(image)
+    cell = 18
+    width = WORDMARK_CELLS * cell
+    art = trimmed(consoles)
+    scale = min(840 / art.width, 280 / art.height)
+    art = art.resize((round(art.width * scale), round(art.height * scale)), Image.Resampling.LANCZOS)
+    gap, squares = 120, 105
+    left = (image.width - width - gap - art.width - squares) // 2
+    wordmark(draw, left, 92, cell)
+    try:
+        font = ImageFont.truetype('segoeuib.ttf', 48)
+    except OSError:
+        font = ImageFont.load_default(size=48)
+    # the motto's letters spread so its line is as wide as the name above it
+    room = (width - sum(draw.textlength(letter, font=font) for letter in TAGLINE)) / (len(TAGLINE) - 1)
+    x = float(left)
+    for letter in TAGLINE:
+        draw.text((round(x), 262), letter, font=font, fill=COLORS['muted'])
+        x += draw.textlength(letter, font=font) + room
+    art_left = left + width + gap
+    image.alpha_composite(art, (art_left, (image.height - art.height) // 2 + 14))
+    for dx, y, side in ((30, 118, 30), (69, 79, 36)):
+        x = art_left + art.width + dx
+        draw.rectangle((x, y, x + side - 1, y + side - 1), fill=COLORS['gold'])
+    return image
+
+
+def app_banner() -> Image.Image:
+    image = Image.new('RGBA', (600, 132), CLEAR)
+    cell = 7
+    wordmark(ImageDraw.Draw(image), (image.width - WORDMARK_CELLS * cell) // 2, (image.height - 8 * cell) // 2, cell)
+    return image
+
+
+def banners() -> None:
+    for name in ('dark', 'light'):
+        path = ROOT / f'MEDIAS/RetroRecomp_header_{name}.png'
+        with Image.open(path) as source:
+            header = source.convert('RGBA')
+        centred(header).save(path, optimize=True)
+    with Image.open(ROOT / 'MEDIAS/RetroRecomp_consoles.png') as source:
+        consoles = source.convert('RGBA')
+    site_banner(consoles).save(ROOT / 'MEDIAS/RetroRecomp_ban.png', optimize=True)
+    app_banner().save(ROOT / 'assets/Retro-Recomp-banner.png', optimize=True)
 
 
 def make_master(source: Path) -> None:
@@ -193,11 +256,7 @@ def main() -> None:
     largest = max(ICON_SIZES)
     pictures[largest].save(ROOT / 'assets/Retro-Recomp.ico', sizes=[(n, n) for n in ICON_SIZES],
                            append_images=[pictures[n] for n in ICON_SIZES if n != largest])
-    emblem_in(ROOT / 'assets/Retro-Recomp-banner.png', (0, 4, 156, 128), logo)
-    header = (24, 24, 24, 255)
-    emblem_in(ROOT / 'MEDIAS/RetroRecomp_ban.png', (60, 30, 540, 366), logo, header)
-    for name in ('dark', 'light'):
-        emblem_in(ROOT / f'MEDIAS/RetroRecomp_header_{name}.png', (0, 0, 280, 213), logo)
+    banners()
 
 
 if __name__ == '__main__':
