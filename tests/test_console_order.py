@@ -12,6 +12,7 @@ from retrorecomp.i18n import tr
 from retrorecomp.languages import LANGUAGES
 
 
+
 def in_order(names):
     return list(names) == sorted(names, key=label_key)
 
@@ -33,6 +34,22 @@ class ConsoleOrder(unittest.TestCase):
                 self.assertNotIn(shown, path.read_text(encoding='utf-8'), path.name)
         self.assertIn('alphabetical(', (root / 'ui_bridge.py').read_text(encoding='utf-8'))
 
+    def test_every_list_shows_the_same_labels_in_the_same_order(self):
+        # one key everywhere (review of 7 December 2026): the header menu (the window prepends « Automatic » to the bridge's list)
+        from tests.test_ui_bridge import Conversation
+        window = Conversation()
+        self.addCleanup(window.close)
+        header = [system['label'] for system in window.ask('hello')['systems']]
+        self.assertTrue(in_order(header), header)
+        self.assertEqual(set(header), {menu_label(p) for p in PROFILES})
+        self.assertEqual(console_names(PROFILES), header)
+        games = [SimpleNamespace(system=p.id, status='created', title='x', identity=p.id) for p in PROFILES]
+        strip = [menu_label(profile) for profile, _ in front_end.shelves(games, PROFILES)]
+        self.assertEqual(strip, header)
+        from retrorecomp.firmware_search import path_options
+        for _, _, machines in path_options():
+            self.assertTrue(in_order(machines), machines)
+            self.assertTrue(set(machines) <= set(header), machines)
 
 if __name__ == '__main__':
     unittest.main()

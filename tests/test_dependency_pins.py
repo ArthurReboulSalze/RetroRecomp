@@ -19,6 +19,9 @@ GIT_ENVIRONMENT = {'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.
                    'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'protocol.file.allow', 'GIT_CONFIG_VALUE_0': 'always'}
 
 
+from retrorecomp import core, i18n
+from retrorecomp.ui_bridge_extras import DEPENDENCY_STEPS
+
 def git(*arguments, cwd=None) -> str:
     return subprocess.run(['git', *map(str, arguments)], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
@@ -165,6 +168,13 @@ class DependencyPinMessageTests(unittest.TestCase):
             self.assertEqual(i18n.log_text(french), english)
             self.assertEqual(i18n.log_text(french, 'fr'), french)
 
+    def test_the_window_names_the_update_steps_in_every_language(self):
+        for name, key in (('smsggrecomp', 'deps_step_engine_update'), ('SDL', 'deps_step_sdl_update')):
+            self.assertEqual(DEPENDENCY_STEPS[f'Mise à jour de {name} vers la version épinglée…'], key)
+            self.assertTrue(i18n.STRINGS[key][0] and i18n.STRINGS[key][1])
+            for code in ('it', 'es', 'de', 'zh', 'ja', 'ru'):
+                self.assertTrue(i18n.catalog(code)['ui'][key])
+
 
 class ProgressLinesInThePlayersLanguageTests(unittest.TestCase):
     """An English run never prints French (WSL Ubuntu and Fedora test, 27 November 2026): the steps of the shared pieces and
@@ -197,7 +207,6 @@ class ProgressLinesInThePlayersLanguageTests(unittest.TestCase):
         self.assertEqual(main.count('emit=lambda text: log_to(log_text(text, args.language))'), 2)
         self.assertIn('log_to = cli.log_line(args)', main)
         self.assertIn("self.messages.put(('log', log_text(text, self.language)))", inspect.getsource(conversion_run))
-
 
 if __name__ == '__main__':
     unittest.main()

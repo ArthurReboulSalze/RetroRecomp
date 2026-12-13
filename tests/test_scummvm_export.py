@@ -568,6 +568,15 @@ class Pack(unittest.TestCase):
             for name in names:
                 self.assertTrue(catalog(code)['ui'].get(name), (code, name))
 
+    def test_the_shared_pieces_with_no_network_are_a_sentence(self):
+        from retrorecomp.ui_bridge_extras import shared_pieces_unreachable
+        from retrorecomp.i18n import LANGUAGES, catalog
+        self.assertTrue(shared_pieces_unreachable("Commande interrompue (128).\nfatal: unable to access 'https://...'"))
+        self.assertTrue(shared_pieces_unreachable('Impossible de récupérer la version épinglée de SDL'))
+        self.assertFalse(shared_pieces_unreachable('Commande interrompue (1).\nCMake Error'))
+        self.assertFalse(shared_pieces_unreachable('Git: download failed (timed out).'))
+        self.assertTrue(all(catalog(code)['ui'].get('deps_download_failed') for code in LANGUAGES[2:]))
+
 
 class Theme(unittest.TestCase):
     """Patch 0003: every ScummVM menu in Retro-Recomp's colours, from the zip of the default theme made again at build time."""
@@ -607,6 +616,13 @@ class Theme(unittest.TestCase):
                 self.assertEqual(package.read('colours.stx'), b'recoloured')
             scummvm_build._pack_theme(tree)
             self.assertEqual(folder.with_suffix('.zip').read_bytes(), first)
+
+    def test_the_colours_are_those_of_the_interface(self):
+        from retrorecomp.branding import COLORS
+        for name in ('background', 'header', 'button', 'gold', 'text'):
+            value = COLORS[name].lstrip('#')
+            rgb = ', '.join(str(int(value[at:at + 2], 16)) for at in (0, 2, 4))
+            self.assertIn(rgb, self.patch, name)
 
 
 class FakeDetection(unittest.TestCase):
@@ -1641,6 +1657,16 @@ class OptionsPage(unittest.TestCase):
     def test_screenshots_stay_in_the_games_folder(self):
         self.assertIn('"screenshotpath"', self.patch)
 
+    def test_the_osd_uses_retro_recomps_palette_in_a_packed_exe(self):
+        from retrorecomp.branding import COLORS
+        header, gold = COLORS['header'], COLORS['gold_hover']
+        self.assertEqual((int(header[1:3], 16), int(header[3:5], 16), int(header[5:7], 16)), (24, 24, 24))
+        self.assertEqual((int(gold[1:3], 16), int(gold[3:5], 16), int(gold[5:7], 16)), (239, 198, 79))
+        self.assertIn('rrPalette ? 24 : 64', self.patch)
+        self.assertIn('rrPalette ? 239 : 255', self.patch)
+        self.assertIn('rrPalette ? 198 : 255', self.patch)
+        self.assertIn('rrPalette ? 79 : 255', self.patch)
+
 
 class NoModalWindow(unittest.TestCase):
     """The patch keeps every route to a modal window closed in a packed executable (checked headless on an invisible desktop
@@ -1915,7 +1941,6 @@ class AudioDecoders(unittest.TestCase):
         text = (Path(__file__).resolve().parents[1] / 'licenses' / 'audio-decoders.md').read_text(encoding='utf-8')
         for revision in (scummvm_build.OGG_REV, scummvm_build.VORBIS_REV, scummvm_build.FLAC_REV, scummvm_build.LIBMAD_SHA256):
             self.assertIn(revision, text)
-
 
 if __name__ == '__main__':
     unittest.main()

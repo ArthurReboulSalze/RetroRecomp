@@ -503,6 +503,15 @@ class SeveralGamesTests(unittest.TestCase):
         self.assertEqual([item.variant for item in restored.pending_items()], ['', ''])
         restored.close()
 
+    def test_the_readable_title_lookup_leaves_each_game_its_own_name(self):
+        # Review L5: the skip lives in readable_title itself, so every caller has it (the queue's, apply_titles).
+        from retrorecomp.batch import identify_all
+        from retrorecomp.queue_import import readable_title
+        with patch('retrorecomp.game_titles.readable_title', side_effect=AssertionError('looked up')):
+            for item in identify_all(self.path):
+                readable_title(item, False)
+                self.assertFalse(item.file_title)
+
 class AvailabilityTests(unittest.TestCase):
     def test_the_profile_is_offered_only_when_its_converter_files_are_installed(self):
         needed = ('native/amiga_machine/CMakeLists.txt', 'native/amiga_whdload/rr_resload.c',
@@ -531,7 +540,6 @@ class PackagedConverterTests(unittest.TestCase):
         source = Path(amiga.__file__).with_name('amiga_conversion.py').read_text(encoding='utf-8')
         self.assertNotIn('build_decoder', source)
         self.assertNotIn('segagenesisrecomp', source)
-
 
 if __name__ == '__main__':
     unittest.main()

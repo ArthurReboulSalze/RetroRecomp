@@ -397,6 +397,18 @@ class ProfileAndWindowTests(unittest.TestCase):
         RetroRecomp.add_machine_options(parser)
         self.assertIn('--amiga-kickstart', parser._option_string_actions)
 
+    def test_the_options_row_takes_a_file_or_a_folder_and_has_a_check(self):
+        from retrorecomp.options_service import FIRMWARE_ROWS
+        import importlib
+        row = FIRMWARE_ROWS['amiga_kickstart']
+        self.assertTrue(row['folder'] and row['text'] and row['resolve'])
+        module, function = row['check']
+        self.assertTrue(callable(getattr(importlib.import_module('retrorecomp.' + module), function)))
+        from retrorecomp.i18n import STRINGS
+        for suffix in ('label', 'check', 'missing', 'not_checked', 'required', 'valid', 'invalid', 'cloanto_key_missing',
+                       'not_kickstart', 'unknown_version'):
+            self.assertIn('amiga_kickstart_' + suffix, STRINGS)
+        self.assertIn('browse_folder', STRINGS)
 
 if __name__ == '__main__':
     unittest.main()
