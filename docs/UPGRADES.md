@@ -167,6 +167,14 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## ZX Spectrum: `.szx` snapshots and `.tzx` tapes (next release)
+
+- **`.szx` snapshots** and **`.tzx` tapes** are converted ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap-tzx)). Disks
+  (`.trd`, `.scl`), +2A and +3 snapshots and the `.tzx` blocks that cannot be played are refused with a sentence.
+- A tape that is loading stops earlier when it cannot succeed, and only a loader moves it (not the ROM's keyboard scan).
+
+**Stamps**: the ZX Spectrum's game stamp; nothing else.
+
 ## Mega Drive: the six-button pad times out, and the 4 Way Play alone (next release)
 
 Two controllers that did not answer in players' reports of 13 December 2026:
@@ -2693,7 +2701,7 @@ below). The image an export embeds changes only where a search now finds one.
 ## ZX Spectrum: `.tap` tapes, and a conversion that uses the PC's cores (1.11.0)
 
 - **`.tap` tapes** (and a ZIP of one) are converted: loaded on the reference machine, then snapshotted
-  ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap)).
+  ([ZX_SPECTRUM.md](ZX_SPECTRUM.md#8-tapes-tap-tzx)).
 - **The order of a conversion:** the start choice, the comparison and the packed replay take their processes from the common
   CPU budget; the first generation runs beside the start choice, and the game is built beside the comparison. What is built
   does not change: Manic Miner's report checks and its executables, compressed or not, were byte-identical before and after.
