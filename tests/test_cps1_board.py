@@ -65,6 +65,41 @@ class DescriptionTests(unittest.TestCase):
         self.assertIn('input IN2 255', text)
 
 
+class SpecialBoardTests(unittest.TestCase):
+    def test_pang3_program_is_descrambled_from_0x80000_on_the_low_bytes_only(self):
+        program = bytearray(0x100000)
+        for value in range(256):                          # every low byte once, from 0x80000, with a high byte that must stay
+            program[0x80000 + 2 * value:0x80002 + 2 * value] = bytes((0xa5, value))
+        program[0x7fffe:0x80000] = bytes((0x12, 0x34))    # the word before the scrambled range stays as it is
+        out = cps1_board.pang3_decrypt(bytes(program))
+        self.assertEqual(out[0x7fffe:0x80000], bytes((0x12, 0x34)))
+        self.assertEqual(out[0x80000:0x80002], bytes((0xa5, 0x50 ^ 0x88)))     # low byte 0: the two inverted bits (3 and 7)
+        self.assertEqual(out[0x80002:0x80004], bytes((0xa5, 0x04 ^ 0x50 ^ 0x88)))
+        self.assertEqual(out[0x80000::2][:256], b'\xa5' * 256)
+        self.assertEqual(len(set(out[0x80001:0x80200:2])), 256)                  # a byte substitution: still 256 values
+        with self.assertRaisesRegex(ValueError, 'shorter'):
+            cps1_board.pang3_decrypt(bytes(0x80000))
+
+    def test_forgotten_worlds_and_pang3_board_text(self):
+        forgottn = cps1_board.descriptor(cps1_catalogue.by_set()['forgottn']).splitlines()
+        self.assertIn('dial upd4701', forgottn)
+        self.assertIn('cpu_clock 10000000', forgottn)
+        pang3 = cps1_board.descriptor(cps1_catalogue.by_set()['pang3']).splitlines()
+        self.assertIn('eeprom 93c46', pang3)
+        self.assertIn('cpu_clock 12000000', pang3)
+        for name in ('ffight', 'sfzch'):
+            text = cps1_board.descriptor(cps1_catalogue.by_set()[name])
+            self.assertNotIn('dial', text)
+            self.assertNotIn('eeprom', text)
+
+    def test_cps_changer_select_is_the_coin_button(self):
+        from retrorecomp import cps1_build
+        rows = cps1_build.input_table(cps1_catalogue.by_set()['sfzch'])
+        coin = cps1_build.ACTIONS['coin']
+        self.assertEqual(sorted((mask, player) for _, mask, action, player in rows if action == coin), [(4, 1), (8, 2)])
+        self.assertEqual({action for *_, action, player in rows if player == 1 and action < 6}, set(range(6)))
+
+
 class OkiTableTests(unittest.TestCase):
     def test_step_sizes_match_mame_formula(self):
         source = (ROOT / 'native/cps1_oki.c').read_text(encoding='utf-8')

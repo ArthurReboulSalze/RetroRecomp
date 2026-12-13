@@ -147,8 +147,10 @@ int cps1_board_parse(cps1_board *board, const char *text, char *error, size_t er
         else if (!strcmp(key, "rotation")) ok = read_ints(rest, &board->rotation, 1);
         else if (!strcmp(key, "machine")) { board->cps2 = !strcmp(rest, "cps2"); board->qsound = board->cps2 || !strcmp(rest, "qsound"); ok = board->qsound; }
         else if (!strcmp(key, "z80_clock")) { ok = read_ints(rest, v, 1); board->z80_clock = (uint32_t)v[0]; }
+        else if (!strcmp(key, "eeprom")) { ok = !strcmp(rest, "93c46"); board->serial_eeprom = ok; }
         else if (!strcmp(key, "dial")) {
-            board->dial = !strcmp(rest, "spinner") ? CPS1_DIAL_SPINNER : !strcmp(rest, "paddle") ? CPS1_DIAL_PADDLE : CPS1_DIAL_NONE;
+            board->dial = !strcmp(rest, "spinner") ? CPS1_DIAL_SPINNER : !strcmp(rest, "paddle") ? CPS1_DIAL_PADDLE :
+                          !strcmp(rest, "upd4701") ? CPS1_DIAL_UPD4701 : CPS1_DIAL_NONE;
             ok = board->dial != CPS1_DIAL_NONE;
         } else if (!strcmp(key, "digital_volume")) { ok = read_ints(rest, v, 1); board->no_digital_volume = !v[0]; }
         else if (!strcmp(key, "range")) {
@@ -169,7 +171,9 @@ int cps1_board_parse(cps1_board *board, const char *text, char *error, size_t er
     const int cps2_clock = board->cps2 && board->cpu_clock == 11800000u;
     if (version != 1 || !board->set[0] || (board->cpu_clock != 10000000u && board->cpu_clock != 12000000u && !cps2_clock) ||
         !board->range_count || board->kludge || (board->qsound ? board->z80_clock != 8000000u : board->z80_clock != CPS1_YM_CLOCK) ||
-        ((board->dial || board->no_digital_volume) && !board->cps2)) {
+        /* the spinner and paddle of the CPS-2 and the uPD4701 of Forgotten Worlds (a plain CPS-1 board) */
+        (board->dial && (board->dial == CPS1_DIAL_UPD4701) == board->cps2) || (board->dial == CPS1_DIAL_UPD4701 && board->qsound) ||
+        (board->no_digital_volume && !board->cps2) || (board->serial_eeprom && board->qsound)) {
         snprintf(error, error_size, "unsupported CPS-1 board description");
         return 0;
     }
@@ -690,6 +694,7 @@ static uint16_t read_word(uint32_t address)
 {
     address &= 0xfffffe;
     if (M.board.cps2) return cps2_read(address);
+    if (M.board.serial_eeprom && address == 0x80017a) return (uint16_t)cps1_eeprom_read_port(&M.eeprom, m68k_now());
     if (M.board.qsound && address >= 0xf00000 && address < 0xff0000) {
         uint16_t word;
         if (qsound_read(address, &word)) return word;
@@ -710,6 +715,15 @@ static uint16_t read_word(uint32_t address)
         }
         return (uint16_t)((value & 0xff) << 8 | 0xff);
     }
+    if (M.board.dial == CPS1_DIAL_UPD4701 && address >= 0x800052 && address < 0x80005e) {
+        /* uPD4701 (MAME's forgottn_map): X at 0x800053/55, Y at 0x80005b/5d, low byte then the four high bits of a 12-bit count
+         * taken from the last reset; no switch of the chip is wired. MAME 0.289 reads the same values (probe of 13 December 2026). */
+        const int port = address >= 0x800058;
+        if (address == (port ? 0x80005au : 0x800052u) || address == (port ? 0x80005cu : 0x800054u)) {
+            const unsigned count = (unsigned)(M.dial[port] - M.dial_last[port]) & 0xfff;
+            return (uint16_t)(address & 4 ? count >> 8 : count & 0xff);
+        }
+    }
     if (address >= 0x800140 && address < 0x800180) return cps_b_read((int)(address - 0x800140) / 2);
     return 0;
 }
@@ -727,6 +741,15 @@ static void write_word(uint32_t address, uint16_t data, uint16_t mask)
     address &= 0xfffffe;
     if (M.board.cps2) { cps2_write(address, data, mask); return; }
     if (M.board.qsound && qsound_write(address, data, mask)) return;
+    if (M.board.dial == CPS1_DIAL_UPD4701 && (address == 0x800040 || address == 0x800048)) {
+        const int port = address == 0x800048;
+        if (mask & 0x00ff) M.dial_last[port] = M.dial[port];             /* reset_x / reset_y */
+        return;
+    }
+    if (M.board.serial_eeprom && address == 0x80017a) {
+        if (mask & 0x00ff) cps1_eeprom_write_port(&M.eeprom, data & 0xff, m68k_now());
+        return;
+    }
     if (address >= 0xff0000) {
         if (mask & 0xff00) M.ram[address & 0xffff] = (uint8_t)(data >> 8);
         if (mask & 0x00ff) M.ram[(address & 0xffff) + 1] = (uint8_t)data;
@@ -933,7 +956,7 @@ int cps1_init(const cps1_board *board, const cps1_regions *regions)
     if (M.board.cps2 && (!M.rom.maincpu_op || M.rom.maincpu_op_size < M.rom.maincpu_size)) return 0;   /* the encrypted program would run as code */
     if (M.board.qsound && (!M.rom.dsp_rom || M.rom.dsp_rom_size < CPS1_QSOUND_DSP_BYTES || !M.rom.qsound)) return 0;   /* the player's own DSP ROM and the samples */
     cps1_eeprom_reset(&M.eeprom, eeprom_ticks());
-    cps1_eeprom_set_wide(&M.eeprom, M.board.cps2);
+    cps1_eeprom_set_wide(&M.eeprom, M.board.cps2 || M.board.serial_eeprom);
     cps1_eeprom_set_clock_khz(&M.eeprom, M.board.cpu_clock / 1000u);
     if (!decode_gfx()) return 0;
     M.opm = cps1_opm_create(opm_irq, NULL);
@@ -964,7 +987,7 @@ void cps1_reset(void)
         uint8_t kept[CPS1_EEPROM_BYTES];
         memcpy(kept, M.eeprom.data, sizeof kept);
         cps1_eeprom_reset(&M.eeprom, eeprom_ticks());
-        cps1_eeprom_set_wide(&M.eeprom, M.board.cps2);
+        cps1_eeprom_set_wide(&M.eeprom, M.board.cps2 || M.board.serial_eeprom);
         cps1_eeprom_set_clock_khz(&M.eeprom, M.board.cpu_clock / 1000u);
         memcpy(M.eeprom.data, kept, sizeof kept);
     }
@@ -1011,7 +1034,7 @@ int cps1_dial_kind(void) { return M.board.dial; }
 void cps1_dial_turn(int player, int delta)
 {
     if (!M.board.dial || player < 0 || player > 1) return;
-    M.dial[player] = (uint16_t)((M.dial[player] + delta) & (M.board.dial == CPS1_DIAL_SPINNER ? 0xfff : 0xff));
+    M.dial[player] = (uint16_t)((M.dial[player] + delta) & (M.board.dial == CPS1_DIAL_PADDLE ? 0xff : 0xfff));
 }
 
 uint16_t cps1_port_default(int port)
@@ -1047,16 +1070,17 @@ static uint64_t fnv(uint64_t hash, const void *data, size_t size)
 const uint8_t *cps1_work_ram(void) { return M.ram; }
 
 /* The EEPROM of the QSound board, for the host to keep between runs. */
-size_t cps1_eeprom_size(void) { return M.board.qsound ? CPS1_EEPROM_BYTES : 0; }
-const uint8_t *cps1_eeprom_data(void) { return M.board.qsound ? M.eeprom.data : NULL; }
+#define has_eeprom() (M.board.qsound || M.board.serial_eeprom)
+size_t cps1_eeprom_size(void) { return has_eeprom() ? CPS1_EEPROM_BYTES : 0; }
+const uint8_t *cps1_eeprom_data(void) { return has_eeprom() ? M.eeprom.data : NULL; }
 int cps1_eeprom_load(const uint8_t *data, size_t size)
 {
-    if (!M.board.qsound || size != CPS1_EEPROM_BYTES) return 0;
+    if (!has_eeprom() || size != CPS1_EEPROM_BYTES) return 0;
     memcpy(M.eeprom.data, data, size);
     M.eeprom.changed = 0;
     return 1;
 }
-int cps1_eeprom_changed(void) { return M.board.qsound && cps1_eeprom_take_changed(&M.eeprom); }
+int cps1_eeprom_changed(void) { return has_eeprom() && cps1_eeprom_take_changed(&M.eeprom); }
 
 /* Architectural registers and both CPU clocks; never host addresses. */
 uint64_t cps1_cpu_hash(void)
@@ -1235,9 +1259,9 @@ static int state_put(writer_t *w, int picture, int snapshot)
     put(w, &opm_size, sizeof opm_size);
     if (cps1_opm_save(M.opm, scratch_opm, opm_size) != opm_size) return 0;
     put(w, scratch_opm, opm_size);
-    if (M.board.qsound) {
+    if (has_eeprom()) {
         uint8_t eeprom[CPS1_EEPROM_STATE_BYTES];
-        put(w, M.qram, sizeof M.qram);
+        if (M.board.qsound) put(w, M.qram, sizeof M.qram);
         if (snapshot) {
             cps1_eeprom steady = M.eeprom;
             steady.changed = 0;
@@ -1246,11 +1270,14 @@ static int state_put(writer_t *w, int picture, int snapshot)
             cps1_eeprom_state_put(&M.eeprom, eeprom);
         }
         put(w, eeprom, sizeof eeprom);
+    }
+    if (M.board.qsound) {
         put_le(w, M.qsound_irq_clock, 8); put_le(w, M.qsound_done, 8);
         if (cps1_qsound_state_bytes() > sizeof scratch_qsound) return 0;
         put(w, scratch_qsound, cps1_qsound_state_put(&M.qchip, scratch_qsound));
     }
     if (M.board.cps2) cps2_state_put(w);
+    if (M.board.dial == CPS1_DIAL_UPD4701) { put(w, M.dial, sizeof M.dial); put(w, M.dial_last, sizeof M.dial_last); }
     return 1;
 }
 
@@ -1334,7 +1361,8 @@ static int state_apply(const uint8_t *buffer, size_t size, int picture)
     r.used += context_size;
     get(&r, &opm_size, sizeof opm_size);
     const size_t qsound_bytes = (M.board.qsound ? sizeof M.qram + CPS1_EEPROM_STATE_BYTES + 16 + cps1_qsound_state_bytes() : 0) +
-                                (M.board.cps2 ? CPS2_TAIL_BYTES : 0);
+                                (M.board.serial_eeprom ? CPS1_EEPROM_STATE_BYTES : 0) + (M.board.cps2 ? CPS2_TAIL_BYTES : 0) +
+                                (M.board.dial == CPS1_DIAL_UPD4701 ? sizeof M.dial + sizeof M.dial_last : 0);
     if (r.bad || r.used + opm_size + qsound_bytes != size || line < 0 || line >= LINES || latch_count < 0 ||
         latch_count > LATCH_QUEUE || sound_bank > (M.board.cps2 ? 15 : M.board.qsound ? 5 : 1) || oki.pin7 > 1) return 0;
     for (int i = 0; i < 4; i++)
@@ -1344,6 +1372,11 @@ static int state_apply(const uint8_t *buffer, size_t size, int picture)
     uint64_t qsound_irq_clock = 0, qsound_done = 0;
     cps1_qsound chip = M.qchip;
     static cps2_tail loaded;
+    if (M.board.serial_eeprom) {
+        eeprom.wide = M.eeprom.wide; eeprom.khz = M.eeprom.khz;
+        if (!cps1_eeprom_state_get(&eeprom, buffer + r.used + opm_size, eeprom_ticks())) return 0;
+        if (memcmp(eeprom.data, M.eeprom.data, CPS1_EEPROM_BYTES)) eeprom.changed = 1;
+    }
     if (M.board.qsound) {
         const uint8_t *extra = buffer + r.used + opm_size;
         memcpy(qram, extra, sizeof qram);
@@ -1372,6 +1405,11 @@ static int state_apply(const uint8_t *buffer, size_t size, int picture)
     if (M.board.qsound) {
         memcpy(M.qram, qram, sizeof qram); M.eeprom = eeprom;
         M.qsound_irq_clock = qsound_irq_clock; M.qsound_done = qsound_done; M.qchip = chip;
+    }
+    if (M.board.serial_eeprom) M.eeprom = eeprom;
+    if (M.board.dial == CPS1_DIAL_UPD4701) {
+        const uint8_t *saved = buffer + size - (sizeof M.dial + sizeof M.dial_last);
+        memcpy(M.dial, saved, sizeof M.dial); memcpy(M.dial_last, saved + sizeof M.dial, sizeof M.dial_last);
     }
     if (M.board.cps2) cps2_state_commit(&loaded);
     cps1_m68k_state_set(context);

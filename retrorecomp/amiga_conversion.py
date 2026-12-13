@@ -387,6 +387,20 @@ def extract_install(source, folder: Path, model: Model = A500) -> dict:
     return {'install': install, 'slave': slave, 'files': names, 'custom': custom}
 
 
+def recovery_record(source, extracted: dict, folder: Path) -> dict:
+    """What a later reconversion needs to take the install back from the exported game without its archive (rom_from_export):
+    each file the game holds by name and SHA-256, the data folder, and the icon's ToolTypes the conversion reads (no game byte)."""
+    from . import amiga_lha, amiga_whdload
+    blob, install = source.data(), extracted['install']
+    icon = amiga_whdload.slave_icon(amiga_lha.members(blob), install.slave_path)
+    tooltypes = [] if icon is None else [
+        text for text in amiga_whdload.icon_strings(amiga_lha.extract(blob, icon))
+        if amiga_whdload._CUSTOM.match(text.strip()) or amiga_whdload._DATA_TOOLTYPE.match(text.strip())]
+    return {'slave': [install.slave_path, hashlib.sha256(extracted['slave']).hexdigest()], 'data_dir': install.data_dir,
+            'files': [[name, hashlib.sha256((folder / stored).read_bytes()).hexdigest()] for name, stored in sorted(extracted['files'].items())],
+            'icon': None if icon is None else icon.name, 'tooltypes': tooltypes}
+
+
 def display_window(results) -> tuple[int, int, int, int] | None:
     """The union of the display windows the reference runs saw (their reports' `view`: x, y, w, h in picture columns and
     lines), which the exported game shows instead of the overscan border; None when no run opened one."""
@@ -1155,6 +1169,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             'system': {'id': model.system, 'name': get_profile(model.system).name}, 'status': get_profile(model.system).status, 'private_development_only': False,
             'target': target_id(), 'rom': source.metadata(), 'source_identity': source.sha256, 'qualification_directory': str(checks),
             'source_rom': str(source.path), 'executable': executable_name(title), 'build_executable': str(candidate),
+            'recovery': recovery_record(source, extracted, work / 'install'),
             'toolchain': toolchain_description(),
             'whdload': {'slave': source.slave_path, 'other_slaves': list(extracted['install'].other_slaves), 'slave_version': slave.version, 'flags': list(slave.flag_names), 'base_mem': slave.base_mem,
                         'exp_mem': slave.exp_mem, 'kickstart_required': kick is not None, 'whdload_used': False,

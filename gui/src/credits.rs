@@ -112,7 +112,7 @@ pub const NOTES: &[(&str, &str)] = &[("Sharp X68000", "credits_x68_status"), ("A
 /// People outside the project whose work is in it, oldest first: the name, the address of the contribution, the key of the
 /// line that says what it brought. Shown after « Made by Retro-Recomp » (Arthur, 4 December 2026); a new contributor is one
 /// row here and one line in the eight languages (retrorecomp/i18n.py).
-pub const CONTRIBUTORS: &[Project] = &[("popcar2", "https://github.com/ArthurReboulSalze/RetroRecomp/pull/11", "credits_contributor_snes_rom_map")];
+pub const CONTRIBUTORS: &[Project] = &[("popcar2", "https://github.com/popcar2", "credits_contributor_popcar2")];
 /// The credits' own links besides the projects and the contributors: the music's composer and the author.
 pub const CHIPLOOM_URL: &str = "https://github.com/ArthurReboulSalze/ChipLoom";
 pub const AUTHOR_URL: &str = "https://github.com/ArthurReboulSalze";

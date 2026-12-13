@@ -590,6 +590,12 @@ def main() -> int:
                         # Game folders of a machine that takes folders (Adventure (ScummVM)), beside the files; the
                         # files inside such a folder are the game's data, not cartridges.
                         roms, games = discover_games(source, unavailable)
+                        # The files of a format no machine reads are said once per format, never one error each.
+                        from retrorecomp.format_routing import group_lines, split_unread
+                        from retrorecomp.i18n import tr as say_in
+                        roms, skipped = split_unread(roms)
+                        for line in group_lines(skipped, lambda key, **values: say_in(key, args.language, **values)):
+                            print(line, file=sys.stderr)
                         paths.extend(roms)
                     else:
                         paths.append(source)

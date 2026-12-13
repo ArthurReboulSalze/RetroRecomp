@@ -115,7 +115,7 @@ def snes_add_on(data: bytes) -> str | None:
 def read_snes_rom(path: Path) -> Cartridge16:
     from .core import ConversionError
     path = path.resolve()
-    data = cartridge_bytes(path, ('.sfc', '.smc', '.fig', '.bin', '.rom'), ('.fig',))
+    data = cartridge_bytes(path, ('.sfc', '.smc', '.fig', '.swc', '.bin', '.rom'), ('.fig',))
     copier = len(data) % 0x8000 == 512
     if copier:
         data = data[512:]

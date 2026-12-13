@@ -3793,6 +3793,7 @@ static bool held_paced(int rows) {
     const long long ms = (long long)(SDL_GetTicks64() - held_from), past = ms > 400 ? ms - 400 : 0;
     return rows >= 1 + past / 170 && rows <= 2 + past / 100 + 1;
 }
+static int held_shake;
 static void held_script(void) {
     RrhkUi *ui = rrhk_ui();
     const int s = step++;
@@ -3863,6 +3864,77 @@ static void held_script(void) {
     case 22:
         CHECK(ui->row == held_row);
         axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 2; return;
+    case 23:    /* the stick's presses are the menus' alone: no button of the pad is seen held, during nor after */
+        ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0);
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_wait = 30; return;
+    case 24: {
+        unsigned mask = 0;
+        CHECK(rrhk_option_selected() >= 2);
+        CHECK(rrhk_pad_mask(0, &mask) ? mask == 0 : true);
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
+    }
+    case 25: {
+        unsigned mask = 0;
+        CHECK(rrhk_pad_mask(0, &mask) ? mask == 0 : true);
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); held_wait = 30; return;      /* the D-pad itself is */
+    }
+    case 26: {
+        unsigned mask = 0;
+        CHECK(rrhk_pad_mask(0, &mask) && mask == 1u << SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+        hc_focus(SDL_WINDOWEVENT_FOCUS_LOST); held_wait = 2; return;
+    }
+    case 27:    /* the focus lost with the D-pad held: nothing moves, nor when it comes back, until it is let go */
+        held_row = rrhk_option_selected(); held_wait = 24; return;
+    case 28:
+        CHECK(rrhk_option_selected() == held_row);
+        hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); held_wait = 24; return;
+    case 29:
+        CHECK(rrhk_option_selected() == held_row);
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false);
+        rrhk_option_select(0); axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_wait = 24; return;
+    case 30:    /* the same with the stick, and pushed another way while another window has the focus */
+        CHECK(rrhk_option_selected() >= 1);
+        hc_focus(SDL_WINDOWEVENT_FOCUS_LOST); held_wait = 2; return;
+    case 31: held_row = rrhk_option_selected(); held_wait = 24; return;
+    case 32:
+        CHECK(rrhk_option_selected() == held_row);
+        axis(SDL_CONTROLLER_AXIS_LEFTY, -30000); held_wait = 24; return;
+    case 33:
+        CHECK(rrhk_option_selected() == held_row);
+        hc_focus(SDL_WINDOWEVENT_FOCUS_GAINED); held_wait = 24; return;
+    case 34:
+        CHECK(rrhk_option_selected() == held_row);
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
+    case 35:    /* a diagonal that shakes around 45 degrees stays the direction first taken */
+        ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); held_menu = ui->menu; held_shake = 0;
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 26000); held_from = SDL_GetTicks64(); held_wait = 2; return;
+    case 36:
+        axis(SDL_CONTROLLER_AXIS_LEFTX, held_shake % 2 ? 24500 : 27500);
+        if (++held_shake < 8) { --held_part; held_wait = 1; return; }
+        held_wait = 1; return;
+    case 37:
+        CHECK(ui->menu == held_menu);
+        CHECK(held_paced(rrhk_option_selected()));      /* one press and its repeats, no more: the time is read, a busy PC is slower */
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 4000); axis(SDL_CONTROLLER_AXIS_LEFTX, 30000); held_wait = 4; return;
+    case 38:    /* pushed frankly to the side: the other direction, at once */
+        CHECK(ui->menu != held_menu);
+        axis(SDL_CONTROLLER_AXIS_LEFTX, 0); axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 4; return;
+    case 39:    /* « Keep this mode? » asked over a held direction: only a fresh press answers it */
+        ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0);
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); held_wait = 4; return;
+    case 40: {
+        SDL_DisplayMode mode;
+        CHECK(SDL_GetDesktopDisplayMode(0, &mode) == 0);
+        rrhk_refresh_ask(&mode, 8000); held_wait = 60; return;
+    }
+    case 41:
+        CHECK(rrhk_refresh_asking());
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false); held_wait = 2; return;
+    case 42:
+        button(SDL_CONTROLLER_BUTTON_A, true); held_wait = 2; return;
+    case 43:
+        CHECK(!rrhk_refresh_asking());
+        button(SDL_CONTROLLER_BUTTON_A, false); held_wait = 2; return;
     default:
         ui->menu = 0; stop = true; return;
     }

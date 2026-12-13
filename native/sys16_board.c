@@ -11,8 +11,33 @@ enum { SERVICE, P1, P2, DSW1, DSW2, P3, P4, P5, SERVICE2, BUTTONS2 };      /* th
 /* The analogue slots of the sets with trackballs, in the order of sys16_board.py: four counters, then the two bats of the 16A, or three places a player on the 16B. */
 enum { BALLS, BATS = 4 };
 static bool balls;
-static bool has_mcu, has_speech;
+static bool has_mcu, has_speech, guns;
 static uint8_t *scratch;                        /* one state, for the hashes: allocated once */
+
+/* MAME keeps the whole work RAM without power on this board (its « nvram » device); whether a real one had a battery was not checked. The cabinet switched off and on
+ * therefore finds its work RAM as it was. */
+enum { WORK_BYTES = 0x4000 };
+static void work_get(uint8_t *out) { uint32_t bytes; memcpy(out, sys16_work_ram(&bytes), WORK_BYTES); }
+
+/* Laser Ghost with a blank memory shows GUN ADJUSTMENT before anything else, and that screen is left by the special weapon buttons of two players together (so does
+ * MAME): one player with a mouse cannot. The cabinet therefore starts as one its operator has set up, with what the game's own adjustment writes for guns aimed at its
+ * two circles through sys18_guns.h (left, centre, right: left edge, top, right edge, bottom), in its two copies, and the game's check word for those bytes (at power on the
+ * game empties a memory whose check word is not theirs). Only a memory with no setting at all is completed: one made from the test menu (left by the test button alone)
+ * is the player's. */
+static void set_guns(void)
+{
+    static const uint8_t setting[12] = {0x08, 0xf4, 0xf9, 0x09, 0x07, 0xf6, 0xf9, 0x0a, 0x07, 0xf5, 0xf8, 0x0a};
+    enum { SETTING = 0x3c, COPY = 0x9c, CHECK = 0xde };
+    static uint8_t ram[WORK_BYTES];
+    if (!guns) return;
+    work_get(ram);
+    for (int n = 0; n < (int)sizeof setting; ++n) if (ram[SETTING + n] || ram[COPY + n]) return;
+    memcpy(ram + SETTING, setting, sizeof setting);
+    memcpy(ram + COPY, setting, sizeof setting);
+    ram[CHECK] = 0x09; ram[CHECK + 1] = 0xba;
+    sys16_set_work_ram(ram);
+}
+static void work_put(const uint8_t *bytes) { sys16_set_work_ram(bytes); set_guns(); }
 
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
@@ -23,11 +48,12 @@ static bool init(const ArcadeRegion *regions, int count, char *error, size_t err
     const size_t images = found[5].size / found[1].size;
     if (found[0].size != 3 + (images > 1 ? 2 * images : 0) || found[5].size % found[1].size || images > 64 || (found[6].size && found[6].size != 0x8000) ||
         (found[7].size && found[7].size != 0x1000) || (found[8].size && (found[8].size < 0x400 || !found[9].size))) { snprintf(error, error_bytes, "The game's board description is damaged."); return false; }
-    has_mcu = found[7].size; has_speech = found[8].size; balls = found[0].data[2] >> 2;
+    has_mcu = found[7].size; has_speech = found[8].size; guns = found[0].data[2] >> 1 & 1; balls = found[0].data[2] >> 2;
     const sys16_config config = {found[0].data[0], found[0].data[1], found[0].data[2] & 1, found[0].data[2] >> 1 & 1, found[0].data[2] >> 2, 0x4000, found[1].data, found[2].data, found[3].data, found[4].data,
                                   found[1].size, found[2].size, found[3].size, found[4].size,
                                   found[5].data, found[0].data + 3, (unsigned)images, found[8].data, found[9].data, found[9].size, found[7].data, found[6].data};
     if (!sys16_init(&config) || !(scratch = malloc(sys16_state_bytes()))) { snprintf(error, error_bytes, "The System 16 board refuses this set."); return false; }
+    set_guns();
     return true;
 }
 static void finish(void) { free(scratch); scratch = NULL; }
@@ -49,10 +75,6 @@ static void run_frame(const ArcadeInputs *in)
     sys16_run_frame(&inputs);
 }
 static void picture(int screen, ArcadePicture *out) { (void)screen; *out = (ArcadePicture){sys16_frame(), SYS16_WIDTH, SYS16_HEIGHT, SYS16_WIDTH}; }
-/* MAME keeps the whole work RAM without power on this board (its « nvram » device); whether a real one had a battery was not checked. The cabinet switched off and on
- * therefore finds its work RAM as it was. */
-enum { WORK_BYTES = 0x4000 };
-static void work_get(uint8_t *out) { uint32_t bytes; memcpy(out, sys16_work_ram(&bytes), WORK_BYTES); }
 static void reset(void)
 {
     static uint8_t kept[WORK_BYTES];
@@ -117,6 +139,6 @@ const ArcadeBoard *arcade_board(void)
         .picture = picture, .audio_numerator = SYS16_SAMPLE_HZ, .audio_denominator = SYS16_SAMPLE_PART, .audio_channels = SYS16_CHANNELS, .audio = audio,
         .state_bytes = sys16_state_bytes, .state_save = sys16_state_save, .state_load = state_load, .cpu_hash = cpu_hash, .ram_hash = ram_hash,
         .cpus = cpus, .force_reference = force_reference, .observe = observe, .write_observed = sys16_write_observed, .each_observed = each_observed, .report = report,
-        .saves = {{"work", "work RAM (kept by MAME on this board)", WORK_BYTES, work_get, sys16_set_work_ram}}, .save_count = 1};
+        .saves = {{"work", "work RAM (kept by MAME on this board)", WORK_BYTES, work_get, work_put}}, .save_count = 1};
     return &board;
 }

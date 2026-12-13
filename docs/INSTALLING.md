@@ -116,16 +116,18 @@ sub-ROM, disk ROM, MSX-MUSIC BIOS and kanji ROM).
 ### ROM folders
 
 In **Options**, the ROM folders sheet (for a library sorted by a front-end) takes
-one ROM root and the family of its folder names: **Batocera / Recalbox**,
-**RetroPie / ES-DE / EmuDeck** or **RetroBat**. Each machine then has its folder
-under the root; you may type another name or pick an existing folder. The names,
-and their sources, are in `assets/rom-folders.json`.
+one ROM root. A family of folder names is optional: **Batocera / Recalbox**,
+**RetroPie / ES-DE / EmuDeck** or **RetroBat** fills in the folder of each
+machine; with none, only the names you type are used. In both cases you may type
+a name or pick an existing folder under the root, and your names stay when you
+change or clear the family. The family names, and their sources, are in
+`assets/rom-folders.json`.
 
 - A reconversion finds a missing ROM in those folders by itself, by content, as
   in the folder saved for the machine.
-- **Add this machine's games** puts that machine's files in the queue. A folder
-  that many arcade boards share (`mame`, `fbneo`, `arcade`) gives a board only
-  the sets of its own catalogue.
+- **Add this machine's games** puts that machine's files in the queue. From a
+  folder that several machines share, only the files of that machine are taken:
+  in `mame`, `fbneo` or `arcade`, a board gets the sets of its own catalogue.
 - **Create** makes the missing folders, only on your click. Nothing is ever
   renamed, overwritten or deleted, and the root itself is never created.
 

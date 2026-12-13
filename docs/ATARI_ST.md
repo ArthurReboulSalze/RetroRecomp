@@ -218,6 +218,10 @@ native (17 interpreted of 10,353,857) and the sweep takes those 17 (6,550 swept,
 byte-identical on 5,200 and 4,500 frames, with and without the sweep. The routes' own counts do not change (`native_swept` is 0 on them). The cost is compile time and size: see `docs/UPGRADES.md`. The rest of
 Turrican II's window is what a static walk does not reach (calls and jumps through registers and tables, code unpacked later than the routes' end); a player's own record closes it, and a page fill (off), measured once on Turrican II, reaches 91.48 % (59,190 swept instructions, an exe of 42.6 MB against 29.3, packed 6.8 against 5.3, one cold compile of 88 s on a shared PC, trace equal), at a cost that grows faster than what it gives.
 
+An IPF of another machine. An IPF names in its INFO record the machines it was made for. A disk set whose images are all IPF and name other
+machines, never the Atari ST, is refused with that reason (an Amiga disk: Amiga games are converted from WHDLoad installs); a dual format Amiga
+and ST image, and one that names no machine, stay the ST's (`retrorecomp/atarist.py`, `other_machine`).
+
 IPF reading. Hatari's built-in IPF reader is checked against an independent reader of the same files (a development tool, not shipped) and
 against the SPS decoder library (capsimg, built privately for this comparison only, never in an export, never in the repository). Two defects
 of the reader were found this way on Kick Off 2's protected tracks (cylinders 2 to 6 of side 0: a 1024-byte sector written across the index, a

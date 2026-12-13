@@ -580,7 +580,7 @@ def md_multitap(rom) -> dict:
 def md_controls(rom) -> str:
     found = md_multitap(rom)
     adapter = {'team_player_and_4_way_play': ' (players 3 and 4 through the Team Player or the 4 Way Play the game asks for)',
-               '4_way_play': ' (players 3 and 4 through the 4 Way Play the game asks for)',
+               '4_way_play': ' (players 3 and 4 through the 4 Way Play the game asks for, plugged with a third gamepad at start or in a three- or four-player session)',
                'j_cart': " (players 3 and 4 through the cartridge's J-Cart ports)"}.get(found['multitap'], '')
     return f"players 1 to {found['players']}{adapter}: three- or six-button pads as the cartridge declares"
 

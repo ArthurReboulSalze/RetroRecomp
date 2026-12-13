@@ -16,7 +16,7 @@ from retrorecomp.paths import ASSETS, save_preferences
 from retrorecomp.systems import ALL_PROFILES
 
 # The machines Arthur's set has no icon for: they take Retro-Recomp's. Remove a name when its icon is pinned.
-WITHOUT_ICON = {'cdi', 'sys18'}
+WITHOUT_ICON: set[str] = set()
 NO_ACCOUNTS = {'box_3d': False, 'accounts': {}}
 
 
@@ -150,12 +150,20 @@ class Conversion(Case):
         self.assertEqual(self.centre(), RED)
         self.assertFalse(box_art_missing({'artwork': report}))
 
-    def test_offline_and_nothing_cached_is_retro_recomps(self):
+    def test_offline_and_nothing_cached_is_the_cartridge(self):
         report = self.prepare(online=False)
-        self.assertEqual((report['embedded'], report['stand_in']), (True, 'retro_recomp'))
-        self.assertEqual((self.game / 'game.ico').read_bytes(), (ASSETS / 'assets/Retro-Recomp.ico').read_bytes())
+        self.assertEqual((report['embedded'], report['stand_in']), (True, 'cartridge'))
+        self.assertEqual((self.game / 'game.ico').read_bytes(), (ASSETS / 'assets/Retro-Recomp-cartridge.ico').read_bytes())
         self.assertTrue((self.game / 'game-icon.png').is_file())
         self.assertEqual(self.asked, [])
+
+    def test_our_own_pictures_handed_over_as_a_cover_are_no_cover(self):
+        # ScummVM's folder_cover gives one of them when it found nothing: the logo must not stand for the game
+        machine_icons.icon('nes')
+        for name in ('assets/Retro-Recomp-icon-256.png', 'assets/Retro-Recomp-cartridge-256.png'):
+            report = self.prepare(explicit=ASSETS / name, online=False)
+            self.assertEqual(report['stand_in'], 'machine', name)
+            self.assertEqual(self.centre(), RED, name)
 
     def test_forced_without_a_machine_icon_keeps_the_cover(self):
         cover = self.root / 'cover.png'

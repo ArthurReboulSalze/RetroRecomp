@@ -36,6 +36,7 @@ mod paint;
 mod png;
 mod prompt;
 mod raster;
+mod roms;
 mod runtime;
 mod sheet;
 mod text;

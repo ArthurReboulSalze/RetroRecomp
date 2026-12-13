@@ -3,7 +3,8 @@
 Every request reads the disk, which may be a network share, so each answers from a worker (`background`):
 
 * `rom_library` {} -> the root, the family and each machine's folder;
-* `rom_library_set` {root?, model?, folders?: {machine: name}} ("" clears) -> the same; creates nothing;
+* `rom_library_set` {root?, model?, folders?: {machine: name}} ("" clears, model "" = no family) -> the same; creates
+  nothing. `folders` carries the names the player typed only, so that a family never freezes into them;
 * `rom_library_list` {inside?} -> {inside, folders, ok}: the directories under the root, never above it;
 * `rom_library_create` {ids} -> {created, failed: [{id, error}], ...the same as rom_library}: on the player's order only;
 * `rom_library_add` {system} -> {count}: scans that machine's games into the queue (`rows` events, then `scan_done`).
@@ -27,7 +28,7 @@ class RomFolderServices:
         if root is not None:
             changes['rom_root'] = str(root).strip()
         if model is not None:
-            if model not in rom_folder_map.table()['models']:
+            if model and model not in rom_folder_map.table()['models']:
                 raise ValueError(f'unknown ROM folder family: {model}')
             changes['rom_model'] = model
         if folders is not None:

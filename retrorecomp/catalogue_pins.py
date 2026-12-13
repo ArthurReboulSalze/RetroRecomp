@@ -8,7 +8,7 @@ Whoever regenerates a catalogue writes its new pin here; tests/test_sliced_files
 """
 
 SHA256 = {
-    'assets/cps1-catalogue.json': '1465bcc1c3d6b3ddfcb4fec244ecd4363f5e88770bfcb77655ac42245d01c125',
+    'assets/cps1-catalogue.json': '1efd834093892d33c3f8af3c7fab2071ea225f1b8ab937451ce2b4acdfc05b57',
     'assets/cps2-catalogue.json': 'cde0590fb55a434f2db90e71041722be2f27a850d38ab3405148a9e10c8da24e',
     'assets/gx400-catalogue.json': '70b7d9dae00e6d2361622d7c8c0856a50a1fed4a754f8332e9a17da8730ab9fe',
     'assets/konami-catalogue.json': 'f6e4ef05f3df2f3b23bc806924e6bbfe4967e9ac8c669f20c6c5c6ac7b3dfaaa',

@@ -19,6 +19,8 @@ NOT_INPUTS = (
     'native/chd_sectors/chd_sectors.c',
     'native/disc_pack_checks.c',                    # tools/disc_pack_selftest.py: prints what the pack reader reads, never in a game
     'assets/Retro-Recomp-banner.png', 'assets/Retro-Recomp-consoles.png',
+    # The front-end's picture for a game whose machine has no icon (gui/src/wall_app.rs): read by the interface only.
+    'assets/Retro-Recomp-cartridge.png',
     'assets/RetroRecomp-UI-JP.otf', 'assets/RetroRecomp-UI-SC.otf', 'assets/RetroRecomp-Mono.ttf', 'assets/board-',
     # Discord's white symbol on the toolbar's Discord button (gui_icons.discord_picture): read by the interface only.
     'assets/discord-symbol-white.png',

@@ -1108,9 +1108,10 @@ class WindowNotes(FakeDetection):
     def test_an_unrecognised_folder_with_files_of_other_machines_is_reported(self):
         place = self.folder('Unknown', {'ADV.EXE': 10, 'DISK1.DSK': 500, 'DATA.BIN': 100})
         files, logs, suspects = self.expand(place)
-        self.assertEqual(sorted(f.name for f in files), ['DATA.BIN', 'DISK1.DSK'])
+        # A DISK1.DSK that is neither a CPC nor an MSX disk is a format said once (fmt_group), no row of its own.
+        self.assertEqual(sorted(f.name for f in files), ['DATA.BIN'])
         self.assertEqual([(note, name, sorted(r.name for r in roms)) for note, name, roms in suspects],
-                         [('adventure_not_recognised', 'Unknown', ['DATA.BIN', 'DISK1.DSK'])])
+                         [('adventure_not_recognised', 'Unknown', ['DATA.BIN'])])
 
     def test_a_folder_of_roms_only_is_never_suspect(self):
         _files, _logs, suspects = self.expand(self.folder('Roms', {'a.nes': 40000, 'b.bin': 100, 'cover.png': 5}))

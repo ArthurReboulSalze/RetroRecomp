@@ -8,13 +8,16 @@ the machine converts, what it leaves out, and how the five measures stay apart.
 
 | Converted | Later | Left out for now |
 |---|---|---|
-| Snapshots of the 16K, 48K and 128K (and the +2, a 128K with another menu ROM): `.z80` versions 1, 2 and 3 and `.sna` (48K and 128K), from a file or a ZIP holding exactly one; `.tap` tapes, loaded at the conversion and then snapshotted (section 8) | `.tzx` tapes; `.szx` snapshots; the +2A and +3 (another contention pattern, port 1FFDh, the +3 disk) | A tape inside the game: the converted game never loads from tape; the Interface 1 and Microdrive, the Timex, Pentagon, Scorpion and other clones, the ZX80 and ZX81 |
+| Snapshots of the 16K, 48K and 128K (and the +2, a 128K with another menu ROM): `.z80` versions 1, 2 and 3, `.sna` (48K and 128K) and `.szx` (ZX-State 1.x), from a file or a ZIP holding exactly one; `.tap` and `.tzx` tapes, loaded at the conversion and then snapshotted (section 8) | The +2A and +3 (another contention pattern, port 1FFDh, the +3 disk); TR-DOS disks (`.trd`, `.scl`): these are refused with a sentence that says so | A tape inside the game: the converted game never loads from tape; the Interface 1 and Microdrive, the Timex, Pentagon, Scorpion and other clones, the ZX80 and ZX81 |
 | The ULA picture (256 x 192, attributes, flash, the border per line), the beeper, the AY-3-8910 on the 128K, the keyboard, the Kempston and Sinclair Interface 2 joysticks, quick states, the ULA's contention and the floating bus | Border and paper changes within a line (each line is drawn at its end) | Games that load their next level from tape during play: a snapshot cannot; they stop at that load, and the report says so |
 
 A snapshot is the machine's RAM and registers at one moment, saved after the game had loaded. The reader
 (`retrorecomp/zxs_snapshot.py`, our own code from the public format descriptions) refuses, with a sentence, a snapshot of a
 machine the converter does not model, one taken with the Interface 1 or TR-DOS ROM paged in, one that carries a ROM of its
-own, and any file whose memory blocks do not decode to whole 16 KiB pages.
+own, and any file whose memory blocks do not decode to whole 16 KiB pages. A `.szx` is read from Spectaculator's ZX-State
+documentation (the registers, the ports, the AY's registers, the RAM pages, the joystick); one that carries a ROM, or has an
+Interface 1, Interface 2 or Beta 128 ROM paged in, is refused the same way. A refusal reaches the window as a sentence in the
+player's language on the game's row.
 
 ## 2. The route
 
@@ -43,7 +46,7 @@ Amstrad's permission for emulators of 31 August 1999 (no charge for the ROM code
 
 `retrorecomp/zxs_conversion.py`, on the MSX's pattern:
 
-1. A `.tap` is first loaded on the reference machine and snapshotted (section 8). The snapshot is read and turned into the machine image (`retrorecomp/zxs_build.py`: the model, the ports, the registers, the
+1. A tape (`.tap`, `.tzx`) is first loaded on the reference machine and snapshotted (section 8). The snapshot is read and turned into the machine image (`retrorecomp/zxs_build.py`: the model, the ports, the registers, the
    T-state, the RAM banks); the ROM of its model comes from `zxs_roms`.
 2. How the play route starts is chosen on the reference (`route_start`, `retrorecomp/zxs_routes.py`): ENTER, SPACE, 0, 1, 5 or
    pad 1's fire pressed one to four times, or one of these keys then fire (each press held half a second: some titles read their
@@ -331,29 +334,49 @@ Known limits (22 November 2026):
 - Not yet: per-game data for the games whose two players share the keyboard in halves (keyed by the dump's SHA-256, sent and locked
   as a session option).
 
-## 8. Tapes (`.tap`)
+## 8. Tapes (`.tap`, `.tzx`)
 
 A converted game never loads from tape: the converter loads the tape once, then converts the loaded machine as it converts a
 snapshot (`retrorecomp/zxs_tape.py`, `native/zxs_machine/zxs_tape.inc`, our own code; the tape code runs only in the
 reference runner, never in a game).
 
 1. The reference machine starts from switch-on with the model's ROM, and the keys type `LOAD ""` (the 128K: ENTER on « Tape
-   Loader »). A `.tap` does not name its model: it is a 48K unless the file's name says 128K.
+   Loader »). A tape does not name its model: it is a 48K unless the file's name says 128K.
 2. When the ROM's loading routine is entered (its bytes checked at 0556h), the next block is copied at once, as the routine
    would have read it. A loader of the program's own, outside the ROM, hears the same blocks as signals on port FEh at the
    standard timing.
 3. Fifty frames after the last block was read, at an interrupt the program accepts, the machine is saved as the game's start.
-4. The load is refused, with a sentence, when a block is never read, or when the program asks for more than the tape holds.
+4. The load is refused, with a sentence, when a block is never read, when the program asks for more than the tape holds,
+   when a bit is lost on the way (a loader this machine cannot follow), when nothing listens to the tape for a minute, or
+   when the machine resets or reports « R Tape loading error » after a block. A game is never saved half-loaded on these
+   signs.
 
-The game's identity is the tape file's SHA-256. The report says `format: tap` and records the blocks read and how
+The tape moves only when a loader listens: a read of port FEh from RAM (48K addresses above 4000h) or from the ROM's loading
+routine. The ROM's keyboard scan does not start it.
+
+**`.tzx`** (`retrorecomp/zxs_tzx.py`, read from the version 1.20 specification). A file of standard speed blocks only is
+loaded exactly as the same `.tap`. Other blocks are played as the pulses they describe:
+
+| Blocks | What happens |
+|---|---|
+| 10h standard, 11h turbo, 14h pure data | Played; a block of the ROM's own timing may be copied at once, as for a `.tap` |
+| 12h pure tone, 13h pulses, 20h pause, 2Ah stop on 48K, 2Bh signal level, 24h/25h loop | Played |
+| 21h, 22h, 30h to 35h, 5Ah (names, text, information) | Skipped |
+| 15h direct recording, 18h CSW, 19h generalized data | Refused: the tape is a sound recording |
+| 23h jump, 26h/27h call, 28h choice | Refused: the order of the blocks depends on the player |
+| 16h, 17h (C64), 40h snapshot, unknown | Refused |
+
+The game's identity is the tape file's SHA-256. The report records the blocks read and how
 (`zxs_checks.tape`). A tape says nothing of a joystick: the pad presses the cursor keys unless reviewed data names another
-interface.
+interface. The report says `format: tap` or `tzx`, and `timing: standard` or `custom`.
 
-**Evidence** (28 November 2026): `tools/zxs_tape_selftest.py` builds the reference runner and loads tapes it writes itself,
-on the 48K and the 128K ROM loader, with a loader copied outside the ROM, and with a block missing (11 checks). One authored
-tape was converted end to end: native equals the reference on both routes, with 0 interpreted instructions.
+**Evidence** (13 December 2026): `tools/zxs_tape_selftest.py` builds the reference runner and loads tapes it writes itself,
+on the 48K and the 128K ROM loader, with a loader copied outside the ROM, with a block missing, and as `.tzx`: standard blocks
+(the same image as the `.tap`), a custom timing read by the ROM's routine, a tone, pulses and pure data, a block too fast for
+the loader and a block nothing listens to (16 checks). One authored `.tap` was converted end to end (28 November 2026): native
+equals the reference on both routes, with 0 interpreted instructions.
 
-**Not proved or not covered:** no commercial tape has been loaded yet; `.tzx` (turbo and custom timings) is not read; a game
-that loads further levels from tape is refused or stops at that load; the tape's timing is the documented standard, not
-measured on a real Spectrum.
+**Not proved or not covered:** no commercial tape has been loaded yet; a turbo loader that reads every pulse, fails its own
+checksum and then neither resets nor reports an error would not be caught by the loading checks; a game that loads further
+levels from tape is refused or stops at that load; the tape's timing is the documented one, not measured on a real Spectrum.
 

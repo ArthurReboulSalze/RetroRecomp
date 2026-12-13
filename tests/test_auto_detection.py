@@ -147,7 +147,11 @@ class DiskTests(AutoDetectionCase):
         self.assertEqual(self.detect(self.archive('any/c.zip', {'c.dsk': cpc_disk()})), 'cpc')
 
     def test_a_raw_dsk_without_signature_is_left_to_the_msx2_plus(self):
-        self.assertEqual(self.detect(self.make('any/a.dsk', bytes(737280))), 'msx2plus')
+        # A raw disk with no signature is the MSX2+'s when it looks like an MSX disk (a FAT12 boot sector, 720 KiB); a blank one is named
+        # as neither (format_routing).
+        self.assertEqual(self.detect(self.make('any/a.dsk', b'\xeb' + bytes(0x14) + b'\xf9' + bytes(737280 - 0x16))), 'msx2plus')
+        with self.assertRaises(UnsupportedConsoleError):
+            profile_for_path(self.make('any/b.dsk', bytes(737280)))
 
     def test_the_disks_of_an_amstrad_cpc_game_are_never_grouped_into_an_msx_playlist(self):
         first = self.make('cpc/Game (Disk 1 of 2).dsk', cpc_disk())

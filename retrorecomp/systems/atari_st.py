@@ -18,6 +18,21 @@ from .specs import Catalogues, Identify, LibraryLayout, ObservedCode, PathSpec, 
 APERTURES = ((0, 0x400000, 0x400000), (0xFA0000, 0xFC0000, 0xFC0000), (0xFC0000, 0xFF0000, 0xFF0000))
 
 
+def _refuse_other_machine(path: Path) -> None:
+    """An IPF says which machine it is for: an Amiga (or other) disk is refused with that reason, never converted as the ST's."""
+    from ..atarist import AMIGA_IPF_SENTENCE, FOREIGN_IPF_SENTENCE, IPF_AMIGA, IPF_PLATFORMS, other_machine
+    code = other_machine(path)
+    if code is None:
+        return
+    if code == IPF_AMIGA:
+        refused = UnsupportedConsoleError(f'{path.name} {AMIGA_IPF_SENTENCE}')
+        refused.detected_system, refused.refusal = 'amiga', 'ipf_amiga'      # read by batch.identify: the row's status
+    else:
+        refused = UnsupportedConsoleError(f'{path.name} {FOREIGN_IPF_SENTENCE}{IPF_PLATFORMS.get(code, code)}.')
+        refused.detected_system, refused.refusal = 'atarist', 'ipf_foreign'
+    raise refused
+
+
 class AtariStProfile(SystemProfile):
     id = 'atarist'
     netplay_session = True       # the host kit's adapter gives a digest, an in-process snapshot and a restart in place (multiplayer rollback)
@@ -90,6 +105,7 @@ class AtariStProfile(SystemProfile):
                 return None
         elif suffix not in DISK_EXTENSIONS:
             return None
+        _refuse_other_machine(path)
         if not self.available():
             raise UnsupportedConsoleError('The Atari ST profile is unavailable in this installation.')
         if selected_system and selected_system != self.id:

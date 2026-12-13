@@ -8,6 +8,7 @@ import hashlib
 from pathlib import Path
 
 DISK_SIZES = {368640: 1, 737280: 2}          # bytes -> sides
+DISK_SUFFIXES = ('.dsk', '.di1', '.di2')     # .di1 and .di2 are the same raw sector dump under the names of single- and double-sided images
 MAX_DISKS = 10
 
 
@@ -41,11 +42,11 @@ def read_disks(path) -> MsxDisks:
     """A .dsk, or an M3U listing one to ten distinct local .dsk files."""
     path = Path(path)
     suffix = path.suffix.casefold()
-    if suffix == '.dsk':
+    if suffix in DISK_SUFFIXES:
         image = _image(path)
         return MsxDisks(path, (path,), (image,), hashlib.sha256(image).hexdigest())
     if suffix != '.m3u':
-        raise ValueError(f'{path.name}: an MSX2+ disk is a .dsk image or an M3U of them.')
+        raise ValueError(f'{path.name}: an MSX2+ disk is a .dsk (or .di1, .di2) image or an M3U of them.')
     if path.stat().st_size > 32768:
         raise ValueError(f'{path.name}: a disk playlist is at most 32 KiB.')
     disks = []
@@ -59,7 +60,7 @@ def read_disks(path) -> MsxDisks:
         disks.append(value if value.is_absolute() else path.parent / value)
     if not 1 <= len(disks) <= MAX_DISKS or len(set(disks)) != len(disks):
         raise ValueError('An MSX2+ disk set is one to ten distinct disks.')
-    if any(disk.suffix.casefold() != '.dsk' for disk in disks):
+    if any(disk.suffix.casefold() not in DISK_SUFFIXES for disk in disks):
         raise ValueError('An MSX2+ disk set lists .dsk images only.')
     images = tuple(_image(disk) for disk in disks)
     return MsxDisks(path, tuple(disks), images, disk_set(hashlib.sha256(image).hexdigest() for image in images))

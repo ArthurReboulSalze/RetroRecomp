@@ -106,6 +106,7 @@ uint8_t sys32_eeprom_output(void);
 void sys32_eeprom_get(uint8_t *out);                /* 128 bytes */
 void sys32_eeprom_put(const uint8_t *in);
 void sys32_eeprom_power_on(void);
+void sys32_eeprom_set_empty_guns(uint8_t *image);       /* 128 bytes: Alien3's empty gun limits get set (sys32_gun_save.c) */
 
 /* The sprite chip's work after the blanking (sys32_video.c): erase the shown frame buffer, draw the list into the hidden one. */
 void sys32_video_erase_sprites(void);
