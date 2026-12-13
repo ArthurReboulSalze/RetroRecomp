@@ -56,6 +56,7 @@ typedef struct RrhkRun {
     int title_state;
     bool running;
     bool fast;                     /* the machine's fast-forward hook was true at the start of this iteration */
+    Uint64 fast_shown;             /* when fast loading last presented a picture */
     int speed;                     /* percent of the machine's speed this iteration runs at: 100, 250 (Tab held) or 500 (max speed) */
     unsigned device_serial;        /* the output device asked for, as the loop last opened it */
     bool device_lost;              /* the device the sound plays on was removed */

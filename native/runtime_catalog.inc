@@ -222,6 +222,7 @@ static const char *const rr_translations[][5] = {
     {"F8 and F9: fixed keys","F8 et F9 : touches fixes","F8 e F9: tasti fissi","F8 y F9: teclas fijas","F8 und F9: feste Tasten"},
     {"F9  Load game state","F9  Charger l'etat","F9  Carica stato","F9  Cargar estado","F9  Stand laden"},
     {"Fast forward","Avance rapide","Avanti veloce","Avance rapido","Vorspulen"},
+    {"Fast loading","Chargement rapide","Caricamento veloce","Carga rapida","Schnelles Laden"},
     {"Filter: %s","Filtre : %s","Filtro: %s","Filtro: %s","Filter: %s"},
     {"Fit the picture","Ajuster l'image","Adatta l'immagine","Ajustar la imagen","Bild anpassen"},
     {"Fit the picture...","Ajuster l'image...","Adatta l'immagine...","Ajustar la imagen...","Bild anpassen..."},

@@ -522,6 +522,14 @@ void rrhk_main_settings_reload(void) {
 #include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
 #include "rrhk_saves.inc"         /* the save menu: slots with their pictures, undo and redo (the first F2 tile) */
 
+/* A computer's fast loading shows few pictures: a sign that moves tells it from a game that hangs. */
+static void fast_sign(RrhkRun *r, int ox, int oy, int unit, int y, Uint64 now) {
+    static const char *const sign[4] = {"o...", ".o..", "..o.", "...o"};      /* as wide at every step */
+    char line[96];
+    snprintf(line, sizeof line, "%s %s", rr_tr("Fast loading"), sign[now / 250 % 4]);
+    rr_menu_plate(r->ren, ox, oy, unit, y, line, -1);
+}
+
 /* ---- Notices over the game (1.7.4) ----
  * A notice is a dark plate at the bottom of the menu grid, drawn on the window after the picture (never in the machine's
  * picture). For a few seconds after the game opens, two more plates say what a player needs before anything else: the help
@@ -553,10 +561,10 @@ static void draw_notices(RrhkRun *r) {
         r->software_notice = false;     /* once, when no other notice is showing */
         rrhk_notice(rr_tr("Software rendering: no graphics acceleration"), 6000);
     }
-    if (!start_until && !rrhk.status[0]) return;      /* nothing to show: no clock read, no layout (every frame comes here) */
+    if (!start_until && !rrhk.status[0] && !r->fast) return;      /* nothing to show: no clock read, no layout (every frame comes here) */
     const Uint64 now = SDL_GetTicks64();
     if (now >= start_until) start_until = 0;
-    if (!start_until && !(rrhk.status[0] && now < rrhk.status_until)) return;
+    if (!start_until && !r->fast && !(rrhk.status[0] && now < rrhk.status_until)) return;
     int ox, oy, unit, y = rrhk_chat_notice_line();
     rr_menu_layout(r->ren, &ox, &oy, &unit);
     if (start_until && !rrhk.paused) {
@@ -587,6 +595,7 @@ static void draw_notices(RrhkRun *r) {
         }
     }
     if (rrhk.status[0] && now < rrhk.status_until) rr_menu_plate(r->ren, ox, oy, unit, y, rrhk.status, -1);
+    else if (r->fast) fast_sign(r, ox, oy, unit, y, now);      /* any other notice keeps the line */
 }
 
 /* Whether a frame reads port 2's word: not in a pointer game that does not keep player 2 (its gun is plugged there). One
@@ -640,9 +649,10 @@ static bool begin_frame(RrhkRun *r) {
         r->pending_state = 0;
         rrhk_session_state(load);
     }
-    /* A computer's fast loading key: no pacing, no sound, a picture every eighth frame. */
+    /* A computer's fast loading key: no pacing, no sound (rrhk_audio_frame), a few pictures a second (end_frame). The queue is
+     * cleared at both ends, so the sound of play starts again clean. */
     bool fast = !rrhk_session_on && m->fast_forward && m->fast_forward();
-    if (fast != r->fast) { r->fast = fast; r->next = now_ticks(); rrhk_audio_pause_output(r); }
+    if (fast != r->fast) { r->fast = fast; r->fast_shown = 0; r->next = now_ticks(); rrhk_audio_pause_output(r); }
     if (r->pending_state && m->state_ready()) {
         bool load = r->pending_state == 2;
         bool ok = rrhk_state_file_ex(m, r->state_path, load, !load);      /* a large F8 state packs behind the game (review S4) */
@@ -811,7 +821,7 @@ static bool sync_frame(RrhkRun *r) {
     const bool usual = true;           /* before 1.7.7: the vsync hint on Linux */
 #endif
     const bool vsync = rrhk_sync.mode == RRHK_SYNC_FREE || rrhk_sync.mode == RRHK_SYNC_VARIABLE ? false :
-                       rrhk_sync.lock ? !other_speed : usual;
+                       rrhk_sync.lock ? !other_speed : usual && !r->fast;
     if (vsync != rrhk_sync.vsync && SDL_RenderSetVSync(r->ren, vsync ? 1 : 0) == 0) rrhk_sync.vsync = vsync;
     /* In a session the sound follows the worker's time sync instead (rrhk_session_audio_base: 1.0 at ppm 0). */
     rrhk_audio_set_base(r, rrhk_session_on ? rrhk_session_audio_base() :
@@ -855,7 +865,11 @@ static void end_frame(RrhkRun *r) {
      * Before 1.9.0 it was thrown away and started again after a reserve of silence at every such wait: the crackle of a game
      * played together (Arthur, Tekken 3, 19 November 2026). */
     if (r->timing_enabled) r->ticks[3] = now_ticks();
-    const bool shown = !r->fast || (r->frame & 7) == 0;
+    /* Fast loading presents ten pictures a second, whatever its speed: a present is work, and may wait for the screen. A test run's
+     * capture window (rrhk_test_capture) and a screenshot keep their frames. */
+    const bool shown = !r->fast || shot.wanted || (r->test_frames && r->frame + 16 >= r->test_frames) ||
+                       now_ticks() - r->fast_shown >= r->frequency / 10;
+    if (r->fast && shown) r->fast_shown = now_ticks();
     const bool paced = sync_frame(r);      /* 1.7.7 (D30) */
     if (shown) rrhk_present_picture(r);
 
@@ -873,7 +887,7 @@ static void end_frame(RrhkRun *r) {
     rrhk_menu_draw(r->ren);
     rrhk_chat_draw(r->ren);          /* multiplayer: the chat's lines and entry; the notices stay readable over them */
     if (rrhk.menu) start_until = 0;
-    else draw_notices(r);
+    else if (shown) draw_notices(r);
     rrhk_border_draw(r->ren);         /* a camera gun's border, over the menus too: the gun keeps finding the screen */
     /* D54: « Keep 50 Hz? » over the picture, the menus, the tiles and the notices (only the ColecoVision's keypad, in its corner,
      * comes after it); before before_present, which is also where the kit's checks read the frame that is presented */

@@ -234,6 +234,13 @@ now reads the machines the IPF itself names (its INFO record): a disk set whose 
 row naming the Amiga (or "Not an Atari ST disk") with the reason in the eight languages. Dual format Amiga and ST images, and images that name
 no machine, stay the ST's. The Atari ST's game stamp moves (`atarist.py`).
 
+## Computers: fast loading is fast (next release)
+
+Atari ST and Amiga: F5 held (Ctrl+F5 with full typing) ran no faster than the machine, 50 pictures a second, because the sound
+of the fast frames was still handed to the sound device, which the host kit waits for. The kit now drops it for every machine,
+presents ten pictures a second meanwhile and shows a moving « Fast loading » notice. Play comes back with a clean sound queue.
+A host-kit change: the host stamp of every machine that uses the kit moves; no game part moves.
+
 ## Mega-CD: shared paths, reviewed routes (next release)
 
 The Mega-CD joins the experimental tier of the base ([MEGACD.md](MEGACD.md#4-a-conversion), `megacd_knowledge.py`): a conversion reads the paths it

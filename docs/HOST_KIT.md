@@ -433,8 +433,8 @@ X68000 too, without asking again**.
     player has bound to a control keeps that control (the shortcut is then off), they are not offered while a binding is being
     captured, nor to a machine that has the keyboard (`keyboard_pad` false: the X68000 in full guest typing, where the options rows
     remain), and a Tab pressed in a menu does not start a hold. A key that is part of the Quit or Restart combination (keyboard) is not a sound key
-    either, as it is not the Pause key. Plugging or unplugging a pad ends a fast-forward held with a trigger (the slots are dealt again). The X68000 keeps its **F5** fast loading (unthrottled, silent, one
-    picture in eight) as it is, and the Tab help page; in game-shortcut mode its keyboard is not passed to the guest, so the three
+    either, as it is not the Pause key. Plugging or unplugging a pad ends a fast-forward held with a trigger (the slots are dealt again). The computers keep their **F5** fast loading (held: unthrottled, silent, about
+    ten pictures a second with a moving « Fast loading » notice, never in a match), and the X68000 the Tab help page; in game-shortcut mode its keyboard is not passed to the guest, so the three
     keys are free there. Documented in the F1 help of every console (one line) and in [CONTROLS.md](CONTROLS.md#speed-and-sound).
   * **Where**: one sound stage, `rrhk_options_audio` (volume, mute, hold, then the audio filter), which every output already called
     for the audio filter: the kit's ring (NES, Game Boy), the kit's queue (Super Nintendo, Neo Geo, CPS-1, X68000), the Master System
