@@ -12,6 +12,13 @@ This page keeps the rules, the current release and the one before it, and still 
 the same anchors).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## Atari ST: an Amiga IPF is no longer taken for an ST game (next release)
+
+Every `.ipf` was taken as an Atari ST disk, so an Amiga image was converted as an ST game and stopped in the reference runs. The converter
+now reads the machines the IPF itself names (its INFO record): a disk set whose images all name other machines and never the ST is refused, the
+row naming the Amiga (or "Not an Atari ST disk") with the reason in the eight languages. Dual format Amiga and ST images, and images that name
+no machine, stay the ST's. The Atari ST's game stamp moves (`atarist.py`).
+
 ## PC Engine CD: the drive answers past the disc's tracks; SuperGrafx games are refused (next release)
 
 - **Nine disc games converted again.** Some ask the CD directory with a byte that is no BCD, or ask CD audio from a track past the
@@ -192,6 +199,12 @@ Advance, Nintendo 64, PC Engine and MSX cartridges, from the exports already del
 embeds a machine image, not the file), disks, CDs, arcade, Neo Geo and Amiga, which ask for the file as before.
 
 **Moves:** no stamp (converter only; no exported game changes).
+
+## Every machine: the new logo (next release)
+
+The logo of 2026 replaces the former one: the application's icons (`assets/Retro-Recomp.ico` and `-icon-<size>.png`,
+drawn by `tools/prepare_logo.py`; 16, 20 and 24 pixels by hand) and the mark in the games' menus (`native/retro_menu.c`).
+They are host inputs: the host stamps of every machine move, no game or build stamp does.
 
 ## Every machine: the machine's icon for a game with no cover (next release)
 

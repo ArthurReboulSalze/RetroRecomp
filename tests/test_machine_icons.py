@@ -16,7 +16,7 @@ from retrorecomp.paths import ASSETS, save_preferences
 from retrorecomp.systems import ALL_PROFILES
 
 # The machines Arthur's set has no icon for: they take Retro-Recomp's. Remove a name when its icon is pinned.
-WITHOUT_ICON = {'cdi', 'sys18'}
+WITHOUT_ICON: set[str] = set()
 NO_ACCOUNTS = {'box_3d': False, 'accounts': {}}
 
 

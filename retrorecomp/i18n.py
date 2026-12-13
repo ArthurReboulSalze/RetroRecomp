@@ -1115,6 +1115,11 @@ STRINGS = {
         'aucun programme de cette disquette ne peut être lancé (c’est souvent la face B ou la disquette de données d’un jeu : convertis la face A). Si tu connais la commande, écris-la dans un fichier texte à côté de la disquette, du même nom, qui finit par .start.txt.'),
     'cpc_start_unknown': ('the start program could not be chosen: write it, for example RUN"NAME, in a text file beside the disk, named like the disk and ending in .start.txt, then convert again. Programs: {log}',
         'impossible de choisir le programme de démarrage : écris-le, par exemple RUN"NOM, dans un fichier texte à côté de la disquette, du même nom, qui finit par .start.txt, puis relance la conversion. Programmes : {log}'),
+    # Another machine's IPF (atarist.AMIGA_IPF_SENTENCE, FOREIGN_IPF_SENTENCE), translated at display time.
+    'ipf_amiga_why': ('is an Amiga disk image, not an Atari ST one. Amiga games are converted from WHDLoad installs (.lha), not from disk images.',
+        'est une disquette Amiga, pas Atari ST. Les jeux Amiga se convertissent à partir des installations WHDLoad (.lha), pas d’images de disquettes.'),
+    'ipf_foreign_why': ('is a disk image for another machine, not the Atari ST: {log}.',
+        'est une disquette d’une autre machine, pas de l’Atari ST : {log}.'),
     'amiga_several_slaves': ("holds several WHDLoad slaves ({log}): one install per archive is expected.",
         "contient plusieurs slaves WHDLoad ({log}) : une seule installation par archive est attendue."),
     'pce_supergrafx_why': ('is a SuperGrafx game: the SuperGrafx is not supported yet, only PC Engine and TurboGrafx-16 cards are.',
@@ -1422,6 +1427,8 @@ STRINGS = {
     'unrecognized': ('Unknown console · skipped', 'Console inconnue · ignorée'),
     'amiga_several_games': ('Several games · not converted', 'Plusieurs jeux · non converti'),
     'pce_supergrafx': ('SuperGrafx · not supported', 'SuperGrafx · non pris en charge'),
+    'ipf_amiga': ('Amiga disk · not converted', 'Disquette Amiga · non convertie'),
+    'ipf_foreign': ('Not an Atari ST disk', 'Pas une disquette Atari ST'),
     'skipped': ('Different console · skipped', 'Autre console · ignorée'),
     'created': ('Ready', 'Créé'),
     'existing': ('Already generated', 'Déjà généré'),
@@ -1810,7 +1817,7 @@ LOG_PATTERNS = [
 ]
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
-LOG_SENTENCES = ('scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
+LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
                  'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line

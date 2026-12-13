@@ -305,7 +305,7 @@ identical, the index moved by 19,456 bytes, launch check passed).
 
 A game whose cover is not found (or with covers switched off) takes **its machine's icon**; with the preference
 `machine_icon_always` every game takes it, whatever its cover. Retro-Recomp's own icon is used only when neither can be
-had: offline with nothing cached, or a machine the set has no icon for (Philips CD-i and Sega System 18 so far).
+had: offline with nothing cached, or a machine the set has no icon for yet.
 
 The icons are the public set [retro-machines-icons](https://github.com/ArthurReboulSalze/retro-machines-icons) (MIT, by
 Retro-Recomp's author). `retrorecomp/machine_icons.py` pins one commit and the SHA-256 of one PNG a machine: a file is
