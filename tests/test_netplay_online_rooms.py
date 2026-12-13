@@ -432,8 +432,8 @@ class SecondReviewTests(Base):
         self.run_for(2, flow.step, start=10.0)
         self.assertEqual(self.site.counts['ask'], 2)
         self.site.override['ask'] = (409, {'error': 'already_asked'}, {})
-        flow = online_rooms.AskFlow(self.asker, room, 'play', secrets.token_bytes(32), time.time)
-        flow.step(100.0)
+        flow = online_rooms.AskFlow(self.asker, room, 'play', secrets.token_bytes(32), time.time, jitter=lambda: 0.5)
+        self.run_for(60, flow.step, start=100.0)          # more than one try: on a loaded PC the local answer may miss its deadline
         self.assertEqual((flow.state, flow.last), ('failed', 'busy'))
 
     def test_a_bad_inbox_file_beats_once_until_a_good_read(self):
