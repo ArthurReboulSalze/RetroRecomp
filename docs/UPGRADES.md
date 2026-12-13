@@ -216,6 +216,12 @@ Two controllers that did not answer in players' reports of 13 December 2026:
 The refusal of a cartridge above 4 MiB with its own chip is now translated (#189). **What moves:** the Mega Drive's game and
 host stamps (and the 32X's).
 
+## Game Boy and Game Boy Color: a scanline wait that stopped a build (next release)
+
+Some cartridges stopped with « use of undeclared label »: the shortcut over a « wait for a scanline » loop jumped to an instruction
+translated elsewhere. The shortcut is now left out in that case only (player report #232, `gameboy_runtime.py`). A game that built
+before builds the same code. **What moves:** the Game Boy's and Game Boy Color's game stamps.
+
 ## Nintendo 64: the quick state keeps the picture on screen (next release)
 
 A game drawing fewer pictures than the display repeats them; a freshly loaded process had none to repeat, so the first frame after F9
