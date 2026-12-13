@@ -2226,5 +2226,13 @@
   "runtime:msx": {
     "F2  Flicker reduction": "F2  Меньше мерцания",
     "Sprite flicker reduction: %s": "Меньше мерцания спрайтов: %s"
+  },
+  "runtime:cdi": {
+    "Mouse captured (middle click releases it)": "Мышь захвачена (средняя кнопка освобождает)",
+    "Mouse released (click to take it back)": "Мышь освобождена (щелчок вернёт её)",
+    "Mouse/arrows: pointer; buttons S/D": "Мышь/стрелки: указатель; кнопки S/D",
+    "Middle click releases the mouse": "Средняя кнопка освобождает мышь",
+    "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 прыжок, 2 закрыть дверь",
+    "Up: lift. Shut every door to clear a floor": "Вверх: лифт. Закройте все двери"
   }
 }

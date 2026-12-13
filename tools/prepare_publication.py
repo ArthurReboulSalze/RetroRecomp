@@ -189,7 +189,7 @@ tools/build_languages.py tests/test_languages.py
 retrorecomp/resources.py native/embedded_resources.h
 docs/LANGUAGES.md
 docs/QUALITY_REVIEW.md
-native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
+native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/cdi.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
 native/runtime_i18n.h native/runtime_catalog.inc
 assets/locales/fr.json assets/locales/it.json assets/locales/es.json assets/locales/de.json
 assets/locales/zh.json assets/locales/ja.json assets/locales/ru.json

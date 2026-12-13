@@ -2226,5 +2226,13 @@
   "runtime:msx": {
     "F2  Flicker reduction": "F2  Weniger Flackern",
     "Sprite flicker reduction: %s": "Weniger Sprite-Flackern: %s"
+  },
+  "runtime:cdi": {
+    "Mouse captured (middle click releases it)": "Maus gefangen (mittlere Taste gibt sie frei)",
+    "Mouse released (click to take it back)": "Maus frei (Klick fängt sie wieder)",
+    "Mouse/arrows: pointer; buttons S/D": "Maus/Pfeile: Zeiger; Tasten S/D",
+    "Middle click releases the mouse": "Mittlere Taste: Maus freigeben",
+    "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 springt, 2 schließt eine Tür",
+    "Up: lift. Shut every door to clear a floor": "Hoch: Aufzug. Alle Türen schließen"
   }
 }

@@ -2226,5 +2226,13 @@
   "runtime:msx": {
     "F2  Flicker reduction": "F2  Riduci sfarfallio",
     "Sprite flicker reduction: %s": "Riduci sfarfallio: %s"
+  },
+  "runtime:cdi": {
+    "Mouse captured (middle click releases it)": "Mouse catturato (clic centrale per liberarlo)",
+    "Mouse released (click to take it back)": "Mouse liberato (clic per riprenderlo)",
+    "Mouse/arrows: pointer; buttons S/D": "Mouse/frecce: puntatore; tasti S/D",
+    "Middle click releases the mouse": "Clic centrale: libera il mouse",
+    "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 salta, 2 chiude una porta",
+    "Up: lift. Shut every door to clear a floor": "Su: ascensore. Chiudi tutte le porte"
   }
 }

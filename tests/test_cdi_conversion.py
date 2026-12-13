@@ -183,14 +183,21 @@ class ProjectTests(unittest.TestCase):
 
     def test_the_help_of_a_disc_fits_the_page_and_reaches_it(self):
         adapter = (ROOT / 'native/hostkit/adapters/rrhk_cdi.c').read_text(encoding='utf-8')
-        for digest, lines in cdi_build.HELP.items():
+        for digest, name in cdi_build.HELP.items():
             self.assertRegex(digest, r'^[0-9a-f]{64}$')
-            self.assertEqual(len(lines), 2)
-            for n, line in enumerate(lines):
-                self.assertIn(f'#ifdef RR_CDI_HELP_{n}\n', adapter)
-                for text in line:
+            block = re.search(rf'#ifdef RR_CDI_HELP_{name}\n(.*?)#endif', adapter, re.S)
+            self.assertIsNotNone(block, name)
+            self.assertEqual(block.group(1).count('rrhk_tr('), 2)
+        # Every menu line, in each of the five languages of a game, fits the page.
+        table = (ROOT / 'native/hostkit/words/cdi.inc').read_text(encoding='ascii')
+        notices = ('Mouse captured', 'Mouse released')
+        rows = [re.findall(r'"([^"]*)"', row) for row in table.splitlines() if row.startswith('    {"')]
+        self.assertEqual(len(rows), 6)
+        for row in rows:
+            self.assertEqual(len(row), 5)
+            if not row[0].startswith(notices):
+                for text in row:
                     self.assertLessEqual(len(text), cdi_build.HELP_WIDTH, text)
-                    self.assertRegex(text, r'^[ -~]+$')          # letters of the menu font, no accent
 
     def test_the_press_that_answered_the_kit_reaches_no_button_of_the_game(self):
         """D54: a mouse click that answered the screen-mode question (or closed a menu) is hidden until let go

@@ -19,11 +19,10 @@ STEPS = 'g'           # folder of the generated files
 # Two lines of the F1 page for a disc whose controls a player cannot guess, in English and French (rrhk_tr), keyed by the disc's digest; reviewed. The
 # letters are the font's (no accent), at most 45 to a line (the page's width in its 5-unit cells).
 HELP_WIDTH = 45
+# Discs with help lines of their own, by the disc's SHA-256: the name picks the lines written in rrhk_cdi.c (words in runtime:cdi).
 HELP = {
     # Hotel Mario (France): button 1 jumps, button 2 shuts a door, up takes a lift; a floor is cleared when every door is shut (MobyGames, The Cutting Room Floor).
-    '2a136cb148adf1409752398a2b1ab877c076f4fe499c28d853d52ca592a6a8e1': (
-        ('Hotel Mario: 1 jumps, 2 shuts a door', 'Hotel Mario : 1 saute, 2 ferme une porte'),
-        ('Up: lift. Shut every door to clear a floor', 'Haut : ascenseur. Ferme toutes les portes'))}
+    '2a136cb148adf1409752398a2b1ab877c076f4fe499c28d853d52ca592a6a8e1': 'HOTEL_MARIO'}
 # Files of native/ a CD-i game is built from beside the host kit (hostkit.stage), the machine (cdi_engine.stage) and the recorder (feedback.stage).
 GAME_FILES = ('cdi_machine/cdi_game.c', 'cdi_machine/cdi_host.h', *disc_pack.FILES, 'cart_save.c', 'cart_save.h', 'console16_state.c',
               'console16_state.h', 'console16_video.h', 'platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h',
@@ -112,7 +111,7 @@ def prepare_game(project: Path, item, rom, *, title: str, pal: bool, checkout: P
     embed_resources(project, {103: project / 'player.rom', 203: project / 'notices.txt', 205: project / 'export-identity.bin'})
     _write(project / STEPS / 'cdi_game.h', '#pragma once\n'
            f'#define RR_CDI_TITLE {json.dumps(title)}\n#define RR_CDI_VERSION {json.dumps(__version__)}\n#define RR_CDI_PAL {int(pal)}\n'
-           + ''.join(f'#define RR_CDI_HELP_{n} {json.dumps(english)}, {json.dumps(french)}\n' for n, (english, french) in enumerate(HELP.get(item.sha256, ()))))
+           + (f'#define RR_CDI_HELP_{HELP[item.sha256]}\n' if item.sha256 in HELP else ''))
     _write(project / 'retro16_state_config.h', state_config(item.sha256, title, rom.sha256, pal))
     _write(project / 'CMakeLists.txt', game_cmake())
     stage(project, 'cdi', item.sha256)

@@ -2226,5 +2226,13 @@
   "runtime:msx": {
     "F2  Flicker reduction": "F2  ちらつき軽減",
     "Sprite flicker reduction: %s": "スプライトのちらつき軽減: %s"
+  },
+  "runtime:cdi": {
+    "Mouse captured (middle click releases it)": "マウスをキャプチャしました（中クリックで解除）",
+    "Mouse released (click to take it back)": "マウスを解除しました（クリックで戻す）",
+    "Mouse/arrows: pointer; buttons S/D": "マウス／矢印：ポインター、ボタン S/D",
+    "Middle click releases the mouse": "中クリックでマウスを解除",
+    "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario：1 でジャンプ、2 でドアを閉める",
+    "Up: lift. Shut every door to clear a floor": "上：エレベーター。全部のドアを閉める"
   }
 }

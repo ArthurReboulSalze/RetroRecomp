@@ -2226,5 +2226,13 @@
   "runtime:msx": {
     "F2  Flicker reduction": "F2  减少闪烁",
     "Sprite flicker reduction: %s": "减少精灵闪烁: %s"
+  },
+  "runtime:cdi": {
+    "Mouse captured (middle click releases it)": "已捕获鼠标（单击中键释放）",
+    "Mouse released (click to take it back)": "已释放鼠标（单击即可收回）",
+    "Mouse/arrows: pointer; buttons S/D": "鼠标/方向键：指针；按钮 S/D",
+    "Middle click releases the mouse": "单击中键释放鼠标",
+    "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario：1 跳跃，2 关门",
+    "Up: lift. Shut every door to clear a floor": "上：电梯。关上所有的门即过关"
   }
 }
