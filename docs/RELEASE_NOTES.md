@@ -8,7 +8,6 @@ covers stay where they are.
 
 ### Eleven new machines, each with multiplayer
 
-<!-- PENDING spec/s32x-flip: the 32X counts among the eleven and has its line below. Once its exit is merged, only this comment goes. -->
 - **Philips CD-i** ([CDI.md](CDI.md)): discs as a CHD, or a CUE sheet with its BIN files, with your own player ROM (CD-i 220 F2 or CD-i 200). Not converted:
   discs that need the Digital Video cartridge, CD-i Ready, Video CD and plain ISO dumps.
 - **Mega-CD / Sega CD** ([MEGACD.md](MEGACD.md)): discs of every zone as a CHD, a CUE sheet with its BIN files, or an ISO, with your own BIOS of the disc's zone. A
