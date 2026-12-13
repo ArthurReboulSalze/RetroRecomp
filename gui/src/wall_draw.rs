@@ -946,6 +946,8 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     }
     if game.status == "fallback" {
         facts.push(ui.tr("front_end_fallback"));
+    } else if game.status == "chip" {
+        facts.push(ui.tr("front_end_chip"));
     }
     facts.push(ui.strings.f("front_end_sorted", &[("order", order.into())]));
     if let Some((done, total, _)) = wall.searching {
