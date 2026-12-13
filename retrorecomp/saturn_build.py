@@ -80,7 +80,7 @@ def host_cmake(host: Path) -> str:
         f'  set(RR_HOST "{host.as_posix()}")',
         '  if(WIN32)', '    enable_language(RC)', '  endif()',
         '  find_package(SDL2 CONFIG REQUIRED)',
-        f'  target_sources(saturn-bios PRIVATE {sources})',
+        f'  target_sources(saturn-bios PRIVATE {sources} ${{RR_SATURN_FUNCTION_PARTS}})',
         '  if(WIN32)', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/content.rc")',
         '    target_link_libraries(saturn-bios PRIVATE shell32 user32 gdi32)',
         '    target_link_options(saturn-bios PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)',

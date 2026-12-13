@@ -15,6 +15,7 @@ A staged copy is named after everything that makes it (`identity()`), so it is m
 from __future__ import annotations
 
 import hashlib
+import inspect
 import io
 import os
 import shutil
@@ -23,6 +24,7 @@ import tarfile
 from pathlib import Path
 
 from .paths import ROOT
+from .saturn_split import split_functions
 
 # The engine's commit our patches apply to.
 ENGINE_COMMIT = '41a0fde992de04996928890b653ded23bf1f0d58'
@@ -55,6 +57,14 @@ ADAPTATIONS = (
          "               '-DSATURNLLR_DISC=direct', '-DSATURNLLR_BOOT=direct', *args.rr_configure,\n"
          "               '-DRR_SATURN_engine_COMMIT='+args.rr_engine_id, '-DRR_SATURN_source_COMMIT='+digest(args.title_root/'title.json'),\n"
          "               '-DRR_SATURN_ui_COMMIT=none']\n"),
+        # A large generated module is compiled in pieces, side by side (saturn_split); the title's CMake file adds them to the game.
+        ("def main():\n", inspect.getsource(split_functions) + "\ndef main():\n"),
+        ("    modules=[]\n    evidence=", "    modules=[]\n    parts=[]\n    evidence="),
+        ("        modules.append(symbol+'='+output.as_posix())\n",
+         "        pieces=split_functions(output,symbol)\n        modules.append(symbol+'='+pieces[0].as_posix())\n"
+         "        parts+=[piece.as_posix() for piece in pieces[1:]]\n"),
+        ("    function_values={'SATURNLLR_FUNCTION_MODULES':';'.join(modules)}\n",
+         "    function_values={'SATURNLLR_FUNCTION_MODULES':';'.join(modules),'RR_SATURN_FUNCTION_PARTS':';'.join(parts)}\n"),
         # No byte-code cache in the staged engine.
         ("        command=[sys.executable,'-I',ENGINE/'tools/function-inputs.py',",
          "        command=[sys.executable,'-I','-B',ENGINE/'tools/function-inputs.py',"),
