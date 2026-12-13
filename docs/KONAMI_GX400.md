@@ -200,7 +200,7 @@ pictures, sound and counts unchanged). `salamand` left no record: nothing of it 
 * **Native code:** the figures of section 4, on the routes played. The interpreter fallback is counted per processor in each report.
 * **CPU fidelity:** native steps against our own interpreted reference, equal frame by frame on those routes. No independent oracle for the whole board.
 * **Hardware fidelity:** not validated. Agreement with MAME on eleven sets within the limits of section 3 (the play route of `hcrash` parts from it), no comparison with a board.
-* **Gameplay validation:** the owner played Salamander on 7 December 2026 and reported no fault: an impression, not a measure, and one game.
+* **Gameplay validation:** the owner played Salamander on 7 December 2026 and Gradius on 13 December 2026, and reported no fault: an impression, not a measure, and two games.
 * **Physical latency:** not measured.
 
 ## 7. In the project

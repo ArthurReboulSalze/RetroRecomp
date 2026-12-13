@@ -96,9 +96,8 @@ nothing from play (the F12 row stays OFF), and what a conversion learns comes fr
 [Amstrad CPC](AMSTRAD_CPC.md).
 
 The **Mega-CD** profile (`megacd`, supported from 13 December 2026) identifies a disc (CHD, CUE, ISO) by the
-`SEGADISCSYSTEM` of its first sector, after the PC Engine CD, reads its zone from the security code and its BIOS from the zone. Only a developer can start a
-conversion. It exports to `Games/Mega-CD`. Its path sections are `m68k/megacd`, `m68k-sub/megacd-sub` (the CD unit's 68000) and `z80/megacd-sound` (sources `disc` and
-`bios`), path order 31. It has no gameplay feedback kind yet. See [Mega-CD](MEGACD.md).
+`SEGADISCSYSTEM` of its first sector, after the PC Engine CD, reads its zone from the security code and its BIOS from the zone. It exports to `Games/Mega-CD`. Its path sections are `m68k/megacd`, `m68k-sub/megacd-sub` (the CD unit's 68000) and `z80/megacd-sound` (sources `disc` and
+`bios`), path order 31. Its gameplay feedback kinds are its own, 5 to 7 (the BIOS, a 68000 instruction in RAM, the Z80). See [Mega-CD](MEGACD.md).
 
 The **Konami 68000** profile (`konami`, supported from 13 December 2026) identifies the MAME and FBNeo
 romset ZIPs of the Teenage Mutant Ninja Turtles family of boards, of X-Men and of Run and Gun by the CRC of their program ROMs, after the Capcom boards and before the Neo Geo.
@@ -109,15 +108,15 @@ The **Konami GX400** profile (`gx400`, supported from 13 December 2026) identifi
 of boards by the CRC of their program ROMs, at the identification order 21. It exports to `Games/Konami GX400`. Its path sections are `m68k/gx400` and `z80/gx400-sound`
 (sources `maincpu` and `audiocpu`), path order 36; its quick states have the number 16. The profile is `retrorecomp/systems/konami_gx400.py`; see [Konami GX400](KONAMI_GX400.md).
 
-The **Philips CD-i** profile (`cdi`, experimental and developer-only from 2 December 2026, in development) identifies a `.chd`, `.cue` or `.iso` by
+The **Philips CD-i** profile (`cdi`, supported from 13 December 2026) identifies a `.chd`, `.cue` or `.iso` by
 the CD-i label of its sector 16, after every other machine of the path stage (order 69), and refuses a disc whose sub-headers are lost and a
-CD-i Bridge disc with their reason. Its conversion loop exists and `available` stays false, so no installation lists it; its quick states are
+CD-i Bridge disc with their reason. It exports to `Games/Philips CD-i`; its quick states are
 the 16-bit family's, machine number 7. Its CPU is the `scc68070`, a name of its own: no file of the 68000
 family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and it declares no gameplay feedback kind.
 The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 
 The **Sega System 16** and **Sega System 18** profiles (`sys16`, `sys18`, supported from 13 December 2026) identify the MAME and FBNeo
-romset ZIPs of their catalogues by the CRC of their program ROMs, never by name. They convert for development only, by the shared arcade loop (report shape `arcade_conversion`,
+romset ZIPs of their catalogues by the CRC of their program ROMs, never by name. They are converted by the shared arcade loop (report shape `arcade_conversion`,
 host-kit adapter `rrhk_arcade.c`). Their CPUs are the 68000 (main) and the sound Z80; their path sections are `m68k/sys16` and `z80/sys16-sound` (path order 28), `m68k/sys18` and
 `z80/sys18-sound` (29). Their gameplay feedback kinds are the arcade player's, 14 to 16, as those of every board on that player (the two Konami profiles, the System 24 and 32, the X Board and
 the Y Board): one record format, `native/arcade_player/arcade_hints.h`. The profiles are in `retrorecomp/systems/sega_system16.py`; see [Sega System 16 and 18](SEGA_SYSTEM16.md).
@@ -136,20 +135,20 @@ Its CPUs are the 68000 (main), the master and the slave SH-2 (`sub`, `sub2`) and
 `z80/s32x-sound` (path order 31), and it declares no gameplay feedback kind: it waits for the lead's reservation. The profile is
 `retrorecomp/systems/sega_32x.py`; see [Sega 32X](SEGA_32X.md).
 
-The **Sega X Board** profile (`xboard`, experimental and developer-only from 2 December 2026, in development) identifies the MAME and FBNeo romset ZIPs of
+The **Sega X Board** profile (`xboard`, supported from 13 December 2026) identifies the MAME and FBNeo romset ZIPs of
 the single-board X Board games (23 sets of the 43 its catalogue lists: the catalogue is adapted from MAME's driver and holds no ROM byte and no key) by
-the CRC and size of their program ROMs, never by name, and refuses them with « in development »; its identification order is 24, between the two Capcom
-boards. It converts nothing yet. Its CPUs are the main and the sub 68000 and the sound Z80; its path section is `m68k/xboard` (path order 33) and is
+the CRC and size of their program ROMs, never by name; its identification order is 24, between the two Capcom
+boards. 22 of them convert: Last Survivor is refused, for its knob. Its CPUs are the main and the sub 68000 and the sound Z80; its path section is `m68k/xboard` (path order 33) and is
 not shared. The profile is `retrorecomp/systems/sega_xboard.py`; see [Sega X Board](SEGA_XBOARD.md).
 
-The **Sega Y Board** profile (`yboard`, experimental and developer-only from 2 December 2026, in development) identifies the MAME and FBNeo romset ZIPs of
-the Y Board games (20 sets of the 21 its catalogue lists) the same way, at the identification order 23, and refuses them with « in development ». Its CPUs are
+The **Sega Y Board** profile (`yboard`, supported from 13 December 2026) identifies the MAME and FBNeo romset ZIPs of
+the Y Board games (20 sets of the 21 its catalogue lists) the same way, at the identification order 23. Its CPUs are
 the main 68000, X and Y (`sub` and `sub2`) and the sound Z80; its path section is `m68k/yboard` (path order 34) and is not shared. The profile is
 `retrorecomp/systems/sega_yboard.py`; see [Sega Y Board](SEGA_YBOARD.md).
 
-The **Sega System 24** profile (`sys24`, experimental and developer-only from 2 December 2026, in development) identifies the MAME romset ZIPs of the System 24
-games (26 sets of the 27 its catalogue lists) by the CRC of their main program, disk and ROM board, at the identification order 22, and refuses them with « in
-development ». Development conversions exist. Its CPUs are two 68000; its path section is `m68k/sys24` (path order 35) and is not shared. The profile is
+The **Sega System 24** profile (`sys24`, supported from 13 December 2026) identifies the MAME romset ZIPs of the System 24
+games (26 sets of the 27 its catalogue lists) by the CRC of their main program, disk and ROM board, at the identification order 22. 24 of
+them convert: the two mahjong games are refused, for their panel. Its CPUs are two 68000; its path section is `m68k/sys24` (path order 35) and is not shared. The profile is
 `retrorecomp/systems/sega_system24.py`; see [Sega System 24](SEGA_SYSTEM24.md).
 
 The batch queue scans mixed folders recursively and routes recognized games to

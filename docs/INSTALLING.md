@@ -66,6 +66,7 @@ machine's page gives the accepted images.
 | [ColecoVision](COLECOVISION.md) | your BIOS |
 | [PC Engine CD](PC_ENGINE_CD.md) | your Super System Card 3.0 (USA or Japan) |
 | [Philips CD-i](CDI.md) | your player ROM (CD-i 220 F2 or CD-i 200) |
+| [Mega-CD](MEGACD.md) | your BIOS of the disc's zone (USA, Europe or Japan); for a Japanese disc, a Mega-CD 2 BIOS (2.00 or later) |
 | [Sharp X68000](X68000.md) | your IPL ROM and your font ROM |
 | [Capcom CPS-1](CPS1.md) | nothing, except for its 18 QSound boards (CPS-1.5): your QSound DSP ROM |
 | [Capcom CPS-2](CPS2.md) | your QSound DSP ROM, and a romset that holds its key file |
@@ -82,7 +83,7 @@ These machines work without a file of yours, and take your own as an option:
 | [ZX Spectrum](ZX_SPECTRUM.md) and [Amstrad CPC](AMSTRAD_CPC.md) | the system ROMs | the converter fetches them once, under Amstrad's permission |
 
 The other supported machines need no firmware. An encrypted arcade set (CPS-2, and some of Sega's boards) must hold its key file, which is part of the
-romset.
+romset. Six Konami games need their EEPROM file too, which recent romsets hold ([which ones](KONAMI.md#9-what-supported-means-here)).
 
 ### Finding firmware in a folder
 
@@ -90,9 +91,10 @@ romset.
 the folder you choose and its subfolders once and proposes, machine by machine
 and option by option, the files that fill the firmware paths: the Neo Geo BIOS
 archive, the QSound DSP ROM (CPS-1.5 and CPS-2), the Game Boy Advance BIOS, the
-PlayStation BIOS, the Amiga 500 and Amiga 1200 Kickstarts, the Atari ST TOS, the
-X68000 IPL and font ROM, and the MSX, MSX2 and MSX2+ BIOS files (with the MSX2+
-sub-ROM, disk ROM, MSX-MUSIC BIOS and kanji ROM).
+PlayStation BIOS, the Mega-CD BIOS of each zone, the CD-i player ROM, the PC Engine CD
+System Card, the ColecoVision BIOS, the Amiga 500 and Amiga 1200 Kickstarts, the Atari ST
+TOS, the X68000 IPL and font ROM, the ZX Spectrum and Amstrad CPC system ROMs, and the MSX,
+MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and kanji ROM).
 
 - A file is recognised by its content, with the check the converter already
   makes when it converts (hashes, sizes, headers), never by its name: a renamed
@@ -100,7 +102,7 @@ sub-ROM, disk ROM, MSX-MUSIC BIOS and kanji ROM).
   conversion checks sizes only, the search knows the public digests of the IPL
   and font ROM images. C-BIOS and OpenBIOS are not proposed (the converter brings
   its own).
-- The PlayStation, Amiga and Atari ST options receive the folder that holds the
+- The PlayStation, Mega-CD, Amiga and Atari ST options receive the folder that holds the
   images: the converter picks the one each game needs there.
 - Nothing changes before you confirm. Each line has a checkbox; a path you
   already set is shown and left unticked, and where several different files fit
