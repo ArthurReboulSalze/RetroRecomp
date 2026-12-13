@@ -93,9 +93,10 @@ fn preview() {
              ("credits-least", 1060, 530, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
              ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
-             ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false)];
+             ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
+             ("signed-long", 1060, 530, 1.0, false)];
     if language != "en" {
-        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "board"
+        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "board"
                                           | "wall" | "wall-least" | "wall-icons"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
@@ -151,6 +152,11 @@ fn preview() {
         ui.visible = false;
         if name.starts_with("mp-") {
             multiplayer(&mut ui, name);
+        }
+        if name == "signed-bare" {
+            ui.player.frame = None;
+        } else if name == "signed-long" {
+            ui.player.name = "Commandant Pixel de la Mer Noire".into(); // 32 characters, the site's limit
         }
         ui.wall.open = name.starts_with("wall");
         if ui.wall.open {
@@ -418,7 +424,7 @@ fn rom_folders(modelled: bool) -> Json {
 /// A signed-in player with a band, a sparkling name, a badge and a pin.
 fn signed_in(ui: &mut Ui) {
     let view = Json::parse(r##"{"available":true,"signed":true,"email":"player@example.org","name":"ΔƦԵɧƯԄ","chosen":true,
-        "title":{"en":"Cartridge archaeologist","fr":"Archéologue de la cartouche"},"rank":12,"total":48210,"pending":3,"coins":1250,
+        "title":{"en":"Cartridge archaeologist","fr":"Archéologue de la cartouche","de":"Archäologe der Spielmodule","ru":"Археолог картриджей"},"rank":12,"total":48210,"pending":3,"coins":1250,
         "looks":{"name_style":{"style":"sparkle","colors":["#f2c94c","#fff6d5"]},"header_theme":{"theme":"night"},
                  "badges":[{"id":"sms","label":"SMS","color":"#e04040"}],"top":["sms"],
                  "pin":{"pixels":[".aa.","abba","abba",".aa."],"palette":{"a":"#f2c94c","b":"#ffffff"}}}}"##).unwrap();

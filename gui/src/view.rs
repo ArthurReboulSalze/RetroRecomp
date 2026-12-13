@@ -1169,7 +1169,7 @@ mod tests {
         let mut u = ui();
         u.player.available = true;
         u.player.signed = true;
-        u.player.name = if long { "A player whose pseudonym is rather long".into() } else { "Arthur".into() };
+        u.player.name = if long { "A player whose name is very long".into() } else { "Arthur".into() };
         u.player.title = Json::parse(r#"{"id":"t","name":{"en":"Interpreter engineer of the very long title"}}"#).unwrap();
         u.player.total = 204_100;
         u.player.rank = Some(7);
@@ -1211,8 +1211,8 @@ mod tests {
     }
 
     #[test]
-    fn the_account_corner_holds_the_small_values_left_of_the_name_and_a_portrait_as_high_as_the_header() {
-        // Arthur, 13 Dec 2026: the numbers leave the lines under the name for small values at its left, and the portrait grows
+    fn the_account_corner_is_one_group_the_name_large_against_the_portrait_and_the_small_values_left_of_it() {
+        // Arthur, 13 Dec 2026: the portrait with air around it, the name the first thing read, the values small at its left
         let mut text = text();
         for (long, framed, scale, size) in [(false, false, 1.0, (1100, 800)), (true, true, 1.0, (1060, 530)), (true, false, 2.0, (2120, 1060)),
                                             (false, true, 2.0, (2200, 1600))] {
@@ -1226,7 +1226,10 @@ mod tests {
             let title = corner.title.as_ref().expect("a title").1;
             assert_eq!(corner.numbers.len(), 4, "points, rank, coins and what waits at {size:?}");
             let side = if framed { crate::looks::frame_side(0.65, corner.portrait.w).unwrap() } else { corner.portrait.w };
-            assert!(side <= l.header.h && side * 10 >= l.header.h * 8, "the portrait fills the header: {side} of {}", l.header.h);
+            assert!(side * 10 >= l.header.h * 6 && side * 10 <= l.header.h * 8, "the portrait has air around it: {side} of {}", l.header.h);
+            assert!(corner.name.right() == title.right(), "the name and the title end together");
+            let badge = corner.badge.expect("a badge");
+            assert!(badge.y >= corner.name.bottom() && badge.right() < corner.pin.expect("a pin").x, "the badge is off the name and off the pin");
             assert!(title.y >= corner.name.bottom() && corner.notes.iter().all(|(_, rect)| rect.y >= title.bottom()), "no line over another");
             for pair in corner.numbers.windows(2) {
                 assert!(pair[0].2.right() < pair[1].2.x && pair[0].2.y == pair[1].2.y, "the values stand side by side");

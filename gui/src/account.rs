@@ -15,14 +15,13 @@ use crate::view::Target;
 /// The shop's header bands wait for new pictures (Arthur, 13 December 2026): the header stays plain. Their drawing and the site's
 /// data stay, `true` brings them back.
 const HEADER_BANDS: bool = false;
-/// What the portrait, or its frame, leaves above and under it in the header.
-const PORTRAIT_MARGIN: f32 = 3.0;
-/// The name and the title never grow wider than this (the Tk corner's 270 px).
-const IDENTITY_WIDTH: f32 = 270.0;
-/// Nor the notes than this, which are sentences.
-const NOTE_WIDTH: f32 = 400.0;
-/// The numbers give way, the last first, before the name has less than this.
-const IDENTITY_LEAST: f32 = 150.0;
+/// The portrait's side in the band: with its shop frame, and alone (a bare disc looks larger than the same room framed).
+const FRAMED: f32 = 56.0;
+const BARE: f32 = 50.0;
+/// The name takes the largest of these sizes (points) that fits whole: it is the first thing read there.
+const NAME_SIZES: [f32; 7] = [17.0, 15.5, 14.0, 13.0, 12.0, 11.0, 10.0];
+/// The name, the title with its badge, and the notes never grow wider than this.
+const IDENTITY_WIDTH: f32 = 340.0;
 
 #[derive(Default)]
 pub struct Player {
@@ -163,7 +162,11 @@ pub struct Corner {
     pub portrait: Rect,
     /// The name's line (its click target), the title's and each note's: text, box.
     pub name: Rect,
+    pub name_size: f32,
     pub title: Option<(String, Rect)>,
+    /// The console badge and the pin, on the title's line, left of it.
+    pub badge: Option<Rect>,
+    pub pin: Option<Rect>,
     pub notes: Vec<(String, Rect)>,
     /// The small values left of them: the value, its word, the box of both.
     pub numbers: Vec<(String, String, Rect)>,
@@ -177,8 +180,8 @@ pub fn button_style(s: Scale) -> Style {
     Style::ui(s.pt(9.0))
 }
 
-fn name_style(s: Scale) -> Style {
-    Style::bold(s.pt(10.0))
+fn badge_style(s: Scale) -> Style {
+    Style::bold(s.pt(7.0))
 }
 
 fn small(s: Scale) -> Style {
@@ -186,18 +189,18 @@ fn small(s: Scale) -> Style {
 }
 
 fn value_style(s: Scale) -> Style {
-    Style::bold(s.pt(10.0))
+    Style::bold(s.pt(8.0))
 }
 
 fn word_style(s: Scale) -> Style {
-    Style::ui(s.pt(7.0))
+    Style::ui(s.pt(6.5))
 }
 
 impl Corner {
     /// Everything left of the portrait: the lines' boxes and the values'.
     fn words(&self) -> impl Iterator<Item = Rect> + '_ {
         std::iter::once(self.name).chain(self.title.iter().map(|(_, rect)| *rect)).chain(self.notes.iter().map(|(_, rect)| *rect))
-            .chain(self.numbers.iter().map(|(_, _, rect)| *rect))
+            .chain(self.badge).chain(self.pin).chain(self.numbers.iter().map(|(_, _, rect)| *rect))
     }
 
     /// Where the corner begins: the tagline stops before it.
@@ -206,18 +209,18 @@ impl Corner {
     }
 }
 
-/// The portrait's diameter: it fills the header's height, with its shop frame when it has one. Returns it and the room the frame's ring takes on each side.
-fn portrait_size(header: Rect, s: Scale, hole: Option<f64>) -> (i32, i32) {
-    let full = header.h - 2 * s.px(PORTRAIT_MARGIN);
+/// The portrait's diameter, its shop frame (when it has one) taking FRAMED, and the room the frame's ring takes on each side.
+fn portrait_size(s: Scale, hole: Option<f64>) -> (i32, i32) {
+    let full = s.px(FRAMED);
     let framed = hole.and_then(|hole| {
         (s.px(16.0)..=full).rev().find_map(|size| crate::looks::frame_side(hole, size).filter(|side| *side <= full).map(|side| (size, (side - size) / 2)))
     });
-    framed.unwrap_or((full, 0))
+    framed.unwrap_or((s.px(BARE), 0))
 }
 
-/// The corner's parts, right to left from the divider: the two buttons, the portrait as high as the header, the identity (the
-/// badge and the name, the pin and the title), then the small values (points, rank, coins, what waits; Arthur, 13 Dec 2026).
-/// `left` is where the wordmark's tagline ends: the lines never reach it.
+/// The corner's parts, right to left from the divider: the two buttons, the portrait, then, against it and right-aligned, the
+/// name, the line of the badge, the pin and the title, and the notes; left of them the small values (Arthur, 13 Dec 2026).
+/// `left` is where the wordmark's tagline ends: nothing reaches it.
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, left: i32) -> Corner {
     let mut corner = Corner::default();
     let style = button_style(s);
@@ -232,14 +235,17 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     let right = divider - s.px(16.0);
     corner.board = Rect::new(right - button_w, top, button_w, button_h);
     corner.sign = Rect::new(right - button_w, top + button_h + s.px(4.0), button_w, button_h);
-    let (size, ring) = portrait_size(header, s, player.frame.as_ref().filter(|_| player.signed).map(|(_, hold)| hold.hole));
+    let (size, ring) = portrait_size(s, player.frame.as_ref().filter(|_| player.signed).map(|(_, hold)| hold.hole));
     let account = corner.board.x - s.px(12.0) - ring;
     corner.portrait = Rect::new(account - size, header.y + (header.h - size) / 2, size, size);
-    let text_right = corner.portrait.x - s.px(12.0) - ring;
+    let text_right = corner.portrait.x - s.px(8.0) - ring;
     let room = (text_right - left - s.px(16.0)).max(0);
-    // the small values, as many as leave the name its room
+    let name = player.shown_name(ui);
+    let name_font = |size: f32| Style::bold(s.pt(size));
+    let least_name = text.width(&name, name_font(NAME_SIZES[NAME_SIZES.len() - 1]));
+    // the small values, as many as leave the name whole at its smallest
     let (value_font, word_font) = (value_style(s), word_style(s));
-    let (cell_gap, apart) = (s.px(17.0), s.px(22.0));
+    let (cell_gap, apart) = (s.px(11.0), s.px(18.0));
     let mut numbers: Vec<(String, String, i32)> = player.numbers(ui).into_iter().map(|(value, word)| {
         let width = text.width(&value, value_font).max(text.width(&word, word_font));
         (value, word, width)
@@ -247,56 +253,59 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     let numbers_width = |numbers: &[(String, String, i32)]| {
         if numbers.is_empty() { 0 } else { numbers.iter().map(|(_, _, width)| width + cell_gap).sum::<i32>() - cell_gap + apart }
     };
-    while !numbers.is_empty() && room - numbers_width(&numbers) < s.px(IDENTITY_LEAST) {
+    while !numbers.is_empty() && room - numbers_width(&numbers) < least_name.min(s.px(IDENTITY_WIDTH)) {
         numbers.pop();
     }
-    let free = (room - numbers_width(&numbers)).max(0);
-    let (room, note_room) = (free.min(s.px(IDENTITY_WIDTH)), free.min(s.px(NOTE_WIDTH)));
-    let name = player.shown_name(ui);
+    let room = (room - numbers_width(&numbers)).clamp(0, s.px(IDENTITY_WIDTH));
+    corner.name_size = NAME_SIZES.into_iter().find(|size| text.width(&name, name_font(*size)) <= room).unwrap_or(NAME_SIZES[NAME_SIZES.len() - 1]);
+    let name_font = name_font(corner.name_size);
     let title = if player.signed { title_in(&player.title, &ui.language) } else { String::new() };
     let looks = if player.signed { player.looks.clone() } else { Looks::default() };
-    let badge_style = Style::bold(s.pt(7.0));
-    let badges = if looks.badges.is_empty() { 0 } else { crate::looks::badges_width(text, &looks.badges, badge_style, s.0) + s.px(6.0) };
-    let pin = if looks.pin.is_some() { s.px(PIN_SIZE) + s.px(4.0) } else { 0 };
-    // the decorations left of the name and of the title (the pin goes beside the name when there is no title)
-    let name_offset = badges + if title.is_empty() { pin } else { 0 };
-    let title_offset = if title.is_empty() { 0 } else { pin };
-    let mut lines: Vec<(String, Style, i32)> = vec![(name, name_style(s), name_offset)];
-    let titled = !title.is_empty();
-    if titled {
-        lines.push((title, small(s), title_offset));
-    }
-    let first_note = lines.len();
-    lines.extend(player.notes(ui).iter().flat_map(|note| note.split(char::from(10))).map(|note| (note.to_string(), small(s), 0)));
-    let mut shown: Vec<(String, i32, Style, i32)> = lines.into_iter().enumerate().map(|(index, (line, style, offset))| {
-        let line = text.elide(&line, (if index < first_note { room } else { note_room } - offset).max(0), style);
-        let width = text.width(&line, style);
-        (line, width, style, offset)
-    }).collect();
+    let small_font = small(s);
+    // the second line, right to left: the title, the pin, the badge, whose « 1 » overhangs its corner
+    let badges = if looks.badges.is_empty() { 0 } else { crate::looks::badges_width(text, &looks.badges, badge_style(s), s.0) };
+    let pin = if looks.pin.is_some() { s.px(PIN_SIZE) } else { 0 };
+    let spaces = (s.px(5.0), s.px(11.0)); // after the pin, after the badge
+    let beside = pin + badges + if pin > 0 { spaces.0 } else { 0 } + if badges > 0 { spaces.1 } else { 0 };
+    let title = text.elide(&title, (room - beside).max(0), small_font);
+    let second = !title.is_empty() || pin > 0 || badges > 0;
+    let mut notes: Vec<String> = player.notes(ui).iter().flat_map(|note| note.split(char::from(10))).map(|note| text.elide(note, room, small_font)).collect();
     // the header holds so many lines: the last notes go first
-    let gap = s.px(3.0);
-    let tall = |shown: &[(String, i32, Style, i32)], text: &mut Text| {
-        shown.iter().map(|(_, _, style, _)| text.line_height(*style)).sum::<i32>() + (shown.len() as i32 - 1) * gap
-    };
-    while shown.len() > first_note.max(1) && tall(&shown, text) > header.h - 2 * s.px(2.0) {
-        shown.pop();
+    let (name_h, line_h, gap) = (text.line_height(name_font), text.line_height(small_font), s.px(3.0));
+    let second_h = if second { line_h.max(pin) + gap } else { 0 };
+    let tall = |notes: usize| name_h + second_h + notes as i32 * (line_h + gap);
+    while !notes.is_empty() && tall(notes.len()) > header.h - 2 * s.px(2.0) {
+        notes.pop();
     }
-    // the common left edge: the widest line with its decoration, the block standing on the portrait's side
-    let x0 = text_right - shown.iter().map(|(_, width, _, offset)| width + offset).max().unwrap_or(0);
-    let mut y = header.y + ((header.h - tall(&shown, text)) / 2).max(s.px(2.0));
-    for (index, (line, width, style, offset)) in shown.into_iter().enumerate() {
-        let rect = Rect::new(x0 + offset, y, width, text.line_height(style));
-        y += rect.h + gap;
-        if index == 0 {
-            corner.name = rect;
-        } else if index == 1 && titled {
-            corner.title = Some((line, rect));
-        } else {
-            corner.notes.push((line, rect));
+    let mut y = header.y + (header.h - tall(notes.len())) / 2;
+    let name_w = text.width(&name, name_font).min(room);
+    corner.name = Rect::new(text_right - name_w, y, name_w, name_h);
+    y += name_h + gap;
+    if second {
+        let (h, mut x) = (second_h - gap, text_right);
+        if !title.is_empty() {
+            let width = text.width(&title, small_font);
+            x -= width;
+            corner.title = Some((title, Rect::new(x, y + (h - line_h) / 2, width, line_h)));
         }
+        if pin > 0 {
+            x -= pin + if x < text_right { spaces.0 } else { 0 };
+            corner.pin = Some(Rect::new(x, y + (h - pin) / 2, pin, pin));
+        }
+        if badges > 0 {
+            // alone on its line it keeps the room of its « 1 »
+            x -= badges + spaces.1;
+            corner.badge = Some(Rect::new(x, y, badges, h));
+        }
+        y += second_h;
+    }
+    for note in notes {
+        let width = text.width(&note, small_font);
+        corner.notes.push((note, Rect::new(text_right - width, y, width, line_h)));
+        y += line_h + gap;
     }
     let cell_h = text.line_height(value_font) + text.line_height(word_font);
-    let mut x = x0 - numbers_width(&numbers);
+    let mut x = corner.left().min(corner.name.x) - numbers_width(&numbers);
     for (value, word, width) in numbers {
         corner.numbers.push((value, word, Rect::new(x, header.y + (header.h - cell_h) / 2, width, cell_h)));
         x += width + cell_gap;
@@ -385,30 +394,19 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: 
         let (cx, cy) = corner.portrait.centre();
         p.c.image(image, cx - image.width as i32 / 2, cy - image.height as i32 / 2);
     }
-    // the name, in its style; the badge left of it
-    let style = name_style(p.s);
+    // the name, in its style; the badge, the pin and the title under it
+    let style = Style::bold(p.s.pt(corner.name_size));
     let name = p.text.elide(&shown_name, corner.name.w.max(1), style);
     let looks = if player.signed { player.looks.clone() } else { Looks::default() };
     draw_name(p.c, p.text, &name, corner.name.x, corner.name.y, style, text_ink, &looks, phase);
-    let badge_style = Style::bold(p.s.pt(7.0));
-    let mut badge_left = None;
-    if !looks.badges.is_empty() {
-        let width = crate::looks::badges_width(p.text, &looks.badges, badge_style, p.s.0);
-        let x = corner.name.x - p.px(6.0) - width;
-        draw_badges(p, x, corner.name.y + corner.name.h / 2, &looks.badges, &looks.top, badge_style);
-        badge_left = Some(x);
+    if let Some(rect) = corner.badge {
+        draw_badges(p, rect.x, rect.y + rect.h / 2, &looks.badges, &looks.top, badge_style(p.s));
     }
     if let Some((title, rect)) = &corner.title {
         p.text.draw(p.c, title, rect.x, rect.y, small(p.s), gold);
     }
-    if let Some(pin) = &looks.pin {
-        // beside the title; beside the name without one, left of the badge
-        let pin_size = p.px(PIN_SIZE);
-        let (right, middle) = match &corner.title {
-            Some((_, rect)) => (rect.x, rect.y + rect.h / 2),
-            None => (badge_left.unwrap_or(corner.name.x), corner.name.y + corner.name.h / 2),
-        };
-        draw_pin(p.c, right - p.px(4.0) - pin_size, middle - pin_size / 2, pin, p.s.0);
+    if let (Some(pin), Some(rect)) = (&looks.pin, corner.pin) {
+        draw_pin(p.c, rect.x, rect.y, pin, p.s.0);
     }
     for (line, rect) in &corner.notes {
         p.text.draw(p.c, line, rect.x, rect.y, small(p.s), muted);
@@ -417,7 +415,7 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), phase: f32, p: 
     let (value_font, word_font) = (value_style(p.s), word_style(p.s));
     let value_h = p.text.line_height(value_font);
     for (index, (value, word, rect)) in corner.numbers.iter().enumerate() {
-        p.text_centred(Rect::new(rect.x, rect.y, rect.w, value_h), value, value_font, gold);
+        p.text_centred(Rect::new(rect.x, rect.y, rect.w, value_h), value, value_font, text_ink);
         p.text_centred(Rect::new(rect.x, rect.y + value_h, rect.w, rect.h - value_h), word, word_font, muted);
         if index > 0 {
             let previous = corner.numbers[index - 1].2.right();
