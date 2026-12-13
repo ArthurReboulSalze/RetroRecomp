@@ -12,13 +12,6 @@ This page keeps the rules, the current release and the one before it, and still 
 the same anchors).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
-## Sega 32X: serial saves, the four-player adapter, the time of the start, longer play (next release)
-
-The machine is in development; only a developer's own exports exist. The serial memory of NBA Jam Tournament Edition and NFL Quarterback Club is saved beside the game; Shadow Squadron starts in 60 Hz;
-a quick state keeps the four-player adapter; the start adds up the cartridge as the machine's does, which unblocked Motocross Championship; a conversion plays its way through the menus, then, from the standard level on,
-a short pseudo-random route of the exact dump.
-**What moves:** the 32X's game stamp only. Its exports are converted again, and its earlier quick states are refused with a message. No other machine's file changes.
-
 ## Atari ST: an Amiga IPF is no longer taken for an ST game (next release)
 
 Every `.ipf` was taken as an Atari ST disk, so an Amiga image was converted as an ST game and stopped in the reference runs. The converter
@@ -283,6 +276,13 @@ differed and Blast Corps, Banjo-Kazooie and Donkey Kong 64 were refused although
 holds the picture (format `RRN64QS6`; a state of an earlier version is refused cleanly, the cartridge save is not touched). A state that
 fails the check now names what differs, or says the game stopped answering, instead of « list index out of range ». The Nintendo 64 game
 and host stamps move; no other machine's.
+
+## Sega 32X: serial saves, the four-player adapter, the time of the start, longer play (next release)
+
+The machine is in development; only a developer's own exports exist. The serial memory of NBA Jam Tournament Edition and NFL Quarterback Club is saved beside the game; Shadow Squadron starts in 60 Hz;
+a quick state keeps the four-player adapter; the start adds up the cartridge as the machine's does, which unblocked Motocross Championship; a conversion plays its way through the menus, then, from the standard level on,
+a short pseudo-random route of the exact dump.
+**What moves:** the 32X's game stamp only. Its exports are converted again, and its earlier quick states are refused with a message. No other machine's file changes.
 
 ## Sega System 32 leaves the experimental status (next release)
 
