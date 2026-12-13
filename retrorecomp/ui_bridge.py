@@ -637,6 +637,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr)
         if self.hand(line, keys) is None:
             return []
+        if getattr(self, 'batch_started', None) is not None:      # the run's usual time now covers these rows too
+            self.batch_estimate = self.rows_estimate([key for key in dict.fromkeys(self.active) if key in self.items], first_use=False)
         self.log(self.tr('queue_joined', count=len(keys)))
         return keys
 
