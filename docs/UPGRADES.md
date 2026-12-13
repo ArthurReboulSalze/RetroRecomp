@@ -9773,3 +9773,8 @@ pins on a synthetic input.
   `gameboy_host.py` / `gameboy_runtime.py` do.
 - `tests/test_compilation_inputs.py` checks the classification of every
   machine's shell and entry.
+
+## Sega System 24, X Board and Y Board: supported (next release)
+
+The three Sega boards leave the experimental tier and are offered to players. No earlier export of them was published. A game built from a development branch is converted again:
+a held direction now crosses the widest sticks and wheels in 16 frames (Galaxy Force 2, Thunder Blade, G-LOC R360, GP Rider), and a resting pad stick no longer hides the D-pad.

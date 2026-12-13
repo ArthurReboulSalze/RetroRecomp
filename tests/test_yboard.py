@@ -12,7 +12,6 @@ import zlib
 
 from retrorecomp import arcade_game, sega_cabinets, xboard_catalogue, yboard, yboard_board, yboard_catalogue
 from retrorecomp.paths import ASSETS
-from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.sega_yboard import SEGA_YBOARD
 from tools import build_yboard_catalogue as builder
 
@@ -149,15 +148,15 @@ class RomsetTests(unittest.TestCase):
         found = yboard.read_set(self.zip('renamed', ['a1', 'a2', 'gfx']), GAMES)
         self.assertEqual((found.set_name, found.system_id, found.supported, found.title), ('alpha', 'yboard', True, 'Alpha (World, Rev A)'))
 
-    def test_the_profile_refuses_with_a_sentence_and_leaves_other_archives(self):
+    def test_the_profile_takes_its_own_romsets_and_leaves_other_archives(self):
         with patch.object(yboard_catalogue, 'games', lambda: GAMES):
-            self.assertIsNone(SEGA_YBOARD.identify_path(self.zip('alpha', ['a1', 'a2', 'gfx']), '.zip', None))      # nothing is announced to a player
-            with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-                SEGA_YBOARD.identify_path(self.zip('alpha', ['a1', 'a2', 'gfx']), '.zip', 'yboard')
+            alpha = self.zip('alpha', ['a1', 'a2', 'gfx'])
+            self.assertIs(SEGA_YBOARD.identify_path(alpha, '.zip', None), SEGA_YBOARD)
+            self.assertIs(SEGA_YBOARD.identify_path(alpha, '.zip', 'yboard'), SEGA_YBOARD)
+            self.assertIsNone(SEGA_YBOARD.identify_path(alpha, '.zip', 'cps1'))
             self.assertIsNone(SEGA_YBOARD.identify_path(self.zip('other', ['gfx']), '.zip', None))
-        self.assertTrue(SEGA_YBOARD.developer_only)
-        self.assertFalse(SEGA_YBOARD.available())
-
+        self.assertFalse(SEGA_YBOARD.developer_only)
+        self.assertTrue(SEGA_YBOARD.available())
 
 class ChipTests(unittest.TestCase):
     def test_the_sprites_and_the_rotation(self):

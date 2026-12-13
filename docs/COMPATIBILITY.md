@@ -364,15 +364,12 @@ The **Sega System 24** profile (`sys24`) is supported ([limits](SEGA_SYSTEM24.md
 games, except the two mahjong sets. An encrypted set needs the key file of the player's own romset, never supplied, and a floppy game its disk image. Code a route
 never reached is interpreted and counted. Hardware fidelity and physical latency are unmeasured.
 
-The **Sega X Board** profile (`xboard`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_XBOARD.md)): it
-recognises the MAME and FBNeo romsets of the single-board X Board games by the CRC of their program ROMs and refuses them with that reason; only development
-runs convert a few plain sets, without a window. Encrypted sets need the key file of the player's own romset, never supplied. Twin cabinets, bootlegs and link play are outside it. No game is claimed to run;
-native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
+The **Sega X Board** profile (`xboard`) is supported ([limits](SEGA_XBOARD.md#6-what-supported-means-here)): it converts the MAME and FBNeo romsets of the single-board
+X Board games. An encrypted set needs the key file of the player's own romset, never supplied. Twin GP Rider, Last Survivor, bootlegs and link play are outside it.
+Code a route never reached is interpreted and counted. Hardware fidelity and physical latency are unmeasured.
 
-The **Sega Y Board** profile (`yboard`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_YBOARD.md)): it
-recognises the MAME and FBNeo romsets of the Y Board games by the CRC of their program ROMs and refuses them with that reason; only development
-conversions exist. The link version of Power Drift is outside it. No game is claimed to run well; hardware fidelity, gameplay validation and physical
-latency are unmeasured.
+The **Sega Y Board** profile (`yboard`) is supported ([limits](SEGA_YBOARD.md#what-supported-means-here)): it converts the MAME and FBNeo romsets of the Y Board games,
+except the link version of Power Drift. Code a route never reached is interpreted and counted. Hardware fidelity and physical latency are unmeasured.
 
 ## Local game regression set
 

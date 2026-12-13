@@ -100,10 +100,12 @@ DECLINED = {
     # native instruction (same routes, same hashes, 0 interpreted either way) and saves the second learning pass (Ys Book I & II 2,144 s to 1,629 s, The Addams
     # Family 2,158 s to 1,710 s), and no path format can carry it yet: a disc's code runs from the CD RAM, which the PC Engine's records (offsets in the card)
     # do not name, and its bytes cannot travel (QUALIFICATION.md, "PC Engine CD, the exit"), with G16 `-`.
+    # Sega X Board and Y Board (13 December 2026): every set converts in one pass with 0 interpreted, the whole program being translated at once, so a received
+    # path would add no native instruction and save no pass (QUALIFICATION.md, "Sega X Board and Sega Y Board, the exit"), with G16 `-`.
     # Sega System 24: proposed on its measure of 13 December 2026, the owner's to confirm: Hot Rod from an empty library takes a learning pass (the code its disk
     # puts in RAM), a library that was given those records takes one pass: the same 0 interpreted instructions, about 45 s saved of 200 s, once for a floppy
     # game (QUALIFICATION.md, "Sega System 24, the exit"), with G16 `-`.
-    'path_sharing': {'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'sys24'},
+    'path_sharing': {'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'sys24', 'xboard', 'yboard'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to

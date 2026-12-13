@@ -234,6 +234,18 @@
       {"title": "Gain Ground", "set": "gground", "category": "fd1094-disk", "reason": "Floppy game with an FD1094-encrypted second 68000, decrypted at conversion; its key never enters the export", "source": "docs/SEGA_SYSTEM24.md"},
       {"title": "Bonanza Bros.", "set": "bnzabros", "category": "rom-board-and-disk", "reason": "A ROM board beside the disk, a set played to its first level and compared with MAME", "source": "docs/SEGA_SYSTEM24.md"},
       {"title": "Quiz Rouka Ni Tattenasai", "set": "qrouka", "category": "coin-chute-switch", "reason": "Its coin slots follow the chute switch of the cabinet (four players)", "source": "docs/SEGA_SYSTEM24.md"}
+    ],
+    "xboard": [
+      {"title": "After Burner II", "set": "aburner2", "category": "flight-stick-throttle", "reason": "Flight stick with a throttle that comes back to the middle; compared with MAME", "source": "docs/SEGA_XBOARD.md"},
+      {"title": "Super Monaco GP", "set": "smgp", "category": "fd1094-two-sound-boards", "reason": "FD1094-encrypted 68000 and a second sound board; wheel, accelerator and brake", "source": "docs/SEGA_XBOARD.md"},
+      {"title": "A.B. Cop", "set": "abcop", "category": "fd1094-battery-save", "reason": "FD1094 set whose counters stay in the battery-backed memory", "source": "docs/SEGA_XBOARD.md"},
+      {"title": "Line of Fire", "set": "loffire", "category": "light-guns", "reason": "Two analogue guns; its routes need the gun setting", "source": "docs/SEGA_XBOARD.md"}
+    ],
+    "yboard": [
+      {"title": "Galaxy Force 2", "set": "gforce2", "category": "flight-stick-turned-throttle", "reason": "Three 68000; a throttle whose fast end is the low value", "source": "docs/SEGA_YBOARD.md"},
+      {"title": "Power Drift", "set": "pdrift", "category": "wheel-gear-lever", "reason": "Wheel, two pedals and a gear lever that keeps its place; its counters stay in the battery-backed memory", "source": "docs/SEGA_YBOARD.md"},
+      {"title": "G-LOC Air Battle", "set": "gloc", "category": "flight-stick-second-board", "reason": "A second flight cabinet of the board with another stick range", "source": "docs/SEGA_YBOARD.md"},
+      {"title": "Rail Chase", "set": "rchase", "category": "light-guns", "reason": "Two analogue guns", "source": "docs/SEGA_YBOARD.md"}
     ]
   }
 }
