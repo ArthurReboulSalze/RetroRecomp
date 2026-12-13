@@ -84,6 +84,14 @@ def glue(text: str) -> str:
     return replace_counted(text, '    watchdog_check(byte_addr, 1, ', '    rr_s32x_main_busy();\n    watchdog_check(byte_addr, 1, ', count=3, error=lambda what: ConversionError('The Mega Drive runtime moved, the 32X cannot be joined: writes.'))
 
 
+def fibers(text: str) -> str:
+    """Both a save and a load leave the paused stacks the same below what they hold (s32x_md.h)."""
+    anchor = '/* A snapshot may name a fiber only if it is kept (NULL is fine). */\n'
+    return replace_once(text, anchor, 'void rr_s32x_stacks_clean(void)\n{\n    for (unsigned i = 0; i < rr_fiber_kept_count; ++i) {\n        fiber_impl *f = rr_fiber_kept[i];\n        uintptr_t lo;\n'
+                                      '        if (snap_span(f, &lo) != 0) continue;\n        const size_t below = (size_t)(lo - f->stack_lo) < 16384 ? (size_t)(lo - f->stack_lo) : 16384;\n'
+                                      '        FIBER_ASAN_UNPOISON((void *)(lo - below), below);\n        memset((void *)(lo - below), 0, below);\n    }\n}\n' + anchor)
+
+
 def machine(text: str) -> str:
     """The raster driver tells the board each line, and mixes the two pictures."""
     text = replace_once(text, '        rr16_md_gun_line(line);\n', '        rr16_md_gun_line(line);\n        rr_s32x_line_begin((unsigned)line, (unsigned)active_h);\n')
@@ -183,7 +191,7 @@ def cmake(text: str, runs: list[str]) -> str:
                                     'target_include_directories(game PRIVATE sh2core/include sh2core/src)\n' + mark)
 
 
-EDITS = (('native/genesis_bus.c', bus), ('native/glue.c', glue), ('native/m68k_interp.c', interpreter), ('md_cart.inc', cartridge), ('steps/md_step_index.c', step_index),
+EDITS = (('native/genesis_bus.c', bus), ('native/glue.c', glue), ('engine/runner/fiber_compat.c', fibers), ('native/m68k_interp.c', interpreter), ('md_cart.inc', cartridge), ('steps/md_step_index.c', step_index),
          ('native/genesis_machine.c', machine), ('native/genesis_vdp.c', video), ('md_backend.c', backend), ('md_z80_runtime.c', sound_processor),
          ('hostkit/adapters/rrhk_md.c', adapter), ('console16_main.c', probe))
 

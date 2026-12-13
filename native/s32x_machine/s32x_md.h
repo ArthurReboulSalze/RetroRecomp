@@ -34,6 +34,9 @@ void rr_s32x_main_frame(void);
 void rr_s32x_main_busy(void);
 void rr_s32x_main_wake(void);
 
+/* In the staged fiber_compat.c: what the paused processors left below their stacks is cleared. A snapshot holds the slots of their frames that nothing reads: so that a replay fills them as the first run did. */
+void rr_s32x_stacks_clean(void);
+
 /* The PWM of the frame that ended, added to its FM samples (stereo). */
 void rr_s32x_sound(int16_t *fm, size_t frames);
 

@@ -23,6 +23,7 @@ static struct {
     uint32_t since;                                                     /* the clock at that stop: the Z80's bus cycles may move it */
     bool returning, hold;                                               /* running again up to `replay` ops further; then stop there */
     unsigned replay;
+    int32_t passed;                                                     /* instructions of the jumped turns in this frame, not yet in the counts of the process */
 } w68;
 
 static void w68_note(unsigned kind, unsigned clocks)
@@ -40,10 +41,15 @@ static void w68_read(uint32_t a)
     if (w68.count) w68.op[w68.count - 1].access = 1;
 }
 void rr_s32x_main_busy(void) { w68.other = true; }
-/* A frame begins: nothing of the last one is kept, so that a state taken between two frames needs none of this. */
+/* On the host's side, before the first line of a frame and after the last: nothing of one frame is kept for the next, so that a state taken between two needs none of this. The counts of the process go on
+   through a replay: they are added here, and never in the stack of a paused processor, which a snapshot holds. */
 void rr_s32x_main_frame(void)
 {
-    w68.recording = false; w68.tries = w68.rest = 0;
+    g_native_insn_count += (uint64_t)(int64_t)w68.passed;
+    rr_s32x_main_jumped += (uint64_t)(int64_t)w68.passed;
+    w68.passed = 0;
+    w68.recording = false;
+    w68.tries = w68.rest = 0;
 }
 
 /* Nothing this 68000 could notice happens before the next budget is asked for. */
@@ -92,7 +98,7 @@ static void w68_walk(void)
         w68.how = W68_END;
         ++w68.at;
         if (kind != W68_END) continue;
-        ++g_native_insn_count; ++rr_s32x_main_jumped;
+        ++w68.passed;
         s_cycle_budget -= (int32_t)(g_audio_cycle_counter - s_budget_cyc_seen);
         s_budget_cyc_seen = g_audio_cycle_counter;
         if (s_cycle_budget <= 0) { s_watchdog_counter = 0; ++g_chunk_yield_count; if (w68.at == w68.count) w68.at = 0; break; }
@@ -109,7 +115,7 @@ static void w68_wake(void)
     for (unsigned i = 0; i < w68.at; ++i) { done += w68.op[i].clocks; ends += w68.op[i].kind == W68_END; accesses += w68.op[i].access; }
     if (w68.how == W68_IDLE) done += w68.op[w68.at].clocks - w68.left;
     g_audio_cycle_counter -= done; g_cycle_accumulator -= done;
-    g_native_insn_count -= ends; s_insn_watchdog_base -= ends; rr_s32x_main_jumped -= ends;
+    w68.passed -= (int32_t)ends;
     s_watchdog_counter -= accesses; g_hybrid_cycle_counter -= accesses * CYCLES_PER_BUS_ACCESS;
     w68.asleep = w68.recording = false;
     w68.replay = w68.at;

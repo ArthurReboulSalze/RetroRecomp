@@ -521,7 +521,7 @@ void s32x_save(const S32xBoard *b, void *out)
 #define CLEAR(field) memset(&s->cpu[i].field, 0, sizeof s->cpu[i].field);
         CPU_ADDRESSES(CLEAR)
 #undef CLEAR
-        s->cpu[i].native = s->cpu[i].interpreted = s->cpu[i].jumped = s->cpu[i].jump = 0;       /* how it was run is no state */
+        s->cpu[i].native = s->cpu[i].interpreted = s->cpu[i].jumped = s->cpu[i].waits = s->cpu[i].jump = 0;       /* how it was run is no state */
         memset(&s->cpu[i].idle, 0, sizeof s->cpu[i].idle);
         s->cpu[i].fl_addr = SH2C_NO_LINE; s->cpu[i].fl_mask = s->cpu[i].fl_val = s->cpu[i].fl_none = s->cpu[i].fl_set = s->cpu[i].fl_way = 0;
         s->cpu[i].deadline = s->cpu[i].until = s->cpu[i].onchip_next = 0;                     /* looked at again at once: sh2c_after_load */
@@ -546,7 +546,7 @@ void s32x_load(S32xBoard *b, const void *in)
     for (unsigned i = 0; i < 2; ++i) {
 #define KEEP(field) memcpy(&b->cpu[i].field, &live[i].field, sizeof live[i].field);
         CPU_ADDRESSES(KEEP)
-        KEEP(native) KEEP(interpreted) KEEP(jumped) KEEP(jump)
+        KEEP(native) KEEP(interpreted) KEEP(jumped) KEEP(waits) KEEP(jump)
 #undef KEEP
         sh2c_after_load(&b->cpu[i]);
     }

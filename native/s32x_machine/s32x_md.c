@@ -198,6 +198,7 @@ int rr_s32x_row(int line, uint32_t *row, const uint8_t *backdrop, int width)
 /* ---- sound */
 void rr_s32x_sound(int16_t *fm, size_t frames)
 {
+    rr_s32x_main_frame();                                                   /* the frame has run */
     const uint64_t end = clock32(lines_end), start = sounded;
     const uint32_t count = board.samples, period = board.pwm_cycle == 1 ? 0 : (board.pwm_cycle - 1u) & 0xfff;
     /* The chip holds a sample until the next: each is put where its own time is, counted back from the next one to come. */
@@ -284,6 +285,7 @@ size_t rr_s32x_snap_save(void *buffer, size_t capacity)
     const size_t half = rr16_md_snap_save((uint8_t *)buffer + own, capacity - own);
     if (!half) return 0;
     rr_s32x_state_save(buffer);
+    rr_s32x_stacks_clean();
     return own + half;
 }
 bool rr_s32x_snap_load(const void *buffer, size_t size)
@@ -291,6 +293,7 @@ bool rr_s32x_snap_load(const void *buffer, size_t size)
     const size_t own = rr_s32x_state_size();
     if (!buffer || size < own || !rr_s32x_state_valid(buffer) || !rr16_md_snap_load((const uint8_t *)buffer + own, size - own)) return false;
     rr_s32x_state_load(buffer);
+    rr_s32x_stacks_clean();
     return true;
 }
 static uint64_t hash(uint64_t h, const void *data, size_t size)
