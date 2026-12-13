@@ -1229,18 +1229,26 @@ mod tests {
             assert!(side * 10 >= l.header.h * 6 && side * 10 <= l.header.h * 8, "the portrait has air around it: {side} of {}", l.header.h);
             assert!(corner.name.right() == title.right(), "the name and the title end together");
             let badge = corner.badge.expect("a badge");
-            assert!(badge.y >= corner.name.bottom() && badge.right() < corner.pin.expect("a pin").x, "the badge is off the name and off the pin");
+            let gap = corner.name.x - badge.right();
+            assert!(gap >= (6.0 * scale) as i32 && gap <= (8.0 * scale) as i32 && badge.centre().1 == corner.name.centre().1, "the badge against the name: {gap}");
+            assert!(corner.pin.expect("a pin").right() < title.x, "the pin keeps the title's line");
             assert!(title.y >= corner.name.bottom() && corner.notes.iter().all(|(_, rect)| rect.y >= title.bottom()), "no line over another");
-            for pair in corner.numbers.windows(2) {
-                assert!(pair[0].2.right() < pair[1].2.x && pair[0].2.y == pair[1].2.y, "the values stand side by side");
-            }
+            let cells: Vec<(crate::gfx::Rect, crate::gfx::Rect)> = corner.numbers.iter().map(|(_, _, value, word)| (*value, *word)).collect();
+            assert!(cells[0].0.y == cells[1].0.y && cells[2].0.y == cells[3].0.y && cells[2].0.y >= cells[0].0.bottom(), "two by two");
+            assert!(cells[0].0.x == cells[2].0.x && cells[0].1.x == cells[2].1.x && cells[1].1.x == cells[3].1.x && cells[0].1.right() < cells[1].0.x, "in aligned columns");
             let lines = corner.notes.iter().map(|(_, rect)| *rect).chain([corner.name, title]).collect::<Vec<_>>();
             let first = corner.numbers[0].2.x;
-            assert!(lines.iter().all(|rect| rect.x > corner.numbers[3].2.right()), "and left of the name");
+            assert!(lines.iter().chain([&badge]).all(|rect| rect.x > cells[1].1.right()), "and left of the name");
             assert!(first >= l.wordmark_right, "nothing over the wordmark at {size:?}");
             let ring = (side - corner.portrait.w) / 2;
             assert!(lines.iter().all(|rect| rect.right() <= corner.portrait.x - ring && rect.bottom() <= l.header.bottom() && rect.y >= l.header.y));
             assert!(corner.portrait.right() + ring <= corner.board.x, "the frame stays off the buttons");
+            let mut bare = signed_corner(long);
+            bare.player.looks.badges.clear();
+            bare.player.frame = u.player.frame.take();
+            let without = layout(&bare, &mut text, Scale(scale), size).corner;
+            u.player.frame = bare.player.frame.take();
+            assert!(without.badge.is_none() && without.name.right() == corner.name.right(), "without a badge the name keeps its place");
             assert_eq!(hit(&u, &l, corner.numbers[0].2.centre().0, corner.numbers[0].2.centre().1), Some(Target::PlayerLines));
         }
     }
