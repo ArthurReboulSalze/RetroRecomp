@@ -167,6 +167,14 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Nintendo 64: the quick state keeps the picture on screen (next release)
+
+A game drawing fewer pictures than the display repeats them; a freshly loaded process had none to repeat, so the first frame after F9
+differed and Blast Corps, Banjo-Kazooie and Donkey Kong 64 were refused although their memory and CPU continued exactly. The state now
+holds the picture (format `RRN64QS6`; a state of an earlier version is refused cleanly, the cartridge save is not touched). A state that
+fails the check now names what differs, or says the game stopped answering, instead of « list index out of range ». The Nintendo 64 game
+and host stamps move; no other machine's.
+
 ## Sega System 32 leaves the experimental status (next release)
 
 The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a

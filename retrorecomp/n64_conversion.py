@@ -480,7 +480,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         with timings.phase('reference_runs'):
             expected = reference_runs(observe=True)
         if not expected['main']['nonblack_frames']:
-            raise ConversionError('Nintendo 64: the reference run never showed a picture (no Vulkan 1.1 device, or the game did not boot).')
+            gpu = expected['main'].get('gpu')
+            raise ConversionError(f'Nintendo 64: the game showed only a black screen for {count} frames in the emulated machine. It ran on '
+                                  f'{gpu}, so the graphics card is not the cause: this game is not supported yet.' if gpu else
+                                  'Nintendo 64: the reference run never showed a picture (no Vulkan 1.1 device, or the game did not boot).')
         variants = n64_native.read_observations([checks / f'reference-{name}' / 'observations.txt' for name, _, _ in routes])
         fresh_variants = len(variants)
         memory = game_entry(source)
@@ -648,7 +651,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             'final_checks': rows, **delivered.report_fields(), 'liveness': liveness, 'scan_level': level,
             'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'fresh_process_verified': resumed['matches'], 'slots': 1,
                             'compatibility': 'the exact game and build that wrote the state; refused between builds',
-                            'schema': 'RRN64QS5', 'machine': 'n64', 'rom_identity': source.sha256,
+                            'schema': 'RRN64QS6', 'machine': 'n64', 'rom_identity': source.sha256,
                             'validation': {'process': 'fresh', 'compressed_copy': delivered.kind == 'packed', 'saved_at_frame': state_frame,
                                            'continuation_frames': resumed['frames'], 'continuation_matches': resumed['matches'],
                                            'equal_frames': resumed['equal_frames'], 'differing_columns': resumed['differing_columns'],
