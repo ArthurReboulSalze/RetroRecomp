@@ -307,6 +307,18 @@ static uint32_t write_executable(uint32_t a) {
     return p - a;
 }
 
+/* The same executable without the HUNK_ENDs between its hunks (packers leave them out): same layout, same pointers. */
+static void write_executable_without_ends(uint32_t a) {
+    uint32_t p = a;
+    LONG(0x3F3); LONG(0); LONG(3); LONG(0); LONG(2);
+    LONG(2); LONG(1 | 0x40000000u); LONG(2);
+    LONG(0x3E9); LONG(2); LONG(0x4E714E71); LONG(0x00000000);
+    LONG(0x3EC); LONG(1); LONG(1); LONG(4); LONG(0);
+    LONG(0x3EA); LONG(1); LONG(0x00000004);
+    LONG(0x3FC); W(1); W(0); W(0); W(0);
+    LONG(0x3EB); LONG(2); LONG(0x3F2);
+}
+
 static void relocate(void) {
     RrResload r = make(17, 0);
     uint32_t a = 0x40000, regs[16] = {0};
@@ -319,6 +331,12 @@ static void relocate(void) {
     CHECK(get32(a) == 0x4E714E71 && get32(a + 4) == a + 8);
     CHECK(get32(a + 8) == a + 4);
     CHECK(get32(a + 12) == 0 && get32(a + 16) == 0);
+    memset(mem + a, 0xEE, 0x400);
+    write_executable_without_ends(a);
+    regs[8] = a; regs[9] = 0;
+    CHECK(rr_resload_call(&r, 0x50, regs) == RR_RESLOAD_RETURN && regs[0] == 20);
+    CHECK(get32(a + 4) == a + 8 && get32(a + 8) == a + 4 && get32(a + 12) == 0);
+    regs[8] = a; regs[9] = 0;
     /* the data hunk is CHIP: with WHDLTAG_CHIPPTR it goes there, and the tag returns the length used */
     memset(mem + a, 0xEE, 0x400);
     write_executable(a);
