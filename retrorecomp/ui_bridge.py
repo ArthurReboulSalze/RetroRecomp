@@ -41,6 +41,7 @@ from .ui_bridge_multiplayer import MultiplayerServices
 from .ui_bridge_nearby import NearbyServices
 from .ui_bridge_online import OnlineServices
 from .ui_bridge_options import OptionsServices
+from .ui_bridge_roms import RomFolderServices
 
 PROTOCOL = 1
 # What the window draws with at its next start, before this process has answered (gui/src/local.rs): the last hello, kept in
@@ -208,7 +209,7 @@ class Messages:
 
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
-             NearbyServices, ExtrasServices):
+             NearbyServices, ExtrasServices, RomFolderServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     def __init__(self, channel: Channel):

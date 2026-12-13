@@ -252,6 +252,32 @@ def rom_folders(preferences):
     return result
 
 
+def walk_files(root, extensions, cancel=None) -> list:
+    """The files of `root` and its folders with these suffixes: links, the front-ends' artwork folders and depths past 12
+    are left out, at most MAX_GAMES."""
+    root, files = Path(root), []
+    for base, dirs, names in os.walk(root, followlinks=False):
+        if (cancel is not None and cancel.is_set()) or len(files) >= MAX_GAMES:break
+        folder = Path(base)
+        dirs[:] = [d for d in dirs if d.casefold() not in SKIP and not linked(folder/d)]
+        if len(folder.relative_to(root).parts) >= 12:dirs[:] = []
+        files.extend(folder/n for n in names if Path(n).suffix.casefold() in extensions)
+    return files[:MAX_GAMES]
+
+
+def search_folders(preferences, system) -> list:
+    """Where to look for a machine's ROMs: the folder saved in `rom_paths` first, then the folders of the ROM root's mapping
+    (rom_folder_map), each once, those that exist."""
+    from .rom_folder_map import mapped_folders
+    folders = []
+    saved = rom_folders(preferences).get(system)
+    for folder in ([saved] if saved else []) + mapped_folders(preferences, system):
+        if folder.is_dir() and all(os.path.normcase(os.path.abspath(folder)) != os.path.normcase(os.path.abspath(other))
+                                   for other in folders):
+            folders.append(folder)
+    return folders
+
+
 class RomSources:
     def __init__(self, directory=None):
         self.path = (directory or data_directory())/'rom-index.json'
@@ -297,10 +323,22 @@ class RomSources:
         try:return game.identity in self.identities(path, game.system)
         except (OSError, ValueError, KeyError, TypeError, ConversionError):return False
 
+    def candidates(self, preferences, system, cancel) -> list:
+        """The ROM files of a machine's folders (search_folders); in a shared arcade folder, its sets only."""
+        from .rom_folder_map import belongs
+        extensions = {*get_profile(system).extensions, '.zip', '.bin', '.rom', '.sc'}
+        files = []
+        for folder in search_folders(preferences, system):
+            files.extend(path for path in walk_files(folder, extensions, cancel)
+                         if belongs(preferences, system, path, folder))
+        if system == 'x68':
+            # A multi-disk set has its own identity, never one disk's.
+            files = disk_sets(files, self.path.parent / 'x68000-sets').paths
+        return files[:MAX_GAMES]
+
     def resolve(self, games, preferences, *, known=(), cancel=None, progress=lambda title:None):
         """Worker-only: bounded recursive lookup, ZIPs included, no writes to ROMs."""
         cancel = cancel or Event()
-        roots = rom_folders(preferences)
         candidates = {}
         resolved = []
         for game in games:
@@ -313,30 +351,19 @@ class RomSources:
                 direct += [report.get('source_rom', ''), report.get('rom', {}).get('path', '')]
             except (OSError, ValueError, TypeError):pass
             source = next((Path(p) for p in dict.fromkeys(direct) if p and self.matches(p, game)), None)
-            if source is None and game.system in roots:
+            if source is None:
                 if game.system not in candidates:
-                    extensions = {*get_profile(game.system).extensions, '.zip', '.bin', '.rom', '.sc'}
-                    files = []
-                    root = roots[game.system]
-                    for base, dirs, names in os.walk(root, followlinks=False):
-                        if cancel.is_set() or len(files) >= MAX_GAMES:break
-                        folder = Path(base)
-                        dirs[:] = [d for d in dirs if d.casefold() not in SKIP and not linked(folder/d)]
-                        if len(folder.relative_to(root).parts) >= 12:dirs[:] = []
-                        files.extend(folder/n for n in names if Path(n).suffix.casefold() in extensions)
-                    if game.system == 'x68':
-                        # A multi-disk set has its own identity, never one disk's.
-                        files = disk_sets(files, self.path.parent / 'x68000-sets').paths
-                    candidates[game.system] = files[:MAX_GAMES]
-                from .cover_titles import normalized
-                title = normalized(game.title, base=True)
-                ordered = sorted(candidates[game.system], key=lambda p:(
-                    normalized(p.stem, base=True) != title, str(p).casefold()))
-                for path in ordered:
-                    if cancel.is_set():break
-                    if self.matches(path, game):
-                        source = path
-                        break
+                    candidates[game.system] = self.candidates(preferences, game.system, cancel)
+                if candidates[game.system]:
+                    from .cover_titles import normalized
+                    title = normalized(game.title, base=True)
+                    ordered = sorted(candidates[game.system], key=lambda p:(
+                        normalized(p.stem, base=True) != title, str(p).casefold()))
+                    for path in ordered:
+                        if cancel.is_set():break
+                        if self.matches(path, game):
+                            source = path
+                            break
             resolved.append((game, source))
         self.path.parent.mkdir(parents=True, exist_ok=True)
         atomic_json(self.path, {'schema':1, 'files':dict(list(self.records.items())[-MAX_GAMES:])})
