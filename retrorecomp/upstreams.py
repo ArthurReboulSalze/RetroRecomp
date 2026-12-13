@@ -229,8 +229,9 @@ MAME_SYS32 = Upstream(
 # The adapter of the Sega 32X is written here after three projects; no file of them is compiled.
 ARES_S32X = Upstream(
     'ares-s32x', 'ares-emulator/ares', 'master', 'Sega 32X adapter: the registers, the video chip and the PWM our board follows', 'ISC',
-    'nothing is compiled: native/s32x_machine/s32x_board.c follows ares/md/m32x', _py('retrorecomp/s32x_board.py', 'ARES_REVISION'),
-    watch=('ares/md/m32x/vdp.cpp', 'ares/md/m32x/pwm.cpp', 'ares/md/m32x/io-internal.cpp', 'ares/md/m32x/io-external.cpp', 'ares/md/m32x/m32x.cpp'))
+    'nothing is compiled: native/s32x_machine/s32x_board.c follows ares/md/m32x, retrorecomp/s32x.py three facts of mia', _py('retrorecomp/s32x_board.py', 'ARES_REVISION'),
+    watch=('ares/md/m32x/vdp.cpp', 'ares/md/m32x/pwm.cpp', 'ares/md/m32x/io-internal.cpp', 'ares/md/m32x/io-external.cpp', 'ares/md/m32x/m32x.cpp',
+           'mia/medium/mega-32x.cpp'))
 MAME_S32X = Upstream(
     'mame-s32x', 'mamedev/mame', 'master', 'Sega 32X adapter: the data port and the frame buffer\'s byte writes our board follows', 'BSD-3-Clause',
     'nothing is compiled: native/s32x_machine/s32x_board.c follows mega32x.cpp on two points', _py('retrorecomp/s32x_board.py', 'MAME_REVISION'),
