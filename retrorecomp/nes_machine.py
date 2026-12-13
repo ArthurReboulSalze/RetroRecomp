@@ -539,6 +539,33 @@ def _mmc3_dot_cycle(source: str) -> str:
         'if (rr_mmc3_now() - hw_cart.m.a12_low_cycle >= MMC3_A12_FILTER_CYCLES) mmc3_clock_irq();')
 
 
+def _mcacc(source: str) -> str:
+    """MC-ACC (NES 2.0 mapper 4 submapper 3, Acclaim's MMC3): only the interrupt counter differs.
+
+    It counts the falling edges of PPU A12, without the MMC3's low-time filter, through a divide-by-8 pulse counter that
+    a write to $C001 restarts; the scanline counter is clocked on the first of every eight falls (krikzz's measurements,
+    NESdev forum; the same model as Mesen2's). The pulse counter lives in m.latch, which mapper 4 does not use, so the
+    machine state keeps its layout. MC-ACC games stay on the eager PPU clock (nes_ppu_lazy.inc)."""
+    source = replace_once(source,
+        'static void mmc3_ppu_addr(uint16_t vbus)\n{\n',
+        'static void mcacc_ppu_addr(uint16_t vbus)\n'
+        '{\n'
+        '    const uint8_t a12 = (vbus >> 12) & 1;\n'
+        '    if (hw_cart.m.a12 && !a12) {\n'
+        '        if (!hw_cart.m.latch) mmc3_clock_irq();\n'
+        '        hw_cart.m.latch = (hw_cart.m.latch + 1) & 7;\n'
+        '    }\n'
+        '    hw_cart.m.a12 = a12;\n'
+        '}\n'
+        '\n'
+        'static void mmc3_ppu_addr(uint16_t vbus)\n{\n'
+        '    if (hw_cart.mapper == 4 && hw_cart.info.submapper == 3) { mcacc_ppu_addr(vbus); return; }\n')
+    return replace_once(source,
+        '        hw_cart.m.irq_counter = 0;\n        hw_cart.m.irq_reload = 1;\n',
+        '        hw_cart.m.irq_counter = 0;\n        hw_cart.m.irq_reload = 1;\n'
+        '        if (hw_cart.mapper == 4 && hw_cart.info.submapper == 3) hw_cart.m.latch = 0;\n')
+
+
 def _mmc1_ram_bank(source: str) -> str:
     """MMC1: with CHR ROM, the CHR register bits are that ROM's address lines, not the work RAM bank.
 
@@ -656,7 +683,7 @@ static inline void rr_ppu_sync(void) { if (rr_ppu_due) rr_ppu_flush(); }
                     '        if (hue > 13) level = 1;')
                 data = text.encode('utf-8')
             elif name == 'runner/cyc/hw_mapper.c':
-                data = _mmc1_ram_bank(data.decode('utf-8')).encode('utf-8')
+                data = _mcacc(_mmc1_ram_bank(data.decode('utf-8'))).encode('utf-8')
                 if fast_mmc1:
                     data = _mmc1_a12(data.decode('utf-8')).encode('utf-8')
                 if fast_ppu:

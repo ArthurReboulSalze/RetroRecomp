@@ -310,8 +310,11 @@ class NesProfileTests(unittest.TestCase):
 
     def test_pal_header_patch_changes_only_the_timing_refusal(self):
         from retrorecomp.nes_codegen import patched_cart_header
-        original = 'if (c->console || (c->nes2 && c->timing != 0 && c->timing != 2)) return false;'
-        self.assertEqual(patched_cart_header(original), 'if (c->console || (c->nes2 && c->timing == 3)) return false;')
+        refusal = 'if (c->console || (c->nes2 && c->timing != 0 && c->timing != 2)) return false;'
+        fallback = '    default: return c->submapper == 0;'
+        self.assertEqual(patched_cart_header(refusal + '\n' + fallback),
+                         'if (c->console || (c->nes2 && c->timing == 3)) return false;\n'
+                         '    case 4: return c->submapper == 0 || c->submapper == 3;\n' + fallback)
         with self.assertRaises(ConversionError):
             patched_cart_header('a header that no longer has the refusal')
 

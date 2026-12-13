@@ -112,13 +112,16 @@ static uint8_t insn_byte(const Program *p, const Pos *at, uint32_t delta) {
 
 
 def patched_cart_header(source: str) -> str:
-    """`common/nes_cart.h` of the pinned engine, with the PAL NES 2.0 header accepted.
+    """`common/nes_cart.h` of the pinned engine, with the PAL NES 2.0 header and mapper 4 submapper 3 (MC-ACC) accepted.
 
     The pinned `nes_cart_variant_supported` refuses every NES 2.0 header whose timing field is not 0 or 2, so a dump that
     declares PAL (1) failed with "unsupported cartridge metadata" in the compiler and again in the runtime, although the
     converter models PAL itself (RR_NES_PAL). Only Dendy (3) stays refused, as the engine's later revisions do. The compiler's
     staged copy and the machine's copy of the header take this one change."""
-    return replace_once(source, 'c->nes2 && c->timing != 0 && c->timing != 2', 'c->nes2 && c->timing == 3')
+    source = replace_once(source, 'c->nes2 && c->timing != 0 && c->timing != 2', 'c->nes2 && c->timing == 3')
+    # MC-ACC (Acclaim's MMC3) differs in its interrupt counter only; nes_machine.py models it (_mcacc).
+    return replace_once(source, '    default: return c->submapper == 0;',
+                        '    case 4: return c->submapper == 0 || c->submapper == 3;\n    default: return c->submapper == 0;')
 
 
 def prepare_compiler(engine: Path, cmake: str | Path, generator: str, emit) -> Path:
