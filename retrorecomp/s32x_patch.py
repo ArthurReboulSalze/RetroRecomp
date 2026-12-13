@@ -33,6 +33,7 @@ def bus(text: str) -> str:
         else:
             line = f'    {{ unsigned s32x = 0; if (rr_s32x_access(false, a, {size}, &s32x)) return {cast}s32x; }}\n'
         text = text[:at] + line + text[at:]
+    text = replace_once(text, '        gbus_write8(b, a68, val);\n', '        if (a68 >= 0xE00000u) rr_s32x_main_wake();\n        gbus_write8(b, a68, val);\n')
     return '#include "s32x_md.h"\n' + text
 
 
@@ -41,6 +42,7 @@ def interpreter(text: str) -> str:
     text = replace_once(text, '    if (addr < ROM_SIZE)   return g_rom[addr];\n    return 0xFFu;\n',
                            '    { unsigned s32x = 0; if (rr_s32x_peek(addr, 1, &s32x)) return (uint8_t)s32x; }\n    if (addr < ROM_SIZE)   return g_rom[addr];\n    return 0xFFu;\n')
     text = replace_once(text, '    return pc < ROM_SIZE || pc >= 0xE00000u;\n', '    return pc < ROM_SIZE || pc >= 0xE00000u || rr_s32x_place(pc) != UINT32_MAX;\n')
+    text = replace_once(text, 'static void cov_mark(uint32_t pc) {\n', 'static void cov_mark(uint32_t pc) {\n    rr_s32x_main_busy();\n')
     # A step runs at the window's address while its translation carries the cartridge's: the moved copy depends on the step and the address alone, so it is kept.
     text = replace_once(text, 'static const M68KInstr *rr_md_decode_view(', 'static struct { const RrMdNativeStep *op; M68KInstr ins; } rr_s32x_moved[4096];\nstatic const M68KInstr *rr_md_decode_view(')
     text = replace_once(text, '                *scratch=*ins;rr_md_relocate_instruction(scratch,pc);ins=scratch;\n',
@@ -59,6 +61,27 @@ def step_index(text: str) -> str:
     """The steps are keyed by their place in the cartridge, wherever the 68000 runs them."""
     return replace_once(text, '    if(pc>=0x400000u)return NULL;\n    uint32_t offset=rr_md_cart_rom_offset(pc);\n',
                            '    uint32_t offset=rr_md_cart_rom_offset(pc);\n    if(offset==UINT32_MAX)return NULL;\n')
+
+
+def glue(text: str) -> str:
+    """The waits of the 68000 are jumped: s32x_wait68.inc sees each bus cycle, internal clock and end of instruction, and answers the budgets of a program that sleeps."""
+    for old, new in (
+        ('static void interp_drive_mainloop(uint32_t entry_pc) {\n', 'static void w68_head(void);\nstatic bool w68_end(void), w68_runs_again(void), w68_chunk(void);\nstatic void interp_drive_mainloop(uint32_t entry_pc) {\n    uint32_t came = 0;\n'),
+        ('        rr_step_running = RR_MD_STEP_AOT;\n        if(RR_MD_STEP_AOT)rr_md_poll_vdp_irq();\n',
+         '        if (g_cpu.PC < came && came - g_cpu.PC <= 64 && !w68_runs_again()) w68_head();\n        came = g_cpu.PC;\n'
+         '        rr_step_running = RR_MD_STEP_AOT;\n        if(RR_MD_STEP_AOT && !w68_runs_again())rr_md_poll_vdp_irq();\n'),
+        ('        check_cycle_budget();\n        /* NOTE: legacy function-AOT', '        if (!w68_end()) check_cycle_budget();\n        /* NOTE: legacy function-AOT'),
+        ('    /* A sound-CPU checkpoint can run this same scheduler call directly.\n', '    if (w68_chunk()) { s_interleave_active = 0; return; }\n    /* A sound-CPU checkpoint can run this same scheduler call directly.\n'),
+        ('static unsigned rr_cpu_bus_cycles;\n', 'static unsigned rr_cpu_bus_cycles;\nstatic int rr_cpu_bus_locked;\n#include "s32x_wait68.inc"\n'),
+        ('    if(!RR_MD_STEP_AOT || !rr_step_running)return;\n    while(gvdp_dma_blocks_cpu', '    if(!RR_MD_STEP_AOT || !rr_step_running)return;\n    if (w68_again(4)) return;\n    while(gvdp_dma_blocks_cpu'),
+        ('    g_audio_cycle_counter+=4;g_cycle_accumulator+=4;rr_cpu_bus_cycles+=4;\n', '    g_audio_cycle_counter+=4;g_cycle_accumulator+=4;rr_cpu_bus_cycles+=4;\n    w68_note(W68_BUS, 4);\n'),
+        ('    if(!rr_md_prefetch_active())return;\n    while(clocks) {\n', '    if(!rr_md_prefetch_active() || !clocks)return;\n    if (w68_again(clocks)) return;\n    w68_note(W68_IDLE, clocks);\n    clocks = w68_rest_of(clocks);\n    while(clocks) {\n'),
+        ('    return cycles>paid?cycles-paid:0;\n', '    w68_note(W68_END, cycles>paid?cycles-paid:0);\n    return cycles>paid?cycles-paid:0;\n'),
+        ('void rr_md_cpu_iack(unsigned level) {\n', 'void rr_md_cpu_iack(unsigned level) {\n    rr_s32x_main_busy();\n'),
+    ):
+        text = replace_once(text, old, new)
+    text = replace_counted(text, '    watchdog_check(byte_addr, 0, 0);\n', '    watchdog_check(byte_addr, 0, 0);\n    w68_read(byte_addr);\n', count=3, error=lambda what: ConversionError('The Mega Drive runtime moved, the 32X cannot be joined: reads.'))
+    return replace_counted(text, '    watchdog_check(byte_addr, 1, ', '    rr_s32x_main_busy();\n    watchdog_check(byte_addr, 1, ', count=3, error=lambda what: ConversionError('The Mega Drive runtime moved, the 32X cannot be joined: writes.'))
 
 
 def machine(text: str) -> str:
@@ -160,7 +183,7 @@ def cmake(text: str, runs: list[str]) -> str:
                                     'target_include_directories(game PRIVATE sh2core/include sh2core/src)\n' + mark)
 
 
-EDITS = (('native/genesis_bus.c', bus), ('native/m68k_interp.c', interpreter), ('md_cart.inc', cartridge), ('steps/md_step_index.c', step_index),
+EDITS = (('native/genesis_bus.c', bus), ('native/glue.c', glue), ('native/m68k_interp.c', interpreter), ('md_cart.inc', cartridge), ('steps/md_step_index.c', step_index),
          ('native/genesis_machine.c', machine), ('native/genesis_vdp.c', video), ('md_backend.c', backend), ('md_z80_runtime.c', sound_processor),
          ('hostkit/adapters/rrhk_md.c', adapter), ('console16_main.c', probe))
 

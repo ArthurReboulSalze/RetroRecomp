@@ -28,6 +28,7 @@ IMAGE, LENGTH = 0x10000, 0x1000         # where the cartridge holds its SH-2 pro
 PROGRAMS = (0x0600_0400, 0x0600_0800)
 WINDOW = 0x420                          # the 68000's second program: run at $880420
 ROUNDS = 0x1800
+HANDLER, SOUND = 0x600, 0x680           # where the cartridge holds the 68000's vertical interrupt and the Z80's program
 
 
 def _words(*values: int) -> bytes:
@@ -51,15 +52,30 @@ def main_programs() -> tuple[bytes, bytes]:
                     0xD26D, 0x002A, 0x342D, 0x002E, 0xB541, 0xE359,     # ADD.W $2A(A5),D1 ; MOVE.W $2E(A5),D2 ; EOR.W D2,D1 ; ROL.W #1,D1
                     0x0C40, ROUNDS, 0x66E8,                             # CMPI.W #ROUNDS,D0 ; BNE
                     0x3B41, 0x002C,                                     # MOVE.W D1,$2C(A5)
-                    # then the four-player adapter for ever, its twelve steps spread over several frames:
+                    # the Z80's program, then interrupts at the bottom of the picture:
+                    0x4279, 0x00FF, 0x0000, 0x4239, 0x00FF, 0xFF10,     # CLR.W $FF0000 ; CLR.B $FFFF10
+                    0x33FC, 0x0100, 0x00A1, 0x1100, 0x33FC, 0x0100, 0x00A1, 0x1200, 0x0839, 0x0000, 0x00A1, 0x1100, 0x66F6,
+                    0x41F9, 0x0088, SOUND, 0x43F9, 0x00A0, 0x0000, 0x7400 | len(sound_program()) - 1, 0x12D8, 0x51CA, 0xFFFC,
+                    0x33FC, 0x0000, 0x00A1, 0x1200, 0x7420, 0x51CA, 0xFFFE, 0x33FC, 0x0100, 0x00A1, 0x1200, 0x33FC, 0x0000, 0x00A1, 0x1100,
+                    0x33FC, 0x8124, 0x00C0, 0x0004, 0x46FC, 0x2300,     # MOVE.W #$8124,$C00004 ; MOVE #$2300,SR
+                    # then the four-player adapter for ever, its twelve steps spread over several frames, after two waits:
                     0x13FC, 0x0060, 0x00A1, 0x0009,                     # MOVE.B #$60,$A10009: TH and TR are ours
-                    0x13FC, 0x0060, 0x00A1, 0x0003,                     # again: MOVE.B #$60,$A10003: idle
+                    0x3C39, 0x00FF, 0x0000, 0x7800,                     # again: MOVE.W $FF0000,D6 ; MOVEQ #0,D4
+                    0xE14C, 0xBC79, 0x00FF, 0x0000, 0x67F6,             # here: LSL.W #8,D4 ; CMP.W $FF0000,D6 ; BEQ here: until the interrupt has counted
+                    0xD279, 0x00FF, 0x0000, 0x1C39, 0x00FF, 0xFF10,     # ADD.W $FF0000,D1 ; MOVE.B $FFFF10,D6
+                    0xBC39, 0x00FF, 0xFF10, 0x67F8, 0xD206,             # here: CMP.B $FFFF10,D6 ; BEQ here: until the Z80 has ; ADD.B D6,D1
+                    0x13FC, 0x0060, 0x00A1, 0x0003,                     # MOVE.B #$60,$A10003: idle
                     0x13FC, 0x0020, 0x00A1, 0x0003, 0x760B,             # MOVE.B #$20,$A10003 ; MOVEQ #11,D3
                     0x0A39, 0x0020, 0x00A1, 0x0003,                     # step: EORI.B #$20,$A10003
-                    0x3A3C, 0x1000, 0x51CD, 0xFFFE,                     # MOVE.W #$1000,D5 ; DBRA D5,here
+                    0x3A3C, 0x0B6D, 0x4E71, 0x51CD, 0xFFFC,             # MOVE.W #$B6D,D5 ; here: NOP ; DBRA D5,here: it counts, it does not wait
                     0x1839, 0x00A1, 0x0003, 0xD204,                     # MOVE.B $A10003,D4 ; ADD.B D4,D1
-                    0x3B41, 0x002C, 0x51CB, 0xFFE2, 0x60CC, 0x4E75)     # MOVE.W D1,$2C(A5) ; DBRA D3,step ; BRA again
+                    0x3B41, 0x002C, 0x51CB, 0xFFE0, 0x60A2, 0x4E75)     # MOVE.W D1,$2C(A5) ; DBRA D3,step ; BRA again
     return first, second
+
+
+def sound_program() -> bytes:
+    """The Z80's: its window on the top of the 68000's RAM, then a byte there counted up at a pace of its own."""
+    return bytes.fromhex('210060 0609 3601 10fc 2110ff 015503 0b 78 b1 20fb 34 18f5')
 
 
 def sub_program(cpu: int) -> list:
@@ -99,6 +115,9 @@ def cartridge() -> bytes:
     rom[0x1F0:0x200] = b'U'.ljust(16)
     for index in range(47):                                             # the adapter's jump table: every vector stops here
         rom[0x200 + 6 * index:0x206 + 6 * index] = _words(0x4EF9, 0x0088, 0x0200 + 6 * index)
+    rom[0x2AE:0x2B4] = _words(0x4EF9, 0x0088, HANDLER)                  # the one of the vertical interrupt
+    rom[HANDLER:HANDLER + 8] = _words(0x5279, 0x00FF, 0x0000, 0x4E73)   # ADDQ.W #1,$FF0000 ; RTE
+    rom[SOUND:SOUND + len(sound_program())] = sound_program()
     rom[0x3C0:0x3D0] = b'MARS CHECK MODE '
     for index, value in enumerate((0, IMAGE, 0, LENGTH, *PROGRAMS, 0x06000000, 0x06000200)):
         rom[0x3D0 + 4 * index:0x3D4 + 4 * index] = value.to_bytes(4, 'big')
@@ -142,7 +161,7 @@ def differences(one: tuple[dict, list[dict]], other: tuple[dict, list[dict]]) ->
     """What two runs do not have in common, the counts of native and interpreted instructions left out."""
     (a, rows), (b, more) = one, other
     found = [f'frame {i + 1} {key}' for i, (x, y) in enumerate(zip(rows, more, strict=True)) for key in x if key not in ('native', 'interpreted') and x[key] != y[key]]
-    counts = ('native', 'interpreted', 'jumped', 'observed')
+    counts = ('native', 'interpreted', 'jumped', 'main_jumped', 'observed')
     for key, value in a['s32x'].items():
         if isinstance(value, dict):
             found += [f'{key} {name}' for name in value if name not in counts and value[name] != b['s32x'][key][name]]
@@ -191,7 +210,7 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) ->
     wrong = [f'the reference and the native run differ: {item}' for item in differences(reference, native)[:8]]
     plain = probe(game, folder, 'plain', RR_S32X_PLAIN='1')
     wrong += [f'the reference and a native run that jumps no wait differ: {item}' for item in differences(reference, plain)[:8]]
-    if not native[0]['s32x']['slave']['jumped'] or plain[0]['s32x']['slave']['jumped']:
+    if not native[0]['s32x']['main_jumped'] or plain[0]['s32x']['main_jumped'] or not native[0]['s32x']['slave']['jumped'] or plain[0]['s32x']['slave']['jumped']:
         wrong.append('not true: the native run jumps the waits and the plain one does not')
     wrong += [f'a game without native code and the reference differ: {item}' for item in differences(learned, reference)[:8]]
     try:
@@ -237,6 +256,11 @@ DEFECTS = (
     ('a word is written while the other SH-2 waits for it, unseen', 'sh2_runtime.h', 'return !c->peer->idle.parked && sh2c_passed(c);', 'return sh2c_passed(c);'),
     ('a wait is jumped after a pause in which the word may have been written', 'sh2_runtime.c', '|| w->read_in != w->slice', ''),
     ('a quick state forgets the four-player adapter', 's32x_md.c', '    rr_md_tap_live_load((const uint8_t *)in + sizeof(S32xBoard) + sizeof rest);\n', ''),
+    ('the Z80 writes the word a sleeping 68000 waits for, unseen', 'native/genesis_bus.c', 'if (a68 >= 0xE00000u) rr_s32x_main_wake();', ''),
+    ('a 68000 sleeps through the edge of the vertical interrupt', 's32x_wait68.inc', 'return !v->rr_irq.vint_stage && ', 'return '),
+    ('the clocks of the turn a woken 68000 runs again are counted twice', 's32x_wait68.inc', 'g_audio_cycle_counter -= done; ', ''),
+    ('a 68000 loop that counts is taken for a wait', 's32x_wait68.inc', '!memcmp(&g_cpu, &w68.cpu, sizeof g_cpu) && ', ''),
+    ("the Z80's bus cycles do not overlap the internal clocks of a sleeping 68000", 's32x_wait68.inc', '    w68.left -= over;\n', ''),
     ("the 68000's time comes from the engine's 32-bit clock", 's32x_md.c', '    const uint64_t t = clock32(line_start + machine_vdp_phase());', '    extern uint64_t machine_cart_stamp(void); const uint64_t t = clock32(machine_cart_stamp());'),
     ('the SH-2 run at 2/7 of the master clock', 's32x_md.c', 'return master * 3 / 7;', 'return master * 2 / 7;'),
 )

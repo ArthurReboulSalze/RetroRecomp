@@ -23,7 +23,7 @@ from .core import ASSETS, ConversionError, executable_name, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args, target_id
 from .s32x import regions, save_memory
 
-BOARD = ('s32x_board.c', 's32x_board.h', 's32x_md.c', 's32x_md.h')
+BOARD = ('s32x_board.c', 's32x_board.h', 's32x_md.c', 's32x_md.h', 's32x_wait68.inc')
 CHAIN = ('sh2_runtime.c', 'sh2_runtime.h', 'sh2_onchip.c', 'sh2_native_ops.h')
 ENTRY = 0x3F0                           # the 68000 starts behind the module header on every cartridge read
 BUILD_TIMEOUT = 3600

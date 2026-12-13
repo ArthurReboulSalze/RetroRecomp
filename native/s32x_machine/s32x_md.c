@@ -162,8 +162,10 @@ bool rr_s32x_peek(uint32_t address, unsigned size, unsigned *value)
     return true;
 }
 
+bool rr_s32x_jumps(void) { return board.jump; }
 void rr_s32x_line_begin(unsigned line, unsigned height)
 {
+    if (!line) rr_s32x_main_frame();
     const uint64_t start = line_start = lines_end;
     wide = board.aden;
     post(start + RR_MD_MASTER_PER_LINE, (line + 1) % RR_MD_LINES, height);  /* an instruction may end in the next line */
@@ -435,9 +437,9 @@ void rr_s32x_report(FILE *f)
     static const char *const names[2] = {"master", "slave"};
     write_notes();
     fprintf(f, ",\"s32x\":{\"adapter\":%d,\"running\":%d,\"fm\":%d,\"mode\":%u,\"fs\":%u,\"rv\":%d,\"bank\":%u,\"time\":%llu,\"fb_refused\":%llu,\"fifo_lost\":%llu,\"fifo_surplus\":%llu,\"stopped\":%llu,"
-            "\"late_accesses\":%llu,\"late_most\":%llu,\"observed\":%u,\"observed_lost\":%llu,\"pwm_samples\":%llu,\"pwm_changes\":%llu,\"pwm_peak\":%d,\"fm_peak\":%d,\"mix_clipped\":%llu,\"pwm_lost\":%u,\"pwm_hash\":\"%016llx\",\"sdram_hash\":\"%016llx\",\"fb_hash\":\"%016llx\",\"palette_hash\":\"%016llx\",\"ports\":\"",
+            "\"main_jumped\":%llu,\"late_accesses\":%llu,\"late_most\":%llu,\"observed\":%u,\"observed_lost\":%llu,\"pwm_samples\":%llu,\"pwm_changes\":%llu,\"pwm_peak\":%d,\"fm_peak\":%d,\"mix_clipped\":%llu,\"pwm_lost\":%u,\"pwm_hash\":\"%016llx\",\"sdram_hash\":\"%016llx\",\"fb_hash\":\"%016llx\",\"palette_hash\":\"%016llx\",\"ports\":\"",
             board.aden, board.running, board.fm, board.mode, board.fs, board.rv, board.bank, (unsigned long long)board.now, (unsigned long long)board.fb_refused,
-            (unsigned long long)board.fifo_lost, (unsigned long long)board.fifo_surplus, (unsigned long long)board.stopped, (unsigned long long)late, (unsigned long long)late_most, noted, (unsigned long long)notes_lost, (unsigned long long)pwm_samples, (unsigned long long)pwm_changes, pwm_peak, fm_peak, (unsigned long long)clipped, board.samples_lost,
+            (unsigned long long)board.fifo_lost, (unsigned long long)board.fifo_surplus, (unsigned long long)board.stopped, (unsigned long long)rr_s32x_main_jumped, (unsigned long long)late, (unsigned long long)late_most, noted, (unsigned long long)notes_lost, (unsigned long long)pwm_samples, (unsigned long long)pwm_changes, pwm_peak, fm_peak, (unsigned long long)clipped, board.samples_lost,
             (unsigned long long)sound_hash, (unsigned long long)hash(14695981039346656037ull, board.sdram, sizeof board.sdram),
             (unsigned long long)hash(14695981039346656037ull, board.fb, sizeof board.fb), (unsigned long long)hash(14695981039346656037ull, board.palette, sizeof board.palette));
     for (unsigned i = 0; i < 8; ++i) fprintf(f, "%04x", board.comm[i]);

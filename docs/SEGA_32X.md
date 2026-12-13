@@ -96,6 +96,11 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
   **Its clock** is the board's own, in 64 bits: the engine's count of master clocks has 32 and turns over after 80 seconds, which froze Virtua Racing Deluxe until 3 December 2026.
   **Its limit**: the order between a SH-2 and the 68000 follows the time of each bus access of the 68000, to three SH-2 clocks (one of the 68000's); inside one instruction of the 68000 its several accesses have
   the times the Mega Drive's bus model gives them, and two accesses closer than that clock have our order, which a real machine may not have.
+- **The 68000 waits too**, and those waits are jumped (`native/s32x_machine/s32x_wait68.inc`): about two thirds of its instructions on routes of three games, a program that reads a word of its RAM until
+  an interrupt changes it. It must come back to the same branch with the same registers and the same prefetched words, having written nothing and read nothing but main RAM and the cartridge. The machine then sees only its
+  clock: the bus cycles and internal clocks of one turn are noted, and each slice of time the Mega Drive's scheduler gives walks that list with the same stops, without the program. The program is put back
+  where it stands before an interrupt, before the Z80 writes main RAM, and before the last line of a frame, so that no state holds a sleeping 68000. A loop that polls a port of the adapter is run. The same switch,
+  `RR_S32X_PLAIN=1`, runs everything; so do the interpreters and the Precision mode.
 - **The 68000's code** is keyed by its place in the cartridge, since it runs at `$000000`, `$880000` and `$900000`; each native step keeps the guard of its words. The interrupt vectors are read on the bus.
 - **The picture chip** is the Mega Drive's staged text, the address bits of its window and sprite tables included (the fix for Rolling Thunder 2, checked by `tools/megadrive_raster_selftest.py`). A conversion stops
   when that text is not the one expected.

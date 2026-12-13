@@ -10,7 +10,7 @@ from retrorecomp.core import ConversionError
 from retrorecomp.megadrive_video import table_bases
 
 ROOT = Path(__file__).resolve().parents[1]
-BUS = '/* ---- 68K bus */\n' + ''.join(f'{kind} {name}(GenesisBus *b, uint32_t a)\n{{\n    a &= 0xFFFFFFu;\n    body();\n}}\n' for name, _, kind in s32x_patch.BUS)
+BUS = '/* ---- 68K bus */\n' + ''.join(f'{kind} {name}(GenesisBus *b, uint32_t a)\n{{\n    a &= 0xFFFFFFu;\n    body();\n}}\n' for name, _, kind in s32x_patch.BUS) + '        gbus_write8(b, a68, val);\n'
 
 
 def tool():
@@ -32,7 +32,7 @@ class PatchTests(unittest.TestCase):
     def test_a_function_that_moved_stops_the_conversion(self):
         with self.assertRaises((ConversionError, ValueError)):
             s32x_patch.bus(BUS.replace('    a &= 0xFFFFFFu;\n', '', 1))
-        for edit in (s32x_patch.interpreter, s32x_patch.cartridge, s32x_patch.step_index, s32x_patch.machine, s32x_patch.video, s32x_patch.backend):
+        for edit in (s32x_patch.glue, s32x_patch.interpreter, s32x_patch.cartridge, s32x_patch.step_index, s32x_patch.machine, s32x_patch.video, s32x_patch.backend):
             with self.assertRaises(ConversionError, msg=edit.__name__):
                 edit('int nothing_here;\n')
 
