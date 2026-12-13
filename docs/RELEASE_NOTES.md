@@ -35,7 +35,8 @@ read where they were, and the download is still one file.
 - **The log** can be selected, copied and hidden, and every conversion keeps its own.
 - **Covers:** readable titles, a search by the title you type, and your machine's icon for a game with no cover.
 - **The front-end** has « All machines » and, for light-gun games, « Shoot ». It opens where you left it.
-- **The shared base of paths** stays in one file: about 210 MB on the disk instead of 1 GB. A download that is cut goes on where it stopped.
+- **The shared base of paths** stays in one file, about 320 MB today; before, it was unpacked and took much more. A download that is cut goes on where
+  it stopped.
 
 ### Convert a game again without its original
 
@@ -115,8 +116,8 @@ branch's own final count) -->
 - **PC Engine CD:** nine discs stopped because our drive refused what they asked. Two were checked again; the others share the cause.
 - **Amstrad CPC:** start programs that were not found.
 - **Nintendo 64:** Banjo-Kazooie, Blast Corps, Donkey Kong 64 and Wetrix convert.
-- **Mega Drive:** Zombies Ate My Neighbors and the homebrew Bonk's Revenge answer the pad.
-<!-- PENDING spec/md-dnld-start: « Micro Machines Military and Turbo Tournament 96 convert. » -->
+- **Mega Drive:** Zombies Ate My Neighbors and the homebrew Bonk's Revenge answer the pad, and Micro Machines Military and Micro Machines Turbo Tournament
+  96 are no longer refused.
 - **Super Nintendo:** the European Yoshi's Island was refused on its language screen. It should convert now; we could not check that very version.
 - **NES:** the two WWF cartridges convert.
 - **Clearer refusals:** a SuperGrafx game, a data disk or a wrong dump is said so at once.

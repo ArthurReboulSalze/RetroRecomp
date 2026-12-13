@@ -299,7 +299,7 @@ fn game_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect, d
             shown = "everyone".into();
         }
         if crate::mp::SHARINGS.contains(&shown.as_str()) {
-            let mut text = format!("{} : {}", words.t("mp_sharing"), words.t(&format!("mp_sharing_{shown}")));
+            let mut text = words.colon(&words.t("mp_sharing")) + &words.t(&format!("mp_sharing_{shown}"));
             if shown == "per_player" && crate::mp::handheld(words.systems, &machine).1 {
                 text = format!("{text} · {}", words.t("mp_sharing_link"));
             }
@@ -798,7 +798,7 @@ fn chat(k: &mut Kit, mp: &mut Mp, words: &Words, rect: Rect) {
         match &line.name {
             Some(name) => {
                 // the name in gold, the words after it, wrapped at the box's width
-                let head = format!("{name} : ");
+                let head = words.colon(name);
                 let head_w = k.width(&head, name_style);
                 let pieces = k.p.text.wrap(&format!("{head}{}", line.text), room_w, body);
                 let step = k.line(body);
@@ -897,7 +897,7 @@ fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect)
                 k.dot(x + size / 2, y + k.px(3.0) + size / 2, size, if tone == Tone::Muted { pal.muted } else { dot });
                 let tx = x + size + k.px(6.0);
                 let bold = k.bold(9.0);
-                let line_text = format!("{} : {}", words.t("mp_public_address"), public_where(words, room));
+                let line_text = words.colon(&words.t("mp_public_address")) + &public_where(words, room);
                 y += k.para(tx, y, w - size - k.px(6.0), &line_text, bold, pal.text);
                 y += k.para(tx, y, w - size - k.px(6.0), &words.f(key, &[("port", port.into())]), small, dot);
             }
@@ -1030,7 +1030,7 @@ pub fn details(k: &mut Kit, mp: &mut Mp, words: &Words, size: (i32, i32)) {
         let port = room.address.as_ref().map_or(String::new(), |(_, port)| port.to_string());
         let place = if internet { public_where(words, &room) } else { room.address.as_ref().map_or("-".into(), |(a, _)| a.clone()) };
         let label = words.t(if internet { "mp_public_address" } else { "mp_address" });
-        y += k.para(x, y, inner, &format!("{label} : {place}   ·   {} : {port}", words.t("mp_port")), body, pal.text);
+        y += k.para(x, y, inner, &format!("{}{place}   ·   {}{port}", words.colon(&label), words.colon(&words.t("mp_port"))), body, pal.text);
         if internet {
             // typing the address is a fallback: open at once when none was found, else behind a fold
             let missing = room.public.is_none() && !matches!(room.reach.as_deref(), None | Some("probing"));
@@ -1054,7 +1054,7 @@ pub fn details(k: &mut Kit, mp: &mut Mp, words: &Words, size: (i32, i32)) {
         let shown = if mp.code_shown { code.clone() } else { "•".repeat(code.chars().count().min(27)) };
         // the dots in the window's font: the fixed-width one has none
         let style = if mp.code_shown { Style::mono(k.p.s.pt(11.0)) } else { k.ui(11.0) };
-        y += k.para(x, y, inner, &format!("{} : {shown}", words.t("mp_code")), style, pal.text) + k.px(6.0);
+        y += k.para(x, y, inner, &(words.colon(&words.t("mp_code")) + &shown), style, pal.text) + k.px(6.0);
         let toggle = words.t(if mp.code_shown { "mp_hide" } else { "mp_show" });
         let tw = k.button_w(&toggle, Kind::Soft, false);
         k.button(Rect::new(x, y, tw, k.button_h(Kind::Soft)), &toggle, Kind::Soft, Hit::CodeShow, true, None);

@@ -22,8 +22,8 @@ impl Column {
     pub fn caption(self) -> (Option<&'static str>, i32, bool) {
         match self {
             Column::Title => (Some("game"), 350, true),
-            Column::System => (Some("console"), 125, false),
-            Column::Video => (Some("video_timing"), 115, false),
+            Column::System => (Some("console"), 115, false),
+            Column::Video => (Some("video_timing"), 132, false),
             Column::Size => (None, 70, false),
             Column::Cover => (Some("cover"), 100, false),
             Column::Status => (Some("conversion"), 210, true),

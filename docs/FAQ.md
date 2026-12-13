@@ -161,8 +161,9 @@ without an account.
 
 ### Why is the knowledge folder so big?
 
-That's the shared base: the paths of about 6,500 known games. It doesn't come from the game you converted, and
-[it holds no game data](COMPILATION_LIBRARY.md#the-shared-base). Since 1.15.0 it stays in one file of about 210 MB. Before, it took around 1 GB once unpacked.
+That's the shared base: the paths of more than 12,000 known games, and it keeps growing. It doesn't come from the game you converted, and
+[it holds no game data](COMPILATION_LIBRARY.md#the-shared-base). Since 1.15.0 it stays in one file, about 320 MB
+in December 2026. Before, it was unpacked and took much more.
 
 ### The base update fails. Am I blocked?
 

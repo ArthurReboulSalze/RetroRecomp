@@ -8,7 +8,9 @@ Nothing of it is in a game: a game decodes with dr_flac, from the pinned libchdr
 A raw Mode 1 sector holds 304 bytes that follow from its 2,048 bytes of data and its place (native/disc_pack_sector.c). When all the sectors of a block are exactly so, the pack
 keeps their data alone, compressed, and the game makes the rest again as it reads.
 
-libFLAC is built without its processor-specific code and without contracted floating-point operations, so that the frame does not depend on the PC's processor.
+libFLAC is built without its processor-specific code and with strict floating point, and the encoder gives it its own cosf and log, so that the frame depends
+neither on the PC's processor, nor on the compiler, nor on the system: libFLAC's own build lets the compiler reorder the sums (`-fassociative-math`,
+`/fp:fast`), and Windows' cosf and log differ from glibc's in the last bit, so Windows and Linux made different frames.
 """
 from __future__ import annotations
 
@@ -30,11 +32,14 @@ SOURCE = Path('native/disc_pack_encoder/disc_pack_encoder.c')
 FORMAT_LINE = 'RRFLAC 1'
 SOURCES = ('native/disc_pack_sector.c', 'native/disc_pack.h')       # beside it
 BUILD_TIMEOUT = 1800
+# Set on the targets once libFLAC has set its own, so these come last and are the ones that hold.
+FLOATING = ('-ffp-contract=off', '-fno-associative-math', '-fsigned-zeros', '-ftrapping-math', '-fno-reciprocal-math', '-fno-builtin')
 
 
 def _folder() -> Path:
     from .toolchain import suffix
-    key = hashlib.sha256(b''.join((ASSETS / name).read_bytes().replace(b'\r\n', b'\n') + b'\0' for name in (SOURCE, *SOURCES)) + FLAC_REV.encode()).hexdigest()[:12]
+    built_from = b''.join((ASSETS / name).read_bytes().replace(b'\r\n', b'\n') + b'\0' for name in (SOURCE, *SOURCES))
+    key = hashlib.sha256(built_from + FLAC_REV.encode() + ' '.join(FLOATING).encode()).hexdigest()[:12]
     return ROOT / '.deps' / f'disc-flac-{key}{suffix()}'
 
 
@@ -53,9 +58,11 @@ def ensure_tool(emit: Callable[[str], None] = print) -> Path:
         (folder / Path(name).name).write_bytes((ASSETS / name).read_bytes())
     off = ('BUILD_PROGRAMS', 'BUILD_EXAMPLES', 'BUILD_TESTING', 'BUILD_DOCS', 'BUILD_CXXLIBS', 'BUILD_SHARED_LIBS', 'INSTALL_MANPAGES', 'WITH_OGG', 'WITH_ASM', 'WITH_STACK_PROTECTOR')
     lines = ['cmake_minimum_required(VERSION 3.16)', 'project(disc_pack_encoder C)', *(f'set({name} OFF CACHE BOOL "" FORCE)' for name in off),
-             'if(NOT MSVC)', '  add_compile_options(-ffp-contract=off)', 'endif()',
-             f'add_subdirectory("{checkout.as_posix()}" flac EXCLUDE_FROM_ALL)', 'add_executable(disc_pack_encoder disc_pack_encoder.c disc_pack_sector.c)',
-             'target_link_libraries(disc_pack_encoder PRIVATE FLAC)']
+             f'add_subdirectory("{checkout.as_posix()}" flac EXCLUDE_FROM_ALL)',
+             'add_executable(disc_pack_encoder disc_pack_encoder.c disc_pack_sector.c)',
+             'target_link_libraries(disc_pack_encoder PRIVATE FLAC)',
+             'foreach(target FLAC disc_pack_encoder)', '  if(MSVC)', '    target_compile_options(${target} PRIVATE /fp:precise /Oi-)', '  else()',
+             f'    target_compile_options(${{target}} PRIVATE {" ".join(FLOATING)})', '  endif()', 'endforeach()']
     (folder / 'CMakeLists.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
     cmake, generator = toolchain()
     log, build = folder / 'build.log', folder / 'build'

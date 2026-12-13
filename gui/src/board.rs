@@ -33,7 +33,7 @@ const HEADING: f32 = 24.0;
 /// The ranking's columns: key, caption, width at 96 dpi (0: the player's, the rest), right-aligned.
 const COLUMNS: [(&str, &str, f32, bool); 7] = [("rank", "leaderboard_rank", 50.0, false), ("player", "leaderboard_player", 0.0, false),
                                                ("games", "leaderboard_games", 64.0, true), ("gold", "class_gold", 70.0, false),
-                                               ("platinum", "class_platinum", 70.0, false), ("diamond", "class_diamond", 70.0, false),
+                                               ("platinum", "class_platinum", 86.0, false), ("diamond", "class_diamond", 86.0, false),
                                                ("points", "leaderboard_points", 84.0, true)];
 const GEMS: [&str; 3] = ["gold", "platinum", "diamond"];
 /// The pause between two frames while only a name sparkles (its band moves slowly: one pass in 3.2 s).

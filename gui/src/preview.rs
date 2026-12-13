@@ -95,11 +95,18 @@ fn preview() {
              ("log-folded", 1120, 940, 1.0, false), ("roms", 1120, 940, 1.0, false), ("roms-least", 1060, 530, 1.0, false),
              ("roms-model", 1120, 940, 1.0, false), ("roms-menu", 1120, 940, 1.0, false), ("wall-icons", 1120, 940, 1.0, false), ("signed-bare", 1120, 940, 1.0, false),
              ("signed-long", 1060, 530, 1.0, false)];
-    if language != "en" {
+    if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
         shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "signed-bare" | "signed-long" | "board"
                                           | "wall" | "wall-least" | "wall-icons"
                                           | "roms" | "roms-least" | "roms-model" | "roms-menu"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
+    }
+    // RETRO_RECOMP_PREVIEW_SCALE=1.5: the display's scaling, the windows as large on the screen (the 2x pictures are left out)
+    if let Some(scale) = std::env::var("RETRO_RECOMP_PREVIEW_SCALE").ok().and_then(|scale| scale.parse::<f32>().ok()) {
+        shots.retain(|shot| shot.3 == 1.0);
+        for shot in &mut shots {
+            (shot.1, shot.2, shot.3) = ((shot.1 as f32 * scale).round() as i32, (shot.2 as f32 * scale).round() as i32, scale);
+        }
     }
     // RETRO_RECOMP_PREVIEW_ONLY=help,credits: only the pictures whose names start so
     if let Ok(only) = std::env::var("RETRO_RECOMP_PREVIEW_ONLY") {

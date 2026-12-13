@@ -8,6 +8,7 @@ internal name, the game code, the country (and so PAL or NTSC) and the revision.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
@@ -95,12 +96,12 @@ def recognise(path: Path) -> bool:
     return _plausible(head, size)
 
 
-# A cartridge the player keeps zipped (the No-Intro and Redump sets are): one ZIP holding one image. It is unpacked into the data
-# folder (never beside the player's file) and read from there, as a disc is (disc_zip): the same bytes, the same identity, so a zipped
-# cartridge and the same one unzipped are one game.
+# A cartridge the player keeps zipped (the No-Intro and Redump sets are): one ZIP holding one image. It is recognised and hashed from the
+# ZIP in memory (a cartridge is 64 MiB at most): the same bytes, the same identity, so a zipped cartridge and the same one unzipped are
+# one game, and dropping a whole zipped set writes nothing. Only a conversion needs a file (the reference player opens one): it is written
+# into the data folder for that conversion (never beside the player's file) and removed when it ends, whatever the result
+# (`cartridge_file`); what a killed run left goes at the next start (`clean_leftovers`).
 CACHE_FOLDER = 'unzipped-cartridges'
-CACHE_KEEP = 16               # unpacked cartridges kept; older ones go, never one used in the last six hours
-CACHE_AGE_SECONDS = 6 * 3600
 
 
 def zipped_image(path):
@@ -119,52 +120,77 @@ def zipped_image(path):
         return None
 
 
-def _trim(root: Path) -> None:
-    import shutil
-    import time
+def _file_bytes(path: Path, member: str | None) -> bytes:
+    """The cartridge's bytes as dumped: the file's, or those of the ZIP's member, read in memory."""
+    from zipfile import BadZipFile, ZipFile
+    import zlib
     try:
-        folders = sorted((entry for entry in root.iterdir() if entry.is_dir()), key=lambda entry: entry.stat().st_mtime, reverse=True)
-        for entry in folders[CACHE_KEEP:]:
-            if time.time() - entry.stat().st_mtime > CACHE_AGE_SECONDS:
-                shutil.rmtree(entry, ignore_errors=True)
-    except OSError:
+        if member is None:
+            return path.read_bytes()
+        with ZipFile(path) as archive:
+            return archive.read(member)
+    except OSError as exc:
+        raise ConversionError(f'Cannot read the Nintendo 64 image: {exc.strerror or exc}') from None
+    except (BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError) as exc:
+        raise ConversionError(f'Cannot unzip the cartridge of {path.name}: {exc}') from None
+
+
+def _cache_root() -> Path:
+    from .paths import data_directory
+    return data_directory() / CACHE_FOLDER
+
+
+def _sweep(root: Path) -> None:
+    """Removes the folders no running conversion holds (the caller holds the root's lock)."""
+    import shutil
+    from .library import entry_lock
+    for entry in [entry for entry in root.iterdir() if entry.is_dir()]:
+        try:
+            with entry_lock(entry, timeout=0):
+                pass
+        except (TimeoutError, OSError):
+            continue                        # in use: a conversion of this converter or of another one
+        shutil.rmtree(entry, ignore_errors=True)
+
+
+def clean_leftovers() -> None:
+    """Removes the cartridges a killed conversion left unpacked. Never fails: it runs at a start."""
+    from .library import entry_lock
+    try:
+        root = _cache_root()
+        if root.is_dir():
+            with entry_lock(root, timeout=10):
+                _sweep(root)
+    except (TimeoutError, OSError):
         pass
 
 
-def unpacked(path) -> Path:
-    """The file an N64 reader opens for `path`: the file itself, or the image of a ZIP unpacked into `datas/unzipped-cartridges/<key>/`
-    (reused while the ZIP is unchanged: its path, size and modification time are the key). Raises ConversionError for a ZIP that
-    holds no single N64 image."""
-    import os
-    import zipfile
-    path = Path(path)
-    if path.suffix.casefold() != '.zip':
-        return path
-    member = zipped_image(path)
-    if member is None:
-        raise ConversionError(f'{path.name} does not hold exactly one Nintendo 64 cartridge image.')
-    info = path.stat()
-    key = hashlib.sha256(f'{os.path.normcase(str(path.resolve()))}|{info.st_size}|{info.st_mtime_ns}'.encode()).hexdigest()[:20]
-    from .paths import data_directory
-    root = data_directory() / CACHE_FOLDER
-    target = root / key / Path(member).name
-    if target.is_file() and target.stat().st_size == zipfile.ZipFile(path).getinfo(member).file_size:
-        return target
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temporary = target.with_name(target.name + f'.{os.getpid()}.tmp')
+@contextmanager
+def cartridge_file(rom: 'N64Rom'):
+    """The file a conversion reads: the player's own, or for a zipped cartridge its image written for this conversion only, under the
+    member's name, and removed on the way out."""
+    if rom.member is None:
+        yield rom.path
+        return
+    import shutil
+    import uuid
+    from .library import entry_lock
+    root = _cache_root()
+    folder = root / uuid.uuid4().hex[:16]
+    with entry_lock(root, timeout=60):       # a sweep never sees a folder before its owner holds it
+        _sweep(root)
+        held = entry_lock(folder, timeout=10)
+        held.__enter__()
     try:
-        with zipfile.ZipFile(path) as archive, archive.open(member) as source, open(temporary, 'wb') as written:
-            while block := source.read(1 << 20):
-                written.write(block)
-        os.replace(temporary, target)
-    except (OSError, zipfile.BadZipFile, RuntimeError) as error:
+        target = folder / Path(rom.member).name
         try:
-            temporary.unlink()
-        except OSError:
-            pass
-        raise ConversionError(f'Cannot unpack the cartridge of {path.name}: {error}') from None
-    _trim(root)
-    return target
+            target.write_bytes(rom.file_bytes())
+        except OSError as exc:
+            raise ConversionError(f'Cannot unpack the cartridge of {rom.path.name}: {exc.strerror or exc}') from None
+        yield target
+    finally:
+        held.__exit__(None, None, None)
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 @dataclass(frozen=True)
@@ -175,6 +201,7 @@ class N64Rom:
     sha256: str           # of the big-endian image: the game's identity
     size: int
     header: N64Header
+    member: str | None = None      # the image's name inside `path` when the player keeps it zipped
 
     @property
     def game_key(self) -> str:
@@ -182,13 +209,16 @@ class N64Rom:
 
     @property
     def title(self) -> str:
-        stem = self.path.stem.strip()
+        stem = (Path(self.member) if self.member else self.path).stem.strip()
         return stem or self.header.name or 'Nintendo 64 game'
+
+    def file_bytes(self) -> bytes:
+        """The image as dumped (read again from the player's file)."""
+        return _file_bytes(Path(self.path), self.member)
 
     def data(self) -> bytes:
         """The big-endian image (read again from the file, checked against the identity)."""
-        raw = Path(self.path).read_bytes()
-        big = to_big_endian(raw, self.order)
+        big = to_big_endian(self.file_bytes(), self.order)
         if hashlib.sha256(big).hexdigest() != self.sha256:
             raise ConversionError('The Nintendo 64 image changed while it was being converted.')
         return big
@@ -202,11 +232,13 @@ class N64Rom:
 
 
 def read_input(path) -> N64Rom:
-    path = unpacked(path)
-    try:
-        raw = path.read_bytes()
-    except OSError as exc:
-        raise ConversionError(f'Cannot read the Nintendo 64 image: {exc.strerror or exc}') from None
+    path = Path(path)
+    member = None
+    if path.suffix.casefold() == '.zip':
+        member = zipped_image(path)
+        if member is None:
+            raise ConversionError(f'{path.name} does not hold exactly one Nintendo 64 cartridge image.')
+    raw = _file_bytes(path, member)
     order = byte_order(raw)
     if order is None:
         raise ConversionError('This file is not a Nintendo 64 cartridge image (unknown first word).')
@@ -217,7 +249,7 @@ def read_input(path) -> N64Rom:
     if (header.entry_point >> 24) not in (0x80, 0xA0):
         raise ConversionError('The Nintendo 64 header has no valid boot entry point.')
     return N64Rom(path=path, order=order, file_sha256=hashlib.sha256(raw).hexdigest(), sha256=hashlib.sha256(big).hexdigest(),
-                  size=len(raw), header=header)
+                  size=len(raw), header=header, member=member)
 
 
 def video_mode(path) -> str:
