@@ -1,0 +1,200 @@
+"""The ROM folder mapping (rom_folder_map), its search in rom_sources, its bridge requests and the firmware copies."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from retrorecomp import firmware_store, rom_folder_map as rfm, rom_sources
+from retrorecomp.paths import export_directory, load_preferences, save_preferences
+from retrorecomp.systems import ALL_PROFILES
+from retrorecomp.systems.registry import in_development
+from retrorecomp.ui_bridge_roms import RomFolderServices
+
+from tests.test_firmware_search import kickstart, tos
+
+
+class Tree(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+
+    def write(self, relative, data=b'x'):
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def prefs(self, **extra):
+        return {'rom_root': str(self.root), **extra}
+
+
+class TableTests(unittest.TestCase):
+    def test_every_family_answers_for_every_offered_machine(self):
+        table = rfm.table()
+        self.assertEqual(set(table['models']), {'batocera', 'retropie', 'retrobat'})
+        offered = [p.id for p in ALL_PROFILES if not in_development(p)]
+        missing = [system for system in offered if system not in table['machines']]
+        self.assertEqual(missing, [], 'add each machine to assets/rom-folders.json')
+        for system, families in table['machines'].items():
+            for family, names in families.items():
+                self.assertIn(family, table['models'], system)
+                for name in names:
+                    self.assertEqual(rfm.clean_name(name), name, (system, family))
+
+    def test_the_sources_are_cited(self):
+        self.assertTrue(all(url.startswith('https://') for urls in rfm.table()['sources'].values() for url in urls))
+
+    def test_every_arcade_machine_has_its_set_names(self):
+        arcade = {p.id for p in ALL_PROFILES if set(p.extensions) == {'.zip'}} | {'ng'}
+        self.assertEqual(set(rfm.table()['catalogues']), arcade)
+        for system in arcade:
+            self.assertTrue(rfm.set_names(system), system)
+
+
+class NameTests(unittest.TestCase):
+    def test_names_stay_inside_the_root(self):
+        for bad in ('', '  ', '..', '../x', 'a/../b', 'C:\\games', '/roms', '\\\\host\\share', 'a/b/c/d/e', 'a|b', 'x.',
+                    'a/ b'):
+            self.assertEqual(rfm.clean_name(bad), '', bad)
+        self.assertEqual(rfm.clean_name(' megadrive '), 'megadrive')
+        self.assertEqual(rfm.clean_name('amiga\\whdl'), 'amiga/whdl')
+
+
+class MappingTests(Tree):
+    def test_the_existing_folder_is_found_whatever_its_case(self):
+        self.write('MegaDrive/a.md')
+        state = rfm.state(self.prefs())
+        md = next(m for m in state['machines'] if m['id'] == 'md')
+        self.assertEqual((md['folder'], md['exists'], md['custom']), ('MegaDrive', True, False))
+        self.assertTrue(state['root_ok'])
+
+    def test_a_players_choice_wins_and_a_missing_one_is_said(self):
+        self.write('genesis/a.md')
+        prefs = self.prefs(rom_folder_names={'md': 'My MD'})
+        md = next(m for m in rfm.state(prefs)['machines'] if m['id'] == 'md')
+        self.assertEqual((md['folder'], md['exists'], md['custom']), ('My MD', False, True))
+        self.assertEqual(rfm.mapped_folders(prefs, 'md'), [])
+
+    def test_create_adds_only_the_missing_folders(self):
+        kept = self.write('gb/game.gb')
+        done, failed = rfm.create(self.prefs(), ['gb', 'md'])
+        self.assertEqual((done, failed), (['gb', 'md'], []))
+        self.assertEqual(kept.read_bytes(), b'x')
+        self.assertTrue((self.root / 'megadrive').is_dir())
+
+    def test_the_root_is_never_created(self):
+        prefs = {'rom_root': str(self.root / 'absent')}
+        self.assertEqual(rfm.create(prefs, ['gb']), ([], [('gb', 'root')]))
+        self.assertFalse((self.root / 'absent').exists())
+
+    def test_the_list_stays_under_the_root(self):
+        self.write('b/x')
+        self.write('a/sub/x')
+        self.assertEqual(rfm.list_folders(self.prefs())['folders'], ['a', 'b'])
+        self.assertEqual(rfm.list_folders(self.prefs(), 'a')['folders'], ['sub'])
+        self.assertFalse(rfm.list_folders(self.prefs(), '..')['ok'])
+
+    def test_the_saved_folder_comes_first_and_once(self):
+        self.write('gb/a.gb')
+        other = self.root / 'other'
+        other.mkdir()
+        prefs = self.prefs(rom_paths={'gb': str(other)})
+        self.assertEqual(rom_sources.search_folders(prefs, 'gb'), [other, self.root / 'gb'])
+        prefs = self.prefs(rom_paths={'gb': str(self.root / 'gb')})
+        self.assertEqual(rom_sources.search_folders(prefs, 'gb'), [self.root / 'gb'])
+
+
+class SharedFolderTests(Tree):
+    def test_a_shared_folder_gives_a_board_its_sets_only(self):
+        self.write('mame/sf2.zip')
+        self.write('mame/pacman.zip')
+        self.write('cps1/ffight.zip')
+        prefs = self.prefs(rom_model='retrobat')       # Batocera itself has no cps1 folder
+        paths = rfm.add_paths(prefs, 'cps1', rom_sources.walk_files)
+        self.assertEqual(paths, [self.root / 'cps1', self.root / 'mame' / 'sf2.zip'])
+        records = rom_sources.RomSources(self.root / 'index').candidates(prefs, 'cps1', __import__('threading').Event())
+        self.assertEqual(sorted(p.name for p in records), ['ffight.zip', 'sf2.zip'])
+
+    def test_a_folder_two_machines_share_gives_each_its_files(self):
+        self.write('pcengine/card.pce')
+        self.write('pcengine/disc.cue')
+        prefs = self.prefs(rom_model='retropie')
+        folder = self.root / 'pcengine'
+        self.assertEqual(rfm.add_paths(prefs, 'pce', rom_sources.walk_files), [folder / 'card.pce'])
+        self.assertEqual(rfm.add_paths(prefs, 'pcecd', rom_sources.walk_files), [folder / 'disc.cue'])
+        # Under Batocera the PC Engine CD has its own folder: pcengine is the PC Engine's alone.
+        self.assertEqual(rfm.add_paths(self.prefs(), 'pce', rom_sources.walk_files), [folder])
+
+
+class Host(RomFolderServices):
+    def __init__(self):
+        self.saved = {}
+        self.scans = []
+
+    def set_preferences(self, values):
+        self.saved = {**load_preferences(), **values}
+        save_preferences(self.saved)
+
+    def op_scan(self, paths, mode='auto'):
+        self.scans.append((list(paths), mode))
+
+
+class BridgeTests(Tree):
+    def test_the_requests_save_the_choices_and_scan_one_machine(self):
+        host = Host()
+        state = host.op_rom_library_set(root=str(self.root), model='retrobat')
+        self.assertEqual((state['root'], state['model']), (str(self.root), 'retrobat'))
+        host.op_rom_library_set(folders={'gb': 'handheld/gb'})
+        self.assertEqual(load_preferences()['rom_folder_names'], {'gb': 'handheld/gb'})
+        self.assertEqual(host.op_rom_library_create(['gb'])['created'], ['gb'])
+        self.write('handheld/gb/a.gb')
+        self.assertEqual(host.op_rom_library_add('gb'), {'count': 1})
+        self.assertEqual(host.scans, [([self.root / 'handheld' / 'gb'], 'gb')])
+        host.op_rom_library_set(folders={'gb': ''})
+        self.assertEqual(load_preferences()['rom_folder_names'], {})
+        with self.assertRaises(ValueError):
+            host.op_rom_library_set(folders={'gb': '../out'})
+        with self.assertRaises(ValueError):
+            host.op_rom_library_set(model='launchbox')
+
+    def test_a_root_inside_the_application_is_saved_relative(self):
+        save_preferences({'rom_root': str(export_directory() / 'Roms')})
+        self.assertEqual(load_preferences()['rom_root'], 'Roms')
+        self.assertEqual(rfm.root_path(load_preferences()), export_directory() / 'Roms')
+
+
+class FirmwareStoreTests(Tree):
+    def test_copies_are_reused_never_overwritten_and_originals_untouched(self):
+        source = self.write('nas/gba_bios.bin', b'one')
+        store = self.root / 'store'
+        first = firmware_store.copy_file(source, store)
+        self.assertEqual(firmware_store.copy_file(source, store), first)
+        other = self.write('nas2/gba_bios.bin', b'two')
+        second = firmware_store.copy_file(other, store)
+        self.assertNotEqual(second, first)
+        self.assertEqual((first.read_bytes(), second.read_bytes(), source.read_bytes()), (b'one', b'two', b'one'))
+
+    def test_a_folder_option_copies_the_recognised_files_and_their_key(self):
+        self.write('bios/kick/kick13.rom', kickstart())
+        self.write('bios/kick/rom.key', b'key')
+        self.write('bios/kick/readme.txt', b'not firmware')
+        self.write('bios/tos/tos.img', tos())
+        store = self.root / 'store'
+        values, failed = firmware_store.copy_into(
+            {'amiga_kickstart': str(self.root / 'bios/kick'), 'atarist_tos': str(self.root / 'bios/tos')}, store)
+        self.assertEqual(failed, [])
+        self.assertEqual(sorted(os.listdir(store / 'amiga_kickstart')), ['kick13.rom', 'rom.key'])
+        self.assertEqual(os.listdir(store / 'atarist_tos'), ['tos.img'])
+        self.assertEqual(values['amiga_kickstart'], str(store / 'amiga_kickstart'))
+
+    def test_a_failed_copy_keeps_the_original(self):
+        missing = str(self.root / 'nowhere' / 'bios.bin')
+        values, failed = firmware_store.copy_into({'gba_bios': missing}, self.root / 'store')
+        self.assertEqual(values, {'gba_bios': missing})
+        self.assertEqual([option for option, _ in failed], ['gba_bios'])
+        self.assertFalse((self.root / 'store').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

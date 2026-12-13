@@ -273,6 +273,7 @@ retrorecomp/native_dialog.py tests/test_native_dialog.py
 tests/test_leaderboard.py
 retrorecomp/time_estimates.py assets/conversion-times.json tools/conversion_times.py tests/test_time_estimates.py
 retrorecomp/firmware_search.py tests/test_firmware_search.py
+retrorecomp/rom_folder_map.py retrorecomp/ui_bridge_roms.py retrorecomp/firmware_store.py assets/rom-folders.json tests/test_rom_folders.py
 tests/test_gui_covers.py
 retrorecomp/front_end.py retrorecomp/front_end_common.py tests/test_front_end.py
 tests/pinned_sources.py tests/test_data_directory_guard.py

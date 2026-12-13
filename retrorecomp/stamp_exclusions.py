@@ -25,6 +25,8 @@ NOT_INPUTS = (
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
     # The window's conversion time estimates (time_estimates.py): read by the interface only.
     'assets/conversion-times.json',
+    # The front-ends' ROM folder names (rom_folder_map.py): read by the converter only.
+    'assets/rom-folders.json',
     # Each release's role stamps (compatibility.py, tools/release_stamps.py): read by the library only.
     'assets/release-stamps.json',
     'assets/credits/', 'assets/locales/', 'assets/tools/',

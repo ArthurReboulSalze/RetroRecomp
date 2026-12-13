@@ -654,17 +654,28 @@ class ExtrasServices:
         if missing:
             summary.append(self.tr('firmware_search_missing',
                                    names='; '.join(self.firmware_line_name(machines, label) for label, machines in missing)))
-        return {'lines': shown, 'summary': '\n'.join(summary)}
+        from .firmware_store import store_directory
+        return {'lines': shown, 'summary': '\n'.join(summary), 'copy_folder': str(store_directory())}
 
     def op_firmware_cancel(self):
         self.firmware_cancel.set()
         return {}
 
-    def op_firmware_use(self, ticked, chosen=None):
-        """{option: path} for the ticked lines of the last review (`chosen`: the candidate picked per option)."""
+    @background
+    def op_firmware_use(self, ticked, chosen=None, copy=False):
+        """{option: path} for the ticked lines of the last review (`chosen`: the candidate picked per option). With `copy`
+        the files are copied into the converter's BIOS folder (firmware_store) and the paths name the copies; `failed` names
+        the options left on the original file."""
         from .firmware_search import to_apply
         chosen = {option: int(index) for option, index in (chosen or {}).items()}
-        return {'values': to_apply(self.firmware_lines, dict(ticked), chosen)}
+        values = to_apply(self.firmware_lines, dict(ticked), chosen)
+        failed = []
+        if copy:
+            from .firmware_store import copy_into
+            values, failed = copy_into(values)
+            for option, error in failed:
+                self.log(f'{option}: {error}')
+        return {'values': values, 'failed': [option for option, _ in failed]}
 
     def firmware_line_name(self, machines, label):
         """« Neo Geo · Neo Geo BIOS archive »: the machines, then the option; the option alone when it already names one."""

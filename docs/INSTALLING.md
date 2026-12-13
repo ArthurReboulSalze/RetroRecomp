@@ -103,10 +103,31 @@ sub-ROM, disk ROM, MSX-MUSIC BIOS and kanji ROM).
   MSX ROMs that only a header tells apart) you choose in the list before ticking.
   **Use the ticked paths** writes only the ticked ones into the fields, as
   Browse does; they are saved with the other options.
-- Your files are only read: never copied, moved, renamed, changed or sent.
+- Your files are only read: never moved, renamed, changed or sent. A box, ticked
+  in advance, copies the files you accept into Retro-Recomp's own BIOS folder
+  (`datas/bios`), and the fields then name the copies, so the folder that was
+  searched may move or go away. Copies are compared by content: an identical one
+  is reused, a different file of the same name is kept beside it, nothing is
+  overwritten.
   Links and junctions are not followed, so nothing outside the chosen folder is
   read; files over 16 MiB are skipped, the search stops after 100,000 files and
   Cancel stops it at any time.
+
+### ROM folders
+
+In **Options**, the ROM folders sheet (for a library sorted by a front-end) takes
+one ROM root and the family of its folder names: **Batocera / Recalbox**,
+**RetroPie / ES-DE / EmuDeck** or **RetroBat**. Each machine then has its folder
+under the root; you may type another name or pick an existing folder. The names,
+and their sources, are in `assets/rom-folders.json`.
+
+- A reconversion finds a missing ROM in those folders by itself, by content, as
+  in the folder saved for the machine.
+- **Add this machine's games** puts that machine's files in the queue. A folder
+  that many arcade boards share (`mame`, `fbneo`, `arcade`) gives a board only
+  the sets of its own catalogue.
+- **Create** makes the missing folders, only on your click. Nothing is ever
+  renamed, overwritten or deleted, and the root itself is never created.
 
 ## What the installers contain
 

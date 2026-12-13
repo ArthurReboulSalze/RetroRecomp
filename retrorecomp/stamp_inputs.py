@@ -74,6 +74,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'native_dialog',
                                # Find firmware in a folder (Options): reads the player's files, writes only the Options fields.
                                'firmware_search',
+                               # Copies the firmware the search found into datas/bios (the player's order): no game reads it.
+                               'firmware_store',
+                               # The ROM folder mapping (a front-end's folder names under one root) and its bridge requests.
+                               'rom_folder_map', 'ui_bridge_roms',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'front_end', 'front_end_common',
                                # the multiplayer window's logic without an interface, shared by the bridge's services

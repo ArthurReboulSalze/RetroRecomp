@@ -426,7 +426,11 @@ class GamesServices(CoverApplier):
 
     def saved_rom_folder(self, system):
         text = str((self.saved.get('rom_paths') or {}).get(system) or '').strip()
-        return text if text and Path(text).expanduser().is_dir() else ''
+        if text and Path(text).expanduser().is_dir():
+            return text
+        from .rom_folder_map import mapped_folders
+        mapped = mapped_folders(self.saved, system)
+        return str(mapped[0]) if mapped else ''
 
     def locate_missing(self):
         """The ROMs still missing (gui_collection.locate_missing): the folder of each console's ROMs is asked for, at most

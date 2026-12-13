@@ -190,6 +190,12 @@ def save_preferences(value: dict) -> None:
             value['output'] = str(output.relative_to(export_directory()))
         except ValueError:
             value['output'] = str(output)
+    if value.get('rom_root'):
+        root = Path(value['rom_root']).expanduser()
+        try:
+            value['rom_root'] = str(root.relative_to(export_directory()))
+        except ValueError:
+            value['rom_root'] = str(root)
     for field in path_option_names():
         if value.get(field):
             bios = selected_bios_path(value[field])
