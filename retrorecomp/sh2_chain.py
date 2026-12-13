@@ -18,6 +18,28 @@ from . import sh2_core, sh2_decode
 COND = {'BT': '', 'BF': '!', 'BT_S': '', 'BF_S': '!'}
 SR_WRITERS = {'LDC_SR', 'LDC_L_SR'}
 MAX_RUN = 256                           # instructions in one run at most
+LONGEST_WAIT = 16                       # instructions of a loop that may be jumped
+NEVER_WAITS = {'DT', 'MOV_B_POSTINC', 'MOV_W_POSTINC', 'MOV_L_POSTINC', 'DIV1', 'DIV0S', 'ADDC', 'SUBC', 'ROTCL', 'ROTCR'}      # a loop with one of these moves on
+
+
+def waits(ops) -> str:
+    """How the turns of a loop may be jumped, from its operations in order (its branch back among them, its slot last when it has one): the macro's name and arguments, or
+    nothing. A loop that only counts a register down; or one that writes nothing: at run time it must give back every register (sh2c_idle)."""
+    branch = next(op for op in ops if op.kind == 'branch')
+    own = [op for op in ops if op is not branch and op.name != 'NOP']
+    idle = len(ops) - 1 - len(own)
+    if branch.name in ('BF', 'BF_S') and len(own) == 1 and own[0].name == 'DT' and (branch.name == 'BF' or ops[-1] is not own[0]):
+        return f'COUNT({{0}}, {own[0].rm}, {len(ops)}, {idle + 1 + (2 if branch.delayed else 3)})'
+    if branch.name == 'BF_S' and [op.name for op in own] == ['TST_REG', 'ADD_IMM'] and ops[-1] is own[1] and own[1].imm == -1 and own[0].rn == own[0].rm == own[1].rn:
+        return f'COUNT({{0}}, {own[1].rn}, {len(ops)}, {idle + 4})'
+    made: set[int] = set()
+    for op in own:
+        loads = op.kind == 'mem' and ('LOAD' in op.name or op.name in ('MOV_W_PC', 'MOV_L_PC'))
+        if op.kind != 'plain' and not loads or op.name in NEVER_WAITS or op.name == 'ADD_IMM' and op.rn not in made:
+            return ''
+        if loads or op.name in ('MOV_REG', 'MOV_IMM'):
+            made.add(0 if 'R0_DISP' in op.name or 'GBR' in op.name else op.rn)
+    return 'IDLE({0})'
 
 
 def operation_cases(text: str) -> dict[str, str]:
@@ -82,6 +104,18 @@ class Run:
         mem = 'mem' in before.kind or before.name == 'RTE'
         self.fetch('FETCH' if pc & ~15 != previous & ~15 else 'REFETCH' if mem else 'SAMELINE', pc, slot)
 
+    def back(self, target, pc):
+        """The taken branch at `pc`: to the head of a loop whose turns may be jumped, or anywhere."""
+        places = range(target, pc + 2, 2)
+        if target <= pc and len(places) <= LONGEST_WAIT and all(at in self.inside for at in places):
+            ops = [sh2_decode.decode(self.words[at]) for at in places]
+            if not any(op.kind == 'branch' for op in ops[:-1]):
+                if ops[-1].delayed:
+                    ops.append(sh2_decode.decode(self.words[pc + 2]))
+                if text := waits(ops):
+                    self.w('    ' + text.format(f'0x{target:08x}u') + ';')
+        self.go(target)
+
     def go(self, pc):
         self.w(f'    HEAD(0x{pc:08x}u); goto F_{pc:08x};' if pc in self.inside else f'    JUMP(0x{pc:08x}u);')
 
@@ -126,7 +160,7 @@ class Run:
         target = pc + 4 + op.disp & 0xffffffff
         if op.name in ('BT', 'BF'):
             self.w(f'    ++n; if ({COND[op.name]}(state->sr & 1)) {{ cyc += 3;')
-            self.go(target)
+            self.back(target, pc)
             self.w('    } cyc += 1;')
             self.next(pc, following)
             return
@@ -155,10 +189,10 @@ class Run:
         elif static is not None:
             # a slot entered from outside may belong to a branch that was rewritten: its own target decides
             self.w(f'    if (__builtin_expect(dest != 0x{static:08x}u, 0)) JUMP(dest);')
-            self.go(static)
+            self.back(static, pc)
         elif op.name in COND:
             self.w(f'    if (dest == 0x{target:08x}u) {{')
-            self.go(target)
+            self.back(target, pc)
             self.w('    }')
             self.w(f'    if (__builtin_expect(dest != 0x{pc + 4:08x}u, 0)) JUMP(dest);')
             self.go(pc + 4)

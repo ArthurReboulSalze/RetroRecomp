@@ -6,17 +6,21 @@ held then. Both CPUs run the same code from the same addresses: their rows are a
 A line may have held several codes: routines loaded over each other in SDRAM or in the cache's data array, code that rewrites itself. Each content is kept whole,
 the one that ran most in the first set of words, the others in further sets (`sh2_chain.write`, images). Outside the data array two contents that never disagree
 on a word that ran are one: what differs is data. Code run around the cache keeps the word seen most at each address; whatever is in no set is interpreted.
+
+What was seen also says where more code is: the other side of its branches, what comes after, the calls whose address it loads (`followed`). It is added as code that
+never ran: the runs compare the words in place before they are used, whoever found them.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import sh2_chain, sh2_decode
+from . import s32x, sh2_chain, sh2_decode
 from .core import ConversionError
 
 AROUND = 1                              # the top three bits of an address seen around the cache; 0 is through it
 ARRAY = 0xC0000000
 FILES = 8                               # run files, so that a build uses several cores
+FOLLOWED = 0xFFFFFFFF                   # the content of a line nobody saw: the cartridge's own words
 
 
 def read_rows(path: Path) -> list[tuple[int, int, int, bool, int]]:
@@ -30,6 +34,53 @@ def read_rows(path: Path) -> list[tuple[int, int, int, bool, int]]:
 def _entered(words: dict[int, int], rows) -> set[int]:
     """The addresses entered as instructions (the others are only the delay slot of the one before)."""
     return {pc for pc, word, _, slot, _ in rows if not slot and words.get(pc) == word and sh2_decode.decode(word) is not None}
+
+
+def followed(rows, data: bytes) -> list[tuple[int, int, int, bool, int]]:
+    """Rows of no run for the code that the code seen leads to, in the cartridge and in the part of it that the boot copies to SDRAM."""
+    header = s32x.module_header(data)
+    if header is None:
+        return []
+    copied = s32x.SDRAM_BASE + header.destination
+
+    def word(pc: int) -> int | None:
+        at = pc & 0x1fffffff
+        if pc >> 29 > AROUND or pc & 1:
+            return None
+        if s32x.ROM_BASE <= at < s32x.ROM_BASE + len(data) - 1:
+            at -= s32x.ROM_BASE
+        elif copied <= at < copied + header.length - 1 and header.source + at - copied < len(data) - 1:
+            at += header.source - copied
+        else:
+            return None
+        return data[at] << 8 | data[at + 1]
+
+    seen = {(pc, word_, slot) for pc, word_, _, slot, _ in rows}
+    todo = [pc for pc, code, slot in seen if not slot and word(pc) == code]
+    found: dict[tuple[int, bool], int] = {}
+    while todo:
+        pc = todo.pop()
+        code = word(pc)
+        op = sh2_decode.decode(code) if code is not None else None
+        if op is None or (pc, False) in found:
+            continue
+        found[pc, False] = code
+        if op.name in ('BRA', 'BSR', 'BT', 'BF', 'BT_S', 'BF_S'):
+            todo.append(pc + 4 + op.disp & 0xffffffff)
+        if op.name == 'MOV_L_PC':                                       # a call through the register this loads, a few instructions later
+            at = (pc & ~3) + 4 + op.disp
+            high, low = word(at), word(at + 2)
+            if high is not None and low is not None:
+                for later in range(pc + 2, pc + 24, 2):
+                    call = sh2_decode.decode(word(later) or 0)
+                    if call and call.name in ('JSR', 'JMP') and op.rn in (call.rn, call.rm):
+                        todo.append(high << 16 | low)
+                        break
+        if op.delayed and (slot := word(pc + 2)) is not None:
+            found[pc + 2, True] = slot
+        if op.name not in ('BRA', 'RTS', 'JMP', 'BRAF', 'RTE'):
+            todo.append(pc + (4 if op.delayed else 2))
+    return [(pc, code, 0, slot, FOLLOWED) for (pc, slot), code in sorted(found.items()) if (pc, code, slot) not in seen]
 
 
 def selection(rows) -> tuple[dict[int, int], set[int]]:
@@ -97,8 +148,10 @@ def _pairs(rows, sets) -> list[tuple[dict[int, int], set[int]]]:
     return extra
 
 
-def generate(folder: Path, rows) -> dict:
-    """`runs<n>.c` and `install.c` in `folder`, and what they hold."""
+def generate(folder: Path, rows, data: bytes = b'') -> dict:
+    """`runs<n>.c` and `install.c` in `folder`, and what they hold. `data`: the cartridge, to follow the code seen."""
+    more = followed(rows, data)
+    rows = [*rows, *more]
     words, plain = selection(rows)
     sets = images(rows)
     if sets:
@@ -107,7 +160,7 @@ def generate(folder: Path, rows) -> dict:
     if not plain:
         raise ConversionError('No SH-2 instruction was observed: there is nothing to translate.')
     runs = sh2_chain.write(folder, words, plain, sh2_chain.core_cases(), FILES, sets[1:])
-    return {'sh2_instructions': len(plain) + sum(len(entered) for _, entered in sets[1:]), 'sh2_runs': runs, 'sh2_further_sets': max(0, len(sets) - 1),
+    return {'sh2_instructions_followed': sum(not slot for _, _, _, slot, _ in more), 'sh2_instructions': len(plain) + sum(len(entered) for _, entered in sets[1:]), 'sh2_runs': runs, 'sh2_further_sets': max(0, len(sets) - 1),
             'sh2_instructions_in_further_sets': sum(len(entered) for _, entered in sets[1:])}
 
 

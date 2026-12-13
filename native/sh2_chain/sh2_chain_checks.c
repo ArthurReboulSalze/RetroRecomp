@@ -135,6 +135,7 @@ static int play(const uint8_t *image, uint32_t start, int slices, uint32_t ccr, 
     for (int i = 0; i < MACHINES; ++i) c[i] = make(image, start, ccr);
     c[0]->observe = observe;
     c[1]->observe = observe_native;
+    c[1]->jump = c[3]->jump = c[4]->jump = 1;
     ((Board *)c[2]->board)->wait_seed = 77; ((Board *)c[2]->board)->wait_one_in = 2;
     ((Board *)c[3]->board)->wait_seed = 99; ((Board *)c[3]->board)->wait_one_in = 3;
     uint32_t s = 1234567;
@@ -181,6 +182,7 @@ static int play(const uint8_t *image, uint32_t start, int slices, uint32_t ccr, 
     for (unsigned i = 0x400; i < 0x20000; ++i) addresses += reached[i];
     printf("addresses %u\n", addresses);
     printf("array %llu %llu\n", array_run, array_left);
+    printf("jumped %llu\n", (unsigned long long)c[1]->jumped);
     printf("through %llu %llu\n", through_run, through_left);
     printf("dma %llu refused %llu interrupts %llu exceptions %llu\n", (unsigned long long)c[1]->dma_units, (unsigned long long)c[1]->refused,
            (unsigned long long)c[1]->interrupts, (unsigned long long)c[1]->exceptions);
@@ -231,6 +233,7 @@ static int two(const uint8_t *image)
             c->core.state.sr = 0xf0;
             c->sys.cache_control = 1;
             sh2c_install(c);
+            c->jump = (uint8_t)native;
         }
         while (p->cpu[0]->core.state.cycles < END || p->cpu[1]->core.state.cycles < END) {
             Sh7604 *x = p->cpu[p->cpu[0]->core.state.cycles > p->cpu[1]->core.state.cycles], *y = p->cpu[x == p->cpu[0]];

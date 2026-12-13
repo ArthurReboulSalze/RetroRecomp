@@ -71,6 +71,9 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
   **Until 13 December 2026** the two took turns of 16 clocks, and SDRAM was ordered to that only; `RETRO_RECOMP_S32X_TURNS=16` builds a game that way again, until the release.
   **Not modelled**: the bus the two share. An access costs its clocks whether or not the other is on the bus at that moment, and the order of two accesses at one clock is ours. Looser than the rest: the fetch
   of code from SDRAM is not ordered, and what one SH-2 does to the other's request lines is seen by it at its next such access, or at the end of the slice.
+- **Waits are jumped.** The two SH-2 spend most of their time waiting: 41 to 91 % of the instructions of one SH-2 on the routes of three games. A loop that only counts a register down is done at once, as far as the next event; a program
+  that came back to the same place with the same registers, wrote nothing and read at most one shared word goes to the next event, or stops until the other SH-2 is about to write that word. The clocks, the counts and what is read are those of the loop run
+  turn by turn: the interpreters run every turn, and every conversion compares the two. `RR_S32X_PLAIN=1` runs every turn with the native code too.
 - **The boot** is two small SH-2 programs and a 68000 vector table, real code that our SH-2 run. The master sets the bus registers, clears SDRAM, copies the program the module header names, writes
   the cartridge's sum and `M_OK` to the communication ports, turns the cache on and starts; the slave answers `S_OK`.
   The two programs never share an address, so that each has its own native code.
@@ -107,11 +110,20 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 
 - **One scheduler, one thread.** The Mega Drive's raster driver leads, with its own rendezvous of the 68000, the Z80 and the video chip. Each access of the 68000, of the Z80's window or of the
   VDP's DMA to the adapter first brings the two SH-2 to that moment; each line ends with them at its end. The blanking edges of the next line are told ahead. The SH-2 clock is 3/7 of the master's.
-  **Its cost is an open measure**: a 68000 that polls a port pays one rendezvous with the two SH-2 for each read, and so does each word of a DMA from the frame buffer. No time was taken yet; it waits for a quiet PC.
+  **Its cost is an open measure**: a 68000 that polls a port pays one rendezvous with the two SH-2 for each read, and so does each word of a DMA from the frame buffer. No time of its own was taken; on the routes of three games it is not what costs most.
   **Its clock** is the board's own, in 64 bits: the engine's count of master clocks has 32 and turns over after 80 seconds, which froze Virtua Racing Deluxe until 3 December 2026.
   **Its limit**: the order between a SH-2 and the 68000 follows the time of each bus access of the 68000, to three SH-2 clocks (one of the 68000's); inside one instruction of the 68000 its several accesses have
   the times the Mega Drive's bus model gives them, and two accesses closer than that clock have our order, which a real machine may not have.
+- **The 68000 waits too**, and those waits are jumped (`native/s32x_machine/s32x_wait68.inc`): about two thirds of its instructions on routes of three games, a program that reads a word of its RAM until
+  an interrupt changes it. It must come back to the same branch with the same registers and the same prefetched words, having written nothing and read nothing but main RAM and the cartridge. The machine then sees only its
+  clock: the bus cycles and internal clocks of one turn are noted, and each slice of time the Mega Drive's scheduler gives walks that list with the same stops, without the program. The program is put back
+  where it stands before an interrupt, before the Z80 writes main RAM, and before the last line of a frame, so that no state holds a sleeping 68000. A loop that polls a port of the adapter is run. The same switch,
+  `RR_S32X_PLAIN=1`, runs everything; so do the interpreters and the Precision mode.
 - **The 68000's code** is keyed by its place in the cartridge, since it runs at `$000000`, `$880000` and `$900000`; each native step keeps the guard of its words. The interrupt vectors are read on the bus.
+- **The SH-2 code** is what the routes of the conversion ran, and what it leads to: the other side of its branches, what follows, the calls whose address is loaded just before (`s32x_sh2.followed`), in the cartridge and in the part of it
+  that the boot copies to SDRAM. That part never ran: a run compares the words in place before it is used, whoever found them. On two routes of 12,000 frames that no conversion had seen (13 December 2026, standard level), Doom interpreted
+  nothing, where 5.9 and 6.5 % of its master's instructions were before; Virtua Racing Deluxe still 4.5 and 5.8 %: about a third of that is code outside the cartridge and that
+  copy, the rest is in them, at places no branch or loaded address of the code seen leads to. The routes of a conversion changed in between too.
 - **The picture chip** is the Mega Drive's staged text, the address bits of its window and sprite tables included (the fix for Rolling Thunder 2, checked by `tools/megadrive_raster_selftest.py`). A conversion stops
   when that text is not the one expected.
 - **The picture** is mixed line by line at 320 points. A 256-point Mega Drive line keeps 256 of its points spread over 320: the player's shell is to do better.
@@ -225,7 +237,10 @@ State of 3 December 2026, commit `54d91a71` (the code; later commits of the bran
 - **Mode: delay.** Every PC waits for every pad (`netplay_rollback = False`). The machine has an in-process snapshot, which the host's F8 and F9 use for everyone and which rollback would need, but one frame runs
   four processors: between 7 and 11 ms of processor time a frame on three games, on a **loaded PC, an indication only**. The five frames that the smooth mode may run again, and the live one, do not fit in 16.7 ms.
   On the same loaded PC, the parts taken apart (medians): a frame 9.3 ms for Knuckles' Chaotix and 12.4 ms for Virtua Racing Deluxe, a save 0.2 ms, a load 0.1 ms: the frame is the cost, not the snapshot.
-  A measure on a quiet PC (a live frame, a save, a load, each apart) waits for its moment; it may change the choice.
+  Since then the order by access, the jumped waits and the recorded compiler profile took off about 62 to 68 % of the processor time of a frame on the same three games (13 December 2026, the same routes run in turn on one core of a loaded PC:
+  a ratio, no timing). A measure on a quiet PC (a live frame, a save, a load, each apart) waits for its moment; it may change the choice.
+- **The rollback check** replays eight frames from a snapshot every half second of a route: the digest, the picture and the sound of each, then the whole snapshot after them, byte for byte. One exception: the stack of a paused processor
+  has slots no code reads, where the compiler leaves what a register held. Bytes that differ there only pass when both snapshots, loaded in turn, go on alike for eight frames more.
 - **What is the machine's state in a match.** Both SH-2 with their caches, timers, divider, DMA and interrupts, SDRAM, both frame buffers, palette, the ports, the FIFO, the PWM, the board's 64-bit clock and the events it
   has been told of, then the Mega Drive half as its own games keep it. Read in the code of the board and of the SH-2 chain: no floating point, no address or clock of the host, one thread. The Mega Drive half is the Mega Drive's, proved by its own page. A frame may end with the 68000 inside an
   access, or with a SH-2 waiting for one: both are in the snapshot.

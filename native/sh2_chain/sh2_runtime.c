@@ -15,18 +15,69 @@ static uint8_t *page_of(Sh7604 *c, uint32_t a, bool write)
 static void no_line(Sh7604 *c) { c->fl_addr = SH2C_NO_LINE; }
 static bool array_line(const Sh7604 *c) { return c->fl_addr >> 29 == 6; }
 void sh2c_kick(Sh7604 *c) { c->deadline = 0; }
-void sh2c_after_load(Sh7604 *c) { no_line(c); c->deadline = 0; c->onchip_next = 0; }
+void sh2c_after_load(Sh7604 *c) { no_line(c); c->deadline = 0; c->onchip_next = 0; memset(&c->idle, 0, sizeof c->idle); }
+
+/* ---- waits: a loop whose turn gave back every register, wrote nothing and read at most one shared word will do the same again until that word or the time changes */
+static uint64_t odd_things(const Sh7604 *c) { return c->interrupts + c->exceptions + c->dma_units; }
+/* The turns after `now` that begin before the deadline, and whose shared read (if it has one) is known. */
+static uint64_t turns(uint64_t now, uint64_t deadline, uint64_t period) { return deadline > now + 1 && period ? (deadline - 1 - now) / period : 0; }
+static void advance(Sh7604 *c, uint64_t k, uint64_t period, uint64_t count)
+{
+    c->core.state.cycles += k * period;
+    c->idle.at += k * period; c->idle.time += k * period;
+    c->jumped += k * count;
+}
+uint64_t sh2c_idle(Sh7604 *c, uint32_t pc, uint64_t made)
+{
+    Sh2State *const s = &c->core.state;
+    Sh2Idle *const w = &c->idle;
+    const uint64_t now = s->cycles, odd = odd_things(c), period = now - w->at, count = made - w->made;
+    const uint32_t reads = w->reads - w->seen;
+    const bool again = c->jump && w->pc == pc && w->sr == s->sr && w->odd == odd && w->other == w->known && reads <= 1 && !memcmp(w->r, s->r, sizeof w->r);
+    w->pc = pc; w->sr = s->sr; w->odd = odd; w->known = w->other; w->seen = w->reads; w->at = now; w->made = made;
+    memcpy(w->r, s->r, sizeof w->r);
+    if (!again) return 0;
+    uint64_t k = turns(now, c->deadline, period);
+    if (reads) {
+        if (!c->peer || !k || w->read_in != w->slice) return 0;
+        /* The peer made all its writes up to its own time: the reads before it are known. */
+        const uint64_t t = c->peer->core.state.cycles, first = w->time + period;
+        const uint64_t known = t > first ? (t - first - 1) / period + 1 : 0;
+        if (known < k) {
+            k = known;
+            w->parked = 1; w->period = period; w->count = count; w->deadline = c->deadline;
+            c->deadline = 0;                            /* leaves at the head of the loop */
+        }
+    }
+    if (k) advance(c, k, period, count);
+    w->made += k * count;
+    return k * count;
+}
+void sh2c_unpark(Sh7604 *c, uint64_t time)
+{
+    Sh2Idle *const w = &c->idle;
+    uint64_t k = turns(c->core.state.cycles, w->deadline, w->period);
+    const uint64_t first = w->time + w->period, limit = time + !c->second;          /* at the same time the first CPU's read comes before the second's write */
+    const uint64_t before = limit > first ? (limit - first - 1) / w->period + 1 : 0;
+    if (before < k) k = before;
+    w->parked = 0;
+    if (k) { advance(c, k, w->period, w->count); c->native += k * w->count; w->made += k * w->count; }
+}
 
 Sh2StepResult sh2c_external(Sh7604 *c, bool write, uint32_t a, unsigned n, uint32_t *v)
 {
     uint8_t *p = page_of(c, a, write);
     if (p) {
-        if (c->shared && !(write && c->locked) && c->wpage[(a & 0x1fffffffu) >> PAGE_SHIFT] && !sh2c_passed(c)) return SH2_STEP_WAIT;
+        if (c->shared && !(write && c->locked) && c->wpage[(a & 0x1fffffffu) >> PAGE_SHIFT]) {
+            if (!sh2c_in_order(c) && !c->order(c, write, a & 0x1fffffffu)) return SH2_STEP_WAIT;
+            if (!write) { ++c->idle.reads; c->idle.address = a & 0x1ffffffcu; c->idle.time = c->core.state.cycles; c->idle.read_in = c->idle.slice; }
+        }
         if (write) sh2c_store(p, n, *v); else *v = sh2c_load(p, n);
         c->core.state.cycles += (write ? c->wcost : c->pcost)[(a & 0x1fffffffu) >> PAGE_SHIFT];
         return SH2_STEP_OK;
     }
     unsigned cost = 0;
+    ++c->idle.other;                                    /* a device that knows better takes it back */
     const Sh2BusResult r = c->device(c, write, a & 0x1fffffffu, n, v, &cost);
     if (r == SH2_BUS_OK) c->core.state.cycles += cost;
     return result_of(r);
@@ -50,7 +101,10 @@ Sh2StepResult sh2c_read(Sh7604 *c, uint32_t a, unsigned n, uint32_t *v)
             const int way = sh2c_way(&c->cache.set[(a >> 4) & 63], a);
             const bool hit = way >= (two ? 2 : 0);
             const uint8_t *line = hit ? NULL : page_of(c, a & ~15u, false);
-            if (line && c->shared && c->wpage[a >> PAGE_SHIFT] && !sh2c_passed(c)) return SH2_STEP_WAIT;
+            if (line) {
+                ++c->idle.other;
+                if (c->shared && c->wpage[a >> PAGE_SHIFT] && !sh2c_in_order(c) && !c->order(c, false, a)) return SH2_STEP_WAIT;
+            }
             if (sh7604_cache_read(&c->cache, &c->sys, a, n, false, line, v)) {
                 if (!hit) { c->core.state.cycles += LINE_FILL; line_replaced(c); }
                 return SH2_STEP_OK;
@@ -59,15 +113,16 @@ Sh2StepResult sh2c_read(Sh7604 *c, uint32_t a, unsigned n, uint32_t *v)
         return sh2c_external(c, false, a, n, v);
     case 1: return sh2c_external(c, false, a, n, v);
     case 2: *v = 0; return SH2_STEP_OK;
-    case 3: if (!sh7604_cache_address_read(&c->cache, &c->sys, a, n, v)) *v = 0; return SH2_STEP_OK;
+    case 3: ++c->idle.other; if (!sh7604_cache_address_read(&c->cache, &c->sys, a, n, v)) *v = 0; return SH2_STEP_OK;
     case 6: if (!sh7604_cache_array_read(&c->cache, 0xc0000000u | (a & 0xfff), n, v)) *v = 0; return SH2_STEP_OK;
-    case 7: return sh2c_onchip_read(c, a, n, v);
+    case 7: ++c->idle.other; return sh2c_onchip_read(c, a, n, v);
     default: *v = 0; return SH2_STEP_OK;
     }
 }
 
 Sh2StepResult sh2c_write(Sh7604 *c, uint32_t a, unsigned n, uint32_t v)
 {
+    ++c->idle.other;
     switch (a >> 29) {
     case 0: case 1: {
         const Sh2StepResult r = sh2c_external(c, true, a, n, &v);
@@ -190,6 +245,7 @@ void sh2c_reset(Sh7604 *c, bool slave, uint64_t now)
     c->started = c->fault = c->irq_level = c->irq_vector = c->irl = c->dreq = 0;
     c->dma_unit = c->dma_done = c->dma_held = c->dma_due = c->reset_request = 0;
     c->dma_next = 0;
+    memset(&c->idle, 0, sizeof c->idle);
     sh2c_init(c, slave);
     c->core.state.cycles = c->frt.cycles = c->sys.watchdog_clocks = c->sys.serial_clock = c->bsc_clock = now;
     c->core.state.sr = 0xf0;
@@ -258,6 +314,7 @@ Sh2StepResult sh2c_run(Sh7604 *c, uint64_t until, bool use_native)
 {
     Sh2State *s = &c->core.state;
     c->until = until;
+    ++c->idle.slice;
     for (;;) {
         Sh2StepResult r;
         if (c->core.interrupt_stage) { r = sh2_interrupt(&c->core, 0, 0); if (r != SH2_STEP_OK) return r; ++c->interrupts; continue; }
@@ -289,6 +346,7 @@ Sh2StepResult sh2c_run(Sh7604 *c, uint64_t until, bool use_native)
         Sh2Run run = use_native && c->started < 2 ? sh2c_lookup(c, s->pc) : NULL;
         if (use_native && c->started == 3 && (run = version_of(c))) c->started = 1;             /* fetched: it goes on from there */
         r = run ? run(c) : SH2_STEP_NATIVE_MISS;
+        if (c->idle.parked) return SH2_STEP_OK;
         if (r == SH2_STEP_NATIVE_MISS) {          /* no run here, or none that starts at this slot: the interpreter, counted */
             c->started = c->started == 3 ? 3 : c->started != 0;
             do r = interpret(c); while (r == SH2_STEP_OK && !c->fault && ((s->cycles < c->deadline && !hold && !use_native) || (s->delay_pending && !use_native)));

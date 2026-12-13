@@ -27,6 +27,8 @@ typedef struct {
     const uint8_t *rom;
     uint32_t rom_size;                  /* a power of two from 256 KiB: the loader pads */
     bool pal, native;
+    bool jump;                          /* waits are jumped and a SH-2 runs the other on the spot; false: the plain path, the same results */
+    bool nested;                        /* a SH-2 runs inside an access of the other */
     uint64_t stop;                      /* where the slice under way ends */
 
     /* the adapter */

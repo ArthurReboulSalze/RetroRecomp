@@ -11,7 +11,7 @@ from retrorecomp.core import ConversionError
 from retrorecomp.megadrive_video import table_bases
 
 ROOT = Path(__file__).resolve().parents[1]
-BUS = '/* ---- 68K bus */\n' + ''.join(f'{kind} {name}(GenesisBus *b, uint32_t a)\n{{\n    a &= 0xFFFFFFu;\n    body();\n}}\n' for name, _, kind in s32x_patch.BUS)
+BUS = '/* ---- 68K bus */\n' + ''.join(f'{kind} {name}(GenesisBus *b, uint32_t a)\n{{\n    a &= 0xFFFFFFu;\n    body();\n}}\n' for name, _, kind in s32x_patch.BUS) + '        gbus_write8(b, a68, val);\n'
 
 
 def tool():
@@ -33,7 +33,7 @@ class PatchTests(unittest.TestCase):
     def test_a_function_that_moved_stops_the_conversion(self):
         with self.assertRaises((ConversionError, ValueError)):
             s32x_patch.bus(BUS.replace('    a &= 0xFFFFFFu;\n', '', 1))
-        for edit in (s32x_patch.interpreter, s32x_patch.cartridge, s32x_patch.step_index, s32x_patch.machine, s32x_patch.video, s32x_patch.backend):
+        for edit in (s32x_patch.glue, s32x_patch.interpreter, s32x_patch.cartridge, s32x_patch.step_index, s32x_patch.machine, s32x_patch.video, s32x_patch.backend):
             with self.assertRaises(ConversionError, msg=edit.__name__):
                 edit('int nothing_here;\n')
 
@@ -85,6 +85,20 @@ class SelectionTests(unittest.TestCase):
         found = s32x_sh2.images(rows)
         for word in (0x7002, 0x7003):
             self.assertTrue(any(words.get(0xC0000010) == word and words.get(0xC000000E) == 0x000B and 0xC000000E in entered for words, entered in found), hex(word))
+
+    def test_the_code_seen_leads_to_the_rest_of_it(self):
+        """Seen: a branch not taken and a call whose address is loaded just before. Found: the other side, and what is called in the copy the boot makes in SDRAM."""
+        data = bytearray(b'\xff' * 0x4000)
+        for at, words in ((0x1000, (0x8902, 0xD103, 0x410B, 0x0009, 0x7001, 0x000B, 0x0009, 0x0009, 0x0600, 0x0410)), (0x2010, (0x7002, 0x000B, 0x7003))):
+            data[at:at + 2 * len(words)] = b''.join(word.to_bytes(2, 'big') for word in words)
+        header = (b'TEST            ', 0, 0x2000, 0x400, 0x100, 0x02001000, 0x02001000, 0x02000800, 0x02000800)
+        data[0x3C0:0x3F0] = header[0] + b''.join(value.to_bytes(4, 'big') for value in header[1:])
+        seen = [(0x02001000, 0x8902, 5, False, 1), (0x02001002, 0xD103, 5, False, 1), (0x02001004, 0x410B, 5, False, 1)]
+        found = s32x_sh2.followed(seen, bytes(data))
+        self.assertEqual([row[:4] for row in found], [(0x02001006, 0x0009, 0, True), (0x02001008, 0x7001, 0, False), (0x0200100A, 0x000B, 0, False), (0x0200100C, 0x0009, 0, True),
+                                                     (0x06000410, 0x7002, 0, False), (0x06000412, 0x000B, 0, False), (0x06000414, 0x7003, 0, True)])
+        self.assertEqual(s32x_sh2.images(seen + found)[0][0][0x06000410], 0x7002)
+        self.assertEqual(s32x_sh2.followed([(0x02001000, 0x0009, 5, False, 1)], bytes(data)), [], 'a word that is not the cartridge\'s leads nowhere')
 
     def test_nothing_observed_is_an_error_and_not_an_empty_game(self):
         with tempfile.TemporaryDirectory() as folder, self.assertRaises(ConversionError):

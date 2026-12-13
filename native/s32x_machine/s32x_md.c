@@ -105,6 +105,9 @@ void rr_s32x_power(const uint8_t *cartridge, size_t size)
     interpret = reference && *reference == '1';
 #if RR_S32X_RUNS
     board.native = !interpret;
+    const char *plain = getenv("RR_S32X_PLAIN");                              /* the checks' switch: every turn of every wait is run */
+    board.jump = !RR_S32X_TURNS && !interpret && !(plain && *plain == '1');
+    for (unsigned i = 0; i < 2; ++i) board.cpu[i].jump = board.jump;
     for (unsigned i = 0; i < 2; ++i) sh2c_install(&board.cpu[i]);
 #endif
     if (getenv("RR_S32X_OBSERVE") && !notes) { notes = calloc(NOTES, sizeof *notes); contents = calloc(LINES, sizeof *contents); }
@@ -119,10 +122,19 @@ void rr_s32x_power(const uint8_t *cartridge, size_t size)
 }
 
 static bool adapter(uint32_t a) { return a < 0x100 || (a >= 0x840000 && a < 0xa00000) || (a >= 0xa130ec && a < 0xa130f0) || (a >= 0xa15100 && a < 0xa15400); }
+/* The windows on the cartridge are nobody's clock: most of what the 68000 reads is its own instructions there. */
+static bool window(uint32_t a, unsigned size, unsigned *value)
+{
+    if (a < 0x880000 || a >= 0xa00000 || !board.aden || board.rv) return false;
+    const uint32_t at = a < 0x900000 ? a & 0x7ffff : (uint32_t)board.bank << 20 | (a & 0xfffff);
+    *value = sh2c_load(rom + (at & (sizeof rom - 1)), size);
+    return true;
+}
 bool rr_s32x_access(bool write, uint32_t address, unsigned size, unsigned *value)
 {
     uint32_t v = *value, wait;
     address &= 0xffffff;
+    if (!write && window(address, size, value)) return true;
     if (!adapter(address) || !s32x_m68k(&board, now(), write, address, size, &v, &wait)) return false;
     *value = v;
     if (wait) machine_vdp_wait((wait + 2) / 3);                             /* a 68000 clock is three of the SH-2's */
@@ -142,15 +154,18 @@ uint32_t rr_s32x_place(uint32_t pc)
 bool rr_s32x_peek(uint32_t address, unsigned size, unsigned *value)
 {
     address &= 0xffffff;
-    if (!board.aden || !(address < 0x100 || (address >= 0x880000 && address < 0xa00000))) return false;
+    if (window(address, size, value)) return true;
+    if (!board.aden || address >= 0x100) return false;
     uint32_t v = 0, wait;
     if (!s32x_m68k(&board, board.now, false, address, size, &v, &wait)) return false;
     *value = v;
     return true;
 }
 
+bool rr_s32x_jumps(void) { return board.jump; }
 void rr_s32x_line_begin(unsigned line, unsigned height)
 {
+    if (!line) rr_s32x_main_frame();
     const uint64_t start = line_start = lines_end;
     wide = board.aden;
     post(start + RR_MD_MASTER_PER_LINE, (line + 1) % RR_MD_LINES, height);  /* an instruction may end in the next line */
@@ -183,6 +198,7 @@ int rr_s32x_row(int line, uint32_t *row, const uint8_t *backdrop, int width)
 /* ---- sound */
 void rr_s32x_sound(int16_t *fm, size_t frames)
 {
+    rr_s32x_main_frame();                                                   /* the frame has run */
     const uint64_t end = clock32(lines_end), start = sounded;
     const uint32_t count = board.samples, period = board.pwm_cycle == 1 ? 0 : (board.pwm_cycle - 1u) & 0xfff;
     /* The chip holds a sample until the next: each is put where its own time is, counted back from the next one to come. */
@@ -269,6 +285,7 @@ size_t rr_s32x_snap_save(void *buffer, size_t capacity)
     const size_t half = rr16_md_snap_save((uint8_t *)buffer + own, capacity - own);
     if (!half) return 0;
     rr_s32x_state_save(buffer);
+    rr_s32x_stacks_clean();
     return own + half;
 }
 bool rr_s32x_snap_load(const void *buffer, size_t size)
@@ -276,6 +293,7 @@ bool rr_s32x_snap_load(const void *buffer, size_t size)
     const size_t own = rr_s32x_state_size();
     if (!buffer || size < own || !rr_s32x_state_valid(buffer) || !rr16_md_snap_load((const uint8_t *)buffer + own, size - own)) return false;
     rr_s32x_state_load(buffer);
+    rr_s32x_stacks_clean();
     return true;
 }
 static uint64_t hash(uint64_t h, const void *data, size_t size)
@@ -377,38 +395,55 @@ static void settled(uint8_t *snapshot)
     for (unsigned i = 0; i < 2; ++i) sh2c_settle(&copy.cpu[i]);
     memcpy(snapshot, &copy, sizeof copy);
 }
-/* Eight frames, then the same eight from the snapshot: each frame's digest, picture and sound, and the whole snapshot taken after them, byte for byte. */
+enum { TURN = 8 };                                                          /* frames */
+static bool turn(uint64_t seen[3][TURN], uint16_t p1, uint16_t p2)
+{
+    for (unsigned i = 0; i < TURN; ++i) {
+        if (!rr16_frame(p1, p2)) return false;
+        seen[0][i] = rr_s32x_digest();
+        seen[1][i] = hash(1469, rr16_pixels(), 320 * 224 * 4);
+        seen[2][i] = rr16_audio_frame_fingerprint();
+    }
+    return true;
+}
+static bool alike(uint64_t seen[2][3][TURN], const char *when)
+{
+    static const char *const what[3] = {"digest", "picture", "sound"};
+    for (unsigned k = 0; k < 3; ++k) for (unsigned i = 0; i < TURN; ++i) if (seen[0][k][i] != seen[1][k][i]) {
+        fprintf(stderr, "rollback: another %s, frame %u %s\n", what[k], i + 1, when);
+        return false;
+    }
+    return true;
+}
+/* Eight frames, then the same eight from the snapshot: each frame's digest, picture and sound, and the whole snapshot taken after them, byte for byte. A paused processor's stack has slots that no
+   code reads: the compiler leaves in them what a register held, a count of the process among others, which goes on through a replay. Bytes that differ there only are let pass when
+   the two snapshots, loaded in turn, go on alike for eight frames more. */
 bool rr_s32x_rollback(uint16_t p1, uint16_t p2)
 {
-    enum { FRAMES = 8, POINTS = 320 * 224 * 4 };
     const size_t bound = rr_s32x_snap_bound(), own = rr_s32x_state_size();
     uint8_t *const block = malloc(3 * bound);                               /* before, after the first turn, after the second */
-    uint64_t seen[2][3][FRAMES];
+    uint64_t seen[2][3][TURN];
     size_t size[3] = {block ? rr_s32x_snap_save(block, bound) : 0};
     static bool looked;
     const uint64_t before = rr_s32x_digest();
     bool good = size[0] != 0;
-    for (unsigned turn = 0; turn < 2 && good; ++turn) {
-        for (unsigned i = 0; i < FRAMES && good; ++i) {
-            good = rr16_frame(p1, p2);
-            seen[turn][0][i] = rr_s32x_digest();
-            seen[turn][1][i] = hash(1469, rr16_pixels(), POINTS);
-            seen[turn][2][i] = rr16_audio_frame_fingerprint();
-        }
-        size[1 + turn] = good ? rr_s32x_snap_save(block + (1 + turn) * bound, bound) : 0;
-        good = good && size[1 + turn] && load_over_changes(block, size[0], before);
-        if (size[1 + turn]) settled(block + (1 + turn) * bound);
+    for (unsigned i = 1; i < 3 && good; ++i) {
+        good = turn(seen[i - 1], p1, p2);
+        size[i] = good ? rr_s32x_snap_save(block + i * bound, bound) : 0;
+        good = good && size[i] && load_over_changes(block, size[0], before);
+        if (size[i]) settled(block + i * bound);
     }
     if (!good) fprintf(stderr, "rollback: no frame or no snapshot (%zu, %zu, %zu bytes of %zu)\n", size[0], size[1], size[2], bound);
-    static const char *const what[3] = {"digest", "picture", "sound"};
-    for (unsigned k = 0; good && k < 3; ++k) for (unsigned i = 0; i < FRAMES; ++i) if (seen[0][k][i] != seen[1][k][i]) {
-        fprintf(stderr, "rollback: another %s, frame %u of the replay\n", what[k], i + 1);
-        good = false;
-        break;
-    }
+    good = good && alike(seen, "of the replay");
+    bool unread = false;
     for (size_t i = 0; good && (i < size[1] || size[1] != size[2]); ++i) if (size[1] != size[2] || block[bound + i] != block[2 * bound + i]) {
+        if (size[1] == size[2] && i >= own && rr_s32x_in_a_stack(block + bound + own, i - own)) { unread = true; continue; }
         fprintf(stderr, "rollback: another snapshot, byte %zu of %s (%zu and %zu bytes)\n", i < own ? i : i - own, i < own ? "the board" : "the Mega Drive half", size[1], size[2]);
         good = false;
+    }
+    if (good && unread) {
+        for (unsigned i = 1; i < 3 && good; ++i) good = rr_s32x_snap_load(block + i * bound, size[i]) && turn(seen[i - 1], p1, p2);
+        good = good && alike(seen, "after two snapshots whose stacks differ") && load_over_changes(block, size[0], before);
     }
     free(block);
     good = good && (looked || digest_sees());
@@ -422,9 +457,9 @@ void rr_s32x_report(FILE *f)
     static const char *const names[2] = {"master", "slave"};
     write_notes();
     fprintf(f, ",\"s32x\":{\"adapter\":%d,\"running\":%d,\"fm\":%d,\"mode\":%u,\"fs\":%u,\"rv\":%d,\"bank\":%u,\"time\":%llu,\"fb_refused\":%llu,\"fifo_lost\":%llu,\"fifo_surplus\":%llu,\"stopped\":%llu,"
-            "\"late_accesses\":%llu,\"late_most\":%llu,\"observed\":%u,\"observed_lost\":%llu,\"pwm_samples\":%llu,\"pwm_changes\":%llu,\"pwm_peak\":%d,\"fm_peak\":%d,\"mix_clipped\":%llu,\"pwm_lost\":%u,\"pwm_hash\":\"%016llx\",\"sdram_hash\":\"%016llx\",\"fb_hash\":\"%016llx\",\"palette_hash\":\"%016llx\",\"ports\":\"",
+            "\"main_jumped\":%llu,\"late_accesses\":%llu,\"late_most\":%llu,\"observed\":%u,\"observed_lost\":%llu,\"pwm_samples\":%llu,\"pwm_changes\":%llu,\"pwm_peak\":%d,\"fm_peak\":%d,\"mix_clipped\":%llu,\"pwm_lost\":%u,\"pwm_hash\":\"%016llx\",\"sdram_hash\":\"%016llx\",\"fb_hash\":\"%016llx\",\"palette_hash\":\"%016llx\",\"ports\":\"",
             board.aden, board.running, board.fm, board.mode, board.fs, board.rv, board.bank, (unsigned long long)board.now, (unsigned long long)board.fb_refused,
-            (unsigned long long)board.fifo_lost, (unsigned long long)board.fifo_surplus, (unsigned long long)board.stopped, (unsigned long long)late, (unsigned long long)late_most, noted, (unsigned long long)notes_lost, (unsigned long long)pwm_samples, (unsigned long long)pwm_changes, pwm_peak, fm_peak, (unsigned long long)clipped, board.samples_lost,
+            (unsigned long long)board.fifo_lost, (unsigned long long)board.fifo_surplus, (unsigned long long)board.stopped, (unsigned long long)rr_s32x_main_jumped, (unsigned long long)late, (unsigned long long)late_most, noted, (unsigned long long)notes_lost, (unsigned long long)pwm_samples, (unsigned long long)pwm_changes, pwm_peak, fm_peak, (unsigned long long)clipped, board.samples_lost,
             (unsigned long long)sound_hash, (unsigned long long)hash(14695981039346656037ull, board.sdram, sizeof board.sdram),
             (unsigned long long)hash(14695981039346656037ull, board.fb, sizeof board.fb), (unsigned long long)hash(14695981039346656037ull, board.palette, sizeof board.palette));
     for (unsigned i = 0; i < 8; ++i) fprintf(f, "%04x", board.comm[i]);
@@ -434,8 +469,8 @@ void rr_s32x_report(FILE *f)
         uint64_t h = hash(14695981039346656037ull, c->core.state.r, sizeof c->core.state.r);
         const uint32_t rest[] = {c->core.state.pc, c->core.state.sr, c->core.state.gbr, c->core.state.vbr, c->core.state.mach, c->core.state.macl, c->core.state.pr};
         h = hash(h, rest, sizeof rest);
-        fprintf(f, ",\"%s\":{\"pc\":%u,\"sr\":%u,\"hash\":\"%016llx\",\"native\":%llu,\"interpreted\":%llu,\"exceptions\":%llu,\"refused\":%llu}", names[i], c->core.state.pc, c->core.state.sr,
-                (unsigned long long)h, (unsigned long long)c->native, (unsigned long long)c->interpreted, (unsigned long long)c->exceptions, (unsigned long long)c->refused);
+        fprintf(f, ",\"%s\":{\"pc\":%u,\"sr\":%u,\"hash\":\"%016llx\",\"native\":%llu,\"interpreted\":%llu,\"jumped\":%llu,\"exceptions\":%llu,\"refused\":%llu}", names[i], c->core.state.pc, c->core.state.sr,
+                (unsigned long long)h, (unsigned long long)c->native, (unsigned long long)c->interpreted, (unsigned long long)c->jumped, (unsigned long long)c->exceptions, (unsigned long long)c->refused);
     }
     fputs("}", f);
 }

@@ -20,6 +20,12 @@ typedef struct { uint32_t pc; uint16_t word; uint8_t slot; } Sh2Site;
     if (cyc < c->deadline) { const Sh2Run next_ = sh2c_lookup(c, xpc); if (next_) __attribute__((musttail)) return next_(c); } return SH2_STEP_OK;
 #define JUMP(to) do { xpc = (to); goto x_jump; } while (0)
 #define HEAD(at) do { if (__builtin_expect(cyc >= c->deadline, 0)) LEAVE(at); } while (0)
+/* A taken branch back to `at`, the head of a small loop that writes nothing: its turns may be jumped (sh2c_idle). */
+#define IDLE(at) do { if (cyc < c->deadline) { state->cycles = cyc; const uint64_t k_ = sh2c_idle(c, (at), c->native + c->interpreted + n); if (k_) { cyc = state->cycles; n += (uint32_t)k_; } } } while (0)
+/* The same for a loop that only counts Rn down to 0, one a turn, in `clocks` clocks when its code is in the cache: the turn just made says so. */
+#define COUNT(head, rn, count, clocks) do { Sh2Idle *const w_ = &c->idle; if (w_->pc == (head) && cyc - w_->at == (clocks) && c->jump && cyc + 1 < c->deadline && state->r[rn] > 1) { \
+    uint64_t k_ = (c->deadline - 1 - cyc) / (clocks); if (k_ >= state->r[rn]) k_ = state->r[rn] - 1; state->r[rn] -= (uint32_t)k_; cyc += k_ * (clocks); n += (uint32_t)(k_ * (count)); c->jumped += k_ * (count); } \
+    w_->pc = (head); w_->at = cyc; w_->odd = ~0ull; } while (0)
 #define FETCH(at, g, slot) do { const int got_ = sh2c_fetch_line(c, (g), (at)); if (__builtin_expect(got_ < 0, 0)) { if (unc) { xpc = (at) | (slot); goto x_enter; } MISS(at, slot, got_); } cyc += (unsigned)got_; } while (0)
 /* Same line as the instruction before, which touched the data bus: the line may be gone (the run's one entry fetches again); its turn in
    the LRU order is taken again. A CPU that runs uncached never has a line: it goes through the entry for every word. */

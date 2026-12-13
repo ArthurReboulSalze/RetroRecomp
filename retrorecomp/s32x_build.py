@@ -23,7 +23,7 @@ from .core import ASSETS, ConversionError, executable_name, run, toolchain
 from .platforms import build_executable, build_jobs, cmake_target_args, target_id
 from .s32x import regions, save_memory
 
-BOARD = ('s32x_board.c', 's32x_board.h', 's32x_md.c', 's32x_md.h')
+BOARD = ('s32x_board.c', 's32x_board.h', 's32x_md.c', 's32x_md.h', 's32x_wait68.inc')
 CHAIN = ('sh2_runtime.c', 'sh2_runtime.h', 'sh2_onchip.c', 'sh2_native_ops.h')
 ENTRY = 0x3F0                           # the 68000 starts behind the module header on every cartridge read
 BUILD_TIMEOUT = 3600
@@ -152,7 +152,7 @@ def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entr
     _boot_header(project, rom, title, standard, bool(sh2_rows))
     megadrive_z80.generate(project, engine, z80_variants)                   # the Mega Drive's own pass reads the player's Mega Drive library: nothing of a 32X is there
     if sh2_rows:
-        analysis |= s32x_sh2.generate(project / 'sh2', sh2_rows)
+        analysis |= s32x_sh2.generate(project / 'sh2', sh2_rows, rom.data)
     for folder, names in (('s32x_machine', BOARD), ('sh2_chain', CHAIN)):
         for name in names:
             write_if_changed(project / name, (ASSETS / 'native' / folder / name).read_bytes().replace(b'\r\n', b'\n'))
@@ -164,11 +164,17 @@ def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entr
     return analysis
 
 
-def build(project: Path, sdl: Path) -> Path:
-    """The game's executable, without a training run."""
+def build(project: Path, sdl: Path, *, optimize: bool = False, emit: Callable[[str], None] = print) -> Path:
+    """The game's executable. `optimize`: with the Mega Drive's own cross-file optimization and profile of a short private run (console16_optimization.build_game), the SH-2 side
+    included; they change how fast the same C runs, never what it does, and the routes are played and compared after it."""
     program, generator = toolchain()
     folder = project / 'build'
-    run([program, '-S', project, '-B', folder, '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}', '-DCMAKE_BUILD_TYPE=Release'],
+    if optimize:
+        from .console16_optimization import build_game
+        build_game(project, program, generator, sdl, emit, 'md')
+        return build_executable(folder, 'game')
+    run([program, '-S', project, '-B', folder, '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}', '-DCMAKE_BUILD_TYPE=Release',
+         '-DRR16_PROFILE_MODE=', '-DRR16_CLANG_PGO=OFF'],
         log=project / 'build.log', timeout=600)
     run([program, '--build', folder, '--config', 'Release', '--target', 'game', '--parallel', build_jobs()], log=project / 'build.log', timeout=BUILD_TIMEOUT)
     built = build_executable(folder, 'game')

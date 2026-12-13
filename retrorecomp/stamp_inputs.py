@@ -756,6 +756,7 @@ INPUTS = _resolve({
         'native/s32x_machine/s32x_board.h',
         'native/s32x_machine/s32x_md.c',
         'native/s32x_machine/s32x_md.h',
+        'native/s32x_machine/s32x_wait68.inc',
         'native/sh2_chain/sh2_native_ops.h',
         'native/sh2_chain/sh2_onchip.c',
         'native/sh2_chain/sh2_runtime.c',

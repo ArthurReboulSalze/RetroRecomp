@@ -26,6 +26,20 @@ int rr_s32x_row(int line, uint32_t *row, const uint8_t *backdrop, int width);
 /* True from the line the adapter is on: the picture is 320 points wide. */
 bool rr_s32x_wide(void);
 
+/* The waits of the 68000 (s32x_wait68.inc, in the staged glue.c): whether they are jumped, how many instructions were (counted as run as well), the start of a frame, an instruction that no wait
+   has, and a write to main RAM by another than the 68000. */
+bool rr_s32x_jumps(void);
+extern uint64_t rr_s32x_main_jumped;
+void rr_s32x_main_frame(void);
+void rr_s32x_main_busy(void);
+void rr_s32x_main_wake(void);
+
+/* In the staged fiber_compat.c: what the paused processors left below their stacks is cleared. A snapshot holds the slots of their frames that nothing reads: so that a replay fills them as the first run did. */
+void rr_s32x_stacks_clean(void);
+/* In the staged glue.c and genesis_machine.c: whether a byte of the Mega Drive half's snapshot is in the image of a paused processor's stack. */
+bool rr_s32x_in_a_stack(const void *half, size_t at);
+size_t rr_s32x_bus_stack(const uint8_t *part);
+
 /* The PWM of the frame that ended, added to its FM samples (stereo). */
 void rr_s32x_sound(int16_t *fm, size_t frames);
 
