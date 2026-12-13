@@ -273,6 +273,18 @@
       {"title": "Power Drift", "set": "pdrift", "category": "wheel-gear-lever", "reason": "Wheel, two pedals and a gear lever that keeps its place; its counters stay in the battery-backed memory", "source": "docs/SEGA_YBOARD.md"},
       {"title": "G-LOC Air Battle", "set": "gloc", "category": "flight-stick-second-board", "reason": "A second flight cabinet of the board with another stick range", "source": "docs/SEGA_YBOARD.md"},
       {"title": "Rail Chase", "set": "rchase", "category": "light-guns", "reason": "Two analogue guns", "source": "docs/SEGA_YBOARD.md"}
+    ],
+    "konami": [
+      {"title": "Teenage Mutant Ninja Turtles", "set": "tmnt", "category": "title-music-rom", "reason": "The title music is a ROM of its own beside the YM2151, the K007232 and the uPD7759; four players and no Start button", "source": "docs/KONAMI.md"},
+      {"title": "Sunset Riders", "set": "ssriders", "category": "protection", "reason": "A protection chip simulated after MAME; needs the starting contents of its EEPROM", "source": "docs/KONAMI.md"},
+      {"title": "X-Men", "set": "xmen", "category": "four-player-start", "reason": "Two Starts in one frame bring up its I/O check; a banked sound ROM; needs its EEPROM", "source": "docs/KONAMI.md"},
+      {"title": "Run and Gun", "set": "rungun", "category": "rotating-layer", "reason": "The widest picture, a rotating layer by line, two K054539; its first coin comes after frame 1,300", "source": "docs/KONAMI.md"}
+    ],
+    "gx400": [
+      {"title": "TwinBee", "set": "twinbee", "category": "code-in-ram", "reason": "The game runs from RAM: a learning pass, then the copied pages are translated; its warm-up screen comes first", "source": "docs/KONAMI_GX400.md"},
+      {"title": "Salamander", "set": "salamand", "category": "speech", "reason": "A VLM5030 speech chip beside the YM2151 and the K007232", "source": "docs/KONAMI_GX400.md"},
+      {"title": "Hyper Crash", "set": "hcrash", "category": "wheel-pedal", "reason": "A wheel and a pedal through a converter; its play route parts from MAME at a DIVS", "source": "docs/KONAMI_GX400.md"},
+      {"title": "City Bomber", "set": "citybomb", "category": "ym3812-timers", "reason": "A YM3812 whose timers give the tempo; joystick by default, not its wheel", "source": "docs/KONAMI_GX400.md"}
     ]
   }
 }

@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "sprite_cell.h"
+#include "konami_walk.h"
 
 /* What the board's wiring makes of the « color » byte of a sprite: its palette bank of 16 and its priority mask. */
 typedef struct { unsigned color; uint32_t priority; } k053245_sprite;
@@ -31,4 +32,9 @@ uint8_t k053244_read(k053245 *chip, unsigned offset);           /* the registers
 void k053244_write(k053245 *chip, unsigned offset, uint8_t value);
 /* `priority_shadows`: the board's palette is in its highlight mode. The target's lines only. */
 void k053245_draw(const k053245 *chip, const sprite_target *target, int priority_shadows);
+
+/* Its part of a quick state, and its two RAMs with the memories. */
+enum { K053245_STATE_BYTES = 17, K053245_MEMORY_BYTES = 2 * 0x800 };
+void k053245_walk(k053245 *chip, walk *w);
+void k053245_walk_memories(k053245 *chip, walk *w);
 #endif

@@ -128,3 +128,8 @@ void k051960_draw(k051960 *chip, const sprite_target *target)
         }
     }
 }
+
+void k051960_walk(k051960 *s, walk *w)
+{
+    block(w, s->rom_select, 3); FIELD(s->control, 1); FIELD(s->shadow_config, 1); FIELD(s->rom_offset, 4); FIELD(s->busy_until, 8); FIELD(s->irq, 1);
+}

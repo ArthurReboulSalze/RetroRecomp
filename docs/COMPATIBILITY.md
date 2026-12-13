@@ -321,7 +321,7 @@ The **Mega-CD** profile (`megacd`) is experimental and in development ([status](
 their boot sector and the BIOS files by their hash, and converts them with the player's own BIOS of the disc's zone; only a developer can convert a disc, and no installation lists it. A Japanese disc needs a Mega-CD 2 BIOS (2.00 or later).
 
 The **Konami 68000** profile (`konami`) is experimental and in development ([status](KONAMI.md)): it identifies the MAME and FBNeo romsets of the
-Teenage Mutant Ninja Turtles family of boards and of X-Men (63 sets in scope); only a developer can convert them, and no installation lists it.
+Teenage Mutant Ninja Turtles family of boards, of X-Men and of Run and Gun on one screen (68 sets in scope); only a developer can convert them, and no installation lists it.
 
 The **Konami GX400** profile (`gx400`) is experimental and in development ([status](KONAMI_GX400.md)): it identifies the MAME and FBNeo romsets of Konami's GX400
 family of boards (19 sets in scope) the same way. They convert for a developer only, and no installation lists it.

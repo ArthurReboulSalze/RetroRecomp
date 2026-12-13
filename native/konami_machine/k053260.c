@@ -102,3 +102,22 @@ void k053260_sample(k053260 *chip, int32_t out[2])
         if (out[side] < -32768) out[side] = -32768;
     }
 }
+
+void k053260_walk(k053260 *chip, walk *w)
+{
+    for (int n = 0; n < 4; n++) {
+        k053260_voice *v = &chip->voice[n];
+        FIELD(v->position, 4); FIELD(v->start, 4); FIELD(v->counter, 2); FIELD(v->length, 2); FIELD(v->pitch, 2); FIELD(v->output, 1); FIELD(v->playing, 1);
+        FIELD(v->volume, 1); FIELD(v->pan, 1); FIELD(v->loop, 1); FIELD(v->kadpcm, 1); FIELD(v->reverse, 1);
+    }
+    block(w, chip->port, 4); FIELD(chip->key_on, 1); FIELD(chip->mode, 1);
+}
+
+int k053260_plausible(const k053260 *chip)
+{
+    for (int n = 0; n < 4; n++) {
+        const k053260_voice *v = &chip->voice[n];
+        if (v->pitch > 0xfff || v->counter >= 0x2000 || v->pan > 7 || v->kadpcm > 1 || v->playing > 1 || v->loop > 1 || v->reverse > 1 || v->volume > 127) return 0;
+    }
+    return 1;
+}

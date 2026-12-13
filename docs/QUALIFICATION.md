@@ -82,7 +82,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Game Boy Color | supported | `████████░░` 84 % | ✅ 11 · 🟡 5 · ❔ 0 |
 | ColecoVision | supported | `██████████` 96 % | ✅ 13 · 🟡 1 · ❔ 0 |
 | Amstrad CPC | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
-| Konami 68000 | experimental | `███████░░░` 72 % | ✅ 9 · 🟡 5 · ❔ 2 |
+| Konami 68000 | experimental | `████████░░` 83 % | ✅ 11 · 🟡 3 · ❔ 1 |
 | Philips CD-i | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
 | Sega System 16 | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
 | Sega System 18 | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
@@ -92,7 +92,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Sega X Board | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
 | Sega Y Board | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
 | Sega System 24 | supported | `█████████░` 87 % | ✅ 11 · 🟡 4 · ❔ 0 |
-| Konami GX400 | experimental | `███████░░░` 73 % | ✅ 9 · 🟡 4 · ❔ 2 |
+| Konami GX400 | experimental | `████████░░` 82 % | ✅ 10 · 🟡 3 · ❔ 1 |
 | Sega Saturn | experimental | `░░░░░░░░░░` 0 % | ✅ 0 · 🟡 0 · ❔ 16 |
 
 **The matrix, with symbols** (the letters below are its source): ✅ met, 🟡 partial, ❌ no, ❔ unknown, ➖ not applicable.
@@ -100,12 +100,12 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Gate (short name) | Master System | Game Gear | Game Boy | Nintendo NES | Mega Drive | Super Nintendo | Neo Geo | Capcom CPS-1 | Sharp X68000 | Capcom CPS-2 | PC Engine / TurboGrafx-16 | Game Boy Advance | Commodore Amiga | Atari ST | Nintendo 64 | Sony PlayStation | MSX | MSX2 | MSX2+ | Commodore Amiga 1200 | ZX Spectrum | PC Engine CD / TurboGrafx-CD | SG-1000 | Game Boy Color | ColecoVision | Amstrad CPC | Konami 68000 | Philips CD-i | Sega System 16 | Sega System 18 | Sega System 32 | Mega-CD | Sega 32X | Sega X Board | Sega Y Board | Sega System 24 | Konami GX400 | Sega Saturn |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | G1 Status | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ❔ |
-| G2 Report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ❔ |
+| G2 Report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G3 Native code | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G4 CPU check | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G5 Delivered file | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G6 States | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
-| G7 Saves | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ➖ | ✅ | ➖ | ✅ | ➖ | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | 🟡 | ➖ | ❔ |
+| G7 Saves | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ➖ | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | 🟡 | ➖ | ❔ |
 | G8 Liveness | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ❔ | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ❔ | ✅ | ✅ | ✅ | ✅ | ❔ |
@@ -114,7 +114,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
 | G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | ✅ | ✅ | ❔ | ❔ | ✅ | ✅ | ✅ | ❔ | ❔ |
 | G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | 🟡 | ❔ |
-| G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ❔ | ➖ | ➖ | ➖ | ➖ | ❔ | ❔ | ➖ | ➖ | ➖ | ❔ | ❔ |
+| G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ❔ | ❔ | ➖ | ➖ | ➖ | ➖ | ❔ |
 
 <!-- qualification-gauges:end -->
 
@@ -130,12 +130,12 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | Gate | sms | gg | gb | nes | md | snes | ng | cps1 | x68 | cps2 | pce | gba | amiga | atarist | n64 | psx | msx | msx2 | msx2plus | a1200 | zxs | pcecd | sg1000 | gbc | coleco | cpc | konami | cdi | sys16 | sys18 | sys32 | megacd | s32x | xboard | yboard | sys24 | gx400 | saturn |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | G1 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | P | Y | Y | Y | Y | P | P | Y | Y | Y | P | ? |
-| G2 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | P | P | Y | Y | Y | P | ? |
+| G2 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | Y | Y | Y | ? |
 | G3 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | ? |
 | G4 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | ? |
 | G5 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | ? |
 | G6 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | Y | ? |
-| G7 | - | - | Y | Y | Y | Y | Y | - | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | - | Y | - | Y | - | Y | P | Y | P | Y | Y | Y | ? | Y | Y | P | - | ? |
+| G7 | - | - | Y | Y | Y | Y | Y | - | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | - | Y | - | Y | - | Y | Y | Y | P | Y | Y | Y | ? | Y | Y | P | - | ? |
 | G8 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | Y | Y | Y | ? |
 | G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | P | ? | Y | Y | Y | Y | ? |
 | G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | P | P | P | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | P | ? | Y | Y | Y | Y | ? |
@@ -144,7 +144,7 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | ? | P | P | P | Y | ? |
 | G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | Y | Y | Y | ? | ? | Y | Y | Y | ? | ? |
 | G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | P | P | Y | Y | Y | P | ? |
-| G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | ? | - | - | - | - | ? | ? | - | - | - | ? | ? |
+| G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | - | - | - | - | - | ? | ? | - | - | - | - | ? |
 
 The page of each console, which the README links its line to (a console of the matrix needs one):
 
@@ -262,6 +262,16 @@ The page of each console, which the README links its line to (a console of the m
   reference, the packed file replayed, a quick state continued in a fresh process and a truncated one refused, 36 of 36 snapshots; `release_check.check_report` passes them on every gate. **G6, G11 and G13 `P`** for the System 24's reasons
   (below). **G14**: « c'est le oui final de la G14 ». **G16**: every set converts in one pass with 0 interpreted, since the whole program is translated at once: a received path would add no native instruction and save no pass, the case of
   the maintainer's rule of 14 November 2026. Not claimed: hardware fidelity, full-game coverage, physical latency.
+- Konami 68000 and Konami GX400, the preparation of the exit (13 December 2026; branch `spec/konami-exit`; the specialist's reading, the lead merges and the owner may take any of it back): **G2 moves to `Y` on both, G7 to `Y` on the Konami 68000, G16 to
+  `-` on both (proposed, the owner's to confirm); G1 and G15 stay `P` while the machines are in development, G14 is the owner's.** The evidence is in [KONAMI.md](KONAMI.md) and [KONAMI_GX400.md](KONAMI_GX400.md). **The tenth board type, `rng`** (Run and Gun), joins the
+  entry of 3 December with the same gates: 0 interpreted on three routes at the extended level, native and delivered file equal to the fresh reference, states, 36 of 36 snapshots, equal traces in WSL, 596 of 600 pictures equal to MAME on each route. **Sample check**, nine sets on
+  the code of the day, one or more of each board file (`tmnt`, `ssriders`, `tmnt2`, `xmen`, `rungun`, `salamand`, `gradius`, `twinbee`, `kittenk`): 9 of 9, 0 interpreted, `release_check.check_report` passes them on every gate, with the counts of native instructions of the panel of
+  3 December. **G2 `Y`**: the common report names the four players and passes the check; the owner's G14 will say whether it reads well. **G7 `Y`**: a setting changed in the game's own test menu is kept by the EEPROM's file and shown by a second start on `tmnt2`, `ssriders`, `xmen` and
+  `rungun`; a damaged file is set aside. `thndrx2` and `blswhstl` were not tried. **G11 stays `P`**: the sound of nine converted games against MAME 0.289, side by side and moment by moment, no hardware. It found one fault, corrected: the music of Kitten Kaboodle 0.26 % too
+  fast. **G16 `-`**: on the Konami 68000 every set converts in one pass, with an empty record of observations: the whole program is translated at once, nothing is there to send or to gain. On the GX400 fifteen of the nineteen sets are in the same case; the four that load their code in RAM
+  (`twinbee`, `gwarrior`, `gradius`, `rf2`) take a learning pass, which a library with their records saves: `gradius` from an empty library takes two passes, from its own records one (96 s less on that run of 367 s), the same native code and 0 interpreted either way. Such a record holds the words of the
+  code, which do not travel. What sharing could add is what a play reaches and the routes do not: the owner's play of five games left a record on `gradius` alone, five places of its sound program. The specialist proposes to decline.
+  **The four stamp units** of the Konami 68000 (`konami/base`, `tmnt2`, `xmen`, `rungun`): on five sets the pictures, the sound and the counts of 25,200 frames are those of before the cut, on Windows, and the traces of three sets equal in WSL ([KONAMI.md](KONAMI.md), section 8). Not claimed: hardware fidelity, full-game coverage, physical latency.
 - Sega System 24, the exit (13 December 2026; branch `spec/sys24-exit`; the specialist's reading, the lead merges and the owner may take any of it back): **the System 24 leaves the experimental status (`supported`) on the owner's
   acceptance. G1 to G5, G8, G9, G12 and G15 move to `Y`, G14 to `Y`, G16 to `-` (proposed, the owner's to confirm); G10 stays `Y`; G6, G7, G11 and G13 stay `P`.** **G2 to G6, G8, G12**: six sets of one tree (Hot Rod, Gain Ground,
   Bonanza Bros., Quiz Rouka Ni Tattenasai, Crack Down, Scramble Spirits) converted at the standard level, beside six of the X Board and five of the Y Board: 17 of 17, 0 interpreted on both 68000, native equal to the fresh reference, the packed file replayed,

@@ -223,7 +223,7 @@ class LegacyStampTests(unittest.TestCase):
         for release in ('1.12.0', '1.12.1'):
             for system, entry in released.get(release, {}).items():
                 if system in inputs.SYSTEMS:
-                    self.assertNotEqual(entry['game'], inputs.role_stamps(system)['game'], (release, system))
+                    self.assertNotIn(entry['game'], {stamps['game'] for stamps in inputs.per_unit(inputs.role_stamps, system).values()}, (release, system))
         self.assertEqual(inputs.legacy_game_stamps('unknown'), ())
 
     def test_the_stamps_of_1_6_3_are_recorded_for_the_nine_consoles_and_none_is_current(self):
@@ -259,12 +259,13 @@ class LegacyStampTests(unittest.TestCase):
 
     def test_entries_of_the_previous_release_are_wellformed_and_never_the_current_stamp(self):
         # What a later release adds: a 64-digit game stamp per listed console, never today's.
-        for system in sorted(inputs.SYSTEMS):
-            with patch.dict(inputs.LEGACY_GAME_STAMPS, {system: ('1' * 64,)}):
-                stamps = inputs.legacy_game_stamps(system)
+        from retrorecomp.compatibility import stamp_keys
+        for key in (key for system in sorted(inputs.SYSTEMS) for key in stamp_keys(system)):       # a machine, or one of its units
+            with patch.dict(inputs.LEGACY_GAME_STAMPS, {key: ('1' * 64,)}):
+                stamps = inputs.legacy_game_stamps(*key.split('/', 1))
             self.assertEqual(stamps, ('1' * 64,))
             self.assertRegex(stamps[0], r'^[0-9a-f]{64}$')
-            self.assertNotEqual(stamps[0], inputs.role_stamps(system)['game'])
+            self.assertNotEqual(stamps[0], inputs.role_stamps(*key.split('/', 1))['game'])
 
     def test_toolchain_choice_is_a_build_input_and_changes_no_game_or_host_stamp(self):
         self.assertEqual(inputs.role('retrorecomp.toolchain'), 'build')
@@ -286,17 +287,19 @@ class PackingBuildRoleTests(unittest.TestCase):
         # the CMake arguments, the static SDL2's build) is one since stamp algorithm v3.
         self.assertEqual(inputs.BUILD_MODULES, frozenset(('toolchain', 'packing', 'scummvm_build', 'platforms')))
         for system in sorted(inputs.SYSTEMS):
-            self.assertIn('retrorecomp.packing', dict(inputs.input_fingerprints(system)), system)
+            for unit, rows in inputs.per_unit(inputs.input_fingerprints, system).items():
+                self.assertIn('retrorecomp.packing', dict(rows), (system, unit))
 
     def test_a_packing_change_changes_no_game_or_host_stamp_on_any_console(self):
         for system in sorted(inputs.SYSTEMS):
             with patch.object(inputs, '_code_digest', side_effect=lambda name, *a: 'pack-v1'):
-                before = inputs.role_stamps(system)
+                before = inputs.per_unit(inputs.role_stamps, system)
             with patch.object(inputs, '_code_digest',
                               side_effect=lambda name, *a: 'pack-v2' if name == 'retrorecomp.packing' else 'pack-v1'):
-                after = inputs.role_stamps(system)
-            self.assertNotEqual(before['build'], after['build'], system)
-            self.assertEqual((before['game'], before['host']), (after['game'], after['host']), system)
+                after = inputs.per_unit(inputs.role_stamps, system)
+            for unit in before:
+                self.assertNotEqual(before[unit]['build'], after[unit]['build'], (system, unit))
+                self.assertEqual((before[unit]['game'], before[unit]['host']), (after[unit]['game'], after[unit]['host']), (system, unit))
 
 
 class LegacyReceiptTests(unittest.TestCase):
@@ -345,7 +348,8 @@ class LegacyReceiptTests(unittest.TestCase):
 
     def test_a_listed_game_part_is_upgraded_not_reconverted_and_an_unlisted_one_is_converted_in_full(self):
         from retrorecomp import freshness
-        for system in sorted(inputs.SYSTEMS - {'cps2'}):
+        # A machine with stamp units lists 'machine/unit' keys and needs a real set: test_stamp_growth.py.
+        for system in sorted(system for system in inputs.SYSTEMS - {'cps2'} if not inputs.stamp_units(system)):
             with self.subTest(system=system), tempfile.TemporaryDirectory() as folder, \
                     patch.dict(inputs.LEGACY_GAME_STAMPS, {system: ('synthetic-previous-release-' + system,)}):
                 item, parts = self.parts(system)

@@ -10,30 +10,27 @@ static int port_of[ARCADE_PORTS];
 
 static bool init(const ArcadeRegion *regions, int count, char *error, size_t error_bytes)
 {
-    static const char *const names[] = {"board", "maincpu", "audiocpu", "sprites", "tiles", "k007232", "upd", "title", "k053260", "eeprom", "k054539", "roz", "text"};
-    enum { NAMES = sizeof names / sizeof *names, NEEDED = 4 };       /* Run and Gun has no 052109: its layers are the 053936's and the text's */
-    ArcadeRegion found[NAMES] = {{0}};
+    static const char *const needed[] = {"board", "maincpu", "audiocpu", "sprites"};
+    konami_region roms[KONAMI_REGIONS];
+    const ArcadeRegion *described = NULL;
     konami_config config;
     char text[2048];
-    for (int n = 0; n < count; n++) for (int k = 0; k < NAMES; k++) if (!strcmp(regions[n].name, names[k])) found[k] = regions[n];
-    for (int k = 0; k < NEEDED; k++) if (!found[k].size) { snprintf(error, error_bytes, "The game holds no %s.", names[k]); return false; }
-    if (found[0].size >= sizeof text) { snprintf(error, error_bytes, "The board's description is too long."); return false; }
-    memcpy(text, found[0].data, found[0].size);
-    text[found[0].size] = 0;
+    for (int k = 0; k < (int)(sizeof needed / sizeof *needed); k++) {
+        int found = 0;
+        for (int n = 0; n < count; n++) if (!strcmp(regions[n].name, needed[k]) && regions[n].size) { found = 1; if (!k) described = &regions[n]; }
+        if (!found) { snprintf(error, error_bytes, "The game holds no %s.", needed[k]); return false; }
+    }
+    if (count > KONAMI_REGIONS) { snprintf(error, error_bytes, "The game holds too many files."); return false; }
+    for (int n = 0; n < count; n++) roms[n] = (konami_region){regions[n].name, regions[n].data, regions[n].size};
+    if (described->size >= sizeof text) { snprintf(error, error_bytes, "The board's description is too long."); return false; }
+    memcpy(text, described->data, described->size);
+    text[described->size] = 0;
     if (!konami_config_parse(&config, text, error, error_bytes)) return false;
-    const konami_regions roms = {
-        .maincpu = found[1].data, .maincpu_size = found[1].size, .audiocpu = found[2].data, .audiocpu_size = found[2].size,
-        .sprites = found[3].data, .sprites_size = found[3].size, .tiles = found[4].data, .tiles_size = found[4].size,
-        .k007232 = found[5].data, .k007232_size = found[5].size, .upd = found[6].data, .upd_size = found[6].size,
-        .title = found[7].data, .title_size = found[7].size, .k053260 = found[8].data, .k053260_size = found[8].size,
-        .eeprom = found[9].data, .eeprom_size = found[9].size, .k054539 = found[10].data, .k054539_size = found[10].size,
-        .roz = found[11].data, .roz_size = found[11].size, .text = found[12].data, .text_size = found[12].size,
-    };
-    if (!konami_init(&config, &roms)) { snprintf(error, error_bytes, "The %s board refuses this set.", config.board); return false; }
+    if (!konami_init(&config, roms, count)) { snprintf(error, error_bytes, "The %s board refuses this set.", config.board); return false; }
     board.audio_numerator = konami_audio_clock();               /* as the saves: the player reads it after the start */
     for (int n = 0; n < arcade_game.port_count; n++) port_of[n] = konami_port(arcade_game.port_names[n]);
     board.save_count = konami_has_eeprom();                     /* the player reads the saves after the start */
-    if (board.save_count) board.saves[0] = (ArcadeSave){.id = "eeprom", .kind = "ER5911 EEPROM", .bytes = 128, .get = konami_eeprom_get, .put = konami_eeprom_put};
+    if (board.save_count) board.saves[0] = (ArcadeSave){.id = "eeprom", .kind = "ER5911 EEPROM", .bytes = KONAMI_EEPROM_BYTES, .get = konami_eeprom_get, .put = konami_eeprom_put};
     return true;
 }
 

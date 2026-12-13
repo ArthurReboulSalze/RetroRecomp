@@ -14,8 +14,8 @@ MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 1024 * 1024
 LABEL = 'Konami GX400'
 REASONS = {
-    'bubble_system': 'The Bubble System games, whose bubble memory controller is only simulated in their reference description, are outside the GX400 scope.',
-    'not_working': 'This set is not working in its reference description.',
+    'bubble_system': 'The Bubble System games are not converted: the controller of their bubble memory is not known, MAME only simulates what it did.',
+    'not_working': 'MAME marks this game as not working, so nothing here could be checked against it: it is not converted.',
     'incomplete_dump': 'Part of this set has never been dumped.'}
 
 

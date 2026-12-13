@@ -17,6 +17,7 @@ import zlib
 from retrorecomp import arcade_game, arcade_regions, capcom_sets, gx400, gx400_board, gx400_catalogue, konami_catalogue, konami_machine
 from retrorecomp.core import ConversionError
 from retrorecomp.paths import ASSETS
+from retrorecomp.stamp_units import units
 from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.konami_gx400 import KONAMI_GX400
 from tools import build_gx400_catalogue as builder, gx400_chips_selftest
@@ -139,10 +140,11 @@ class BoardTests(unittest.TestCase):
                 self.assertIn(f'{{0x{base:06x}, ' + ('WORK_BYTES, WORK}' if size == 0x8000 else f'0x{size:x}, '), row)
 
     def test_every_header_the_sources_name_is_staged(self):
-        """The two Konami machines copy their own lists: a header left out is only seen by a real conversion."""
-        for machine in (gx400_board, konami_machine):
-            staged = {Path(name).name for name in machine.NATIVE_FILES}
-            for name in machine.NATIVE_FILES:
+        """The GX400 and each family of the Konami 68000 boards copy their own lists: a header left out is only seen by a real conversion."""
+        families = [konami_machine.native_files(konami_machine.unit(name)) for name in units('konami')]
+        for files in (gx400_board.NATIVE_FILES, *families):
+            staged = {Path(name).name for name in files}
+            for name in files:
                 text = (ROOT / 'native' / name).read_text(encoding='utf-8')
                 own = {include.rsplit('/', 1)[-1] for include in re.findall(r'#include "([^"]+)"', text)}
                 missing = {include for include in own if include not in staged and not include.startswith(('arcade_', 'cps1_opm', 'ym_opl', 'm68000_board', 'z80_board'))}
@@ -174,8 +176,9 @@ class BoardTests(unittest.TestCase):
     def test_the_wheels_and_the_pedals(self):
         sets = gx400_catalogue.by_set()
         self.assertEqual({name for name, game in sets.items() if game.get('analogue')}, {'konamigt', 'rf2', 'hcrash', 'hcrashc', 'citybomb', 'citybombj'})
-        self.assertEqual(gx400_board.controls(sets['hcrash']), {'toggles': [], 'analogs': [('ARCADE_WHEEL', 0, 0, 0, 0, 0, 255, 128, 50, 5), ('ARCADE_PEDAL', 0, 1, 0, 1, 0, 128, 0, 30, 10)]})
-        self.assertEqual([row[0] for row in gx400_board.controls(sets['konamigt'])['analogs']], ['ARCADE_DIAL'])
+        self.assertEqual(gx400_board.controls(sets['hcrash']), {'toggles': [], 'analogs': [('ARCADE_WHEEL', 0, 0, 0, 0, 0, 255, 128, 50, 8), ('ARCADE_PEDAL', 0, 1, 0, 1, 0, 128, 0, 30, 10)]})
+        # a held direction takes the wheel to its end in 16 frames, the Sega cabinets' rule (MAME's step: 26); a dial keeps MAME's
+        self.assertEqual([(row[0], row[-1]) for row in gx400_board.controls(sets['konamigt'])['analogs']], [('ARCADE_DIAL', 5)])
         # Konami GT's lever: the window says « Gear: High » when its bit is set (the high gear, read from the dials on the model)
         self.assertEqual(gx400_board.controls(sets['konamigt'])['toggles'], [('IN1', 0x10, 'Gear Shift')])
         self.assertEqual(arcade_game.toggle_notices(gx400_board.controls(sets['konamigt'])), [(1, 1, 'Gear Shift')])

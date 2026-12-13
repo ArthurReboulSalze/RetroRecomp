@@ -195,7 +195,7 @@ class Z80ChainTests(unittest.TestCase):
                   if getattr(getattr(profile, 'z80_machine', None), 'reference_state', False)}
         self.assertTrue(asking)
         self.assertEqual({system for system in compilation_inputs.SYSTEMS
-                          if 'native/banked_reference_state.inc' in compilation_inputs.manifest_names(system)}, asking)
+                          if 'native/banked_reference_state.inc' in compilation_inputs.machine_names(system)}, asking)
         self.assertNotIn('native/banked_reference_state.inc', stamp_inputs.NOT_INPUTS)
 
     @needs_smsgg_engine

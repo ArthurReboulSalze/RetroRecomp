@@ -104,3 +104,6 @@ void k053247_draw(const k053247 *chip, const sprite_target *t)
         }
     }
 }
+
+void k053247_walk(k053247 *chip, walk *w) { block(w, chip->regs, 8); FIELD(chip->rom_reading, 1); }
+void k053247_walk_memories(k053247 *chip, walk *w) { for (int n = 0; n < 0x800; n++) FIELD(chip->ram[n], 2); }

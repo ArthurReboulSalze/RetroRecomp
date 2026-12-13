@@ -156,15 +156,35 @@ class NewMachineGrowthTests(unittest.TestCase):
 class NewBoardGrowthTests(unittest.TestCase):
     """A board added to an arcade family: a native file of its own, in its own games' stamp and in no other's."""
 
-    @unittest.expectedFailure       # Konami has no stamp units yet (its specialist cuts them at its model files, P1)
     def test_a_new_board_moves_no_existing_board(self):
-        owner_key = getattr(stamp_inputs, 'unit_owner', None)
-        owners = owner_key('konami', 'dummy') if owner_key else ('konami',)
-        new_file = 'native/konami/konami_board_dummy.c'
-        moved = moved_by(added={owners: (new_file,)})
-        self.assertEqual(moved, set())
-        # Positive control: the new board's own games do hash it.
-        self.assertIn(new_file, inputs.manifest_names('konami', 'dummy'))
+        # All that a new Konami family needs: its module, its model file, a chip of its own, its licence page, its line in stamp_units.py (an interface module),
+        # and a second owner for a chip it shares with a family that exists.
+        from retrorecomp import stamp_units
+        owner = stamp_inputs.unit_owner('konami', 'dummy')
+        own = ('native/konami_machine/konami_board_dummy.c', 'native/konami_machine/k05dummy.c', 'licenses/konami-dummy.md', 'retrorecomp.konami_dummy')
+        chip = 'native/konami_machine/k053936.h'
+        shared = next(owners for owners, names in inputs.INPUTS.items() if chip in names)
+        manifest = {owners: tuple(name for name in names if name != chip) for owners, names in inputs.INPUTS.items()} | {(*shared, owner): (chip,)}
+        self.assertEqual(moved_by(['retrorecomp.stamp_units'], added={(owner,): own}), set())
+        before = every_unit_stamp(['konami'])
+        with patch.object(inputs, 'INPUTS', manifest):
+            self.assertEqual(every_unit_stamp(['konami']), before)
+        # Positive control: the new board's own games do hash it, and the trunk.
+        field, boards = stamp_units.UNITS['konami']
+        with patch.dict(stamp_units.UNITS, {'konami': (field, {**boards, 'dummy': 'dummy'})}), patch.object(inputs, 'INPUTS', {**manifest, (owner,): own}):
+            names = inputs.manifest_names('konami', 'dummy')
+        self.assertLessEqual({*own, chip, 'native/konami_machine/konami_board.c'}, set(names))
+
+    def test_a_family_s_file_moves_its_games_alone_and_a_shared_chip_those_that_have_it(self):
+        def moved(name):
+            return {(system, unit) for system, unit, role in moved_by([name]) if role == 'game'}
+        native = 'native/konami_machine/'
+        for unit, names in {'base': ('konami_board1.c',), 'tmnt2': ('konami_board2.c', 'k053260.c'), 'xmen': ('konami_board3.c',), 'rungun': ('konami_board4.c', 'k053936.h')}.items():
+            for name in (*(native + name for name in names), 'retrorecomp.konami_' + unit):
+                self.assertEqual(moved(name), {('konami', unit)}, name)
+        self.assertEqual(moved(native + 'k053247.c'), {('konami', 'xmen'), ('konami', 'rungun')})
+        self.assertEqual(moved(native + 'k007232.c'), {('konami', 'base'), ('gx400', '')})
+        self.assertEqual(moved(native + 'konami_board.c'), {('konami', unit) for unit in ('base', 'tmnt2', 'xmen', 'rungun')})
 
 
 class NewSetGrowthTests(unittest.TestCase):
@@ -270,7 +290,7 @@ class StampUnitTests(unittest.TestCase):
         manifest, fingerprints = simulation(names, {**self.files, **(added or {})})
         with patch.object(inputs, 'INPUTS', manifest), patch.object(inputs, 'input_fingerprints', fingerprints):
             out = {('dummyu', unit): inputs.role_stamps('dummyu', unit) for unit in units}
-            out.update({(system, ''): inputs.role_stamps(system) for system in ('gx400', 'konami', 'md')})
+            out.update({(system, ''): inputs.role_stamps(system) for system in ('gx400', 'cps1', 'md')})
             names_a = inputs.manifest_names('dummyu', 'a')
         return out, names_a
 

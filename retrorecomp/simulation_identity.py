@@ -174,14 +174,14 @@ def engine_files(system: str, unit: str = '') -> list[tuple[str, str]]:
             for name in manifest_names(system, unit) if not name.startswith('retrorecomp') and role(name) == 'game']
 
 
-def engine_content(system: str) -> dict:
-    """The engine part of the identity: {'files', 'pins', 'sha256'}. Raises OSError or ValueError when a listed
+def engine_content(system: str, unit: str = '') -> dict:
+    """The engine part of the identity: {'files', 'pins', 'sha256'}; `unit` as for `engine_files`. Raises OSError or ValueError when a listed
     file is missing or a pin cannot be read."""
-    files, pins = engine_files(system), engine_pins(system)
+    files, pins = engine_files(system, unit), engine_pins(system)
     unread = sorted(key for key, value in pins.items() if value is None)
     if unread:
         raise ValueError('unreadable upstream pin: ' + ', '.join(unread))
-    value = hashlib.sha256(f'simulation-engine-v{SCHEMA}:{system}'.encode('ascii'))
+    value = hashlib.sha256(f'simulation-engine-v{SCHEMA}:{system}{"/" + unit if unit else ""}'.encode('ascii'))
     for name, digest in files:
         value.update(b'file\0' + name.encode('utf-8') + b'\0' + digest.encode('ascii') + b'\0')
     for key in sorted(pins):
@@ -197,9 +197,9 @@ def identity_of(system: str, engine: str, rom: str, options: dict, sources: str)
 
 
 def compute(profile, rom_sha256: str, options: dict, project: Path | None, *, engine: dict | None = None,
-            standard: str | None = None) -> dict:
+            standard: str | None = None, unit: str = '') -> dict:
     """The record of one conversion. `project` is the game's build project (None when the report names none);
-    `engine` is `engine_content(profile.id)` unless a test gives one; `standard` the video standard the game runs at."""
+    `engine` is `engine_content(profile.id, unit)` unless a test gives one (`unit`: the set's stamp unit, on a machine that has units); `standard` the video standard the game runs at."""
     chosen = run_options(profile, options or {}, standard)
     # `forced`: what the player chose, kept beside the identity and never hashed: a reconversion keeps a real choice and
     # never turns the standard Auto picked into a forced one (gui_collection, Arthur's Contra of 7 Dec 2026)
@@ -207,7 +207,7 @@ def compute(profile, rom_sha256: str, options: dict, project: Path | None, *, en
               'forced': {'standard': forced_standard(options)}, 'sources': None, 'reason': None}
     if engine is None:
         try:
-            engine = record['engine'] = engine_content(profile.id)
+            engine = record['engine'] = engine_content(profile.id, unit)
         except (OSError, ValueError) as error:
             record['reason'] = f'the engine content could not be read ({error})'
             return record
@@ -237,7 +237,17 @@ def for_conversion(profile, rom_sha256: str, options: dict, report: dict, *, roo
     names (`build_cleanup.report_project`), read before the batch removes it."""
     from .build_cleanup import report_project
     return compute(profile, rom_sha256, options, report_project(profile.id, report, root),
-                   standard=effective_standard(report))
+                   standard=effective_standard(report), unit=_unit_of(profile.id, report))
+
+
+def _unit_of(system: str, report: dict) -> str:
+    """The stamp unit of the set a report names, '' on a machine without units. A set without a unit has no engine content either: `compute` says so."""
+    from .stamp_units import unit_of
+    rom = report.get('rom') if isinstance(report, dict) else None
+    try:
+        return unit_of(system, rom)
+    except (KeyError, ValueError):
+        return ''
 
 
 def same_simulation(first, second) -> bool:
