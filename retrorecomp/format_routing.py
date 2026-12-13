@@ -130,6 +130,11 @@ FORMATS: dict[str, Format] = {
 }
 
 
+# Names that are another machine's format under another name, read by that machine's own reader: `.swc` is the Super Wild Card's, the
+# same 512-byte copier header as a `.smc`. Said here and not on the profile, whose file several machines share (a stamp).
+ALIASES = {'.swc': 'snes'}
+
+
 def _registry():
     from .systems import registry
     return registry
@@ -149,8 +154,8 @@ def unread_key(path: Path, suffix: str, selected_system: str | None = None) -> s
 
 
 def unread_extensions() -> frozenset:
-    """Every extension of the table: listed by a scan so that a folder says what it skipped (registry.rom_candidate_extensions)."""
-    return frozenset(FORMATS)
+    """Every extension of the table and the aliases: a folder scan lists them, to say what it skipped and to read the aliases."""
+    return frozenset(FORMATS) | frozenset(ALIASES)
 
 
 def split_unread(paths) -> tuple[list, dict]:
@@ -206,6 +211,12 @@ class FormatRouter:
             raise UnreadFormatError(key)
         if suffix == '.m3u':
             return self.playlist(path, selected_system)
+        if suffix in ALIASES:
+            from .systems import get_profile
+            profile = get_profile(ALIASES[suffix])
+            if selected_system and selected_system != profile.id:
+                raise ConsoleMismatchError(f'Detected {profile.name}; choose Automatic or {profile.name}.', profile.id)
+            return profile
         return None
 
     def playlist(self, path: Path, selected_system: str | None):

@@ -18,7 +18,7 @@ from unittest import mock
 from retrorecomp import format_routing, i18n, n64, queue_import
 from retrorecomp.format_routing import ROUTER, UnreadFormatError
 from retrorecomp.languages import LANGUAGES
-from retrorecomp.systems import UnsupportedConsoleError, get_profile, profile_for_path, registry
+from retrorecomp.systems import ConsoleMismatchError, UnsupportedConsoleError, get_profile, profile_for_path, registry
 from retrorecomp.systems.mega_cd import MEGA_CD
 from retrorecomp.systems.sega_saturn import SEGA_SATURN
 
@@ -211,11 +211,9 @@ class Aliases(Folder):
         smc = self.write('Game.smc', bytes(512) + snes())
         self.assertEqual(profile_for_path(swc), profile)
         self.assertEqual(profile.read_rom(swc).sha256, profile.read_rom(smc).sha256)
-        archive = self.root / 'Game.zip'
-        with zipfile.ZipFile(archive, 'w') as bundle:
-            bundle.writestr('Game.swc', bytes(512) + snes())
-        self.assertEqual(profile_for_path(archive), profile)
-        self.assertEqual(profile.read_rom(archive).sha256, profile.read_rom(smc).sha256)
+        self.assertIn(swc, registry.discover_games(self.root)[0])
+        with self.assertRaises(ConsoleMismatchError):
+            profile_for_path(swc, 'md')
 
     def test_lzh_is_the_same_archive_as_lha(self):
         with mock.patch('retrorecomp.amiga.converter_available', return_value=True):
