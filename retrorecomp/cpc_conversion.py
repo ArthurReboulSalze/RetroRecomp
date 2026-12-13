@@ -20,6 +20,7 @@ cpc_routes.py), scripted runs, not played games: the report says so.
 from __future__ import annotations
 
 import time
+from array import array
 from pathlib import Path
 
 from .core import ConversionError
@@ -34,6 +35,18 @@ LIVENESS_FIELDS = {key: key for key in ('frames', 'distinct_pictures', 'picture_
 NATIVE_COUNTS = ('native_steps', 'halt_steps', 'guarded_steps', 'fallback_steps', 'fallback_cycles', 'fallback_at')   # the game's equal the check's
 STATE_SETTLE = 600               # frames a fresh process continues after it loaded a quick state
 MIN_FRAMES = 60 + STATE_SETTLE + 60
+TRY_FRAMES = 1500                # the frames a candidate start command runs when the catalogue does not decide (30 s of the CPC)
+BOOT_SCREEN_FRAMES = 200         # by then the CPC shows its banner and « Ready »
+SCREEN_WIDTH = 768               # pixels a line of the runner's --picture (cpc_gate_array.h)
+TEXT_LEFT, TEXT_TOP = 64, 36     # where the firmware's 25 x 40 text window starts in it (mode 1: 16 x 8 pixels a character)
+READY_COLUMNS = 6                # the characters compared: « Ready » and one more
+CURSOR_COLOUR = 0xFFFF00         # the firmware's yellow pen
+# The two refusals about the start command, word for word the English of i18n's cpc_no_program and cpc_start_unknown (they are
+# translated from this text).
+NO_PROGRAM = ('no program on this disk can be started (it is often side B or the data disk of a game: convert side A). If you know '
+              'the command, write it in a text file beside the disk, named like the disk and ending in .start.txt.')
+START_UNKNOWN = ('the start program could not be chosen: write it, for example RUN"NAME, in a text file beside the disk, named '
+                 'like the disk and ending in .start.txt, then convert again. Programs: {log}')
 CRTC_TYPE = 1                    # the CRTC of the board (cpc_crtc.h: type 1, the 6128's commonest)
 MODEL = 'cpc6128'                # the board modelled (its firmware record names it: part of the identity)
 DELIVERY_NOTE = ('a game executable is delivered: the translated firmware and the code the game ran '
@@ -118,6 +131,78 @@ def hardware_devices() -> list:
              'details': {'media': 'DSK / EXTENDED DSK', 'interpreter': 'none: our own uPD765 C model', **common}}]
 
 
+def start_screen(work: Path, machine_args: list, command: str | None, frames: int, emit=print) -> tuple:
+    """(the last picture, the frame rows) after `frames` frames of the reference runner, `command` typed (None: nothing)."""
+    from . import cpc_build, cpc_keys
+    cpc_build.write_boot_keys(work, cpc_keys.start_text(command))
+    runner = cpc_build.build_reference(work, emit)
+    folder = work / 'start-trial'
+    folder.mkdir(parents=True, exist_ok=True)
+    picture, rows = folder / 'last.raw', folder / 'rows.csv'
+    cpc_build.run(runner, [*machine_args, '--frames', str(frames), '--rows', str(rows), '--picture', str(picture)])
+    pixels = array('I')
+    pixels.frombytes(picture.read_bytes())
+    return pixels, cpc_build.frame_rows(rows)
+
+
+def text_rows(picture, row: int, count: int) -> bytes:
+    """The first READY_COLUMNS characters of `count` of the firmware's 25 text lines from `row` (mode 1, its window)."""
+    left, width = TEXT_LEFT, READY_COLUMNS * 16
+    return b''.join(picture[y * SCREEN_WIDTH + left:y * SCREEN_WIDTH + left + width].tobytes()
+                    for y in range(TEXT_TOP + 8 * row, TEXT_TOP + 8 * (row + count)))
+
+
+def ready_prompt(boot) -> bytes | None:
+    """« Ready » and the cursor's solid block under it, taken from the picture of a CPC just switched on."""
+    for row in range(1, 25):
+        if all(boot[y * SCREEN_WIDTH + TEXT_LEFT + x] == CURSOR_COLOUR
+               for y in range(TEXT_TOP + 8 * row, TEXT_TOP + 8 * row + 8) for x in range(16)):
+            return text_rows(boot, row - 1, 2)
+    return None
+
+
+def try_start(work: Path, machine_args: list, command: str, ready: bytes | None, emit=print) -> int:
+    """What `command` reaches on the reference runner within TRY_FRAMES, nothing pressed: 0 BASIC's prompt again (the command
+    failed or came back), 1 a picture of its own that stays still (a menu or a title waiting for a key), 2 one that moves or
+    sounds."""
+    picture, rows = start_screen(work, machine_args, command, TRY_FRAMES, emit)
+    if ready is not None and any(text_rows(picture, row, 2) == ready for row in range(24)):
+        return 0
+    last = rows[-TRY_FRAMES // 3:]
+    return 2 if len({row.picture for row in last}) > 1 or any(row.audible for row in last) else 1
+
+
+def choose_start(disk, work: Path, system: bytes, amsdos: bytes, machine_args: list, emit=print) -> str | None:
+    """The start command of a disk its catalogue leaves undecided, or None (the player then says it): the candidates the names
+    point to (cpc_disk.start_candidates) are tried on the reference runner, the strongest names first. The first strength of name
+    with a program that reaches a picture of its own decides (a moving one before a still one); without any name to go by, a
+    program is chosen only when it is the one that reaches a picture."""
+    from . import cpc_build
+    from .cpc_disk import start_candidates
+    cpc_build.stage_sources(work)
+    cpc_build.generate(work, system, amsdos, emit)          # the project configures with the bodies (the learning rewrites them)
+    candidates = start_candidates(disk)
+    ready = ready_prompt(start_screen(work, machine_args, None, BOOT_SCREEN_FRAMES, emit)[0])
+
+    def reached(command: str) -> int:
+        score = try_start(work, machine_args, command, ready, emit)
+        emit(f'Amstrad CPC: {disk.title}: trying {command}: '
+             f'{("back at BASIC", "a still picture", "a moving picture")[score]}.')
+        return score
+
+    for evidence in (0, 1, 2):
+        still = None
+        for command in (command for command, found in candidates if found == evidence):
+            score = reached(command)
+            if score == 2:
+                return command
+            still = still or (command if score else None)
+        if still:
+            return still
+    working = [command for command, found in candidates if found == 3 and reached(command)]
+    return working[0] if len(working) == 1 else None
+
+
 def firmware_pair(options: dict, emit=print) -> tuple[bytes, bytes, dict]:
     """The system ROM and AMSDOS a conversion runs on (cpc_roms.firmware_for: the player's own file for each option that names one,
     checked by digest, else the pinned, hash-checked fetch), and what the report says of them. A development check may pass
@@ -158,7 +243,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .z80_chain_build import write_if_changed as write
     from .conversion_common import check_run_budget, resolve_scan_level
     from .core import ROOT, executable_name
-    from .cpc_disk import read_disk
+    from .cpc_disk import REVIEWED_START, player_start, read_disk, start_candidates
     from .delivery_evidence import deliver_packed, liveness_summary, replay_packed, replay_routes, report_fields, require_moving_picture, same_trace
     from .library import entry_lock
     from .notices import notice_files
@@ -168,12 +253,13 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     started = time.perf_counter()
     try:
         disk = read_disk(path)
+        command = player_start(path)
     except (OSError, ValueError) as error:
         raise ConversionError(str(error)) from None
-    if not disk.run_command:
-        names = ', '.join(disk.candidates) or 'none'
-        raise ConversionError(f'Amstrad CPC: {Path(path).name}: the disk does not say which program starts the game '
-                              f'(programs: {names}); nothing was written.')
+    source = 'player' if command else 'reviewed' if disk.sha256 in REVIEWED_START else 'catalogue'
+    command = command or disk.run_command
+    if not command and not start_candidates(disk):
+        raise ConversionError(f'Amstrad CPC: {Path(path).name}: {NO_PROGRAM}')
     title = title or disk.title
     if any(ord(c) < 32 for c in title) or len(title) > 160:
         raise ConversionError('Invalid Amstrad CPC game title.')
@@ -187,9 +273,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         from .paths import games_directory
         output = games_directory(system_id='cpc') / 'datas/reports' / disk.sha256
     output = Path(output).resolve()
-    output.mkdir(parents=True, exist_ok=True)
     work = ROOT / '.build' / 'cpc' / disk.sha256[:12]
-    start = cpc_keys.start_text(disk.run_command)
+    try:
+        cpc_keys.boot_sequence(command or '')
+    except ValueError as error:
+        raise ConversionError(f'Amstrad CPC: {Path(path).name}: {error}.') from None
     timings = {}
     try:
         with entry_lock(work, timeout=1800):
@@ -197,11 +285,18 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
             write(work / 'run-system.rom', system)
             write(work / 'run-amsdos.rom', amsdos)
             write(work / 'run-disk.dsk', disk.data)
+            machine_args = ['--system', str(work / 'run-system.rom'), '--amsdos', str(work / 'run-amsdos.rom'), '--disk',
+                            str(work / 'run-disk.dsk'), '--crtc', str(CRTC_TYPE)]
+            if not command:
+                emit(f'Amstrad CPC: {title}: the disk names no start program; trying its programs.')
+                command, source = choose_start(disk, work, system, amsdos, machine_args, emit), 'trial'
+                if not command:
+                    names = ', '.join(disk.candidates)
+                    raise ConversionError(f'Amstrad CPC: {Path(path).name}: {START_UNKNOWN.format(log=names)}')
+            start = cpc_keys.start_text(command)
             cpc_build.write_boot_keys(work, start)
             folder = work / 'routes'
             folder.mkdir(parents=True, exist_ok=True)
-            machine_args = ['--system', str(work / 'run-system.rom'), '--amsdos', str(work / 'run-amsdos.rom'), '--disk',
-                            str(work / 'run-disk.dsk'), '--crtc', str(CRTC_TYPE)]
             play_script = folder / 'play.inputs'
             play_text = cpc_routes.script(cpc_routes.play_events(frames, disk.sha256))
             if not play_script.is_file() or play_script.read_text(encoding='ascii') != play_text:
@@ -219,7 +314,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 long_names.append(name)
             longer = f' and {len(long_names)} long route(s) of {length} frames' if long_names else ''
 
-            emit(f'Amstrad CPC: {title}: {disk.size // 1024} KiB disk, starts with {disk.run_command}; translating the firmware, '
+            emit(f'Amstrad CPC: {title}: {disk.size // 1024} KiB disk, starts with {command}; translating the firmware, '
                  f'learning on the boot and play routes ({frames} frames each){longer}.')
             phase = time.perf_counter()
             check, pass_counts = cpc_build.learn(work, system, amsdos, [[*machine_args, *options] for _, options, _ in routes], emit,
@@ -325,7 +420,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'compiler': {'engine': 'the banked Z80 chain (retrorecomp/z80_chain.py), machine "cpc"',
                            'native_cpu': 'every instruction position of the system ROM and AMSDOS translated ahead of time; code '
                                          'run from RAM (the game, loaded from its disk) learned and translated with byte guards'},
-              'cpc_checks': {'machine': 'Amstrad CPC 6128', 'disk': disk.features(), 'run_command': disk.run_command,
+              'cpc_checks': {'machine': 'Amstrad CPC 6128', 'disk': disk.features(), 'run_command': command, 'run_command_source': source,
                              'boot_keys_from_frame': cpc_keys.BOOT_FRAME, 'firmware': firmware_record, 'crtc_type': CRTC_TYPE,
                              'learning_passes_fallback_steps': pass_counts, **learning,
                              'delivered': True, 'delivery_note': DELIVERY_NOTE},
@@ -360,6 +455,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                                               f'{cpc_routes.LATER_EVERY} past {cpc_routes.LATER_FROM}'
                                                               if long_names else ''),
                                       'universal_zero_fallback_claim': False}}
+    output.mkdir(parents=True, exist_ok=True)
     write_report(output / 'conversion-report.json', report)
     file = output / executable_name(title)
     shutil.copy2(delivered.path, file)

@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import hashlib
 from pathlib import Path
+import re
 import struct
 import zipfile
 
@@ -20,6 +21,7 @@ SIGNATURES = (b'MV - CPC', b'EXTENDED')
 MAX_IMAGE = 2 * 1024 * 1024            # far above the largest image a 3" or 3.5" CPC drive can hold
 MAX_CYLINDERS = 84
 MAX_SECTORS_PER_TRACK = 29
+START_FILE = '.start.txt'              # the player's own start command, beside the disk (player_start)
 
 # The AMSDOS formats, by the sector IDs of a track: first sector R, the cylinder of the directory.
 FORMATS = {0xC1: ('data', 0), 0x41: ('system', 2), 0x01: ('ibm', 1)}
@@ -312,6 +314,83 @@ def _part_series(stems: list) -> str | None:
     if not plain and len({base for base, _ in numbered}) == 1 and len({n for _, n in numbered}) == len(numbered):
         return min(zip(numbered, stems))[1]
     return None
+
+
+# ---- a disk the catalogue leaves undecided: what the names say (cpc_conversion then tries the candidates) ----
+
+CHEATS = ('POKE', 'CHEAT', 'TRAIN')                 # programs that change the game rather than start it
+CONVENTIONAL = ('DISC', 'DISK', 'MENU', 'GAME', 'LOADER', 'LOAD')
+ROMAN = {'ii': '2', 'iii': '3', 'iv': '4'}
+
+
+def _title_words(title: str) -> list:
+    """The words of a disk file's name without its bracketed tags: « Bomb Jack 2 (UK) (1987) » gives bomb, jack, 2."""
+    plain = re.sub(r'\([^)]*\)|\[[^\]]*\]', ' ', title).casefold().replace("'", '')
+    return [ROMAN.get(word, word) for word in re.findall(r'[a-z0-9]+', plain)]
+
+
+def name_evidence(title: str, command: str) -> int:
+    """How strongly a program's name says it starts the disk called `title`, 0 strongest: 0 the name is the title (ACE2, ELITE);
+    1 it is made from it - the initials (AVTAK, BJ), a word of it (GURIANOS), two words (VIEWKILL), its spelling short of or
+    over one letter (GUERILLA), the first initial and the part number (B2); 2 a conventional name (MENU, GAME, LOADER); 3 none."""
+    stem = command.partition('"')[2].partition('.')[0].casefold().replace("'", '').replace('-', '')
+    words = _title_words(title)
+    if not stem or not words:
+        return 3
+    stem = re.sub(r'(ii|iii|iv)$', lambda found: ROMAN[found[1]], stem)
+    joined = ''.join(words)
+    letters = [word for word in words if not word.isdigit()]
+    number = ''.join(word for word in words if word.isdigit())[:1]
+    if stem == joined or (number and stem == ''.join(letters)):
+        return 0
+    initials = ''.join(word[0] for word in letters)
+    if len(initials) > 1 and stem in (initials + number, initials):
+        return 1
+    if number and letters and stem == letters[0][0] + number:
+        return 1
+    long_words = [word for word in letters if len(word) >= 4]
+    spelled = stem.isalpha() and (_shortened(stem, joined) or _shortened(joined, stem)      # a letter, never a part's digit
+                                  or any(_shortened(stem, word) for word in long_words if len(word) >= 7))
+    if stem in long_words or spelled:
+        return 1
+    if any(stem == first + second for i, first in enumerate(long_words) for second in long_words[i + 1:]):
+        return 1
+    return 2 if re.sub(r'[0-9]+[A-Z]?$', '', command.partition('"')[2].partition('.')[0].upper()) in CONVENTIONAL else 3
+
+
+def start_candidates(disk: 'CpcDisk') -> list:
+    """(command, evidence) of the programs to try on an undecided disk, the likeliest first: the strongest name, then a BASIC
+    program (a loader is often one), then the catalogue's order; cheat programs are left out."""
+    kinds = {}
+    for f in disk.files:
+        if f.user == 0:
+            kinds.setdefault('RUN"' + f.name.partition('.')[0], f.type)
+    commands = [c for c in disk.candidates if not c[4:].startswith(CHEATS)]
+    return sorted(((c, name_evidence(disk.title, c)) for c in commands),
+                  key=lambda item: (item[1], kinds.get(item[0]) not in ('basic', 'protected')))
+
+
+def player_start(path) -> str | None:
+    """The command in the player's file beside the disk (« <disk name>.start.txt »), or None: its first line, `RUN"NAME`,
+    `|CPM` or a bare program name. ValueError when the line cannot be one."""
+    path = Path(path)
+    beside = path.with_name(path.stem + START_FILE)
+    if not beside.is_file():
+        return None
+    try:
+        lines = [line.strip() for line in beside.read_bytes()[:200].decode('utf-8-sig').splitlines() if line.strip()]
+    except (OSError, UnicodeDecodeError) as error:
+        raise ValueError(f'{beside.name}: cannot be read ({error}).') from None
+    line = lines[0] if lines else ''
+    if line.upper().startswith('RUN"'):
+        name = line[4:].rstrip('"')
+    elif line.upper() == '|CPM':
+        return '|CPM'
+    else:
+        name = line
+    if not re.fullmatch(r"[A-Za-z0-9!#$%&'()+\-@^_`{}]{1,8}(\.[A-Za-z0-9]{0,3})?", name):
+        raise ValueError(f'{beside.name}: write one line, such as RUN"GAME.')
+    return 'RUN"' + name.upper()
 
 
 def disk_from_bytes(path: Path, member: str, data: bytes) -> CpcDisk:

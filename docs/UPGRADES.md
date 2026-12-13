@@ -9864,3 +9864,12 @@ pins on a synthetic input.
 
 The three Sega boards leave the experimental tier and are offered to players. No earlier export of them was published. A game built from a development branch is converted again:
 a held direction now crosses the widest sticks and wheels in 16 frames (Galaxy Force 2, Thunder Blade, G-LOC R360, GP Rider), and a resting pad stick no longer hides the D-pad.
+
+## Amstrad CPC: undecided disks find their start program; quick states of short-screen games (next release)
+
+- **What changes:** a disk whose catalogue does not name the start program is now tried (the names, then each candidate on the
+  reference runner), or takes the line of a `<disk name>.start.txt` file beside it; a disk with no program says so
+  ([AMSTRAD_CPC.md](AMSTRAD_CPC.md)). The picture window is blanked each frame, which fixes « F9 continuation differs from
+  its saved timeline » on games whose screen does not cover the whole window (Feud, The Living Daylights, Bonanza Bros).
+- **What moves:** the Amstrad CPC's game stamp (the Gate Array is game code): a CPC export reconverts once.
+
