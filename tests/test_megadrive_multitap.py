@@ -33,7 +33,12 @@ class MultitapTests(unittest.TestCase):
 
     def test_the_games_own_4_way_play_probe_selects_the_ports(self):
         probe = b'\x13\xfc\x00\x7c\x00\xa1\x00\x05'   # move.b #$7C,($A10005).l
-        self.assertEqual(multitap.detect(cartridge(code=probe))['multitap'], 'team_player_and_4_way_play')
+        self.assertEqual(multitap.detect(cartridge(code=probe))['multitap'], '4_way_play')
+        self.assertIn('#define RR_MD_MULTITAP 3\n', multitap.header_lines(cartridge(code=probe)))
+        # a header that declares the Team Player keeps both protocols, probe or not
+        self.assertEqual(multitap.detect(cartridge(io=b'J4', code=probe))['multitap'], 'team_player_and_4_way_play')
+        # until the adapter is selected, a game known by the probe alone reads two plain pads (player report #220)
+        self.assertIn('rr_md_tap_mode == 3 && !rr_md_tap.wp_active) return pad_read(b, port);', multitap.TAP_C)
         # Another value written to port B, or $7C written elsewhere, is not the probe.
         self.assertIsNone(multitap.detect(cartridge(code=b'\x13\xfc\x00\x40\x00\xa1\x00\x05'))['multitap'])
         self.assertIsNone(multitap.detect(cartridge(code=b'\x13\xfc\x00\x7c\x00\xa1\x00\x03'))['multitap'])
