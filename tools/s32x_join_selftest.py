@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from retrorecomp import s32x_board, s32x_build, s32x_sh2  # noqa: E402
 from retrorecomp.cartridge16 import Cartridge16  # noqa: E402
 
-FRAMES, SAVED = 90, 75                 # the frames of a run, and where its quick state is taken: the talk is over, the 68000 reads the four-player adapter
+FRAMES, SAVED = 110, 95                # the frames of a run, and where its quick state is taken: the talk is over, the 68000 reads the four-player adapter
 IMAGE, LENGTH = 0x10000, 0x1000         # where the cartridge holds its SH-2 program, and how long it is
 PROGRAMS = (0x0600_0400, 0x0600_0800)
 WINDOW = 0x420                          # the 68000's second program: run at $880420

@@ -15,9 +15,10 @@ class BootTests(unittest.TestCase):
         self.assertEqual([len(image) for image in (s32x_board.master(ROM), s32x_board.slave(), s32x_board.vectors())], [2048, 1024, 256])
 
     def test_the_sum_stops_where_the_header_says_and_is_none_for_a_header_without_one(self):
-        self.assertEqual(s32x_board.checksum(ROM), 0x0102 * 0x100 & 0xFFFF)
-        self.assertEqual(s32x_board.checksum(ROM[:0x18E] + bytes(2) + ROM[0x190:]), 0)
-        self.assertEqual(s32x_board.checksum(ROM[:0x300]), 0x0102 * 0x80 & 0xFFFF)
+        self.assertEqual(s32x_board.summed_words(ROM), 0x100)
+        self.assertEqual(s32x_board.summed_words(ROM[:0x18E] + bytes(2) + ROM[0x190:]), 0)
+        self.assertEqual(s32x_board.summed_words(ROM[:0x300]), 0x80)
+        self.assertEqual(s32x_board.summed_words(ROM[:0x100] + bytes(0x100)), 0)
 
     def test_the_programs_are_sh2_code_from_the_reset_to_the_jump(self):
         for image in (s32x_board.master(ROM), s32x_board.slave()):

@@ -24,7 +24,7 @@ static void fresh(void)
     s32x_init(b, rom, sizeof rom, false, master, slave, vectors);
     t = 0;
 }
-static void start(void) { fresh(); put(0xa15100, 2, 1); put(0xa15100, 2, 3); pass(1200000); }
+static void start(void) { fresh(); put(0xa15100, 2, 1); put(0xa15100, 2, 3); pass(9200000); }     /* the start adds up the whole cartridge */
 
 /* A picture line: 1465 states, blanking for its last 300. */
 static void lines(unsigned from, unsigned count)
@@ -55,6 +55,8 @@ static void boot(void)
     memset(b->sdram, 0xa5, sizeof b->sdram);
     put(0xa15100, 2, 3);
     pass(1200000);
+    CHECK("the start is still adding up the cartridge", get(0xa15120, 2) << 16 | get(0xa15122, 2), 0);
+    pass(8000000);
     CHECK("M_OK", get(0xa15120, 2) << 16 | get(0xa15122, 2), 0x4d5f4f4b);
     CHECK("S_OK", get(0xa15124, 2) << 16 | get(0xa15126, 2), 0x535f4f4b);
     uint32_t sum = 0;
