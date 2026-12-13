@@ -20,9 +20,13 @@ static void rr_fifo_retire_slot(GVDP *v) {
     case CODE_CRAM_WRITE: cram_write(v,e->address,e->value); break;
     case CODE_VSRAM_WRITE: vsram_write(v,e->address,e->value); break;
     default: {
+        /* Only a VRAM write command stores. A word sent under a read or undefined command takes its
+         * turn in the queue and is dropped (ares; MAME drops it too). Knuckles' Chaotix sends one a frame. */
+        if((e->code & 15u)==CODE_VRAM_WRITE) {
         /* Low byte goes to the odd lane for even addresses (odd swaps). */
         unsigned lane=(e->address & 0xfffeu) | ((e->address & 1u) ^ (f->half?0u:1u));
         v->vram[lane]=(uint8_t)(e->value >> (f->half?8:0));
+        }
         if(!f->half) { f->half=1; return; }
         break;
     }}

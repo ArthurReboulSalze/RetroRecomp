@@ -42,6 +42,10 @@ Agreement with a software counter reference is not a claim of exact board timing
 Data-port writes now enter a four-word FIFO. Each entry retains its address,
 command and value; the address register increments when a write is accepted.
 Changing the command or auto-increment register cannot redirect an older entry.
+
+A word sent while the current command is a read or an undefined code takes its turn in the queue and changes no memory
+(13 December 2026, after ares and MAME 0.289; Knuckles' Chaotix showed the fault on the 32X). **Open point:** the address still
+increments, as in ares; MAME 0.289 does not increment it, and no document or test ROM we have settles what the console does.
 VRAM commits one byte per slot (low byte first, including odd-address swaps);
 CRAM/VSRAM commit a word. Palette callbacks occur on retirement. Full/empty
 status follows queue occupancy; repeated reads cannot empty it without time.
