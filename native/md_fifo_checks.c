@@ -75,6 +75,20 @@ int main(void) {
         phase=b;gvdp_fifo_advance(&v,phase);CHECK(word(&v,0x100)==0x1234 && !callbacks);
         phase=expected[2];gvdp_fifo_advance(&v,phase);CHECK(v.cram[1]==0xeee && callbacks==1 && !v.vsram[2]);
         phase=expected[3];gvdp_fifo_advance(&v,phase);CHECK(v.vsram[2]==0x3ff && !v.rr_fifo.count);
+        /* A word under a read or undefined command takes its turn and changes no memory: Knuckles' Chaotix sends
+         * one a frame, after half of a command ($C003, code $20). */
+        const unsigned no_write[]={0,4,8,12,2,0x20};
+        for(unsigned i=0;i<6;++i) {
+            init(&v,h40);memset(v.vram,0x5a,sizeof v.vram);GVDP kept=v;
+            command(&v,no_write[i],0x100);gvdp_write_data(&v,0x1234);command(&v,1,0x200);gvdp_write_data(&v,0x5678);
+            CHECK(v.rr_fifo.count==2 && word(&v,0x200)==0x5a5a);
+            phase=3420;gvdp_fifo_advance(&v,phase);CHECK(!v.rr_fifo.count && word(&v,0x200)==0x5678);
+            v.vram[0x200]=v.vram[0x201]=0x5a;
+            CHECK(!memcmp(v.vram,kept.vram,sizeof v.vram) && !memcmp(v.cram,kept.cram,sizeof v.cram) && !memcmp(v.vsram,kept.vsram,sizeof v.vsram));
+        }
+        init(&v,h40);command(&v,0x21,0xc080);gvdp_write_control(&v,3);gvdp_write_data(&v,0xa9fa);
+        CHECK(v.rr_fifo.entries[0].code==0x20 && v.rr_fifo.entries[0].address==0xc003);
+        phase=3420;gvdp_fifo_advance(&v,phase);CHECK(!word(&v,0xc002) && !v.rr_fifo.count);
         /* No access creates time: repeated reads and peeks preserve the queue. */
         init(&v,h40);gvdp_write_data(&v,0x1234);
         for(unsigned i=0;i<100;++i) {CHECK(!(gvdp_read_control(&v)&0x200));CHECK(!word(&v,0));}

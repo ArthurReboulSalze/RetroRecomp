@@ -189,6 +189,12 @@ move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no exp
 The sections below say what changed, machine by machine. Each one names the stamps that its change moves **alone**: where one says that a stamp
 does not move, or that an export is « upgraded », it speaks of that change, not of the release.
 
+## Mega Drive and 32X: a word sent under a read command is dropped (next release)
+
+The video chip stored a data word sent while the current command was a read or undefined one; it now takes its turn in the queue and changes
+nothing, as in ares and MAME. Seen in Knuckles' Chaotix (32X): one wrong 8 x 8 cell, flickering with the scroll. `native/md_vdp_fifo.inc` moves
+the **Mega Drive and 32X game stamps**; games that never send such a word are unchanged.
+
 ## Mega Drive: a cartridge that starts through its illegal instruction (next release)
 
 Micro Machines Military and Micro Machines Turbo Tournament 96 were refused (« reset stack is outside writable RAM »). Their reset PC is 0:
