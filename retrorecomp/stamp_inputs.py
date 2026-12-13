@@ -203,6 +203,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
 # (which routes are tried, for how long) changes what a NEW conversion may find, never a game already converted: such a
 # change reaches existing exports at their next reconversion, not through a stamp.
 JUDGE_MODULES = frozenset((
+    # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
+    # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
+    'recovered',
     # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
     # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
     # compares them before and after the migration). It locates and records; it puts nothing into a game.

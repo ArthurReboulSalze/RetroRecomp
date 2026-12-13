@@ -1599,7 +1599,7 @@
     "saturn_bios": "BIOS Sega Saturn (file o cartella)",
     "scan_note_saturn": "Non ancora convertito: il Sega Saturn è in sviluppo, quindi non si applica alcun livello di analisi.",
     "saturn_bios_needed": "Questo BIOS non può ancora avviare i giochi Saturn. Usa MPR-17933, il BIOS nordamericano 1.01 (un file da 512 KiB).",
-    "rom_from_export": "{title}: ROM ripresa dal gioco esportato.",
+    "rom_from_export": "{title}: originale ripreso dal gioco esportato.",
     "fmt_fds": ".fds: i dischi del Famicom Disk System non vengono letti. Si leggono solo le cartucce NES (.nes).",
     "fmt_amiga_disk": "I dischi Amiga (.adf, .adz, .dms, .ipf) non vengono letti. Si leggono solo le installazioni WHDLoad (.lha).",
     "fmt_hdf": ".hdf: le immagini di hard disk non vengono lette.",
