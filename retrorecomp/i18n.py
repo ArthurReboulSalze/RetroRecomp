@@ -1140,6 +1140,13 @@ STRINGS = {
                                   'Les disques japonais demandent un BIOS Mega-CD 2 (2.00 ou plus récent).'),
     'md_prototype_no_header': ('Prototype without a Mega Drive header, not supported.',
                                'Prototype sans en-tête Mega Drive, non pris en charge.'),
+    # Neo Geo refusals about a missing or different component (neogeo.parent_archives), translated at display time.
+    'neogeo_other_dump': ('Neo Geo: this archive holds another dump of the game, or a damaged file. Use another dump of the set (file, CRC found / expected: {log}).',
+        'Neo Geo : cette archive contient un autre dump du jeu, ou un fichier abîmé. Utilise un autre dump du set (fichier, CRC trouvé / attendu : {log}).'),
+    'neogeo_rename_for_parent': ('Neo Geo: this variant of a game is saved under the name of its parent set. Rename it and put the parent archive beside it ({log}).',
+        'Neo Geo : cette variante d’un jeu porte le nom de son set parent. Renomme-la et pose l’archive parente à côté ({log}).'),
+    'neogeo_needs_parent': ('Neo Geo: this set needs its parent archive in the same folder as your game ({log}).',
+        'Neo Geo : ce set a besoin de son archive parente dans le même dossier que ton jeu ({log}).'),
     # The CPC's start command (cpc_conversion.NO_PROGRAM, START_UNKNOWN), translated at display time.
     'cpc_no_program': ('no program on this disk can be started (it is often side B or the data disk of a game: convert side A). If you know the command, write it in a text file beside the disk, named like the disk and ending in .start.txt.',
         'aucun programme de cette disquette ne peut être lancé (c’est souvent la face B ou la disquette de données d’un jeu : convertis la face A). Si tu connais la commande, écris-la dans un fichier texte à côté de la disquette, du même nom, qui finit par .start.txt.'),
@@ -1248,8 +1255,8 @@ STRINGS = {
     'credits_reference_cpu': ('Reference fallback CPU', 'CPU de secours de référence'),
     'credits_own_title': ("MADE BY RETRO-RECOMP", "APPORTÉ PAR RETRO-RECOMP"),
     'credits_contributors_title': ("CONTRIBUTORS", "CONTRIBUTEURS"),
-    'credits_contributor_snes_rom_map': ("Super Nintendo ROM map: executables 3 to 6 times smaller · the project’s first pull request",
-                                         "Carte ROM de la Super Nintendo : exécutables 3 à 6 fois plus petits · la première pull request du projet"),
+    'credits_contributor_popcar2': ("The converter’s window rewritten in Rust · in-game save menu · smaller Super Nintendo, Mega Drive and NES games · the project’s first pull request",
+                                    "La fenêtre du convertisseur réécrite en Rust · menu de sauvegardes en jeu · jeux Super Nintendo, Mega Drive et NES plus légers · la première pull request du projet"),
     'credits_contributors_feedback': ("And thank you to everyone who sent us feedback: your reports and ideas made Retro-Recomp better, very fast.",
                                       "Et merci à toutes celles et ceux qui nous ont donné leur avis : vos retours et vos idées ont fait progresser Retro-Recomp très vite."),
     'credits_own_ai': ("Designed and directed by Arthur Reboul Salze, with the help of many AIs and different agents.", "Conçu et dirigé par Arthur Reboul Salze, avec l’aide de nombreuses IA et de différents agents."),
@@ -1850,7 +1857,8 @@ LOG_PATTERNS = [
 # with what comes before them on the line (the title of the game).
 LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
-                 'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown')
+                 'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown',
+                 'neogeo_other_dump', 'neogeo_rename_for_parent', 'neogeo_needs_parent')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.

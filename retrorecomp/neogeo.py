@@ -263,19 +263,22 @@ def parent_archives(game: NeoGeoSet, catalogue: list[dict]) -> list[tuple[Path, 
     if not missing:
         return []
     parent = game.path.parent / (game.parent + '.zip')
-    if parent.resolve() == game.path.resolve() or not parent.is_file():
+    same_name = parent.resolve() == game.path.resolve()
+    if same_name or not parent.is_file():
         # A component that is in this very archive but with another CRC is another dump, not a missing file: say so,
-        # since the archive may even be the parent itself (a merged fightfev.zip whose 060-s1.s1 is not the catalogue's).
+        # since the archive may even bear the parent's name (a merged fightfev.zip whose 060-s1.s1 is not the
+        # catalogue's). The sentences below are translated where they are shown (i18n.LOG_SENTENCES).
         held = {member['name'].casefold(): member['crc32'] for member in game.members}
-        other = [part for part in missing if part['name'].casefold() in held]
-        if len(other) == len(missing):
-            raise ValueError('Neo Geo: ' + ', '.join(
-                f"{part['name']} is in {game.path.name} with CRC {held[part['name'].casefold()]:08x} but this set needs "
-                f"CRC {part['crc32']:08x}" for part in missing) + ' (another dump, or a damaged file). Use another dump of '
-                f'the set, or put a separate {game.parent}.zip that holds the expected file beside it.')
-        raise ValueError('Neo Geo split cartridge requires a separate ' + game.parent +
-                         '.zip parent archive for ' + ', '.join(part['name'] for part in missing) +
-                         ': put it in the same folder as ' + game.path.name + '.')
+        if all(part['name'].casefold() in held for part in missing):
+            detail = ', '.join(f"{part['name']} {held[part['name'].casefold()]:08x} / {part['crc32']:08x}" for part in missing)
+            raise ValueError('Neo Geo: this archive holds another dump of the game, or a damaged file. Use another dump of the set '
+                             f'(file, CRC found / expected: {detail}).')
+        names = ', '.join(part['name'] for part in missing)
+        if same_name:
+            raise ValueError('Neo Geo: this variant of a game is saved under the name of its parent set. Rename it and put '
+                             f'the parent archive beside it ({game.set_name}.zip + {parent.name}: {names}).')
+        raise ValueError('Neo Geo: this set needs its parent archive in the same folder as your game '
+                         f'({parent.name}: {names}).')
     records = archive_members(parent, hash_contents=True, cartridge_paths=True)
     available = {record['crc32'] for record in records}
     if any(part['crc32'] not in available for part in missing):

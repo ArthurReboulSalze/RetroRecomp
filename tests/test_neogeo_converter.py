@@ -224,9 +224,9 @@ class NeoGeoConverterTests(unittest.TestCase):
         with ZipFile(parent,'w') as archive:archive.writestr('unrelated',b'not the required data')
         with self.assertRaisesRegex(ValueError,'required cartridge components'):parent_archives(game,catalogue)
         parent.write_bytes(child.read_bytes())
-        with self.assertRaisesRegex(ValueError,'separate base.zip'):parent_archives(read_set(parent,catalogue),catalogue)
+        with self.assertRaisesRegex(ValueError,r'name of its parent set.*\(clone.zip \+ base.zip: '):parent_archives(read_set(parent,catalogue),catalogue)
         parent.unlink()
-        with self.assertRaisesRegex(ValueError,'separate base.zip.*same folder as clone.zip'):parent_archives(game,catalogue)
+        with self.assertRaisesRegex(ValueError,r'needs its parent archive in the same folder as your game \(base.zip: '):parent_archives(game,catalogue)
 
     def test_component_held_with_another_crc_is_named_as_another_dump_not_a_missing_parent(self):
         parent,catalogue=self.merged();catalogue[1]['parent']='base';parent.unlink()
@@ -235,8 +235,12 @@ class NeoGeoConverterTests(unittest.TestCase):
             archive.writestr('program0.p1',b'clone program');archive.writestr('program1.p1',b'extra program')
             archive.writestr('sound.m1',b'another sound dump');archive.writestr('sprites.c1',b'sprites')
         game=read_set(child,catalogue)
-        with self.assertRaisesRegex(ValueError,'sound.m1 is in clone.zip with CRC [0-9a-f]{8} but this set needs CRC [0-9a-f]{8}'):
+        with self.assertRaisesRegex(ValueError,r'CRC found / expected: sound.m1 [0-9a-f]{8} / [0-9a-f]{8}\)') as refusal:
             parent_archives(game,catalogue)
+        # The window shows the sentence in the player's language, the file and CRCs unchanged.
+        from retrorecomp import i18n
+        shown=i18n.log_text('Clone : '+str(refusal.exception),'de')
+        self.assertIn('anderen Dump',shown);self.assertIn('sound.m1',shown)
 
     def record(self):
         return {'engine':GEOLITH_REV,'loader':LITHOGEN_REV,'cart':'a'*64,'bios':'b'*64,
