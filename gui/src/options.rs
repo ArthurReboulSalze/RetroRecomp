@@ -661,6 +661,7 @@ fn second(ui: &Ui, f: &mut Flow) {
     let free = !o.cleaning;
     f.section(t("options_boxart"));
     for (key, label, hint) in [("use_cover", "icon", "tip_icon"), ("icon_tags", "icon_tags", "tip_icon_tags"),
+                               ("machine_icon_always", "machine_icon_always", "tip_machine_icon_always"),
                                ("online_cover", "online", "tip_online"), ("cover_box_3d", "cover_box_3d", "tip_cover_box_3d"),
                                ("ask_missing_cover", "cover_ask_option", "tip_cover_ask_option")] {
         f.check(key, t(label), free, tip(&ui.strings, hint), None, 0.0);
