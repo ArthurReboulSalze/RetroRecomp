@@ -26,7 +26,7 @@ SHA = re.compile('[0-9a-f]{64}')
 MAX_JSON = 16 * 1024 * 1024
 MAX_GAMES = 50000
 SKIP = {'.git', '.build', '.deps', '__pycache__', 'uninstall', 'datas', 'artwork', 'boxart', 'boxarts', 'cache', 'states'}
-STATUSES = {'no_hints','new_hints','fallback','covered','missing','changed','unreadable','unverified'}
+STATUSES = {'no_hints','new_hints','fallback','chip','covered','missing','changed','unreadable','unverified'}
 
 
 def read_json(path, limit=MAX_JSON):
@@ -60,6 +60,8 @@ class Game:
     status: str = 'no_hints'
     hints: int = 0
     tested_fallback: bool = False
+    # Only the cartridge's own chip ran interpreted (CX4, Super FX, SA-1: by design); None: not read from the report yet.
+    tested_chip: bool | None = None
     size: int = 0
     modified: int = 0
     digest: str = ''
@@ -346,17 +348,7 @@ def game_from_report(path, folder=None, *, source=''):
         # Current layout: <console>/datas/reports/<game>/conversion-report.json
         folder = Path(path).parents[3]
     target = Path(folder) / name
-    # An upgraded export also carries the checks of the discovery it inherits.
-    checks = [*data.get('final_checks', []),
-              *data.get('upgrade', {}).get('discovery', {}).get('final_checks', [])]
-    # Main CPU, sound CPU and a cartridge device are separate figures, but
-    # interpreted device instructions still count as fallback here: never hidden.
-    fallback = any(any(float(check.get(key) or 0) > 0 for key in
-        ('interpreter_percent', 'interpreter_cycles', 'main_interpreted_opcodes', 'interpreted_opcodes',
-         'audio_interpreted_opcodes', 'coprocessor_instructions',
-         # Game Boy: WRAM/HRAM instructions run one at a time are counted code, not native code (never hidden).
-         'ram_stub_instructions', 'ram_single_step_instructions', 'highmem_stub_instructions'))
-        for check in checks if isinstance(check, dict)) or any(other_processor_fallback(check) for check in checks)
+    fallback, chip = report_fallbacks(data)
     title = data.get('title') or (Path(name).stem if name.lower().endswith('.exe') else name)
     known = game_titles.saved(system, identity)      # a title the player typed, or the name a cover search learned (R23)
     if known is not None:
@@ -365,8 +357,25 @@ def game_from_report(path, folder=None, *, source=''):
                 str(data.get('version', '')), str(data.get('target') or
                     ('windows-x86_64' if name.lower().endswith('.exe') else '')),
                 source or str(data.get('source_rom','')),
-                status='fallback' if fallback else 'no_hints', tested_fallback=fallback,
+                status='fallback' if fallback else 'chip' if chip else 'no_hints', tested_fallback=fallback, tested_chip=chip,
                 level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')))
+
+
+def report_fallbacks(data) -> tuple[bool, bool]:
+    """(fallback, chip) of a report's checks. `fallback`: the main, sound or another processor's instructions were interpreted.
+    `chip`: only a cartridge chip's were (coprocessor_instructions, interpreted by design): a calm status, never hidden."""
+    # An upgraded export also carries the checks of the discovery it inherits.
+    checks = [check for check in (*data.get('final_checks', []),
+                                  *data.get('upgrade', {}).get('discovery', {}).get('final_checks', []))
+              if isinstance(check, dict)]
+    fallback = any(any(float(check.get(key) or 0) > 0 for key in
+        ('interpreter_percent', 'interpreter_cycles', 'main_interpreted_opcodes', 'interpreted_opcodes',
+         'audio_interpreted_opcodes',
+         # Game Boy: WRAM/HRAM instructions run one at a time are counted code, not native code (never hidden).
+         'ram_stub_instructions', 'ram_single_step_instructions', 'highmem_stub_instructions'))
+        or other_processor_fallback(check) for check in checks)
+    chip = not fallback and any(float(check.get('coprocessor_instructions') or 0) > 0 for check in checks)
+    return fallback, chip
 
 
 def other_processor_fallback(check) -> bool:
@@ -432,7 +441,8 @@ def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, bud
         # never wait the 5 ms switch interval behind it (the window was slow for 1-2 s after start, 27 November 2026).
         time.sleep(0)
         # A row saved before scan levels were shown is read once more for its level.
-        if watch_signature(game) == game.watch and (game.level or not game.report or game.rebuilt):
+        unsorted_chip = game.system == 'snes' and game.status == 'fallback' and game.tested_chip is None and game.report
+        if watch_signature(game) == game.watch and (game.level or not game.report or game.rebuilt) and not unsorted_chip:
             continue
         try:
             fresh = refresh(Game(**asdict(game)), preferences)
@@ -483,6 +493,8 @@ def _refresh(game, preferences=None, *, verify_binary=False):
     if report:
         # A rebuilt report measured nothing: its level stays unknown, never « standard ».
         game.level = '' if report.get('rebuilt') else report_level(report)
+        if not report.get('rebuilt'):
+            game.tested_fallback, game.tested_chip = report_fallbacks(report)
     receipt = report.get('export_receipt', {})
     expected = receipt.get('sha256', '')
     different = (game.size, game.modified) != (stat.st_size, stat.st_mtime_ns)
@@ -534,7 +546,8 @@ def _refresh(game, preferences=None, *, verify_binary=False):
             previous = old if identity == identities[0] else old.get('aes', {})
             new |= hashlib.sha256(encode(sorted(rows), game.system, identity)).hexdigest() != previous.get('fingerprint')
     game.status = ('changed' if changed else 'new_hints' if new else 'unreadable' if game.feedback_error
-                   else 'fallback' if game.tested_fallback else 'covered' if game.hints else 'no_hints')
+                   else 'fallback' if game.tested_fallback else 'chip' if game.tested_chip
+                   else 'covered' if game.hints else 'no_hints')
     return game
 
 
