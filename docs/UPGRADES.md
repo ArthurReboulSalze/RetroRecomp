@@ -1045,8 +1045,9 @@ release: allowed). The converter's controller bridge (`player_gamepad.c`) needs 
 
 ## Arcade boards: a gun game starts calibrated (next release)
 
-On its first start, with no saved memory yet, a gun set whose own adjustment would stop a player alone plays it unseen ([HOST_KIT D49](HOST_KIT.md#d49)): Laser Ghost
-(System 18) no longer asks for two players' buttons together, and Alien3 (System 32) sets the gun limits its blank EEPROM lacks. With the two-mice rule, one mouse
+On its first start, with no saved memory yet, a gun set whose own adjustment would stop a player alone plays it unseen ([HOST_KIT D49](HOST_KIT.md#d49)): Alien3
+(System 32) sets the gun limits its blank EEPROM lacks. Laser Ghost (System 18) needs no such run: its board starts adjusted whenever the memory holds no setting, a
+save that stayed on the adjustment screen included ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md), « Laser Ghost's guns »). With the two-mice rule, one mouse
 remembered on gun 2 takes gun 1 when gun 1 is nobody's, and a device without a name takes no gun (`rrhk_mice.inc`, host stamps). The rows are inputs only, carried in `arcade_game.c`. **What moves:** the game stamps of the arcade boards
 (`arcade_board.h`, `arcade_main.c`, `arcade_saves.c`), none published yet, and the host stamp of the arcade adapter (`rrhk_arcade.c`). A saved memory made before is
 kept as it is.

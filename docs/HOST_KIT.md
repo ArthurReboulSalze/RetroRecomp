@@ -1355,12 +1355,13 @@ X68000 too, without asking again**.
   * **One mouse is gun 1.** With the two-mice rule (D37), a mouse remembered on gun 2 no longer waits there while gun 1 has neither a mouse nor a remembered name: it
     takes gun 1 (Arthur's one mouse was remembered on Alien3's gun 2 and aimed player 2). A device without a name (a virtual one) takes no gun by its click.
     Self-test: case `lone`.
-  * **A gun game starts calibrated** (the arcade boards). A set whose own gun adjustment would stop a player alone (Laser Ghost: two players' buttons together; Alien3:
+  * **A gun game starts calibrated** (the arcade boards). A set whose own gun adjustment would stop a player alone (Alien3:
     its test menu, which sets the gun limits a blank EEPROM lacks) carries that adjustment as script rows (`ArcadeMachine.gun_setting`, `ArcadeGame.gun_setting`: inputs only, our own, no ROM byte). On a first
     start, with no saved memory yet, the window plays them unseen and unheard, then starts the game again from frame 0 with the memory the adjustment wrote; the
     saved memory keeps it from then on. A conversion's runs never do it (they have no saved memory to begin with and play their own routes); `--set-guns` does it
     in a headless run (ARCADE_PLAYER.md). It is done at the first start rather than at the conversion: nothing is added to the executable, and it is the machine's
-    own path. About 1,550 unseen frames for Laser Ghost before the window opens; not timed on a quiet PC yet.
+    own path. Laser Ghost used this until 13 December 2026; its board now starts adjusted
+    (SEGA_SYSTEM16.md).
 * <a id="d50"></a>**D50 — What the F1 page says of the special controls** (Arthur's G11 and U15, 6 December 2026). `rrhk_special_now`
   (`rrhk_pointer.c`, with `rrhk_wheel_now` from `rrhk_wheel.inc`) fills an `RrhkSpecialNow`: the guns the game reads now, what aimed each one
   last (`RRHK_AIM_NONE`, `_MOUSE`, `_PAD`, `_DEVICE`: its own mouse or a real gun), whether that pad's gyro and touchpad rows are on and the
