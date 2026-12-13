@@ -2,10 +2,12 @@
 
 The adapter holds a ROM for each SH-2 and 256 bytes of vectors for the 68000. Ours are small programs written here, from what the cartridge's own
 module header says and from the description of the start in ChaotixRecompiled (MIT): no byte of Sega's is in them. The master clears SDRAM, copies the
-SH-2 program there, puts the cartridge's sum and "M_OK" in the communication ports and starts; the slave waits for the master, writes "S_OK" and starts.
+SH-2 program there, adds up the cartridge, puts the sum and "M_OK" in the communication ports and starts; the slave waits for the master, writes "S_OK" and starts.
+The sum is really computed there: it takes about a second, and a game may count on that. Motocross Championship's 68000 is still preparing the adapter meanwhile; with an
+answer given at once it took the frame buffer back from a SH-2 that had already started, and the picture stopped for good (13 December 2026).
 
 What they leave was compared with what a player's own files leave on the same board (2 December 2026, the files run from outside the project, only their
-effects looked at): the stacks, GBR, R14, the cache, the bus registers, SDRAM and the ports are the same. The security check and the second it takes are
+effects looked at): the stacks, GBR, R14, the cache, the bus registers, SDRAM and the ports are the same. The security check is
 not here (docs/SEGA_32X.md). The player's own files are not needed.
 """
 from __future__ import annotations
@@ -57,12 +59,11 @@ def _assemble(origin: int, lines: list) -> bytes:
     return bytes(out) + b''.join(value.to_bytes(4, 'big') for value in pool)
 
 
-def checksum(rom: bytes) -> int:
-    """The word the start leaves for the 68000: the sum of the cartridge from $200 to the end its header gives, and nothing when the header's own is 0."""
+def summed_words(rom: bytes) -> int:
+    """How many words of the cartridge the start adds up for the 68000: from $200 to the end its header gives, and none when the header's own sum is 0."""
     if rom[0x18E:0x190] == bytes(2):
         return 0
-    end = min(int.from_bytes(rom[0x1A4:0x1A8], 'big') + 1 & ~1, len(rom) & ~1)
-    return sum(memoryview(rom)[0x200:end:2]) * 256 + sum(memoryview(rom)[0x201:end:2]) & 0xFFFF
+    return max(0, (min(int.from_bytes(rom[0x1A4:0x1A8], 'big') + 1 & ~1, len(rom) & ~1) - 0x200) // 2)
 
 
 def _rom(size: int, lines: list, cpu: int) -> bytes:
@@ -94,6 +95,7 @@ def _bus() -> list:
 
 
 def master(rom: bytes) -> bytes:
+    words = summed_words(rom)
     return _rom(MASTER_BYTES, [
         ('lit', 9, PORTS), 0xE000, 0x2902,                              # the first port cleared: an answer of an earlier start says nothing
         *_bus(),
@@ -103,7 +105,9 @@ def master(rom: bytes) -> bytes:
         ('lit', 0, CARTRIDGE), 0x210B, ('lit', 0, SDRAM), 0x220B,       # in the cartridge (OR: one cartridge names SDRAM), in SDRAM
         0x4301, 0x2338, ('bt', 'done'),                                 # SHLR R3 ; TST R3,R3
         'copy', 0x6015, 0x2201, 0x4310, 0x7202, ('bf', 'copy'),         # MOV.W @R1+,R0 ; MOV.W R0,@R2 ; DT R3 ; ADD #2,R2
-        'done', ('lit', 9, PORTS), ('lit', 0, checksum(rom)), 0x8194,   # MOV.W R0,@(8,R9): the sum in the fifth port, before the answer
+        'done', 0xE200, ('lit', 1, CARTRIDGE + 0x200), ('lit', 3, words), 0x2338, ('bt', 'summed'),        # R2 = the sum ; TST R3,R3
+        'sum', 0x6015, 0x320C, 0x4310, ('bf', 'sum'),                   # MOV.W @R1+,R0 ; ADD R0,R2 ; DT R3
+        'summed', ('lit', 9, PORTS), 0x6023, 0x8194,                    # MOV R2,R0 ; MOV.W R0,@(8,R9): the sum in the fifth port, before the answer
         *_start(3, 5, M_OK, 0)], 0)
 
 

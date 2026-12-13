@@ -183,7 +183,7 @@ The lines not marked « supported » are still to come, and no installation offe
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 3.39 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.98 ms (±0 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `████░` 89 % | Advanced rollback | [Win 0.42 ms · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | Standard synchronised | not measured |
+| [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `████░` 75 % | Standard synchronised | not measured |
 | [Sega Saturn](docs/ROADMAP.md) | experimental (developer-only) | `░░░░░` 0 % | not offered | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | first tests | — | — |

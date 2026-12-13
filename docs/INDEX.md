@@ -60,6 +60,7 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [Game Boy Color](GAME_BOY_COLOR.md) | none | none | none | main | none |
 | [NES](NES.md) | none | none | main | none | none |
 | [Mega Drive](MEGADRIVE.md) | main | sound | none | none | none |
+| [Sega 32X](SEGA_32X.md) (in development; with two [SH-2](CPU_SH2.md)) | main | sound | none | none | none |
 | [Super Nintendo](SNES.md) | none | none | none | none | main (65816), sound (SPC700) |
 | [Neo Geo](NEOGEO.md) | main | sound | none | none | none |
 | [Capcom CPS-1](CPS1.md) | main | sound | none | none | none |

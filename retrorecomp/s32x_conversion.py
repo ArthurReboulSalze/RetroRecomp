@@ -14,6 +14,7 @@ import json
 import re
 import shutil
 import time
+from dataclasses import replace
 from datetime import datetime, timezone
 from functools import cache
 from pathlib import Path
@@ -25,7 +26,9 @@ from .conversion_gates import STALLED_SHARE, route_warnings
 from .core import ConversionError
 from .delivery_evidence import FNV_BASIS, FNV_MASK, FNV_PRIME, FrameRow, liveness_summary, report_fields
 from .platforms import target_id
+from .random_routes import MD_BITS, long_routes, write_route
 from .report_schema import write_report
+from .scan_levels import console16_budget
 
 PASSES = 4
 RUN_TIMEOUT = 3600
@@ -46,8 +49,7 @@ def probe(executable: Path, folder: Path, name: str, frames: int, *, reference=F
     folder.mkdir(parents=True, exist_ok=True)
     report, trace = folder / f'{name}.json', folder / f'{name}.csv'
     report.unlink(missing_ok=True)
-    command = [executable, '--frames', frames, '--report', report, '--trace', trace, *(['--play'] if name == 'play' else []),
-               *(['--input-script', script] if script else []), *more]
+    command = [executable, '--frames', frames, '--report', report, '--trace', trace, *(['--input-script', script] if script else []), *more]
     values = {'GENESIS_FORCE_INTERP': '1'} if reference else {}
     if observe:
         values['RR_S32X_OBSERVE'] = str(observe)
@@ -174,16 +176,26 @@ def base_report(rom, level: str, checks: list[dict]) -> dict:
             'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False}
 
 
+def menu_route(frames: int) -> str:
+    """Start every two seconds with a button in between, for 25 seconds (a 32X game shows its logos first), then a direction and a button: the lines of an input script."""
+    up, down, left, right, b, c, a, start = (MD_BITS[name] for name in ('up', 'down', 'left', 'right', 'b', 'c', 'a', 'start'))
+    rows = [(at + later, pad) for at in range(300, 1800, 120) for later, pad in ((0, start), (4, 0), (60, a), (64, 0))]
+    moves = (right | b, b, left | b, up | b, right | c, b, right | a, down | b)
+    rows += [(at + later, pad) for number, at in enumerate(range(1830, frames - 75, 90)) for later, pad in ((0, moves[number % len(moves)]), (75, b))]
+    return ''.join(f'{at} {pad} 0\n' for at, pad in rows if at < frames)
+
+
 def plan_of(rom, level: str, frames: int, folder: Path) -> list[tuple[str, int, Path | None]]:
-    """(name, frames, script): no input, Start through the titles then a direction and a button, and from the extended level on pseudo-random routes of this exact dump."""
-    from .random_routes import long_routes, write_route
-    from .scan_levels import console16_budget
-    budget = console16_budget(level, frames)
-    rows = [('demo', budget['demo_frames'], None), ('play', frames, None)]
+    """(name, frames, script): no input, a way through the menus, short pseudo-random play of this exact dump (not at the quick level), and longer play of that kind from the extended level on.
+    The two short ones do not find the same code: on nine cartridges each was far ahead of the other on some. The Mega Drive's own short play presses Start too early, while a 32X game still
+    shows its logos: on three of the nine its pictures were those of the route without input."""
+    budget, options = console16_budget(level, frames), {'six_buttons': b'6' in rom.data[0x190:0x1a0], 'chain': False}
+    menus = folder / 'play-inputs.txt'
+    menus.write_text(menu_route(frames), encoding='ascii', newline='\n')
+    routes = [] if level == 'quick' else [replace(route, name='random') for route in long_routes('md', rom.sha256 + ':short', count=1, frames=frames, **options)]
     if budget['advanced'] and budget['route_count']:
-        for route in long_routes('md', rom.sha256, count=budget['route_count'], frames=budget['route_frames'], six_buttons=b'6' in rom.data[0x190:0x1a0], chain=False):
-            rows.append((route.name, route.frames, write_route(route, folder)))
-    return rows
+        routes += long_routes('md', rom.sha256, count=budget['route_count'], frames=budget['route_frames'], **options)
+    return [('demo', budget['demo_frames'], None), ('play', frames, menus), *((route.name, route.frames, write_route(route, folder)) for route in routes)]
 
 
 def state_check(game: Path, folder: Path, expected: dict, frames: int) -> dict:
@@ -224,7 +236,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .delivery_evidence import deliver_packed, replay_packed, replay_routes
     from .library import entry_lock
     from .paths import ROOT, games_directory
-    from .s32x import read_32x_rom
+    from .s32x import read_32x_rom, save_memory
     from .toolchain import describe as toolchain_description
     started = time.perf_counter()
     rom = read_32x_rom(Path(path))
@@ -318,9 +330,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit(f'Warning: {words}. To be looked at.')
     covered = all(not row[key] for row in rows for key in ('interpreted_opcodes', 'sub_interpreted_opcodes', 'sub2_interpreted_opcodes', 'audio_interpreted_opcodes'))
     from .console16 import REPOSITORIES, md_controls, md_multitap
-    from .megadrive_sram import layout
     from .sh2_core import REVISION as SH2_REVISION
-    memory = layout(rom)
+    memory = save_memory(rom)
     report = {**base_report(rom, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'passes': history, 'game_states': quick_state, 'rollback_snapshot': rollback,
               'compiler': {'engine': REPOSITORIES['md'][0], 'engine_revision': REPOSITORIES['md'][1], 'license': 'PolyForm Noncommercial 1.0.0', 'sh2_core_revision': SH2_REVISION,
                            'native_cpu': 'guarded code of the four processors, made from observed runs', **{key: analysis[key] for key in ('translated_instructions', 'guarded_ram_variants')},
@@ -336,7 +347,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'toolchain': toolchain_description(), 'build_directory': str(project), **delivered.report_fields(),
               'validation_workers': side_by_side, 'conversion_phases_seconds': timings, 'conversion_wall_seconds': round(time.perf_counter() - started, 3),
               'input_players': md_multitap(rom)['players'], 'multitap': md_multitap(rom)['multitap'],
-              'qualification_scope': {'controls': md_controls(rom), 'routes': 'no input, Start then a direction and a button, pseudo-random pads from the extended level on: player 1 only, not a full playthrough',
+              'qualification_scope': {'controls': md_controls(rom), 'routes': 'no input, a way through the menus, pseudo-random pads of this exact dump, longer from the extended level on: not a full playthrough',
                                       'universal_zero_fallback_claim': False}}
     write_report(output / 'conversion-report.json', report)
     emit(f'Sega 32X: {title} ready; ' + ('no interpreted instruction on the routes played.' if covered else 'the interpreter was used on the routes played (counted per processor).'))

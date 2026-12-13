@@ -91,6 +91,7 @@ F1 in a game lists the keys of that game, as you set them. The machines in devel
 | Game Boy Advance | [here](#game-boy-advance) |  |
 | NES |  | [NES.md](NES.md#5-controls-and-options) |
 | Mega Drive |  | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
+| Sega 32X | the Mega Drive's keys and pads, up to four players on the games that read the Team Player | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
 | Mega-CD | the Mega Drive's keys and pad | [MEGADRIVE.md](MEGADRIVE.md#controls-and-options) |
 | Super Nintendo |  | [SNES.md](SNES.md#controls-and-options) |
 | Neo Geo | [defaults](#neo-geo-defaults) | [NEOGEO.md](NEOGEO.md#controls-and-options) |

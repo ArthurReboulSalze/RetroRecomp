@@ -376,6 +376,13 @@ holds the picture (format `RRN64QS6`; a state of an earlier version is refused c
 fails the check now names what differs, or says the game stopped answering, instead of « list index out of range ». The Nintendo 64 game
 and host stamps move; no other machine's.
 
+## Sega 32X: serial saves, the four-player adapter, the time of the start, longer play (next release)
+
+The machine is in development; only a developer's own exports exist. The serial memory of NBA Jam Tournament Edition and NFL Quarterback Club is saved beside the game; Shadow Squadron starts in 60 Hz;
+a quick state keeps the four-player adapter; the start adds up the cartridge as the machine's does, which unblocked Motocross Championship; a conversion plays its way through the menus, then, from the standard level on,
+a short pseudo-random route of the exact dump.
+**What moves:** the 32X's game stamp only. Its exports are converted again, and its earlier quick states are refused with a message. No other machine's file changes.
+
 ## Sega System 32 leaves the experimental status (next release)
 
 The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a

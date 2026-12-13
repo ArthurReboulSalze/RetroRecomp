@@ -211,9 +211,12 @@ void rr_s32x_sound(int16_t *fm, size_t frames)
     sounded = end;
 }
 
-/* ---- states: the board, then the little this file keeps */
+/* ---- states: the board, the little this file keeps, then the four-player adapters and the six-button pads' edges, which the Mega Drive half leaves out of a quick state
+   (retrorecomp/megadrive_multitap.py): NBA Jam TE reads its adapter in several frames, and a fresh process went on from an idle one */
+extern size_t rr_md_tap_live_size(void);
+extern void rr_md_tap_live_save(void *data), rr_md_tap_live_load(const void *data);
 typedef struct { uint64_t line_start, lines_end, sounded; int32_t rest_level[2]; int16_t held[2]; uint32_t wide; } Rest;
-size_t rr_s32x_state_size(void) { return sizeof(S32xBoard) + sizeof(Rest); }
+size_t rr_s32x_state_size(void) { return sizeof(S32xBoard) + sizeof(Rest) + rr_md_tap_live_size(); }
 void rr_s32x_state_save(void *out)
 {
     static S32xBoard copy;                                                  /* the block may stand at any address */
@@ -221,6 +224,7 @@ void rr_s32x_state_save(void *out)
     s32x_save(&board, &copy);
     memcpy(out, &copy, sizeof copy);
     memcpy((uint8_t *)out + sizeof copy, &rest, sizeof rest);
+    rr_md_tap_live_save((uint8_t *)out + sizeof copy + sizeof rest);
 }
 static const S32xBoard *block(const void *in, Rest *rest)
 {
@@ -240,6 +244,7 @@ void rr_s32x_state_load(const void *in)
     s32x_load(&board, block(in, &rest));
     line_start = rest.line_start; lines_end = rest.lines_end; sounded = rest.sounded; held[0] = rest.held[0]; held[1] = rest.held[1]; wide = rest.wide;
     rest_level[0] = rest.rest_level[0]; rest_level[1] = rest.rest_level[1];
+    rr_md_tap_live_load((const uint8_t *)in + sizeof(S32xBoard) + sizeof rest);
 }
 
 extern uint64_t rr16_interpreted(void);

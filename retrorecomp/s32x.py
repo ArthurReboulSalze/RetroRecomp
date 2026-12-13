@@ -7,17 +7,24 @@ The header is checked by what it says, never by its name: Star Wars Arcade write
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from .cartridge16 import Cartridge16, cartridge_bytes
 from .megadrive_rom import is_megadrive, megadrive_regions
+from .megadrive_sram import layout
 
 EXTENSIONS = ('.32x',)
 MAX_BYTES = 4 * 1024 * 1024             # the two windows of the adapter show 4 MiB
 HEADER = 0x3C0
 SDRAM_BYTES = 0x40000
 ROM_BASE, SDRAM_BASE = 0x02000000, 0x06000000
+# What a header does not say, by product number (facts read in ares, ISC, mia/medium/mega-32x.cpp at s32x_board.ARES_REVISION).
+# The serial memory of two cartridges: both declare one and not which; the clock is bit 8 and the data bit 0 of the word at $200000.
+EEPROMS = {'T-8102B': ('X24C02', 256), 'T-8104B': ('24C04', 512)}
+# Shadow Squadron (Stellar Assault in Japan) is one cartridge for two regions: its lone E is the hexadecimal mask, America and Europe, not the letter of Europe.
+REGIONS = {'MK-84509': 0xE}
 
 
 @dataclass(frozen=True)
@@ -67,6 +74,24 @@ def is_32x(data: bytes) -> bool:
     return is_megadrive(data) and module_header(data) is not None
 
 
+def _product(data: bytes) -> str:
+    match = re.fullmatch(r'(?:GM\s+)?([A-Z]{1,2}-\d+[A-Z]?)(?:[\s-].*)?', data[0x180:0x18e].decode('ascii', errors='replace').strip('\0 '))
+    return match[1] if match else ''
+
+
+def regions(data: bytes) -> int:
+    """The regions of the header, bits 1 (Japan), 4 (America) and 8 (Europe); 0 when it names none."""
+    return REGIONS.get(_product(data)) or megadrive_regions(data)
+
+
+def save_memory(rom: Cartridge16) -> dict:
+    """The memory of the cartridge as the Mega Drive's reader gives it, with the serial chip of the two cartridges that have one."""
+    memory, chip = layout(rom), EEPROMS.get(_product(rom.data))
+    if memory['kind'] != 'eeprom' or not chip:
+        return memory
+    return {**memory, 'bytes': chip[1], 'chip': chip[0], 'wiring': 'acclaim_32m', 'implemented': True}
+
+
 def read_32x_rom(path: Path) -> Cartridge16:
     from .core import ConversionError
     path = Path(path)
@@ -75,7 +100,7 @@ def read_32x_rom(path: Path) -> Cartridge16:
         raise ConversionError('This file has no Sega 32X module header (a Mega Drive header at $100 and a module header at $3C0).')
     if len(data) > MAX_BYTES or len(data) & 1:
         raise ConversionError('A Sega 32X cartridge image has an even size of at most 4 MiB.')
-    regions = megadrive_regions(data)
-    standard = 'unknown' if not regions else 'ntsc' if regions & 5 else 'pal'
+    places = regions(data)
+    standard = 'unknown' if not places else 'ntsc' if places & 5 else 'pal'
     title = ' '.join((data[0x150:0x180].strip(b' \0') or data[0x120:0x150].strip(b' \0')).decode('ascii', errors='replace').split())
     return Cartridge16(path, data, 's32x', title or path.stem, standard, 'linear')

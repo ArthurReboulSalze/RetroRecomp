@@ -6,6 +6,7 @@ this project. What each part does follows three projects, adapted to our own str
 | Source | Revision | What was followed |
 |---|---|---|
 | [ares](https://github.com/ares-emulator/ares) (`ares/md/m32x/`) | `1875ec6ec4942e162b1ac84ed482dc8d960ed69f` | the registers on both sides, interrupts, frame buffer and palette access, the fill, the three picture modes and the mix, the PWM |
+| ares (`mia/medium/mega-32x.cpp`) | the same | three facts by product number, in `retrorecomp/s32x.py`: the serial memory of two cartridges and the regions of a third |
 | [MAME](https://github.com/mamedev/mame) (`src/mame/shared/mega32x.cpp`, `license:BSD-3-Clause`, `copyright-holders:David Haywood`) | `c73201ecb503da24faa6b3492e4353b9765da9d6` | the two blocks of the 68000's data port, the byte writes of zero to the frame buffer |
 | [ChaotixRecompiled](https://github.com/YuutaTsubasa/ChaotixRecompiled) (`src/runtime/system.cpp`, `md_bus.cpp`) | `cddc8737e91f2bca2ea76b9940ae44f344b72dc9` | what the boot leaves: the copied program, the stack, the answers in the ports, the 68000's vector table |
 

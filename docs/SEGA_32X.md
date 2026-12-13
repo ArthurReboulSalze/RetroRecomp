@@ -1,13 +1,31 @@
 # Sega 32X
 
-**Status: in development (experimental, developer only).** A developer can convert a cartridge (section 5);
-the machine is offered in no installation. This page says what is in the repository, what is planned and what is left out. Nobody has played a converted game, and none is claimed to work.
+**Status: in development (experimental, developer only).** A developer can convert a cartridge;
+the machine is offered in no installation until the owner's play test. This page says what "supported" will cover, what was measured and what is left out.
+
+### What "supported" means here
+
+- **What is offered.** Cartridges (`.32x`, or a ZIP holding one) from the player's own dumps, NTSC or PAL. The 68000, both SH-2 and the sound Z80 run as native code made from what the conversion's routes ran; the rest is
+  interpreted and counted for each processor. Battery and serial EEPROM saves, quick states, up to four pads, the shared menus and looks, multiplayer in the delay mode. **No BIOS is needed**: the boot is ours.
+- **What backs it.** On every conversion, the native game equals a fresh run of our own interpreters, frame by frame, for the delivered file too; on two games, MAME 0.289's pictures and sound (section 5). It is not hardware fidelity: nothing was
+  compared with a real 32X.
+- **Known limits.**
+  - A conversion learns from short routes. On play it never saw, the interpreter ran up to 11.8 % of a processor's instructions on NBA Jam Tournament Edition, 7.4 % on Doom, 4.9 % on Virtua Racing Deluxe, 2.3 % on
+    T-Mek, 1.8 % on Star Wars Arcade, and under 0.5 % on ten other games (section 5). Interpreted code is slower. A longer scan level plays longer routes.
+  - A frame asks for much more than a Mega Drive's: four processors run. 9 to 12 ms were measured on a loaded PC; a slow PC may not hold full speed. No figure of a quiet PC exists yet.
+  - Sixteen cartridges of the 33 looked at were converted (section 5). Seven more only ran for some seconds on the interpreted machine. The others were not tried: BC Racers, Brutal Unleashed, FIFA Soccer '96, Golf
+    Magazine 36 Great Holes, RBI Baseball '95, Star Trek Starfleet Academy, Toughman Contest, WWF WrestleMania, World Series Baseball and Zaxxon's Motherbase 2000.
+  - No one has played a game through; the multiplayer was played by scripts only, and with the two cartridges that have a serial memory not at all.
+  - **Virtua Fighter cannot be played yet**: it shows « Press Start » and ignores the pads. The cause is known: it detects the pads a second time just after a six-button read, and our pad then keeps answering its
+    last phase instead of going back to an ordinary one, so the game finds no pad. The change belongs to the Mega Drive's own code and is not in this one.
+  - 32X discs, the analogue stick of After Burner and cartridges that use the serial link between the two SH-2 are left out. A 256-point Mega Drive picture is widened in place.
+  - Player feedback and path sharing are off.
 
 ## 1. Scope
 
-| Planned first | Left out of the first version |
+| Included | Left out |
 |---|---|
-| Cartridges (`.32x`, or a ZIP holding one), up to 4 MiB, NTSC and PAL, with battery RAM and serial EEPROM, three- and six-button pads | 32X discs (they also need the Mega-CD), the analogue stick of After Burner, cartridges that use the serial link between the two SH-2 |
+| Cartridges (`.32x`, or a ZIP holding one), up to 4 MiB, NTSC and PAL, with battery RAM and the serial EEPROM of two cartridges, three- and six-button pads, four pads | 32X discs (they also need the Mega-CD), the analogue stick of After Burner, cartridges that use the serial link between the two SH-2 |
 
 The machine is a Mega Drive with an adapter: two SH-2 (SH7604) at 23 MHz with their cache, 256 KiB of SDRAM, two frame buffers and a video
 chip that mixes its picture with the Mega Drive's pixel by pixel, PWM sound, and communication registers shared with the 68000.
@@ -18,13 +36,16 @@ By two headers, never by its name: the Mega Drive header at `$100`, then the mod
 the SH-2 program is in the cartridge, where it goes in SDRAM, its length, and the entry point and vector base of each SH-2. Each address must be possible.
 The name in front of the module header is not checked: some cartridges write their title there. A `.32x` file without these headers is refused.
 
-## 2. The planned route
+Two facts a header does not give come from a short table by product number (`retrorecomp/s32x.py`, read in ares, ISC): the serial memory of NBA Jam Tournament Edition (24C04) and of NFL Quarterback Club (24C02), whose headers only say
+that there is one; and the regions of Shadow Squadron, whose lone `E` is the hexadecimal mask of America and Europe, not the letter of Europe, so it starts in NTSC.
+
+## 2. The route
 
 - **The Mega Drive half** is the Mega Drive's own adapted runtime: its files are staged by its own modules and the copies of this one game are edited (section 5). No file of the Mega Drive changes.
 - **The SH-2** are translated ahead of time to guarded native runs, with a counted interpreter fallback (section 3).
 - **The 32X half** (registers, video chip, PWM, the order between the processors) is written here, after permissively licensed references (section 4).
 - **The boot ROMs** of the adapter: a replacement written for this project, driven by the module header, is the default, so that no file is asked of the player. The player's own three files
-  may be used later, checked by their hash; none is shipped or downloaded.
+  are not used; none is shipped or downloaded.
 
 ## 3. The SH-2 chain
 
@@ -58,7 +79,7 @@ written after [ares (ISC), MAME's `mega32x.cpp` (BSD-3-Clause) and ChaotixRecomp
   R14, bus and on-chip registers, communication ports, frame buffers and SDRAM when the master enters the cartridge's program (one more access counted on one cartridge, whose header names a source outside the cartridge).
   Two things we had wrong came from it: the stacks are fixed, not those of the vector tables, and a reset of the 68000 goes to the cartridge's table too. The sum is the one of the cartridge (from `$200` to the end in its header, nothing when the header's word is 0), not the header's word. Not compared: the refresh timer's own register, whose flag depends on the time. Not the same: the other general registers
   and PR, what the cache holds, the security check (the real master answers `SQER` and stops when the cartridge's start code is not the expected one; ours does not look), the 68000 code at `$C0`
-  (ours is a plain return), and the time: the real start takes 4 to 38 million states with our placeholder waits, ours under 3 million. Both ran on our board with no 68000 program: this
+  (ours is a plain return), and the time: that day the real start took 4 to 38 million states with our placeholder waits and ours under 3 million; ours adds up the cartridge since 13 December (section 5). Both ran on our board with no 68000 program: this
   says that the two boots agree here, not that a real machine does the same.
 - **The picture** gives each line in the three modes (packed, direct, run-length) and mixes it with a Mega Drive line, by the through bit, the priority bit and the backdrop.
 - **The PWM** keeps one pair of samples a period, for the player to resample.
@@ -77,11 +98,11 @@ Where the references disagree or say nothing, the choice made, to be settled by 
 | `FEN` and the frame buffer's refresh | raised for 40 clocks at the start of each horizontal blanking, the figure ares quotes from the official manual; an access then waits. Metal Head waits for it to rise | ares raises it with the Mega Drive's own refresh slots; MAME in the vertical blanking only |
 | SDRAM, cartridge and frame buffer times, the palette's effect on an access | a fixed cost | to be measured |
 | The ROM-to-VRAM bit (`RV`) | both SH-2 wait | a real one goes on from its SDRAM and cache |
-| The time of the start | a few hundred thousand states to 3 million | longer on the real one, not measured on hardware |
+| The time of the start | adds up the cartridge, about a second; shorter than the player's own files on this board by 13 and 16 frames on two games | longer on the real one, not measured on hardware |
 
 ## 5. The joined machine
 
-In the repository since 3 December 2026, offered nowhere: `retrorecomp/s32x_build.py` has the Mega Drive's modules stage its half for the cartridge, `retrorecomp/s32x_patch.py` edits those
+In the repository since 3 December 2026: `retrorecomp/s32x_build.py` has the Mega Drive's modules stage its half for the cartridge, `retrorecomp/s32x_patch.py` edits those
 copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` holds what they call.
 
 - **One scheduler, one thread.** The Mega Drive's raster driver leads, with its own rendezvous of the 68000, the Z80 and the video chip. Each access of the 68000, of the Z80's window or of the
@@ -94,17 +115,18 @@ copies by anchors (it stops when one moved), `native/s32x_machine/s32x_md.c` hol
 - **The picture chip** is the Mega Drive's staged text, the address bits of its window and sprite tables included (the fix for Rolling Thunder 2, checked by `tools/megadrive_raster_selftest.py`). A conversion stops
   when that text is not the one expected.
 - **The picture** is mixed line by line at 320 points. A 256-point Mega Drive line keeps 256 of its points spread over 320: the player's shell is to do better.
-- **Quick states** hold the Mega Drive's state and the whole board; their key names this machine, the cartridge and every file the layout comes from. A state of another build is refused.
+- **Quick states** hold the Mega Drive's state, the whole board and the four-player adapters; their key names this machine, the cartridge and every file the layout comes from. A state of another build is refused.
 - **Multiplayer**: in the delay mode, two to four pads: [below](#multiplayer).
-- **Saves**: battery RAM is the Mega Drive's. The serial EEPROM of NBA Jam Tournament Edition and NFL Quarterback Club is not known: the conversion says so, quick states work.
+- **Saves**: battery RAM and the serial EEPROM are the Mega Drive's own code and file format, beside the game in `datas/saves`, without F8 or F9.
 - **Our own `RTS` at `$C0`** (the adapter's vector ROM, where the start code calls) runs as the native step of an RTS of the cartridge, guarded by the word that is there: nothing of the boot is interpreted.
 - **What the player is told**: the window's title and the F1 page say « interpreter fallback » as soon as the 68000 or one of the two SH-2 interpreted an instruction.
-- **Player feedback** is off: its rows would be the Mega Drive's.
+- **Player feedback** is off: its rows would be the Mega Drive's, and a record of SH-2 code needs a format of its own.
 - **The PWM** holds each sample until the next. Its constant part is filtered out and half its full scale is added to the FM samples, both as in ares; the FM of the two programs may not have the same
-  scale. Nothing is measured on a real 32X and no one has listened to it.
+  scale. Nothing is measured on a real 32X; the balance against MAME's is below.
 
 `tools/s32x_join_selftest.py` runs it on a cartridge written there, without a ROM: the three programs start by our boot, talk through the ports and draw a picture whose every point is compared with the one
-that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too. `--defects` puts eight mistakes back and must see each.
+that was computed by hand; the interpreted machine and the native one must give the same frames, sound and memories; a run that is taken back and replayed must be the same too, and a quick state taken while the 68000 reads the four-player
+adapter must go on in a fresh process as the run it came from. `--defects` puts nine mistakes back and must see each.
 
 **Conversions** (3 December 2026, cartridges read in place, no window, sound not heard). A conversion plays a route without input and one that presses Start and then moves, on the machine that interprets
 everything, then on the native one: picture, sound, registers and memories must be the same, frame by frame, for the file a player would receive too. That file then saves a quick state and a fresh process goes on
@@ -128,16 +150,72 @@ The one instruction of the 68000 on a route of Knuckles' Chaotix and of Virtua R
 The routes are short: 20 to 30 seconds of titles, attract scenes and first menus, some of them little changed by the key presses. A longer play meets code nobody has seen, which the interpreters run and count.
 After these eight runs only the level of the PWM was changed (next line); Kolibri was converted once more with it, with the same result.
 
-Seven more ran for 900 to 2,000 frames on the interpreted machine alone, without a fault, and show their logos, introductions or first scenes: WWF Raw, Pitfall, Mortal Kombat II, Tempo, Space Harrier,
+**The panel of 13 December 2026** (the code of commit `401ea28e`, the standard level, read in place, no window). Sixteen cartridges. Each played three routes of 3,600 frames, a minute each: no input; a way through
+the menus (Start every two seconds with a button in between, then a direction and a button); and pseudo-random pads made from the exact dump. The checks are those above: native and delivered file equal to the
+interpreted machine on every frame, a quick state continued in a fresh process, thirty rewinds. Instructions interpreted, of all those run on the three routes:
+
+| Cartridge | 68000 | Master SH-2 | Slave SH-2 | Z80 |
+|---|---|---|---|---|
+| After Burner | 0 of 102.4 M | 69,947 of 2,276.6 M | 0 of 3,232.0 M | 0 of 78.2 M |
+| Amazing Spider-Man, The - Web of Fire | 0 of 110.9 M | 0 of 1,826.5 M | 0 of 2,711.0 M | 0 of 50.0 M |
+| Darxide | 0 of 131.1 M | 0 of 3,057.8 M | 0 of 3,432.6 M | 0 of 101.7 M |
+| Doom | 0 of 105.5 M | 0 of 2,829.9 M | 0 of 2,641.5 M | 0 of 57.4 M |
+| Knuckles' Chaotix | 0 of 123.8 M | 0 of 2,250.4 M | 0 of 2,263.9 M | 0 of 90.9 M |
+| Kolibri | 0 of 100.3 M | 0 of 1,856.0 M | 0 of 1,470.7 M | 0 of 39.1 M |
+| Metal Head | 0 of 93.1 M | 23,401 of 2,688.0 M | 0 of 2,223.0 M | 0 of 74.5 M |
+| Motocross Championship | 0 of 122.7 M | 0 of 2,694.9 M | 0 of 449.7 M | 0 of 66.4 M |
+| NBA Jam Tournament Edition | 0 of 114.0 M | 7,938 of 1,404.6 M | 12 of 2,054.0 M | 0 of 62.6 M |
+| NFL Quarterback Club | 0 of 144.2 M | 0 of 1,926.5 M | 0 of 1,870.3 M | 0 of 64.8 M |
+| Primal Rage | 0 of 123.3 M | 0 of 2,358.4 M | 0 of 2,146.3 M | 0 of 52.4 M |
+| Shadow Squadron | 0 of 110.7 M | 0 of 3,151.0 M | 0 of 2,944.8 M | 0 of 73.5 M |
+| Star Wars Arcade | 0 of 124.4 M | 0 of 2,791.1 M | 0 of 2,796.7 M | 0 of 59.9 M |
+| T-Mek | 0 of 119.2 M | 0 of 2,167.8 M | 0 of 3,122.3 M | 0 of 51.2 M |
+| Virtua Fighter | 0 of 127.5 M | 0 of 3,078.7 M | 0 of 2,480.6 M | 0 of 49.7 M |
+| Virtua Racing Deluxe | 0 of 121.4 M | 0 of 2,272.2 M | 0 of 2,554.6 M | 0 of 70.6 M |
+
+NBA Jam runs its SH-2 code from memory it fills itself; those instructions are still interpreted after the second pass. After Burner and Metal Head rewrite a little of their own code. The PWM of NFL Quarterback Club
+and Shadow Squadron does not move on these routes. The pictures of the two played routes were looked at, at six moments, on all of these games. Twelve are being played: Doom, Spider-Man, Knuckles' Chaotix, Motocross
+Championship, Virtua Racing Deluxe, Darxide, Primal Rage, After Burner, Star Wars Arcade, T-Mek, Shadow Squadron and Metal Head (the last three are left paused for half of the way through the menus). NBA Jam stays
+in its attract mode; NFL Quarterback Club (which reads no button for its first 40 seconds) and Kolibri in their menus. Virtua Fighter ignores the pads.
+
+- **Found by this panel, and fixed.** Motocross Championship stopped at its logo: our start answered at once, where the machine's first adds up the cartridge, and the game counts on that time. The start now really adds it up.
+  NBA Jam Tournament Edition went on differently from a quick state, which left out the four-player adapter it was reading.
+- **The routes.** The Mega Drive's short play, used until then, presses Start while a 32X game still shows its logos: on three of nine cartridges its pictures were those of the route without input.
+- **Play a conversion never saw**: two pseudo-random routes of 6,000 frames with another seed on each of these games, the highest share of each processor's instructions that was interpreted. Under 0.5 % on every
+  processor: ten other games (Virtua Fighter, which ignores the pads, is not counted). The extended level adds a route of 18,000 frames and a longer one without input: with it, Virtua Racing Deluxe goes from 4.9 to
+  0.2 % at most on the same measure. On three games the same measure, on longer routes, was also made with the former routes: Virtua Racing Deluxe goes from 12.6 to 5.8 % at most, Knuckles' Chaotix from 4.6 to under
+  0.01 %, Doom hardly changes (from 6.5 to 6.0 %: its short random route missed the code that unseen play needs).
+
+| Cartridge | 68000 | Master SH-2 | Slave SH-2 | Z80 |
+|---|---|---|---|---|
+| NBA Jam Tournament Edition | 2.5 % | 0.0 % | 11.8 % | 0.0 % |
+| Doom | 0.0 % | 7.4 % | 0.0 % | 0.0 % |
+| Virtua Racing Deluxe | 3.7 % | 4.9 % | 2.2 % | 0.0 % |
+| T-Mek | 0.0 % | 2.3 % | 0.0 % | 0.0 % |
+| Star Wars Arcade | 1.8 % | 0.0 % | 0.0 % | 0.0 % |
+
+- **Beside MAME 0.289**, with the player's own start files, no input, one picture in thirty over a minute. Doom: 114 of the 116 pictures that are not black equal one of ours in 99 % of their points or more, and ours
+  comes 0 to 79 frames later; that delay grows from 55 to 79 frames in the last scenes: ours runs a little slower there. Knuckles' Chaotix: its first logos are the same; the scenes after them come at other moments,
+  and 24 of 114 pictures find their equal within two seconds. The envelope of the sound follows MAME's (correlation 0.94 and 0.94). In MAME the PWM is 2 to 4 dB lower against the FM than here, where the share is the
+  one of ares; which is right is not known.
+  MAME is another program, not the machine.
+- **Saves.** The battery file of Knuckles' Chaotix and the serial memory of NBA Jam Tournament Edition are written beside the game without F8 or F9, and a second start reads them: NBA Jam repairs the bytes that were
+  damaged on purpose and keeps the others; Chaotix keeps two copies, and formats its memory only when both are damaged. In NFL Quarterback Club, a season saved from the game's own menu is offered by a second start
+  (« 1994 week 1, 49ers ») and is not when the file is absent.
+- **Quick states.** On Knuckles' Chaotix and NBA Jam Tournament Edition, a missing state, an empty one, two cut ones, a longer one and nine altered ones are refused, and a missing one creates no file.
+- **Linux.** Knuckles' Chaotix, NBA Jam Tournament Edition and Doom, converted again from the same tree on Debian 13 in WSL: the seventeen check files of each (every frame's picture, sound and registers, what the
+  SH-2 were seen to run) and the results in the report are those of Windows. No window was opened there.
+
+Before that panel, seven cartridges had only run for 900 to 2,000 frames on the interpreted machine alone, without a fault, and show their logos, introductions or first scenes: WWF Raw, Pitfall, Mortal Kombat II, Tempo, Space Harrier,
 Cosmic Carnage and Blackthorne. They were not converted. The other cartridges were not tried.
 
-**The player's own BIOS in a running game** (3 December 2026, the three files read in place at power on by a local copy of the program, interpreted, no input). Knuckles' Chaotix and Kolibri start with them and
-show the same pictures as with our boot, 73 frames later: 1,424 and 1,425 of 1,427 frames compared are equal at that shift. The time is the real start's on our board; its length on hardware is not known.
+**The player's own BIOS in a running game** (13 December 2026, the three files read in place at power on by a local copy of the program, no input). Knuckles' Chaotix and Motocross Championship start with them and
+show the same pictures as with our boot, 16 and 13 frames later: 1,481 of 1,484 and 480 of 480 pictures compared are equal at that shift (73 frames before our start added up the cartridge, on Knuckles' Chaotix and Kolibri). The time is the real start's on our board; its length on hardware is not known.
 
-**Sound, measured and not heard.** The sound of every frame, FM, PSG and PWM mixed, and the hash of all PWM samples are the same in the native game and in the reference on each route of the table, and the PWM moves
+**Sound, measured.** The sound of every frame, FM, PSG and PWM mixed, and the hash of all PWM samples are the same in the native game and in the reference on each route of the table, and the PWM moves
 in each game (27,996 to 655,760 changes of a sample on the routes without input). The mix never clipped on these routes. In Doom, after the first ten seconds, the PWM reaches 12,851 of 32,767 and the FM 3,396.
 
-This compares our native code with our interpreters in one model of the machine. **It is no comparison with a real 32X nor with another implementation.**
+The conversions compare our native code with our interpreters in one model of the machine. **Nothing is compared with a real 32X.**
 
 ### Multiplayer
 
@@ -158,7 +236,7 @@ State of 3 December 2026, commit `54d91a71` (the code; later commits of the bran
   The heap was not covered, and the Mega Drive half's list was read only for names. The digest, the picture and the sound of each frame and, byte for byte, the snapshot after the eight must be the same.
 - **Seats.** Two pads. Four for a cartridge that declares the Team Player: FIFA Soccer '96, Golf Magazine 36 Great Holes, NBA Jam Tournament Edition, NFL Quarterback Club and WWF Raw. No cartridge of the 33 looked at is in the gun list.
 - **Settings and identity.** The region and the pad are built into the game. No firmware is compared, because none is used: our boot is in the sources the room compares. The host's battery memory is the match's save; the serial EEPROM
-  of NBA Jam Tournament Edition and NFL Quarterback Club has none to carry.
+  of NBA Jam Tournament Edition and NFL Quarterback Club goes the same way since 13 December 2026; no match was played with it.
 
 Matches on one PC (hidden copies, `tools/netplay_game_smoke.py --machine s32x`, quick-level exports of that commit by the batch command, 3,000 frames, digest every 60 frames, one controller per player; 0 difference on every seat; the shared controls are the kit's and were not run here):
 
@@ -186,8 +264,8 @@ mixed-build gate was run, `netplay_portable` is false).
 |---|---|
 | Native code | on the paths of the table in section 5, the counts are there; elsewhere the interpreters take over and are counted |
 | CPU fidelity | the SH-2: the checks of section 3; the native code gives what the interpreters give |
-| Hardware fidelity | the directed checks of section 4; not compared with another implementation in a game, nor with a real machine |
-| Gameplay validation | none: nobody has played |
+| Hardware fidelity | the directed checks of section 4, and MAME's pictures and sound on two games (section 5); never compared with a real machine |
+| Gameplay validation | the owner's play test is awaited |
 | Physical latency | not measured |
 
 The interpreter is counted per processor: the 68000, the master SH-2, the slave SH-2 and the sound Z80, never added together.

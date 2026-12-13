@@ -4,7 +4,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from retrorecomp import build_cleanup, s32x, simulation_identity
+from retrorecomp import build_cleanup, s32x, s32x_build, simulation_identity
 from retrorecomp.core import ConversionError
 from unittest.mock import patch
 
@@ -92,6 +92,24 @@ class ReaderTests(unittest.TestCase):
         for region, standard in ((b'A', 'pal'), (b'4', 'ntsc'), (b'JU', 'ntsc'), (b'F', 'ntsc'), (b'E', 'pal')):
             with self.subTest(region):
                 self.assertEqual(s32x.read_32x_rom(self.write(bytes(image(region=region)))).standard, standard)
+
+    def test_a_lone_e_is_europe_but_on_the_one_cartridge_of_two_regions(self):
+        data = image(region=b'E')
+        data[0x180:0x18e] = b'GM MK-84509-00'
+        self.assertEqual((s32x.regions(bytes(data)), s32x.read_32x_rom(self.write(bytes(data))).standard), (0xE, 'ntsc'))
+        self.assertEqual(s32x.regions(bytes(image(region=b'E'))), 8)
+
+    def test_the_serial_memory_of_two_cartridges_is_known_and_no_other(self):
+        for product, chip in ((b'GM T-8104B -00', ('24C04', 512)), (b'GM T-8102B -00', ('X24C02', 256)), (b'GM T-9999B -00', (None, 0))):
+            data = image()
+            data[0x180:0x18e] = product
+            data[0x1b0:0x1bc] = b'RA\xe8\x40' + (0x200001).to_bytes(4, 'big') * 2
+            memory = s32x.save_memory(s32x.read_32x_rom(self.write(bytes(data))))
+            with self.subTest(product):
+                self.assertEqual((memory['kind'], memory['chip'], memory['bytes'], memory['implemented']), ('eeprom', *chip, chip[0] is not None))
+            if chip[0]:
+                self.assertIn(memory['chip'], s32x_build.EEPROM_KINDS)
+                self.assertIn(memory['wiring'], s32x_build.EEPROM_WIRINGS)
 
     def test_a_file_without_the_headers_or_too_large_is_refused(self):
         with self.assertRaises(ConversionError):

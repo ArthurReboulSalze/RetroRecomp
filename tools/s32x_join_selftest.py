@@ -5,7 +5,7 @@ like a game and run without a window (needs the pinned Mega Drive engine, its co
 
 What it shows: our boot starts the three programs, the 68000 runs from the cartridge and from the window, the three processors talk through the ports, the
 SH-2 clock is 3/7 of the master's, each point of the picture is the one the program drew; and a machine that interprets everything and one that runs native
-code give the same frames, sound and memories. `--defects` puts mistakes back on the staged files and must see each. It does not show what a real 32X does.
+code give the same frames, sound and memories; a quick state goes on in a fresh process as the run it was taken from. `--defects` puts mistakes back on the staged files and must see each. It does not show what a real 32X does.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from retrorecomp import s32x_board, s32x_build, s32x_sh2  # noqa: E402
 from retrorecomp.cartridge16 import Cartridge16  # noqa: E402
 
-FRAMES = 60
+FRAMES, SAVED = 110, 95                # the frames of a run, and where its quick state is taken: the talk is over, the 68000 reads the four-player adapter
 IMAGE, LENGTH = 0x10000, 0x1000         # where the cartridge holds its SH-2 program, and how long it is
 PROGRAMS = (0x0600_0400, 0x0600_0800)
 WINDOW = 0x420                          # the 68000's second program: run at $880420
@@ -50,7 +50,15 @@ def main_programs() -> tuple[bytes, bytes]:
                     0x5240, 0x3B40, 0x0028,                             # ADDQ.W #1,D0 ; MOVE.W D0,$28(A5)
                     0xD26D, 0x002A, 0x342D, 0x002E, 0xB541, 0xE359,     # ADD.W $2A(A5),D1 ; MOVE.W $2E(A5),D2 ; EOR.W D2,D1 ; ROL.W #1,D1
                     0x0C40, ROUNDS, 0x66E8,                             # CMPI.W #ROUNDS,D0 ; BNE
-                    0x3B41, 0x002C, 0x60FE, 0x4E75)                             # MOVE.W D1,$2C(A5) ; BRA here
+                    0x3B41, 0x002C,                                     # MOVE.W D1,$2C(A5)
+                    # then the four-player adapter for ever, its twelve steps spread over several frames:
+                    0x13FC, 0x0060, 0x00A1, 0x0009,                     # MOVE.B #$60,$A10009: TH and TR are ours
+                    0x13FC, 0x0060, 0x00A1, 0x0003,                     # again: MOVE.B #$60,$A10003: idle
+                    0x13FC, 0x0020, 0x00A1, 0x0003, 0x760B,             # MOVE.B #$20,$A10003 ; MOVEQ #11,D3
+                    0x0A39, 0x0020, 0x00A1, 0x0003,                     # step: EORI.B #$20,$A10003
+                    0x3A3C, 0x1000, 0x51CD, 0xFFFE,                     # MOVE.W #$1000,D5 ; DBRA D5,here
+                    0x1839, 0x00A1, 0x0003, 0xD204,                     # MOVE.B $A10003,D4 ; ADD.B D4,D1
+                    0x3B41, 0x002C, 0x51CB, 0xFFE2, 0x60CC, 0x4E75)     # MOVE.W D1,$2C(A5) ; DBRA D3,step ; BRA again
     return first, second
 
 
@@ -83,6 +91,7 @@ def cartridge() -> bytes:
     rom[0x100:0x110] = b'SEGA 32X        '
     rom[0x150:0x180] = b'RETRO-RECOMP 32X SELF-TEST'.ljust(48)
     rom[0x18E:0x190] = b'\x12\x34'
+    rom[0x190:0x1A0] = b'J4'.ljust(16)                                  # a game for the four-player adapters
     rom[0x1A4:0x1A8] = (0x7FFFF).to_bytes(4, 'big')
     rom[0x1B0:0x1BC] = b' ' * 12
     rom[0x1F0:0x200] = b'U'.ljust(16)
@@ -116,9 +125,9 @@ class ProbeStopped(Exception):
     pass
 
 
-def probe(executable: Path, folder: Path, name: str, *options: str, **more: str) -> tuple[dict, list[dict]]:
+def probe(executable: Path, folder: Path, name: str, *options: str, frames: int = FRAMES, **more: str) -> tuple[dict, list[dict]]:
     environment = {**os.environ, 'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', **more}
-    result = subprocess.run([str(executable), '--frames', str(FRAMES), '--report', str(folder / f'{name}.json'), '--trace', str(folder / f'{name}.csv'),
+    result = subprocess.run([str(executable), '--frames', str(frames), '--report', str(folder / f'{name}.json'), '--trace', str(folder / f'{name}.csv'),
                              '--frame-image', str(folder / f'{name}.ppm'), *options],
                             cwd=folder, env=environment, capture_output=True, text=True, timeout=600)
     if result.returncode:
@@ -138,6 +147,21 @@ def differences(one: tuple[dict, list[dict]], other: tuple[dict, list[dict]]) ->
         elif key not in counts and value != b['s32x'][key]:
             found.append(key)
     return found + [key for key in ('ram_hash', 'vram_hash', 'cpu_hash', 'fm_hash', 'psg_hash') if a[key] != b[key]]
+
+
+def state_differences(game: Path, folder: Path, whole: tuple[dict, list[dict]]) -> list[str]:
+    """A quick state at frame SAVED, then the rest in a fresh process: the frames, the memories and the processors of one run."""
+    state = str(folder / 'one.rrstate')
+    for saved in range(SAVED, FRAMES - 5):
+        try:
+            probe(game, folder, 'saved', '--save-state', state, frames=saved)
+            break
+        except ProbeStopped as stop:                                    # code 8: a processor is inside a bus access, the player's shell waits for the next frame
+            if ' 8 ' not in str(stop) or saved == FRAMES - 6:
+                return [str(stop)]
+    run, rows = probe(game, folder, 'loaded', '--load-state', state, '--frame-offset', str(saved), frames=FRAMES - saved)
+    found = [f'frame {row["frame"]} {key}' for row, other in zip(rows, whole[1][saved:], strict=True) for key in row if key not in ('native', 'interpreted') and row[key] != other[key]]
+    return found + [key for key in ('ram_hash', 'vram_hash', 'cpu_hash') if run[key] != whole[0][key]] + [key for key in ('ports',) if run['s32x'][key] != whole[0]['s32x'][key]]
 
 
 def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) -> list[str]:
@@ -169,6 +193,7 @@ def check(engine: Path, compiler: Path, sdl: Path, folder: Path, defect=None) ->
         wrong += [f'a run that is taken back and replayed: {item}' for item in differences(back, reference) if item.startswith('frame ')][:8]
     except ProbeStopped as stop:
         wrong.append(str(stop))
+    wrong += [f'a quick state loaded in a fresh process: {item}' for item in state_differences(game, folder, native)[:8]]
     report = native[0]
     board = report['s32x']
     # The engine counts its master clocks in 32 bits: the same program, begun shortly before they turn over, must not see it (a game meets that after 80 seconds).
@@ -203,6 +228,7 @@ DEFECTS = (
     ('a native 68000 instruction adds one too many', 'steps/md_step_part*.c', 'uint32_t q = (1) ? (1) : 8u;', 'uint32_t q = (1) ? (2) : 8u;'),
     ("the Mega Drive's backdrop stays over the 32X picture", 's32x_md.c', 's32x_over(&board, over[x], backdrop[m])', 's32x_over(&board, over[x], false)'),
     ('the snapshot of a match forgets the adapter', 's32x_md.c', '    rr_s32x_state_load(buffer);\n    return true;\n', '    return true;\n'),
+    ('a quick state forgets the four-player adapter', 's32x_md.c', '    rr_md_tap_live_load((const uint8_t *)in + sizeof(S32xBoard) + sizeof rest);\n', ''),
     ("the 68000's time comes from the engine's 32-bit clock", 's32x_md.c', '    const uint64_t t = clock32(line_start + machine_vdp_phase());', '    extern uint64_t machine_cart_stamp(void); const uint64_t t = clock32(machine_cart_stamp());'),
     ('the SH-2 run at 2/7 of the master clock', 's32x_md.c', 'return master * 3 / 7;', 'return master * 2 / 7;'),
 )
