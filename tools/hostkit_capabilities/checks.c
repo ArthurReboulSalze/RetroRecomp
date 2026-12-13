@@ -758,7 +758,7 @@ static void full_script(void) {
         option_to(RRHK_KEY_START_HELP); key(SDL_SCANCODE_RETURN);
         break;
     case 73:
-        CHECK(rrhk_option_selected() == 22 && ini(L"Interface", L"start_help") == 0);
+        CHECK(rrhk_option_selected() == 23 && ini(L"Interface", L"start_help") == 0);
         key(SDL_SCANCODE_RETURN);
         break;
     case 74:
@@ -767,7 +767,7 @@ static void full_script(void) {
         option_to(RRHK_KEY_PROFILE);
         break;
     case 75:
-        CHECK(rrhk_option_selected() == 9 && rrhk_option_scroll() == 10);     /* MISC's title, line 10, at the top */
+        CHECK(rrhk_option_selected() == 10 && rrhk_option_scroll() == 11);     /* MISC's title, line 11, at the top */
         key(SDL_SCANCODE_ESCAPE);
         break;
     case 76:
@@ -3990,13 +3990,10 @@ static void fit_script(void) {
     const int w = width(), h = height();
     switch (step++) {
     case 0: CHECK(ui->fit_w == 100 && ui->fit_h == 100); fit_base = now; hub_to("options"); key(SDL_SCANCODE_RETURN); break;
-    case 1: {     /* the row: Graphics, after the display rows, the present size at its right */
-        char value[32];
-        rrhk_fit_value(value, sizeof value);
+    case 1:       /* the row: Graphics, after the display rows; Enter opens the bar, the size is set there */
         CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_index(RRHK_KEY_FIT) == rrhk_option_index(RRHK_KEY_SCREEN_RATE) + 1);
-        CHECK(rrhk_option_part(rrhk_option_index(RRHK_KEY_FIT)) == RRHK_PART_GRAPHICS && !strcmp(value, "100 %"));
+        CHECK(rrhk_option_part(rrhk_option_index(RRHK_KEY_FIT)) == RRHK_PART_GRAPHICS);
         option_to(RRHK_KEY_FIT); key(SDL_SCANCODE_RETURN); break;
-    }
     case 2: CHECK(ui->menu == RRHK_MENU_FIT && rrhk_fit_selected() == 1); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
     case 3:     /* the width alone, two more: wider about the same centre, saved */
         CHECK(ui->fit_w == 102 && ui->fit_h == 100 && ini(L"Test3D.Video", L"fit_width") == 102 && ini(L"Test3D.Video", L"fit_height") == -1000);
@@ -4051,12 +4048,9 @@ static void fit_script(void) {
     case 11:    /* the game fills its picture again: nothing moves by itself */
         CHECK(SDL_RectEquals(&now, &fit_base) && ui->menu == RRHK_MENU_FIT);
         key(SDL_SCANCODE_ESCAPE); break;
-    case 12: {  /* back on its row, then the options page closes to the tiles as ever */
-        char value[32], wanted[32];
-        rrhk_fit_value(value, sizeof value); snprintf(wanted, sizeof wanted, "%d %%", ui->fit_w);
-        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected_key() == RRHK_KEY_FIT && !strcmp(value, wanted));
+    case 12:    /* back on its row, then the options page closes to the tiles as ever */
+        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected_key() == RRHK_KEY_FIT);
         button(SDL_CONTROLLER_BUTTON_A, true); break;
-    }
     case 13: CHECK(ui->menu == RRHK_MENU_FIT); button(SDL_CONTROLLER_BUTTON_A, false); button(SDL_CONTROLLER_BUTTON_B, true); break;     /* the same with the pad */
     case 14: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected_key() == RRHK_KEY_FIT); button(SDL_CONTROLLER_BUTTON_B, false); key(SDL_SCANCODE_ESCAPE); break;
     case 15: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_selected() == rrhk_hub_tile_of("options")); key(SDL_SCANCODE_RETURN); break;

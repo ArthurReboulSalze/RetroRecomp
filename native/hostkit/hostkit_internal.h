@@ -429,7 +429,6 @@ bool rrhk_fit_set(int width, int height);   /* clamped and saved; false: the set
 int rrhk_fit_measure(int out_w, int out_h);  /* the size that drops the black borders, 100 to 150; 0: nothing to frame */
 void rrhk_fit_open(void);                    /* from its row of the options */
 void rrhk_fit_close(void);                   /* back to that row */
-void rrhk_fit_value(char *out, size_t size); /* the row's value */
 bool rrhk_fit_key(SDL_Scancode key);         /* true: the « Settings » row was pressed */
 void rrhk_fit_draw(SDL_Renderer *renderer);
 int rrhk_fit_selected(void);                 /* 0 settings, 1 width, 2 height, 3 frame, 4 reset (the self-tests) */

@@ -224,7 +224,7 @@ static const char *const rr_translations[][5] = {
     {"Fast forward","Avance rapide","Avanti veloce","Avance rapido","Vorspulen"},
     {"Filter: %s","Filtre : %s","Filtro: %s","Filtro: %s","Filter: %s"},
     {"Fit the picture","Ajuster l'image","Adatta l'immagine","Ajustar la imagen","Bild anpassen"},
-    {"Fit the picture: %s","Ajuster l'image : %s","Adatta l'immagine: %s","Ajustar la imagen: %s","Bild anpassen: %s"},
+    {"Fit the picture...","Ajuster l'image...","Adatta l'immagine...","Ajustar la imagen...","Bild anpassen..."},
     {"Fit to screen","Ajuste a l'ecran","Adatta allo schermo","Ajustar a la pantalla","Bildschirmfuellend"},
     {"For a real gun on a CRT","Pour un vrai pistolet sur un tube (CRT)","Per una vera pistola su un CRT","Para una pistola real en un CRT","Fuer eine echte Lichtpistole am CRT"},
     {"Forget this set-up","Oublier ce reglage","Dimentica questa impostazione","Olvidar este ajuste","Diese Einrichtung vergessen"},

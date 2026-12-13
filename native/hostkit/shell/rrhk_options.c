@@ -446,11 +446,9 @@ static RrhkOptionRows option_rows(void) {
     /* An ON / OFF row (Arthur, 7 December 2026), with no note: it says what it does; OFF borderless, ON the game's rate are said
      * in CONTROLS and HOST_KIT D54. */
     rrhk_option_row(&d, RRHK_KEY_SCREEN_RATE, "Real full screen: %s", rrhk_refresh_value());
-    {   /* D65 (Arthur, 13 December 2026: « not a tile, in the options, the graphics part »): the picture's size; Enter opens its bar */
-        char value[32];
-        rrhk_fit_value(value, sizeof value);
-        rrhk_option_row(&d, RRHK_KEY_FIT, "Fit the picture: %s", value);
-    }
+    /* D65 (Arthur, 13 December 2026: « not a tile, in the options, the graphics part »): Enter opens the bar where the player sets the
+     * size; no figure on the row (Arthur, the same day: « 125 % » read as a preset) */
+    rrhk_option_row(&d, RRHK_KEY_FIT, "%s", rr_tr("Fit the picture..."));
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
     {   /* 1.7.7 (D30): Sync to display, kept for this machine */

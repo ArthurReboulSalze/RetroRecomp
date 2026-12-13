@@ -23,10 +23,6 @@ void rrhk_fit_close(void) {
     rrhk.menu = RRHK_MENU_OPTIONS;
     if (row >= 0) rrhk_option_select(row);
 }
-/* the row's value: 125 %, or 125 x 100 % when the two differ */
-void rrhk_fit_value(char *out, size_t size) {
-    if (rrhk.fit_w == rrhk.fit_h) snprintf(out, size, "%d %%", rrhk.fit_w); else snprintf(out, size, "%d x %d %%", rrhk.fit_w, rrhk.fit_h);
-}
 int rrhk_fit_selected(void) { return fit_row == FIT_ROW_BUTTONS ? FIT_ROW_BUTTONS + fit_button : fit_row; }
 
 static void fit_apply(int width, int height) {

@@ -1739,8 +1739,8 @@ X68000 too, without asking again**.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
 * <a id="d65"></a>**D65 — « Fit the picture »: the player's own size, and framing on request** (Arthur, 13 December 2026: « auto fit »
   and « manual fit »; after the trial: no automatic mode, an action « Cadrer sur l'écran actuel », a bar at the bottom with the game
-  behind it; then, after playing: « marche très bien », but no tile). The row « Fit the picture: 100 % » of F2's options, in Graphics after
-  Real full screen (D54), says the present size and opens the bar, live over the game; Esc or B comes back to that row, F2 closes all:
+  behind it; then, after playing: « marche très bien », but no tile). The row « Fit the picture... » of F2's options, in Graphics after
+  Real full screen (D54), opens the bar, live over the game (no figure on the row: « 125 % » read as a preset); Esc or B comes back to that row, F2 closes all:
   * **Width** and **Height**, apart, 50 to 150 % of the place the display mode gives the picture (100: unchanged), one per cent a
     press, repeating while held (D57). `[<Console>.Video] fit_width` and `fit_height`, saved as they change; an unknown value is 100.
     One value for every game of the console, or this game's own: the bar's « Settings » row is D36's switch, for all its settings;
