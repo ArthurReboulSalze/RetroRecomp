@@ -151,6 +151,24 @@ static void crc_and_control(void) {
     CHECK(rr_resload_call(&r, 0x80, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && mem[0x6400] == 'x');
 }
 
+/* RNC method 2 and TPWM, both of "abcabcabc" (literals, then a match), authored from the formats; the RNC2 header carries
+   the two CRCs its unpacking is checked by. */
+static void packed_formats(void) {
+    static const unsigned char rnc2_data[] = {0x52,0x4e,0x43,0x02,0,0,0,9,0,0,0,7,0x0f,0xa6,0xb3,0xca,0,1,0x04,0x61,0x62,0x63,0x9e,0x02,0x00};
+    static const unsigned char tpwm_data[] = {0x54,0x50,0x57,0x4d,0,0,0,9,0x10,0x61,0x62,0x63,0x03,0x03};
+    const unsigned char *sets[2] = {rnc2_data, tpwm_data};
+    const uint32_t sizes[2] = {sizeof rnc2_data, sizeof tpwm_data};
+    for (int n = 0; n < 2; n++) {
+        RrResload r = make(17, 0);
+        uint32_t regs[16] = {0};
+        memcpy(mem + 0x8000, sets[n], sizes[n]);
+        memset(mem + 0x9000, 0, 16);
+        regs[8] = 0x8000; regs[9] = 0x9000;
+        CHECK(rr_resload_call(&r, 0x18, regs) == RR_RESLOAD_RETURN && regs[0] == 9);
+        CHECK(!memcmp(mem + 0x9000, "abcabcabc", 9));
+    }
+}
+
 static void refusals(void) {
     RrResload r = make(17, 0);
     uint32_t regs[16] = {0};
@@ -635,6 +653,7 @@ static void decrunch_pair(const char *packed_path, const char *plain_path) {
 int main(int argc, char **argv) {
     files_and_disks();
     crc_and_control();
+    packed_formats();
     refusals();
     patches();
     patch_segments();
