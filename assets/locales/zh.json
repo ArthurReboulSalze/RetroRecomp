@@ -1609,7 +1609,6 @@
     "saturn_bios_needed": "此 BIOS 还无法启动 Saturn 游戏。请使用美版 BIOS 1.01，即 MPR-17933（512 KiB 的文件）。",
     "rom_from_export": "{title}：已从导出的游戏中读回原始文件。",
     "rom_export_old": "{title}：此导出版本过旧，无法读回原始文件；请选择原始文件所在的文件夹。",
-    "rom_export_audio": "{title}：无法读回此光盘的 CD 音频；请选择光盘所在的文件夹。",
     "rom_export_room": "{title}：可用空间不足，无法读回原始文件（{folder} 需要 {size} MB）。",
     "rom_export_failed": "{title}：无法读回原始文件（{reason}）。",
     "rom_export_none": "{title}：此导出版本无法提供原始文件；请选择原始文件所在的文件夹。",

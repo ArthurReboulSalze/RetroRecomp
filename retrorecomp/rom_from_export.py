@@ -12,9 +12,11 @@ out again and its digests must give the game's identity. An Atari ST game holds 
 report lists. An Amiga game holds its install's files, proved by the report's `recovery` record (conversions from 13 December
 2026; older ones ask for the archive). Where the original was an archive, the rebuilt one stands for it (recovered.py).
 
-PC Engine CD, CD-i, MSX2+ disk games, CPC and X68000 games hold their discs or disks too. A PC Engine CD made from a CUE sheet
-needs the report's `recovery` record (the sheet itself and each image's digest); a CD-i disc with CD audio cannot be read back
-(its audio is compressed in a form only the game decodes). Where an export cannot give its original back, the window says why.
+PC Engine CD, CD-i, Mega-CD, MSX2+ disk games, CPC and X68000 games hold their discs or disks too, and an adventure game its files
+(proved by the `recovery` record, its identity being of names and sizes only). A PC Engine CD made from a CUE
+sheet needs the report's `recovery` record (the sheet itself and each image's digest). A CD-i or Mega-CD disc comes back as a CUE
+sheet and one image a track, proved by the digest of the disc's sectors. Where an export cannot give its original back, the window
+says why.
 
 The tables below say where each machine keeps it (verified on real exports for SMS, GB, NES, MD, GBA, N64 and MSX; the
 others use the same resource id in their converter).
@@ -41,15 +43,16 @@ from .paths import ASSETS
 # Resource ids (RCDATA on Windows, rr_resource_<id> symbols on Linux) holding the cartridge, per machine. ZX Spectrum games
 # embed a machine image built from the snapshot, not the file: not here.
 RESOURCES = {'nes': (103,), 'md': (103,), 'snes': (103,), 'sg1000': (103,), 'coleco': (103,), 'pce': (103,),
-             'msx': (103,), 'msx2': (103,), 'msx2plus': (103,), 'gba': (201,), 'n64': (298,), 'cpc': (103,)}
+             'msx': (103,), 'msx2': (103,), 'msx2plus': (103,), 'gba': (201,), 'n64': (298,), 'cpc': (103,),
+             's32x': (103,)}
 # Machines whose cartridge is a C array in the program (sms_rom[] of sega8_conversion, gb-recompiled's rom.c): found by marks.
 ARRAYS = {'sms': 'sega', 'gg': 'sega', 'gb': 'gameboy', 'gbc': 'gameboy'}
 # The extension the conversion's reader expects (the file keeps the dump's own name: the gun tables look at it).
 SUFFIXES = {'sms': '.sms', 'gg': '.gg', 'gb': '.gb', 'gbc': '.gbc', 'nes': '.nes', 'md': '.md', 'snes': '.sfc', 'gba': '.gba',
             'n64': '.z64', 'pce': '.pce', 'sg1000': '.sg', 'coleco': '.col', 'msx': '.mx1', 'msx2': '.mx2', 'msx2plus': '.mx2',
-            'cpc': '.dsk'}
+            'cpc': '.dsk', 's32x': '.32x'}
 # Machines whose original is one or several files, each with its own reader below.
-FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'x68')
+FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'x68', 'scummvm')
 MAX_EXECUTABLE = 1 << 30
 MAX_DISC_EXECUTABLE = 4 << 30        # up to a multi-disc PlayStation game
 SPARE = 512 << 20                    # left free on the scratch disk beside a PlayStation disc
@@ -72,7 +75,7 @@ class CannotGiveBack(ValueError):
 
     @property
     def lasting(self) -> bool:
-        return self.key in ('rom_export_old', 'rom_export_audio')
+        return self.key == 'rom_export_old'
 
 
 def _no_room(size: int) -> CannotGiveBack:
@@ -563,39 +566,93 @@ def _pcecd_files(game, report: dict, directory: Path) -> Path | None:
     return sheet if pcecd_disc.image_sha256(sheet) == game.identity else None
 
 
-# ---- CD-i: the disc pack the game ends with (disc_pack) ----------------------------------------------------------------
+# ---- CD-i and Mega-CD: the disc pack the game ends with (disc_pack) ----------------------------------------------------
 
 def _msf(frames: int) -> str:
     return f'{frames // 4500:02d}:{frames // 75 % 60:02d}:{frames % 75:02d}'
 
 
-def _cdi_files(game, report: dict, directory: Path) -> Path | None:
-    from . import cdi, disc_pack
+def _pack_disc(game, report: dict, directory: Path) -> Path | None:
+    """The one disc a game's pack holds, written as a CUE sheet with one image a track. The converter's Python reads stored and zstd
+    blocks; CD audio and Mode 1 sectors kept by their data are decoded by the game's own reader (disc_unpack)."""
+    from . import disc_pack, disc_unpack
     pack = disc_pack.find(game.executable)
     if pack is None or len(pack.discs) != 1:
         return None
     tracks, _ = pack.discs[0]
-    if any(codec not in (disc_pack.STORED, disc_pack.ZSTD) for codec, _, _ in pack.blocks):
-        raise CannotGiveBack('rom_export_audio')
     _room(directory, sum(track.sectors * track.sector_bytes for track in tracks))
-    stem, sheet = _stem(game, report), []
-    with disc_pack.Reader(Path(game.executable)) as reader:
-        for track in tracks:
-            name = f'{stem} (Track {track.number:02d}).bin'
-            with open(directory / name, 'wb') as out:
-                for first in range(0, track.sectors, 2048):
-                    out.write(reader.sectors(track, first, 2048))
-            mode = 'AUDIO' if track.kind == 0 else f'MODE{track.kind}/{track.sector_bytes}'
-            stored, pregap = track.start - track.stored, track.start - track.index0
-            sheet += [f'FILE "{name}" BINARY', f'  TRACK {track.number:02d} {mode}']
-            if pregap > stored and track.number > 1:
-                sheet.append(f'    PREGAP {_msf(pregap - stored)}')
-            if stored:
-                sheet.append('    INDEX 00 00:00:00')
-            sheet.append(f'    INDEX 01 {_msf(stored)}')
+    stem = _stem(game, report)
+    names = [f'{stem} (Track {track.number:02d}).bin' for track in tracks]
+    if all(codec in (disc_pack.STORED, disc_pack.ZSTD) for codec, _, _ in pack.blocks):
+        with disc_pack.Reader(Path(game.executable)) as reader:
+            for track, name in zip(tracks, names):
+                with open(directory / name, 'wb') as out:
+                    for first in range(0, track.sectors, 2048):
+                        out.write(reader.sectors(track, first, 2048))
+    else:
+        disc_unpack.unpack(Path(game.executable), directory)
+        for index, name in enumerate(names):
+            os.replace(directory / f'{index + 1}.bin', directory / name)
+    sheet, end = [], 0
+    for track, name in zip(tracks, names):
+        stored, pregap = track.start - track.stored, track.start - track.index0
+        if track.number > 1 and track.index0 > end:
+            sheet.append(f'    POSTGAP {_msf(track.index0 - end)}')
+        end = track.start + track.length
+        mode = 'AUDIO' if track.kind == 0 else f'MODE{track.kind}/{track.sector_bytes}'
+        sheet += [f'FILE "{name}" BINARY', f'  TRACK {track.number:02d} {mode}']
+        if pregap > stored and track.number > 1:
+            sheet.append(f'    PREGAP {_msf(pregap - stored)}')
+        if stored:
+            sheet.append('    INDEX 00 00:00:00')
+        sheet.append(f'    INDEX 01 {_msf(stored)}')
     primary = directory / (stem + '.cue')
     primary.write_bytes(('\r\n'.join(sheet) + '\r\n').encode('utf-8'))
-    return primary if cdi.read_input(primary).sha256 == game.identity else None
+    return primary
+
+
+def _cdi_files(game, report: dict, directory: Path) -> Path | None:
+    from . import cdi
+    primary = _pack_disc(game, report, directory)
+    return primary if primary is not None and cdi.read_input(primary).sha256 == game.identity else None
+
+
+def _megacd_files(game, report: dict, directory: Path) -> Path | None:
+    from . import megacd
+    primary = _pack_disc(game, report, directory)
+    return primary if primary is not None and megacd.read_input(primary).sha256 == game.identity else None
+
+
+# ---- Adventure (ScummVM): the files appended to the runtime ------------------------------------------------------------
+
+def _scummvm_files(game, report: dict, directory: Path) -> Path | None:
+    """The game's folder again. Its identity is of names and sizes, so each file is proved by the report's `recovery` record."""
+    from . import scummvm_export
+    rom, record = report.get('rom') or {}, report.get('recovery')
+    if rom.get('sha256') != game.identity:
+        return None
+    if not isinstance(record, dict):
+        raise CannotGiveBack('rom_export_old')
+    executable = Path(game.executable)
+    held = {name: (start, size) for name, start, size in scummvm_export.read_pack_index(executable) if not name.startswith('.rr/')}
+    lines = sorted(f'{name}\t{size}' for name, (_, size) in held.items())
+    if _digest('\n'.join(lines).encode('utf-8')) != game.identity or sorted(held) != sorted(name for name, _, _ in record['files']):
+        return None
+    _room(directory, sum(size for _, size in held.values()), 32 << 20)
+    # The player's own folder name: a cover search reads it.
+    folder = directory / (Path(str(rom.get('path') or '').replace('\\', '/')).stem or 'game')
+    with open(executable, 'rb') as stream:
+        for name, size, sha in record['files']:
+            relative = Path(name)
+            if relative.is_absolute() or relative.drive or '..' in relative.parts or held[name][1] != size:
+                return None
+            target = folder / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            _copy(stream, held[name][0], size, target)
+            with open(target, 'rb') as written:
+                if hashlib.file_digest(written, 'sha256').hexdigest() != sha:
+                    return None
+    return folder
 
 
 # ---- X68000: the disks as the machine stores them ------------------------------------------------------------------------
@@ -678,7 +735,7 @@ def _start_file(report: dict, target: Path) -> None:
 
 
 READERS = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a1200': _amiga_files, 'pcecd': _pcecd_files,
-           'cdi': _cdi_files, 'x68': _x68_files}
+           'cdi': _cdi_files, 'megacd': _megacd_files, 'x68': _x68_files, 'scummvm': _scummvm_files}
 
 
 def _quick(game, report: dict) -> bool:
@@ -695,12 +752,14 @@ def _quick(game, report: dict) -> bool:
             return False
         if not isinstance(report.get('recovery'), dict):
             raise CannotGiveBack('rom_export_old')
-    if game.system == 'cdi':
+    if game.system == 'scummvm':
+        if not isinstance(report.get('recovery'), dict):
+            raise CannotGiveBack('rom_export_old')
+        need = size
+    elif game.system in ('cdi', 'megacd'):
         pack = disc_pack.find(executable)
         if pack is None or len(pack.discs) != 1:
             return False
-        if any(codec not in (disc_pack.STORED, disc_pack.ZSTD) for codec, _, _ in pack.blocks):
-            raise CannotGiveBack('rom_export_audio')
         need = sum(track.sectors * track.sector_bytes for track in pack.discs[0][0])
     elif game.system in ('psx', 'pcecd'):
         held = cover_apply.held_disc(executable)
@@ -714,7 +773,7 @@ def _quick(game, report: dict) -> bool:
             return False
         need = size
     # A disc is copied whole; a cartridge or a few floppies ask for little, and are not refused on a nearly full disk.
-    _room(Path(tempfile.gettempdir()), need, SPARE if game.system in ('psx', 'pcecd', 'cdi') else 32 << 20)
+    _room(Path(tempfile.gettempdir()), need, SPARE if game.system in ('psx', 'pcecd', 'cdi', 'megacd') else 32 << 20)
     return True
 
 

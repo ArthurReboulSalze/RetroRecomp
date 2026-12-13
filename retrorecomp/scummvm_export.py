@@ -140,6 +140,16 @@ def game_files(folder: Path) -> list[tuple[str, Path]]:
     return files
 
 
+def recovery_record(folder: Path) -> dict:
+    """Each file of the pack with its size and SHA-256, for the report: the identity below is of names and sizes only, and this is
+    what lets a later conversion take the game's files back from its export (rom_from_export)."""
+    files = []
+    for rel, path in game_files(folder):
+        with open(path, 'rb') as stream:
+            files.append([rel, path.stat().st_size, hashlib.file_digest(stream, 'sha256').hexdigest()])
+    return {'files': files}
+
+
 def folder_id(folder: Path) -> str:
     """First 12 hex digits of SHA-256 over the sorted 'path<TAB>size' lines of the game files (names and sizes only)."""
     lines = sorted(f'{rel}\t{path.stat().st_size}' for rel, path in game_files(folder))
@@ -766,6 +776,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               'system': {'id': 'scummvm', 'name': 'Adventure (ScummVM)'}, 'rom': game.metadata(), 'converted': True,
               'final_checks': [],
               'scummvm': report_data(export, runtime_identity(export.family), artwork),
+              'recovery': recovery_record(folder),
               'engine': {'name': 'ScummVM', **runtime_identity(export.family), 'gameid': picked.gameid,
                          'engine': picked.engine, 'language': picked.language, 'platform': picked.platform,
                          'description': picked.description, 'choice': export.choice,
