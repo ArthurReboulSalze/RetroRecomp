@@ -130,6 +130,9 @@
   "sys18": {
    "standard": {"seconds": [108, 178, 351], "longest": 373, "reports": 5, "versions": "1.12.1..1.12.1"}
   },
+  "sys32": {
+   "standard": {"seconds": [396, 399, 407], "longest": 416, "reports": 3, "versions": "1.12.1..1.12.1"}
+  },
   "sys24": {
    "standard": {"seconds": [190, 211, 229], "longest": 240, "reports": 6, "versions": "1.12.1..1.12.1"}
   },
