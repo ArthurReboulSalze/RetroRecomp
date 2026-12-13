@@ -431,6 +431,7 @@ static bool instruction_hook(vamiga::moira::Moira &m, u32 pc, u16 op) {
 }
 static void update_hook() { vamiga::moira::rr_moira_native = (S->native || S->observing) ? instruction_hook : nullptr; }
 
+static uint32_t boot_end;          // the address of the boot ROM's last instruction, where it waits
 static std::vector<uint8_t> boot_rom() {
     std::vector<uint8_t> rom(512 * 1024, 0);
     const uint16_t head[] = {0x1114, 0x4EF9, 0x00F8, 0x00D2};
@@ -467,6 +468,7 @@ static std::vector<uint8_t> boot_rom() {
     };
     put(0, head, 4);
     put(0xD2, code, sizeof code / 2);
+    boot_end = 0x00F80000u + 0xD2 + (uint32_t)sizeof code - 2;
     return rom;
 }
 
@@ -712,7 +714,12 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         S->amiga->keyboard.rrHandshakeOver();   // as on a machine long up: its power-up codes do not reach the game (amiga_vamiga.py)
         S->amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
         S->amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
-        try { S->amiga->computeFrame(); } catch (StateChangeException &) {}   // the boot ROM quiets the machine
+        // The boot ROM quiets the machine, to its end: the Amiga 1200's first frame ends two instructions after the power-on, so one frame
+        // left its CIAs and its Blitter as a reset does (found on 13 December 2026: Virtual Karting waits for CIA-A's counter).
+        for (int n = 0; n < 4 && (S->amiga->cpu.getPC() & 0xFFFFFFu) != boot_end; n++) {
+            try { S->amiga->computeFrame(); } catch (StateChangeException &) {}
+        }
+        if ((S->amiga->cpu.getPC() & 0xFFFFFFu) != boot_end) { fail(error, error_size, "The Amiga machine's boot program did not end."); return nullptr; }
         rr_overlay_over = true;
         S->amiga->audioPort.stream.clear(SamplePair{0, 0});
         if (!enter_slave(game, error, error_size)) return nullptr;

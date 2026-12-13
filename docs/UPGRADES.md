@@ -1794,7 +1794,9 @@ Players' reports of 13 December 2026: 14 games refused by the quick state check,
   wrong way round (Hollywood Poker Pro, Uridium 2, Apano Sin, Hired Guns). And it keeps the line being drawn and its borders, for a
   state taken in the middle of a picture (Shufflepuck Cafe). The check itself is unchanged.
 - **The machine a slave starts on.** The two CIA event counters run from 0, as WHDLoad's autodoc says (they were stopped: Sierra Soccer
-  waited for ever), and the Blitter's word masks are open, as a Kickstart leaves them (Hammer Boy copied its screens as zeros).
+  waited for ever), and the Blitter's word masks are open, as a Kickstart leaves them (Hammer Boy copied its screens as zeros). On the Amiga 1200 the
+  boot program that sets all of it was cut after two instructions: it now runs to its end, so the CIAs and the interrupt and DMA masks start as
+  on the Amiga 500 (Virtual Karting).
 - **WHDLoad services.** A patch list's skip of 2 bytes leaves the next word alone (John Madden Football); a folder listing goes on when the
   slave turned the last name into a BCPL string (Leisure Suit Larry 5 listed one file for ever); the name check of recent slaves'
   Kickstart code takes the ROM's addresses (TV Sports Football).
