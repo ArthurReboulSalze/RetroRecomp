@@ -1540,7 +1540,8 @@
     "options_saturn_note": "Sega Saturn 配置（开发中，仅限开发者）：CUE/BIN、CHD 或 ISO 光盘，需要你自己的 BIOS（先支持美版 MPR-17933），按校验值检查，绝不提供。目前还不转换任何内容。",
     "saturn_bios": "Sega Saturn BIOS（文件或文件夹）",
     "scan_note_saturn": "尚未转换：Sega Saturn 仍在开发中，因此不适用任何分析级别。",
-    "saturn_bios_needed": "此 BIOS 还无法启动 Saturn 游戏。请使用美版 BIOS 1.01，即 MPR-17933（512 KiB 的文件）。"
+    "saturn_bios_needed": "此 BIOS 还无法启动 Saturn 游戏。请使用美版 BIOS 1.01，即 MPR-17933（512 KiB 的文件）。",
+    "rom_from_export": "{title}：已从导出的游戏中读回 ROM。"
   },
   "runtime": {
     "F12  Fallback hints": "F12  回退提示",

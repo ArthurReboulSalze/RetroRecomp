@@ -67,7 +67,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # The services of the window (the Rust program in gui/, which asks them over `RetroRecomp.py _bridge`),
                                # split by responsibility, and what opens the window (window.py).
                                'gui_common', 'queue_import', 'conversion_run', 'shared_run', 'ui_bridge', 'window',
-                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'cover_requests', 'ui_bridge_online',
+                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'cover_requests', 'ui_bridge_online',
                                'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
                                'console_menu',
                                # the system's own dialog to choose a folder or files (ctypes, zenity), for the window's pickers

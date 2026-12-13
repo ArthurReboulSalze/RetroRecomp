@@ -638,6 +638,7 @@ STRINGS = {
     'rom_folder_missing': ('{count} {console} ROM(s) not found in that folder:\n{titles}\n\nChoose another folder for them?\nYes: choose another folder. No: skip these games. Cancel: stop reconverting.', '{count} ROM(s) {console} introuvable(s) dans ce dossier :\n{titles}\n\nChoisir un autre dossier pour elles ?\nOui : choisir un autre dossier. Non : ignorer ces jeux. Annuler : arrêter la reconversion.'),
     'rom_folder_found': ('{console}: {found} of {total} ROMs found in {folder}.', '{console} : {found} ROM sur {total} retrouvée(s) dans {folder}.'),
     'rom_skipped': ('Original ROM not found, game skipped: {title}', 'ROM d’origine introuvable, jeu ignoré : {title}'),
+    'rom_from_export': ('{title}: ROM read back from the exported game.', '{title} : ROM reprise du jeu exporté.'),
     'source_mismatch': ('{title}: the selected ROM does not match this export.', '{title} : la ROM choisie ne correspond pas à cet export.'),
     'all_consoles': ('All consoles', 'Toutes les consoles'),
     'all_games': ('All games', 'Tous les jeux'),

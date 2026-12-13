@@ -167,6 +167,20 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Reconvert or update a cartridge without its ROM (next release)
+
+When a reconversion or an update cannot find a cartridge's ROM, the converter now takes it back from the game's own exported
+executable instead of asking for it (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is unpacked on a
+scratch copy with the bundled UPX, and the cartridge is read from the program (its embedded resource on Windows, its symbols on
+Linux; for the Master System, Game Gear, Game Boy and Color, where the cartridge is a C array in the code, by the marks the
+cartridge itself carries). The bytes are used only when their SHA-256 is the game's recorded identity, live in a scratch folder
+for the time of that conversion, and the log says where they came from; the game keeps naming the player's own file as its
+source. Covered: Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy
+Advance, Nintendo 64, PC Engine and MSX cartridges, from the exports already delivered. Not covered: ZX Spectrum (the game
+embeds a machine image, not the file), disks, CDs, arcade, Neo Geo and Amiga, which ask for the file as before.
+
+**Moves:** no stamp (converter only; no exported game changes).
+
 ## Sega System 32 leaves the experimental status (next release)
 
 The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a
