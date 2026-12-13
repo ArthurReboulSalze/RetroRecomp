@@ -6,6 +6,7 @@ mismatch that blames the wrong seat, a match that grows without end.
 No socket, no ROM, no visible window: the hostile seat is the test itself, speaking through a stub link or the
 in-memory simulator to a real driver over a pure-Python game; every wait has a bound (a hang, not a speed).
 """
+from pathlib import Path
 import random
 import struct
 import threading
@@ -310,6 +311,36 @@ class LaunchSettingsTests(unittest.TestCase):
         self.assertIsInstance(launch_settings({**self.GOOD, 'options': '\n'.join(f'k{index}=1' for index in range(32))}), Settings)
         # A CPS-1 board's DIP switches: three words, comma separated (rrhk_cps1.c session_options).
         self.assertEqual(launch_settings({**self.GOOD, 'options': 'dips=ffff,00fb,0000'}).options, 'dips=ffff,00fb,0000')
+
+    def test_the_switches_of_every_arcade_board_pass_the_launch(self):
+        # arcade_core.c, arcade_dips_text: « port:value » pairs. Until 13 December 2026 the colon was refused, so no board of the
+        # shared player that has switches could start a match. The longest answer of every set: each switch's bits all set.
+        from retrorecomp import arcade_game, konami_machine
+        from retrorecomp import gx400_board, sys16_board, sys18_board, sys24_board, sys32_machine, xboard_board, yboard_board
+        from retrorecomp import gx400_catalogue, konami_catalogue, sys16_catalogue, sys18_catalogue, sys24_catalogue, sys32_catalogue
+        from retrorecomp import xboard_catalogue, yboard_catalogue
+        source = (Path(arcade_game.__file__).parents[1] / 'native/arcade_player/arcade_core.c').read_text(encoding='utf-8')
+        self.assertIn('"%s%d:%x"', source)
+        boards = [(gx400_board, gx400_catalogue), (sys16_board, sys16_catalogue), (sys18_board, sys18_catalogue), (sys24_board, sys24_catalogue),
+                  (sys32_machine, sys32_catalogue), (xboard_board, xboard_catalogue), (yboard_board, yboard_catalogue)]
+        sets = [(board.MACHINE, game) for board, catalogue in boards for game in catalogue.games()]
+        families = konami_machine.UNITS['konami'][1]
+        sets += [(konami_machine.machine(families[game['board']]), game) for game in konami_catalogue.games()
+                 if game['board'] in families]
+        tried = set()
+        for machine, game in sets:
+            if machine.refusal(game):                  # no conversion, so no room
+                continue
+            masks = {}
+            for dip in arcade_game.dip_rows(machine, game):
+                port = machine.ports.index(dip['port'])
+                masks[port] = masks.get(port, 0) | dip['mask']
+            if masks:
+                options = 'dips=' + ','.join(f'{port}:{mask:x}' for port, mask in sorted(masks.items()))
+                tried.add(machine.system)
+                with self.subTest(machine=machine.system, set=game['set']):
+                    self.assertEqual(getattr(launch_settings({**self.GOOD, 'options': options}), 'options', None), options)
+        self.assertGreaterEqual(tried, {'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'})
 
     def test_names_are_cleaned_as_the_game_draws_them(self):
         result = launch_settings({**self.GOOD, 'names': ['Hélène\x07\n', 'x' * 500, '日本']})
