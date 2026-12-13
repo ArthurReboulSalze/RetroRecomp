@@ -12,6 +12,14 @@ This page keeps the rules, the current release and the one before it, and still 
 the same anchors).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## Mega Drive: a cartridge that starts through its illegal instruction (next release)
+
+Micro Machines Military and Micro Machines Turbo Tournament 96 were refused (« reset stack is outside writable RAM »). Their reset PC is 0:
+the 68000 executes the first word of the image (`NEG.W A6`, not an instruction), takes the illegal-instruction exception, loses the frame it
+pushes and starts at vector 4. The converter now accepts exactly that start (`megadrive.illegal_start`) and leaves the machine in the same
+state, in the native game and in its reference. Every other bad vector is still refused. `megadrive.py` and `megadrive_bus.py` move the
+**Mega Drive and 32X game stamps**; the other games start as before.
+
 ## Atari ST: an Amiga IPF is no longer taken for an ST game (next release)
 
 Every `.ipf` was taken as an Atari ST disk, so an Amiga image was converted as an ST game and stopped in the reference runs. The converter
