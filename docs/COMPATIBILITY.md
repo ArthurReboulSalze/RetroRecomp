@@ -336,10 +336,12 @@ of 116 public Mooneye and blargg test ROMs pass and `cgb-acid2` differs on 40 of
 experimental tier. Hardware fidelity, full games (the owner accepted three games on a short play test) and physical latency are not
 established.
 
-The **Philips CD-i** profile (`cdi`) is in development (experimental and developer-only, offered in no installation; [status](CDI.md)): it recognises
-CD-i discs (a CHD or a CUE sheet with its BIN files, in raw sectors) by their volume label and the player's own player ROM by its hash, and refuses
-others with their reason. Eight discs were converted and compared field by field with the same machine fully interpreted: on the routes they were made from, code translated to C and
-native steps ran everything, and on another route 0.00 % to 1.39 % was interpreted. Three of them also gave the same traces on Debian 13. No game was played by a person, and CPU fidelity, hardware fidelity, gameplay validation and physical latency are not established.
+The **Philips CD-i** (`cdi`) is supported from 13 December 2026 ([page](CDI.md)): a CHD, or a CUE sheet with its BIN files, in raw sectors, recognised by
+its volume label, with the player's own player ROM (CD-i 220 F2 or 200, checked by its hash). Eight discs were converted and compared field by field with the same machine fully
+interpreted: on the routes they were made from, code translated to C and native steps ran everything, and on another route 0.00 % to 1.39 % was interpreted. The owner played two
+of them, Hotel Mario and Lemmings, and accepted the machine; the other six reach play on scripted routes only. A disc that needs the Digital Video cartridge (Playboy's Complete
+Massage) shows its own message and stops. CPU fidelity is checked against independent 68000 vectors and, on boot, against MAME; hardware fidelity, whole games and physical
+latency are not established.
 
 The **Sega Saturn** profile (`saturn`) is in development (experimental and developer-only, offered in no installation): it converts
 nothing yet, and a Saturn disc chosen for it is refused with its reason. Native code, CPU fidelity, hardware fidelity, gameplay and

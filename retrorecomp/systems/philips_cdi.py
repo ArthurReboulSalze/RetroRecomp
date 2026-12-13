@@ -1,4 +1,4 @@
-"""Philips CD-i profile (experimental, developer only, from 2 December 2026: see docs/CDI.md).
+"""Philips CD-i profile (supported from 13 December 2026 on the owner's acceptance; in development since 2 December 2026: see docs/CDI.md).
 
 What it converts: a CD-i disc as the player gives it (a CHD, or a CUE sheet with its BIN files, in raw sectors), with the player's
 own player ROM (checked by its hash, never shipped). The machine is an SCC68070 (a 68000-family CPU with its own exception frames,
@@ -6,7 +6,7 @@ cycle counts and on-chip devices), the MCD212 video, the CD interface with ADPCM
 memory with a clock.
 
 The profile recognises a CD-i disc by its volume label and the player ROMs by their hash. The conversion exists (`cdi_conversion.py`) and is
-offered nowhere yet: developer only, `available` false, until the lead opens the machine. Its engine is cdiPC (vs-sr-dev/cdipc, MIT), pinned in
+offered to every player. Its engine is cdiPC (vs-sr-dev/cdipc, MIT), pinned in
 `cdi_engine.py`.
 """
 from __future__ import annotations
@@ -26,11 +26,9 @@ class PhilipsCdiProfile(SystemProfile):
     extensions = ('.chd', '.cue', '.iso')
     export_folder = 'Philips CD-i'
     video_modes = ('pal', 'ntsc')
-    status = 'experimental'
+    status = 'supported'
     linux = 'witnessed'   # three discs converted on Debian 13 (WSL), 3 December 2026: traces equal to Windows', byte for byte; not played there
-    developer_only = True
-    scope_note = ("Philips CD-i discs for the base player (no Digital Video cartridge) with the player's own player ROM; "
-                  'in development: no installation offers it yet')
+    scope_note = "Philips CD-i discs for the base player (no Digital Video cartridge) with the player's own player ROM (CD-i 220 F2 or CD-i 200)"
     # A name of its own: the SCC68070 runs the 68000's instructions with other frames, cycles and devices, and no file of the
     # 68000 family is built into this machine.
     cpus = (Cpu('scc68070', 'main', 'instructions'),)
@@ -75,10 +73,10 @@ class PhilipsCdiProfile(SystemProfile):
     identify = Identify(path_order=69)
 
     def available(self) -> bool:
-        return False                    # the lead opens the machine (docs/CDI.md)
+        from ..cdi_conversion import converter_available
+        return converter_available()
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
         if suffix not in self.extensions + ('.zip',) or selected_system != self.id and not self.available():
             return None
         if suffix == '.zip':
@@ -93,7 +91,7 @@ class PhilipsCdiProfile(SystemProfile):
         if isinstance(verdict, str):
             raise UnsupportedConsoleError(verdict)
         if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Philips CD-i disc; the CD-i is in development and not converted yet.')
+            raise UnsupportedConsoleError(f'{path.name}: a Philips CD-i disc; this installation does not carry the CD-i files.')
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Philips CD-i; choose Automatic or Philips CD-i.', self.id)
         return self

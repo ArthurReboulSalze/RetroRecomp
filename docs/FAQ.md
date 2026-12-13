@@ -102,7 +102,7 @@ contains the game, so keep it for yourself.
 ### Which machines work, and which come next?
 
 26 machines, plus the ScummVM adventures: the [table](../README.md#console-support) has them all. Planned for 1.15.0: the Mega-CD,
-the 32X, the CD-i, Sega's System 16, 18, 24 and 32, X Board and Y Board, and Konami's 68000 boards. Several already convert games
+the 32X, Sega's System 16, 18, 24 and 32, X Board and Y Board, and Konami's 68000 boards. Several already convert games
 on my PC, but I still have to play them properly, so there is no date. The Saturn has started (mstan shared his private Saturn
 work with us, and a first game runs in my tests), and the Commodore 64 is at its first tests
 ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
