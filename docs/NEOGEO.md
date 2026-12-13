@@ -46,7 +46,7 @@ Details and evidence: [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md#neo-
 [RELEASE_NOTES.md](RELEASE_NOTES.md) and [NEOGEO_LOG.md](NEOGEO_LOG.md).
 
 **Converting.** Add the cartridge with **Automatic** detection or choose **Neo
-Geo**; Neo Geo joins ordinary mixed batches (up to eight conversions at once,
+Geo**; Neo Geo joins ordinary mixed batches (as many conversions at once as the PC allows,
 stop-after-active, overwrite controls, atomic publication). Each conversion
 builds a fresh interpreted reference from the exact input, learns the code that
 the qualification routes reach, translates it, and compares every route with the

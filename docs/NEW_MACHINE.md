@@ -189,7 +189,10 @@ How the work is done:
   another's status is a `status_lint` error waiting to happen.
 - **How much to test.** Reduce breadth, never depth; set the budget before starting; the player's real path first (the
   delivered executable, started as a player starts it). Lengthen a run only for a reason, and say it.
-- **Conversions.** At most two at once per specialist and eight in all, builds with four jobs. Test conversions write under
+- **Conversions.** As many at once as the PC allows: « Automatic » takes one game per processor core and waits for free memory
+  according to the machine, and one CPU budget shares the cores between the conversions running (`retrorecomp/core_budget.py`).
+  While the maintainer is at the PC, an agent's heavy work starts at low priority, two or three heavy tasks in all, through the
+  shared heavy-job queue. Test conversions write under
   `.build/` with a scratch library (`RETRO_RECOMP_LIBRARY_DIR`); a proof of shared paths must not set it, since it also
   turns the path banks off. Compare executables for byte identity only when built at the same folder path.
 - **G14.** Write the checklist in QUALIFICATION (as for the machines already there): six to eight games, what to do in about
@@ -343,7 +346,8 @@ Every brief carries the house rules:
 - commit on the specialist's own branch, files staged by name, never a stash, never a push or merge;
 - no visible window (SDL's dummy video and sound drivers, the splash screen suppressed), no busy-wait loop, no search of a
   whole disk;
-- at most two conversions at once per specialist, eight in all, builds with four jobs; test outputs under `.build/`, a scratch
+- conversions as many at once as the PC allows (« Automatic », one CPU budget), at low priority and two or three heavy tasks in
+  all while the maintainer is at the PC; test outputs under `.build/`, a scratch
   library for test conversions;
 - no ROM, firmware or game executable in the repository; games read in place, never modified;
 - timing only on the quiet-PC go; external messages only on the maintainer's word;
