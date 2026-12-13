@@ -115,7 +115,7 @@ def publish_launcher(executable: Path, report_path: Path, report: dict) -> Path 
         candidates += [project / 'game-icon.png', icon]
         source = (next((p for p in candidates if p.is_file()), None)
                   if report.get('artwork', {}).get('embedded') else None)
-        source = source or ASSETS / 'assets/Retro-Recomp-icon-256.png'
+        source = source or ASSETS / 'assets/Retro-Recomp-cartridge-256.png'
         _write(icon, source.read_bytes())
         text = '\n'.join((
             '[Desktop Entry]', 'Type=Application', 'Version=1.0',

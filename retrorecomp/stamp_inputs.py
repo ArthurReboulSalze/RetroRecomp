@@ -414,6 +414,7 @@ HOST_NATIVE_PREFIXES = ('hostkit/words/',)
 # distribution, is embedded in no game since 1.7.3 (each game embeds the notices of its own components, notices.py).
 HOST_FILES = frozenset()
 HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.ico',
+                 'assets/Retro-Recomp-cartridge-256.png', 'assets/Retro-Recomp-cartridge.ico',
                  'assets/tag-shooting.png')
 
 
@@ -515,6 +516,8 @@ def _resolve(entries: dict) -> dict:
 INPUTS = _resolve({
     # (No licence file is listed below: the notices a game embeds come from the profiles, see _resolve.)
     ALL: (
+        'assets/Retro-Recomp-cartridge-256.png',
+        'assets/Retro-Recomp-cartridge.ico',
         'assets/Retro-Recomp-icon-128.png',
         'assets/Retro-Recomp-icon-16.png',
         'assets/Retro-Recomp-icon-20.png',

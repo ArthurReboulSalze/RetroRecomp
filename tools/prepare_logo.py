@@ -1,6 +1,6 @@
 """Make every picture of Retro-Recomp's logo from its master, MEDIAS/RetroRecomp_logo.png.
 
-    python -B tools/prepare_logo.py                      # the icons, then the banners
+    python -B tools/prepare_logo.py                      # the icons, the banners, the cartridge icon
     python -B tools/prepare_logo.py --source FILE.png    # first make the master from a new transparent drawing
     python -B tools/prepare_logo.py --menu               # print the in-game menu's bitmap (native/retro_menu.c)
 
@@ -20,6 +20,8 @@ from retrorecomp.branding import COLORS, GLYPHS, wordmark_rectangles
 from retrorecomp.paths import ROOT
 
 MASTER = 'MEDIAS/RetroRecomp_logo.png'
+# Arthur's cartridge (the interface's picture): a game's last icon, since the logo never stands for a game.
+CARTRIDGE = 'assets/Retro-Recomp-cartridge.png'
 MASTER_SIDE = 1024
 CLEAR = (0, 0, 0, 0)
 COLOURS = {'.': CLEAR, 'k': (0, 0, 0, 255), 'w': (255, 255, 255, 255), 'g': (232, 176, 21, 255)}
@@ -238,6 +240,17 @@ def banners() -> None:
     app_banner().save(ROOT / 'assets/Retro-Recomp-banner.png', optimize=True)
 
 
+def cartridge() -> None:
+    """The last game icon (artwork.prepare_icon), from the cartridge: its .ico and its 256-pixel square."""
+    with Image.open(ROOT / CARTRIDGE) as source:
+        drawing = source.convert('RGBA')
+    pictures = {size: on_square(drawing, size) for size in ICON_SIZES}
+    largest = max(ICON_SIZES)
+    pictures[largest].save(ROOT / 'assets/Retro-Recomp-cartridge-256.png', optimize=True)
+    pictures[largest].save(ROOT / 'assets/Retro-Recomp-cartridge.ico', sizes=[(n, n) for n in ICON_SIZES],
+                           append_images=[pictures[n] for n in ICON_SIZES if n != largest])
+
+
 def make_master(source: Path) -> None:
     with Image.open(source) as drawing:
         on_square(drawing.convert('RGBA'), MASTER_SIDE).save(ROOT / MASTER, optimize=True)
@@ -257,6 +270,7 @@ def main() -> None:
     pictures[largest].save(ROOT / 'assets/Retro-Recomp.ico', sizes=[(n, n) for n in ICON_SIZES],
                            append_images=[pictures[n] for n in ICON_SIZES if n != largest])
     banners()
+    cartridge()
 
 
 if __name__ == '__main__':

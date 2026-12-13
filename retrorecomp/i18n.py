@@ -1846,7 +1846,7 @@ LOG_STEP_KEYS = {
 LOG_PATTERNS = [
     (r'^ROM : (.*), (\d+) Ko, CRC32 (.*)$', r'ROM: \1, \2 KB, CRC32 \3'),
     (r'^Icône : celle de la machine \((.*)\)\.$', r"Icon: the machine's (\1)."),
-    (r'^Icône : celle de Retro-Recomp\.$', r"Icon: Retro-Recomp's."),
+    (r'^Icône : la cartouche Retro-Recomp\.$', r"Icon: the Retro-Recomp cartridge."),
     (r'^Icône : (.*)$', r'Icon: \1'),
     (r'^Icône de la machine inutilisable : (.*)\. La conversion continue\.$', r'Machine icon unusable: \1. Conversion continues.'),
     (r'^Icône de Retro-Recomp indisponible : (.*)\. La conversion continue\.$', r"Retro-Recomp's icon unavailable: \1. Conversion continues."),

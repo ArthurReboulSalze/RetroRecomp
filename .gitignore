@@ -216,3 +216,5 @@ profiles/*
 !assets/discord-symbol-white.png
 !assets/Retro-Recomp.ico
 !assets/Retro-Recomp-icon-*.png
+!assets/Retro-Recomp-cartridge-256.png
+!assets/Retro-Recomp-cartridge.ico
