@@ -167,6 +167,11 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Sega System 32 leaves the experimental status (next release)
+
+The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a
+stamp input of System 32 only, so only its own game stamp moves; no export of System 32 was ever offered, so none needs an upgrade.
+
 ## The handhelds: a soft LCD screen, and a calmer real screen (next release)
 
 The LCD look gains a **Soft screen** (Arthur, 7 December 2026): about a third of the real screen's effect, the colours of the picture
@@ -959,6 +964,11 @@ Checked on the interpreted reference, 4,000 frames, on the owner's disks and on 
 `native/x68000_machine/PROVENANCE.md`, a game-role file of the X68000, linked three maintainer documents that the public repository
 does not hold; it now names them as plain text. No code changes. **What moves:** the X68000 game stamp, which the sections above
 already move.
+
+## Philips CD-i: supported (next release)
+
+The Philips CD-i leaves the experimental tier: every installation lists it, searches its player ROM in the firmware folder and converts its discs (CHD, or CUE and BIN). Its options note says what
+it needs. No export of an earlier release exists to upgrade. Only the CD-i's game stamp moves.
 
 ## Philips CD-i: the pad moves the pointer as a player expects (next release)
 

@@ -375,7 +375,7 @@
     "scan_note_coleco": "Empfohlen: Standard: die Demo plus eine Spielroute, jede mit einem frischen interpretierten Lauf verglichen. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_cpc": "Empfohlen: Standard. Die Scan-Stufen sind für den Amstrad CPC noch nicht abgestimmt; Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_s32x": "Noch nicht konvertiert: Das Sega 32X ist in Entwicklung, daher gilt keine Scan-Stufe. Seine Module werden erkannt und abgelehnt.",
-    "scan_note_sys32": "Noch nicht konvertiert: Das Sega System 32 ist in Entwicklung, daher gilt keine Scan-Stufe. Seine Romsets werden erkannt und abgelehnt.",
+    "scan_note_sys32": "Empfohlen: Standard. Das ganze Programm wird auf einmal übersetzt; die längeren Stufen verlängern vor allem die Prüfungen.",
     "scan_note_xboard": "Empfohlen: Standard: der Demomodus plus eine Spielroute mit Kredit (etwa zwei bis drei Minuten). Schnell behält nur die Spielroute; Erweitert fügt eine pseudozufällige Route mit 18.000 Bildern hinzu, Gründlich zwei.",
     "scan_note_sys24": "Empfohlen: Standard: der Demomodus plus eine Spielroute mit Kredit (etwa zwei bis drei Minuten). Schnell behält nur die Spielroute; Erweitert fügt eine pseudozufällige Route mit 18.000 Bildern hinzu, Gründlich zwei.",
     "scan_note_yboard": "Empfohlen: Standard: der Demomodus plus eine Spielroute mit Kredit (etwa zwei bis drei Minuten). Schnell behält nur die Spielroute; Erweitert fügt eine pseudozufällige Route mit 18.000 Bildern hinzu, Gründlich zwei.",
@@ -688,7 +688,7 @@
     "options_s32x": "Sega 32X",
     "options_s32x_note": "Sega-32X-Profil (in Entwicklung, nur für Entwickler): Module (.32x oder eine ZIP mit einem). Sie werden an ihren Kopfdaten erkannt und mit diesem Grund abgelehnt; noch wird nichts konvertiert. 32X-Discs sind ausgelassen.",
     "options_sys32": "Sega System 32",
-    "options_sys32_note": "Sega-System-32-Profil (in Entwicklung, nur für Entwickler): Arcade-Romsets der System-32-Spiele mit einer Platine, als MAME-ZIP. Die Romsets werden erkannt und mit diesem Grund abgelehnt; noch wird nichts konvertiert. Ausgelassen sind die Spiele auf zwei verbundenen Platinen, die Quizplatinen mit CD-ROM-Laufwerk und Drucker sowie der Multi 32.",
+    "options_sys32_note": "Sega-System-32-Profil: MAME-ZIP-Romsets der System-32-Spiele mit einer Platine, erkannt an ihren Programm-ROMs. Bis zu vier Spieler; Lenkrad, Pedale, Pistolen und Trackballs je nach Spiel. Das Programm wird im Voraus übersetzt; der Rest wird interpretiert und gezählt. Der V25-Schutzprozessor von Golden Axe: The Revenge of Death Adder und Arabian Fight wird emuliert, die FD1149-Schutzmodule werden nach MAME simuliert. Rad Rally wird nicht konvertiert. Nicht enthalten: Spiele auf zwei verbundenen Platinen, Quizplatinen mit CD-ROM-Laufwerk, Multi 32. Gemeinsame Menüs, Filter und F8/F9. Es werden keine ROMs geladen oder mitgeliefert.",
     "options_xboard": "Sega X Board",
     "options_sys24": "Sega System 24",
     "options_yboard": "Sega Y Board",
@@ -732,7 +732,7 @@
     "tip_psx_static_discovery": "Standardmäßig aus. Übersetzt auch den auf der Disc gefundenen Code (samt komprimierter Overlays) in nativen Code, bevor das Spiel ihn ausgeführt hat: Nie gespielte Teile brauchen den Interpreter viel seltener. Das Spiel wird 55 bis 80 MB größer und die Konvertierung dauert einige Minuten länger (an zwei Spielen gemessen). Das Spiel kann dabei auch langsamer werden: Gran Turismo 2 braucht 11 bis 20 % mehr Zeit pro Bild (gemessen). Gleiche Bilder; der Bericht zählt diese Befehle getrennt.",
     "psx_bios": "PlayStation-BIOS (Datei oder Ordner)",
     "options_cdi": "Philips CD-i",
-    "options_cdi_note": "Philips-CD-i-Profil (in Entwicklung, nur für Entwickler): Discs als CHD oder CUE/BIN in Rohsektoren. Deine eigene Player-ROM, per Hash geprüft, wird benötigt und nie mitgeliefert. Vorerst erkennt es nur Discs und Player-ROMs und konvertiert nichts.",
+    "options_cdi_note": "Philips CD-i: Discs als CHD oder CUE/BIN in Rohsektoren. Deine eigene Player-ROM (CD-i 220 F2 oder 200), per Hash geprüft, wird benötigt und nie mitgeliefert. Die Disc liegt im Spiel.",
     "cdi_player_rom": "Philips-CD-i-Player-ROM (Datei, ZIP oder Ordner)",
     "options_megacd": "Mega-CD",
     "options_megacd_note": "Experimentelles Profil in Entwicklung: Mega-CD-/Sega-CD-Discs (CHD, CUE/BIN, ISO) aller Zonen werden am Bootsektor erkannt, konvertiert wird noch nichts. Dein eigenes BIOS der Zone der Disc wird nötig sein und am Hash geprüft. Nichts wird geladen oder mitgeliefert.",
@@ -770,7 +770,7 @@
     "scan_note_cps2": "Empfohlen: Standard: der Demomodus plus eine Spielroute mit Kredit. Schnell behält nur die Spielroute; Erweitert fügt eine pseudozufällige Route mit 18.000 Bildern hinzu, Gründlich zwei.",
     "scan_note_pce": "Empfohlen: Standard: die Demo plus eine Spielroute, jede mit einem frischen interpretierten Lauf verglichen. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_psx": "Empfohlen: Standard: der Start plus eine Spielroute, jede mit einem frischen interpretierten Lauf verglichen. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
-    "scan_note_cdi": "Noch nicht konvertiert: Das Philips CD-i ist in Entwicklung, daher gilt keine Scan-Stufe. Seine Discs werden erkannt und abgelehnt.",
+    "scan_note_cdi": "Empfohlen: Standard: die Disc ohne Eingabe gestartet, dann eine Zeigerroute, jede mit einem frischen interpretierten Lauf verglichen. Höhere Stufen fügen lange Routen hinzu.",
     "scan_note_pcecd": "Empfohlen: Standard: der Start plus eine kurze Spielroute, jede mit einem frischen interpretierten Lauf verglichen; auf einer Disc bleibt sie oft bei den ersten Bildschirmen. Erweitert fügt eine lange Route hinzu, die an den Menüs vorbeizukommen versucht und viel länger dauert. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "recompile_new_paths": "Neue Pfade ({count})",
     "tip_recompile_new_paths": "Konvertiert nur die Spiele neu, in denen deine Partien seit der letzten Konvertierung neue Pfade gefunden haben (beim Beenden gespeicherte Hinweise), wie beim Schließen von Retro-Recomp. Spiele, deren ROM nicht gefunden wird, warten auf ein nächstes Mal.",
@@ -2226,5 +2226,13 @@
   "runtime:msx": {
     "F2  Flicker reduction": "F2  Weniger Flackern",
     "Sprite flicker reduction: %s": "Weniger Sprite-Flackern: %s"
+  },
+  "runtime:cdi": {
+    "Mouse captured (middle click releases it)": "Maus gefangen (mittlere Taste gibt sie frei)",
+    "Mouse released (click to take it back)": "Maus frei (Klick fängt sie wieder)",
+    "Mouse/arrows: pointer; buttons S/D": "Maus/Pfeile: Zeiger; Tasten S/D",
+    "Middle click releases the mouse": "Mittlere Taste: Maus freigeben",
+    "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario: 1 springt, 2 schließt eine Tür",
+    "Up: lift. Shut every door to clear a floor": "Hoch: Aufzug. Alle Türen schließen"
   }
 }

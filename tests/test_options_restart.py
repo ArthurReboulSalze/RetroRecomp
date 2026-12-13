@@ -13,6 +13,7 @@ from retrorecomp.gui_common import INTERFACE_PREFERENCES, RESTART_OPTIONS, resta
 ROOT = Path(__file__).resolve().parents[1]
 
 
+
 class EnableRule(unittest.TestCase):
     def test_the_theme_is_the_option_that_needs_a_restart(self):
         self.assertIn('theme', RESTART_OPTIONS)
@@ -25,6 +26,17 @@ class EnableRule(unittest.TestCase):
         self.assertFalse(restart_needed(started, {'theme': 'retro'}))
         self.assertTrue(restart_needed(started, {'theme': 'daylight'}))
         self.assertFalse(restart_needed(started, {'theme': 'retro', 'rounded_corners': False}))
+
+    def test_every_restart_option_is_a_saved_window_preference(self):
+        for name in RESTART_OPTIONS:
+            self.assertIn(name, INTERFACE_PREFERENCES)
+
+    def test_a_declared_set_not_a_name_test(self):
+        # A later option joins RESTART_OPTIONS; the rule follows it with no other change.
+        with patch.object(gui_common, 'RESTART_OPTIONS', ('theme', 'later_option')):
+            self.assertTrue(restart_needed({'theme': 'retro', 'later_option': 1}, {'theme': 'retro', 'later_option': 2}))
+        source = Path(ROOT, 'retrorecomp/ui_bridge_options.py').read_text(encoding='utf-8')
+        self.assertNotIn("== 'theme'", source)
 
 
 class RestartCommand(unittest.TestCase):
@@ -62,7 +74,6 @@ class RestartCommand(unittest.TestCase):
         for error in (TimeoutError('slow'), OSError('gone'), ValueError('bad')):
             with patch.object(updater, '_wait_for_process', side_effect=error):
                 updater.wait_for_restart(1234)          # the window opens anyway
-
 
 if __name__ == '__main__':
     unittest.main()

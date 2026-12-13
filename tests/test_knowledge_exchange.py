@@ -825,6 +825,13 @@ class DroppedCountTests(unittest.TestCase):
         self.assertEqual((summary['observations'], summary['dropped']['observations_invalid']), (1, 1))
 
 
+class LeftOutLineTests(unittest.TestCase):
+    def test_every_dropped_counter_is_said_or_deliberately_quiet(self):
+        from retrorecomp.shared_run import SharedBaseRun as SharingMixin
+        from retrorecomp.knowledge_exchange import DROPPED_KEYS
+        said = set(SharingMixin.LOST_KEYS) | set(SharingMixin.INVALID_KEYS)
+        self.assertEqual(said | {'observations_duplicate'}, set(DROPPED_KEYS))
+
 if __name__ == '__main__':
     unittest.main()
 

@@ -148,8 +148,34 @@ class Messages:
     """What the run's code puts in the window's message queue (`messages.put`), sent at once as events. The rows of a run are
     known to the line by their number in it (`active`); the window knows them by their key."""
 
+    step = None     # the preparation step that runs: (stage, started, done, total)
+
     def __init__(self, bridge):
         self.bridge = bridge
+
+    def preparation(self, stage, done, total):
+        """Where a preparation stands (shared_run.preparation_progress; stage None: over): the window shows it in its status
+        line, and the log gets the size of a base update as it starts and each step that took PREP_LOGGED or more."""
+        from . import shared_batch
+        bridge, now = self.bridge, time.monotonic()
+        if self.step is not None and self.step[0] != stage:
+            name, started, step_done, step_total = self.step
+            self.step = None
+            if now - started >= bridge.PREP_LOGGED:
+                # a step of the base's update ends with its own last count: one that failed says how far it went
+                reached = step_done if name in shared_batch.BASE_STEPS else step_total
+                figures = shared_batch.step_figures(name, reached, step_total)
+                bridge.log(bridge.tr('prep_took', step=bridge.tr('prep_' + name, **figures), seconds=round(now - started)))
+        figures = {}
+        if stage == 'base_plan':
+            bridge.log(shared_batch.plan_line(done, total, bridge.tr))
+        elif stage == 'base_done':
+            figures = {'version': done, 'size': shared_batch.byte_size(total)}
+        elif stage is not None:
+            figures = shared_batch.step_figures(stage, done, total)
+            if stage in bridge.PREP_STEPS:
+                self.step = (stage, self.step[1] if self.step else now, done, total)
+        bridge.channel.event('prep', stage=stage, figures=figures)
 
     def put(self, message):
         kind, rest = message[0], message[1:]
@@ -172,12 +198,7 @@ class Messages:
                 bridge.channel.event('job_result', key=key, result=value)
             bridge.counts()
         elif kind == 'prep_progress':
-            stage, done, total = rest
-            figures = {}
-            if stage is not None:
-                from . import shared_batch
-                figures = shared_batch.step_figures(stage, done, total)
-            bridge.channel.event('prep', stage=stage, figures=figures)
+            self.preparation(*rest)
         elif kind == 'notice':
             bridge.channel.event('notice', text=rest[0])
         elif kind == 'queue_changed':

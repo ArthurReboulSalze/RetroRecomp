@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from retrorecomp import sys32, sys32_catalogue, upstreams
 from retrorecomp.paths import ASSETS
-from retrorecomp.systems import UnsupportedConsoleError, get_profile
+from retrorecomp.systems import get_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -210,18 +210,17 @@ class ProfileTests(unittest.TestCase):
                 archive.writestr(member, data)
         return path
 
-    def test_it_is_an_experimental_developer_only_machine_offered_nowhere(self):
-        self.assertEqual((self.profile.status, self.profile.developer_only, self.profile.available()), ('experimental', True, False))
+    def test_it_is_a_supported_machine_offered_everywhere(self):
+        self.assertEqual((self.profile.status, self.profile.developer_only, self.profile.available()), ('supported', False, True))
         self.assertEqual(self.profile.linux, 'witnessed')
         self.assertEqual([cpu.arch for cpu in self.profile.cpus], ['v60', 'z80'])
         self.assertEqual(self.profile.feedback_kinds, frozenset({14, 15, 16}))
         self.assertEqual((self.profile.host_adapter, self.profile.quick_state_family), ('adapters/rrhk_arcade.c', 'rr16'))
 
-    def test_a_romset_is_claimed_and_refused_in_development(self):
+    def test_a_romset_is_claimed_by_its_program_roms(self):
         path = self.zip('demo.zip', self.members)
-        self.assertIsNone(self.profile.identify_path(path, '.zip', None))         # nothing is announced to a player
-        with self.assertRaisesRegex(UnsupportedConsoleError, r'Sega System 32 romset.*in development and not offered yet'):
-            self.profile.identify_path(path, '.zip', 'sys32')
+        self.assertIs(self.profile.identify_path(path, '.zip', None), self.profile)
+        self.assertIs(self.profile.identify_path(path, '.zip', 'sys32'), self.profile)
 
     def test_it_steals_nothing_from_another_machine(self):
         path = self.zip('demo.zip', self.members)

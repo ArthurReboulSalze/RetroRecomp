@@ -27,6 +27,7 @@ from retrorecomp.snes_chips import device_entry, device_summary, main_interprete
 SHA = 'ab' * 32
 
 
+
 def route(name, frames, index):
     return {'scenario': name, 'seed': f'x-long:{SHA[:8]}:{index}', 'index': index, 'frames': frames, 'steps': 40,
             'continues_from': None, 'generator': 'random_routes.long_route'}
@@ -367,6 +368,25 @@ class SummaryParity(unittest.TestCase):
         self.assertIs(fallback_summary(x68)['reference_vdp_trace_match'], True)
         self.assertIsNone(x68['validation']['cpu_fidelity']['evidence'])
         self.assertIs(x68['legacy']['reference_vdp_trace_match'], True)
+
+    def test_the_callers_read_reports_through_the_summary_and_no_longer_replicate_it(self):
+        folder = Path(retrorecomp.__file__).parent
+        expressions = (
+            "main_interpreted(c) for c in report['final_checks']",
+            "device=device_summary(report)",
+            "c.get('audio_interpreted_opcodes', 0) for c in report['final_checks']",
+            "p for p in measured if p is not None",
+            "c.get('interpreter_cycles', 0) for c in report['final_checks']",
+            "reference_vdp_trace_match=report.get('reference_vdp_trace_match')")
+        # the window reads an existing report in queue_import.py and reaches the player through the bridge's modules
+        bridge = ''.join(path.read_text(encoding='utf-8') for path in sorted(folder.glob('ui_bridge*.py')))
+        for module in ('batch.py', 'queue_import.py', 'ui_bridge*.py'):
+            source = (bridge if '*' in module else (folder / module).read_text(encoding='utf-8')).replace('"', "'")
+            with self.subTest(module=module):
+                if '*' not in module:
+                    self.assertIn('fallback_summary(report, lenient=True)', source)
+                for expression in expressions:
+                    self.assertNotIn(expression, source)
 
 
 class SchemaShape(unittest.TestCase):
@@ -1076,7 +1096,6 @@ class MegaDriveReading(unittest.TestCase):
             self.assertNotIn('interpreted_percent_derived', document['cpus'][0]['scenarios'][0])
             scenarios = document['validation']['cpu_fidelity']['scenarios'] or [{}]
             self.assertNotIn('hashes_from', scenarios[0])
-
 
 if __name__ == '__main__':
     unittest.main()

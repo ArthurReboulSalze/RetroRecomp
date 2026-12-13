@@ -128,6 +128,9 @@
   },
   "yboard": {
    "standard": {"seconds": [121, 125, 134], "longest": 147, "reports": 5, "versions": "1.12.1..1.12.1"}
+  },
+  "cdi": {
+   "standard": {"seconds": [248, 263, 284], "longest": 302, "reports": 5, "versions": "1.12.1..1.12.1"}
   }
  },
  "with_paths": {

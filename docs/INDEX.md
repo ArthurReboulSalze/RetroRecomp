@@ -168,8 +168,8 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone and BIOS files identified, nothing converted yet; scope, route, licences, the engine gate).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the Teenage Mutant Ninja Turtles family and X-Men, converted for development only; scope, route, comparison with MAME, licences).
 - **Konami GX400 arcade boards** — [KONAMI_GX400.md](KONAMI_GX400.md) (in development, developer only: the nineteen sets in scope convert for development, no installation offers the machine; scope, comparison with MAME, the five measures).
-- **Philips CD-i** — [CDI.md](CDI.md) (in development, developer only: eight discs convert, no installation offers it yet; controls, saves, code translated to C, what is refused and why, the five measures).
-- **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (in development, developer only: converted for development, offered nowhere; scope, what is left out and why, the five measures).
+- **Philips CD-i** — [CDI.md](CDI.md) (supported: CHD or CUE discs with your own player ROM; the pointer on mouse or pad, saves, code translated to C, what is refused and why, the known limits).
+- **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (supported from 1.15.0: scope, known limits, what is left out and why, the five measures).
 - **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (in development, developer only: cartridges read by their headers and not converted yet; scope, the planned route, the five measures).
 - **Sega System 24** — [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md) (in development, developer only: converted for development, no installation offers it; scope, disks, keys, what is measured and what is not).
 - **Sega X Board** — [SEGA_XBOARD.md](SEGA_XBOARD.md) (in development, developer only: the plain sets convert for development, no installation offers them; scope, keys, board, stages, the five measures).

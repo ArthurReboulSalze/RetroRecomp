@@ -1,17 +1,18 @@
-"""Sega System 32 profile (experimental, developer only, from 2 December 2026: see docs/SYSTEM32.md).
+"""Sega System 32 profile (supported in 1.15.0 on the owner's play test of 13 December 2026; opened on 2 December 2026 as an
+experimental, developer-only profile: see docs/SYSTEM32.md).
 
 What it converts: the single-board System 32 games (a NEC V60, a sound Z80, two YM3438 and an RF5C68), from the player's own MAME
 romset. The V60's reference and counted fallback is MAME's own core (BSD-3-Clause), staged from its pinned sources; the native code is
 one guarded step per instruction. The Multi 32 (a V70, a MultiPCM, two screens) is a machine of its own, later.
 
-The conversion runs for development, through the shared arcade loop and player (docs/ARCADE_PLAYER.md, `sys32_machine`). The machine is
-offered nowhere yet (developer only, `available` false): a romset is recognised by the CRCs of its program ROMs and refused by the interface.
+The conversion runs through the shared arcade loop and player (docs/ARCADE_PLAYER.md, `sys32_machine`). A romset is recognised by the
+CRCs of its program ROMs.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, Cpu, SimulationSource, SystemProfile
 from .specs import Catalogues, Identify, InputLayout, LibraryLayout, PathSpec, ReportShape
 
 
@@ -24,9 +25,9 @@ class SegaSystem32Profile(SystemProfile):
     extensions = ('.zip',)
     export_folder = 'System 32'
     video_modes = ('arcade',)
-    status = 'experimental'
+    status = 'supported'       # the owner's decision of 13 December 2026 after his play test (G14; docs/SYSTEM32.md)
     linux = 'witnessed'             # twelve sets converted on Debian 13 (WSL), 2 and 3 December 2026: every route's hashes are those of Windows (docs/SYSTEM32.md)
-    scope_note = 'Sega System 32 romsets (single board, MAME ZIP); offered in no installation: the machine is in development'
+    scope_note = 'Sega System 32 romsets (single board, MAME ZIP)'
     cpus = (Cpu('v60', 'main', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
     # The 93C46 EEPROM keeps the settings and the scores: a save file per romset, as the CPS-2's.
@@ -37,7 +38,6 @@ class SegaSystem32Profile(SystemProfile):
     # Four sets use five or six buttons; the walk of `sys32_machine.routes` adds wheels, pedals, guns and trackballs to the pads.
     input_layout = InputLayout(('b1', 'b2', 'b3'), ('b4', 'b5', 'b6'), None, 720, script_format='cps1', script_suffix='.inputs')
     feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
-    developer_only = True
     title_from_romset = True
     fallback_display = 'opcodes'
     default_frames = 3600
@@ -66,22 +66,15 @@ class SegaSystem32Profile(SystemProfile):
     # A romset ZIP whose program ROMs are in the catalogue (by CRC, never by name), as the CPS boards.
     identify = Identify(path_order=29)
 
-    def available(self) -> bool:
-        return False                    # converted for development only (docs/SYSTEM32.md)
-
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix != '.zip' or selected_system != self.id and (selected_system or not self.available()):
+        if suffix != '.zip' or selected_system not in (None, self.id):
             return None
         from ..sys32 import looks_like_sys32_zip
         try:
-            if not looks_like_sys32_zip(path):
-                return None
+            detected = looks_like_sys32_zip(path)
         except ValueError:
-            return None
-        if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Sega System 32 romset; the System 32 is in development and not offered yet.')
-        return self
+            detected = False
+        return self if detected else None
 
     def read_rom(self, path: Path):
         from ..sys32 import read_set
@@ -104,7 +97,6 @@ class SegaSystem32Profile(SystemProfile):
         return catalogue_sets(FAMILY.catalogue.games(), path)
 
     def convert(self, path: Path, **options) -> Path:
-        """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
         from ..sys32_machine import MACHINE
         return convert(MACHINE, path, **options)

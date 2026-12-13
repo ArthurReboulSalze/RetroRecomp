@@ -27,6 +27,8 @@ ENGINE = 'c' * 40
 EXT = '.exe' if os.name == 'nt' else ''
 
 
+from tests.bridge_patching import patch_bridge as patch_gui
+
 def sms_record(*addresses):
     """A valid Master System record for an 8 KiB cartridge."""
     return {'engine': ENGINE, 'rom_bytes': 8192, 'rom_entries': [[address, 0, 0, 0, 1] for address in addresses]}
@@ -397,6 +399,84 @@ class SharedBaseTests(unittest.TestCase):
         collect.assert_not_called()
         self.assertFalse(self.bank.exists())
 
+    def test_the_window_says_when_the_shared_base_is_full(self):
+        from retrorecomp import ui_bridge
+        owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        owner.messages, owner.language = Queue(), 'fr'
+        outcome = {'paths': {}, 'error': None, 'base': None,
+                   'summary': {'asked': 1300, 'roms': 640, 'records': 640, 'observations': 0, 'new': 640, 'enriched': 0,
+                               'served': 1300, 'deferred': 660, 'dropped': {}}}
+        with patch('retrorecomp.shared_batch.prepare', return_value=outcome):
+            owner.prepare_shared_paths(['sms:' + 'ef' * 32], True, quiet=True)
+        lines = []
+        while not owner.messages.empty():
+            lines.append(owner.messages.get_nowait()[1])
+        self.assertIn('Base commune pleine : 640 jeux sur 1300 intégrés ; les autres au prochain lot.', lines)
+
+    def test_the_window_runs_nothing_without_its_options(self):
+        from retrorecomp import ui_bridge
+        owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        owner.messages, owner.language, owner.updating, owner.auto_sending = Queue(), 'en', False, False
+        owner.saved = {'send_after_batch': False}
+        owner.collector = Mock()
+        owner.log = lambda text: owner.messages.put(('log', text))
+        with patch_gui('SENDING_AVAILABLE', True), \
+                patch('retrorecomp.online.prepare_batch') as prepare, patch('retrorecomp.online.send_after_batch') as send:
+            # Without the option the local base still applies (its qualified paths), but nothing is fetched.
+            prepare.return_value = {'paths': {}, 'summary': None, 'error': None, 'base': None}
+            self.assertEqual(owner.prepare_shared_paths(['sms:' + 'ef' * 32], False), {})
+            # A batch's own preparation says where it stands (gui_sharing.preparation_progress).
+            prepare.assert_called_once_with(['sms:' + 'ef' * 32], False, progress=ANY)
+            prepare.reset_mock()
+            owner.send_new_discoveries()
+            prepare.assert_not_called()
+            send.assert_not_called()
+            self.assertFalse(owner.auto_sending)
+            # A failed automatic send is one quiet log line, and is tried again later.
+            owner.auto_sent(None, online.ServiceConnectionError())
+            text = owner.messages.get_nowait()[1]
+            self.assertIn(owner.tr('online_unreachable'), text)
+            self.assertTrue(owner.messages.empty())
+            # A fetch that fails leaves the batch as it would be offline.
+            prepare.return_value = {'paths': {}, 'summary': None, 'error': online.ServiceError(503, 'busy'), 'base': None}
+            self.assertEqual(owner.prepare_shared_paths(['sms:' + 'ef' * 32], True), {})
+            self.assertIn('busy', owner.messages.get_nowait()[1])
+
+    def test_batch_end_sends_are_spaced_and_a_waiting_one_leaves_with_the_window(self):
+        import threading
+        from retrorecomp import ui_bridge, ui_bridge_online
+        owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        owner.converting, owner.auto_sending, owner.last_sent_at, owner.deferred_send = False, False, None, None
+        owner.discoveries_waiting, owner.online_timer_lock, owner.knowledge_lock = False, threading.Lock(), threading.Lock()
+        owner.send_allowed = Mock(return_value=True)
+        owner.set_preferences = Mock()
+        waits = []
+        owner.later = lambda seconds, call: waits.append(seconds) or 'later'
+        sent = []
+
+        def send():
+            sent.append(True)
+            owner.last_sent_at = time.monotonic()
+        owner.send_new_discoveries = send
+        # The first batch end sends at once; one ending soon after waits for SEND_EVERY, once.
+        owner.send_discoveries_soon()
+        owner.send_discoveries_soon()
+        owner.send_discoveries_soon()
+        self.assertEqual((len(sent), len(waits)), (1, 1))
+        self.assertGreater(waits[0], ui_bridge_online.SEND_EVERY - 5)
+        self.assertTrue(owner.discoveries_waiting)
+        owner.set_preferences.assert_called_with({'discoveries_waiting': True})
+        # Due while a batch runs: that batch sends.
+        owner.converting = True
+        owner.deferred_send_due()
+        self.assertEqual((len(sent), owner.deferred_send), (1, None))
+        # Due while the Knowledge work runs: it waits again, not dropped.
+        owner.converting = False
+        with owner.knowledge_lock:
+            owner.deferred_send_due()
+        self.assertEqual((len(sent), waits[-1], owner.deferred_send), (1, ui_bridge_online.BUSY_SEND_RETRY, 'later'))
+        owner.deferred_send_due()
+        self.assertEqual(len(sent), 2)
 
 if __name__ == '__main__':
     unittest.main()

@@ -531,11 +531,11 @@ joystick's line, as on the machine.
 
 In a multiplayer match everyone plays with the host's keys, for player 1 and for player 2; each player keeps their own buttons. The keys cannot be changed during the match.
 
-### The pointer of a CD-i (in development)
+### The pointer of a CD-i
 
 The only controller of a Philips CD-i player is a pointing device with two buttons. The mouse is captured while the game plays (its left and right
 buttons are buttons 1 and 2; a click of the middle button releases it, a left click takes it back). The arrows, a pad's directions and its left stick move the
-same pointer, faster the longer a direction is held; S and D, or A and B of a pad, are buttons 1 and 2. The player's own menu comes first: press
+same pointer (a direction as fast as the stick pushed to the end); S and D, or A and B of a pad, are buttons 1 and 2. The player's own menu comes first: press
 PLAY CD-I.
 
 ### The mouse of a computer

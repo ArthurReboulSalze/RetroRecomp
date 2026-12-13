@@ -683,5 +683,13 @@
   "runtime:msx": {
     "F2  Flicker reduction": "F2  Anti-scintillement",
     "Sprite flicker reduction: %s": "Réduction scintillement : %s"
+  },
+  "runtime:cdi": {
+    "Mouse captured (middle click releases it)": "Souris capturée (clic du milieu pour la libérer)",
+    "Mouse released (click to take it back)": "Souris libérée (clic pour la reprendre)",
+    "Mouse/arrows: pointer; buttons S/D": "Souris/flèches : pointeur ; boutons S/D",
+    "Middle click releases the mouse": "Clic du milieu : libère la souris",
+    "Hotel Mario: 1 jumps, 2 shuts a door": "Hotel Mario : 1 saute, 2 ferme une porte",
+    "Up: lift. Shut every door to clear a floor": "Haut : ascenseur. Ferme toutes les portes"
   }
 }

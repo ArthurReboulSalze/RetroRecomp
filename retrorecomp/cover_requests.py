@@ -1,7 +1,7 @@
 """The box-art requests and their application to the exported games, without an interface: which games wait for an image
 (CoverRequests), how a given image is read (read_cover), and the worker that rewrites an executable's icon with it
 (CoverApplier, cover_apply.py: never a reconversion only for a cover). Shared by the Tk window (gui_covers.py) and the bridge
-of the Rust interface (ui_bridge_games.py); the host gives `messages`, `tr` and `cover_game_busy`."""
+of the Rust interface (ui_bridge_games.py); the host gives `messages`, `tr`, `game_running` and `line`."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field

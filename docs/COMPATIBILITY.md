@@ -336,10 +336,12 @@ of 116 public Mooneye and blargg test ROMs pass and `cgb-acid2` differs on 40 of
 experimental tier. Hardware fidelity, full games (the owner accepted three games on a short play test) and physical latency are not
 established.
 
-The **Philips CD-i** profile (`cdi`) is in development (experimental and developer-only, offered in no installation; [status](CDI.md)): it recognises
-CD-i discs (a CHD or a CUE sheet with its BIN files, in raw sectors) by their volume label and the player's own player ROM by its hash, and refuses
-others with their reason. Eight discs were converted and compared field by field with the same machine fully interpreted: on the routes they were made from, code translated to C and
-native steps ran everything, and on another route 0.00 % to 1.39 % was interpreted. Three of them also gave the same traces on Debian 13. No game was played by a person, and CPU fidelity, hardware fidelity, gameplay validation and physical latency are not established.
+The **Philips CD-i** (`cdi`) is supported from 13 December 2026 ([page](CDI.md)): a CHD, or a CUE sheet with its BIN files, in raw sectors, recognised by
+its volume label, with the player's own player ROM (CD-i 220 F2 or 200, checked by its hash). Eight discs were converted and compared field by field with the same machine fully
+interpreted: on the routes they were made from, code translated to C and native steps ran everything, and on another route 0.00 % to 1.39 % was interpreted. The owner played two
+of them, Hotel Mario and Lemmings, and accepted the machine; the other six reach play on scripted routes only. A disc that needs the Digital Video cartridge (Playboy's Complete
+Massage) shows its own message and stops. CPU fidelity is checked against independent 68000 vectors and, on boot, against MAME; hardware fidelity, whole games and physical
+latency are not established.
 
 The **Sega Saturn** profile (`saturn`) is in development (experimental and developer-only, offered in no installation): it converts
 nothing yet, and a Saturn disc chosen for it is refused with its reason. Native code, CPU fidelity, hardware fidelity, gameplay and
@@ -351,10 +353,10 @@ light guns. Encrypted sets need the key file of the player's own romset, never s
 sets whose microcontroller was never dumped are out of scope. The owner played three sets of each machine; hardware fidelity and physical latency
 are unknown, and none is claimed.
 
-The **Sega System 32** profile (`sys32`) is in development (experimental and developer-only, offered in no installation; [status](SYSTEM32.md)): it
-recognises the romsets (MAME ZIPs) of the single-board System 32 arcade games by the CRC of their program ROMs, and the interface refuses them with
-that reason. Nine sets were converted for development; none is delivered. The games on two linked boards, the CD-ROM and printer boards and
-the Multi 32 are outside it. Hardware fidelity, gameplay validation and physical latency are unmeasured.
+The **Sega System 32** profile (`sys32`) is supported from 1.15.0 ([status](SYSTEM32.md)): it converts the single-board System 32 arcade games from
+their MAME ZIPs, recognised by the CRC of their program ROMs, with the V60 and the sound Z80 native and the V25 of two games emulated. Rad Rally is
+refused (no picture). The games on two linked boards, the quiz boards with a CD-ROM drive and the Multi 32 are outside it. Agreement with MAME on the runs
+tried; hardware fidelity and physical latency are unmeasured.
 
 The **Sega 32X** profile (`s32x`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_32X.md)): it
 recognises a cartridge (`.32x`) by its Mega Drive header and its module header, and refuses it with that reason; nothing is converted yet. 32X discs are

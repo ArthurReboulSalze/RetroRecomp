@@ -1,0 +1,283 @@
+"""Multiplayer as the Rust window's bridge serves it: what a PC says to the PCs nearby, when a room may be published and what
+the online list shows of it, and the answers to a call. No network: the transport, the site and the rooms are stand-ins."""
+from __future__ import annotations
+
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from retrorecomp import multiplayer_services as services
+from retrorecomp.i18n import tr
+from retrorecomp.netplay import nearby, online_list
+from tests.bridge_host import bridge, events
+
+TAG = 'a1' * 8
+
+
+def room(**changes):
+    values = dict(lock=threading.Lock(), room='open', internet=False, invitation='text', address=('192.168.1.2', 6000),
+                  game={'title': 'Secret Title', 'machine': 'sms', 'seats_max': 2}, players=[], seats_max=2, phase='lobby',
+                  vacant=1, firewall='', reach='upnp', key='key', public='203.0.113.5')
+    values.update(changes)
+    return SimpleNamespace(**values)
+
+
+class Said(unittest.TestCase):
+    def test_a_free_pc_says_no_name_and_a_host_never_says_the_games_title(self):
+        free = services.presence_of(b'abcd', None, 'Pseudonym')
+        self.assertNotIn('Pseudonym', repr(free))
+        host = services.presence_of(b'abcd', room(), 'Lucas')
+        self.assertIn('Lucas', repr(host))
+        self.assertNotIn('Secret Title', repr(host))
+        self.assertEqual((host.state, host.port, host.machine, host.seats_taken, host.seats), (nearby.ROOM, 6000, 'sms', 1, 2))
+
+    def test_only_an_open_local_room_is_given_to_a_pc_nearby(self):
+        self.assertTrue(services.open_local_room(room()))
+        for model in (None, room(internet=True), room(room='opening'), room(invitation=None), room(address=None)):
+            self.assertFalse(services.open_local_room(model))
+
+
+class Published(unittest.TestCase):
+    def test_a_room_is_published_only_once_it_can_be_joined_from_outside(self):
+        def reason(public=False, host=True, pseudonym='Arthur', **changes):
+            return services.publish_reason(host, room(internet=True, **changes), public, pseudonym)
+        self.assertIsNone(reason())
+        self.assertIsNone(reason(public=True))
+        self.assertEqual(reason(host=False), 'mp_publish_need_internet')
+        self.assertEqual(reason(room='opening'), 'mp_publish_need_internet')
+        self.assertEqual(reason(pseudonym=''), 'mp_publish_need_account')
+        self.assertEqual(reason(firewall='blocked'), 'mp_publish_need_firewall')
+        self.assertEqual(reason(reach='cgnat'), 'mp_publish_need_cgnat')
+        self.assertEqual(reason(key=None), 'mp_publish_need_wait')
+        self.assertEqual(reason(public=True, reach='ipv6'), 'mp_publish_need_ipv4')
+        self.assertIsNone(reason(reach='ipv6'), 'On request still works over IPv6')
+
+    def test_a_local_room_or_an_unticked_card_shows_nothing_in_the_list(self):
+        self.assertIsNone(services.publish_fields(room(), {'on': True, 'public': False}))
+        self.assertIsNone(services.publish_fields(room(internet=True), {'on': False}))
+        self.assertIsNone(services.publish_fields(room(internet=True), None))
+
+    def test_a_ping_figure_and_a_block_list_edited_by_hand_are_checked(self):
+        self.assertEqual([services.ping_ms(text) for text in ('10', ' 250 ', '9', '1001', 'fast', None)], [10, 250, None, None, None, None])
+        self.assertEqual(services.blocked_tags(['not a tag', TAG, 12]), (TAG,))
+        self.assertIsNone(services.with_blocked([TAG], 'nope'))
+        self.assertEqual(services.with_blocked([TAG, 'b2' * 8], TAG), ('b2' * 8, TAG))
+
+    def test_a_refused_ask_is_answered_refused_and_gets_no_pass(self):
+        listing = Mock()
+        accepted = services.answer_ask(listing, Mock(), SimpleNamespace(ask=7), False, False, 'Arthur')
+        self.assertFalse(accepted)
+        listing.answer.assert_called_once_with(7, online_list.answer_body(accept=False, reason='refused'))
+
+    def test_signing_out_and_closing_withdraw_the_published_room(self):
+        for leave in ('sign_out', 'close'):
+            service = services.OnlineService(site=SimpleNamespace(floor=0), public_site=SimpleNamespace(floor=0))
+            listing = service.listing = Mock(room='r', publish=SimpleNamespace(busy=False))
+            getattr(service, leave)()
+            listing.withdraw_now.assert_called_once()
+
+
+class Call:
+    def __init__(self, role, source='192.168.1.9'):
+        self.role, self.source, self.pc_name, self.game = role, source, 'PC B', 'Game'
+
+    def shown_name(self):
+        return 'Lucas'
+
+
+class Calls(unittest.TestCase):
+    def host(self, **attributes):
+        visible = Mock()
+        visible.is_ringing.return_value = True
+        values = {'nearby_visible': visible, 'nearby_asked': {}, 'nearby_questions': 0, 'nearby_told': {}, 'nearby_joining': None,
+                  'nearby_pending': None, 'mp_role': None, 'mp_window': True, 'mp_host_choice': None,
+                  'mp_model': lambda: None, 'mp_entry': lambda key: SimpleNamespace(key=key)}
+        return bridge(**{**values, **attributes})
+
+    def test_an_invitation_to_host_is_asked_and_a_yes_waits_for_its_room(self):
+        owner = self.host()
+        call = Call(nearby.HOST)
+        owner.nearby_ask(call)
+        asked = events(owner, 'mp_call')[0]
+        self.assertEqual((asked['kind'], asked['name'], asked['game']), ('host', 'Lucas', 'Game'))
+        self.assertEqual(owner.op_mp_call_answer(asked['call'], True), {'wait': 'Lucas'})
+        owner.nearby_visible.accept_host.assert_called_once_with(call)
+        self.assertEqual(owner.op_mp_call_answer(asked['call'], True), {'gone': True}, 'answered once')
+
+    def test_a_pc_already_in_a_room_is_not_asked(self):
+        owner = self.host(mp_role='guest')
+        owner.nearby_ask(Call(nearby.HOST))
+        self.assertEqual(events(owner, 'mp_call'), [])
+        owner.nearby_visible.drop.assert_called_once()
+
+    def test_a_join_with_nothing_ready_is_not_asked_and_is_said_once_a_minute(self):
+        owner = self.host()
+        owner.nearby_ask(Call(nearby.JOIN))
+        owner.nearby_ask(Call(nearby.JOIN))
+        self.assertEqual(events(owner, 'mp_call'), [])
+        self.assertEqual(owner.nearby_visible.no_game.call_count, 2, 'each caller is answered')
+        self.assertEqual([note['key'] for note in events(owner, 'mp_call_notice')], ['mp_call_no_game_here'])
+
+    def test_a_yes_to_a_guest_with_a_game_chosen_opens_the_room_and_a_no_opens_nothing(self):
+        owner = self.host(mp_host_choice='k')
+        owner.nearby_visible.call_address.return_value = '192.168.1.2'
+        owner.nearby_ask(Call(nearby.JOIN))
+        answer = owner.op_mp_call_answer(events(owner, 'mp_call')[0]['call'], True)
+        self.assertEqual((answer['open'], answer['address']), ('k', '192.168.1.2'))
+        owner.nearby_ask(Call(nearby.JOIN))
+        self.assertEqual(owner.op_mp_call_answer(events(owner, 'mp_call')[-1]['call'], False), {})
+        owner.nearby_visible.refuse.assert_called_once()
+
+    def test_a_room_on_another_network_is_never_sent(self):
+        owner = self.host()
+        owner.nearby_visible.call_address.return_value = '10.0.0.2'
+        self.assertFalse(owner.nearby_give(Call(nearby.JOIN), room()))
+        owner.nearby_visible.accept.assert_not_called()
+        owner.nearby_visible.call_address.return_value = '192.168.1.2'
+        owner.nearby_give(Call(nearby.JOIN), room())
+        owner.nearby_visible.accept.assert_called_once()
+
+    def test_a_pending_call_gets_the_room_once_open_and_ends_with_a_room_that_failed(self):
+        call = Call(nearby.JOIN)
+        owner = self.host(nearby_pending=call, mp_role='host')
+        owner.nearby_visible.call_address.return_value = '192.168.1.2'
+        owner.nearby_hand_over()                                   # still opening: nothing sent, the caller waits
+        self.assertIs(owner.nearby_pending, call)
+        owner.mp_model = room
+        owner.nearby_hand_over()
+        owner.nearby_visible.accept.assert_called_once_with(call, 'text')
+        self.assertIsNone(owner.nearby_pending)
+        owner = self.host(nearby_pending=call)                      # the room failed or was closed
+        owner.nearby_hand_over()
+        owner.nearby_visible.drop.assert_called_once_with(call)
+        self.assertIsNone(owner.nearby_pending)
+
+    def test_the_room_a_host_call_opened_is_sent_then_the_guest_or_its_closing_ends_the_call(self):
+        model = room()
+        owner = self.host(mp_role='host', mp_model=lambda: model, nearby_cancel=threading.Event(),
+                          nearby_hosting={'address': '192.168.1.2', 'opened': True, 'text': None})
+        owner.nearby_watch_room()
+        self.assertEqual(owner.nearby_hosting['text'], 'text')
+        model.players = [{'guest': 1}]
+        owner.nearby_watch_room()
+        self.assertTrue(owner.nearby_cancel.is_set())
+        self.assertIsNone(owner.nearby_hosting)
+        elsewhere = self.host(mp_role='host', mp_model=room, nearby_cancel=threading.Event(),
+                              nearby_hosting={'address': '10.0.0.2', 'opened': True, 'text': None})
+        elsewhere.nearby_watch_room()
+        self.assertIsNone(elsewhere.nearby_hosting['text'], "another network's room is never sent")
+        elsewhere.mp_model = lambda: None
+        elsewhere.nearby_watch_room()
+        self.assertTrue(elsewhere.nearby_cancel.is_set(), 'the player closed the room')
+
+    def test_a_room_nobody_came_into_is_closed(self):
+        for players, closed in (([], 1), ([{'guest': 1}], 0)):
+            owner = self.host(mp_role='host', mp_model=lambda players=players: room(players=players), mp_leave_room=Mock(),
+                              nearby_hosting={'opened': True})
+            owner.nearby_end_hosting(close=True)
+            self.assertEqual(owner.mp_leave_room.call_count, closed)
+            self.assertEqual(len(events(owner, 'mp_nearby_closed')), closed)
+
+    def test_an_address_typed_by_hand_must_be_on_a_private_network(self):
+        owner = self.host()
+        self.assertIn('error', owner.op_nearby_add('example.com'))
+        self.assertIn('error', owner.op_nearby_add('8.8.8.8'))
+        self.assertEqual(owner.op_nearby_add(' 192.168.1.9 '), {'friends': ['192.168.1.9']})
+
+
+class Asks(unittest.TestCase):
+    """The asks of the online list for this PC's published room, and the list itself."""
+
+    def host(self, **attributes):
+        self.answers = []
+        patcher = patch.object(services, 'answer_ask', side_effect=lambda listing, controller, ask, accept, auto, name:
+                               self.answers.append((ask.tag, accept, auto, name)) or accept)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        model = room(internet=True, sharing='link', listed={5: TAG})
+        values = {'mp_role': 'host', 'mp_controller': SimpleNamespace(model=model, worker=Mock()), 'mp_online_asks': {},
+                  'mp_online': Mock(listing=Mock(room='r')), 'nearby_questions': 0, 'mp_online_pending_watch': (),
+                  'mp_closing': threading.Event(), 'publish_snapshot': None, 'publish_sent': None,
+                  'publish_choices': {'on': True, 'public': True, 'watch': True, 'ping': None}}
+        return bridge(**{**values, **attributes})
+
+    def ask(self, role='play', tag=TAG, name='Lucas'):
+        return SimpleNamespace(ask=1, role=role, tag=tag, name=name)
+
+    def test_a_play_ask_is_put_to_the_player_and_a_block_refuses_that_account_from_then_on(self):
+        owner = self.host()
+        owner.mp_online_heard(self.ask())
+        question = events(owner, 'online_question')[0]
+        self.assertEqual((question['name'], self.answers), ('Lucas', []))
+        owner.op_online_answer(question['call'], 'block')
+        owner.op_online_answer(question['call'], 'accept')           # answered once
+        self.assertEqual(self.answers, [(TAG, False, False, 'Lucas')])
+        self.assertEqual(owner.saved['mp_online_blocked'], [TAG])
+        owner.mp_online_heard(self.ask())
+        self.assertEqual(len(events(owner, 'online_question')), 1, 'refused without a question')
+        self.assertEqual(self.answers[-1][:3], (TAG, False, False))
+
+    def test_an_unnamed_asker_is_named_in_words(self):
+        owner = self.host()
+        owner.mp_online_heard(self.ask(name=online_list.UNNAMED))
+        question = events(owner, 'online_question')[0]
+        self.assertEqual(question['name'], '')                        # the window says its own words
+        owner.op_online_answer(question['call'], 'accept')
+        self.assertEqual(self.answers, [(TAG, True, False, tr('mp_online_unnamed', 'en'))])
+
+    def test_a_watch_ask_is_answered_alone_in_public_and_refused_on_request(self):
+        with patch.object(services, 'online_pseudonym', return_value='Arthur'):
+            owner = self.host()
+            owner.mp_online_heard(self.ask('watch'))
+            self.assertEqual(self.answers.pop()[1:3], (True, True))
+            owner.publish_choices['public'] = False
+            owner.mp_online_heard(self.ask('watch'))
+            self.assertEqual(self.answers.pop()[1:3], (False, True))
+        self.assertEqual(events(owner, 'online_question'), [])
+
+    def test_a_listed_member_can_be_blocked_from_the_room(self):
+        owner = self.host()
+        owner.op_online_block(6)
+        self.assertNotIn('mp_online_blocked', owner.saved)
+        owner.op_online_block(5)
+        self.assertEqual(owner.saved['mp_online_blocked'], [TAG])
+
+    def test_the_room_is_told_its_probes_and_ping_only_when_published(self):
+        owner = self.host()
+        with patch.object(services, 'online_pseudonym', return_value='Arthur'):
+            owner.op_publish(on=True, public=True, ping='80')
+            worker = owner.mp_controller.worker
+            worker.call.assert_any_call('online_probes', on=True)
+            worker.call.assert_any_call('online_max_ping', ms=80)
+            owner.mp_online.publish.assert_called()
+            owner.publish_left()
+        owner.mp_online.unpublish.assert_called()
+        self.assertFalse(owner.publish_choices['on'], 'the next room starts unpublished')
+
+    def test_signing_in_again_with_the_box_ticked_publishes_again(self):
+        owner = self.host()
+        owner.mp_online.listing = None
+        with patch.object(services, 'online_pseudonym', return_value='Arthur'):
+            owner.publish_draw()
+        owner.mp_online.publish.assert_called_once()
+
+    def test_an_ask_for_a_room_that_left_the_list_is_gone(self):
+        owner = self.host()
+        owner.mp_online.reader.view = SimpleNamespace(rooms=[SimpleNamespace(room='here')])
+        self.assertEqual(owner.op_online_ask('gone', 'play'), {'gone': True})
+        self.assertEqual(owner.op_online_ask('here', 'other'), {'gone': True})
+        self.assertEqual(owner.op_online_ask('here', 'watch'), {})
+        owner.mp_online.ask.assert_called_once()
+
+    def test_the_account_signs_out_after_its_room_is_withdrawn(self):
+        order = []
+        owner = self.host(knowledge_lock=threading.Lock(), player_view=lambda view: {})
+        owner.mp_online.sign_out.side_effect = lambda: order.append('room')
+        with patch('retrorecomp.ui_bridge_online.online.sign_out', side_effect=lambda: order.append('token')):
+            owner.op_sign_out()
+        self.assertEqual(order, ['room', 'token'])
+
+
+if __name__ == '__main__':
+    unittest.main()
