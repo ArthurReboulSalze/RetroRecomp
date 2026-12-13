@@ -23,7 +23,14 @@ A disc whose mark is none of these is refused with the mark. The BIOS is the pla
 `megacd_bios.py` (the values of MAME 0.289), and it must be of the disc's own zone: a disc whose zone has no BIOS given is refused with that sentence. A BIOS of
 another zone is never used in its place, and there is no region bypass: the BIOS itself refuses a console of another zone.
 
-Not in the first version: the RAM cartridge, a Mega Drive cartridge with a disc, CD+G, the light guns and the mouse, 32X discs, changing discs during play.
+Not in the first version: the RAM cartridge, a Mega Drive cartridge with a disc, CD+G, the mouse, 32X discs, changing discs during play.
+
+**Known limits** (13 December 2026).
+
+- A Japanese disc needs a Mega-CD 2 BIOS (2.00 or later); with a first-model Japanese BIOS alone it is refused with that sentence (§4).
+- Corpse Killer plays with pads only: its gun is held back (§4, light guns).
+- A route goes as far as it goes: a game played further meets code no run observed, which the game runs on its counted interpreter, on any of the three processors. On some discs that is most of the instructions until the disc is converted again with what play recorded (§4, F12).
+- Nobody has listened to the sound against a console, no route reaches the end of a game, and the speed has not been measured on a quiet PC.
 
 ## 2. Route
 
@@ -344,11 +351,12 @@ middle value of the three. **No real console was measured and nobody has listene
 | A European and a Japanese disc | three European discs converted; Japanese discs start with a Mega-CD 2 JP BIOS, the first model is a stated limit (above) |
 | Native Z80 | done; one game exported with it (Snatcher, US) |
 | Each sound source compared with MAME; proportions chosen | done; the owner heard the discs played (7 December 2026), no console was measured |
-| Quick states, multiplayer snapshot and digest, six-button pad | done; no match played |
+| Quick states, multiplayer snapshot and digest, six-button pad | done; matches run automatically, none played by people |
 | Speed measured | next, on a quiet PC |
-| Reset keeping the disc's state, light guns, mouse, RAM cartridge, per-game profiles, the features the other machines have | after it |
+| Light guns | done on the discs listed in §4; nobody has aimed with a mouse |
+| Reset keeping the disc's state, mouse, RAM cartridge, per-game profiles | after it |
 | Linux | built and checked on one game under WSL Debian (below); nothing played there, no other distribution |
 
 **The five measures, kept apart.** Native code: measured on the routes above only; a route that goes further meets code no run observed, which is interpreted and counted. CPU fidelity: equality with the same engine's interpreter, not
-exactness; independent vectors to run. Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), an impression only; no route reaches the end of a game. Physical
+exactness; 6,764 independent 68000 vectors with no difference (§4). Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), an impression only; no route reaches the end of a game. Physical
 latency: not measured.

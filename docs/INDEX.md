@@ -165,7 +165,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Sega System 16 and System 18** — [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) (supported: romsets converted, keys, boards, what « supported » means here).
 - **The shared arcade player** — [ARCADE_PLAYER.md](ARCADE_PLAYER.md): the program and the conversion loop of the arcade machines that joined after 1.12.1.
 - **Amstrad CPC** — [AMSTRAD_CPC.md](AMSTRAD_CPC.md) (supported since 1.10.0: CPC 6128 disk games on the 6128's firmware; scope, the firmware, the five measures, the panel, multiplayer, the optimisation plan).
-- **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone and BIOS files identified, nothing converted yet; scope, route, licences, the engine gate).
+- **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone, converted for development only; scope, route, licences, the engine gate, the five measures).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the Teenage Mutant Ninja Turtles family and X-Men, converted for development only; scope, route, comparison with MAME, licences).
 - **Konami GX400 arcade boards** — [KONAMI_GX400.md](KONAMI_GX400.md) (in development, developer only: the nineteen sets in scope convert for development, no installation offers the machine; scope, comparison with MAME, the five measures).
 - **Philips CD-i** — [CDI.md](CDI.md) (supported: CHD or CUE discs with your own player ROM; the pointer on mouse or pad, saves, code translated to C, what is refused and why, the known limits).

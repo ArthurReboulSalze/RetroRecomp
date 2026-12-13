@@ -318,7 +318,7 @@ GX4000; a game on several disks plays its first disk only (no disk swap yet). Ha
 is the owner's play of three games, and physical latency is not measured.
 
 The **Mega-CD** profile (`megacd`) is experimental and in development ([status](MEGACD.md)): it identifies Mega-CD / Sega CD discs of every zone by
-their boot sector and the BIOS files by their hash; only a developer can convert a disc, and no installation lists it.
+their boot sector and the BIOS files by their hash, and converts them with the player's own BIOS of the disc's zone; only a developer can convert a disc, and no installation lists it. A Japanese disc needs a Mega-CD 2 BIOS (2.00 or later).
 
 The **Konami 68000** profile (`konami`) is experimental and in development ([status](KONAMI.md)): it identifies the MAME and FBNeo romsets of the
 Teenage Mutant Ninja Turtles family of boards and of X-Men (63 sets in scope); only a developer can convert them, and no installation lists it.
