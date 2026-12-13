@@ -81,6 +81,28 @@ How much a machine interprets, per game, is on its own page.
 
 **Timing:** the wait states and the cache refill times are placeholders. No SH-2 timing has been measured.
 
+### Two SH-2 that share memory
+
+- **Order.** An access to shared memory is made in the order of its own clock, the first CPU before the second at the same one; the CPU that
+  is ahead waits (`bbacb749`). Only what really leaves the CPU counts: a read that hits the cache is nobody else's business. The result then does not depend on
+  how the two are cut into slices (`tools/s32x_board_selftest.py`: a word that both take without asking).
+- **`TAS.B` holds the bus from its read to its write** (Hardware Manual). Let the other CPU in between and both take the lock: Doom on the 32X stopped for good, while native
+  code and interpreters, which shared the mistake, agreed on every frame. MAME's pictures showed it. The self-test now counts what two CPUs add under one lock.
+- **Not modelled:** the bus itself. An access costs the same whether or not the other CPU is on the bus.
+
+### Waiting is most of the work
+
+On routes of 3,600 frames of three 32X games, 41 to 91 % of the instructions of one SH-2 are waits. They take four forms: a register counted down (`DT` and `BF`, or `TST`, `BF/S` and
+`ADD #-1`), a branch to itself until an interrupt, a loop that reads one shared word until it changes, and the same with a cached word. `e36d3135` jumps them
+with the clocks, counts and reads of the loop run turn by turn:
+
+- a count-down goes straight to the next event, once one whole turn has shown that its code costs nothing more than its instructions;
+- a program that comes back to the same branch with the same registers, has written nothing and has read at most one shared word since, will do the same again: it goes to the next event, or is parked until the other CPU is
+  about to write that word. A turn may be a small loop or a larger one around it: what is compared is the whole turn, never the shape of the code.
+
+Two traps, each kept as a known mistake in `tools/s32x_join_selftest.py`: the other CPU may write the word while the waiting one is ahead of it in time; and, when a slice ends between
+the read and the branch, the word may have changed before the jump.
+
 ## 6. Tests and what they show
 
 **`tools/sh2_chain_selftest.py`** runs random programs side by side: in the interpreter, in the native runs, in both with a device that
@@ -108,9 +130,12 @@ the checks miss one.
 | 9 | a version of the data array is taken without looking at its words | between `30b99cc7` and `b11e0760` |
 | 10 | a version that waited is finished by another | between `30b99cc7` and `b11e0760` |
 | 11 | a DMA unit that waited begins again | between `30b99cc7` and `b11e0760` |
+| 12 | a loop that counts down is jumped one turn too far | `e36d3135` |
+| 13 | the first turn of a loop is taken for a settled one | `e36d3135` |
+| 14 | a jump goes past the next event | `e36d3135` |
 
-Defects 1 to 6 were found by the SH-2 gate on 2 December 2026, the others with the on-chip modules and the cache. A local run saw 11
-of 11 at `b11e0760`; its log is not in the repository.
+Defects 1 to 6 were found by the SH-2 gate on 2 December 2026, 7 to 11 with the on-chip modules and the cache; 12 to 14 were written with the jumped waits, as mistakes the checks must see. A local run saw 14
+of 14 at `e36d3135`; its log is not in the repository.
 
 **The on-chip modules** have directed checks whose answers come from the hardware manual (`native/sh2_chain/sh2_onchip_checks.c`,
 `30b99cc7`, extended in `785c13e6`). They cover:
