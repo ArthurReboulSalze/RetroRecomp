@@ -3,6 +3,8 @@ a kept board, the fresh one and the podium's pictures (board_messages). Shared b
 bridge of the Rust interface (ui_bridge_online.py), which draw them each their own way."""
 from __future__ import annotations
 
+import re
+
 import time
 
 from . import online
@@ -52,6 +54,36 @@ def usable_hole(hole) -> bool:
         return 0.2 <= float(hole) <= 1.0
     except (TypeError, ValueError):
         return False
+
+
+def _numbers(value, count) -> bool:
+    return (isinstance(value, list) and len(value) == count
+            and all(isinstance(one, (int, float)) and not isinstance(one, bool) for one in value))
+
+
+def frame_fit(data) -> dict:
+    """Where a frame item holds the portrait: its `hole`, and, when the site serves one, `fit` = [diameter, x, y] of the
+    portrait's circle in fractions of the frame's side (the diameter already kept within the item's `disc`)."""
+    view = {'hole': data.get('hole')}
+    fit = data.get('fit')
+    if _numbers(fit, 3) and 0.2 <= fit[0] <= 1 and max(abs(fit[1]), abs(fit[2])) <= 0.5:
+        disc = data.get('disc')
+        size = min(fit[0], disc) if isinstance(disc, (int, float)) and 0.2 <= disc <= 1 else fit[0]
+        view['fit'] = [size, fit[1], fit[2]]
+    return view
+
+
+# A shop portrait worn reaches the site's clients under its item's name.
+_SHOP_PORTRAIT = re.compile(r'/avatars/p-([^/?#]+)\.webp(?:[?#]|$)')
+
+
+def portrait_shift(catalog, url):
+    """[x, y] of a shop portrait's `shift` (which point of the picture sits in the circle's middle), or None."""
+    match = _SHOP_PORTRAIT.search(url) if isinstance(url, str) else None
+    item = catalog.get(match[1]) if match and isinstance(catalog, dict) else None
+    data = item.get('data') if isinstance(item, dict) else None
+    shift = data.get('shift') if isinstance(data, dict) else None
+    return shift if _numbers(shift, 2) and max(abs(one) for one in shift) <= 0.1 else None
 
 
 def podium_frames(entries, catalog):
