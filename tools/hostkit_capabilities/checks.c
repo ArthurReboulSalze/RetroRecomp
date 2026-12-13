@@ -355,8 +355,8 @@ static void hub_order_and_lines(const char *machine) {
     fprintf(stderr, "[check] F2 tiles, %s: %d in %d line(s):", machine, tiles, n);
     for (int i = 0; i < n; ++i) fprintf(stderr, " %d", lines[i]);
     fprintf(stderr, "\n");
-    CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("options") == 2);
-    CHECK(machine_tile < 0 || (machine_tile > 2 && (saves < 0 || machine_tile < saves)));
+    CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("fit") == 2 && rrhk_hub_tile_of("options") == 3);
+    CHECK(machine_tile < 0 || (machine_tile > 3 && (saves < 0 || machine_tile < saves)));
     CHECK(restart < 0 || restart == quit - 1);
     CHECK(tiles <= 3 ? n == 1 : n >= 2);
     for (int i = 1; i < n; ++i) CHECK(lines[i] <= lines[0] && lines[0] - lines[i] <= 1);
@@ -1550,9 +1550,9 @@ static void controls_tile_script(void) {
         CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
         CHECK(!strcmp(rrhk_hub_title(), rr_tr("Menu")));
         hub_order_and_lines("the console");
-        CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("options") == 2);
+        CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("fit") == 2 && rrhk_hub_tile_of("options") == 3);
         const int saves = rrhk_hub_tile_of("saves"), restart = rrhk_hub_tile_of("restart"), quit = rrhk_hub_tile_of("quit");
-        CHECK(!rrhk_saves_offered() ? saves < 0 : saves > 2 && saves < restart);
+        CHECK(!rrhk_saves_offered() ? saves < 0 : saves > 3 && saves < restart);
         CHECK(restart == quit - 1);
         int lines[4];
         const int n = rrhk_hub_lines(lines, 4);
@@ -3868,6 +3868,90 @@ static void held_script(void) {
     }
 }
 
+/* D64 (Arthur, 13 December 2026): « Fit the picture ». The tile opens the bar; width and height apart, held at their limits, saved; the
+ * one rectangle follows, about the same centre; « Frame on this screen » takes a letterbox off at once, both values alike, nothing lit
+ * cut, and nothing moves when the picture changes afterwards; a black screen, a title alone on black and a picture with nothing to
+ * gain change nothing; Normal size puts both back; the bar closes to its tile. A wide output (16:9) is asked of the measure itself. */
+static SDL_Rect fit_base;
+static void lit_box(int left, int top, int right, int bottom) {     /* the plain machine's picture: black, lit inside the box */
+    const int w = width(), h = height(), pitch = w;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x)
+        picture[y * pitch + x] = x >= left && x < w - right && y >= top && y < h - bottom ? 0xff4080c0u : 0xff000000u;
+}
+static void fit_to(int selected) { for (int i = 0; i < 6 && rrhk_fit_selected() != selected && rrhk_fit_selected() != 3 && rrhk_fit_selected() != 4; ++i) rrhk_fit_key(SDL_SCANCODE_DOWN); }
+static void fit_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    SDL_Renderer *renderer = SDL_GetRenderer(rrhk_window());
+    const SDL_Rect now = rrhk_game_rect(renderer);
+    const int w = width(), h = height();
+    switch (step++) {
+    case 0: CHECK(ui->fit_w == 100 && ui->fit_h == 100); fit_base = now; hub_to("fit"); key(SDL_SCANCODE_RETURN); break;
+    case 1: CHECK(ui->menu == RRHK_MENU_FIT && rrhk_fit_selected() == 1); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
+    case 2:     /* the width alone, two more: wider about the same centre, saved */
+        CHECK(ui->fit_w == 102 && ui->fit_h == 100 && ini(L"Test3D.Video", L"fit_width") == 102 && ini(L"Test3D.Video", L"fit_height") == -1000);
+        CHECK(now.w == (fit_base.w * 102 + 50) / 100 && now.h == fit_base.h && now.y == fit_base.y);
+        CHECK(abs((2 * now.x + now.w) - (2 * fit_base.x + fit_base.w)) <= 1);
+        key(SDL_SCANCODE_DOWN); button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, true); break;
+    case 3: break;
+    case 4:     /* the height alone, with the pad */
+        button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, false);
+        CHECK(ui->fit_w == 102 && ui->fit_h == 99 && ini(L"Test3D.Video", L"fit_height") == 99);
+        for (int i = 0; i < 80; ++i) rrhk_fit_key(SDL_SCANCODE_LEFT);
+        CHECK(ui->fit_h == RRHK_FIT_MIN && ini(L"Test3D.Video", L"fit_height") == RRHK_FIT_MIN);
+        for (int i = 0; i < 140; ++i) rrhk_fit_key(SDL_SCANCODE_RIGHT);
+        CHECK(ui->fit_h == RRHK_FIT_MAX && ui->fit_w == 102);
+        break;
+    case 5:     /* past the output: drawn all the same, under every filter */
+        CHECK(now.h == (fit_base.h * RRHK_FIT_MAX + 50) / 100);
+        fit_to(3); rrhk_fit_key(SDL_SCANCODE_RIGHT); CHECK(rrhk_fit_selected() == 4);
+        rrhk_fit_key(SDL_SCANCODE_RETURN);
+        CHECK(ui->fit_w == 100 && ui->fit_h == 100 && ini(L"Test3D.Video", L"fit_width") == 100 && ini(L"Test3D.Video", L"fit_height") == 100);
+        rrhk_fit_key(SDL_SCANCODE_LEFT); CHECK(rrhk_fit_selected() == 3);
+        break;
+    case 6: {   /* the measure, in Fit mode, on an output twice as wide as the picture: a letterbox of a quarter (an eighth above and below) */
+        CHECK(SDL_RectEquals(&now, &fit_base));
+        const int mode = ui->fullscreen;
+        ui->fullscreen = 2;
+        const SDL_Point out = {1600, 800};
+        lit_box(0, 0, 0, 0); CHECK(rrhk_fit_measure(out.x, out.y) == 100);                   /* full: nothing to gain */
+        lit_box(0, h / 8, 0, h / 8);
+        const int framed = rrhk_fit_measure(out.x, out.y);
+        CHECK(framed == 100 * h / (h - 2 * (h / 8)));                                        /* the bands gone, no further */
+        lit_box(0, h / 8, 0, h / 4); CHECK(rrhk_fit_measure(out.x, out.y) == framed);         /* uneven: the smaller border rules */
+        lit_box(w / 8, 0, w / 8, 0); CHECK(rrhk_fit_measure(out.x, out.y) == 100);           /* bands at the sides: the height is full already */
+        lit_box(0, h / 8, 0, h / 8); picture[0] = 0xffffffffu;
+        CHECK(rrhk_fit_measure(out.x, out.y) == framed);                                     /* a stray dot */
+        lit_box(w, 0, 0, 0); CHECK(rrhk_fit_measure(out.x, out.y) == 0);                     /* a black screen */
+        lit_box(w * 3 / 8, h * 3 / 8, w * 3 / 8, h * 3 / 8); CHECK(rrhk_fit_measure(out.x, out.y) == 0);   /* a title on black */
+        lit_box(0, h * 23 / 100, 0, h * 23 / 100); CHECK(rrhk_fit_measure(out.x, out.y) >= RRHK_FIT_MAX - 1);   /* the width stops it: 1600 over 1067 */
+        no_picture = true; CHECK(rrhk_fit_measure(out.x, out.y) == 0); no_picture = false;
+        ui->fullscreen = mode;
+        /* the bar's own button, in this window: borders on every side */
+        lit_box(w / 8, h / 8, w / 8, h / 8);
+        key(SDL_SCANCODE_RETURN);
+        break; }
+    case 7:     /* both alike; the picture as large as before, its border outside */
+        CHECK(ui->fit_w == ui->fit_h && ui->fit_w > 100 && ui->fit_w <= 100 * w / (w - 2 * (w / 8)));
+        CHECK(ini(L"Test3D.Video", L"fit_width") == ui->fit_w && ini(L"Test3D.Video", L"fit_height") == ui->fit_w);
+        fprintf(stderr, "[check] framed at %d %%\n", ui->fit_w);
+        fit_base = now; draw_picture();
+        break;
+    case 8: case 9: break;
+    case 10:    /* the game fills its picture again: nothing moves by itself */
+        CHECK(SDL_RectEquals(&now, &fit_base) && ui->menu == RRHK_MENU_FIT);
+        key(SDL_SCANCODE_ESCAPE); break;
+    case 11: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_selected() == rrhk_hub_tile_of("fit")); key(SDL_SCANCODE_F2); break;
+    case 12: CHECK(ui->menu == 0 && SDL_RectEquals(&now, &fit_base)); stop = true; break;
+    default: ui->menu = 0; stop = true; break;
+    }
+}
+/* the next start reads the size back; an unknown value is the normal size */
+static void fit_read_script(void) {
+    if (step++) return;
+    CHECK(rrhk_ui()->fit_w == 150 && rrhk_ui()->fit_h == 100);
+    stop = true;
+}
+
 static void stop_at_once(void) { stop = true; }
 
 /* 3 December 2026: a test run that plays a script of the controls (RETRORECOMP_HOST_TEST_INPUT), and its timing report. */
@@ -4212,6 +4296,14 @@ int main(int argc, char **argv) {
     begin(held_script);              /* 13 December 2026: a held direction repeats */
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step > 100);
+    begin(fit_script);               /* D64: « Fit the picture » */
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step > 12);
+    draw_picture();
+    CHECK(rr_ini_set(L"Test3D.Video", L"fit_width", L"150", rrhk_ui()->ini_file) && rr_ini_set(L"Test3D.Video", L"fit_height", L"9999", rrhk_ui()->ini_file));
+    begin(fit_read_script);
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step == 1 && rr_ini_set(L"Test3D.Video", L"fit_width", L"100", rrhk_ui()->ini_file) && rr_ini_set(L"Test3D.Video", L"fit_height", L"100", rrhk_ui()->ini_file));
     /* the software fallback is said on a real screen, never under the diagnostics' dummy driver */
     CHECK(rrhk_software_fallback("software", "windows") && rrhk_software_fallback("software", "x11"));
     CHECK(!rrhk_software_fallback("software", "dummy") && !rrhk_software_fallback("direct3d11", "windows"));

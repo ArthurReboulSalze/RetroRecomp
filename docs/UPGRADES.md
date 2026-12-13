@@ -229,6 +229,13 @@ and host stamps move; no other machine's.
 The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a
 stamp input of System 32 only, so only its own game stamp moves; no export of System 32 was ever offered, so none needs an upgrade.
 
+## Every machine with the host kit: « Fit the picture » (next release)
+
+A new F2 tile, beside Display: the picture's width and height (50 to 150 %), seen live, for every game of the console or this game
+only. **Frame on this screen** takes off the black borders shown at that moment, without distortion; nothing moves by itself afterwards.
+**Normal size** undoes it. Options and the tiles after it move one place. At 100 % the picture is the same as before. The **host** stamp
+of every machine on the kit moves ([HOST_KIT D64](HOST_KIT.md#d64)). Not in ScummVM games.
+
 ## Every machine with the host kit: a held direction repeats in the menus (next release)
 
 A direction held in a game menu moves once, then repeats after a short delay (Arthur, 13 December 2026): arrow keys, the D-pad and the

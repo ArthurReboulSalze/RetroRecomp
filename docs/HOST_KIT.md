@@ -505,7 +505,7 @@ X68000 too, without asking again**.
   names the selected one and, for a gamepad, the controller that player has. The pages themselves are unchanged in what they
   do (rows, bindings, combinations, the Gamepad row); Left/Right, Tab and the shoulder buttons still turn them. A page opened
   another way (a computer's Ctrl+Alt+O) closes as before; since D31 the pad's Options button (Guide) opens the tiles. **The main
-  page since 7 December 2026** (Arthur, on a NES: five tiles and one under them): **Controls, Display, Options**, the machine's own
+  page since 7 December 2026** (Arthur, on a NES: five tiles and one under them): **Controls, Display, Fit the picture** (D64), **Options**, the machine's own
   pages (its DIP switches), **Saves** (D60), a match's tiles (Chat, Pass, Give, Sharing), **Restart, Quit**; F2 opens on Controls;
   the lines balanced and centred: one line up to three tiles, else as few lines of at most five as hold them, at least two, the
   first ones as full as the tiles allow (6: 3 + 3, 4: 2 + 2, 5: 3 + 2, 7: 4 + 3, 8: 4 + 4); past two lines the tiles scroll (D31).
@@ -1705,6 +1705,22 @@ X68000 too, without asking again**.
   kept as it is) and `window_shape_script` (16:9 read back at the opening: 854 x 480, 2x; back to 4:3: 640 x 480, the same 2x), the
   picture filling the window each time; then another screen (back to the nearest multiple), 1x under a larger minimum, twice
   the step (a 3x window to 1x of the doubled picture). The scaled screens and the held button are not reached by the self-test.
+* <a id="d64"></a>**D64 — « Fit the picture »: the player's own size, and framing on request** (Arthur, 13 December 2026: « auto fit »
+  and « manual fit »; after the trial: no automatic mode, an action « Cadrer sur l'écran actuel », a bar at the bottom with the game
+  behind it). An F2 tile beside Display opens the bar, live over the game:
+  * **Width** and **Height**, apart, 50 to 150 % of the place the display mode gives the picture (100: unchanged), one per cent a
+    press, repeating while held (D57). `[<Console>.Video] fit_width` and `fit_height`, saved as they change; an unknown value is 100.
+    One value for every game of the console, or this game's own: the bar's « Settings » row is D36's switch, for all its settings;
+  * **Frame on this screen** measures the black borders of the picture shown now, once (`rrhk_fit_measure`, on the machine's own
+    pixels), and sets both values alike: no distortion. The smaller border of each axis counts for both its sides, so nothing lit is
+    cut, and the picture never passes the screen. Nothing to gain, a black screen or a title alone on black: it says so and changes
+    nothing. **Nothing moves by itself afterwards.** An automatic mode was tried on six games and left out: borders change during a
+    game (Perfect Dark's title would have cut 192 of the 227 pictures after it; PlayStation games go from full screen to bands);
+  * **Normal size** puts both back to 100 %.
+  The size is applied in `rrhk_game_rect` alone, so the drawing, the looks, the reticle, the mouse, the guns and F10 follow; what
+  passes the screen is clipped (a look's screen mask and the Direct3D scissor too, and a camera gun keeps its black margin, D41). The
+  window's own size (D63) and the whole-pixel rule are those of 100 %: another size is no longer whole pixels. ScummVM has its own
+  window and not this setting. **Proof:** the capabilities self-test, `fit_script` and `fit_read_script`.
 * <a id="d62"></a>**D62 — The reticle, the same size on every screen** (Arthur, 7 December 2026, Shooting Gallery: « tiny »; « the same size on screen on every machine
   that has a gun, whatever its resolution »; « from 3 pixels long, 2 wide »). `rrhk_reticle_size` (`rrhk_pointer.c`): the arms are a share of the height the picture is
   shown at, 7.4 thousandths a step of the gun page's Size row (its default 3: 2.2 %, 24 screen pixels on a 1080-line picture; 1 is 8, 12 is 96), never the machine's

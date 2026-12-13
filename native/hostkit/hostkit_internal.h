@@ -419,6 +419,14 @@ void rrhk_saves_key(SDL_Scancode key);   /* Left/Right: a slot or a button; Up/D
                                           * button; S: save in the slot */
 void rrhk_saves_draw(SDL_Renderer *renderer);
 
+/* D64, « Fit the picture »: the size (rrhk_input.c), the measure of the black borders (rrhk_video.c), the page (rrhk_fit.inc) */
+bool rrhk_fit_set(int width, int height);   /* clamped and saved; false: the settings could not be written */
+int rrhk_fit_measure(int out_w, int out_h);  /* the size that drops the black borders, 100 to 150; 0: nothing to frame */
+void rrhk_fit_open(void);                    /* from the F2 tile */
+bool rrhk_fit_key(SDL_Scancode key);         /* true: the « Settings » row was pressed */
+void rrhk_fit_draw(SDL_Renderer *renderer);
+int rrhk_fit_selected(void);                 /* 0 settings, 1 width, 2 height, 3 frame, 4 reset (the self-tests) */
+
 /* menu.c */
 int rrhk_page_rows(void);
 bool rrhk_device_row(void);          /* the selected row is the Gamepad row of a gamepad page */

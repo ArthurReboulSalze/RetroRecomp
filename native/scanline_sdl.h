@@ -195,6 +195,14 @@ static bool rr_look_lcd(SDL_Renderer *renderer, RrLook *look, SDL_Texture *textu
     return true;
 }
 
+/* A look's screen mask (out_w x out_h) over the picture's rectangle. A picture larger than the screen (D64) is clipped first: SDL
+ * clips a source rectangle to its texture and would stretch what is left over the whole destination. */
+static void rr_look_mask_copy(SDL_Renderer *renderer, SDL_Texture *mask, const SDL_Rect *dst, int out_w, int out_h) {
+    const SDL_Rect whole = {0, 0, out_w, out_h};
+    SDL_Rect seen;
+    if (SDL_IntersectRect(dst, &whole, &seen)) SDL_RenderCopy(renderer, mask, &seen, &seen);
+}
+
 /* Draw the picture (source of texture) into dst with a look. lines: the console's lines in the picture (beams); style: the CRT
  * style (rr_crt_styles) for a CRT look, the panel (rr_lcd_panels) for the real screen; software: SDL's software renderer.
  * false: the look could not be drawn (no texture, a size the LCD does not fit): the caller draws the picture plain. */
@@ -230,7 +238,7 @@ static bool rr_look_draw(SDL_Renderer *renderer, RrLook *look, SDL_Texture *text
         SDL_RenderCopy(renderer, texture, source, dst);
         rr_look_boost(renderer, texture, source, dst, style->boost);
         SDL_RenderCopy(renderer, look->beams, NULL, dst);
-        SDL_RenderCopy(renderer, look->mask, dst, dst);
+        rr_look_mask_copy(renderer, look->mask, dst, out_w, out_h);
         return true;
     }
     const int frame_key = kind * RR_CRT_STYLES + style_key;
@@ -283,7 +291,7 @@ static bool rr_look_draw(SDL_Renderer *renderer, RrLook *look, SDL_Texture *text
     SDL_SetTextureScaleMode(b, SDL_ScaleModeLinear);
     if (kind == RR_LOOK_CRT_CURVED) rr_look_curve(renderer, b, dst, style);
     else SDL_RenderCopy(renderer, b, NULL, dst);
-    SDL_RenderCopy(renderer, look->mask, dst, dst);
+    rr_look_mask_copy(renderer, look->mask, dst, out_w, out_h);
     return true;
 }
 #endif

@@ -486,6 +486,12 @@ void rrhk_border_draw(SDL_Renderer *renderer) {
     const int t = border_part(border_sizes[rrhk.border].border, h), c = rrhk.border_color;
     const SDL_Rect sides[4] = {{0, 0, w, t}, {0, h - t, w, t}, {0, t, t, h - 2 * t}, {w - t, t, t, h - 2 * t}};
     SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE);
+    if (rrhk.fit_w > 100 || rrhk.fit_h > 100) {       /* D64: a picture made larger leaves the black between it and the border */
+        const int room = rrhk_border_room(h);
+        const SDL_Rect gaps[4] = {{0, 0, w, room}, {0, h - room, w, room}, {0, room, room, h - 2 * room}, {w - room, room, room, h - 2 * room}};
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderFillRects(renderer, gaps, 4);
+    }
     SDL_SetRenderDrawColor(renderer, border_colors[c].r, border_colors[c].g, border_colors[c].b, 255);
     SDL_RenderFillRects(renderer, sides, 4);
 }

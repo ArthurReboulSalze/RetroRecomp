@@ -364,6 +364,7 @@ void rrhk_load_bindings(void) {
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
     rrhk.fullscreen_last = 1;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
+    rrhk.fit_w = rrhk.fit_h = 100;
     wheel_load_actions();
     if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
     rr_display_load(rrhk.read_file, rrhk.video_section, &rrhk.filter, &rrhk.fullscreen);
@@ -374,6 +375,10 @@ void rrhk_load_bindings(void) {
         rrhk.lcd_style = lcd >= 0 && lcd < RR_LCD_STYLES ? lcd : RR_LCD_REAL;
         const int picture = rr_ini_int(rrhk.video_section, L"crt_picture", RRHK_CRT_PICTURE_INTERNAL, rrhk.read_file);
         rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
+        const int width = rr_ini_int(rrhk.video_section, L"fit_width", 100, rrhk.read_file);      /* D64 */
+        const int height = rr_ini_int(rrhk.video_section, L"fit_height", 100, rrhk.read_file);
+        rrhk.fit_w = width >= RRHK_FIT_MIN && width <= RRHK_FIT_MAX ? width : 100;
+        rrhk.fit_h = height >= RRHK_FIT_MIN && height <= RRHK_FIT_MAX ? height : 100;
     }
     if (m->settings_loaded) m->settings_loaded(&rrhk);
     /* The stretched mode (1.7.4) is only ever written in the kit's key: a machine that reads its former keys in settings_loaded
@@ -1183,6 +1188,16 @@ void rrhk_crt_picture_next(int step) {
     rrhk_notice(rrhk_crt_picture_name(rrhk.crt_picture), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_picture", rrhk.crt_picture))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+/* D64: the picture's size, both values clamped and saved where the other display settings are. */
+bool rrhk_fit_set(int width, int height) {
+    const int wide = rrhk.fit_w, tall = rrhk.fit_h;
+    rrhk.fit_w = SDL_max(RRHK_FIT_MIN, SDL_min(RRHK_FIT_MAX, width));
+    rrhk.fit_h = SDL_max(RRHK_FIT_MIN, SDL_min(RRHK_FIT_MAX, height));
+    if (rrhk.fit_w == wide && rrhk.fit_h == tall) return true;       /* held at a limit: nothing to write */
+    return rrhk_write_ready() &&
+           (rrhk.fit_w == wide || rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"fit_width", rrhk.fit_w)) &&
+           (rrhk.fit_h == tall || rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"fit_height", rrhk.fit_h));
 }
 
 /* The filters a machine offers. The LCD look is a handheld's. xBR and Scale2x are pixel-art filters: a machine with a graphics
