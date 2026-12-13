@@ -725,8 +725,8 @@ class GameModuleTests(unittest.TestCase):
     def test_it_is_a_game_module_every_console_stamp_hashes(self):
         self.assertNotIn('path_profiles', compilation_inputs.INTERFACE_MODULES)
         for system in sorted(compilation_inputs.SYSTEMS):
-            names = {name for name, _ in compilation_inputs._module_inputs(system)}
-            self.assertIn('retrorecomp.path_profiles', names, system)
+            for unit, rows in compilation_inputs.per_unit(compilation_inputs._module_inputs, system).items():
+                self.assertIn('retrorecomp.path_profiles', {name for name, _ in rows}, (system, unit))
             self.assertEqual(compilation_inputs.role('retrorecomp.path_profiles'), 'game')
 
     def test_the_sharing_lists_and_key_patterns_follow_one_list(self):

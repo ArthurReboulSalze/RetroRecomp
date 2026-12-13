@@ -184,6 +184,9 @@ nothing is left to the interpreter otherwise: the rule of the copied pages was o
 interpreted. One game was played in a window on SDL's offscreen driver, with keys pressed by a program, and closed normally: 1,538 places. The next conversion took them in, and the same play left 23,117 and 33,042. Its trace is the
 same before, after, and against the fresh reference. No person played it.
 
+On 13 December 2026 the owner played `gradius` for a while, the record of F12 on as it is by default: it named five places of one small routine of the sound program in RAM that no route had reached. The next conversion took them in (the routes'
+pictures, sound and counts unchanged). `salamand` left no record: nothing of it was interpreted in his play.
+
 ## 5. Known limits
 
 * Hyper Crash is for the WEC Le Mans 24 cabinet, the default of its switch: the two Konami GT cabinets of the same switch have a dial and a button that this machine does not give. Its play route also parts from MAME after 18 seconds (section 3).

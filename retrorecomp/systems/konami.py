@@ -36,9 +36,8 @@ class KonamiProfile(SystemProfile):
     host_adapter = 'adapters/rrhk_arcade.c'
     scan_budget = 'cps1'        # scan_levels.cps1_budget
     feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
-    # The per-game generated files of the simulation identity: the translated steps and the set's board description. The list is
-    # settled with the shared pieces that write the steps (docs/KONAMI.md, section 2).
-    simulation_sources = (SimulationSource('native/steps/*.c'), SimulationSource('native/board/board.txt'))
+    # The per-game generated files of the simulation identity: the translated steps of both processors (m68000_boards, z80_boards). The ROMs are in it by the set's own hash.
+    simulation_sources = (SimulationSource('native/cpu*/steps/*.c'), SimulationSource('native/z80cpu*/z80_steps.inc'))
     # The sources of a game: the 68000 program as the CPU addresses it and the sound program. The work RAM is at a different address on each board, and this module is in
     # the stamp of every family: the window is the whole space above the smallest program, so that a new board has nothing to change here.
     path_spec = PathSpec(order=26, sections=(('m68k', 'konami'), ('z80', 'konami-sound')),

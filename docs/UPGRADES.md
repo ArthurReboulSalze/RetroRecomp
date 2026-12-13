@@ -1057,6 +1057,7 @@ Both machines are in development, for developers only: no player has a game of t
 
 - **What moves:** the **game** stamps of every Konami 68000 set (`konami_board.c`: Run and Gun's level, four times MAME's; its page of switches; the path profile covers its memories) and of every GX400 set
   (`ym_opl.cpp`/`.h`: the YM3812's timers run on the chip's clock, so the music of Kitten Kaboodle and City Bomber keeps its tempo; a held direction turns Hyper Crash's wheel as on the Sega cabinets).
+  Both profiles: the multiplayer identity reads the generated steps where they are (no converted game had one).
   No other machine's stamp moves: `ym_opl` belongs to the GX400 alone.
 - **Quick states** made before are refused cleanly on every set of both machines, as after any change of their board's sources.
 

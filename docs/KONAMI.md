@@ -235,7 +235,7 @@ and the DIP page are right, real key events changed the Difficulty, and the valu
 
 In WSL (Debian 13), 3 December 2026, from `bb17f9ad` as on Windows: the nine sets of the table convert at the extended level with nothing interpreted on their routes. The traces of their delivered executables (processors, memories, picture and
 sound of every frame of the three routes: 3,600, 3,600 and 18,000) are equal to those of the Windows ones, 27 of 27, line ends apart: the routes of the table above, the corrected long routes included. The chips' 89 checks and the saves' 23 pass there too.
-Run and Gun the same way on 6 December 2026, from `44acde89`, `rungun` read in place from the Windows disk: converted with nothing interpreted, and the traces of its three routes equal to the Windows ones, 3 of 3; again on 13 December, from `spec/konami-exit`, with its new level, 3 of 3.
+Run and Gun the same way on 6 December 2026, from `44acde89`, `rungun` read in place from the Windows disk: converted with nothing interpreted, and the traces of its three routes equal to the Windows ones, 3 of 3; again on 13 December, from `spec/konami-exit`, with its new level, 3 of 3. After the cut into families (section 8), the same day: `xmen`, `tmnt` and `ssriders` converted there too, 9 traces of 9 equal to the Windows ones.
 No window was opened: the display and the sound device are SDL's dummy drivers.
 
 ### 5.2 Matches on one PC
@@ -252,7 +252,8 @@ No window was opened: the display and the sound device are SDL's dummy drivers.
 | `xmen` | 4 | 2,400 | none simulated, delay tier | nothing |
 | `xmen` | 4 | 2,400 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
 
-The profile declares a session of four seats on this evidence; the machine is experimental and for developers only, so no player's room offers it. `rungun` is of 13 December 2026, two of its four seats playing as its switch has it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
+Until 13 December 2026 a game converted by the window had no multiplayer identity (the profile named a folder nobody writes), so a room would have refused it: found by a conversion through the player's own command, corrected for this machine and the
+GX400, with a test. These runs do not go through a room. The profile declares a session of four seats on this evidence; the machine is experimental and for developers only, so no player's room offers it. `rungun` is of 13 December 2026, two of its four seats playing as its switch has it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
 and the other sets.
 
 ### 5.3 What a play teaches (F12)
@@ -313,4 +314,4 @@ The trunk names no family (a test says so). The boards refused today have a unit
 
 The cut of 13 December 2026 moved code and changed nothing else: on `tmnt`, `ssriders`, `tmnt2`, `xmen` and `rungun`, the three routes of 3,600, 3,600 and 18,000 frames, every picture and every sound sample is the one of the games built before it, and so are the
 counts of instructions. The quick states keep the chips of the board alone, in another order, so their hashes are not the old ones: a witness, the sources of before with the same fields hashed in the new order beside its own, gives the old hashes and, frame by
-frame, those of the new code.
+frame, those of the new code. The five other boards (`mia`, `punkshot`, `lgtnfght`, `blswhstl`, `thndrx2`) convert with the counts of section 5.
