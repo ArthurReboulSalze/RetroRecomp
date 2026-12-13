@@ -449,15 +449,19 @@ static std::vector<uint8_t> boot_rom() {
         0x13FC, 0x00FF, 0x00BF, 0xD100,          // move.b #$ff,$bfd100 (CIA-B PRB: no drive selected, motor off)
         0x13FC, 0x00C0, 0x00BF, 0xD200,          // move.b #$c0,$bfd200 (CIA-B DDRA)
         0x13FC, 0x00FF, 0x00BF, 0xD300,          // move.b #$ff,$bfd300 (CIA-B DDRB)
-        // The two event counters (CIA-A's counts the frames, CIA-B's the lines) run, as the system leaves them: a counter is stopped
-        // by a reset until its low byte is written, and a Kickstart has written both long before a slave starts. Sierra Soccer
-        // waits for CIA-A's and starts neither (13 December 2026). They start at 0 here, the same on every run.
+        // The two event counters (CIA-A's counts the frames, CIA-B's the lines) start at 0 and run, as WHDLoad's autodoc says (the
+        // "event" row of its table): a reset stops a counter until its low byte is written. Sierra Soccer waits for CIA-A's and
+        // starts neither (13 December 2026).
         0x13FC, 0x0000, 0x00BF, 0xEA01,          // move.b #$0,$bfea01 (CIA-A, bits 16 to 23: the counter stops)
         0x13FC, 0x0000, 0x00BF, 0xE901,          // move.b #$0,$bfe901 (bits 8 to 15)
         0x13FC, 0x0000, 0x00BF, 0xE801,          // move.b #$0,$bfe801 (bits 0 to 7: the counter runs)
         0x13FC, 0x0000, 0x00BF, 0xDA00,          // move.b #$0,$bfda00 (CIA-B, the same)
         0x13FC, 0x0000, 0x00BF, 0xD900,          // move.b #$0,$bfd900 (bits 8 to 15)
         0x13FC, 0x0000, 0x00BF, 0xD800,          // move.b #$0,$bfd800 (bits 0 to 7)
+        // The Blitter's word masks, open as a Kickstart leaves them after its own copies (WHDLoad's autodoc gives no value, but says
+        // the system changes them). Hammer Boy copies its screens with the Blitter and never sets them: with 0 it copies nothing.
+        0x33FC, 0xFFFF, 0x00DF, 0xF044,          // move.w #$ffff,$dff044 (BLTAFWM)
+        0x33FC, 0xFFFF, 0x00DF, 0xF046,          // move.w #$ffff,$dff046 (BLTALWM)
         0x60FE};                                 // bra.s *
     auto put = [&](size_t at, const uint16_t *w, size_t n) {
         for (size_t i = 0; i < n; i++) { rom[at + 2 * i] = (uint8_t)(w[i] >> 8); rom[at + 2 * i + 1] = (uint8_t)w[i]; }
