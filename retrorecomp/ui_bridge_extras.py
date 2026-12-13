@@ -664,8 +664,8 @@ class ExtrasServices:
     @background
     def op_firmware_use(self, ticked, chosen=None, copy=False):
         """{option: path} for the ticked lines of the last review (`chosen`: the candidate picked per option). With `copy`
-        the files are copied into the converter's BIOS folder (firmware_store) and the paths name the copies; `failed` names
-        the options left on the original file."""
+        the files are copied into the converter's BIOS folder (firmware_store) and the paths name the copies; `failed`, when
+        there is one, names the options left on the original file."""
         from .firmware_search import to_apply
         chosen = {option: int(index) for option, index in (chosen or {}).items()}
         values = to_apply(self.firmware_lines, dict(ticked), chosen)
@@ -675,7 +675,7 @@ class ExtrasServices:
             values, failed = copy_into(values)
             for option, error in failed:
                 self.log(f'{option}: {error}')
-        return {'values': values, 'failed': [option for option, _ in failed]}
+        return {'values': values, **({'failed': [option for option, _ in failed]} if failed else {})}
 
     def firmware_line_name(self, machines, label):
         """« Neo Geo · Neo Geo BIOS archive »: the machines, then the option; the option alone when it already names one."""
