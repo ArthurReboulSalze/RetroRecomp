@@ -1,3 +1,135 @@
+# RetroRecomp v1.15.0 — Seven new machines, a new window, saves with pictures, and games that convert again without their ROM
+
+**Convert your games once more.** Every game has to be converted again, once, whatever the machine. On many machines the converter takes the
+original back from the game itself, so you don't have to look for it ([the list](#convert-a-game-again-without-its-original)). Your saves, settings and
+covers stay where they are.
+
+### Seven new machines, each with multiplayer
+
+- **Philips CD-i** ([CDI.md](CDI.md)): discs as a CHD, or a CUE sheet with its BIN files, with your own player ROM (CD-i 220 F2 or CD-i 200). The disc is
+  compressed inside the game. Not converted: discs that need the Digital Video cartridge, CD-i Ready, Video CD and plain ISO dumps.
+- **Sega System 16 and System 18** ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md)): 119 romsets of the System 16A, 16B and 18, encrypted ones included. Laser Ghost takes
+  up to three guns.
+- **Sega System 24** ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)): 26 romsets, the floppy-disk games included (Hot Rod, Bonanza Bros., Gain Ground).
+- **Sega System 32** ([SYSTEM32.md](SYSTEM32.md)): the single-board games, on a NEC V60 translated to native code. Not converted: Air Rescue, F1 Exhaust Note
+  and the Multi 32 games.
+- **Sega X Board** ([SEGA_XBOARD.md](SEGA_XBOARD.md)): 23 romsets, among them After Burner II, Super Monaco GP, Thunder Blade and Line of Fire.
+- **Sega Y Board** ([SEGA_YBOARD.md](SEGA_YBOARD.md)): 20 romsets, among them Power Drift, Galaxy Force 2, G-LOC and Rail Chase.
+- **What you need:** MAME romset ZIPs for the boards (FBNeo's on the System 16, 18, X Board and Y Board), no firmware. An encrypted board needs its key file, which is
+  part of the romset.
+- **What was checked:** the maintainer played a few games of each machine and accepted it. The boards were compared with MAME 0.289, an emulator, never
+  with a real board. Their matches ran on one PC only, not yet between two PCs. Each page says what is left out.
+
+### A new window
+
+popcar2 rewrote the converter's window in Rust. It opens faster and stays responsive while games convert. Your settings, your games and your account are
+read where they were, and the download is still one file.
+
+- **ROM folders:** choose one root folder and, if you like, the way your front-end names its folders (Batocera, Recalbox, RetroPie, ES-DE, EmuDeck, RetroBat). The
+  converter then adds a machine's games in one click and finds a missing ROM by itself ([INSTALLING.md](INSTALLING.md#rom-folders)).
+- **Pause** the running conversions and go on later. A game that fails no longer stops the line, and you can add games while one converts.
+- **Hacks and translations:** right-click a game and apply your own patch (IPS, UPS, BPS, PPF, xdelta). The ROM is only read; the patched copy becomes a game of
+  its own.
+- **The log** can be selected, copied and hidden, and every conversion keeps its own.
+- **Covers:** readable titles, a search by the title you type, and your machine's icon for a game with no cover.
+- **The front-end** has « All machines » and, for light-gun games, « Shoot ». It opens where you left it.
+- **The shared base of paths** stays in one file: about 210 MB on the disk instead of 1 GB. A download that is cut goes on where it stopped.
+
+### Convert a game again without its original
+
+When the ROM or the disc is no longer on your PC, the converter takes it back from the converted game. It is used only when its digest proves it is the same file.
+
+- **From your 1.12.1 games:** Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Game Boy Color, NES, Mega Drive, Super Nintendo, Game Boy Advance,
+  Nintendo 64, PC Engine, MSX cartridges, PlayStation and Atari ST.
+- **From this version on:** the Amiga too. This once, it still asks for the WHDLoad archive.
+- **Still needs the file:** the arcade boards, the Neo Geo and the ZX Spectrum.
+<!-- TO COMPLETE, spec/reconvert-no-rom-3: PC Engine CD, Philips CD-i, MSX disks, Amstrad CPC, Sharp X68000 -->
+
+A PlayStation disc needs its own size free on the disk during the conversion. A BIOS, a TOS or a Kickstart still comes from your own files. This was checked on
+games converted on Windows; on a game converted on Linux it has not been tried yet.
+
+### In the game
+
+- **Saves with pictures:** F2 › Saves shows ten slots and the quick save, each with the picture of the moment, with undo and redo. Made by popcar2. Not on the Master
+  System and the Game Gear, which keep F8 and F9.
+- **Rewind:** hold Backspace to go back, up to a minute. Off by default, and never further than the game's own last save. On the NES, the Super Nintendo, the Mega
+  Drive, the PC Engine, the CPS-1 and the CPS-2.
+- **Clearer menus:** smaller, with all the options in one list, and an F1 page that lists your keys in order. A direction you hold repeats.
+- **Real full screen:** an option that puts the screen at the game's own rate, 50 Hz for a PAL game, when the screen offers it.
+- **Looks:** a lighter CRT style, light scanlines, and a soft LCD screen for the handhelds.
+- **F10** takes a screenshot as you see it, and Alt+Enter switches to full screen.
+- **« Shared / This game »** at the top of the options: settings for one game only, without leaving it.
+- **Computers:** F1 to F10 now go to the game, and the shortcuts of Retro-Recomp move under Ctrl. F12 opens the menu too. A pad's button can press a key of the
+  machine's keyboard.
+- **Precision mode** turns our speed shortcuts off, on the NES, the Game Boy, the Game Boy Color, the Super Nintendo and the Mega Drive. The picture and the sound were
+  the same with and without it in our checks.
+
+### Light guns, wheels and pads
+
+- **Steering wheels and pedals** have their own page in F2. A pad's triggers are the pedals of a racing cabinet.
+- **Real light guns** that point like a mouse, with the white border a camera gun needs. Two guns aim separately.
+- **Aim with a PlayStation pad:** its gyro or its touchpad aims a gun and moves the mouse of the computers and the CD-i.
+- **More PlayStation gun games:** 87 editions known instead of 41, among them Die Hard Trilogy 2 with its gun in port 2. Most of the new ones were not tried on a disc.
+- The arcade gun games start calibrated, and a turn of the mouse wheel reloads.
+
+### Multiplayer
+
+- **Online games:** publish your room, and players find it in the converter. You accept who enters. Publishing is off by default, and your address stays hidden unless you
+  choose « Public ».
+- **Nearby:** the PCs of your home that choose to be visible appear by themselves, and one call starts the game.
+- **Join or watch a match that runs,** on fifteen machines ([MULTIPLAYER.md](MULTIPLAYER.md#hosting-and-joining)).
+- **When two games differ, the room says why** (« Video standard: PAL here, NTSC on the host ») and converts yours again in one click.
+- Every PC needs version 1.15.0.
+
+### The other machines
+
+- **Super Nintendo:** MSU-1 music with your own pack. Games that stopped now convert (Battle Grand Prix, the Batman: Revenge of the Joker prototype).
+- **Amiga:** archives that hold several games, Kickstart 1.2 installs, CD32 installs with the seven-button pad, and many archives that were refused by mistake.
+- **MSX2+:** SD Snatcher, with its sound cartridge.
+- **Nintendo 64:** the C buttons, L and R reach the game again (they had not since 1.7.6). CPU speed ×2 or ×4 as an option. PAL games that time themselves keep the right time.
+- **Neo Geo:** Street Hoop and Blazing Star keep their sound in enhanced mode. The Test button opens the system menu.
+- **Mega Drive:** NBA Jam and the other cartridges of its kind save again. Rolling Thunder 2 shows its status bar.
+- **CPS-1:** Forgotten Worlds, Pang! 3 and the CPS Changer cartridges convert, as experimental games that nobody has played yet.
+- **Smaller games:** NES games are two to five times smaller (four measured), and Super Nintendo ones shrink too. That is popcar2's work again, on three machines.
+
+### Formats
+
+- A disc kept as a ZIP with its CUE and BIN files, for the PlayStation, the PC Engine CD and the CD-i.
+- `.m3u` playlists for the PlayStation, `.szx` and `.tzx` for the ZX Spectrum, a Nintendo 64 cartridge in a ZIP, `.swc`, `.lzh`, `.di1` and `.di2`.
+- A format we don't read is now named with the reason, in your language ([FORMATS.md](FORMATS.md)).
+
+### Fixed from your reports
+
+Thank you for the reports: about 140 of them led to a fix or a clearer message.
+
+- **Master System and Game Gear:** 22 good games were refused as frozen.
+- **Amiga:** 40 archives were refused by mistake, and two more packers are read.
+- **PC Engine CD:** nine discs stopped because our drive refused what they asked. Two were checked again; the others share the cause.
+- **Amstrad CPC:** start programs that were not found.
+- **Nintendo 64:** Banjo-Kazooie, Blast Corps, Donkey Kong 64 and Wetrix convert.
+- **Mega Drive:** Zombies Ate My Neighbors answers the pad.
+- **NES:** the two WWF cartridges convert.
+- **Clearer refusals:** a SuperGrafx game, a data disk or a wrong dump is said so at once.
+
+What still fails is in [the list](KNOWN_FAILURES.md#the-list).
+
+### Adventure games on Linux
+
+On Linux, versions 1.11.0 to 1.12.1 could not convert a single adventure game. One of our own ScummVM patches had Windows line ends, and the build stopped there. It
+is fixed, and a test now watches for it. Sorry about that.
+
+### Your exports and quick states
+
+- **Every game is converted once more, in full.** What it had already learned is kept and used ([UPGRADES.md](UPGRADES.md#exports-of-1121-in-1150)).
+- **Kept:** cartridge saves, memory cards, the disks games write to, settings, covers.
+- **Quick states** (F8) of an older version may be refused. Save inside the game before you convert it again.
+- A game you don't convert again keeps working as it was.
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still
+counted and shown per CPU and per device.
+
+---
+
 # RetroRecomp v1.12.1 — Big batches: clear progress while the shared paths load, and a fraction of the memory
 
 ### Big batches
