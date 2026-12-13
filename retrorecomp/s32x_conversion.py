@@ -224,7 +224,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .delivery_evidence import deliver_packed, replay_packed, replay_routes
     from .library import entry_lock
     from .paths import ROOT, games_directory
-    from .s32x import read_32x_rom
+    from .s32x import read_32x_rom, save_memory
     from .toolchain import describe as toolchain_description
     started = time.perf_counter()
     rom = read_32x_rom(Path(path))
@@ -318,9 +318,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         emit(f'Warning: {words}. To be looked at.')
     covered = all(not row[key] for row in rows for key in ('interpreted_opcodes', 'sub_interpreted_opcodes', 'sub2_interpreted_opcodes', 'audio_interpreted_opcodes'))
     from .console16 import REPOSITORIES, md_controls, md_multitap
-    from .megadrive_sram import layout
     from .sh2_core import REVISION as SH2_REVISION
-    memory = layout(rom)
+    memory = save_memory(rom)
     report = {**base_report(rom, level, rows), 'converted': True, 'native_coverage': covered, 'route_warnings': warnings, 'passes': history, 'game_states': quick_state, 'rollback_snapshot': rollback,
               'compiler': {'engine': REPOSITORIES['md'][0], 'engine_revision': REPOSITORIES['md'][1], 'license': 'PolyForm Noncommercial 1.0.0', 'sh2_core_revision': SH2_REVISION,
                            'native_cpu': 'guarded code of the four processors, made from observed runs', **{key: analysis[key] for key in ('translated_instructions', 'guarded_ram_variants')},

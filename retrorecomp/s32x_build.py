@@ -20,13 +20,14 @@ from . import console16, guns16, megadrive, megadrive_codegen, megadrive_multita
 from .cartridge16 import Cartridge16
 from .conversion_common import export_identity_marker, write_if_changed
 from .core import ASSETS, ConversionError, executable_name, run, toolchain
-from .megadrive_rom import megadrive_regions
 from .platforms import build_executable, build_jobs, cmake_target_args, target_id
+from .s32x import regions, save_memory
 
 BOARD = ('s32x_board.c', 's32x_board.h', 's32x_md.c', 's32x_md.h')
 CHAIN = ('sh2_runtime.c', 'sh2_runtime.h', 'sh2_onchip.c', 'sh2_native_ops.h')
 ENTRY = 0x3F0                           # the 68000 starts behind the module header on every cartridge read
 BUILD_TIMEOUT = 3600
+EEPROM_KINDS, EEPROM_WIRINGS = {'X24C02': 2, '24C04': 3}, {'acclaim_32m': 3}     # the Mega Drive half's numbers (native/md_cart.inc)
 STATE_SYSTEM = 17                       # this machine's number in a quick state's envelope (1 to 16: the others)
 ENGINE_NOTICES = (('ymfm', 'LICENSE'), ('superzazu', 'LICENSE'), ('clowncommon', 'LICENCE.txt'), ('minicoro', 'LICENSE'))
 
@@ -56,13 +57,15 @@ def _by_place(rom: Cartridge16) -> Cartridge16:
 
 def _specification(project: Path, rom: Cartridge16, title: str, standard: str) -> None:
     """`retro_md_game.h`, the Mega Drive half's settings. The interrupt vectors are read on the bus as the machine runs: the two here are used by no path."""
-    regions = megadrive_regions(rom.data) or (4 if standard == 'ntsc' else 8)
+    places = regions(rom.data) or (4 if standard == 'ntsc' else 8)
+    memory = save_memory(rom)
+    chip, wiring = EEPROM_KINDS.get(memory.get('chip'), 0), EEPROM_WIRINGS.get(memory.get('wiring'), 0)
     lines = ['/* Generated from this exact cartridge, never from another game. */', f'#define RR_MD_TITLE {json.dumps(title, ensure_ascii=True)}',
              f'#define RR_MD_KEY "s32x-{rom.sha256}"', f'#define RR_MD_ROM_BYTES {len(rom.data)}u', f'#define RR_MD_CRC32 0x{rom.crc32:08x}u',
              f'#define RR_MD_ENTRY 0x{ENTRY:06x}u', f'#define RR_MD_VBLANK 0x{ENTRY:06x}u', f'#define RR_MD_HBLANK 0x{ENTRY:06x}u', '#define RR_MD_SONIC 0',
-             '#define RR_MD_SEGA_MAPPER 0', '#define RR_MD_EEPROM_KIND 0', '#define RR_MD_EEPROM_WIRING 0', '#define RR_MD_STEP_AOT 1',
+             '#define RR_MD_SEGA_MAPPER 0', f'#define RR_MD_EEPROM_KIND {chip}', f'#define RR_MD_EEPROM_WIRING {wiring}', '#define RR_MD_STEP_AOT 1',
              f'#define RR_MD_PAL {int(standard == "pal")}', f'#define RR_MD_SIX_BUTTONS {int(b"6" in rom.data[0x190:0x1a0])}']
-    text = '\n'.join(lines) + '\n' + megadrive_multitap.header_lines(rom) + f'#define RR_MD_OVERSEAS {int(bool(regions & (8 if standard == "pal" else 4)))}\n'
+    text = '\n'.join(lines) + '\n' + megadrive_multitap.header_lines(rom) + f'#define RR_MD_OVERSEAS {int(bool(places & (8 if standard == "pal" else 4)))}\n'
     write_if_changed(project / 'retro_md_game.h', text.encode('utf-8'))
 
 
