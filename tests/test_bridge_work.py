@@ -106,6 +106,16 @@ class WindowWorkers(unittest.TestCase):
             Applier().start_cover_apply([(SimpleNamespace(title='x'), b'image')])
             self.assertTrue(seen.get(timeout=30))
 
+    def test_a_machines_long_task_too_and_not_while_converting(self):
+        seen = queue.Queue()
+        profile = SimpleNamespace(option_keys=[SimpleNamespace(kind='action', name='pack', label='pack')],
+                                  run_option_action=lambda name, say: seen.put(core._window_own()) or 'done')
+        owner = bridge(converting=True, tr=lambda key, **values: key)
+        with patch('retrorecomp.systems.get_profile', return_value=profile):
+            self.assertEqual(owner.op_option_action('scummvm', 'pack'), {'started': False})
+            owner.converting = False
+            self.assertEqual(owner.op_option_action('scummvm', 'pack'), {'started': True})
+            self.assertTrue(seen.get(timeout=30))
 
 if __name__ == '__main__':
     unittest.main()

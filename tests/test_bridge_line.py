@@ -108,6 +108,12 @@ class Line(unittest.TestCase):
         self.assertTrue(self.done()['fatal'])
         self.assertIsNone(self.bridge.line)
 
+    def test_low_priority_is_off_by_default_and_the_line_takes_the_saved_choice(self):
+        line = self.bridge.open_line(1, {})
+        self.assertFalse(line.low_priority)
+        self.bridge.saved = {'low_priority_conversions': True}
+        self.assertTrue(self.bridge.open_line(1, {}).low_priority)
+
     def test_nothing_starts_without_rows_or_while_folders_are_removed(self):
         with self.assertRaisesRegex(ValueError, tr('need_rom', 'en')[:10]):
             self.bridge.op_convert(['unknown'])
