@@ -15,6 +15,13 @@
       {"title": "Laser Ghost", "set": "lghost", "category": "light-guns", "reason": "Three light guns whose adjustment the save keeps and a first start sets", "source": "docs/SEGA_SYSTEM16.md"},
       {"title": "Shadow Dancer", "set": "shdancer", "category": "plain-5873", "reason": "An unencrypted set of the 171-5873 ROM board with the Mega Drive video chip beside the tiles", "source": "docs/SEGA_SYSTEM16.md"}
     ],
+    "cdi": [
+      {"title": "Hotel Mario", "category": "regression-baseline", "reason": "The owner's play test (G14); its title menu reads the pointer's travel, which the pad's directions must answer", "source": "docs/CDI.md"},
+      {"title": "Zelda's Adventure", "category": "long-load", "reason": "Code loaded all along the game and a name page that only an opening of presses passes; a timer defect of the pinned engine once froze it", "source": "docs/CDI.md"},
+      {"title": "Link - The Faces of Evil", "category": "real-time-code", "reason": "The most code left to the interpreter on a route it was not made from (code held in real-time sectors); a press during a film once froze it", "source": "docs/CDI.md"},
+      {"title": "burncycle", "category": "cue-film", "reason": "The one CUE sheet of the panel and the largest disc: full-screen film with sound", "source": "docs/CDI.md"},
+      {"title": "Pinball", "category": "largest-program", "reason": "The only program above 20 MB; its balls launch only on a held button", "source": "docs/CDI.md"}
+    ],
     "sms": [
       {"title": "Alex Kidd in Miracle World", "category": "regression-baseline", "reason": "Part of the documented local regression set (strict native checks without fallback); the control case", "source": "docs/COMPATIBILITY.md"},
       {"title": "Operation Wolf", "category": "light-phaser", "reason": "Light Phaser gun title with its pad kept on player 2; peripheral badge and gun scenarios", "source": "docs/LIGHT_PHASER.md"},
@@ -241,6 +248,31 @@
       {"title": "Bump 'N' Jump", "category": "sprite-limit", "reason": "Starts from the keypad; redraws the playfield during display and puts five to eight sprites on a line when it jumps, as in MAME (27 November 2026)", "source": "docs/COLECOVISION.md"},
       {"title": "2010 - The Graphic Action Game", "category": "guarded-code", "reason": "A 32 KiB cartridge with the most steps run through byte guards on the panel", "source": "docs/COLECOVISION.md"},
       {"title": "Donkey Kong", "category": "regression-baseline", "reason": "The first ColecoVision cartridge converted and the first delivered: the game-select screen of the BIOS, then play, with sound after about fifteen seconds", "source": "docs/COLECOVISION.md"}
+    ],
+    "sys32": [
+      {"title": "Golden Axe: The Revenge of Death Adder", "set": "ga2", "category": "v25-four-players", "reason": "The NEC V25 protection processor, emulated and counted apart, and four players", "source": "docs/SYSTEM32.md"},
+      {"title": "Slip Stream", "set": "slipstrm", "category": "wheel-pedals-gear", "reason": "A wheel, two pedals and a gear lever on the analogue ports", "source": "docs/SYSTEM32.md"},
+      {"title": "Jurassic Park", "set": "jpark", "category": "two-guns", "reason": "Two mounted guns on the analogue ports, and the largest sprite zooming of the panel", "source": "docs/SYSTEM32.md"},
+      {"title": "SegaSonic The Hedgehog", "set": "sonic", "category": "trackballs", "reason": "Three trackballs for three players", "source": "docs/SYSTEM32.md"},
+      {"title": "Dark Edge", "set": "darkedge", "category": "protection-five-buttons", "reason": "An FD1149 protection module, simulated after MAME, and five buttons", "source": "docs/SYSTEM32.md"}
+    ],
+    "sys24": [
+      {"title": "Hot Rod", "set": "hotrod", "category": "dials-pedals-disk-save", "reason": "Four seats on steering dials and pedals; the game writes its records on its disk, which is the save", "source": "docs/SEGA_SYSTEM24.md"},
+      {"title": "Gain Ground", "set": "gground", "category": "fd1094-disk", "reason": "Floppy game with an FD1094-encrypted second 68000, decrypted at conversion; its key never enters the export", "source": "docs/SEGA_SYSTEM24.md"},
+      {"title": "Bonanza Bros.", "set": "bnzabros", "category": "rom-board-and-disk", "reason": "A ROM board beside the disk, a set played to its first level and compared with MAME", "source": "docs/SEGA_SYSTEM24.md"},
+      {"title": "Quiz Rouka Ni Tattenasai", "set": "qrouka", "category": "coin-chute-switch", "reason": "Its coin slots follow the chute switch of the cabinet (four players)", "source": "docs/SEGA_SYSTEM24.md"}
+    ],
+    "xboard": [
+      {"title": "After Burner II", "set": "aburner2", "category": "flight-stick-throttle", "reason": "Flight stick with a throttle that comes back to the middle; compared with MAME", "source": "docs/SEGA_XBOARD.md"},
+      {"title": "Super Monaco GP", "set": "smgp", "category": "fd1094-two-sound-boards", "reason": "FD1094-encrypted 68000 and a second sound board; wheel, accelerator and brake", "source": "docs/SEGA_XBOARD.md"},
+      {"title": "A.B. Cop", "set": "abcop", "category": "fd1094-battery-save", "reason": "FD1094 set whose counters stay in the battery-backed memory", "source": "docs/SEGA_XBOARD.md"},
+      {"title": "Line of Fire", "set": "loffire", "category": "light-guns", "reason": "Two analogue guns; its routes need the gun setting", "source": "docs/SEGA_XBOARD.md"}
+    ],
+    "yboard": [
+      {"title": "Galaxy Force 2", "set": "gforce2", "category": "flight-stick-turned-throttle", "reason": "Three 68000; a throttle whose fast end is the low value", "source": "docs/SEGA_YBOARD.md"},
+      {"title": "Power Drift", "set": "pdrift", "category": "wheel-gear-lever", "reason": "Wheel, two pedals and a gear lever that keeps its place; its counters stay in the battery-backed memory", "source": "docs/SEGA_YBOARD.md"},
+      {"title": "G-LOC Air Battle", "set": "gloc", "category": "flight-stick-second-board", "reason": "A second flight cabinet of the board with another stick range", "source": "docs/SEGA_YBOARD.md"},
+      {"title": "Rail Chase", "set": "rchase", "category": "light-guns", "reason": "Two analogue guns", "source": "docs/SEGA_YBOARD.md"}
     ]
   }
 }

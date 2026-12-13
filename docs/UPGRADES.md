@@ -179,6 +179,27 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Mega Drive: the six-button pad times out, and the 4 Way Play alone (next release)
+
+Two controllers that did not answer in players' reports of 13 December 2026:
+
+- **Six-button games (#74, Zombies Ate My Neighbors).** The pad's TH counter was reset once a frame only, so a game that read
+  the pad twice in a frame saw it saturated: directions gone, and the last nibble read as « no controller ». It now also
+  resets after about 1.5 ms (24 lines) without a TH change, as the real pad does (`retrorecomp/megadrive_multitap.py`, the
+  time is the 68000's own stamp; the rollback snapshot carries it).
+- **A game known only by its 4 Way Play probe (#220).** A homebrew's controller library carries the probe even when the game
+  does not use a multitap; the converter then answered port A as a Team Player too, and a plain read saw Left and Right held.
+  Such a game now gets the 4 Way Play alone (two plain pads until it selects the adapter); a game whose header declares the
+  Team Player keeps both.
+
+The refusal of a cartridge above 4 MiB with its own chip is now translated (#189). **What moves:** the Mega Drive's game and
+host stamps (and the 32X's).
+
+## Sega System 32 leaves the experimental status (next release)
+
+The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a
+stamp input of System 32 only, so only its own game stamp moves; no export of System 32 was ever offered, so none needs an upgrade.
+
 ## The handhelds: a soft LCD screen, and a calmer real screen (next release)
 
 The LCD look gains a **Soft screen** (Arthur, 7 December 2026): about a third of the real screen's effect, the colours of the picture
@@ -972,6 +993,11 @@ Checked on the interpreted reference, 4,000 frames, on the owner's disks and on 
 does not hold; it now names them as plain text. No code changes. **What moves:** the X68000 game stamp, which the sections above
 already move.
 
+## Philips CD-i: supported (next release)
+
+The Philips CD-i leaves the experimental tier: every installation lists it, searches its player ROM in the firmware folder and converts its discs (CHD, or CUE and BIN). Its options note says what
+it needs. No export of an earlier release exists to upgrade. Only the CD-i's game stamp moves.
+
 ## Philips CD-i: the pad moves the pointer as a player expects (next release)
 
 Arthur's first games (3 December 2026): the pointer crept up by itself, and the pad's directions felt as if they needed several presses.
@@ -1632,6 +1658,22 @@ the Amiga 500 and 1200, pads and joysticks, and a snapshot taken mid-read that r
 pass); `tests/test_amiga_cd32_pad.py` (the layer touches the control ports only and nothing runs while the pad is off; which
 installs get the pad); `tools/hostkit_padkeys_selftest.py` (`amiga_cd32`: each CD32 button of either player reaches the machine, play
 types no Return, four key rows).
+
+## Commodore Amiga 500 and 1200: fixes from players' reports (next release)
+
+- An install that accepts only the Kickstart 3.1 of the Amiga 1200 or 4000 (made for a 68020) is the Amiga 1200's, whatever
+  its slave's flags say: Spot, Jouster 3, Super Loopz AGA and Leading Lap AGA were converted as Amiga 500 games and refused.
+- `resload_Decrunch` and `resload_LoadFileDecrunch` unpack RNC method 2 (checked against the file's own CRCs) and TPWM.
+  The older RNC1 without checksums (some Core Design, Rod Land and Thunder Hawk files) is not read yet; the message says so.
+- An LHA directory entry (`-lhd-`) is skipped (Alien Breed 3D 2 AGA was refused).
+- `resload_Relocate` takes an executable with no HUNK_END between its hunks (packers leave them out).
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200. No other machine. A game converted before is unchanged until
+it is converted again.
+
+**Proof:** `tests/test_amiga_resload.py` (authored RNC2 and TPWM data, a Relocate without HUNK_ENDs), `tests/test_amiga_kickstart.py`
+(which installs need a 68020); RNC2 unpacks 137 real blocks of Alien 3 and Shaq Fu with their CRCs right, TPWM 855 of 865
+blocks of Turrican 3, Historyline and Pro Tennis Tour 2.
 
 ## Commodore Amiga 500 and 1200: archives with several slaves (next release)
 
@@ -9792,3 +9834,8 @@ pins on a synthetic input.
   `gameboy_host.py` / `gameboy_runtime.py` do.
 - `tests/test_compilation_inputs.py` checks the classification of every
   machine's shell and entry.
+
+## Sega System 24, X Board and Y Board: supported (next release)
+
+The three Sega boards leave the experimental tier and are offered to players. No earlier export of them was published. A game built from a development branch is converted again:
+a held direction now crosses the widest sticks and wheels in 16 frames (Galaxy Force 2, Thunder Blade, G-LOC R360, GP Rider), and a resting pad stick no longer hides the D-pad.

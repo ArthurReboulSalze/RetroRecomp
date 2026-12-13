@@ -148,8 +148,34 @@ class Messages:
     """What the run's code puts in the window's message queue (`messages.put`), sent at once as events. The rows of a run are
     known to the line by their number in it (`active`); the window knows them by their key."""
 
+    step = None     # the preparation step that runs: (stage, started, done, total)
+
     def __init__(self, bridge):
         self.bridge = bridge
+
+    def preparation(self, stage, done, total):
+        """Where a preparation stands (shared_run.preparation_progress; stage None: over): the window shows it in its status
+        line, and the log gets the size of a base update as it starts and each step that took PREP_LOGGED or more."""
+        from . import shared_batch
+        bridge, now = self.bridge, time.monotonic()
+        if self.step is not None and self.step[0] != stage:
+            name, started, step_done, step_total = self.step
+            self.step = None
+            if now - started >= bridge.PREP_LOGGED:
+                # a step of the base's update ends with its own last count: one that failed says how far it went
+                reached = step_done if name in shared_batch.BASE_STEPS else step_total
+                figures = shared_batch.step_figures(name, reached, step_total)
+                bridge.log(bridge.tr('prep_took', step=bridge.tr('prep_' + name, **figures), seconds=round(now - started)))
+        figures = {}
+        if stage == 'base_plan':
+            bridge.log(shared_batch.plan_line(done, total, bridge.tr))
+        elif stage == 'base_done':
+            figures = {'version': done, 'size': shared_batch.byte_size(total)}
+        elif stage is not None:
+            figures = shared_batch.step_figures(stage, done, total)
+            if stage in bridge.PREP_STEPS:
+                self.step = (stage, self.step[1] if self.step else now, done, total)
+        bridge.channel.event('prep', stage=stage, figures=figures)
 
     def put(self, message):
         kind, rest = message[0], message[1:]
@@ -172,12 +198,7 @@ class Messages:
                 bridge.channel.event('job_result', key=key, result=value)
             bridge.counts()
         elif kind == 'prep_progress':
-            stage, done, total = rest
-            figures = {}
-            if stage is not None:
-                from . import shared_batch
-                figures = shared_batch.step_figures(stage, done, total)
-            bridge.channel.event('prep', stage=stage, figures=figures)
+            self.preparation(*rest)
         elif kind == 'notice':
             bridge.channel.event('notice', text=rest[0])
         elif kind == 'queue_changed':
@@ -798,6 +819,30 @@ def quiet_stderr():
     return stream
 
 
+def private_stdin():
+    """The window's requests on a descriptor of the bridge's own, the standard input left empty for every program it starts.
+
+    A program started without a `stdin` inherits ours. On Windows, git asks what its standard input is as it starts, and that
+    question waits while another thread reads the same pipe, as the bridge always does: `git rev-parse HEAD` then never ended, until
+    the window sent something (the 1.15.0 beta, 12 December 2026: a Nintendo 64 and a Game Boy Advance conversion stopped at their
+    time limit on a git step). So no child may ever see this pipe."""
+    number = sys.stdin.fileno() if sys.stdin is not None else 0
+    reader = os.fdopen(os.dup(number), 'rb')       # os.dup: not inheritable
+    empty = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(empty, number)
+    os.close(empty)
+    if os.name == 'nt':
+        # subprocess asks Windows for the standard handle, which a windowed build's dup2 does not change.
+        import ctypes
+        import msvcrt
+        handle = msvcrt.get_osfhandle(number)
+        os.set_handle_inheritable(handle, True)
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.SetStdHandle.argtypes = (ctypes.c_ulong, ctypes.c_void_p)
+        kernel.SetStdHandle(ctypes.c_ulong(-10 & 0xffffffff), handle)      # STD_INPUT_HANDLE
+    return reader
+
+
 def serve(reader=None, writer=None) -> int:
     """`RetroRecomp.py bridge`: answer the window until its input closes. Requests run one at a time in order; long work
     (a scan, a run) goes to workers and answers at once. stdout carries the protocol alone: anything else printed goes to
@@ -808,7 +853,7 @@ def serve(reader=None, writer=None) -> int:
         os.dup2(err.fileno(), sys.stdout.fileno())
         sys.stdout = err
         writer = os.fdopen(out, 'wb', buffering=0)
-    reader = reader or sys.stdin.buffer
+    reader = reader or private_stdin()
     from .updater import use_installed_tools
     use_installed_tools()                  # the converter's own portable tools first on PATH: the conversions run here
     channel = Channel(reader, writer)

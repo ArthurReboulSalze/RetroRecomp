@@ -9,7 +9,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/release-1.12.1-d4a737" alt="Release version 1.12.1">
-  <img src="https://img.shields.io/badge/machines-26_%2B_Adventure-626262" alt="Twenty-six machines, and Adventure (ScummVM) as a category of its own">
+  <img src="https://img.shields.io/badge/machines-33_%2B_Adventure-626262" alt="Thirty-three machines, and Adventure (ScummVM) as a category of its own">
   <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
   <img src="https://img.shields.io/badge/original_code-MIT-d4a737" alt="Original contributions: MIT">
@@ -138,9 +138,9 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 
 ## Console support
 
-The 26 supported machines are in 1.12.1, the current release ([what each version brought](docs/RELEASE_NOTES.md)), with Adventure (ScummVM) beside them: point-and-click games,
-emulated, [a category of its own](docs/SCUMMVM.md). Only the lines marked « supported » can be converted: the others are still to come, and no installation offers them. The next
-version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
+33 machines are supported. The current release, 1.12.1, has 26 of them ([what each version brought](docs/RELEASE_NOTES.md)); the Philips CD-i and Sega's System 16, 18, 24, 32,
+X Board and Y Board arrive with the next version, 1.15.0, which has no date. Adventure (ScummVM) comes beside them: point-and-click games, emulated,
+[a category of its own](docs/SCUMMVM.md). The lines not marked « supported » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
 
@@ -167,8 +167,13 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 | [Nintendo NES](docs/NES.md) | supported | `█████` 91 % | Advanced rollback | [Win 1.68 ms (−3 %)](docs/PERFORMANCE.md#the-figures) |
 | [PC Engine / TurboGrafx-16](docs/PC_ENGINE.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.31 ms (−11 %)](docs/PERFORMANCE.md#the-figures) |
 | [PC Engine CD / TurboGrafx-CD](docs/PC_ENGINE_CD.md) | supported | `█████` 93 % | Advanced rollback | [Win 4.63 ms (−22 %) · Linux 5.32 ms](docs/PERFORMANCE.md#the-figures) |
+| [Philips CD-i](docs/CDI.md) | supported | `█████` 97 % | Advanced rollback | not measured |
 | [Sega System 16](docs/SEGA_SYSTEM16.md) | supported | `█████` 93 % | Advanced rollback | not measured |
 | [Sega System 18](docs/SEGA_SYSTEM16.md) | supported | `█████` 97 % | Advanced rollback | not measured |
+| [Sega System 24](docs/SEGA_SYSTEM24.md) | supported | `████░` 87 % | Advanced rollback | not measured |
+| [Sega System 32](docs/SYSTEM32.md) | supported | `█████` 90 % | Advanced rollback | not measured |
+| [Sega X Board](docs/SEGA_XBOARD.md) | supported | `█████` 90 % | Advanced rollback | not measured |
+| [Sega Y Board](docs/SEGA_YBOARD.md) | supported | `█████` 90 % | Advanced rollback | not measured |
 | [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.33 ms · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
 | [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.97 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
 | [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `████░` 81 % | Standard synchronised | [Win 3.39 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
@@ -177,13 +182,8 @@ version is 1.15.0 and it has no date ([what is planned](docs/ROADMAP.md#next-mac
 | [Konami 68000](docs/KONAMI.md) | experimental (developer-only) | `████░` 72 % | Advanced rollback | not measured |
 | [Konami GX400](docs/KONAMI_GX400.md) | experimental (developer-only) | `████░` 73 % | Advanced rollback | not measured |
 | [Mega-CD](docs/MEGACD.md) | experimental (developer-only) | `███░░` 59 % | Standard synchronised | not measured |
-| [Philips CD-i](docs/CDI.md) | experimental (developer-only) | `███░░` 56 % | Advanced rollback | not measured |
 | [Sega 32X](docs/SEGA_32X.md) | experimental (developer-only) | `█░░░░` 28 % | Standard synchronised | not measured |
 | [Sega Saturn](docs/ROADMAP.md) | experimental (developer-only) | `░░░░░` 0 % | not offered | not measured |
-| [Sega System 24](docs/SEGA_SYSTEM24.md) | experimental (developer-only) | `██░░░` 47 % | Advanced rollback | not measured |
-| [Sega System 32](docs/SYSTEM32.md) | experimental (developer-only) | `███░░` 63 % | Advanced rollback | not measured |
-| [Sega X Board](docs/SEGA_XBOARD.md) | experimental (developer-only) | `███░░` 50 % | Advanced rollback | not measured |
-| [Sega Y Board](docs/SEGA_YBOARD.md) | experimental (developer-only) | `███░░` 50 % | Advanced rollback | not measured |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
 | [Commodore 64](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | studied | first tests | — | — |
 

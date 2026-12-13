@@ -1632,6 +1632,7 @@ INPUTS = _resolve({
         'retrorecomp.cdi_rom',
         'retrorecomp.cdi_static',
         'retrorecomp.cdi_translate',
+        'native/hostkit/words/cdi.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/cdi_machine/cdi_access.inc',
         'native/cdi_machine/cdi_disc.c',
         'native/cdi_machine/cdi_dvc_absent.c',

@@ -1,0 +1,173 @@
+"""The update path of the Rust window's bridge (ui_bridge_extras): when to look, what a look says offline, updating the shared
+base, downloading the converter and closing meanwhile. No request: every network call is replaced."""
+from __future__ import annotations
+
+import re
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from retrorecomp import online, updater
+from retrorecomp.gui_common import UPDATE_CHECK_EVERY
+from retrorecomp.i18n import LANGUAGES, tr
+from tests.bridge_host import bridge
+
+UPDATE = updater.Update('9.9.9', 'https://example.invalid/x.exe', 'https://example.invalid/page', 'a' * 64, 12, notes='notes')
+
+
+def host(**attributes):
+    return bridge(**{'update_found': None, 'updating': False, 'stop_update': threading.Event(), **attributes})
+
+
+class Look(unittest.TestCase):
+    def test_a_start_looks_once_a_period_and_only_with_the_option(self):
+        owner = host()
+        now = 1_000_000.0
+        self.assertTrue(owner.startup_update_due(now), 'never looked: due, the option being on by default')
+        owner.saved = {'last_update_check': now - 60}
+        self.assertFalse(owner.startup_update_due(now))
+        owner.saved = {'last_update_check': now - UPDATE_CHECK_EVERY}
+        self.assertTrue(owner.startup_update_due(now))
+        owner.saved = {'last_update_check': now + 500}
+        self.assertTrue(owner.startup_update_due(now), 'a clock that went back does not stop the looks')
+        owner.saved = {'startup_update_check': False}
+        self.assertFalse(owner.startup_update_due(now))
+        self.assertEqual(owner.op_update_look(startup=True), {'looked': False})
+
+    def test_offline_is_silent_at_start_and_said_after_a_click(self):
+        owner = host()
+        with patch('retrorecomp.updater.check_for_update', side_effect=updater.UpdateConnectionError()), \
+                patch.object(online, 'check_base', return_value={'error': 'offline'}):
+            start = owner.op_update_look(startup=True)
+            self.assertEqual((start['software_known'], start['base_known'], start['error']), (False, False, None))
+            self.assertNotIn('last_update_check', owner.saved, 'nothing was read: the next start looks again')
+            clicked = owner.op_update_look()
+        self.assertTrue(clicked['error'])
+        self.assertEqual(owner.lines, [])
+
+    def test_what_a_look_found_is_offered_and_kept_for_the_download(self):
+        owner = host()
+        base = {'latest': 7, 'installed': 6}
+        with patch('retrorecomp.updater.check_for_update', return_value=UPDATE), patch.object(online, 'check_base', return_value=base), \
+                patch('retrorecomp.ui_bridge_extras.base_is_newer', return_value=True):
+            answer = owner.op_update_look()
+        self.assertEqual(answer['software'], {'version': '9.9.9', 'size': 12, 'notes': 'notes', 'page': UPDATE.page})
+        self.assertEqual(answer['base'], {'latest': 7})
+        self.assertIs(owner.update_found, UPDATE)
+        self.assertAlmostEqual(owner.saved['last_update_check'], time.time(), delta=60)
+
+
+class Base(unittest.TestCase):
+    def test_an_update_of_the_base_says_one_line_and_every_failure_is_a_sentence(self):
+        owner = host()
+        done = {'version': 9, 'previous': 7, 'downloaded_bytes': 2048, 'source': 'delta', 'error': None}
+        owner.update_base_told = lambda: done
+        self.assertEqual(owner.op_update_base(), {'version': 9, 'current': False, 'size': owner.byte_size(2048)})
+        self.assertEqual(owner.lines, [owner.base_update_line(done)])
+        for error in ('offline', 'disk', 'stopped', 'something new'):
+            owner.lines.clear()
+            owner.update_base_told = lambda error=error: {'error': error}
+            text = owner.op_update_base()['error']
+            self.assertEqual(owner.lines, [text])
+            self.assertTrue(text.startswith(tr('base_update_error', 'en', error='')[:10]), text)
+            self.assertFalse(owner.updating)
+
+        def raising():
+            raise OSError('the disk refuses')
+        owner.update_base_told = raising
+        self.assertIn('the disk refuses', owner.op_update_base()['error'])
+        self.assertFalse(owner.updating)
+
+
+class Download(unittest.TestCase):
+    def test_only_a_packed_converter_with_a_found_update_downloads(self):
+        for owner, frozen in ((host(), True), (host(update_found=UPDATE), False)):
+            with patch('retrorecomp.ui_bridge_extras.sys.frozen', frozen, create=True), self.assertRaises(ValueError):
+                owner.op_update_download()
+
+    def test_closing_during_the_download_starts_no_helper_and_removes_what_came(self):
+        owner = host()
+        owner.update_found = UPDATE
+
+        def prepare(update, program, stopped):
+            self.assertEqual(owner.op_update_stop(), {'running': True})
+            return Path('job'), 'token'
+        with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
+                patch('retrorecomp.updater.prepare_update', side_effect=prepare), \
+                patch('retrorecomp.updater.discard_update') as discard, patch('retrorecomp.updater.start_update_helper') as start:
+            self.assertEqual(owner.op_update_download(), {'started': False})
+        start.assert_not_called()
+        discard.assert_called_once()
+        self.assertFalse(owner.updating)
+
+    def test_a_helper_that_cannot_start_is_said_and_cleans_up(self):
+        owner = host()
+        owner.update_found = UPDATE
+        with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
+                patch('retrorecomp.updater.prepare_update', return_value=(Path('job'), 'token')), \
+                patch('retrorecomp.updater.discard_update') as discard, \
+                patch('retrorecomp.updater.start_update_helper', side_effect=OSError('refused')):
+            answer = owner.op_update_download()
+        self.assertFalse(answer['started'])
+        self.assertIn('refused', answer['error'])
+        discard.assert_called_once()
+
+
+class Closing(unittest.TestCase):
+    def closing(self, **attributes):
+        return host(**{'music': None, 'music_stop': threading.Event(), 'firmware_cancel': threading.Event(),
+                       'clock_generation': 0, **attributes})
+
+    def test_closing_waits_for_the_update_to_remove_what_it_downloaded(self):
+        owner, removed = self.closing(update_found=UPDATE), threading.Event()
+        started = threading.Event()
+
+        def prepare(update, program, stopped):
+            started.set()
+            owner.stop_update.wait(30)
+            time.sleep(0.2)                       # the step it was at
+            return Path('job'), 'token'
+        with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
+                patch('retrorecomp.updater.prepare_update', side_effect=prepare), \
+                patch('retrorecomp.updater.discard_update', side_effect=lambda *_: removed.set()), \
+                patch('retrorecomp.updater.start_update_helper') as start:
+            worker = threading.Thread(target=owner.op_update_download, daemon=True)
+            worker.start()
+            self.assertTrue(started.wait(30))
+            owner.extras_close()
+            self.assertTrue(removed.is_set(), 'the process would have ended with the download still on the disk')
+            worker.join(30)
+        start.assert_not_called()
+
+    def test_a_worker_that_does_not_answer_holds_the_converter_a_bounded_time(self):
+        with patch('retrorecomp.ui_bridge_extras.UPDATE_STOP_WAIT', 0.2):
+            began = time.monotonic()
+            self.closing(updating=True).extras_close()
+        self.assertLess(time.monotonic() - began, 5)
+
+
+class Words(unittest.TestCase):
+    def test_every_language_names_what_is_new(self):
+        for code in LANGUAGES:
+            software, base = tr('update_news_software', code, version='1.5.5'), tr('update_news_base', code, version='414')
+            self.assertIn('1.5.5', software, code)
+            self.assertIn('414', base, code)
+            self.assertNotEqual(software.replace('1.5.5', ''), base.replace('414', ''), code)
+
+    def test_the_tips_and_the_pause_words_exist_in_the_eight_languages(self):
+        view = (Path(__file__).resolve().parents[1] / 'gui/src/view.rs').read_text(encoding='utf-8')
+        tips = int(re.search(r'DAILY_TIPS: usize = (\d+);', view).group(1))
+        keys = [f'daily_tip_{number}' for number in range(1, tips + 1)]
+        for code in LANGUAGES:
+            for key in keys:
+                self.assertNotEqual(tr(key, code), key, (code, key))
+                self.assertLessEqual(len(tr(key, code)), 130, (code, key))        # short: a few lines at the panel's width
+            for key in ('daily_tip_next', 'pause_word', 'resume_word', 'paused_word', 'pausing_word', 'tip_pause', 'tip_resume',
+                        'paused_log', 'resumed_log'):
+                self.assertNotEqual(tr(key, code), key, (code, key))
+
+
+if __name__ == '__main__':
+    unittest.main()

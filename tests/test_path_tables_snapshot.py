@@ -3,7 +3,7 @@ did not move.
 
 Before 1.6.3 package P2, `path_profiles` (SYSTEMS, SYSTEM_SECTIONS, PROFILES, SOURCE_BOUNDS, REQUIRED_SOURCES,
 HASHED_SOURCES, the shared-knowledge lists), `random_routes` (CONSOLES and the script writers),
-`knowledge_build.SYSTEMS` and `compiled_games_view.SHARED_CONSOLES` each held their own literal table. This file
+`knowledge_build.SYSTEMS` and `pp.STABLE_SHARED` each held their own literal table. This file
 holds those tables as they were then (taken on the 1.6.2 tree with the P1 profile fields, before the change) and
 the digest of the random routes that every console generates for fixed seeds, so the derivation from the
 `SystemProfile` fields is proved to give identical results. Only numbers and names are stored, no ROM byte.
@@ -118,6 +118,8 @@ ROUTE_ERRORS = {'x68': ["ValueError:No random route vocabulary for console 'x68'
 
 
 # --- Reading the live modules the same way ------------------------------------------------------------------
+
+from retrorecomp import knowledge_build, path_profiles as pp, random_routes as rr
 
 def plain(value):
     """JSON-like form of a table: tuples are lists, tuple keys 'a/b', sets sorted, regexes their pattern."""
@@ -242,6 +244,28 @@ class PathTablesTests(unittest.TestCase):
                     self.assertIn(section, pp.PROFILES, profile.id)
                     self.assertIn(profile.id, pp.PROFILES[section].systems)
 
+    def test_the_knowledge_lists_are_unchanged(self):
+        self.assertEqual(only(list(knowledge_build.SYSTEMS)), KNOWLEDGE_BUILD_SYSTEMS)
+        self.assertEqual(only(list(pp.STABLE_SHARED)), SHARED_CONSOLES)
+
+    def test_the_tables_follow_the_profiles(self):
+        # Where each table now comes from: nothing is listed twice.
+        for profile in ALL_PROFILES:
+            spec = profile.path_spec
+            if spec is None:     # an emulated machine learns no path
+                self.assertNotIn(profile.id, pp.SYSTEM_SECTIONS)
+                continue
+            self.assertEqual(pp.SYSTEM_SECTIONS[profile.id], spec.sections)
+            self.assertEqual(pp.SOURCE_BOUNDS[profile.id], dict(spec.source_bounds))
+            self.assertEqual(pp.REQUIRED_SOURCES.get(profile.id, ()), spec.required_sources)
+            self.assertEqual(pp.HASHED_SOURCES.get(profile.id, ()), spec.hashed_sources)
+            self.assertEqual(profile.id in pp.EXPERIMENTAL_SHARED,
+                             profile.shared_knowledge is not None and profile.shared_knowledge.tier == 'experimental')
+            self.assertEqual(profile.id in knowledge_build.SYSTEMS,
+                             profile.shared_knowledge is not None and profile.shared_knowledge.site_builder)
+            self.assertEqual(profile.id in rr.CONSOLES, profile.input_layout is not None)
+        self.assertEqual(pp.STABLE_SHARED, pp.STABLE_SHARED)
+
 
 class RouteTablesTests(unittest.TestCase):
     def test_the_pad_tables_are_unchanged(self):
@@ -263,7 +287,6 @@ class RouteTablesTests(unittest.TestCase):
 SYSTEMS_AND_TABLES = ('SYSTEMS', 'SYSTEM_SECTIONS', 'SOURCE_BOUNDS', 'REQUIRED_SOURCES', 'HASHED_SOURCES',
                       'STABLE_SHARED', 'EXPERIMENTAL_SHARED', 'SHARED_SYSTEMS', 'WITHDRAWABLE', 'WITHDRAWN',
                       'SCHEMA3_ONLY', 'LEGACY_FIELDS', 'ROM_BOUNDS', 'GAME_KEY')
-
 
 if __name__ == '__main__':
     unittest.main()

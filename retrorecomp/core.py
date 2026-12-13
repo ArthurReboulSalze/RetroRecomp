@@ -464,8 +464,8 @@ def executable_name(title: str, *, suffix: str = '') -> str:
 
 
 def git_environment() -> dict:
-    """The environment of a git step: it never waits for a password nobody can type, and a download that stalls for a minute fails
-    (a player's GBA conversion waited 15 minutes on one, 12 December 2026). The player's own settings win."""
+    """The environment of a git step: it never waits for a password nobody can type, and a download that stalls for a minute fails.
+    The player's own settings win."""
     return {'GIT_TERMINAL_PROMPT': '0', 'GCM_INTERACTIVE': 'never', 'GIT_HTTP_LOW_SPEED_LIMIT': '1000', 'GIT_HTTP_LOW_SPEED_TIME': '60',
             **os.environ}
 

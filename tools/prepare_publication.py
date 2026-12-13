@@ -33,7 +33,7 @@ retrorecomp/pce_rom.py retrorecomp/pce_conversion.py retrorecomp/route_start.py 
 retrorecomp/disc_pack.py retrorecomp/disc_encoder.py native/disc_pack_sector.c native/disc_pack_sound.c native/disc_pack_encoder/disc_pack_encoder.c tests/test_disc_encoder.py native/disc_pack.c native/disc_pack.h native/disc_pack_checks.c tests/test_disc_pack.py tools/disc_pack_selftest.py
 retrorecomp/cdi.py retrorecomp/cdi_conversion.py retrorecomp/cdi_disc.py retrorecomp/cdi_rom.py retrorecomp/systems/philips_cdi.py tests/test_cdi_disc.py docs/CDI.md
 retrorecomp/cdi_engine.py tests/test_cdi_engine.py licenses/cdipc.md native/cdi_machine/cdi_access.inc native/cdi_machine/cdi_disc.c native/cdi_machine/cdi_dvc_absent.c native/cdi_machine/cdi_machine.c native/cdi_machine/cdi_machine.h
-retrorecomp/cdi_translate.py tools/cdi_translate_selftest.py tests/test_cdi_translate.py native/cdi_machine/cdi_regions.h native/cdi_machine/cdi_regions.inc
+retrorecomp/cdi_translate.py tools/cdi_translate_selftest.py tools/cdi_vector_selftest.py tests/test_cdi_translate.py native/cdi_machine/cdi_regions.h native/cdi_machine/cdi_regions.inc
 native/cdi_machine/cdi_regions_check.inc native/cdi_translate_checks.inc licenses/m68k-recomp-core-scc68070.md
 retrorecomp/cdi_codegen.py tests/test_cdi_codegen.py native/cdi_machine/cdi_steps.c native/cdi_machine/cdi_steps.h retrorecomp/cdi_build.py retrorecomp/cdi_static.py
 native/cdi_machine/cdi_game.c native/cdi_machine/cdi_host.h native/hostkit/adapters/rrhk_cdi.c tests/test_cdi_conversion.py
@@ -103,7 +103,7 @@ retrorecomp/amiga_codegen.py retrorecomp/amiga_translate.py retrorecomp/amiga_co
 native/amiga_whdload/rr_resload.c native/amiga_whdload/rr_resload.h native/amiga_whdload/rr_decrunch.c native/amiga_whdload/rr_decrunch.h
 native/amiga_machine/CMakeLists.txt native/amiga_machine/amiga_session.h native/amiga_machine/amiga_session.cpp
 native/amiga_machine/amiga_player.c native/amiga_machine/moira_map.cpp native/hostkit/adapters/rrhk_amiga.inc licenses/vamiga.md
-tests/amiga_menu_harness.c tests/test_amiga_codegen.py tests/test_amiga_translate.py tests/test_amiga_vamiga_display.py tests/test_amiga_kickstart.py tests/test_amiga_lha.py tests/test_git_steps.py tests/test_amiga_profile.py tests/test_amiga_resload.py tests/test_amiga_routes.py tests/test_amiga_whdload.py
+tests/amiga_menu_harness.c tests/test_amiga_codegen.py tests/test_amiga_translate.py tests/test_amiga_vamiga_display.py tests/test_amiga_kickstart.py tests/test_amiga_lha.py tests/test_git_steps.py tests/test_bridge_stdin.py tests/test_amiga_profile.py tests/test_amiga_resload.py tests/test_amiga_routes.py tests/test_amiga_whdload.py
 tests/amiga_resload_harness.c tests/test_observed_index_contract.py
 retrorecomp/systems/atari_st.py retrorecomp/atarist.py retrorecomp/atarist_tos.py retrorecomp/atarist_disk.py retrorecomp/atarist_emutos.py retrorecomp/atarist_hatari.py retrorecomp/atarist_hatari_rollback.py retrorecomp/atarist_codegen.py retrorecomp/atarist_conversion.py retrorecomp/atarist_notes.py retrorecomp/atarist_knowledge.py docs/ATARI_ST.md
 native/atarist_machine/CMakeLists.txt native/atarist_machine/atarist_session.c native/atarist_machine/atarist_session.h native/atarist_machine/atarist_snapshot.h
@@ -189,7 +189,7 @@ tools/build_languages.py tests/test_languages.py
 retrorecomp/resources.py native/embedded_resources.h
 docs/LANGUAGES.md
 docs/QUALITY_REVIEW.md
-native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
+native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/cdi.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
 native/runtime_i18n.h native/runtime_catalog.inc
 assets/locales/fr.json assets/locales/it.json assets/locales/es.json assets/locales/de.json
 assets/locales/zh.json assets/locales/ja.json assets/locales/ru.json
@@ -287,7 +287,7 @@ tests/test_qualified_bank.py
 retrorecomp/knowledge_build.py retrorecomp/knowledge_exchange.py retrorecomp/knowledge_document.py retrorecomp/knowledge_base_archive.py retrorecomp/kept_base.py tests/test_kept_base.py retrorecomp/base_download.py tests/test_base_download.py tests/test_knowledge_exchange.py
 retrorecomp/path_profiles.py tests/test_paths_schema.py tests/test_paths_exchange.py
 retrorecomp/online.py retrorecomp/online_link.py retrorecomp/online_account.py retrorecomp/online_board.py retrorecomp/online_sharing.py retrorecomp/online_base.py retrorecomp/online_reports.py retrorecomp/service_link.py retrorecomp/report_queue.py tests/test_report_queue.py tests/test_service_link.py retrorecomp/tls_roots.py tests/test_tls_roots.py retrorecomp/shared_batch.py tests/test_online.py tests/test_shared_sync.py
-tests/test_problem_reports.py tests/test_gui_state.py tests/test_scan_levels_read.py tests/test_shop_display.py tests/test_conversion_rewards.py tests/test_offered_hints.py tests/test_sega_functions_gate.py tests/test_shared_base.py tests/test_base_store.py tests/test_shared_ng.py
+tests/test_problem_reports.py tests/test_gui_state.py tests/test_scan_levels_read.py tests/test_shop_display.py tests/test_conversion_rewards.py tests/test_offered_hints.py tests/test_sega_functions_gate.py tests/test_shared_base.py tests/test_base_store.py tests/test_shared_ng.py tests/test_internet_warning_option.py tests/bridge_patching.py tests/bridge_host.py tests/test_bridge_games.py tests/test_bridge_line.py tests/test_bridge_multiplayer.py tests/test_bridge_updates.py tests/test_bridge_work.py
 retrorecomp/gameboy_host.py
 retrorecomp/report_schema.py tests/test_report_schema.py tests/test_report_writers.py
 retrorecomp/timings.py tests/test_timings.py

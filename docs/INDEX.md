@@ -3,9 +3,9 @@
 Retro-Recomp turns the game files you own (cartridge dumps, arcade romsets, disk images) into standalone Windows or
 Linux programs. It translates as much of each game as possible into native code, checks that code against a reference
 processor, and keeps a counted interpreter as a fallback for the rest: what still runs interpreted is always reported,
-never hidden. Twenty-six machines are covered today: Master System, Game Gear, Game Boy, NES, Mega Drive, Super Nintendo, Neo
+never hidden. Thirty-three machines are covered today: Master System, Game Gear, Game Boy, NES, Mega Drive, Super Nintendo, Neo
 Geo, Capcom CPS-1, Sharp X68000, Capcom CPS-2, the PC Engine / TurboGrafx-16, the MSX, the MSX2, the MSX2+, the Commodore Amiga, the Atari ST, the Game Boy Advance, the Nintendo 64, the Sony PlayStation and
-the Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the ZX Spectrum, the Amstrad CPC and the PC Engine CD; Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
+the Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the ZX Spectrum, the Amstrad CPC, the PC Engine CD, the Philips CD-i and the Sega arcade boards System 16, System 18, System 24, System 32, X Board and Y Board; Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
 
 ## Find it fast
 
@@ -168,8 +168,8 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone and BIOS files identified, nothing converted yet; scope, route, licences, the engine gate).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the Teenage Mutant Ninja Turtles family and X-Men, converted for development only; scope, route, comparison with MAME, licences).
 - **Konami GX400 arcade boards** — [KONAMI_GX400.md](KONAMI_GX400.md) (in development, developer only: the nineteen sets in scope convert for development, no installation offers the machine; scope, comparison with MAME, the five measures).
-- **Philips CD-i** — [CDI.md](CDI.md) (in development, developer only: eight discs convert, no installation offers it yet; controls, saves, code translated to C, what is refused and why, the five measures).
-- **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (in development, developer only: converted for development, offered nowhere; scope, what is left out and why, the five measures).
+- **Philips CD-i** — [CDI.md](CDI.md) (supported: CHD or CUE discs with your own player ROM; the pointer on mouse or pad, saves, code translated to C, what is refused and why, the known limits).
+- **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (supported from 1.15.0: scope, known limits, what is left out and why, the five measures).
 - **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (in development, developer only: cartridges read by their headers and not converted yet; scope, the planned route, the five measures).
 - **Sega System 24** — [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md) (in development, developer only: converted for development, no installation offers it; scope, disks, keys, what is measured and what is not).
 - **Sega X Board** — [SEGA_XBOARD.md](SEGA_XBOARD.md) (in development, developer only: the plain sets convert for development, no installation offers them; scope, keys, board, stages, the five measures).

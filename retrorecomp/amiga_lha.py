@@ -99,7 +99,8 @@ def members(source: bytes | str | Path) -> list[Member]:
         if packed < 0 or data + packed > len(blob):
             raise LhaError('member payload outside the archive')
         name, comment = _split_name(raw, directory)
-        out.append(Member(name, comment, method, packed, size, crc, level, data))
+        if method != '-lhd-':      # a directory's own entry: no bytes, and the files below it name it in their path
+            out.append(Member(name, comment, method, packed, size, crc, level, data))
         pos = data + packed
     return out
 

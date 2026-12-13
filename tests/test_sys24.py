@@ -10,7 +10,6 @@ import zlib
 
 from retrorecomp import arcade_game, sys24, sys24_board, sys24_catalogue
 from retrorecomp.paths import ASSETS
-from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.sega_system24 import SEGA_SYSTEM24
 from tools import build_sys24_catalogue as builder
 
@@ -146,15 +145,15 @@ class RomsetTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'incomplete: missing .*\.img'):
             sys24.read_set(self.zip('old', ['bios1', 'bios2', 'bb-disk.bin']), GAMES)
 
-    def test_the_profile_refuses_with_a_sentence_and_leaves_other_archives(self):
+    def test_the_profile_takes_its_own_romsets_and_leaves_other_archives(self):
         with patch.object(sys24_catalogue, 'games', lambda: GAMES):
-            self.assertIsNone(SEGA_SYSTEM24.identify_path(self.zip('alpha', ['bios1', 'bios2', 'alpha.img']), '.zip', None))      # nothing is announced to a player
-            with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-                SEGA_SYSTEM24.identify_path(self.zip('alpha', ['bios1', 'bios2', 'alpha.img']), '.zip', 'sys24')
+            alpha = self.zip('alpha', ['bios1', 'bios2', 'alpha.img'])
+            self.assertIs(SEGA_SYSTEM24.identify_path(alpha, '.zip', None), SEGA_SYSTEM24)
+            self.assertIs(SEGA_SYSTEM24.identify_path(alpha, '.zip', 'sys24'), SEGA_SYSTEM24)
+            self.assertIsNone(SEGA_SYSTEM24.identify_path(alpha, '.zip', 'cps1'))
             self.assertIsNone(SEGA_SYSTEM24.identify_path(self.zip('other', ['alpha']), '.zip', None))
-        self.assertTrue(SEGA_SYSTEM24.developer_only)
-        self.assertFalse(SEGA_SYSTEM24.available())
-
+        self.assertFalse(SEGA_SYSTEM24.developer_only)
+        self.assertTrue(SEGA_SYSTEM24.available())
 
 if __name__ == '__main__':
     unittest.main()

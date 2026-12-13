@@ -1,4 +1,4 @@
-"""A git step of a conversion never waits for a password and gives up on a stalled download (a player's report, 12 December 2026)."""
+"""A git step of a conversion never waits for a password and gives up on a stalled download."""
 import subprocess
 import unittest
 from unittest.mock import patch

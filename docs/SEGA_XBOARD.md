@@ -1,9 +1,9 @@
 # Sega X Board
 
-**Experimental, for developers only, and in development since 2 December 2026** (machine id `xboard`): the arcade board of After Burner II, Thunder
-Blade, Super Monaco GP, Line of Fire and six other games (1987 to 1991). The profile recognises romsets and is offered in
-no installation: development conversions pass their checks (section 3). Nobody has played one. Hardware fidelity, gameplay
-validation and physical latency are not claimed; what was measured is below, and equal to MAME means equal to an emulator.
+**Supported from 13 December 2026** (machine id `xboard`; in development from 2 December): the arcade board of After Burner II, Thunder Blade, Super Monaco GP,
+Line of Fire and others (1987 to 1991). Arthur played After Burner II and Super Monaco GP on 12 and 13 December 2026 and gave the yes. What "supported" covers and
+what it does not is in [section 6](#6-what-supported-means-here). Hardware fidelity, full-game coverage and physical latency are not claimed; what was measured is
+below, and equal to MAME means equal to an emulator.
 
 Sources and licences: [sega-xboard.md](../licenses/sega-xboard.md). The machine is planned as a board model of our own after MAME's BSD-3-Clause files,
 the shared 68000 translation for both 68000, and a counted interpreter for the rest.
@@ -150,7 +150,7 @@ the slow end at 0, the middle at 128 and the fast end at 255, and Galaxy Force 2
 first at 1, then at 128, last at 255. So at rest the plane cruises, the stick pushed up boosts while it is held, pulled down slows. Through the window's own
 rules (a played scene of the host kit on SDL's offscreen driver: the right stick pushed up for 750 frames, then let go), After Burner II's gauge reached the
 afterburner mark and came back to the level of a run where nothing was touched, and Galaxy Force 2 met its first battleship 300 frames earlier than that run. MAME does the same when a gamepad's
-axis drives the throttle. Nobody has played it, and a real throttle lever has no place yet.
+axis drives the throttle. Arthur played After Burner II with it (12 and 13 December 2026); a real throttle lever has no place yet.
 
 **What a pad gets by default on these boards**, and what is still the player's to set (6 December 2026, for Arthur's request that driving and flight games play
 well with a stick): the steering is linear, the stick's place is the wheel's; the stick's dead zone is 15 % on these cabinets until the player changes it on F2's
@@ -161,7 +161,7 @@ specialist.
 ## 5. What a player finds, on the three boards
 
 For the X Board, the [Y Board](SEGA_YBOARD.md) and the [System 24](SEGA_SYSTEM24.md), read on 3 December 2026 against what the other machines have. « Shared » means: it comes with the
-arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too; here it was run by the checks named in the pages, and no person has used it in a window.
+arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too; here it was run by the checks named in the pages (Arthur has since played the games named in each page's header, 12 and 13 December 2026).
 
 | Feature | State |
 |---|---|
@@ -173,7 +173,7 @@ arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too
 | Hints of a play (F12) | on the three boards. Shown on System 24 games ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)); on the X and Y Board no set left anything to the interpreter, so only the rows and their reading are tested |
 | DIP switches, test menu, service | shared (not in the window for a gun set) |
 | Multiplayer | rollback, delay and turns on one PC for the games named in each page; not two PCs, not Internet |
-| Box art, front-end, command line | shared; the machines are offered nowhere, so the converter's own list does not show them |
+| Box art, front-end, command line | shared; offered since 13 December 2026 |
 | Windows and Linux | Bonanza Bros., Gain Ground, Power Drift, After Burner II and A.B. Cop were converted on both from one commit (standard level, Debian 13 in WSL, 3 December 2026): the frame traces of their ten routes are equal. The same five, Super Monaco GP, Galaxy Force 2 and Hot Rod at the extended level (three routes each, one of 18,000 frames): the 24 traces are equal too. No Linux game was run in a window |
 
 Left out, with the reason:
@@ -182,3 +182,17 @@ Left out, with the reason:
 - **Last Survivor's knob** (X Board): eight positions, which no control of the player gives.
 - **The link between cabinets** (Power Drift's link version, twin GP Rider, Super Monaco GP, Last Survivor) and **the motors** of the moving cabinets.
 - **Shared paths**: none at first, on the lead's word. Force feedback, lamps and the rumble of a gun: not carried by the shared player.
+
+## 6. What "supported" means here
+
+An X Board romset you own becomes one Windows or Linux program: the two 68000 and the sound Z80 are translated to native code, and every route played is compared
+with a fully interpreted run. It does not promise more than that. Known limits:
+
+- **Not converted**: the twin GP Rider cabinets (two linked boards), Last Survivor (its eight-position knob), Royal Ascot (not working in MAME either), After
+  Burner version 1.32 (a ROM never dumped) and the bootleg sets.
+- **The key** of an encrypted set is a file of your own archive; without it the set is refused. It never enters the program or a report.
+- **Code the routes never reached** is interpreted and counted when you play it.
+- **Controls**: flight sticks, wheels, throttles and pedals play on a pad (a held direction goes by steps, [section 4](#4-controls)), guns with the mouse or the pad's
+  pointer. No real wheel is driven; the moving cabinets' motors, force feedback and the link between cabinets are left out.
+- **Netplay**: tried on one PC only, not between two PCs or over the Internet.
+- Not every set was played: Arthur played two games; the others were checked by conversions and captures. Nobody listened through the sound.

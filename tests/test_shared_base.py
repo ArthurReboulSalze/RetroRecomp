@@ -719,10 +719,104 @@ class PublishedBaseTests(BaseHarness):
         self.assertEqual(online.sync_base([KEY], now=self.later())['discarded'], 0)
         self.assertEqual(json.loads((self.store / 'site.json').read_text(encoding='utf-8'))['quarantined'], [])
 
-    # --- 426 converter_outdated ---------------------------------------------------
+    def test_the_window_tells_the_note_when_the_conversion_set_the_base_paths_aside(self):
+        from retrorecomp import ui_bridge
+        owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        game = type('Game', (), {'system': 'sms', 'identity': IDENTITY})()
+        with patch.object(online, 'note_conversion') as note:
+            owner.note_conversion({'status': 'success', 'imported_hints_rejected': True}, game)
+            owner.note_conversion({'status': 'success'}, game)
+            owner.note_conversion({'status': 'error', 'imported_hints_rejected': True}, game)
+        self.assertEqual([(call.args, call.kwargs) for call in note.call_args_list],
+                         [(('sms', IDENTITY), {'rejected': True}), (('sms', IDENTITY), {'rejected': False})])
 
+    def test_the_window_says_what_the_base_gave_in_every_language(self):
+        from queue import Queue
+        from retrorecomp import ui_bridge
+        from retrorecomp.i18n import tr
+        from retrorecomp.languages import LANGUAGES
+        owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        owner.messages = Queue()
+        def lines(base, summary=None, error=None, quiet=False):
+            owner.log_published_base(base, summary, error, quiet)
+            found = []
+            while not owner.messages.empty():
+                found.append(owner.messages.get_nowait())
+            return found
+        def log(base, **extra):
+            return [item[1] for item in lines(base, **extra) if item[0] == 'log']
+        received = {'version': 412, 'games': 3, 'asked': 5, 'note': None, 'error': None, 'offline': False, 'update': None}
+        for code in LANGUAGES:
+            owner.language = code
+            owner.base_notice_given = False
+            text = log(received)
+            self.assertEqual(text, [tr('shared_base_received', code, version=412, games=3)])
+            self.assertIn('412', text[0])
+            self.assertIn('3', text[0])
+            if code != 'en':
+                self.assertNotEqual(text[0], tr('shared_base_received', 'en', version=412, games=3), code)
+            self.assertEqual(len(log({**received, 'games': 0})), 1)
+            self.assertEqual(log({**received, 'games': 0}, summary={'roms': 0}), [], 'the sync of the account says it')
+            self.assertEqual(len(log({'version': 4, 'games': 0, 'asked': 1, 'note': 'format', 'format': 2, 'error': None})), 1)
+            problem = log({'version': 4, 'games': 0, 'asked': 1, 'note': None, 'error': online.ServiceError(200, 'verify'),
+                           'offline': False})
+            self.assertEqual(problem, [tr('shared_base_unavailable', code, error=tr('base_error_verify', code))])
+            self.assertEqual(log({'version': None, 'games': 0, 'asked': 1, 'note': 'no_base', 'error': None}), [])
+            # An update that came in is said, with its size.
+            updated = {**received, 'games': 0, 'update': {'source': 'delta', 'version': 412, 'previous': 410,
+                                                          'downloaded_bytes': 3 * 1048576, 'error': None}}
+            self.assertEqual(log(updated)[0], tr('base_updated', code, version=412, size='3.0 MiB'))
+            # No connection: the local base is said to be used, and with none, the full discovery,
+            # in the log and as one notice per session.
+            offline = {'version': 412, 'games': 0, 'asked': 1, 'note': None, 'offline': True,
+                       'error': online.ServiceConnectionError(), 'update': None}
+            self.assertEqual(log(offline), [tr('base_local_offline', code, version=412)])
+            nothing = {'version': None, 'games': 0, 'asked': 1, 'note': None, 'offline': True,
+                       'error': online.ServiceConnectionError(), 'update': None}
+            first = lines(nothing)
+            self.assertEqual(first, [('log', tr('base_none', code)), ('notice', tr('base_none', code))])
+            self.assertEqual(lines(nothing), [('log', tr('base_none', code))], 'the notice comes once')
+            self.assertEqual(lines(nothing, quiet=True), [], 'a game asked for in the middle of a batch says nothing')
+            if code != 'en':
+                self.assertNotEqual(tr('base_none', code), tr('base_none', 'en'))
+        self.assertEqual(lines(None), [])
 
-    # --- The window's log lines ---------------------------------------------------
+    def test_the_knowledge_menu_item_reports_in_every_language(self):
+        from retrorecomp import ui_bridge
+        from retrorecomp.i18n import tr
+        from retrorecomp.languages import LANGUAGES
+        owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        for code in LANGUAGES:
+            owner.language = code
+            done = {'version': 9, 'previous': 7, 'downloaded_bytes': 2048, 'source': 'delta', 'error': None}
+            self.assertEqual(owner.base_update_line(done), tr('base_updated', code, version=9, size='2 KiB'))
+            self.assertEqual(owner.base_update_line({**done, 'source': None, 'downloaded_bytes': 0}),
+                             tr('base_up_to_date', code, version=9))
+            for failure, phrase in (('offline', 'online_unreachable'), ('verify', 'base_error_verify'),
+                                    ('no_base', 'base_error_nobase'), ('no_path', 'base_error_nopath'),
+                                    ('format', 'base_error_format'), ('disk', 'base_error_disk'),
+                                    ('unavailable', 'base_error_unavailable')):
+                self.assertEqual(owner.base_update_line({**done, 'source': None, 'error': failure}),
+                                 tr('base_update_failed', code, error=tr(phrase, code)), (code, failure))
+            self.assertIn('service', owner.base_update_line({**done, 'source': None, 'error': 'service'}))
+            for key in ('knowledge_sync', 'knowledge_sync_signin'):
+                self.assertNotEqual(tr(key, code), '')
+                if code != 'en':
+                    self.assertNotEqual(tr(key, code), tr(key, 'en'), (code, key))
+
+    def test_sync_updates_the_base_then_sends_once_signed_in(self):
+        # One Knowledge entry both ways: the bridge says what the base did and whether a send can follow (the window chains it).
+        import threading
+        from retrorecomp import ui_bridge
+        owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        owner.language, owner.knowledge_lock = 'en', threading.Lock()
+        done = {'version': 9, 'previous': 7, 'downloaded_bytes': 2048, 'source': 'delta', 'error': None}
+        for result, account, signed, offline in ((done, {'token': 't'}, True, False), (done, None, False, False),
+                                                 ({**done, 'source': None, 'error': 'offline'}, {'token': 't'}, True, True)):
+            with patch.object(online, 'account', return_value=account):
+                owner.update_base_told = lambda result=result: result
+                answer = owner.op_base_sync()
+            self.assertEqual((answer['line'], answer['signed'], answer['offline']), (owner.base_update_line(result), signed, offline))
 
 
 if __name__ == '__main__':

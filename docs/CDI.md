@@ -1,8 +1,16 @@
 # Philips CD-i
 
-Status: **experimental, developer-only, in development since 2 December 2026**. The converter makes a game from a CD-i disc and the player's own
-player ROM, with its window, saves, quick states and report, and **no installation offers it yet** (the profile's `available` is false): the machine opens
-when the lead decides it, the first panel and the Linux witness in hand. What is proved and what is not is in section 6.
+Status: **supported** from 13 December 2026, on the owner's acceptance; in development since 2 December 2026. The converter makes a game from a CD-i disc and the player's own
+player ROM, with its window, saves, quick states, multiplayer and report. What is proved and what is not is in section 6.
+
+## What "supported" means here
+
+- **What converts**: a base-player CD-i disc (CHD, or CUE with BIN, raw sectors) with a CD-i 220 F2 or CD-i 200 player ROM. Eight discs were converted, none dropped.
+- **Played by a person**: Hotel Mario (France) and Lemmings (Europe), by the owner, on pad, stick and mouse.
+- **Reach play on scripted routes, not played by a person**: CD-i Pinball, Link: The Faces of Evil, Rise of the Robots, Tetris, Zelda's Adventure, Burn:Cycle. They may still have faults only a player sees.
+- **Does not work**: a disc that needs the Digital Video cartridge (Playboy's Complete Massage) shows its own message and stops. CD-i Ready discs, CD-i Bridge discs (Video CD, Photo CD) and plain ISO dumps are not accepted.
+- **Known limits**: one player's pointer (a two-player game that needs the second controller cannot be played by two); no keyboard; NTSC runs about 0.7 % slow; code not seen on the conversion's routes
+  runs on the counted interpreter (0.00 to 1.39 % on another route of 9,000 fields); no path sharing; speed and latency are not measured.
 
 ## 1. The machine
 
@@ -179,7 +187,7 @@ still for more than two fields. Before the sound decoder's idle bit (section 1),
 **Debian 13 (WSL, headless, GCC)**: the self-test of the translated opcodes gives the same counts as on Windows (42,686 opcodes, 2,167,947 states, 0 different, four wrong translations
 found), and Hotel Mario, Zelda's Adventure and Pinball converted there give the same traces as on Windows, byte for byte, on both routes. No game was played there.
 
-**The window**, hidden and with a software renderer: 1,500 fields in 29.95 seconds, 50.08 a second. No one has played a game at a window yet, and no frame cost was measured.
+**The window**, hidden and with a software renderer: 1,500 fields in 29.95 seconds, 50.08 a second. At the time no one had played a game at a window (the owner has since); no frame cost was measured.
 
 **Before the conversion loop existed**, a probe without a window ran seven discs of the maintainer's library (Hotel Mario, Link: The Faces of Evil, Zelda's Adventure, Tetris,
 Lemmings, Pinball, Rise of the Robots) for 4,500 or 6,000 fields each: 224 million instructions ran natively and none was interpreted, with steps made from the same
@@ -189,6 +197,17 @@ instructions to the interpreter, the run still equal. A step made wrong on purpo
 - **None of the seven asked for the Digital Video cartridge**. MAME's list says Rise of the Robots needs it; its menus, introduction and fights ran without it. Playboy's Complete Massage needs it: it shows its own message and stops there.
 - The clock chip's calendar equals Python's on 67,101 dates from 1970 to 2099.
 - The readers: of ten CHD discs, nine are recognised and the tenth, a Video CD, is refused with its reason; Burn:Cycle's CUE sheet is read too. All eleven have one track.
+
+**The CPU against independent vectors** (13 December 2026, `tools/cdi_vector_selftest.py`, no ROM): the core the conversion compiles ran the 6,764 pinned SingleStepTests/m68000
+vectors of the repository (MIT, generated with MAME, not recorded from hardware: shifts, prefetch, exceptions and instruction groups). As a 68000 it passes all 6,764. As the SCC68070, what
+the games run, 5,452 are identical, 48 RTE end 2 bytes higher (the SCC68070 also takes a format word), and 1,264 that end in an exception are counted apart, because it stacks a format word
+and, for an address error, a longer frame than a 68000: those frames are **not** covered by vectors. Cycle counts are not compared (the machine counts the SCC68070's from Philips' tables).
+
+**The machine against MAME 0.289** (13 December 2026, `cdimono1` with the same 220 F2 ROM, as a private reference, no disc; MAME is not shipped or linked). The RAM writes from reset, byte by byte and
+grouped per instruction, agree for the first 1,275 writing instructions (11,764 bytes). Then they part on purpose of the ROM's own test: it jumps to an odd address and measures the frame the address
+error stacked to tell the processor. Ours stacks the 34 bytes of the SCC68070's long frame and the ROM answers « 70 »; MAME stacks 28 bytes and the ROM takes another path, so the comparison stops
+there. The player's menu screen is identical pixel for pixel (99.25 %) except the pointer and the two buttons that show a disc, which MAME's drive reports and ours, without a disc, does not.
+This is another emulator, not a CD-i: **no hardware was used** (gate G11 stays partial).
 
 ## 7. Known gaps of the machine
 

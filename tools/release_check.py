@@ -163,7 +163,7 @@ def read_gate_data(report: dict, profile) -> dict | None:
     return {'shape': document['read_from']['writer'], 'unit': _unit_label(profile), 'level': document['scan']['level'],
             'scenarios': scenarios, 'agreement': not agreement_problems, 'agreement_problems': agreement_problems,
             'packed': replay['match'] if replay else None, 'states': flags,
-            'device': _device_totals(device)}
+            'device': _device_totals(device), 'emulated': _emulated_totals(document['devices'])}
 
 
 def _reader(profile):
@@ -180,6 +180,13 @@ def _device_totals(device) -> dict | None:
     rows = [row for row in device['scenarios'] if isinstance(row.get('interpreted'), int)]
     return {'chip': device['id'], 'total_instructions': sum(row['interpreted'] for row in rows),
             'failed': bool(device['failed'])}
+
+
+def _emulated_totals(devices) -> dict:
+    """Instructions of the processors a machine emulates on purpose (the V25 of a System 32 set): counted and shown apart,
+    never a fallback and never gated."""
+    return {item['id']: max((row['interpreted'] for row in item['scenarios'] if isinstance(row.get('interpreted'), int)), default=0)
+            for item in devices if item.get('kind') == 'emulated_processor'}
 
 
 def _states_gate(flags: dict) -> tuple[str, list[str]]:
@@ -216,7 +223,7 @@ def check_report(report: dict, console: str | None, level: str, max_fallback: in
     counts = {'fallback_limit': max_fallback,
               'scenarios': [{'name': scenario['name'], 'main_interpreted': scenario['main_interpreted'],
                              'audio_interpreted': scenario['audio_interpreted']} for scenario in data['scenarios']],
-              'device': data['device'], 'device_limit': max_device,
+              'device': data['device'], 'device_limit': max_device, 'emulated': data.get('emulated') or {},
               'packed_match': data['packed'], 'states': data['states']}
     if data['level'] is None:
         gates['conversion'] = {'status': 'fail', 'problems': ['the report does not state its scan level']}
@@ -330,7 +337,8 @@ def main(argv=None) -> int:
                                   'problems': checked['problems']})
             summary = 'PASS' if not checked['problems'] else 'FAIL'
             detail = '; '.join(checked['problems'])
-            print(f"{summary} {game.get('title')} ({console}): " + (detail or 'all report gates passed'))
+            emulated = ''.join(f' [{name} emulated, {count:,} instructions]' for name, count in checked['counts'].get('emulated', {}).items())
+            print(f"{summary} {game.get('title')} ({console}): " + (detail or 'all report gates passed') + emulated)
     result = {'converter': str(args.converter), 'console': args.console, 'level': args.level,
               'roms': list(map(str, args.roms)), 'seconds': elapsed, 'games': games_checked,
               'problems': problems, 'passed': not problems}

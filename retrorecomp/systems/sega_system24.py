@@ -1,14 +1,13 @@
-"""Sega System 24 profile (experimental, developer only, from 2 December 2026: see docs/SEGA_SYSTEM24.md).
+"""Sega System 24 profile (in development from 2 December 2026, supported from 13 December: see docs/SEGA_SYSTEM24.md).
 
 The MAME romsets of the System 24 games (Hot Rod, Scramble Spirits, Gain Ground, Crack Down, Bonanza Bros.): two 68000 at 10 MHz, the second one encrypted on
-many, a floppy disk or a ROM board, the YM2151 and a DAC. The conversion goes through the shared arcade loop, for development: the machine is offered nowhere
-(developer only, `available` false).
+many, a floppy disk or a ROM board, the YM2151 and a DAC. The conversion goes through the shared arcade loop.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, Cpu, SimulationSource, SystemProfile
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 
@@ -21,9 +20,9 @@ class SegaSystem24Profile(SystemProfile):
     extensions = ('.zip',)
     export_folder = 'Sega System 24'
     video_modes = ('arcade',)
-    status = 'experimental'
-    linux = 'pending'
-    scope_note = 'Sega System 24 romsets (MAME ZIP); in development, offered in no installation'
+    status = 'supported'
+    linux = 'witnessed'                 # 3 December 2026: the same frame traces on Windows and Debian 13 (docs/QUALIFICATION.md)
+    scope_note = 'Sega System 24 romsets (MAME ZIP); an encrypted set needs its key file, a disk game its disk image'
     # No sound processor: the two 68000 drive the sound chips.
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'))
     media_kinds = ('romset',)
@@ -32,7 +31,6 @@ class SegaSystem24Profile(SystemProfile):
     capabilities = Capabilities(battery=True)
     feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
     feedback_limit = 65536                  # the games run from RAM: a minute of a new part brought 2,900 distinct places
-    developer_only = True
     title_from_romset = True
     fallback_display = 'opcodes'
     default_frames = 3600
@@ -59,22 +57,15 @@ class SegaSystem24Profile(SystemProfile):
     # A romset ZIP whose program ROMs are in the catalogue (by CRC, never by name), as the CPS boards.
     identify = Identify(path_order=22)
 
-    def available(self) -> bool:
-        return False                    # for development only (docs/SEGA_SYSTEM24.md)
-
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix != '.zip' or selected_system != self.id and (selected_system or not self.available()):
+        # Arcade romsets are recognised by their program ROM CRCs, never by name.
+        if suffix != '.zip' or selected_system not in (None, self.id):
             return None
         from ..sys24 import looks_like_zip
         try:
-            if not looks_like_zip(path):
-                return None
+            return self if looks_like_zip(path) else None
         except ValueError:
             return None
-        if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Sega System 24 romset; the System 24 is in development and offered in no installation yet.')
-        return self
 
     def read_rom(self, path: Path):
         from ..sys24 import read_set
@@ -97,7 +88,6 @@ class SegaSystem24Profile(SystemProfile):
         return catalogue_sets(FAMILY.catalogue.games(), path)
 
     def convert(self, path: Path, **options) -> Path:
-        """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
         from ..sys24_board import MACHINE
         return convert(MACHINE, path, **options)

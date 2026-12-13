@@ -128,10 +128,11 @@ impl Bridge {
         number
     }
 
-    /// Ask the services to end, and wait a little for them (a running conversion is stopped by them first).
+    /// Ask the services to end, and wait for them: a running conversion is stopped first, a published room withdrawn (2.5 s)
+    /// and an update's download removed (5 s, UPDATE_STOP_WAIT). They usually end at once; 8 s at most, then they are ended.
     pub fn quit(&mut self) {
         self.send("quit", Json::Obj(Vec::new()));
-        for _ in 0..50 {
+        for _ in 0..200 {
             if let Ok(Some(_)) = self.child.try_wait() {
                 return;
             }

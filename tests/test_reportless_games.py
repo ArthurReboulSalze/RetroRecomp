@@ -336,5 +336,23 @@ class Lobby(Scratch):
         self.assertNotEqual(answer.status, control.CHECK_MISSING)          # found: the lobby says what is missing instead
 
 
+class Labels(unittest.TestCase):
+    def game(self, **fields):
+        return compiled_games.Game('C:/G/Sonic.exe', 'md', 'c' * 64, 'Sonic', **fields)
+
+    def test_a_reconversion_retires_the_rebuilt_report(self):
+        from retrorecomp.reconvert_run import retire_rebuilt
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            exe = marked(root / 'Mega Drive/Sonic.exe', 'c' * 64)
+            old = rebuild_report(exe, 'md', 'c' * 64, 'Sonic')
+            game = game_from_report(old)
+            written = report_for(exe, 'c' * 64, name='Sonic_The_Hedgehog')      # the ROM's title names the folder
+            self.assertFalse(retire_rebuilt(game, old))                        # the same folder: kept
+            self.assertTrue(retire_rebuilt(game, written))
+            self.assertFalse(old.parent.exists())
+            self.assertTrue(written.exists())
+            self.assertFalse(retire_rebuilt(game_from_report(written), written))
+
 if __name__ == '__main__':
     unittest.main()
