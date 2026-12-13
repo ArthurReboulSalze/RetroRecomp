@@ -107,7 +107,12 @@ DECLINED = {
     # records no path yet: a sharing path would have to be written) (docs/CDI.md), with G16 `-`.
     # System 32 (13 December 2026): 8 conversions on Windows and 8 on Debian from empty libraries, 0 interpreted on every route and an empty
     # observations.json for every set, so a received path would add nothing (docs/QUALIFICATION.md, "System 32, the exit"), with G16 `-`.
-    'path_sharing': {'sys32', 'sys16', 'sys18', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
+    # Sega X Board and Y Board (13 December 2026): every set converts in one pass with 0 interpreted, the whole program being translated at once, so a received
+    # path would add no native instruction and save no pass (QUALIFICATION.md, "Sega X Board and Sega Y Board, the exit"), with G16 `-`.
+    # Sega System 24: proposed on its measure of 13 December 2026, the owner's to confirm: Hot Rod from an empty library takes a learning pass (the code its disk
+    # puts in RAM), a library that was given those records takes one pass: the same 0 interpreted instructions, about 45 s saved of 200 s, once for a floppy
+    # game (QUALIFICATION.md, "Sega System 24, the exit"), with G16 `-`.
+    'path_sharing': {'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to

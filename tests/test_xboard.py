@@ -10,7 +10,6 @@ import zlib
 
 from retrorecomp import sega_cabinets, sys16_catalogue, sys18_catalogue, xboard, xboard_board, xboard_catalogue
 from retrorecomp.paths import ASSETS
-from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.sega_xboard import SEGA_XBOARD
 from tools import build_xboard_catalogue as builder
 
@@ -184,15 +183,15 @@ class RomsetTests(unittest.TestCase):
         self.assertEqual((found.supported, found.reason), (False, 'two_boards'))
         self.assertFalse(xboard.looks_like_zip(self.zip('other', ['gfx']), GAMES))
 
-    def test_the_profile_refuses_with_a_sentence_and_leaves_other_archives(self):
+    def test_the_profile_takes_its_own_romsets_and_leaves_other_archives(self):
         with patch.object(xboard_catalogue, 'games', lambda: GAMES):
-            self.assertIsNone(SEGA_XBOARD.identify_path(self.zip('alpha', ['a1', 'a2', 'gfx']), '.zip', None))      # nothing is announced to a player
-            with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-                SEGA_XBOARD.identify_path(self.zip('alpha', ['a1', 'a2', 'gfx']), '.zip', 'xboard')
+            alpha = self.zip('alpha', ['a1', 'a2', 'gfx'])
+            self.assertIs(SEGA_XBOARD.identify_path(alpha, '.zip', None), SEGA_XBOARD)
+            self.assertIs(SEGA_XBOARD.identify_path(alpha, '.zip', 'xboard'), SEGA_XBOARD)
+            self.assertIsNone(SEGA_XBOARD.identify_path(alpha, '.zip', 'cps1'))
             self.assertIsNone(SEGA_XBOARD.identify_path(self.zip('other', ['gfx']), '.zip', None))
-        self.assertTrue(SEGA_XBOARD.developer_only)
-        self.assertFalse(SEGA_XBOARD.available())
-
+        self.assertFalse(SEGA_XBOARD.developer_only)
+        self.assertTrue(SEGA_XBOARD.available())
 
 class ChipTests(unittest.TestCase):
     def test_the_chips_of_the_board(self):

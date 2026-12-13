@@ -68,9 +68,9 @@ REMOVING = '.retro-recomp-removing-'
 #   cpc     cpc_conversion     cpc/<sha12>                (as the SG-1000's: the firmware's code is generated again at each conversion)
 #   sys32   arcade_conversion  sys32/<set>-<sha12>         (the CPS-1's layout, by its set)
 #   s32x    (in development)   s32x/<sha12>               (no game is built yet)
-#   sys24   (in development)   sys24/<set>-<sha12>         (no game is built yet)
-#   xboard  (in development)   xboard/<set>-<sha12>        (the same)
-#   yboard  (in development)   yboard/<set>-<sha12>        (the same)
+#   sys24   arcade_conversion  sys24/<set>-<sha12>         (the CPS-1's layout, by its set)
+#   xboard  arcade_conversion  xboard/<set>-<sha12>        (the same)
+#   yboard  arcade_conversion  yboard/<set>-<sha12>        (the same)
 #   gx400   (in development)   gx400/<set>-<sha12>         (the same)
 #   scummvm scummvm_export.py  scummvm/<sha12>
 #   x68     x68000_conversion  x68/<win|win-llvm|linux>/<SDK12>/<machine16>
@@ -366,7 +366,8 @@ def _owner(path: Path, system: str) -> str | None:
 
 
 def _same_rom(system: str, key: str, sha256: str, path: Path, machine: str = '') -> bool:
-    if system in ('sms', 'gg', 'gb', 'gbc', 'gba', 'nes', 'cps1', 'cps2', 'konami', 'gx400', 'pce', 'pcecd', 'psx', 'msx', 'scummvm', 'cdi', 'megacd', 'saturn'):
+    if system in ('sms', 'gg', 'gb', 'gbc', 'gba', 'nes', 'cps1', 'cps2', 'konami', 'gx400', 'pce', 'pcecd', 'psx', 'msx', 'scummvm', 'cdi', 'megacd', 'saturn',
+                  'sys24', 'xboard', 'yboard'):
         return key == sha256[:12]
     if system in ('amiga', 'n64', 'atarist'):
         return key == sha256[:16]

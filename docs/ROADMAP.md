@@ -12,7 +12,8 @@ fallback stays counted and shown wherever it is used.
 ## Where things stand
 
 Release 1.11.0 reached the goals set for this stage of the project: 26 machines supported, each with multiplayer (the
-ScummVM adventures stay a category of their own). The next version is 1.15.0, without a date; the machines it may bring are in
+ScummVM adventures stay a category of their own). Seven more are supported since 13 December 2026 and come with the next version, 1.15.0,
+which has no date: the Philips CD-i and Sega's System 16, 18, 24, 32, X Board and Y Board. The others on their way are in
 [Next machines](#next-machines-order-of-1-december-2026).
 
 | Machine | Status | Next step |
@@ -225,10 +226,10 @@ hardware).
 
 | Order | Machine | Status | Processors | Difficulty | What is reused | What is new |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Sega System 16 A/B and System 18 | in progress | 68000 + Z80 | 2 | the 68000 and Z80 pair of the CPS-1; the System 18 has the Mega Drive's video chip | the boards; the encrypted FD1094 / FD1089 CPUs (one key per game) |
+| 1 | Sega System 16 A/B and System 18 | supported (13 December 2026) | 68000 + Z80 | 2 | the 68000 and Z80 pair of the CPS-1; the System 18 has the Mega Drive's video chip | the boards; the encrypted FD1094 / FD1089 CPUs (one key per game) |
 | 2 | Mega-CD | in progress | two 68000 + Z80 | 3 | the Mega Drive | the second 68000, the CD drive and its sound, code loaded from the disc during play, the player's own BIOS; engine gate passed, experimental profile begun ([MEGACD.md](MEGACD.md)) |
 | 3 | Konami arcade boards (68000 + Z80) | in progress | 68000 + Z80, sometimes two 68000 | 2 to 3 | the CPS-1 method: a board model, then the games of the family | many board families, each with its own chips: the TMNT family, X-Men and the GX400 boards convert for development ([KONAMI.md](KONAMI.md), [KONAMI_GX400.md](KONAMI_GX400.md)) |
-| 4 | Sega X Board, System 24 and Y Board | in progress | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes; the three experimental profiles begun ([SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md), [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)) |
+| 4 | Sega X Board, System 24 and Y Board | supported (13 December 2026) | two or three 68000 + Z80 | 3 to 4 | the System 16's chips; the analogue axes of the PlayStation and the Nintendo 64 | several 68000 kept in step, floppy-disk games, zoomed sprites, wheels and yokes; the three experimental profiles begun ([SEGA_XBOARD.md](SEGA_XBOARD.md), [SEGA_YBOARD.md](SEGA_YBOARD.md), [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)) |
 | 5 | Sega 32X | in progress | Mega Drive + two SH-2 | 4 | the Mega Drive | the SH-2 chain, two CPUs sharing memory |
 | 6 | Sega System 32 | supported (1.15.0) | NEC V60 + Z80 | 4 | the System 18's sound | the V60, a processor no recompiler handles yet |
 | 7 | Sega Saturn | in progress | two SH-2 + 68000 + DSP + CD | 5 | a native route; mstan shared his private Saturn work with us | the two SH-2 racing each other, the VDP1 and VDP2 video, the CD block |

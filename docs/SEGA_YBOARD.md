@@ -1,9 +1,9 @@
 # Sega Y Board
 
-**Experimental, for developers only, and in development since 2 December 2026** (machine id `yboard`): the arcade board of Galaxy Force 2, G-LOC,
-Power Drift, Rail Chase and Strike Fighter (1988 to 1991). The profile recognises romsets and is offered in no installation; development conversions exist
-(section 3). Nobody has played one. Hardware fidelity, gameplay validation and physical latency are not claimed; what was measured is below, and equal to
-MAME means equal to an emulator.
+**Supported from 13 December 2026** (machine id `yboard`; in development from 2 December): the arcade board of Galaxy Force 2, G-LOC, Power Drift, Rail Chase
+and Strike Fighter (1988 to 1991). Arthur played Power Drift and Galaxy Force 2 on 12 and 13 December 2026 and gave the yes. What "supported" covers and what it
+does not is in [the last section](#what-supported-means-here). Hardware fidelity, full-game coverage and physical latency are not claimed; what was measured is
+below, and equal to MAME means equal to an emulator.
 
 Sources and licences: [sega-yboard.md](../licenses/sega-yboard.md). The machine is a board model of our own after MAME's BSD-3-Clause files, the shared
 68000 translation for the three 68000, and a counted interpreter for the rest. Much of it is shared with the [X Board](SEGA_XBOARD.md).
@@ -87,3 +87,15 @@ cabinet); the right stick's height moves the throttle, which comes back to the m
 pedals; so do the first buttons of the pad that the game does not read. Rail Chase has two guns. Power Drift's gear lever keeps its place, as on the cabinet: each press of Button 3 moves it. The game's screen does not show where it is, so the window says « Gear: High » or « Gear: Low » at each change (MAME's « Gear Shift », `yboard_board.TOGGLE_NAMES`; moved from its power-on place it is the high gear).
 
 What a player finds and what is left out, for the three boards: [SEGA_XBOARD.md](SEGA_XBOARD.md#5-what-a-player-finds-on-the-three-boards).
+
+## What "supported" means here
+
+A Y Board romset you own becomes one Windows or Linux program: the three 68000 and the sound Z80 are translated to native code, and every route played is compared
+with a fully interpreted run. It does not promise more than that. Known limits:
+
+- **Not converted**: the link version of Power Drift (its network board is emulated nowhere).
+- **Code the routes never reached** is interpreted and counted when you play it.
+- **Controls**: flight sticks, wheels, pedals and the gear lever play on a pad (a held direction goes by steps, [SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)), Rail
+  Chase's guns with the mouse or the pad's pointer. No real wheel is driven; the moving cabinets' motors and force feedback are left out.
+- **Netplay**: tried on one PC only, not between two PCs or over the Internet.
+- Not every set was played: Arthur played two games; the others were checked by conversions and captures. Nobody listened through the sound.

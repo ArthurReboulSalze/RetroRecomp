@@ -1,8 +1,8 @@
 # Standards for adding to Retro-Recomp
 
-Retro-Recomp converts games for twenty-six machines (Master System, Game Gear, Game
+Retro-Recomp converts games for thirty-three machines (Master System, Game Gear, Game
 Boy, NES, Mega Drive, Super Nintendo, Neo Geo, Capcom CPS-1, Sharp X68000, Capcom CPS-2, the PC Engine / TurboGrafx-16, the MSX, the MSX2, the MSX2+, the Commodore Amiga, the Atari ST, the Game Boy Advance, the Nintendo 64, the Sony PlayStation and the
-Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the ZX Spectrum, the Amstrad CPC and the PC Engine CD),
+Commodore Amiga 1200, the SG-1000, the ColecoVision, the Game Boy Color, the ZX Spectrum, the Amstrad CPC, the PC Engine CD, the Philips CD-i and the Sega arcade boards System 16, System 18, System 24, System 32, X Board and Y Board),
 and runs adventure games through ScummVM as a category of its own; more are planned. This page states the rules every change follows and the
 shape the code is converging to, so that a new machine costs a profile, a CPU
 core and a host adapter, not a copy of everything. The inventory behind it

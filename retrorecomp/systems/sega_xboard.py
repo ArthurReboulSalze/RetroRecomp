@@ -1,14 +1,13 @@
-"""Sega X Board profile (experimental, developer only, from 2 December 2026: see docs/SEGA_XBOARD.md).
+"""Sega X Board profile (in development from 2 December 2026, supported from 13 December: see docs/SEGA_XBOARD.md).
 
 The MAME and FBNeo romsets of the single-board X Board cabinets (After Burner II, Thunder Blade, Super Monaco GP, Line of Fire...): two 68000 at
-12.5 MHz on the shared `m68000_boards` piece, a sound Z80, the YM2151 and the SegaPCM. The plain sets go through the shared arcade loop, for development:
-the machine is offered nowhere (developer only, `available` false).
+12.5 MHz on the shared `m68000_boards` piece, a sound Z80, the YM2151 and the SegaPCM. The plain sets go through the shared arcade loop.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, Cpu, SimulationSource, SystemProfile
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 
@@ -21,9 +20,9 @@ class SegaXBoardProfile(SystemProfile):
     extensions = ('.zip',)
     export_folder = 'Sega X Board'
     video_modes = ('arcade',)
-    status = 'experimental'
-    linux = 'pending'
-    scope_note = 'Sega X Board romsets (single board, MAME or FBNeo ZIP); in development, offered in no installation'
+    status = 'supported'
+    linux = 'witnessed'                 # 3 December 2026: the same frame traces on Windows and Debian 13 (docs/QUALIFICATION.md)
+    scope_note = 'Sega X Board romsets (single board, MAME or FBNeo ZIP); an encrypted set needs its key file'
     # The sub 68000 is a CPU of its own in every count.
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('m68000', 'sub', 'instructions'), Cpu('z80', 'sound', 'instructions'))
     media_kinds = ('romset',)
@@ -31,7 +30,6 @@ class SegaXBoardProfile(SystemProfile):
     # The main 68000's two 16 KiB work RAMs are battery-backed.
     capabilities = Capabilities(battery=True)
     feedback_kinds = frozenset({14, 15, 16})                # the arcade player's one format (native/arcade_player/arcade_hints.h)
-    developer_only = True
     title_from_romset = True
     fallback_display = 'opcodes'
     default_frames = 3600
@@ -59,22 +57,15 @@ class SegaXBoardProfile(SystemProfile):
     # A romset ZIP whose program ROMs are in the catalogue (by CRC, never by name), as the CPS boards.
     identify = Identify(path_order=24)
 
-    def available(self) -> bool:
-        return False                    # for development only (docs/SEGA_XBOARD.md)
-
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix != '.zip' or selected_system != self.id and (selected_system or not self.available()):
+        # Arcade romsets are recognised by their program ROM CRCs, never by name.
+        if suffix != '.zip' or selected_system not in (None, self.id):
             return None
         from ..xboard import looks_like_zip
         try:
-            if not looks_like_zip(path):
-                return None
+            return self if looks_like_zip(path) else None
         except ValueError:
             return None
-        if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Sega X Board romset; the X Board is in development and offered in no installation yet.')
-        return self
 
     def read_rom(self, path: Path):
         from ..xboard import read_set
@@ -97,7 +88,6 @@ class SegaXBoardProfile(SystemProfile):
         return catalogue_sets(FAMILY.catalogue.games(), path)
 
     def convert(self, path: Path, **options) -> Path:
-        """For development: `available()` still says no, so the interface offers nothing."""
         from ..arcade_conversion import convert
         from ..xboard_board import MACHINE
         return convert(MACHINE, path, **options)

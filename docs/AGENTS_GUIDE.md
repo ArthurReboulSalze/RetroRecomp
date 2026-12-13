@@ -12,7 +12,7 @@ How the team of agents behind the project is organised: [AGENT_TEAM.md](AGENT_TE
 
 Retro-Recomp converts a player's own game dumps into standalone Windows or
 Linux executables, with as much native code as possible and a counted
-interpreter fallback for the rest. Twenty-six machines are supported (the table of
+interpreter fallback for the rest. Thirty-three machines are supported (the table of
 the [README](../README.md#console-support)), plus Adventure (ScummVM), a category of its own
 (supported, emulated, 0 % native). The registry (`retrorecomp/systems/`) also holds machines in
 development: `status = 'experimental'` and `developer_only = True`, offered in no installation. Original code is MIT; some third-party engines

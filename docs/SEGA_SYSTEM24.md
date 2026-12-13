@@ -1,9 +1,9 @@
 # Sega System 24
 
-**Experimental, for developers only, and in development since 2 December 2026** (machine id `sys24`): the arcade board of Hot Rod, Scramble Spirits, Gain
-Ground, Crack Down, Bonanza Bros. and others (1988 to 1994). The profile recognises romsets and is offered in no installation; development conversions exist
-(section 3). Nobody has played one. Hardware fidelity, gameplay validation and physical latency are not claimed; what was measured is below, and equal to MAME
-means equal to an emulator.
+**Supported from 13 December 2026** (machine id `sys24`; in development from 2 December): the arcade board of Hot Rod, Scramble Spirits, Gain Ground, Crack Down,
+Bonanza Bros. and others (1988 to 1994). Arthur played Hot Rod and Bonanza Bros. with a PS4 pad on 12 and 13 December 2026 and gave the yes. What "supported" covers
+and what it does not is in [section 5](#5-what-supported-means-here). Hardware fidelity, full-game coverage and physical latency are not claimed; what was measured is
+below, and equal to MAME means equal to an emulator.
 
 Sources and licences: [sega-system24.md](../licenses/sega-system24.md).
 
@@ -129,3 +129,17 @@ With the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). Hot Rod an
 pedal. The golf games' club is a pedal, pressed for the swing.
 
 What a player finds and what is left out, for the three boards: [SEGA_XBOARD.md](SEGA_XBOARD.md#5-what-a-player-finds-on-the-three-boards).
+
+## 5. What "supported" means here
+
+A System 24 romset you own becomes one Windows or Linux program: the two 68000 are translated to native code, the code a floppy disk puts in RAM is learned by the
+conversion itself (a first pass runs it, a second one translates it), and every route played is compared with a fully interpreted run. It does not promise more
+than that. Known limits:
+
+- **Not converted**: the two mahjong games (their panel) and `sspirtfc`, which does not work in MAME either. Older MAME disk layouts are refused as incomplete.
+- **The key** of an encrypted set is a file of your own archive; without it the set is refused. It never enters the program.
+- **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
+- **Controls**: keyboard and pad. Hot Rod's and Rough Racer's endless wheels follow the left stick or the directions; no real wheel is driven.
+- **Netplay**: tried on one PC only (hidden copies), not between two PCs or over the Internet.
+- A high score was not followed from one start to the next (the disk's counters were). Nobody listened through the sound; the picture was compared with MAME on a part of the games only.
+
