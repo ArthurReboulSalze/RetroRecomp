@@ -422,6 +422,7 @@ class GamesServices(CoverApplier):
                 pairs = RomSources().resolve(games, options, known=known, cancel=self.lookup_cancel)
             except Exception:
                 pairs = [(game, None) for game in games]
+            pairs = self.take_back_from_exports(pairs)
             if skip_missing:
                 pairs = [(game, source) for game, source in pairs if source is not None]
             self.lookup = {'pairs': list(pairs), 'level': level, 'asked': {}, 'asking': None}
@@ -429,9 +430,24 @@ class GamesServices(CoverApplier):
         threading.Thread(target=worker, daemon=True, name='retro-recomp-lookup').start()
         return {'started': True}
 
+    def take_back_from_exports(self, pairs):
+        """The games whose ROM was not found, given the cartridge their own export holds (rom_from_export, checked against
+        their identity); the others stay without, and their folder is asked for."""
+        from . import rom_from_export
+        out = []
+        for game, source in pairs:
+            if source is None and not self.lookup_cancel.is_set() and rom_from_export.available(game):
+                source = rom_from_export.Embedded()
+            out.append((game, source))
+        return out
+
     def saved_rom_folder(self, system):
         text = str((self.saved.get('rom_paths') or {}).get(system) or '').strip()
-        return text if text and Path(text).expanduser().is_dir() else ''
+        if text and Path(text).expanduser().is_dir():
+            return text
+        from .rom_folder_map import mapped_folders
+        mapped = mapped_folders(self.saved, system)
+        return str(mapped[0]) if mapped else ''
 
     def locate_missing(self):
         """The ROMs still missing (gui_collection.locate_missing): the folder of each console's ROMs is asked for, at most

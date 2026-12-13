@@ -42,7 +42,7 @@ bool parallel_init(void);
 
 namespace {
 constexpr uint64_t FNV_BASIS = 1469598103934665603ull, FNV_PRIME = 1099511628211ull;
-constexpr char STATE_MAGIC[8] = {'R', 'R', 'N', '6', '4', 'Q', 'S', '5'};
+constexpr char STATE_MAGIC[8] = {'R', 'R', 'N', '6', '4', 'Q', 'S', '6'};
 
 uint64_t fnv(const void *data, size_t size, uint64_t h = FNV_BASIS)
 {
@@ -452,17 +452,25 @@ static uint64_t state_checksum(const uint8_t *data, size_t size)
     return fnv_words(data, 104) * 0x100000001B3ull ^ fnv_words(data + 112, size - 112);
 }
 
+// The picture on screen: width, height, the frame before the crop (four 32-bit words), then the pixels. A game that runs under the
+// display's rate repeats pictures, and a fresh process has none to repeat: without this the first frame after a load showed a blank
+// (Blast Corps, Donkey Kong 64) or another picture (Banjo-Kazooie) and the conversion refused the game.
+static const uint32_t PICTURE_SIDE = 16384;
+
 // A state: the magic, the build's key (64 bytes), the session's frame, the sizes of the renderer's, the audio's and the RSP's blocks,
 // a checksum (of every byte of the state but its own eight), then the renderer's hidden RDRAM and TMEM, the audio plugin's running state,
-// the RSP's registers, the core's own state. A state of another size or whose checksum differs is refused before the machine is touched.
+// the RSP's registers, the core's own state. The renderer's block ends with the picture above. A state of another size or whose checksum differs is refused before the machine is touched.
 int rr_n64_state_capture(RrN64Session *s, const char *abi, uint8_t **out, size_t *size)
 {
     if (!s || !abi || !out || !size) return 4;
     const size_t core = retro_serialize_size();
-    const uint64_t hidden = parallel_rdp_memory_size(), sound = rr_n64_audio_state_size(), rsp = rr_n64_rsp_state_size() + rr_n64_core_extra_size();
+    const uint64_t memory = parallel_rdp_memory_size(), pixels = s->picture.size() * 4;
+    const uint32_t frame_size[4] = {uint32_t(s->width), uint32_t(s->height), uint32_t(s->full_width), uint32_t(s->full_height)};
+    if (pixels != uint64_t(frame_size[0]) * frame_size[1] * 4) return 4;
+    const uint64_t hidden = memory + sizeof frame_size + pixels, sound = rr_n64_audio_state_size(), rsp = rr_n64_rsp_state_size() + rr_n64_core_extra_size();
     const size_t head = sizeof STATE_MAGIC + 64 + 8 + 8 + 8 + 8 + 8;
     uint8_t *data = static_cast<uint8_t *>(malloc(head + hidden + sound + rsp + core));
-    if (!data || !core || !hidden || !sound || !rsp) { free(data); return 4; }
+    if (!data || !core || !memory || !sound || !rsp) { free(data); return 4; }
     memcpy(data, STATE_MAGIC, sizeof STATE_MAGIC);
     memset(data + 8, 0, 64);
     memcpy(data + 8, abi, strnlen(abi, 64));
@@ -470,7 +478,9 @@ int rr_n64_state_capture(RrN64Session *s, const char *abi, uint8_t **out, size_t
     memcpy(data + 80, &hidden, 8);
     memcpy(data + 88, &sound, 8);
     memcpy(data + 96, &rsp, 8);
-    if (!retro_serialize(data + head + hidden + sound + rsp, core) || !parallel_rdp_memory_save(data + head, hidden)) { free(data); return 4; }
+    if (!retro_serialize(data + head + hidden + sound + rsp, core) || !parallel_rdp_memory_save(data + head, memory)) { free(data); return 4; }
+    memcpy(data + head + memory, frame_size, sizeof frame_size);
+    memcpy(data + head + memory + sizeof frame_size, s->picture.data(), pixels);
     rr_n64_audio_state_save(data + head + hidden);
     rr_n64_rsp_state(data + head + hidden + sound, nullptr);
     rr_n64_core_extra(data + head + hidden + sound + rr_n64_rsp_state_size(), nullptr);
@@ -503,12 +513,24 @@ int rr_n64_state_restore(RrN64Session *s, const char *abi, const uint8_t *data, 
         retro_run();
         s->audio.clear();
     }
-    if (hidden != parallel_rdp_memory_size() || sound != rr_n64_audio_state_size() || rsp != rr_n64_rsp_state_size() + rr_n64_core_extra_size()) return 3;
+    const uint64_t memory = parallel_rdp_memory_size();
+    uint32_t frame_size[4];
+    if (hidden < memory + sizeof frame_size) return 3;
+    memcpy(frame_size, data + head + memory, sizeof frame_size);
+    if (!frame_size[0] || !frame_size[1] || frame_size[0] > PICTURE_SIDE || frame_size[1] > PICTURE_SIDE
+        || hidden - memory - sizeof frame_size != uint64_t(frame_size[0]) * frame_size[1] * 4) return 3;
+    if (sound != rr_n64_audio_state_size() || rsp != rr_n64_rsp_state_size() + rr_n64_core_extra_size()) return 3;
     if (!retro_unserialize(data + head + hidden + sound + rsp, size - head - hidden - sound - rsp)) return 3;
-    if (!parallel_rdp_memory_load(data + head, hidden)) return 3;
+    if (!parallel_rdp_memory_load(data + head, memory)) return 3;
     if (!rr_n64_audio_state_load(data + head + hidden, sound)) return 3;
     rr_n64_rsp_state(nullptr, data + head + hidden + sound);
     rr_n64_core_extra(nullptr, data + head + hidden + sound + rr_n64_rsp_state_size());
+    s->picture.resize(size_t(frame_size[0]) * frame_size[1]);
+    memcpy(s->picture.data(), data + head + memory + sizeof frame_size, s->picture.size() * 4);
+    s->width = int(frame_size[0]);
+    s->height = int(frame_size[1]);
+    s->full_width = int(frame_size[2]);
+    s->full_height = int(frame_size[3]);
     memcpy(&s->frame, data + 72, 8);
     return 0;
 }

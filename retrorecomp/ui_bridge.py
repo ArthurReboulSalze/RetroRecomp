@@ -41,6 +41,7 @@ from .ui_bridge_multiplayer import MultiplayerServices
 from .ui_bridge_nearby import NearbyServices
 from .ui_bridge_online import OnlineServices
 from .ui_bridge_options import OptionsServices
+from .ui_bridge_roms import RomFolderServices
 
 PROTOCOL = 1
 # What the window draws with at its next start, before this process has answered (gui/src/local.rs): the last hello, kept in
@@ -92,6 +93,7 @@ def conversion_preferences(saved: dict) -> dict:
         console_jobs=normalize_console_jobs(saved.get('console_jobs')),
         use_cover=bool(saved.get('use_cover', True)), online_cover=bool(saved.get('online_cover', True)),
         icon_tags=bool(saved.get('icon_tags', True)), ask_missing_cover=saved.get('ask_missing_cover', True) is not False,
+        machine_icon_always=saved.get('machine_icon_always') is True,
         use_shared_base=saved.get('use_shared_base', True) is not False,
         send_after_batch=saved.get('send_after_batch', True) is not False,
         compress_games=compression_from_preferences(saved),
@@ -208,7 +210,7 @@ class Messages:
 
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
-             NearbyServices, ExtrasServices):
+             NearbyServices, ExtrasServices, RomFolderServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     def __init__(self, channel: Channel):

@@ -9,7 +9,8 @@
  * console 1; a frame is delivered to the host kit after BOTH have finished it, at a round end, whichever console this PC shows,
  * so that every PC takes its digest and its snapshots at the same place of the two timelines.
  *
- * Nothing here changes a game that does not run linked: rrl_on is false and every hook is a test of it.
+ * A game that does not run linked has the EXT registers of console 0 with no cable (rrl_power_on) and nothing else of this file:
+ * rrl_on is false and every other hook is a test of it.
  * What is not modelled is listed in docs/GAME_GEAR.md (power-on phase of the two consoles fixed at zero, parallel lines seen
  * by the other console at the next slice). */
 #include "gg_ext.h"
@@ -160,6 +161,13 @@ static void rrl_report(void) {
     fprintf(stderr, "[link] rounds=%llu swaps=%llu cable bytes %u/%u\n", (unsigned long long)rrl_rounds,
         (unsigned long long)rrl_swaps, gg_cable_sent(&rrl_cable, 0), gg_cable_sent(&rrl_cable, 1));
     rrl_load(live);
+}
+
+/* The EXT port of a console that has just been switched on, nothing plugged in: the other end of the cable drives no pin. */
+static void rrl_power_on(void) {
+    rrl_cur = 0;
+    gg_cable_reset(&rrl_cable);
+    gg_ext_reset(&rrl_ext[0]); gg_ext_reset(&rrl_ext[1]);
 }
 
 /* Start of a run (and of every reset): both consoles from the same power-on state, the cable empty. */

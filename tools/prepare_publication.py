@@ -40,7 +40,7 @@ native/cdi_machine/cdi_game.c native/cdi_machine/cdi_host.h native/hostkit/adapt
 retrorecomp/pcecd.py retrorecomp/pcecd_build.py retrorecomp/pcecd_card.py retrorecomp/cd_chd.py retrorecomp/disc_zip.py retrorecomp/pcecd_conversion.py retrorecomp/pcecd_disc.py retrorecomp/systems/pc_engine_cd.py
 tests/test_pcecd_disc.py tests/test_disc_zip.py tests/test_pcecd_build.py tests/test_pcecd_routes.py retrorecomp/pcecd_routes.py tools/pcecd_fallback_cost.py docs/PC_ENGINE_CD.md native/hostkit/adapters/rrhk_pcecd.c native/pcecd_disc.cpp native/pcecd_disc.h native/pcecd_pack.c native/pcecd_pack.h native/pcecd_disc_checks.cpp tools/pcecd_disc_selftest.py tools/pcecd_snapshot_selftest.py tools/pcecd_multitap_probe.py native/pcecd_mame_probe.cpp tools/pcecd_mame_compare.py
 licenses/pcenginerecomp.md licenses/libchdr.md licenses/disc-decoders.md tests/test_pc_engine.py docs/PC_ENGINE.md
-native/pce_engine/adpcm.cpp native/pce_engine/block.cpp native/pce_engine/pcm.cpp native/pce_engine/raster.cpp native/pce_engine/runtime.cpp native/pce_engine/scanline.cpp native/pce_engine/scsi.cpp native/pce_engine/video.cpp retrorecomp/pce_build.py native/pce_main.c native/pce_machine.cpp native/pce_machine.h native/pce_machine_internal.hpp native/pce_snapshot.cpp native/pce_snapshot.h
+native/pce_engine/adpcm.cpp native/pce_engine/block.cpp native/pce_engine/cdda.cpp native/pce_engine/pcm.cpp native/pce_engine/raster.cpp native/pce_engine/runtime.cpp native/pce_engine/scanline.cpp native/pce_engine/scsi.cpp native/pce_engine/video.cpp retrorecomp/pce_build.py native/pce_main.c native/pce_machine.cpp native/pce_machine.h native/pce_machine_internal.hpp native/pce_snapshot.cpp native/pce_snapshot.h
 native/pce_backup.c native/pce_backup.h
 native/cart_save.c native/cart_save.h native/cart_save_checks.c tools/cart_save_selftest.py native/save_set_aside.c native/save_set_aside.h
 native/hostkit/adapters/rrhk_pce.c
@@ -108,7 +108,7 @@ tests/amiga_resload_harness.c tests/test_observed_index_contract.py
 retrorecomp/systems/atari_st.py retrorecomp/atarist.py retrorecomp/atarist_tos.py retrorecomp/atarist_disk.py retrorecomp/atarist_emutos.py retrorecomp/atarist_hatari.py retrorecomp/atarist_hatari_rollback.py retrorecomp/atarist_codegen.py retrorecomp/atarist_conversion.py retrorecomp/atarist_notes.py retrorecomp/atarist_knowledge.py docs/ATARI_ST.md
 native/atarist_machine/CMakeLists.txt native/atarist_machine/atarist_session.c native/atarist_machine/atarist_session.h native/atarist_machine/atarist_snapshot.h
 native/atarist_machine/atarist_player.c native/atarist_machine/libretro/libretro.h native/hostkit/adapters/rrhk_atarist.inc licenses/hatari.md licenses/emutos.md licenses/m68k-recomp-core-atari-st-permission.md
-tests/test_atarist_profile.py tests/test_atarist_codegen.py tests/test_atarist_disk.py tests/test_atarist_notes.py tests/test_atarist_knowledge.py tests/atarist_generator_pins.json tests/test_atarist_timer_d.py
+tests/test_atarist_profile.py tests/test_atarist_codegen.py tests/test_atarist_disk.py tests/test_atarist_ipf_platform.py tests/test_atarist_notes.py tests/test_atarist_knowledge.py tests/atarist_generator_pins.json tests/test_atarist_timer_d.py
 native/atarist_machine/atarist_vector_checks.c tools/atarist_vector_selftest.py tests/test_atarist_vectors.py
 native/amiga_machine/amiga_vector_checks.cpp tools/amiga_vector_selftest.py native/amiga_machine/m68020_vector_checks.cpp tools/amiga_m68020_vectors.py tests/test_amiga_vectors.py tools/amiga_saves_check.py native/amiga_machine/amiga_blit_checks.cpp tools/amiga_blitter_selftest.py tests/test_amiga_blitter.py native/amiga_machine/amiga_display_checks.cpp native/amiga_machine/amiga_rollback_checks.cpp tools/amiga_rollback_selftest.py tests/test_amiga_rollback.py native/amiga_machine/amiga_cd32_pad_checks.cpp tools/amiga_cd32_pad_selftest.py tests/test_amiga_cd32_pad.py native/amiga_machine/amiga_bus.h native/amiga_machine/amiga_bus.cpp tools/amiga_display_selftest.py tests/test_amiga_display.py retrorecomp/computer_routes.py tests/test_computer_routes.py tools/amiga_route_captures.py
 native/amiga_machine/amiga_savefile.h
@@ -167,7 +167,7 @@ tools/installers/linux_install.sh tools/installers/linux_uninstall.sh
 tests/test_installers.py docs/INSTALLING.md
 retrorecomp/compiled_games.py retrorecomp/game_removal.py tests/test_game_removal.py tests/test_reportless_games.py
 retrorecomp/compatibility.py assets/release-stamps.json tools/release_stamps.py tests/test_compatibility.py
-retrorecomp/game_details.py retrorecomp/game_metadata.py retrorecomp/rom_sources.py
+retrorecomp/game_details.py retrorecomp/game_metadata.py retrorecomp/rom_sources.py retrorecomp/rom_from_export.py tests/test_rom_from_export.py
 tests/test_game_cards.py tests/test_disk_sets.py tests/test_auto_detection.py tests/test_bulk_detection.py tests/test_x68000_identification.py tests/test_firmware_not_games.py
 docs/COMPILED_GAMES.md docs/UPGRADES.md docs/UPGRADES_HISTORY.md docs/UPGRADES_HISTORY_OLDER.md
 docs/AGENT_TEAM.md
@@ -261,6 +261,7 @@ retrorecomp/__init__.py retrorecomp/imported_store.py retrorecomp/artwork.py ret
 retrorecomp/build_cleanup.py tests/test_build_cleanup.py
 retrorecomp/cover_settings.py retrorecomp/cover_sources.py tests/test_cover_sources.py
 retrorecomp/cover_titles.py tests/test_cover_titles.py
+retrorecomp/machine_icons.py tests/test_machine_icons.py tools/prepare_logo.py tests/test_logo.py
 retrorecomp/export_identity.py tests/test_export_identity.py
 retrorecomp/cover_references.py assets/cover-references.json tests/test_cover_references.py
 retrorecomp/core.py retrorecomp/sega8_conversion.py retrorecomp/conversion_common.py retrorecomp/conversion_gates.py retrorecomp/delivery_evidence.py retrorecomp/sega_dumps.py tests/test_sega_dumps.py retrorecomp/sega_evidence.py retrorecomp/cpu.py retrorecomp/z80_chain.py tests/test_z80_chain.py
@@ -273,6 +274,7 @@ retrorecomp/native_dialog.py tests/test_native_dialog.py
 tests/test_leaderboard.py
 retrorecomp/time_estimates.py assets/conversion-times.json tools/conversion_times.py tests/test_time_estimates.py
 retrorecomp/firmware_search.py tests/test_firmware_search.py
+retrorecomp/rom_folder_map.py retrorecomp/ui_bridge_roms.py retrorecomp/firmware_store.py assets/rom-folders.json tests/test_rom_folders.py
 tests/test_gui_covers.py
 retrorecomp/front_end.py retrorecomp/front_end_common.py tests/test_front_end.py
 tests/pinned_sources.py tests/test_data_directory_guard.py

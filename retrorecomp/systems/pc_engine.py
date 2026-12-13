@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, Cpu, SimulationSource, SystemProfile
+from . import Capabilities, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
 from .specs import Catalogues, LibraryLayout, PathSpec, ReportShape, SharedKnowledge
 
 # Decoded HuCard sizes: 8 KiB to 1 MiB, or 2.5 MiB for the Street Fighter II board.
@@ -31,7 +31,7 @@ class PcEngineProfile(SystemProfile):
     export_folder = 'PC Engine'
     video_modes = ('ntsc',)
     status = 'supported'
-    scope_note = 'HuCards only; no CD-ROM2 and no SuperGrafx (a SuperGrafx game is refused when its picture never appears). A converted game is built for two players (the multitap seats four at most).'
+    scope_note = 'HuCards only; no CD-ROM2 and no SuperGrafx (the five SuperGrafx-only games are refused before converting). A converted game is built for two players (the multitap seats four at most).'
     # The PSG is part of the HuC6280 chip: the machine has one processor. The engine counts retired
     # instructions, native and interpreted apart.
     cpus = (Cpu('huc6280', 'main', 'instructions'),)
@@ -87,8 +87,14 @@ class PcEngineProfile(SystemProfile):
         return converter_available()
 
     def read_rom(self, path: Path):
-        from ..pce_rom import read_hucard
-        return read_hucard(path)
+        from ..pce_rom import SUPERGRAFX_SENTENCE, read_hucard, supergrafx_only
+        card = read_hucard(path)
+        if supergrafx_only(card):
+            refused = UnsupportedConsoleError(f'{Path(path).name} {SUPERGRAFX_SENTENCE}')
+            refused.detected_system = self.id
+            refused.refusal = 'pce_supergrafx'      # read by batch.identify: the row's status
+            raise refused
+        return card
 
     def default_video_mode(self, path: Path) -> str:
         return 'ntsc'

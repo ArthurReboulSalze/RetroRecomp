@@ -358,6 +358,14 @@ def runs_on_68000(record: Kickstart) -> bool:
     return not (record.version and record.version['version'] in FOR_68020)
 
 
+def needs_68020(request: Request | None) -> bool:
+    """True when every image the install accepts is built for a 68020 (the 3.1 of the Amiga 1200 and 4000, `FOR_68020`): an
+    install an Amiga 500 cannot run, whatever its slave's flags say (Spot, Jouster 3, Super Loopz AGA, Leading Lap AGA)."""
+    if request is None or not request.accepted:
+        return False
+    return all(str(entry.get('name', '')).split('.')[0] == '40068' for entry in request.accepted)
+
+
 def request_for(entries, records):
     """The first (entry, record) pair of a request's `accepted` list that the player's records satisfy, or None."""
     for entry in entries:

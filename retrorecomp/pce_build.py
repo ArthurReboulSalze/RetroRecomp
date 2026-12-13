@@ -8,7 +8,7 @@ Everything the engine does is driven from here, through its own documented inter
 * the game itself (native/pce_main.c, pce_machine.cpp and the host kit) is built with the pinned engine as a CMake
   subproject (`pce-runtime` and `pce_add_native_module`), in the game's project folder.
 
-Eight engine files are patched (`PATCHED_ENGINE_FILES`, our own patches, docs/UPSTREAMS.md): the game compiles our copies under `native/pce_engine/` in place of
+Nine engine files are patched (`PATCHED_ENGINE_FILES`, our own patches, docs/UPSTREAMS.md): the game compiles our copies under `native/pce_engine/` in place of
 the pinned `runtime/src/` files of the same names. Each pinned original is checked by its SHA-256 whenever the engine is fetched, so a bump of the pin cannot
 pass unnoticed.
 The engine names the object library of a module after a 64-digit hash, and Visual Studio
@@ -57,6 +57,8 @@ PATCHED_ENGINE_FILES = {
     'runtime/src/block.cpp': ('pce_engine/block.cpp', '5ff04a28cba88fd411ea7004ab30f71fa8cbe7e06839495db7ae929102e07833'),
     'runtime/src/scsi.cpp': ('pce_engine/scsi.cpp', '4dc7870354ed34a576b9faa4800e2fcedb3016c7d65b40a091440675c2e6dfc0'),
     'runtime/src/adpcm.cpp': ('pce_engine/adpcm.cpp', '6721dd3d2169e149060b039cfe79a72f1a4377c7a2663bffe6b84a3d26b1dd29'),
+    # patch 14 (13 December 2026): what the drive answers to a track number past the disc (players' reports), as Mednafen does
+    'runtime/src/cdda.cpp': ('pce_engine/cdda.cpp', '28450e5ca8325ef14f339f055f6df6c6b9530a52a511f4ea3c3a884970d53e35'),
 }
 # The layout of every game's native module: the engine's `shared` one (identical guarded ranges of different bank contexts share one function): the
 # Street Fighter II board's module builds in under a minute instead of eleven (28 November 2026), the same instructions.
@@ -143,8 +145,30 @@ def emit_module(profile: Path, module: Path) -> dict:
     return json.loads((module / 'module.json').read_text(encoding='utf-8'))
 
 
+def listed_capture(path: Path, folder: Path, position: int) -> Path:
+    """`path` as the history tool accepts it. A capture that saw instructions run from memory the engine cannot read (`unreadable_instructions`: there are no bytes to keep)
+    is marked incomplete and the tool refuses it whole. Those instructions have no identity to translate and stay interpreted, counted by every run; a copy leaves them out of
+    the capture's own count. A capture that dropped identities is left as it is."""
+    raw = Path(path).read_bytes()
+    extended = raw.startswith(b'{"format":"pce-code-capture-2"')
+    head = raw.split(b'\n', 2) if extended else [raw]
+    counters = json.loads(head[1] if extended else head[0])
+    unreadable = counters.get('unreadable_instructions', 0)
+    if not unreadable or counters.get('dropped_instructions'):
+        return Path(path)
+    counters.update(unreadable_instructions=0, retired_instructions=counters['retired_instructions'] - unreadable, complete=True)
+    rewritten = json.dumps(counters, separators=(',', ':')).encode()
+    if extended:
+        rewritten = b'\n'.join((head[0], rewritten, head[2]))
+    folder.mkdir(parents=True, exist_ok=True)
+    copy = folder / f'{position}-{Path(path).name}'
+    copy.write_bytes(rewritten)
+    return copy
+
+
 def compose_history(captures: list[Path], out: Path, capacity: int) -> Path:
     """Several captures, of the engine's larger format or not, as one version 2 history in the new folder `out`. Returns its index."""
+    captures = [listed_capture(capture, out.parent / f'{out.name}-listed', position) for position, capture in enumerate(captures)]
     engine_cli(['compose-history', *captures, '--history-version', '2', '--capacity', capacity, '--out', out])
     return out / 'history.json'
 

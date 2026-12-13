@@ -221,6 +221,14 @@ static void check_gate_array(void)
     expect("without acknowledge the counter still raises six a frame (the request stays up)", no_ack == 24 && ga.interrupt);
 }
 
+/* `count` frames into `pic`, ending on a VSYNC, where the game takes its picture. */
+static void frames_to(uint32_t *pic, unsigned count)
+{
+    unsigned interrupts = 0, frames = 0;
+    while (frames < count)
+        run(1, &interrupts, &frames, 1, pic);
+}
+
 static void check_picture(void)
 {
     cpc_crtc_reset(&crtc, CPC_CRTC_TYPE1);
@@ -230,8 +238,7 @@ static void check_picture(void)
     cpc_ga_write(&ga, 0x10); cpc_ga_write(&ga, 0x40 | 0x04);         /* border: blue */
     cpc_ga_write(&ga, 0x00); cpc_ga_write(&ga, 0x40 | 0x14);         /* pen 0: black */
     cpc_ga_write(&ga, 0x01); cpc_ga_write(&ga, 0x40 | 0x0B);         /* pen 1: bright white */
-    unsigned interrupts = 0, frames = 0;
-    run(64 * 312 * 2, &interrupts, &frames, 1, picture);
+    frames_to(picture, 2);
     uint32_t border = cpc_colour(0x04), white = 0xFFFFFF;
     expect("the border's colour at the window's corner", picture[0] == border && picture[767] == border
         && picture[271 * 768] == border);
@@ -243,8 +250,11 @@ static void check_picture(void)
     expect("and 200 lines lower", picture[(36 + 199) * 768 + 64] == white && picture[(36 + 200) * 768 + 64] == border);
     ram[0xC000] = 0x08;                                              /* first pixel pen 2 (black: not set), second... */
     cpc_ga_write(&ga, 0x02); cpc_ga_write(&ga, 0x40 | 0x0C);         /* pen 2: bright red */
-    run(64 * 312, &interrupts, &frames, 1, picture);
+    frames_to(picture, 1);
     expect("a byte changed shows in the next frame (pen 2)", picture[36 * 768 + 64] == 0xFF0000);
+    cpc_crtc_select(&crtc, 4); cpc_crtc_write(&crtc, 36);             /* a frame of 296 lines: the window's last are not reached */
+    frames_to(picture, 3);
+    expect("a line the beam never reaches is black, not the last frame's", picture[0] == border && picture[271 * 768] == 0);
 }
 
 /* A stand-in AY: register 14 reads the keyboard row, every write recorded. */

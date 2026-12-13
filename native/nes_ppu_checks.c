@@ -249,6 +249,31 @@ static int irq_checks(void){
     printf("C %u %u %u %u %u %u %u\n",irq_rises[0],irq_rises[1],irq_rises[2],irq_rises[3],irq_rises[4],irq_rises[5],irq_rises[6]);
     return 0;
 }
+/* ---- MC-ACC (mapper 4, submapper 3), `4 acc` ----
+ * The counter is clocked by the falls of A12 alone, on the first of every eight; $C001 starts the eight again. The address
+ * hook is fed directly, so the count of falls is exact. The deferred clock is not used for this board. */
+static void acc_falls(unsigned n){while(n--){hw_cart_ppu_addr(0x1000);hw_cart_ppu_addr(0x0000);}}
+static void acc_arm(unsigned latch){
+    cpu_write(0xC000,(uint8_t)latch,0);cpu_write(0xC001,0,0);cpu_write(0xE000,0,0);cpu_write(0xE001,0,0);
+}
+static int acc_checks(void){
+    cyc_power_on(0);cyc_run_power_on();
+#if RR_NES_FAST_PPU
+    {extern bool rr_ppu_lazy;for(unsigned k=0;k<2000;k++)(void)cpu_read(0,0);if(rr_ppu_lazy)return 10;}
+#endif
+    for(unsigned latch=0;latch<5;latch++){
+        acc_arm(latch);
+        for(unsigned k=0;k<64;k++)hw_cart_ppu_addr(0x1000);           /* a rise, or A12 high for long, is no clock */
+        if(hw_cart.m.irq_out)return 11;
+        acc_falls(8*latch);if(latch&&hw_cart.m.irq_out)return 12;      /* latch clocks so far, one short */
+        acc_falls(1);if(!hw_cart.m.irq_out)return 13;                  /* fall 8*latch+1 */
+    }
+    acc_arm(1);acc_falls(3);acc_arm(1);                                 /* $C001 in the middle of the eight */
+    acc_falls(1);if(hw_cart.m.irq_out)return 14;                       /* clocks at once: the reload */
+    acc_falls(7);if(hw_cart.m.irq_out)return 15;
+    acc_falls(1);if(!hw_cart.m.irq_out)return 16;
+    puts("acc ok");return 0;
+}
 int main(int argc,char **argv){
     unsigned mapper=argc>1?(unsigned)atoi(argv[1]):0;
     size_t prg=mapper==0?32768:mapper==153?524288:65536,size=16+prg;
@@ -260,11 +285,13 @@ int main(int argc,char **argv){
         rom[pos+4090]=rom[pos+4092]=rom[pos+4094]=0;
         rom[pos+4091]=rom[pos+4093]=rom[pos+4095]=0x80;
     }
+    if(argc>2&&!strcmp(argv[2],"acc")){rom[7]|=8;rom[8]=0x30;rom[10]=7;rom[11]=7;}   /* NES 2.0, submapper 3 */
     if(!cyc_load_ines(rom,size))return 3;free(rom);cyc_run_native=false;
     if(getenv("RR_NES_CHECK_EXACT"))rr_nes_exact=true;   /* the run-time switch of the fast machine (retro_nes.h): compared with the original too */
     if(argc>2&&!strcmp(argv[2],"apu"))return apu_checks(mapper);
     if(argc>2&&!strcmp(argv[2],"sprites"))return sprites_checks();
     if(argc>2&&!strcmp(argv[2],"irq"))return irq_checks();
+    if(argc>2&&!strcmp(argv[2],"acc"))return acc_checks();
 #if RR_NES_FAST_PPU
     if(argc>2&&!strcmp(argv[2],"extra"))return extra_sprites_check();
     if(argc>2&&!strcmp(argv[2],"engaged")){ /* whether this board runs the deferred clock, and does defer edges */

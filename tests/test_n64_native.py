@@ -57,6 +57,13 @@ class ContinuationTests(unittest.TestCase):
         with self.assertRaises(ConversionError):
             n64_conversion.require_continuation(n64_conversion.continuation(self.timeline, self.write('resumed.tsv', rows)))
 
+    def test_a_resumed_run_that_wrote_nothing_refuses(self):
+        # A game stopped before its trace was flushed (it never answered after the load) leaves a file without even a header.
+        empty = self.root / 'resumed.tsv'
+        empty.write_text('', encoding='ascii')
+        with self.assertRaisesRegex(ConversionError, 'F9 continuation'):
+            n64_conversion.require_continuation(n64_conversion.continuation(self.timeline, empty))
+
     def test_frames_outside_the_timeline_or_no_frame_refuse(self):
         beyond = self.write('resumed.tsv', [(frame, 'c', 'r', 'v', 'p', '800') for frame in range(108, 112)])
         with self.assertRaises(ConversionError):

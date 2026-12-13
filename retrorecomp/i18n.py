@@ -421,6 +421,7 @@ STRINGS = {
     'firmware_search_note': ('Tick the paths to use. A path already set stays as it is unless you tick it. Your files are not copied, moved or changed.', 'Coche les chemins à utiliser. Un chemin déjà réglé reste tel quel sauf si tu le coches. Tes fichiers ne sont ni copiés, ni déplacés, ni modifiés.'),
     'firmware_search_same': ('Already set to this file.', 'Déjà réglé sur ce fichier.'),
     'firmware_search_folder': ('A whole folder: the converter takes the image each game needs from it.', "Un dossier entier : le convertisseur y prend l'image qu'il faut à chaque jeu."),
+    'rom_folder_bad_name': ('“{name}” is not a folder name inside your ROM folder.', '« {name} » n’est pas un nom de dossier dans ton dossier de ROMs.'),
     'firmware_search_already': ('Already set to: {path}', 'Déjà réglé : {path}'),
     'firmware_search_several': ('{count} candidates: choose the right one before ticking.', '{count} candidats : choisis le bon avant de cocher.'),
     'firmware_search_none': ('No firmware known to the converter was found in this folder.', 'Aucun firmware connu du convertisseur n’a été trouvé dans ce dossier.'),
@@ -664,6 +665,7 @@ STRINGS = {
     'rom_folder_missing': ('{count} {console} ROM(s) not found in that folder:\n{titles}\n\nChoose another folder for them?\nYes: choose another folder. No: skip these games. Cancel: stop reconverting.', '{count} ROM(s) {console} introuvable(s) dans ce dossier :\n{titles}\n\nChoisir un autre dossier pour elles ?\nOui : choisir un autre dossier. Non : ignorer ces jeux. Annuler : arrêter la reconversion.'),
     'rom_folder_found': ('{console}: {found} of {total} ROMs found in {folder}.', '{console} : {found} ROM sur {total} retrouvée(s) dans {folder}.'),
     'rom_skipped': ('Original ROM not found, game skipped: {title}', 'ROM d’origine introuvable, jeu ignoré : {title}'),
+    'rom_from_export': ('{title}: ROM read back from the exported game.', '{title} : ROM reprise du jeu exporté.'),
     'source_mismatch': ('{title}: the selected ROM does not match this export.', '{title} : la ROM choisie ne correspond pas à cet export.'),
     'all_consoles': ('All consoles', 'Toutes les consoles'),
     'all_games': ('All games', 'Tous les jeux'),
@@ -1132,12 +1134,26 @@ STRINGS = {
         'C-BIOS ne démarre pas de disquette : « Trouver les firmwares dans un dossier… », dans les Options, cherche les fichiers d’un MSX2+ Panasonic.'),
     # Mega Drive refusals (megadrive_rom.megadrive_unsupported): said in English there, translated at display time.
     'md_realtec_mapper': ('Realtec mapper, not supported.', 'Mapper Realtec, non pris en charge.'),
+    'md_mapper_chip': ('Cartridge above 4 MiB with its own mapper chip (such as Paprium), not supported.',
+                       'Cartouche de plus de 4 Mio avec sa propre puce (comme Paprium), non prise en charge.'),
     'megacd_jp_needs_mega_cd_2': ('Japanese discs need a Mega-CD 2 BIOS (2.00 or later).',
                                   'Les disques japonais demandent un BIOS Mega-CD 2 (2.00 ou plus récent).'),
     'md_prototype_no_header': ('Prototype without a Mega Drive header, not supported.',
                                'Prototype sans en-tête Mega Drive, non pris en charge.'),
+    # The CPC's start command (cpc_conversion.NO_PROGRAM, START_UNKNOWN), translated at display time.
+    'cpc_no_program': ('no program on this disk can be started (it is often side B or the data disk of a game: convert side A). If you know the command, write it in a text file beside the disk, named like the disk and ending in .start.txt.',
+        'aucun programme de cette disquette ne peut être lancé (c’est souvent la face B ou la disquette de données d’un jeu : convertis la face A). Si tu connais la commande, écris-la dans un fichier texte à côté de la disquette, du même nom, qui finit par .start.txt.'),
+    'cpc_start_unknown': ('the start program could not be chosen: write it, for example RUN"NAME, in a text file beside the disk, named like the disk and ending in .start.txt, then convert again. Programs: {log}',
+        'impossible de choisir le programme de démarrage : écris-le, par exemple RUN"NOM, dans un fichier texte à côté de la disquette, du même nom, qui finit par .start.txt, puis relance la conversion. Programmes : {log}'),
+    # Another machine's IPF (atarist.AMIGA_IPF_SENTENCE, FOREIGN_IPF_SENTENCE), translated at display time.
+    'ipf_amiga_why': ('is an Amiga disk image, not an Atari ST one. Amiga games are converted from WHDLoad installs (.lha), not from disk images.',
+        'est une disquette Amiga, pas Atari ST. Les jeux Amiga se convertissent à partir des installations WHDLoad (.lha), pas d’images de disquettes.'),
+    'ipf_foreign_why': ('is a disk image for another machine, not the Atari ST: {log}.',
+        'est une disquette d’une autre machine, pas de l’Atari ST : {log}.'),
     'amiga_several_slaves': ("holds several WHDLoad slaves ({log}): one install per archive is expected.",
         "contient plusieurs slaves WHDLoad ({log}) : une seule installation par archive est attendue."),
+    'pce_supergrafx_why': ('is a SuperGrafx game: the SuperGrafx is not supported yet, only PC Engine and TurboGrafx-16 cards are.',
+        "est un jeu SuperGrafx : la SuperGrafx n'est pas encore prise en charge, seules les cartes PC Engine et TurboGrafx-16 le sont."),
     'scummvm_build_failed': ("ScummVM could not be built on this computer, so nothing was converted. Try again; the details are in {log}",
         "ScummVM n'a pas pu être compilé sur cet ordinateur : rien n'a été converti. Réessaie ; les détails sont dans {log}"),
     'step_timed_out': ("A conversion step was stopped at its time limit ({limit}): {step}. The computer may be slow or busy (an antivirus scanning the build folder, another heavy program). Try again; if it stops again, send this message with the conversion log.",
@@ -1440,6 +1456,9 @@ STRINGS = {
     'invalid': ('Invalid ROM', 'ROM invalide'),
     'unrecognized': ('Unknown console · skipped', 'Console inconnue · ignorée'),
     'amiga_several_games': ('Several games · not converted', 'Plusieurs jeux · non converti'),
+    'pce_supergrafx': ('SuperGrafx · not supported', 'SuperGrafx · non pris en charge'),
+    'ipf_amiga': ('Amiga disk · not converted', 'Disquette Amiga · non convertie'),
+    'ipf_foreign': ('Not an Atari ST disk', 'Pas une disquette Atari ST'),
     'skipped': ('Different console · skipped', 'Autre console · ignorée'),
     'created': ('Ready', 'Créé'),
     'existing': ('Already generated', 'Déjà généré'),
@@ -1780,7 +1799,11 @@ LOG_STEP_KEYS = {
 }
 LOG_PATTERNS = [
     (r'^ROM : (.*), (\d+) Ko, CRC32 (.*)$', r'ROM: \1, \2 KB, CRC32 \3'),
+    (r'^Icône : celle de la machine \((.*)\)\.$', r"Icon: the machine's (\1)."),
+    (r'^Icône : celle de Retro-Recomp\.$', r"Icon: Retro-Recomp's."),
     (r'^Icône : (.*)$', r'Icon: \1'),
+    (r'^Icône de la machine inutilisable : (.*)\. La conversion continue\.$', r'Machine icon unusable: \1. Conversion continues.'),
+    (r'^Icône de Retro-Recomp indisponible : (.*)\. La conversion continue\.$', r"Retro-Recomp's icon unavailable: \1. Conversion continues."),
     (r'^Cover locale inutilisable : (.*)$', r'Local box art unusable: \1'),
     (r'^Icône de cover indisponible : (.*). La conversion continue.$', r'Box art icon unavailable: \1. Conversion continues.'),
     (r'^Image de cover illisible : (.*)$', r'Unreadable box art image: \1'),
@@ -1825,9 +1848,9 @@ LOG_PATTERNS = [
 ]
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
-LOG_SENTENCES = ('scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
-                 'waiting_for_memory', 'md_realtec_mapper', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
-                 'route_verdict_still')
+LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
+                 'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
+                 'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.

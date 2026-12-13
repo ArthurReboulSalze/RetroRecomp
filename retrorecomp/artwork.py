@@ -24,7 +24,7 @@ import urllib.parse
 import urllib.request
 
 from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
-from . import tls_roots
+from . import machine_icons, tls_roots
 from .paths import ASSETS, boxart_cache_directory
 from .systems import ALL_PROFILES
 from .cover_settings import load_settings, configured
@@ -846,18 +846,79 @@ def tagged_icon_image(square: Image.Image, size: int, tags: list[Image.Image]) -
     return image
 
 
-def prepare_icon(game: Path, rom_path: Path, title: str, directory: Path, *, explicit: Path | None = None,
-                 online: bool = True, enabled: bool = True, cache_directory: Path | None = None,
-                 tags: tuple[str, ...] = (), tag_directory: Path | None = None,
-                 system_id: str = 'sms', settings: dict | None = None, emit=print) -> dict:
-    resource, icon = game / "game_resources.rc", game / "game.ico"
-    # Always replace the generated resource description, including when a
-    # formerly covered game is reconverted with --no-cover or without its art.
-    resource.write_text("/* Generated optional game icon. */\n", encoding="ascii")
-    report = {"embedded": False, "source": "disabled" if not enabled else "missing",
-        "online_enabled": online, "image": None, "url": None, "tags": [], "requested_tags": list(tags)}
-    if not enabled:
-        return report
+def _write_icon(game: Path, image: Image.Image, tag_images: list, tag_sources: list, report: dict) -> Image.Image:
+    """game.ico, game-icon.png and the resource line that embeds the icon, from one RGBA picture; returns the 256 square."""
+    buffer = BytesIO()
+    # Each size comes straight from the full-resolution source, never from
+    # an intermediate 256px thumbnail. Tags are composed at each size too.
+    frames = [tagged_icon_image(icon_image(image, n), n, tag_images)
+              if tag_images else icon_image(image, n) for n in ICON_SIZES]
+    square = frames[-1]
+    square.save(buffer, format="ICO", sizes=[(n, n) for n in ICON_SIZES], append_images=frames[:-1])
+    if tag_images:
+        report.update(tags=[s["id"] for s in tag_sources], tag_assets=tag_sources,
+                      tag_layout=dict(ICON_TAG_LAYOUT))
+    _atomic(game / "game.ico", buffer.getvalue())
+    # Unicode RC input encoded explicitly; filename is generated, fixed and
+    # relative to GAME_DIR so user image paths never enter RC source text.
+    (game / "game_resources.rc").write_text('#pragma code_page(65001)\n101 ICON "game.ico"\n', encoding="utf-8")
+    square.save(game / "game-icon.png")
+    report.update(embedded=True, icon_sha256=hashlib.sha256(buffer.getvalue()).hexdigest(),
+                  sizes=list(ICON_SIZES), resource_id=101)
+    return square
+
+
+def _icon_tag_images(tags, tag_directory, report: dict, emit) -> tuple[list, list]:
+    images, sources = [], []
+    for tag_id in dict.fromkeys(tags):
+        try:
+            filename = ICON_TAGS.get(tag_id)
+            if filename is None:
+                raise ArtworkError(f"Tag inconnu : {tag_id}")
+            data = _read_image((tag_directory or ASSETS / "assets") / filename)
+            tag = _image(data)
+            images.append(tag.crop(tag.getchannel("A").getbbox()))
+            sources.append({"id": tag_id, "asset_sha256": hashlib.sha256(data).hexdigest()})
+        except (ArtworkError, OSError) as exc:
+            report.setdefault("tag_warnings", []).append(str(exc))
+            emit(f"Tag d'icône indisponible : {exc}. La cover reste utilisée.")
+    return images, sources
+
+
+def _machine_picture(game: Path, system_id: str, picture: bytes | None, tags, tag_directory, report: dict, emit) -> bool:
+    """The machine's own icon as the game's (report["stand_in"] == "machine"); False when `picture` cannot be used."""
+    if picture is None:
+        return False
+    try:
+        image = _image(picture)
+        image = image.crop(image.getchannel("A").getbbox())
+        _write_icon(game, image, *_icon_tag_images(tags, tag_directory, report, emit), report)
+    except (ArtworkError, OSError, ValueError) as exc:
+        emit(f"Icône de la machine inutilisable : {exc}. La conversion continue.")
+        return False
+    name, digest = machine_icons.ICONS[system_id]
+    report.update(stand_in="machine", machine_icon={"file": name, "commit": machine_icons.COMMIT, "sha256": digest})
+    emit(f"Icône : celle de la machine ({name}).")
+    return True
+
+
+def _retro_recomp_icon(game: Path, report: dict, emit) -> None:
+    """Retro-Recomp's own icon (its hand-made sizes, copied as they are): neither a cover nor a machine icon."""
+    try:
+        data = (ASSETS / "assets/Retro-Recomp.ico").read_bytes()
+        _atomic(game / "game.ico", data)
+        _atomic(game / "game-icon.png", (ASSETS / "assets/Retro-Recomp-icon-256.png").read_bytes())
+        (game / "game_resources.rc").write_text('#pragma code_page(65001)\n101 ICON "game.ico"\n', encoding="utf-8")
+    except OSError as exc:
+        emit(f"Icône de Retro-Recomp indisponible : {exc}. La conversion continue.")
+        return
+    report.update(embedded=True, stand_in="retro_recomp", icon_sha256=hashlib.sha256(data).hexdigest(), resource_id=101)
+    emit("Icône : celle de Retro-Recomp.")
+
+
+def _cover_icon(game: Path, rom_path: Path, title: str, directory: Path, report: dict, *, explicit, online, cache_directory,
+                tags, tag_directory, system_id, settings, emit) -> None:
+    """The cover as the game's icon; `report` says so, or keeps the warning of why there is none."""
     try:
         settings = settings if settings is not None else load_settings()
         cover = resolve_cover(rom_path, title, directory, explicit=explicit, online=online,
@@ -869,40 +930,12 @@ def prepare_icon(game: Path, rom_path: Path, title: str, directory: Path, *, exp
         # spine, perspective, border or decoration. Trim empty alpha only.
         image = image.crop(image.getchannel("A").getbbox())
         visible_size = list(image.size)
-        tag_images, tag_sources = [], []
-        for tag_id in dict.fromkeys(tags):
-            try:
-                filename = ICON_TAGS.get(tag_id)
-                if filename is None:
-                    raise ArtworkError(f"Tag inconnu : {tag_id}")
-                data = _read_image((tag_directory or ASSETS / "assets") / filename)
-                tag = _image(data)
-                tag_images.append(tag.crop(tag.getchannel("A").getbbox()))
-                tag_sources.append({"id": tag_id, "asset_sha256": hashlib.sha256(data).hexdigest()})
-            except (ArtworkError, OSError) as exc:
-                report.setdefault("tag_warnings", []).append(str(exc))
-                emit(f"Tag d'icône indisponible : {exc}. La cover reste utilisée.")
-        buffer = BytesIO()
-        # Each size comes straight from the full-resolution source, never from
-        # an intermediate 256px thumbnail. Tags are composed at each size too.
-        frames = [tagged_icon_image(icon_image(image, n), n, tag_images)
-                  if tag_images else icon_image(image, n) for n in ICON_SIZES]
-        square = frames[-1]
-        square.save(buffer, format="ICO", sizes=[(n, n) for n in ICON_SIZES], append_images=frames[:-1])
-        if tag_images:
-            report.update(tags=[s["id"] for s in tag_sources], tag_assets=tag_sources,
-                          tag_layout=dict(ICON_TAG_LAYOUT))
-        _atomic(icon, buffer.getvalue())
-        # Unicode RC input encoded explicitly; filename is generated, fixed and
-        # relative to GAME_DIR so user image paths never enter RC source text.
-        resource.write_text('#pragma code_page(65001)\n101 ICON "game.ico"\n', encoding="utf-8")
-        square.save(game / "game-icon.png")
-        report.update(embedded=True, source=cover["source"], image=str(cover["path"]), url=cover["url"],
+        square = _write_icon(game, image, *_icon_tag_images(tags, tag_directory, report, emit), report)
+        report.update(source=cover["source"], image=str(cover["path"]), url=cover["url"],
             image_sha256=hashlib.sha256(cover["data"]).hexdigest(), image_size=original_size,
             visible_image_size=visible_size, largest_icon_size=max(ICON_SIZES),
             source_resolution_sufficient=max(visible_size) >= max(ICON_SIZES),
-            icon_sha256=hashlib.sha256(buffer.getvalue()).hexdigest(), sizes=list(ICON_SIZES),
-            resource_id=101, fit="preserve_aspect_trim_transparent_margins")
+            fit="preserve_aspect_trim_transparent_margins")
         report.update(source_page=cover.get('source_page'),
                       reference_revision=cover.get('reference_revision'),
                       media_style=style,
@@ -917,4 +950,34 @@ def prepare_icon(game: Path, rom_path: Path, title: str, directory: Path, *, exp
             raise ArtworkError(f"Impossible d'utiliser la cover choisie : {exc}") from exc
         report["warning"] = str(exc)
         emit(f"Icône de cover indisponible : {str(exc).rstrip('.')}. La conversion continue.")
+
+
+def prepare_icon(game: Path, rom_path: Path, title: str, directory: Path, *, explicit: Path | None = None,
+                 online: bool = True, enabled: bool = True, cache_directory: Path | None = None,
+                 tags: tuple[str, ...] = (), tag_directory: Path | None = None,
+                 system_id: str = 'sms', settings: dict | None = None, machine_icon: bool | None = None,
+                 emit=print) -> dict:
+    """The game's icon in `game` (game.ico, game-icon.png, the resource line): its cover, else its machine's icon, else
+    Retro-Recomp's. `machine_icon` True puts the machine's icon whatever the cover (None: the player's preference); a
+    stand-in is named in report["stand_in"], and report["source"] still says why the cover is not there."""
+    resource, icon = game / "game_resources.rc", game / "game.ico"
+    # Always replace the generated resource description, including when a
+    # formerly covered game is reconverted with --no-cover or without its art.
+    resource.write_text("/* Generated optional game icon. */\n", encoding="ascii")
+    report = {"embedded": False, "source": "disabled" if not enabled else "missing",
+        "online_enabled": online, "image": None, "url": None, "tags": [], "requested_tags": list(tags)}
+    forced = machine_icons.forced() if machine_icon is None else machine_icon
+    picture = machine_icons.icon(system_id, online) if forced else None
+    if _machine_picture(game, system_id, picture, tags, tag_directory, report, emit):
+        report["source"] = "forced"
+        return report
+    if enabled:
+        _cover_icon(game, rom_path, title, directory, report, explicit=explicit, online=online,
+                    cache_directory=cache_directory, tags=tags, tag_directory=tag_directory, system_id=system_id,
+                    settings=settings, emit=emit)
+    if not report["embedded"]:
+        if not forced:
+            picture = machine_icons.icon(system_id, online)
+        if not _machine_picture(game, system_id, picture, tags, tag_directory, report, emit):
+            _retro_recomp_icon(game, report, emit)
     return report

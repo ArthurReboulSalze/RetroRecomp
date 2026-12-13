@@ -113,8 +113,7 @@ def validate_cartridge(rom):
     """Reject known hardware gaps before allocating/building native tables."""
     mapper = bank_mapper(rom)
     if len(rom.data) > (0x800000 if mapper else 0x400000):
-        raise ConversionError('Mega Drive cartridges above 4 MiB require a bank mapper '
-                              'that this runtime does not support yet.')
+        raise ConversionError('Cartridge above 4 MiB with its own mapper chip (such as Paprium), not supported.')   # translated where shown (i18n LOG_SENTENCES)
     system = rom.data[0x100:0x110].decode('ascii', errors='replace').strip('\0 ').upper()
     if any(marker in system for marker in ('32X', 'PICO', 'TERA', 'MEGAWIFI')) or ('SSF' in system and not mapper):
         raise ConversionError(f'The cartridge declares {system} hardware; '

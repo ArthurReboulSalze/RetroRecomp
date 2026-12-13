@@ -11,6 +11,7 @@ from dataclasses import dataclass
 import hashlib
 import io
 import re
+import struct
 import zipfile
 from pathlib import Path
 
@@ -23,6 +24,54 @@ MAX_DISKS = 8
 # A game bigger than this is not a floppy game (the whole file is read in memory); one IPF is at most a few MiB.
 MAX_INPUT_BYTES = 64 * 1024 * 1024
 MAX_DISK_BYTES = 8 * 1024 * 1024
+
+
+# The platform codes of an IPF's INFO record (the CAPS numbering). A disk for two machines names both.
+IPF_PLATFORMS = {1: 'Amiga', 2: 'Atari ST', 3: 'PC', 4: 'Amstrad CPC', 5: 'ZX Spectrum', 6: 'SAM Coupé', 7: 'Archimedes',
+                 8: 'Commodore 64', 9: 'Atari 8-bit'}
+IPF_AMIGA, IPF_ATARI_ST = 1, 2
+# The refusals of another machine's IPF, translated at display time (i18n: ipf_amiga_why, ipf_foreign_why).
+AMIGA_IPF_SENTENCE = ('is an Amiga disk image, not an Atari ST one. Amiga games are converted from WHDLoad installs (.lha), '
+                      'not from disk images.')
+FOREIGN_IPF_SENTENCE = 'is a disk image for another machine, not the Atari ST: '
+
+
+def ipf_platforms(head: bytes) -> tuple[int, ...]:
+    """The machines an IPF image says it is for, from the INFO record that follows its CAPS header (the first 88 bytes of the
+    file are enough): () when it names none or `head` is no IPF."""
+    if len(head) < 88 or head[:4] != b'CAPS' or head[12:16] != b'INFO':
+        return ()
+    return tuple(code for code in struct.unpack('>4I', head[72:88]) if code)
+
+
+def _disk_heads(path: Path) -> list[tuple[str, bytes]]:
+    if path.suffix.casefold() == '.zip':
+        out = []
+        with zipfile.ZipFile(path) as archive:
+            for name in disk_members(path) or []:
+                with archive.open(name) as member:
+                    out.append((name, member.read(88)))
+        return out
+    with path.open('rb') as stream:
+        return [(path.name, stream.read(88))]
+
+
+def other_machine(path: Path) -> int | None:
+    """The platform code a dump is for when it is not the ST's: every disk of it is an IPF that names machines, none of them
+    the ST (an Amiga preferred when it is among them). None for every other dump, the unreadable ones included."""
+    try:
+        disks = _disk_heads(Path(path))
+    except (OSError, zipfile.BadZipFile, RuntimeError, NotImplementedError):
+        return None
+    named: list[int] = []
+    for name, head in disks:
+        platforms = ipf_platforms(head) if Path(name).suffix.casefold() == '.ipf' else ()
+        if not platforms or IPF_ATARI_ST in platforms:
+            return None
+        named += platforms
+    if not named:
+        return None
+    return IPF_AMIGA if IPF_AMIGA in named else named[0]
 
 
 def converter_available() -> bool:

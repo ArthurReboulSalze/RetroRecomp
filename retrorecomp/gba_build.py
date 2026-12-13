@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -243,12 +244,18 @@ class PlayerRun:
 
 def run_player(executable: Path, folder: Path, frames: int, script: Path | None, timeout: int = 1800) -> PlayerRun:
     """The exported player, hidden and silent (SDL dummy drivers), bounded by the frame limit, started from a fresh `datas` of `folder`'s own, with the
-    key script of a scenario. The clock of a clock cartridge is fixed by the player itself in such a run."""
+    key script of a scenario. The clock of a clock cartridge is fixed by the player itself in such a run.
+
+    The player keeps its cartridge save and settings beside itself (`datas`), so each run starts a copy of it in the emptied `folder`: a save left by an
+    earlier run (another scenario side by side, an earlier conversion of this project) changed what the next one showed and made the delivered copy differ
+    from the player as built (a player's report of 12 Dec 2026)."""
     if folder.exists():
         for stale in folder.glob('**/*'):
             if stale.is_file():
                 stale.unlink()
     folder.mkdir(parents=True, exist_ok=True)
+    runner = folder / executable.name
+    shutil.copy2(executable, runner)
     rows, picture = folder / 'rows.csv', folder / 'picture.ppm'
     environment = {key: value for key, value in os.environ.items() if key not in PLAYER_SWITCHES}
     environment.update(RETRORECOMP_HOST_TEST_FRAMES=str(frames), RETRORECOMP_HOST_TEST_NO_AUDIO='1', RETRORECOMP_GBA_ROWS=str(rows),
@@ -256,7 +263,7 @@ def run_player(executable: Path, folder: Path, frames: int, script: Path | None,
     if script is not None:
         environment['RETRORECOMP_GBA_INPUT'] = str(script)
     try:
-        result = spawn([executable], cwd=folder, timeout=timeout, env=environment, phase='native_runs', stdout=subprocess.PIPE,
+        result = spawn([runner], cwd=folder, timeout=timeout, env=environment, phase='native_runs', stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
     except subprocess.TimeoutExpired as error:
         raise ConversionError(f'The player did not end within {timeout} seconds on a scenario of {frames} frames (it was stopped).') from error

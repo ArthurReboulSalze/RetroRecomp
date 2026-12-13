@@ -139,8 +139,8 @@ one says what the Game Gear's six cartridges of the 1.6.9 panel add to it. The p
 The handheld's EXT port and its cable are modelled for two players, each on a Game Gear of their own. Every PC runs **both** consoles
 (`native/gg_link.inc`); only the two controllers travel in a match, as on the NES, so the rollback and the host's F8 / F9 work for the pair.
 This PC shows and plays the console of its seat; the other one runs, with its picture and its sound advanced and never shown. Seat *i*'s
-controller drives console *i*. Nothing changes for a game that does not run linked, and nothing changes on the Master System (its generated
-runtime is byte for byte the one of the previous build; checked).
+controller drives console *i*. A game that does not run linked has the same EXT registers with no cable:
+it reads a console with nothing plugged in (the transmitter free, no byte received). The cable changes nothing on the Master System.
 
 | Part | What it does |
 |---|---|
