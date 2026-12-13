@@ -308,7 +308,8 @@ A game whose cover is not found (or with covers switched off) takes **its machin
 had: offline with nothing cached, or a machine the set has no icon for yet.
 
 The icons are the public set [retro-machines-icons](https://github.com/ArthurReboulSalze/retro-machines-icons) (MIT, by
-Retro-Recomp's author). `retrorecomp/machine_icons.py` pins one commit and the SHA-256 of one PNG a machine: a file is
+Retro-Recomp's author). `retrorecomp/machine_icon_pins.py` pins one commit and the SHA-256 of one PNG a machine (in no stamp: a changed icon
+makes no export out of date): a file is
 fetched once, from raw.githubusercontent.com, kept in `datas/BoxArt/MachineIcons`, and used only when it matches.
 Nothing is fetched when online covers are off, and a conversion waits at most five seconds for it.
 
