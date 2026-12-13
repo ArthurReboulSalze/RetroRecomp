@@ -25,6 +25,8 @@ const HANDLE: f32 = 9.0;
 const GRIP: f32 = 36.0;
 const LIST_MIN: f32 = 120.0;
 const LOG_MIN: f32 = 60.0;
+/// Let go of the handle with a log lower than this, it is folded away.
+pub const LOG_FOLD: f32 = 30.0;
 const TALL_AREA: f32 = 520.0;
 const TIP_AREA: f32 = 560.0;
 const HEADING: f32 = 26.0;
@@ -472,7 +474,15 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     let reference = room.max(s.px(TALL_AREA) - handle) as f32;
     let least = s.px(LIST_MIN);
     let most = area_h - handle - s.px(LOG_MIN);
-    let list_h = ((reference * ui.log_share).round() as i32).max(least).min(most.max(least));
+    // the handle in hand goes down to the bottom edge; folded, it stays there
+    let dragged = (reference * ui.log_share).round() as i32;
+    let list_h = if ui.dragging_handle() {
+        dragged.max(least).min((area_h - handle).max(least))
+    } else if ui.log_hidden {
+        (area_h - handle).max(least)
+    } else {
+        dragged.max(least).min(most.max(least))
+    };
     l.split_room = (area_top, area_h);
     l.table = Rect::new(split_x, area_top, split_w, list_h);
     l.handle = Rect::new(split_x, area_top + list_h, split_w, handle);
@@ -949,32 +959,41 @@ fn paint_handle(ui: &Ui, l: &Layout, p: &mut Paint) {
 
 fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
     let pal = p.pal;
+    if l.log.h < p.px(14.0) {
+        return; // folded away
+    }
     p.c.fill(l.log, pal.border);
     p.c.fill(l.log.inset(1, 1), pal.field);
     let style = mono_style(p.s);
     let line = p.text.line_height(style);
     let lines = &ui.log.lines;
     let area = l.log_text;
-    // from the bottom up: each line wrapped at the width, the last one shown `scroll` lines above the end
-    let end = lines.len().saturating_sub(ui.log.scroll);
-    let mut y = area.y + (area.h / line.max(1)).max(1) * line; // whole lines only
-    let mut index = end;
     let clip = Rect::new(l.log.x + 1, area.y, l.log.w - 2, area.h);
     if let (true, Some(welcome)) = (lines.is_empty(), &ui.log.welcome) {
         let (text, icons, s) = (&mut *p.text, &mut *p.icons, p.s);
         p.c.clipped(clip, |c| welcome.paint(&mut Paint { c, text, icons, pal, s }, area, style, std::time::Instant::now()));
     }
+    // from the bottom up: each line wrapped at the width, the last one shown `scroll` lines above the end
+    let rows = crate::logview::shown(&ui.log, area, p.text, style);
+    let chosen = ui.log.selected_range();
     p.c.clipped(clip, |c| {
-        while index > 0 && y > area.y - line {
-            index -= 1;
-            let wrapped = p.text.wrap(&lines[index], area.w, style);
-            for piece in wrapped.iter().rev() {
-                y -= line;
-                if y + line <= area.y - line {
-                    break;
+        for row in rows {
+            let (start, end) = (row.start, row.start + row.text.len());
+            let mut ink = pal.muted;
+            if let Some((from, to)) = chosen.filter(|&(from, to)| from <= (row.line, end) && to >= (row.line, start)) {
+                let at = |place: crate::logview::Pos| if place.0 < row.line { 0 } else if place.0 > row.line { row.text.len() }
+                    else { place.1.clamp(start, end) - start };
+                let (a, b) = (at(from), at(to));
+                let left = p.text.width(row.text.get(..a).unwrap_or(""), style);
+                // the line's end, when the selection goes on below it
+                let after = if to > (row.line, end) { line / 3 } else { 0 };
+                let right = p.text.width(row.text.get(..b).unwrap_or(&row.text), style) + after;
+                if right > left {
+                    c.fill(Rect::new(area.x + left, row.y, right - left, line), pal.selected);
+                    ink = pal.text;
                 }
-                p.text.draw(c, piece, area.x, y, style, pal.muted);
             }
+            p.text.draw(c, &row.text, area.x, row.y, style, ink);
         }
     });
     let shown = l.log_rows as f32;

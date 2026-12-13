@@ -187,15 +187,19 @@ class LineTests(unittest.TestCase):
         self.assertIsNone(line.add_rows([('sms', ())]))
         self.assertFalse(line.add_tasks([('sms', (), lambda: None)]))
 
-    def test_a_failing_unit_ends_the_line_after_the_others(self):
+    def test_a_failing_unit_never_stops_the_line(self):
         cancel = threading.Event()
+        converted = []
         def convert_unit(indices, forward, first):
-            raise OSError('disk full')
-        line = LiveLine(2, None, cancel, convert_unit=convert_unit)
+            if first:
+                raise OSError('disk full')
+            converted.extend(indices)
+        line = LiveLine(1, None, cancel, convert_unit=convert_unit)
         line.add_rows([('sms', ())], first=True)
+        line.add_rows([('sms', ())])
         units = line.run()
         self.assertIsInstance(units[0].error, OSError)
-        self.assertIsNone(line.add_rows([('sms', ())]))
+        self.assertEqual(converted, [1])
 
     def test_what_the_caller_writes_follows_the_line_taking_the_entries(self):
         line = self.line(2)

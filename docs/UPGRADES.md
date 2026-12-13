@@ -12,6 +12,18 @@ This page keeps the rules, the current release and the one before it, and still 
 the same anchors).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## PC Engine CD: the drive answers past the disc's tracks; SuperGrafx games are refused (next release)
+
+- **Nine disc games converted again.** Some ask the CD directory with a byte that is no BCD, or ask CD audio from a track past the
+  last one. Our drive stopped the run (« invalid BCD CD directory track », « CD audio track is outside attached TOC »). It now answers
+  as Mednafen's drive does (engine patch 14). An export that already works is unchanged.
+- **A HuCard that stopped on « Observation profiles require complete lossless inputs »** (Youkai Douchuuki) converts: a few
+  instructions ran from memory the capture cannot read and the history tool refused the whole capture. They stay interpreted and
+  counted.
+- **The five SuperGrafx-only games** (Battle Ace, Daimakaimura, Madou King Granzort, 1941: Counter Attack, Aldynes) are refused when
+  added, with the reason, instead of failing after a conversion with « no picture was produced ».
+- **Stamps.** The game stamps of the PC Engine and the PC Engine CD move (their engine files and profile).
+
 ## When an export is upgraded
 
 A conversion batch (or **Reconvert** in the collection) upgrades a game only
@@ -167,6 +179,20 @@ includes it).
 A converter module a machine's conversion imports is owned by that machine too (`tests/test_stamp_isolation.py` follows
 the imports from each profile's convert hook; the per-machine branches of shared modules are listed there, reviewed).
 
+## Reconvert or update a cartridge without its ROM (next release)
+
+When a reconversion or an update cannot find a cartridge's ROM, the converter now takes it back from the game's own exported
+executable instead of asking for it (`retrorecomp/rom_from_export.py`). The game is not run: a packed export is unpacked on a
+scratch copy with the bundled UPX, and the cartridge is read from the program (its embedded resource on Windows, its symbols on
+Linux; for the Master System, Game Gear, Game Boy and Color, where the cartridge is a C array in the code, by the marks the
+cartridge itself carries). The bytes are used only when their SHA-256 is the game's recorded identity, live in a scratch folder
+for the time of that conversion, and the log says where they came from; the game keeps naming the player's own file as its
+source. Covered: Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Color, NES, Mega Drive, Super Nintendo, Game Boy
+Advance, Nintendo 64, PC Engine and MSX cartridges, from the exports already delivered. Not covered: ZX Spectrum (the game
+embeds a machine image, not the file), disks, CDs, arcade, Neo Geo and Amiga, which ask for the file as before.
+
+**Moves:** no stamp (converter only; no exported game changes).
+
 ## Every machine: the machine's icon for a game with no cover (next release)
 
 A game with no cover takes its machine's icon, else Retro-Recomp's ([BOXART.md](BOXART.md#the-machines-icon-when-there-is-no-cover)).
@@ -190,10 +216,24 @@ Two controllers that did not answer in players' reports of 13 December 2026:
 The refusal of a cartridge above 4 MiB with its own chip is now translated (#189). **What moves:** the Mega Drive's game and
 host stamps (and the 32X's).
 
+## Nintendo 64: the quick state keeps the picture on screen (next release)
+
+A game drawing fewer pictures than the display repeats them; a freshly loaded process had none to repeat, so the first frame after F9
+differed and Blast Corps, Banjo-Kazooie and Donkey Kong 64 were refused although their memory and CPU continued exactly. The state now
+holds the picture (format `RRN64QS6`; a state of an earlier version is refused cleanly, the cartridge save is not touched). A state that
+fails the check now names what differs, or says the game stopped answering, instead of « list index out of range ». The Nintendo 64 game
+and host stamps move; no other machine's.
+
 ## Sega System 32 leaves the experimental status (next release)
 
 The profile `sys32` is `supported`: a System 32 romset is recognised and converted instead of refused (13 December 2026, on the owner's play test). The profile file is a
 stamp input of System 32 only, so only its own game stamp moves; no export of System 32 was ever offered, so none needs an upgrade.
+
+## Every machine with the host kit: a held direction repeats in the menus (next release)
+
+A direction held in a game menu moves once, then repeats after a short delay (Arthur, 13 December 2026): arrow keys, the D-pad and the
+left stick, which moved nothing in the menus before. A, B, Start, a binding capture, a wheel setup and the chat never repeat.
+`rrhk_events.c` moves the **host** stamp of every machine on the kit ([HOST_KIT D57](HOST_KIT.md#d57)).
 
 ## The handhelds: a soft LCD screen, and a calmer real screen (next release)
 
@@ -237,6 +277,26 @@ not measured. Linux builds with the distribution's compiler and gets no profile.
 **What moves:** the Master System and Game Gear game stamps (`native/CMakeLists.txt`, `sega8_conversion.py`, the new
 module and the profile). The Game Boy and Game Boy Color game stamps move too: the guard of their profile and this one
 are now one module (`retrorecomp/pgo_guard.py`); their profiles, records and builds are unchanged.
+
+## Master System and Game Gear: games that stopped before their first picture (next release)
+
+Two faults of our runtime made a conversion refuse a game with « the picture never changed during the route »:
+
+- **The stack at start.** Since 1.6.7 the program started with SP at `$FFFF`, the chip's reset value. A game that calls
+  a routine before it sets its own stack then wrote its return address over the mapper registers `$FFFD` and `$FFFE`,
+  and ran the wrong bank. It now starts at `$DFF0`, where the console's boot ROM leaves it, on the recompiled engine
+  and on the reference CPU alike.
+- **The Game Gear's EXT port.** Without a link cable the ports `$01` to `$05` read `$FF`, so `$05` said that the serial
+  transmitter was busy for ever. They now read as a console with nothing plugged in (`native/gg_ext.h`).
+
+**Checked:** three games reported by players or their other dumps (Pac-Attack on Game Gear, the same dump; Shadow Dancer
+and California Games II on Master System, other dumps) reach their title or game screens and match the reference CPU;
+the other reported dumps were not at hand. One test program and three games that already worked give the same per-frame
+picture and sound fingerprints as before. The refusal of a picture that never changes is unchanged.
+
+**What moves:** the Master System and Game Gear game stamps (`sega8_conversion.py`; `native/gg_link.inc` for the Game
+Gear) and the runtime's profile, recorded again. A game that was refused converts; a game that was exported keeps
+working as it was until its next conversion.
 
 ## Every machine with the host kit: the Precision row's own note; the 32X says « Mega Drive side » (next release)
 
@@ -655,6 +715,11 @@ Compared with the previous clock on authored activity (`tools/nes_ppu_selftest.p
 converted games: the same per-frame picture, sound and state hashes over 2,400 frames of input for Super Mario Bros. 3, Kirby's
 Adventure and Mega Man 2. This is a comparison with our own reference path, not a measure of hardware fidelity. Speed measured on
 a PC in use, for development only: about 45 % less time per frame on the two MMC3 games, no change on Mega Man 2 (mapper 1).
+
+## NES: MC-ACC cartridges (next release)
+
+Games whose header says mapper 4, submapper 3 (Acclaim's MC-ACC, for instance the two WWF cartridges players reported) were
+refused; they now convert. The NES game stamp moves once with the entry above, no other machine's.
 
 ## NES: a snapshot that goes to another process (next release)
 
@@ -9834,3 +9899,12 @@ pins on a synthetic input.
 
 The three Sega boards leave the experimental tier and are offered to players. No earlier export of them was published. A game built from a development branch is converted again:
 a held direction now crosses the widest sticks and wheels in 16 frames (Galaxy Force 2, Thunder Blade, G-LOC R360, GP Rider), and a resting pad stick no longer hides the D-pad.
+
+## Amstrad CPC: undecided disks find their start program; quick states of short-screen games (next release)
+
+- **What changes:** a disk whose catalogue does not name the start program is now tried (the names, then each candidate on the
+  reference runner), or takes the line of a `<disk name>.start.txt` file beside it; a disk with no program says so
+  ([AMSTRAD_CPC.md](AMSTRAD_CPC.md)). The picture window is blanked each frame, which fixes « F9 continuation differs from
+  its saved timeline » on games whose screen does not cover the whole window (Feud, The Living Daylights, Bonanza Bros).
+- **What moves:** the Amstrad CPC's game stamp (the Gate Array is game code): a CPC export reconverts once.
+

@@ -19,7 +19,8 @@
  * picture; the window starts 14 characters after the HSYNC starts and 36 lines after the VSYNC starts (the firmware's screen
  * centred with a 4-character, 36-line border). Without an HSYNC for 64 characters or a VSYNC for 320 lines the beam returns by
  * itself, as a monitor's free-running sweep does. These offsets are an approximation of a real monitor, not a measure of one.
- * During the syncs the Gate Array sends black. A frame is complete when the VSYNC starts. */
+ * During the syncs the Gate Array sends black. A frame is complete when the VSYNC starts. The window is blanked when the beam
+ * enters it, so what a frame never draws is black, not what an earlier frame left. */
 #ifndef RR_CPC_GATE_ARRAY_H
 #define RR_CPC_GATE_ARRAY_H
 #include <stdint.h>

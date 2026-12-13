@@ -421,6 +421,7 @@ STRINGS = {
     'firmware_search_note': ('Tick the paths to use. A path already set stays as it is unless you tick it. Your files are not copied, moved or changed.', 'Coche les chemins à utiliser. Un chemin déjà réglé reste tel quel sauf si tu le coches. Tes fichiers ne sont ni copiés, ni déplacés, ni modifiés.'),
     'firmware_search_same': ('Already set to this file.', 'Déjà réglé sur ce fichier.'),
     'firmware_search_folder': ('A whole folder: the converter takes the image each game needs from it.', "Un dossier entier : le convertisseur y prend l'image qu'il faut à chaque jeu."),
+    'rom_folder_bad_name': ('“{name}” is not a folder name inside your ROM folder.', '« {name} » n’est pas un nom de dossier dans ton dossier de ROMs.'),
     'firmware_search_already': ('Already set to: {path}', 'Déjà réglé : {path}'),
     'firmware_search_several': ('{count} candidates: choose the right one before ticking.', '{count} candidats : choisis le bon avant de cocher.'),
     'firmware_search_none': ('No firmware known to the converter was found in this folder.', 'Aucun firmware connu du convertisseur n’a été trouvé dans ce dossier.'),
@@ -638,6 +639,7 @@ STRINGS = {
     'rom_folder_missing': ('{count} {console} ROM(s) not found in that folder:\n{titles}\n\nChoose another folder for them?\nYes: choose another folder. No: skip these games. Cancel: stop reconverting.', '{count} ROM(s) {console} introuvable(s) dans ce dossier :\n{titles}\n\nChoisir un autre dossier pour elles ?\nOui : choisir un autre dossier. Non : ignorer ces jeux. Annuler : arrêter la reconversion.'),
     'rom_folder_found': ('{console}: {found} of {total} ROMs found in {folder}.', '{console} : {found} ROM sur {total} retrouvée(s) dans {folder}.'),
     'rom_skipped': ('Original ROM not found, game skipped: {title}', 'ROM d’origine introuvable, jeu ignoré : {title}'),
+    'rom_from_export': ('{title}: ROM read back from the exported game.', '{title} : ROM reprise du jeu exporté.'),
     'source_mismatch': ('{title}: the selected ROM does not match this export.', '{title} : la ROM choisie ne correspond pas à cet export.'),
     'all_consoles': ('All consoles', 'Toutes les consoles'),
     'all_games': ('All games', 'Tous les jeux'),
@@ -806,6 +808,7 @@ STRINGS = {
     'clear': ('Clear list', 'Vider la liste'),
     'remove_from_list': ('Remove from the list ({count}) — the ROM files stay on disk', 'Retirer de la liste ({count}) — les fichiers ROM restent sur le disque'),
     'select_all': ('Select all', 'Tout sélectionner'),
+    'log_copy': ('Copy', 'Copier'),
     'open_rom_folder': ('Open the ROM folder', 'Ouvrir le dossier de la ROM'),
     'open_game_folder': ('Open the game folder', 'Ouvrir le dossier du jeu'),
     'check_updates': ('Check for updates', 'Vérifier les mises à jour'),
@@ -985,7 +988,7 @@ STRINGS = {
     'front_end_apply_shelf': ('Apply to this console’s games', 'Appliquer aux jeux de la console'),
     'front_end_undo_cover': ('Undo the applied cover', 'Annuler la jaquette appliquée'),
     'front_end_ok': ('OK', 'OK'),
-    'cover_apply_question': ('{count} games get the cover the front-end shows: only their icon is rewritten, nothing is converted again, and the previous file is kept for an undo. Left as they are: {without} without a cover found, {busy} converting, {same} already showing it. Go on?', '{count} jeux reçoivent la jaquette que montre le front-end : seule leur icône est réécrite, rien n’est reconverti, et l’ancien fichier est gardé pour annuler. Laissés tels quels : {without} sans jaquette trouvée, {busy} en conversion, {same} qui l’affichent déjà. Continuer ?'),
+    'cover_apply_question': ('{count} games get the picture the front-end shows: only their icon is rewritten, nothing is converted again, and the previous file is kept for an undo. Left as they are: {without} without a cover found, {busy} converting, {same} already showing it. Go on?', '{count} jeux reçoivent l’image que montre le front-end : seule leur icône est réécrite, rien n’est reconverti, et l’ancien fichier est gardé pour annuler. Laissés tels quels : {without} sans jaquette trouvée, {busy} en conversion, {same} qui l’affichent déjà. Continuer ?'),
     'cover_apply_left': ('{title}: cover left as it was ({reason}).', '{title} : jaquette laissée telle quelle ({reason}).'),
     'cover_apply_done': ('Covers applied: {applied}; left as they were: {refused}.', 'Jaquettes appliquées : {applied} ; laissées telles quelles : {refused}.'),
     'cover_undo_done': ('{title}: the previous cover is back.', '{title} : la jaquette précédente est revenue.'),
@@ -1107,8 +1110,15 @@ STRINGS = {
                                   'Les disques japonais demandent un BIOS Mega-CD 2 (2.00 ou plus récent).'),
     'md_prototype_no_header': ('Prototype without a Mega Drive header, not supported.',
                                'Prototype sans en-tête Mega Drive, non pris en charge.'),
+    # The CPC's start command (cpc_conversion.NO_PROGRAM, START_UNKNOWN), translated at display time.
+    'cpc_no_program': ('no program on this disk can be started (it is often side B or the data disk of a game: convert side A). If you know the command, write it in a text file beside the disk, named like the disk and ending in .start.txt.',
+        'aucun programme de cette disquette ne peut être lancé (c’est souvent la face B ou la disquette de données d’un jeu : convertis la face A). Si tu connais la commande, écris-la dans un fichier texte à côté de la disquette, du même nom, qui finit par .start.txt.'),
+    'cpc_start_unknown': ('the start program could not be chosen: write it, for example RUN"NAME, in a text file beside the disk, named like the disk and ending in .start.txt, then convert again. Programs: {log}',
+        'impossible de choisir le programme de démarrage : écris-le, par exemple RUN"NOM, dans un fichier texte à côté de la disquette, du même nom, qui finit par .start.txt, puis relance la conversion. Programmes : {log}'),
     'amiga_several_slaves': ("holds several WHDLoad slaves ({log}): one install per archive is expected.",
         "contient plusieurs slaves WHDLoad ({log}) : une seule installation par archive est attendue."),
+    'pce_supergrafx_why': ('is a SuperGrafx game: the SuperGrafx is not supported yet, only PC Engine and TurboGrafx-16 cards are.',
+        "est un jeu SuperGrafx : la SuperGrafx n'est pas encore prise en charge, seules les cartes PC Engine et TurboGrafx-16 le sont."),
     'scummvm_build_failed': ("ScummVM could not be built on this computer, so nothing was converted. Try again; the details are in {log}",
         "ScummVM n'a pas pu être compilé sur cet ordinateur : rien n'a été converti. Réessaie ; les détails sont dans {log}"),
     'step_timed_out': ("A conversion step was stopped at its time limit ({limit}): {step}. The computer may be slow or busy (an antivirus scanning the build folder, another heavy program). Try again; if it stops again, send this message with the conversion log.",
@@ -1411,6 +1421,7 @@ STRINGS = {
     'invalid': ('Invalid ROM', 'ROM invalide'),
     'unrecognized': ('Unknown console · skipped', 'Console inconnue · ignorée'),
     'amiga_several_games': ('Several games · not converted', 'Plusieurs jeux · non converti'),
+    'pce_supergrafx': ('SuperGrafx · not supported', 'SuperGrafx · non pris en charge'),
     'skipped': ('Different console · skipped', 'Autre console · ignorée'),
     'created': ('Ready', 'Créé'),
     'existing': ('Already generated', 'Déjà généré'),
@@ -1482,6 +1493,8 @@ STRINGS = {
     'tip_console_format': ('Automatic identifies .sms, .gg and .gb files, single-ROM ZIPs and recognized .bin/.rom headers. Choose a console to resolve headerless .bin/.rom dumps; mismatched named cartridges are skipped.', 'Automatique identifie les .sms, .gg, .gb, ZIP à ROM unique et en-têtes .bin/.rom reconnus. Choisis une console pour les dumps .bin/.rom sans en-tête ; les cartouches nommées d’une autre console sont ignorées.'),
     'tip_icon': ('Embed the cover in the game window icon. Linux also creates a cover launcher in the games folder. No external image is needed to play.', 'Intègre la jaquette comme icône Windows du jeu. Aucune image externe n’est nécessaire pour jouer.'),
     'tip_icon_tags': ('Add a small translucent red target badge to the bottom-left of known Light Phaser game icons. Original box art is preserved. Applies when box art icons are enabled.', 'Ajoute un petit tag de visée rouge légèrement transparent en bas à gauche des icônes des jeux Light Phaser connus. Les jaquettes originales sont préservées. S’applique lorsque les icônes de jaquette sont activées.'),
+    'machine_icon_always': ('Machine icons', 'Icône de la machine'),
+    'tip_machine_icon_always': ("Use the machine's icon instead of the cover. For games already converted: Apply the front-end covers.", 'Utiliser l’icône de la machine à la place de la jaquette. Pour les jeux déjà convertis : Appliquer les jaquettes du front-end.'),
     'tip_online': ('Try configured services, then GitHub and the Libretro thumbnail server. Prefer real box art; use a title screen or game image if none exists. Downloads stay in datas/BoxArt. ROM bytes are never uploaded.', 'Essaie les services configurés, puis GitHub et le serveur de vignettes Libretro. Privilégie les vraies jaquettes ; utilise un écran titre ou une image du jeu à défaut. Cache dans datas/BoxArt. Les octets de la ROM ne sont jamais envoyés.'),
     'tip_extended': ('Enabled by default for Master System and Game Gear Sega-mapper ROMs. It prepares additional native ROM paths and guarded RAM variants. Game Boy uses a separate SM83 compiler that scans its ROM banks regardless of this switch. Fallback remains counted; no setting certifies complete gameplay or hardware accuracy.', 'Activée par défaut pour les ROMs Master System et Game Gear à mapper Sega. Elle prépare davantage de chemins ROM natifs et de variantes RAM vérifiées. La Game Boy utilise son propre compilateur SM83 qui parcourt les banques ROM indépendamment de ce bouton. Le secours reste compté ; aucun réglage ne certifie le jeu complet ni le matériel.'),
     'tip_passes': ('Maximum compile → test → learn cycles. Stops early at zero fallback on the tested scenarios or when no new variants are found. These tests do not explore every level.', 'Maximum de cycles compilation → test → apprentissage. Arrêt anticipé à zéro secours sur les scénarios testés ou sans nouvelles variantes. Ces tests n’explorent pas tous les niveaux.'),
@@ -1561,6 +1574,8 @@ STRINGS = {
     'front_end_leave_question': ('Leave the front-end?', 'Quitter le front-end ?'),
     'front_end_favorites': ('Favorites', 'Favoris'),
     'front_end_search': ('Search', 'Recherche'),
+    'front_end_all_machines': ('All machines', 'Toutes les machines'),
+    'front_end_shoot': ('Shoot', 'Shoot'),
     'front_end_search_open': ('Search a game…', 'Rechercher un jeu…'),
     'front_end_favorites_empty': ('No favorite yet. Add one from a game’s actions.', 'Aucun favori pour l’instant. Ajoute-en un depuis les actions d’un jeu.'),
     'front_end_search_hint': ('Type a title: every console is searched.', 'Tape un titre : la recherche couvre toutes les consoles.'),
@@ -1795,9 +1810,9 @@ LOG_PATTERNS = [
 ]
 # Sentences a conversion raises in English, since a build module knows no language: the window shows them in the player's own,
 # with what comes before them on the line (the title of the game).
-LOG_SENTENCES = ('scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'msx_own_bios_hint', 'msx_own_disk_hint',
+LOG_SENTENCES = ('scummvm_download_failed', 'saturn_bios_needed', 'scummvm_build_failed', 'amiga_several_slaves', 'pce_supergrafx_why', 'msx_own_bios_hint', 'msx_own_disk_hint',
                  'waiting_for_memory', 'md_realtec_mapper', 'md_mapper_chip', 'md_prototype_no_header', 'megacd_jp_needs_mega_cd_2', 'route_verdict_black',
-                 'route_verdict_still')
+                 'route_verdict_still', 'cpc_no_program', 'cpc_start_unknown')
 # What Python says when a step of the conversion goes past its time limit (subprocess.TimeoutExpired): the whole command line
 # and the limit in seconds. The window says it in the player's language, with the step named by its program and first
 # arguments (which carry the compiler jobs, `--parallel N`). Read here, at display time, so no game stamp moves for it.

@@ -1,5 +1,6 @@
 // Retro-Recomp's copy of the pinned pcenginerecomp runtime/src/scsi.cpp (MIT, licenses/pcenginerecomp.md), made from the file whose SHA-256 is
-// retrorecomp/pce_build.PATCHED_ENGINE_FILES. One edit, marked "Retro-Recomp patch": patch 9 (the drive's clock returns at once when nothing is due).
+// retrorecomp/pce_build.PATCHED_ENGINE_FILES. Two edits, marked "Retro-Recomp patch": patch 9 (the drive's clock returns at once when nothing is due)
+// and patch 14 (the CD directory answers a track byte that is no BCD, and a mode past 2, as Mednafen's drive).
 // Nothing else differs (docs/UPSTREAMS.md, "Our patches of the PC Engine engine").
 #include "pce/runtime.hpp"
 #include "pce/sector.hpp"
@@ -158,14 +159,17 @@ void CdControl::read_directory() {
     unsigned lba=toc->leadout_lba;
     unsigned type=0;
     scsi.response.fill(0); scsi.response_size=4; scsi.response_index=0;
-    if(mode==0) {
+    // Retro-Recomp patch 14 (13 December 2026, players' reports): a game may ask with a byte that is no BCD (Double Dragon II sends $1A, Valis IV
+    // $5E) or with a mode past 2. As Mednafen's drive: the byte is read digit by digit, a track past 99 is refused with an
+    // error status (ILLEGAL REQUEST), and an unknown mode answers as mode 0. Never a stop of the run.
+    if(mode!=1 && mode!=2) {
         scsi.response[0]=1; scsi.response[1]=static_cast<std::uint8_t>(bcd(toc->track_count));
-    } else if(mode==1 || mode==2) {
+    } else {
         if(mode==2) {
             const auto encoded=scsi.command[2];
-            if(encoded!=0xAA && ((encoded&15)>9 || (encoded>>4)>9)) throw Fault("invalid BCD CD directory track");
             // $AA is the explicit leadout selector, also recognized by Beetle.
-            unsigned track=encoded==0xAA ? 100:(encoded>>4)*10+(encoded&15);
+            unsigned track=encoded==0xAA ? 100:(encoded>>4)*10U+(encoded&15);
+            if(encoded!=0xAA && track>99) {check_condition(5,0x22);return;}
             if(!track) track=1;
             if(track<=toc->track_count) {
                 lba=toc->tracks[track-1].index1_lba; type=toc->tracks[track-1].type;
@@ -176,7 +180,7 @@ void CdControl::read_directory() {
         scsi.response[1]=static_cast<std::uint8_t>(bcd(absolute/75%60));
         scsi.response[2]=static_cast<std::uint8_t>(bcd(absolute%75));
         scsi.response[3]=static_cast<std::uint8_t>(type);
-    } else throw Fault("unsupported CD directory mode");
+    }
     schedule(6,9000);
     ++toc_replies;
 }

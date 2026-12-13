@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from retrorecomp import cpc_conversion, state_envelope
+from retrorecomp import cpc_conversion, cpc_disk, state_envelope
 from retrorecomp.core import ConversionError
 from retrorecomp.systems.amstrad_cpc import AMSTRAD_CPC
 from tests.test_cpc_disk import image
@@ -46,11 +46,42 @@ class ConversionRefusalTests(unittest.TestCase):
         path.write_bytes(image(files=files))
         return path
 
-    def test_a_disk_that_does_not_say_how_it_starts_is_refused(self):
+    def test_a_disk_that_does_not_say_how_it_starts_is_tried_then_refused(self):
         path = self.disk((('ONE', 'BIN', 2, False), ('TWO', 'BIN', 2, False)))
-        with self.assertRaisesRegex(ConversionError, 'which program starts the game'):
+        with mock.patch('retrorecomp.core.ROOT', self.root), \
+                mock.patch.object(cpc_conversion, 'choose_start', return_value=None) as tried:
+            with self.assertRaisesRegex(ConversionError, r'\.start\.txt.*Programs: RUN"ONE, RUN"TWO'):
+                cpc_conversion.convert(path, output=self.root / 'out', firmware=(bytes(32768), bytes(16384)))
+        tried.assert_called_once()
+        self.assertFalse((self.root / 'out').exists())
+
+    def test_a_disk_without_a_program_is_refused_at_once(self):
+        path = self.disk((('PICTURE', 'SCR', 2, False), ('MUSIC', 'DAT', 2, False)))
+        with self.assertRaisesRegex(ConversionError, 'no program on this disk can be started'):
             cpc_conversion.convert(path, output=self.root / 'out')
         self.assertFalse((self.root / 'out').exists())
+
+    def test_the_names_decide_which_candidates_are_tried_first(self):
+        disk = cpc_disk.disk_from_bytes(Path('Bomb Jack (UK).dsk'), '', image(files=(
+            ('BJCODE', 'BIN', 2, False), ('BJSCREEN', 'BIN', 2, False), ('MENU', 'BIN', 2, False), ('BJ', 'BIN', 2, False),
+            ('POKES', 'BIN', 2, False))))
+        answers = {'RUN"BJ': 1, 'RUN"MENU': 2}
+        tries = []
+
+        def tried(work, args, command, ready, emit=print):
+            tries.append(command)
+            return answers.get(command, 0)
+        with mock.patch.object(cpc_conversion, 'try_start', tried), \
+                mock.patch.object(cpc_conversion, 'start_screen', return_value=([0] * (768 * 272), [])), \
+                mock.patch('retrorecomp.cpc_build.stage_sources'), mock.patch('retrorecomp.cpc_build.generate'):
+            chosen = cpc_conversion.choose_start(disk, self.root, b'', b'', [], lambda _: None)
+        # the initials beat a conventional name even with a still picture; the cheat is never tried
+        self.assertEqual((chosen, tries), ('RUN"BJ', ['RUN"BJ']))
+        answers = {'RUN"BJCODE': 2, 'RUN"BJSCREEN': 1}
+        with mock.patch.object(cpc_conversion, 'try_start', tried), \
+                mock.patch.object(cpc_conversion, 'start_screen', return_value=([0] * (768 * 272), [])), \
+                mock.patch('retrorecomp.cpc_build.stage_sources'), mock.patch('retrorecomp.cpc_build.generate'):
+            self.assertIsNone(cpc_conversion.choose_start(disk, self.root, b'', b'', [], lambda _: None))
 
     def test_the_firmware_is_fetched_when_the_player_gives_none_and_refused_when_wrong(self):
         from retrorecomp import cpc_roms

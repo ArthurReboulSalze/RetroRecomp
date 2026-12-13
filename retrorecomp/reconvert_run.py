@@ -7,6 +7,7 @@ from pathlib import Path
 import threading
 
 from .batch import identify
+from . import rom_from_export
 from .systems import get_profile
 
 
@@ -52,6 +53,21 @@ def retire_rebuilt(game, written: Path) -> bool:
         return False
 
 
+def keep_original_source(report_path: Path, source: str) -> None:
+    """A report of a cartridge read back from the export names the player's own file, not the scratch copy that is gone."""
+    from .compiled_games import read_json
+    from .library import atomic_json
+    try:
+        data = read_json(report_path)
+        data['source_rom'] = source
+        rom = data.get('rom')
+        if isinstance(rom, dict) and 'path' in rom:
+            rom['path'] = source
+        atomic_json(report_path, data)
+    except (OSError, ValueError, TypeError):
+        pass                    # the next search skips the missing path anyway
+
+
 class ReconvertSide:
     """The reconversions of a running line: one task per game (the conversion of 1.10.0's begin_reconvert, unchanged),
     their counts, results and shared paths. The shared base is asked once per reconversion asked, by its first task."""
@@ -71,8 +87,13 @@ class ReconvertSide:
             # Like a batch from the queue: the shared base's paths first.
             with once:
                 if 'paths' not in prepared:
-                    keys = window.shared_rom_keys([(game.system, game.identity, source) for game, source in chosen],
-                                                  options)
+                    from .rom_patch import patched_identities
+                    patched = patched_identities()      # a copy the player patched asks the shared base for nothing
+                    keys = window.shared_rom_keys(
+                        [(game.system, game.identity, None if isinstance(source, rom_from_export.Embedded) else source)
+                         for game, source in chosen
+                         if not (isinstance(source, rom_from_export.Embedded) and f'{game.system}:{game.identity}' in patched)],
+                        options)
                     prepared['paths'] = window.prepare_shared_paths(keys, use_shared)
                     window.share_source(self.line, use_shared, keys, {game.system for game, _ in chosen})
                     with self.lock:
@@ -86,11 +107,28 @@ class ReconvertSide:
             from .compiled_games import game_from_report, refresh, read_json
             game,source = pair
             if window.cancel.is_set():return None
+            if not isinstance(source, rom_from_export.Embedded):
+                return convert_from(game, source)
+            import tempfile
+            with tempfile.TemporaryDirectory(prefix='rr-rom-') as folder:
+                recovered = rom_from_export.write(game, folder)
+                if recovered is None:
+                    raise ValueError(window.tr('source_mismatch', title=game.title))
+                window.messages.put(('log', window.tr('rom_from_export', title=game.title)))
+                return convert_from(game, recovered, recovered_from_export=True)
+
+        def convert_from(game, source, recovered_from_export=False):
+            from .queue_state import console_jobs
+            from .batch import _convert_in_budget, _embedded_export_identity, reported_owner
+            from .freshness import digest
+            from .compiled_games import game_from_report, refresh, read_json
             shared = shared_paths()
             item = identify(source,game.system,identity=game.identity)
             if item.error or item.sha256 != game.identity:
                 raise ValueError(window.tr('source_mismatch',title=game.title))
-            game.source=str(source.resolve())
+            # A cartridge read back from the export lives only for this conversion: the game keeps its own source.
+            kept_source = game.source if recovered_from_export else str(source.resolve())
+            game.source = kept_source
             window.compiled_inventory.remember(game)
             window.compiled_inventory.save()
             from .game_details import Cards
@@ -123,8 +161,10 @@ class ReconvertSide:
                 self.results.append({**result,'system':item.system,'sha256':item.sha256})
             window.messages.put(('reconverted',game.system,game.identity,result['status'],result.get('message','')))
             if result['status'] in ('success','current'):
+                if recovered_from_export:
+                    keep_original_source(Path(result['report']), kept_source)
                 retire_rebuilt(game, Path(result['report']))
-                game = game_from_report(Path(result['report']),target.parent,source=str(source))
+                game = game_from_report(Path(result['report']),target.parent,source=kept_source)
                 window.compiled_inventory.remember(refresh(game,{}))
                 window.note_conversion(result, game)
             return result

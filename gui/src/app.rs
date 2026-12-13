@@ -20,7 +20,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalPosition};
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, StartCause, WindowEvent};
+use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 use winit::window::{CursorIcon, Window, WindowId};
@@ -42,6 +42,8 @@ pub enum Action {
     SetVideo(Option<String>),
     Retry,
     AutoCover,
+    LogCopy,
+    LogSelectAll,
     OpenRomFolder,
     OpenGameFolder,
     OpenConversionLog,
@@ -104,6 +106,7 @@ pub(crate) enum Drag {
     Handle { moved: bool },
     TableThumb(i32),
     LogThumb(i32),
+    LogSelect,
     OptionThumb(usize, i32),
     GamesThumb(i32),
     BoardThumb(i32),
@@ -140,6 +143,8 @@ pub struct Ui {
     pub counts: (usize, usize, usize),
     pub scanning: Option<(usize, usize, usize)>,
     pub log_share: f32,
+    /// The log folded away: its handle alone, at the bottom edge.
+    pub log_hidden: bool,
     pub tip: usize,
     pub table_first: usize,
     pub hover: Option<Target>,
@@ -202,7 +207,7 @@ impl Ui {
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
-            scanning: None, log_share: 0.5, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
+            scanning: None, log_share: 0.5, log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
@@ -307,6 +312,11 @@ impl Ui {
         self.converting || self.scanning.is_some() || self.options.cleaning || self.knowledge.busy
     }
 
+    /// Rows may be given to the converter: to a new line, or to the running one.
+    pub fn may_add(&self) -> bool {
+        self.scanning.is_none() && !self.stopping && !self.options.cleaning && !self.knowledge.busy
+    }
+
     /// A line of the queue runs (not only reconversions of Compiled Games).
     pub fn queue_converting(&self) -> bool {
         self.converting && !self.games.reconverting
@@ -321,15 +331,17 @@ impl Ui {
             // the queue's own buttons stay in the bar while Options are open, greyed (they only act on the queue)
             Btn::AddRoms | Btn::AddFolder => !self.options_open,
             Btn::Play => self.games.chosen().len() == 1 && self.games.playing.is_none(),
-            Btn::ScanGames | Btn::ScanFolder => !self.games.working && !self.converting,
+            Btn::ScanGames | Btn::ScanFolder => !self.games.working,
             Btn::GamesStop => self.converting && !self.stopping,
             Btn::NewPaths => !self.converting && !self.options_open && !self.games.new_paths(&self.target).is_empty(),
-            Btn::Clear | Btn::ConvertAll => !self.busy() && !self.options_open,
+            Btn::Clear => !self.busy() && !self.options_open,
+            // while a line runs, « Convert all » adds to it the rows it does not hold yet
+            Btn::ConvertAll => self.may_add() && !self.options_open,
             // Options open only while nothing runs (gui_options.show_options); open, the button closes them
             Btn::Options => self.options_open || !self.busy(),
             Btn::Convert => !self.queue.selected.is_empty() && self.scanning.is_none() && !self.stopping,
             Btn::Pause | Btn::Stop => self.converting && !self.stopping,
-            Btn::Retry => !self.busy() && !self.queue.failed_keys().is_empty(),
+            Btn::Retry => self.may_add() && !self.queue.failed_keys().is_empty(),
             Btn::Knowledge => !self.busy() && !self.options_open,
             Btn::Board => self.player.available,
             Btn::FrontEnd => true,
@@ -419,6 +431,11 @@ pub struct App {
     pub(crate) mods: ModifiersState,
     pub(crate) drag: Option<Drag>,
     pub(crate) hover_since: Option<Instant>,
+    /// When the next frame of what moves by itself is due (next_wake).
+    anim_next: Option<Instant>,
+    /// The window under the credits, veiled, as last drawn; `stale` once something asked for a whole frame since.
+    backdrop: Vec<u32>,
+    stale: std::cell::Cell<bool>,
     pub(crate) dropped: Vec<String>,
     pub(crate) waiting_scans: Vec<(Vec<String>, bool)>,
     pub(crate) scan_quiet: bool,
@@ -471,7 +488,7 @@ impl App {
         let mut app = App {
             ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 4]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
-            drag: None, hover_since: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
+            drag: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
             roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
@@ -526,6 +543,7 @@ impl App {
     }
 
     pub(crate) fn redraw(&self) {
+        self.stale.set(true);
         if let Some(window) = &self.window {
             window.request_redraw();
         }
@@ -540,7 +558,12 @@ impl App {
                 let error = failure_of(&answer);
                 self.on_answer(pending, answer, error);
             }
-            Incoming::Event(name, event) => self.on_event(&name, &event),
+            Incoming::Event(name, event) => {
+                self.on_event(&name, &event);
+                if name == "music" {
+                    return; // the levels of the track: drawn with the credits' next frame
+                }
+            }
             Incoming::Closed(why) => {
                 self.bridge = None;
                 if self.close_when_idle {
@@ -656,7 +679,8 @@ impl App {
                 }
                 None if !new_line => {
                     if answer.get("joined").num() > 0.0 {
-                        for key in keys {
+                        let taken: Vec<&str> = answer.get("keys").arr().iter().map(Json::str).collect();
+                        for key in keys.into_iter().filter(|key| taken.is_empty() || taken.contains(&key.as_str())) {
                             if let Some(row) = self.ui.queue.get_mut(&key) {
                                 if row.status != "converting" {
                                     row.status = "waiting".into();
@@ -717,7 +741,9 @@ impl App {
         ui.system_mode = answer.get("system_mode").str().to_string();
         ui.pal = Palette::named(answer.get("theme").str());
         ui.rounded = answer.get("rounded_corners").bool();
-        ui.log_share = answer.get("log_split").opt_num().unwrap_or(0.5).clamp(0.15, 0.85) as f32;
+        let split = answer.get("log_split").opt_num().unwrap_or(0.5);
+        ui.log_hidden = split >= 0.999;
+        ui.log_share = if ui.log_hidden { 0.5 } else { split.clamp(0.15, 0.85) as f32 };
         ui.sending_available = answer.get("sending_available").bool();
         self.rom_patterns = answer.get("rom_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
         self.roms_dir = answer.get("roms").str().to_string();
@@ -972,7 +998,7 @@ impl App {
                     Btn::Discord => crate::local::open_page(crate::extras::DISCORD_URL),
                     Btn::ConvertAll => {
                         let keys = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
-                        self.convert(keys, true);
+                        self.convert_rows(keys, true, true);
                     }
                     Btn::Convert => {
                         let keys = self.ui.queue.selected_keys();
@@ -1033,9 +1059,11 @@ impl App {
                 let key = keys[0].clone();
                 self.request("set_video", obj([("key", key.clone().into()), ("mode", mode.into())]), Pending::SetVideo(key));
             }
+            Action::LogCopy => self.log_copy(),
+            Action::LogSelectAll => self.ui.log.select_all(),
             Action::Retry => {
                 let keys = self.ui.queue.failed_keys();
-                if keys.is_empty() || self.ui.busy() {
+                if keys.is_empty() || !self.ui.may_add() {
                     return;
                 }
                 self.ui.queue.selected = keys.iter().cloned().collect();
@@ -1123,6 +1151,11 @@ impl App {
     }
 
     pub(crate) fn convert(&mut self, keys: Vec<String>, new_request: bool) {
+        self.convert_rows(keys, new_request, false);
+    }
+
+    /// `all` (« Convert all »): a running line is given only what it does not hold yet.
+    fn convert_rows(&mut self, keys: Vec<String>, new_request: bool, all: bool) {
         if keys.is_empty() {
             let need = self.ui.tr("need_rom");
             self.message(need);
@@ -1150,7 +1183,7 @@ impl App {
             return;
         }
         let pending = Pending::Convert { before, new_line, keys: keys.clone() };
-        self.request("convert", obj([("keys", keys.into())]), pending);
+        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line))]), pending);
     }
 
     pub(crate) fn reload_queue(&mut self) {
@@ -1221,7 +1254,7 @@ impl App {
         let command = |label: String, enabled: bool, action: Action| Item::Command { label, enabled, action };
         let mut items = vec![command(ui.tr("start_selected"), ui.enabled(Btn::Convert), Action::Btn(Btn::Convert))];
         if selection.iter().any(|row| matches!(row.status.as_str(), "error" | "stopped")) {
-            items.push(command(ui.tr("retry"), free, Action::Retry));
+            items.push(command(ui.tr("retry"), ui.may_add(), Action::Retry));
         }
         let report = Action::Extra(crate::extras::XAct::ReportRow(selection[0].key.clone()));
         items.push(command(ui.tr("report_problem"), one && ui.sending_available, report));
@@ -1326,8 +1359,9 @@ impl App {
                     let handle = l.handle.h;
                     let reference = (height - handle).max(Scale(self.scale).px(520.0) - handle) as f32;
                     let pointer = (y - top - handle / 2) as f32;
-                    self.ui.log_share = (pointer / reference).clamp(0.05, 0.95);
+                    self.ui.log_share = (pointer / reference).clamp(0.05, 1.0);
                 }
+                Drag::LogSelect => self.log_drag(x, y),
                 Drag::TableThumb(grab) => {
                     let total = self.ui.queue.rows.len() as f32;
                     let shown = l.rows_shown as f32;
@@ -1458,6 +1492,7 @@ impl App {
             window.set_cursor(match target {
                 _ if field => CursorIcon::Text,
                 Some(Target::Handle) => CursorIcon::NsResize,
+                Some(Target::Log) if !self.ui.log.lines.is_empty() => CursorIcon::Text,
                 Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
                 Some(Target::PlayerName) if self.ui.player.may_choose() => CursorIcon::Pointer,
@@ -1582,7 +1617,7 @@ impl App {
                             self.drag = Some(Drag::WallThumb(y - top));
                         } else {
                             let page = if y < top { -wall.wall.h } else { wall.wall.h };
-                            self.ui.wall.scroll = (self.ui.wall.scroll + page * 9 / 10).max(0);
+                            self.wall_scroll_to(self.ui.wall.scroll + page * 9 / 10);
                         }
                     }
                 }
@@ -1609,6 +1644,7 @@ impl App {
         match (button, target) {
             (MouseButton::Left, Some(target @ (Target::Opt(..) | Target::OptBar(_) | Target::OptColumn(_)))) => self.option_press(target),
             (MouseButton::Left, Some(target)) => self.press(target),
+            (MouseButton::Right, Some(Target::Log)) => self.log_menu((x, y)),
             (MouseButton::Right, Some(Target::Row(index))) => {
                 let key = self.ui.queue.rows[index].key.clone();
                 if !self.ui.queue.selected.contains(&key) {
@@ -1629,6 +1665,9 @@ impl App {
 
     pub(crate) fn press(&mut self, target: Target) {
         let l = self.layout.clone();
+        if !matches!(target, Target::Log | Target::LogBar) {
+            self.ui.log.focused = false;
+        }
         match target {
             Target::Button(_) => self.ui.pressed = Some(target),
             Target::SystemField if self.ui.ready && !self.ui.busy() => {
@@ -1657,7 +1696,11 @@ impl App {
             Target::TableEmpty => self.ui.queue.selected.clear(),
             Target::EmptyState => self.open_picker(false),
             Target::TipArrow => self.ui.tip = (self.ui.tip + 1) % DAILY_TIPS,
+            Target::Log => self.log_press(),
             Target::Handle => {
+                if std::mem::take(&mut self.ui.log_hidden) {
+                    self.ui.log_share = 1.0; // the drag starts from the bottom edge, where the handle is
+                }
                 self.drag = Some(Drag::Handle { moved: false });
                 self.ui.drag_handle = true;
             }
@@ -1690,10 +1733,20 @@ impl App {
     }
 
     fn pointer_released(&mut self, event_loop: &ActiveEventLoop) {
-        if let Some(Drag::Handle { moved: true }) = self.drag {
-            self.ui.log_share = self.ui.log_share.clamp(0.15, 0.85);
-            let share = Json::Num((self.ui.log_share as f64 * 1000.0).round() / 1000.0);
-            self.request("preferences", obj([("values", obj([("log_split", share)]))]), Pending::Ignore);
+        if let Some(Drag::Handle { moved }) = self.drag {
+            // let go low enough, the log is folded away; a press on the folded handle without a move leaves it folded
+            self.fresh_layout();
+            self.ui.log_hidden = self.layout.log.h < Scale(self.scale).px(view::LOG_FOLD);
+            if !self.ui.log_hidden {
+                self.ui.log_share = self.ui.log_share.clamp(0.15, 0.85);
+            }
+            if moved {
+                let share = if self.ui.log_hidden { 1.0 } else { (self.ui.log_share as f64 * 1000.0).round() / 1000.0 };
+                self.request("preferences", obj([("values", obj([("log_split", Json::Num(share))]))]), Pending::Ignore);
+            }
+        }
+        if matches!(self.drag, Some(Drag::LogSelect)) && self.ui.log.selected_range().is_none() {
+            self.ui.log.selection = None;
         }
         self.drag = None;
         self.ui.drag_handle = false;
@@ -1709,7 +1762,7 @@ impl App {
         self.redraw();
     }
 
-    fn scroll_log(&mut self, lines: i32) {
+    pub(crate) fn scroll_log(&mut self, lines: i32) {
         let most = self.ui.log.lines.len().saturating_sub(self.layout.log_rows) as i32;
         self.ui.log.scroll = (self.ui.log.scroll as i32 + lines).clamp(0, most) as usize;
     }
@@ -1879,6 +1932,12 @@ impl App {
             }
             return;
         }
+        let control = self.mods.control_key() || self.mods.super_key();
+        let typing = self.ui.options_open && self.ui.options.editing.is_some() || self.ui.games.open && self.ui.games.editing.is_some();
+        if !typing && !self.ui.games.open && self.log_key(typed, control, matches!(key, Key::Named(NamedKey::Escape))) {
+            self.redraw();
+            return;
+        }
         if self.ui.options_open {
             self.option_key(key, typed);
             self.redraw();
@@ -1888,7 +1947,6 @@ impl App {
             self.redraw();
             return;
         }
-        let control = self.mods.control_key() || self.mods.super_key();
         match key {
             Key::Named(NamedKey::Escape) => self.ui.tooltip = None,
             _ if self.ui.games.open => return,
@@ -1908,6 +1966,8 @@ impl App {
 
     fn paint(&mut self) {
         let spinning = self.option_spinning();
+        let alone = self.credits_alone();
+        let stale = self.stale.replace(false);
         let (Some(window), Some(surface), Some(text)) = (&self.window, &mut self.surface, &mut self.text) else { return };
         let size = window.inner_size();
         let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
@@ -1925,12 +1985,37 @@ impl App {
         if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() {
             self.ui.spin = (self.started.elapsed().as_secs_f32() * 1.1).fract();
         }
-        let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-        canvas.square = !self.ui.rounded;
+        let square = !self.ui.rounded;
         let pal = self.ui.pal;
         let layout = self.layout.clone();
-        let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
-        view::paint(&mut self.ui, &layout, &mut paint);
+        // the window under the credits is drawn and veiled once, then copied: their frames cost their own card only
+        let top = if alone { self.ui.extras.panels.pop() } else { None };
+        if top.is_none() || stale || self.backdrop.len() != buffer.len() {
+            let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
+            canvas.square = square;
+            let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
+            view::paint(&mut self.ui, &layout, &mut paint);
+            if top.is_some() {
+                crate::extras_app::dim(&mut paint, dimensions);
+            }
+        }
+        match top {
+            None => self.backdrop = Vec::new(),
+            Some(crate::extras_app::Panel::Credits(mut credits)) => {
+                if stale || self.backdrop.len() != buffer.len() {
+                    self.backdrop = buffer.to_vec();
+                } else {
+                    buffer.copy_from_slice(&self.backdrop);
+                }
+                let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
+                canvas.square = square;
+                let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
+                let stage = credits.paint(&mut paint, dimensions, &self.ui.strings, &self.ui.version);
+                self.ui.extras_stage = stage.or(self.ui.extras_stage);
+                self.ui.extras.panels.push(crate::extras_app::Panel::Credits(credits));
+            }
+            Some(other) => self.ui.extras.panels.push(other),
+        }
         let _ = buffer.present();
         self.refresh_hover();
     }
@@ -1938,6 +2023,10 @@ impl App {
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
     fn next_wake(&mut self) -> Option<Instant> {
         let mut wake: Option<Instant> = self.games_tick();
+        // what moves by itself asks for its frame when it is due, at the fastest period asked: a redraw asked on every turn
+        // of the loop drew as fast as the processor could (Arthur, 13 Dec 2026)
+        let mut every: Option<u64> = None;
+        let mut moving = |period: u64| every = Some(every.map_or(period, |other: u64| other.min(period)));
         if let Some(at) = self.mp_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
@@ -1950,28 +2039,45 @@ impl App {
             let now = Instant::now();
             welcome.shown(log_shown, now);
             if welcome.animated(now) {
-                wake = Some(now + Duration::from_millis(20));
-                self.redraw();
+                moving(20);
             }
         }
         if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
-            let at = Instant::now() + Duration::from_millis(50);
-            wake = Some(wake.map_or(at, |other| other.min(at)));
+            moving(50);
+        }
+        if let Some(period) = self.wall_period() {
+            moving(period);
         }
         // the account's animations: a card's rolling count, the podium rising, the footer's spinner, a sparkling name
         let prompt = matches!(&self.ui.overlay, Some(Overlay::Prompt(card)) if card.animated());
         let board = self.ui.board.as_ref().and_then(|board| board.tick_ms());
         let sparkle = self.ui.player.signed && self.ui.player.looks.sparkles();
-        let every = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else if board.is_some() { board } else if sparkle { Some(150) } else { None };
-        if let Some(every) = every {
-            let at = Instant::now() + Duration::from_millis(every);
-            wake = Some(wake.map_or(at, |other| other.min(at)));
-            self.redraw();
+        let account = if prompt || !self.ui.player.sending.is_empty() { Some(40) } else if board.is_some() { board } else if sparkle { Some(150) } else { None };
+        if let Some(period) = account {
+            moving(period);
         }
-        if let Some(every) = self.panels_animated() {
-            let at = Instant::now() + Duration::from_millis(every);
-            wake = Some(wake.map_or(at, |other| other.min(at)));
-            self.redraw();
+        if let Some(period) = self.panels_animated() {
+            moving(period);
+        }
+        if let Some(period) = every {
+            let now = Instant::now();
+            let step = Duration::from_millis(period);
+            let mut due = self.anim_next.map_or(now, |at| at.min(now + step));
+            if due <= now {
+                // the credits' own frames keep the veiled window; anything else is a whole frame
+                if period == crate::credits::FRAME_MS && self.credits_alone() {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else {
+                    self.redraw();
+                }
+                due = now + step;
+            }
+            self.anim_next = Some(due);
+            wake = Some(wake.map_or(due, |other| other.min(due)));
+        } else {
+            self.anim_next = None;
         }
         if let Some(stage) = self.ui.extras_stage.take() {
             self.credits_stage(stage);
@@ -2075,14 +2181,6 @@ impl ApplicationHandler<UserEvent> for App {
             self.create_window(event_loop);
             if let Some(fullscreen) = self.front_end_at_start.take() {
                 self.enter_front_end(fullscreen);
-            }
-        }
-    }
-
-    fn new_events(&mut self, _event_loop: &ActiveEventLoop, cause: StartCause) {
-        if let StartCause::ResumeTimeReached { .. } = cause {
-            if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
-                self.redraw();
             }
         }
     }

@@ -67,13 +67,17 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # The services of the window (the Rust program in gui/, which asks them over `RetroRecomp.py _bridge`),
                                # split by responsibility, and what opens the window (window.py).
                                'gui_common', 'queue_import', 'conversion_run', 'shared_run', 'ui_bridge', 'window',
-                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'cover_requests', 'ui_bridge_online',
+                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'cover_requests', 'ui_bridge_online',
                                'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
                                'console_menu',
                                # the system's own dialog to choose a folder or files (ctypes, zenity), for the window's pickers
                                'native_dialog',
                                # Find firmware in a folder (Options): reads the player's files, writes only the Options fields.
                                'firmware_search',
+                               # Copies the firmware the search found into datas/bios (the player's order): no game reads it.
+                               'firmware_store',
+                               # The ROM folder mapping (a front-end's folder names under one root) and its bridge requests.
+                               'rom_folder_map', 'ui_bridge_roms',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
                                'front_end', 'front_end_common',
                                # the multiplayer window's logic without an interface, shared by the bridge's services
@@ -1580,7 +1584,7 @@ INPUTS = _resolve({
         'retrorecomp.scummvm_export',
     ),
     # The machine of the PC Engine and of the PC Engine CD (docs/PC_ENGINE_CD.md): the bridge to the pinned engine, its snapshot, the
-    # backup memory, our copies of eight engine files and the build module. One machine, two kinds of media: no second copy.
+    # backup memory, our copies of nine engine files and the build module. One machine, two kinds of media: no second copy.
     ('pce', 'pcecd'): (
         'retrorecomp.pce_knowledge',
         'retrorecomp.systems.pc_engine',
@@ -1592,6 +1596,7 @@ INPUTS = _resolve({
         'native/pce_backup.h',
         'native/pce_engine/adpcm.cpp',
         'native/pce_engine/block.cpp',
+        'native/pce_engine/cdda.cpp',
         'native/pce_engine/pcm.cpp',
         'native/pce_engine/raster.cpp',
         'native/pce_engine/runtime.cpp',

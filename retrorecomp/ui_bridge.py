@@ -41,6 +41,7 @@ from .ui_bridge_multiplayer import MultiplayerServices
 from .ui_bridge_nearby import NearbyServices
 from .ui_bridge_online import OnlineServices
 from .ui_bridge_options import OptionsServices
+from .ui_bridge_roms import RomFolderServices
 
 PROTOCOL = 1
 # What the window draws with at its next start, before this process has answered (gui/src/local.rs): the last hello, kept in
@@ -209,7 +210,7 @@ class Messages:
 
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
-             NearbyServices, ExtrasServices):
+             NearbyServices, ExtrasServices, RomFolderServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     def __init__(self, channel: Channel):
@@ -299,7 +300,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'language': self.language, 'strings': interface_strings(self.language), 'systems': systems,
                 'system_mode': mode, 'theme': str(self.saved.get('theme') or 'retro'), 'output': str(output),
                 'rounded_corners': self.saved.get('rounded_corners', True) is not False,
-                'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 0.95 else 0.5,
+                'log_split': split if isinstance(split, (int, float)) and 0.05 <= split <= 1.0 else 0.5,        # 1: the log folded away
                 'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
                 'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE,
                 'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),
@@ -558,15 +559,20 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
-    def op_convert(self, keys):
-        """Convert these rows (the window's order): a new line, or the rows join the running one."""
+    def op_convert(self, keys, new_only=False):
+        """Convert these rows (the window's order): a new line, or the rows join the running one. `new_only` (« Convert all »
+        during a run): a running line takes only the rows it does not hold yet, or that failed in it."""
         keys = [key for key in dict.fromkeys(keys) if key in self.items]
         if not keys:
             raise ValueError(self.tr('need_rom'))
         if self.cleaning:
             raise ValueError(self.tr('object_store_busy'))
         if self.line is not None:
-            return {'joined': self.join(keys)}
+            if new_only:
+                again = {key for key, result in self.results.items() if result.get('status') in ('error', 'stopped')}
+                keys = [key for key in keys if key not in self.active or key in again]
+            joined = self.join(keys)
+            return {'joined': len(joined), 'keys': joined}
         settings = self.settings(keys)
         line = self.open_line(settings['jobs'], settings['per_console'])
         self.attach_batch(line, settings)
@@ -622,19 +628,21 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     def join(self, keys):
         line = self.line
         if line is None or self.cancel.is_set() or not line.accepting():
-            return 0
+            return []
         pending = {self.active[index] for index in line.pending_rows() if index < len(self.active)}
         keys = [key for key in keys if key not in pending]
         if not keys:
-            return 0
+            return []
         if line.batch_side is None:
             self.attach_batch(line, self.settings(keys))      # a reconversion's line: the queue's first rows bring their run
         else:
             check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr)
         if self.hand(line, keys) is None:
-            return 0
+            return []
+        if getattr(self, 'batch_started', None) is not None:      # the run's usual time now covers these rows too
+            self.batch_estimate = self.rows_estimate([key for key in dict.fromkeys(self.active) if key in self.items], first_use=False)
         self.log(self.tr('queue_joined', count=len(keys)))
-        return len(keys)
+        return keys
 
     def run_line(self, line):
         record = fatal = counts = None
