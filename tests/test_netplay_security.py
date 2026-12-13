@@ -342,6 +342,12 @@ class LaunchSettingsTests(unittest.TestCase):
                     self.assertEqual(getattr(launch_settings({**self.GOOD, 'options': options}), 'options', None), options)
         self.assertGreaterEqual(tried, {'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard'})
 
+    def test_a_colon_is_for_the_switches_alone(self):
+        for options in ('video=c:ntsc', 'dips=c:evil', 'dips=0:ff:ff', 'dips=0:', 'dips=:ff', 'dips=0:ff,', 'dips=0:' + 'f' * 9, 'bios=0:ff',
+                        'dips=' + ','.join(f'{n}:ffff' for n in range(7))):
+            with self.subTest(options):
+                self.assertIsNone(getattr(launch_settings({**self.GOOD, 'options': options}), 'options', None))
+
     def test_names_are_cleaned_as_the_game_draws_them(self):
         result = launch_settings({**self.GOOD, 'names': ['Hélène\x07\n', 'x' * 500, '日本']})
         self.assertEqual(result.names, ('Helene??', 'x' * 16, '??'))
