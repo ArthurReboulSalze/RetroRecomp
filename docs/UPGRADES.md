@@ -200,13 +200,17 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | PlayStation | The whole disc, uncompressed (all tracks and discs), or the EBOOT | The disc digests, computed again, give the identity | enough |
 | Atari ST | The disk images as they are | The image is the identity; for a ZIP, each disk matches the report's SHA-256 | enough |
 | Amiga | The slave and data files | The report's `recovery` record: each file's SHA-256 (and the icon's ToolTypes, no other byte of it) | new conversions only; older ones ask for the archive |
+| Amstrad CPC | The disk as it is (and a start command the player had written beside it) | SHA-256 = the game's identity | enough |
+| MSX2+ disk games | The disks, one after the other | The identity of the disk set, computed again | enough |
+| Sharp X68000 | Each disk as the machine stores it | Each disk matches the report's SHA-256; the set gives the identity | enough |
+| Philips CD-i | The disc, its sectors compressed | The disc digest, computed again | enough for a disc without CD audio; with it, the disc is asked for |
 
-A PlayStation disc needs its size free on the scratch disk (plus 512 MB), checked first. Not covered: ZX Spectrum (the game
-embeds a machine image, not the file), MSX disks, PC Engine CD and the other CD machines, arcade and Neo Geo, which ask for the
-file as before.
+A disc needs its size free on the scratch disk (plus 512 MB), checked first. When an export cannot give its original back (too
+old, CD audio, no room), the log says so and the file is asked for as before. Not covered: ZX Spectrum (the game embeds a machine
+image, not the file), PC Engine CD, arcade and Neo Geo.
 
-**Moves:** no stamp for the cartridge machines and PlayStation. The Amiga and Atari ST game stamps move (their readers know a
-rebuilt archive, and the Amiga's report gains the record); no exe grows.
+**Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000 and CD-i. The Amiga and Atari ST game stamps move
+(their readers know a rebuilt archive, and the Amiga's report gains the record); no exe grows.
 
 ## Every machine: the new logo (next release)
 

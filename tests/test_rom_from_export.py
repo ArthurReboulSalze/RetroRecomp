@@ -14,9 +14,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import amiga, amiga_conversion, atarist, psx, psx_pack, reconvert_run, recovered, rom_from_export as reader
+from retrorecomp import (amiga, amiga_conversion, atarist, cdi, disc_pack, msx_disk, psx, psx_disc, psx_pack,
+                         reconvert_run, recovered, rom_from_export as reader, x68000,
+                         x68000_media)
 from test_amiga_lha import level0
 from test_amiga_whdload import hunk_file, slave_code
+import test_cdi_disc
 from test_psx_disc import SECTOR, raw_sector, user_sectors
 
 RSRC_RVA = 0x1000
@@ -269,7 +272,71 @@ class DiscAndDiskTests(unittest.TestCase):
         rebuilt = amiga_conversion.extract_install(again, self.folder / 'again')
         self.assertEqual((rebuilt['custom'], sorted(rebuilt['files'])), (extracted['custom'], sorted(extracted['files'])))
         del report['recovery']                                                 # an older export: its archive is asked for
-        self.assertIsNone(reader.write(self.game('amiga', exe, source.sha256, report), self.scratch))
+        self.assertEqual(self.refused(self.game('amiga', exe, source.sha256, report)), ['rom_export_old'])
+
+    def refused(self, game):
+        """The sentence's key the window is given when the export cannot give the original back."""
+        said = []
+        self.assertFalse(reader.available(game, said.append))
+        return said
+
+    def test_a_cpc_disk_and_the_player_s_start_command(self):
+        disk = authored(194816, 6)
+        exe = self.folder / 'cpc.exe'
+        exe.write_bytes(pe_with_resources({103: disk, 104: authored(100)}))
+        report = {'rom': {'sha256': digest(disk), 'bytes': len(disk), 'file': 'Authored (Europe).zip'},
+                  'cpc_checks': {'run_command': 'RUN"DISC', 'run_command_source': 'player'}}
+        target = reader.write(self.game('cpc', exe, digest(disk), report), self.scratch)
+        self.assertEqual((target.name, target.read_bytes()), ('Authored (Europe).dsk', disk))
+        self.assertEqual((self.scratch / 'Authored (Europe).start.txt').read_text('utf-8'), 'RUN"DISC\n')
+
+    def test_msx_disks_are_cut_apart_again(self):
+        disks = [authored(368640, 8), authored(737280, 9)]
+        exe = self.folder / 'msx.exe'
+        exe.write_bytes(pe_with_resources({103: b'\xff' * 8192, 106: b''.join(disks)}))
+        identity = msx_disk.disk_set(digest(d) for d in disks)
+        report = {'rom': {'sha256': identity, 'file': 'Authored.m3u'},
+                  'hardware_devices': [{'id': 'disk-interface', 'details': {'disks': 2}}]}
+        target = reader.write(self.game('msx2plus', exe, identity, report), self.scratch)
+        item = msx_disk.read_disks(target)
+        self.assertEqual((target.name, item.sha256, item.images), ('Authored.m3u', identity, tuple(disks)))
+        self.assertIsNone(reader.write(self.game('msx2plus', exe, '0' * 64, report), self.scratch))
+
+    def test_x68000_disks_from_their_resources(self):
+        disks = [authored(x68000_media.XDF_BYTES, 3), authored(x68000_media.XDF_BYTES, 4)]
+        exe = self.folder / 'x68.exe'
+        exe.write_bytes(pe_with_resources({299: b'marker', 300: disks[0], 301: disks[1], 302: authored(64)}))
+        identity = hashlib.sha256(('x68000-disk-set-v1\0' + '\0'.join(map(digest, disks))).encode()).hexdigest()
+        report = {'rom': {'sha256': identity, 'name': 'Authored.m3u',
+                          'disks': [r'D:\roms\Authored A.xdf', r'D:\roms\Authored B.xdf']},
+                  'machine': {'media': [{'format': 'xdf', 'sha256': digest(d)} for d in disks]}}
+        target = reader.write(self.game('x68', exe, identity, report), self.scratch)
+        self.assertEqual((target.name, x68000.read_input(target).sha256), ('Authored.m3u', identity))
+        self.assertEqual((self.scratch / 'Authored A.xdf').read_bytes(), disks[0])
+        report['machine']['media'][1]['sha256'] = digest(disks[0])            # not the disk the report names
+        self.assertIsNone(reader.write(self.game('x68', exe, identity, report), self.scratch))
+
+    def test_a_cd_i_disc_from_its_pack_unless_it_has_audio_to_decode(self):
+        folder = self.folder / 'set'
+        folder.mkdir()
+        sheet = test_cdi_disc.write_cue(folder, test_cdi_disc.label())
+        identity = cdi.read_input(sheet).sha256
+        disc = psx_disc.read_cue(sheet)
+        try:
+            disc_pack.write_for_game([disc], self.folder / 'disc.pack', lambda line: None)
+        finally:
+            disc.close()
+        program = self.folder / 'program'
+        program.write_bytes(pe_with_resources({101: authored(4096)}))
+        exe = self.folder / 'cdi.exe'
+        disc_pack.attach(program, self.folder / 'disc.pack', exe)
+        game = self.game('cdi', exe, identity, {'rom': {'name': 'Authored.chd'}})
+        target = reader.write(game, self.scratch)
+        self.assertEqual((target.name, cdi.read_input(target).sha256), ('Authored.cue', identity))
+        pack = disc_pack.find(exe)
+        flac = SimpleNamespace(discs=pack.discs, blocks=((disc_pack.FLAC, 1, 0),))
+        with patch.object(disc_pack, 'find', return_value=flac):
+            self.assertEqual(self.refused(game), ['rom_export_audio'])
 
 
 class FlowTests(unittest.TestCase):
@@ -278,7 +345,7 @@ class FlowTests(unittest.TestCase):
     def test_the_lookup_takes_back_only_the_games_without_a_rom(self):
         from retrorecomp.ui_bridge_games import GamesServices
         found, missing, unreadable = ('found', Path('a.sms')), ('missing', None), ('unreadable', None)
-        with patch.object(reader, 'available', side_effect=lambda game: game == 'missing'):
+        with patch.object(reader, 'available', side_effect=lambda game, explain=None: game == 'missing'):
             host = SimpleNamespace(lookup_cancel=threading.Event())
             pairs = GamesServices.take_back_from_exports(host, [found, missing, unreadable])
         self.assertEqual(pairs[0], found)
@@ -293,6 +360,14 @@ class FlowTests(unittest.TestCase):
             reconvert_run.keep_original_source(path, r'D:\roms\G.zip')
             data = json.loads(path.read_text('utf-8'))
         self.assertEqual((data['source_rom'], data['rom']['path']), (r'D:\roms\G.zip',) * 2)
+
+    def test_a_disc_whose_report_names_it_in_rom_alone_keeps_its_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'conversion-report.json'
+            path.write_text(json.dumps({'rom': {'path': r'C:\tmp\rr-rom-1\D.cue', 'name': 'D.cue', 'sha256': 'x'}}), 'utf-8')
+            reconvert_run.keep_original_source(path, '', {'path': r'D:\roms\D.chd', 'name': 'D.chd', 'format': 'chd'})
+            data = json.loads(path.read_text('utf-8'))
+        self.assertEqual((data['source_rom'], data['rom']['path'], data['rom']['name']), (r'D:\roms\D.chd',) * 2 + ('D.chd',))
 
 
 if __name__ == '__main__':

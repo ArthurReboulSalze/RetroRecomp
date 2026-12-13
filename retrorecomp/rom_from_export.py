@@ -12,6 +12,9 @@ out again and its digests must give the game's identity. An Atari ST game holds 
 report lists. An Amiga game holds its install's files, proved by the report's `recovery` record (conversions from 13 December
 2026; older ones ask for the archive). Where the original was an archive, the rebuilt one stands for it (recovered.py).
 
+CD-i, MSX2+ disk games, CPC and X68000 games hold their discs or disks too. A CD-i disc with CD audio cannot be read back
+(its audio is compressed in a form only the game decodes). Where an export cannot give its original back, the window says why.
+
 The tables below say where each machine keeps it (verified on real exports for SMS, GB, NES, MD, GBA, N64 and MSX; the
 others use the same resource id in their converter).
 """
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import io
+import itertools
 import os
 from pathlib import Path
 import re
@@ -34,14 +38,15 @@ from .paths import ASSETS
 # Resource ids (RCDATA on Windows, rr_resource_<id> symbols on Linux) holding the cartridge, per machine. ZX Spectrum games
 # embed a machine image built from the snapshot, not the file: not here.
 RESOURCES = {'nes': (103,), 'md': (103,), 'snes': (103,), 'sg1000': (103,), 'coleco': (103,), 'pce': (103,),
-             'msx': (103,), 'msx2': (103,), 'msx2plus': (103,), 'gba': (201,), 'n64': (298,)}
+             'msx': (103,), 'msx2': (103,), 'msx2plus': (103,), 'gba': (201,), 'n64': (298,), 'cpc': (103,)}
 # Machines whose cartridge is a C array in the program (sms_rom[] of sega8_conversion, gb-recompiled's rom.c): found by marks.
 ARRAYS = {'sms': 'sega', 'gg': 'sega', 'gb': 'gameboy', 'gbc': 'gameboy'}
 # The extension the conversion's reader expects (the file keeps the dump's own name: the gun tables look at it).
 SUFFIXES = {'sms': '.sms', 'gg': '.gg', 'gb': '.gb', 'gbc': '.gbc', 'nes': '.nes', 'md': '.md', 'snes': '.sfc', 'gba': '.gba',
-            'n64': '.z64', 'pce': '.pce', 'sg1000': '.sg', 'coleco': '.col', 'msx': '.mx1', 'msx2': '.mx2', 'msx2plus': '.mx2'}
+            'n64': '.z64', 'pce': '.pce', 'sg1000': '.sg', 'coleco': '.col', 'msx': '.mx1', 'msx2': '.mx2', 'msx2plus': '.mx2',
+            'cpc': '.dsk'}
 # Machines whose original is one or several files, each with its own reader below.
-FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200')
+FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'cdi', 'x68')
 MAX_EXECUTABLE = 1 << 30
 MAX_DISC_EXECUTABLE = 4 << 30        # up to a multi-disc PlayStation game
 SPARE = 512 << 20                    # left free on the scratch disk beside a PlayStation disc
@@ -52,6 +57,19 @@ GAMEBOY_LOGO = bytes.fromhex('CEED6666CC0D000B03730083000C000D0008111F8889000EDC
 SEGA_MARK = b'TMR SEGA'
 SEGA_HEADERS = (0x1FF0, 0x3FF0, 0x7FF0)
 STANDARD_SIZES = tuple(1 << bits for bits in range(13, 23)) + (48 * 1024,)
+
+
+class CannotGiveBack(ValueError):
+    """Why this export does not give its original back, when the player can be told: `key` is the sentence (i18n)."""
+
+    def __init__(self, key: str):
+        super().__init__(key)
+        self.key = key
+
+
+def _room(directory: Path, size: int) -> None:
+    if shutil.disk_usage(directory).free < size + SPARE:
+        raise CannotGiveBack('rom_export_room')
 
 
 def supports(system: str) -> bool:
@@ -254,7 +272,7 @@ def _size(report: dict) -> int | None:
 def _stem(game, report: dict) -> str:
     """The dump's own name when the report or the library has it, else the game's title."""
     rom = report.get('rom') or {}
-    for value in (game.source, rom.get('name'), report.get('source_rom'), rom.get('path')):
+    for value in (game.source, rom.get('name'), report.get('source_rom'), rom.get('path'), rom.get('file')):
         stem = Path(str(value or '').replace('\\', '/')).stem.strip()
         if stem and stem.casefold() not in ('rom', 'cartridge'):
             return stem
@@ -326,15 +344,15 @@ def _psx_files(game, report: dict, directory: Path) -> Path | None:
             start = _pbp_start(stream, image)
             end = min([offsets[0] for _, kind, offsets, _, _ in held.files if kind == 'raw' and offsets[0] > image],
                       default=held.body_end)
-            if start is None or shutil.disk_usage(directory).free < end - start + SPARE:
+            if start is None:
                 return None
+            _room(directory, end - start)
             primary = directory / (stem + '.pbp')
             _copy(stream, start, end - start, primary)
             return primary if psx.read_input(primary).sha256 == game.identity else None
         sheets = [line.split(' ')[1] for line in held.lines if line]
         files = {name: (offsets[0], size) for name, _, offsets, size, _ in held.files}
-        if shutil.disk_usage(directory).free < sum(size for _, size in files.values()) + SPARE:
-            return None
+        _room(directory, sum(size for _, size in files.values()))
         discs, cues = [], []
         for number, sheet in enumerate(sheets, start=1):
             base = stem if len(sheets) == 1 else f'{stem} (Disc {number})'
@@ -416,8 +434,10 @@ def _lha(members: list) -> bytes:
 def _amiga_files(game, report: dict, directory: Path) -> Path | None:
     from . import amiga_whdload
     rom, record = report.get('rom') or {}, report.get('recovery')
-    if rom.get('sha256') != game.identity or not isinstance(record, dict):
-        return None                      # an older export: nothing proves its files
+    if rom.get('sha256') != game.identity:
+        return None
+    if not isinstance(record, dict):
+        raise CannotGiveBack('rom_export_old')      # an older export: nothing proves its files
     _, resources = _program(Path(game.executable))
     slave_name, slave_sha = record['slave']
     names = [name for name, _ in record['files']]
@@ -449,32 +469,158 @@ def _amiga_files(game, report: dict, directory: Path) -> Path | None:
     return target
 
 
-def available(game) -> bool:
-    """Whether the game's own executable gives its original back (takes it into a scratch folder, then forgets it)."""
+# ---- CD-i: the disc pack the game ends with (disc_pack) ----------------------------------------------------------------
+
+def _msf(frames: int) -> str:
+    return f'{frames // 4500:02d}:{frames // 75 % 60:02d}:{frames % 75:02d}'
+
+
+def _cdi_files(game, report: dict, directory: Path) -> Path | None:
+    from . import cdi, disc_pack
+    pack = disc_pack.find(game.executable)
+    if pack is None or len(pack.discs) != 1:
+        return None
+    tracks, _ = pack.discs[0]
+    if any(codec not in (disc_pack.STORED, disc_pack.ZSTD) for codec, _, _ in pack.blocks):
+        raise CannotGiveBack('rom_export_audio')
+    _room(directory, sum(track.sectors * track.sector_bytes for track in tracks))
+    stem, sheet = _stem(game, report), []
+    with disc_pack.Reader(Path(game.executable)) as reader:
+        for track in tracks:
+            name = f'{stem} (Track {track.number:02d}).bin'
+            with open(directory / name, 'wb') as out:
+                for first in range(0, track.sectors, 2048):
+                    out.write(reader.sectors(track, first, 2048))
+            mode = 'AUDIO' if track.kind == 0 else f'MODE{track.kind}/{track.sector_bytes}'
+            stored, pregap = track.start - track.stored, track.start - track.index0
+            sheet += [f'FILE "{name}" BINARY', f'  TRACK {track.number:02d} {mode}']
+            if pregap > stored and track.number > 1:
+                sheet.append(f'    PREGAP {_msf(pregap - stored)}')
+            if stored:
+                sheet.append('    INDEX 00 00:00:00')
+            sheet.append(f'    INDEX 01 {_msf(stored)}')
+    primary = directory / (stem + '.cue')
+    primary.write_bytes(('\r\n'.join(sheet) + '\r\n').encode('utf-8'))
+    return primary if cdi.read_input(primary).sha256 == game.identity else None
+
+
+# ---- X68000: the disks as the machine stores them ------------------------------------------------------------------------
+
+def _x68_files(game, report: dict, directory: Path) -> Path | None:
+    from . import x68000
+    rom = report.get('rom') or {}
+    named = rom.get('disks') or []
+    media = (report.get('machine') or {}).get('media') or []
+    if rom.get('sha256') != game.identity or not named or len(media) != len(named):
+        return None
+    _, resources = _program(Path(game.executable))
+    names = []
+    for index, (path, record) in enumerate(zip(named, media)):
+        data = resources.get(300 + index)
+        if data is None or _digest(data) != record['sha256']:
+            return None
+        # The player's own names; a D88 is stored as its raw equivalent, under the raw name.
+        name = Path(str(path).replace('\\', '/')).stem + '.' + record['format']
+        if name in names:
+            name = f'{Path(name).stem} ({index + 1}).{record["format"]}'
+        (directory / name).write_bytes(data)
+        names.append(name)
+    primary = directory / names[0]
+    given = str(rom.get('name') or '')
+    if len(names) > 1 or given.casefold().endswith('.m3u'):
+        primary = directory / (Path(given).stem + '.m3u' if given else _stem(game, report) + '.m3u')
+        primary.write_text(''.join(name + '\n' for name in names), encoding='utf-8')
+    return primary if x68000.read_input(primary).sha256 == game.identity else None
+
+
+# ---- MSX2+ disk games: the disks one after the other (resource 106) ----------------------------------------------------
+
+def _msx_disks(game, report: dict, directory: Path) -> Path | None:
+    from . import msx_disk
+    count = next((device['details'].get('disks') for device in report.get('hardware_devices') or []
+                  if device.get('id') == 'disk-interface'), None)
+    if not count or not 1 <= count <= msx_disk.MAX_DISKS:
+        return None
+    data = _program(Path(game.executable))[1].get(106)
+    small, large = sorted(msx_disk.DISK_SIZES)
+    if data is None or (len(data) - count * small) % (large - small):
+        return None
+    doubles = (len(data) - count * small) // (large - small)          # how many of the disks are double-sided
+    if not 0 <= doubles <= count:
+        return None
+    digests = {}
+    for which in itertools.combinations(range(count), doubles):
+        spans, at = [], 0
+        for index in range(count):
+            size = large if index in which else small
+            spans.append((at, size))
+            at += size
+        for start, size in spans:
+            if (start, size) not in digests:
+                digests[start, size] = _digest(data[start:start + size])
+        if msx_disk.disk_set(digests[span] for span in spans) != game.identity:
+            continue
+        stem = _stem(game, report)
+        if count == 1:
+            suffix = Path(str((report.get('rom') or {}).get('file') or '')).suffix
+            target = directory / (stem + (suffix if suffix.casefold() in msx_disk.DISK_SUFFIXES else '.dsk'))
+            target.write_bytes(data)
+            return target
+        names = [f'{stem} (Disk {n} of {count}).dsk' for n in range(1, count + 1)]
+        for name, (start, size) in zip(names, spans):
+            (directory / name).write_bytes(data[start:start + size])
+        playlist = directory / (stem + '.m3u')
+        playlist.write_text(''.join(name + '\n' for name in names), encoding='utf-8')
+        return playlist
+    return None
+
+
+def _start_file(report: dict, target: Path) -> None:
+    # A CPC start command the player had written beside the disk goes beside the disk again.
+    checks = report.get('cpc_checks') or {}
+    if checks.get('run_command_source') == 'player' and checks.get('run_command'):
+        from .cpc_disk import START_FILE
+        target.with_name(target.stem + START_FILE).write_text(checks['run_command'] + '\n', encoding='utf-8')
+
+
+READERS = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a1200': _amiga_files,
+           'cdi': _cdi_files, 'x68': _x68_files}
+
+
+def available(game, explain=None) -> bool:
+    """Whether the game's own executable gives its original back (takes it into a scratch folder, then forgets it). `explain`
+    is given the sentence's key when the export cannot and the player can be told why."""
     if not supports(game.system):
         return False
     with tempfile.TemporaryDirectory(prefix='rr-rom-') as folder:
         try:
             return write(game, folder) is not None
+        except CannotGiveBack as why:
+            if explain is not None:
+                explain(why.key)
+            return False
         finally:
             recovered.forget(folder)
 
 
 def write(game, directory) -> Path | None:
     """The original written into `directory` (a scratch folder of the caller's, removed by it, its claims forgotten with
-    `recovered.forget`): the file a conversion reads, or None."""
+    `recovered.forget`): the file a conversion reads, or None. CannotGiveBack when there is a reason to tell."""
     report = _report(game)
     directory = Path(directory)
-    reader = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a1200': _amiga_files}.get(game.system)
-    if reader is not None:
-        try:
+    try:
+        reader = READERS.get(game.system)
+        if reader is not None:
             return reader(game, report, directory)
-        except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, IndexError,
-                struct.error):
-            return None
-    data = recover(game.executable, game.system, game.identity, size=_size(report))
-    if data is None:
+        data = recover(game.executable, game.system, game.identity, size=_size(report))
+        if data is None:
+            return _msx_disks(game, report, directory) if game.system == 'msx2plus' else None
+        target = directory / file_name(game, report)
+        target.write_bytes(data)
+        if game.system == 'cpc':
+            _start_file(report, target)
+        return target
+    except CannotGiveBack:
+        raise
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, TypeError, IndexError, struct.error):
         return None
-    target = directory / file_name(game, report)
-    target.write_bytes(data)
-    return target

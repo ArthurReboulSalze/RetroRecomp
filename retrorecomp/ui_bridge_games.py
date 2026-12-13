@@ -436,7 +436,8 @@ class GamesServices(CoverApplier):
         from . import rom_from_export
         out = []
         for game, source in pairs:
-            if source is None and not self.lookup_cancel.is_set() and rom_from_export.available(game):
+            if source is None and not self.lookup_cancel.is_set() and rom_from_export.available(
+                    game, lambda key: self.messages.put(('log', self.tr(key, title=game.title)))):
                 source = rom_from_export.Embedded()
             out.append((game, source))
         return out

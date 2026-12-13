@@ -60,10 +60,11 @@ def keep_original_source(report_path: Path, source: str, original: dict | None =
     from .library import atomic_json
     try:
         data = read_json(report_path)
+        source = source or str((original or {}).get('path') or '')     # CD reports name it in `rom` alone
         data['source_rom'] = source
         rom = data.get('rom')
         if isinstance(rom, dict):
-            rom.update({key: (original or {})[key] for key in ('name', 'size', 'format') if key in (original or {})})
+            rom.update({key: (original or {})[key] for key in ('name', 'size', 'format', 'file', 'bytes') if key in (original or {})})
             if 'path' in rom:
                 rom['path'] = source
         atomic_json(report_path, data)
@@ -115,7 +116,10 @@ class ReconvertSide:
             import tempfile
             with tempfile.TemporaryDirectory(prefix='rr-rom-') as folder:
                 try:
-                    taken = rom_from_export.write(game, folder)
+                    try:
+                        taken = rom_from_export.write(game, folder)
+                    except rom_from_export.CannotGiveBack as why:
+                        raise ValueError(window.tr(why.key, title=game.title)) from None
                     if taken is None:
                         raise ValueError(window.tr('source_mismatch', title=game.title))
                     window.messages.put(('log', window.tr('rom_from_export', title=game.title)))
