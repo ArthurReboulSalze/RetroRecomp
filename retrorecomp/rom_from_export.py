@@ -12,7 +12,8 @@ out again and its digests must give the game's identity. An Atari ST game holds 
 report lists. An Amiga game holds its install's files, proved by the report's `recovery` record (conversions from 13 December
 2026; older ones ask for the archive). Where the original was an archive, the rebuilt one stands for it (recovered.py).
 
-CD-i, MSX2+ disk games, CPC and X68000 games hold their discs or disks too. A CD-i disc with CD audio cannot be read back
+PC Engine CD, CD-i, MSX2+ disk games, CPC and X68000 games hold their discs or disks too. A PC Engine CD made from a CUE sheet
+needs the report's `recovery` record (the sheet itself and each image's digest); a CD-i disc with CD audio cannot be read back
 (its audio is compressed in a form only the game decodes). Where an export cannot give its original back, the window says why.
 
 The tables below say where each machine keeps it (verified on real exports for SMS, GB, NES, MD, GBA, N64 and MSX; the
@@ -46,7 +47,7 @@ SUFFIXES = {'sms': '.sms', 'gg': '.gg', 'gb': '.gb', 'gbc': '.gbc', 'nes': '.nes
             'n64': '.z64', 'pce': '.pce', 'sg1000': '.sg', 'coleco': '.col', 'msx': '.mx1', 'msx2': '.mx2', 'msx2plus': '.mx2',
             'cpc': '.dsk'}
 # Machines whose original is one or several files, each with its own reader below.
-FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'cdi', 'x68')
+FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'x68')
 MAX_EXECUTABLE = 1 << 30
 MAX_DISC_EXECUTABLE = 4 << 30        # up to a multi-disc PlayStation game
 SPARE = 512 << 20                    # left free on the scratch disk beside a PlayStation disc
@@ -469,6 +470,71 @@ def _amiga_files(game, report: dict, directory: Path) -> Path | None:
     return target
 
 
+# ---- PC Engine CD: the disc appended to the game (pcecd_build.append_disc) -------------------------------------------------
+
+def _pcecd_files(game, report: dict, directory: Path) -> Path | None:
+    from . import pcecd_disc
+    rom = report.get('rom') or {}
+    kind = rom.get('format')
+    if rom.get('sha256') != game.identity or kind not in ('chd', 'iso', 'cue'):
+        return None
+    record = report.get('recovery')
+    if kind == 'cue' and not isinstance(record, dict):
+        raise CannotGiveBack('rom_export_old')      # the sheet's own bytes are part of the identity
+    with open(game.executable, 'rb') as stream:
+        end = stream.seek(0, 2)
+        stream.seek(end - 88)
+        trailer = stream.read(88)
+        if trailer[-8:] != b'RRPCECD1' or trailer[:64] != game.identity.encode('ascii'):
+            return None
+        offset, length = struct.unpack_from('<QQ', trailer, 64)
+        if offset + length != end - 88:
+            return None
+        _room(directory, length)
+        if kind != 'cue':                            # a CHD or an ISO is appended as it was given
+            target = directory / (_stem(game, report) + '.' + kind)
+            _copy(stream, offset, length, target)
+            return target if pcecd_disc.image_sha256(target) == game.identity else None
+        stream.seek(offset)
+        head = stream.read(16)
+        if head[:8] != pcecd_disc.PACK_MAGIC:
+            return None
+        count = struct.unpack_from('<I', head, 8)[0]
+        rows = [pcecd_disc.PACK_ROW.unpack(stream.read(pcecd_disc.PACK_ROW.size)) for _ in range(min(count, 99))]
+        # The sheet's images are its tracks one after the other: cut the stream of sectors where each image ends.
+        spans = [(offset + at - stored * stride, (stored + sectors) * stride) for _, sectors, stored, _, stride, _, at in rows]
+        if sum(size for _, size in spans) != sum(size for _, size, _ in record['files']):
+            return None
+        for name, size, sha in record['files']:
+            relative = Path(name)
+            if relative.is_absolute() or relative.drive or '..' in relative.parts:
+                return None
+            image = directory / relative
+            image.parent.mkdir(parents=True, exist_ok=True)
+            check = hashlib.sha256()
+            with open(image, 'wb') as out:
+                while size:
+                    if not spans:
+                        return None
+                    at, held = spans[0]
+                    step = min(8 << 20, size, held)
+                    stream.seek(at)
+                    data = stream.read(step)
+                    if len(data) != step:
+                        return None
+                    out.write(data)
+                    check.update(data)
+                    size -= step
+                    spans[0] = (at + step, held - step)
+                    if held == step:
+                        spans.pop(0)
+            if check.hexdigest() != sha:
+                return None
+    sheet = directory / (Path(str(rom.get('name') or '')).name or _stem(game, report) + '.cue')
+    sheet.write_bytes(record['cue'].encode('latin-1'))
+    return sheet if pcecd_disc.image_sha256(sheet) == game.identity else None
+
+
 # ---- CD-i: the disc pack the game ends with (disc_pack) ----------------------------------------------------------------
 
 def _msf(frames: int) -> str:
@@ -583,7 +649,7 @@ def _start_file(report: dict, target: Path) -> None:
         target.with_name(target.stem + START_FILE).write_text(checks['run_command'] + '\n', encoding='utf-8')
 
 
-READERS = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a1200': _amiga_files,
+READERS = {'psx': _psx_files, 'atarist': _st_files, 'amiga': _amiga_files, 'a1200': _amiga_files, 'pcecd': _pcecd_files,
            'cdi': _cdi_files, 'x68': _x68_files}
 
 

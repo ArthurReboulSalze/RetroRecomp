@@ -14,12 +14,13 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from retrorecomp import (amiga, amiga_conversion, atarist, cdi, disc_pack, msx_disk, psx, psx_disc, psx_pack,
+from retrorecomp import (amiga, amiga_conversion, atarist, cdi, disc_pack, msx_disk, pcecd_build, pcecd_conversion, pcecd_disc, psx, psx_disc, psx_pack,
                          reconvert_run, recovered, rom_from_export as reader, x68000,
                          x68000_media)
 from test_amiga_lha import level0
 from test_amiga_whdload import hunk_file, slave_code
 import test_cdi_disc
+import test_pcecd_disc
 from test_psx_disc import SECTOR, raw_sector, user_sectors
 
 RSRC_RVA = 0x1000
@@ -315,6 +316,34 @@ class DiscAndDiskTests(unittest.TestCase):
         self.assertEqual((self.scratch / 'Authored A.xdf').read_bytes(), disks[0])
         report['machine']['media'][1]['sha256'] = digest(disks[0])            # not the disk the report names
         self.assertIsNone(reader.write(self.game('x68', exe, identity, report), self.scratch))
+
+    def pcecd_game(self, image: Path, identity: str) -> Path:
+        exe = self.folder / 'pcecd.exe'
+        exe.write_bytes(pe_with_resources({101: authored(4096)}))
+        pcecd_build.append_disc(exe, image, identity)
+        return exe
+
+    def test_a_pc_engine_cd_of_a_sheet_of_an_iso_and_an_older_export(self):
+        folder = self.folder / 'set'
+        folder.mkdir()
+        sheet = test_pcecd_disc.write_cue(folder, 'game')
+        identity = pcecd_disc.image_sha256(sheet)
+        pack = pcecd_disc.write_pack(sheet, self.folder / 'disc.rrcd')
+        exe = self.pcecd_game(pack, identity)
+        report = {'rom': {'sha256': identity, 'format': 'cue', 'name': 'game.cue'},
+                  'recovery': pcecd_conversion.recovery_record(sheet)}
+        target = reader.write(self.game('pcecd', exe, identity, report), self.scratch)
+        self.assertEqual((target.name, pcecd_disc.image_sha256(target)), ('game.cue', identity))
+        del report['recovery']
+        self.assertEqual(self.refused(self.game('pcecd', exe, identity, report)), ['rom_export_old'])
+
+        iso = self.folder / 'disc.iso'
+        test_pcecd_disc.write_iso(iso)
+        identity = digest(iso.read_bytes())
+        exe = self.pcecd_game(iso, identity)
+        report = {'rom': {'sha256': identity, 'format': 'iso', 'name': 'disc.iso'}}
+        target = reader.write(self.game('pcecd', exe, identity, report), self.scratch)
+        self.assertEqual(digest(target.read_bytes()), identity)
 
     def test_a_cd_i_disc_from_its_pack_unless_it_has_audio_to_decode(self):
         folder = self.folder / 'set'

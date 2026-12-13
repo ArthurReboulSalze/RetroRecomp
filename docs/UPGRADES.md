@@ -204,13 +204,15 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | MSX2+ disk games | The disks, one after the other | The identity of the disk set, computed again | enough |
 | Sharp X68000 | Each disk as the machine stores it | Each disk matches the report's SHA-256; the set gives the identity | enough |
 | Philips CD-i | The disc, its sectors compressed | The disc digest, computed again | enough for a disc without CD audio; with it, the disc is asked for |
+| PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: new conversions only |
 
 A disc needs its size free on the scratch disk (plus 512 MB), checked first. When an export cannot give its original back (too
 old, CD audio, no room), the log says so and the file is asked for as before. Not covered: ZX Spectrum (the game embeds a machine
-image, not the file), PC Engine CD, arcade and Neo Geo.
+image, not the file), arcade and Neo Geo.
 
 **Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000 and CD-i. The Amiga and Atari ST game stamps move
-(their readers know a rebuilt archive, and the Amiga's report gains the record); no exe grows.
+(their readers know a rebuilt archive, and the Amiga's report gains the record), and the PC Engine CD one (its report gains the
+record); no exe grows.
 
 ## Every machine: the new logo (next release)
 
