@@ -25,7 +25,13 @@ _CLAIMS: dict[str, Claim] = {}
 
 
 def _key(path) -> str:
-    return os.path.normcase(os.path.abspath(path))
+    # The conversion reads the resolved path (batch.identify): a short (8.3) or linked %TEMP% must name the same file.
+    return os.path.normcase(os.path.realpath(path))
+
+
+def under(path, folder) -> bool:
+    """Whether `path` names a file under `folder`, however either is spelled."""
+    return bool(path) and _key(path).startswith(_key(folder) + os.sep)
 
 
 def claim(path, value: Claim) -> None:
@@ -40,5 +46,5 @@ def claimed(path, content_sha256: str) -> Claim | None:
 def forget(folder) -> None:
     """Drop the claims of the files under a scratch folder that is being removed."""
     prefix = _key(folder) + os.sep
-    for key in [k for k in _CLAIMS if k.startswith(prefix)]:
+    for key in [k for k in list(_CLAIMS) if k.startswith(prefix)]:     # another game may claim meanwhile
         _CLAIMS.pop(key, None)

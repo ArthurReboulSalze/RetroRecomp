@@ -77,19 +77,12 @@ def _atari_dim(path: Path) -> bool:
 
 
 def looks_like_msx_disk(path: Path) -> bool:
-    """A raw disk of 360 or 720 KiB whose first sectors say FAT12 as MSX-DOS writes it: a boot sector with its media byte (0xF8 to 0xFF at
-    offset 0x15 beside 512-byte sectors), or a first FAT sector starting with that media byte, or a boot sector that starts with a jump."""
+    """A raw disk of 360 or 720 KiB: the MSX's by its size alone. Its first sectors do not tell: real disks of sets (Super Deform Snatcher,
+    Mid-Garts: 3 of 110 checked on 13 December 2026) carry no boot sector, no FAT, or are blank."""
     try:
-        size = Path(path).stat().st_size
+        return Path(path).stat().st_size in MSX_DISK_SIZES
     except OSError:
         return False
-    if size not in MSX_DISK_SIZES:
-        return False
-    head = _head(path, 1024)
-    if head is None or len(head) < 1024:
-        return False
-    media = lambda value: 0xF8 <= value <= 0xFF
-    return (head[0x0B:0x0D] == b'\x00\x02' and media(head[0x15])) or media(head[512]) or head[0] in (0xEB, 0xE9)
 
 
 def _plus3_disk(path: Path) -> bool:

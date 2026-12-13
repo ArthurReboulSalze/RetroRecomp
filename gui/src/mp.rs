@@ -685,6 +685,11 @@ pub struct Words<'a> {
 }
 
 impl Words<'_> {
+    /// « label: », with the colon of the player's language.
+    pub fn colon(&self, label: &str) -> String {
+        format!("{label}{}", self.t("label_colon"))
+    }
+
     pub fn t(&self, key: &str) -> String {
         self.strings.t(key)
     }

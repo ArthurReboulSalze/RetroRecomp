@@ -258,13 +258,20 @@ naming the player's own file as its source, and keeps its identity, so its saves
 | PlayStation | The whole disc, uncompressed (all tracks and discs), or the EBOOT | The disc digests, computed again, give the identity | enough |
 | Atari ST | The disk images as they are | The image is the identity; for a ZIP, each disk matches the report's SHA-256 | enough |
 | Amiga | The slave and data files | The report's `recovery` record: each file's SHA-256 (and the icon's ToolTypes, no other byte of it) | new conversions only; older ones ask for the archive |
+| Amstrad CPC | The disk as it is (and a start command the player had written beside it) | SHA-256 = the game's identity | enough |
+| MSX2+ disk games | The disks, one after the other | The identity of the disk set, computed again | enough |
+| Sharp X68000 | Each disk as the machine stores it | Each disk matches the report's SHA-256; the set gives the identity | enough |
+| Philips CD-i | The disc, its sectors compressed | The disc digest, computed again | enough for a disc without CD audio; with it, the disc is asked for |
+| PC Engine CD | The disc: a CHD or ISO as given, a CUE sheet as its sectors | The file is the identity; for a CUE, the report's `recovery` record (the sheet, each image's SHA-256) | CHD and ISO: enough. CUE: new conversions only |
 
-A PlayStation disc needs its size free on the scratch disk (plus 512 MB), checked first. Not covered: ZX Spectrum (the game
-embeds a machine image, not the file), MSX disks, PC Engine CD and the other CD machines, arcade and Neo Geo, which ask for the
-file as before.
+The search only looks at what each export and its report say; the original is read once, when the game is converted, one at a
+time. A disc needs its size free in the temporary folder (plus 512 MB), checked first. When an export cannot give its original back
+(too old, CD audio, no room), the log says so and the file is asked for as before. Not covered: ZX Spectrum (the game embeds a machine
+image, not the file), arcade and Neo Geo.
 
-**Moves:** no stamp for the cartridge machines and PlayStation. The Amiga and Atari ST game stamps move (their readers know a
-rebuilt archive, and the Amiga's report gains the record); no exe grows.
+**Moves:** no stamp for the cartridge machines, PlayStation, CPC, MSX, X68000 and CD-i. The Amiga and Atari ST game stamps move
+(their readers know a rebuilt archive, and the Amiga's report gains the record), and the PC Engine CD one (its report gains the
+record); no exe grows.
 
 ## Every machine: the new logo (next release)
 
@@ -1608,7 +1615,7 @@ it does is the same unless somebody sets `GBARECOMP_STRICT_STATIC` while it runs
 ## Philips CD-i and Mega-CD: the disc inside the game is compressed (next release)
 
 The disc pack these two machines share (`disc_pack`) has a version 2: the same sectors, cut in blocks of eight, each compressed on its own (the data with zstd, raw Mode 1 sectors without the 304 bytes that follow from their data, the CD audio in FLAC) and checked by its own CRC-32 when a game
-decodes it. A block that does not get smaller is held as it is. Version 1 (the sectors as they are) is still written when the converter's Python has not the pinned zstd, still read by the games, and by the cover
+decodes it. A block that does not get smaller is held as it is. Version 1 (the sectors as they are) is still written when no pinned zstd is found, still read by the games, and by the cover
 change. The PlayStation and the PC Engine CD have formats of their own: theirs do not change.
 
 The pack alone (no game) of eight discs of the maintainer's, 3 December 2026, MB, one column a step:
@@ -1634,6 +1641,10 @@ Zelda's Adventure and Burn:Cycle (CUE) on the CD-i, Sonic CD, Final Fight CD and
 by the game's own reader, is equal; the two reports differ only by the pack's own fields and the digest of the game that holds it, and the work folders by the
 pack, that game and the build tools' caches. The games, MB, raw then compressed: Hotel Mario 386.6 / 151.3, Zelda's Adventure 536.3 / 220.8, Burn:Cycle
 748.7 / 529.7, Sonic CD 612.5 / 351.1, Final Fight CD 461.5 / 270.8, Batman Returns 541.7 / 328.3.
+
+**Linux packs like Windows (13 December 2026).** The Linux converter is built with Python 3.13, which has no zstd module: every export made on Linux held its disc uncompressed (Sonic CD 601 MB instead of
+340), without a message. It now takes zstd 1.5.7 from Pillow's libzstd or the system's, and says so in the log when neither is found. A CD audio frame now also comes out the same on both systems (the
+encoder is built with strict floating point and brings its own `cosf` and `log`); on Windows this changes a few bytes of a game's CD audio frames, never its sound.
 
 **Stamps:** the game stamps of the Philips CD-i and of the Mega-CD, which no release offers yet (`disc_pack.py`, `disc_pack.c`, the two decoders of the pinned libchdr, the encoder built around libFLAC 1.4.3); the zstd release, the level and the
 size of a block are constants of `disc_pack.py`, so a change of one moves these stamps. No other machine's stamp. Quick states and saves are not concerned: the identity of a state is the machine's, not the pack's.

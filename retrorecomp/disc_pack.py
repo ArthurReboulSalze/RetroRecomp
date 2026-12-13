@@ -27,15 +27,19 @@ does not make it smaller:
              are made again (native/disc_pack_sector.c); its CRC-32 is of the data. A block holds sectors of one track; a track's last one may be shorter
     trailer  as version 1's, version 2: its digest and its length cover the table and the index; the blocks follow one another from the start of the pack
 
-A game reads both. The converter's own Python compresses (`compression.zstd`, 3.14 and later) and only with the pinned release of zstd, so a disc gives one
-file whatever the PC: without it, the pack is of version 1. The games decode with the decoder of the pinned libchdr (`stage_decoder`).
+A game reads both. The converter compresses only with the pinned release of zstd, so a disc gives one file whatever the PC: its own Python's
+(`compression.zstd`, 3.14 and later), else the libzstd of Pillow's Linux wheel (the Linux converter, built with 3.13, holds it) or of the system
+(`_library_zstd`). With neither, the pack is of version 1 and the conversion's messages say so. The games decode with the decoder of the pinned libchdr
+(`stage_decoder`).
 """
 from __future__ import annotations
 
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+import ctypes
 from dataclasses import dataclass
 import hashlib
+import importlib.util
 from itertools import repeat
 from pathlib import Path
 import shutil
@@ -47,7 +51,7 @@ from . import psx_disc
 
 try:
     from compression import zstd
-except ImportError:            # Python before 3.14, for a converter run from its sources
+except ImportError:            # Python before 3.14 (the Linux converter): see _library_zstd
     zstd = None
 
 MAGIC = b'RRDISCP1'
@@ -114,6 +118,71 @@ class Pack:
                     'blocks_held_as_they_are': sum(codec == STORED for codec, _, _ in self.blocks), 'blocks_in_flac': sum(codec == FLAC for codec, _, _ in self.blocks),
                     'blocks_of_data_alone': sum(codec == DATA for codec, _, _ in self.blocks)}
         return row
+
+
+class _LibraryZstd:
+    """What this file uses of `compression.zstd`, from a libzstd loaded by ctypes: the same release at the same level gives the same bytes. ctypes releases
+    the interpreter's lock during a call, so the blocks are still compressed side by side."""
+
+    def __init__(self, library: ctypes.CDLL):
+        size, pointer, text = ctypes.c_size_t, ctypes.c_void_p, ctypes.c_char_p
+        for name, result, arguments in (('ZSTD_versionNumber', ctypes.c_uint, []), ('ZSTD_createCCtx', pointer, []), ('ZSTD_freeCCtx', size, [pointer]),
+                                        ('ZSTD_CCtx_setParameter', size, [pointer, ctypes.c_int, ctypes.c_int]), ('ZSTD_compressBound', size, [size]),
+                                        ('ZSTD_compress2', size, [pointer, pointer, size, text, size]), ('ZSTD_decompress', size, [pointer, size, text, size]),
+                                        ('ZSTD_getFrameContentSize', ctypes.c_ulonglong, [text, size]), ('ZSTD_isError', ctypes.c_uint, [size])):
+            function = getattr(library, name)
+            function.restype, function.argtypes = result, arguments
+        self._library = library
+        number = library.ZSTD_versionNumber()
+        self.zstd_version_info = (number // 10000, number // 100 % 100, number % 100)
+
+    def compress(self, data: bytes, level: int) -> bytes:
+        library, data = self._library, bytes(data)
+        context, room = library.ZSTD_createCCtx(), library.ZSTD_compressBound(len(data))
+        out = ctypes.create_string_buffer(room)
+        try:
+            if not context or library.ZSTD_isError(library.ZSTD_CCtx_setParameter(context, 100, level)):      # 100: ZSTD_c_compressionLevel
+                raise PackError('zstd does not start')
+            made = library.ZSTD_compress2(context, out, room, data, len(data))
+            if library.ZSTD_isError(made):
+                raise PackError('zstd cannot compress a block of the disc')
+            return ctypes.string_at(out, made)
+        finally:
+            library.ZSTD_freeCCtx(context)
+
+    def decompress(self, data: bytes) -> bytes:
+        library = self._library
+        room = library.ZSTD_getFrameContentSize(data, len(data))
+        if room > BLOCK_SECTORS * 2352:          # more than a block, or an unknown or wrong frame (all ones)
+            raise PackError('a block of the disc is not a zstd frame of a block')
+        out = ctypes.create_string_buffer(max(1, room))
+        made = library.ZSTD_decompress(out, room, data, len(data))
+        if library.ZSTD_isError(made):
+            raise PackError('a block of the disc does not decode')
+        return ctypes.string_at(out, made)
+
+
+def _libraries() -> list[str]:
+    """Where a libzstd may be: Pillow's Linux wheel carries its own (in the frozen converter too), then the system's."""
+    found = importlib.util.find_spec('PIL')
+    beside = sorted((Path(found.origin).parent.parent / 'pillow.libs').glob('libzstd*.so*')) if found and found.origin else []
+    return [*map(str, beside), 'libzstd.so.1']
+
+
+def _library_zstd(names: Iterable[str] | None = None) -> _LibraryZstd | None:
+    """The pinned release among these libraries, or None."""
+    for name in _libraries() if names is None else names:
+        try:
+            module = _LibraryZstd(ctypes.CDLL(name))
+        except (OSError, AttributeError):
+            continue
+        if module.zstd_version_info == ZSTD_VERSION:
+            return module
+    return None
+
+
+if zstd is None or tuple(zstd.zstd_version_info) != ZSTD_VERSION:
+    zstd = _library_zstd() or zstd
 
 
 def can_compress() -> bool:
@@ -252,7 +321,12 @@ def write_for_game(discs: Iterable[psx_disc.Disc], output: Path, emit: Callable[
     """The pack a conversion gives its runs and its game: compressed when this Python can, with the encoder for the tracks that gain by it, as many threads as the PC's common budget gives."""
     from . import core_budget
     discs, workers = list(discs), core_budget.workers(64)
-    if not can_compress() or not any(track.mode in ('AUDIO', 'MODE1/2352') for disc in discs for track in disc.tracks):
+    if not can_compress():
+        held = write(discs, output)
+        emit(f'Disc: zstd {".".join(map(str, ZSTD_VERSION))} was not found on this PC (Python 3.14, or a libzstd of that release): the game holds the disc '
+             f'uncompressed, {held.size / 1e6:.0f} MB.')
+        return held
+    if not any(track.mode in ('AUDIO', 'MODE1/2352') for disc in discs for track in disc.tracks):
         return write(discs, output, compress=True, workers=workers)
     from .disc_encoder import Encoder
     with Encoder(workers, emit) as encoder:
