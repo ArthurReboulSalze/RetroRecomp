@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import tempfile
 import subprocess
 import sys
 
@@ -36,15 +37,15 @@ retrorecomp/cdi_translate.py tools/cdi_translate_selftest.py tests/test_cdi_tran
 native/cdi_machine/cdi_regions_check.inc native/cdi_translate_checks.inc licenses/m68k-recomp-core-scc68070.md
 retrorecomp/cdi_codegen.py tests/test_cdi_codegen.py native/cdi_machine/cdi_steps.c native/cdi_machine/cdi_steps.h retrorecomp/cdi_build.py retrorecomp/cdi_static.py
 native/cdi_machine/cdi_game.c native/cdi_machine/cdi_host.h native/hostkit/adapters/rrhk_cdi.c tests/test_cdi_conversion.py
-retrorecomp/pcecd.py retrorecomp/pcecd_build.py retrorecomp/pcecd_card.py retrorecomp/cd_chd.py retrorecomp/pcecd_conversion.py retrorecomp/pcecd_disc.py retrorecomp/systems/pc_engine_cd.py
-tests/test_pcecd_disc.py tests/test_pcecd_build.py tests/test_pcecd_routes.py retrorecomp/pcecd_routes.py tools/pcecd_fallback_cost.py docs/PC_ENGINE_CD.md native/hostkit/adapters/rrhk_pcecd.c native/pcecd_disc.cpp native/pcecd_disc.h native/pcecd_pack.c native/pcecd_pack.h native/pcecd_disc_checks.cpp tools/pcecd_disc_selftest.py tools/pcecd_snapshot_selftest.py tools/pcecd_multitap_probe.py native/pcecd_mame_probe.cpp tools/pcecd_mame_compare.py
+retrorecomp/pcecd.py retrorecomp/pcecd_build.py retrorecomp/pcecd_card.py retrorecomp/cd_chd.py retrorecomp/disc_zip.py retrorecomp/pcecd_conversion.py retrorecomp/pcecd_disc.py retrorecomp/systems/pc_engine_cd.py
+tests/test_pcecd_disc.py tests/test_disc_zip.py tests/test_pcecd_build.py tests/test_pcecd_routes.py retrorecomp/pcecd_routes.py tools/pcecd_fallback_cost.py docs/PC_ENGINE_CD.md native/hostkit/adapters/rrhk_pcecd.c native/pcecd_disc.cpp native/pcecd_disc.h native/pcecd_pack.c native/pcecd_pack.h native/pcecd_disc_checks.cpp tools/pcecd_disc_selftest.py tools/pcecd_snapshot_selftest.py tools/pcecd_multitap_probe.py native/pcecd_mame_probe.cpp tools/pcecd_mame_compare.py
 licenses/pcenginerecomp.md licenses/libchdr.md licenses/disc-decoders.md tests/test_pc_engine.py docs/PC_ENGINE.md
 native/pce_engine/adpcm.cpp native/pce_engine/block.cpp native/pce_engine/pcm.cpp native/pce_engine/raster.cpp native/pce_engine/runtime.cpp native/pce_engine/scanline.cpp native/pce_engine/scsi.cpp native/pce_engine/video.cpp retrorecomp/pce_build.py native/pce_main.c native/pce_machine.cpp native/pce_machine.h native/pce_machine_internal.hpp native/pce_snapshot.cpp native/pce_snapshot.h
 native/pce_backup.c native/pce_backup.h
 native/cart_save.c native/cart_save.h native/cart_save_checks.c tools/cart_save_selftest.py native/save_set_aside.c native/save_set_aside.h
 native/hostkit/adapters/rrhk_pce.c
 retrorecomp/systems/scummvm.py retrorecomp/scummvm_build.py retrorecomp/scummvm_disc.py retrorecomp/scummvm_export.py docs/SCUMMVM.md
-native/scummvm/LICENSE native/scummvm/README.md native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch native/scummvm/patches/0002-retrorecomp-options-page.patch native/scummvm/patches/0003-retrorecomp-theme-colours.patch native/scummvm/patches/0004-retrorecomp-crt-looks.patch native/scummvm/patches/0005-retrorecomp-game-profiles.patch native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch native/scummvm/patches/0007-retrorecomp-crt-light.patch native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch native/scummvm/patches/0009-retrorecomp-f3-looks.patch native/scummvm/libmad/md_size.diff native/scummvm/libmad/length-check.patch
+native/scummvm/LICENSE native/scummvm/README.md native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch native/scummvm/patches/0002-retrorecomp-options-page.patch native/scummvm/patches/0003-retrorecomp-theme-colours.patch native/scummvm/patches/0004-retrorecomp-crt-looks.patch native/scummvm/patches/0005-retrorecomp-game-profiles.patch native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch native/scummvm/patches/0007-retrorecomp-crt-light.patch native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch native/scummvm/patches/0009-retrorecomp-f3-looks.patch native/scummvm/patches/0010-retrorecomp-style-order.patch native/scummvm/libmad/md_size.diff native/scummvm/libmad/length-check.patch
 licenses/scummvm.md licenses/freetype.md licenses/audio-decoders.md tools/build_scummvm_source_archive.py tests/test_scummvm_export.py
 retrorecomp/psx.py retrorecomp/psx_bios.py retrorecomp/psx_disc.py retrorecomp/systems/psx.py
 retrorecomp/chd_native.py native/chd_sectors/chd_sectors.c tests/test_psx_chd.py
@@ -53,7 +54,7 @@ retrorecomp/psx_guns.py tests/test_psx_guns.py
 tests/test_psx_disc.py tests/test_psx_pack.py tests/test_psx_native.py tests/test_psx_adapter.py tests/test_psx_knowledge.py docs/PLAYSTATION.md retrorecomp/psx_beetle.py retrorecomp/psx_pack.py licenses/beetle-psx.md
 native/psx_machine/CMakeLists.txt native/psx_machine/psx_session.c native/psx_machine/psx_session.h native/psx_machine/psx_reference.c native/psx_machine/psx_spirv_reflect.c native/psx_machine/psx_hdr_none.c
 native/psx_machine/psx_main.c native/psx_machine/psx_observe.c retrorecomp/psx_native.py retrorecomp/psx_knowledge.py retrorecomp/psx_build.py native/hostkit/adapters/rrhk_psx.c retrorecomp/psx_conversion.py
-tests/test_x68000_availability.py tests/test_x68000_mouse.py tests/test_x68000_native_forms.py
+tests/test_x68000_availability.py tests/test_x68000_mouse.py tests/test_x68000_pad_keys.py tests/test_x68000_native_forms.py
 native/x68000_machine/base74/alias/libretro/dswin.h
 native/x68000_machine/base74/alias/libretro/joystick.h
 native/x68000_machine/base74/alias/libretro/keyboard.h
@@ -82,7 +83,7 @@ native/x68000_reference/check_compat.h native/x68000_reference/CMakeLists.txt
 native/x68000_reference/disk_checks.c native/x68000_reference/disk_checks.h
 native/x68000_reference/hardware_clock.c native/x68000_reference/hardware_clock.h
 native/x68000_reference/loading.h
-native/x68000_reference/media_session.c native/x68000_reference/media_session.h native/x68000_reference/mouse_games.json
+native/x68000_reference/media_session.c native/x68000_reference/media_session.h native/x68000_reference/mouse_games.json native/x68000_reference/pad_keys.json native/x68000_reference/key_places.h
 native/x68000_reference/payload.c native/x68000_reference/payload.h
 native/x68000_reference/probe.c
 native/x68000_reference/probe.h native/x68000_reference/reference_host.c
@@ -158,15 +159,15 @@ tests/x68000_controls_harness.c tests/x68000_menu_harness.c tests/test_x68000_li
 tests/test_x68000_picture_line.py tests/test_x68000_play_routes.py tests/x68000_picture_line_harness.c tests/test_x68000_dmac.py tests/test_x68000_sprite_dirty.py tests/x68000_base_harness.py tests/x68000_dmac_harness.c tests/x68000_sprite_dirty_harness.c tests/test_x68000_redraw_marks.py tests/x68000_redraw_marks_harness.c tests/test_x68000_text_line.py tests/x68000_text_line_harness.c tests/test_x68000_adpcm.py tests/x68000_adpcm_harness.c tests/test_x68000_keyboard.py tests/x68000_keyboard_harness.c
 native/autofire.h tools/autofire_selftest.py tests/test_autofire.py tools/start_select_selftest.py
 native/game_options.h native/audio_filter.h native/audio_cushion.h
-native/player_gamepad.c retrorecomp/player_gamepad.py tools/build_player_gamepad.py tools/build_splash.py
+native/player_gamepad.c retrorecomp/player_gamepad.py tools/build_player_gamepad.py
 tools/player_gamepad/CMakeLists.txt
 native/game_options_checks.c tools/game_options_selftest.py tests/test_player_gamepad.py
 tools/package_installers.py tools/installers/windows.iss tools/installers/deb_launcher.sh
 tools/installers/linux_install.sh tools/installers/linux_uninstall.sh
 tests/test_installers.py docs/INSTALLING.md
-retrorecomp/compiled_games.py retrorecomp/compiled_games_view.py retrorecomp/memory_view.py retrorecomp/game_removal.py tests/test_game_removal.py tests/test_reportless_games.py
+retrorecomp/compiled_games.py retrorecomp/game_removal.py tests/test_game_removal.py tests/test_reportless_games.py
 retrorecomp/compatibility.py assets/release-stamps.json tools/release_stamps.py tests/test_compatibility.py
-retrorecomp/game_details.py retrorecomp/game_metadata.py retrorecomp/game_card_view.py retrorecomp/rom_sources.py
+retrorecomp/game_details.py retrorecomp/game_metadata.py retrorecomp/rom_sources.py
 tests/test_game_cards.py tests/test_disk_sets.py tests/test_auto_detection.py tests/test_bulk_detection.py tests/test_x68000_identification.py tests/test_firmware_not_games.py
 docs/COMPILED_GAMES.md docs/UPGRADES.md docs/UPGRADES_HISTORY.md docs/UPGRADES_HISTORY_OLDER.md
 docs/AGENT_TEAM.md
@@ -174,7 +175,7 @@ tools/qualification_gauges.py tests/test_qualification_gauges.py
 tools/test_rom_results.py tests/test_test_rom_results.py
 MEDIAS/RetroRecomp_UI_1.1.5.jpg
 tests/test_compiled_games.py
-retrorecomp/credits_demo.py retrorecomp/credits_music.py retrorecomp/dialogs.py
+retrorecomp/credits_music.py
 tools/credits_audio/CMakeLists.txt tools/credits_audio/player.c tools/build_credits_audio.py
 tests/test_credits.py tools/credits_selftest.py
 assets/credits/NOTICE.md docs/CREDITS.md
@@ -184,34 +185,31 @@ MEDIAS/trackers_chiploom/pocket_signals_v2.mod
 retrorecomp/platforms.py retrorecomp/toolchain.py native/platform_io.h native/platform_io.c
 retrorecomp/linux_desktop.py tests/test_linux_desktop.py
 retrorecomp/languages.py
-retrorecomp/ui_fonts.py tools/build_languages.py tests/test_languages.py tests/test_log_panel.py
+tools/build_languages.py tests/test_languages.py
 retrorecomp/resources.py native/embedded_resources.h
 docs/LANGUAGES.md
 docs/QUALITY_REVIEW.md
-native/language_checks.c tools/language_selftest.py
+native/language_checks.c tools/language_selftest.py native/hostkit/words/amiga.inc native/hostkit/words/coleco.inc native/hostkit/words/cpc.inc native/hostkit/words/msx.inc
 native/runtime_i18n.h native/runtime_catalog.inc
 assets/locales/fr.json assets/locales/it.json assets/locales/es.json assets/locales/de.json
 assets/locales/zh.json assets/locales/ja.json assets/locales/ru.json
 assets/board-trophy.png assets/board-gem-gold.png assets/board-gem-platinum.png assets/board-gem-diamond.png
-assets/discord-symbol-white.png assets/Retro-Recomp-splash.png
+assets/discord-symbol-white.png
 assets/RetroRecomp-UI-JP.otf assets/RetroRecomp-UI-SC.otf assets/font-coverage.json licenses/Noto.md
 assets/RetroRecomp-Mono.ttf licenses/ShareTechMono.md
 native/paths_posix.inc native/learning_posix.c native/font6x10.h native/font10x20.h
 native/platform_posix_checks.c tools/linux_sms_selftest.py
-retrorecomp/freshness.py retrorecomp/compilation_inputs.py retrorecomp/stamp_inputs.py retrorecomp/stamp_exclusions.py tests/test_stamp_inputs.py tests/test_stamp_isolation.py tests/test_legacy_request_shape.py tests/test_compilation_inputs.py tools/std_baseline.py tests/test_std_baseline.py tests/test_system_profiles.py
+retrorecomp/freshness.py retrorecomp/compilation_inputs.py retrorecomp/stamp_inputs.py retrorecomp/stamp_exclusions.py tests/test_stamp_inputs.py tests/test_stamp_isolation.py tests/test_stamp_growth.py tests/test_published_stamps.py tests/stamp_moves.json tests/published_sets.json tests/test_legacy_request_shape.py tests/test_compilation_inputs.py tools/std_baseline.py tests/test_std_baseline.py tests/test_system_profiles.py
 retrorecomp/snes_knowledge.py tests/test_snes_knowledge.py
 tests/test_build_budget.py
 tests/test_compiler_durability.py
 retrorecomp/queue_state.py tests/test_queue_state.py tests/test_console_jobs.py
-retrorecomp/live_queue.py tests/test_live_queue.py tests/test_queue_live_window.py
-retrorecomp/run_priority.py tests/test_run_priority.py
+retrorecomp/live_queue.py tests/test_live_queue.py
+retrorecomp/run_priority.py tests/test_run_priority.py retrorecomp/conversion_pause.py tests/test_conversion_pause.py
 retrorecomp/cover_apply.py retrorecomp/cover_start.py tests/test_cover_apply.py
-retrorecomp/game_titles.py retrorecomp/gui_titles.py retrorecomp/gui_cover_search.py tests/test_game_titles.py tests/test_gui_titles.py
-tools/queue_recovery_selftest.py
+retrorecomp/game_titles.py tests/test_game_titles.py
 tests/test_freshness.py
-tests/test_gui_shutdown.py
 tests/test_stop_now.py
-tests/test_startup_splash.py
 retrorecomp/feedback.py native/runtime_feedback.c native/runtime_feedback.h native/runtime_feedback_sdl.h
 tools/runtime_feedback_selftest.py native/runtime_feedback_checks.c tests/test_feedback.py
 tools/gameplay_feedback_selftest.py
@@ -256,7 +254,7 @@ licenses/segagenesisrecomp.md licenses/snesrecomp.md
 licenses/geolith.md licenses/lithogen.md licenses/musashi.md
 licenses/x68000-machine.md licenses/fmgen.md
 licenses/upx-5.3.0-src.tar.xz
-licenses/SingleStepTests-z80.md licenses/SingleStepTests-sm83.md licenses/SingleStepTests-huc6280.md licenses/SingleStepTests-m68000.md licenses/Python.md licenses/Tcl-Tk.md
+licenses/SingleStepTests-z80.md licenses/SingleStepTests-sm83.md licenses/SingleStepTests-huc6280.md licenses/SingleStepTests-m68000.md licenses/Python.md
 licenses/Pillow.md licenses/PyInstaller.md licenses/PyInstaller-hooks.md
 licenses/OpenSSL.md licenses/zlib.md licenses/zlib-ng.md licenses/cryptography.md
 retrorecomp/__init__.py retrorecomp/imported_store.py retrorecomp/artwork.py retrorecomp/batch.py
@@ -265,55 +263,58 @@ retrorecomp/cover_settings.py retrorecomp/cover_sources.py tests/test_cover_sour
 retrorecomp/cover_titles.py tests/test_cover_titles.py
 retrorecomp/export_identity.py tests/test_export_identity.py
 retrorecomp/cover_references.py assets/cover-references.json tests/test_cover_references.py
-retrorecomp/core.py retrorecomp/sega8_conversion.py retrorecomp/conversion_common.py retrorecomp/conversion_gates.py retrorecomp/delivery_evidence.py retrorecomp/sega_dumps.py tests/test_sega_dumps.py retrorecomp/sega_evidence.py retrorecomp/cpu.py retrorecomp/z80_chain.py tests/test_z80_chain.py retrorecomp/gui.py retrorecomp/branding.py
+retrorecomp/core.py retrorecomp/sega8_conversion.py retrorecomp/conversion_common.py retrorecomp/conversion_gates.py retrorecomp/delivery_evidence.py retrorecomp/sega_dumps.py tests/test_sega_dumps.py retrorecomp/sega_evidence.py retrorecomp/cpu.py retrorecomp/z80_chain.py tests/test_z80_chain.py
 tests/test_conversion_common.py tests/test_conversion_gates.py tests/test_delivery_evidence.py tests/test_packed_fallback.py tests/test_x68000_common.py tests/x68000_common_golden.json tests/conversion_gates_golden.json tests/test_path_tables_snapshot.py tests/conversion_common_golden.json tools/ab_conversion.py tests/test_ab_conversion_guard.py tools/startup_cost.py tests/test_startup_cost.py tools/gba_frame_cost.py tests/test_gba_frame_cost.py tests/test_sdl_install.py tests/test_dependency_pins.py tests/test_pinned_checkout_move.py
-retrorecomp/gui_common.py retrorecomp/gui_drawing.py retrorecomp/gui_window.py retrorecomp/gui_queue.py
-retrorecomp/gui_conversion.py retrorecomp/gui_collection.py retrorecomp/gui_updates.py retrorecomp/gui_options.py
-retrorecomp/gui_sharing.py retrorecomp/gui_reports.py retrorecomp/gui_account.py retrorecomp/gui_leaderboard.py retrorecomp/console_menu.py
+retrorecomp/queue_import.py retrorecomp/conversion_run.py retrorecomp/shared_run.py retrorecomp/ui_bridge.py retrorecomp/ui_bridge_options.py retrorecomp/ui_bridge_games.py retrorecomp/options_service.py retrorecomp/reconvert_run.py retrorecomp/cover_requests.py retrorecomp/ui_bridge_online.py retrorecomp/ui_bridge_front_end.py retrorecomp/board_data.py retrorecomp/ui_bridge_multiplayer.py retrorecomp/ui_bridge_nearby.py retrorecomp/multiplayer_services.py tests/test_ui_bridge.py
+gui/Cargo.toml gui/Cargo.lock retrorecomp/ui_bridge_extras.py retrorecomp/window.py licenses/Rust-window.md tools/build_window_notices.py tests/test_window_notices.py retrorecomp/branding.py gui/src/credits.rs gui/src/extras.rs gui/src/extras_app.rs gui/src/help.rs gui/src/account.rs gui/src/account_app.rs gui/src/app.rs gui/src/board.rs gui/src/bridge.rs gui/src/covers.rs gui/src/form.rs gui/src/games.rs gui/src/games_app.rs gui/src/gfx.rs gui/src/i18n.rs gui/src/icons.rs gui/src/json.rs gui/src/kern.rs gui/src/local.rs gui/src/looks.rs gui/src/main.rs gui/src/memory.rs gui/src/model.rs gui/src/mp.rs gui/src/mp_app.rs gui/src/mp_draw.rs gui/src/mp_lobby.rs gui/src/options.rs gui/src/options_app.rs gui/src/overlay.rs gui/src/paint.rs gui/src/png.rs gui/src/preview.rs gui/src/prompt.rs gui/src/raster.rs gui/src/runtime.rs tools/runtime_payload.py tests/test_runtime_payload.py gui/src/native_pick.rs gui/src/sheet.rs gui/src/text.rs gui/src/theme.rs gui/src/view.rs gui/src/wall.rs gui/src/wall_app.rs gui/src/wall_draw.rs gui/src/welcome.rs gui/src/wheel_pick.rs
+retrorecomp/gui_common.py
+retrorecomp/console_menu.py
+retrorecomp/native_dialog.py tests/test_native_dialog.py
 tests/test_leaderboard.py
-retrorecomp/gui_estimates.py retrorecomp/time_estimates.py assets/conversion-times.json tools/conversion_times.py tests/test_time_estimates.py
-retrorecomp/gui_firmware.py retrorecomp/firmware_search.py tests/test_firmware_search.py
-retrorecomp/gui_covers.py tests/test_gui_covers.py
-retrorecomp/gui_front_end.py retrorecomp/front_end.py retrorecomp/front_end_view.py retrorecomp/front_end_common.py retrorecomp/front_end_drawing.py retrorecomp/front_end_actions.py retrorecomp/front_end_menu.py tests/test_front_end.py retrorecomp/gui_icons.py
-retrorecomp/gui_panel.py retrorecomp/gui_spinner.py retrorecomp/gui_toggle.py retrorecomp/gui_multiplayer.py retrorecomp/multiplayer_view.py retrorecomp/multiplayer_common.py retrorecomp/multiplayer_setup.py retrorecomp/multiplayer_lobby.py retrorecomp/multiplayer_nearby.py tests/test_multiplayer_nearby.py tests/test_multiplayer_view.py tests/test_toolbar.py tests/test_window_c.py retrorecomp/rounded_ui.py retrorecomp/rounded_skin.py tests/test_rounded_skin.py tests/test_window_scale.py tests/test_window_fit.py tests/tk_cleanup.py tests/pinned_sources.py tests/test_data_directory_guard.py
+retrorecomp/time_estimates.py assets/conversion-times.json tools/conversion_times.py tests/test_time_estimates.py
+retrorecomp/firmware_search.py tests/test_firmware_search.py
+tests/test_gui_covers.py
+retrorecomp/front_end.py retrorecomp/front_end_common.py tests/test_front_end.py
+tests/pinned_sources.py tests/test_data_directory_guard.py
 retrorecomp/game_logs.py tests/test_game_logs.py retrorecomp/game_profiles.py retrorecomp/device_settings.py tests/test_device_settings.py tests/test_gun_declarations.py tests/test_game_profiles.py
 retrorecomp/cli_support.py retrorecomp/cli_commands.py retrorecomp/cli_doctor.py retrorecomp/base_sync.py tests/test_cli.py docs/COMMAND_LINE.md
-retrorecomp/closing_card_view.py tests/test_closing_card.py
-retrorecomp/gui_welcome.py retrorecomp/announcement.py tests/test_announcement.py retrorecomp/tk_threads.py retrorecomp/tk_later.py retrorecomp/splash_tick.py retrorecomp/themes.py tests/test_themes.py tests/test_options_restart.py
+retrorecomp/announcement.py tests/test_announcement.py tests/test_console_order.py tests/test_f1_lines.py tests/test_packaging_excludes.py tests/test_options_restart.py
 retrorecomp/i18n.py retrorecomp/updater.py
 retrorecomp/nes_build.py tests/test_nes_build.py
-retrorecomp/library.py retrorecomp/knowledge.py tests/test_imported_store.py retrorecomp/paths.py retrorecomp/publishing.py retrorecomp/packing.py tests/test_packing.py tests/test_compress_option.py tests/test_options_columns.py tests/test_console_menu.py
+retrorecomp/library.py retrorecomp/knowledge.py tests/test_imported_store.py retrorecomp/paths.py retrorecomp/publishing.py retrorecomp/packing.py tests/test_packing.py tests/test_compress_option.py tests/test_console_menu.py
 assets/compilation-knowledge.json.gz tools/build_compilation_knowledge.py tests/test_knowledge.py docs/COMPILATION_LIBRARY.md
 tests/test_qualified_bank.py
 retrorecomp/knowledge_build.py retrorecomp/knowledge_exchange.py retrorecomp/knowledge_document.py retrorecomp/knowledge_base_archive.py retrorecomp/kept_base.py tests/test_kept_base.py retrorecomp/base_download.py tests/test_base_download.py tests/test_knowledge_exchange.py
 retrorecomp/path_profiles.py tests/test_paths_schema.py tests/test_paths_exchange.py
 retrorecomp/online.py retrorecomp/online_link.py retrorecomp/online_account.py retrorecomp/online_board.py retrorecomp/online_sharing.py retrorecomp/online_base.py retrorecomp/online_reports.py retrorecomp/service_link.py retrorecomp/report_queue.py tests/test_report_queue.py tests/test_service_link.py retrorecomp/tls_roots.py tests/test_tls_roots.py retrorecomp/shared_batch.py tests/test_online.py tests/test_shared_sync.py
-tests/test_problem_reports.py tests/test_gui_player.py tests/test_gui_state.py tests/test_gui_pulse_logo.py tests/test_scan_levels_read.py tests/test_shop_display.py tests/test_conversion_rewards.py tests/test_offered_hints.py tests/test_sega_functions_gate.py tests/test_shared_base.py tests/test_base_store.py tests/test_shared_ng.py
+tests/test_problem_reports.py tests/test_gui_state.py tests/test_scan_levels_read.py tests/test_shop_display.py tests/test_conversion_rewards.py tests/test_offered_hints.py tests/test_sega_functions_gate.py tests/test_shared_base.py tests/test_base_store.py tests/test_shared_ng.py
 retrorecomp/gameboy_host.py
 retrorecomp/report_schema.py tests/test_report_schema.py tests/test_report_writers.py
 retrorecomp/timings.py tests/test_timings.py
 retrorecomp/core_budget.py tests/test_core_budget.py retrorecomp/route_verdict.py tests/test_route_verdict.py
-retrorecomp/object_store.py retrorecomp/gui_object_store.py tests/test_object_store.py
+retrorecomp/object_store.py tests/test_object_store.py
 retrorecomp/simulation_identity.py tests/test_simulation_identity.py tools/simulation_identity_selftest.py retrorecomp/special_controls.py tests/test_special_controls.py
 retrorecomp/netplay_recipe.py tests/test_netplay_recipe.py tools/netplay_recipe_selftest.py
 retrorecomp/netplay/__init__.py retrorecomp/netplay/session_pipe.py retrorecomp/netplay/session_game.py
 retrorecomp/netplay/input_records.py retrorecomp/netplay/session_transport.py retrorecomp/netplay/link_simulator.py
-retrorecomp/netplay/lockstep.py tests/test_netplay_lockstep.py tools/netplay_lockstep_selftest.py tools/netplay_game_smoke.py
+retrorecomp/netplay/lockstep.py tests/test_netplay_lockstep.py tests/test_netplay_closing.py tools/netplay_lockstep_selftest.py tools/netplay_game_smoke.py
 tools/netplay_lan_acceptance.py
 retrorecomp/netplay/time_sync.py retrorecomp/netplay/worker_channel.py retrorecomp/netplay/worker.py
 retrorecomp/netplay/worker_client.py retrorecomp/netplay/scripted_inputs.py tests/test_netplay_worker.py
 retrorecomp/netplay/launch.py tests/test_netplay_security.py
-retrorecomp/netplay/rollback.py tests/test_netplay_rollback.py tools/netplay_rollback_selftest.py
+retrorecomp/netplay/rollback.py tests/test_netplay_rollback.py tools/netplay_rollback_selftest.py tests/test_netplay_late_join.py tools/session_late_join_selftest.py
+retrorecomp/netplay/late_join.py
 retrorecomp/netplay/invitation.py retrorecomp/netplay/internet_key.py retrorecomp/netplay/reach.py retrorecomp/netplay/adapters.py retrorecomp/netplay/firewall_check.py retrorecomp/netplay/handshake.py retrorecomp/netplay/sealing.py retrorecomp/netplay/control.py
 retrorecomp/netplay/datagram.py retrorecomp/netplay/limits.py retrorecomp/netplay/room_log.py
-retrorecomp/netplay/lan_transport.py retrorecomp/netplay/room_worker.py retrorecomp/netplay/room_cli.py retrorecomp/netplay/lag_link.py
+retrorecomp/netplay/lan_transport.py retrorecomp/netplay/lan_late.py retrorecomp/netplay/room_worker.py retrorecomp/netplay/room_cli.py retrorecomp/netplay/lag_link.py
 tests/test_netplay_transport.py tests/test_netplay_loopback.py tests/test_netplay_internet_key.py tests/test_netplay_reach.py tests/test_netplay_adapters.py tests/test_netplay_firewall_check.py tests/test_netplay_keyboard_relaunch.py tests/test_netplay_guns.py tests/test_netplay_link.py tests/test_netplay_internet_room.py
 retrorecomp/netplay/lobby.py retrorecomp/netplay/lobby_check.py retrorecomp/netplay/lobby_client.py
 tests/test_netplay_lobby.py tests/test_netplay_lobby_loopback.py
 retrorecomp/netplay/seat_map.py retrorecomp/netplay/gun_modes.py tests/test_netplay_seat_map.py
 retrorecomp/netplay/nearby.py retrorecomp/netplay/nearby_transport.py tests/test_netplay_nearby.py tests/test_netplay_nearby_transport.py
-retrorecomp/tooltips.py retrorecomp/validation.py retrorecomp/windows.py
-retrorecomp/dropfiles.py tests/test_dropfiles.py tests/test_popup_menu.py
+retrorecomp/netplay/online_list.py retrorecomp/netplay/online_rooms.py retrorecomp/netplay/ping_probe.py retrorecomp/netplay/lan_online.py tests/online_fake_site.py tests/test_netplay_online_list.py tests/test_netplay_online_rooms.py tests/test_netplay_online_vectors.py tests/test_netplay_online_room.py tests/fixtures/m2_contract_vectors.json
+retrorecomp/validation.py retrorecomp/windows.py
+tests/test_popup_menu.py
 native/snes_dsp1_projection.inc
 native/snes_dsp1_vectors.h
 tools/snes_hdma_selftest.py
@@ -323,6 +324,9 @@ retrorecomp/systems/__init__.py retrorecomp/systems/master_system.py
 retrorecomp/systems/registry.py retrorecomp/systems/specs.py retrorecomp/systems/hooks.py retrorecomp/systems/lookup.py tests/test_registration_surface.py
 retrorecomp/systems/game_gear.py retrorecomp/systems/game_boy.py retrorecomp/systems/game_boy_color.py
 retrorecomp/gameboy.py retrorecomp/gameboy_runtime.py
+retrorecomp/gameboy_pgo.py tools/gameboy_pgo_profile.py tests/test_gameboy_pgo.py
+retrorecomp/pgo_guard.py tools/pgo_common.py
+native/gb_pgo_dmg.json native/gb_pgo_dmg.profdata native/gb_pgo_cgb.json native/gb_pgo_cgb.profdata
 retrorecomp/gameboy_build.py retrorecomp/gameboy_boundary.py tests/test_gameboy_build.py
 native/gb_boundary_checks.c tools/gameboy_boundary_selftest.py
 retrorecomp/gameboy_hardware.py retrorecomp/gameboy_color_hardware.py retrorecomp/gbc_knowledge.py tests/test_gbc_knowledge.py
@@ -333,6 +337,8 @@ tests/test_nes_ram.py tests/test_nes_state_layout.py tests/test_nes_optimization
 native/CMakeLists.txt native/banked_cpu_checks.c native/banked_dispatch.c
 native/banked_emitter.inc native/banked_runtime.inc native/banked_vectors.c native/banked_reference_state.inc
 native/host_checks.c
+native/sms_runtime.profdata native/sms_runtime.json
+retrorecomp/sega8_pgo.py tools/sega8_pgo_profile.py tests/test_sega8_pgo.py
 native/host_control.h native/icon.c native/icon.h native/icon_checks.c
 native/input_checks.c native/launcher.c native/learning.c native/learning.h
 native/manifest.inc native/paths.c native/paths.h
@@ -371,7 +377,7 @@ native/nes_dense_checks.c tools/nes_native_selftest.py
 native/nes_guarded_checks.c tools/nes_guarded_selftest.py
 native/nes_windows_checks.c tools/nes_windows_selftest.py
 native/retro_nes.h native/nes_machine_state.inc native/nes_mapper_state.inc native/nes_state.c
-native/nes_machine_checks.c tools/nes_machine_selftest.py
+native/nes_machine_checks.c tools/nes_machine_selftest.py tools/nes_precision_checks.c tools/nes_precision_selftest.py tests/test_nes_precision.py
 native/nes_ppu_fast.inc native/nes_ppu_lazy.inc native/nes_apu_batch.inc native/nes_ppu_checks.c tools/nes_ppu_selftest.py native/nes_mmc1_checks.c tools/nes_mmc1_selftest.py native/nes_ram_sweep_checks.c tools/nes_ram_sweep_selftest.py tools/nes_static_mapper_selftest.py
 tools/nes_state_selftest.py
 retrorecomp/nes_machine.py retrorecomp/nes_catalog.py retrorecomp/nes_optimization.py
@@ -405,7 +411,7 @@ tools/neogeo_persistence_selftest.py
 tools/neogeo_state_selftest.py tools/neogeo_host_selftest.py tools/neogeo_controls_selftest.py tools/hostkit_shell_stubs.h
 tools/neogeo_m68000_selftest.py tools/neogeo_z80_selftest.py tests/test_neogeo_native.py
 retrorecomp/cps1.py retrorecomp/cps1_catalogue.py assets/cps1-catalogue.json
-retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py
+retrorecomp/capcom_catalogue.py retrorecomp/capcom_sets.py tools/mame_driver_parse.py retrorecomp/catalogue_record.py retrorecomp/catalogue_pins.py retrorecomp/stamp_units.py tests/test_sliced_files.py tests/test_shared_names_no_machine.py tests/test_module_forms.py
 retrorecomp/systems/konami.py retrorecomp/konami_sets.py retrorecomp/konami_catalogue.py retrorecomp/konami_machine.py native/konami_machine/konami_arcade.c assets/konami-catalogue.json
 tools/build_konami_catalogue.py licenses/konami-machine.md docs/KONAMI.md tests/test_konami.py
 retrorecomp/systems/konami_gx400.py retrorecomp/gx400.py retrorecomp/konami_routes.py retrorecomp/gx400_board.py retrorecomp/gx400_catalogue.py assets/gx400-catalogue.json tools/build_gx400_catalogue.py
@@ -506,18 +512,17 @@ native/hostkit/shell/rrhk_audio.c native/hostkit/shell/rrhk_events.c native/host
 native/hostkit/shell/rrhk_main.c native/hostkit/shell/rrhk_menu.c native/hostkit/shell/rrhk_options.c
 native/hostkit/shell/rrhk_pointer.c native/hostkit/shell/rrhk_ring.c native/hostkit/shell/rrhk_session.inc
 native/hostkit/shell/rrhk_chat.inc native/hostkit/shell/rrhk_crt_shader.inc native/hostkit/shell/rrhk_crts.inc native/hostkit/shell/rrhk_mice.inc native/hostkit/shell/rrhk_motion.inc
-native/hostkit/shell/rrhk_resume.inc native/hostkit/shell/rrhk_script.inc native/hostkit/shell/rrhk_wheel.inc native/hostkit/shell/rrhk_padkeys.inc native/hostkit/shell/rrhk_profile_switch.inc native/hostkit/shell/rrhk_refresh.inc native/hostkit/shell/rrhk_rewind.inc native/hostkit/shell/rrhk_shot.inc
+native/hostkit/shell/rrhk_resume.inc native/hostkit/shell/rrhk_script.inc native/hostkit/shell/rrhk_wheel.inc native/hostkit/shell/rrhk_light.inc native/hostkit/shell/rrhk_padkeys.inc native/hostkit/shell/rrhk_profile_switch.inc native/hostkit/shell/rrhk_refresh.inc native/hostkit/shell/rrhk_rewind.inc native/hostkit/shell/rrhk_shot.inc native/hostkit/shell/rrhk_saves.inc native/hostkit/shell/rrhk_pack.inc
 native/hostkit/shell/rrhk_timing.c
 native/hostkit/shell/rrhk_video.c
 native/hostkit/adapters/rrhk_md.c native/hostkit/adapters/rrhk_snes.c native/hostkit/adapters/rrhk_ng.c
 native/hostkit/adapters/rrhk_cps1.c native/hostkit/adapters/rrhk_nes.c native/hostkit/adapters/rrhk_x68k.inc native/hostkit/adapters/rrhk_computer.inc native/hostkit/adapters/rrhk_sms.c native/hostkit/adapters/rrhk_gb.inc tools/hostkit_ab.py tools/hostkit_ab/hooks.c tools/hostkit_wheel_selftest.py tools/hostkit_wheel/checks.c tests/test_hostkit_wheel.py tests/test_hostkit.py tools/sega_states_selftest.py tests/test_sega_evidence.py tools/sega_bank_dispatch_check.py tools/sega_campaign.py tools/sega_cross_os.py tests/test_sega_cross_os.py
-tools/hostkit_players_selftest.py tools/hostkit_players/checks.c tools/hostkit_players/cps1_stub.h tools/hostkit_players/hotplug.c tests/test_hostkit_players.py
+tools/hostkit_players_selftest.py tools/hostkit_players/checks.c tools/hostkit_players/cps1_stub.h tools/hostkit_players/dial.c tools/hostkit_players/hotplug.c tests/test_hostkit_players.py
 tools/hostkit_capabilities_selftest.py tools/hostkit_capabilities/checks.c tests/test_hostkit_capabilities.py
 tools/hostkit_resume_selftest.py tools/hostkit_resume/checks.c tests/test_hostkit_resume.py
 tools/hostkit_profiles_selftest.py tools/hostkit_profiles/checks.c tests/test_hostkit_profiles.py
 tools/hostkit_renderer_selftest.py tools/hostkit_renderer/checks.c tests/test_hostkit_renderer.py
 tools/hostkit_guns_selftest.py tools/hostkit_guns/checks.c tools/hostkit_guns/motion.inc tests/test_hostkit_guns.py
-tests/test_hidden_windows.py
 native/hostkit/adapters/rrhk_keypad.inc native/hostkit/adapters/rrhk_sprite_option.inc tests/test_hostkit_ab.py tools/hostkit_keypad_selftest.py tools/hostkit_padkeys_selftest.py tools/hostkit_padkeys/checks.c tools/hostkit_padkeys/adapters.c tests/test_hostkit_padkeys.py tools/hostkit_keypad/checks.c tests/test_hostkit_keypad.py tests/test_hostkit_rewind.py tests/test_shell_stub_selftests.py
 tools/hostkit_session_selftest.py tools/hostkit_session/fake.c tests/test_hostkit_session.py
 native/scanline_sdl.h native/display_settings.h
@@ -613,7 +618,7 @@ retrorecomp/megadrive_hardware.py tools/megadrive_progression_selftest.py tests/
 retrorecomp/megadrive_static.py tests/test_megadrive_static.py
 native/gun16.h native/gun16.c native/gun16_checks.c
 tools/gun16_selftest.py tests/test_guns16.py docs/GUNS_16BIT.md
-  tools/snes_native_selftest.py tools/snes_scheduler_selftest.py tools/snes_sa1_selftest.py tools/snes_saves_check.py tools/snes_exhirom_selftest.py tools/snes_cross_os.py tools/snes_route_captures.py tests/test_snes_cross_os.py tools/snes_game_saves_check.py retrorecomp/snes_evidence.py tests/test_snes_evidence.py tests/test_snes.py tests/test_console16.py docs/CONSOLES_16BIT.md retrorecomp/random_routes.py tests/test_random_routes.py retrorecomp/scan_levels.py tests/test_scan_levels.py
+tools/snes_native_selftest.py tools/snes_scheduler_selftest.py tools/snes_sa1_selftest.py tools/snes_saves_check.py tools/snes_exhirom_selftest.py tools/snes_cross_os.py tools/snes_route_captures.py tests/test_snes_cross_os.py tools/snes_game_saves_check.py retrorecomp/snes_evidence.py tests/test_snes_evidence.py tests/test_snes.py tests/test_console16.py docs/CONSOLES_16BIT.md retrorecomp/random_routes.py tests/test_random_routes.py retrorecomp/scan_levels.py tests/test_scan_levels.py
 native/gb_latency_checks.cpp tools/gameboy_latency_selftest.py
 native/video_frame.h native/video_mode4.inc native/video_checks.c native/video_probe.c
 native/lightphaser.c native/lightphaser.h native/lightphaser_checks.c
@@ -627,19 +632,19 @@ native/presentation_checks.c tools/presentation_selftest.py
 native/audio_output.inc native/audio_checks.c tools/audio_selftest.py
 tests/test_artwork.py tests/test_batch.py tests/test_i18n.py
 tests/test_library.py tests/test_publishing.py tests/test_updater.py tests/test_rom.py
-tests/test_toolchain.py tests/test_tk_threads.py tests/test_tk_later.py tests/test_build_config.py tests/test_build_tools_offer.py tests/test_tooltips.py tests/test_legacy_compat.py tests/test_zz_datas_guard.py tools/toolchain_compare.py tools/nes_state_cross.py
+tests/test_toolchain.py tests/test_build_config.py tests/test_build_tools_offer.py tests/test_legacy_compat.py tests/test_zz_datas_guard.py tools/toolchain_compare.py tools/nes_state_cross.py
 tools/state16_cross.py tools/neogeo_state_cross.py tools/x68000_cross.py
 tools/mixed_build_gate.py tests/test_mixed_build_gate.py
 tools/selftest_build.py tests/test_selftest_build.py
 tests/test_validation.py tests/test_publication.py
 tests/test_peripherals.py
-tests/test_updater_base.py tests/test_update_startup.py
+tests/test_updater_base.py
 tools/banked_cpu_selftest.py tools/banked_selftest.py
 tools/banked_vector_selftest.py tools/banked_verify.py tools/cpu_selftest.py
-tools/fetch_z80_vectors.py tools/gui_smoke.py tools/gui_patching.py
+tools/fetch_z80_vectors.py tools/run_tests.py tests/test_run_tests.py
 tools/host_selftest.py tools/icon_selftest.py tools/install_converter.py
 tools/learning_selftest.py tools/package.ps1 tools/player2_selftest.py
-tools/prepare_logo.py tools/publishing_selftest.py tools/prepare_publication.py
+tools/publishing_selftest.py tools/prepare_publication.py
 tools/lightphaser_selftest.py tools/video_selftest.py docs/LIGHT_PHASER.md docs/VIDEO.md
 native/sms_sprite_probe.c tools/sms_sprite_selftest.py
 tools/frame_stop_selftest.py
@@ -647,22 +652,9 @@ tests/test_game_gear.py tests/test_game_boy.py
 retrorecomp/cover_keyring.py tests/test_cover_keyring.py
 tools/package_linux.py docs/LINUX.md licenses/Linux-desktop.md
 retrorecomp/systems/sg1000.py retrorecomp/sg1000_rom.py retrorecomp/sg1000_conversion.py native/hostkit/adapters/rrhk_sg1000.inc docs/SG1000.md retrorecomp/systems/coleco.py retrorecomp/coleco_rom.py retrorecomp/coleco_bios.py retrorecomp/coleco_conversion.py docs/COLECOVISION.md tests/test_coleco_profile.py retrorecomp/coleco_build.py retrorecomp/coleco_routes.py native/hostkit/adapters/rrhk_coleco.inc native/coleco_machine/coleco_glue.inc native/coleco_machine/coleco_headless.inc native/coleco_machine/coleco_machine.c native/coleco_machine/coleco_machine.h native/coleco_machine/coleco_native_main.c native/coleco_machine/coleco_player.c native/coleco_machine/coleco_reference_main.c native/coleco_machine/coleco_state_file.inc tests/test_coleco_build.py tests/test_coleco_conversion.py tests/test_coleco_routes.py tools/coleco_authored.py tools/coleco_player_selftest.py tests/test_sg1000_profile.py retrorecomp/sg1000_build.py retrorecomp/sg1000_routes.py tests/test_sg1000_build.py tests/test_sg1000_routes.py tests/test_sg1000_conversion.py
+retrorecomp/systems/sega_saturn.py retrorecomp/saturn.py retrorecomp/saturn_disc.py retrorecomp/saturn_title.py retrorecomp/saturn_build.py retrorecomp/saturn_conversion.py retrorecomp/saturn_bios.py retrorecomp/saturn_engine.py retrorecomp/saturn_guns.py tests/test_saturn_bios.py tests/test_saturn_disc.py tests/test_saturn_engine.py tests/test_saturn_conversion.py licenses/saturn-engine.md native/saturn_machine/patches/engine.patch native/saturn_machine/patches/sh2-core.patch native/saturn_machine/saturn_game.c native/saturn_machine/saturn_host.c native/saturn_machine/saturn_host.h native/hostkit/adapters/rrhk_saturn.c tests/test_saturn_guard.py
 """.split())
 PUBLIC_SET = frozenset(PUBLIC_FILES)
-# Tracked on a private branch and never published: the Sega Saturn's own files (`spec/saturn`, never merged, never pushed; its engine
-# is a private project shared with us, and nothing that names or contains it is public). A private file is never staged, packaged or
-# audited as public; tests/test_saturn_private.py checks that no public file names the private engine.
-PRIVATE_FILES = tuple("""
-retrorecomp/systems/sega_saturn.py retrorecomp/saturn.py retrorecomp/saturn_disc.py retrorecomp/saturn_title.py retrorecomp/saturn_build.py retrorecomp/saturn_conversion.py retrorecomp/saturn_bios.py retrorecomp/saturn_engine.py retrorecomp/saturn_guns.py tests/test_saturn_private.py tests/test_saturn_bios.py tests/test_saturn_disc.py tests/test_saturn_engine.py tests/test_saturn_conversion.py licenses/saturn-engine.md
-native/saturn_machine/patches/engine.patch native/saturn_machine/patches/sh2-core.patch
-native/saturn_machine/saturn_game.c native/saturn_machine/saturn_host.c native/saturn_machine/saturn_host.h native/hostkit/adapters/rrhk_saturn.c
-""".split())
-PRIVATE_SET = frozenset(PRIVATE_FILES)
-# The private converter modules: stamp inputs of their machine on the private branch, never frozen into an executable.
-PRIVATE_MODULES = tuple(sorted(name[:-3].replace("/", ".") for name in PRIVATE_FILES
-                               if name.startswith("retrorecomp/") and name.endswith(".py")))
-if PRIVATE_SET & PUBLIC_SET:
-    raise ValueError(f"Both public and private: {sorted(PRIVATE_SET & PUBLIC_SET)}")
 # Every public converter module is frozen into the executable, including ones
 # no application path imports yet (profiles in development): packaging passes
 # these as hidden imports and audit_executable checks each against its source.
@@ -670,10 +662,58 @@ PUBLIC_MODULES = tuple(sorted(name[:-3].replace("/", ".").removesuffix(".__init_
                               for name in PUBLIC_FILES if name.startswith("retrorecomp/") and name.endswith(".py")))
 
 
-# Third-party modules the interface needs that PyInstaller's analysis can miss.
-# PIL._tkinter_finder registers Pillow's Tk image bridge (ImageTk): without it
-# the Linux converter stopped at its first header picture ("PyImagingPhoto").
-RUNTIME_MODULES = ("PIL._tkinter_finder", "PIL.ImageTk")
+# Third-party modules the converter needs that PyInstaller's analysis can miss (none since the Tk window left: the window is the
+# Rust program in gui/, bundled beside the modules, WINDOW_BINARY).
+RUNTIME_MODULES = ()
+
+
+def write_module_forms(directory: Path, source: Path = None) -> Path:
+    """The table of module forms the frozen converter reads for its stamps (compilation_inputs.FORMS_RESOURCE, stamp label
+    v4): every public module's form, from the public sources. Packaging bundles it at the executable's root."""
+    from retrorecomp.compilation_inputs import FORMS_RESOURCE, forms_table
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / FORMS_RESOURCE
+    table = forms_table(source or Path(__file__).resolve().parents[1], PUBLIC_MODULES)
+    path.write_bytes((json.dumps(table, indent=0, sort_keys=True) + "\n").encode("ascii"))
+    return path
+
+
+# What the converter never uses is left out of the executable, so the onefile unpack at each start writes less (Arthur,
+# 7 December 2026: the packed converter stood still about 4 s, most of it the unpack writing 2025 files). Tk and Tcl entirely
+# (the window is the Rust program, WINDOW_BINARY; the converter shows no Tk window since 1.15), Pillow's Tk bridge, and Pillow's
+# AVIF codec (no cover source serves AVIF; a picture it cannot read is a cover not found), 7.9 MB. audit_executable refuses an
+# executable that carries them.
+PACKAGING_EXCLUDED_MODULES = ("numpy", "PIL.AvifImagePlugin", "PIL._avif", "tkinter", "_tkinter", "PIL.ImageTk",
+                              "PIL._tkinter_finder")
+PACKAGING_EXCLUDED_PAYLOAD = ("_tcl_data/", "_tk_data/", "tcl8/", "PIL/_avif")
+# The window (gui/, cargo build --release): bundled at the executable's root, started by retrorecomp/window.py from the unpack
+# folder, so the download stays one file and an update replaces the window with the converter.
+WINDOW_BINARY = "RetroRecomp-gui.exe" if os.name == "nt" else "RetroRecomp-gui"
+
+
+def build_window(root: Path) -> Path:
+    """`cargo build --release` of the window (gui/), for the packaging scripts; the path of the program it made."""
+    import subprocess
+    subprocess.run(["cargo", "build", "--release", "--locked"], cwd=root / "gui", check=True)
+    target = Path(os.environ.get("CARGO_TARGET_DIR") or root / "gui" / "target")
+    path = target / "release" / WINDOW_BINARY
+    if not path.is_file():
+        raise RuntimeError(f"The window was not built: {path}")
+    return path
+
+
+def packaging_exclude_args() -> list:
+    """PyInstaller's arguments leaving PACKAGING_EXCLUDED_MODULES out (both packaging scripts)."""
+    return [part for module in PACKAGING_EXCLUDED_MODULES for part in ("--exclude-module", module)]
+
+
+def excluded_payload(name: str) -> bool:
+    """True for a file of the executable that PACKAGING_EXCLUDED_PAYLOAD leaves out."""
+    return name.replace("\\", "/").startswith(PACKAGING_EXCLUDED_PAYLOAD)
+
+
+# The PyInstaller both packaging scripts check before building.
+PYINSTALLER_VERSION = "6.22.3"
 
 
 def write_module_hook(directory: Path) -> Path:
@@ -788,7 +828,7 @@ def stage_sources(root: Path, target: Path) -> dict:
 def audit_staged(root: Path) -> dict:
     names = subprocess.check_output(["git", "diff", "--cached", "--name-only",
                                      "--diff-filter=ACMR", "-z"], cwd=root)
-    paths = [p.decode("utf-8") for p in names.split(b"\0") if p and p.decode("utf-8") not in PRIVATE_SET]
+    paths = [p.decode("utf-8") for p in names.split(b"\0") if p]
     for name in paths:
         data = subprocess.check_output(["git", "show", f":{name}"], cwd=root)
         check_public_file(name, data)
@@ -798,25 +838,50 @@ def audit_staged(root: Path) -> dict:
 def audit_tracked(root: Path) -> dict:
     names = subprocess.check_output(["git", "ls-files", "-z"], cwd=root)
     paths = [p.decode("utf-8") for p in names.split(b"\0") if p]
-    private = [name for name in paths if name in PRIVATE_SET]
     for name in paths:
-        if name in PRIVATE_SET:
-            continue              # tracked on the private branch, never published
         if name not in PUBLIC_SET:
             raise ValueError(f"Not on the public allowlist: {name}")
         check_public_file(name, (root / name).read_bytes())
-    return {"tracked_count": len(paths), "tracked_files": paths, "private_files": private}
+    return {"tracked_count": len(paths), "tracked_files": paths}
 
 
-def audit_executable(executable: Path, source: Path) -> dict:
-    """Inspect decompressed PyInstaller assets and our compiled Python modules."""
+class _FolderArchive:
+    """A folder build's files (PyInstaller --onedir, `contents`: its _internal folder) read like a onefile archive's: its
+    executable's own archive holds the Python modules, the folder the rest."""
+
+    def __init__(self, archive, contents: Path):
+        self.archive, self.contents = archive, contents
+        self.toc = dict(archive.toc)
+        for path in sorted(contents.rglob('*')):
+            if path.is_file():
+                self.toc.setdefault(path.relative_to(contents).as_posix(), None)
+
+    def extract(self, name):
+        if self.archive.toc.get(name) is not None:
+            return self.archive.extract(name)
+        return (self.contents / name).read_bytes()
+
+    def open_embedded_archive(self, name):
+        if name in self.archive.toc:
+            return self.archive.open_embedded_archive(name)
+        from PyInstaller.archive.readers import ZlibArchiveReader
+        return ZlibArchiveReader(str(self.contents / name))
+
+
+def audit_executable(executable: Path, source: Path, contents: Path | None = None) -> dict:
+    """Inspect decompressed PyInstaller assets and our compiled Python modules. `contents`: the _internal folder of a
+    folder build (tools/package_linux.py), whose files are beside the executable rather than inside it."""
     from PyInstaller.archive.readers import CArchiveReader
     archive = CArchiveReader(str(executable))
+    if contents is not None:
+        archive = _FolderArchive(archive, contents)
     bundled = {}
     audio = []
     gamepads = []
     for original in archive.toc:
         name = original.replace("\\", "/")
+        if excluded_payload(name):
+            raise ValueError(f"The executable carries a file it leaves out (PACKAGING_EXCLUDED_PAYLOAD): {name}")
         if name.startswith('player-runtime/'):
             leaf = Path(name).name
             if leaf not in ('retro_gamepad.dll', 'libretro_gamepad.so'):
@@ -854,6 +919,9 @@ def audit_executable(executable: Path, source: Path) -> dict:
     if len(gamepads) != 1:
         raise ValueError('The executable needs exactly one controller bridge.')
     pyz = archive.open_embedded_archive("PYZ.pyz")
+    for module in PACKAGING_EXCLUDED_MODULES:
+        if module in pyz.toc:
+            raise ValueError(f"The executable carries a module it leaves out (PACKAGING_EXCLUDED_MODULES): {module}")
     modules = []
     for module in PUBLIC_MODULES:
         name = module.replace(".", "/") + ("/__init__.py" if (source / module.replace(".", "/")).is_dir() else ".py")
@@ -863,6 +931,14 @@ def audit_executable(executable: Path, source: Path) -> dict:
         if actual != expected:
             raise ValueError(f"Frozen Python differs from public source: {module}")
         modules.append(module)
+    # The forms its stamps read (stamp label v4) are those of the public sources, for every public module.
+    from retrorecomp.compilation_inputs import FORMS_RESOURCE, forms_table
+    try:
+        carried = json.loads(archive.extract(FORMS_RESOURCE))
+    except Exception as error:
+        raise ValueError(f"The executable lacks its module forms ({FORMS_RESOURCE}).") from error
+    if carried != forms_table(source, PUBLIC_MODULES):
+        raise ValueError(f"The executable's module forms ({FORMS_RESOURCE}) differ from the public sources.")
     for module in RUNTIME_MODULES:
         try:
             pyz.extract(module)
@@ -877,9 +953,66 @@ def audit_executable(executable: Path, source: Path) -> dict:
             "modules": modules, "sha256": digest(executable.read_bytes())}
 
 
+CONVERTER_NAME = "Retro-Recomp.exe" if os.name == "nt" else "Retro-Recomp"
+
+
+def make_one_file(window: Path, folder: Path, destination: Path, source: Path, *, icon: Path | None = None,
+                  version_file: Path | None = None) -> dict:
+    """The one file both packaging scripts publish: the window (build_window), with the converter's PyInstaller folder build
+    (`folder`) appended (tools/runtime_payload.py; gui/src/runtime.rs unpacks it once). The folder is audited first. On
+    Windows the window takes the converter's icon and version details, which Explorer shows for the file."""
+    from tools import runtime_payload
+    proof = audit_executable(folder / CONVERTER_NAME, source, folder / "_internal")
+    head = destination.with_name(destination.name + ".window")
+    shutil.copyfile(window, head)
+    try:
+        if os.name == "nt":
+            from PyInstaller import config as pyinstaller_config
+            from PyInstaller.utils.win32 import icon as icons, versioninfo
+            # CopyIcons reads PyInstaller's work folder even for a plain .ico; outside a PyInstaller run nobody set it (KeyError).
+            pyinstaller_config.CONF.setdefault("workpath", tempfile.gettempdir())
+            if icon is not None:
+                icons.CopyIcons(str(head), str(icon))
+            if version_file is not None:
+                versioninfo.write_version_info_to_executable(
+                    str(head), versioninfo.load_version_info_from_text_file(str(version_file)))
+        build = runtime_payload.write(head, folder, destination)
+    finally:
+        head.unlink(missing_ok=True)
+    data = destination.read_bytes()
+    records = runtime_payload.read(data)
+    program = records.get(CONVERTER_NAME)
+    if program is None or (os.name != "nt" and program[0] != runtime_payload.EXECUTABLE) or "_internal/" + PACKER not in records:
+        raise ValueError("The appended converter lacks its program or its packer.")
+    proof.update(build=build, sha256=digest(data), bytes=len(data))
+    return proof
+
+
+def audit_one_file(executable: Path, source: Path) -> dict:
+    """audit_executable for a one file (make_one_file): its appended converter, unpacked to a scratch folder."""
+    import tempfile
+    from tools import runtime_payload
+    data = executable.read_bytes()
+    with tempfile.TemporaryDirectory(prefix="rr-one-file-") as scratch:
+        folder = Path(scratch)
+        for name, (kind, content) in runtime_payload.read(data).items():
+            path = folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if kind == runtime_payload.LINK:
+                continue        # a second name for a file the audit reads under its first
+            path.write_bytes(content)
+        proof = audit_executable(folder / CONVERTER_NAME, source, folder / "_internal")
+    proof.update(build=runtime_payload.read_trailer(data)[2], sha256=digest(data))
+    return proof
+
+
 def make_standalone(source: Path, executable: Path, target: Path) -> dict:
     """Publish the converter as a single EXE with linked source and bundled notices."""
-    proof = audit_executable(executable, source)
+    from tools import runtime_payload
+    with executable.open("rb") as file:
+        file.seek(max(0, executable.stat().st_size - runtime_payload.TRAILER.size))
+        one_file = file.read().endswith(runtime_payload.MAGIC)
+    proof = audit_one_file(executable, source) if one_file else audit_executable(executable, source)
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix('.exe.pending')
     shutil.copyfile(executable, temporary)

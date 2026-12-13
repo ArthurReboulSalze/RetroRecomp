@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from retrorecomp import core, gui_updates, i18n
+from retrorecomp import core, i18n
 
 GIT_ENVIRONMENT = {'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.invalid',
                    'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.invalid',
@@ -165,14 +165,6 @@ class DependencyPinMessageTests(unittest.TestCase):
             self.assertEqual(i18n.log_text(french), english)
             self.assertEqual(i18n.log_text(french, 'fr'), french)
 
-    def test_the_window_names_the_update_steps_in_every_language(self):
-        source = inspect.getsource(gui_updates)
-        for name, key in (('smsggrecomp', 'deps_step_engine_update'), ('SDL', 'deps_step_sdl_update')):
-            self.assertIn(f"'Mise à jour de {name} vers la version épinglée…': '{key}'", source)
-            self.assertTrue(i18n.STRINGS[key][0] and i18n.STRINGS[key][1])
-            for code in ('it', 'es', 'de', 'zh', 'ja', 'ru'):
-                self.assertTrue(i18n.catalog(code)['ui'][key])
-
 
 class ProgressLinesInThePlayersLanguageTests(unittest.TestCase):
     """An English run never prints French (WSL Ubuntu and Fedora test, 27 November 2026): the steps of the shared pieces and
@@ -199,12 +191,12 @@ class ProgressLinesInThePlayersLanguageTests(unittest.TestCase):
     def test_the_command_line_and_the_window_print_the_batch_lines_through_log_text(self):
         # batch.py and core.py are game inputs: the translation is done where the lines are shown, which moves no stamp.
         from pathlib import Path as FilePath
-        from retrorecomp import gui_conversion
+        from retrorecomp import conversion_run
         main = (FilePath(__file__).resolve().parents[1] / 'RetroRecomp.py').read_text(encoding='utf-8')
         # `log_to` (cli_support.log_line) prints on stdout, or on stderr under --json so that stdout holds the envelope alone.
         self.assertEqual(main.count('emit=lambda text: log_to(log_text(text, args.language))'), 2)
         self.assertIn('log_to = cli.log_line(args)', main)
-        self.assertIn("self.messages.put(('log', log_text(text, self.language)))", inspect.getsource(gui_conversion))
+        self.assertIn("self.messages.put(('log', log_text(text, self.language)))", inspect.getsource(conversion_run))
 
 
 if __name__ == '__main__':

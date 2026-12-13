@@ -15,8 +15,11 @@ What is hashed (and nothing else):
   from one Python version to the next, and a Windows and a Linux release are not built with the same one. What a
   change of the generators does to a game is in the generated sources below;
 * the **dump**, by its SHA-256 (the key the batch gives the game), never its bytes;
-* the **declared run-changing options**: `COMMON_RUN_OPTIONS` and the profile's option keys marked
-  `changes_run`, each with its default when the request names none;
+* the **declared run-changing options**: the video **standard the game runs at** (`standard`: what the conversion's
+  report says in `video_model.standard`, whether Auto chose it or the player forced it; the forced value only when the
+  report says none), and the profile's option keys marked `changes_run`, each with its default when the request names
+  none. A forced value equal to what Auto picks is the same simulation (Arthur and popcar2, 7 Dec 2026: Contra (USA)
+  forced to NTSC against Auto was refused as another version);
 * the **generated sources as they are compiled**: the per-game files the machine's profile lists
   (`SystemProfile.simulation_sources`), found in the game's build project, in the order of their relative
   paths, with line ends normalised to LF.
@@ -33,10 +36,12 @@ Two records are the same simulation only when both identities are strings and eq
 
 The record written in the conversion report (`simulation_identity`, optional in report schema 2)::
 
-    {'schema': 2, 'identity': '<sha256>' | None,
+    {'schema': 3, 'identity': '<sha256>' | None,
      'engine': {'files': n, 'pins': {upstream: revision, ...}, 'sha256': '<sha256>'} | None, 'rom': '<sha256>',
-     'options': {name: value, ...}, 'sources': {'files': n, 'sha256': '<sha256>'} | None,
-     'reason': None | '<why there is no identity>'}
+     'options': {name: value, ...}, 'forced': {'standard': None | '<the standard the player forced>'},
+     'sources': {'files': n, 'sha256': '<sha256>'} | None, 'reason': None | '<why there is no identity>'}
+
+`forced` is not hashed: two exports of one standard compare equal whether it was chosen or forced.
 
 This module defines the identity and is hashed by no stamp (`stamp_inputs.INTERFACE_MODULES`): `SCHEMA` is
 part of what is hashed, so a change of the rules gives other identities, never a silent equality.
@@ -48,15 +53,44 @@ import json
 import re
 from pathlib import Path
 
-SCHEMA = 2
+SCHEMA = 3          # 3: the run options hold the standard the game runs at (`standard`), never the forced setting
 REPORT_KEY = 'simulation_identity'
-# Options of every machine that change the run: the video standard the player forces.
-COMMON_RUN_OPTIONS = ('standard_override',)
+# The option of every machine that changes the run: the video standard the player may force. It is recorded as the
+# standard the game runs at (`standard`), never as forced or not.
+STANDARD_OPTION = 'standard_override'
 
 
-def run_options(profile, options) -> dict:
-    """The declared run-changing options of a request, each with its default when the request names none."""
-    values = {name: options.get(name) for name in COMMON_RUN_OPTIONS}
+def effective_standard(report) -> str | None:
+    """The video standard a conversion's game runs at, as its report says (`video_model.standard`), else None."""
+    model = report.get('video_model') if isinstance(report, dict) else None
+    standard = model.get('standard') if isinstance(model, dict) else None
+    standard = standard.strip().lower() if isinstance(standard, str) else ''
+    return standard if standard and standard != 'auto' else None
+
+
+def forced_standard(options) -> str | None:
+    """The standard the player forced for this conversion (Options or the list's Video column), else None (Auto)."""
+    forced = (options or {}).get(STANDARD_OPTION)
+    forced = forced.strip().lower() if isinstance(forced, str) else ''
+    return forced if forced and forced != 'auto' else None
+
+
+def forced_in(report) -> str | None:
+    """The standard the player forced for the conversion that wrote `report`, else None (Auto). Schema 3 keeps it in
+    `forced`; schema 2 held it in its options (`standard_override`); a report without the record says nothing."""
+    record = report.get(REPORT_KEY) if isinstance(report, dict) else None
+    if not isinstance(record, dict):
+        return None
+    if isinstance(record.get('forced'), dict):
+        return forced_standard({STANDARD_OPTION: record['forced'].get('standard')})
+    options = record.get('options') if record.get('schema') == 2 else None
+    return forced_standard(options) if isinstance(options, dict) else None
+
+
+def run_options(profile, options, standard: str | None = None) -> dict:
+    """The declared run-changing options of a request, each with its default when the request names none. `standard`:
+    the standard the game runs at (`effective_standard`); without it, the one the player forced, if any."""
+    values = {'standard': standard or forced_standard(options)}
     for key in profile.option_keys:
         if key.changes_run:
             value = options.get(key.name)
@@ -130,13 +164,14 @@ def engine_pins(system: str) -> dict:
             if item.pin.kind != 'submodule'}
 
 
-def engine_files(system: str) -> list[tuple[str, str]]:
+def engine_files(system: str, unit: str = '') -> list[tuple[str, str]]:
     """(manifest name, SHA-256 of its normalised bytes) of the machine's game-role inputs that are files, in
-    manifest order. Never a Python module, never a host or build input."""
+    manifest order. Never a Python module, never a host or build input. `unit`: the stamp unit of a machine that has
+    units (retrorecomp/stamp_units.py), refused when missing."""
     from .compilation_inputs import input_bytes, manifest_names, role
     from .paths import ASSETS
     return [(name, hashlib.sha256(input_bytes(ASSETS / name, name)).hexdigest())
-            for name in manifest_names(system) if not name.startswith('retrorecomp') and role(name) == 'game']
+            for name in manifest_names(system, unit) if not name.startswith('retrorecomp') and role(name) == 'game']
 
 
 def engine_content(system: str) -> dict:
@@ -161,12 +196,15 @@ def identity_of(system: str, engine: str, rom: str, options: dict, sources: str)
     return hashlib.sha256(b'retro-recomp-simulation-identity\0' + text.encode('ascii')).hexdigest()
 
 
-def compute(profile, rom_sha256: str, options: dict, project: Path | None, *, engine: dict | None = None) -> dict:
+def compute(profile, rom_sha256: str, options: dict, project: Path | None, *, engine: dict | None = None,
+            standard: str | None = None) -> dict:
     """The record of one conversion. `project` is the game's build project (None when the report names none);
-    `engine` is `engine_content(profile.id)` unless a test gives one."""
-    chosen = run_options(profile, options or {})
+    `engine` is `engine_content(profile.id)` unless a test gives one; `standard` the video standard the game runs at."""
+    chosen = run_options(profile, options or {}, standard)
+    # `forced`: what the player chose, kept beside the identity and never hashed: a reconversion keeps a real choice and
+    # never turns the standard Auto picked into a forced one (gui_collection, Arthur's Contra of 7 Dec 2026)
     record = {'schema': SCHEMA, 'identity': None, 'engine': engine, 'rom': rom_sha256, 'options': chosen,
-              'sources': None, 'reason': None}
+              'forced': {'standard': forced_standard(options)}, 'sources': None, 'reason': None}
     if engine is None:
         try:
             engine = record['engine'] = engine_content(profile.id)
@@ -198,7 +236,8 @@ def for_conversion(profile, rom_sha256: str, options: dict, report: dict, *, roo
     """The record of the conversion that has just written `report`: its build project is the one the report
     names (`build_cleanup.report_project`), read before the batch removes it."""
     from .build_cleanup import report_project
-    return compute(profile, rom_sha256, options, report_project(profile.id, report, root))
+    return compute(profile, rom_sha256, options, report_project(profile.id, report, root),
+                   standard=effective_standard(report))
 
 
 def same_simulation(first, second) -> bool:

@@ -1,4 +1,4 @@
-/* Sega Saturn adapter of the host kit (private branch): the digital pad of two players, the picture, the sound and quick states of the
+/* Sega Saturn adapter of the host kit: the digital pad of two players, the picture, the sound and quick states of the
  * whole machine. The machine is the engine's, driven through saturn_host.c. */
 #include <SDL.h>
 #include <stdbool.h>

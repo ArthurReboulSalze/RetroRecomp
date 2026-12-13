@@ -284,6 +284,23 @@ RAM was not met by a game.
 held). Seen on Slip Stream: button 1 pressed for five frames in a race moves the game's dial from LOW to HIGH, and it still says HIGH 800 frames later. The
 conversions, the matches and the Linux runs above are from before that: their scripts pressed a plain button. Rad Rally's lever was not tried.
 
+**The special controls, set by set** (6 December 2026, conversions from lead/wave3 ef31416e plus spec/sys32-13, Extended, 0 V60 and 0 Z80 instructions
+interpreted). The wheel is on the left stick (full lock at full tilt) or left and right; the accelerator on the right stick up, the brake down, or on the
+first buttons the game does not read:
+
+| Sets | Controls | Buttons | Seen in a scripted run (values, not a stick) |
+|---|---|---|---|
+| `slipstrm`, `slipstrmh`, `radr` | wheel, accelerator, brake | 1 gear LOW/HIGH (keeps its place); pedals on 2 and 3 | Slip Stream, 3 December (above); Rad Rally never runs |
+| `radm`, `radmu` | wheel, accelerator, brake | 1 lights, 2 wipers; pedals on 3 and 4 | `radmu`: two coins start a race, 129 mph, the wheel turns the car; « Motor trouble » as in MAME (no wheel motor) |
+| `f1lap`, `f1lapt`, `f1lapj` | wheel, accelerator, brake | 1 gear up, 2 gear down, 3 overtake; pedals on 4 and 5 | `f1lapj`: 211 km/h in fourth (automatic), the wheel's low values turn left |
+| `alien3`, `alien3u`, `alien3j` | two guns | 1 trigger, 2 a second button MAME reads (its use not checked) | the gun adjustment above |
+| `jpark`, `jparkj`, `jparkja`, `jparkjc` | two guns | 1 trigger; the cabinet's « Emergency » (MAME: read in the input test only) is not given | `jpark`: the cursor lands where the gun aims at three points |
+| `sonic`, `sonicp` | three trackballs | 1 | the matches above |
+
+A stick is a gun only on the `alien3` and `jpark` input ports (`sys32_machine.GUN_INPUTS`): Air Rescue's flight stick is not one (the set is refused:
+two linked boards). MAME's sensitivity is not used, and the step of the keys is 10 a frame on every set (MAME has 20 on `f1lap`). No wheel, pedal or gun of a
+person was tried.
+
 **The EEPROM** was followed through its save file on the delivered `ga2` and `spidman` (SDL's hidden driver, 3 December 2026): the file is written when the game
 closes, a second process leaves it as it is, a byte changed in both of its copies is noticed by the game, and on `spidman` one such byte survived. A
 damaged file is set aside under another name and the game starts with a blank EEPROM. No setting or score was made and found again by a person.

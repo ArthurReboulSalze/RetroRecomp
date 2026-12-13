@@ -151,6 +151,21 @@ static void style_checks(void) {
     CHECK((rr_lcd_real_texel(2, 1, 960, 864, 160, 144, RR_PANEL_STN) & 255) > (rr_lcd_real_texel(2, 1, 960, 864, 160, 144, RR_PANEL_TFT) & 255));
     CHECK(rr_lcd_panel(99) == rr_lcd_panel(RR_PANEL_TFT) && rr_lcd_panel(-1) == rr_lcd_panel(RR_PANEL_TFT));
     CHECK(rr_lcd_panel(RR_PANEL_DMG)->ghost > rr_lcd_panel(RR_PANEL_TFT)->ghost && rr_lcd_panel(RR_PANEL_STN)->ghost > rr_lcd_panel(RR_PANEL_TFT)->ghost);
+    /* the soft screens (Arthur, 7 December 2026): each panel's, lighter everywhere than its real screen, the same kind; DMG's gaps
+     * fainter; the keys past them are the TFT's real screen */
+    for (int panel = 0; panel < RR_PANELS; ++panel) {
+        const RrLcdPanel *real = rr_lcd_panel(panel), *soft = rr_lcd_panel(panel + RR_PANELS);
+        CHECK(rr_lcd_kind(panel + RR_PANELS) == panel && rr_lcd_kind(panel) == panel && soft->ghost < real->ghost);
+        CHECK(soft->gap_level >= real->gap_level && soft->off_level >= real->off_level && soft->light <= real->light);
+        for (int x = 0; x < 6; ++x)
+            for (int y = 0; y < 6; ++y) {
+                const uint32_t a = rr_lcd_real_texel(x, y, 960, 864, 160, 144, panel), b = rr_lcd_real_texel(x, y, 960, 864, 160, 144, panel + RR_PANELS);
+                if (panel == RR_PANEL_DMG) CHECK((b >> 24) <= (a >> 24));
+                else CHECK((b >> 16 & 255) >= (a >> 16 & 255) && (b >> 8 & 255) >= (a >> 8 & 255) && (b & 255) >= (a & 255));
+            }
+    }
+    CHECK(rr_lcd_real_texel(5, 1, 960, 864, 160, 144, RR_PANELS + RR_PANEL_DMG) == (21u << 24 | 0xc8d0a8u));
+    CHECK(rr_lcd_kind(2 * RR_PANELS) == RR_PANEL_TFT && rr_lcd_panel(2 * RR_PANELS) == rr_lcd_panel(RR_PANEL_TFT));
     /* the slow response: nothing kept is the new picture; half is the middle; opaque; a still picture is reached exactly */
     CHECK(rr_lcd_ghost_pixel(0x00102030u, 0xff908070u, 0) == 0xff102030u);
     CHECK(rr_lcd_ghost_pixel(0xff000000u, 0xffc8c8c8u, 128) == 0xff646464u);
@@ -164,12 +179,12 @@ static void style_checks(void) {
     CHECK(shown == 0xff000000u && steps < 16);
 }
 
-/* G9 (Arthur, 6 December 2026): F3's looks, in his order */
+/* G9 (Arthur, 6 December 2026): F3's looks, in his order (the styles, and the soft LCD before the strong one: 7 December) */
 static void cycle_checks(void) {
     static const int order[][2] = {{0, -1}, {2, -1}, {1, -1}, {RR_FILTER_SCANLINES_LIGHT, -1}, {RR_FILTER_SCANLINES, -1},
-        {RR_FILTER_CRT_FLAT, RR_CRT_LIGHT}, {RR_FILTER_CRT_CURVED, RR_CRT_LIGHT}, {RR_FILTER_CRT_FLAT, RR_CRT_SHARP},
-        {RR_FILTER_CRT_CURVED, RR_CRT_SHARP}, {RR_FILTER_CRT_FLAT, RR_CRT_SOFT}, {RR_FILTER_CRT_CURVED, RR_CRT_SOFT},
-        {RR_FILTER_CRT_FLAT, RR_CRT_ARCADE}, {RR_FILTER_CRT_CURVED, RR_CRT_ARCADE}, {RR_FILTER_LCD, -1}};
+        {RR_FILTER_CRT_FLAT, RR_CRT_LIGHT}, {RR_FILTER_CRT_CURVED, RR_CRT_LIGHT}, {RR_FILTER_CRT_FLAT, RR_CRT_SOFT},
+        {RR_FILTER_CRT_CURVED, RR_CRT_SOFT}, {RR_FILTER_CRT_FLAT, RR_CRT_SHARP}, {RR_FILTER_CRT_CURVED, RR_CRT_SHARP},
+        {RR_FILTER_CRT_FLAT, RR_CRT_ARCADE}, {RR_FILTER_CRT_CURVED, RR_CRT_ARCADE}, {RR_FILTER_LCD, RR_LCD_SOFT}, {RR_FILTER_LCD, RR_LCD_REAL}};
     CHECK(sizeof order / sizeof order[0] == RR_MENU_LOOKS);
     for (int look = 0; look < RR_MENU_LOOKS; ++look)
         CHECK(rr_menu_look_filter(look) == order[look][0] && rr_menu_look_style(look) == order[look][1]);
@@ -177,18 +192,42 @@ static void cycle_checks(void) {
         int look = 0, filters = 0, crt = 0, length = 0;
         do {
             const int filter = rr_menu_look_filter(look), style = rr_menu_look_style(look);
-            filters |= 1 << filter; if (style >= 0) crt |= 1 << (style * 2 + (filter == RR_FILTER_CRT_CURVED));
+            filters |= 1 << filter; if (style >= 0 && filter != RR_FILTER_LCD) crt |= 1 << (style * 2 + (filter == RR_FILTER_CRT_CURVED));
             CHECK(rr_menu_look_step(rr_menu_look_step(look, 1, lcd), -1, lcd) == look);
-            CHECK(rr_menu_look_at(filter, style >= 0 ? style : RR_CRT_ARCADE) == look);       /* a look found again from what it set */
+            CHECK(rr_menu_look_at(filter, filter != RR_FILTER_LCD && style >= 0 ? style : RR_CRT_ARCADE,
+                                  filter == RR_FILTER_LCD ? style : RR_LCD_GRID) == look);     /* a look found again from what it set */
             look = rr_menu_look_step(look, 1, lcd); ++length;
         } while (look != 0 && length < 40);
-        CHECK(length == (lcd ? RR_MENU_LOOKS : RR_MENU_LOOKS - 1));
+        CHECK(length == (lcd ? RR_MENU_LOOKS : RR_MENU_LOOKS - 2));
         CHECK(filters == (lcd ? (1 << RR_FILTERS) - 1 : ((1 << RR_FILTERS) - 1) & ~(1 << RR_FILTER_LCD)));   /* every filter */
         CHECK(crt == (1 << 2 * RR_CRT_STYLES) - 1);                                              /* every style, flat and curved */
     }
-    CHECK(rr_menu_look_step(0, -1, 0) == RR_MENU_LOOKS - 2 && rr_menu_look_step(0, -1, 1) == RR_MENU_LOOKS - 1);
-    CHECK(rr_menu_look_at(99, 0) == 0 && rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT) == RR_MENU_LOOKS - 1);
+    CHECK(rr_menu_look_step(0, -1, 0) == RR_MENU_LOOKS - 3 && rr_menu_look_step(0, -1, 1) == RR_MENU_LOOKS - 1);
+    CHECK(rr_menu_look_at(99, 0, 0) == 0 && rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_REAL) == RR_MENU_LOOKS - 1);
+    CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_SOFT) == RR_MENU_LOOKS - 2);
+    CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_GRID) == RR_MENU_LOOKS - 1);     /* the grid: F3 goes on to sharp */
     CHECK(rr_menu_look_filter(-1) == 0 && rr_menu_look_filter(RR_MENU_LOOKS) == 0);
+    /* Arthur, 7 December 2026: the « CRT style » row walks the styles as F3 meets them (light, soft, sharp, arcade), both ways */
+    static const int styles[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_ARCADE};
+    int met[RR_CRT_STYLES], count = 0;
+    for (int look = 0, length = 0; length < RR_MENU_LOOKS; look = rr_menu_look_step(look, 1, 1), ++length) {
+        const int style = rr_menu_look_style(look);
+        if (style >= 0 && rr_menu_look_filter(look) != RR_FILTER_LCD && (count == 0 || met[count - 1] != style)) { CHECK(count < RR_CRT_STYLES); if (count < RR_CRT_STYLES) met[count++] = style; }
+    }
+    CHECK(count == RR_CRT_STYLES);
+    for (int i = 0; i < RR_CRT_STYLES; ++i) {
+        CHECK(met[i] == styles[i]);
+        CHECK(rr_menu_style_step(met[i], 1, 0, RR_CRT_STYLES) == met[(i + 1) % RR_CRT_STYLES]);
+        CHECK(rr_menu_style_step(met[i], -1, 0, RR_CRT_STYLES) == met[(i + RR_CRT_STYLES - 1) % RR_CRT_STYLES]);
+    }
+    CHECK(rr_menu_style_step(-1, 1, 0, RR_CRT_STYLES) == RR_CRT_LIGHT && rr_menu_style_step(RR_CRT_STYLES, -1, 0, RR_CRT_STYLES) == RR_CRT_LIGHT);
+    /* the « LCD style » row: the soft screen, the real one (F3's), then the grid, both ways */
+    static const int lcd_styles[RR_LCD_STYLES] = {RR_LCD_SOFT, RR_LCD_REAL, RR_LCD_GRID};
+    for (int i = 0; i < RR_LCD_STYLES; ++i) {
+        CHECK(rr_menu_style_step(lcd_styles[i], 1, 1, RR_LCD_STYLES) == lcd_styles[(i + 1) % RR_LCD_STYLES]);
+        CHECK(rr_menu_style_step(lcd_styles[i], -1, 1, RR_LCD_STYLES) == lcd_styles[(i + RR_LCD_STYLES - 1) % RR_LCD_STYLES]);
+    }
+    CHECK(rr_menu_style_step(99, 1, 1, RR_LCD_STYLES) == RR_LCD_SOFT);
 }
 
 /* A test picture: 256 x 192, bars, a white line every 8 rows, alpha 0 like some machines' pictures (the looks must not care). */

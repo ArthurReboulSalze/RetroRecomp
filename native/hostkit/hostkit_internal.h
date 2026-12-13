@@ -43,6 +43,7 @@ typedef struct RrhkRun {
     uint32_t *upscaled;
     unsigned test_frames;
     bool video_clock_test;
+    bool unpaced_test;             /* a test run without the frame pacing (RETRORECOMP_HOST_TEST_UNPACED=1) */
     wchar_t state_path[32768];
     int pending_state;             /* 1 save, 2 load; serviced at a safe CPU boundary */
     SDL_AudioDeviceID audio;
@@ -140,21 +141,39 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_RESUME (SDL_NUM_SCANCODES + 24)       /* the "Resume last session" row (D38) */
 #define RRHK_KEY_PROFILE (SDL_NUM_SCANCODES + 25)      /* the "Settings: Shared / This game" row (D36, 3 December 2026) */
 #define RRHK_KEY_REWIND (SDL_NUM_SCANCODES + 26)       /* the "Rewind: Off / 30 s / 1 min" row (D53, 6 December 2026) */
-#define RRHK_KEY_SCREEN_RATE (SDL_NUM_SCANCODES + 27)  /* the "Screen refresh" row (D54; + 26 is rewind's, D53) */
+#define RRHK_KEY_SCREEN_RATE (SDL_NUM_SCANCODES + 27)  /* the "Full screen" row (D54; + 26 is rewind's, D53) */
 #define RRHK_KEY_PRECISION (SDL_NUM_SCANCODES + 28)    /* the "Precision mode" row (G10, D57) */
+#define RRHK_KEY_PAD_LIGHT (SDL_NUM_SCANCODES + 29)    /* the "Pad light" row (D61, 7 December 2026) */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
 #define RRHK_PANEL_PERCENT 66
 
-/* D54 (rrhk_refresh.inc): « Screen refresh: the desktop's / the game's », in full screen, for every game of this PC. */
+/* D54 (rrhk_refresh.inc): « Real full screen: ON / OFF » (OFF: borderless), for every game of this PC. */
 #define RRHK_REFRESH_GAP RRHK_SYNC_AUTO_GAP   /* a rate Sync to display's Auto locks to is the game's (SDL 2 lists whole hertz) */
 int rrhk_refresh_pick(const SDL_DisplayMode *modes, int count, const SDL_DisplayMode *desk, double game_hz, SDL_DisplayMode *out);
-bool rrhk_refresh_game(void);             /* the row says « the game's » */
+/* D63 (video.c): the window snaps to a whole multiple of the picture. RESIZED notes the player's resize; the frame loop snaps it
+ * once over; the kit's own resizes are announced (refit_shape: the opening, the nearest multiple then); the scale, for checks. */
+void rrhk_window_resized(SDL_Window *win);
+void rrhk_window_display_changed(void);
+void rrhk_window_fit_tick(SDL_Window *win);
+int rrhk_window_fit_state(int *w, int *h);
+bool rrhk_refresh_game(void);             /* the row says « ON » (real full screen, the game's rate) */
 const char *rrhk_refresh_value(void);     /* the row's value as shown */
 void rrhk_refresh_cycle(void);            /* the row pressed: saved in the base file's [Interface] screen_rate */
 void rrhk_refresh_focus(void);            /* back from Alt+Tab: Sync to display measures the changed mode again */
-void rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s) */
+bool rrhk_refresh_event(const SDL_Event *event);   /* a key or a button confirms a new mode (else back after 10 s); true: the question's */
+int rrhk_refresh_countdown(Uint64 now, Uint64 until, int *shown);   /* -1 the time is up, the seconds to say when new, else 0 */
+void rrhk_refresh_ask(const SDL_DisplayMode *mode, Uint32 ms);      /* keep `mode`? asked now, back to the desktop's after `ms` */
+bool rrhk_refresh_answerable(void);       /* it was presented long enough: a fresh press answers it */
+int rrhk_refresh_seen_frames(void);        /* the presented frames that showed the question (the kit's checks) */
+int rrhk_kit_press(SDL_Scancode key, Uint16 mod);  /* D55: which of the kit's Mute, Max speed, Fast-forward, Rewind a press is */
+void rrhk_refresh_draw(SDL_Renderer *renderer);   /* just before a present: the question's plates over everything */
+void rrhk_refresh_presented(bool visible);   /* just after it: a frame that showed the question counts, if it could be seen */
+void rrhk_hold_input(void);               /* every key, pad and mouse button down now is hidden from the game until let go */
+void rrhk_pad_hide_held(int p);           /* the buttons that player's pad holds now, kept from the game, each until let go */
+void rrhk_pointer_hide_buttons(void);
+void rrhk_mouse_hide(Uint32 buttons);       /* those buttons are no one's until released (rrhk_mouse_shown) */
 
 /* D36, 3 December 2026 (rrhk_profile_switch.inc): this game's own settings, switched on F2. */
 bool rrhk_profile_switch_offered(void);   /* not in a session, and the game has a profile name */
@@ -220,6 +239,10 @@ void rrhk_gfx_set(int option, int value);   /* the page: apply and keep */
 void rrhk_gfx_defaults(void);            /* the page's Restore defaults: every option to its default, applied and kept */
 void rrhk_toggle_rumble(void);           /* the Vibration row: flip, keep, stop a vibration in progress */
 void rrhk_rumble_stop(void);
+/* D61 (rrhk_light.inc, rrhk_input.c): a pad's light, this PC's choice ([Manettes] pad_light in the base file), set as a pad opens. */
+void rrhk_pad_light_cycle(void);         /* the row: Dim orange, Off, Leave as it is; kept, and given to the pads open now */
+const char *rrhk_pad_light_value(void);  /* the row's value as shown */
+bool rrhk_pad_light_full(void);          /* the choice asks Sony pads on Bluetooth for their full mode (rrhk_motion_sync keeps the hint) */
 int rrhk_pad_rows_here(void);            /* the machine's own rows at the top of the page shown (RrhkMachine.pad_rows) */
 const RrhkPadRow *rrhk_pad_row_at(int row);   /* the machine row at this page row, NULL for a row of the kit */
 int rrhk_action_row(void);               /* the selected row as an action / combination index (the machine rows come first) */
@@ -320,6 +343,15 @@ void rrhk_border_draw(SDL_Renderer *renderer);
  * gun's pointer again; rrhk_pointer_reticle is where it is drawn. Playing alone, rrhk_pointer_sample shows each gun's own. */
 void rrhk_pointer_show(int player, const RrhkPointer *pointer);
 RrhkPointer rrhk_pointer_reticle(int player);
+/* The reticle on the screen (rrhk_pointer.c): its arms' length and width in screen pixels for a size of the gun page's row and the
+ * height the picture is shown at, the same share of it on every machine. */
+void rrhk_reticle_size(int size, int picture_height, int *arm, int *width);
+/* A test run's capture of the output (RETRORECOMP_HOST_TEST_CAPTURE, rrhk_video.c), just before the present; nothing in play. */
+void rrhk_test_capture(RrhkRun *run, SDL_Renderer *ren);
+/* D47 (rrhk_motion.inc): a gyro's turn (radians, speed 5) and a touchpad's slide (its widths) as the movement of a pad's crosshair in the
+ * machine's pixels (a picture `width` by `height` shown in `shown`): the same distance on the screen across and down. */
+void rrhk_motion_to_picture(double turn_x, double turn_y, double slide_x, double slide_y, int width, int height, const SDL_Rect *shown,
+                            double *dx, double *dy);
 /* D47, rrhk_motion.inc: a pad's gyro and touchpad as a gun's aim or a game's mouse. The loop hands every event to rrhk_motion_event
  * and calls rrhk_motion_sync once a frame (the sensors on or off, the Bluetooth hint); rrhk_motion_load reads the rows' values.
  * A mouse game adds rrhk_motion_mouse's counts (whole, remainders kept) and buttons (1 left, 2 right) to its mouse;
@@ -372,6 +404,21 @@ typedef struct {
 } RrhkMotionDevice;
 extern RrhkMotionDevice rrhk_motion_device;
 
+/* main.c (rrhk_saves.inc): the save menu, the first F2 tile. A row of slots at the bottom (the quick save first, which this menu
+ * only loads, then numbered slots), each with the picture the machine showed when it was saved, pixel for pixel; Undo and Redo
+ * above it on the left. Offered out of a session, on a machine whose quick states are written at once (not state_deferred). */
+bool rrhk_saves_offered(void);
+extern int rrhk_pack_refused;
+bool rrhk_saves_slot_shown(int slot);  /* saves.inc: the page shows that slot's picture (the self-tests) */
+void rrhk_pack_wait(void);
+bool rrhk_pack_pending(void);           /* pack.inc: a packing behind the game runs (the self-tests) */
+extern int rrhk_pack_test_delay_ms;      /* pack.inc: the worker waits this long first (the self-tests; 0 in a game) */          /* pack.inc: what F8 left to pack behind the game is written (the self-tests) */      /* pack.inc: packed states and pictures refused for a size their file could not give */
+extern void (*rrhk_saves_test_stage)(int stage);   /* saves.inc: the self-test's kill points in a slot's save (NULL in a game) */
+void rrhk_saves_open(void);              /* from the F2 tile: the slots read again from the disk */
+void rrhk_saves_key(SDL_Scancode key);   /* Left/Right: a slot or a button; Up/Down: the buttons or the slots; Enter: load or the
+                                          * button; S: save in the slot */
+void rrhk_saves_draw(SDL_Renderer *renderer);
+
 /* menu.c */
 int rrhk_page_rows(void);
 bool rrhk_device_row(void);          /* the selected row is the Gamepad row of a gamepad page */
@@ -388,9 +435,10 @@ const char *rrhk_crt_picture_name(int picture);
 void rrhk_crt_picture_next(int step);
 void rrhk_look_style_next(bool lcd, int step);
 void rrhk_crt_style_set(int style);   /* G9: the CRT style an F3 look sets, kept without a notice of its own */
+void rrhk_lcd_style_set(int style);   /* the LCD style an F3 look sets (the soft or the real screen), kept quietly */
 int rrhk_look_style(void);           /* the style of the look the filter shows: the CRT style, the LCD panel, or -1 for the LCD grid */
-bool rrhk_filter_offered(int filter);
-void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
+bool rrhk_filter_offered(int filter);   /* whether this machine offers the filter: the LCD on a handheld, xBR and Scale2x without a graphics page */
+void rrhk_crt_pass_detail(int detail);   /* the CRT pass and a 3D machine's picture (D35): 0 2D, 1 internal, -n console (mip n) */
 void rrhk_crt_pass_prepare(SDL_Renderer *ren);   /* a run opening on a CRT look compiles the card's pass before its first frame */
 void rrhk_turn_page(int step);
 /* The graphics or wheel page with the focus on its title (rrhk.on_title): a mark each side of the title, the ring's way. */
@@ -409,7 +457,9 @@ size_t rrhk_help_cap_size(void);          /* the cap buffer of a help line: its 
 const char *rrhk_ctrl_keys(const char *text, char *out, size_t size);   /* a text naming function keys, with Ctrl+ before them while rrhk_fkeys_guest() */
 void rrhk_hub_key(SDL_Scancode key);  /* the F2 tiles: arrows choose, Enter opens the page */
 bool rrhk_hub_in_controls(void);       /* 1.9.0: the F2 Controls sub-page (the players' tiles) is open */
-int rrhk_hub_selected(void);           /* the selected F2 tile, on the page shown */
+int rrhk_hub_selected(void);
+int rrhk_hub_tile_of(const char *name);      /* the main page's tile of a kind by name ("saves", "options"...), -1: none */
+int rrhk_hub_lines(int *counts, int most);   /* the tiles of each line, the first first; the number of lines */           /* the selected F2 tile, on the page shown */
 const char *rrhk_hub_title(void);      /* the F2 header: "Menu", "Controls" on the sub-page (translated) */
 void rrhk_quit_ask(void);            /* open "Quit?" (No selected) */
 bool rrhk_quit_key(SDL_Scancode key);   /* a key on "Quit?"; true: Yes was chosen */
@@ -441,6 +491,9 @@ bool rrhk_pad_taken(int player, unsigned pad);
 bool rrhk_alt_enter(const SDL_Event *event);        /* input.c, D45: the event is an Alt+Enter's; its press toggled the fullscreen */
 void rrhk_toggle_fullscreen(void);
 void rrhk_pad_unhide(int player);                    /* the player holds another pad now, or none */
+void rrhk_keep_held_keys(void);                     /* input.c: a menu closed into the game: the keys and buttons held now are the menu's */
+void rrhk_kept_update(void);                        /* input.c: each frame, what was let go since is the game's again */
+bool rrhk_unpack_file(const wchar_t *path, size_t skip, void *out, size_t size);   /* pack.inc: a packed file's content (self-tests) */
 void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
 void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
 void rrhk_pad_names(char *out, size_t size, unsigned pad);
@@ -468,6 +521,9 @@ void rrhk_option_select(int row);           /* the options list's selected row (
 int rrhk_option_count(void);                /* the rows of the options list */
 int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
 int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
+const char *rrhk_option_note(int row);      /* the note under a row (English), NULL: none */
+/* The F1 page's texts wider than their room at its last drawing (squeezed), and the first of them; 0: every one fits. */
+int rrhk_help_overflow(char *first, size_t size);
 enum { RRHK_PART_GRAPHICS, RRHK_PART_MISC, RRHK_PART_OPTIMISATIONS, RRHK_PARTS };
 int rrhk_combo_rows(void);
 void rrhk_combo_start(int index, bool gamepad);
@@ -482,8 +538,11 @@ void rrhk_menu_page_header(const RrhkMenuCtx *ctx, const char *title);
 const char *rrhk_filter_name(int filter);
 const char *rrhk_display_name(int mode);    /* "Windowed", "Pixel perfect", "Fit to screen", "Stretched" (translated) */   /* the translated name of a picture filter, as the options page shows it */
 int rrhk_option_scroll(void);               /* the first line the options list shows (its parts' titles and notes are lines too) */
-int rrhk_option_selected_key(void);
-const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
+int rrhk_option_selected_key(void);          /* its key (SDL scancode or RRHK_KEY_*), 0 when none */
+const char *rrhk_option_hint_shown(void);    /* the hint line the list drew last (its hint, a status, a row's message) */
+bool rrhk_option_footer_one(void);
+void rrhk_option_footer_text(bool computer, char *out, size_t size);   /* the footer on one line, in this language */
+bool rrhk_option_footer_fits(const char *text);                          /* it fits the last line (228 units, as drawn) */          /* the options list's last drawing: its footer's hints on one line */
 int rrhk_option_selected(void);             /* the selected row of the options page */
 
 /* audio.c */

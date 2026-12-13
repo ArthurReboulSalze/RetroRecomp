@@ -122,7 +122,6 @@ class EngineSeamTests(unittest.TestCase):
         self.assertEqual(files, {'src/runtime/runtime.cpp', 'src/runtime/asset_picker.cpp'})
 
 
-
 class QuickStateEnvelopeTests(unittest.TestCase):
     """The player wraps the engine's state in an envelope of its own (a length and a checksum), so that a file damaged anywhere is refused."""
 

@@ -45,43 +45,39 @@ RR16_FAMILY = tuple(profile.id for profile in ALL_PROFILES if profile.quick_stat
 HOST_KIT_FAMILY = tuple(profile.id for profile in ALL_PROFILES if profile.host_adapter)
 
 
+def unit_owner(machine: str, unit: str) -> str:
+    """The owner name of one stamp unit of a machine (declared in retrorecomp/stamp_units.py), as an owner tuple holds it:
+    'konami/tmnt2'."""
+    return f'{machine}/{unit}'
+
+
 def sharing(group: str) -> tuple:
     """The machines whose profile reuses one shared group of files (`SystemProfile.stamp_groups`)."""
     return tuple(profile.id for profile in ALL_PROFILES if group in profile.stamp_groups)
 
 
-INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips',
+INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',
                                # The compiled-code cache (ccache objects, recorded compiler profiles) and its Options line: it
                                # gives back what the compiler made from the same inputs, so it changes how long a build takes,
                                # never what it builds (a build with it is byte for byte one without it, docs/BUILDING.md).
-                               'object_store', 'gui_object_store',
-                               # The window, split by responsibility (gui.py assembles the Application).
-                               'gui_common', 'gui_drawing', 'gui_window', 'gui_queue', 'gui_conversion',
-                               'gui_collection', 'gui_updates', 'gui_options', 'gui_sharing', 'gui_reports',
-                               'gui_account', 'gui_leaderboard', 'console_menu',
-                               # Conversion mode's left panel and folded log, the window's small spinning circle and its toggle.
-                               'gui_panel', 'gui_spinner', 'gui_toggle',
-                               # The closing card (a route from this PC to the shared base, two cards for the two ways of
-                               # sending; Pillow pictures from rounded_ui; Arthur's pick of 19 Nov 2026).
-                               'closing_card_view',
+                               'object_store',
+                               # The services of the window (the Rust program in gui/, which asks them over `RetroRecomp.py _bridge`),
+                               # split by responsibility, and what opens the window (window.py).
+                               'gui_common', 'queue_import', 'conversion_run', 'shared_run', 'ui_bridge', 'window',
+                               'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'cover_requests', 'ui_bridge_online',
+                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
+                               'console_menu',
+                               # the system's own dialog to choose a folder or files (ctypes, zenity), for the window's pickers
+                               'native_dialog',
                                # Find firmware in a folder (Options): reads the player's files, writes only the Options fields.
-                               'gui_firmware', 'firmware_search',
-                               # Box art not found (Options): asks the player for a cover, applied by Reconvert.
-                               'gui_covers',
+                               'firmware_search',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).
-                               'gui_front_end', 'front_end', 'front_end_view', 'front_end_menu',
-                               # front_end_view.py's parts (rule 12): what they share, the drawing, the actions.
-                               'front_end_common', 'front_end_drawing', 'front_end_actions',
-                               # The toolbar's and the queue's own pictures (polylines registered in ICON_PATHS).
-                               'gui_icons',
-                               # Multiplayer: host or join a room, local or Internet (the lobby of retrorecomp/netplay); its
-                               # rounded cards and round button (rounded_ui, Pillow pictures, proposal A of 19 Nov 2026).
-                               'gui_multiplayer', 'multiplayer_view', 'rounded_ui',
-                               # multiplayer_view.py's parts (rule 12): what they share, the first pages, the lobby.
-                               'multiplayer_common', 'multiplayer_setup', 'multiplayer_lobby', 'multiplayer_nearby',
+                               'front_end', 'front_end_common',
+                               # the multiplayer window's logic without an interface, shared by the bridge's services
+                               'multiplayer_services',
                                # What a game the converter starts says (datas/logs/games, cut to 64 KB, 20 kept): no game reads it.
                                'game_logs',
                                # The command line for people and agents (docs/COMMAND_LINE.md): the commands, their exit codes and
@@ -91,28 +87,23 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'game_profiles',
                                # This PC's wheels and camera gun, copied between the consoles' settings files before a game starts.
                                'device_settings',
-                               # The converter's rounded look (8 px): one skin for every ttk button, field, check box, frame and
-                               # scroll thumb, built with Pillow; rounded_ui's pill buttons ask it (Arthur's pick of 19 Nov 2026).
-                               'rounded_skin',
                                # Conversion time estimates in the window (assets/conversion-times.json); a conversion never reads them.
-                               'gui_estimates', 'time_estimates',
+                               'time_estimates',
                                # The log panel's welcome and the developer's message to the players, read from the site at start.
-                               'gui_welcome', 'announcement',
-                               # The window's colour themes (Options › Colour theme): a palette overlaid on branding.COLORS, which stays untouched.
-                               'themes',
-                               'dropfiles', 'updater', 'linux_desktop', 'queue_state', 'tk_threads', 'tk_later',
-                               # The start-up picture's beat while the window builds (gui.StartupSplash).
-                               'splash_tick',
+                               'announcement',
+                               'updater', 'linux_desktop', 'queue_state',
                                # The conversion line that takes new games while it runs (the window's runs and
                                # reconversions); it calls convert_in_groups and changes nothing a game is or does.
                                'live_queue',
                                # « Convert at low priority »: the window lowers its process while the line runs.
                                'run_priority',
+                               # The window's Pause (U13): suspends the conversions' processes and resumes them; changes nothing
+                               # a process computes, only when it runs.
+                               'conversion_pause',
                                # A cover applied to an export's executable and its start check (never a reconversion); the readable
                                # title of a dump (its fingerprint in a DAT, its media, a typed one).
-                               'cover_apply', 'cover_start', 'game_titles', 'gui_titles', 'gui_cover_search',
-                               'credits_demo', 'credits_music', 'dialogs',
-                               'compiled_games', 'compiled_games_view', 'memory_view',
+                               'cover_apply', 'cover_start', 'game_titles',
+                               'credits_music', 'compiled_games',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
                                'game_removal',
                                # The newest version an export is compatible with (the library only; reads the stamps).
@@ -139,13 +130,20 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'special_controls',
                                # The rollback tier of the driver (a subclass of `lockstep`): it only commands a game through the same pipe.
                                'rollback',
+                               # A match that runs takes a player (session ABI 11): a mixin of `lockstep`, the same pipe and records.
+                               'late_join',
                                # Stage 2, the local-network room (lan_transport is the only module of the package that imports
                                # socket): the invitation, the keys and handshake, the control and datagram codecs, the limits,
                                # the host's log, the room's worker and the command line of the two-PC test.
-                               'invitation', 'internet_key', 'reach', 'adapters', 'firewall_check', 'handshake', 'sealing', 'control', 'datagram', 'limits', 'room_log', 'lan_transport',
+                               'invitation', 'internet_key', 'reach', 'adapters', 'firewall_check', 'handshake', 'sealing', 'control', 'datagram', 'limits', 'room_log', 'lan_transport', 'lan_late',
                                'room_worker', 'room_cli', 'lag_link',
                                # Finding the PCs nearby and calling one (M1): the pure packets and answers, and their sockets.
                                'nearby', 'nearby_transport',
+                               # The online games list (M2): the contract's bounds, files, answers and sealing, and the
+                               # converter's side of the site's five calls (paced by the site, never faster).
+                               'online_list', 'online_rooms',
+                               # The room's side of the list: the Public room's ping probe and the max ping at entry.
+                               'ping_probe', 'lan_online',
                                # The lobby: its rules (a pure state machine for the host and one for each guest), the check of
                                # the host's game against the player's own compiled games, and the converter's side of it (the model
                                # the window draws and the controller that answers from the library). They read the inventory
@@ -159,7 +157,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                'upstreams',
                                # Measures the time of each phase of a conversion; changes nothing a game is or does.
                                'timings',
-                               'game_details','game_metadata','game_card_view','rom_sources',
+                               'game_details','game_metadata','rom_sources',
                                # Sharing discoveries never runs during a conversion.
                                'knowledge_build','knowledge_exchange','kept_base','base_download','online','shared_batch',
                                # knowledge_exchange.py's parts (rule 12): the .rrknowledge document and the base's archive.
@@ -185,7 +183,13 @@ INTERFACE_MODULES = frozenset(('__init__', 'gui', 'i18n', 'ui_fonts', 'tooltips'
                                # no other console's stamp moves (docs/NEW_MACHINE.md).
                                'registry',
                                # The definition of the stamps: see the docstring above.
-                               'compilation_inputs', 'stamp_inputs', 'stamp_exclusions'))
+                               'compilation_inputs', 'stamp_inputs', 'stamp_exclusions',
+                               # The SHA-256 pins of the arcade catalogues (sliced files, see SLICED_FILES): checked when a
+                               # catalogue is read; a set's game stamp hashes its own record, never the whole file's pin.
+                               'catalogue_pins',
+                               # The stamp units of the machines that have them and each set's unit (stamps after 1.15.0, P1):
+                               # which stamps exist, never what a game is; a game's request holds its unit's stamps.
+                               'stamp_units'))
 
 # Modules that judge, never build (docs/UPGRADES.md, "Roles"): they decide whether an export is current, schedule and
 # organise conversions, say where files live, choose how long discovery runs, or record what happened, and put nothing into
@@ -350,7 +354,8 @@ HOST_MODULES = frozenset((
     # Placing the finished EXE beside the others, and the identity trailer appended to it (its bytes are part of the
     # published file: a change of its layout or SCHEMA rebuilds every export).
     'publishing', 'windows', 'export_identity',
-    # Converter-only shells.
+    # Converter-only shells. branding.py held the Tk window's colours and wordmark: no module imports it since the window became
+    # the Rust program, but it stays, unchanged, because every host stamp hashes it (removing it would mark every export stale).
     'branding', 'player_gamepad',
     # Player shells written as patches: the Game Boy platform layer on the host kit (1.6.3);
     # Mega Drive sound delivery.
@@ -382,7 +387,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -392,6 +397,8 @@ HOST_NATIVE = frozenset((
     # The Amstrad CPC's (in development, its adapter to come): the boot key sequence player and its key table.
     'hostkit/adapters/rrhk_boot_keys.h', 'hostkit/adapters/rrhk_cpc_keys.h')) | frozenset('hostkit/' + profile.host_adapter for profile in ALL_PROFILES
                                                     if profile.host_adapter)
+# The word tables of the machines' adapters (tools/build_languages.word_file): host, owned by the machines that include them.
+HOST_NATIVE_PREFIXES = ('hostkit/words/',)
 # No file outside the prefixes below is a host input any more: THIRD_PARTY_NOTICES.md, the complete public list of the converter
 # distribution, is embedded in no game since 1.7.3 (each game embeds the notices of its own components, notices.py).
 HOST_FILES = frozenset()
@@ -404,7 +411,7 @@ HOST_PREFIXES = ('licenses/', 'assets/Retro-Recomp-icon-', 'assets/Retro-Recomp.
 # `.gitattributes` also pins LF for these types. Binary files are hashed as is.
 # A listed file whose type is in neither set is an error: classify it here.
 TEXT_SUFFIXES = frozenset(('.c', '.cmake', '.cpp', '.def', '.h', '.hpp', '.inc', '.json', '.md', '.py', '.rc', '.toml', '.txt'))
-BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.xz'))
+BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.profdata', '.xz'))
 # Text files whose exact bytes are pinned by a checksum (-text in .gitattributes).
 RAW_FILES = frozenset(('native/saturn_machine/patches/engine.patch', 'native/saturn_machine/patches/sh2-core.patch', 'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
@@ -412,9 +419,16 @@ RAW_FILES = frozenset(('native/saturn_machine/patches/engine.patch', 'native/sat
                        'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
                        'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
                        'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch', 'native/scummvm/LICENSE',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch', 'native/scummvm/patches/0010-retrorecomp-style-order.patch', 'native/scummvm/LICENSE',
                        # Debian's libmad security patches, pinned by their SHA-256 in scummvm_build.LIBMAD_PATCHES.
                        'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch'))
+
+# Sliced files (stamps after 1.15.0, P2; Arthur, 7 December 2026): the arcade catalogues. A sliced file is in no machine's
+# stamp: each game's request hashes the record of its own set instead (`catalogue_record`: its row, its parent's, the table
+# entries they name; the profile's `request_identity` puts it in as `catalogue`), so a set added to a catalogue, or another
+# set's row changed, moves no other set. The file is still bundled, byte-pinned (RAW_FILES, `catalogue_pins`) and checked when
+# it is read. tests/test_sliced_files.py checks the records; tests/test_stamp_growth.py appends a set to each catalogue.
+SLICED_FILES = frozenset(name for name in RAW_FILES if name.endswith('-catalogue.json'))
 
 # Tracked files deliberately in no stamp: stamp_exclusions.py (an interface module, like this one).
 from .stamp_exclusions import NOT_INPUTS  # noqa: E402,F401
@@ -460,7 +474,9 @@ def _resolve(entries: dict) -> dict:
         elif isinstance(key, tuple) and any(':' in part for part in key):
             # A union of console ids and family or group names: in registration order.
             members = {member for part in key for member in ((part,) if ':' not in part else expand(part))}
-            owners = tuple(system for system in order if system in members)
+            # A stamp unit ('machine/unit') is kept, after its machine's place in the registration order.
+            owners = tuple(sorted(members, key=lambda member: (order.index(member.partition('/')[0])
+                                                               if member.partition('/')[0] in order else len(order), member)))
         elif isinstance(key, tuple):
             owners = key
         else:
@@ -503,39 +519,34 @@ INPUTS = _resolve({
         'native/hostkit/hostkit_internal.h',
         'native/hostkit/hostkit_session.h',
         'native/hostkit/shell/rrhk_audio.c',
-        'native/hostkit/shell/rrhk_events.c',
         'native/hostkit/shell/rrhk_input.c',
-        'native/hostkit/shell/rrhk_main.c',
-        'native/hostkit/shell/rrhk_menu.c',
-        'native/hostkit/shell/rrhk_options.c',
-        'native/hostkit/shell/rrhk_pointer.c',
         'native/hostkit/shell/rrhk_ring.c',
         'native/hostkit/shell/rrhk_session.inc',
         'native/hostkit/shell/rrhk_resume.inc',
         'native/hostkit/shell/rrhk_script.inc',
         'native/hostkit/shell/rrhk_wheel.inc',
+        'native/hostkit/shell/rrhk_light.inc',
         'native/hostkit/shell/rrhk_padkeys.inc',
         'native/hostkit/shell/rrhk_profile_switch.inc',
         'native/hostkit/shell/rrhk_refresh.inc',
         'native/hostkit/shell/rrhk_rewind.inc',
         'native/hostkit/shell/rrhk_shot.inc',
+        'native/hostkit/shell/rrhk_saves.inc',
+        'native/hostkit/shell/rrhk_pack.inc',
         'native/hostkit/shell/rrhk_chat.inc',
         'native/hostkit/shell/rrhk_crt_shader.inc',
         'native/hostkit/shell/rrhk_crts.inc',
         'native/hostkit/shell/rrhk_mice.inc',
         'native/hostkit/shell/rrhk_motion.inc',
         'native/hostkit/shell/rrhk_timing.c',
-        'native/hostkit/shell/rrhk_video.c',
         'native/audio_checks.c',
         'native/audio_cushion.h',
         'native/audio_filter.h',
-        'native/audio_output.inc',
         'native/autofire.h',
         'native/display_settings.h',
         'native/display_settings_checks.c',
         'native/font10x20.h',
         'native/font6x10.h',
-        'native/game_options.h',
         'native/game_options_checks.c',
         'native/icon.c',
         'native/icon.h',
@@ -587,13 +598,27 @@ INPUTS = _resolve({
     # platform_io). Owned by every machine but a standalone player (`standalone_player`: Adventure, ScummVM), which compiles
     # no player shell. Game role.
     'family:shell': (
+        # Host files of the player shell that ScummVM, a standalone player, never compiles nor copies (it takes the CRT looks,
+        # the scanlines, the profile switch and an excerpt of rrhk_input.c, scummvm_build.KIT_FILES and its neighbours: those
+        # stay with every machine, with what rrhk_input.c includes). Host role (HOST_NATIVE).
+        'native/game_options.h',
+        'native/hostkit/shell/rrhk_events.c',
+        'native/hostkit/shell/rrhk_main.c',
+        'native/hostkit/shell/rrhk_menu.c',
+        'native/hostkit/shell/rrhk_options.c',
+        'native/hostkit/shell/rrhk_pointer.c',
+        'native/hostkit/shell/rrhk_video.c',
         'native/console16_video.h',
         'native/embedded_resources.h',
         'native/platform_io.c',
-        'native/platform_io.h',
         'native/runtime_feedback.c',
         'native/runtime_feedback.h',
         'native/runtime_feedback_sdl.h',
+    ),
+    # The platform's file and folder helpers: every machine on the shell, and ScummVM, which takes an excerpt of rrhk_input.c (the
+    # controller settings' lines, scummvm_build.KIT_EXCERPT_SOURCE) that includes it. Game role.
+    ('family:shell', 'scummvm'): (
+        'native/platform_io.h',
     ),
     # The quick-state envelope and its byte helpers (gamestate.inc and lightphaser.c on the Master System and Game Gear, the
     # chain's state files, the Game Boy Advance's player). Game role.
@@ -637,9 +662,17 @@ INPUTS = _resolve({
         'retrorecomp.gameboy_delivery',
         'retrorecomp.gameboy_hardware',
         'retrorecomp.gameboy_host',
+        'retrorecomp.gameboy_pgo',
         'retrorecomp.gameboy_runtime',
     ),
+    # The recorded clang profile of the runtime, one per machine (retrorecomp/gameboy_pgo.py): a new profile moves only its own stamp.
+    ('gb',): (
+        'native/gb_pgo_dmg.json',
+        'native/gb_pgo_dmg.profdata',
+    ),
     ('gbc',): (
+        'native/gb_pgo_cgb.json',
+        'native/gb_pgo_cgb.profdata',
         'native/gbc_link_checks.c',
         'retrorecomp.gbc_knowledge',
     ),
@@ -829,7 +862,6 @@ INPUTS = _resolve({
         'retrorecomp.supernintendo',
     ),
     ('ng',): (
-        'assets/neogeo-catalogue.json',
         'native/neogeo_board_checks.c',
         'native/neogeo_code_view.inc',
         'native/neogeo_controls_checks.c',
@@ -886,6 +918,7 @@ INPUTS = _resolve({
         'native/amiga_whdload/rr_resload.c',
         'native/amiga_whdload/rr_resload.h',
         'native/hostkit/adapters/rrhk_amiga.inc',
+        'native/hostkit/words/amiga.inc',
         'native/wide_digest.h',      # the digest of a picture, a RAM or a state that the runs of one build compare (header only)
         'retrorecomp.amiga',
         'retrorecomp.amiga_codegen',
@@ -940,6 +973,7 @@ INPUTS = _resolve({
         'native/msx_machine/msx_music.h',
         'native/msx_machine/msx_opll_state.inc',
         'native/hostkit/adapters/rrhk_msx.inc',
+        'native/hostkit/words/msx.inc',
         'native/msx_machine/msx_cart.c',
         'native/msx_machine/msx_glue.inc',
         'native/msx_machine/msx_machine.c',
@@ -1016,6 +1050,7 @@ INPUTS = _resolve({
     # The ColecoVision (experimental, developer only, in development): its converter modules, the cartridge reader, the BIOS check and
     # the conversion. Its profile module comes from the profile; the Z80 chain, the TMS9918A, the SN76489A and the gates from stamp_groups.
     ('coleco',): (
+        'native/hostkit/words/coleco.inc',      # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/coleco_machine/coleco_glue.inc',
         'native/coleco_machine/coleco_headless.inc',
         'native/coleco_machine/coleco_machine.c',
@@ -1035,6 +1070,7 @@ INPUTS = _resolve({
     # would make it a shared group). The game (cpc_player.c) is built by developers only so far: these move only the CPC's own
     # stamp.
     ('cpc',): (
+        'native/hostkit/words/cpc.inc',         # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/cpc_machine/cpc_boot_input.h',
         'native/cpc_machine/cpc_bus.h',
         'native/cpc_machine/cpc_crtc.c',
@@ -1149,10 +1185,12 @@ INPUTS = _resolve({
         'native/x68000_reference/disk_checks.h',
         'native/x68000_reference/hardware_clock.c',
         'native/x68000_reference/hardware_clock.h',
+        'native/x68000_reference/key_places.h',
         'native/x68000_reference/loading.h',
         'native/x68000_reference/media_session.c',
         'native/x68000_reference/media_session.h',
         'native/x68000_reference/mouse_games.json',
+        'native/x68000_reference/pad_keys.json',
         'native/x68000_reference/payload.c',
         'native/x68000_reference/payload.h',
         'native/x68000_reference/probe.c',
@@ -1214,7 +1252,6 @@ INPUTS = _resolve({
         'retrorecomp.cps2_catalogue',
         'retrorecomp.cps2_crypt',
         'retrorecomp.cps2_tables',
-        'assets/cps1-catalogue.json',
         'native/cps1_cps2_board.inc',
         'native/cps1_host.c',
         'native/cps1_host.h',
@@ -1247,6 +1284,11 @@ INPUTS = _resolve({
         'native/cps1_opm.cpp',
         'native/cps1_opm.h',
     ),
+    # The record of one set of an arcade catalogue (its row, its parent's, the table entries they name), hashed in the request of
+    # each game of the machines that read a catalogue (SLICED_FILES).
+    ('ng', 'cps1', 'cps2', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
+        'retrorecomp.catalogue_record',
+    ),
     # The arcade romset reader and the reading of a catalogue, shared by the Capcom boards, the Konami ones, the Sega System 16, 18 and 32 and the X Board.
     ('cps1', 'cps2', 'gx400', 'konami', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard'): (
         'retrorecomp.capcom_catalogue',
@@ -1263,7 +1305,6 @@ INPUTS = _resolve({
     # Its bounded ZIP reading and its sound Z80 come from the shared groups its profile names (`stamp_groups`), its sound and I/O chips from the
     # neutral chips below.
     ('sys32',): (
-        'assets/sys32-catalogue.json',
         'native/sys32_machine/mame/corefloat.h',
         'native/sys32_machine/mame/emu.h',
         'native/sys32_machine/mame_v25/emu.h',
@@ -1314,8 +1355,6 @@ INPUTS = _resolve({
     # The Sega System 16 and System 18 (experimental, docs/SEGA_SYSTEM16.md): the catalogues and the romset reader. The profiles of both
     # machines and the reader share one module, so both own the two catalogues.
     ('sys16', 'sys18'): (
-        'assets/sys16-catalogue.json',
-        'assets/sys18-catalogue.json',
         'retrorecomp.sys16',
         'retrorecomp.sys16_catalogue',
         'retrorecomp.sys18_catalogue',
@@ -1393,7 +1432,6 @@ INPUTS = _resolve({
     ),
     # The Sega System 24 (in development, docs/SEGA_SYSTEM24.md).
     ('sys24',): (
-        'assets/sys24-catalogue.json',
         'native/sega_arcade/sega24_video.c',
         'native/sega_arcade/sega24_video.h',
         'native/sys24_board.c',
@@ -1406,7 +1444,6 @@ INPUTS = _resolve({
     ),
     # The Sega Y Board (in development, docs/SEGA_YBOARD.md).
     ('yboard',): (
-        'assets/yboard-catalogue.json',
         'native/sega_arcade/sega_ysprite.c',
         'native/sega_arcade/sega_ysprite.h',
         'native/yboard_board.c',
@@ -1417,7 +1454,6 @@ INPUTS = _resolve({
         'retrorecomp.yboard_catalogue',
     ),
     ('xboard',): (
-        'assets/xboard-catalogue.json',
         'native/sega_arcade/sega_road.c',
         'native/sega_arcade/sega_road.h',
         'native/sega_arcade/sega_xsprite.c',
@@ -1431,12 +1467,10 @@ INPUTS = _resolve({
     ),
     # What only the CPS-2 adds: its catalogue, its romset reader and the key decryption of its program.
     ('cps2',): (
-        'assets/cps2-catalogue.json',
         'retrorecomp.cps2_knowledge',
     ),
     # Konami's GX400 family (experimental, in development, docs/KONAMI_GX400.md), and what it shares with the Konami 68000 boards.
     ('gx400',): (
-        'assets/gx400-catalogue.json',
         'native/gx400_machine/gx400_arcade.c',
         'native/gx400_machine/gx400_board.c',
         'native/gx400_machine/gx400_board.h',
@@ -1464,7 +1498,6 @@ INPUTS = _resolve({
     ),
     # The Konami 68000 boards (experimental, in development, docs/KONAMI.md): their own files.
     ('konami',): (
-        'assets/konami-catalogue.json',
         'native/konami_machine/er5911.c',
         'native/konami_machine/er5911.h',
         'native/konami_machine/k051960.c',
@@ -1537,7 +1570,7 @@ INPUTS = _resolve({
         'native/scummvm/patches/0001-retrorecomp-pack-launch-nodialog.patch',
         'native/scummvm/patches/0002-retrorecomp-options-page.patch', 'native/scummvm/patches/0003-retrorecomp-theme-colours.patch',
         'native/scummvm/patches/0004-retrorecomp-crt-looks.patch', 'native/scummvm/patches/0005-retrorecomp-game-profiles.patch',
-                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch',
+                       'native/scummvm/patches/0006-retrorecomp-screen-effect-row.patch', 'native/scummvm/patches/0007-retrorecomp-crt-light.patch', 'native/scummvm/patches/0008-retrorecomp-settings-switch-row.patch', 'native/scummvm/patches/0009-retrorecomp-f3-looks.patch', 'native/scummvm/patches/0010-retrorecomp-style-order.patch',
         'native/scummvm/libmad/md_size.diff', 'native/scummvm/libmad/length-check.patch',
         # (The CRT looks of patch 0004 are the host kit's own sources, put beside the patched ScummVM at build time
         # (scummvm_build.KIT_FILES): scanlines.h, scanline_sdl.h, rrhk_crts.inc and rrhk_crt_shader.inc are inputs of every machine.)
@@ -1610,7 +1643,7 @@ INPUTS = _resolve({
         'native/cdi_machine/cdi_steps.c',
         'native/cdi_machine/cdi_steps.h',
     ),
-    # The Sega Saturn (private branch, in development): its own modules, all private (tools/prepare_publication.py, PRIVATE_FILES).
+    # The Sega Saturn (in development).
     ('saturn',): (
         'retrorecomp.saturn',
         'retrorecomp.saturn_bios',
@@ -1632,6 +1665,11 @@ INPUTS = _resolve({
         'retrorecomp.cd_chd',
         'retrorecomp.chd_native',
         'retrorecomp.psx_disc',
+    ),
+    # A disc kept zipped (a CUE sheet and its BIN files in one ZIP): the one reader that unpacks it for every machine that takes
+    # discs (retrorecomp/disc_zip.py). It decides which bytes a disc conversion reads. Game role.
+    ('psx', 'pcecd', 'cdi', 'megacd'): (
+        'retrorecomp.disc_zip',
     ),
     ('psx', 'pcecd'): (
         # the pure-Python CHD reader and its numbering of sectors (moved from pcecd_chd for the PlayStation's CHD discs)
@@ -1688,6 +1726,11 @@ INPUTS = _resolve({
     ('sms', 'gg', 'md', 'snes', 's32x', 'megacd'): (
         'retrorecomp.peripherals',
     ),
+    # The guard of a runtime built with a recorded profile (gameboy_pgo.py, sega8_pgo.py): a machine that takes a profile joins
+    # this group, which moves its own stamp only.
+    ('gb', 'gbc', 'sms', 'gg'): (
+        'retrorecomp.pgo_guard',
+    ),
     ('sms', 'gg'): (
         # The Master System and Game Gear build (native/CMakeLists.txt, which refuses any other GAME_SYSTEM) and what only it
         # compiles or reads: the launcher, the learning store, the Light Phaser, the paths, the glue and state pieces
@@ -1716,6 +1759,9 @@ INPUTS = _resolve({
         'native/presentation_checks.c',
         'native/psg_runs.inc',
         'native/psg_state.inc',
+        # The recorded profile of the runtime and its record (retrorecomp/sega8_pgo.py).
+        'native/sms_runtime.json',
+        'native/sms_runtime.profdata',
         'native/sms_sprite_probe.c',
         'native/video_frame.h',
         'native/video_probe.c',
@@ -1727,6 +1773,7 @@ INPUTS = _resolve({
         'retrorecomp.sega_evidence',
         # Their converter (moved out of core, which keeps what every machine shares).
         'retrorecomp.sega8_conversion',
+        'retrorecomp.sega8_pgo',
         'retrorecomp.systems.game_gear',
         'retrorecomp.systems.master_system',
         'retrorecomp.validation',
@@ -1913,6 +1960,9 @@ INPUTS = _resolve({
         'retrorecomp.resource_rebuild',
     ),
     'shares:z80_main': (
+        # The host's resampling and callback ring the chain's adapters include (rrhk_sms.c, rrhk_coleco.inc, rrhk_cpc.inc,
+        # rrhk_msx.inc, rrhk_sg1000.inc, rrhk_zxs.inc), with the stereo filter it includes. Host role (HOST_NATIVE).
+        'native/audio_output.inc',
         # The banked Z80 chain's emitter and step loop (z80_chain.banked_emitter, banked_runtime), the learned-window set
         # learning.c and the chain's glue include, and the stereo filter the chain's adapters include through audio_output.inc.
         # Game role.

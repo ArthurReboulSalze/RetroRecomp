@@ -183,7 +183,6 @@ class IdentificationTests(unittest.TestCase):
             cps1.identify_set(path)
 
 
-
 class BoardTests(unittest.TestCase):
     def test_the_board_description_of_a_cps2_set(self):
         from retrorecomp import cps1_board

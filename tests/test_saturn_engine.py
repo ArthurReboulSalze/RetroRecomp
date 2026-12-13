@@ -1,6 +1,6 @@
-"""The Sega Saturn's staged engine and game project (private branch), on an authored repository and authored discs.
+"""The Sega Saturn's staged engine and game project, on an authored repository and authored discs.
 
-No byte of the private engine is used: a tiny git repository stands in for it, with one patch and one adaptation.
+No byte of the engine is used: a tiny git repository stands in for it, with one patch and one adaptation.
 """
 from __future__ import annotations
 

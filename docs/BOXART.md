@@ -442,5 +442,4 @@ face/3D reuse. No commercial ROM or cover is included in these fixtures.
 
 ```powershell
 python -X utf8 -m unittest discover -s tests
-python -X utf8 tools/gui_smoke.py
 ```

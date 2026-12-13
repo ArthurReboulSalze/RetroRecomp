@@ -13,6 +13,7 @@ import struct
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 from retrorecomp.netplay import LockstepDriver, RollbackDriver, Settings, driver_for, input_records as wire
 from retrorecomp.netplay import control, lockstep, rollback, scripted_inputs, seat_map, session_pipe as pipe
@@ -853,6 +854,23 @@ class LaunchTierTests(unittest.TestCase):
         self.assertFalse(seat_map.rolls_back('psx') or seat_map.rolls_back('n64') or seat_map.rolls_back('gba'))
         self.assertTrue(seat_map.rolls_back('nes') and seat_map.rolls_back(None) and seat_map.rolls_back('no such machine'))
 
+    def test_a_launch_while_a_match_runs_is_refused_before_a_second_game_opens(self):
+        """Arthur, 7 Dec 2026: a second launch opened a grey window beside the running game; it is refused first."""
+        import threading
+        import types
+        room = RoomWorker.__new__(RoomWorker)
+        room.lock, room.match, room.pending, said = threading.Lock(), object(), None, []
+        room.emit = said.append
+        room._kept_open = lambda *args: False
+        room.room = types.SimpleNamespace(lobby=types.SimpleNamespace(game=None, sharing='per_player', seat_limit=lambda: 2),
+                                          lobby_can_launch=lambda *args: None)
+
+        def no_game(*args, **kwargs):
+            raise AssertionError('a second game was opened')
+        room._open_game = room._decide_tier = no_game
+        room._lobby_launch({'game': {'exe': 'C:/games/Contra.exe'}, 'settings': {}})
+        self.assertEqual(said, [{'event': 'launch_error', 'detail': 'a match is already running'}])
+
     def test_the_room_asks_the_profile_of_the_machine_it_launches(self):
         class Game:
             def hold(self): pass
@@ -878,6 +896,10 @@ class LaunchTierTests(unittest.TestCase):
     def test_a_game_without_snapshots_refuses_a_launch_that_says_rollback_and_says_why(self):
         game = SteppedGame(caps=pipe.CAP_DIGEST, bound=0)
         driver = driver_for(game, PongLink(), Settings(seat=1, seats=2, rollback=4, rollback_required=True, packet_rate=1e9))
+        # The stepped game never closes: the driver would wait the whole CLOSE_WITHIN (12 s) for it before it ends.
+        closing = patch.object(lockstep, 'CLOSE_WITHIN', 0.5)
+        closing.start()
+        self.addCleanup(closing.stop)
         driver.start()
         try:
             self.assertTrue(driver.wait_for(lambda seen: seen.outcome is not None, 10), driver.snapshot())

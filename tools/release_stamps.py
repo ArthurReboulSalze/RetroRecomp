@@ -6,6 +6,11 @@ At release time, on the tree that is published:
 
 The next releases read it to show an export of this release as compatible with them when its console's stamps did
 not move. No ROM, no export is read.
+
+--write also records each arcade set's catalogue record in tests/published_sets.json and starts tests/stamp_moves.json
+again from the release it records (no move declared since it): tests/test_published_stamps.py compares the tree with the
+last recorded release and fails on a move that file does not declare. It runs on Windows only, where the release stamps
+are computed (with the Python it records beside them).
 """
 from __future__ import annotations
 
@@ -15,16 +20,20 @@ from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+MOVES = ROOT / 'tests' / 'stamp_moves.json'
+SETS = ROOT / 'tests' / 'published_sets.json'
 sys.path.insert(0, str(ROOT))
 
 from retrorecomp import __version__  # noqa: E402
-from retrorecomp.compatibility import RESOURCE, ROLES, load, record  # noqa: E402
+from retrorecomp.compatibility import RESOURCE, ROLES, load, record, stamp_keys  # noqa: E402
 from retrorecomp.compilation_inputs import role_stamps  # noqa: E402
 from retrorecomp.systems import system_ids  # noqa: E402
 
 
 def tree_stamps() -> dict:
-    return {system: {role: role_stamps(system)[role] for role in ROLES} for system in sorted(system_ids())}
+    """{key: {role: stamp}}: one key per machine, or one 'machine/unit' per stamp unit of a machine that has units."""
+    return {key: {role: role_stamps(*key.split('/', 1))[role] for role in ROLES}
+            for system in sorted(system_ids()) for key in stamp_keys(system)}
 
 
 def main(argv=None) -> int:
@@ -34,6 +43,9 @@ def main(argv=None) -> int:
     action.add_argument('--check', action='store_true')
     parser.add_argument('--file', type=Path, default=ROOT / RESOURCE)
     options = parser.parse_args(argv)
+    if options.write and sys.platform != 'win32':
+        print('release stamps are recorded by the Windows converter: run --write on Windows')
+        return 2
     stamps = tree_stamps()
     if options.check:
         recorded = load(options.file).get(__version__)
@@ -43,8 +55,20 @@ def main(argv=None) -> int:
             return 1
         print(f'{options.file.name}: {__version__} recorded for {len(stamps)} consoles')
         return 0
-    data = record(options.file, __version__, stamps)
+    from retrorecomp.compilation_inputs import STAMP_LABEL
+    where = {'platform': sys.platform, 'python': '%d.%d' % sys.version_info[:2], 'label': STAMP_LABEL}
+    data = record(options.file, __version__, stamps, where)
     options.file.write_bytes((json.dumps(data, indent=1, sort_keys=False) + '\n').encode('utf-8'))
+    if options.file.resolve() == (ROOT / RESOURCE).resolve():
+        from retrorecomp.catalogue_record import published_records
+        SETS.write_bytes((json.dumps({'schema': 1, 'release': __version__, 'sets': published_records()}, indent=1,
+                                     sort_keys=True) + '\n').encode('utf-8'))
+    if options.file.resolve() == (ROOT / RESOURCE).resolve() and MOVES.is_file():
+        moves = json.loads(MOVES.read_text(encoding='utf-8'))
+        shipped = len(moves.get('moves', ()))
+        MOVES.write_bytes((json.dumps({**moves, 'since': __version__, 'moves': []}, indent=1, ensure_ascii=False)
+                           + '\n').encode('utf-8'))
+        print(f'{MOVES.name}: {shipped} declared move(s) shipped, starts again from {__version__}')
     print(f'{options.file.name}: {__version__} recorded for {len(stamps)} consoles ({len(data["releases"])} releases)')
     return 0
 

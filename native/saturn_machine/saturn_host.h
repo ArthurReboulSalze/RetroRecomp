@@ -1,4 +1,4 @@
-/* The Sega Saturn's player shell side (private branch): the engine's runner sets the machine up, then hands it to this host, which the
+/* The Sega Saturn's player shell side: the engine's runner sets the machine up, then hands it to this host, which the
  * host kit drives frame by frame (native/hostkit/adapters/rrhk_saturn.c). */
 #pragma once
 

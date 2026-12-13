@@ -235,11 +235,11 @@ static void z_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    rrhk_menu_line(ctx, y, z_pad1 == Z_PAD_KEMPSTON
                   ? rrhk_tr("Arrows: Kempston joystick; right Ctrl: fire", "Fleches : manette Kempston ; Ctrl droit : tir")
                   : z_pad1 == Z_PAD_CURSOR
-                  ? rrhk_tr("Arrows: cursor joystick (5 6 7 8, 0 fire); right Ctrl: fire",
-                            "Fleches : manette curseur (5 6 7 8, 0 tir) ; Ctrl droit : tir")
-                  : rrhk_tr("Arrows: Interface 2 joystick; right Ctrl: fire", "Fleches : manette Interface 2 ; Ctrl droit : tir"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter: ENTER; Shift: CAPS SHIFT; Ctrl: SYMBOL SHIFT; Ctrl+Alt+K: the keyboard",
-                                                 "Entree : ENTER ; Maj : CAPS SHIFT ; Ctrl : SYMBOL SHIFT ; Ctrl+Alt+K : le clavier"));
+                  ? rrhk_tr("Arrows: cursor joystick; right Ctrl: fire", "Fleches : manette curseur ; Ctrl droit : tir")
+                  : rrhk_tr("Arrows: Interface 2; right Ctrl: fire", "Fleches : Interface 2 ; Ctrl droit : tir"));
+   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter: ENTER; Shift: CAPS SHIFT", "Entree : ENTER ; Maj : CAPS SHIFT"));
+   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Ctrl: SYMBOL SHIFT; Ctrl+Alt+K: keyboard", "Ctrl : SYMBOL SHIFT ; Ctrl+Alt+K : clavier"));
 }
 
 /* The Spectrum's forty keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
@@ -277,6 +277,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.video_section = L"ZXSpectrum"; machine.autofire_section = L"ZXSpectrum"; machine.indexed_bindings = true;
      
       machine.machine_fkeys = 0;          /* the Spectrum has no function key: they all stay Retro-Recomp's, as before R26 */
+      machine.kit_keys_alt = true;        /* D55: Ctrl is SYMBOL SHIFT (and Right Ctrl the default Fire): Ctrl+Alt+S, `, T, R */
       machine.reset = z_reset; machine.run_frame = z_run_frame; machine.pause = z_pause;
       machine.pixels = z_pixels; machine.visible_width = z_width; machine.visible_height = z_height; machine.raster_height = z_height;
       machine.display_width = z_display_width;

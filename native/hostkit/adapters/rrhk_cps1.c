@@ -191,7 +191,8 @@ static bool dial_event(const SDL_Event *e, bool *running) {
     return false;
 }
 static bool dial_action(int player, int action) {
-    return !player && action == A && mouse_relative && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK);
+    /* D54: not the click that answered the screen-mode question, until let go (rrhk_mouse_shown, as the computers read theirs) */
+    return !player && action == A && mouse_relative && (rrhk_mouse_shown(SDL_GetMouseState(NULL, NULL)) & SDL_BUTTON_LMASK);
 }
 /* The mouse's horizontal movement, with the pad's gyro and touchpad (D47, rrhk_motion_mouse: the horizontal only). */
 static int mouse_moved(void) {
@@ -205,7 +206,8 @@ static int mouse_moved(void) {
 static bool session_mouse(RrhkPointer *pointer) {
     const int moved = mouse_moved();
     if (!(mouse_relative && mouse_playing()) && !moved) return false;
-    *pointer = (RrhkPointer){.x = moved, .fire = mouse_relative && mouse_playing() && (SDL_GetMouseState(NULL, NULL) & SDL_BUTTON_LMASK) != 0};
+    *pointer = (RrhkPointer){.x = moved, .fire = mouse_relative && mouse_playing()
+                                                  && (rrhk_mouse_shown(SDL_GetMouseState(NULL, NULL)) & SDL_BUTTON_LMASK) != 0};
     return true;
 }
 /* Before every frame, silent ones included. In a session: each player's movement as the RUN gives it, never this PC's mouse; a

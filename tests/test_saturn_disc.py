@@ -1,4 +1,4 @@
-"""Sega Saturn discs and titles (private branch), on authored discs: no game byte is in this repository.
+"""Sega Saturn discs and titles, on authored discs: no game byte is in this repository.
 
 An authored disc holds a Saturn boot header in its first sector, an ISO 9660 volume descriptor at sector 16 and a root directory with two
 files, in raw 2,352-byte sectors; one layout keeps an audio track in the same BIN (the common single-file dump), one gives each track its
@@ -172,7 +172,7 @@ class TitleTests(unittest.TestCase):
 
     def test_the_bios_services_are_where_the_bios_copies_them(self):
         identity = saturn_disc.describe(write_disc(self.folder, 'disc', header()))
-        late = {m['symbol']: m for m in saturn_title.modules(identity)}['saturn_services_late']
+        late = {m['symbol']: m for m in saturn_title.modules(identity)}['saturn_rom_services_late']
         self.assertEqual((late['offset'], late['size'], late['base']), (0x1100, 0x700, 0x06001100))
 
 

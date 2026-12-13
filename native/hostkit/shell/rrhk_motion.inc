@@ -5,7 +5,7 @@
  * every seat gets the same values and the session carries nothing new.
  *
  * The gyro: SDL's sensor events (radians a second, on the pad's own microsecond clock where it gives one) integrated between two
- * reads; turning the pad left and right moves x (its yaw), tilting it up and down moves y (its pitch). The average while the pad
+ * reads; turning the pad left and right (its yaw) or tilting it to a side (its roll) moves x, tilting it up and down (its pitch) moves y. The average while the pad
  * has been still for half a second is taken off the next readings: every gyro drifts a little. A gun's recentre button puts its
  * crosshair back in the middle. On only while its row is on, the game has a gun this pad aims or a mouse, the window has the focus
  * and no menu or pause is up; off otherwise (SDL turns it off when the pad is closed, at the end).
@@ -22,9 +22,12 @@
 #define MOTION_GAP_US 100000         /* a pause in the readings longer than this is not integrated */
 #define MOTION_DEFAULT_US 4000       /* a reading without the pad's clock: SDL's DualShock 4 rate (250 Hz) */
 #define MOTION_USED_RAD 0.002        /* turned this much since the last read: the gyro was used (not its noise) */
-#define GYRO_PICTURE_RAD 0.349       /* speed 5: a turn of 20 degrees crosses the picture's width */
+#define GYRO_HEIGHT_RAD 0.262        /* speed 5: 15 degrees cross the shown picture's height, and as many screen pixels a degree across
+                                      * (20 degrees the width of a 4:3 picture, as before 7 December 2026) */
 #define GYRO_COUNTS_RAD 573.0        /* speed 5: 10 mouse counts a degree */
-#define TOUCH_PICTURE 0.5            /* speed 5: a swipe across the touchpad moves half the picture's width */
+#define TOUCH_HEIGHTS (5.0 / 3.0)    /* speed 5: a swipe across the touchpad moves 5/3 of the shown picture's height: four fifths of it
+                                      * cross a 4:3 picture's width (Arthur, 7 December 2026, Shooting Gallery: half the width a swipe, as
+                                      * before, made him swipe twice) */
 #define TOUCH_COUNTS 320.0           /* speed 5: a swipe across is 320 mouse counts */
 #define TOUCH_ASPECT 0.45            /* a DualShock 4's touchpad: its height over its width (SDL gives both from 0 to 1) */
 
@@ -48,7 +51,7 @@ typedef struct {
     bool active;                     /* a gun or the game's mouse reads it now (rrhk_motion_sync) */
     bool sensor, refused;            /* its gyro turned on by the kit; SDL refused to (not asked again until it is not wanted) */
     Uint64 last_us;                  /* the last gyro reading on the pad's clock, 0 none yet */
-    double yaw, pitch;               /* radians turned since the last read, the rest taken off */
+    double yaw, pitch, roll;         /* radians turned since the last read, the rest taken off */
     double bias[3];                  /* the rest */
     bool calibrated;
     double rest_sum[3], rest_low[3], rest_high[3];
@@ -56,7 +59,9 @@ typedef struct {
     int rest_count;
     bool down[2];                    /* the two fingers a touchpad reports */
     float fx[2], fy[2];
-    double touch_x, touch_y;         /* their movement since the last read, in widths of the touchpad */
+    double touch_x, touch_y;         /* their movement since the last frame, in widths of the touchpad */
+    double touch_prev_x, touch_prev_y;   /* the frame before's (the two frames' average is given: see rrhk_motion_sync) */
+    double touch_ready_x, touch_ready_y; /* given, not read yet */
     int click;                       /* the click going on: 0 none, 1 with one finger, 2 with two */
     double rest_x, rest_y;           /* mouse counts not given yet */
     bool recentre_held;
@@ -121,6 +126,7 @@ static void gyro_reading(int p, Motion *s, const float *w, Uint64 us) {
     if (!s->active || !s->sensor) return;
     s->pitch += (w[0] - s->bias[0]) * seconds;
     s->yaw += (w[1] - s->bias[1]) * seconds;
+    s->roll += (w[2] - s->bias[2]) * seconds;
 }
 
 bool rrhk_motion_event(const SDL_Event *event) {
@@ -148,7 +154,8 @@ bool rrhk_motion_event(const SDL_Event *event) {
 /* ---- once a frame: which pads are read, their gyros on or off, the Bluetooth hint ---- */
 void rrhk_motion_sync(void) {
     if (!rrhk.machine) return;
-    const bool hint = rrhk.full_mode && (rrhk.gyro > 0 || rrhk.touchpad > 0);
+    /* D61: the pad light asks for the same mode (a DualShock 4 on Bluetooth takes a colour only there) */
+    const bool hint = (rrhk.full_mode && (rrhk.gyro > 0 || rrhk.touchpad > 0)) || rrhk_pad_light_full();
     if (hint != motion_hint) {
         motion_hint = hint;
         if (hint) {
@@ -182,7 +189,14 @@ void rrhk_motion_sync(void) {
                 fprintf(stderr, "[host] pad %d: gyro refused (%s)\n", p + 1, SDL_GetError());
             }
         }
-        if (!s->active) { s->yaw = s->pitch = s->touch_x = s->touch_y = 0; s->rest_x = s->rest_y = 0; }
+        if (!s->active) { s->yaw = s->pitch = s->roll = s->touch_x = s->touch_y = 0; s->rest_x = s->rest_y = 0; }
+        /* The touchpad scans at its own rate, not the frames': one frame gets two of its readings, the next none, and the crosshair
+         * moved by jerks (Arthur, 7 December 2026). Each frame gives the average of this frame's movement and the last one's: the same
+         * distance in all, half a frame later (about 8 ms at 60 frames a second), evenly. The gyro, read 250 times a second, is not. */
+        s->touch_ready_x += (s->touch_x + s->touch_prev_x) / 2; s->touch_ready_y += (s->touch_y + s->touch_prev_y) / 2;
+        s->touch_prev_x = s->touch_x; s->touch_prev_y = s->touch_y;
+        s->touch_x = s->touch_y = 0;
+        if (!s->active) s->touch_prev_x = s->touch_prev_y = s->touch_ready_x = s->touch_ready_y = 0;
     }
 }
 
@@ -203,8 +217,8 @@ static bool gyro_counts(int p) { return rrhk.gyro > 0 && (rrhk.gyro_hold < 0 || 
 static bool motion_used(int p) {
     if (p < 0 || p >= RRHK_MAX_PLAYERS || !motion[p].active) return false;
     const Motion *s = &motion[p];
-    return (gyro_counts(p) && (SDL_fabs(s->yaw) > MOTION_USED_RAD || SDL_fabs(s->pitch) > MOTION_USED_RAD)) ||
-           (rrhk.touchpad > 0 && (s->touch_x || s->touch_y)) || motion_click(p);
+    return (gyro_counts(p) && (SDL_fabs(s->yaw + s->roll) > MOTION_USED_RAD || SDL_fabs(s->pitch) > MOTION_USED_RAD)) ||
+           (rrhk.touchpad > 0 && (s->touch_ready_x || s->touch_ready_y || s->touch_x || s->touch_y)) || motion_click(p);
 }
 /* The movement since the last read, then forgotten: turned (radians, x to the right and y down on the screen) and slid (touchpad
  * widths), each by its row's speed (5 is 1). */
@@ -213,19 +227,33 @@ static void motion_take(int p, double *turn_x, double *turn_y, double *slide_x, 
     if (p < 0 || p >= RRHK_MAX_PLAYERS) return;
     Motion *s = &motion[p];
     if (s->active && gyro_counts(p)) {
-        *turn_x = -s->yaw * rrhk.gyro / 5.0;
+        /* SDL: counter-clockwise around each axis seen from its positive end (y up, z toward the player): a turn to the left is a
+         * positive yaw, a tilt to the left a positive roll. Across is both (Arthur, 7 December 2026: tilting the pad to a side moved the
+         * crosshair hardly at all, the yaw alone being read) */
+        *turn_x = -(s->yaw + s->roll) * rrhk.gyro / 5.0;
         *turn_y = (rrhk.gyro_invert ? s->pitch : -s->pitch) * rrhk.gyro / 5.0;
     }
-    if (s->active && rrhk.touchpad > 0) { *slide_x = s->touch_x * rrhk.touchpad / 5.0; *slide_y = s->touch_y * rrhk.touchpad / 5.0; }
-    s->yaw = s->pitch = s->touch_x = s->touch_y = 0;
+    if (s->active && rrhk.touchpad > 0) { *slide_x = s->touch_ready_x * rrhk.touchpad / 5.0; *slide_y = s->touch_ready_y * rrhk.touchpad / 5.0; }
+    s->yaw = s->pitch = s->roll = s->touch_ready_x = s->touch_ready_y = 0;
 }
 static void motion_drop(int p) { double a, b, c, d; motion_take(p, &a, &b, &c, &d); }
-/* A gun's crosshair: the movement in picture pixels (a picture `width` wide). */
-static void motion_aim(int p, int width, double *dx, double *dy) {
+/* A gun's crosshair: the movement in the machine's pixels (a picture `width` by `height`), reckoned on the screen (Arthur, 7 December 2026:
+ * « up-down is right, left-right too slow »). A degree, or a width of the touchpad, is so many pixels of the screen, the same across and
+ * down: a share of the height the picture is shown at (`shown`, rrhk_game_rect), then turned into the machine's pixels on each axis by its
+ * own scale. So a machine whose pixels are not square (the NES's 256 x 240 at 4:3), a 16:9 or 4:3 screen, a window, a stretched picture or
+ * bars at its sides give the same movement on the screen for the same hand. Before, both axes were a share of the picture's width in the
+ * machine's pixels: square on a Master System, a fifth slower down than across on the NES. */
+void rrhk_motion_to_picture(double turn_x, double turn_y, double slide_x, double slide_y, int width, int height, const SDL_Rect *shown,
+                            double *dx, double *dy) {
+    const double screen_x = (turn_x / GYRO_HEIGHT_RAD + slide_x * TOUCH_HEIGHTS) * shown->h;
+    const double screen_y = (turn_y / GYRO_HEIGHT_RAD + slide_y * TOUCH_HEIGHTS) * shown->h;
+    *dx = shown->w > 0 ? screen_x * width / shown->w : 0;
+    *dy = shown->h > 0 ? screen_y * height / shown->h : 0;
+}
+static void motion_aim(int p, int width, int height, const SDL_Rect *shown, double *dx, double *dy) {
     double turn_x, turn_y, slide_x, slide_y;
     motion_take(p, &turn_x, &turn_y, &slide_x, &slide_y);
-    *dx = (turn_x / GYRO_PICTURE_RAD + slide_x * TOUCH_PICTURE) * width;
-    *dy = (turn_y / GYRO_PICTURE_RAD + slide_y * TOUCH_PICTURE) * width;
+    rrhk_motion_to_picture(turn_x, turn_y, slide_x, slide_y, width, height, shown, dx, dy);
 }
 /* The recentre button was pressed (once a press). */
 static bool motion_recentre(int p) {
@@ -310,7 +338,7 @@ static void motion_line(bool gun, int kind, char *line, size_t size) {
     switch (kind) {
     case MOTION_GYRO:
         if (rrhk.gyro > 0) snprintf(value, sizeof value, "%d", rrhk.gyro); else snprintf(value, sizeof value, "%s", rr_tr("Off"));
-        snprintf(line, size, rr_tr("Gyro: %s"), value); break;
+        snprintf(line, size, rr_tr("Gyro sensitivity: %s"), value); break;
     case MOTION_HOLD:
         if (rrhk.gyro_hold < 0) snprintf(value, sizeof value, "%s", rr_tr("Always"));
         else snprintf(value, sizeof value, rr_tr("%s held"), motion_button_name(rrhk.gyro_hold));
@@ -320,7 +348,7 @@ static void motion_line(bool gun, int kind, char *line, size_t size) {
     default: {
         const int shown = touchpad_shown(gun);
         if (shown > 0) snprintf(value, sizeof value, "%d", shown); else snprintf(value, sizeof value, "%s", rr_tr("Off"));
-        snprintf(line, size, rr_tr("Touchpad: %s"), value); break;
+        snprintf(line, size, rr_tr("Touchpad sensitivity: %s"), value); break;
     }
     }
 }
@@ -329,9 +357,11 @@ static const char *motion_hint_text(bool gun, int kind) {
     bool gyro, touchpad, simple;
     motion_pads(gun, &gyro, &touchpad, &simple);
     if ((kind == MOTION_GYRO || kind == MOTION_TOUCHPAD) && simple)
-        return rrhk.full_mode ? rr_tr("DirectInput programs lose the pad until it reconnects") : rr_tr("Over Bluetooth this turns on the pad's full mode");
-    if (kind == MOTION_TOUCHPAD) return rr_tr("Touchpad click = left, two fingers = right");
-    return rr_tr("Put the pad down a second to calibrate it");
+        return rrhk.full_mode ? rr_tr("DirectInput loses the pad until reconnect") : rr_tr("Bluetooth: turns on full mode");
+    /* Arthur, 7 December 2026: « the numbers 1 to 9 mean nothing » next to a row named Gyro: what a higher one does */
+    if (kind == MOTION_TOUCHPAD) return rr_tr("Higher: shorter swipe. 2 fingers: right");
+    if (kind == MOTION_GYRO) return rr_tr("Higher: less tilt needed");
+    return rr_tr("Set the pad down a second to calibrate it");
 }
 
 static void motion_keep(const wchar_t *key, int value) {

@@ -1,4 +1,4 @@
-/* The Sega Saturn's player shell side (private branch). The runner has read the BIOS, set the native code and the programs, mounted the
+/* The Sega Saturn's player shell side. The runner has read the BIOS, set the native code and the programs, mounted the
  * disc and read the battery; this host keeps the machine, gives the kit its frames, picture and sound, and saves states and the battery. */
 #include "saturn_host.h"
 

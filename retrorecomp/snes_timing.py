@@ -112,9 +112,28 @@ def build_choices(source):
     return replace(source, 'set(_SNESRECOMP_APU_DEFAULT "LLE")', 'set(_SNESRECOMP_APU_DEFAULT "NATIVE")')
 
 
+def apu(source):
+    """Precision mode (G10, rule 13): the clock-by-clock executor (LLE), compiled in every build, runs the sound's time while
+    rr_sn_exact is set (snes_video.legacy defines it); the spans are its shortcut. Both give the same state and samples
+    (the engine's tests/audio/apu_native_test.c), so switching between two runs of the loop changes nothing heard."""
+    return replace(source, '''void apu_runCycles(Apu* apu, uint32_t clocks) {
+#if SNESRECOMP_APU_NATIVE
+  apu_runCycles_native(apu, clocks);
+#else
+  while (clocks--) apu_cycle(apu);
+#endif
+}''', '''extern bool rr_sn_exact;
+void apu_runCycles(Apu* apu, uint32_t clocks) {
+#if SNESRECOMP_APU_NATIVE
+  if (!rr_sn_exact) { apu_runCycles_native(apu, clocks); return; }
+#endif
+  while (clocks--) apu_cycle(apu);
+}''')
+
+
 def adapt_engine(staged):
     for name, adapt in (('apu_frame_clock.h', apu_clock), ('beam_frame_driver.c', frame_driver),
-                        ('snes/snes.c', bus), ('snes/ppu.c', ppu),
+                        ('snes/snes.c', bus), ('snes/ppu.c', ppu), ('snes/apu.c', apu),
                         ('snes/interp_bridge.c', bridge), ('common_rtl.c', runtime), ('../runner.cmake', build_choices)):
         path = staged / 'runner/src' / name
         path.write_text(adapt(path.read_text(encoding='utf-8')), encoding='utf-8')

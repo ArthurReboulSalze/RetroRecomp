@@ -41,7 +41,7 @@ CATALOGUES = {'sys16': sys16_catalogue, 'sys18': sys18_catalogue, 'sys24': sys24
               'cps1': cps1_catalogue, 'cps2': cps2_catalogue}
 # Machines whose sample is not in the mixed folder: a folder, or a set of files that only its own tests build.
 NOT_SAMPLED = {'scummvm': 'a game folder or an archive of an engine; tests/test_scummvm_export.py',
-               'saturn': 'private branch: its mixed folder is checked in tests/test_saturn_disc.py (ClaimTests), a private file no public test imports'}
+               'saturn': 'its mixed folder is checked in tests/test_saturn_disc.py (ClaimTests)'}
 
 
 # Two pairs of published machines that both read the same file, the first asked settling it (their path orders): an Amiga 500 install

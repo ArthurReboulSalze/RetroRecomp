@@ -1,7 +1,7 @@
-"""The Sega Saturn's engine (private branch): where it is, its pinned revision, our patches on it, and its staged copy.
+"""The Sega Saturn's engine: its pinned revision, our patches on it, and its staged copy.
 
-The engine is a private project shared with us (« mstan shared his private Saturn work with us » is all that is said in public). Its
-checkout lives outside every repository of ours; nothing of it is copied into this repository. A conversion uses a staged copy:
+The engine is saturnllr by mstan, cloned at the pin into `.deps` when a conversion needs it (`fetch`); none of its files is copied into
+this repository. A conversion uses a staged copy:
 
 * exported at the pinned commit with `git archive` (each submodule at the commit the tree records), so local edits in the checkout never
   reach a game;
@@ -25,8 +25,7 @@ from .paths import ROOT
 
 # The engine's commit our patches apply to (its title checkout pins the same).
 ENGINE_COMMIT = 'cc19d945637607b67f43f7e60037c39585daa534'
-# Where the private checkout is (this PC), unless RETRO_RECOMP_SATURN_ENGINE names another.
-DEFAULT_CHECKOUT = Path('C:/Projects/upstream-private/SonicRRecomp/saturnllr')
+ENGINE_URL = 'https://github.com/mstan/saturnllr.git'
 PATCHES = ROOT / 'native' / 'saturn_machine' / 'patches'
 # (patch file, the folder of the staged tree it applies to)
 SERIES = (('engine.patch', ''), ('sh2-core.patch', 'external/sh2-recomp-core'))
@@ -131,7 +130,25 @@ class EngineError(RuntimeError):
 
 
 def checkout() -> Path:
-    return Path(os.environ.get('RETRO_RECOMP_SATURN_ENGINE') or DEFAULT_CHECKOUT)
+    """The engine's checkout: `.deps/saturnllr`, or the one RETRO_RECOMP_SATURN_ENGINE names (used as it is, never fetched)."""
+    return Path(os.environ.get('RETRO_RECOMP_SATURN_ENGINE') or ROOT / '.deps' / 'saturnllr')
+
+
+def fetch(emit=print) -> Path:
+    """The checkout at the pin, cloned or moved to it with its submodules; an override is taken as it is."""
+    path = checkout()
+    if os.environ.get('RETRO_RECOMP_SATURN_ENGINE'):
+        return path
+    from .core import follow_pin, run, serialized_setup
+
+    def get():
+        (ROOT / '.deps').mkdir(exist_ok=True)
+        log = ROOT / '.deps' / 'setup.log'
+        follow_pin(path, ENGINE_URL, ENGINE_COMMIT, log, emit)
+        run(['git', '-C', path, 'submodule', 'update', '--init', '--recursive'], log=log)
+
+    serialized_setup(get)()
+    return path
 
 
 def identity(patches: Path = PATCHES, *, commit: str = ENGINE_COMMIT, series=SERIES, adaptations=ADAPTATIONS) -> str:
@@ -184,7 +201,7 @@ def stage(cache: Path, source: Path | None = None, patches: Path = PATCHES, *, c
     target = cache / f'saturn-engine-{key[:16]}'
     if (target / MARKER).is_file() and (target / MARKER).read_text(encoding='ascii').strip() == key:
         return target
-    source = source or checkout()
+    source = source or fetch()
     if not (source / '.git').exists():
         raise EngineError(f'The Sega Saturn engine checkout is not at {source} (RETRO_RECOMP_SATURN_ENGINE names another).')
     work = cache / f'saturn-engine-{key[:16]}.partial'

@@ -30,8 +30,16 @@ def game_of(found) -> dict:
     return sys32_catalogue.by_set()[found.set_name]
 
 
+# The input ports (MAME's INPUT_PORTS names) whose sticks on the converter are guns. MAME tells a gun by its PORT_CROSSHAIR, which the catalogue
+# does not keep, and Air Rescue's flight stick (`arescue`, refused: two linked boards) is an ad_stick too: reviewed data, pinned by
+# tests/test_sys32_machine.py against every set of the catalogue that has a stick.
+GUN_INPUTS = ('alien3', 'jpark')
+
+
 def guns(game: dict) -> int:
-    """Jurassic Park and Alien 3 have a gun a player on the converter's sticks."""
+    """Jurassic Park and Alien 3 have a gun a player on the converter's sticks; any other stick is no gun."""
+    if game['input'] not in GUN_INPUTS:
+        return 0
     return len({player for port in CONVERTER for _, name, player in game['inputs'].get(port, {}).get('inputs', ()) if name.startswith('ad_stick')})
 
 

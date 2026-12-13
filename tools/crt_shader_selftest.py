@@ -74,7 +74,7 @@ def probe_run(exe: Path, box: Path, driver: str, look: int, stage1: bool = False
               flicker: bool = False, scale: int = 1, crt_picture: int = 0) -> tuple[dict | None, str]:
     shutil.rmtree(box / 'datas', ignore_errors=True)
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_RENDER_DRIVER=driver, RETRORECOMP_HOST_TEST_FRAMES='1000',
-               SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
+               SDL_RENDER_VSYNC='0', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     env.pop('SDL_VIDEODRIVER', None)
     for name in ('RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_HOST_TEST_CRT_PASS', 'CRT_PROBE_FLICKER', 'CRT_PROBE_SCALE'):
         env.pop(name, None)
@@ -229,13 +229,16 @@ def run_checks(project: Path | None = None) -> dict:
                     stage1_blocks.setdefault(f'{name} {style}', {})[driver] = run_['block']
             style_checks(f'{driver} stage 1 {name}', runs, plain)
         lcd = {}
-        for lcd_style, name in ((0, 'lcd real'), (1, 'lcd grid')):
+        for lcd_style, name in ((0, 'lcd real'), (1, 'lcd grid'), (2, 'lcd soft')):
             run_, log = probe_run(exe, box, driver, 6, stage1=True, lcd_style=lcd_style)
             if look_checks(f'{driver} stage 1 {name}', run_, plain, 0.6, False):
                 lcd[name] = run_
                 stage1_blocks.setdefault(name, {})[driver] = run_['block']
-        if len(lcd) == 2:
+        if len(lcd) == 3:
             check(lcd['lcd real']['block'] != lcd['lcd grid']['block'], f'{driver} stage 1: the real screen is not the grid')
+            # the soft screen (7 December 2026): its own picture, neither the real screen nor the grid
+            check(lcd['lcd soft']['block'] not in (lcd['lcd real']['block'], lcd['lcd grid']['block']),
+                  f'{driver} stage 1: the soft screen is its own picture')
         # the slow response: a black frame after a lit one keeps some of it on the real screen, none on the grid
         real, _ = probe_run(exe, box, driver, 6, stage1=True, lcd_style=0, flicker=True)
         grid, _ = probe_run(exe, box, driver, 6, stage1=True, lcd_style=1, flicker=True)

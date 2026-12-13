@@ -106,11 +106,23 @@ class Cps2Profile(SystemProfile):
         from ..cover_sources import catalogue_sets
         return catalogue_sets(FAMILY.catalogue.games(), path)
 
+    def patched_set_name(self, path: Path, members) -> str | None:
+        # A patched ZIP is named after the one set the patches completed, or refused (capcom_sets.patched_set_name). CPS-2 hacks
+        # are made on decrypted Phoenix sets; a patched encrypted program forms no catalogued set, so it is refused.
+        from ..cps2 import FAMILY
+        from ..capcom_sets import patched_set_name
+        return patched_set_name(FAMILY, path, members)
+
     def convert(self, path: Path, **options) -> Path:
         from ..cps1_conversion import convert
         return convert(path, family='cps2', **options)
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
+        # The set's own catalogue record: a set added to the catalogue moves no other set (catalogue_record).
+        from .. import cps2_catalogue
+        from ..catalogue_record import request_record
+        from ..cps2 import identify_set
+        request_record(settings, cps2_catalogue, identify_set, item.path)
         # every CPS-2 set depends on the DSP ROM it was converted with
         from .. import cps1_qsound
         try:

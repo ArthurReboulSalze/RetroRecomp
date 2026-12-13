@@ -13,6 +13,8 @@
  *   4. run the same M frames with the same events: every digest equals T;
  *   5. a save over a buffer of other bytes is byte for byte the save into a clean one;
  *   6. with --writes: sectors the game wrote (the session's table) are saved, more are written, the load brings the table back (its count and its digest).
+ *   7. with --export FILE (after step 2) the snapshot and the timeline go to a file, and the process ends; with --import FILE another process, which has run no frame, loads that snapshot
+ *      (what a player let in to a running match does: session ABI 11) and runs the same frames: every digest must equal the exporting process's timeline.
  * One JSON line on stdout: "ok" and the numbers (the size of a snapshot, the digests, what failed). The events are applied before the frame they name (the first frame is 0), also
  * after a load (the frame numbers are the machine's own: the frame a snapshot was taken before). */
 #include <stdio.h>
@@ -110,8 +112,34 @@ static void expect(int condition, const char *what) {
     if (strlen(failed) + strlen(what) + 3 < sizeof failed) { if (failed[0]) strcat(failed, "; "); strcat(failed, what); }
 }
 
+/* Another process: the session is open and has run no frame; it loads what the exporting process saved, then runs the same frames, and each digest must be the exporting process's. */
+static int import_run(RrStSession *session, const char *path, size_t bound, unsigned save_at, unsigned span) {
+    FILE *in = fopen(path, "rb");
+    uint32_t head[2];
+    uint8_t *image;
+    uint64_t d0, timeline[MAX_SPAN + 1], digest;
+    unsigned n, diverged_at = 0;
+    if (!in || fread(head, 4, 2, in) != 2 || head[0] > bound || head[1] != span) { fprintf(stderr, "cannot read the export\n"); return 2; }
+    image = (uint8_t *)malloc(head[0]);
+    if (!image || fread(image, 1, head[0], in) != head[0] || fread(&d0, 8, 1, in) != 1 || fread(timeline, 8, (size_t)span + 1, in) != (size_t)span + 1) { fprintf(stderr, "cannot read the export\n"); return 2; }
+    fclose(in);
+    expect(rr_st_snapshot_load(session, image, head[0]) == 1, "the exported snapshot was refused by another process");
+    digest = rr_st_snapshot_digest(session);
+    expect(digest == d0, "the digest after the load in another process is not the exporting process's");
+    for (n = 0; n < span; ++n) {
+        digest = rr_st_snapshot_digest(session);
+        if (digest != timeline[n] && !diverged_at) diverged_at = n + 1;
+        if (run_frame(session, save_at + n)) { fprintf(stderr, "frame failed: %s\n", rr_st_error(session)); return 2; }
+    }
+    digest = rr_st_snapshot_digest(session);
+    expect(!diverged_at && digest == timeline[span], "the frames run after the load in another process give other digests");
+    printf("{\"ok\":%s,\"failures\":%d,\"failed\":\"%s\",\"imported\":true,\"diverged_at\":%u,\"span\":%u,\"save_at\":%u}\n", failures ? "false" : "true", failures, failed, diverged_at, span, save_at);
+    free(image);
+    return failures ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
-    const char *tos_path = NULL, *disk_path = NULL, *events_path = NULL, *machine = "st";
+    const char *tos_path = NULL, *disk_path = NULL, *events_path = NULL, *machine = "st", *export_path = NULL, *import_path = NULL;
     unsigned frames = 200, save_at = 60, span = 40, ram_kb = 1024, frame, n;
     int i, writes_check = 0;
     uint32_t tos_size = 0, disk_size = 0;
@@ -134,6 +162,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--span") && i + 1 < argc) span = (unsigned)strtoul(argv[++i], NULL, 10);
         else if (!strcmp(argv[i], "--machine") && i + 1 < argc) machine = argv[++i];
         else if (!strcmp(argv[i], "--writes")) writes_check = 1;
+        else if (!strcmp(argv[i], "--export") && i + 1 < argc) export_path = argv[++i];
+        else if (!strcmp(argv[i], "--import") && i + 1 < argc) import_path = argv[++i];
         else { fprintf(stderr, "unknown argument %s\n", argv[i]); return 2; }
     }
     if (!tos_path || span > MAX_SPAN || save_at + span > frames + MAX_SPAN) { fprintf(stderr, "usage: atarist_snapshot_checks --tos tos.bin [--disk image.st] [--events file] --frames N --save-at S --span M [--writes]\n"); return 2; }
@@ -191,6 +221,15 @@ int main(int argc, char **argv) {
     }
     timeline[span] = rr_st_snapshot_digest(session);
     expect(timeline[span] != d0 || span == 0, "the run did not change the machine (the check proves nothing)");
+    if (export_path) {
+        FILE *out = fopen(export_path, "wb");
+        uint32_t head[2];
+        head[0] = (uint32_t)size_a; head[1] = span;
+        if (!out || fwrite(head, 4, 2, out) != 2 || fwrite(a, 1, size_a, out) != size_a || fwrite(&d0, 8, 1, out) != 1 || fwrite(timeline, 8, span + 1, out) != (size_t)span + 1) { fprintf(stderr, "cannot write the export\n"); return 2; }
+        fclose(out);
+        printf("{\"ok\":%s,\"exported\":true,\"snapshot_bytes\":%llu,\"bound\":%llu,\"d0\":\"%016llx\"}\n", failures ? "false" : "true", (unsigned long long)size_a, (unsigned long long)bound, (unsigned long long)d0);
+        return failures ? 1 : 0;
+    }
 
     /* the load is complete at once: the digest, and a save right after it, before any frame */
     expect(rr_st_snapshot_load(session, a, size_a) == 1, "the load of a snapshot was refused");

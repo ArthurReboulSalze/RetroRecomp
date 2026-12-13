@@ -6,7 +6,10 @@
  *
  * In a session the game opens no socket and decides nothing. Once per frame it reports its local pad (LOCAL) and executes the
  * worker's commands: run a frame with the given port words (live, or silent: no picture, no sound), save or load a snapshot of
- * its own ring (memory only, never sent), give a digest, pause, show a notice, stop. Snapshots never leave the process.
+ * its own ring (memory only), give a digest, pause, show a notice, stop. Since session ABI 11 one snapshot may leave the process:
+ * the host's EXPORT hands its state (the snapshot, or the machine's image_* when it has them) to a player let in late, so that state
+ * holds no host pointer and nothing tied to its process, and a loader takes it as untrusted input (it range-checks before the
+ * image replaces the machine; the kit checked the header and the checksum first).
  *
  * Messages, both ways: u16 type, u16 payload length, payload (little-endian, at most RRHK_SESSION_MAX_PAYLOAD bytes). A message
  * that breaks these rules stops the session ("connection to Retro-Recomp lost"); the game never blocks on the pipe.
@@ -19,7 +22,7 @@
 #include <stdint.h>
 
 /* Raised whenever a message, a field or the meaning of one changes. The lobby also compares the host stamp. */
-#define RRHK_SESSION_ABI 10          /* 2: restart for everyone (RRHK_SYS_RESTART, RRHK_RUN_RESET); 3: the chat (CHAT_OUT, CHAT_SHOW,
+#define RRHK_SESSION_ABI 11          /* 2: restart for everyone (RRHK_SYS_RESTART, RRHK_RUN_RESET); 3: the chat (CHAT_OUT, CHAT_SHOW,
                                      * the turn notices, NOTICE_CHAT_SLOW); 4: the host's quick save and load for everyone
                                      * (RRHK_SYS_STATE_*, RRHK_RUN_STATE_*); 5: a driven machine with snapshots takes silent
                                      * RUNs (its guest runs the frame; rollback for every machine); 6: HELLO carries the game's
@@ -32,12 +35,22 @@
                                      * controls from the game (RRHK_SYS_PASS, RRHK_SYS_SHARE_*) and who holds them (TURNS); the
                                      * link cable of the handhelds (RRHK_CAP_LINK, RRHK_SETUP_LINK: every PC runs every linked
                                      * console, the pads alone travel); 10: the light guns and the mice travel (HELLO's pointer
-                                     * port, LOCAL's and RUN's pointers: RRHK_CAP_POINTER, RRHK_RUN_POINTER) */
+                                     * port, LOCAL's and RUN's pointers: RRHK_CAP_POINTER, RRHK_RUN_POINTER); 11: joining a
+                                     * match that runs and watching one (EXPORT, STATE_OUT, STATE_IN, RRHK_SETUP_LATE,
+                                     * RRHK_SETUP_WATCH, RRHK_NOTICE_SEAT) */
 #define RRHK_SESSION_MAX_PAYLOAD 4096
 #define RRHK_SESSION_MAX_RING 64
 #define RRHK_SESSION_MAX_OPTIONS 1024
 #define RRHK_SESSION_MAX_SAVE (2u * 1024u * 1024u)   /* the largest save image a game gives or takes */
-#define RRHK_SESSION_SAVE_CHUNK 4000                 /* the data of one SAVE_OUT / SAVE_IN */
+#define RRHK_SESSION_SAVE_CHUNK 4000                 /* the data of one SAVE_OUT / SAVE_IN / STATE_OUT / STATE_IN */
+/* A state sent to a player who joins a match that runs (session ABI 11): the kit's header, then the machine's snapshot.
+ *   "RRS1", u16 ABI, u16 header length, u32 frame, u32 snap_bound, u32 snapshot length, u64 match token, u32 FNV-1a of the
+ *   snapshot, u8 name length, the machine's name (HELLO's).
+ * The joining game checks every field against its own (ABI, name, snap_bound, a length within it, the token its worker gave in
+ * SETUP, the checksum) before the machine sees a byte: an image that came over the network is untrusted input. */
+#define RRHK_SESSION_MAX_STATE (16u * 1024u * 1024u)
+#define RRHK_STATE_MAGIC "RRS1"
+#define RRHK_STATE_HEADER 33u                        /* without the name */
 #define RRHK_SESSION_ENV "RETRORECOMP_NETPLAY_PIPE"
 /* The clock every seat's machine runs on in a session (RrhkMachine.session_begin): 1 January 2000, 00:00 UTC, so that two PCs
  * whose clocks differ start alike. A clock the host gives would be a change of SETUP (a new ABI). */
@@ -65,6 +78,8 @@ enum {
                               * RRHK_CHAT_MAX_TEXT bytes for free text, none with a phrase. The host stamps the name. */
     RRHK_MSG_SAVE_OUT = 8,   /* u32 offset, data (at most RRHK_SESSION_SAVE_CHUNK): the game's save image right after HELLO, in
                               * order, as much as HELLO said; the host's is what every seat plays on */
+    RRHK_MSG_STATE_OUT = 10, /* the host only, right after an EXPORT: u32 total, u32 offset, data (at most
+                              * RRHK_SESSION_SAVE_CHUNK): the state image, in order (session ABI 11) */
     RRHK_MSG_RELAUNCH = 9,   /* the host only: u16 length, its run-changing options now ("key=value" lines, at most
                               * RRHK_SESSION_MAX_OPTIONS bytes). The host changed one in the match: it runs no more frame and
                               * the worker starts the match again for everyone with these options (STOP_RELAUNCH first). */
@@ -88,6 +103,11 @@ enum {
     RRHK_MSG_SAVE_IN = 42,   /* before SETUP, a guest: u32 total, u32 offset, data (at most RRHK_SESSION_SAVE_CHUNK): the host's
                               * save image, which the game plays on in memory for this match (RrhkMachine.session_save_put)
                               * and never writes; total 0: no save */
+    RRHK_MSG_EXPORT = 44,    /* the host only (session ABI 11): u32 frame, u64 match token: send the state before `frame` in
+                              * STATE_OUT (the state now when `frame` is the next frame to run, else the ring's snapshot of
+                              * it); none: REFUSED_SNAPSHOT */
+    RRHK_MSG_STATE_IN = 45,  /* before SETUP, a player who joins late (session ABI 11): u32 total, u32 offset, data (at most
+                              * RRHK_SESSION_SAVE_CHUNK): the state image its SETUP (RRHK_SETUP_LATE) starts from */
     RRHK_MSG_TURNS = 43,     /* who plays the shared controls, at the match's start and at every change: u8 sharing
                               * (RRHK_SHARING_*), u8 holder seat (0xff: none, not in turns), u8 seats, then per seat u8 length
                               * and its name (printable ASCII, at most RRHK_CHAT_MAX_NAME) */
@@ -99,8 +119,11 @@ enum { RRHK_CAP_SNAPSHOT = 1, RRHK_CAP_DIGEST = 2, RRHK_CAP_POINTER = 4, RRHK_CA
        RRHK_CAP_GUN_PAD = 128 };        /* a one-gun game still reads port 2's pad beside the gun (pointer_keeps_player2): the
                                          * « gun and pad » mode can play; without it seat 2 would have nothing (session ABI 10) */
 enum { RRHK_SETUP_GUEST = 1,            /* a guest never writes its cartridge save */
-       RRHK_SETUP_LINK = 2 };           /* a link session: one console per seat (the ports), all run on every PC, this PC shows
+       RRHK_SETUP_LINK = 2,             /* a link session: one console per seat (the ports), all run on every PC, this PC shows
                                          * and hears its seat's (rrhk_session_link, rrhk_session_seat) */
+       RRHK_SETUP_LATE = 4,             /* session ABI 11: the game starts from the STATE_IN image, not from power-on; SETUP then
+                                         * carries a u64 match token after the options, which the image must name */
+       RRHK_SETUP_WATCH = 8 };          /* session ABI 11: a spectator: its LOCALs count for nothing, it plays no port */
 enum { RRHK_RUN_SILENT = 1,            /* re-simulation: no picture, no sound, no side effects (a driven machine's guest runs it
                                       * and ends it at its next rrhk_frame_done) */
        RRHK_RUN_RESET = 2,             /* the machine restarts before this frame runs (live or silent): the host asked it */
@@ -137,7 +160,9 @@ enum { RRHK_EXIT_CLOSED = 1, RRHK_EXIT_LOST = 2, RRHK_EXIT_STOPPED = 3, RRHK_EXI
 enum { RRHK_NOTICE_WAITING = 1, RRHK_NOTICE_RESUMED = 2, RRHK_NOTICE_LEFT = 3,
        RRHK_NOTICE_TURN = 4,            /* shared controls taken in turns: the argument's player has them now */
        RRHK_NOTICE_YOUR_TURN = 5,       /* the same, and it is this player (no argument) */
-       RRHK_NOTICE_CHAT_SLOW = 6 };     /* a CHAT_OUT was refused: too many lines (no argument) */
+       RRHK_NOTICE_CHAT_SLOW = 6,       /* a CHAT_OUT was refused: too many lines (no argument) */
+       RRHK_NOTICE_SEAT = 7 };          /* session ABI 11: this PC plays now (a spectator invited); the argument is the port's
+                                         * number, 1 to 4, as text */
 /* The in-game chat: a line is at most 80 characters, a name 16 (the converter transliterates both to ASCII). A phrase is sent
  * as its number, so that every player reads it in the language of their own game. */
 #define RRHK_CHAT_MAX_TEXT 80
@@ -146,6 +171,8 @@ enum { RRHK_PHRASE_GG = 1, RRHK_PHRASE_READY = 2, RRHK_PHRASE_AGAIN = 3, RRHK_PH
        RRHK_PHRASE_THANKS = 6, RRHK_PHRASE_COUNT = 6 };
 enum { RRHK_STOP_HOST_CLOSED = 1, RRHK_STOP_DESYNC = 2, RRHK_STOP_ENDED = 3,
        RRHK_STOP_BOOT_MISMATCH = 4,     /* this game does not start from the host's state: the launch is refused */
-       RRHK_STOP_RELAUNCH = 5 };        /* the host changed an option: the match starts again (no save written back) */
+       RRHK_STOP_RELAUNCH = 5,          /* the host changed an option: the match starts again (no save written back) */
+       RRHK_STOP_RESTART = 6 };         /* session ABI 11: the host's restart after a late join, on a machine whose restart goes back
+                                         * to a snapshot of its own first frame: the match starts again for everyone */
 
 #endif

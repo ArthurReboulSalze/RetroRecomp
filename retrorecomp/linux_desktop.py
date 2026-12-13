@@ -10,14 +10,13 @@ from pathlib import Path
 import platform
 import re
 import tempfile
-import sys
 
-from .paths import ASSETS
+from .paths import ASSETS, program
 
 
 def publish_converter_launcher(executable: Path | None = None) -> Path:
     """Install a local, relocatable-on-request desktop entry beside the converter."""
-    executable = (executable or Path(sys.executable)).resolve()
+    executable = (executable or program()).resolve()
     folder = executable.parent
     icon = folder/'datas/launchers/Retro-Recomp.png'
     launcher = folder/'Retro-Recomp.desktop'

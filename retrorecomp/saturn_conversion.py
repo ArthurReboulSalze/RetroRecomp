@@ -1,4 +1,4 @@
-"""Sega Saturn conversion (private branch, in development).
+"""Sega Saturn conversion (in development).
 
 A disc and the player's own BIOS become a game: the title written from the disc (`saturn_title`), the staged engine (`saturn_engine`), the
 engine's own title build with our tools and our player shell (`saturn_build`). The engine runs both SH-2 from native code where its build
@@ -173,7 +173,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
                  'carried': 'a copy beside the game, in its data folder (datas/saturn/<disc>/disc)'},
         'firmware': {'bios': {'name': bios_name, 'sha256': bios_sha, 'carried': 'the player\'s own file, copied beside the game in its data '
                                                                                'folder; never shipped by Retro-Recomp'}},
-        'compiler': {'engine': 'a private whole-machine Saturn engine shared with us by its author (licences in the game\'s notices)',
+        'compiler': {'engine': 'saturnllr, a whole-machine Saturn engine by mstan (licences in the game\'s notices)',
                      'engine_identity': saturn_engine.identity(), 'native_cpu': 'both SH-2 from native functions the engine\'s build '
                      'generated from a preparation run; the sound 68000 from a guarded catalog of the sound driver\'s span'},
         'saturn_checks': {'passes': len(history), 'pass_history': history, 'declared_entries': {module['symbol']: len(module['roots'])

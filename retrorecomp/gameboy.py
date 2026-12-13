@@ -18,6 +18,7 @@ from .conversion_common import (check_run_budget, convert_single, export_identit
                                 resolve_scan_level)
 from .core import ConversionError, dependencies, executable_name, run, serialized_setup, slug
 from .gameboy_runtime import adapt_generated_project
+from .gameboy_pgo import install_profile
 from .gameboy_build import preserve_unchanged_sources, share_native_bodies, compact_generated_dispatch
 from .gameboy_boundary import adapt_bank_boundaries
 from .gameboy_cartridge import cartridge_memory, cartridge_record, device_entries
@@ -479,10 +480,14 @@ def convert_game_boy(rom_path: Path, *, title: str | None = None, output: Path |
         stage_seconds['translation'] += time.perf_counter() - stage_started
         stage_started = time.perf_counter()
         with timings.phase('compile'):
+            profile_used, profile_reason = install_profile(project, variant.model)
+            if profile_reason:      # empty when the measure does not exist for this compiler
+                emit(f"Game Boy runtime profile: {profile_reason}.")
             run([cmake, "-S", project, "-B", project / "build", "-G", generator, *cmake_target_args(),
                  "-DGBRECOMP_GENERATED_OPT_LEVEL=2",
                  f"-DGBRECOMP_GENERATED_COMPILE_JOBS={compile_jobs}",
-                 f"-DCMAKE_PREFIX_PATH={sdl.as_posix()}"],
+                 f"-DCMAKE_PREFIX_PATH={sdl.as_posix()}",
+                 f"-DRR_GB_PGO={'ON' if profile_used else 'OFF'}"],
                 log=project / "build.log", timeout=600)
             run([cmake, "--build", project / "build", "--config", "Release", "--parallel", str(compile_jobs)],
                 log=project / "build.log", timeout=1800)
@@ -620,6 +625,7 @@ def convert_game_boy(rom_path: Path, *, title: str | None = None, output: Path |
             "input_before_cpu_slice": True, "live_joyp_refresh_interval_us": 1000,
             "generated_optimization_level": 2, "physical_latency_measured": False},
         "build_executable": str(executable), "executable": executable.name, "toolchain": toolchain_description(),
+        "runtime_profile": {"applied": profile_used, "reason": profile_reason},
         "build_directory": str(project),
         "stage_seconds": {key: round(value, 6) for key, value in stage_seconds.items()},
         "conversion_wall_seconds": round(time.perf_counter() - started, 6)}

@@ -306,8 +306,8 @@ def installer_base_path() -> Path:
     """The installer's copy of the base: beside the executable, or, from the
     source tree, at the repository root."""
     import sys
-    from .paths import ROOT
-    folder = Path(sys.executable).resolve().parent if getattr(sys, 'frozen', False) else ROOT
+    from .paths import ROOT, program
+    folder = program().resolve().parent if getattr(sys, 'frozen', False) else ROOT
     return folder / INSTALLER_BASE
 
 

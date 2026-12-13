@@ -375,26 +375,6 @@ class KeptBaseTests(BaseHarness):
 
     # --- The room, what the window and the command line say ------------------------------------------------------------------------
 
-    def test_the_room_is_asked_before_the_download_and_both_figures_are_said_in_every_language(self):
-        from retrorecomp import gui, shared_batch
-        from retrorecomp.i18n import tr
-        from retrorecomp.languages import LANGUAGES
-        usage = collections.namedtuple('usage', 'total used free')
-        with patch('shutil.disk_usage', return_value=usage(10, 0, 5 * 1048576)):
-            result = online.update_base()
-            caught = online.sync_base([KEY])['error']
-        self.assertEqual((result['error'], result['source'], result['downloaded_bytes']), ('room', None, 0))
-        self.assertEqual(result['free_bytes'], 5 * 1048576)
-        self.assertEqual(result['needed_bytes'], len(self.blob(3)) + kx.BASE_DISK_MARGIN)
-        self.assertEqual([name for name in self.gets() if name != 'base3'], [], 'nothing was downloaded')
-        owner = gui.Application.__new__(gui.Application)
-        for code in LANGUAGES:
-            owner.language = code
-            sentence = tr('base_error_room', code, needed='256.0 MiB', free='5.0 MiB')
-            self.assertIn('256.0 MiB', sentence)
-            self.assertIn('5.0 MiB', sentence)
-            self.assertEqual(owner.base_update_line(result), tr('base_update_failed', code, error=sentence))
-            self.assertEqual(shared_batch.base_problem(caught, lambda key, **values: tr(key, code, **values)), sentence)
 
     def test_the_facts_of_the_store(self):
         self.assertEqual(kx.base_facts(), {'version': None, 'store': None, 'files': 0, 'bytes': 0, 'copy_version': None})

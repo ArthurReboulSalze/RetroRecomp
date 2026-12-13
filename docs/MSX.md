@@ -315,3 +315,45 @@ the first conversion of each game learns its paths, counted in that pass, none a
 reference (the same Z80 interpreter on the same machine model), not real hardware. Hardware fidelity: not validated (the V9958, the PSG, the
 YM2413 and the disk controller are C models; openMSX comparisons of the scroll and of MSX-MUSIC's levels, above). Gameplay: bounded pad
 routes, not full games. Physical latency: not measured. The `msx2plus` column of [QUALIFICATION.md](QUALIFICATION.md) has the letters and their evidence.
+
+### Konami's Sound Cartridge, for SD Snatcher (7 December 2026, branch `spec/msx-scc-plus`)
+
+**Why:** Konami's SD Snatcher (1990, three disks and a save disk) looks for the **Sound Cartridge** (the SCC+, "SCC-I": the Konami 052539 sound chip and 64 KB
+of RAM, no ROM) before it shows its title: without it the game stops on "INSERT SOUND CARTRIDGE". It then loads its own programs and data into the
+cartridge's RAM and plays its music on the SCC+'s five voices, each with a wave of its own. (Issue 14 of the project's tracker.)
+
+**What is modelled** (`native/msx_machine/msx_cart.c`, our own C, MIT; the register behaviour was read from the public descriptions of the cartridge and settled on
+what SD Snatcher itself does, never copied from an emulator): the cartridge sits in slot 1 of a disk game, in place of the empty cartridge of its
+BIOS source. Four banks of 8 KB at 4000h-BFFFh, selected by writes to 5000h-57FFh, 7000h-77FFh, 9000h-97FFh and B000h-B7FFh (the 128 KB space of 16 areas, the low four bits
+of the value); a mode register, write-only, at BFFEh and BFFFh: bit 5 SCC+ mode (otherwise SCC mode), bit 4 RAM mode (the whole memory is writable), bits 0-2 let bank 1, 2 or 3 be written (bit 2 only with bit 5). The register of a bank that is writable stops answering: its write is data and the bank keeps the area it showed. In bank-select mode the memory reads like a
+ROM: a write reaches the RAM only in a bank the mode makes writable, and then it is the RAM that is written, not the sound chip. The SCC window is 9800h-9FDFh
+when bank 3 holds a value ending in 3Fh; the SCC+ window is B800h-BFDFh when bank 4's bit 7 is set (five waves of 32 bytes, the periods at B8A0h, the volumes at B8AAh, the
+switches at B8AFh, the test register at B8C0h). In SCC mode a write to the fourth voice's wave also fills the fifth's, as on the real chip. The mixing levels are
+stated, not validated.
+
+**Two layouts:** the RAM is where the bank value says. Snatcher's layout has it at the bank values 0-7, SD Snatcher's at 8-15 (before the game writes anything,
+the banks show nothing after a reset). SD Snatcher's detection loop tries the values 8 to 15 in turn (mode 20h, bank 3 = k, mode 3Fh, k written at 9000h-9003h,
+mode 20h again); under the wrong layout the game says "INSERT SOUND CARTRIDGE" (seen on the reference), under the right one it goes on to its Konami
+logo and its title. Later it alternates modes 20h and 3Fh every frame to stream data into the RAM.
+
+**Which game gets it:** none by default. A reviewed table (`msx_rom.SOUND_CARTRIDGE`) lists the **first disk's SHA-256** of the Japanese and of the English set
+of SD Snatcher, and of Project Melancholia's English translation v0.92 as its player reported its disk 1 (issue 14; that set was not run here) (numbers about a file, no disk byte); **Options > MSX2+ > Konami Sound Cartridge** (`--msx2plus-soundcart auto|none|snatcher|sd-snatcher`) overrides it. The
+option exists for the MSX2+ only, which is where disk games are (an MSX1 or MSX2 disk game goes to the MSX2+). The report lists the cartridge under
+`hardware_devices`; code run from its RAM is learned and translated with byte guards like any RAM code, and what the routes did not reach is the counted
+interpreter fallback, shown per game as always. Quick states are `msx-state-8`: the mode, the banks and the 64 KB are in the state.
+
+**Disk sets:** the Japanese set is `Disk 1 of 3`, `Disk 2 of 3`, `Disk 3 of 3` and a `Save Disk`; the English set's second disk is a hacked dump
+(`[h Thevma][SCC]`, for the plain SCC) beside two `[SCC+]` disks. The automatic grouping of disks (`rom_sources.disk_sets`) keys on the title and the dump flags: it
+groups the Japanese set into its three disks (the save disk stays a separate file), but it cannot group the English one (it lists the `[SCC+]` disks 1 and 3 as an
+incomplete set and leaves disk 2 alone). For the English set, and to keep the save disk in the game's drive list, give the converter an M3U of your own that names the
+disks in order, the save disk last: the converted games delivered with this change were made so. Disk 1 boots from a plain `.dsk`; the bad-sector protection of
+the original disk is not triggered by these dumps.
+
+**Proof, and its limits.** Hardware (`native/msx_machine/msx_hardware_checks.c`, 60 added checks, authored Z80 writes to the registers): the layouts, the ROM-like reads,
+the bank registers, the mode bits, the two windows, the five waves, the sound steps. Against **the reference interpreter** (the three programs compared as for every game): on
+the extended level, attract 7,000 frames, play 7,000 and a long route of 18,000, **0 interpreted instructions**, each route equal to a fresh reference field by field and frame by
+frame and to the compressed file (both sets). A 12,000-frame run of the reference, with the cartridge's register writes traced, against the delivered game: every frame's row (CPU,
+RAM, picture, sound) equal. Played with no input, both games go through the Konami logo, the title, the "First Contact" text, the skull, "SD SNATCHER" and the city scene of the
+intro, in Japanese or in English. **Against openMSX 22.0** (a private comparison emulator, run headless as a separate program and read as a black box; the Windows release zip, SHA-256 7168fe87…f7c9): our own Z80 test program (authored for this, no ROM byte of anyone's) runs from a 32 KB cartridge in slot 1, switches pages 1 and 2 to the Sound Cartridge in slot 2 and replays a table of writes and reads of 4000h-BFFFh, then page 3 is dumped on both machines (C-BIOS 0.29a, the cartridge's power-on RAM set to FFh on ours, as openMSX's). Every mode value 00h-FFh, for each of the two layouts, with the four banks on their own areas: which banks take a write and which bank registers answer, 256 modes each. The first run found one difference: openMSX stops the register of **each bank that is writable**, not only with bit 4 (104 of 256 modes differed); ours was changed to that and the 256 modes now agree in both layouts. Sixteen seeded random sequences (about 2,000 operations each, banks, modes, writes and reads anywhere, in each layout): 4,783 reads of the memory, **0 differences**. Reads inside the sound chip's windows (9800h-9FDFh, B800h-BFDFh): 296 of 6,285 differ, always a waveform byte read back; a plain write and read-back of a wave (even with the channel playing) agrees, the cause of the rest was not isolated, and the test and deformation registers are never written by this test. The sound itself (the mixing, the periods, the volumes) was not compared with openMSX. **Not done:** no comparison with a real cartridge; the English disk 2 was not reached by the routes (it needs a played game; its cartridge accesses sit in compressed data, so they
+could not be read from the disk), so it is **not shown** that the hack works with this model; the SCC+ sound itself was not listened to against a real machine. Native code, CPU
+agreement: as above. CPU fidelity, hardware fidelity, gameplay and physical latency: not claimed.

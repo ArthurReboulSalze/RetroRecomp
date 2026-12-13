@@ -222,15 +222,32 @@ tile and the empty or visible sprite slots of the deferred PPU run in registers,
 (`native/nes_ppu_lazy.inc`), and the usual CPU cycle takes a short path (`nes_machine.py`). The notes and their limits
 are in [UPGRADES.md](UPGRADES.md); no speed figure is claimed here.
 
+**MMC3 on the deferred clock (next release).** Mapper 4 now defers its PPU dots like mappers 0, 1 and 2. Its scanline
+counter listens to the PPU's address line 12, so every pending dot keeps the CPU cycle it belongs to, and while the
+counter's interrupt is enabled the CPU is never let past the earliest cycle that could raise it
+(`native/nes_ppu_lazy.inc`). `--exact` keeps the tick by tick clock. The other boards that watch that line (118, 119 and
+the rest) are unchanged.
+
 ### The reference machine: `--exact`
 
 Every fast path of the machine can be put back to the engine's own code (rule 13 of the project's standards), so that a game has an
-oracle of its own and a fast path that misleads can be set aside for one game. Two ways, the same code in the end:
+oracle of its own and a fast path that misleads can be set aside for one game. Three ways, the same code in the end:
 
 - **At run time**, `Game.exe --exact` (set before the machine powers on; a headless run takes it like `--interp-only`). The deferred PPU clock
   (`rr_ppu_lazy`), the settled-dot path (`rr_ppu_can_steady`), the batched APU cycles (`rr_apu_horizon` is 0, so every cycle goes through
   `apu_cycle()`), the cached mix level and the MMC1 A12 shortcut give way to the engine's per-cycle code. The game starts and plays the
   same; it is slower, and no speed figure is kept for that mode.
+- **In the player's options**, the row **Precision mode** (F2, first of Optimisations; G10 and [D57](HOST_KIT.md#d57) of the host kit, added on 7 December
+  2026) is the same switch with the game running. A toggle applies at once and loses nothing: `rrhk_nes.c` saves the machine's in-process snapshot
+  (the one a rewind and a multiplayer rollback use; the pending PPU and APU cycles run first), flips `rr_nes_exact`, and loads the snapshot back,
+  which sets the machine up for the new mode (`rr_ppu_lazy_reset`, the batched APU cycles restart at zero). The game goes on from the same state:
+  no reset. A snapshot that cannot be made or is refused leaves the machine and the setting as they were. The choice is kept with the game's
+  settings (`[NES.Machine] precision_mode`); a game started with `--exact` stays exact whatever the setting says. The kit's value for a match (`precision(2)` and `precision(3)`, the host's) applies at once and is never kept. The F5 extra sprites are a row
+  of their own and stay as the player left them in both modes. In a multiplayer match no seat changes it (the shell's rule). In a reference
+  conversion (below) every shortcut is already absent, so the row changes nothing there.
+  `tools/nes_precision_selftest.py` proves the switch: the machine digest and the sound are the same, frame by frame, in a run that switches
+  in the middle (normal to exact to normal, exact to normal to exact, and at the very first frame) as in the runs that do not, and the deferred PPU
+  clock is off after a switch to exact; a mutant of the switch (the flag flips, the snapshot is not loaded back) is caught.
 - **At conversion time**, the environment variable `RETRO_RECOMP_NES_EXACT=1` converts the game on a machine built without any of them
   (`prepare_machine(..., fast_ppu=False, fast_audio=False, fast_mmc1=False, fast_apu=False)`, the oracle `tools/nes_ppu_selftest.py`
   already used), in its own project folder (`nes_..._exact`). It is a diagnostic build, never what a player is given.
@@ -461,11 +478,11 @@ same engine's internal CPU and bus; they do not certify physical hardware.
 | `python tools/nes_native_selftest.py` | All 256 opcodes of authored fixtures across CPU slots, mapper modes (default 0, 1, 2, 3, 4, 5, 7, 9, 11, 26, 66, 69, 71, 78: fourteen families), PAL and NTSC, flag/alignment variants, page crossings, boundary operands, wrapping PC, NMI and IRQ |
 | `python tools/nes_guarded_selftest.py` | Authored RAM guards and PPU-driven mapper fetch comparisons (mappers 0, 5, 69, 1, 153, 155): all 256 opcodes, changed operands, RAM mirrors, RAM/ROM and RAM/register boundaries, NMI/IRQ, OAM and DMC DMA, pending reset, changed-opcode rejection |
 | `python tools/nes_windows_selftest.py` | Lower-ROM selection, protected cartridge RAM (mappers 40, 69, 10, 19, 21, 22, 23, 25, 68, 73, 80, 207, 82, 85, 210, 552), bank boundaries, DMC/OAM DMA, pending IRQ/NMI/reset; altered ROM fetches must keep visible fallback and must not pollute upper-address ROM seeds |
-| `python tools/nes_ppu_selftest.py` | Optimized PPU and APU clocks against the original staged path on authored activity: four configurations (NTSC and PAL, each with and without the Zapper; the PAL one without it runs the deferred clock), then modes for the APU alone over long runs (`apu`), sprites on every line (`sprites`) and which boards run the deferred clock (`engaged`); the CPU's interrupt state, and four vblanks from each alignment (where the NMI is sampled), mappers 0, 1, 2, 4, 5, 69, 85 and 153, 2,800 checkpoints each, plus the extra-sprite check; hidden PPU fields, framebuffer, bus/memory state and PCM |
+| `python tools/nes_ppu_selftest.py` | Optimized PPU and APU clocks against the original staged path on authored activity: four configurations (NTSC and PAL, each with and without the Zapper; the PAL one without it runs the deferred clock), then modes for the APU alone over long runs (`apu`), sprites on every line (`sprites`) and which boards run the deferred clock (`engaged`); the CPU's interrupt state, and four vblanks from each alignment (where the NMI is sampled), mappers 0, 1, 2, 4, 5, 69, 85 and 153, 2,800 checkpoints each, plus the extra-sprite check; hidden PPU fields, framebuffer, bus/memory state and PCM. For the MMC3 (`irq`, alone with `--irq`), an authored 6502 program arms the scanline interrupt while it moves the pattern tables, 8x16 sprites, rendering and A12: every rise of the interrupt on the same CPU cycle with the same CPU trace as the original, NTSC and PAL; a build whose catch-up deadline is one cycle late must differ and must stop the debug check |
 | `python tools/nes_static_mapper_selftest.py` | The machine with the cartridge's mapper number as a compile-time constant against the run-time number, 2,800 checkpoints for each of eight mappers, NTSC without the Zapper and PAL with it; also checks that a constant-mapper build refuses another mapper |
 | `python tools/nes_ram_sweep_selftest.py` | The end-of-run completion of RAM routines on authored code in internal RAM and in cartridge RAM: executed entries, the fall-through past a taken branch, a never-taken branch, `JSR`/`JMP` targets, and what must not be added (data after a jump or a return, an illegal opcode, an address outside the windows); a second sweep changes nothing |
 | `python tools/nes_mmc1_selftest.py` | The MMC1 with the PPU A12 table rebuild skipped against the original, step by step on 13 authored boards (bank tables, mirroring, work RAM bank and enables after each of 15,165 register writes and A12 changes) |
-| `python tools/nes_machine_selftest.py` | Authored NTSC/PAL fixtures: clock/APU behaviour, beam-driven Zapper detection, snapshot round trips, mapper audio, corrupted-state rejection without mutation |
+| `python tools/nes_machine_selftest.py` | Authored NTSC/PAL fixtures: clock/APU behaviour, beam-driven Zapper detection, snapshot round trips (the multiplayer snapshot too: saved in one process, loaded in a fresh one), mapper audio, corrupted-state rejection without mutation |
 | `python tools/nes_audio_selftest.py` | The host kit's callback-ring output and authored PCM timelines, silently |
 | `python tools/nes_saves_check.py` | Battery saves on an authored cartridge (MMC1, battery RAM, a program that counts its launches): the first launch saves 1, the second 2, a second conversion over the same export keeps the file, the new build saves 3; the conversion's probes leave no file beside the export |
 | `python tools/nes_owner_trial.py --roms FOLDER` | Converts six games for the owner's play test (G14) under `.build/nes-owner-trial/`, one at a time, with a picture of each and a `TRIAL.md` checklist; the checklist itself is in [QUALIFICATION.md](QUALIFICATION.md#checklist-for-arthur-nintendo-nes-play-test-g14) |

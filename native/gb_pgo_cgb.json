@@ -1,0 +1,10 @@
+{
+ "compiler": "llvm-mingw 20261006",
+ "profile_sha256": "ae62a51f321a29936c4f5cfdae34b65656a164315f7a86ebb3b4094265592796",
+ "runtime_sha256": "2eb2f52106c2a044062d173f340fb0d1d1448043c41371fbfa5abe2e75e2865a",
+ "trained_on": [
+  "gbc_Wario_Land_3_b625ed03e755_9150f87d",
+  "gbc_Pokemon_Gold_Version_fb0016d27b1e_9150f87d"
+ ],
+ "training_frames": 4200
+}

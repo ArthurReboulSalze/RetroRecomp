@@ -116,5 +116,12 @@ class KonamiProfile(SystemProfile):
         from ..konami_machine import machine_for
         return convert(machine_for(path), path, **options)
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        # The set's own catalogue record: a set added to the catalogue moves no other set (catalogue_record).
+        from .. import konami_catalogue
+        from ..catalogue_record import request_record
+        from ..konami_sets import identify_set
+        request_record(settings, konami_catalogue, identify_set, item.path)
+
 
 KONAMI = KonamiProfile()

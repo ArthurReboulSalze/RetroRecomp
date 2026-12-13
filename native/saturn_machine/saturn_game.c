@@ -1,4 +1,4 @@
-/* The Sega Saturn game's entry point (private branch). It gives the engine's runner the BIOS, the disc and the battery file, and asks
+/* The Sega Saturn game's entry point. It gives the engine's runner the BIOS, the disc and the battery file, and asks
  * for the player shell (saturn_host.c) unless the converter's checks run it headless (`--headless`, the runner's own options after it).
  * The player's own BIOS and the copy of the disc sit in the game's data folder beside it, `datas/saturn/<disc>/bios.bin` and
  * `datas/saturn/<disc>/disc/disc.cue` (or `--bios`, `--disc`); the battery memory is `datas/saves/<game>-<disc>.sav`. */

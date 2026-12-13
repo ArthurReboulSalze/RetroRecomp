@@ -1,14 +1,14 @@
-# The Sega Saturn engine (private branch)
+# The Sega Saturn engine
 
-A Sega Saturn game runs on a whole-machine engine its author shared with us privately, at the revision pinned in
-`retrorecomp/saturn_engine.py` (`ENGINE_COMMIT`), with our patch series applied. It is used with its author's permission; this page and
-the games built with it are not published.
+A Sega Saturn game runs on [saturnllr](https://github.com/mstan/saturnllr), mstan's whole-machine engine, at the revision pinned in
+`retrorecomp/saturn_engine.py` (`ENGINE_COMMIT`), with our patch series applied. There is no licence file at the pinned revision; the
+engine is used with its author's permission.
 
 Compiled into the game:
 
 | Part | Licence |
 |---|---|
-| The Saturn machine (both SH-2, SCU and its DSP, VDP1, VDP2, SCSP and its DSP, SMPC, CD block) | its author's, shared privately; no licence file at the pin |
+| The Saturn machine (both SH-2, SCU and its DSP, VDP1, VDP2, SCSP and its DSP, SMPC, CD block) | its author's; no licence file at the pinned revision |
 | The SH-2 core (sh2-recomp-core) | MIT |
 | The 68000 step core (m68k-recomp-core) | PolyForm Noncommercial 1.0.0 |
 | The disc image core (recomp-image-core) | PolyForm Noncommercial 1.0.0 |

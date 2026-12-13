@@ -1,0 +1,431 @@
+//! The queue as the window holds it: its rows (what the bridge identified, and what each conversion gave), their order, the
+//! selection and the sort; and the log's lines. The texts of a row are made when it is drawn, in the current language.
+
+use crate::i18n::{Arg, Strings};
+use crate::json::Json;
+use std::collections::{HashMap, HashSet, VecDeque};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Column {
+    Title,
+    System,
+    Video,
+    Size,
+    Cover,
+    Status,
+}
+
+pub const COLUMNS: [Column; 6] = [Column::Title, Column::System, Column::Video, Column::Size, Column::Cover, Column::Status];
+
+impl Column {
+    /// The caption's key (None: « ROM », the same in every language) and the design width (gui.py's table).
+    pub fn caption(self) -> (Option<&'static str>, i32, bool) {
+        match self {
+            Column::Title => (Some("game"), 350, true),
+            Column::System => (Some("console"), 125, false),
+            Column::Video => (Some("video_timing"), 115, false),
+            Column::Size => (None, 70, false),
+            Column::Cover => (Some("cover"), 100, false),
+            Column::Status => (Some("conversion"), 210, true),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct System {
+    pub id: String,
+    pub label: String,
+    pub name: String,
+    pub video_modes: Vec<String>,
+    pub fallback_display: String,
+    /// The console can host a multiplayer session (session_capable).
+    pub session: bool,
+    /// Where the console keeps a game memory Knowledge › Game memory can list (None: it keeps none the window reads).
+    pub memory: Option<crate::memory::Layout>,
+    /// (a handheld with one set of controls, its link cable proven): multiplayer_services.handheld.
+    pub handheld: (bool, bool),
+}
+
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub key: String,
+    pub path: String,
+    pub title: String,
+    pub system: String,
+    pub size: u64,
+    pub error: Option<String>,
+    pub refusal: Option<String>,
+    pub video_hint: Option<String>,
+    pub standard_override: Option<String>,
+    pub sha256: String,
+    /// Which game of a file holding several (two games of one archive share a path).
+    pub variant: String,
+    pub cover: bool,
+    /// The status key the row shows: waiting, converting, created, error, ... (i18n keys).
+    pub status: String,
+    pub result: Json,
+    /// While it converts: its clock against its usual time (the converter's `clock` events).
+    pub clock: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tint {
+    Normal,
+    Success,
+    Error,
+    Muted,
+}
+
+impl Row {
+    pub fn from_json(value: &Json) -> Row {
+        let text = |key: &str| value.get(key).opt_str().filter(|text| !text.is_empty()).map(str::to_string);
+        Row {
+            key: value.get("key").str().to_string(),
+            path: value.get("path").str().to_string(),
+            title: value.get("title").str().to_string(),
+            system: value.get("system").str().to_string(),
+            size: value.get("size").num().max(0.0) as u64,
+            error: text("error"),
+            refusal: text("refusal"),
+            video_hint: text("video_hint"),
+            standard_override: text("standard_override"),
+            sha256: value.get("sha256").str().to_string(),
+            variant: value.get("variant").str().to_string(),
+            cover: value.get("cover").bool(),
+            status: value.get("status").str().to_string(),
+            result: value.get("result").clone(),
+            clock: String::new(),
+        }
+    }
+
+    pub fn file_name(&self) -> &str {
+        self.path.rsplit(['/', '\\']).next().unwrap_or(&self.path)
+    }
+
+    pub fn tint(&self) -> Tint {
+        if self.error.is_some() {
+            return Tint::Error;
+        }
+        match self.result.get("status").str() {
+            "error" | "unrecognized" | "skipped" => Tint::Error,
+            "success" | "existing" | "current" => Tint::Success,
+            "stopped" => Tint::Muted,
+            _ => Tint::Normal,
+        }
+    }
+
+    /// The status key a conversion's result gives (gui_conversion.drain's 'result').
+    pub fn status_of(result: &Json) -> String {
+        let status = result.get("status").str();
+        let mut key = match status {
+            "success" => "created",
+            "error" | "stopped" | "duplicate" | "unrecognized" | "skipped" | "existing" | "current" => status,
+            _ => "error",
+        };
+        if status == "success" && result.get("conversion_stage").str() == "experimental" {
+            key = "created_experimental";
+        }
+        if status == "success" && !result.get("route_verdict").is_null() {
+            key = "created_look";
+        }
+        if result.get("pending_install").bool() {
+            key = "pending_install";
+        }
+        key.to_string()
+    }
+}
+
+pub fn short_error(message: &str, limit: usize) -> String {
+    let line = message.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("");
+    if line.chars().count() <= limit {
+        return line.to_string();
+    }
+    let cut: String = line.chars().take(limit - 1).collect();
+    format!("{}…", cut.trim_end())
+}
+
+#[derive(Default)]
+pub struct Queue {
+    pub rows: Vec<Row>,              // in the shown order
+    pub selected: HashSet<String>,
+    pub anchor: Option<usize>,       // where a Shift-click range starts
+    pub sort: Option<(Column, bool)>,
+}
+
+impl Queue {
+    pub fn index_of(&self, key: &str) -> Option<usize> {
+        self.rows.iter().position(|row| row.key == key)
+    }
+
+    pub fn get_mut(&mut self, key: &str) -> Option<&mut Row> {
+        self.rows.iter_mut().find(|row| row.key == key)
+    }
+
+    pub fn selection(&self) -> Vec<&Row> {
+        self.rows.iter().filter(|row| self.selected.contains(&row.key)).collect()
+    }
+
+    pub fn selected_keys(&self) -> Vec<String> {
+        self.selection().into_iter().map(|row| row.key.clone()).collect()
+    }
+
+    pub fn failed_keys(&self) -> Vec<String> {
+        self.rows.iter().filter(|row| row.status == "error" || row.status == "stopped").map(|row| row.key.clone()).collect()
+    }
+
+    pub fn remove(&mut self, keys: &HashSet<String>) {
+        self.rows.retain(|row| !keys.contains(&row.key));
+        self.selected.retain(|key| !keys.contains(key));
+        self.anchor = None;
+    }
+
+    /// Put the rows in the chosen order: by title, then (stable) by the column, reversed on a second click. Nothing when no
+    /// column was clicked.
+    pub fn apply_sort(&mut self, texts: impl Fn(&Row, Column) -> String) {
+        let Some((column, reverse)) = self.sort else { return };
+        self.rows.sort_by_cached_key(|row| row.title.to_lowercase());
+        if column == Column::Title {
+            if reverse {
+                self.rows.reverse();
+            }
+            return;
+        }
+        if column == Column::Size {
+            self.rows.sort_by_key(|row| row.size);
+        } else {
+            self.rows.sort_by_cached_key(|row| texts(row, column).to_lowercase());
+        }
+        if reverse {
+            // stable: equal values keep the titles' order
+            let mut groups: Vec<Vec<Row>> = Vec::new();
+            for row in std::mem::take(&mut self.rows) {
+                let same = groups.last().is_some_and(|group| {
+                    let last = &group[0];
+                    if column == Column::Size { last.size == row.size } else { texts(last, column).to_lowercase() == texts(&row, column).to_lowercase() }
+                });
+                if same {
+                    groups.last_mut().unwrap().push(row);
+                } else {
+                    groups.push(vec![row]);
+                }
+            }
+            self.rows = groups.into_iter().rev().flatten().collect();
+        }
+        self.anchor = None;
+    }
+}
+
+/// The log's lines: the panel keeps the last LOG_KEEP, the session all of them (problem reports, later).
+pub const LOG_KEEP: usize = 5000;
+
+#[derive(Default)]
+pub struct Log {
+    pub lines: VecDeque<String>,
+    pub scroll: usize,       // lines from the bottom (0: follows the end)
+    pub welcome: Option<crate::welcome::Welcome>,   // shown while the log is empty; the first line takes it away
+}
+
+impl Log {
+    pub fn push(&mut self, text: &str) {
+        self.welcome = None;
+        for line in text.split('\n') {
+            self.lines.push_back(line.to_string());
+            if self.scroll > 0 {
+                self.scroll += 1;
+            }
+        }
+        while self.lines.len() > LOG_KEEP {
+            self.lines.pop_front();
+        }
+    }
+    pub fn clear(&mut self) {
+        self.welcome = None;
+        self.lines.clear();
+        self.scroll = 0;
+    }
+}
+
+/// The texts of the queue's rows (gui_queue: the values of a row; drain: the status after a result).
+pub struct RowTexts<'a> {
+    pub strings: &'a Strings,
+    pub systems: &'a HashMap<String, System>,
+}
+
+impl RowTexts<'_> {
+    pub fn system_name(&self, row: &Row) -> String {
+        self.systems.get(&row.system).map(|system| system.name.clone()).unwrap_or_else(|| self.strings.t("unknown_console"))
+    }
+
+    /// gui_queue.video_display.
+    pub fn video(&self, row: &Row) -> String {
+        let Some(hint) = row.video_hint.as_deref().filter(|_| row.error.is_none()) else { return "-".into() };
+        match row.system.as_str() {
+            "cps1" | "cps2" => return "Arcade 59.64 Hz".into(),
+            "konami" => return "Arcade 59.19 Hz".into(),
+            "ng" => return "MVS · Europe".into(),
+            _ => {}
+        }
+        if let Some(chosen) = &row.standard_override {
+            return self.strings.f("video_selected", &[("standard", chosen.to_uppercase().into())]);
+        }
+        if let Some(standard) = row.result.get("video_standard").opt_str().filter(|text| !text.is_empty()) {
+            return standard.to_uppercase();
+        }
+        self.strings.f("video_guess", &[("standard", hint.to_uppercase().into())])
+    }
+
+    pub fn size(&self, row: &Row) -> String {
+        if row.size == 0 { "-".into() } else { self.strings.f("size", &[("value", ((row.size / 1024) as usize).into())]) }
+    }
+
+    pub fn cover(&self, row: &Row) -> String {
+        self.strings.t(if row.cover { "chosen" } else { "auto" })
+    }
+
+    /// 'Same ROM as …' naming the other file when both share a display title (gui_reports.same_rom_text).
+    pub fn same_rom(&self, row: &Row, rows: &[Row]) -> String {
+        let mut name = row.result.get("duplicate_of").display();
+        if row.title.to_lowercase() == name.to_lowercase() {
+            if let Some(other) = rows.iter().find(|other| other.key != row.key && other.sha256 == row.sha256
+                                                   && other.system == row.system && other.status != "duplicate") {
+                name = other.file_name().to_string();
+            }
+        }
+        self.strings.f("same_rom", &[("title", name.into())])
+    }
+
+    pub fn status(&self, row: &Row, rows: &[Row]) -> String {
+        if let Some(refusal) = &row.refusal {
+            if self.strings.has(refusal) {
+                return self.strings.t(refusal);
+            }
+        }
+        if row.status == "duplicate" && !row.result.get("duplicate_of").is_null() {
+            return self.same_rom(row, rows);
+        }
+        if row.status == "converting" && !row.clock.is_empty() {
+            return row.clock.clone();
+        }
+        let mut text = self.strings.t(&row.status);
+        if row.status == "error" {
+            let message = row.result.get("message").display();
+            if !message.trim().is_empty() {
+                text = format!("{text}: {}", short_error(&message, 90));
+            }
+        }
+        text
+    }
+
+    pub fn column(&self, row: &Row, column: Column, rows: &[Row]) -> String {
+        match column {
+            Column::Title => row.title.clone(),
+            Column::System => self.system_name(row),
+            Column::Video => self.video(row),
+            Column::Size => self.size(row),
+            Column::Cover => self.cover(row),
+            Column::Status => self.status(row, rows),
+        }
+    }
+
+    /// What the one selected row says under the status (gui_queue.selection_changed).
+    pub fn detail(&self, row: &Row, rows: &[Row]) -> String {
+        let result = &row.result;
+        let strings = self.strings;
+        let mut text = row.error.clone().or_else(|| result.get("message").opt_str().filter(|t| !t.is_empty()).map(str::to_string))
+            .unwrap_or_else(|| row.path.clone());
+        match result.get("status").str() {
+            "duplicate" if !result.get("duplicate_of").is_null() => text = self.same_rom(row, rows),
+            "existing" => text = strings.t("existing"),
+            _ => {}
+        }
+        if result.get("status").str() == "success" {
+            let comparison = result.get("reference_vdp_trace_match");
+            let opcodes = self.systems.get(&row.system).is_some_and(|system| system.fallback_display == "opcodes");
+            if opcodes {
+                text = strings.f("fallback16", &[("opcodes", result.get("main_interpreted_opcodes").num().into()),
+                                                 ("audio_opcodes", result.get("audio_interpreted_opcodes").num().into())]);
+                let device = result.get("device");
+                if !device.is_null() && (device.get("instructions").bool() || device.get("mode").str() == "interpreted") {
+                    text += &format!(" · {}", strings.f("fallback_device", &[
+                        ("chip", device.get("chip").display().to_uppercase().into()),
+                        ("instructions", device.get("instructions").num().into()),
+                        ("per_frame", device.get("per_frame").num().into())]));
+                }
+                for extra in self.other_processors(result) {
+                    text += &format!(" · {extra}");
+                }
+            } else if result.get("interpreter_percent").is_null() || comparison.is_null() {
+                text = strings.f("fallback_cycles", &[("cycles", result.get("interpreter_cycles").num().into())]);
+            } else {
+                let compared = strings.t(if comparison.bool() { "vdp_equal" } else { "vdp_different" });
+                text = strings.f("fallback", &[("percent", result.get("interpreter_percent").num().into()), ("comparison", compared.into())]);
+            }
+            if result.get("ram_one_by_one_instructions").bool() {
+                text += &format!(" · {}", strings.f("ram_one_by_one", &[("count", result.get("ram_one_by_one_instructions").num().into())]));
+            }
+            let found = result.get("route_verdict");
+            if !found.is_null() {
+                let kind = format!("route_verdict_{}", found.get("kind").str());
+                text = format!("{} · {text}", strings.f(&kind, &[("log", Arg::S(found.get("routes").display()))]));
+                if found.get("interpreted_percent").bool() {
+                    text += &format!(" · {}", strings.f("route_verdict_interpreted", &[("percent", found.get("interpreted_percent").num().round().into())]));
+                }
+            }
+        }
+        format!("{text} · {}", self.video(row))
+    }
+
+    fn other_processors(&self, result: &Json) -> Vec<String> {
+        let names = |arch: &str| match arch {
+            "m68000" => "68000".to_string(),
+            "z80" => "Z80".to_string(),
+            "sh2" => "SH-2".to_string(),
+            "v60" => "V60".to_string(),
+            other => other.to_string(),
+        };
+        let mut lines = Vec::new();
+        for (number, (_, cpu)) in result.get("other_cpus").obj().iter().enumerate() {
+            lines.push(self.strings.f("fallback_other_cpu", &[("number", (number + 2).into()), ("name", names(cpu.get("arch").str()).into()),
+                                                               ("opcodes", cpu.get("interpreted_opcodes").num().into())]));
+        }
+        for (chip, count) in result.get("emulated_processors").obj() {
+            let count = if count.is_null() { "?".to_string() } else { count.display() };
+            lines.push(self.strings.f("emulated_chip", &[("chip", chip.as_str().into()), ("count", count.into())]));
+        }
+        lines
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(key: &str, title: &str, size: u64) -> Row {
+        Row { key: key.into(), path: format!("/roms/{title}.sms"), title: title.into(), system: "sms".into(), size, error: None,
+              refusal: None, video_hint: Some("ntsc".into()), standard_override: None, sha256: String::new(), variant: String::new(), cover: false,
+              status: "waiting".into(), result: Json::Null, clock: String::new() }
+    }
+
+    #[test]
+    fn sorting_is_stable_on_titles_and_reverses() {
+        let mut queue = Queue { rows: vec![row("a", "beta", 2), row("b", "Alpha", 2), row("c", "gamma", 1)], ..Default::default() };
+        queue.sort = Some((Column::Size, false));
+        queue.apply_sort(|row, _| row.size.to_string());
+        assert_eq!(queue.rows.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["c", "b", "a"]);
+        queue.sort = Some((Column::Size, true));
+        queue.apply_sort(|row, _| row.size.to_string());
+        assert_eq!(queue.rows.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["b", "a", "c"]);
+        queue.sort = Some((Column::Title, true));
+        queue.apply_sort(|row, _| row.title.clone());
+        assert_eq!(queue.rows.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["c", "a", "b"]);
+    }
+
+    #[test]
+    fn statuses_follow_the_results() {
+        let result = Json::parse(r#"{"status":"success","route_verdict":{"kind":"black"}}"#).unwrap();
+        assert_eq!(Row::status_of(&result), "created_look");
+        let result = Json::parse(r#"{"status":"success","pending_install":true}"#).unwrap();
+        assert_eq!(Row::status_of(&result), "pending_install");
+        assert_eq!(short_error("\n  boom: a long line\nsecond", 8), "boom: a…");
+    }
+}

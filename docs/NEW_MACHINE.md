@@ -125,10 +125,12 @@ The registration steps below have the detail; this is the list a reviewer ticks 
 - [ ] **A value that differs per machine goes on its profile**, never into a shared table (a ZIP size limit added to a shared
   table once moved every game stamp; it is now `archived_rom_limits` on the profile). The
   `PathSpec` order is a new number, reserved for the machine.
-- [ ] **The hints of a play (F12) need a record format, not a new number.** A kind number belongs to its machine's own file: the header of a `.rrfb` names
-  the machine and `feedback.decode` refuses another's. So a new machine uses numbers that exist, with a format written down, and joins the table of families in
-  `tests/test_system_profiles.py` (`FEEDBACK_FAMILIES`). `native/runtime_feedback.h` is not edited: it is in the game stamp of every machine. A board on the
-  arcade player takes « arcade places » (`native/arcade_player/arcade_hints.h`).
+- [ ] **The hints of a play (F12) need a record format; a number is the machine's own.** A kind number belongs to its machine's own file: the header of
+  a `.rrfb` names the machine and `feedback.decode` refuses another's. So a new machine either uses numbers that exist, with the same format written down, and
+  joins the table of families in `tests/test_system_profiles.py` (`FEEDBACK_FAMILIES`), or declares a number of its own between 32 and 255 in its profile's
+  `feedback_kinds` and names it in its own files (since 1.15.0, `RR_FB_MAX_KIND` is 255). `native/runtime_feedback.h` is not edited: it is in the game stamp
+  of every machine (`tests/test_stamp_growth.py` fails on a new name there). A board on the arcade player takes « arcade places »
+  (`native/arcade_player/arcade_hints.h`).
 - [ ] **An audit of every list** the machine touches, beyond the registry test: the build cleanup, the credits grouping, the
   firmware messages in eight languages, the firmware flags of `campaign.py` and `ab_conversion.py` with their help text.
 - [ ] **Builds that travel**: text scripts in LF, a Linux link that groups its archives (GNU ld), resources written only when
@@ -187,7 +189,10 @@ How the work is done:
   another's status is a `status_lint` error waiting to happen.
 - **How much to test.** Reduce breadth, never depth; set the budget before starting; the player's real path first (the
   delivered executable, started as a player starts it). Lengthen a run only for a reason, and say it.
-- **Conversions.** At most two at once per specialist and eight in all, builds with four jobs. Test conversions write under
+- **Conversions.** As many at once as the PC allows: « Automatic » takes one game per processor core and waits for free memory
+  according to the machine, and one CPU budget shares the cores between the conversions running (`retrorecomp/core_budget.py`).
+  While the maintainer is at the PC, an agent's heavy work starts at low priority, two or three heavy tasks in all, through the
+  shared heavy-job queue. Test conversions write under
   `.build/` with a scratch library (`RETRO_RECOMP_LIBRARY_DIR`); a proof of shared paths must not set it, since it also
   turns the path banks off. Compare executables for byte identity only when built at the same folder path.
 - **G14.** Write the checklist in QUALIFICATION (as for the machines already there): six to eight games, what to do in about
@@ -205,7 +210,7 @@ Gate: every gate proved and none relaxed, then the maintainer's G14 and his word
 
 ## Step 3: multiplayer
 
-The session contract is [HOST_KIT.md](HOST_KIT.md#25-multiplayer-sessions-session-abi-10); the player's page is
+The session contract is [HOST_KIT.md](HOST_KIT.md#25-multiplayer-sessions-session-abi-11); the player's page is
 [MULTIPLAYER.md](MULTIPLAYER.md). The three modes (one controller per player, everyone, turns), the lobby, the chat and the
 encryption come from the converter and the kit: the machine brings its state and its ports.
 
@@ -318,7 +323,7 @@ For the release that ships the machine (and every release after it):
   and reviewed.
 - [ ] **The candidate in a player's conditions**: copies of real exports of the previous release converted again with online
   covers on, and the machine's games delivered for the maintainer.
-- [ ] **Checks**: the suite, `prepare_publication.py --tracked`, `check_doc_links.py --public`, `gui_smoke.py`, `status_lint.py`,
+- [ ] **Checks**: the suite, `prepare_publication.py --tracked`, `check_doc_links.py --public`, `cargo test` in `gui/`, `status_lint.py`,
   `qualification_gauges.py --check`, `release_stamps.py --check`.
 
 Gate: the maintainer's publication go. Nothing is pushed, tagged or published before it.
@@ -341,7 +346,8 @@ Every brief carries the house rules:
 - commit on the specialist's own branch, files staged by name, never a stash, never a push or merge;
 - no visible window (SDL's dummy video and sound drivers, the splash screen suppressed), no busy-wait loop, no search of a
   whole disk;
-- at most two conversions at once per specialist, eight in all, builds with four jobs; test outputs under `.build/`, a scratch
+- conversions as many at once as the PC allows (« Automatic », one CPU budget), at low priority and two or three heavy tasks in
+  all while the maintainer is at the PC; test outputs under `.build/`, a scratch
   library for test conversions;
 - no ROM, firmware or game executable in the repository; games read in place, never modified;
 - timing only on the quiet-PC go; external messages only on the maintainer's word;
@@ -456,7 +462,7 @@ file, test and tool.
 
 **2. Profile.** `retrorecomp/systems/<module>.py` (a `SystemProfile` v2: `id`, `name`, `extensions`, `export_folder`,
 `video_modes`, `status='experimental'`, `cpus` with their unit, `media_kinds`, `firmware`, `quick_state_family`,
-`capabilities`, `feedback_kinds` (numbers of a record format, see the checklist above: never a new number in `runtime_feedback.h`), `default_frames`, `quick_frames`,
+`capabilities`, `feedback_kinds` (numbers of a record format, see the checklist above: never a new name in `runtime_feedback.h`), `default_frames`, `quick_frames`,
 `fallback_display`, `linux`, `option_keys`) and its registration in `retrorecomp/systems/registry.py` (one import and one
 name in the registration list; that module is not an input of any stamp). The profile also carries what the registries
 used to hold: `path_spec`, `report_shape`, `catalogues`, `library_layout`, `input_layout`, `shared_knowledge`, `host_adapter`,

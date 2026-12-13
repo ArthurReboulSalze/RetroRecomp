@@ -150,7 +150,7 @@ Free BIOS replacements are research candidates only, not bundled dependencies.
 | Component | Release build | Included notice |
 | --- | --- | --- |
 | CPython and bundled runtime components | 3.14.5; PSF and component licenses | [Full text](licenses/Python.md) |
-| Tcl/Tk | 8.6.15; Tcl/Tk license | [Full text](licenses/Tcl-Tk.md) |
+| The window's Rust crates (winit, softbuffer, fontdue and what they use) | Cargo.lock; MIT, Apache 2.0, BSD, ISC, Zlib, Unicode-3.0 as each crate states | [Every crate's own notice](licenses/Rust-window.md) |
 | Pillow and bundled image codecs | 12.3.0; MIT-CMU and component licenses | [Full text](licenses/Pillow.md) |
 | PyInstaller | 6.22.3; GPLv2+ with distribution exception | [Full text and exception](licenses/PyInstaller.md) |
 | PyInstaller hooks | 2026.7; component terms in the hook package | [Full text](licenses/PyInstaller-hooks.md) |
@@ -189,8 +189,7 @@ and keeps only a table of names by checksum. See [BOXART.md](docs/BOXART.md#read
 
 ## Linux menu bitmap font
 
-Linux drag-and-drop and protected cover accounts use tkinterdnd2/tkdnd and
-SecretStorage. See [licenses/Linux-desktop.md](licenses/Linux-desktop.md).
+Linux protected cover accounts use SecretStorage. See [licenses/Linux-desktop.md](licenses/Linux-desktop.md).
 The Linux converter also embeds the installed packages' complete notices in
 `third-party-runtime/`, including their cryptography dependencies.
 

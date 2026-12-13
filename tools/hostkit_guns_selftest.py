@@ -18,7 +18,7 @@ controllers as the players' pads:
     then B stays the gun's button and Y shoots off the screen; a match's reticle is drawn at this seat's own aim while
     the machine keeps the RUN's pointer, and at the gun's own again once a frame is played alone.
   - absolute: two devices that report positions (real guns as absolute mice), as Windows and X11 give them, beside an ordinary mouse;
-  - border: the frame a camera gun needs, in each fullscreen mode and over a menu, read from the presented picture, only while a gun aims, and its rows.
+  - border: the frame a camera gun needs, in each fullscreen mode and over a menu, read from the presented picture, whatever aims (the pad too), and its rows.
   - choice: the gun or the pad in the same port, by the player's choice;
   - three: a board with three guns; pad 3 aims the third alone, no mouse takes it;
   - gyro, gyro2, optional, bluetooth, pointer: a pad's gyro and touchpad (D47, tools/hostkit_guns/motion.inc): SDL's sensor and touchpad
@@ -43,8 +43,8 @@ sys.path.insert(0, str(ROOT))
 REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
                                         'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 HANG_SECONDS = 120
-FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 100, 'choice': 60, 'three': 60,
-          'gyro': 160, 'gyro2': 40, 'optional': 30, 'bluetooth': 30, 'pointer': 60, 'pictures': 30, 'lone': 20}
+FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 40, 'border': 100, 'choice': 60, 'three': 100,
+          'gyro': 160, 'gyro2': 40, 'optional': 30, 'bluetooth': 30, 'pointer': 60, 'pictures': 30, 'lone': 20, 'light': 60, 'geometry': 10}
 # The two engine values native/lightphaser.c reads (smsggrecomp: glue.h SMS_PAD_B1, runner/include/sms_clocks.h).
 STAND_IN = '#pragma once\n#define SMS_PAD_B1 0x10\n#define SMS_CYC_PER_FRAME 59736u\n'
 
@@ -98,7 +98,7 @@ def build(out: Path) -> Path:
 def run_case(executable: Path, name: str, timeout: int = HANG_SECONDS) -> tuple[dict, list[str], str]:
     """One process: the JSON line of checks.c, the kit's [host] lines and the base file it left."""
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen', SDL_RENDER_VSYNC='0',
-               RETRORECOMP_HOST_TEST_FRAMES=str(FRAMES[name]), RETRORECOMP_HOST_TEST_NO_AUDIO='1', **REAL_PADS_OFF)
+               RETRORECOMP_HOST_TEST_FRAMES=str(FRAMES[name]), RETRORECOMP_HOST_TEST_NO_AUDIO='1', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     for key in ('SDL_RENDER_DRIVER', 'RETRORECOMP_HOST_TEST_RENDERER_FAIL', 'RETRORECOMP_HOST_TEST_RETRY_DRIVER',
                 'RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_TIMING_REPORT', 'RETRO_RECOMP_SETTINGS', 'RETRORECOMP_NETPLAY_PIPE'):
         env.pop(key, None)
@@ -149,6 +149,15 @@ def check_cases(executable: Path) -> tuple[bool, dict]:
         elif name == 'bluetooth':
             expect(name, '[host] Bluetooth full mode asked' in text and '[host] Bluetooth full mode no longer asked' in text,
                    'the full mode is asked on the word of the player only, and no longer once both rows are off')
+        elif name == 'light':
+            expect(name, '[host] pad 1 light orange: set' in text and '[host] pad 1 light off: set' in text,
+                   'the light is set as the pad opens and again for Off, logged')
+            expect(name, "[host] pad 2 light orange: asked, waits for the pad's full mode (Bluetooth)" in text,
+                   'a DualShock 4 that refuses is said to wait for its full mode, never an error')
+            expect(name, '[host] pad 2 light orange: not ours: a Steam pad, or Steam Input holds it' in text, "a pad of Steam Input is said to be Steam's")
+            expect(name, text.count('[host] pad 1 light') == 3, 'three settings in sixty frames: never one a frame')
+            normalized = settings.replace(' = ', '=')
+            expect(name, '[Manettes]' in normalized and 'pad_light=orange' in normalized, 'the choice is kept in the base file')
         elif name == 'two':
             expect(name, '[host] gun 2: aimed with the pad' in text, 'pad 2 aims gun 2')
             expect(name, '[host] gun 1: mouse Mouse A' in text and '[host] gun 2: mouse Mouse B' in text, 'the clicks assign the mice')

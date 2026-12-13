@@ -166,6 +166,48 @@ class IdentificationTests(unittest.TestCase):
         self.assertEqual((game.set_name, game.alternatives), ('democ', ('demob',)))
         self.assertEqual(cps1.read_set(self.folder / 'demo.zip', self.games, set_name='demob').set_name, 'demob')
 
+    def family(self):
+        from types import SimpleNamespace
+        from retrorecomp import capcom_sets
+        return capcom_sets.Family('CPS-1', SimpleNamespace(games=lambda: self.games, files=cps1_catalogue.files,
+                                                           program_files=cps1_catalogue.program_files))
+
+    def test_a_patched_merged_set_is_named_after_the_set_the_patch_made(self):
+        # The merged ZIP holds demo and democ; a patch turns g.1 into demob's g.2. demob is the one set the patch completed, so the
+        # copy is demob.zip, and read_set then reads the hack, never the supported clone the old name would pick.
+        from retrorecomp import capcom_sets, rom_patch
+        source = self.archive('demo.zip', self.parent_members() | {'c.p1': self.data['c.p1']})
+        g2 = blob('g.2', 64)
+        ips = self.folder / 'g.1.ips'
+        ips.write_bytes(b'PATCH' + (0).to_bytes(3, 'big') + len(g2).to_bytes(2, 'big') + g2 + b'EOF')
+        family = self.family()
+
+        class Profile:
+            def patched_set_name(self, path, members):
+                return capcom_sets.patched_set_name(family, path, members)
+        staging = self.folder / 'staging'; staging.mkdir()
+        _, copy = rom_patch._apply_to_romset(source, [(ips, ips.read_bytes())], staging, 'Demo [hack]', Profile())
+        self.assertEqual(copy.name, 'demob.zip')
+        self.assertEqual(cps1.read_set(copy, self.games).set_name, 'demob')
+
+    def test_a_patch_that_makes_no_set_or_one_already_there_is_not_named(self):
+        from retrorecomp import capcom_sets
+        family = self.family()
+        source = self.archive('demo.zip', self.parent_members())
+        listed = lambda data: [(name, zlib.crc32(value), len(value)) for name, value in data.items()]
+        self.assertIsNone(capcom_sets.patched_set_name(family, source, listed(self.parent_members())))
+        changed = self.parent_members() | {'g.1': blob('nothing', 64)}
+        self.assertIsNone(capcom_sets.patched_set_name(family, source, listed(changed)))
+        merged = self.archive('all.zip', self.parent_members() | {'c.p1': self.data['c.p1'], 'g.2': blob('g.2', 64)})
+        made_before = self.parent_members() | {'c.p1': self.data['c.p1'], 'g.2': blob('g.2', 64), 'g.1': blob('nothing', 64)}
+        self.assertIsNone(capcom_sets.patched_set_name(family, merged, listed(made_before)))
+
+    def test_both_capcom_profiles_name_their_patched_sets(self):
+        from retrorecomp.systems.cps1 import Cps1Profile
+        from retrorecomp.systems.cps2 import Cps2Profile
+        for profile in (Cps1Profile, Cps2Profile):
+            self.assertTrue(callable(getattr(profile, 'patched_set_name', None)))
+
     def test_same_crc_with_other_contents_and_unknown_programs_are_refused(self):
         self.games[0]['regions'][3]['loads'][0]['sha1'] = '0' * 40
         with self.assertRaisesRegex(ValueError, 'different contents'):

@@ -737,7 +737,7 @@ def compiler_signature(game: Path, machine=None) -> str:
                    game / "runtime_reference.c", game / "runtime_reference.h", game / "sms_runtime.h", game / "z80_ops.h",
                    *sorted((game / "generated").glob("*.c")), generator / "rom_parser.c",
                    generator / "code_generator.c", generator / "main_sms.c",
-                   game / "game_resources.rc", game / "game.ico",
+                   game / "game_resources.rc", game / "game.ico", game / "runtime_pgo.profdata",
                    *state_native_files("sms")]:
         if source.is_file():
             digest.update(source.name.encode()); digest.update(input_bytes(source, source.name))
@@ -869,6 +869,10 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
     # launch. CMake must always see a stable source path, also when switching
     # between Python source and the packaged converter.
     native_source = prepare_native_source()
+    from .sega8_pgo import install_profile
+    profile_file, profile_message = install_profile(game, native_source, engine, banked=banked)
+    if profile_message:
+        emit(profile_message)
     build = game / "build-native"
     executable = core.build_executable(build, name)
     scenarios = [("demo", [], frames), ("play", ["60:S", "65:", "120:B", "125:", "240:R", "360:RA", "390:R", "600:"], frames)
@@ -920,6 +924,8 @@ def convert_sega8(system, rom_path: Path, *, title: str | None = None, output: P
                 f"-DGAME_SYSTEM={system.id}", f"-DGAME_NAME={name}",
                 f"-DSMSRECOMP_BUILD_JOBS={core.build_jobs()}",
                 f"-DRETRO_RECOMP_VERSION={core.__version__}",
+                # Always given: an empty value clears the one a kept build folder remembers.
+                f"-DSMSRECOMP_PGO_PROFILE={profile_file.as_posix() if profile_file else ''}",
                 f"-DCMAKE_PREFIX_PATH={sdl.as_posix()}"], log=log)
             core.run([cmake, "--build", build, "--config", "Release", "--target", name, "--parallel", core.build_jobs()], log=log)
         added = 0

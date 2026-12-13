@@ -1,4 +1,4 @@
-"""Sega Saturn input: the player's disc, read in place and never changed (private branch).
+"""Sega Saturn input: the player's disc, read in place and never changed.
 
 The game's identity (`SaturnInput.sha256`, the report's rom.sha256, the library key) is the digest of the disc as raw sectors
 (`psx_disc.Disc.digest`, the common reader's): a CHD and the CUE/BIN set it was made from are the same game. It reads the whole disc, so it

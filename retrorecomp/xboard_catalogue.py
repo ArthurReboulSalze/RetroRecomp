@@ -7,11 +7,12 @@ hashes.
 from functools import lru_cache
 
 from .capcom_catalogue import files as capcom_files, load_catalogue, program_files as capcom_program_files
+from . import catalogue_pins
 
 MAME_REVISION = '61a222977fd29f22ce11fbea3f7c290fd7ced091'
 MAX_BYTES = 4 * 1024 * 1024
 RESOURCE = 'assets/xboard-catalogue.json'
-SHA256 = '1ba5603d5d0b18f83b65ed942dfdcc94aadf13161a8916657cbb88bbf2b1711e'
+SHA256 = catalogue_pins.SHA256[RESOURCE]        # unhashed: a set added moves no other set's stamp
 REASONS = {
     'bootleg_or_hack': 'Bootleg, modified and decrypted sets are outside the X Board scope.',
     'not_working': 'This set is not working in its reference description.',

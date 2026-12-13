@@ -113,6 +113,28 @@ def check_pictures(folder: Path, output: str) -> list[str]:
     return wrong
 
 
+def kill_runs(executable: Path, out: Path, env: dict) -> list[str]:
+    """D60, the save menu's review S1: a slot's second save ended by the process's death at each of its stages, then the next run
+    (checks.c, kill_script and after_kill_script). Each pair in a folder of its own; nothing else read."""
+    wrong = []
+    for stage in range(1, 7):
+        folder = out / f'kill-{stage}'
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        flags = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
+        killed = subprocess.run([str(executable)], cwd=folder, env=dict(env, RR_SAVES_KILL_AT=str(stage)), capture_output=True,
+                                text=True, timeout=120, creationflags=flags)
+        after = subprocess.run([str(executable)], cwd=folder, env=dict(env, RR_SAVES_AFTER_KILL=str(stage)), capture_output=True,
+                               text=True, timeout=120, creationflags=flags)
+        shutil.rmtree(executable.parent / 'datas', ignore_errors=True)
+        if killed.returncode != 3:
+            wrong.append(f'kill at stage {stage}: exit {killed.returncode} {killed.stdout.strip()[-300:]}')
+        if after.returncode != 0:
+            wrong.append(f'after a kill at stage {stage}: exit {after.returncode} '
+                         + ' '.join(line for line in (after.stdout + after.stderr).splitlines() if 'FAIL' in line)[-600:])
+    return wrong
+
+
 def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]:
     """Build in `out`, run once, return (exit code, output, seconds)."""
     from retrorecomp.core import run, toolchain
@@ -125,7 +147,7 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
          f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}'], log=log)
     run([cmake, '--build', out / 'build', '--config', 'Release', '--parallel', '4'], log=log)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0',
-               SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1', **REAL_PADS_OFF)
+               SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     for name in ('RETRORECOMP_HOST_TEST_FRAMES', 'RETRORECOMP_TIMING_REPORT', 'RETRORECOMP_HOST_TEST_NO_AUDIO',
                  'RETRORECOMP_HOST_TEST_FILTER'):
         env.pop(name, None)
@@ -142,6 +164,7 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
     seconds = time.perf_counter() - started
     shutil.rmtree(executable.parent / 'datas', ignore_errors=True)
     wrong = check_pictures(pictures, result.stdout + result.stderr)
+    wrong += kill_runs(executable, out, env)
     return result.returncode or len(wrong), result.stdout + result.stderr + ''.join(f'FAIL {line}\n' for line in wrong), seconds
 
 

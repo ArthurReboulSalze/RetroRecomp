@@ -364,7 +364,6 @@ class AdaptationTests(unittest.TestCase):
                 self.assertFalse(n64_core.tree_whole(target), text)
 
 
-
 def hint_records(pc, words):
     """The records n64_player.c hint_note writes of one run, built here on their own from its description."""
     from retrorecomp.feedback import Observation

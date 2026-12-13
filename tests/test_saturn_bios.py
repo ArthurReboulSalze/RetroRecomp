@@ -1,4 +1,4 @@
-"""The Sega Saturn BIOS (private branch): read in place, checked by its SHA-256, refused with the name of the BIOS that works.
+"""The Sega Saturn BIOS: read in place, checked by its SHA-256, refused with the name of the BIOS that works.
 
 No BIOS byte is in this repository: a supported image is stood in for by a synthetic file whose hash the test adds to the table.
 """

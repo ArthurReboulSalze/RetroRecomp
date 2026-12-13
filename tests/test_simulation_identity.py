@@ -109,9 +109,56 @@ class SimulationIdentityTest(unittest.TestCase):
     def test_default_and_spelling_of_a_run_option(self):
         folder = project(self.root / 'one')
         first = record(folder)
-        self.assertEqual(first['options'], {'standard_override': None, 'zz_ram': 256})
+        self.assertEqual(first['options'], {'standard': None, 'zz_ram': 256})
         self.assertEqual(first['identity'], record(folder, {'zz_ram': 256})['identity'])
         self.assertEqual(first['identity'], record(folder, {'zz_ram': '256'})['identity'])
+
+    def test_the_standard_the_game_runs_at_counts_never_whether_it_was_forced(self):
+        """Arthur and popcar2, 7 Dec 2026: Contra (USA) forced to NTSC on one PC, Auto on the other, refused as another
+        version. Auto on an NTSC dump and forced NTSC are one simulation; forced PAL on it is another."""
+        folder = project(self.root / 'one')
+        auto = identity.compute(FakeProfile(), ROM, {}, folder, engine=ENGINE, standard='ntsc')
+        forced = identity.compute(FakeProfile(), ROM, {'standard_override': 'ntsc'}, folder, engine=ENGINE, standard='ntsc')
+        pal = identity.compute(FakeProfile(), ROM, {'standard_override': 'pal'}, folder, engine=ENGINE, standard='pal')
+        self.assertEqual(auto['options'], {'standard': 'ntsc', 'zz_ram': 256})
+        self.assertEqual({**auto, 'forced': None}, {**forced, 'forced': None})      # only what the player chose differs
+        self.assertTrue(identity.same_simulation(auto, forced))
+        self.assertNotEqual(auto['identity'], pal['identity'])
+        # without a standard in the report, the forced one is taken; « auto » is no choice
+        self.assertEqual(record(folder, {'standard_override': 'NTSC'})['options']['standard'], 'ntsc')
+        self.assertEqual(record(folder, {'standard_override': 'auto'}), record(folder))
+
+    def test_for_conversion_takes_the_standard_from_the_report(self):
+        build = self.root / '.build'
+        game = project(build / ('sms_Contra_0000ABCD_' + ROM[:12] + '_banked'))
+        report = {'build_directory': str(game), 'video_model': {'standard': 'NTSC', 'timing_source': 'header'}}
+        profile = FakeProfile()
+        profile.id = 'sms'
+        with mock.patch.object(identity, 'engine_content', return_value=ENGINE):
+            auto = identity.for_conversion(profile, ROM, {}, report, root=self.root)
+            forced = identity.for_conversion(profile, ROM, {'standard_override': 'ntsc'},
+                                             {**report, 'video_model': {'standard': 'ntsc', 'timing_source': 'manual'}},
+                                             root=self.root)
+            pal = identity.for_conversion(profile, ROM, {'standard_override': 'pal'},
+                                          {**report, 'video_model': {'standard': 'pal'}}, root=self.root)
+        self.assertEqual(auto['options']['standard'], 'ntsc')
+        self.assertEqual(auto['identity'], forced['identity'])
+        self.assertNotEqual(auto['identity'], pal['identity'])
+        self.assertIsNone(identity.effective_standard({'video_model': {'standard': ' '}}))
+        self.assertIsNone(identity.effective_standard({'video_model': 'pal'}))
+
+    def test_the_forced_standard_is_kept_beside_the_identity_and_read_back_for_a_reconversion(self):
+        folder = project(self.root / 'one')
+        auto = identity.compute(FakeProfile(), ROM, {}, folder, engine=ENGINE, standard='ntsc')
+        forced = identity.compute(FakeProfile(), ROM, {'standard_override': 'ntsc'}, folder, engine=ENGINE, standard='ntsc')
+        self.assertEqual((auto['forced'], forced['forced']), ({'standard': None}, {'standard': 'ntsc'}))
+        self.assertEqual(auto['identity'], forced['identity'])                  # never hashed
+        self.assertIsNone(identity.forced_in({'simulation_identity': auto}))   # Auto stays Auto when reconverted
+        self.assertEqual(identity.forced_in({'simulation_identity': forced}), 'ntsc')
+        old = {'schema': 2, 'options': {'standard_override': 'PAL'}}
+        self.assertEqual(identity.forced_in({'simulation_identity': old}), 'pal')
+        self.assertIsNone(identity.forced_in({'video_model': {'standard': 'ntsc'}}))   # the standard Auto picked is no choice
+        self.assertIsNone(identity.effective_standard({'video_model': {'standard': 'auto'}}))
 
     def test_other_options_never_count(self):
         folder = project(self.root / 'one')
@@ -285,7 +332,7 @@ class ProfileDeclarationsTest(unittest.TestCase):
                     self.assertIsNotNone(key.default, key.name)
                     declared.setdefault(profile.id, []).append(key.name)
         self.assertEqual(declared, {'x68': ['x68_ram'], 'atarist': ['atarist_timer_d'], 'scummvm': ['scummvm_choice'],
-                                    'msx2': ['msx2_ram'], 'msx2plus': ['msx2plus_ram']})
+                                    'msx2': ['msx2_ram'], 'msx2plus': ['msx2plus_ram', 'msx2plus_soundcart']})
 
     def test_the_pc_engine_names_the_module_its_build_compiled(self):
         profile = get_profile('pce')

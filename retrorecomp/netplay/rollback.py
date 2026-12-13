@@ -173,7 +173,7 @@ class RollbackDriver(LockstepDriver):
         return self.ring + 1 if self.rolling else 1
 
     def _ring_depth(self, hello: pipe.Hello) -> int:
-        self.rolling = self.cap > 0 and can_roll_back(hello)
+        self.rolling = self.cap > 0 and can_roll_back(hello) and not self.settings.watch     # a spectator never guesses
         self.ring = min(pipe.MAX_RING, self.cap + RING_MARGIN) if self.rolling else 0
         return self.ring
 
@@ -192,9 +192,34 @@ class RollbackDriver(LockstepDriver):
         links first and starts once its word reached the farthest guest, so no seat begins the match ahead of the others."""
         if not self.rolling:
             return super()._preset_hold()
+        if not self.peers:                      # a host alone (its other seats vacant): nobody to align with
+            return 0
         if self._own_measure() is None:
             return None
         return min(wire.MAX_HOLD_MS, int(max(self._one_way_ms.values(), default=0.0)))
+
+    def _export_point(self) -> tuple | None:
+        """A player let in starts from the first frame not verified: every frame before it ran with confirmed words, and the
+        ring holds the state before it (taken before its live run, or again by a correction), unless the game is too far
+        ahead of it for that snapshot to be kept (then: not now)."""
+        if not self.rolling:
+            return super()._export_point()
+        if self.next_run - self._verified >= self.ring - 1:
+            return None
+        return self._verified, self._verified_state
+
+    def _caught_up(self) -> bool:
+        """A player let in reached its first live frame: from here this tier gives the frames, from the state the catch-up
+        left (every frame before it ran silently with confirmed words)."""
+        if not self.rolling:
+            return False
+        self._verified = self._pause_checked = self.next_run
+        self._verified_state = self._seat_state
+        self._ran = {}
+        return True
+
+    def _catch_up_digests(self) -> bool:
+        return not self.rolling                 # the digests this tier asks are matched to its own queue of frames
 
     def snapshot(self) -> dict:
         state = super().snapshot()
@@ -312,7 +337,7 @@ class RollbackDriver(LockstepDriver):
         return False
 
     def _step(self, now: float):
-        if not self.rolling:
+        if not self.rolling or self._catch_up:  # a player let in catches up with the parent's silent frames
             return super()._step(now)
         if self._phase == 'linger':
             self._settle()

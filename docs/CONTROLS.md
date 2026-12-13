@@ -20,9 +20,9 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | --- | --- |
 | F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**, the one before Quit; in multiplayer the host's only) |
 | F2 | Settings: a menu of tiles (1.7.4), one per page: each player's keyboard and gamepad, the gun or DIP page, the options. Enter opens a page, Esc comes back |
-| F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style from the lightest to the strongest (light, sharp, soft, arcade), and LCD screen on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (soft, sharp, arcade, light) and the LCD style (real screen, grid) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the graphics page, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
+| F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style (light, soft, sharp, arcade), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (soft, sharp, arcade, light) and the LCD style (soft screen, real screen, grid) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the graphics page, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
 | Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
-| F4 | Window → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › Screen refresh may put the screen at the game's rate (D54) |
+| F4 | Window (at whole pixels; resized, it snaps to the nearest whole multiple of the picture, which fills it, D63) → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › **Real full screen** (Graphics): OFF is borderless, ON sets the screen to the game's rate (D54) |
 | F5 | Master System, Game Gear, SG-1000, ColecoVision and NES: toggle extra sprites (flicker reduction); Neo Geo: toggle enhanced mode; on the computers (MSX included) F5 held is fast loading, and the MSX's sprite flicker reduction is a row of the F2 options page. On the Game Gear the option exists from 1.6.5 on (before, F5 answered "Config unavailable", since 0.25.0) |
 | F6 | Keyboard/gamepad autofire on/off for mapped fire buttons |
 | F7 | Next menu language: EN → FR → IT → ES → DE |
@@ -276,6 +276,12 @@ the Game Boy's own):
 - **Backspace, held**: rewinds, on a console where F2 › Options › **Rewind** is on (off by default; 30 s or 1 min). A pad combination can do it too
   (the « Rewind » row of player 1's gamepad page, no button by default). It goes back no further than the game's own last save, and never in a
   multiplayer match.
+- **On a computer** (X68000, Amiga, Atari ST, MSX, Amstrad CPC) these keys are under Ctrl in play, as the function keys are:
+  **Ctrl+M** mutes, **Ctrl+`** toggles the maximum speed, **Ctrl+Tab** held fast-forwards, **Ctrl+Backspace** held rewinds where
+  Rewind is on. On the **ZX Spectrum**, whose Ctrl is SYMBOL SHIFT (and Right Ctrl the Fire), they are **Ctrl+Alt+S** (sound),
+  **Ctrl+Alt+`**, **Ctrl+Alt+T** held (turbo) and **Ctrl+Alt+R** held (Ctrl+Alt+M still releases the mouse, Ctrl+Alt+F still
+  turns rapid fire on and off). The bare keys are the computer's own (with the game's controls on
+  the keyboard, every key no control takes reaches it). In the menus the bare M and backquote work too.
 - Options page of F2: **Volume** (0 to 200%, steps of 10, 100% leaves the sound as the machine made it), **M Sound** (ON, OFF
   when muted), **Output device** (the system default, then each output device SDL lists; the sound moves to the new device at
   once) and **` Max speed**.
@@ -310,6 +316,11 @@ first). No console of this release declares any of them, so nothing below appear
   picture has no dark lines); otherwise the Filter row says "(not at this size)" and the picture is shown without the filter.
 - **Vibration**: a row **Vibration: ON/OFF** of the options page, on by default, the same setting for every such machine
   (`[Manettes] rumble`).
+- **Pad light** (next release, every machine): the light of a DualShock 4 or a DualSense, **Dim orange** (the default), **Off** or
+  **Leave as it is**, one choice for every game of the folder (`[Manettes] pad_light`); the converter's Options set it for the
+  front-end and its games. The colour stays once the game closes (the pad keeps it until it is switched off or another program
+  sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
+  ([HOST_KIT D61](HOST_KIT.md#d61)).
 - **F3, the Graphics part of the options**: F3 opens the options list on it (since the next release; before, a page of its own).
   One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (sharp pixels, scanlines, CRT flat and CRT curved), the **CRT style** row,
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
@@ -460,16 +471,21 @@ A pad with a gyro (DualShock 4, DualSense, and any pad SDL gives a gyro) aims a 
 ST, the X68000 and the CD-i (the dial of the CPS-2 boards, left and right). Its rows are at the end of the gun page, and on a page **Pointer** in a
 game with a mouse ([HOST_KIT D47](HOST_KIT.md#d47)). Nobody has tried a real pad with this version yet: the speeds are guesses.
 
-- **Gyro** (Off, 1 to 10; Off): turn the pad left and right, tilt it up and down. It adds to the stick: the gyro for the fine aim, the stick for the long
-  way; the precision button slows both. **Gyro while** keeps it to a held button (let go, the crosshair stays: that is how to re-aim).
+- **Gyro sensitivity** (Off, 1 to 10; Off): turn the pad left and right or tilt it to a side to move across, tilt it up and down to move down. A higher
+  value needs less tilt: at 5, 15 degrees cross the picture's height, and a degree moves as far across as down on the screen, on every machine and
+  screen. The crosshair glides between the console's pixels; the game still gets whole pixels. It adds to the stick: the gyro for the fine aim, the
+  stick for the long way; the precision button slows both. **Gyro while** keeps it to a held button (let go, the crosshair stays: that is how to re-aim).
   **Gyro vertical** inverts the tilt. **Recentre** (guns) gives a button that puts the crosshair in the middle. Put the pad down a second: it
   calibrates itself (a gyro drifts a little). In a game whose gun is an option, turning the gyro on turns the pad's aim on; turning it off gives it back.
-- **Touchpad** (Off, 1 to 10; 5): slide a finger to move, as on a laptop. Press the pad to click: one finger is the left button (a gun's trigger),
-  two fingers the right one. A touchpad button bound to one of the game's controls stays that control.
+- **Touchpad sensitivity** (Off, 1 to 10; 5): slide a finger to move, as on a laptop; a higher value needs a shorter swipe (at 5, four fifths of the
+  touchpad cross a 4:3 picture). Its movement is spread evenly over two frames (half a frame later), the touchpad scanning at its own rate. Press the
+  pad to click: one finger is the left button (a gun's trigger), two fingers the right one. A touchpad button bound to one of the game's controls stays that control.
 - **Bluetooth:** a DualShock 4 or a DualSense shows neither until it is put in its full mode, which the game does only once you turn one of the rows on.
   Other programs that read the pad through DirectInput then lose it until it reconnects. By cable there is no such limit. A pad behind Steam Input or
-  DS4Windows looks like an Xbox pad: no gyro, no touchpad, no row.
-- **Pads tried by a hand:** none yet.
+  DS4Windows looks like an Xbox pad: no gyro, no touchpad, no row. The row's short help says « Bluetooth: turns on full mode », then « DirectInput
+  loses the pad until reconnect ».
+- **Pads tried by a hand:** Arthur's DualShock 4 (7 December 2026, Shooting Gallery): touchpad and gyro aim; the speeds, the gyro's hops and the tilt
+  across were tuned from his tries.
 
 ### Computer function keys (the computers)
 

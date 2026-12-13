@@ -24,6 +24,7 @@ from unittest.mock import patch
 
 from retrorecomp import compilation_inputs as inputs
 from retrorecomp.paths import ASSETS
+from retrorecomp.systems import get_profile
 
 # Game, host and build stamps of release 1.6.3, from the v1.6.3 tag (commit bb2aa95; archive of the tag exported into an
 # empty folder, `compilation_inputs.role_stamps(system)`), Windows converter (Python 3.14.5). Evidence only: NONE is listed
@@ -368,8 +369,11 @@ class LegacyReceiptTests(unittest.TestCase):
             with self.subTest(system=system), tempfile.TemporaryDirectory() as folder, \
                     patch.dict(inputs.LEGACY_GAME_STAMPS, {system: ('synthetic-previous-release-' + system,)}):
                 item, parts = self.parts(system)
-                # One form per release shape of the listed stamp (freshness.GAME_KEYS_ADDED), never today's game part.
-                self.assertEqual(len(parts['legacy_games']), len(freshness.legacy_shapes({'judge': freshness.JUDGE_REVISION})))
+                # One form per release shape of the listed stamp (freshness.GAME_KEYS_ADDED), never today's game part. The machines
+                # that read a catalogue have one key more since 1.12.1 (`catalogue`, the set's record), hence one shape more.
+                keys = {'judge': freshness.JUDGE_REVISION,
+                        **({'catalogue': None} if get_profile(system).catalogues.local_catalogue else {})}
+                self.assertEqual(len(parts['legacy_games']), len(freshness.legacy_shapes(keys)))
                 self.assertNotIn(parts['game'], parts['legacy_games'])
                 # Independent of today's game stamp: the listed stamp is the frozen one.
                 self.assertEqual(self.parts(system, 'game-stamp-of-another-day')[1]['legacy_games'],

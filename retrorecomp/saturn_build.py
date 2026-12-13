@@ -1,4 +1,4 @@
-"""Building a Sega Saturn game with the staged engine (private branch).
+"""Building a Sega Saturn game with the staged engine.
 
 A game's project folder holds its title (`title/`: the manifest written from the disc, a CMake file that includes the staged engine's title
 rules, an empty source and a placeholder cover), a working copy of its disc with one file per track (the layout the engine's CUE reader
@@ -7,7 +7,7 @@ takes, made from any container through the common reader), and the engine's buil
 what it saw, then the game itself, with our portable tools and the core budget's jobs.
 
 The engine's build runs Python scripts and CMake looks for a Python install: the frozen converter cannot run them yet, so the machine stays
-developer only (docs: private burndown).
+developer only.
 """
 from __future__ import annotations
 

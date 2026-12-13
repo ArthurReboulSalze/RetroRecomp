@@ -1,11 +1,10 @@
-"""Sega Saturn profile (experimental, developer only, private branch from 6 December 2026).
+"""Sega Saturn profile (experimental, developer only, from 6 December 2026).
 
 What it converts: a Saturn disc as the player gives it (a CUE sheet with its BIN files, a CHD or an ISO), with the player's own BIOS
 (checked by its hash, never shipped). The machine is two Hitachi SH-2 (SH7604), the SCU with its DSP and DMA, VDP1 and VDP2, the
 sound 68000 with the SCSP and its DSP, the SMPC and the CD block.
 
-The machine is offered nowhere: developer only, `available` false. Its engine is a private project shared with us; nothing that names or
-contains it is published, and this profile's own files are private (`tools/prepare_publication.py`, `PRIVATE_FILES`).
+The machine is offered nowhere: developer only, `available` false. Its engine is saturnllr by mstan (retrorecomp/saturn_engine.py).
 """
 from __future__ import annotations
 
@@ -48,7 +47,7 @@ class SegaSaturnProfile(SystemProfile):
     simulation_sources = (SimulationSource('title/title.json'), SimulationSource('native-inputs/*.c'))
     # The components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/saturn-engine.md',)
-    # The player shell (private branch): the engine's runner hands its machine to our host (native/saturn_machine/saturn_host.c).
+    # The player shell: the engine's runner hands its machine to our host (native/saturn_machine/saturn_host.c).
     host_adapter = 'adapters/rrhk_saturn.c'
     option_keys = (OptionKey('saturn_bios', kind='path', label='saturn_bios'),)
     # A path is an instruction's address and length where it was seen, and its place in the disc or the BIOS: numbers, no ROM byte.
@@ -59,14 +58,14 @@ class SegaSaturnProfile(SystemProfile):
                                                         contained=True, length=(2, 2), length_align=2, offset_align=2,
                                                         address_align=2, span_max=1 << 20)),))
     report_shape = ReportShape('saturn_conversion', 'saturn_checks')
-    # No catalogue is reviewed yet (private branch: no cover is fetched for it).
+    # No catalogue is reviewed yet (no cover is fetched for it).
     catalogues = Catalogues()
     library_layout = LibraryLayout(folder='saturn')
     # A CHD, a CUE sheet or an ISO is also the container of other machines' discs: it is claimed by what the disc holds.
     identify = Identify(path_order=71)
 
     def available(self) -> bool:
-        return False                    # private branch: the lead opens nothing
+        return False                    # in development: offered to nobody
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.

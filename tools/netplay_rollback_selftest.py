@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 from pathlib import Path
+import os
 import sys
 import threading
 
@@ -281,10 +282,16 @@ SCENARIOS = [
 ]
 
 
+# Scenarios played at once. A match is paced by real time and spends most of it waiting (80 s of CPU over 145 s, one after
+# another); three at a time took the check to about 70 s, and a timing miss still gets its second run (7 December 2026). A PC
+# with few cores (a CI runner has two) plays them one at a time, as before: each match runs several games and workers.
+AT_ONCE = max(1, min(3, (os.cpu_count() or 1) // 4))
+
+
 def run_checks(out: Path, only: str | None = None) -> tuple[int, str, float]:
-    """The runner of the delay tier's check (base.run_scenarios): a scenario that missed a wall-clock check runs once more,
-    and the report says so."""
-    return base.run_scenarios(SCENARIOS, out, only)
+    """The runner of the delay tier's check (base.run_scenarios), AT_ONCE scenarios at a time: a scenario that missed a
+    wall-clock check runs once more, and the report says so."""
+    return base.run_scenarios(SCENARIOS, out, only, AT_ONCE)
 
 
 def main() -> int:

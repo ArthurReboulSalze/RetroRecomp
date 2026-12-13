@@ -246,7 +246,6 @@ class BiosTests(unittest.TestCase):
         self.assertEqual([(hit[0], hit[1]) for hit in hits], [('coleco_bios', 'ColecoVision BIOS (OS7)')])
 
 
-
 class RealDigestTests(unittest.TestCase):
     def test_the_one_image_the_converter_knows_is_a_digest_never_bytes(self):
         self.assertEqual(coleco_bios.BIOS_BYTES, 8192)

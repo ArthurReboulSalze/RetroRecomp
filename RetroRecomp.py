@@ -11,6 +11,19 @@ if sys.argv[1:] == ['_netplay-worker']:
     # one game's pipes and its lockstep driver. Handled before the converter's heavy imports: no window, no Tk.
     from retrorecomp.netplay.worker import main as _netplay_worker
     sys.exit(_netplay_worker())
+if sys.argv[1:] == ['_bridge']:
+    # The services of the Rust interface (gui/): JSON lines on stdin and stdout (retrorecomp/ui_bridge.py). No window, no Tk.
+    from retrorecomp.ui_bridge import serve as _bridge
+    sys.exit(_bridge())
+if sys.argv[1:] in ([], ['gui']) and __name__ == '__main__':
+    # The window (retrorecomp/window.py), started before the converter's heavy imports: it draws at once from what it reads
+    # itself, and its bridge (`_bridge` above) loads the converter beside it. The portable tools go on PATH first (Windows
+    # only: updater.use_installed_tools does nothing elsewhere, and importing it costs a start more than the rest).
+    if os.name == 'nt':
+        from retrorecomp.updater import use_installed_tools
+        use_installed_tools()
+    from retrorecomp.window import launch
+    sys.exit(launch())
 if sys.argv[1:2] == ['_netplay-room']:
     # The command line of the two-PC test (retrorecomp/netplay/room_cli.py): hosts or joins a room with no window.
     from retrorecomp.netplay.room_cli import main as _netplay_room
@@ -56,7 +69,8 @@ _PATH_HELP = {
     'msx2plus_ram': 'MSX2+ memory mapper RAM in KiB.',
     'msx2plus_diskrom': 'MSX2+: your own disk ROM (16 KiB, the Panasonic TC8566AF interface), needed for disk games with --msx2plus-bios and --msx2plus-subrom; never shipped.',
     'msx2plus_fmbios': 'MSX, MSX2, MSX2+: your own MSX-MUSIC BIOS (16 KiB with the APRLOPLL signature); without it C-BIOS\'s music ROM is used; never shipped.',
-    'msx2plus_kanji': 'MSX2+: your own kanji font ROM (128 KiB JIS level 1, or 256 KiB with level 2) for Japanese games that draw kanji; C-BIOS has none; never shipped.',
+    'msx2plus_soundcart': "MSX2+: Konami's Sound Cartridge (SCC+, 64 KB of RAM) in slot 1 of a disk game: auto (only the games a reviewed list knows need it: SD Snatcher), none, snatcher or sd-snatcher (always, with that layout of the RAM).",
+    'msx2plus_kanji':'MSX2+: your own kanji font ROM (128 KiB JIS level 1, or 256 KiB with level 2) for Japanese games that draw kanji; C-BIOS has none; never shipped.',
     'zxs_rom48': 'ZX Spectrum: your own 48K ROM (16 KiB, accepted when it is the original image); without it the Amstrad ROM is fetched from its pinned source.',
     'coleco_bios': 'ColecoVision: your own BIOS (8 KiB, the image of the common sets), required to convert a cartridge; never shipped.',
     'zxs_rom128': 'ZX Spectrum: your own 128K ROM (one 32 KiB image, or the editor ROM with the BASIC ROM beside it); without it the Amstrad ROMs are fetched from their pinned source.',
@@ -161,16 +175,15 @@ def game_languages(folders) -> dict:
 
 
 def main() -> int:
-    # The packaged converter shows a start-up picture while it unpacks; the
-    # converters it starts itself (bridges, update checks) must not.
-    os.environ.setdefault('PYINSTALLER_SUPPRESS_SPLASH_SCREEN', '1')
     if len(sys.argv)==3 and sys.argv[1] in ('_compilation-stamps','_compilation-inputs'):
         # Package qualification only: no ROM access, GUI or compiler launch.
+        from retrorecomp.compatibility import stamp_keys
         from retrorecomp.compilation_inputs import engine_stamp,input_fingerprints
         from retrorecomp.library import atomic_json
         describe=input_fingerprints if sys.argv[1]=='_compilation-inputs' else engine_stamp
         from retrorecomp.systems import system_ids
-        atomic_json(Path(sys.argv[2]),{s:describe(s) for s in system_ids()})
+        # One key per machine, or per stamp unit ('machine/unit') of a machine that has units (retrorecomp/stamp_units.py).
+        atomic_json(Path(sys.argv[2]),{key:describe(*key.split('/',1)) for s in system_ids() for key in stamp_keys(s)})
         return 0
     if sys.argv[1:] == ['_install-launcher'] and sys.platform == 'linux':
         from retrorecomp.linux_desktop import publish_converter_launcher
@@ -240,22 +253,20 @@ def main() -> int:
         return apply_update(Path(sys.argv[2]), sys.argv[3])
     if len(sys.argv) == 5 and sys.argv[1] == '_finish-update':
         from retrorecomp.updater import finish_update
-        from retrorecomp.gui import launch
+        from retrorecomp.window import launch
 
         try:
             error = finish_update(Path(sys.argv[2]), sys.argv[3], int(sys.argv[4]))
         except Exception as exc:
             error = str(exc)
-        launch(update_error=error)
-        return 0
+        return launch(update_error=error)
     if len(sys.argv) == 3 and sys.argv[1] == '_restart' and sys.argv[2].isdigit():
         # Options › « Save and restart Retro-Recomp » (updater.start_restart): the window opens once the previous one closed.
         from retrorecomp.updater import wait_for_restart
-        from retrorecomp.gui import launch
+        from retrorecomp.window import launch
 
         wait_for_restart(int(sys.argv[2]))
-        launch()
-        return 0
+        return launch()
     if len(sys.argv) == 4 and sys.argv[1] == '_install-pending':
         from retrorecomp.publishing import install_pending
         return install_pending(Path(sys.argv[2]), sys.argv[3])
@@ -414,8 +425,10 @@ def main() -> int:
     log_to = cli.log_line(args)
     try:
         if args.command in (None, "gui"):
-            from retrorecomp.gui import launch
-            launch()
+            from retrorecomp.updater import use_installed_tools
+            from retrorecomp.window import launch
+            use_installed_tools()
+            return launch()
         elif args.command in ("games", "play", "covers", "sync", "profile", "doctor"):
             return {"games": cli_commands.cmd_games, "play": cli_commands.cmd_play, "covers": cli_commands.cmd_covers,
                     "sync": cli_commands.cmd_sync, "profile": cli_commands.cmd_profile,

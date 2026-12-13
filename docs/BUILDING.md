@@ -37,7 +37,7 @@ WSL is unnecessary. Keep the
 Linux source workspace and caches separate from Windows. A target marker rejects
 reuse of caches belonging to another OS/architecture.
 
-Install CMake, Ninja, pkg-config, a C/C++ toolchain, Python 3.11+ with Tk/venv/dev,
+Install CMake, Ninja, pkg-config, a C/C++ toolchain, Rust (Cargo, for the window), Python 3.11+ with venv/dev,
 and development headers for X11/Wayland, ALSA/PulseAudio, udev, OpenGL, DRM/GBM and
 DBus. The SDL2 source revision remains pinned and is built locally. Use a Python
 virtual environment for `requirements.txt`: Debian 13's system Pillow 11 does
@@ -535,16 +535,54 @@ The same applies to every helper that reads a report's `build_directory`
 sets it.
 
 Some historical helpers target the locally tested titles and need those ROMs.
-The GUI smoke helper checks a local queue of five supplied games. These checks
-are not part of the ROM-free public CI; games and reports are not distributed.
+These checks are not part of the ROM-free public CI; games and reports are not distributed.
+
+## The window
+
+The window is a Rust program, in `gui/` (`RetroRecomp-gui`); `RetroRecomp.py` (with no command, or `gui`) starts it through
+`retrorecomp/window.py`. It draws itself (winit, softbuffer and fontdue are its only crates; its pictures, text layout, PNG
+reader, JSON and the reader of the fonts' GPOS kerning, which fontdue ignores, are its own) and asks the converter for everything else over `RetroRecomp.py _bridge`: newline-separated
+JSON on the standard streams (`retrorecomp/ui_bridge.py` and its `ui_bridge_*.py` parts). The converter shows no Tk window
+and needs no Tk. The window draws before the bridge answers, from the last `hello` the bridge kept in the data folder
+(`window-start.json`); the very first start, with none kept yet, waits for the bridge once.
+
+From source, `RetroRecomp.py` looks for the window in the installation folder, then in `gui/target/release` (or
+`$CARGO_TARGET_DIR/release`), and builds it once with `cargo build --release` when none is found and Cargo is installed;
+`RETRO_RECOMP_GUI` names another. Started by hand, the window looks for `RetroRecomp.py` (or the packaged `Retro-Recomp`)
+beside itself or in a folder above it; `RETRO_RECOMP_ROOT` names that folder, `RETRO_RECOMP_PYTHON` the Python to run. One
+converter runs per installation folder: a second start brings the first window to the front.
+
+```sh
+cd gui
+cargo build --release          # target/release/RetroRecomp-gui
+cargo test                     # no window, no Python
+cargo test -- --ignored        # the real services, and pictures of the window (RETRO_RECOMP_PREVIEW=<folder>)
+```
+
+`RETRO_RECOMP_PREVIEW=<folder> cargo test preview -- --ignored` draws the window offscreen at several sizes and scales
+into pictures (`RETRO_RECOMP_PREVIEW_ONLY=help,credits` keeps the pictures whose names start so). The release profile keeps
+the program small (size-optimised, fat LTO, one codegen unit, stripped, no unwinding) and the crate forbids `unsafe`. A
+text field pastes and copies through the system's own clipboard tool (PowerShell and clip, pbpaste and pbcopy,
+wl-clipboard, xclip or xsel). The crates' notices are `licenses/Rust-window.md`, written by
+`tools/build_window_notices.py` (run it after a dependency changes; `tests/test_window_notices.py` checks it).
 
 ## Package the converter
 
 For the native Debian 13 x86-64 preview, see [LINUX.md](LINUX.md) and run
 `python tools/package_linux.py` on Linux. It produces `Export/Retro-Recomp`,
 a local icon launcher, and an audited tarball. Windows packaging stays separate;
-neither build is a cross-compiler. Linux requirements include the pinned
-tkinterdnd2 and SecretStorage dependencies in `requirements.txt`.
+neither build is a cross-compiler. Both build the window first (`cargo build --release` in `gui/`, Cargo needed), and
+the download stays one file that an update replaces whole: the window, with the converter (a PyInstaller folder build)
+appended to it (`prepare_publication.make_one_file`, `tools/runtime_payload.py`, format 1). The first start of a build
+unpacks the converter once into the user's cache (`~/.cache/Retro-Recomp/runtime` on Linux,
+`%LOCALAPPDATA%\Retro-Recomp\runtime` on Windows; `gui/src/runtime.rs`); later starts open the window at once, then run the
+unpacked converter for its services and for the command line, which the window passes on unchanged (its arguments, output
+and exit code). On Windows the window takes the converter's icon and version details, and a command run from a terminal
+writes to the terminal that started the window (`cli_support.attach_console`). On the reference Linux PC that took the
+converter's `--help` from 0.85 s to 0.28 s and the window's first answer from its services from 0.91 s to 0.32 s; the one
+unpacking takes about 1.3 s. A build no start has used for a week is removed once another is unpacked. Release
+preparation audits a one file's appended converter like a folder build (`audit_one_file`).
+Linux requirements include the pinned SecretStorage dependency in `requirements.txt`.
 
 For ROM-free numeric Sega audio checks, including an optional silent run on
 the default sound device, see [AUDIO.md](AUDIO.md).
@@ -554,8 +592,7 @@ python -m pip install "PyInstaller==6.22.3"
 powershell -File tools/package.ps1
 ```
 
-Packaging derives icon/banner resources from the two project branding images
-and writes `Export/Retro-Recomp.exe`. `tools/prepare_publication.py` stages an
+Packaging writes `Export/Retro-Recomp.exe`. `tools/prepare_publication.py` stages an
 explicit list of public files, audits it and prepares a standalone release EXE.
 It never pushes or uploads. See `--help` for source and release preparation.
 

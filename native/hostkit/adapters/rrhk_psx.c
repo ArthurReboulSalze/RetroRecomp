@@ -557,10 +557,11 @@ static bool media_select(int index) { return rr_psx_disc_select(rr_psx_host_sess
 
 static void help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
     (void)ui;
-    rrhk_menu_line(ctx, y, rrhk_tr("Arrows; X Cross, C Circle, W Square, A Triangle; S/D L1/R1, Q/E L2/R2",
-                                   "Fleches; X Croix, C Rond, W Carre, A Triangle; S/D L1/R1, Q/E L2/R2"));
-    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter Start; Shift Select; F Analog; N Change disc",
-                                                  "Entree Start; Maj Select; F Analog; N Changer de disque"));
+    /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+    rrhk_menu_line(ctx, y, rrhk_tr("Arrows; X Cross, C Circle, W Square", "Fleches ; X Croix, C Rond, W Carre"));
+    rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("A Triangle; S/D L1/R1, Q/E L2/R2", "A Triangle ; S/D L1/R1, Q/E L2/R2"));
+    rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Enter Start; Shift Select; F Analog", "Entree Start ; Maj Select ; F Analog"));
+    rrhk_menu_line(ctx, y + 3 * RR_MENU_LINE, rrhk_tr("N: change disc", "N : changer de disque"));
 }
 
 const RrhkMachine *rrhk_adapter(void) {

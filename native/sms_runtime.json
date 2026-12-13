@@ -1,0 +1,38 @@
+{
+ "compiler": "llvm-mingw 20261006",
+ "profile_sha256": "f2d0e386a3ba1571ff8a89c3cde1123be30daf8deb6ecdac6e2abeeeeeaf2050",
+ "runtime_sha256": {
+  "gg-ntsc-codemasters": "4cf4d83e601eec92046eff6fea410df48af203e11f3a6c8d48ae2ba1193d3def",
+  "gg-ntsc-sega": "2c28d0a753016b75b57522115867ba690c4080d1ddd4dad7f49c75ad6c64992f",
+  "sms-ntsc-codemasters": "fa8875919865f6b936c04156e84d1aeda3b8bda77cabfe9f0e40d68322c27f12",
+  "sms-ntsc-sega": "2fb69c505e064f2bbae0d052db9432727771524fe2fc0bfa8040c00f1590b251",
+  "sms-pal-codemasters": "1ae1ed277ba159b6e97b8142f016b7dd71b7354d88859d5d88f7392eeed29729",
+  "sms-pal-sega": "86dabbe1f86abad069e67c477b5b702cf2b9e4e07e125923ea900964d2ec39b9"
+ },
+ "trained_on": [
+  "sonic",
+  "alexkidd",
+  "sonicgg",
+  "z80doc",
+  "sonicpal",
+  "micromachines",
+  "dizzyntsc"
+ ],
+ "trained_variants": [
+  "gg-ntsc-sega",
+  "sms-ntsc-codemasters",
+  "sms-ntsc-sega",
+  "sms-pal-codemasters",
+  "sms-pal-sega"
+ ],
+ "training_frames": 3600,
+ "weights": [
+  4,
+  4,
+  4,
+  1,
+  1,
+  1,
+  1
+ ]
+}

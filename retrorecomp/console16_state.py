@@ -95,13 +95,14 @@ bool rr_snes_driver_load(const uint32_t state[2]) {
 '''
 
 
-def state_layout_files(system_id: str) -> list:
+def state_layout_files(system_id: str, unit: str = '') -> list:
     """The native files that fix this console's quick-state layout: the listed top-level native files it owns
     (retrorecomp/stamp_inputs.py, never what sits on disk) minus the ones of the host role (`compilation_inputs.role`:
     the player shell, its menus, fonts, options, display and audio output). None of the host files writes or reads a
     state (docs/GAME_STATES.md lists both sets), so an interface change leaves the key, and the players' states, alone."""
     from .compilation_inputs import role, state_native_files
-    return [p for p in state_native_files(system_id) if role('native/' + p.name) != 'host']
+    # `unit`: the stamp unit of a machine that has units (retrorecomp/stamp_units.py), refused when missing.
+    return [p for p in state_native_files(system_id, unit) if role('native/' + p.name) != 'host']
 
 
 def state_key(files, system_id: str, revisions: dict, target) -> str:

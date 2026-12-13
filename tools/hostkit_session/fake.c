@@ -16,6 +16,7 @@
 #include <wchar.h>
 #include "display_settings.h"
 #include "hostkit/hostkit.h"
+#include "hostkit/hostkit_internal.h"         /* the options page, pressed as a player would (SESSION_FAKE_PRECISION_AT) */
 
 /* What a game links beside the kit and this fake does not need (as tools/hostkit_capabilities/checks.c). */
 int rr_feedback_toggle(void) { return 0; }
@@ -129,6 +130,25 @@ static unsigned slow_ms;
 /* SESSION_FAKE_OPTION_AT=n: at frame n the fake's run-changing option changes from speed=1 to speed=2, as the host's F5 on a
  * sprite or clock option does (session ABI 9: the host's game sends RELAUNCH and runs no more frame). */
 static unsigned option_at, speed = 1;
+/* SESSION_FAKE_PRECISION=v: a machine with a Precision row (G10) whose saved choice is v (0 or 1). precision() keeps what a
+ * player sets (0, 1: `precision_saves` counts it, as a machine writes its config) and applies the kit's match value without
+ * keeping it (RRHK_PRECISION_MATCH + v). SESSION_FAKE_PRECISION_AT=n: at frame n this seat presses the row on the kit's options
+ * page, as a player would: the host's press is kept and asks for the relaunch, a guest's is refused. */
+static int precision_saved = -1, precision_now, precision_saves, precision_refused;
+static unsigned precision_at;
+static bool precision(int set) {
+    if (set == 0 || set == 1) { precision_now = precision_saved = set; ++precision_saves; }
+    else if (set == RRHK_PRECISION_MATCH || set == RRHK_PRECISION_MATCH + 1) precision_now = set - RRHK_PRECISION_MATCH;
+    return precision_now != 0;
+}
+static void press_precision(void) {
+    rrhk_option_select(rrhk_option_index(RRHK_KEY_PRECISION));
+    SDL_Event enter;
+    SDL_zero(enter);
+    enter.type = SDL_KEYDOWN; enter.key.state = SDL_PRESSED; enter.key.keysym.scancode = SDL_SCANCODE_RETURN;
+    rrhk_option_page_event(NULL, &enter);
+    precision_refused += !strcmp(rrhk_ui()->status, "Set by the host in multiplayer");
+}
 /* SESSION_FAKE_KEYS=1: a computer whose keyboard the host types on (session ABI 9): its LOCAL carries this PC's keys (the
  * letter key of frame % 26 while it types), and the keys of every RUN fold into the state. */
 static bool typing_keys;
@@ -178,6 +198,7 @@ static bool step(uint16_t p1, uint16_t p2) {
     }
     if (pad_keys_file[0]) state.acc = mix(state.acc ^ pad_keys_frame(p1, p2));
     if (option_at && state.frames + 1 == option_at && !rrhk_session_silent()) speed = 2;
+    if (precision_at && state.frames + 1 == precision_at && !rrhk_session_silent()) press_precision();
     if (pass_at && state.frames + 1 == pass_at && !rrhk_session_silent()) {
         if (pass_tile) tile_step = 1;
         else rrhk_session_pass(-1);
@@ -257,6 +278,20 @@ static bool snap_load(const void *buffer, size_t size) {
     memcpy(&state, buffer, sizeof state);
     return true;
 }
+/* SESSION_FAKE_IMAGE=1: a machine whose late-join state is not its snapshot (session ABI 11, image_*): the image is its own
+ * format ("IMG1" and the state), which snap_load refuses, so a join that loads through snap_load instead of image_load fails. */
+static size_t image_bound(void) { return 4 + sizeof state; }
+static size_t image_save(void *buffer, size_t capacity) {
+    if (capacity < 4 + sizeof state) return 0;
+    memcpy(buffer, "IMG1", 4);
+    memcpy((uint8_t *)buffer + 4, &state, sizeof state);
+    return 4 + sizeof state;
+}
+static bool image_load(const void *buffer, size_t size) {
+    if (size != 4 + sizeof state || memcmp(buffer, "IMG1", 4)) return false;
+    memcpy(&state, (const uint8_t *)buffer + 4, sizeof state);
+    return true;
+}
 static uint64_t digest(void) { return state.acc ^ state.frames; }
 static void side_effects(bool allowed) { effects_allowed = allowed; }
 static bool session_option(const char *key, const char *value) {
@@ -328,6 +363,10 @@ int main(int argc, char **argv) {
      * where the input delay is counted in frames of a real machine). */
     /* SESSION_FAKE_NO_SNAPSHOT=1: a machine that keeps no snapshot (as the Mega Drive and the Master System today): its HELLO
      * reports none, and a worker asked for rollback must keep it on the delay tier. */
+    const char *portable = getenv("SESSION_FAKE_IMAGE");
+    if (portable && *portable == '1') {
+        machine.image_bound = image_bound; machine.image_save = image_save; machine.image_load = image_load;
+    }
     const char *plain = getenv("SESSION_FAKE_NO_SNAPSHOT");
     if (plain && *plain == '1') machine.snap_bound = NULL;
     const char *hz = getenv("SESSION_FAKE_HZ");
@@ -341,6 +380,13 @@ int main(int argc, char **argv) {
         machine.session_save_put = session_save_put;
         machine.session_save_commit = session_save_commit;
     }
+    const char *precise = getenv("SESSION_FAKE_PRECISION");
+    if (precise && (*precise == '0' || *precise == '1')) {
+        precision_saved = precision_now = *precise - '0';
+        machine.precision = precision;
+    }
+    const char *precise_at = getenv("SESSION_FAKE_PRECISION_AT");
+    precision_at = precise_at ? (unsigned)atoi(precise_at) : 0;
     const char *option = getenv("SESSION_FAKE_OPTION_AT");
     option_at = option ? (unsigned)atoi(option) : 0;
     const char *linked = getenv("SESSION_FAKE_LINK");          /* a handheld whose link cable plays (two consoles) */
@@ -397,9 +443,11 @@ int main(int argc, char **argv) {
             rrhk_close();
         } while (reopen);
     } else status = rrhk_main(&machine, "Session fake", 1);
-    printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d keys=%s\n",
+    printf("RESULT frames=%u live=%u silent=%u quick=%u effects_off=%u options=%u resets=%u digest=%016llx holder=%d link=%d seat=%d keys=%s"
+           " precision=%d saved=%d saves=%d refused=%d\n",
            state.frames, live_runs, silent_runs, quick_calls, effects_off_runs, option_calls, resets,
-           (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map);
+           (unsigned long long)digest(), last_holder, last_link, last_seat, pad_keys_map, precision_now, precision_saved, precision_saves,
+           precision_refused);
     fflush(stdout);
     SDL_Quit();
     return status;

@@ -1,0 +1,445 @@
+"""The services of the Rust window's Options (gui/src/options.rs), mixed into the bridge (ui_bridge.Bridge): what the page shows
+and what it saves, the firmware checks, disk space, the compiled-code cache, gameplay feedback, the machines' long tasks and
+the pads' light (the clipboard is the window's own: gui/src/local.rs). The page itself (its layout, words and formatting) is Rust's; the values cross the bridge flat,
+one key each (`values`), as the Tk window keeps them in its variables (gui.py), and are saved with the same checks as
+gui_options.close_options."""
+from __future__ import annotations
+
+import threading
+
+from . import core_budget
+from .gui_common import PROFILES, SENDING_AVAILABLE
+from .i18n import STRINGS, log_text
+from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
+from .paths import console_options, games_root, load_preferences, save_preferences
+
+# The common options the page shows, by preference name, and their value when nothing was saved (gui.py's variables).
+COMMON_FLAGS = (('use_shared_base', True), ('startup_update_check', True), ('start_front_end', False),
+                ('start_front_end_fullscreen', False), ('internet_warning', True), ('overwrite', True), ('force', False),
+                ('low_priority_conversions', False), ('compress_games', True), ('rounded_corners', True),
+                ('use_cover', True), ('icon_tags', True), ('online_cover', True), ('ask_missing_cover', True),
+                ('send_after_batch', True), ('object_store', True))
+FRONT_END_MENUS = ('wheel', 'list')
+
+
+def _text(value) -> str:
+    return '' if value is None else str(value)
+
+
+class OptionsServices:
+    """The Options requests of the bridge (op_*); `self` is the Bridge (saved preferences, language, tr, channel, log)."""
+
+    # --- what the page shows ----------------------------------------------------------------------------------------------
+    def op_options(self):
+        """The page's values (flat keys) and what it is built from: each machine's options, the lists, the cover services."""
+        from . import object_store
+        from .cover_settings import FIELDS, load_settings
+        from .cover_sources import PROVIDERS
+        from .paths import PAD_LIGHTS, preferred_games_root
+        from .scan_levels import CONSOLES, LEVELS, normalize as normalize_scan
+        from .queue_state import normalize_console_jobs
+        from .rom_sources import rom_folders
+        from .paths import feedback_search_paths, selected_bios_path
+        from .i18n import extended_default
+        from .packing import compression_from_preferences
+        from .build_cleanup import managed_root
+        saved = self.saved = load_preferences()
+        output, custom = preferred_games_root(saved)
+        values = {'output': str(output), 'custom_output': bool(custom)}
+        for name, default in COMMON_FLAGS:
+            values[name] = saved.get(name, True) is not False if default else saved.get(name) is True
+        values['compress_games'] = compression_from_preferences(saved)
+        values['object_store'] = saved.get(object_store.PREFERENCE_ENABLED, True) is not False
+        values['force'] = False
+        values['object_store_gb'] = str(object_store.settings(saved)['gb'])
+        values['theme'] = str(saved.get('theme') or 'retro')
+        values['front_end_menu'] = 'list' if saved.get('front_end_menu') == 'list' else 'wheel'
+        light = saved.get('pad_light')
+        values['pad_light'] = light if light in PAD_LIGHTS else 'orange'
+        passes, frames, jobs = saved.get('passes', 3), saved.get('frames', 3600), saved.get('jobs', 0)
+        values['passes'] = str(passes if isinstance(passes, int) else 3)
+        values['frames'] = str(frames if isinstance(frames, int) else 3600)
+        values['jobs'] = str(min(jobs, core_budget.max_conversions()) if isinstance(jobs, int) and jobs >= 0 else 0)
+        values['extended'] = extended_default(saved)
+        scan, console_jobs = normalize_scan(saved.get('console_scan')), normalize_console_jobs(saved.get('console_jobs'))
+        for console in CONSOLES:
+            entry = scan.get(console, {})
+            values['scan_level/' + console] = entry.get('level', 'standard')
+            values['scan_passes/' + console] = _text(entry.get('passes') or '')
+            values['scan_frames/' + console] = _text(entry.get('frames') or '')
+            values['console_jobs/' + console] = _text(console_jobs.get(console) or '')
+        feedback, roms = feedback_search_paths(saved), rom_folders(saved)
+        for profile in PROFILES:
+            values['feedback_paths/' + profile.id] = _text(feedback.get(profile.id, ''))
+            values['rom_paths/' + profile.id] = _text(roms.get(profile.id, ''))
+        for _, key in console_options('path', 'choice', 'flag'):
+            if key.kind == 'path':
+                if firmware_row(key.name)['resolve']:
+                    found = selected_bios_path(saved.get(key.name))
+                    values[key.name] = str(found) if found else ''
+                else:
+                    values[key.name] = _text(saved.get(key.name, ''))
+            elif key.kind == 'choice':
+                values[key.name] = _text(saved.get(key.name, key.default))
+            elif key.label:
+                if key.name == 'gb_deep_validation':
+                    from .i18n import game_boy_validation_default
+                    values[key.name] = game_boy_validation_default(saved)
+                else:
+                    values[key.name] = bool(saved.get(key.name, key.default))
+        covers = load_settings()
+        values['cover_box_3d'] = bool(covers['box_3d'])
+        for provider, fields in FIELDS.items():
+            for field in fields:
+                values[f'cover/{provider}/{field}'] = covers['accounts'][provider][field]
+        account = None
+        if SENDING_AVAILABLE:
+            from .online_account import account as signed_in
+            account = signed_in()
+        return {
+            'values': values, 'default_output': str(games_root()),
+            'machines': [self.machine_page(profile, values, CONSOLES) for profile in PROFILES],
+            'scan_levels': list(LEVELS), 'pad_lights': list(PAD_LIGHTS), 'front_end_menus': list(FRONT_END_MENUS),
+            'max_jobs': core_budget.max_conversions(), 'automatic_jobs': core_budget.automatic_conversions(),
+            'covers': {'providers': [{'id': provider, 'name': name, 'fields': [
+                           {'name': field, 'secret': field not in ('devid', 'ssid', 'client_id')} for field in FIELDS.get(provider, ())]}
+                                     for provider, (name, _) in PROVIDERS.items()],
+                       'credential_error': bool(covers.get('credential_error'))},
+            'tools_space': managed_root() is not None,
+            'account': {'available': SENDING_AVAILABLE, 'email': (account or {}).get('email', '') if account else None},
+        }
+
+    def machine_page(self, profile, values, scan_consoles):
+        """One machine's page as the window builds it (gui_options.build_console_tab): its title and note, the Sega mapper box,
+        its on/off options, firmware rows, choices and long tasks, in that order."""
+        options = []
+        for kind in ('flag', 'path', 'choice', 'action'):
+            for key in profile.option_keys:
+                if key.kind != kind or (kind == 'flag' and not key.label):
+                    continue
+                entry = {'kind': kind, 'name': key.name, 'label': key.label or key.name,
+                         'label_key': (key.label or key.name) in STRINGS, 'hint': key.hint or ''}
+                if kind == 'path':
+                    row = firmware_row(key.name)
+                    entry.update(folder=bool(row.get('folder')), check=bool(row.get('check')),
+                                 title=row['title'], patterns=[pattern for _, patterns in row['filetypes']
+                                                               for pattern in patterns.split() if pattern != '*.*'])
+                    if row.get('check'):
+                        entry['status'] = self.tr(key.name + ('_not_checked' if values.get(key.name) else '_missing'))
+                elif kind == 'choice':
+                    entry['choices'] = [{'value': str(value), 'key': f'{key.name}_choice_{value}'
+                                         if f'{key.name}_choice_{value}' in STRINGS else None} for value in key.choices]
+                options.append(entry)
+        return {'id': profile.id, 'tab': profile.options_tab, 'note': page_note(profile.id),
+                'extended': bool(PAGE_LAYOUT.get(profile.id, {}).get('extended')), 'scan': profile.id in scan_consoles,
+                'options': options}
+
+    def op_level_estimate(self, console, level):
+        """The « i » after a machine's scan level: the time one game takes at `level`."""
+        try:
+            return {'text': level_estimate_text(console, level, self.tr)}
+        except Exception:                 # no table: no sentence, never a broken page
+            return {'text': ''}
+
+    # --- saving -----------------------------------------------------------------------------------------------------------
+    def op_save_options(self, values):
+        """Save the page (gui_options.close_options): ValueError with the sentence to show when a number is out of its range
+        or the games folder is empty, or when the keyring is locked; nothing is saved then."""
+        from . import object_store
+        from .cover_keyring import KeyringError
+        from .cover_settings import FIELDS, load_settings, save_settings
+        from .scan_levels import CONSOLES, LEVELS
+        invalid = ValueError(self.tr('invalid_limits'))
+
+        def number(text, low, high, empty=None):
+            text = _text(text).strip()
+            if not text and empty is not None:
+                return empty
+            try:
+                value = int(text)
+            except ValueError:
+                raise invalid from None
+            if not low <= value <= high:
+                raise invalid
+            return value
+        from .paths import preferred_games_root
+        saved = load_preferences()
+        before = preferred_games_root(saved)
+        flag = lambda name, default=False: bool(values.get(name, default))
+        custom = flag('custom_output')
+        output = _text(values.get('output')).strip() if custom else str(games_root())
+        if not output:
+            raise invalid
+        prefs = dict(saved)
+        prefs.update(output=output, custom_output=custom, coverage_default_revision=2, gb_validation_default_revision=1,
+                     backend='banked' if flag('extended') else 'functions',
+                     passes=number(values.get('passes'), 1, 10), frames=number(values.get('frames'), 1, 10000),
+                     jobs=number(values.get('jobs'), 0, core_budget.max_conversions()))
+        for name, default in COMMON_FLAGS:
+            prefs[name] = flag(name, default)
+        prefs[object_store.PREFERENCE_ENABLED] = flag('object_store', True)
+        prefs['low_priority_conversions'] = flag('low_priority_conversions')
+        prefs['online_cover'] = flag('online_cover', True)
+        size = _text(values.get('object_store_gb')).strip()
+        prefs['object_store_gb'] = int(size) if size.isdigit() and int(size) >= 1 else object_store.DEFAULT_GB
+        theme = _text(values.get('theme')) or 'retro'
+        prefs['theme'] = theme
+        prefs['front_end_menu'] = 'list' if values.get('front_end_menu') == 'list' else 'wheel'
+        prefs['pad_light'] = _text(values.get('pad_light')) or 'orange'
+        scan, console_jobs = {}, {}
+        for console in CONSOLES:
+            entry = {}
+            level = values.get('scan_level/' + console, 'standard')
+            if level in LEVELS and level != 'standard':
+                entry['level'] = level
+            for key, limit in (('passes', 10), ('frames', 10000)):
+                value = number(values.get(f'scan_{key}/{console}'), 1, limit, empty=0)
+                if value:
+                    entry[key] = value
+            if entry:
+                scan[console] = entry
+            jobs = number(values.get('console_jobs/' + console), 1, core_budget.max_conversions(), empty=0)
+            if jobs:
+                console_jobs[console] = jobs
+        prefs['console_scan'], prefs['console_jobs'] = scan, console_jobs
+        for _, key in console_options('path', 'choice', 'flag'):
+            if key.kind == 'path':
+                prefs[key.name] = _text(values.get(key.name)).strip()
+            elif key.kind == 'choice':
+                shown = _text(values.get(key.name))
+                prefs[key.name] = next((value for value in key.choices if str(value) == shown), key.default)
+            elif key.label:
+                prefs[key.name] = flag(key.name, key.default)
+        for field in ('feedback_paths', 'rom_paths'):
+            prefs[field] = {profile.id: _text(values.get(f'{field}/{profile.id}')).strip() for profile in PROFILES
+                            if _text(values.get(f'{field}/{profile.id}')).strip()}
+        covers = load_settings()
+        chosen = {'box_3d': flag('cover_box_3d'), 'accounts': {
+            provider: {field: _text(values.get(f'cover/{provider}/{field}')).strip() for field in fields}
+            for provider, fields in FIELDS.items() if fields}}
+        try:
+            if chosen != {key: covers[key] for key in ('box_3d', 'accounts')}:
+                chosen['credential_error'] = covers.get('credential_error', False)
+                save_settings(chosen)
+        except KeyringError:
+            raise ValueError(self.tr('cover_unlock_failed')) from None
+        save_preferences(prefs)
+        self.saved = prefs
+        if prefs['object_store_gb'] != object_store.settings(saved)['gb']:
+            threading.Thread(target=_apply_cap, args=(prefs['object_store_gb'],), daemon=True).start()
+        return {'output_changed': preferred_games_root(prefs) != before}
+
+    # --- firmware ---------------------------------------------------------------------------------------------------------
+    def op_firmware_status(self, name, value):
+        """Check a firmware file off the requests' thread (a folder of Kickstarts on a share takes a second): the status
+        line comes as the `firmware_status` event."""
+        def worker():
+            ok, text = firmware_status(self.tr, self.language, name, value)
+            self.channel.event('firmware_status', name=name, ok=ok, text=text)
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-firmware').start()
+        return {}
+
+    # --- disk space -------------------------------------------------------------------------------------------------------
+    def op_space_measure(self):
+        """Measure the build folders, the build tools (a packaged installation) and the compiled-code cache in workers;
+        each part comes as a `space` event."""
+        from . import build_cleanup, object_store
+        self.space_generation = generation = getattr(self, 'space_generation', 0) + 1
+        cancel = self.space_cancel = threading.Event()
+
+        def current():
+            return generation == self.space_generation and not cancel.is_set()
+
+        def disk():
+            try:
+                projects = build_cleanup.leftover_projects(cancel=cancel)
+            except InterruptedError:
+                return
+            except Exception as exc:
+                self.space_event('disk', phase='error', error=str(exc))
+                return
+            if current():
+                self.space_projects = projects
+                self.space_event('disk', **_projects_figures(projects))
+
+        def tools():
+            root = build_cleanup.managed_root()
+            if root is None:
+                self.space_event('tools', phase='unavailable')
+                return
+            try:
+                folders = build_cleanup.tool_folders(root, cancel=cancel)
+            except InterruptedError:
+                return
+            except Exception as exc:
+                self.space_event('tools', phase='error', error=str(exc))
+                return
+            if current():
+                self.space_tools = (root, folders)
+                self.space_event('tools', phase='measured', size=sum(folder.size for folder in folders), any=bool(folders))
+
+        def store():
+            try:
+                self.space_event('store', phase='measured', used=object_store.usage(), free=object_store.free_bytes(),
+                                 available=object_store.supported())
+            except Exception as exc:
+                self.space_event('store', phase='error', error=str(exc))
+        for work in (disk, tools, store):
+            threading.Thread(target=work, daemon=True, name='retro-recomp-space').start()
+        return {}
+
+    def op_space_cancel(self):
+        """Options closed: a measurement still running stops."""
+        cancel = getattr(self, 'space_cancel', None)
+        if cancel is not None:
+            cancel.set()
+        return {}
+
+    def space_event(self, part, **figures):
+        self.channel.event('space', part=part, **figures)
+
+    def op_space_free(self, part):
+        """Remove what the page offers (the player confirmed): the build folders no conversion uses, the build tools of a
+        packaged installation, or the compiled-code cache. No conversion starts meanwhile (`cleaning`)."""
+        if self.converting or getattr(self, 'cleaning', False):
+            raise ValueError(self.tr('object_store_busy'))
+        from . import build_cleanup, object_store
+        emit = self.log
+        if part == 'disk':
+            removable = [project for project in getattr(self, 'space_projects', []) if not project.in_use]
+            if not removable:
+                return {'started': False}
+        elif part == 'tools' and getattr(self, 'space_tools', None) is None:
+            return {'started': False}
+        self.cleaning = True
+
+        def worker():
+            try:
+                if part == 'disk':
+                    outcome = build_cleanup.remove_projects(removable, emit=emit)
+                    self.space_event('disk', phase='done', freed=outcome['freed'], removed=outcome['removed'],
+                                     not_removed=outcome['kept'] + len(outcome['errors']))
+                elif part == 'tools':
+                    outcome = build_cleanup.remove_tool_folders(self.space_tools[0], emit=emit)
+                    self.space_event('tools', phase='done', freed=outcome['freed'],
+                                     not_removed=outcome['kept'] + len(outcome['errors']))
+                    self.space_event('disk', phase='measuring')
+                    projects = build_cleanup.leftover_projects()      # the per-game folders went with .build
+                    self.space_projects = projects
+                    self.space_event('disk', **_projects_figures(projects))
+                else:
+                    freed = object_store.clear()
+                    self.space_event('store', phase='cleared', freed=freed, used=object_store.usage(),
+                                     free=object_store.free_bytes(), available=True)
+            except Exception as exc:
+                self.space_event(part, phase='error', error=str(exc))
+            finally:
+                self.cleaning = False
+                self.channel.event('cleaning_done', part=part)
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-cleanup').start()
+        return {'started': True}
+
+    def op_discoveries_clear(self):
+        """Forget the cached count of each game's discoveries (confirmed by the player): the key of the sentence to show."""
+        if self.converting:
+            return {'key': 'discoveries_cache_busy'}
+        from .knowledge_exchange import clear_discoveries_cache
+        try:
+            removed = clear_discoveries_cache()
+        except OSError as error:
+            return {'key': 'discoveries_cache_error', 'error': str(error)}
+        return {'key': 'discoveries_cache_done' if removed else 'discoveries_cache_empty'}
+
+    # --- gameplay feedback ------------------------------------------------------------------------------------------------
+    def op_feedback_import(self, system, output, custom_output, feedback_paths):
+        """Recover the hints of every game of `system` from its export folders (the page's folders, saved or not): the
+        `feedback_done` event carries the report's figures, or `error`."""
+        preferences = {'output': output, 'custom_output': bool(custom_output),
+                       'feedback_paths': {key: _text(value).strip() for key, value in (feedback_paths or {}).items()}}
+
+        def worker():
+            from .feedback import import_saved_feedback
+            try:
+                report = import_saved_feedback(system, preferences, emit=self.log)
+                self.channel.event('feedback_done', system=system, report=report)
+            except Exception as exc:
+                self.log(f'Gameplay feedback ({system}): {exc}')
+                self.channel.event('feedback_done', system=system, error=str(exc))
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-feedback').start()
+        return {}
+
+    # --- a machine's long task --------------------------------------------------------------------------------------------
+    def op_option_action(self, system, name):
+        """The button of an option of kind 'action' (the ScummVM pack): run off the requests' thread; what it is doing comes
+        as `option_action` events (a string key and its values), then its end (`done` with the result's key, or `failed`)."""
+        from .systems import get_profile
+        profile = get_profile(system)
+        key = next(key for key in profile.option_keys if key.kind == 'action' and key.name == name)
+        running = getattr(self, 'option_running', set())
+        self.option_running = running
+        if name in running or self.converting:
+            return {'started': False}
+        running.add(name)
+
+        def say(phase, text_key, values=None, error=None):
+            self.channel.event('option_action', name=name, phase=phase, key=text_key, values=values or {}, error=error)
+            if error:
+                self.log(error)
+            elif text_key:
+                self.log(self.tr(text_key, **(values or {})))
+
+        def worker():
+            from .core import outside_conversions
+            say('working', key.label + '_working')
+            try:
+                with outside_conversions():     # the window's own work: a batch's Pause and Stop leave it alone (R3)
+                    result = profile.run_option_action(name, lambda text_key, **values: say('working', text_key, values))
+                say('done', result)
+            except Exception as exc:          # the page says what stopped it: never a worker that ends in silence
+                say('failed', None, error=log_text(str(exc) or type(exc).__name__, self.language))
+            finally:
+                running.discard(name)
+        threading.Thread(target=worker, daemon=True, name='retro-recomp-action').start()
+        return {'started': True}
+
+    # --- the pads' light --------------------------------------------------------------------------------------------------
+    def op_pad_light(self, choice, output):
+        """Every console folder of the games keeps the new pad light (as the language is kept); the preference is saved with
+        the page."""
+        from pathlib import Path
+        from .batch import system_output
+        from .paths import PAD_LIGHTS, save_game_pad_light
+        if choice not in PAD_LIGHTS:
+            raise ValueError(f'unknown pad light: {choice}')
+        root = Path(output).expanduser()
+        for profile in PROFILES:
+            folder = system_output(root, profile.id)
+            if folder.is_dir():
+                try:
+                    save_game_pad_light(folder, choice)
+                except OSError:
+                    pass        # a folder that cannot be written keeps its choice
+        controller = getattr(self, 'pad_controller', None)     # the front-end's pads take it at once (ui_bridge_front_end)
+        if controller is not None:
+            try:
+                controller.light(choice)
+            except OSError:
+                pass
+        return {}
+
+    # --- the clipboard ----------------------------------------------------------------------------------------------------
+
+
+def _apply_cap(gb):
+    from . import object_store
+    try:
+        object_store.apply_cap(gb)
+    except Exception:
+        pass
+
+
+def _projects_figures(projects):
+    removable = [project for project in projects if not project.in_use]
+    kept = [project for project in projects if project.in_use]
+    return {'phase': 'measured', 'removable': len(removable), 'removable_size': sum(project.size for project in removable),
+            'kept': len(kept), 'kept_size': sum(project.size for project in kept)}

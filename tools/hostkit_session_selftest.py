@@ -11,8 +11,8 @@ session the host's Shift+F1 is a request in its LOCAL and the machine restarts o
 guest's is refused); the match's state (the host's F8 / F9: requests in its LOCALs, saved and loaded only on the worker's
 RUN, again after a correction; a guest's refused; a load with nothing saved ends the session). Runs under SDL's
 dummy video and audio drivers (no window, no sound device). Needs the C toolchain and the pinned static SDL2 of `.deps`;
-nothing is written outside DIR (default .build/hostkit-session-selftest). Several minutes on a busy PC (490 s, build
-included, with every core at 100 %, 20 Nov 2026).
+nothing is written outside DIR (default .build/hostkit-session-selftest). About 35 s on a quiet PC (build included, the ending
+message short: ENDING_MS); 490 s with every core at 100 % before that (20 Nov 2026).
 """
 from __future__ import annotations
 
@@ -43,6 +43,9 @@ WAIT_SECONDS = 120
 # The whole run (build and 29 scenarios, one game start each, a frame-by-frame exchange through the pipes): 490 s with every
 # core at 100 % (20 Nov 2026), so 600 s was too near; a hang bound, not a speed.
 HANG_SECONDS = 1200
+# A player reads why the match ended for 3.5 s before the game closes (rrhk_session.inc). The fake is built with a short one:
+# every scenario ends a game, and waiting the full message out each time was most of this check's time (250 s of 270).
+ENDING_MS = 200
 
 
 def ready() -> str | None:
@@ -69,7 +72,7 @@ def cmake_text() -> str:
         f'add_executable(session_fake "{(ROOT / "tools/hostkit_session/fake.c").as_posix()}" {shell} '
         f'"{native}/platform_io.c" "{native}/retro_menu.c")',
         f'target_include_directories(session_fake PRIVATE "{native}")',
-        'target_compile_definitions(session_fake PRIVATE _CRT_SECURE_NO_WARNINGS)',
+        f'target_compile_definitions(session_fake PRIVATE _CRT_SECURE_NO_WARNINGS RRHK_SESSION_ENDING_MS={ENDING_MS})',
         'target_link_libraries(session_fake PRIVATE SDL2::SDL2-static)',
         'if(NOT MSVC)\n  target_link_libraries(session_fake PRIVATE m)\nendif()']) + '\n'
 
@@ -159,7 +162,8 @@ class Game:
     def __init__(self, executable: Path, out: Path, session: bool = True, frames: int | None = None, menu_at: int = 0,
                  restart_at: int = 0, chat_at: int = 0, load_at: int = 0, driven: bool = False, sticks: bool = False,
                  save: int | None = None, option_at: int = 0, keys: bool = False, pass_at: int = 0, pass_tile: bool = False,
-                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False):
+                 link: bool = False, look: int = 0, guns: int = 0, gun_menu: bool = False, gun_pad: bool = False, pad_held: bool = False, pad_keys: Path | None = None, own_option: bool = False,
+                 image: bool = False, precision: int | None = None, precision_at: int = 0):
         # A session is never a hidden-window test run (the kit ignores the pipes there): session runs set no frame count and
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         # The PC's own pads stay out of every scenario (the sticks one reads « centred: no pad here »): a pad switched on
@@ -220,6 +224,15 @@ class Game:
             env['SESSION_FAKE_SAVE'] = str(save)
         if sticks:
             env['SESSION_FAKE_STICKS'] = '1'
+        env.pop('SESSION_FAKE_PRECISION', None)
+        env.pop('SESSION_FAKE_PRECISION_AT', None)
+        if precision is not None:                       # a machine with a Precision row (G10), its saved choice
+            env['SESSION_FAKE_PRECISION'] = str(precision)
+        if precision_at:
+            env['SESSION_FAKE_PRECISION_AT'] = str(precision_at)
+        env.pop('SESSION_FAKE_IMAGE', None)
+        if image:                                       # a machine whose late-join state is not its snapshot (image_*)
+            env['SESSION_FAKE_IMAGE'] = '1'
         if driven:
             env['SESSION_FAKE_DRIVEN'] = '1'
         if load_at:
@@ -510,9 +523,9 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     assert code == 0 and int(result['frames']) == 20, (code, result, text)
     assert 'pipe is closed' in text, text
     seconds = time.perf_counter() - started
-    # The message stays 3.5 s on SDL's clock, then the game closes by itself (finish() holds the hang bound): about 3.5 s on a
-    # quiet PC, more under load (a starved frame, a slow exit), never less.
-    assert 3.0 < seconds, seconds
+    # The message stays ENDING_MS on SDL's clock (3.5 s in a game), then the game closes by itself (finish() holds the hang
+    # bound): about that long on a quiet PC, more under load (a starved frame, a slow exit), never less.
+    assert ENDING_MS / 1000 <= seconds, seconds
     passed.append(f'pipe lost: message shown, closed by itself in {seconds:.1f} s')
 
     # 8b. A menu opened by the player asks everyone to pause; closing it while paused is reported, and the game resumes.
@@ -551,6 +564,8 @@ def scenarios(executable: Path, out: Path) -> list[str]:
     passed.extend(gun_scenarios(executable, out))
     passed.extend(save_scenarios(executable, out))
     passed.extend(abi9_scenarios(executable, out))
+    passed.extend(precision_scenarios(executable, out))
+    passed.extend(late_scenarios(executable, out))
     return passed
 
 
@@ -1366,6 +1381,319 @@ def pad_key_scenarios(executable: Path, out: Path) -> list[str]:
     for name, data in files.items():
         assert file_of(name).read_bytes() == data, name           # nobody writes it during a match
     passed.append('pad keys: an odd, long, non-hexadecimal value, a key or a control the machine has not and a console refuse the line by its name; the files are untouched')
+    return passed
+
+
+def precision_scenarios(executable: Path, out: Path) -> list[str]:
+    """Precision mode in a match (G10, the lead's rule of 7 December 2026): the kit's own line « precision=0|1 » among the
+    run-changing options. The host's value is every seat's, applied for the match only (a guest's saved choice is the same
+    after it); a guest's press is refused; the host's press is kept and asks for the relaunch."""
+    passed = []
+
+    def hello_options(game: Game) -> str:
+        hello = game.expect('RRHK_MSG_HELLO')
+        at = 13 + hello[12]
+        length = struct.unpack_from('<H', hello, at)[0]
+        game.pending.insert(0, ('RRHK_MSG_HELLO', hello))
+        return hello[at + 2:at + 2 + length].decode('ascii')
+
+    # A guest whose own saved choice is OFF plays the host's ON, presses the row at frame 5 (refused, no RELAUNCH), and still has
+    # OFF saved after the match: precision() was never called to keep anything.
+    game = Game(executable, out, precision=0, precision_at=5)
+    assert hello_options(game) == 'speed=1\nprecision=0'
+    setup(game, seat=1, guest=True, options='speed=1\nprecision=1')
+    history: list = []
+    for frame in range(12):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    check_digest(game, history)
+    stop(game)
+    code, result, text = game.finish()
+    assert code == 0 and 'RELAUNCH' not in text, (code, result, text)
+    assert (result['precision'], result['saved'], result['saves'], result['refused']) == ('1', '0', '0', '1'), result
+    passed.append("precision, guest: the host's ON for the match, its own press refused, its saved OFF unchanged after it")
+
+    # The host presses the row at frame 6: its choice is kept (as alone) and the match asks to start again with it.
+    game = Game(executable, out, precision=0, precision_at=6)
+    setup(game, options=hello_options(game))
+    history = []
+    for frame in range(6):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    payload = game.expect('RRHK_MSG_RELAUNCH')
+    length = struct.unpack_from('<H', payload)[0]
+    assert payload[2:2 + length] == b'speed=1\nprecision=1', payload
+    game.send('RRHK_MSG_STOP', struct.pack('<H', CONSTANTS['RRHK_STOP_RELAUNCH']))
+    game.expect('RRHK_MSG_EXIT')
+    code, result, text = game.finish()
+    assert code == 0 and (result['precision'], result['saved'], result['saves']) == ('1', '1', '1'), (code, result, text)
+    # A value the kit does not know, or a precision line for a machine without the row, is refused as any option.
+    for options, precise in (('speed=1\nprecision=2', 0), ('speed=1\nprecision=1', None)):
+        game = Game(executable, out, precision=precise)
+        setup(game, options=options)
+        refused = game.expect('RRHK_MSG_REFUSED')
+        assert struct.unpack_from('<H', refused)[0] == CONSTANTS['RRHK_REFUSED_OPTION'], refused
+        assert refused[3:3 + refused[2]] == b'precision', refused
+        game.finish()
+    passed.append("precision, host: its press kept and a RELAUNCH with « precision=1 »; a bad value or no row refused")
+    return passed
+
+
+def late_scenarios(executable: Path, out: Path) -> list[str]:
+    """Joining a match that runs, and watching one (session ABI 11): the host's game exports its state (EXPORT -> STATE_OUT,
+    behind the kit's header); a late player's game takes it before SETUP (STATE_IN, RRHK_SETUP_LATE with the match token),
+    checks every field before loading, catches up with silent RUNs and ends on the host's digests. A crafted image is refused
+    with the machine untouched; a spectator (RRHK_SETUP_WATCH) runs the match and can be given a port."""
+    from retrorecomp.netplay import session_pipe as wire
+    passed = []
+    token = 0x1122334455667788
+
+    def take_image(game: Game) -> bytes:
+        image, total = b'', None
+        while total is None or len(image) < total:
+            chunk = game.expect('RRHK_MSG_STATE_OUT')
+            whole, offset, data = wire.parse_state_out(chunk)
+            assert offset == len(image) and (total is None or whole == total), (offset, len(image), whole, total)
+            total = whole
+            image += data
+        return image
+
+    def late_game(image: bytes, setup_token: int, *, truncate: int = 0, portable: bool = False) -> Game:
+        game = Game(executable, out, image=portable)
+        hello = game.expect('RRHK_MSG_HELLO')
+        assert struct.unpack_from('<H', hello)[0] == ABI
+        frames = wire.state_in(image)
+        if truncate:                                     # the image's chunks stop early: its total is never reached
+            frames = frames[:-truncate]
+        for item in frames:
+            kind, size = struct.unpack_from('<HH', item)
+            game.send('RRHK_MSG_STATE_IN', item[4:4 + size])
+        text = b'speed=1'
+        flags = CONSTANTS['RRHK_SETUP_GUEST'] | CONSTANTS['RRHK_SETUP_LATE']
+        game.send('RRHK_MSG_SETUP', struct.pack('<BBBBH', 1, 4, 0, flags, len(text)) + text + struct.pack('<Q', setup_token))
+        return game
+
+    # 1. The host runs 20 frames, exports the state before frame 20, plays on to 30; the late player loads it, runs 20..29
+    # silently from the same words, and frame 30 live: both digests are the fold of the 31 frames.
+    host = Game(executable, out)
+    setup(host)
+    history = []
+    for frame in range(20):
+        live_frame(host, frame, (0, *remote(frame)), history)
+    host.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 20, token))
+    image = take_image(host)
+    header = wire.state_header(image)
+    assert header and header['frame'] == 20 and header['token'] == token and header['abi'] == ABI, header
+    for frame in range(20, 30):
+        live_frame(host, frame, (0, *remote(frame)), history)
+    late = late_game(image, token)
+    for frame in range(20, 30):
+        late.send('RRHK_MSG_RUN', run_payload(frame, history[frame], silent=True))
+    # Caught up, the late game reports its controls for frame 30, the first it runs live (its first own record): the LOCAL
+    # it sent for frame 20 before the catch-up does not count.
+    reported = None
+    while reported != 30:
+        reported = struct.unpack_from('<I', late.expect('RRHK_MSG_LOCAL'))[0]
+        assert reported <= 30, reported
+    for game in (host, late):
+        game.send('RRHK_MSG_RUN', run_payload(30, (0, *remote(30))))
+        assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 30
+    history.append((0, *remote(30)))
+    for game in (host, late):
+        game.send('RRHK_MSG_DIGEST')
+        frame, low, high = struct.unpack('<III', game.expect('RRHK_MSG_DIGEST_OF'))
+        assert frame == 30 and (low | high << 32) == digest_of(history), (frame, 'digest differs from the fold')
+    for game in (host, late):
+        stop(game)
+        code, result, text = game.finish()
+        assert code == 0 and int(result['digest'], 16) == digest_of(history), (code, result, text)
+    passed.append('late join: the host exports the state before frame 20 (header: ABI, frame, token), the late player loads '
+                  'it, catches up 20..29 silently and ends on the host\'s digests at frame 30')
+
+    # 1b. A late join, then the host's restart for everyone (RUN_RESET before frame 31 on both seats): the late player restarts
+    # in place as the host does, and both end on the same digests (a machine whose restart goes back to a snapshot of its own
+    # first frame relaunches the match instead: the worker's late_join.RESTART_FROM_BOOT).
+    host = Game(executable, out)
+    setup(host)
+    history = []
+    for frame in range(20):
+        live_frame(host, frame, (0, *remote(frame)), history)
+    host.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 20, token))
+    image = take_image(host)
+    for frame in range(20, 31):
+        live_frame(host, frame, (0, *remote(frame)), history)
+    late = late_game(image, token)
+    for frame in range(20, 31):
+        late.send('RRHK_MSG_RUN', run_payload(frame, history[frame], silent=frame < 30))
+    assert struct.unpack_from('<I', late.expect('RRHK_MSG_DONE'))[0] == 30
+    for game in (host, late):
+        game.send('RRHK_MSG_RUN', run_payload(31, (0, *remote(31)), reset=True))
+        assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 31
+    history.append((0, *remote(31)))
+    for game in (host, late):
+        check_digest(game, history, restarts=(31,))
+        stop(game)
+        code, result, _text = game.finish()
+        assert code == 0 and int(result['digest'], 16) == digest_of(history, restarts=(31,)), (code, result)
+    passed.append('late join then restart: the host restarts everyone before frame 31, the late player restarts in place too, '
+                  'both end on the same digests')
+
+    # 2. Crafted images: a wrong token, a changed byte, a truncated image, random bytes, another machine's name, a length
+    # beyond its bound: every one is refused at SETUP (REFUSED_SNAPSHOT « late »), no frame runs.
+    head = wire.STATE_HEADER + image[32]
+    other = bytearray(image)
+    other[33] ^= 0x20                                   # the machine's name, one letter changed
+    beyond = bytearray(image)
+    struct.pack_into('<I', beyond, 16, struct.unpack_from('<I', image, 12)[0] + 1)
+    flipped = bytearray(image)
+    flipped[head + 3] ^= 0x01
+    cases = {'wrong token': (image, token + 1, 0), 'a changed byte': (bytes(flipped), token, 0),
+             'truncated': (image, token, 1), 'random bytes': (bytes((i * 151 + 7) & 0xff for i in range(len(image))), token, 0),
+             'another machine': (bytes(other), token, 0), 'beyond its bound': (bytes(beyond), token, 0)}
+    for label, (data, setup_token, truncate) in cases.items():
+        if truncate and len(wire.state_in(data)) < 2:
+            data = data + bytes(wire.SAVE_CHUNK)        # long enough to be cut: still a broken image
+        game = late_game(data, setup_token, truncate=truncate)
+        refused = game.expect('RRHK_MSG_REFUSED')
+        assert struct.unpack_from('<H', refused)[0] == CONSTANTS['RRHK_REFUSED_SNAPSHOT'], (label, refused)
+        code, result, text = game.finish()
+        assert int(result.get('frames', 0)) == 0 and 'the setup was refused' in text, (label, code, result, text)
+    passed.append('late join: a wrong token, a changed byte, a truncated image, random bytes, another machine and a length '
+                  'beyond the bound are all refused at SETUP, the machine untouched')
+
+    # 3. A late SETUP with no image, and an image with no late SETUP: refused.
+    game = Game(executable, out)
+    game.expect('RRHK_MSG_HELLO')
+    flags = CONSTANTS['RRHK_SETUP_GUEST'] | CONSTANTS['RRHK_SETUP_LATE']
+    game.send('RRHK_MSG_SETUP', struct.pack('<BBBBH', 1, 4, 0, flags, 0) + struct.pack('<Q', token))
+    assert struct.unpack_from('<H', game.expect('RRHK_MSG_REFUSED'))[0] == CONSTANTS['RRHK_REFUSED_COMMAND']
+    game.finish()
+    game = Game(executable, out)
+    game.expect('RRHK_MSG_HELLO')
+    for item in wire.state_in(image):
+        game.send('RRHK_MSG_STATE_IN', item[4:])
+    game.send('RRHK_MSG_SETUP', struct.pack('<BBBBH', 1, 4, 0, CONSTANTS['RRHK_SETUP_GUEST'], 0))
+    assert struct.unpack_from('<H', game.expect('RRHK_MSG_REFUSED'))[0] == CONSTANTS['RRHK_REFUSED_COMMAND']
+    game.finish()
+    passed.append('late join: a late SETUP without an image, and an image without a late SETUP, are refused')
+
+    # 4. EXPORT of a frame the game holds no snapshot of: refused, the match goes on. A guest asked to export: the session ends.
+    game = Game(executable, out)
+    setup(game, depth=8)
+    history = []
+    for frame in range(12):
+        game_words = (0, *remote(frame))
+        if frame >= 4:
+            game.send('RRHK_MSG_SAVE', struct.pack('<I', frame))
+        live_frame(game, frame, game_words, history)
+    game.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 2, token))          # before the ring's first snapshot
+    assert struct.unpack_from('<H', game.expect('RRHK_MSG_REFUSED'))[0] == CONSTANTS['RRHK_REFUSED_SNAPSHOT']
+    game.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 9, token))          # the ring's snapshot of frame 9
+    ring_image = take_image(game)
+    assert wire.state_header(ring_image)['frame'] == 9
+    live_frame(game, 12, (0, *remote(12)), history)
+    stop(game)
+    code, result, _text = game.finish()
+    assert code == 0 and int(result['frames']) == 13, result
+    game = Game(executable, out)
+    setup(game, seat=1, guest=True)
+    live_frame(game, 0, (0, 0, 0, 0), [])
+    game.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 1, token))
+    assert struct.unpack_from('<H', game.expect('RRHK_MSG_REFUSED'))[0] == CONSTANTS['RRHK_REFUSED_SNAPSHOT']
+    code, result, text = game.finish()
+    assert 'the state could not be sent' in text, text
+    passed.append('export: a frame with no snapshot is refused and the match goes on; the ring\'s snapshot of frame 9 is '
+                  'sent; a guest asked to export ends its session')
+
+    # 5. A spectator: SETUP_WATCH on seat 0xff runs the match from the RUNs (its LOCALs count for nothing), and NOTICE_SEAT
+    # gives it a port: the digests follow the fold all along.
+    game = Game(executable, out)
+    game.expect('RRHK_MSG_HELLO')
+    flags = CONSTANTS['RRHK_SETUP_GUEST'] | CONSTANTS['RRHK_SETUP_WATCH']
+    game.send('RRHK_MSG_SETUP', struct.pack('<BBBBH', 0xff, 4, 0, flags, 0))
+    history = []
+    for frame in range(10):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    game.send('RRHK_MSG_NOTICE', struct.pack('<HB', CONSTANTS['RRHK_NOTICE_SEAT'], 1) + b'2')
+    for frame in range(10, 16):
+        live_frame(game, frame, (0, *remote(frame)), history)
+    check_digest(game, history)
+    stop(game)
+    code, result, _text = game.finish()
+    assert code == 0 and int(result['digest'], 16) == digest_of(history), result
+    passed.append('watching: a spectator\'s game runs the match from the RUNs, is given port 2 by NOTICE_SEAT, digests equal')
+
+    # 6. A machine whose late-join state is not its snapshot (image_*, SESSION_FAKE_IMAGE: "IMG1" and the state, which snap_load
+    # refuses). HELLO says the image's bound; the live export and the late load go through image_save / image_load and end on
+    # the host's digests; the six damaged images are refused on this path too; the export of an old ring frame brings the live
+    # state back exactly (its digest before and after), and that image loads as the ring frame's state.
+    host = Game(executable, out, image=True)
+    hello = host.expect('RRHK_MSG_HELLO')
+    name_length = hello[12]
+    options_length = struct.unpack_from('<H', hello, 13 + name_length)[0]
+    tail = hello[15 + name_length + options_length:]
+    assert len(tail) == 9 and struct.unpack_from('<I', tail, 5)[0] > struct.unpack_from('<I', hello, 4)[0], tail.hex()
+    host.send('RRHK_MSG_SETUP', struct.pack('<BBBBH', 0, 4, 8, 0, 7) + b'speed=1')
+    history = []
+    for frame in range(20):
+        if frame >= 10:
+            host.send('RRHK_MSG_SAVE', struct.pack('<I', frame))
+        live_frame(host, frame, (0, *remote(frame)), history)
+    host.send('RRHK_MSG_DIGEST')
+    before = struct.unpack('<IQ', host.expect('RRHK_MSG_DIGEST_OF'))
+    host.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 15, token))          # an old ring frame, through image_save
+    old = take_image(host)
+    host.send('RRHK_MSG_DIGEST')
+    after = struct.unpack('<IQ', host.expect('RRHK_MSG_DIGEST_OF'))
+    assert before == after, (before, after)                              # the live state came back exactly
+    assert wire.state_header(old)['frame'] == 15 and old[wire.STATE_HEADER + old[32]:][:4] == b'IMG1'
+    host.send('RRHK_MSG_EXPORT', struct.pack('<IQ', 20, token))          # the live frame, through image_save
+    image = take_image(host)
+    for frame in range(20, 30):
+        live_frame(host, frame, (0, *remote(frame)), history)
+    late = late_game(image, token, portable=True)
+    for frame in range(20, 30):
+        late.send('RRHK_MSG_RUN', run_payload(frame, history[frame], silent=True))
+    for game in (host, late):
+        game.send('RRHK_MSG_RUN', run_payload(30, (0, *remote(30))))
+        assert struct.unpack_from('<I', game.expect('RRHK_MSG_DONE'))[0] == 30
+    history.append((0, *remote(30)))
+    for game in (host, late):
+        check_digest(game, history)
+        stop(game)
+        code, result, _text = game.finish()
+        assert code == 0 and int(result['digest'], 16) == digest_of(history), (code, result)
+    # the ring frame's image loads as that frame's state: its first silent frames are the host's from frame 15
+    replay = late_game(old, token, portable=True)
+    for frame in range(15, 30):
+        replay.send('RRHK_MSG_RUN', run_payload(frame, history[frame], silent=True))
+    replay.send('RRHK_MSG_RUN', run_payload(30, history[30]))
+    assert struct.unpack_from('<I', replay.expect('RRHK_MSG_DONE'))[0] == 30
+    check_digest(replay, history)
+    stop(replay)
+    replay.finish()
+    # an image only image_load takes is refused by a machine without the hook (its snap_load): the paths never mix
+    plain = late_game(image, token)
+    assert struct.unpack_from('<H', plain.expect('RRHK_MSG_REFUSED'))[0] == CONSTANTS['RRHK_REFUSED_SNAPSHOT']
+    plain.finish()
+    head = wire.STATE_HEADER + image[32]
+    other = bytearray(image)
+    other[33] ^= 0x20
+    beyond = bytearray(image)
+    struct.pack_into('<I', beyond, 16, struct.unpack_from('<I', image, 12)[0] + 1)
+    flipped = bytearray(image)
+    flipped[head + 3] ^= 0x01
+    for label, (data, setup_token, truncate) in {
+            'wrong token': (image, token + 1, 0), 'a changed byte': (bytes(flipped), token, 0),
+            'truncated': (image + bytes(wire.SAVE_CHUNK), token, 1),
+            'random bytes': (bytes((i * 151 + 7) & 0xff for i in range(len(image))), token, 0),
+            'another machine': (bytes(other), token, 0), 'beyond its bound': (bytes(beyond), token, 0)}.items():
+        game = late_game(data, setup_token, truncate=truncate, portable=True)
+        refused = game.expect('RRHK_MSG_REFUSED')
+        assert struct.unpack_from('<H', refused)[0] == CONSTANTS['RRHK_REFUSED_SNAPSHOT'], (label, refused)
+        code, result, text = game.finish()
+        assert int(result.get('frames', 0)) == 0 and 'the setup was refused' in text, (label, code, result, text)
+    passed.append('image hook: HELLO says the image\'s bound; the live export and the late load go through image_*, ending on '
+                  'the host\'s digests; an old ring frame\'s export brings the live state back exactly and loads as that frame; '
+                  'a machine without the hook refuses that image; the six damaged images are refused on this path too')
     return passed
 
 

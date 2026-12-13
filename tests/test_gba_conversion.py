@@ -352,7 +352,6 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(forced, [False, True])           # only the reference run asks for the engine's interpreter alone
 
 
-
 class RecompilerLockTests(unittest.TestCase):
     def test_two_conversions_of_a_batch_build_the_recompiler_one_after_the_other(self):
         import threading
@@ -453,7 +452,6 @@ class ConversionTests(unittest.TestCase):
                               gba_conversion.RBENGINE_REV}), 4)
         self.assertEqual([path for path, _ in engine.SUBMODULES],
                          ['external/arm-recomp-core', 'external/recomp-net', 'external/rbengine'])
-
 
 
 class DeliveryEvidenceTests(unittest.TestCase):
@@ -560,7 +558,6 @@ class DeliveryEvidenceTests(unittest.TestCase):
         with self.assertRaises(ConversionError) as caught:
             self.delivery(still=True)
         self.assertIn('never changes', str(caught.exception))
-
 
 
 class ReportContractTests(unittest.TestCase):

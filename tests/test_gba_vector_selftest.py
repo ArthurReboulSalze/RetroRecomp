@@ -292,6 +292,5 @@ class FetchToolTests(unittest.TestCase):
                              fetch.CORPUS_SHA256)
 
 
-
 if __name__ == '__main__':
     unittest.main()

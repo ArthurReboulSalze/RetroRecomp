@@ -24,7 +24,7 @@ from .library import atomic_json, entry_lock, file_sha256, library_root
 from .report_schema import write_report
 from .systems import get_profile
 from .x68000_media import PLAYER_MAX_DISKS, USER_DISK_NAME, blank_user_disk
-from .x68000 import (developer_available, machine, automatic_disk_changes, mouse_reads, listed_mouse,
+from .x68000 import (developer_available, machine, automatic_disk_changes, mouse_reads, listed_mouse, listed_pad_keys,
                      MOUSE_GAME_READS)
 
 
@@ -199,7 +199,13 @@ def sdk_stamp(part=None, game=None):
     return value.hexdigest()
 
 
-def payload(project, source, manifest, title, artwork, mouse_game=False):
+def pad_keys_define(pad_keys):
+    """The payload's line for a game's reviewed pad keys (pad_keys.json, listed_pad_keys: plain ASCII): a C string of lines
+    « control<TAB>key label », which rrhk_x68k.inc reads at start. A JSON string with ASCII escapes is a C string literal."""
+    return '#define RR_X68K_PAD_KEYS '+json.dumps(''.join(f'{name}\t{label}\n' for name,label in pad_keys.items()),ensure_ascii=True)
+
+
+def payload(project, source, manifest, title, artwork, mouse_game=False, pad_keys=None):
     """Generate private resources. No user path becomes executable source code."""
     from .metadata import write_game_metadata
     from .resources import embed_resources
@@ -239,7 +245,10 @@ def payload(project, source, manifest, title, artwork, mouse_game=False):
     declarations += ['{'+json.dumps(name)+f',{identifier},{writable}'+'},' for name,identifier,writable in files]
     declarations+=['};','#define RR_X68K_FILE_COUNT (sizeof(rr_x68k_files)/sizeof(rr_x68k_files[0]))',
        'static const volatile unsigned char rr_x68k_export_marker[]={'+','.join(str(c) for c in b'[Retro-Recomp]\0'+source.sha256.encode()+b'\0')+'};']
-    declarations+=['#define RR_X68K_AUTO_DISK '+str(int(automatic_disk_changes(source))),'#endif']
+    declarations+=['#define RR_X68K_AUTO_DISK '+str(int(automatic_disk_changes(source)))]
+    if pad_keys:
+        declarations.append(pad_keys_define(pad_keys))
+    declarations.append('#endif')
     (project/'x68000_payload.h').write_text('\n'.join(declarations)+'\n',encoding='utf-8')
     # The player's feedback file is the game's (the disk set), not the machine's: players with another IPL or
     # font ROM then record for, and later share, the same game. Saves and states keep the machine identity above.
@@ -578,7 +587,11 @@ def convert(path, *, x68_ipl=None,x68_cgrom=None,x68_ram=2,title=None,output=Non
         artwork={'embedded':False,'source':'missing','online_enabled':False}
         artwork=prepare_icon(payload_dir,source.path,title,payload_dir,explicit=Path(cover) if cover else None,
             online=online_cover,enabled=use_cover,system_id='x68',cache_directory=boxart_cache_directory('x68'),emit=emit)
-        metadata=payload(payload_dir,source,manifest,title,artwork,mouse_game)
+        pad_keys=listed_pad_keys(source)
+        if pad_keys:
+            emit('X68000: the pad presses this game\'s keys by default (reviewed list): '+
+                 ', '.join(f'{name} = {label}' for name,label in pad_keys.items())+'.')
+        metadata=payload(payload_dir,source,manifest,title,artwork,mouse_game,pad_keys)
         candidate=None;actual=None;generation=None
         for attempt in range(max(1,min(int(passes),10))):
             timings.begin_pass(attempt+1)
@@ -720,6 +733,7 @@ def convert(path, *, x68_ipl=None,x68_cgrom=None,x68_ram=2,title=None,output=Non
           'exploration_checks':exploration_checks,'scan_level':level,
           'mouse_controls':{'enabled':mouse_game,'listed':listed,'mouse_reads':mouse_calls,
                             'mouse_code_loaded':mouse_code,'remembered':remembered},
+          'pad_keys':{'listed':bool(pad_keys),'keys':pad_keys},
           'automatic_disk_changes_observed':actual.get('automatic_disk_changes',0),
           'media_events':actual.get('media_events',[]),
           # Null, like the shapes that run no VDP comparison: the key was a constant True that compared nothing.

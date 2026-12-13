@@ -90,6 +90,12 @@ class SegaBoardProfile(SystemProfile):
     def default_video_mode(self, path: Path) -> str:
         return 'arcade'
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        # The set's own catalogue record: a set added to the catalogue moves no other set (catalogue_record).
+        from ..catalogue_record import request_record
+        from ..sys16 import FAMILIES, identify_set
+        request_record(settings, FAMILIES[self.id].catalogue, lambda path: identify_set(path, self.id), item.path)
+
 
 class SegaSystem16Profile(SegaBoardProfile):
     id = 'sys16'

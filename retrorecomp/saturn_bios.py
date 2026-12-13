@@ -1,4 +1,4 @@
-"""Sega Saturn BIOS: the player's own file, read in place and checked by its SHA-256 (private branch).
+"""Sega Saturn BIOS: the player's own file, read in place and checked by its SHA-256.
 
 Only MPR-17933 (North America, BIOS 1.01) starts games for now: the engine's direct boot knows that image's layout. Any other file is
 refused with a sentence that names the BIOS that works (`i18n` key `saturn_bios_needed`, translated at display time).

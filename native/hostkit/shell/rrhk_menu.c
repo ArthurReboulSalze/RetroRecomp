@@ -18,7 +18,25 @@
 #include "hostkit/hostkit_internal.h"
 #include "hostkit/hostkit_session.h"
 
+/* Short texts (Arthur, 7 December 2026: F1 lines ran into the second column): while the F1 page measures itself (help_page's pass
+ * without a renderer), every text is compared with the room it is drawn in: a key's item with its column (or the whole line), a
+ * line of « In this game » with what is left after its icon, a machine's own line with the panel's width. A text wider than its
+ * room would be squeezed: counted, and the first one kept for the self-test (rrhk_help_overflow). */
+static bool help_measuring;
+static int help_squeezed;
+static char help_squeezed_text[160];
+static void help_fits(const char *text, int width, int room) {
+    if (!help_measuring || width <= room) return;
+    if (getenv("RR_HELP_FITS")) fprintf(stderr, "[help] squeezed: %s (%d of %d)\n", text, width, room);     /* every one, on request */
+    if (!help_squeezed++) snprintf(help_squeezed_text, sizeof help_squeezed_text, "%s (%d of %d)", text, width, room);
+}
+int rrhk_help_overflow(char *first, size_t size) {
+    if (first && size) snprintf(first, size, "%s", help_squeezed ? help_squeezed_text : "");
+    return help_squeezed;
+}
+
 void rrhk_menu_line(const RrhkMenuCtx *ctx, int y, const char *text) {
+    if (text) help_fits(rr_tr(text), rr_menu_text_width(rr_tr(text)), 228);
     rr_menu_text(ctx->renderer, ctx->ox, ctx->oy, ctx->unit, 14, y, text, RR_MENU_GOLD);
 }
 
@@ -113,7 +131,7 @@ void rrhk_turn_page(int step) {
  * tiles, and Esc on the tiles goes back to where F2 was pressed (the game, or the Pause menu). A page opened another way (the
  * Guide button opens the options) closes as before. */
 enum { HUB_COLUMNS = 5, HUB_LINES = 2, TILE_W = 44, TILE_H = 40, TILE_GAP = 2 };
-static int hub_tile, hub_parent, hub_first_line;
+static int hub_tile = -1, hub_parent, hub_first_line;   /* -1: the home tile (hub_home) */
 static bool from_hub;
 /* 1.9.0 (Arthur, 20 Nov 2026): the players' keyboard and pad tiles are grouped behind one Controls tile, first on the main
  * page; it opens their sub-page (the same tiles, the same pages and rules as before), Esc / B come back to the main page with
@@ -143,12 +161,11 @@ bool rrhk_hub_take_restart(void) { const bool asked = restart_asked; restart_ask
  * rrhk_cycle_display (the next mode at once, saved as F4 and the options save it); its picture is the current mode. Each
  * player's own in a match, as F4: only the picture changes. */
 enum { HUB_CHAT = -4, HUB_QUIT = -5, HUB_RESTART = -6, HUB_PASS = -7, HUB_GIVE = -8, HUB_SHARING = -9,
-       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_PAGE2 = -13, HUB_GUN = -14, HUB_EXTRAS = 10 };
+       HUB_DISPLAY = -10, HUB_CONTROLS = -11, HUB_WHEEL = -12, HUB_PAGE2 = -13, HUB_GUN = -14, HUB_SAVES = -15, HUB_EXTRAS = 10 };
 static int hub_extras(int kinds[HUB_EXTRAS]) {
     int n = 0;
     const int sharing = rrhk_session_sharing(), holder = rrhk_session_holder();
     const bool host = rrhk_session_active() && !rrhk_session_guest();
-    kinds[n++] = HUB_DISPLAY;
     if (rrhk_chat_offered()) kinds[n++] = HUB_CHAT;
     if (holder >= 0 && holder == rrhk_session_seat()) kinds[n++] = HUB_PASS;
     if (host && holder >= 0 && rrhk_session_seats() > 1) kinds[n++] = HUB_GIVE;
@@ -168,32 +185,62 @@ static int hub_aim_page(void) {
     }
     return -1;
 }
-/* The main page: Controls, then the pages after the players' (the machine's own, the options) but the gun or pointer page, then
- * the extras; the Controls sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then
- * the gun or pointer page: the ring's order. The gun or pointer page has its tile in Controls only (Arthur, 4 December 2026). */
-static int hub_main_pages(void) { return rrhk_hub_pages_count() - hub_control_pages() - (hub_aim_page() >= 0 ? 1 : 0); }
+/* The main page's tiles in their order (Arthur, 7 December 2026, for every machine: Controls, Display, Options, Saves, Restart,
+ * Quit): Controls, Display, Options, the machine's own pages but the gun or pointer page (its DIP switches, a second page), Saves
+ * where the states can be kept in slots (D60), a match's tiles (Chat, Pass, Give, Sharing), Restart, Quit. Each: its kind (a
+ * HUB_* tile, -2 the options, -1 or HUB_PAGE2 the machine's pages) and the page it opens, as rrhk_pages_goto numbers them. The
+ * Controls sub-page: the players' pages, then the wheel and the pedals (D40) where they are offered (D46), then the gun or pointer
+ * page: the ring's order. The gun or pointer page has its tile in Controls only (Arthur, 4 December 2026). */
+typedef struct { int kind, page; } HubTile;
+enum { HUB_MOST = 24 };
+static int hub_main(HubTile *out) {
+    const int controls = hub_control_pages(), pages = rrhk_hub_pages_count(), aim = hub_aim_page();
+    int n = 0, kinds[HUB_EXTRAS];
+    out[n++] = (HubTile){HUB_CONTROLS, -1};
+    out[n++] = (HubTile){HUB_DISPLAY, -1};
+    out[n++] = (HubTile){-2, pages - 1};
+    for (int p = controls; p < pages - 1 && n < HUB_MOST; ++p)
+        if (p - controls != aim) out[n++] = (HubTile){p == controls ? -1 : HUB_PAGE2, p};
+    if (rrhk_saves_offered()) out[n++] = (HubTile){HUB_SAVES, -1};
+    const int extras = hub_extras(kinds);
+    for (int e = 0; e < extras && n < HUB_MOST; ++e) out[n++] = (HubTile){kinds[e], -1};
+    return n;
+}
 static int hub_tiles(void) {
     if (hub_controls) return hub_control_pages() + (rrhk_wheel_offered() ? 1 : 0) + (hub_aim_page() >= 0 ? 1 : 0);
-    int kinds[HUB_EXTRAS];
-    return 1 + hub_main_pages() + hub_extras(kinds);
+    HubTile tiles[HUB_MOST];
+    return hub_main(tiles);
 }
-/* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's pages, then the options); the main
- * page steps over the gun or pointer page. */
+/* The home tile, where F2 opens, a tile out of range or Esc from the Controls sub-page lands: Controls, the first tile of both. */
+static int hub_home(void) { return 0; }
+/* The page a tile opens, as rrhk_pages_goto numbers them (players first, then the machine's pages, then the options). */
 static int hub_page(int tile) {
     if (hub_controls) return tile;
-    const int aim = hub_aim_page();
-    return hub_control_pages() + tile - 1 + (aim >= 0 && tile - 1 >= aim ? 1 : 0);
+    HubTile tiles[HUB_MOST];
+    const int n = hub_main(tiles);
+    return tile >= 0 && tile < n ? tiles[tile].page : -1;
 }
 /* What a tile is: a control page (its number: player * 2 + gamepad), the machine's page (-1), the options (-2), or one of the
  * other tiles (HUB_*). */
 static int hub_kind(int tile) {
-    const int pages = rrhk_hub_pages_count(), controls = hub_control_pages();
+    const int controls = hub_control_pages();
     if (hub_controls) return tile < controls ? tile : tile == controls && rrhk_wheel_offered() ? HUB_WHEEL : HUB_GUN;
-    if (tile == 0) return HUB_CONTROLS;
-    if (tile <= hub_main_pages()) return hub_page(tile) == pages - 1 ? -2 : hub_page(tile) == controls ? -1 : HUB_PAGE2;
-    int kinds[HUB_EXTRAS];
-    const int count = hub_extras(kinds), extra = tile - 1 - hub_main_pages();
-    return extra < count ? kinds[extra] : HUB_QUIT;
+    HubTile tiles[HUB_MOST];
+    const int n = hub_main(tiles);
+    return tile >= 0 && tile < n ? tiles[tile].kind : HUB_QUIT;
+}
+/* For the self-tests: the main page's tile of a kind (by name: "controls", "display", "options", "machine", "saves", "chat",
+ * "restart", "quit"), -1 for none; and how the tiles stand in lines (the count of each, the first line first). */
+int rrhk_hub_tile_of(const char *name) {
+    static const struct { const char *name; int kind; } names[] = {{"controls", HUB_CONTROLS}, {"display", HUB_DISPLAY},
+        {"options", -2}, {"machine", -1}, {"saves", HUB_SAVES}, {"chat", HUB_CHAT}, {"restart", HUB_RESTART}, {"quit", HUB_QUIT}};
+    HubTile tiles[HUB_MOST];
+    const int n = hub_main(tiles);
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; ++i)
+        if (!strcmp(names[i].name, name))
+            for (int t = 0; t < n; ++t)
+                if (tiles[t].kind == names[i].kind || (names[i].kind == -1 && tiles[t].kind == HUB_PAGE2)) return t;   /* "machine": its first */
+    return -1;
 }
 static void hub_leave(void) { rrhk.menu = 0; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false; hub_controls = false; }
 /* A page of rrhk_pages_goto's numbering, opened from the tiles: its first row, nothing captured; Esc comes back to the tiles. */
@@ -209,6 +256,7 @@ static int give_row;
 static void hub_open(int tile) {
     const int kind = hub_kind(tile);
     if (kind == HUB_CONTROLS) { hub_controls = true; hub_tile = hub_first_line = 0; return; }
+    if (kind == HUB_SAVES) { rrhk_saves_open(); return; }           /* Esc / B come back here */
     if (kind == HUB_WHEEL) { rrhk_wheel_open(); return; }
     if (kind == HUB_GUN) { hub_goto(hub_control_pages() + hub_aim_page()); return; }   /* the gun or pointer page; Esc comes back here */
     if (kind == HUB_DISPLAY) { rrhk_cycle_display(); return; }     /* the menu stays: the tile shows the new mode */
@@ -231,15 +279,31 @@ static void hub_open(int tile) {
     }
     hub_goto(hub_page(tile));
 }
-/* The main page has five tiles a line; the Controls sub-page four, two players a line (Arthur: P3 under P1). */
-static int hub_columns(void) { return hub_controls ? 4 : HUB_COLUMNS; }
+/* The Controls sub-page has four tiles a line, two players a line (Arthur: P3 under P1). The main page balances its lines
+ * (Arthur, 7 December 2026: never five and one): one line up to three tiles, then as few lines of at most five as hold them, at
+ * least two, the first ones as full as the tiles allow (6: 3 + 3, 4: 2 + 2, 5: 3 + 2, 7: 4 + 3), each centred. */
+static int hub_columns(void) {
+    if (hub_controls) return 4;
+    const int tiles = hub_tiles();
+    if (tiles <= 3) return tiles > 0 ? tiles : 1;
+    int lines = (tiles + HUB_COLUMNS - 1) / HUB_COLUMNS;
+    if (lines < 2) lines = 2;
+    return (tiles + lines - 1) / lines;
+}
+int rrhk_hub_lines(int *counts, int most) {
+    const int tiles = hub_tiles(), columns = hub_columns();
+    int lines = 0;
+    for (int first = 0; first < tiles && lines < most; first += columns)
+        counts[lines++] = tiles - first < columns ? tiles - first : columns;
+    return lines;
+}
 /* For the self-test and the drawing: the sub-page is open, the selected tile, the header (MENU, or CONTROLS on the sub-page). */
 bool rrhk_hub_in_controls(void) { return hub_controls; }
 int rrhk_hub_selected(void) { return hub_tile; }
 const char *rrhk_hub_title(void) { return rr_tr(hub_controls ? "Controls" : "Menu"); }
 void rrhk_hub_key(SDL_Scancode key) {
     const int tiles = hub_tiles(), columns = hub_columns();
-    if (hub_tile < 0 || hub_tile >= tiles) hub_tile = 0;
+    if (hub_tile < 0 || hub_tile >= tiles) hub_tile = hub_home();
     if (key == SDL_SCANCODE_LEFT) hub_tile = (hub_tile + tiles - 1) % tiles;
     else if (key == SDL_SCANCODE_RIGHT) hub_tile = (hub_tile + 1) % tiles;
     else if (key == SDL_SCANCODE_UP && hub_tile >= columns) hub_tile -= columns;
@@ -252,7 +316,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     SDL_Renderer *ren = ctx->renderer;
     const int ox = ctx->ox, oy = ctx->oy, unit = ctx->unit;
     const int tiles = hub_tiles(), columns = hub_columns(), lines = (tiles + columns - 1) / columns;
-    if (hub_tile < 0 || hub_tile >= tiles) hub_tile = 0;
+    if (hub_tile < 0 || hub_tile >= tiles) hub_tile = hub_home();
     /* A link session (the handhelds' cable, 1.9.0): every PC runs every console; the subtitle says which one is this player's. */
     char seat_line[40] = "";
     if (rrhk_session_link() && rrhk_session_seat() >= 0) snprintf(seat_line, sizeof seat_line, rr_tr("You are P%d"), rrhk_session_seat() + 1);
@@ -286,7 +350,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
             rr_menu_box(ren, ox, oy, unit, x + 1, y + 1, TILE_W - 2, TILE_H - 2, 26, 24, 20, 255);
         }
         const RrhkPage *aim = kind == HUB_GUN ? rrhk_machine_page(hub_aim_page()) : NULL;
-        const int icon = kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL :
+        const int icon = kind == HUB_SAVES ? RR_ICON_SAVES : kind == HUB_CONTROLS ? RR_ICON_CONTROLS : kind == HUB_WHEEL ? RR_ICON_WHEEL :
             kind == HUB_GUN ? (aim == &rrhk_motion_page ? RR_ICON_MOUSE : RR_ICON_PISTOL) :
             kind == HUB_DISPLAY ? RR_ICON_DISPLAY_WINDOW + display :
             kind == HUB_PASS ? RR_ICON_PASS : kind == HUB_GIVE ? RR_ICON_GIVE : kind == HUB_SHARING ? RR_ICON_SHARING :
@@ -307,6 +371,7 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
     if (kind >= 0) snprintf(title, sizeof title, rr_tr(kind % 2 ? "Player %d - Gamepad" : "Player %d - Keyboard"), kind / 2 + 1);
     else if (kind == HUB_DISPLAY) snprintf(title, sizeof title, rr_tr("F4 Display: %s"), rrhk_display_name(display));
     else if (kind == HUB_CONTROLS) snprintf(title, sizeof title, "%s", rr_tr("Controls"));
+    else if (kind == HUB_SAVES) snprintf(title, sizeof title, "%s", rr_tr("Saves"));
     else if (kind == HUB_WHEEL) snprintf(title, sizeof title, "%s", rr_tr("Wheel and pedals"));
     else {
         /* A page's title names the converter ("Retro-Recomp - Gun"): under the tiles the page alone is named. */
@@ -332,23 +397,24 @@ static void hub_draw(const RrhkMenuCtx *ctx) {
 /* F2 opens the menu of tiles from the game, the help or the Pause menu, and closes F2 from the tiles or from any page. */
 void rrhk_toggle_settings(void) {
     rrhk.capturing = 0;
-    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || (from_hub && rrhk_pages_ring(rrhk.menu))) {
+    if (rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES || (from_hub && rrhk_pages_ring(rrhk.menu))) {
         rrhk.menu = hub_parent; rrhk.parent_menu = 0; hub_parent = 0; from_hub = false;
     } else if (rrhk_pages_open(rrhk.menu)) rrhk_close_menu();      /* a page opened by itself (the Guide button) */
     else {
         hub_parent = rrhk.menu == RRHK_MENU_PAUSE ? RRHK_MENU_PAUSE : 0;
         rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; from_hub = false;
-        rrhk.player = rrhk.gamepad_page = rrhk.row = hub_tile = hub_first_line = 0;
+        rrhk.player = rrhk.gamepad_page = rrhk.row = hub_first_line = 0;
         hub_controls = false;
+        hub_tile = hub_home();         /* Controls (Arthur, 7 December 2026; until then the save menu where it was offered) */
     }
 }
 
 /* Esc, B: back to the menu this one was opened from (the tiles for one of their pages), or to the game. */
 void rrhk_close_menu(void) {
     if (rrhk.menu == RRHK_MENU_HELP) help_first = 0;      /* the F1 page opens again at its top */
-    if (rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }
+    if (rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_SAVES) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }
     if (rrhk.menu == RRHK_MENU_QUIT && asking_relaunch) { relaunch_back(false); return; }
-    if (rrhk.menu == RRHK_MENU_HUB && hub_controls) { hub_controls = false; hub_tile = hub_first_line = 0; return; }  /* Controls */
+    if (rrhk.menu == RRHK_MENU_HUB && hub_controls) { hub_controls = false; hub_first_line = 0; hub_tile = hub_home(); return; }  /* Controls */
     if (rrhk.menu == RRHK_MENU_HUB) { rrhk.menu = hub_parent; hub_parent = 0; rrhk.parent_menu = 0; from_hub = false; return; }
     if (from_hub && rrhk_pages_ring(rrhk.menu)) { rrhk.menu = RRHK_MENU_HUB; rrhk.parent_menu = 0; return; }   /* G5: F1 too */
     rrhk.menu = rrhk.parent_menu;
@@ -498,7 +564,7 @@ void rrhk_menu_part_title(const RrhkMenuCtx *c, int y, const char *translated) {
     rr_menu_box(c->renderer, c->ox, c->oy, c->unit, 18 + width, y + 5, 224 - width, 1, RR_MENU_SHADE, 255);
 }
 
-/* G11: each key of the help is an item, « Function [key] » (G4: the function first, the key at the end). The help's lines keep
+/* G11: each key of the help is an item, « [key] Function » (the key first since 7 December 2026, Arthur). The help's lines keep
  * their catalogue form, « F5  Reduce sprite flicker » or several keys on a line (« P  Pause | Enter  Start »): a part that starts
  * with a key (a function key, a key followed by two spaces, a combination with '+') gives that key its cap; any other part is
  * plain text. */
@@ -533,6 +599,26 @@ static void ctrl_put(char *out, size_t size, size_t *used, const char *text, siz
 /* The text itself when the host's function keys are the plain ones; else a copy in `out` with Ctrl+ before each of them. Used by the help
  * page, the options rows and the notice of the fallback hints, so the same words name the same keys everywhere. Two keys in a row that follow
  * each other ("F8  Save | F9  Load") share one cap: "Ctrl+F8/F9  Save | Load" (a line holds one cap less, and the German text still fits). */
+/* D55: a translated line of the kit's keys (« Tab  Fast-forward | `  Max speed | M  Mute », « M  Mute | Y  Chat ») as a computer
+ * has them: Ctrl+ before each key, Ctrl+Alt+ before the chat's Y; with `alt` (kit_keys_alt: the Spectrum) Ctrl+Alt+ before each,
+ * T for Tab and S for M. Unchanged elsewhere. */
+static const char *kit_keys_line(const char *text, bool computer, bool alt, char *out, size_t size) {
+    if (!computer || !size) return text;
+    size_t used = 0;
+    for (const char *part = text; *part && used + 1 < size;) {
+        const char *end = strstr(part, " | ");
+        size_t length = end ? (size_t)(end - part) : strlen(part);
+        const bool chat = part[0] == 'Y' && part[1] == ' ';
+        ctrl_put(out, size, &used, chat || alt ? "Ctrl+Alt+" : "Ctrl+", chat || alt ? 9 : 5);
+        if (alt && !strncmp(part, "Tab ", 4)) { ctrl_put(out, size, &used, "T", 1); part += 3; length -= 3; }
+        else if (alt && !chat && !strncmp(part, "M ", 2)) { ctrl_put(out, size, &used, "S", 1); part += 1; length -= 1; }
+        ctrl_put(out, size, &used, part, length);
+        part += length;
+        if (end) { ctrl_put(out, size, &used, " | ", 3); part += 3; }
+    }
+    out[used < size ? used : size - 1] = 0;
+    return out;
+}
 const char *rrhk_ctrl_keys(const char *text, char *out, size_t size) {
     if (!rrhk_fkeys_guest() || !size) return text;
     size_t used = 0;
@@ -563,8 +649,8 @@ const char *rrhk_ctrl_keys(const char *text, char *out, size_t size) {
     out[used < size ? used : size - 1] = 0;
     return out;
 }
-enum { HELP_ITEMS = 40, HELP_HALF = 110, HELP_RIGHT = 130 };     /* two columns of 110 units, the second at x 130: 6 apart at least */
-typedef struct { RrhkHelpCap cap; char text[100]; int width; } HelpItem;
+enum { HELP_ITEMS = 40, HELP_HALF = 112, HELP_RIGHT = 128 };     /* two columns of 112 units, the second at x 128: 2 apart at least */
+typedef struct { RrhkHelpCap cap; char text[100]; int width; bool fkey; } HelpItem;   /* fkey: F1 ... F12, first (help_order) */
 typedef char rrhk_help_cap_holds_the_longest_key[sizeof ((HelpItem *)0)->cap == RRHK_HELP_CAP_MAX + 1 ? 1 : -1];
 static int cap_width(const char *cap) { return rr_menu_keycap_width(cap); }
 /* The parts of one translated line, appended to `items` from `n`; returns the new count. */
@@ -600,10 +686,13 @@ static int help_items(const char *text, HelpItem *items, int n) {
     return n;
 }
 static void help_item(const RrhkMenuCtx *c, int x, int y, int room, const HelpItem *item) {
+    help_fits(item->text, item->width, room);
+    /* the key first, then what it does (Arthur, 7 December 2026, on the F1 page: « F1 Help », « Shift+F1 Restart »); the options
+     * list keeps its rows' name first, the key at the end */
     const int cap = cap_width(item->cap), text = room - (cap ? cap + 3 : 0);
-    int width = rr_menu_text_width(item->text); if (width > text) width = text;
-    if (item->text[0]) rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, x, y, text > 0 ? text : 1, item->text, RR_MENU_GOLD);
-    if (cap) rr_menu_keycap(c->renderer, c->ox, c->oy, c->unit, x + width + 3, y, item->cap);
+    if (cap) rr_menu_keycap(c->renderer, c->ox, c->oy, c->unit, x, y, item->cap);
+    if (item->text[0])
+        rr_menu_text_plain(c->renderer, c->ox, c->oy, c->unit, x + (cap ? cap + 3 : 0), y, text > 0 ? text : 1, item->text, RR_MENU_GOLD);
 }
 const char *rrhk_help_key_of(const char *line, RrhkHelpCap cap) {
     const char *end = strstr(line, " | ");
@@ -616,24 +705,47 @@ const char *rrhk_help_key_of(const char *line, RrhkHelpCap cap) {
 }
 /* Two items a line, in their order; an item wider than a column takes the whole line, and the next narrow item fills the first
  * line left with a free column (first fit). Returns the y under the last line. */
+/* The items in their order, read across each line, two a line (Arthur, 7 December 2026: F1, F2 ... F12 in sequence, then the
+ * other keys): an item wider than a column takes a line of its own in its turn, nothing comes back to fill a place above, so the
+ * order reads straight. The lines are help_pitch apart (RR_MENU_LINE, more where the page has room: help_page). Returns the y
+ * under the last line. */
+static int help_pitch = RR_MENU_LINE, help_grid_lines;
 static int help_grid(const RrhkMenuCtx *c, int y, const HelpItem *items, int n) {
-    bool open[HELP_ITEMS];
-    int lines = 0;
+    int line = 0, column = 0;
     for (int i = 0; i < n; ++i) {
         const bool wide = items[i].width > HELP_HALF;
-        int line = -1;
-        for (int l = 0; !wide && l < lines; ++l) if (open[l]) { line = l; break; }
-        if (line >= 0) {
-            open[line] = false;
-            help_item(c, HELP_RIGHT, y + line * RR_MENU_LINE, HELP_HALF, &items[i]);
-            continue;
-        }
-        if (lines >= HELP_ITEMS) break;
-        open[lines] = !wide;
-        help_item(c, 14, y + lines * RR_MENU_LINE, wide ? 228 : HELP_HALF, &items[i]);
-        ++lines;
+        if (wide && help_measuring && getenv("RR_HELP_FITS"))       /* on request: the items that take a whole line */
+            fprintf(stderr, "[help] whole line: %s (%d of %d)\n", items[i].text, items[i].width, (int)HELP_HALF);
+        if ((wide || (i > 0 && items[i - 1].fkey && !items[i].fkey)) && column) { ++line; column = 0; }   /* the other keys: a line of their own */
+        if (line >= HELP_ITEMS) break;
+        help_item(c, column ? HELP_RIGHT : 14, y + line * help_pitch, wide ? 228 : HELP_HALF, &items[i]);
+        if (wide || column) { ++line; column = 0; } else column = 1;
     }
-    return y + lines * RR_MENU_LINE;
+    if (column) ++line;
+    help_grid_lines = line;
+    return y + line * help_pitch;
+}
+/* An item's place in the order: a function key by its number (« F5 », a computer's « Ctrl+F5 »), first; every other key after them,
+ * in the order the page's lines give (Shift+F1 Restart, Alt+Enter Fullscreen, Tab, `, M, a chat key, Esc last). */
+static int help_rank(const HelpItem *item, int source) {
+    const char *k = item->cap;
+    if (!strncmp(k, "Ctrl+", 5)) k += 5;
+    if (k[0] == 'F' && isdigit((unsigned char)k[1])) {
+        int number = 0;
+        const char *q = k + 1;
+        while (isdigit((unsigned char)*q)) number = number * 10 + (*q++ - '0');
+        if (!*q) return number;
+    }
+    return 100 + source;
+}
+static void help_order(HelpItem *items, int n) {
+    int rank[HELP_ITEMS];
+    for (int i = 0; i < n; ++i) { rank[i] = help_rank(&items[i], i); items[i].fkey = rank[i] < 100; }
+    for (int i = 1; i < n; ++i)                          /* stable: equal ranks keep the order of the lines */
+        for (int j = i; j > 0 && rank[j - 1] > rank[j]; --j) {
+            const HelpItem t = items[j]; items[j] = items[j - 1]; items[j - 1] = t;
+            const int r = rank[j]; rank[j] = rank[j - 1]; rank[j - 1] = r;
+        }
 }
 
 /* G11 (D50): « In this game »: how each gun the game reads is aimed now, the wheel and the pedals, where the coins go (player 1's
@@ -703,6 +815,13 @@ static int help_special(const RrhkMenuCtx *c, int y) {
     y += RR_MENU_LINE + 1;
     for (int i = 0; i < n; ++i, y += RR_MENU_LINE) {
         const RrhkHelpLine *line = &lines[i];
+        {   /* the text, its caps and the word between them, from x 26 to the panel's right (242) */
+            int whole = rr_menu_text_width(line->text);
+            if (line->cap[0]) whole += 4 + rr_menu_keycap_width(line->cap);
+            if (line->between[0]) whole += 4 + rr_menu_text_width(line->between);
+            if (line->cap2[0]) whole += 4 + rr_menu_keycap_width(line->cap2);
+            help_fits(line->text, whole, 216);
+        }
         rr_menu_icon(c->renderer, c->ox, c->oy, c->unit, 14, y, line->icon, false);
         int x = 26, w = rr_menu_text_width(line->text);
         if (w > 216) w = 216;
@@ -743,7 +862,19 @@ static void help_page(const RrhkMenuCtx *c, const HelpItem *items, int n) {
     RrhkMenuCtx measure = *c;
     measure.renderer = NULL;
     rr_menu_extent_reset();
+    help_measuring = true; help_squeezed = 0;
+    help_pitch = RR_MENU_LINE;
     help_body(&measure, HELP_TOP, items, n);
+    {   /* the page's room left under it shared between the keys' lines, three units each at most (Arthur: use the height) */
+        const int spare = HELP_BOTTOM - rr_menu_extent();
+        const int more = help_grid_lines > 0 && spare > 0 ? spare / help_grid_lines : 0;
+        if (more > 0) {
+            help_pitch = RR_MENU_LINE + (more < 3 ? more : 3);
+            rr_menu_extent_reset();
+            help_body(&measure, HELP_TOP, items, n);
+        }
+    }
+    help_measuring = false;
     help_height = rr_menu_extent() > HELP_TOP ? rr_menu_extent() - HELP_TOP : 0;
     help_lines = rr_menu_extent_lines(help_tops, 64);
     /* NEW-B: other content (F7's language, a machine's lines that changed, back from a computer's own page) opens at its top */
@@ -800,7 +931,8 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     if (rrhk.menu == RRHK_MENU_HELP && drawn != RRHK_MENU_HELP) help_first = 0;
     drawn = rrhk.menu;
     /* A menu left another way (a quick state loaded, a restart, the help opened over a page) forgets the tiles. */
-    if (rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_GIVE && rrhk.menu != RRHK_MENU_WHEEL && !rrhk_pages_ring(rrhk.menu) &&
+    if (rrhk.menu != RRHK_MENU_HUB && rrhk.menu != RRHK_MENU_GIVE && rrhk.menu != RRHK_MENU_WHEEL &&
+        rrhk.menu != RRHK_MENU_SAVES && !rrhk_pages_ring(rrhk.menu) &&
         !(rrhk.menu == RRHK_MENU_QUIT && (rrhk.parent_menu == RRHK_MENU_HUB || asking_relaunch))) { from_hub = false; hub_parent = 0; }
     if (rrhk.menu != RRHK_MENU_PAGE && !(rrhk.menu == RRHK_MENU_QUIT && asking_relaunch)) relaunch_page_ok = false;
     if (!rrhk.menu) {
@@ -814,6 +946,10 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
     }
     if (rrhk.menu == RRHK_MENU_OPTIONS) {
         rrhk_option_page_draw(ren);
+        return;
+    }
+    if (rrhk.menu == RRHK_MENU_SAVES) {
+        rrhk_saves_draw(ren);
         return;
     }
     RrhkMenuCtx ctx = {ren, 0, 0, 0};
@@ -850,7 +986,7 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         rr_menu_header_compact(ren, ox, oy, unit, rrhk_tr("RetroRecomp - Help", "RetroRecomp - Aide"), -1);
     } else if (rrhk.menu == RRHK_MENU_HELP) {
         rrhk_menu_title(&ctx, rr_tr("Help"));
-        /* The kit's keys and the machine's (G11: the function first, its key at the end, two to a line), what this game has
+        /* The kit's keys and the machine's (G11: the key first, then its function, two to a line), what this game has
          * (the special controls, the coins, a computer's keyboard), then the console's own controls. */
         const char *lines[16]; int count = 0;
         char fire[64];
@@ -876,16 +1012,20 @@ void rrhk_menu_draw(SDL_Renderer *ren) {
         snprintf(states, sizeof states, "%s | %s", rr_tr("F8  Save game state"), rr_tr("F9  Load game state"));
         if (!rrhk_session_on || rrhk_session_states()) lines[count++] = states;     /* in a session: the host's, for everyone */
         if (m->help_lines) m->help_lines(1, lines, &count);
-        lines[count++] = rr_tr(rrhk_session_on ? "M  Mute | Y  Chat" : "Tab  Fast-forward | `  Max speed | M  Mute");   /* D12 */
+        /* D12; on a computer these keys are under Ctrl (D55, 7 December 2026) and its chat is Ctrl+Alt+Y (kit_keys_line) */
+        static char kit_line[160];
+        lines[count++] = kit_keys_line(rr_tr(rrhk_session_on ? "M  Mute | Y  Chat" : "Tab  Fast-forward | `  Max speed | M  Mute"),
+                                       m->keyboard_pad != NULL, m->kit_keys_alt, kit_line, sizeof kit_line);
         if (rrhk_session_on && !m->keyboard_pad) lines[count++] = rr_tr("R3+Select  Chat on the gamepad");
-        lines[count++] = rr_feedback_label();
-        lines[count++] = rrhk_tr("Esc  Quit (close menus first)", "Echap  Quitter (fermer les menus)");
+        lines[count++] = rr_tr("F12  Fallback hints");     /* short on this page (its state is the options list's) */
+        lines[count++] = rr_tr("Esc  Close / Quit");       /* short (Arthur, 7 December 2026): two to a line in every language */
         HelpItem items[HELP_ITEMS];
         int n = 0;
         for (int i = 0; i < count; ++i) {
             char under_ctrl[160];      /* a computer: Ctrl+ before each Retro-Recomp function key (R26, rrhk_ctrl_keys) */
             n = help_items(rrhk_ctrl_keys(rr_tr(lines[i]), under_ctrl, sizeof under_ctrl), items, n);
         }
+        help_order(items, n);                              /* F1 ... F12, then the other keys (Arthur, 7 December 2026) */
         help_page(&ctx, items, n);
     } else if (rrhk.menu == RRHK_MENU_CONTROLS && key_grid.open) grid_draw(&ctx);
     else if (rrhk.menu == RRHK_MENU_CONTROLS) {

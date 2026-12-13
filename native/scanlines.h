@@ -142,14 +142,20 @@ static uint32_t rr_lcd_texel(int x, int y, int dst_w, int dst_h, int src_w, int 
     return 0xff000000u | (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
 }
 /* ---- The handhelds' "Real screen" LCD style (D35, 27 Nov 2026): the screen each handheld had, drawn from its picture ----
- * lcd_style ([<Console>.Video]): 0 real screen, 1 the grid above; an unknown value is the real screen. The panel is the
- * machine's (RrhkMachine.lcd_panel), never stored:
+ * lcd_style ([<Console>.Video]): 0 real screen, 1 the grid above, 2 soft screen (Arthur, 7 December 2026: about 30 % of the real
+ * screen, the colours kept); an unknown value is the real screen. The panel is the machine's (RrhkMachine.lcd_panel), never stored:
  *   TFT (Game Boy Color, Game Boy Advance): a dark matrix between the cells, R G B columns in each, a little ghosting;
  *   STN (Game Gear): the same, softer, with the passive screen's slower response;
  *   DMG (Game Boy): a monochrome dot matrix whose gaps show the light screen behind the dots, and the slow response.
- * The response (ghost) is a share of the last shown picture kept in the next, once per game frame: rr_lcd_ghost_pixel. */
-#define RR_LCD_STYLES 2
-enum { RR_LCD_REAL, RR_LCD_GRID };
+ * The response (ghost) is a share of the last shown picture kept in the next, once per game frame: rr_lcd_ghost_pixel.
+ * A panel key is the panel for the real screen, the panel + RR_PANELS for its soft screen (rr_lcd_kind gives the panel back).
+ * The real screen of the colour panels was calmed on 7 December 2026 (Arthur: « un peu hardcore », the colours damaged): a lighter
+ * matrix and columns and a smaller added copy, half the tint; the soft screen is his pick C: about 30 % of the former real
+ * screen, the added copy giving the light back. The light kept depends on the picture (the added copy clips the light parts),
+ * at three window pixels a cell: real screen 70 % before, 77 % now, soft 93 % of Mario Kart Super Circuit's title screen (the
+ * shell's drawing, .build/lcd-soft); on white 57 %, 70 % and 86 %; on mid grey 81 %, 80 % and 96 % (docs/HOST_KIT.md D35). */
+#define RR_LCD_STYLES 3
+enum { RR_LCD_REAL, RR_LCD_GRID, RR_LCD_SOFT };
 enum { RR_PANEL_TFT, RR_PANEL_STN, RR_PANEL_DMG, RR_PANELS };
 typedef struct RrLcdPanel {
     int ghost;                     /* of 256: the last shown picture's share in the next */
@@ -159,12 +165,16 @@ typedef struct RrLcdPanel {
     int light;                     /* DMG: the gap's blend toward the screen's own colour (of 255) */
     uint32_t paper;                /* DMG: that colour, the pale olive of the screen where no dot is lit (0xRRGGBB) */
 } RrLcdPanel;
-static const RrLcdPanel rr_lcd_panels[RR_PANELS] = {
-    {64, 6, 0.50, 0.68, 110, 0, 0},
-    {115, 7, 0.55, 0.70, 90, 0, 0},
-    {128, 7, 1.0, 1.0, 0, 70, 0xc8d0a8u},
+static const RrLcdPanel rr_lcd_panels[2 * RR_PANELS] = {
+    {64, 6, 0.60, 0.84, 40, 0, 0},          /* real screens: TFT (until 7 Dec 2026: 0.50, 0.68, 110) */
+    {115, 7, 0.64, 0.85, 33, 0, 0},         /*   STN, calmed in the same proportions (until then: 0.55, 0.70, 90) */
+    {128, 7, 1.0, 1.0, 0, 70, 0xc8d0a8u},   /*   DMG, no tint to calm */
+    {19, 6, 0.85, 0.904, 30, 0, 0},         /* soft screens: 30 % of the former real screen's ghost, gap and columns */
+    {35, 7, 0.865, 0.91, 30, 0, 0},
+    {38, 7, 1.0, 1.0, 0, 21, 0xc8d0a8u},
 };
-static const RrLcdPanel *rr_lcd_panel(int panel) { return &rr_lcd_panels[panel >= 0 && panel < RR_PANELS ? panel : RR_PANEL_TFT]; }
+static int rr_lcd_kind(int key) { return key >= 0 && key < 2 * RR_PANELS ? key % RR_PANELS : RR_PANEL_TFT; }
+static const RrLcdPanel *rr_lcd_panel(int key) { return &rr_lcd_panels[key >= 0 && key < 2 * RR_PANELS ? key : RR_PANEL_TFT]; }
 
 /* The real screen's overlay over a picture of src_w x src_h shown at dst_w x dst_h. Colour panels: multiplied (0xffRRGGBB),
  * the gap dark and three columns in each cell. DMG: blended (0xAARRGGBB), the pale screen over the gaps, nothing over the dots. */
@@ -174,7 +184,7 @@ static uint32_t rr_lcd_real_texel(int x, int y, int dst_w, int dst_h, int src_w,
     const double fx = fmod(x + 0.5, cell_w), fy = fmod(y + 0.5, cell_h);
     const double gap_w = fmax(1.0, cell_w / p->gap_div), gap_h = fmax(1.0, cell_h / p->gap_div);
     const bool gap = fx >= cell_w - gap_w || fy >= cell_h - gap_h;
-    if (panel == RR_PANEL_DMG) return gap ? (uint32_t)p->light << 24 | p->paper : 0u;
+    if (rr_lcd_kind(panel) == RR_PANEL_DMG) return gap ? (uint32_t)p->light << 24 | p->paper : 0u;
     const int third = (int)(fx * 3.0 / (cell_w - gap_w > 1.0 ? cell_w - gap_w : 1.0));
     const double v = gap ? p->gap_level : 1.0;
     const int r = (int)lround(255.0 * v * (third == 0 ? 1.0 : p->off_level));

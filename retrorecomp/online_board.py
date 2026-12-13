@@ -56,7 +56,7 @@ def kept_board(period: str = 'all') -> tuple[dict, int] | None:
         return None
     entries = [entry for entry in record['entries'] if isinstance(entry, dict)]
     return ({'entries': entries}, record['fetched']) if entries else None
-PLAYER_REFRESH = 2 * 60
+PLAYER_REFRESH = 10 * 60      # the site's board is recomputed hourly (Arthur, 7 December 2026: was 2 minutes)
 
 
 def cached_player() -> dict | None:

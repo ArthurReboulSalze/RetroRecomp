@@ -111,6 +111,13 @@ DETECT_ENGINES = ('lure',)
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 
 
+def _run_registered(*args, **kwargs):
+    """core.conversion_run (the tests stand in for it here)."""
+    from .core import conversion_run
+    return conversion_run(*args, **kwargs)
+
+
+
 # What the player reads when a build stops. The window shows them in its language: i18n.log_text finds each one by its English
 # text, which is the 'scummvm_download_failed' and 'scummvm_build_failed' of its catalogue. The raw output stays in the log.
 DOWNLOAD_FAILED = "ScummVM's files could not be downloaded. Check the internet connection, then try again. Details: {log}"
@@ -337,7 +344,7 @@ def _run(command: list, cwd: Path, log: Path, timeout: int = 3600) -> str:
         # Windows resolves a bare program name with the PATH of this process, not the one given to the child.
         program = shutil.which(program, path=env['PATH']) or program
     try:
-        result = subprocess.run([program, *(str(part) for part in command[1:])], cwd=cwd, env=env, stdout=subprocess.PIPE,
+        result = _run_registered([program, *(str(part) for part in command[1:])], cwd=cwd, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', timeout=timeout,
                                 creationflags=NO_WINDOW)
     except FileNotFoundError as exc:

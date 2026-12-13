@@ -389,18 +389,6 @@ class ProfileAndWindowTests(unittest.TestCase):
         (key,) = profile.option_keys
         self.assertEqual((key.name, key.kind, key.signature, key.label), ('amiga_kickstart', 'path', False, 'amiga_kickstart_label'))
 
-    def test_the_options_row_takes_a_file_or_a_folder_and_has_a_check(self):
-        from retrorecomp.gui_options import FIRMWARE_ROWS
-        import importlib
-        row = FIRMWARE_ROWS['amiga_kickstart']
-        self.assertTrue(row['folder'] and row['text'] and row['resolve'])
-        module, function = row['check']
-        self.assertTrue(callable(getattr(importlib.import_module('retrorecomp.' + module), function)))
-        from retrorecomp.i18n import STRINGS
-        for suffix in ('label', 'check', 'missing', 'not_checked', 'required', 'valid', 'invalid', 'cloanto_key_missing',
-                       'not_kickstart', 'unknown_version'):
-            self.assertIn('amiga_kickstart_' + suffix, STRINGS)
-        self.assertIn('browse_folder', STRINGS)
 
     def test_the_command_line_has_the_flag(self):
         import argparse

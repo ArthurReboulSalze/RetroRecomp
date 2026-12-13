@@ -8,8 +8,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from retrorecomp import online, report_queue
-from retrorecomp.gui import Application
-from tools.gui_patching import patch_gui
 
 NOW = 1_800_000_000.0
 DOWN, BUSY, BROKEN = online.ServiceConnectionError(), online.ServiceError(429, 'rate_limited'), online.ServiceError(503, 'error')
@@ -87,57 +85,6 @@ class QueueTests(unittest.TestCase):
             report_queue.send_waiting(late)
         self.assertEqual(post.call_count, report_queue.KEEP_FILES - 6)
         self.assertFalse(path.exists())
-
-
-class WindowTests(unittest.TestCase):
-    def window(self):
-        app = Application.__new__(Application)
-        app.language, app.messages, app.app, app.reporting = 'en', Queue(), Mock(), False
-        app.sending_started = app.sending_finished = Mock()
-        app.report_dialog = Mock(return_value='It fails')
-        app.service_problem = lambda error: 'no connection'
-        return app
-
-    def send(self, app, error, kept=True):
-        with patch_gui('SENDING_AVAILABLE', True), patch.object(online, 'account', return_value={'token': 'rr1_x'}), \
-                patch.object(online, 'post_report', side_effect=error), patch.object(report_queue, 'keep', return_value=kept) as keep:
-            app.report_problem('manual')
-            return app.messages.get(timeout=5), keep
-
-    def test_a_report_without_a_connection_is_kept_with_its_message(self):
-        app = self.window()
-        event, keep = self.send(app, DOWN)
-        self.assertEqual(event, ('report_kept', DOWN))
-        self.assertEqual(keep.call_args.args[0]['message'], 'It fails')
-        with patch('tkinter.messagebox.showinfo') as info, patch('tkinter.messagebox.showerror') as failed:
-            app.report_kept(DOWN)
-        self.assertIn('kept on this PC', info.call_args.args[1])
-        failed.assert_not_called()
-        self.assertFalse(app.reporting)
-
-    def test_a_refusal_or_no_room_is_the_error_it_was(self):
-        self.assertEqual(self.send(self.window(), INVALID)[0], ('report_sent', None, INVALID))
-        self.assertEqual(self.send(self.window(), DOWN, kept=False)[0], ('report_sent', None, DOWN))
-
-    def test_the_start_sends_what_waits_and_the_log_says_it(self):
-        app = self.window()
-        result = {'sent': [41, 42], 'refused': 1, 'left': 0}
-        with patch_gui('SENDING_AVAILABLE', True), patch.object(online, 'account', return_value={'token': 'rr1_x'}), \
-                patch.object(report_queue, 'waiting', return_value=[Path('one')]), \
-                patch.object(report_queue, 'send_waiting', return_value=result):
-            app.send_kept_reports()
-            self.assertEqual(app.messages.get(timeout=5), ('kept_reports', result))
-        app.kept_reports_done(result)
-        lines = [app.messages.get_nowait()[1] for _ in range(2)]
-        self.assertIn('41, 42', lines[0])
-        self.assertIn('refused: 1', lines[1])
-
-    def test_nothing_waits_nothing_is_asked(self):
-        app = self.window()
-        with patch_gui('SENDING_AVAILABLE', True), patch.object(online, 'account', return_value={'token': 'rr1_x'}), \
-                patch.object(report_queue, 'waiting', return_value=[]), patch.object(report_queue, 'send_waiting') as send:
-            app.send_kept_reports()
-        send.assert_not_called()
 
 
 if __name__ == '__main__':

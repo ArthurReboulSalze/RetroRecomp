@@ -111,7 +111,19 @@ Adaptations we carry on the generated project:
   inline path, 1.3 percent are handed to the real `gb_tick` (a timer edge, mostly) and 11.7 percent are the direct calls of the generated
   bodies, which keep calling the real `gb_tick` since forcing the inline there would add about 400 bytes at each of thousands of call sites
   per source file. The code of `gbrt.c` grows by roughly 44 KB. It is a speed change only: `tools/gameboy_tick_selftest.py` compares both on random operation streams, field by field. The speed
-  gain is not measured here.
+  gain is not measured here. **Precision mode** (F2 › Options, next release) puts the real `gb_tick` back on every tick, with the scalar timer and the audio stepped at once
+  (`gbrt_force_scalar_timer`, `gbrt_force_eager_audio`), and draws a line that has sprites one dot at a time again: the exact version of each of these shortcuts, selectable between two frames
+  without a reset (see [UPGRADES.md](UPGRADES.md#game-boy-and-game-boy-color-the-precision-mode-row-next-release)).
+- **The runtime built with a recorded profile (next release).** The C runtime library of a game (`gbrt`: picture chip, clock, sound) is the same code
+  in every game of a machine, and where its time goes does not depend on the game. clang is given a recorded profile of one run of it
+  (`-fprofile-instr-use`, only on the twelve C files of `runtime/src` that make that library's own code, listed in `gameboy_pgo.PROFILED_SOURCES`: the host kit shell, the feedback and platform layers and the generated game code are not profiled, and nothing is trained at conversion time). The profile is a file of the
+  repository, one per machine (`native/gb_pgo_dmg.profdata` with its record `native/gb_pgo_dmg.json`; the Color has its own), recorded by
+  `tools/gameboy_pgo_profile.py record` on three real games run on a route that is not the check route. The converter applies it only with its own clang (llvm-mingw) of the version recorded, and when what those files are built from (the files and every file they include,
+  the library's CMake sources and definitions; line endings do not count) hashes to the value in the record. It copies the profile into the project and says so in the conversion log
+  (`Game Boy runtime profile: ...`) and in the report (`runtime_profile`); otherwise the build is the plain one and the log says why. With another compiler (Visual Studio, a Linux
+  distribution's GCC) there is no profile and the log says nothing: the speed measure is Windows and llvm-mingw only. One link option keeps two builds of the same inputs byte for byte equal. It changes the layout and inlining of the same C,
+  not what the machine computes: `tools/gameboy_pgo_profile.py check` (which fails if the two executables are the same file, and treats a profile that no longer matches a function as an error) compares, on every kept change, the picture, the sound and the machine state of each frame
+  and the interpreter fallback counted over the run, with and without the profile (identical on the games it was checked on). It is a speed measure only, not a fidelity measure.
 - **A frame lasts 70,224 cycles with the LCD off (1.6.5).** The PPU completes a frame only at vblank, so with the LCD off no frame ever
   completed: a game that waits for a key with the screen off (The Ren & Stimpy Show: Veediots!, at the end of frame 215 of the probe)
   stopped every headless probe and every frame-anchored input script, since the frame counter and the script clock advance only at a

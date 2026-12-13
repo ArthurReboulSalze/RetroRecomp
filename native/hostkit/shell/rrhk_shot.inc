@@ -28,78 +28,7 @@ static struct {
     wchar_t folder[1024], name[200];
 } shot;
 
-/* ---- deflate with the fixed codes: what a game's picture needs, and short ---- */
-typedef struct { uint8_t *out; size_t at; uint32_t bits; int count; } ShotBits;
-static void put_bits(ShotBits *b, uint32_t value, int count) {
-    b->bits |= value << b->count; b->count += count;
-    while (b->count >= 8) { b->out[b->at++] = (uint8_t)b->bits; b->bits >>= 8; b->count -= 8; }
-}
-/* Huffman codes go most significant bit first. */
-static void put_code(ShotBits *b, uint32_t code, int count) {
-    uint32_t turned = 0;
-    for (int i = 0; i < count; ++i) turned |= (code >> i & 1u) << (count - 1 - i);
-    put_bits(b, turned, count);
-}
-static void put_symbol(ShotBits *b, int symbol) {
-    if (symbol < 144) put_code(b, 0x30u + (uint32_t)symbol, 8);
-    else if (symbol < 256) put_code(b, 0x190u + (uint32_t)(symbol - 144), 9);
-    else if (symbol < 280) put_code(b, (uint32_t)(symbol - 256), 7);
-    else put_code(b, 0xC0u + (uint32_t)(symbol - 280), 8);
-}
-static void put_match(ShotBits *b, int length, int distance) {
-    static const uint16_t lengths[30] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 259};
-    static const uint8_t length_bits[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
-    static const uint16_t distances[31] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
-                                           8193, 12289, 16385, 24577, 32769};
-    int l = 0, d = 0;
-    while (length >= lengths[l + 1]) ++l;
-    put_symbol(b, 257 + l);
-    if (length_bits[l]) put_bits(b, (uint32_t)(length - lengths[l]), length_bits[l]);
-    while (distance >= distances[d + 1]) ++d;
-    put_code(b, (uint32_t)d, 5);
-    if (d >= 4) put_bits(b, (uint32_t)(distance - distances[d]), d / 2 - 1);
-}
-/* A zlib stream of `size` bytes into `out`, which holds size * 9 / 8 + 64. Returns its length, 0 without memory. */
-static size_t shot_zlib(const uint8_t *in, size_t size, uint8_t *out) {
-    enum { WINDOW = 32768, HASH = 32768, CHAIN = 24, LONGEST = 258 };
-    int32_t *head = (int32_t *)malloc((HASH + WINDOW) * sizeof *head), *before;
-    if (!head) return 0;
-    before = head + HASH;
-    for (int i = 0; i < HASH; ++i) head[i] = -1;
-    ShotBits b = {out, 2, 0, 0};
-    out[0] = 0x78; out[1] = 0x01;
-    put_bits(&b, 1, 1); put_bits(&b, 1, 2);      /* the last block, fixed codes */
-    for (size_t at = 0; at < size;) {
-        size_t best = 0, from = 0;
-        if (at + 3 <= size) {
-            const uint32_t key = ((uint32_t)in[at] << 10 ^ (uint32_t)in[at + 1] << 5 ^ in[at + 2]) & (HASH - 1);
-            const size_t most = size - at < LONGEST ? size - at : LONGEST;
-            int32_t candidate = head[key];
-            for (int turn = 0; turn < CHAIN && candidate >= 0 && at - (size_t)candidate <= WINDOW; ++turn) {
-                size_t same = 0;
-                while (same < most && in[(size_t)candidate + same] == in[at + same]) ++same;
-                if (same > best) { best = same; from = (size_t)candidate; if (same == most) break; }
-                const int32_t next = before[candidate & (WINDOW - 1)];
-                if (next >= candidate) break;
-                candidate = next;
-            }
-        }
-        const size_t taken = best >= 3 ? best : 1;
-        if (best >= 3) put_match(&b, (int)best, (int)(at - from)); else put_symbol(&b, in[at]);
-        for (size_t i = 0; i < taken; ++i, ++at) if (at + 3 <= size) {
-            const uint32_t key = ((uint32_t)in[at] << 10 ^ (uint32_t)in[at + 1] << 5 ^ in[at + 2]) & (HASH - 1);
-            before[at & (WINDOW - 1)] = head[key]; head[key] = (int32_t)at;
-        }
-    }
-    put_symbol(&b, 256);
-    if (b.count) put_bits(&b, 0, 8 - b.count);
-    free(head);
-    uint32_t low = 1, high = 0;
-    for (size_t i = 0; i < size; ++i) { low = (low + in[i]) % 65521; high = (high + low) % 65521; }
-    const uint32_t sum = high << 16 | low;
-    for (int i = 3; i >= 0; --i) out[b.at++] = (uint8_t)(sum >> 8 * i);
-    return b.at;
-}
+/* The PNG's zlib stream: rrhk_pack.inc's deflate, shared with the quick states and the save menu's pictures. */
 
 static void shot_chunk(FILE *file, const char *kind, const uint8_t *data, uint32_t size, bool *ok) {
     uint32_t crc = 0xFFFFFFFFu;
@@ -125,7 +54,7 @@ static bool shot_png(const wchar_t *path, uint8_t *rows, int w, int h) {
         row[0] = 2;
         if (y) for (size_t x = 1; x < pitch; ++x) row[x] = (uint8_t)(row[x] - row[x - pitch]);
     }
-    const size_t length = shot_zlib(rows, size, packed);
+    const size_t length = pack_zlib(rows, size, packed);
     FILE *file = length ? rr_fopen(path, L"wb") : NULL;
     bool ok = file != NULL;
     if (file) {

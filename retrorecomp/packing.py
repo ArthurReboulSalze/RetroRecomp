@@ -24,6 +24,13 @@ from . import timings
 from .paths import ASSETS
 
 
+def _run_registered(*args, **kwargs):
+    """core.conversion_run (the tests stand in for it here)."""
+    from .core import conversion_run
+    return conversion_run(*args, **kwargs)
+
+
+
 UPX_VERSION = "5.3.0"
 UPX_LEVEL = "-9"
 # The compression method of each OS, one named constant each (1.6.7): 'lzma' (UPX --lzma) or 'nrv' (UPX's default, the
@@ -499,7 +506,7 @@ def _windows_attempt(tool: Path, path: Path) -> str | None:
     for args in (("-9", *METHOD_FLAGS[WINDOWS_METHOD], "--compress-resources=0", "--compress-icons=0", str(path)),
                  ("-t", str(path))):
         try:
-            result = subprocess.run((str(tool), *args), capture_output=True, text=True,
+            result = _run_registered((str(tool), *args), capture_output=True, text=True,
                                     timeout=upx_timeout(path), creationflags=flags)
         except subprocess.TimeoutExpired:
             return f"UPX {args[0]} timed out after {upx_timeout(path)} s"
@@ -557,7 +564,7 @@ def _packed_filter_info(tool: Path, path: Path) -> tuple[str | None, int | None]
     """(the filter id, the cto) UPX says the packed `path` carries, from `upx --fileinfo` ("filter 0x49/0x60"); (None, None) when it fails."""
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     try:
-        result = subprocess.run((str(tool), '--fileinfo', str(path)), capture_output=True, text=True,
+        result = _run_registered((str(tool), '--fileinfo', str(path)), capture_output=True, text=True,
                                 timeout=upx_timeout(path), creationflags=flags)
     except (subprocess.TimeoutExpired, OSError):
         return None, None
@@ -692,7 +699,7 @@ def _upx_attempt(tool: Path, path: Path) -> str | None:
     for args in (("-9", *METHOD_FLAGS[LINUX_METHOD], "-q", str(path)), ("-t", "-q", str(path))):
         limit = upx_timeout(path)
         try:
-            result = subprocess.run((str(tool), *args), capture_output=True, text=True,
+            result = _run_registered((str(tool), *args), capture_output=True, text=True,
                                     timeout=limit)
         except subprocess.TimeoutExpired:
             return f"UPX {args[0]} timed out after {limit} s"

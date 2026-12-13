@@ -157,11 +157,10 @@ CDIPC = Upstream(
     'the machine files of src/, adapted by retrorecomp/cdi_engine.py; not its disc containers and decoders, window, serial port, Digital Video '
     'cartridge and MPEG decoders; fetched at the pin when a conversion needs them (no copy in the repository)',
     _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
-# The Sega Saturn's engine is a private project shared with us (private branch): named by no repository, never fetched by a tool.
 SATURN_ENGINE = Upstream(
-    'saturn-engine', 'private/saturn-engine', 'main', 'Sega Saturn machine (private branch, in development)',
-    'shared with us by its author (private)', 'the whole machine, staged per conversion with our patches (retrorecomp/saturn_engine.py)',
-    _py('retrorecomp/saturn_engine.py', 'ENGINE_COMMIT'), home='private')
+    'saturnllr', 'mstan/saturnllr', 'main', 'Sega Saturn machine (in development)', "no licence file at the pin; used with its author's permission",
+    'the whole machine, staged per conversion with our patches (retrorecomp/saturn_engine.py); cloned at the pin when a conversion needs it',
+    _py('retrorecomp/saturn_engine.py', 'ENGINE_COMMIT'), checkout='saturnllr')
 M68K_CORE_CDI = Upstream(
     'm68k-recomp-core-scc68070', 'mstan/m68k-recomp-core', 'main', 'CD-i: four OS-9 rules of the search for code', 'MIT for the files read (LICENSE-SCOPE.md)',
     'nothing: the rules of profiles/scc68070/function_finder.c are written again in retrorecomp/cdi_static.py', _py('retrorecomp/cdi_static.py', 'OS9_RULES_REV'))
@@ -443,7 +442,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The PC Engine CD is the PC Engine's machine with a disc: the same engine, and libchdr for the CHD.
     'pcecd': (PCENGINERECOMP, LIBCHDR),
     'cdi': (CDIPC, M68K_CORE_CDI, LIBCHDR),          # of libchdr, two decoders it bundles (disc_pack.stage_decoder)
-    'saturn': (SATURN_ENGINE,),                       # private branch: its engine is not online
+    'saturn': (SATURN_ENGINE,),
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),
     'a1200': (VAMIGA,),          # the same vAmiga and Moira, run with the A1200 model

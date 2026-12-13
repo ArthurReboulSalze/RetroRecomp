@@ -1,4 +1,4 @@
-"""Sega Saturn discs as the player gives them, read in place and never changed (private branch).
+"""Sega Saturn discs as the player gives them, read in place and never changed.
 
 The containers are read by the converter's common reader (`psx_disc`: a CUE sheet with one BIN or one per track, a CHD, an ISO): this module
 adds only what is the Saturn's, the boot header (« IP ») in the first sectors of the data track and the first file the BIOS loads.

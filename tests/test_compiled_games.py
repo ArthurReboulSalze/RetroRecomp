@@ -14,8 +14,6 @@ from queue import Queue
 
 from retrorecomp.compiled_games import Inventory, Game, game_from_report, refresh, scan
 from retrorecomp.feedback import Observation, encode
-from retrorecomp.memory_view import summaries
-from tools.gui_patching import patch_gui
 
 
 class CompiledGamesTests(TestCase):
@@ -233,80 +231,6 @@ class CompiledGamesTests(TestCase):
         self.assertEqual(len(found),1)
         self.assertEqual(found[0].identity,self.identity)
 
-    def test_game_boy_summary_never_rehashes_the_large_trace(self):
-        folder = self.root/'knowledge/gb'/self.identity
-        folder.mkdir(parents=True)
-        trace = folder/'entries.trace'
-        trace.write_bytes(b'a'*200000)
-        (folder/'trace.json').write_text(json.dumps({'title':'Example GB'}))
-        opened = []
-        original = Path.open
-        def opening(path,*args,**kwargs):
-            opened.append(path)
-            if path == trace:raise AssertionError('Viewer must not read the trace')
-            return original(path,*args,**kwargs)
-        with patch.object(Path,'open',opening):
-            rows,cache = summaries('gb')
-            self.assertEqual(rows[0]['bytes'],200000)
-            self.assertEqual(rows[0]['system'],'gb')
-            again,_ = summaries('gb',cache)
-        self.assertEqual(rows,again)
-        self.assertEqual(opened.count(folder/'trace.json'),1)
-
-    def test_reconvert_uses_the_exact_source_and_destination_with_normal_conversion(self):
-        from retrorecomp.gui import Application
-        from retrorecomp.batch import BatchItem
-        source = self.root/'original.sms'
-        source.write_bytes(b'placeholder')
-        game = game_from_report(self.report,source=str(source))
-        second=Game(**{**asdict(game),'executable':str(self.root/'another/Example.exe')})
-        owner = Application.__new__(Application)
-        owner.busy=owner.updating=False
-        owner.items={}
-        owner.language='en'
-        owner.jobs=Mock();owner.jobs.get.return_value=2
-        owner.cancel=Event();owner.messages=Queue()
-        owner.set_controls=Mock();owner.preferences=Mock(return_value={'console_jobs':{'sms':1},'discoveries_waiting':True,'rom_paths':{}})
-        owner.compiled_inventory=self.inventory
-        owner.compiled_view=Mock();owner.progress=Mock()
-        from retrorecomp.platforms import target_id
-        game.target=target_id()
-        second.target=target_id()
-        item=BatchItem(source,'Example',system='sms',sha256=self.identity)
-        active=maximum=0
-        lock=Lock()
-        def convert(*args):
-            nonlocal active,maximum
-            with lock:
-                active+=1
-                maximum=max(active,maximum)
-            time.sleep(.03)
-            self.assertEqual(args[5],args[7].parent)
-            self.assertIn(args[7],(self.exe,Path(second.executable)))
-            self.assertTrue(args[-1]['force'])
-            # Interface-only preferences never reach a converter; Master System is set to 1 of the 2 shared jobs.
-            self.assertFalse({'console_jobs','discoveries_waiting','rom_paths','jobs'}&set(args[-1]))
-            self.assertEqual((args[0],args[-1]['gb_parallel_games'],args[-1]['ng_parallel_games']),(1,1,1))
-            folder=args[6]
-            folder.mkdir(parents=True,exist_ok=True)
-            path=folder/'conversion-report.json'
-            path.write_text(json.dumps(self.data))
-            args[7].write_bytes(self.exe.read_bytes())
-            with lock:active-=1
-            return {'status':'success','report':str(path),'executable':str(args[7])}
-        # The player's account notes live in the real Export/datas: never note this authored game there.
-        with patch_gui('identify',return_value=item), \
-             patch('retrorecomp.online.note_conversion',return_value=False), \
-             patch('retrorecomp.batch._convert_in_budget',side_effect=convert) as compiler:
-            owner.begin_reconvert([(game,source),(second,source)])
-            while True:
-                event=owner.messages.get(timeout=10)
-                if event[0]=='collection_done':break
-            self.assertEqual(event,('collection_done',{'success':2,'failed':0}))
-        self.assertEqual(compiler.call_count,2)
-        self.assertEqual(maximum,1)
-        self.assertEqual(self.inventory.snapshot()[0].source,str(source))
-
 
 class GoneGamesLeave(TestCase):
     """Arthur, 27 November 2026: exes deleted from an output folder stayed greyed after Rescan. One rule now
@@ -396,21 +320,3 @@ class IncrementalRefreshTests(TestCase):
                 self.assertEqual(reader.call_count, 2)
 
 
-class GamesToExploreTests(TestCase):
-    def test_neo_geo_is_shared_and_named_by_cartridge_and_bios(self):
-        from retrorecomp.compiled_games_view import CompiledGamesView, base_key
-        from retrorecomp.neogeo_knowledge import key
-        with tempfile.TemporaryDirectory() as folder:
-            report = Path(folder) / 'conversion-report.json'
-            report.write_text(json.dumps({'prepared_cartridge': {'sha256': 'a' * 64}, 'bios': {'sha256': 'b' * 64}}),
-                              encoding='utf-8')
-            game = Game('game.exe', 'ng', 'c' * 64, 'Neo Geo game', report=str(report))
-            game.level = 'standard'
-            base = f"ng:{key('a' * 64, 'b' * 64)}"
-            self.assertEqual(base_key(game), base)
-            self.assertTrue(CompiledGamesView.to_explore(game, {}))
-            self.assertFalse(CompiledGamesView.to_explore(game, {base: {'by': None}}))
-            # Without a readable report, the file's hash stands in.
-            self.assertEqual(base_key(Game('game.exe', 'ng', 'c' * 64, 'Neo Geo game')), 'ng:' + 'c' * 64)
-        sms = Game('game.exe', 'sms', 'd' * 64, 'Master System game')
-        self.assertEqual(base_key(sms), 'sms:' + 'd' * 64)

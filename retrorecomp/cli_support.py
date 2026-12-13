@@ -91,6 +91,11 @@ def attach_console(argv=None) -> str:
     import ctypes
     kernel = ctypes.windll.kernel32
     attached = bool(kernel.AttachConsole(-1))        # ATTACH_PARENT_PROCESS
+    if not attached and _started_by_one_file():
+        # unpacked from the one file (gui/src/runtime.rs), whose window program has no console either: the console is
+        # that of the process that started it
+        starter = _parent_of(os.getppid())
+        attached = bool(starter and kernel.AttachConsole(starter))
     how = ''
     for name, handle_id in (('stdout', -11), ('stderr', -12)):
         stream, how_one = _open_standard_stream(kernel, handle_id, attached)
@@ -98,6 +103,42 @@ def attach_console(argv=None) -> str:
         setattr(sys, '__' + name + '__', stream)
         how = how or how_one
     return how
+
+
+def _started_by_one_file() -> bool:
+    from .paths import LAUNCHER_VARIABLE
+    return bool(os.environ.get(LAUNCHER_VARIABLE))
+
+
+def _parent_of(pid: int) -> int | None:
+    """The process that started process `pid` (Windows), or None."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):                       # PROCESSENTRY32W
+        _fields_ = [('size', wintypes.DWORD), ('usage', wintypes.DWORD), ('process', wintypes.DWORD),
+                    ('heap', ctypes.c_size_t), ('module', wintypes.DWORD), ('threads', wintypes.DWORD),
+                    ('parent', wintypes.DWORD), ('priority', ctypes.c_long), ('flags', wintypes.DWORD),
+                    ('name', ctypes.c_wchar * 260)]
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    kernel.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    kernel.Process32FirstW.argtypes = kernel.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(Entry)]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    snapshot = kernel.CreateToolhelp32Snapshot(0x2, 0)   # TH32CS_SNAPPROCESS
+    if not snapshot or snapshot == wintypes.HANDLE(-1).value:
+        return None
+    try:
+        entry = Entry()
+        entry.size = ctypes.sizeof(Entry)
+        found = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        while found:
+            if entry.process == pid:
+                return entry.parent or None
+            found = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel.CloseHandle(snapshot)
+    return None
 
 
 def _open_standard_stream(kernel, handle_id: int, attached: bool):

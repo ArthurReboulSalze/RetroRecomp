@@ -49,8 +49,7 @@ class VerdictTests(unittest.TestCase):
     def test_the_batch_is_the_one_place_and_the_window_shows_it(self):
         batch = (ROOT / 'retrorecomp/batch.py').read_text(encoding='utf-8')
         self.assertIn("route_verdict.verdict(report, fallback_summary(report, lenient=True)['interpreter_percent'])", batch)
-        for name in ('gui_conversion.py', 'gui_queue.py'):
-            self.assertIn("'created_look'", (ROOT / 'retrorecomp' / name).read_text(encoding='utf-8'))
+        self.assertIn("'created_look'", (ROOT / 'retrorecomp/queue_import.py').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':

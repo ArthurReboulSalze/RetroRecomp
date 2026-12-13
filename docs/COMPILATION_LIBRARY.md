@@ -2224,7 +2224,7 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
 
 - **The header follows the site within minutes.** The account (`GET
   account` and the cached `GET board`) is read when the converter starts and
-  when its window comes back to the front, at most every 2 minutes
+  when its window comes back to the front, at most every 10 minutes
   (`PLAYER_REFRESH`), and 15 seconds after a page of the site was opened from
   the converter; never two readings at once (a forced reading asked for
   meanwhile starts once the running one ends, and only a reading started
@@ -2237,7 +2237,10 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
   (`RetroPlayer_` and six random digits like the server's, nothing about the
   computer), sent only once the player edited it; otherwise the server
   generates a stable one (`pseudonym_chosen` false), which the header invites
-  to replace (a click on the name, or the right-click menu).
+  to replace (a click on the name, or the right-click menu). Since 7 December
+  2026 the code dialog has no pseudonym field (it showed for existing accounts
+  too): the server generates the name, and a new account is asked for one
+  once, right after signing in.
 - **Conversions reported.** Each successful conversion made while signed in
   is noted (`datas/account-converted.json`); the next send carries the noted
   games, a record without hints (engine and ROM size only) when they bring

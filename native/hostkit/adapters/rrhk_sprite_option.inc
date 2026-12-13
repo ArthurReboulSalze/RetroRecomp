@@ -12,7 +12,7 @@
 #ifndef RR_SPRITE_OPTION_KEY
 #define RR_SPRITE_OPTION_KEY SDL_SCANCODE_F5
 #define RR_SPRITE_OPTION_ROW "F5 Sprite flicker reduction: %s"
-#define RR_SPRITE_OPTION_HELP rrhk_tr("F5  Reduce sprite flicker", "F5  Reduire le scintillement")
+#define RR_SPRITE_OPTION_HELP rr_tr("F5  Flicker reduction")     /* half a line on F1, in every language */
 #endif
 static bool rr_sprites_reduced;
 

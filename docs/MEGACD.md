@@ -1,7 +1,7 @@
 # Mega-CD / Sega CD
 
 **Experimental and in development** (`megacd`, from 2 December 2026): discs and BIOS files are identified, and a **developer** can convert a disc into an
-executable that plays in a window. **No installation lists the machine**, and nobody has played a converted game yet. This page says what the machine
+executable that plays in a window. **No installation lists the machine**. The owner has played converted discs (7 December 2026): that is an impression, not a measured validation of a whole game. This page says what the machine
 converts, by which route, what was checked and what is not decided. Licences: [segacdrecomp.md](../licenses/segacdrecomp.md).
 
 ## 1. What is converted and what is not
@@ -126,10 +126,12 @@ the first two. What the captures show of the route that plays (looked at; nobody
 | Silpheed (US) | extended | **no play**: its title. With four slower presses of Start the interpreting machine starts the game and plays stage 1: the route is the limit |
 | Sonic CD (Europe) | extended | the first zone |
 | Final Fight CD (Europe) | standard | the first street |
-| Final Fight CD (Japan) | standard | **no play**: the BIOS 1.00P (below); the conversion warns that the picture stops at frame 542 |
+| Final Fight CD (Japan) | standard, quick | **no play** on the BIOS 1.00P and 1.11 (the stated limit below); starts with a Mega-CD 2 JP BIOS (2.11) |
 
 The two European ones were made before the YM2612's timers were corrected at 50 Hz (below), then **converted again with the correction** (6c29e63c, same day, same levels: Sonic CD 32,400 frames, Final Fight CD 14,400): nothing
-interpreted on the three processors, every route equal to its reference, the quick states pass, and the captures show the same places. Their sound was not heard. A route whose Start presses go on longer is the next thing to try for the three US discs that do not reach play.
+interpreted on the three processors, every route equal to its reference, the quick states pass, and the captures show the same places. Their sound was not heard. **Reaching play, counted (7 December 2026):** 8 of the 11 discs of the panel reach play by themselves. AH-3 Thunderstrike (its pilot's notebook), Lunar: Eternal Blue (its save slots) and Silpheed (its title) stop at a menu or title on today's 7,200-frame walk too (`megacd_routes.walk`). What they would run beyond is not converted ahead: it stays counted interpreter fallback in play, as on every machine. A reviewed route per disc (by its hash) is the way forward; it is not done.
+
+**Linux on the head of the branch** (7 December 2026, WSL Debian, the same archive as on Windows, Sonic CD (US) at the standard level): the same simulation identity, and 79 of the 80 counts, hashes and digests of the report equal to Windows' (instruction counts of the three processors, sound, pictures, snapshots); the one apart is the packed file. On that Linux the disc went into the export without FLAC (disc pack version 1, 615 MB against 351 MB): a packing difference to look at, not a difference of the run.
 
 **Linux** (WSL, Debian, same day): the self-test passes, and the same disc converts with the same route to the same instruction counts of the three processors, the same sound
 digest over 7,200 frames and the same 300 snapshot digests as on Windows. Headless only.
@@ -146,11 +148,16 @@ made with a software model (MAME), not silicon.
 a track jump before each seek, the engine moved the head turn by turn (1.1 s) and then counted the same distance again in the seek, and the game's script read a time of before the jump. The jump now
 moves nothing, as in ares and Genesis Plus GX. Every frame of the native run had been equal to the interpreted one: that comparison cannot see a fault both share.
 
-**Japanese discs do not start with the BIOS 1.00P** (the file RetroArch asks for, the only Japanese one tried; open, 3 December 2026). Its player screen comes, without its hand-shaped cursor, and no button answers: MAME
-0.289 has the same fault with that version and starts discs with the 1.00G. The word `$200400` of the first bank still holds a piece of the title's drawing when the screen starts, and its bits 7 and 3 of the
-high byte, which nothing clears, hold the whole screen. With that word put to zero by hand the cursor comes and Final Fight CD (Japan) starts and plays its introduction. The main 68000 does clear it, at a moment when
-the CD unit holds the word RAM, and the write is dropped, as ares and MAME drop it. Tried: making the main 68000 wait (a deadlock: the CD unit waits for the interrupt the main 68000 sends), comparing the layout of the
-two banks and the control bits with ares (the same), four moments of the Start button (no change). What a real console does at that moment is not known here, and no word is forced to zero.
+**Japanese discs need a Mega-CD 2 BIOS: a stated limit** (7 December 2026). With the first Mega-CD's Japanese BIOS, the 1.00P (the
+file RetroArch asks for) and the 1.11, the title comes, then Start opens the control panel. That is normal on this console, but here
+the panel has no hand-shaped cursor and takes no button. The disc is not the cause: the CD unit takes it as a game (header,
+zone and security block pass). The same happens on four Japanese discs (Final Fight CD, AX-101, Aisle Lord, Battle Fantasy):
+the picture stops at frame 542 on each, in this engine and in MAME 0.289, with an empty or a formatted backup memory, and with
+the pad or the mouse. With a Mega-CD 2-generation Japanese BIOS (the Aiwa CSD-G1M's 2.11), the discs start from the title:
+Final Fight CD (Japan) reaches its own title, AX-101 its licence screen. So the converter takes a Japanese BIOS of 2.00 or later
+for a Japanese disc. Given only a first-model one, it refuses the disc with « Japanese discs need a Mega-CD 2 BIOS (2.00 or
+later). », said in the player's language. Why the first model's panel takes no input stays open. On 3 December, a word of
+word RAM (`$200400`) put to zero by hand brought the cursor back, but no word is forced, and MAME fails with that word at zero.
 
 **What your own game teaches the next conversion** (F12, on by default in play; 3 December 2026). The game keeps where an instruction was interpreted and writes it once, when it closes, in
 `datas/fallbacks/megacd-<disc>.rrfb`: the address and the words of a 68000 instruction in RAM, four bytes at a Z80 address, and for the BIOS the address and the length only, no byte. The numbers are the Mega Drive's (5, 6, 7), in
@@ -323,14 +330,14 @@ middle value of the three. **No real console was measured and nobody has listene
 | Profile, disc and BIOS identification, report skeleton | done (stage 1a) |
 | Engine staged with its corrections, halting faults turned into behaviour or a clear refusal | done |
 | Disc held by the game (the common disc pack, `disc_pack`), first exported game, formatted backup memory | done, US and European discs |
-| A European and a Japanese disc | three European discs converted; the Japanese one waits at the BIOS 1.00P screen (above) |
+| A European and a Japanese disc | three European discs converted; Japanese discs start with a Mega-CD 2 JP BIOS, the first model is a stated limit (above) |
 | Native Z80 | done; one game exported with it (Snatcher, US) |
-| Each sound source compared with MAME; proportions chosen | done; nobody has listened |
+| Each sound source compared with MAME; proportions chosen | done; the owner heard the discs played (7 December 2026), no console was measured |
 | Quick states, multiplayer snapshot and digest, six-button pad | done; no match played |
 | Speed measured | next, on a quiet PC |
 | Reset keeping the disc's state, light guns, mouse, RAM cartridge, per-game profiles, the features the other machines have | after it |
 | Linux | built and checked on one game under WSL Debian (below); nothing played there, no other distribution |
 
 **The five measures, kept apart.** Native code: measured on the routes above only; a route that goes further meets code no run observed, which is interpreted and counted. CPU fidelity: equality with the same engine's interpreter, not
-exactness; independent vectors to run. Hardware fidelity: MAME and ares compared on the points above. Gameplay: nobody has played a converted game. Physical
+exactness; independent vectors to run. Hardware fidelity: MAME and ares compared on the points above. Gameplay: the owner played converted discs (7 December 2026), an impression only; no route reaches the end of a game. Physical
 latency: not measured.

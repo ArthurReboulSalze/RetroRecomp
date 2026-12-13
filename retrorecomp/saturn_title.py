@@ -1,4 +1,4 @@
-"""The title manifest of a Saturn disc, written from what the disc holds (private branch).
+"""The title manifest of a Saturn disc, written from what the disc holds.
 
 The engine builds a game from a `title.json` (schema `saturn-title-1`): the disc's identity, the BIOS's hash, and the function modules its
 build compiles from the code a preparation run sees. This writes one for any disc, with no hand-found entry points: the modules cover the
@@ -20,8 +20,8 @@ LOW_RAM_BYTES = 0x100000
 IP_BASE = 0x06002000
 MODULE_ALIGN = 0x2000
 # The BIOS's service code copied to work RAM at start: where it sits in the BIOS image and where it runs (MPR-17933).
-SERVICES = ({'symbol': 'saturn_services', 'source': 'bios', 'offset': 0x600, 'size': 0xB00, 'base': 0x06000000},
-            {'symbol': 'saturn_services_late', 'source': 'bios', 'offset': 0x1100, 'size': 0x700, 'base': 0x06001100})
+SERVICES = ({'symbol': 'saturn_rom_services', 'source': 'bios', 'offset': 0x600, 'size': 0xB00, 'base': 0x06000000},
+            {'symbol': 'saturn_rom_services_late', 'source': 'bios', 'offset': 0x1100, 'size': 0x700, 'base': 0x06001100})
 
 
 def _align(value: int) -> int:

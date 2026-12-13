@@ -3,8 +3,8 @@
 ## Shared F3 filters
 
 Every 2D machine on the host kit cycles through **Sharp pixels**, **Scale2x**, **xBR smooth**, **Light scanlines**,
-**Strong scanlines**, then the [CRT and LCD looks](#crt-and-lcd-looks): each CRT style from the lightest to the strongest
-(Light, Sharp, Soft, Arcade), flat then curved, then the LCD screen on a handheld (the order Arthur chose for the next
+**Strong scanlines**, then the [CRT and LCD looks](#crt-and-lcd-looks): each CRT style in Arthur's order
+(Light, Soft, Sharp, Arcade), flat then curved, then the LCD screen on a handheld (the order Arthur chose for the next
 release; before it: sharp, Scale2x, scanlines, xBR, CRT flat, CRT curved, LCD). The 3D machines (PlayStation, Nintendo 64)
 offer the same looks without Scale2x and xBR on their graphics page (since 1.11.1: Scale2x and xBR are pixel-art filters).
 The light scanlines are the strong ones at a third of the darkness. On every machine, the scanlines draw no dark lines on a picture of more than 300 lines (interlaced and high-resolution modes),
@@ -58,7 +58,8 @@ Each look has a **style**, chosen on the options page (F2, then Options) and kep
   light, a slighter curve) or **Light** (next release: shallow gaps, a faint mask, hardly any darkening toward the edges and almost
   the brightness of the plain picture). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo) start in the arcade style, the others in soft.
   On a 3D machine the row is on the graphics page.
-- **LCD style**, on the handhelds: **Real screen** (the default) or **Grid** (the cells above). The real screen imitates
+- **LCD style**, on the handhelds: **Soft screen**, **Real screen** (the default) or **Grid** (the cells above). The soft
+  screen keeps about a third of the real screen's effect and the colours of the picture (next release). The real screen imitates
   the handheld's own panel: on the Game Boy, a dot matrix whose gaps show a pale screen behind dark dots; on the Game Boy
   Color and Game Boy Advance, a colour TFT with a dark matrix and red, green and blue columns in each pixel; on the Game
   Gear, a softer colour screen. Each keeps part of the last picture in the next, as those slow screens did: moving things

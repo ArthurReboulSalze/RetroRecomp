@@ -42,13 +42,16 @@ class ServiceConnectionError(Exception):
 class ServiceError(Exception):
     """The service answered with an error; `reason` is its stable code and
     `detail` the short text some errors carry (the minimum converter version
-    of a 426 `converter_outdated`)."""
+    of a 426 `converter_outdated`). `retry_after` is the answer's own
+    `Retry-After` header as it came (at most 16 characters, or None): the
+    caller reads it by its own rules (online_list.retry_after)."""
 
-    def __init__(self, status: int, reason: str, detail: str = ''):
+    def __init__(self, status: int, reason: str, detail: str = '', retry_after: str | None = None):
         super().__init__(reason)
         self.status = status
         self.reason = reason
         self.detail = detail
+        self.retry_after = retry_after
 
 
 def _local_host(host: str) -> bool:
@@ -128,7 +131,7 @@ DOWNLOAD_PIECE = 256 * 1024     # a followed download (`arrived`) is read this m
 def _call(method: str, route: str, *, payload: dict | None = None, body: bytes | None = None,
           token: str | None = None, timeout: int = 20, limit: int = ANSWER_LIMIT,
           compressed: bool = False, pack: bool | int = False, download: bool = False,
-          arrived=None, retry: bool = True) -> tuple[int, dict]:
+          arrived=None, retry: bool = True, family=None) -> tuple[int, dict]:
     """One API request. `compressed` asks for a gzipped answer; `limit`
     bounds the answer read and, once decompressed, the JSON parsed. With
     `pack`, a JSON body above GZIP_BODY (or above the size `pack` gives)
@@ -136,7 +139,9 @@ def _call(method: str, route: str, *, payload: dict | None = None, body: bytes |
     served ({'bytes': ...}, at most `limit` of them); errors are still JSON.
     `arrived(bytes so far)` follows such a file as it comes. A line that loses
     packets is tried again by service_link's rules (a GET whatever was lost, the
-    others only when no connection was made); `retry=False` is one plain try."""
+    others only when no connection was made); `retry=False` is one plain try.
+    `family` (socket.AF_INET) connects over that family only (the online list's
+    Public rooms: the site lists the IPv4 address a call comes from)."""
     base = service_url()
     if not base:
         raise ServiceError(0, 'unavailable')
@@ -168,11 +173,14 @@ def _call(method: str, route: str, *, payload: dict | None = None, body: bytes |
             length = str(response.headers.get('Content-Length') or '').strip()
             if length.isdigit() and size < min(int(length), limit):
                 raise http.client.IncompleteRead(b'', int(length) - size)      # reading by pieces, a cut line looks like an end
-        return status, raw, str((response.headers or {}).get('Content-Encoding') or '').strip().lower()
+        got = response.headers or {}
+        wait = got.get('Retry-After') if status >= 400 else None
+        return (status, raw, str(got.get('Content-Encoding') or '').strip().lower(),
+                wait[:16] if isinstance(wait, str) else None)
     try:
-        status, raw, encoding = service_link.exchange(
+        status, raw, encoding, wait = service_link.exchange(
             _OPENER, lambda: urllib.request.Request(base + API_PATH + route, data=body, method=method, headers=headers),
-            timeout, read, retry=retry)
+            timeout, read, retry=retry, family=family)
     except (OSError, http.client.IncompleteRead) as error:
         tls_roots.note_failure(error)
         raise ServiceConnectionError() from error
@@ -191,11 +199,11 @@ def _call(method: str, route: str, *, payload: dict | None = None, body: bytes |
     except ValueError:
         answer = None
     if not isinstance(answer, dict):
-        raise ServiceError(status, 'bad_answer')
+        raise ServiceError(status, 'bad_answer', retry_after=wait)
     if status >= 400:
         reason, detail = answer.get('error'), answer.get('detail')
         raise ServiceError(status, reason if isinstance(reason, str) else 'error',
-                           detail[:200] if isinstance(detail, str) else '')
+                           detail[:200] if isinstance(detail, str) else '', wait)
     return status, answer
 
 

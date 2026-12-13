@@ -7,8 +7,9 @@ from dataclasses import replace
 from pathlib import Path
 import struct
 import unittest
+from unittest.mock import patch
 
-from retrorecomp.netplay import (control, gun_modes, input_records as wire, lobby, lobby_check, rollback, seat_map,
+from retrorecomp.netplay import (control, gun_modes, input_records as wire, lobby, lobby_check, lockstep, rollback, seat_map,
                                  session_pipe as pipe)
 from tests.test_netplay_rollback import Host, NO_ACKS, SteppedGame, own, settle
 
@@ -21,11 +22,11 @@ class PipeTests(unittest.TestCase):
     def test_the_numbers_are_the_headers(self):
         header = (ROOT / 'native/hostkit/hostkit_session.h').read_text(encoding='utf-8')
         self.assertIn(f'RRHK_SESSION_ABI {pipe.ABI}', header)
-        self.assertEqual(pipe.ABI, 10)
+        self.assertEqual(pipe.ABI, 11)
         self.assertIn(f'RRHK_POINTER_BYTES = {pipe.POINTER_BYTES}', header)
         self.assertIn(f'RRHK_RUN_POINTER = {pipe.RUN_POINTER}', header)
         self.assertIn(f'RRHK_CAP_GUN_PAD = {pipe.CAP_GUN_PAD}', header)
-        self.assertEqual(wire.PROTO, 4)
+        self.assertEqual(wire.PROTO, 5)
         self.assertEqual((wire.POINTER_BYTES, wire.POINTER_LIMIT, wire.POINTER_BITS, wire.NO_POINTER),
                          (pipe.POINTER_BYTES, pipe.POINTER_LIMIT, pipe.PTR_BITS, pipe.NO_POINTER))
         self.assertEqual((seat_map.NO_POINTER, seat_map.POINTER_OFFSCREEN), (pipe.NO_POINTER, pipe.PTR_OFFSCREEN))
@@ -175,6 +176,10 @@ class DriverTests(unittest.TestCase):
     def test_a_one_gun_game_with_everyone_on_the_controls_is_refused_with_its_reason(self):
         game = SteppedGame(caps=pipe.CAP_DIGEST | pipe.CAP_SNAPSHOT | pipe.CAP_POINTER, guns=1)
         host = Host(self, cap=4, game=game, sharing=seat_map.SHARED_ALL)
+        # The stepped game never closes: the driver would wait the whole CLOSE_WITHIN (12 s) for it before it ends.
+        closing = patch.object(lockstep, 'CLOSE_WITHIN', 0.5)
+        closing.start()
+        self.addCleanup(closing.stop)
         host.driver.start()
         try:
             self.assertTrue(host.driver.wait_for(lambda driver: driver.outcome is not None, 20), host.driver.snapshot())
@@ -182,7 +187,6 @@ class DriverTests(unittest.TestCase):
         finally:
             host.driver.stop()
             host.driver.join(30)
-
 
 
 class LobbyTests(unittest.TestCase):

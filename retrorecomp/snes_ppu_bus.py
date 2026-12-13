@@ -24,8 +24,9 @@ def legacy(source):
     # main pixels leave the subscreen's last palette address on the bus.
     source=replace(source,'static void ppu_render_pixel(Ppu *ppu, int x, int y);',
         'static int rr_sn_resolved_palette;\nstatic void ppu_render_pixel(Ppu *ppu, int x, int y);')
+    # Both resolvers: the one with the line caches and the pinned one Precision mode draws with (snes_video.legacy).
     source=replace(source,'    uint16_t color = layer==4',
-        '    rr_sn_resolved_palette=pixel&255;\n    uint16_t color = layer==4')
+        '    rr_sn_resolved_palette=pixel&255;\n    uint16_t color = layer==4',count=2)
     return source+'''
 uint8_t rr_sn_palette_at(Ppu *p,int x,int y) {
   /* This is a fresh live-bus snapshot, not the last displayed scanline. */

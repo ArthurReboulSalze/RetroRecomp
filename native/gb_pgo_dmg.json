@@ -1,0 +1,11 @@
+{
+ "compiler": "llvm-mingw 20261006",
+ "profile_sha256": "0872084a3d0c0b094133923310686fe8d36bd58d53fa4e99cd7ca015eec9efc3",
+ "runtime_sha256": "b341d5535344b1d217fe6dcb3fcc1e5dc49e2ae184e2277a55c5427c1366aaee",
+ "trained_on": [
+  "gb_Super_Mario_Land_470d6c45c9bc_9150f87d",
+  "gb_Pokemon_Red_Version_5ca7ba01642a_9150f87d",
+  "gb_Kirby_s_Dream_Land_2_08ddc36709d5_9150f87d"
+ ],
+ "training_frames": 4200
+}

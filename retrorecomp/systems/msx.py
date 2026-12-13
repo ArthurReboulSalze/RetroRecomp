@@ -259,7 +259,11 @@ class Msx2PlusProfile(Msx2Profile):
                    OptionKey('msx2plus_ram', kind='choice', label='msx2plus_ram_label', choices=(128, 256, 512), default=256, changes_run=True),
                    OptionKey('msx2plus_diskrom', signature=False, kind='path', label='msx2plus_diskrom_label'),
                    OptionKey('msx2plus_fmbios', signature=False, kind='path', label='msx2plus_fmbios_label'),
-                   OptionKey('msx2plus_kanji', signature=False, kind='path', label='msx2plus_kanji_label'))
+                   OptionKey('msx2plus_kanji', signature=False, kind='path', label='msx2plus_kanji_label'),
+                   # Konami's Sound Cartridge (SCC+, 64 KB of RAM) in slot 1 of a disk game: none unless the reviewed table (msx_rom.py)
+                   # lists the game's first disk or the player chooses a layout. It changes the machine: part of the request signature.
+                   OptionKey('msx2plus_soundcart', kind='choice', label='msx2plus_soundcart_label', hint='tip_msx2plus_soundcart',
+                             choices=('auto', 'none', 'snatcher', 'sd-snatcher'), default='auto', changes_run=True))
     # The MSX2's components, and emu2413 for MSX-MUSIC.
     notice_files = (*Msx2Profile.notice_files, 'licenses/emu2413.md')
     quick_state_family = 'msx2plus'
@@ -347,6 +351,8 @@ class Msx2PlusProfile(Msx2Profile):
             bios = None
         settings['msx2plus_bios'] = bios[1] if bios is not None else 'cbios-' + msx_cbios.VERSION
         settings['msx2plus_ram'] = int(options.get('msx2plus_ram') or 256)
+        if options.get('msx2plus_soundcart') not in (None, '', 'auto'):      # 'auto' is the table's answer, fixed by the disks
+            settings['msx2plus_soundcart'] = options['msx2plus_soundcart']
         for key in ('msx2plus_diskrom', 'msx2plus_fmbios', 'msx2plus_kanji'):
             if options.get(key):
                 import hashlib
@@ -363,6 +369,7 @@ class Msx2PlusProfile(Msx2Profile):
         options['msx2_diskrom'] = options.pop('msx2plus_diskrom', None)
         options['msx2_fmbios'] = options.pop('msx2plus_fmbios', None)
         options['msx2_kanji'] = options.pop('msx2plus_kanji', None)
+        options['msx2_soundcart'] = options.pop('msx2plus_soundcart', None) or 'auto'
         return convert(path, model='msx2plus', **options)
 
 

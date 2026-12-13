@@ -12,6 +12,7 @@
 #include "hostkit/hostkit.h"
 #include "retro_menu.h"
 #include "runtime_i18n.h"
+#include "hostkit/words/msx.inc"   /* its own game-menu words (rr_words_add) */
 #include "display_settings.h"
 #include <math.h>
 
@@ -250,7 +251,7 @@ static bool m_state_path(wchar_t *path, size_t capacity) { return msx_game_state
  * mode 2), so each player of a match chooses their own and nothing the program reads, no quick state and no digest changes ---- */
 #define RR_SPRITE_OPTION_KEY RRHK_ROW_SPRITES
 #define RR_SPRITE_OPTION_ROW "Sprite flicker reduction: %s"
-#define RR_SPRITE_OPTION_HELP rr_tr("F2  Reduce sprite flicker (options)")
+#define RR_SPRITE_OPTION_HELP rr_tr("F2  Flicker reduction")     /* half a line on F1; it is a row of F2's options */
 #define RR_SPRITE_OPTION_APPLY(on) (tms9918_set_all_sprites(on), msx_v9938_set_all_sprites(on))
 #include "hostkit/adapters/rrhk_sprite_option.inc"
 static void m_settings_loaded(RrhkUi *ui) { x_settings_loaded(ui); rr_sprite_option_load(ui, ui->read_file); }
@@ -260,10 +261,10 @@ static void m_help_lines(int slot, const char **lines, int *count) { x_help_line
 
 static void m_help_controls(RrhkUi *ui, const RrhkMenuCtx *ctx, int y) {
    (void)ui;
-   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; D: trigger A (and SPACE), S: trigger B",
-                                  "Fleches : manette 1 ; D : bouton A (et ESPACE), S : bouton B"));
-   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("Enter: SPACE; right Shift: F1; Ctrl+Alt+K: the MSX keyboard",
-                                                 "Entree : ESPACE ; Maj droite : F1 ; Ctrl+Alt+K : le clavier MSX"));
+   /* short lines (Arthur, 7 December 2026): each fits the panel, 45 characters at most (tests/test_f1_lines.py) */
+   rrhk_menu_line(ctx, y, rrhk_tr("Arrows: joystick 1; Enter: SPACE", "Fleches : manette 1 ; Entree : ESPACE"));
+   rrhk_menu_line(ctx, y + RR_MENU_LINE, rrhk_tr("D: trigger A (and SPACE); S: trigger B", "D : bouton A (et ESPACE) ; S : bouton B"));
+   rrhk_menu_line(ctx, y + 2 * RR_MENU_LINE, rrhk_tr("Right Shift: F1; Ctrl+Alt+K: keyboard", "Maj droite : F1 ; Ctrl+Alt+K : clavier"));
 }
 
 /* The MSX's keys as its keyboard is drawn, for the keys of the pad (docs/HOST_KIT.md D48). */
@@ -294,6 +295,7 @@ const RrhkMachine *rrhk_adapter(void) {
    if (!machine.actions) {
       memset(&machine, 0, sizeof machine);
       machine.ini_section = L"MSX"; machine.console_name = "MSX";
+      machine.words = RR_WORDS_MSX_ROWS; machine.word_count = RR_WORDS_MSX_COUNT;
       machine.table_players = 2; machine.players = m_players;
       machine.actions = m_actions; machine.action_count = M_ACTIONS;
       machine.up = M_UP; machine.down = M_DOWN; machine.left = M_LEFT; machine.right = M_RIGHT; machine.start = M_START;

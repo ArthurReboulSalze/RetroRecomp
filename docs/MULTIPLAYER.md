@@ -16,7 +16,9 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   friends. The invitation holds the room's secret: share it only with the players.
 - **Join:** **Multiplayer**, then **Join**, then paste the invitation. The room checks that you have the same game in the same
   version (the **Game** column). If yours differs, it names the reason (another converter version, another option, a
-  missing firmware).
+  missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host », and a video
+  standard has a one-click **Reconvert in NTSC** on your row: that game alone is converted again as the host's, and the
+  room checks it again by itself. A host whose pick was converted with a forced standard is told so under the game.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
   its conversion report. For an executable copied alone, the converter recreates a short report from what the executable
   says. That report does not say which version the game is, so the **Game** column asks you to copy the original folder or
@@ -107,15 +109,21 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 ## Finding the PCs nearby
 
-- **Visible**, the switch right of the Multiplayer button, lets the PCs on your local network or VPN see this PC. It is off
+- **Visible**, the upright switch with the waves right of the Multiplayer button, lets the PCs on your local network or VPN see this PC. It is off
   every time the converter starts. While it is on, a gold number on the Multiplayer button counts the PCs nearby; click it
   to see them.
 - **Multiplayer › Nearby** lists the PCs that answered: the name their player chose (or « PC » and four letters), and
   whether a room is open there, with its console and free seats. A PC answers only PCs on a local network or a VPN. Its
   answer never holds its PC's name, an account, the game's title or the room's invitation.
-- **Call** asks to join. The other PC shows the name you gave, your PC's name and your address, and its player accepts or
-  refuses. A PC with no room that accepts opens one: you enter as soon as it is open. Accepted, your converter receives the
-  room's invitation, encrypted for this call only, and joins as if you had pasted it.
+- **Call** asks first: **Host** (chosen) with one of your games, or **Join**. The other PC shows the name you gave, your
+  PC's name and your address, and its player says yes or no; nothing opens on either side before that yes.
+  - **Host:** « Arthur invites you to play Contra » (the game's title goes to the PC you call, and only to it). On its yes
+    your room opens by itself, on the network of the call, and goes to that PC encrypted for this call only; it joins it
+    with the usual game and stamp check. Nobody in it after a minute: the room closes and the call ends as « No answer ».
+  - **Join:** « Arthur wants to join your game », on a PC with a game ready: a room open, or a game chosen on its host's
+    page (its room then opens by itself). A PC with none says so to both players. Accepted, your converter receives the
+    room's invitation, encrypted for this call only, and joins as if you had pasted it.
+  - A no, or no answer within 30 seconds, ends the call: « said no » or « No answer ».
 - **The risk.** Acceptance is by name, a choice made on purpose: anyone on the same network can give the name « Lucas ».
   Check the PC's name and its address before you accept, and accept only a PC you know. Someone let in this way gets
   what any guest gets: a seat in the room, the chat and the match, nothing else of your PC. The host can still remove
@@ -124,6 +132,41 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
   ZeroTier networks carry the search as a home network does.
 - The search and the calls use **UDP port 24612**, beside the rooms' 24611. The installer's optional firewall rule is a
   rule for the converter itself, so it covers both. Without that rule Windows may keep the other PCs from finding yours.
+
+## Online games
+
+The online list is for finding a game with people you do not know. It is not open yet: it opens with 1.15.0.
+
+- **Internet only.** In Local, the Online games cell is greyed (players nearby use **Nearby**), and a Local room is never
+  listed, whatever its card says.
+- **Browsing** needs no account. Go to **Multiplayer › Online games** to see the open rooms:
+  - each row shows the console, the game, the players, the mode and the host's account name;
+  - « Only my games » keeps the games you have converted, compared on your PC;
+  - a **Public** room also shows its ping and its spectators.
+- **Asking to enter** needs a retro-recomp.com account. The host sees your account name and accepts, refuses, or refuses
+  and blocks your account. Accepted, your converter receives the room's key, encrypted for you alone, with a pass that is
+  yours alone, and joins as if you had pasted it. The room then shows your account name, whatever name you typed. The site
+  never sees the key.
+- **Publishing your room** needs an account and an Internet room that others can reach. Tick **Publish in the online list**
+  in the room, or open it with **Create** beside **Browse**: that room is listed as soon as it can be. Otherwise the box
+  is off every time you open a room. There are two kinds:
+  - **On request**, the default: your address stays hidden, and only the players you accept receive it;
+  - **Public**: your address is in the list, which anyone who reads it can see, not only the players of the converter.
+    Players see your ping and can watch. Public needs an IPv4 route to your room; a room reachable only over IPv6 is
+    offered « On request ».
+  In Public, a player who asks to watch is let in without a click while a spectator place is free. From then on, anyone
+  who enters the room without a player's pass only watches, friends who pasted the key included: invite them to play with
+  one click in the room. A spectator never takes a seat by itself, neither by « Ready » nor at your next launch.
+  You can set a maximum ping. A player whose link is slower is turned away, and both of you see the number.
+- **Blocking.** « Block » on a member who came from the list, or « Refuse and block » when someone asks, refuses that
+  account from then on, without asking you again. The list of blocked accounts stays on your PC; your room is published
+  again at once to tell the site. It holds no name, only a code that is different for every host.
+- **The limit.** Between strangers, the site introduces you; there is no number to compare. A site that lied could read a
+  key meant for someone else. What protects you: you accept each person by their account name, you can block an account,
+  and a room gives access to the match only, nothing else of your PC.
+- The list is light for the site. It is read only while the page is open and the window is not minimised, and the site sets
+  the pace. When the site asks to slow down, the converter waits as long as it says, for every kind of request.
+- A published room is withdrawn when you close the room, sign out or quit Retro-Recomp.
 
 ## Playing over the Internet
 
@@ -134,7 +177,8 @@ test: the input delay is still counted in frames, and physical latency is not me
   host can also give the three parts by hand: the address, the port (24611 by default) and the code.
 - **Local stays the default**, every time you host or join. Choosing **Internet** shows three warnings, and you confirm
   them before it is on: your public address is in the key you share; your box opens a port while the room is open and
-  closes it after; share the key only with people you trust.
+  closes it after; share the key only with people you trust. **Options › Internet warning**, on by default, turns them
+  off: Internet then goes straight on.
 - **How the host's address is found**, in this order: your box (UPnP, then NAT-PMP), then your PC's own IPv6 address, then,
   only when both fail and the window says so, retro-recomp.com, which answers with the address it saw. You can always type
   the address yourself.

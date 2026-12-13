@@ -56,7 +56,7 @@ def command(system: str, exe: Path, folder: Path, frames: int) -> tuple[list[str
                   'konami', 'gx400',      # the Konami boards (in development): the same line as the CPS-1, kept for their player
                   'sys16', 'sys18',      # the Sega System 16 and 18 (in development): the same
                   'cdi',         # the Philips CD-i (in development): the same line, kept for its player
-                  'saturn',      # the Sega Saturn (private branch, in development): the same line, kept for its player
+                  'saturn',      # the Sega Saturn (in development): the same line, kept for its player
                   'sys32',       # the Sega System 32 (in development): the shared arcade player's line
                   'megacd',     # the Mega-CD (in development): the same line, kept for its player
                   's32x',       # the Sega 32X (in development): the same

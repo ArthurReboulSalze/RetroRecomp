@@ -364,7 +364,6 @@ class OnlineTests(unittest.TestCase):
         self.assertEqual(knowledge_exchange.pending_since_shared('file', found), [])
 
 
-
 class SitePageTests(unittest.TestCase):
     """The site's language rule (3 December 2026, the Help's FAQ line): English at the root, each other language in its folder."""
 

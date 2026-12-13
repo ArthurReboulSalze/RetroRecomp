@@ -43,16 +43,31 @@ const char *rr_language_name(int id) { return rr_language_names[id>=0 && id<RR_L
 int rr_language_next(int id) { return id>=0 && id<RR_LANGUAGE_COUNT?(id+1)%RR_LANGUAGE_COUNT:0; }
 void rr_language_set(int id) { language_id=id>=0 && id<RR_LANGUAGE_COUNT?id:0; }
 int rr_language_get(void) { return language_id; }
+/* The owners' word tables (rr_words_add): a game links its machine's, at most a few. */
+enum { RR_WORD_TABLES = 4 };
+static const char *const *word_rows[RR_WORD_TABLES];
+static size_t word_counts[RR_WORD_TABLES], word_tables;
+void rr_words_add(const char *const *rows, size_t count) {
+    if (!rows || !count) return;
+    for (size_t i=0;i<word_tables;++i) if (word_rows[i]==rows) return;
+    if (word_tables<RR_WORD_TABLES) { word_rows[word_tables]=rows; word_counts[word_tables++]=count; }
+}
+/* One table's translation of `en` (rows of RR_LANGUAGE_COUNT texts, sorted by the English one), NULL when it has none. */
+static const char *find_word(const char *const *rows, size_t count, int id, const char *en) {
+    size_t lo=0,hi=count;
+    while(lo<hi) {
+        size_t at=lo+(hi-lo)/2; int cmp=strcmp(en,rows[at*RR_LANGUAGE_COUNT]);
+        if (!cmp) return rows[at*RR_LANGUAGE_COUNT+id];
+        if (cmp>0) lo=at+1; else hi=at;
+    }
+    return NULL;
+}
 const char *rr_translate(int id, const char *en, const char *fr) {
     if (!en) return "";
     if (id<=0 || id>=RR_LANGUAGE_COUNT) return en;
-    size_t lo=0,hi=sizeof(rr_translations)/sizeof(rr_translations[0]);
-    while(lo<hi) {
-        size_t at=lo+(hi-lo)/2; int cmp=strcmp(en,rr_translations[at][0]);
-        if (!cmp) return rr_translations[at][id];
-        if (cmp>0) lo=at+1; else hi=at;
-    }
-    return id==1 && fr?fr:en;
+    const char *found=find_word(&rr_translations[0][0],sizeof(rr_translations)/sizeof(rr_translations[0]),id,en);
+    for (size_t i=0;!found && i<word_tables;++i) found=find_word(word_rows[i],word_counts[i],id,en);
+    return found?found:id==1 && fr?fr:en;
 }
 const char *rr_tr(const char *en) { return rr_translate(language_id,en,NULL); }
 
@@ -421,6 +436,11 @@ static const uint64_t icon_pistol[18] = {
     0x0ull, 0x0ull, 0x4000000001000ull, 0x55555555555500ull, 0x6aaaaaaaaaa900ull, 0xeaaaaaaaaaa900ull, 0x6aaaaaaaaaa900ull,
     0x55555555555500ull, 0x401aaa400ull, 0x431aaa400ull, 0x4c06aa900ull, 0x5555aa900ull, 0x1aaa40ull, 0x1aaa40ull,
     0x6aa90ull, 0x155550ull, 0x0ull, 0x0ull};
+/* The F2 tile of the save menu: a floppy disk, its shutter (accent) at the top and its label at the bottom. */
+static const uint64_t icon_saves[18] = {
+    0x0ull, 0x15555554000ull, 0x5fffffa4000ull, 0x16ffaffa4000ull, 0x1affaffa4000ull, 0x1affaffa4000ull, 0x1afffffa4000ull,
+    0x1aaaaaaa4000ull, 0x1aaaaaaa4000ull, 0x195555564000ull, 0x190000064000ull, 0x191555464000ull, 0x190000064000ull,
+    0x190155464000ull, 0x190000064000ull, 0x190000064000ull, 0x155555554000ull, 0x0ull};
 /* <row icons> */
 /* Row icons (1.7.5): 9 x 9, at the left of the rows of the control, options and graphics pages. Drawn by hand (the drawing
  * and its packing script are kept with the interface notes); a face button is the ring with its letters drawn inside. */
@@ -483,7 +503,7 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     {icon_graphics, 30, 18}, {icon_chat, 30, 18}, {icon_exit, 30, 18}, {icon_restart, 30, 18},
     {icon_pass, 30, 18}, {icon_give, 30, 18}, {icon_sharing, 30, 18},
     {icon_controls, 30, 18}, {icon_display_window, 30, 18}, {icon_display_pixel, 30, 18}, {icon_display_fit, 30, 18},
-    {icon_display_stretch, 30, 18}, {icon_wheel, 30, 18}, {icon_mouse, 30, 18}, {icon_pistol, 30, 18},
+    {icon_display_stretch, 30, 18}, {icon_wheel, 30, 18}, {icon_mouse, 30, 18}, {icon_pistol, 30, 18}, {icon_saves, 30, 18},
     /* <row table> */
     {icon_row_up, 9, 9}, {icon_row_down, 9, 9}, {icon_row_left, 9, 9}, {icon_row_right, 9, 9}, {icon_row_button, 9, 9},
     {icon_row_start, 9, 9}, {icon_row_select, 9, 9}, {icon_row_coin, 9, 9}, {icon_row_pause, 9, 9}, {icon_row_quit, 9, 9},

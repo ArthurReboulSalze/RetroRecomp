@@ -196,6 +196,7 @@ const char *exe_relative(const char *name) { return name; }
 static void line_sink(void *ctx, int line, const uint32_t *row, int width) {
     if (rr16_video_copy_row(pixels, RR16_WIDTH, RR16_HEIGHT, line, row, width)) ++captured_rows;
 }
+extern int rr_md_exact;   /* Precision mode (md_vdp_pixels.inc, rr16_md_precision below) */
 bool rr16_init(bool headless) {
     headless_mode = headless;
     const char *timing_path=getenv("RETRORECOMP_TIMING_REPORT");
@@ -234,6 +235,8 @@ bool rr16_init(bool headless) {
     if (headless) rr_md_battery_open(&g_machine.bus,NULL);
     /* Explicit diagnostic override for user-run Linux comparisons. Guest
      * PSG/YM generation still runs; only the host sound device is omitted. */
+    const char *exact=getenv("RETRO_RECOMP_MD_EXACT");
+    if (exact && !strcmp(exact,"1")) rr_md_exact = 1;   /* before the first frame: nothing is deferred yet */
     const char *no_host_audio=getenv("RETRORECOMP_HOST_TEST_NO_AUDIO");
     audible = !headless && !(no_host_audio && !strcmp(no_host_audio,"1")) && audio_init(RR_MD_PSG_HZ) == 0;
     return true;
@@ -268,8 +271,21 @@ void rr16_reset(void) {
     if (audible) audio_discard_playback();
     memset(pixels, 0, sizeof(pixels));
 }
+/* Precision mode (HOST_KIT G10, rule 13): rr_md_exact (md_vdp_pixels.inc) puts the exact paths back, the per-pixel picture and
+ * the sound CPU's immediate rendezvous. The player's wish is kept here and applied at the start of a frame where nothing is
+ * deferred (md_z80_bus.inc), so a frame runs whole in one mode. RETRO_RECOMP_MD_EXACT=1 starts a run with it (the bench). */
+int rr_md_exact_switchable(void);
+static int precision_wish = -1;
+static void precision_apply(void) {
+    if (precision_wish >= 0 && rr_md_exact_switchable()) { rr_md_exact = precision_wish; precision_wish = -1; }
+}
+bool rr16_md_precision(int set) {
+    if (set >= 0) { precision_wish = set != 0; precision_apply(); }
+    return (precision_wish >= 0 ? precision_wish : rr_md_exact) != 0;
+}
 bool rr16_frame(uint16_t p1, uint16_t p2) {
     if (!reset_ok) return false;
+    precision_apply();
     /* The VDP refreshes the active raster every frame. Clear the backing
      * margins too: H32/V28 must not retain pixels from a previous H40/V30
      * frame or differ from a freshly loaded F9 state. No visible crop. */
@@ -539,4 +555,22 @@ bool rr16_state_restore(const uint8_t *data, size_t size) {
 #else
     return false;
 #endif
+}
+/* Multiplayer, a player who joins a match that runs (hostkit.h image_*): the quick state's portable form, which another
+ * process of this game loads. The rollback snapshot cannot travel: it keeps this process's fiber stacks and host pointers
+ * (retrorecomp/megadrive_rollback.py). A frame end inside a bus transaction has no portable form: 0, the export is refused. */
+size_t rr16_md_image_bound(void) {
+#if RR_MD_STEP_AOT
+    return 4+rr_md_portable_bound()+sizeof(RrMdYmTimers)+rr16_gun_state_save(NULL,0)+sizeof(RrMdCartState);
+#else
+    return 0;
+#endif
+}
+size_t rr16_md_image_save(void *buffer, size_t capacity) {
+    size_t n=0; uint8_t *data=rr16_state_capture(&n);
+    if (!data || !n || n>capacity) { free(data); return 0; }
+    memcpy(buffer,data,n); free(data); return n;
+}
+bool rr16_md_image_load(const void *buffer, size_t size) {
+    return rr16_state_restore((const uint8_t *)buffer,size);
 }

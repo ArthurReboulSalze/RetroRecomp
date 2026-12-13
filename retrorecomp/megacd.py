@@ -95,6 +95,10 @@ def bios_for(item: MegaCdInput, option) -> megacd_bios.Bios:
     if chosen is None:
         raise ConversionError(f'{item.path.name} is a {zone} disc and no {zone} Mega-CD BIOS was given: the converter needs the BIOS of the '
                               "disc's own zone.")
+    if megacd_bios.first_model(chosen):
+        # The sentence is i18n's megacd_jp_needs_mega_cd_2, translated where it is shown (LOG_SENTENCES).
+        raise ConversionError(f'{item.path.name} ({chosen.path.name}, {chosen.known.version}): '
+                              'Japanese discs need a Mega-CD 2 BIOS (2.00 or later).')
     return chosen
 
 

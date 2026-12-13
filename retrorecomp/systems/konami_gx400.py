@@ -110,5 +110,12 @@ class KonamiGx400Profile(SystemProfile):
         from ..gx400_board import MACHINE
         return convert(MACHINE, path, **options)
 
+    def request_identity(self, item, options: dict, settings: dict) -> None:
+        # The set's own catalogue record: a set added to the catalogue moves no other set (catalogue_record).
+        from .. import gx400_catalogue
+        from ..catalogue_record import request_record
+        from ..gx400 import identify_set
+        request_record(settings, gx400_catalogue, identify_set, item.path)
+
 
 KONAMI_GX400 = KonamiGx400Profile()

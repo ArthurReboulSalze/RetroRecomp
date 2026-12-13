@@ -1,5 +1,5 @@
-"""The Sega Saturn conversion's learning and report (private branch), on authored discs and authored run outputs: no byte of a game, a BIOS
-or the private engine."""
+"""The Sega Saturn conversion's learning and report, on authored discs and authored run outputs: no byte of a game, a BIOS
+or the engine."""
 from __future__ import annotations
 
 import shutil
@@ -42,7 +42,7 @@ class LearningTests(unittest.TestCase):
         modules = {module['symbol']: module for module in saturn_title.modules(self.identity, roots)}
         self.assertEqual(modules['game_first_read']['roots'], [first + 0x10])
         self.assertEqual(modules['saturn_bios']['roots'], [0x200])
-        self.assertEqual(modules['saturn_services_late']['roots'], [0x06001200])
+        self.assertEqual(modules['saturn_rom_services_late']['roots'], [0x06001200])
         self.assertEqual(modules['game_low']['roots'], [0x00200400])
 
     def test_declared_entries_and_the_sound_program_reach_the_title(self):

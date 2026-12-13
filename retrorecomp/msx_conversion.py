@@ -129,7 +129,7 @@ def _basic_only(data: bytes) -> bool:
 def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None,
             msx_bios=None, frames=FRAMES, passes=3, scan_level=None,
             standard_override=None, profile=None, emit=print, model='msx1', msx2_bios=None, msx2_subrom=None,
-            msx2_ram=256, msx2_diskrom=None, msx2_fmbios=None, msx2_kanji=None, **unused) -> Path:
+            msx2_ram=256, msx2_diskrom=None, msx2_fmbios=None, msx2_kanji=None, msx2_soundcart='auto', **unused) -> Path:
     from . import __version__, z80_chain_build, msx_build, msx_cbios, msx_knowledge, msx_rom
     from .core import ROOT, executable_name
     from .library import entry_lock
@@ -175,6 +175,12 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                   'own disk ROM (16 KiB, the Panasonic TC8566AF interface), chosen in Options > MSX2+. '
                                   f'Retro-Recomp ships neither. {OWN_DISK_HINT}')
         diskrom = own_diskrom(msx2_diskrom)
+    # Konami's Sound Cartridge (SCC+, 64 KB of RAM) in the cartridge slot of a disk game: the reviewed table by the first disk, or the
+    # player's choice. None for every other game; the option is ignored without disks.
+    soundcart = msx_rom.sound_cartridge(msx2_soundcart, hashlib.sha256(disks.images[0]).hexdigest()) if disks is not None else None
+    if soundcart is not None:
+        emit(f"MSX2+: this game gets Konami's Sound Cartridge (SCC+, 64 KB of RAM) in slot 1, the "
+             f'{"SD Snatcher" if soundcart == "sd-snatcher" else "Snatcher"} layout.')
     mapper_kib = int(msx2_ram or 256) if msx2 else 0
     if msx2 and mapper_kib not in MAPPER_KIB:
         raise ConversionError(f'MSX2: the mapper RAM is {", ".join(map(str, MAPPER_KIB))} KiB, not {mapper_kib}.')
@@ -230,13 +236,16 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         bios_source['kanji_font'] = {'kind': 'own', 'bytes': len(kanji), 'sha256': hashlib.sha256(kanji).hexdigest()}
     # One work folder per cartridge and BIOS (with the kanji font when there is one): the probe, the bodies, the learned
     # patterns and the game are those of this pair.
-    work = ROOT / '.build' / 'msx' / f"{cart.sha256[:12]}-{hashlib.sha256(bios_image + (kanji or b'')).hexdigest()[:8]}"
+    work = ROOT / '.build' / 'msx' / (f"{cart.sha256[:12]}-"
+                                      f"{hashlib.sha256(bios_image + (kanji or b'') + (soundcart or '').encode('ascii')).hexdigest()[:8]}")
     timings = {}
     probe = reference_probe = None
     standard_args = ['--pal'] if standard == 'pal' else []
     with entry_lock(work, timeout=1800):
         work.mkdir(parents=True, exist_ok=True)
         bios_args = _bios_files(work, bios_image, msx2, mapper_kib, plus, disk=disks is not None)
+        if soundcart is not None:
+            bios_args += ['--soundcart', SOUND_CARTRIDGE_ARGUMENT[soundcart]]
         msx_build.set_music(work, music)
         if kanji is not None:
             if not (work / 'kanji.rom').is_file() or (work / 'kanji.rom').read_bytes() != kanji:
@@ -412,7 +421,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                         'online_cover': online_cover, 'boxart_dir': boxart_dir}
         prepared = prepare_game(work, cart, cartridge, title, guess, standard, bios_image, emit, model=model, disks=disks,
                                 mapper_kib=mapper_kib, presentation=presentation,
-                                cbios=own is None or (music and not msx2_fmbios), music=music, kanji=kanji)
+                                cbios=own is None or (music and not msx2_fmbios), music=music, kanji=kanji, soundcart=soundcart)
         try:
             executable = msx_build.build(work, ('game',), emit)['game']
         except Exception as error:  # noqa: BLE001 - the build's own log names the cause
@@ -505,7 +514,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                            'lines_per_frame': (native.get('v9938') or {}).get('lines_per_frame'),
                            'lines': (native.get('v9938') or {}).get('lines')} if msx2 else {})},
         'final_checks': final_checks, 'scan_level': level, 'route_start': start_record,
-        'hardware_devices': hardware_devices(guess, msx2, plus, len(disks.disks) if disks is not None else 0, music=music),
+        'hardware_devices': hardware_devices(guess, msx2, plus, len(disks.disks) if disks is not None else 0, music=music,
+                                             soundcart=soundcart),
         'route_warnings': route_warnings(final_checks),
         **({'disk_writes': disk_writes} if disks is not None else {}),
         'ordinary_saves': ({'supported': True, 'reason': None,
@@ -618,7 +628,8 @@ def check_game_runs(runs: dict, what: str, mapper: str, cbios: bool = False) -> 
                               + (f' {OWN_BIOS_HINT}' if cbios else ''))
 
 
-def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, music: bool | None = None) -> list:
+def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, music: bool | None = None,
+                     soundcart: str | None = None) -> list:
     """The `hardware_devices` of the common report (gate G2): the cartridge mapper, the video chip and the sound units. None of them
     is a CPU with a program, so none has an interpreter counter; each is a C model of the runtime whose fidelity is not validated.
     A disk game (`disks` images) has no cartridge: its slot device is the disk interface, the player's disk ROM with the
@@ -635,7 +646,7 @@ def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, m
                               'interpreter': 'none: the controller is C code in the runtime; the disk ROM is Z80 code of the '
                                              'program, translated like the rest',
                               **common}}
-        return [mapper, *hardware_devices(guess, msx2, plus, music=music)[1:]]
+        return [mapper, *hardware_devices(guess, msx2, plus, music=music)[1:], *sound_cartridge_devices(soundcart)]
     mapper = {'id': guess.mapper, 'kind': 'cartridge_mapper', 'mode': 'c_model',
               'details': {'cartridge_base': f'{guess.base:04X}', 'mirrored': guess.mirrored, 'reason': guess.reason,
                           'sram_modelled': getattr(guess, 'sram', None) is not None,
@@ -667,13 +678,33 @@ def hardware_devices(guess, msx2: bool, plus: bool = False, disks: int = 0, *, m
     return units
 
 
+# The runners' name for each layout of the Sound Cartridge (--soundcart): the RAM at bank values 0-7 (low) or 8-15 (high).
+SOUND_CARTRIDGE_ARGUMENT = {'snatcher': 'low', 'sd-snatcher': 'high'}
+SOUND_CARTRIDGE_DEFINE = {'snatcher': 1, 'sd-snatcher': 2}      # RR_MSX_SOUNDCART in msx_game.h (0: none)
+
+
+def sound_cartridge_devices(layout: str | None) -> list:
+    """The Sound Cartridge's entry of the report's `hardware_devices` (empty without one): a C model of the runtime, no CPU."""
+    if layout is None:
+        return []
+    return [{'id': 'scc-plus-cartridge', 'kind': 'audio_unit', 'mode': 'c_model',
+             'details': {'what': "Konami's Sound Cartridge (SCC-I, the 052539 and 64 KB of RAM), a cartridge in slot 1",
+                         'layout': 'the RAM at bank values 8-15 (SD Snatcher)' if layout == 'sd-snatcher'
+                         else 'the RAM at bank values 0-7 (Snatcher)',
+                         'modes': 'SCC mode and SCC+ mode (five own waves), bank-select and RAM modes of the mode register at BFFEh',
+                         'mixing_levels': 'stated, not validated',
+                         'interpreter': 'none: the cartridge is C code in the runtime; code run from its RAM would be counted as '
+                                        'interpreter fallback',
+                         'translated_from_rom': False, 'hardware_fidelity_validated': False}}]
+
+
 def route_warnings(final_checks: list) -> list:
     """The routes whose picture stopped changing early, in words (the Master System's rule, shared by import)."""
     from .conversion_gates import route_warnings as words
     return words(final_checks)
 
 
-STATE_LAYOUT = 'msx-state-7'     # raised whenever msx_state.c or msx_state_file.inc writes another body (2: R#18 per line; 3: SRAM; 4: port F4h; 5: the disk interface; 6: MSX-MUSIC; 7: emu2413 1.6.4's chip image)
+STATE_LAYOUT = 'msx-state-8'     # raised whenever msx_state.c or msx_state_file.inc writes another body (2: R#18 per line; 3: SRAM; 4: port F4h; 5: the disk interface; 6: MSX-MUSIC; 7: emu2413 1.6.4's chip image; 8: the Sound Cartridge)
 STATE_SETTLE = 600               # frames a fresh process continues after it loaded a quick state
 
 
@@ -810,18 +841,18 @@ def check_states(game: Path, folder: Path, name: str, frames: int, route_rest: l
                               refused=refused, damaged=damaged_states, error=ConversionError)
 
 
-def state_binding(bios: bytes, guess, standard: str, model: str, mapper_kib: int) -> bytes:
+def state_binding(bios: bytes, guess, standard: str, model: str, mapper_kib: int, soundcart: str | None = None) -> bytes:
     """The quick state's build binding (RR_MSX_STATE_ABI, 32 bytes): a state of another layout, BIOS, mapper, cartridge base,
     mirror, standard, model or RAM size is refused as incompatible."""
     text = '\n'.join([STATE_LAYOUT, hashlib.sha256(bios).hexdigest(), guess.mapper, f'{guess.base:04X}',
                       str(getattr(guess, 'sram', None)),
-                      str(int(guess.mirrored)), standard, model, str(mapper_kib)])
+                      str(int(guess.mirrored)), standard, model, str(mapper_kib), *([soundcart] if soundcart else [])])
     return hashlib.sha256(text.encode('ascii')).digest()
 
 
 def prepare_game(work: Path, cart, cartridge: bytes, title: str, guess, standard: str, bios: bytes, emit=print, *,
                  model: str = 'msx1', mapper_kib: int = 0, presentation: dict | None = None, cbios: bool = True,
-                 disks=None, kanji: bytes | None = None, music: bool = False) -> dict:
+                 disks=None, kanji: bytes | None = None, music: bool = False, soundcart: str | None = None) -> dict:
     """The game's resources beside the project: the cartridge as the checked runs saw it (103, padded to whole banks), the BIOS
     (104), the notices (203), the identity (205), the Windows metadata and icon, and msx_game.h. `presentation` (the
     player's cover options: rom_path, cover, use_cover, online_cover, boxart_dir) gives the icon its cover, found as on the
@@ -877,8 +908,9 @@ def prepare_game(work: Path, cart, cartridge: bytes, title: str, guess, standard
         f'#define RR_MSX_SRAM_BIT {0 if guess.sram is None else 1 << guess.sram}\n'
         f'#define RR_MSX_DISKS {0 if disks is None else len(disks.images)}\n'
         f'#define RR_MSX_KANJI {int(kanji is not None)}\n'
+        f'#undef RR_MSX_SOUNDCART\n#define RR_MSX_SOUNDCART {SOUND_CARTRIDGE_DEFINE.get(soundcart, 0)}\n'
         f'#define RR_MSX_DISK_SIZES {{{", ".join(str(len(i)) for i in (disks.images if disks is not None else ()))}}}\n'
-        f'#define RR_MSX_STATE_ABI {{{", ".join(f"0x{b:02X}" for b in state_binding(bios, guess, standard, model, mapper_kib))}}}\n',
+        f'#define RR_MSX_STATE_ABI {{{", ".join(f"0x{b:02X}" for b in state_binding(bios, guess, standard, model, mapper_kib, soundcart))}}}\n',
         encoding='utf-8', newline='\n')
     # cart_save.c's names: the SRAM file is datas/saves/<game>-<cartridge>.rrsram, checked against the exact cartridge.
     stem = Path(executable_name(title)).stem if os.name == 'nt' else executable_name(title)

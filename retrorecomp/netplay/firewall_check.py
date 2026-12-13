@@ -20,6 +20,9 @@ the whole firewall off. This module reads the firewall's state once per room, so
   may count as do not agree; or, on Linux, this PC makes the hotspot and firewalld runs (`firewalld_hotspot`).
 * Rules without a program and without a port (Windows' own, tied to services or packages) are not taken as letting the room
   in: they say nothing about this program.
+* A program is matched as Windows matches it, by the file it really is: a converter started through a symbolic link (a
+  folder moved to another drive and linked back from the old one) is the program its rule names under the other path.
+  Before 7 December 2026 the two paths were compared as text: the room said « blocked » while Windows let the guests in.
 """
 from __future__ import annotations
 
@@ -70,13 +73,36 @@ foreach ($r in $p.Rules) {
 """
 
 
-def _same_program(rule_app: str | None, program: str) -> bool:
+def _windows(path: str) -> str:
+    """A Windows path, whatever platform reads it: no case, one separator."""
+    return path.replace('/', '\\').rstrip('\\').casefold()
+
+
+def _real(path: str) -> str:
+    """The file a path really names (symbolic links and junctions followed, as Windows' firewall does), or the path itself."""
+    try:
+        return os.path.realpath(path)
+    except (OSError, ValueError):
+        return path
+
+
+def _programs(program: str) -> frozenset:
+    """This program under each name a rule may give it: the path it was started by, and the file it really is."""
+    return frozenset((_windows(program), _windows(_real(program))))
+
+
+def _same_program(rule_app: str | None, program) -> bool:
+    """Whether a rule's program is this one (`program`: a path, or `_programs` of one)."""
     if not rule_app:
         return False
+    names = program if isinstance(program, frozenset) else _programs(program)
     expanded = os.path.expandvars(rule_app)
-    def windows(path: str) -> str:               # a Windows path, whatever platform reads it: no case, one separator
-        return path.replace('/', '\\').rstrip('\\').casefold()
-    return windows(expanded) == windows(program)
+    if _windows(expanded) in names:
+        return True
+    # another path to the same file: only for a rule whose file name is this program's (the other rules cost no disk read)
+    if _windows(expanded).rpartition('\\')[2] not in {name.rpartition('\\')[2] for name in names}:
+        return False
+    return _windows(_real(expanded)) in names
 
 
 def _port_in(ports, port: int) -> bool:
@@ -163,6 +189,7 @@ def _judge(state: dict, rules: list, program: str, port: int, internet: bool, pr
 def evaluate(record: dict, program: str, port: int, internet: bool) -> Verdict:
     """The verdict of one read of the firewall (`SCRIPT`'s record) for a room of `program` on `port`."""
     try:
+        program = _programs(program)             # the started path and the real file, read once for every rule
         bit = CATEGORY_BITS.get(record.get('category'))
         current = int(record.get('current') or 0)
         active = [value for value in (DOMAIN, PRIVATE, PUBLIC) if current & value] or [PRIVATE]

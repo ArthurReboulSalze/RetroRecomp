@@ -73,7 +73,7 @@ def build(out: Path) -> Path:
 def run_case(executable: Path, name: str, timeout: int = HANG_SECONDS) -> tuple[dict, list[str], str]:
     """One process: the JSON line of checks.c, the kit's [host] lines and the base file it left."""
     env = dict(os.environ, SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='offscreen', SDL_RENDER_VSYNC='0',
-               RETRORECOMP_HOST_TEST_FRAMES=str(FRAMES[name]), RETRORECOMP_HOST_TEST_NO_AUDIO='1', **REAL_PADS_OFF)
+               RETRORECOMP_HOST_TEST_FRAMES=str(FRAMES[name]), RETRORECOMP_HOST_TEST_NO_AUDIO='1', RETRORECOMP_HOST_TEST_UNPACED='1', **REAL_PADS_OFF)
     if name == 'script':        # a test run's script plays a pedal cabinet with the right stick: up, then down
         script = executable.parent / 'script.txt'
         script.write_text('0 1 - 100 0 0 -20000\n30 1 - 0 0 0 10000\n', encoding='ascii')
