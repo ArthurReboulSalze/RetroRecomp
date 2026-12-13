@@ -23,6 +23,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -380,7 +381,8 @@ def continuation(timeline: Path, resumed: Path) -> dict:
     it continues when every column but CONTINUATION_IGNORED is equal."""
     def rows(path):
         lines = Path(path).read_text(encoding='ascii').splitlines()
-        return lines[0].split('\t'), [line.split('\t') for line in lines[1:]]
+        # A process stopped before its first flush leaves an empty file: no header, no rows, and no match.
+        return (lines[0].split('\t') if lines else []), [line.split('\t') for line in lines[1:]]
     header, later = rows(resumed)
     _, earlier_rows = rows(timeline)
     earlier = {row[0]: row for row in earlier_rows}
@@ -568,10 +570,19 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         def table(path: Path) -> list[tuple]:
             return [tuple(line.split('\t')) for line in path.read_text(encoding='ascii').splitlines()[1:]]
 
+        resumed: dict = {}
+
         def continued():
             # The fresh process gets the cartridge save as it was when the state was taken, as a player's game keeps its file.
             shutil.copy2(checks / 'packed' / 'main' / 'at-state.saves', restart / 'saves.bin')
-            replay(fresh, restart, STATE_SETTLE, scripts['main'], extra=['--state-load-start', '--state-slot', saved, '--saves', restart / 'saves.bin'])
+            try:
+                replay(fresh, restart, STATE_SETTLE, scripts['main'], extra=['--state-load-start', '--state-slot', saved, '--saves', restart / 'saves.bin'])
+            except subprocess.TimeoutExpired:
+                raise ConversionError('Nintendo 64 F9: the game stopped answering after its quick state was loaded; existing export '
+                                      'preserved.') from None
+            nonlocal resumed
+            resumed = continuation(checks / 'packed' / 'main' / 'trace.tsv', restart / 'trace.tsv')
+            require_continuation(resumed)     # here, not after the shared check, whose message does not name what differs
             return table(checks / 'packed' / 'main' / 'trace.tsv'), table(restart / 'trace.tsv')
 
         def refused(path: Path) -> bool:
@@ -579,13 +590,9 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
                          cwd=restart, timeout=180, capture_output=True).returncode == 4
         with timings.phase('state_checks'):
             first_frame = int(table(checks / 'packed' / 'main' / 'trace.tsv')[0][0])
-            try:
-                state_check = check_quick_states(restart, saved, machine='Nintendo 64', route='main', at=state_frame + 1 - first_frame,
-                                                 settle=STATE_SETTLE, continued=continued, refused=refused, damaged=damaged_states,
-                                                 error=ConversionError)
-            finally:
-                resumed = continuation(checks / 'packed' / 'main' / 'trace.tsv', restart / 'trace.tsv')
-        require_continuation(resumed)
+            state_check = check_quick_states(restart, saved, machine='Nintendo 64', route='main', at=state_frame + 1 - first_frame,
+                                             settle=STATE_SETTLE, continued=continued, refused=refused, damaged=damaged_states,
+                                             error=ConversionError)
         rows = []
         for (name, frames_, events), result in zip(routes, packed_results):
             done = results[name]
