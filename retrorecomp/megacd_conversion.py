@@ -302,6 +302,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         if len(seen) > played or offered_z80['ram']:
             emit(f'Mega-CD: {len(seen) - played} instructions of the 68000s and {len(offered_z80["ram"])} places of the Z80 more, from the record of your own game.')
         before = len(seen)
+        fed = before > played or bool(offered_z80['ram'])          # what the player's own record added, not the shared paths
         seen |= received
         if len(seen) > before:
             emit(f'Mega-CD: {len(seen) - before} instructions of the 68000s more, from shared paths rebuilt from your own disc and BIOS.')
@@ -387,7 +388,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                                     'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},
               'video_model': {'standard': video, 'lines': 313 if video == 'pal' else 262, 'display_aspect': '4:3'},
               'audio_model': {'kind': 'YM2612 (ymfm) and PSG as in the Mega Drive games, RF5C164 and CD audio; levels not compared with a console', 'rate': 44100, 'channels': 2},
-              'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': {**feedback, 'used': len(seen) > played or bool(offered_z80['ram'])},
+              'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': {**feedback, 'used': fed},
               'backup_ram': backup, 'input_players': 2, 'knowledge': knowledge,
               'peripheral': {'pad': 'six_button' if item.identity.six_buttons else 'three_button', 'gun_device': gun.device if gun else None,
                              'header_names_a_gun': 'G' in item.identity.devices, **({'gun_notice': gun_notice} if gun_notice else {}),
