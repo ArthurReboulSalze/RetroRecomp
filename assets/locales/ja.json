@@ -1806,7 +1806,6 @@
     "Soft screen": "ソフトな画面",
     "Grid": "グリッド",
     "Select": "選択",
-    "Shape": "形",
     "Shape: %s": "形：%s",
     "Sharp pixels": "鮮明なピクセル",
     "Shift Select; two controllers": "Shift 選択；パッド 2 台",
@@ -2094,6 +2093,7 @@
     "Memory pak": "メモリーパック",
     "Rumble pak": "振動パック",
     "No pak": "パックなし",
+    "Fit the picture: %s": "画面の調整: %s",
     "Fit the picture": "画面の調整",
     "Width": "幅",
     "Height": "高さ",
@@ -2286,7 +2286,12 @@
     "Higher: less tilt needed": "高いほど少ない傾きで済む",
     "Higher: shorter swipe. 2 fingers: right": "高いほど短いスワイプ。二本指 = 右",
     "Bluetooth: turns on full mode": "Bluetooth: フルモードになります",
-    "DirectInput loses the pad until reconnect": "再接続までDirectInputで使えません"
+    "DirectInput loses the pad until reconnect": "再接続までDirectInputで使えません",
+    "Crosshair: %s": "照準: %s",
+    "Shot flash: %s": "発射の閃光: %s",
+    "Shown": "表示",
+    "Hidden from you: the game still sees it": "画面では非表示、ゲームには見えます",
+    "For a real gun on a CRT": "ブラウン管と本物の光線銃用"
   },
   "runtime:amiga": {
     "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",

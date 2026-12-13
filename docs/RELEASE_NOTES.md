@@ -75,7 +75,8 @@ games converted on Windows; on a game converted on Linux it has not been tried y
 - **Aim with a PlayStation pad:** its gyro or its touchpad aims a gun and moves the mouse of the computers and the CD-i.
 - **More PlayStation gun games:** 87 editions known instead of 41, among them Die Hard Trilogy 2 with its gun in port 2. Most of the new ones were not tried on a disc.
 - The arcade gun games start calibrated, and a turn of the mouse wheel reloads.
-<!-- PENDING spec/gun-flash: « The white or black flash at each shot is hidden. One option brings it back, for a real gun on a tube television. » -->
+- **No more flash at each shot:** the white or black flash is hidden. One option brings it back, for a real gun on a tube television.
+- **PlayStation light guns** now hit their target with the graphics card too. Before, no shot counted.
 
 ### Multiplayer
 

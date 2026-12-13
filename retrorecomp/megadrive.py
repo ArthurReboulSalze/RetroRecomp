@@ -149,6 +149,22 @@ def video_standard(rom, override=None):
     return standard
 
 
+def illegal_start(data) -> int | None:
+    """The start of a cartridge whose reset PC is 0, through the illegal-instruction vector; None for every other image.
+
+    With PC 0 the 68000 executes the first word of the image, the high word of its own SSP. When that word is NEG.W An
+    ($4448-$444F, no legal addressing mode) it takes the illegal-instruction exception (vector 4, 34 clocks). The word also
+    places the stack at $48xxxx-$4Fxxxx, where a cartridge console has nothing: the six bytes pushed are lost, A7 stays six
+    lower, and the program starts at the vector. An odd SSP (address error) or a vector outside the ROM is not accepted."""
+    if len(data) < 0x200 or int.from_bytes(data[4:8], 'big') & 0xffffff:
+        return None
+    vector = int.from_bytes(data[0x10:0x14], 'big') & 0xffffff
+    if (int.from_bytes(data[:2], 'big') & 0xfff8 != 0x4448 or data[3] & 1
+            or vector & 1 or not 0x200 <= vector < min(len(data), 0x400000)):
+        return None
+    return vector
+
+
 def vectors(rom) -> dict:
     data = rom.data
     values = {name: int.from_bytes(data[p:p + 4], 'big') & 0xffffff
@@ -158,7 +174,11 @@ def vectors(rom) -> dict:
     values['ssp'] = int.from_bytes(data[:4], 'big')
     guest_limit = min(len(data),0x400000)
     stack_bus = values['ssp'] & 0xffffff
-    if (stack_bus != 0 and not 0xe00000 <= stack_bus <= 0xffffff) or stack_bus & 1:
+    start = illegal_start(data)
+    if start is not None:
+        # `entry` is where the program starts; the reset vector itself is 0 (write_spec, megadrive_bus.glue).
+        values['entry'], values['illegal_start'] = start, True
+    elif (stack_bus != 0 and not 0xe00000 <= stack_bus <= 0xffffff) or stack_bus & 1:
         raise ConversionError('Mega Drive reset stack is outside writable RAM.')
     if not 0x200 <= values['entry'] < guest_limit or values['entry'] & 1:
         raise ConversionError('Mega Drive reset/interrupt vectors are not valid ROM entries.')
@@ -397,6 +417,8 @@ def write_spec(project: Path, rom, title: str, standard='ntsc') -> None:
         output.write(f'#define RR_MD_EEPROM_KIND { {"X24C01": 1, "X24C02": 2, "24C04": 3}.get(device.get("chip"), 0)}\n')
         output.write(f'#define RR_MD_EEPROM_WIRING { {"sega": 1, "acclaim_16m": 2, "acclaim_32m": 3}.get(device.get("wiring"), 0)}\n')
         output.write('#define RR_MD_STEP_AOT 1\n')
+        if v.get('illegal_start'):
+            output.write('#define RR_MD_ILLEGAL_START 1\n')
         # The video-standard and domestic/overseas bits are separate hardware
         # choices. Region checks remain untouched in the cartridge.
         output.write(f'#define RR_MD_PAL {int(standard == "pal")}\n')

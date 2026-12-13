@@ -21,10 +21,11 @@ SHELL = tuple(f'shell/rrhk_{name}.c' for name in
 # build list, so the machines that compile the kit from their own CMake file need no change.
 SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_session.inc includes the chat
                   'shell/rrhk_crt_shader.inc', 'shell/rrhk_crts.inc',   # rrhk_video.c: the CRT looks' GPU pass (D35)
-                  'shell/rrhk_fit.inc',   # rrhk_menu.c: « Fit the picture », the player's own size (D64, 13 December 2026)
+                  'shell/rrhk_fit.inc',   # rrhk_menu.c: « Fit the picture », the player's own size (D65, 13 December 2026)
                   'shell/rrhk_mice.inc',   # rrhk_pointer.c: two mice, one gun each (28 November 2026)
                   'shell/rrhk_motion.inc',   # rrhk_pointer.c: a pad's gyro and touchpad as a gun's aim or a mouse (D47, 3 December 2026)
                   'shell/rrhk_wheel.inc',   # rrhk_input.c: wheels and pedals (D40, 2 December 2026)
+                  'shell/rrhk_flash.inc',   # rrhk_video.c: a light gun's flash, not shown to the player (D64, 13 December 2026)
                   'shell/rrhk_light.inc',   # rrhk_input.c: a pad's light (D61, 7 December 2026); also the converter's bridge
                   'shell/rrhk_rewind.inc',   # rrhk_main.c: rewind, held in play, off by default (D53, 6 December 2026)
                   'shell/rrhk_profile_switch.inc',   # rrhk_input.c: this game's own settings, switched on F2 (D36, 3 December 2026)

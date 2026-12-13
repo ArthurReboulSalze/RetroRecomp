@@ -144,6 +144,7 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_SCREEN_RATE (SDL_NUM_SCANCODES + 27)  /* the "Full screen" row (D54; + 26 is rewind's, D53) */
 #define RRHK_KEY_PRECISION (SDL_NUM_SCANCODES + 28)    /* the "Precision mode" row (G10, D57) */
 #define RRHK_KEY_PAD_LIGHT (SDL_NUM_SCANCODES + 29)    /* the "Pad light" row (D61, 7 December 2026) */
+#define RRHK_KEY_FIT (SDL_NUM_SCANCODES + 30)          /* the "Fit the picture" row (D65, 13 December 2026): opens the bar */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
@@ -209,6 +210,7 @@ bool rrhk_script_open(const RrhkMachine *machine);
 void rrhk_script_close(void);
 uint16_t rrhk_script_word(int player, uint64_t frame);
 bool rrhk_script_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
+bool rrhk_script_gun(int gun, uint64_t frame, RrhkPointer *out);      /* the aim a test script gives this gun; false: none */
 
 /* input.c */
 void rrhk_settings_path(void);
@@ -337,6 +339,9 @@ void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst);
 /* The border a camera gun looks for (D41): pixels the picture leaves free at each edge of the output, 0 for none; and its drawing,
  * over everything else of the frame, menus included. */
 void rrhk_border_load(void);
+/* D64 (rrhk_flash.inc, in rrhk_video.c): a trigger as the machine is given it; a picture a gun game draws to find its gun (1 white, 2 black, 0 the game's own). */
+void rrhk_flash_trigger(int gun, bool fire);
+int rrhk_flash_picture(const uint32_t *pixels, int width, int height, int pitch);
 int rrhk_border_room(int output_height);
 void rrhk_border_draw(SDL_Renderer *renderer);
 /* A match's reticles (display only): gun `player` drawn at `pointer` (this seat's own aim) until the next call, NULL: at the
@@ -419,10 +424,12 @@ void rrhk_saves_key(SDL_Scancode key);   /* Left/Right: a slot or a button; Up/D
                                           * button; S: save in the slot */
 void rrhk_saves_draw(SDL_Renderer *renderer);
 
-/* D64, « Fit the picture »: the size (rrhk_input.c), the measure of the black borders (rrhk_video.c), the page (rrhk_fit.inc) */
+/* D65, « Fit the picture »: the size (rrhk_input.c), the measure of the black borders (rrhk_video.c), the page (rrhk_fit.inc) */
 bool rrhk_fit_set(int width, int height);   /* clamped and saved; false: the settings could not be written */
 int rrhk_fit_measure(int out_w, int out_h);  /* the size that drops the black borders, 100 to 150; 0: nothing to frame */
-void rrhk_fit_open(void);                    /* from the F2 tile */
+void rrhk_fit_open(void);                    /* from its row of the options */
+void rrhk_fit_close(void);                   /* back to that row */
+void rrhk_fit_value(char *out, size_t size); /* the row's value */
 bool rrhk_fit_key(SDL_Scancode key);         /* true: the « Settings » row was pressed */
 void rrhk_fit_draw(SDL_Renderer *renderer);
 int rrhk_fit_selected(void);                 /* 0 settings, 1 width, 2 height, 3 frame, 4 reset (the self-tests) */

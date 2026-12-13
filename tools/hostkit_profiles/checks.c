@@ -318,7 +318,7 @@ static void switch_script(int frame) {
         CHECK(rrhk_sound_muted());
     }
 }
-/* D64: the picture's size, shared or this game's: set on the bar, switched on its own « Settings » row. */
+/* D65: the picture's size, shared or this game's: set on the bar, switched on its own « Settings » row. */
 static void fit_bar(int width, bool scope) {
     rrhk_fit_open(); rrhk_ui()->menu = RRHK_MENU_FIT;
     for (int k = 0; k < width; ++k) key(SDL_SCANCODE_RIGHT);
@@ -592,7 +592,7 @@ int main(void) {
 #endif
     rr_remove(own);
 
-    /* D64: the picture's size, shared then this game's */
+    /* D65: the picture's size, shared then this game's */
     set_profile(L"");
     fresh(false);
     run(fit_scope_script);

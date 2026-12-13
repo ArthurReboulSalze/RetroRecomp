@@ -189,6 +189,14 @@ move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no exp
 The sections below say what changed, machine by machine. Each one names the stamps that its change moves **alone**: where one says that a stamp
 does not move, or that an export is « upgraded », it speaks of that change, not of the release.
 
+## Mega Drive: a cartridge that starts through its illegal instruction (next release)
+
+Micro Machines Military and Micro Machines Turbo Tournament 96 were refused (« reset stack is outside writable RAM »). Their reset PC is 0:
+the 68000 executes the first word of the image (`NEG.W A6`, not an instruction), takes the illegal-instruction exception, loses the frame it
+pushes and starts at vector 4. The converter now accepts exactly that start (`megadrive.illegal_start`) and leaves the machine in the same
+state, in the native game and in its reference. Every other bad vector is still refused. `megadrive.py` and `megadrive_bus.py` move the
+**Mega Drive and 32X game stamps**; the other games start as before.
+
 ## The converter: a new window, written in Rust (next release)
 
 popcar2 rewrote the converter's window in Rust (GitHub pull request 17). It replaces the former window, written with Tk; the converter behind it is the same
@@ -223,6 +231,18 @@ except on the new boards, which had none.
 - **The five SuperGrafx-only games** (Battle Ace, Daimakaimura, Madou King Granzort, 1941: Counter Attack, Aldynes) are refused when
   added, with the reason, instead of failing after a conversion with « no picture was produced ».
 - **Stamps.** The game stamps of the PC Engine and the PC Engine CD move (their engine files and profile).
+
+## PlayStation: the light guns shoot with the graphics card (next release)
+
+With the graphics card's renderer, the default, the core gave a light gun no picture to read: no shot ever counted, in any gun game (Maximum Force, Arthur,
+13 December 2026). `psx_beetle.py` now hands the gun its line from the software copy of video memory: Maximum Force empties its clip, asks for a reload and
+plays as it does with the CPU renderer. **What moves:** the PlayStation's game stamp; a game without a gun plays the same.
+
+## Every gun machine: the flash of a shot is hidden, and the crosshair's row is named (next release)
+
+The white or black screen a gun game draws at each shot is no longer shown: the last normal picture is, and the game still gets its own ([HOST_KIT D64](HOST_KIT.md#d64)).
+« Shot flash: Shown » on the gun page brings it back. « Shape » is named « Crosshair: Cross / Dot / Hidden ». `rrhk_flash.inc` (new), `rrhk_video.c`,
+`rrhk_pointer.c`, `hostkit.h`, the game strings: **host stamps of every machine with the kit**.
 
 ## Reconvert or update a game without its original (next release)
 
@@ -314,10 +334,10 @@ stamp input of System 32 only, so only its own game stamp moves; no export of Sy
 
 ## Every machine with the host kit: « Fit the picture » (next release)
 
-A new F2 tile, beside Display: the picture's width and height (50 to 150 %), seen live, for every game of the console or this game
-only. **Frame on this screen** takes off the black borders shown at that moment, without distortion; nothing moves by itself afterwards.
-**Normal size** undoes it. Options and the tiles after it move one place. At 100 % the picture is the same as before. The **host** stamp
-of every machine on the kit moves ([HOST_KIT D64](HOST_KIT.md#d64)). Not in ScummVM games.
+A new row of F2 › Options, in Graphics: the picture's width and height (50 to 150 %), seen live, for every game of the console or this
+game only. **Frame on this screen** takes off the black borders shown at that moment, without distortion; nothing moves by itself afterwards.
+**Normal size** undoes it. The F2 tiles do not change. At 100 % the picture is the same as before. The **host** stamp
+of every machine on the kit moves ([HOST_KIT D65](HOST_KIT.md#d65)). Not in ScummVM games.
 
 ## Every machine with the host kit: a held direction repeats in the menus (next release)
 

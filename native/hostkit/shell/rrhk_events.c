@@ -736,6 +736,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_FIT && from_row) {
+            rrhk_fit_open();          /* D65: its bar over the game; Esc, B come back to the row */
         } else if (key == RRHK_KEY_SCREEN_RATE && from_row) {
             rrhk_refresh_cycle();     /* D54: applied by the loop (refresh_follow) at the next iteration */
         } else if (key == RRHK_KEY_SYNC && from_row) {
@@ -775,7 +777,7 @@ void rrhk_poll_events(RrhkRun *run) {
         } else if (rrhk.menu == RRHK_MENU_SAVES) {
             rrhk_saves_key(key);
         } else if (rrhk.menu == RRHK_MENU_FIT) {
-            if (rrhk_fit_key(key) && !ours) settings_switch(run);     /* D64: the bar's « Settings » row is F2's */
+            if (rrhk_fit_key(key) && !ours) settings_switch(run);     /* D65: the bar's « Settings » row is F2's */
         } else if (rrhk.menu == RRHK_MENU_WHEEL) {
             rrhk_wheel_key(key);
         } else if (rrhk.menu == RRHK_MENU_QUIT) {

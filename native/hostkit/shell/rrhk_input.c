@@ -375,7 +375,7 @@ void rrhk_load_bindings(void) {
         rrhk.lcd_style = lcd >= 0 && lcd < RR_LCD_STYLES ? lcd : RR_LCD_REAL;
         const int picture = rr_ini_int(rrhk.video_section, L"crt_picture", RRHK_CRT_PICTURE_INTERNAL, rrhk.read_file);
         rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
-        const int width = rr_ini_int(rrhk.video_section, L"fit_width", 100, rrhk.read_file);      /* D64 */
+        const int width = rr_ini_int(rrhk.video_section, L"fit_width", 100, rrhk.read_file);      /* D65 */
         const int height = rr_ini_int(rrhk.video_section, L"fit_height", 100, rrhk.read_file);
         rrhk.fit_w = width >= RRHK_FIT_MIN && width <= RRHK_FIT_MAX ? width : 100;
         rrhk.fit_h = height >= RRHK_FIT_MIN && height <= RRHK_FIT_MAX ? height : 100;
@@ -1189,7 +1189,7 @@ void rrhk_crt_picture_next(int step) {
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_picture", rrhk.crt_picture))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
-/* D64: the picture's size, both values clamped and saved where the other display settings are. */
+/* D65: the picture's size, both values clamped and saved where the other display settings are. */
 bool rrhk_fit_set(int width, int height) {
     const int wide = rrhk.fit_w, tall = rrhk.fit_h;
     rrhk.fit_w = SDL_max(RRHK_FIT_MIN, SDL_min(RRHK_FIT_MAX, width));

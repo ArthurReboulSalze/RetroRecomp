@@ -355,8 +355,8 @@ static void hub_order_and_lines(const char *machine) {
     fprintf(stderr, "[check] F2 tiles, %s: %d in %d line(s):", machine, tiles, n);
     for (int i = 0; i < n; ++i) fprintf(stderr, " %d", lines[i]);
     fprintf(stderr, "\n");
-    CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("fit") == 2 && rrhk_hub_tile_of("options") == 3);
-    CHECK(machine_tile < 0 || (machine_tile > 3 && (saves < 0 || machine_tile < saves)));
+    CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("options") == 2);
+    CHECK(machine_tile < 0 || (machine_tile > 2 && (saves < 0 || machine_tile < saves)));
     CHECK(restart < 0 || restart == quit - 1);
     CHECK(tiles <= 3 ? n == 1 : n >= 2);
     for (int i = 1; i < n; ++i) CHECK(lines[i] <= lines[0] && lines[0] - lines[i] <= 1);
@@ -715,12 +715,12 @@ static void full_script(void) {
         extra_rows = true;
         ui->menu = RRHK_MENU_OPTIONS;
         option_rows_total = rrhk_option_count();
-        /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Real full screen, Sync, Restore), Misc (Settings, F7, F6,
+        /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Real full screen, Fit, Sync, Restore), Misc (Settings, F7, F6,
          * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Pad light (D61), Start-up
-         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 27 rows and three titles, 30 lines:
+         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 28 rows and three titles, 31 lines:
          * no row has a note here (Arthur, 7 December 2026).
          * Pad light near the end of Misc, after the sound's rows (Arthur, 7 December 2026) */
-        CHECK(option_rows_total == 27);
+        CHECK(option_rows_total == 28);
         CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) == rrhk_option_index(RRHK_KEY_START_HELP) - 1);
         CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) > rrhk_option_index(SDL_SCANCODE_M) + 3);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY)) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 3)) == RRHK_PART_OPTIMISATIONS);
@@ -730,7 +730,7 @@ static void full_script(void) {
         for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
         break;
     case 67:    /* the last row (F12) is reached, the list scrolled to its end; ` Max speed, just above, runs with Enter */
-        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 30 - 13);
+        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 31 - 13);
         key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);
         break;
     case 68:
@@ -743,17 +743,17 @@ static void full_script(void) {
         option_to(EXTRA_KEY + 5);                  /* the machine's third row of slot 1, a plain one: Misc */
         key(SDL_SCANCODE_RETURN);
         break;
-    case 70:    /* row 15, line 17: the list moved down by five lines */
-        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 15 && rrhk_option_scroll() == 5);
+    case 70:    /* row 16, line 18: the list moved down by six lines */
+        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 16 && rrhk_option_scroll() == 6);
         for (int k = 0; k < 6; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 71:    /* Pad light, row 21, line 23, at the window's foot */
-        CHECK(rrhk_option_selected() == 21 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 11);
+    case 71:    /* Pad light, row 22, line 24, at the window's foot */
+        CHECK(rrhk_option_selected() == 22 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 12);
         CHECK(rrhk_option_footer_one());               /* English: the three hints on one line */
         key(SDL_SCANCODE_UP);       /* Output device: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, two rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 20 && rrhk_option_scroll() == 11);
+        CHECK(rrhk_option_selected() == 21 && rrhk_option_scroll() == 12);
         CHECK(ini(L"Interface", L"start_help") == -1000);
         option_to(RRHK_KEY_START_HELP); key(SDL_SCANCODE_RETURN);
         break;
@@ -1550,9 +1550,9 @@ static void controls_tile_script(void) {
         CHECK(ui->menu == RRHK_MENU_HUB && !rrhk_hub_in_controls() && rrhk_hub_selected() == 0);
         CHECK(!strcmp(rrhk_hub_title(), rr_tr("Menu")));
         hub_order_and_lines("the console");
-        CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("fit") == 2 && rrhk_hub_tile_of("options") == 3);
+        CHECK(rrhk_hub_tile_of("controls") == 0 && rrhk_hub_tile_of("display") == 1 && rrhk_hub_tile_of("options") == 2);
         const int saves = rrhk_hub_tile_of("saves"), restart = rrhk_hub_tile_of("restart"), quit = rrhk_hub_tile_of("quit");
-        CHECK(!rrhk_saves_offered() ? saves < 0 : saves > 3 && saves < restart);
+        CHECK(!rrhk_saves_offered() ? saves < 0 : saves > 2 && saves < restart);
         CHECK(restart == quit - 1);
         int lines[4];
         const int n = rrhk_hub_lines(lines, 4);
@@ -2990,9 +2990,9 @@ static void widescreen_script(void) {
         break;
     }
     case 1:     /* Graphics (D57): F3 Filter, CRT style (D35: this machine has no graphics options), F4 Display, Real full screen (D54),
-                 * then Screen format */
-        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_index(RRHK_KEY_WIDESCREEN) == 4);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
+                 * Fit the picture (D65), then Screen format */
+        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_index(RRHK_KEY_WIDESCREEN) == 5);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 2: {
@@ -3940,7 +3940,7 @@ static void held_script(void) {
     case 43:
         CHECK(!rrhk_refresh_asking());
         button(SDL_CONTROLLER_BUTTON_A, false); held_wait = 2; return;
-    case 44:    /* D64's bar: Right held grows the width, as each press does */
+    case 44:    /* D65's bar: Right held grows the width, as each press does */
         rrhk_fit_open(); ui->menu = RRHK_MENU_FIT; held_row = ui->fit_w; held_from = SDL_GetTicks64();
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 40; return;
     case 45:
@@ -3972,10 +3972,10 @@ static void held_script(void) {
     }
 }
 
-/* D64 (Arthur, 13 December 2026): « Fit the picture ». The tile opens the bar; width and height apart, held at their limits, saved; the
+/* D65 (Arthur, 13 December 2026): « Fit the picture ». Its row of the options opens the bar; width and height apart, held at their limits, saved; the
  * one rectangle follows, about the same centre; « Frame on this screen » takes a letterbox off at once, both values alike, nothing lit
  * cut, and nothing moves when the picture changes afterwards; a black screen, a title alone on black and a picture with nothing to
- * gain change nothing; Normal size puts both back; the bar closes to its tile. A wide output (16:9) is asked of the measure itself. */
+ * gain change nothing; Normal size puts both back; the bar closes to its row. A wide output (16:9) is asked of the measure itself. */
 static SDL_Rect fit_base;
 static void lit_box(int left, int top, int right, int bottom) {     /* the plain machine's picture: black, lit inside the box */
     const int w = width(), h = height(), pitch = w;
@@ -3989,15 +3989,22 @@ static void fit_script(void) {
     const SDL_Rect now = rrhk_game_rect(renderer);
     const int w = width(), h = height();
     switch (step++) {
-    case 0: CHECK(ui->fit_w == 100 && ui->fit_h == 100); fit_base = now; hub_to("fit"); key(SDL_SCANCODE_RETURN); break;
-    case 1: CHECK(ui->menu == RRHK_MENU_FIT && rrhk_fit_selected() == 1); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
-    case 2:     /* the width alone, two more: wider about the same centre, saved */
+    case 0: CHECK(ui->fit_w == 100 && ui->fit_h == 100); fit_base = now; hub_to("options"); key(SDL_SCANCODE_RETURN); break;
+    case 1: {     /* the row: Graphics, after the display rows, the present size at its right */
+        char value[32];
+        rrhk_fit_value(value, sizeof value);
+        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_index(RRHK_KEY_FIT) == rrhk_option_index(RRHK_KEY_SCREEN_RATE) + 1);
+        CHECK(rrhk_option_part(rrhk_option_index(RRHK_KEY_FIT)) == RRHK_PART_GRAPHICS && !strcmp(value, "100 %"));
+        option_to(RRHK_KEY_FIT); key(SDL_SCANCODE_RETURN); break;
+    }
+    case 2: CHECK(ui->menu == RRHK_MENU_FIT && rrhk_fit_selected() == 1); key(SDL_SCANCODE_RIGHT); key(SDL_SCANCODE_RIGHT); break;
+    case 3:     /* the width alone, two more: wider about the same centre, saved */
         CHECK(ui->fit_w == 102 && ui->fit_h == 100 && ini(L"Test3D.Video", L"fit_width") == 102 && ini(L"Test3D.Video", L"fit_height") == -1000);
         CHECK(now.w == (fit_base.w * 102 + 50) / 100 && now.h == fit_base.h && now.y == fit_base.y);
         CHECK(abs((2 * now.x + now.w) - (2 * fit_base.x + fit_base.w)) <= 1);
         key(SDL_SCANCODE_DOWN); button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, true); break;
-    case 3: break;
-    case 4:     /* the height alone, with the pad */
+    case 4: break;
+    case 5:     /* the height alone, with the pad */
         button(SDL_CONTROLLER_BUTTON_DPAD_LEFT, false);
         CHECK(ui->fit_w == 102 && ui->fit_h == 99 && ini(L"Test3D.Video", L"fit_height") == 99);
         for (int i = 0; i < 80; ++i) rrhk_fit_key(SDL_SCANCODE_LEFT);
@@ -4005,14 +4012,14 @@ static void fit_script(void) {
         for (int i = 0; i < 140; ++i) rrhk_fit_key(SDL_SCANCODE_RIGHT);
         CHECK(ui->fit_h == RRHK_FIT_MAX && ui->fit_w == 102);
         break;
-    case 5:     /* past the output: drawn all the same, under every filter */
+    case 6:     /* past the output: drawn all the same, under every filter */
         CHECK(now.h == (fit_base.h * RRHK_FIT_MAX + 50) / 100);
         fit_to(3); rrhk_fit_key(SDL_SCANCODE_RIGHT); CHECK(rrhk_fit_selected() == 4);
         rrhk_fit_key(SDL_SCANCODE_RETURN);
         CHECK(ui->fit_w == 100 && ui->fit_h == 100 && ini(L"Test3D.Video", L"fit_width") == 100 && ini(L"Test3D.Video", L"fit_height") == 100);
         rrhk_fit_key(SDL_SCANCODE_LEFT); CHECK(rrhk_fit_selected() == 3);
         break;
-    case 6: {   /* the measure, in Fit mode, on an output twice as wide as the picture: a letterbox of a quarter (an eighth above and below) */
+    case 7: {   /* the measure, in Fit mode, on an output twice as wide as the picture: a letterbox of a quarter (an eighth above and below) */
         CHECK(SDL_RectEquals(&now, &fit_base));
         const int mode = ui->fullscreen;
         ui->fullscreen = 2;
@@ -4034,18 +4041,30 @@ static void fit_script(void) {
         lit_box(w / 8, h / 8, w / 8, h / 8);
         key(SDL_SCANCODE_RETURN);
         break; }
-    case 7:     /* both alike; the picture as large as before, its border outside */
+    case 8:     /* both alike; the picture as large as before, its border outside */
         CHECK(ui->fit_w == ui->fit_h && ui->fit_w > 100 && ui->fit_w <= 100 * w / (w - 2 * (w / 8)));
         CHECK(ini(L"Test3D.Video", L"fit_width") == ui->fit_w && ini(L"Test3D.Video", L"fit_height") == ui->fit_w);
         fprintf(stderr, "[check] framed at %d %%\n", ui->fit_w);
         fit_base = now; draw_picture();
         break;
-    case 8: case 9: break;
-    case 10:    /* the game fills its picture again: nothing moves by itself */
+    case 9: case 10: break;
+    case 11:    /* the game fills its picture again: nothing moves by itself */
         CHECK(SDL_RectEquals(&now, &fit_base) && ui->menu == RRHK_MENU_FIT);
         key(SDL_SCANCODE_ESCAPE); break;
-    case 11: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_selected() == rrhk_hub_tile_of("fit")); key(SDL_SCANCODE_F2); break;
-    case 12: CHECK(ui->menu == 0 && SDL_RectEquals(&now, &fit_base)); stop = true; break;
+    case 12: {  /* back on its row, then the options page closes to the tiles as ever */
+        char value[32], wanted[32];
+        rrhk_fit_value(value, sizeof value); snprintf(wanted, sizeof wanted, "%d %%", ui->fit_w);
+        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected_key() == RRHK_KEY_FIT && !strcmp(value, wanted));
+        button(SDL_CONTROLLER_BUTTON_A, true); break;
+    }
+    case 13: CHECK(ui->menu == RRHK_MENU_FIT); button(SDL_CONTROLLER_BUTTON_A, false); button(SDL_CONTROLLER_BUTTON_B, true); break;     /* the same with the pad */
+    case 14: CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected_key() == RRHK_KEY_FIT); button(SDL_CONTROLLER_BUTTON_B, false); key(SDL_SCANCODE_ESCAPE); break;
+    case 15: CHECK(ui->menu == RRHK_MENU_HUB && rrhk_hub_selected() == rrhk_hub_tile_of("options")); key(SDL_SCANCODE_RETURN); break;
+    case 16: CHECK(ui->menu == RRHK_MENU_OPTIONS); option_to(RRHK_KEY_FIT); key(SDL_SCANCODE_RETURN); break;
+    case 17: CHECK(ui->menu == RRHK_MENU_FIT); key(SDL_SCANCODE_F2); break;       /* F2 closes everything at once */
+    case 18: CHECK(ui->menu == 0 && SDL_RectEquals(&now, &fit_base)); ui->menu = RRHK_MENU_OPTIONS; break;
+    case 19: option_to(RRHK_KEY_FIT); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); break;       /* a page opened by itself */
+    case 20: CHECK(ui->menu == 0); stop = true; break;
     default: ui->menu = 0; stop = true; break;
     }
 }
@@ -4400,9 +4419,9 @@ int main(int argc, char **argv) {
     begin(held_script);              /* 13 December 2026: a held direction repeats */
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
     CHECK(step > 100);
-    begin(fit_script);               /* D64: « Fit the picture » */
+    begin(fit_script);               /* D65: « Fit the picture » */
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step > 12);
+    CHECK(step > 20);
     draw_picture();
     CHECK(rr_ini_set(L"Test3D.Video", L"fit_width", L"150", rrhk_ui()->ini_file) && rr_ini_set(L"Test3D.Video", L"fit_height", L"9999", rrhk_ui()->ini_file));
     begin(fit_read_script);

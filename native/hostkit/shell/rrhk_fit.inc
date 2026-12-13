@@ -1,4 +1,4 @@
-/* ---- « Fit the picture » (Arthur, 13 December 2026, docs/HOST_KIT.md D64): the player's own size of the picture, width and height
+/* ---- « Fit the picture » (Arthur, 13 December 2026, docs/HOST_KIT.md D65): the player's own size of the picture, width and height
  * apart, on a bar at the bottom of the window with the game shown behind it. Included by rrhk_menu.c.
  * - The values are percentages of the place the display mode gives the picture (100: unchanged), RRHK_FIT_MIN to RRHK_FIT_MAX,
  *   applied by rrhk_game_rect (rrhk_video.c), so the drawing, the pointer, the guns, the screenshots and the save pictures follow;
@@ -12,9 +12,20 @@ static char fit_note[96];                                /* what « Frame » or 
 /* The « Settings: Shared / This game » row is offered where the options' row is (not in a multiplayer session). */
 static int fit_first_row(void) { return rrhk_profile_switch_offered() ? FIT_ROW_SCOPE : FIT_ROW_WIDTH; }
 
+/* From the « Fit the picture » row of the options (Graphics part): the menu that page was opened from is kept, so the page closes as
+ * before once the bar went back to it. */
 void rrhk_fit_open(void) {
-    rrhk.menu = RRHK_MENU_FIT; rrhk.parent_menu = 0; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.on_title = false;
+    rrhk.menu = RRHK_MENU_FIT; rrhk.capturing = 0; rrhk.status[0] = 0; rrhk.on_title = false;
     fit_row = FIT_ROW_WIDTH; fit_button = 0; fit_note[0] = 0;
+}
+void rrhk_fit_close(void) {
+    const int row = rrhk_option_index(RRHK_KEY_FIT);         /* asked again: « Settings » may have changed the rows before it */
+    rrhk.menu = RRHK_MENU_OPTIONS;
+    if (row >= 0) rrhk_option_select(row);
+}
+/* the row's value: 125 %, or 125 x 100 % when the two differ */
+void rrhk_fit_value(char *out, size_t size) {
+    if (rrhk.fit_w == rrhk.fit_h) snprintf(out, size, "%d %%", rrhk.fit_w); else snprintf(out, size, "%d x %d %%", rrhk.fit_w, rrhk.fit_h);
 }
 int rrhk_fit_selected(void) { return fit_row == FIT_ROW_BUTTONS ? FIT_ROW_BUTTONS + fit_button : fit_row; }
 

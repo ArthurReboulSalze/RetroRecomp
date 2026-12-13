@@ -505,7 +505,7 @@ X68000 too, without asking again**.
   names the selected one and, for a gamepad, the controller that player has. The pages themselves are unchanged in what they
   do (rows, bindings, combinations, the Gamepad row); Left/Right, Tab and the shoulder buttons still turn them. A page opened
   another way (a computer's Ctrl+Alt+O) closes as before; since D31 the pad's Options button (Guide) opens the tiles. **The main
-  page since 7 December 2026** (Arthur, on a NES: five tiles and one under them): **Controls, Display, Fit the picture** (D64), **Options**, the machine's own
+  page since 7 December 2026** (Arthur, on a NES: five tiles and one under them): **Controls, Display, Options**, the machine's own
   pages (its DIP switches), **Saves** (D60), a match's tiles (Chat, Pass, Give, Sharing), **Restart, Quit**; F2 opens on Controls;
   the lines balanced and centred: one line up to three tiles, else as few lines of at most five as hold them, at least two, the
   first ones as full as the tiles allow (6: 3 + 3, 4: 2 + 2, 5: 3 + 2, 7: 4 + 3, 8: 4 + 4); past two lines the tiles scroll (D31).
@@ -1164,7 +1164,8 @@ X68000 too, without asking again**.
     Windows, and read as motions on X11. Outside the window or the picture is off the screen. An ordinary mouse beside a gun keeps
     its motion. A gun whose cursor is moved by software names no device in Raw Input and cannot be told from another.
   * **The side button** of a gun's own mouse shoots off the screen, as D37 said: the two readers gave three buttons only.
-  * **The reticle has a third shape, Hidden.** The gun page scrolls past ten rows.
+  * **The reticle has a third shape, Hidden**, for a real gun or a game that draws its own sight. The gun page scrolls past ten rows. Since 13 December 2026
+    the row is named **Crosshair: Cross / Dot / Hidden** (« Shape » before: Arthur looked for it and did not find it), and Size and Color go away when it is hidden.
   * **The border** of a gun with a camera: a closed frame of one colour at the edges of the output, then black, then the picture.
     In fullscreen only: in a window the gun's software would spread the window's border over the whole screen. The sizes (thousandths of the height) and the
     colours are a table at the top of the gun page's code in `rrhk_pointer.c`, to be settled with players who have such a gun; Off by
@@ -1709,9 +1710,37 @@ X68000 too, without asking again**.
   kept as it is) and `window_shape_script` (16:9 read back at the opening: 854 x 480, 2x; back to 4:3: 640 x 480, the same 2x), the
   picture filling the window each time; then another screen (back to the nearest multiple), 1x under a larger minimum, twice
   the step (a 3x window to 1x of the doubled picture). The scaled screens and the held button are not reached by the self-test.
-* <a id="d64"></a>**D64 — « Fit the picture »: the player's own size, and framing on request** (Arthur, 13 December 2026: « auto fit »
+* <a id="d64"></a>**D64 — The flash of a light gun's shot, hidden from the player** (Arthur, 13 December 2026, the gun games with a mouse: « a big white flash in
+  the face » at each shot). A gun game finds where its gun points by flashing the screen: the machine must draw it, the player need not see it.
+  `shell/rrhk_flash.inc`, one mechanism for every machine, in the presentation only: for a shot's flash the last normal picture is shown again.
+  The machine's picture is read, never written, so what its gun sees, the states, the replays, the rewind and every digest stay what they were; nothing
+  of it enters a match (each PC chooses). **Shot flash: Hidden** (the default) **/ Shown**, a row of the gun page, this PC's (`[LightGun] hide_flash`, base-only, D36).
+  * **What the games draw** (measured frame by frame with scripted shots, 13 December 2026). Operation Wolf, Gangster Town, Safari Hunt (Master System),
+    Lethal Enforcers (Mega Drive): one white frame a few frames after the trigger. Space Gun, Assault City, Rescue Mission (Master System): one or two
+    frames of light grey (170 of 255), Space Gun again every four frames while the trigger is held. Maximum Force (PlayStation, 30 pictures a second): two
+    white frames. Duck Hunt, Hogan's Alley, Gumshoe (NES): black, then black with a white box per target, then one frame of the background's one colour, then
+    a picture not yet whole, and Duck Hunt starts at the trigger's **release**. The Menacer's Pest Control: no flash; Arthur saw none on the Super Nintendo, Alien3
+    and Jurassic Park either.
+  * **When a picture is not shown.** All of: near a shot (from a trigger pressed until 12 frames after it is let go); nearly all light grey or white (60 % of it, 95 % with the
+    black), or nearly all black but for white boxes (90 %), or the two frames that end a black one; not the kind the scene already was when the shot started
+    (Assault City's results are white words on black); and within 8 frames of the last normal picture.
+  * **What stays visible.** A white or black picture away from a shot (an explosion, a cut): untouched. One that starts near a shot and lasts: shown from its ninth
+    frame, an eighth of a second late. A coloured flash (Lethal Enforcers' orange « you are hit »): untouched. A short white flash of the game's own within
+    12 frames of a shot is hidden with the gun's: accepted, and the row shows it again.
+  * **The cost:** the picture stands still for the frames of the flash (1 to 8) while the crosshair goes on. The pictures are looked at and kept only near a shot.
+  * **Real guns.** A gun with a camera (Sinden) finds the screen by its border (D41), drawn apart, and acts as a mouse: hidden is right for it. A gun that
+    reads the light of a tube needs the flash: the row's help says « For a real gun on a CRT » on Shown.
+  * **Elsewhere:** Sinden's players use a ReShade filter of the same idea (« Flash Guard », a picture held for a set number of frames, set game by game), and Saturn
+    players patch the games (Area 51, Maximum Force) one by one. Here the machine's own trigger opens the window, so no setting is needed per game.
+  * **Proof:** `tools/hostkit_guns_selftest.py`, case `flash` (the presented pixel of each frame against the machine's). Operation Wolf, Duck Hunt, Lethal Enforcers and
+    Maximum Force, the same shots with the row on Shown then Hidden: every flash frame gone, every other presented frame the same to the byte, the last one
+    included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
+    the rule of the scene, the fades and cuts of the games themselves for most.
+    A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d65"></a>**D65 — « Fit the picture »: the player's own size, and framing on request** (Arthur, 13 December 2026: « auto fit »
   and « manual fit »; after the trial: no automatic mode, an action « Cadrer sur l'écran actuel », a bar at the bottom with the game
-  behind it). An F2 tile beside Display opens the bar, live over the game:
+  behind it; then, after playing: « marche très bien », but no tile). The row « Fit the picture: 100 % » of F2's options, in Graphics after
+  Real full screen (D54), says the present size and opens the bar, live over the game; Esc or B comes back to that row, F2 closes all:
   * **Width** and **Height**, apart, 50 to 150 % of the place the display mode gives the picture (100: unchanged), one per cent a
     press, repeating while held (D57). `[<Console>.Video] fit_width` and `fit_height`, saved as they change; an unknown value is 100.
     One value for every game of the console, or this game's own: the bar's « Settings » row is D36's switch, for all its settings;

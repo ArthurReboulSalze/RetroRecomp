@@ -195,7 +195,7 @@ static bool rr_look_lcd(SDL_Renderer *renderer, RrLook *look, SDL_Texture *textu
     return true;
 }
 
-/* A look's screen mask (out_w x out_h) over the picture's rectangle. A picture larger than the screen (D64) is clipped first: SDL
+/* A look's screen mask (out_w x out_h) over the picture's rectangle. A picture larger than the screen (D65) is clipped first: SDL
  * clips a source rectangle to its texture and would stretch what is left over the whole destination. */
 static void rr_look_mask_copy(SDL_Renderer *renderer, SDL_Texture *mask, const SDL_Rect *dst, int out_w, int out_h) {
     const SDL_Rect whole = {0, 0, out_w, out_h};
