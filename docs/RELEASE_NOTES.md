@@ -38,7 +38,7 @@ What to know about them:
   speed.
 - **Multiplayer:** two to four players on most of them, and turns for the one-player games. On the CD-i, everyone moves the same pointer. Only automatic matches were run
   so far: between two PCs for the Mega-CD and the 32X, on one PC for the others. Tell us how yours go.
-- **What was checked:** the maintainer played a few games of each machine, only one on the System 32, and accepted it. The comparisons were made with emulators (MAME
+- **What was checked:** the maintainer played a few games of each machine and accepted it. The comparisons were made with emulators (MAME
   0.289 above all), never with a real machine. Each page says what is left out.
 
 ### A new window
@@ -139,7 +139,9 @@ Thank you for the reports: more than 130 of them were about faults this version 
 - **Amstrad CPC:** start programs that were not found.
 - **Nintendo 64:** Banjo-Kazooie, Blast Corps, Donkey Kong 64 and Wetrix convert.
 - **Mega Drive:** Zombies Ate My Neighbors and the homebrew Bonk's Revenge answer the pad, and Micro Machines Military and Micro Machines Turbo Tournament
-  96 are no longer refused.
+  96 are no longer refused. A six-button pad read many times in a row is no longer taken for no pad (seen on a 32X game so far).
+- **MSX2+:** the automatic disk change could take out a disk the game had just accepted. On SD Snatcher, a save could then land on a
+  game disk ([how to mend it](UPGRADES.md#msx2-a-disk-the-game-took-is-no-longer-changed-under-it-next-release)).
 - **Super Nintendo:** the European Yoshi's Island was refused on its language screen. It should convert now; we could not check that very version.
 - **NES:** the two WWF cartridges convert.
 - **Clearer refusals:** a SuperGrafx game, a data disk or a wrong dump is said so at once.
