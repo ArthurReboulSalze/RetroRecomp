@@ -14,7 +14,7 @@ import urllib.parse
 from . import cover_sources
 from .paths import data_directory, load_preferences, running_tests
 
-COMMIT = '7572e2e4db0d9f12a22abb0234485fdd978678e8'
+COMMIT = 'ad1335d0343ea4a15a6d7c122b71e9804d8ad790'
 BASE_URL = f'https://raw.githubusercontent.com/ArthurReboulSalze/retro-machines-icons/{COMMIT}/png/'
 MAX_BYTES = 1024 * 1024         # the largest of the set is 350 KB
 WAIT_SECONDS = 5.0              # the most a conversion waits, once a machine: later games read the cache
@@ -22,8 +22,8 @@ WAIT_SECONDS = 5.0              # the most a conversion waits, once a machine: l
 # and is no part of a game's request: changing it asks for no reconversion.
 PREFERENCE = 'machine_icon_always'
 
-# Machine id -> (file of the set, SHA-256). The set has no icon for the Philips CD-i ('cdi') nor the System 18
-# ('sys18'); its Commodore 64 one waits for that machine. tests/test_machine_icons.py names the machines without one.
+# Machine id -> (file of the set, SHA-256). The set's Commodore 64 icon waits for that machine.
+# tests/test_machine_icons.py fails when a profile has none and is not named there.
 ICONS = {
     'sms': ('Master-System.png', '4a7236bf1b8dd231f9756335bf61065296d1526b1b647416b02258a8e145df4b'),
     'gg': ('Game-Gear.png', 'b5dbb878aa251de4b2aa405415ff466523a73ead163ddab28404b7e44a47d3ba'),
@@ -37,6 +37,8 @@ ICONS = {
     'megacd': ('Mega-CD.png', '14a9d032e5f4de852b1ba6cc276ea792368701766afdb3f18f106373092753aa'),
     's32x': ('32X.png', '4a001eae84195f4ec71ab440f6770835e9ee4fa9c2c681931166971bc3b528f0'),
     'saturn': ('Saturn.png', 'da396e9c985db1f6e67864eac06e1ac7f63955360c64b64919609acda3eacac7'),
+    'cdi': ('CD-i.png', 'e43f19614a5f7cdcab5cd983be2cc240498189f2d907d8244d623cdfffc47fa0'),
+    'sys18': ('System-18.png', '2bbbc45830972d788aa15b78b2ea7765d831474482ebc52cbc8463161d0e17e6'),
     'sg1000': ('SG-1000.png', '942e88f7423bad5f3ac488045c4762974605ea2957336a4f34f64098b5a577ec'),
     'coleco': ('ColecoVision.png', '12d0f943e5fefe02431e0f5502d6932e50e7d9bb39fb313afdfdd4881806e58e'),
     'pce': ('PC-Engine.png', '419f0a20804632419b243491d6bf34e3305f929e7d1d7188d8158174273badb1'),
