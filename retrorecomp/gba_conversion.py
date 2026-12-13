@@ -41,9 +41,6 @@ ENGINE_URL = 'https://github.com/mstan/gbarecomp.git'
 ENGINE_REV = 'c1a5fda36fb41c2fcba6c901692006ac69d50555'
 # The revision of external/arm-recomp-core the pinned engine records (not the head of that repository).
 ARM_CORE_REV = '63dd32dd210a8bf18bbd11933393a7b87f9b3bf6'
-# The two other submodules the engine records (netplay: built by nothing of ours; kept so the tree is what upstream tested).
-NET_REV = '8c76fb643339144a3a84d5ba8f5defe6250dcd26'
-RBENGINE_REV = '2a03e73693acee0fb78076ea058642c931bef12e'
 LICENSE = 'PolyForm Noncommercial 1.0.0'
 BOOT_FRAMES = 600
 # Passes beyond the number asked for that run only while the last pass still taught something and the tested scenarios still interpret code:

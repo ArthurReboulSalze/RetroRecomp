@@ -448,10 +448,38 @@ class ConversionTests(unittest.TestCase):
             self.assertIn('not the 16 KiB image', str(caught.exception))
 
     def test_the_pins_are_the_ones_the_engine_records(self):
-        self.assertEqual(len({gba_conversion.ENGINE_REV, gba_conversion.ARM_CORE_REV, gba_conversion.NET_REV,
-                              gba_conversion.RBENGINE_REV}), 4)
-        self.assertEqual([path for path, _ in engine.SUBMODULES],
-                         ['external/arm-recomp-core', 'external/recomp-net', 'external/rbengine'])
+        self.assertNotEqual(gba_conversion.ENGINE_REV, gba_conversion.ARM_CORE_REV)
+        self.assertEqual([path for path, _ in engine.SUBMODULES], ['external/arm-recomp-core'])   # only what the build compiles
+        self.assertEqual(engine.NETPLAY_SUBMODULES, ('external/recomp-net', 'external/rbengine'))
+
+
+class NetplaySubmoduleTests(unittest.TestCase):
+    def test_the_staged_copy_leaves_the_netplay_folders_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source, project = root / 'engine', root / 'project'
+            for name in ('external/arm-recomp-core/a.c', 'external/recomp-net/b.c', 'external/rbengine/c.c', 'src/d.c'):
+                (source / name).parent.mkdir(parents=True, exist_ok=True)
+                (source / name).write_text('x', encoding='utf-8')
+            target, _ = engine.stage(project, source, ())
+            staged = sorted(path.relative_to(target).as_posix() for path in target.rglob('*') if path.is_file())
+        self.assertEqual(staged, ['external/arm-recomp-core/a.c', 'src/d.c'])
+
+    def test_a_half_made_submodule_is_cleared_for_the_next_try(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            half = root / '.git' / 'modules' / 'external' / 'arm-recomp-core'
+            half.mkdir(parents=True)
+            (half / 'pack').write_bytes(b'x')
+            os.chmod(half / 'pack', 0o400)                       # git's objects are read-only
+            (root / 'external' / 'arm-recomp-core').mkdir(parents=True)
+            (root / 'external' / 'arm-recomp-core' / '.git').write_text('gitdir: x', encoding='utf-8')
+
+            def git(*arguments, **options):
+                raise ConversionError('nothing to deinit')
+            engine._discard_submodule(root, 'external/arm-recomp-core', git)
+            self.assertFalse(half.exists())
+            self.assertEqual(list((root / 'external' / 'arm-recomp-core').iterdir()), [])
 
 
 class DeliveryEvidenceTests(unittest.TestCase):
