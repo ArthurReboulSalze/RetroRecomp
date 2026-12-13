@@ -1118,6 +1118,7 @@ impl App {
         match hit {
             WHit::Tool(tool) => match tool {
                 Tool::Screen => self.toggle_tv(),
+                Tool::Close => self.leave_front_end(),
                 Tool::Favorites => self.toggle_favorites(),
                 Tool::Search => {
                     if self.ui.wall.editing {

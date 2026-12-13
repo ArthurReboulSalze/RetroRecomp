@@ -153,6 +153,8 @@ pub struct Ui {
     pub tooltip: Option<(String, (i32, i32))>,
     pub spin: f32,
     pub discord: Option<Image>,
+    /// The converter's own icon, the front-end's small logo.
+    pub logo: Option<Image>,
     pub options: Options,
     pub options_open: bool,
     /// Front-end pressed while Options are open: the page is saved and closed, then the front-end opens (options_answer).
@@ -208,7 +210,7 @@ impl Ui {
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, log_share: 0.5, log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, drag_handle: false,
@@ -398,6 +400,7 @@ impl Ui {
                 format!("{}\n{}", self.tr("video_timing"), self.tr(key))
             }
             Target::Portrait if self.player.available => self.tr(if self.player.signed { "tip_portrait" } else { "tip_account" }),
+            Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Info if elided => info.to_string(),
             _ => return None,
@@ -499,6 +502,7 @@ impl App {
             Err(error) => app.ui.failure = Some(error),
         }
         app.ui.discord = std::fs::read(app.assets.join("discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
+        app.ui.logo = std::fs::read(app.assets.join("Retro-Recomp-icon-128.png")).ok().and_then(|file| crate::png::decode(&file));
         match root {
             None => app.ui.failure = Some("The converter (RetroRecomp.py or Retro-Recomp) was not found beside this program (RETRO_RECOMP_ROOT names its folder).".into()),
             Some(root) => {

@@ -30,6 +30,7 @@ pub enum Tool {
     Count,
     More,
     Screen,
+    Close,
 }
 
 /// What is under the pointer in the front-end.
@@ -198,6 +199,8 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     let mut x1 = strip.right();
     let push = |l: &mut WallLayout, tool: Tool, x0: i32, x1: i32| l.tools.push((tool, Rect::new(x0, top, x1 - x0, height)));
     push(l, Tool::Screen, x1 - icon_w, x1);
+    // the cross at the left, under the logo: it closes the front-end
+    push(l, Tool::Close, strip.x, strip.x + icon_w);
     x1 -= icon_w + gap;
     let side = z.cx(26.0);
     let number = l.grid.columns.to_string();
@@ -220,7 +223,7 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
         return;
     }
     let glyph = z.cx(30.0);
-    let (zone_left, zone_right) = (strip.x + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
+    let (zone_left, zone_right) = (strip.x + icon_w + gap + glyph + z.cx(10.0), tools_left - glyph - z.cx(18.0));
     l.tab_zone = (zone_left, zone_right);
     let size = entry_width(ui, text, z, wall.shelf, true);
     let centre = (strip.x + strip.w / 2).min(zone_right - size / 2) + wall.strip.offset(Instant::now()).round() as i32;
@@ -420,6 +423,12 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
             }
         }
     }
+    if let Some(rect) = rect_of(Tool::Close) {
+        let colour = chip(p, rect, false, hovered(ui, Tool::Close));
+        let (cx, cy, arm, width) = ((rect.x + rect.w / 2) as f32, middle as f32, z.cx(5.0) as f32, z.cx(2.0) as f32);
+        p.c.line((cx - arm, cy - arm), (cx + arm, cy + arm), width, colour);
+        p.c.line((cx - arm, cy + arm), (cx + arm, cy - arm), width, colour);
+    }
     if let (Some(fewer), Some(more)) = (rect_of(Tool::Fewer), rect_of(Tool::More)) {
         let whole = Rect::new(fewer.x, fewer.y, more.right() - fewer.x, fewer.h);
         let lit = hovered(ui, Tool::Fewer) || hovered(ui, Tool::More) || hovered(ui, Tool::Count);
@@ -514,7 +523,7 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
     }
     if !wall.shelves.is_empty() {
-        pill(p, z, strip.x, middle, "LB", None);
+        pill(p, z, l.tab_zone.0 - z.cx(40.0), middle, "LB", None);
         pill(p, z, l.tab_zone.1 + z.cx(8.0), middle, "RB", None);
     }
 }
@@ -986,6 +995,7 @@ pub fn tool_tip(ui: &Ui, tool: Tool, columns: usize) -> String {
         Tool::More => ui.tr("front_end_more_covers"),
         Tool::Count => ui.strings.f("front_end_per_row", &[("count", columns.into())]),
         Tool::Screen => ui.tr(if ui.wall.fullscreen { "front_end_tv_leave" } else { "front_end_tv" }),
+        Tool::Close => ui.tr("front_end_close"),
         Tool::Scan => format!("{}\n{}", ui.tr("scan_games"), ui.tr("tip_scan_games")),
     }
 }

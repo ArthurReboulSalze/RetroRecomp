@@ -73,6 +73,7 @@ fn preview() {
     let mut text = Text::load(&root.join("assets"), language == "zh").unwrap();
     let mut icons = Icons::default();
     ui.discord = std::fs::read(root.join("assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
+    ui.logo = std::fs::read(root.join("assets/Retro-Recomp-icon-128.png")).ok().and_then(|file| crate::png::decode(&file));
     let mut shots: Vec<(&str, i32, i32, f32, bool)> =
         vec![("design", 1120, 940, 1.0, false), ("least", 1060, 530, 1.0, false), ("hidpi", 2240, 1880, 2.0, false),
              ("empty", 1120, 940, 1.0, true), ("menu", 1120, 940, 1.0, false), ("picker", 1120, 940, 1.0, false), ("options", 1120, 940, 1.0, false),
@@ -93,7 +94,8 @@ fn preview() {
              ("report", 1120, 940, 1.0, false), ("report-least", 1060, 530, 1.0, false), ("progress", 1120, 940, 1.0, false), ("log-selected", 1120, 940, 1.0, false),
              ("log-folded", 1120, 940, 1.0, false)];
     if language != "en" {
-        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "board"
+        shots.retain(|shot| matches!(shot.0, "design" | "least" | "options" | "options-least" | "games" | "games-least" | "signed" | "signed-least" | "board"
+                                          | "wall" | "wall-least"
                                           | "mp-entry" | "mp-host" | "mp-lobby" | "mp-lobby-guest" | "help" | "credits" | "report"));
     }
     // RETRO_RECOMP_PREVIEW_ONLY=help,credits: only the pictures whose names start so
@@ -346,11 +348,15 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
 /// A signed-in player with a band, a sparkling name, a badge and a pin.
 fn signed_in(ui: &mut Ui) {
     let view = Json::parse(r##"{"available":true,"signed":true,"email":"player@example.org","name":"ΔƦԵɧƯԄ","chosen":true,
-        "title":{"en":"Cartridge archaeologist"},"rank":12,"total":48210,"pending":3,"coins":1250,
+        "title":{"en":"Cartridge archaeologist","fr":"Archéologue de la cartouche"},"rank":12,"total":48210,"pending":3,"coins":1250,
         "looks":{"name_style":{"style":"sparkle","colors":["#f2c94c","#fff6d5"]},"header_theme":{"theme":"night"},
                  "badges":[{"id":"sms","label":"SMS","color":"#e04040"}],"top":["sms"],
                  "pin":{"pixels":[".aa.","abba","abba",".aa."],"palette":{"a":"#f2c94c","b":"#ffffff"}}}}"##).unwrap();
     ui.player.take(&view);
+    // RETRO_RECOMP_PREVIEW_PORTRAIT and _FRAME: pictures (PNG) to show in the corner, with a hole of 0.65
+    let picture = |name: &str| std::env::var(name).ok().and_then(|path| std::fs::read(path).ok()).and_then(|file| crate::png::decode(&file));
+    ui.player.picture = picture("RETRO_RECOMP_PREVIEW_PORTRAIT");
+    ui.player.frame = picture("RETRO_RECOMP_PREVIEW_FRAME").map(|image| (image, crate::looks::Hold { hole: 0.65, fit: Some([0.66, 0.0, 0.0]) }));
 }
 
 /// A leaderboard of 30 players, the one signed in among them, out of view.
