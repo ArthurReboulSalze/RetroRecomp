@@ -48,7 +48,6 @@ the same one.
 - **The original is asked for one last time, then no more:** the Amiga and the Amiga 1200 (the WHDLoad archive), PC Engine CD games made from a CUE sheet, and
   adventure games (their folder).
 - **Always needs the file:** the arcade boards, the Neo Geo and the ZX Spectrum.
-<!-- PENDING spec/reconvert-no-rom-4 (55ca6202): the adventure games above need it. Once merged, only this comment goes. -->
 
 A disc needs its own size free in the temporary folder, plus 512 MB. A BIOS, a TOS or a Kickstart still comes from your own files. All this was checked on games
 converted on Windows; on a game converted on Linux it has not been tried yet.
@@ -61,7 +60,8 @@ converted on Windows; on a game converted on Linux it has not been tried yet.
   Drive, the PC Engine, the CPS-1 and the CPS-2.
 - **Clearer menus:** smaller, with all the options in one list, and an F1 page that lists your keys in order. A direction you hold repeats.
 - **Real full screen:** an option that puts the screen at the game's own rate, 50 Hz for a PAL game, when the screen offers it.
-<!-- PENDING spec/picture-fit: « **Fit the picture:** set its width and height, or let « Frame on this screen » take off the black borders. » -->
+- **Fit the picture:** F2 › Options › Graphics sets its width and height, one size for the window and one for full screen. « Frame on this screen » takes off
+  the black borders.
 - **Looks:** a lighter CRT style, light scanlines, and a soft LCD screen for the handhelds.
 - **F10** takes a screenshot as you see it, and Alt+Enter switches to full screen.
 - **« Shared / This game »** at the top of the options: settings for one game only, without leaving it.
@@ -112,8 +112,7 @@ Thank you for the reports: more than 130 of them were about faults this version 
 
 - **Master System and Game Gear:** 22 good games were refused as frozen.
 - **Amiga:** 40 archives were refused by mistake, and two more packers are read.
-<!-- PENDING spec/amiga-engine: « About thirty games that stopped on a black picture or at the quick-state check. » (14 + 17 reports; take the
-branch's own final count) -->
+- **Amiga:** about thirty games that stopped on a black picture or at the quick-state check now convert.
 - **PC Engine CD:** nine discs stopped because our drive refused what they asked. Two were checked again; the others share the cause.
 - **Amstrad CPC:** start programs that were not found.
 - **Nintendo 64:** Banjo-Kazooie, Blast Corps, Donkey Kong 64 and Wetrix convert.
