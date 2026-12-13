@@ -518,10 +518,13 @@ static void quit_draw(SDL_Renderer *ren, int ox, int oy, int unit) {
     rr_menu_box(ren, ox, oy, unit, X - 1, Y - 1, W + 2, H + 2, RR_MENU_SHADE, 255);
     rr_menu_box(ren, ox, oy, unit, X, Y, W, H, RR_MENU_PANEL_RGB, 255);
     rr_menu_box(ren, ox, oy, unit, X - 1, Y - 1, W + 2, 2, RR_MENU_GOLD, 255);
-    rr_menu_icon(ren, ox, oy, unit, X + 8, Y + 9, RR_ICON_LOGO, false);
+    rr_menu_icon(ren, ox, oy, unit, X + 8, Y + 14, RR_ICON_LOGO, false);
+    /* the title after the mark, 8 units left at the right: large where it fits, else small and level with the mark's middle */
+    const int left = X + 8 + rr_menu_icon_width(RR_ICON_LOGO) + 5, room = X + W - 8 - left;
     snprintf(title, sizeof title, "%s ?", word);
-    if (rr_menu_block_width(title, 2) > W - 50 && rr_menu_block_width(title, 1) > W - 50) snprintf(title, sizeof title, "%s", word);
-    rr_menu_block(ren, ox, oy, unit, X + 42, Y + 14, rr_menu_block_width(title, 2) > W - 50 ? 1 : 2, title, RR_MENU_GOLD);
+    if (rr_menu_block_width(title, 2) > room && rr_menu_block_width(title, 1) > room) snprintf(title, sizeof title, "%s", word);
+    const bool small = rr_menu_block_width(title, 2) > room;
+    rr_menu_block(ren, ox, oy, unit, left, small ? Y + 16 : Y + 14, small ? 1 : 2, title, RR_MENU_GOLD);
     if (session) {
         const char *line = rr_tr(asking_relaunch ? "The game restarts for everyone." : "It ends for everyone.");
         rr_menu_block(ren, ox, oy, unit, X + (W - rr_menu_block_width(line, 1)) / 2, Y + 32, 1, line, RR_MENU_HINT);
