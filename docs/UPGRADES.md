@@ -180,6 +180,13 @@ Presentation only.
   `hostkit_internal.h`) and the game catalogue (`runtime_catalog.inc`) move the **host** stamp of every machine on the kit, and no
   game or build stamp.
 
+## Sega System 16 and System 18 leave the experimental tier (next release)
+
+Both machines are supported from 13 December 2026 on the owner's play test; they are listed in every installation and convert from the window.
+
+- **Stamps:** only the Sega System 16 and 18 game stamps move (profile, notes); no other machine's.
+- **Saved files:** none of these machines was offered before, so no player has exports to upgrade.
+
 ## Master System and Game Gear: the runtime is built with a profile (next release)
 
 With the portable clang, the runtime's five own C files of a Master System or Game Gear game are built with a recorded

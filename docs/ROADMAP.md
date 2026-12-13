@@ -44,7 +44,7 @@ ScummVM adventures stay a category of their own). The next version is 1.15.0, wi
 | ColecoVision | supported (since 1.10.0) | an optimisation pass, independent hardware evidence, the unexplained parting from MAME after a key press |
 | ZX Spectrum | supported (since 1.10.0) | tapes, the +2A and +3; a two-player game on two PCs; an optimisation pass |
 | Amstrad CPC | supported (since 1.10.0) | disk timing for the protections that measure it, a game on several disks, the optimisations left out of 1.10.0 |
-| Sega System 16 and System 18 | experimental, developer only (stage 1: recognises romsets, converts nothing yet) | the System 16B board model and a first game ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md)) |
+| Sega System 16 and System 18 | supported (13 December 2026) | known limits in [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) |
 | Adventure games (ScummVM) | supported (since 1.7.1), emulated and 0 % native | Ogg Vorbis, FLAC and MP3 decoders; more engine families witnessed on Linux |
 
 Each machine's progress through the qualification list, with its bar and percentage, is in the [README](../README.md#console-support) and in

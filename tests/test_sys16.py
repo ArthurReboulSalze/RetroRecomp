@@ -249,27 +249,25 @@ class BoardTests(unittest.TestCase):
 
 
 class ProfileTests(unittest.TestCase):
-    def test_the_profiles_are_developer_only_and_claim_nothing(self):
+    def test_the_profiles_are_supported_and_listed(self):
         for profile, name in ((SEGA_SYSTEM16, 'Sega System 16'), (SEGA_SYSTEM18, 'Sega System 18')):
             self.assertEqual((profile.name, profile.status, profile.linux, profile.developer_only, profile.available()),
-                             (name, 'experimental', 'pending', True, False))
-            self.assertNotIn(profile, registry.convertible_profiles())
-            self.assertNotIn(profile, registry.listed_profiles())
+                             (name, 'supported', 'witnessed', False, True))
+            self.assertIn(profile, registry.convertible_profiles())
+            self.assertIn(profile, registry.listed_profiles())
             self.assertEqual(profile.feedback_kinds, frozenset({14, 15, 16}))
-            with self.assertRaises(Exception) as caught:        # for development, the conversion reads the file
+            with self.assertRaises(Exception) as caught:        # the conversion reads the file
                 profile.convert(Path('x.zip'))
             self.assertIn('Cannot read', str(caught.exception))
 
-    def test_an_archive_is_claimed_only_when_the_machine_can_be_converted(self):
+    def test_an_archive_is_claimed_by_its_machine_only(self):
         sets = SyntheticSets()
         with tempfile.TemporaryDirectory() as folder:
             path = sets.zip(folder, 'alpha', ['a1', 'a2', 'gfx'])
             with mock.patch.object(sys16_catalogue, 'games', lambda: sets.games):
-                self.assertIsNone(SEGA_SYSTEM16.identify_path(path, '.zip', None))
-                with mock.patch.object(type(SEGA_SYSTEM16), 'available', lambda self: True):
-                    self.assertIs(SEGA_SYSTEM16.identify_path(path, '.zip', None), SEGA_SYSTEM16)
-                    self.assertIsNone(SEGA_SYSTEM16.identify_path(path, '.zip', 'cps1'))
-                    self.assertIsNone(SEGA_SYSTEM18.identify_path(path, '.zip', None))
+                self.assertIs(SEGA_SYSTEM16.identify_path(path, '.zip', None), SEGA_SYSTEM16)
+                self.assertIsNone(SEGA_SYSTEM16.identify_path(path, '.zip', 'cps1'))
+                self.assertIsNone(SEGA_SYSTEM18.identify_path(path, '.zip', None))
 
 
 if __name__ == '__main__':
