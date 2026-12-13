@@ -1799,8 +1799,9 @@ Players' reports of 13 December 2026: 14 games refused by the quick state check,
 - **Three installs go to the Amiga 1200 by themselves:** BMX Simulator, Raider and Suspicious Cargo need more than a 68000 and do not say
   so (`SLAVES_FOR_A_68020`, by the slave's SHA-256, each tried on both machines). A game with no picture on the Amiga 500 now says it may
   need the Amiga 1200.
-- **Known limit:** our Kickstart runs at its ROM address; WHDLoad runs it inside ExpMem. Street Rod 2 takes a Kickstart return address for a
-  stack size and stops in a « Stack Overflow » requester.
+- **Still open.** Leisure Suit Larry 5 gets past its folder listing, then waits on « Please insert Startup Disk ». Street Rod 2 stops in a
+  « Stack Overflow » requester: our Kickstart runs at its ROM address, WHDLoad runs it inside ExpMem, and the game takes a return address
+  for a stack size.
 
 **What moves:** the game stamps of the Amiga and the Amiga 1200. **Every Amiga state of an earlier build is refused**, as between any two
 Amiga builds. A game converted before is unchanged until it is converted again.
