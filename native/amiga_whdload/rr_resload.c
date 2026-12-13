@@ -899,6 +899,14 @@ static int exnext(RrResload *r, uint32_t regs[16]) {
     size_t n = 0;
     for (; n + 1 < sizeof last && (last[n] = (char)rd8(r, fib + FIB_FILENAME + (uint32_t)n)) != 0; n++) {}
     last[n] = 0;
+    /* A slave's file system gives the Kickstart this FIB with the name as a BCPL string (its length, then the characters) and brings it
+       back so. Taken as it is, that name sorts before every other and the listing starts over without end (Leisure Suit Larry 5). */
+    size_t bcpl = (uint8_t)last[0];
+    if (n > 1 && (bcpl < 32 || bcpl == n - 1)) {
+        if (bcpl > n - 1) bcpl = n - 1;
+        memmove(last, last + 1, bcpl);
+        last[bcpl] = 0;
+    }
     uint32_t done = key & 0xFFFFu;
     DirEntry e;
     if (!next_child(r, scan->dir, done ? last : NULL, &e)) return examine_failed(r, regs, RR_DOS_NO_MORE_ENTRIES);

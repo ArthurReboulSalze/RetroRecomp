@@ -534,6 +534,15 @@ static void examine_and_list(void) {
     CHECK(fib_is(fib, -3, "Slot3", 300));                                    /* the failed call left the FIB alone */
     RrResload strict2 = make(17, 0x2);                                       /* the end is not an error that stops the slave */
     CHECK(rr_resload_call(&strict2, 0x7C, next) == RR_RESLOAD_RETURN && next[0] == 0);
+    /* the same walk with each name turned into a BCPL string between two calls, as a slave's file system does */
+    CHECK(rr_resload_call(&r, 0x78, regs) == RR_RESLOAD_RETURN);
+    for (int n = 0; n < 3; n++) {
+        CHECK(rr_resload_call(&r, 0x7C, next) == RR_RESLOAD_RETURN && next[0] == 0xFFFFFFFFu);
+        CHECK(!strcmp((const char *)mem + fib + 8, n == 0 ? "slot1" : n == 1 ? "SLOT2" : "Slot3"));
+        memmove(mem + fib + 9, mem + fib + 8, 6);
+        mem[fib + 8] = 5;
+    }
+    CHECK(rr_resload_call(&r, 0x7C, next) == RR_RESLOAD_RETURN && next[0] == 0 && next[1] == RR_DOS_NO_MORE_ENTRIES);
     /* folders among the entries; the data folder; two walks at once */
     uint32_t fib2 = 0xA000;
     puts_at(0x2000, ""); regs[9] = fib;

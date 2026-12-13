@@ -490,6 +490,22 @@ static FILE *open_file(const char *path, const char *mode) {
 
 static bool fail(char *error, size_t size, const std::string &why) { if (error && size) snprintf(error, size, "%s", why.c_str()); return false; }
 
+// WHDLoad runs a Kickstart where it loads it, at the start of ExpMem, its addresses relocated. Here the image is in ExpMem too, but runs at
+// its ROM address (native_kick_window), so the names its lists hold are there. The Kickstart code that recent slaves carry looks a name up
+// only when it lies in ExpMem (a guard against wild pointers): from the ws_ExpMem address to a size above it. Every name would be refused and
+// the system would stop in an alert (TV Sports Football, 13 December 2026). The size is taken up to the end of the 24-bit address space, the
+// ROM included; the lower bound stays. The sequence: movea.l ws_ExpMem(pc),a1; cmpa.l a1,a0; bcs.b; adda.l #size,a1; cmpa.l a1,a0; bcc.b.
+static int widen_name_check(uint32_t slave, uint32_t size, uint32_t exp_base) {
+    int found = 0;
+    for (uint32_t at = slave + 52; at + 18 <= slave + size; at += 2) {
+        if (peek16(at) != 0x227A || at + 2 + (uint32_t)(int32_t)(int16_t)peek16(at + 2) != slave + 32) continue;
+        if (peek16(at + 4) != 0xB1C9 || peek16(at + 6) >> 8 != 0x65 || peek16(at + 8) != 0xD3FC || peek16(at + 14) != 0xB1C9 || peek16(at + 16) >> 8 != 0x64) continue;
+        poke32(at + 10, 0x01000000u - exp_base);
+        found++;
+    }
+    return found;
+}
+
 static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size) {
     const uint8_t *slave = game->slave;
     size_t n = game->slave_size;
@@ -572,6 +588,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     S->rl.exp_mem = exp_base;
     if (rr_resload_load_slave_kickstart(&S->rl) != RR_RESLOAD_RETURN)
         return fail(error, error_size, std::string("Kickstart: ") + S->rl.message);
+    const int widened = S->rl.kick_loaded ? widen_name_check(slave_area, (uint32_t)n, exp_base) : 0;
 
     CPU &cpu = S->amiga->cpu;
     cpu.setSR(0x2000);
@@ -586,6 +603,7 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
     snprintf(line, sizeof line, "slave v%u flags %04x base %06x exp %06x@%06x slave %06x loader %06x resload %06x\n", version, flags,
              base_mem, exp_size, exp_base, slave_area, loader, S->resload_table);
     S->log += line;
+    if (widened) { snprintf(line, sizeof line, "slave: %d Kickstart name check(s) widened to the ROM's addresses\n", widened); S->log += line; }
     return true;
 }
 
