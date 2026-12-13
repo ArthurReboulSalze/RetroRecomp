@@ -261,7 +261,7 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
         key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
         identity: format!("{index:064}"), title: title.into(), level: level.into(), version: "1.14.2".into(),
         compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
-        reportless: index == 3, rebuilt: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
+        gun: false, reportless: index == 3, rebuilt: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")),
     }).collect();
     ui.games.loaded = true;
     ui.games.selected.insert("/export/0".into());
@@ -296,7 +296,7 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     wall.search_open = name == "wall-search";
     wall.editing = name == "wall-search";
     wall.query = if wall.editing { "alex".into() } else { String::new() };
-    wall.build_shelves(&ui.games.list, &order, &names, "Favourites", "Search");
+    wall.build_shelves(&ui.games.list, &order, &names, ["Favourites", "Search", "All machines", "Shoot"]);
     wall.shelf = wall.index_of(if wall.search_open { crate::wall::SEARCH } else { "sms" });
     wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
     wall.focus = 1.min(wall.games.len().saturating_sub(1));

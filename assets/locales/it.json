@@ -1252,6 +1252,8 @@
     "front_end_leave_question": "Uscire dal front-end?",
     "front_end_favorites": "Preferiti",
     "front_end_search": "Ricerca",
+    "front_end_all_machines": "Tutte le macchine",
+    "front_end_shoot": "Sparo",
     "front_end_search_open": "Cerca un gioco…",
     "front_end_favorites_empty": "Ancora nessun preferito. Aggiungine uno dalle azioni di un gioco.",
     "front_end_search_hint": "Scrivi un titolo: la ricerca copre tutte le console.",

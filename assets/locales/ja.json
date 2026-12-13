@@ -1252,6 +1252,8 @@
     "front_end_leave_question": "フロントエンドを終了しますか？",
     "front_end_favorites": "お気に入り",
     "front_end_search": "検索",
+    "front_end_all_machines": "すべての機種",
+    "front_end_shoot": "シュート",
     "front_end_search_open": "ゲームを検索…",
     "front_end_favorites_empty": "お気に入りはまだありません。ゲームの操作から追加してください。",
     "front_end_search_hint": "タイトルを入力：すべての機種を検索します。",

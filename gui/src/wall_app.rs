@@ -8,7 +8,7 @@ use crate::gfx::Image;
 use crate::json::{obj, Json};
 use crate::overlay::Overlay;
 use crate::prompt::{Button, Field, Prompt};
-use crate::wall::{fit, keyboard_move, played_key, step, type_key, Cover, MenuRow, Search, WAct, WallMenu, FAVORITES,
+use crate::wall::{fit, keyboard_move, played_key, step, type_key, Cover, MenuRow, Search, WAct, WallMenu, ALL, FAVORITES,
                   FOCUS_GROWTH, KEYBOARD, MAX_COLUMNS, MIN_COLUMNS, ORDERS, SEARCH};
 use crate::wall_draw::{entry_label, Tool, WHit};
 use std::collections::HashSet;
@@ -174,7 +174,9 @@ impl App {
 
     /// The shelves read again from the collection (it changed, or the language did), the shelf shown kept.
     pub(crate) fn wall_rebuild(&mut self, keep_focus: bool) {
-        let current = if self.ui.wall.shelf_id().is_empty() { self.ui.wall.memory.console.clone() } else { self.ui.wall.shelf_id().to_string() };
+        // the shelf left last time until it could be shown: the collection may answer after the front-end's memory
+        let wall = &self.ui.wall;
+        let current = if wall.placed { wall.shelf_id().to_string() } else { wall.memory.console.clone() };
         self.build_shelves();
         let index = self.ui.wall.index_of(&current);
         self.select_shelf(index, keep_focus, false);
@@ -186,8 +188,8 @@ impl App {
         // the consoles in the order of their names, as every list of consoles the window shows
         let mut order = ui.system_order.clone();
         order.sort_by_cached_key(|id| ui.systems.get(id).map_or(id.to_lowercase(), |system| system.name.to_lowercase()));
-        let (favourites, searching) = (ui.strings.t("front_end_favorites"), ui.strings.t("front_end_search"));
-        ui.wall.build_shelves(&ui.games.list, &order, &names, &favourites, &searching);
+        let words = ["front_end_favorites", "front_end_search", "front_end_all_machines", "front_end_shoot"].map(|key| ui.strings.t(key));
+        ui.wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str));
     }
 
     fn select_shelf(&mut self, index: usize, keep_focus: bool, slide: bool) {
@@ -209,8 +211,10 @@ impl App {
         }
         wall.shelf = index;
         let id = wall.shelves[index].id.clone();
-        let changed = id != SEARCH && id != wall.memory.console;
-        if id != SEARCH {
+        let ready = wall.loaded && ui.games.loaded;
+        wall.placed |= ready;
+        let changed = ready && id != SEARCH && id != wall.memory.console;
+        if changed {
             wall.memory.console = id.clone();
         }
         wall.selected.clear();
@@ -218,7 +222,7 @@ impl App {
         wall.focus = previous.and_then(|key| wall.games.iter().position(|&at| ui.games.list[at].key == key)).unwrap_or(0);
         wall.menu = None;
         wall.scroll = 0;
-        if changed && wall.loaded {
+        if changed {
             self.wall_request("front_end_save", obj([("console", id.into())]), WPending::Pad);
         }
         self.wall_see(self.ui.wall.focus);
@@ -853,11 +857,13 @@ impl App {
         let visible = wall.grid.visible(wall.scroll, wall.view_h, wall.games.len());
         let view = (wall.shelf_id().to_string(), visible.start, wall.games.len());
         let unknown = |key: &String| !wall.covers.paths.contains_key(key);
+        // « All machines » reads the covers of the rows that show, as they come; another shelf reads them all behind those
+        let every = wall.shelf_id() != ALL;
         if wall.asked_view.as_ref() != Some(&view) {
             let mut keys: Vec<String> = visible.clone().filter_map(|index| list.get(wall.games[index])).map(|game| game.key.clone())
                 .filter(|key| unknown(key)).collect();
             let shown: HashSet<String> = keys.iter().cloned().collect();
-            keys.extend(wall.games.iter().filter_map(|&at| list.get(at)).map(|game| game.key.clone())
+            keys.extend(wall.games.iter().filter(|_| every).filter_map(|&at| list.get(at)).map(|game| game.key.clone())
                 .filter(|key| unknown(key) && !shown.contains(key)));
             self.ui.wall.asked_view = Some(view);
             if !keys.is_empty() {
@@ -892,7 +898,8 @@ impl App {
             WPending::Memory => {
                 let wall = &mut self.ui.wall;
                 wall.loaded = true;
-                wall.memory.console = answer.get("console").str().to_string();
+                wall.memory.console = crate::wall::FrontEnd::opening(answer.get("console").str());
+                wall.placed = false;
                 let order = answer.get("order").str();
                 wall.memory.order = if ORDERS.contains(&order) { order.to_string() } else { ORDERS[0].to_string() };
                 wall.memory.columns = answer.get("columns").obj().iter()
@@ -900,11 +907,8 @@ impl App {
                 wall.memory.played = answer.get("played").obj().iter().map(|(key, stamp)| (key.clone(), stamp.num())).collect();
                 wall.list_menu = answer.get("menu").str() == "list";
                 wall.online_cover = answer.get("online_cover").bool();
-                let console = wall.memory.console.clone();
                 if wall.open {
-                    self.build_shelves();
-                    let index = self.ui.wall.index_of(&console);
-                    self.select_shelf(index, false, false);
+                    self.wall_rebuild(false);
                 }
             }
             WPending::Menu(key) => {

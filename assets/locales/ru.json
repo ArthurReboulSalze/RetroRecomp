@@ -1252,6 +1252,8 @@
     "front_end_leave_question": "Выйти из фронтенда?",
     "front_end_favorites": "Избранное",
     "front_end_search": "Поиск",
+    "front_end_all_machines": "Все системы",
+    "front_end_shoot": "Тир",
     "front_end_search_open": "Найти игру…",
     "front_end_favorites_empty": "Избранного пока нет. Добавьте игру через её действия.",
     "front_end_search_hint": "Введите название: поиск идёт по всем консолям.",

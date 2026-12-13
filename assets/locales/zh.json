@@ -1252,6 +1252,8 @@
     "front_end_leave_question": "退出前端？",
     "front_end_favorites": "收藏",
     "front_end_search": "搜索",
+    "front_end_all_machines": "全部机种",
+    "front_end_shoot": "射击",
     "front_end_search_open": "搜索游戏…",
     "front_end_favorites_empty": "还没有收藏。请在游戏的操作中添加。",
     "front_end_search_hint": "输入标题：将搜索所有主机。",

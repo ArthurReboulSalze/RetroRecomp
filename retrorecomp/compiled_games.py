@@ -191,6 +191,37 @@ class Inventory:
         with self.lock:
             self.games.pop(game.key, None)
 
+    def gun_games(self, games) -> set:
+        """The keys of the games that read a light gun (special_controls), from their reports. What was read is kept beside
+        the list (gun-games.json, keyed by each row's `watch`, which names the report's size and date), so a report is read
+        once and the list's own format does not change."""
+        from .special_controls import is_gun_game
+        path = self.path.with_name('gun-games.json')
+        with self.lock:
+            try:
+                kept = read_json(path)
+            except (OSError, ValueError, TypeError):
+                kept = {}
+            known = kept.get('games') if kept.get('schema') == 1 and isinstance(kept.get('games'), dict) else {}
+            found, guns = {}, set()
+            for game in games:
+                entry = known.get(game.key)
+                if not (isinstance(entry, list) and len(entry) == 2 and game.watch and entry[0] == game.watch):
+                    try:
+                        report = read_json(game.report) if game.report else {}
+                        entry = [game.watch, is_gun_game(report)]
+                    except (OSError, ValueError, TypeError):
+                        entry = ['', False]                      # not readable now: read again next time
+                found[game.key] = entry
+                if entry[1] is True:
+                    guns.add(game.key)
+            if found != known:
+                try:
+                    atomic_json(path, {'schema': 1, 'games': found})
+                except OSError:
+                    pass
+        return guns
+
     def set_favorite(self, game, value):
         self.set_favorites([game], value)
 

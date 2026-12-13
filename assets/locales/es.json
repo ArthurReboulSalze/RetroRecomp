@@ -1252,6 +1252,8 @@
     "front_end_leave_question": "¿Salir del front-end?",
     "front_end_favorites": "Favoritos",
     "front_end_search": "Búsqueda",
+    "front_end_all_machines": "Todas las máquinas",
+    "front_end_shoot": "Disparos",
     "front_end_search_open": "Buscar un juego…",
     "front_end_favorites_empty": "Aún no hay favoritos. Añade uno desde las acciones de un juego.",
     "front_end_search_hint": "Escribe un título: se buscan todas las consolas.",

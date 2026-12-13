@@ -1559,6 +1559,8 @@ STRINGS = {
     'front_end_leave_question': ('Leave the front-end?', 'Quitter le front-end ?'),
     'front_end_favorites': ('Favorites', 'Favoris'),
     'front_end_search': ('Search', 'Recherche'),
+    'front_end_all_machines': ('All machines', 'Toutes les machines'),
+    'front_end_shoot': ('Shoot', 'Shoot'),
     'front_end_search_open': ('Search a game…', 'Rechercher un jeu…'),
     'front_end_favorites_empty': ('No favorite yet. Add one from a game’s actions.', 'Aucun favori pour l’instant. Ajoute-en un depuis les actions d’un jeu.'),
     'front_end_search_hint': ('Type a title: every console is searched.', 'Tape un titre : la recherche couvre toutes les consoles.'),
