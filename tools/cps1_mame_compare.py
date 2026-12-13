@@ -87,6 +87,43 @@ end)
 '''
 
 
+# Forgotten Worlds' dials: the game's host turns them from the pads (buttons 2 and 3, 20 counts a frame, native/cps1_host.c), so MAME
+# must read what the game reads: the uPD4701's counts are the route's turns since the last reset (a write at 0x800040 or 0x800048).
+DIAL_TAPS = '''
+local turns = %(turns)s
+local base = {0, 0}
+local function total(port, n)
+  local sum = 0
+  for i, e in ipairs(turns) do
+    local upto = turns[i + 1] and math.min(n, turns[i + 1][1]) or n
+    if upto > e[1] then sum = sum + e[1 + port] * (upto - e[1]) end
+  end
+  return sum
+end
+local function read_dial(offset, data, mem_mask)
+  local port = offset >= 0x800058 and 2 or 1
+  local count = (total(port, game_frame()) - base[port]) %% 4096
+  if offset %% 8 < 4 then return count %% 256 end
+  return math.floor(count / 256)
+end
+taps[5] = space:install_read_tap(0x800052, 0x800055, "rr_dial_x", read_dial)
+taps[6] = space:install_read_tap(0x80005a, 0x80005d, "rr_dial_y", read_dial)
+taps[7] = space:install_write_tap(0x800040, 0x800049, "rr_dial_reset", function(offset, data, mem_mask)
+  if offset == 0x800040 then base[1] = total(1, game_frame()) end
+  if offset == 0x800048 then base[2] = total(2, game_frame()) end
+end)
+'''
+
+
+def dial_turns(script: str) -> str:
+    """Lua table {frame, turn of player 1, of player 2} for each change of the script (turn_dials of native/cps1_host.c)."""
+    rows = []
+    for line in script.splitlines():
+        frame, p1, p2 = line.split()[:3]
+        rows.append((int(frame), *(20 * bool(int(pad, 16) & 4) - 20 * bool(int(pad, 16) & 2) for pad in (p1, p2))))
+    return '{' + ','.join('{%d,%d,%d}' % row for row in rows) + '}'
+
+
 def port_values(game: dict, script: str) -> list[tuple[int, int, int, int, int]]:
     """(frame, IN0, IN1, IN2, IN3): the raw active-low port values the game's host derives from each script line."""
     from retrorecomp.cps1_build import input_table
@@ -247,7 +284,10 @@ def compare(name: str, exe: Path, mame: Path, roms: Path, frames: int, step: int
     else:                                   # a development build has no report: the identity comes from the romset itself
         from retrorecomp import cps2
         report = {'rom': {'sha256': cps2.read_set(Path(str(roms).split(';')[0]) / f'{name}.zip', set_name=name).sha256}, 'scan': {'routes': []}}
-    plan = {row[0]: row for row in routes(report['rom']['sha256'], frames=3600, level='standard', six_buttons=six)}
+    # The routes as the conversion built them: its own length (the attract route's), 3600 frames when the game has no report.
+    built = next((r['frames'] for r in report['scan']['routes'] if r['name'] == 'attract' and r.get('frames')), 3600)
+    plan = {row[0]: row for row in routes(report['rom']['sha256'], frames=built, level=report['scan'].get('level', 'standard'),
+                                          six_buttons=six)}
     _, route_frames, script = plan[route]
     wanted = next((r['script_sha256'] for r in report['scan']['routes'] if r['name'] == route), None)
     assert wanted is None or hashlib.sha256(script.encode('ascii')).hexdigest() == wanted, 'the route script differs from the conversion\'s'
@@ -265,7 +305,8 @@ def compare(name: str, exe: Path, mame: Path, roms: Path, frames: int, step: int
     lua = work / 'capture.lua'
     for stale in ('cfg', 'nvram'):          # MAME keeps the EEPROM between runs: a game that starts blank is compared with a blank one
         shutil.rmtree(work / stale, ignore_errors=True)
-    lua.write_text(LUA % {'out': (work / 'mame').as_posix(), 'last': frames + 8, 'step': step, 'initial': initial, 'base_address': CPS_B_BASE, 'phase': phase, 'taps': (CPS2_TAPS if game['machine'] == 'cps2' else CPS1_TAPS) % {'base_address': CPS_B_BASE},
+    lua.write_text(LUA % {'out': (work / 'mame').as_posix(), 'last': frames + 8, 'step': step, 'initial': initial, 'base_address': CPS_B_BASE, 'phase': phase, 'taps': (CPS2_TAPS if game['machine'] == 'cps2' else CPS1_TAPS) % {'base_address': CPS_B_BASE} + (
+                              DIAL_TAPS % {'turns': dial_turns(script)} if game['machine'] == 'forgottn' else ''),
                           'in2': ports[0], 'in3': ports[1],
                           'events': '{' + ','.join('{%d,%d,%d,%d,%d}' % e for e in events) + '}'}, encoding='utf-8')
     environment = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')

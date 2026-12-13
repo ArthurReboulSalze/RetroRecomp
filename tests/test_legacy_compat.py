@@ -223,8 +223,10 @@ class LegacyStampTests(unittest.TestCase):
         listed = tuple(sorted(compatibility.load()['1.12.0']))
         self.assertEqual(len(listed), 27)
         self.assertLessEqual(set(listed), set(inputs.SYSTEMS))
-        self.assertEqual(tuple(sorted(inputs.LEGACY_GAME_STAMPS)), listed)
-        for system in listed:
+        # CPS-1 left the list on 13 December 2026: its catalogue gained sets, so its 1.12.x exports convert again.
+        kept = tuple(system for system in listed if system != 'cps1')
+        self.assertEqual(tuple(sorted(inputs.LEGACY_GAME_STAMPS)), kept)
+        for system in kept:
             stamps = inputs.legacy_game_stamps(system)
             self.assertEqual(len(stamps), 2, system)
             self.assertNotEqual(stamps[0], stamps[1], system)
