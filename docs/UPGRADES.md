@@ -1719,6 +1719,27 @@ pass); `tests/test_amiga_cd32_pad.py` (the layer touches the control ports only 
 installs get the pad); `tools/hostkit_padkeys_selftest.py` (`amiga_cd32`: each CD32 button of either player reaches the machine, play
 types no Return, four key rows).
 
+## Commodore Amiga 500 and 1200: black pictures and quick states (next release)
+
+Players' reports of 13 December 2026: 14 games refused by the quick state check, 17 with no picture.
+
+- **Quick states keep the picture's first rows.** A frame ends between two instructions; one that waits for a large blit ends some lines
+  into the next frame, and the rows drawn by then were lost by a load. They are in the state now (`RRAMIGA-STATE-8`). The check itself
+  is unchanged. Toki and Fernandez Must Die.
+- **The machine a slave starts on.** The two CIA event counters run from 0, as WHDLoad's autodoc says (they were stopped: Sierra Soccer
+  waited for ever), and the Blitter's word masks are open, as a Kickstart leaves them (Hammer Boy copied its screens as zeros).
+- **WHDLoad services.** A patch list's skip of 2 bytes leaves the next word alone (John Madden Football); a folder listing goes on when the
+  slave turned the last name into a BCPL string (Leisure Suit Larry 5 listed one file for ever); the name check of recent slaves'
+  Kickstart code takes the ROM's addresses (TV Sports Football).
+- **Three installs go to the Amiga 1200 by themselves:** BMX Simulator, Raider and Suspicious Cargo need more than a 68000 and do not say
+  so (`SLAVES_FOR_A_68020`, by the slave's SHA-256, each tried on both machines). A game with no picture on the Amiga 500 now says it may
+  need the Amiga 1200.
+- **Known limit:** our Kickstart runs at its ROM address; WHDLoad runs it inside ExpMem. Street Rod 2 takes a Kickstart return address for a
+  stack size and stops in a « Stack Overflow » requester.
+
+**What moves:** the game stamps of the Amiga and the Amiga 1200. **Every Amiga state of an earlier build is refused**, as between any two
+Amiga builds. A game converted before is unchanged until it is converted again.
+
 ## Commodore Amiga 500 and 1200: fixes from players' reports (next release)
 
 - An install that accepts only the Kickstart 3.1 of the Amiga 1200 or 4000 (made for a 68020) is the Amiga 1200's, whatever

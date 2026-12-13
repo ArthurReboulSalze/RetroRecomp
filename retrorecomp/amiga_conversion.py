@@ -1067,7 +1067,8 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                     more |= observed
                     more_kick |= observed_kick
             if not results['main']['nonblack_frames']:
-                raise ConversionError('Amiga validation did not produce a usable picture.')
+                raise ConversionError('Amiga validation did not produce a usable picture.' +
+                                      (' Some installs need a faster processor: try it as an Amiga 1200 game.' if model is A500 else ''))
             interpreted = sum(result['interpreted'] for result in results.values())
             if not interpreted or not ((exact_pairs(more - samples, model.isa) - received_ram) or (more_kick - kick_observed)):
                 break
