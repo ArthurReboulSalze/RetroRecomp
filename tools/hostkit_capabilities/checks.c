@@ -3782,6 +3782,92 @@ static void look_order_script(void) {
     ++order_move;
 }
 
+/* 13 December 2026 (Arthur): a direction held in a menu moves once, then again after a short delay at a comfortable pace: an arrow
+ * key, the D-pad and the left stick. Nothing else repeats: not A, not Left/Right on a page whose Left and Right turn the F2 ring,
+ * not while a binding is being captured, and a stick at rest (or drifting) presses nothing. Times are waited for real. */
+static int held_part, held_wait, held_row, held_style, held_menu;
+static Uint64 held_from;
+/* the rows moved by a press held since held_from: one at once, then one every 110 ms after 400 ms. The script's own loop is slow
+ * (a 25 ms wait a step) and a repeat comes on a loop turn, so the real pace is between 110 and 170 ms; never one a frame. */
+static bool held_paced(int rows) {
+    const long long ms = (long long)(SDL_GetTicks64() - held_from), past = ms > 400 ? ms - 400 : 0;
+    return rows >= 1 + past / 170 && rows <= 2 + past / 100 + 1;
+}
+static void held_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 0) { held_part = 0; held_wait = 0; ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); return; }
+    if (held_wait > 0) { --held_wait; SDL_Delay(25); return; }
+    switch (held_part++) {
+    case 0:     /* the arrow key, held: one move at once */
+        CHECK(rrhk_option_selected() == 0);
+        hold_key(SDL_SCANCODE_DOWN, true); held_from = SDL_GetTicks64(); held_wait = 4; return;
+    case 1:     /* ~100 ms: still one */
+        CHECK(rrhk_option_selected() == 1); held_wait = 4; return;
+    case 2:     /* ~200 ms: still one, the delay holds */
+        CHECK(rrhk_option_selected() == 1); held_wait = 40; return;
+    case 3:     /* ~1.2 s more: several, at a comfortable pace (not one a frame) */
+        held_row = rrhk_option_selected();
+        CHECK(held_paced(held_row) && held_row >= 5);
+        hold_key(SDL_SCANCODE_DOWN, false); held_wait = 2; return;
+    case 4:     /* let go: it stays */
+        held_row = rrhk_option_selected(); held_wait = 24; return;
+    case 5:
+        CHECK(rrhk_option_selected() == held_row);
+        rrhk_option_select(0);
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, true); held_from = SDL_GetTicks64(); held_wait = 4; return;
+    case 6:     /* the D-pad: the same */
+        CHECK(rrhk_option_selected() == 1); held_wait = 40; return;
+    case 7:
+        CHECK(held_paced(rrhk_option_selected()) && rrhk_option_selected() >= 5);
+        button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, false); held_wait = 2; return;
+    case 8: held_row = rrhk_option_selected(); held_wait = 24; return;
+    case 9:
+        CHECK(rrhk_option_selected() == held_row);
+        rrhk_option_select(0);
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 8000); held_wait = 24; return;      /* a drifting stick */
+    case 10:
+        CHECK(rrhk_option_selected() == 0);
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_from = SDL_GetTicks64(); held_wait = 4; return;
+    case 11:    /* the stick pushed: one move, as a D-pad press */
+        CHECK(rrhk_option_selected() == 1); held_wait = 40; return;
+    case 12:
+        CHECK(held_paced(rrhk_option_selected()) && rrhk_option_selected() >= 5);
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 2; return;
+    case 13: held_row = rrhk_option_selected(); held_wait = 24; return;
+    case 14:
+        CHECK(rrhk_option_selected() == held_row);
+        /* A held: the row changes once, never again */
+        ui->menu = RRHK_MENU_OPTIONS; option_to(RRHK_KEY_CRT_STYLE); held_wait = 2; return;
+    case 15:
+        held_style = ui->crt_style;
+        button(SDL_CONTROLLER_BUTTON_A, true); held_wait = 48; return;
+    case 16:
+        CHECK(ui->crt_style == rr_menu_style_step(held_style, 1, 0, RR_CRT_STYLES));
+        button(SDL_CONTROLLER_BUTTON_A, false); held_wait = 2; return;
+    case 17:    /* Right held on the options list: it turns the F2 ring once */
+        held_menu = ui->menu;
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 4; return;
+    case 18:
+        CHECK(ui->menu != held_menu);
+        held_menu = ui->menu; held_wait = 40; return;
+    case 19:
+        CHECK(ui->menu == held_menu);
+        button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
+    case 20:    /* a binding capture: the stick held presses nothing, and nothing repeats */
+        ui->menu = RRHK_MENU_CONTROLS; ui->gamepad_page = 0; ui->row = 1; ui->capturing = 1; held_row = ui->row;
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 30000); held_wait = 40; return;
+    case 21:
+        CHECK(ui->row == held_row && ui->capturing == 1);
+        ui->capturing = 0; held_wait = 24; return;       /* still held when the capture ends: nothing either */
+    case 22:
+        CHECK(ui->row == held_row);
+        axis(SDL_CONTROLLER_AXIS_LEFTY, 0); held_wait = 2; return;
+    default:
+        ui->menu = 0; stop = true; return;
+    }
+}
+
 static void stop_at_once(void) { stop = true; }
 
 /* 3 December 2026: a test run that plays a script of the controls (RETRORECOMP_HOST_TEST_INPUT), and its timing report. */
@@ -4123,6 +4209,9 @@ int main(int argc, char **argv) {
     CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
     CHECK(step > 2 * RR_MENU_LOOKS);
     current = &plain; scale = 1; draw_picture();     /* the 3D machine's start applied its resolution */
+    begin(held_script);              /* 13 December 2026: a held direction repeats */
+    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
+    CHECK(step > 100);
     /* the software fallback is said on a real screen, never under the diagnostics' dummy driver */
     CHECK(rrhk_software_fallback("software", "windows") && rrhk_software_fallback("software", "x11"));
     CHECK(!rrhk_software_fallback("software", "dummy") && !rrhk_software_fallback("direct3d11", "windows"));
