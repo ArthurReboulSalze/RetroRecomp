@@ -68,6 +68,10 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [Konami 68000](KONAMI.md) (in development) | main | sound | none | none | none |
 | [Konami GX400](KONAMI_GX400.md) (in development) | main | sound | none | none | none |
 | [Sega System 16 and System 18](SEGA_SYSTEM16.md) | main | sound | none | none | none |
+| [Sega System 24](SEGA_SYSTEM24.md) | main, sub | none | none | none | none |
+| [Sega System 32](SYSTEM32.md) | none (its main processor is a NEC V60) | sound | none | none | none |
+| [Sega X Board](SEGA_XBOARD.md) | main, sub | sound | none | none | none |
+| [Sega Y Board](SEGA_YBOARD.md) | three | sound | none | none | none |
 | [Mega-CD](MEGACD.md) (in development) | main, sub | sound | none | none | none |
 | [Commodore Amiga](AMIGA.md) | main | none | none | none | none |
 | [Atari ST](ATARI_ST.md) | main | none | none | none | none |
@@ -164,15 +168,15 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Sega System 16 and System 18** — [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) (supported: romsets converted, keys, boards, what « supported » means here).
 - **The shared arcade player** — [ARCADE_PLAYER.md](ARCADE_PLAYER.md): the program and the conversion loop of the arcade machines that joined after 1.12.1.
 - **Amstrad CPC** — [AMSTRAD_CPC.md](AMSTRAD_CPC.md) (supported since 1.10.0: CPC 6128 disk games on the 6128's firmware; scope, the firmware, the five measures, the panel, multiplayer, the optimisation plan).
-- **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone and BIOS files identified, nothing converted yet; scope, route, licences, the engine gate).
+- **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (experimental and in development from 2 December 2026: discs of every zone, converted for development only; scope, route, licences, the engine gate).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (experimental and in development from 2 December 2026: the Teenage Mutant Ninja Turtles family and X-Men, converted for development only; scope, route, comparison with MAME, licences).
 - **Konami GX400 arcade boards** — [KONAMI_GX400.md](KONAMI_GX400.md) (in development, developer only: the nineteen sets in scope convert for development, no installation offers the machine; scope, comparison with MAME, the five measures).
 - **Philips CD-i** — [CDI.md](CDI.md) (supported: CHD or CUE discs with your own player ROM; the pointer on mouse or pad, saves, code translated to C, what is refused and why, the known limits).
 - **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (supported from 1.15.0: scope, known limits, what is left out and why, the five measures).
-- **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (in development, developer only: cartridges read by their headers and not converted yet; scope, the planned route, the five measures).
-- **Sega System 24** — [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md) (in development, developer only: converted for development, no installation offers it; scope, disks, keys, what is measured and what is not).
-- **Sega X Board** — [SEGA_XBOARD.md](SEGA_XBOARD.md) (in development, developer only: the plain sets convert for development, no installation offers them; scope, keys, board, stages, the five measures).
-- **Sega Y Board** — [SEGA_YBOARD.md](SEGA_YBOARD.md) (in development, developer only: converted for development, no installation offers it; scope, board, what is measured and what is not).
+- **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (in development, developer only: cartridges converted for development, no installation offers it; scope, the route, the five measures).
+- **Sega System 24** — [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md) (supported from 1.15.0: scope, disks, keys, what is measured and what is not).
+- **Sega X Board** — [SEGA_XBOARD.md](SEGA_XBOARD.md) (supported from 1.15.0: scope, keys, controls, the five measures, what « supported » means here).
+- **Sega Y Board** — [SEGA_YBOARD.md](SEGA_YBOARD.md) (supported from 1.15.0: scope, board, what is measured and what is not).
 - **Adventure games (ScummVM)** — [SCUMMVM.md](SCUMMVM.md) (a category of its own, supported since 1.7.1: emulated and 0 % native, one executable per game, licences, limits, evidence).
 
 ## Running the project
