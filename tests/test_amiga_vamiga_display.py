@@ -118,7 +118,8 @@ class OverlayTests(unittest.TestCase):
 
     def test_the_session_ends_the_overlay_between_the_boot_and_the_slave(self):
         text = (ROOT / 'native/amiga_machine/amiga_session.cpp').read_text(encoding='utf-8')
-        boot = text.index('S->amiga->computeFrame(); } catch (StateChangeException &) {}   // the boot ROM')
+        # The boot program has run to its end there: on the Amiga 1200 one frame was not enough (13 December 2026).
+        boot = text.index('The Amiga machine\'s boot program did not end.')
         off, on = text.index('rr_overlay_over = false;'), text.index('rr_overlay_over = true;')
         self.assertLess(off, text.index('S->amiga->powerOn();'))
         self.assertLess(boot, on)
