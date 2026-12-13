@@ -152,7 +152,7 @@ def stage(project: Path, rom: Cartridge16, engine: Path, compiler: Path, *, entr
     _boot_header(project, rom, title, standard, bool(sh2_rows))
     megadrive_z80.generate(project, engine, z80_variants)                   # the Mega Drive's own pass reads the player's Mega Drive library: nothing of a 32X is there
     if sh2_rows:
-        analysis |= s32x_sh2.generate(project / 'sh2', sh2_rows)
+        analysis |= s32x_sh2.generate(project / 'sh2', sh2_rows, rom.data)
     for folder, names in (('s32x_machine', BOARD), ('sh2_chain', CHAIN)):
         for name in names:
             write_if_changed(project / name, (ASSETS / 'native' / folder / name).read_bytes().replace(b'\r\n', b'\n'))
