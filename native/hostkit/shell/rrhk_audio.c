@@ -125,11 +125,11 @@ void rrhk_audio_discard(RrhkRun *run) {
 void rrhk_audio_frame(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     int16_t pcm[4096]; size_t n;
-    /* The speed is not 100% (hold or max speed, decision D12): the machine's sound is taken and dropped, never played, as the
-     * Game Boy host did; the machine's own state is untouched. */
-    if (rrhk_audio_held()) {
-        if (m->audio_model == RRHK_AUDIO_RING) while (m->audio(pcm, 4096) > 0) {}
-        else { n = m->audio(pcm, 4096); while (m->audio_chunked && n == 4096 && (n = m->audio(pcm, 4096)) > 0) {} }
+    /* The speed is not 100% (hold or max speed, decision D12) or a computer loads fast (RrhkMachine.fast_forward): the machine's
+     * sound is taken and dropped, never played; the machine's own state is untouched. Handed to the device, the sound of a fast
+     * load holds the loop at the machine's own speed (rrhk_audio_wait_room waits until it is played). */
+    if (rrhk_audio_held() || run->fast) {
+        rrhk_audio_discard(run);
         return;
     }
     if (m->audio_model == RRHK_AUDIO_RING) {

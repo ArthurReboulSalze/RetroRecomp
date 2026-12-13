@@ -15,7 +15,7 @@
 
 #define SHOT_REPEATED_MAX (3840 * 2160)
 #define SHOT_READ_MAX (7680 * 4320)     /* the largest game area read back (8K) */
-#define SHOT_WAITS 30                   /* iterations without a frame shown (fast forward shows one in eight) before the exact copy */
+#define SHOT_WAITS 30                   /* iterations without a frame shown (the exact copy then) */
 enum { SHOT_IDLE, SHOT_WRITING, SHOT_SAVED, SHOT_FAILED };
 static struct {
     bool wanted;

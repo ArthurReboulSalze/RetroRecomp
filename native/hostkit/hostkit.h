@@ -363,7 +363,7 @@ typedef struct RrhkMachine {
     bool (*event)(const SDL_Event *event, bool *running);   /* first look at every event; true: consumed */
     bool (*keyboard_pad)(void);             /* false: the keyboard bindings are not read (the guest has the keyboard) */
     bool (*action_held)(int player, int action);   /* a device of the machine (a captured mouse) also holds this action */
-    bool (*fast_forward)(void);             /* true: no pacing, no sound, a picture every eighth frame */
+    bool (*fast_forward)(void);             /* true: no pacing, no sound, a few pictures a second, a moving notice */
     bool (*game_rect)(int canvas_w, int canvas_h, int display_mode, SDL_Rect *rect);   /* the machine's own placement */
     bool (*help_page)(RrhkUi *ui, const RrhkMenuCtx *ctx);   /* true: drew the whole help page */
     /* Master System, Game Gear (phase 4). */
