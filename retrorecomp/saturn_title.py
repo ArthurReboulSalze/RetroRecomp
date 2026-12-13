@@ -8,6 +8,9 @@ whose code only passes through) is dropped when the build reports it (step 4c).
 """
 from __future__ import annotations
 
+import re
+import zlib
+
 from . import saturn_bios
 from .saturn_disc import DiscIdentity
 
@@ -62,7 +65,13 @@ def _piece(region: dict, first: int, end: int, symbol: str) -> dict:
             'base': first, 'cut': True}
 
 
-def modules(identity: DiscIdentity, roots=(), overlays=()) -> list[dict]:
+def file_symbol(placement) -> str:
+    """The module name of a placed file of the disc: its address and name, and a checksum that keeps two names apart once cleaned."""
+    name = re.sub(r'[^A-Za-z0-9]+', '_', placement.name.split(';')[0]).strip('_').lower()[:40]
+    return f'file_{placement.base:08x}_{name}_{zlib.crc32(placement.name.encode("utf-8")):08x}'
+
+
+def modules(identity: DiscIdentity, roots=(), overlays=(), files=(), entries=()) -> list[dict]:
     """The function modules. `roots`: the entries a release run of the game found missing (addresses, `discovered_roots`), each given to
     every module that holds it. `overlays`: the spans where the game runs code other than the preparation's end image (`learn_overlays`).
 
@@ -70,11 +79,17 @@ def modules(identity: DiscIdentity, roots=(), overlays=()) -> list[dict]:
     module's code as a whole and drops all of it on one changed word). In its place come one module of the same source (the code there at
     the preparation's end) and one capture module per capture: the code the preparation run sees there when it first reaches the
     capture's entry on or after its field. Several modules over one span are tried in turn; the one whose code matches binds. Each such
-    module is marked `cut`: the build leaves one out when the run never entered it by a call (its code only reached by a jump)."""
+    module is marked `cut`: the build leaves one out when the run never entered it by a call (its code only reached by a jump).
+
+    `files`: the disc's other program files, each with the address it runs at (`saturn_files.find`), tried before the RAM images: a
+    piece of the game is compiled from the disc whether the preparation run loaded it or not. `entries`: the function entries the
+    program's own calls and tables name (`saturn_files.entries`), one list for the first file, then one per item of `files`."""
     header = identity.header
     spans_in = sorted((item['base'], item['base'] + item['size'], item) for item in overlays)
     out = [{'symbol': 'saturn_bios', 'source': 'bios', 'base': 0}, *[dict(item) for item in SERVICES],
            {'symbol': 'game_ip', 'source': 'ip', 'base': IP_BASE}]
+    out += [{'symbol': file_symbol(item), 'source': 'file', 'base': item.base, 'size': len(item.data), 'cut': True} for item in files]
+    named = {file_symbol(item): set(found) for item, found in zip(files, entries[1:])}
     for region in regions(identity):
         start, stop = region['base'], region['base'] + region['size']
         inside = [(first, end, item) for first, end, item in spans_in if start <= first and end <= stop]
@@ -105,6 +120,10 @@ def modules(identity: DiscIdentity, roots=(), overlays=()) -> list[dict]:
         else:
             first, end = module['base'], module['base'] + module['size']
         found = {address for address in wanted if first <= address < end and module['symbol'] != 'game_ip'}
+        if module['source'] == 'file':          # what the run met at that address may be another piece's: only the file's own entries
+            found = named.get(module['symbol'], set())
+        elif module['source'] == 'first_read' and entries:
+            found |= {address for address in entries[0] if first <= address < end}
         if module['source'] == 'capture':
             found.add(module['entry'])
         if found:
@@ -234,7 +253,8 @@ def sound_program(sound_ram: bytes) -> list[dict]:
     return [{'address': start, 'size': stack - start}]
 
 
-def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), sound_ranges: list[dict] = ()) -> dict:
+def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), files=(), entries=(),
+             sound_ranges: list[dict] = ()) -> dict:
     header, first = identity.header, identity.first_file
     product = header.product or 'saturn'
     return {
@@ -253,6 +273,6 @@ def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), 
                  'track_count': len(identity.geometry['tracks'])},
         'sources': ['src/empty.c'],
         'widescreen': False,
-        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays), 'sound_ranges': list(sound_ranges)},
+        'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries), 'sound_ranges': list(sound_ranges)},
         'bios_name': 'NTSC-U MPR-17933',
     }

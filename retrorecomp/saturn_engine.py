@@ -6,7 +6,7 @@ this repository. A conversion uses a staged copy:
 * exported at the pinned commit with `git archive` (each submodule at the commit the tree records), so local edits in the checkout never
   reach a game;
 * with our patch series applied (`native/saturn_machine/patches`, in order: 01 to 03 and 05 are offered to the engine's author as pull
-  requests and go away once merged, 04 is what only this converter needs);
+  requests and go away once merged, 04 is what only this converter needs, 06 to 09 are corrections found on Power Slave);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
 
@@ -30,7 +30,8 @@ ENGINE_URL = 'https://github.com/mstan/saturnllr.git'
 PATCHES = ROOT / 'native' / 'saturn_machine' / 'patches'
 # (patch file, the folder of the staged tree it applies to). Upstream: 01 saturnllr#10, 02 saturnllr#11, 03 saturnllr#15, 05 sh2-recomp-core#7.
 SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-state.patch', ''), ('04-converter.patch', ''),
-          ('05-sh2-core-word-lanes.patch', 'external/sh2-recomp-core'))
+          ('05-sh2-core-word-lanes.patch', 'external/sh2-recomp-core'), ('06-boot-video-state.patch', ''), ('07-vdp1-list.patch', ''),
+          ('08-scu-bus-wait.patch', ''), ('09-vdp1-late-change.patch', ''))
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))
@@ -61,7 +62,7 @@ ADAPTATIONS = (
         # a learned span cut a module into (`cut`, saturn_title.modules) that the run entered only by a jump: no observed entry (exit 2).
         ("            run(command)\n            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n",
          "            try:\n                run(command)\n            except subprocess.CalledProcessError as error:\n"
-         "                if not (module['source']=='ip' or (module.get('cut') and error.returncode==2)) or module.get('roots'):\n"
+         "                if module['source']!='file' and (not (module['source']=='ip' or (module.get('cut') and error.returncode==2)) or module.get('roots')):\n"
          "                    raise\n"
          "                print('Unentered native image:',symbol,flush=True)\n                continue\n"
          "            cache.write_text(json.dumps({'key':key,'source':digest(output)},indent=2)+'\\n')\n"),
@@ -79,6 +80,11 @@ ADAPTATIONS = (
          "'sound_ranges':data['prepare']['sound_ranges'],"),
         ("    capture_keys=('schema','bios','disc','tracks','frames','engine')\n",
          "    capture_keys=('schema','bios','disc','tracks','frames','engine','sound_ranges')\n"),
+        # A module may be a file of the disc placed in work RAM (saturn_files): its bytes are in the title's `files` folder. One that does
+        # not compile is left out (the adaptation above): the RAM images still cover what the run met there.
+        ("        image=generated/(symbol+'-image.bin') if module['source']=='capture' else sources[module['source']]\n",
+         "        image=generated/(symbol+'-image.bin') if module['source']=='capture' else args.title_root/'files'/(symbol+'.bin')"
+         " if module['source']=='file' else sources[module['source']]\n"),
         # A capture module may be taken from a given field on (`after_field`, 04-converter.patch's --capture-code-image-after): the code a
         # game loads later over an earlier image, or rewrites in place (saturn_title.overlay_modules). Each capture carries its option.
         ("            capture_images.append((path,spec))\n",

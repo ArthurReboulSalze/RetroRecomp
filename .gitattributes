@@ -58,3 +58,7 @@ native/saturn_machine/patches/02-sh2-dma.patch -text
 native/saturn_machine/patches/03-machine-state.patch -text
 native/saturn_machine/patches/04-converter.patch -text
 native/saturn_machine/patches/05-sh2-core-word-lanes.patch -text
+native/saturn_machine/patches/06-boot-video-state.patch -text
+native/saturn_machine/patches/07-vdp1-list.patch -text
+native/saturn_machine/patches/08-scu-bus-wait.patch -text
+native/saturn_machine/patches/09-vdp1-late-change.patch -text

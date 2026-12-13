@@ -1,0 +1,110 @@
+"""Where a Saturn disc's program files run, on authored files: no game byte is in this repository."""
+from __future__ import annotations
+
+import random
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from retrorecomp import saturn, saturn_disc, saturn_files, saturn_title
+from tests.test_saturn_disc import header, write_disc
+
+FUNCTIONS = 16
+
+
+def program(base: int, seed: int, functions: int = FUNCTIONS) -> bytes:
+    """An authored SH-2 file linked at `base`: each function saves pr, calls the next one by absolute address and returns; filler
+    instructions (add #imm,rn) make each file's code its own."""
+    rng = random.Random(seed)
+    sizes = [rng.randrange(4, 24) * 2 for _ in range(functions)]
+    starts, at = [], 0
+    for size in sizes:
+        starts.append(at)
+        at += (2 + size // 2 * 2 // 2 + 8 + 4) * 2
+        at = (at + 3) & ~3
+    out = bytearray(at)
+    for index, start in enumerate(starts):
+        words = [0x4F22] + [0x7000 | rng.randrange(16) << 8 | rng.randrange(256) for _ in range(sizes[index] // 2)]
+        load = start + len(words) * 2
+        tail = load + 14                                                    # load, jsr, nop, lds.l, rts, nop, then the aligned literal
+        literal = (tail + 3) & ~3
+        words += [0xD100 | (literal - ((load + 4) & ~3)) // 4, 0x410B, 0x0009, 0x4F26, 0x000B, 0x0009]
+        code = b''.join(word.to_bytes(2, 'big') for word in words)
+        out[start:start + len(code)] = code
+        out[literal:literal + 4] = (base + starts[(index + 1) % functions]).to_bytes(4, 'big')
+    return bytes(out)
+
+
+def executed(base: int, data: bytes) -> list[list[str]]:
+    return [[f'{base + at:08x}', f'{int.from_bytes(data[at:at + 2], "big"):04x}'] for at in range(0, len(data) & ~1, 2)]
+
+
+class PlacementTests(unittest.TestCase):
+    def test_a_file_never_loaded_is_placed_where_its_own_calls_lead(self):
+        data = program(0x06060000, 1)
+        self.assertEqual(saturn_files.link_base(data)[0], 0x06060000)
+        self.assertIsNone(saturn_files.link_base(random.Random(5).randbytes(0x8000)))      # no program: no address
+        self.assertIsNone(saturn_files.link_base(bytes(0x8000)))
+
+    def test_a_small_piece_needs_a_place_another_file_proved(self):
+        small = program(0x06060000, 2, functions=5)
+        self.assertIsNone(saturn_files.link_base(small))
+        found = saturn_files.find(None, {'BIG': program(0x06060000, 3), 'SMALL': small, 'NOISE': random.Random(6).randbytes(0x4000)})
+        self.assertEqual([(item.name, item.base, item.kind) for item in found], [('BIG', 0x06060000, 'linked'), ('SMALL', 0x06060000, 'linked')])
+
+    def test_a_file_the_run_executed_is_placed_where_it_ran(self):
+        data, other = program(0x06080000, 4), program(0x06080000, 5)
+        evidence = {'ram_words': executed(0x06070000, data)}                # loaded elsewhere than it was linked: what ran decides
+        found = saturn_files.find(evidence, {'A': data, 'B': other})
+        self.assertEqual([(item.name, item.base, item.kind) for item in found], [('A', 0x06070000, 'seen'), ('B', 0x06080000, 'linked')])
+
+    def test_two_pieces_at_one_place_are_both_kept_and_a_partial_copy_is_not(self):
+        one, two = program(0x06060000, 7), program(0x06060000, 8)
+        rows = executed(0x06060000, one) + executed(0x06060000, two)
+        self.assertEqual({item.name for item in saturn_files.place(saturn_files.executed_words({'ram_words': rows}), {'ONE': one, 'TWO': two})},
+                         {'ONE', 'TWO'})
+        half = len(one) // 4 & ~1
+        mixed = one[:half] + random.Random(9).randbytes(len(one) - half)
+        self.assertEqual(saturn_files.place(saturn_files.executed_words({'ram_words': executed(0x06060000, mixed)}), {'ONE': one}), [])
+
+    def test_the_entries_are_the_places_the_program_calls_or_points_to(self):
+        data = program(0x06060000, 10)
+        starts = sorted(address for address in saturn_files.absolute_calls(data))
+        self.assertEqual(saturn_files.entries([(0x06060000, data)])[0], starts)
+        caller = b'\x06\x06\x00\x00' + bytes(12)                              # a table in another file points to its first function
+        only = program(0x06060000, 10)[:0x10] + bytes(0x100)                  # the function alone, its calls cut off
+        self.assertEqual(saturn_files.entries([(0x06004000, caller), (0x06060000, only)])[1], [0x06060000])
+
+
+class TitleTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(prefix='saturn-files-'))
+        self.addCleanup(shutil.rmtree, self.root, ignore_errors=True)
+        self.path = write_disc(self.root, 'disc', header())
+
+    def test_the_tree_is_walked(self):
+        disc = saturn_disc.open_disc(self.path)
+        self.addCleanup(disc.close)
+        files = saturn_files.walk(disc)
+        self.assertIn(saturn_disc.first_file(disc), files)
+        self.assertEqual(len(saturn_files.read(disc, files[0])), files[0].size)
+
+    def test_a_placed_file_is_a_module_before_the_ram_images_with_its_own_entries(self):
+        identity = saturn.read_input(self.path).identity
+        data = program(0x06060000, 11)
+        placement = saturn_files.Placement('DATA/STAGE 1.BIN;1', 0x06060000, data, 'linked', 16)
+        modules = saturn_title.modules(identity, [0x06060010], files=[placement], entries=[[identity.header.first_read_address], [0x06060000]])
+        symbols = [module['symbol'] for module in modules]
+        symbol = saturn_title.file_symbol(placement)
+        self.assertRegex(symbol, r'^file_06060000_data_stage_1_bin_[0-9a-f]{8}$')
+        self.assertLess(symbols.index(symbol), symbols.index('game_high'))
+        by_name = {module['symbol']: module for module in modules}
+        self.assertEqual(by_name[symbol], {'symbol': symbol, 'source': 'file', 'base': 0x06060000, 'size': len(data), 'cut': True,
+                                           'roots': [0x06060000]})
+        self.assertEqual(by_name['game_high']['roots'], [0x06060010])
+        self.assertEqual(by_name['game_first_read']['roots'], [identity.header.first_read_address])
+
+
+if __name__ == '__main__':
+    unittest.main()

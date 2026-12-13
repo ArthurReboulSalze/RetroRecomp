@@ -93,10 +93,13 @@ def host_cmake(host: Path) -> str:
 
 
 def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,
-                roots=(), overlays=(), sound_ranges: list = ()) -> Path:
+                roots=(), overlays=(), files=(), entries=(), sound_ranges: list = ()) -> Path:
     """The title folder of the game (rewritten only where it changes, so the engine's build keeps its receipts)."""
     title = project / 'title'
-    write_if_changed(title / 'title.json', (json.dumps(saturn_title.manifest(identity, roots=roots, overlays=overlays, sound_ranges=sound_ranges), indent=2) + '\n').encode('utf-8'))
+    manifest = saturn_title.manifest(identity, roots=roots, overlays=overlays, files=files, entries=entries, sound_ranges=sound_ranges)
+    for placement in files:
+        write_if_changed(title / 'files' / f'{saturn_title.file_symbol(placement)}.bin', placement.data)
+    write_if_changed(title / 'title.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
     write_if_changed(title / 'CMakeLists.txt', (
         'cmake_minimum_required(VERSION 3.20)\n'
         'project(RetroRecompSaturn LANGUAGES C CXX)\n'
@@ -154,7 +157,7 @@ def _configure_values() -> list[str]:
 
 
 def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest: str, bios: Path, *,
-          profile: str = 'release', roots=(), overlays=(), sound_ranges: list = (), name: str = 'saturn',
+          profile: str = 'release', roots=(), overlays=(), files=(), entries=(), sound_ranges: list = (), name: str = 'saturn',
           emit: Callable[[str], None] = print) -> Path:
     """The game's executable, built by the engine's title build. Returns its path in the build folder."""
     if getattr(sys, 'frozen', False):
@@ -167,7 +170,8 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
     host = stage_host(project, digest, engine, name)
-    title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, sound_ranges=sound_ranges)
+    title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, files=files, entries=entries,
+                        sound_ranges=sound_ranges)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
     llvm = tools_directory() / 'llvm-mingw' / 'bin'
@@ -262,6 +266,15 @@ def executed_ranges(project: Path) -> list[tuple[int, int]]:
     except (OSError, ValueError, KeyError, TypeError):
         return []
     return [(int(first, 16), int(end, 16)) for bank in ('low_wram', 'high_wram') for first, end in table.get(bank, ())]
+
+
+def execution_evidence(project: Path) -> dict | None:
+    """The engine's execution map of the last preparation run (`saturn_files.find`); None before one ran."""
+    try:
+        evidence = json.loads((project / 'build' / 'native-inputs' / 'execution.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return evidence if isinstance(evidence, dict) and 'ram_words' in evidence else None
 
 
 def prepared_sound_ram(project: Path) -> bytes:

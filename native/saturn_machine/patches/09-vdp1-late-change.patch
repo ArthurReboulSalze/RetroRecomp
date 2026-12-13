@@ -1,0 +1,193 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 2e80226..73c6dd7 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -1621,6 +1621,7 @@ static uint64_t board_deadline(const SaturnMachine *machine, uint64_t clocks)
+     earlier_event(&deadline, cd->directory_deadline);
+     if (machine->vdp1.drawing)
+         earlier_event(&deadline, machine->vdp1.draw_clock);
++    earlier_event(&deadline, machine->vdp1.change_deadline);
+     earlier_event(&deadline, scu->timer_deadline);
+     earlier_event(&deadline, scu->dma_deadline);
+ #ifdef SATURNLLR_FUNCTION_CPU
+@@ -2275,6 +2276,7 @@ Sh2StepResult saturn_machine_step(SaturnMachine *machine)
+ }
+ #endif
+ 
++/* One field, up to the moment its sprite picture is settled (vdp1.c, CHANGE_WINDOW). */
+ Sh2StepResult saturn_machine_run_frame(SaturnMachine *machine)
+ {
+     const uint64_t current = machine->frames;
+@@ -2285,12 +2287,12 @@ Sh2StepResult saturn_machine_run_frame(SaturnMachine *machine)
+         return SH2_STEP_UNSUPPORTED;
+     do {
+         result = step_function_machine(machine);
+-    } while (result == SH2_STEP_OK && current == machine->frames);
++    } while (result == SH2_STEP_OK && (current == machine->frames || machine->vdp1.change_deadline));
+     saturn_function_scheduler_leave(attached);
+ #else
+     do {
+         result = saturn_machine_step(machine);
+-    } while (result == SH2_STEP_OK && current == machine->frames);
++    } while (result == SH2_STEP_OK && (current == machine->frames || machine->vdp1.change_deadline));
+ #endif
+     return result;
+ }
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index b8896e5..a24a9ff 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -122,6 +122,8 @@ static void start_draw(SaturnVdp1 *video, uint64_t clocks)
+ #endif
+ }
+ 
++static void swap_buffers(SaturnVdp1 *video, uint64_t clocks);
++
+ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value, uint64_t clocks)
+ {
+     switch (address - VDP1_REGISTERS) {
+@@ -135,6 +137,11 @@ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value,
+             return false; /* Double interlace is outside the current raster modes. */
+         video->frame_control = value & 0x1f;
+         video->manual_request = (value & MANUAL_CHANGE) != 0;
++        if (video->manual_request && (value & REQUEST_CHANGE) && video->change_deadline && clocks < video->change_deadline) {
++            /* Still in time for this field: it takes the change in place of the erase it started with. */
++            video->manual_request = video->erase_after_field = false;
++            swap_buffers(video, clocks);
++        }
+         return true;
+     case 0x04:
+         if ((value & 3) == 3)
+@@ -210,6 +217,23 @@ static bool erase(SaturnVdp1 *video, unsigned buffer)
+ #endif
+ }
+ 
++static void swap_buffers(SaturnVdp1 *video, uint64_t clocks)
++{
++    if (video->profile)
++        ++video->profile->live.vdp1_changes;
++    video->change_deadline = 0;
++    video->draw_buffer ^= 1;
++    video->last_command = video->current_command;
++    video->end_status = (uint16_t)(video->end_status >> 1);
++    video->drawing = false;
++    if (video->plot_trigger == DRAW_ON_CHANGE)
++        start_draw(video, clocks);
++}
++
++/* The chip settles a field at the first horizontal blank after the vertical one ends. A program that asks for the change from its
++   vertical-blank-out interrupt (Power Slave at 20 or 30 frames a second) is still in time for that field. */
++enum { CHANGE_WINDOW = 427 * 4 };
++
+ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+ {
+     const bool manual = (video->frame_control & MANUAL_CHANGE) != 0;
+@@ -224,16 +248,10 @@ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+     /* The buffer being displayed becomes the next drawing buffer on a change. */
+     if (clear && !erase(video, video->draw_buffer ^ 1))
+         return false;
+-    if (change) {
+-        if (video->profile)
+-            ++video->profile->live.vdp1_changes;
+-        video->draw_buffer ^= 1;
+-        video->last_command = video->current_command;
+-        video->end_status = (uint16_t)(video->end_status >> 1);
+-        video->drawing = false;
+-        if (video->plot_trigger == DRAW_ON_CHANGE)
+-            start_draw(video, clocks);
+-    }
++    if (change)
++        swap_buffers(video, clocks);
++    else
++        video->change_deadline = clocks + CHANGE_WINDOW;
+     video->manual_request = false;
+     return true;
+ }
+@@ -924,6 +942,8 @@ static SaturnVdp1Result advance_draw(SaturnVdp1 *video, uint64_t clocks, bool ne
+ 
+ SaturnVdp1Result saturn_vdp1_advance(SaturnVdp1 *video, uint64_t clocks, bool new_field)
+ {
++    if (video->change_deadline && video->change_deadline <= clocks)
++        video->change_deadline = 0;
+     if (!new_field && (!video->drawing || video->draw_clock > clocks))
+         return SATURN_VDP1_IDLE;
+     const uint64_t start = saturn_profile_exact_begin(video->profile);
+diff --git a/engine/vdp1.h b/engine/vdp1.h
+index b98a316..04e1062 100644
+--- a/engine/vdp1.h
++++ b/engine/vdp1.h
+@@ -33,6 +33,7 @@ typedef struct {
+     uint16_t erase_data, erase_upper_left, erase_lower_right;
+     uint16_t end_status, last_command, current_command;
+     uint64_t draw_clock;
++    uint64_t change_deadline;      /* Until then a manual change still counts for the field that just began; 0 when closed. */
+     uint32_t return_command;
+     unsigned draw_buffer;
+     int wide_native_width;
+diff --git a/tests/board.c b/tests/board.c
+index 72be4c6..4bc164c 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -619,6 +619,53 @@ static int test_state_load_failure(void)
+     return 0;
+ }
+ 
++static int test_vdp1_list_goes_on(void)
++{
++    /* A list that runs on into words the chip cannot draw (a prohibited texture format, command codes 12 and 7, a call inside a call)
++       reaches its end all the same, and a scaled sprite whose second corner is left of the first is drawn mirrored. */
++    static SaturnVdp1 video;
++    uint32_t value;
++    saturn_vdp1_power_on(&video);
++    CHECK(saturn_vdp1_write(&video, 0x05c00000, 2, 0x0009, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05c00014, 4, 0x013f00df, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05c00024, 4, 0x003f8000, 0)); /* Format 7. */
++    CHECK(saturn_vdp1_write(&video, 0x05c0002a, 2, 0x0101, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05c00040, 2, 0x000c, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05c00060, 4, 0x60000010, 0)); /* Call 0x80, which calls 0xa0. */
++    CHECK(saturn_vdp1_write(&video, 0x05c00080, 4, 0x60000014, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05c000a0, 2, 0x0001, 0));     /* Two dots by one, from x = 9 back to x = 2. */
++    CHECK(saturn_vdp1_write(&video, 0x05c000a4, 2, 0x00e8, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05c000a8, 4, 0x00400101, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05c000ac, 4, 0x00090003, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05c000b4, 4, 0x00020003, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05c000c0, 2, 0x8000, 0));
++    for (unsigned dot = 0; dot < 8; ++dot)
++        CHECK(saturn_vdp1_write(&video, 0x05c00200 + dot * 2, 2, 0x8001 + dot, 0));
++    CHECK(saturn_vdp1_write(&video, 0x05d00004, 2, 1, 0));
++    CHECK(saturn_vdp1_advance(&video, 4096, false) == SATURN_VDP1_DRAW_END);
++    for (unsigned dot = 0; dot < 8; ++dot)
++        CHECK(saturn_vdp1_read(&video, 0x05c80000 + (3 * 512 + 9 - dot) * 2, 2, &value) && value == 0x8001 + dot);
++    return 0;
++}
++
++static int test_vdp1_late_change(void)
++{
++    /* A change asked for just after the field began still counts for it, in place of the erase it began with; a later one waits. */
++    static SaturnVdp1 video;
++    saturn_vdp1_power_on(&video);
++    const unsigned first = video.draw_buffer;
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 2, 0));
++    CHECK(saturn_vdp1_advance(&video, 10000, true) == SATURN_VDP1_IDLE && video.change_deadline);
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 10100));
++    CHECK(video.draw_buffer != first && !video.change_deadline && !video.erase_after_field);
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 2, 11000));
++    CHECK(saturn_vdp1_advance(&video, 20000, true) == SATURN_VDP1_IDLE);
++    CHECK(saturn_vdp1_advance(&video, 25000, false) == SATURN_VDP1_IDLE && !video.change_deadline);
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 25000) && video.draw_buffer != first);
++    CHECK(saturn_vdp1_advance(&video, 30000, true) == SATURN_VDP1_IDLE && video.draw_buffer == first);
++    return 0;
++}
++
+ int main(void)
+ {
+     SaturnScu scu;
+@@ -863,6 +910,8 @@ int main(void)
+     CHECK(offscreen[below] == 0xfc && offscreen[below + 1] == 0);
+     CHECK(test_wide_projected_quad() == 0);
+     CHECK(test_indirect_count() == 0);
++    CHECK(test_vdp1_list_goes_on() == 0);
++    CHECK(test_vdp1_late_change() == 0);
+ 
+     saturn_vdp2_power_on(&video);
+     CHECK(saturn_vdp2_write(&video, 0x05f80000, 2, 0x8000));

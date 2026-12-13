@@ -1,0 +1,36 @@
+diff --git a/engine/machine.c b/engine/machine.c
+index 5c75181..5af5972 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -1027,6 +1027,23 @@ static void reset_cpu(SaturnCpu *cpu, bool slave, uint64_t clocks)
+     cpu->stats.elapsed_clocks = cpu->frt.cycles = clocks;
+ }
+ 
++#ifdef SATURNLLR_DIRECT_BOOT
++/* The VDP2 registers as the firmware leaves them when it starts the disc's program: its license screen is still on display (recorded
++   at that moment on MPR-17933). A game may count on it: Power Slave fades that screen out before it writes any of these, and waits for
++   the end of the vertical blank, which never comes while the display is off. Registers not listed are zero. */
++static void leave_firmware_video(SaturnVdp2 *video)
++{
++    static const struct { uint16_t offset, value; } registers[] = {
++        {0x000, 0x8000}, {0x010, 0x0f44}, {0x012, 0xffff}, {0x014, 0xffff}, {0x016, 0xffff}, {0x018, 0xffff}, {0x01a, 0xffff},
++        {0x01c, 0xffff}, {0x01e, 0xffff}, {0x020, 0x0001}, {0x030, 0x8000}, {0x040, 0x0303}, {0x042, 0x0303}, {0x078, 0x0001},
++        {0x07c, 0x0001}, {0x088, 0x0001}, {0x08c, 0x0001}, {0x0ae, 0x4000}, {0x0e0, 0x0020}, {0x0f8, 0x0007}, {0x110, 0x0001},
++        {0x114, 0x0200}, {0x116, 0x0200}, {0x118, 0x0200}
++    };
++    for (size_t i = 0; i < sizeof(registers) / sizeof(*registers); ++i)
++        saturn_vdp2_write(video, UINT32_C(0x05f80000) + registers[i].offset, 2, registers[i].value);
++}
++#endif
++
+ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+ {
+     saturn_profile_reset(machine->profile);
+@@ -1106,6 +1123,7 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+                 memcpy(machine->backup + i * (sizeof(format) - 1), format, sizeof(format) - 1);
+             machine->backup_initialized = true;
+         }
++        leave_firmware_video(&machine->vdp2);
+         machine->scu.irq_mask = UINT32_MAX;
+         machine->scu.sdram_select = 1;
+         /* The RAM vector table uses the numbers supplied by the SCU. The
