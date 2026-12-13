@@ -4,6 +4,7 @@ import importlib.util
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from retrorecomp import route_verdict, s32x, s32x_build, s32x_conversion, s32x_patch, s32x_sh2
 from retrorecomp.core import ConversionError
@@ -104,6 +105,27 @@ class CartridgeTests(unittest.TestCase):
         data = tool().cartridge()
         self.assertTrue(s32x.is_32x(data))
         self.assertEqual(s32x.module_header(data).entries(), tool().PROGRAMS)
+
+
+class PlanTests(unittest.TestCase):
+    def test_the_routes_of_each_level_are_all_different_and_the_random_one_is_this_dumps(self):
+        rom = SimpleNamespace(sha256='ab' * 32, data=tool().cartridge())
+        with tempfile.TemporaryDirectory() as folder:
+            def plan(level, of=rom):
+                return [(name, frames, script and script.read_text(encoding='ascii')) for name, frames, script in s32x_conversion.plan_of(of, level, 3600, Path(folder))]
+            quick, standard, extended = plan('quick'), plan('standard'), plan('extended')
+            self.assertEqual([row[:2] for row in standard], [('demo', 3600), ('play', 3600), ('random', 3600)])
+            self.assertEqual((quick, standard[0][2]), (standard[:2], None))
+            self.assertEqual([row[:2] for row in extended], [('demo', 12000), ('play', 3600), ('random', 3600), ('long-1', 18000)])
+            self.assertEqual((standard, len({row[2] for row in extended})), (plan('standard'), 4))
+            self.assertNotEqual(standard[2], plan('standard', SimpleNamespace(sha256='cd' * 32, data=rom.data))[2])
+
+    def test_the_way_through_the_menus_is_a_script_the_game_reads(self):
+        for frames in (600, 1200, 3600):
+            rows = [tuple(map(int, line.split())) for line in s32x_conversion.menu_route(frames).splitlines()]
+            self.assertEqual(rows, sorted(set(rows)))                       # one line a frame, in order, inside the route
+            self.assertEqual(len({row[0] for row in rows}), len(rows))
+            self.assertTrue(rows[0] == (300, 128, 0) and rows[-1][0] < frames and all(0 <= row[1] < 0x800 for row in rows))
 
 
 class LivenessTests(unittest.TestCase):
