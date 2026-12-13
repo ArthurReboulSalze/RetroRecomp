@@ -16,8 +16,8 @@ What each machine reads, and the formats Retro-Recomp knows by name and does not
 ## Added aliases and readers
 
 `.swc` (SNES, same 512-byte header as `.smc`; loose files, not inside a ZIP), `.lzh` (Amiga, same as `.lha`), `.di1`/`.di2` (MSX2+), a Nintendo 64 cartridge in a ZIP
-(read in memory: nothing is written when it is recognised; its conversion writes the image into the data folder and removes it at the end; same game as the loose file), raw Sega Saturn `.bin`/`.img`/`.ccd` and Mega-CD
-`.bin`/`.img` (recognised by the first sector, developer-only machines). PC Engine CD raw `.bin` is not added.
+(read in memory: nothing is written when it is recognised; its conversion writes the image into the data folder and removes it at the end; same game as the loose file), raw Mega-CD `.bin`/`.img` and, for developers
+only, raw Sega Saturn `.bin`/`.img`/`.ccd` (recognised by the first sector). PC Engine CD raw `.bin` is not added.
 
 ## Formats not read
 

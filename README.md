@@ -140,7 +140,7 @@ Only the controllers travel between the PCs. [How to host and join](docs/MULTIPL
 
 32 machines are statically recompiled. Five more are supported on an emulator core inside the game, with native code for their main CPU (the asterisk),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
-New in 1.15.0: the Philips CD-i and Sega's System 16, 18, 24, 32, X Board and Y Board ([what each version brought](docs/RELEASE_NOTES.md)).
+New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards ([what each version brought](docs/RELEASE_NOTES.md)).
 The lines not marked « supported » are still to come, and no installation offers them ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->

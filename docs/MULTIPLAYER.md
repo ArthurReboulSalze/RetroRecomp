@@ -141,7 +141,7 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
 
 ## Online games
 
-The online list is for finding a game with people you do not know. It is not open yet: it opens with 1.15.0.
+The online list is for finding a game with people you do not know. It opened with 1.15.0.
 
 - **Internet only.** In Local, the Online games cell is greyed (players nearby use **Nearby**), and a Local room is never
   listed, whatever its card says.

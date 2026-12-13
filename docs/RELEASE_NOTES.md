@@ -1,4 +1,4 @@
-# RetroRecomp v1.15.0 — Seven new machines, a new window, saves with pictures, and games that convert again without their ROM
+# RetroRecomp v1.15.0 — Eleven new machines, a new window, saves with pictures, and games that convert again without their ROM
 
 **Convert your games again, once.** Every game, whatever the machine, is converted again in full, one time. On most machines the converter takes the
 original back from the game itself, so you don't have to look for it ([the list](#convert-a-game-again-without-its-original)). Your saves, settings and
@@ -6,25 +6,41 @@ covers stay where they are.
 
 **You had the beta?** Install this version over it. The games you made with the beta are converted again too, and their saves are kept.
 
-### Seven new machines, each with multiplayer
+### Eleven new machines, each with multiplayer
 
-- **Philips CD-i** ([CDI.md](CDI.md)): discs as a CHD, or a CUE sheet with its BIN files, with your own player ROM (CD-i 220 F2 or CD-i 200). The disc is
-  compressed inside the game. Not converted: discs that need the Digital Video cartridge, CD-i Ready, Video CD and plain ISO dumps.
-- **Mega-CD / Sega CD** ([MEGACD.md](MEGACD.md)): discs of every zone as a CHD, a CUE sheet with its BIN files, or an ISO, with your own BIOS of the disc's zone,
-  never supplied; a Japanese disc needs a Mega-CD 2 BIOS (2.00 or later). The disc is held inside the game. Not converted: the RAM cartridge, CD+G, the mouse,
-  a Mega Drive cartridge with a disc, 32X discs and changing discs. A part of a game the conversion did not reach runs on the counted interpreter until you
-  convert it again.
+<!-- PENDING spec/s32x-flip: the 32X counts among the eleven and has its line below. Once its exit is merged, only this comment goes. -->
+- **Philips CD-i** ([CDI.md](CDI.md)): discs as a CHD, or a CUE sheet with its BIN files, with your own player ROM (CD-i 220 F2 or CD-i 200). Not converted:
+  discs that need the Digital Video cartridge, CD-i Ready, Video CD and plain ISO dumps.
+- **Mega-CD / Sega CD** ([MEGACD.md](MEGACD.md)): discs of every zone as a CHD, a CUE sheet with its BIN files, or an ISO, with your own BIOS of the disc's zone. A
+  Japanese disc needs a Mega-CD 2 BIOS (2.00 or later). Not converted: games that change discs, 32X discs, the RAM cartridge, CD+G and the mouse.
+- **Sega 32X** ([SEGA_32X.md](SEGA_32X.md)): cartridges (`.32x`, or a ZIP holding one), with no BIOS to find. Sixteen were converted so far. Not converted: 32X discs
+  and After Burner's analogue stick.
 - **Sega System 16 and System 18** ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md)): 119 romsets of the System 16A, 16B and 18, encrypted ones included. Laser Ghost takes
   up to three guns.
-- **Sega System 24** ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)): 26 romsets, the floppy-disk games included (Hot Rod, Bonanza Bros., Gain Ground).
-- **Sega System 32** ([SYSTEM32.md](SYSTEM32.md)): the single-board games, on a NEC V60 translated to native code. Not converted: Air Rescue, F1 Exhaust Note
-  and the Multi 32 games.
-- **Sega X Board** ([SEGA_XBOARD.md](SEGA_XBOARD.md)): 23 romsets, among them After Burner II, Super Monaco GP, Thunder Blade and Line of Fire.
+- **Sega System 24** ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)): 24 romsets, the floppy-disk games included (Hot Rod, Bonanza Bros., Gain Ground). Not converted: the two
+  mahjong games.
+- **Sega System 32** ([SYSTEM32.md](SYSTEM32.md)): the single-board games, on a NEC V60 translated to native code. Not converted: Rad Rally, Air Rescue, F1 Exhaust
+  Note and the Multi 32 games.
+- **Sega X Board** ([SEGA_XBOARD.md](SEGA_XBOARD.md)): 22 romsets, among them After Burner II, Super Monaco GP, Thunder Blade and Line of Fire. Not converted: Last
+  Survivor.
 - **Sega Y Board** ([SEGA_YBOARD.md](SEGA_YBOARD.md)): 20 romsets, among them Power Drift, Galaxy Force 2, G-LOC and Rail Chase.
-- **What you need:** MAME romset ZIPs for the boards (FBNeo's too on most of them), no firmware. An encrypted board needs its key file, which is
-  part of the romset.
-- **What was checked:** the maintainer played a few games of each machine and accepted it. The boards were compared with MAME 0.289, an emulator, never
-  with a real board. Their matches ran on one PC only, not yet between two PCs. Each page says what is left out.
+- **Konami 68000 boards** ([KONAMI.md](KONAMI.md)): 68 romsets, among them Teenage Mutant Ninja Turtles, Turtles in Time, Sunset Riders, X-Men and Run and Gun. Not
+  converted: the six-player X-Men.
+- **Konami GX400** ([KONAMI_GX400.md](KONAMI_GX400.md)): 19 romsets, among them Salamander, Nemesis, Gradius, TwinBee and Konami GT. Not converted: the Bubble System
+  games.
+
+What to know about them:
+
+- **What you need for the boards:** recent MAME romset ZIPs (FBNeo's too on most of them), no firmware. The key file of an encrypted
+  board and the EEPROM file of six Konami games (Sunset Riders, X-Men...) are part of the romset.
+- **The disc is inside the game,** compressed, on the CD-i and the Mega-CD.
+- **Native code:** a part of a game that the conversion did not reach runs on the counted interpreter. On some Mega-CD discs that is most of
+  the game at first: convert it again after you played, and it learns from your session. On the 32X, a longer scan level reaches further, and a slow PC may not hold full
+  speed.
+- **Multiplayer:** two to four players on most of them, and turns for the one-player games. On the CD-i, everyone moves the same pointer. Only automatic matches were run
+  so far: between two PCs for the Mega-CD and the 32X, on one PC for the others. Tell us how yours go.
+- **What was checked:** the maintainer played a few games of each machine, only one on the System 32, and accepted it. The comparisons were made with emulators (MAME
+  0.289 above all), never with a real machine. Each page says what is left out.
 
 ### A new window
 
@@ -80,7 +96,8 @@ converted on Windows; on a game converted on Linux it has not been tried yet.
 - **Real light guns** that point like a mouse, with the white border a camera gun needs. Two guns aim separately.
 - **Aim with a PlayStation pad:** its gyro or its touchpad aims a gun and moves the mouse of the computers and the CD-i.
 - **More PlayStation gun games:** 87 editions known instead of 41, among them Die Hard Trilogy 2 with its gun in port 2. Most of the new ones were not tried on a disc.
-- The arcade gun games start calibrated, and a turn of the mouse wheel reloads.
+- **Arcade guns:** Alien3, Laser Ghost and Line of Fire start with their guns already set.
+- A turn of the mouse wheel reloads a gun, on every machine.
 - **No more flash at each shot:** the white or black flash is hidden. One option brings it back, for a real gun on a tube television.
 - **PlayStation light guns** now hit their target with the graphics card too. Before, no shot counted.
 
@@ -101,12 +118,13 @@ converted on Windows; on a game converted on Linux it has not been tried yet.
 - **Nintendo 64:** the C buttons, L and R reach the game again (they had not since 1.7.6). CPU speed ×2 or ×4 as an option. PAL games that time themselves keep the right time.
 - **Neo Geo:** Street Hoop and Blazing Star keep their sound in enhanced mode. The Test button opens the system menu.
 - **Mega Drive:** NBA Jam and the other cartridges of its kind save again. Rolling Thunder 2 shows its status bar.
+- **Sharp X68000:** the right flippers of Pinball Pinball have a key, and « / », « . », « - » and « ' » can be typed on a French keyboard.
 - **CPS-1:** Forgotten Worlds, Pang! 3 and the CPS Changer cartridges convert, as experimental games that nobody has played yet.
 - **Smaller games:** NES games are two to five times smaller (four measured), and Super Nintendo ones shrink too. That is popcar2's work again, on three machines.
 
 ### Formats
 
-- A disc kept as a ZIP with its CUE and BIN files, for the PlayStation, the PC Engine CD and the CD-i.
+- A disc kept as a ZIP with its CUE and BIN files, for the PlayStation, the PC Engine CD, the Mega-CD and the CD-i.
 - `.m3u` playlists for the PlayStation, `.szx` and `.tzx` for the ZX Spectrum, a Nintendo 64 cartridge in a ZIP, `.swc`, `.lzh`, `.di1` and `.di2`.
 - A format we don't read is now named with the reason, in your language ([FORMATS.md](FORMATS.md)).
 
@@ -116,7 +134,8 @@ Thank you for the reports: more than 130 of them were about faults this version 
 
 - **Master System and Game Gear:** 22 good games were refused as frozen.
 - **Amiga:** 40 archives were refused by mistake, and two more packers are read.
-- **Amiga:** about thirty games that stopped on a black picture or at the quick-state check now convert.
+- **Amiga:** 28 games that stopped on a black picture or at the quick-state check get past it. Thirteen were converted from start to end; the others were only checked
+  without building the game. Street Rod 2 and Leisure Suit Larry 5 still fail.
 - **PC Engine CD:** nine discs stopped because our drive refused what they asked. Two were checked again; the others share the cause.
 - **Amstrad CPC:** start programs that were not found.
 - **Nintendo 64:** Banjo-Kazooie, Blast Corps, Donkey Kong 64 and Wetrix convert.

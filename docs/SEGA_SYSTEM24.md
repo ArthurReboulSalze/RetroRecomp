@@ -9,7 +9,7 @@ Sources and licences: [sega-system24.md](../licenses/sega-system24.md).
 
 ## 1. Scope
 
-The romsets of MAME's `segas24.cpp`: 26 sets of 27 (`sspirtfc` does not work in MAME). Their media:
+The romsets of MAME's `segas24.cpp`: 26 sets of 27 (`sspirtfc` does not work in MAME), of which 24 convert: the two mahjong games are refused, their panel is not done. Their media:
 
 | Medium | Sets |
 |---|---|

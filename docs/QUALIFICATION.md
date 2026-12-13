@@ -1893,6 +1893,13 @@ Known limits: routes saw the first minutes, not a level won; the drive was compa
 | 12 and 13 December 2026 | Sega X Board | After Burner II, Super Monaco GP, the files delivered in `Export\Games\Sega X Board` on 7 December | Arthur: « c'est le oui final de la G14 » (all found perfect; Super Monaco GP on triggers or buttons) | A play impression, not a measure. |
 | 12 and 13 December 2026 | Sega Y Board | Power Drift, Galaxy Force 2, the files delivered in `Export\Games\Sega Y Board` on 7 December | Arthur: « c'est le oui final de la G14 » (all found perfect, one remark: Galaxy Force 2 slower on the D-pad than on the stick, answered the same day) | A play impression, not a measure. |
 
+### Owner acceptance: the Sega System 16 and the Sega System 18 (13 December 2026)
+
+| Date | Console | Games tried | Verdict | Notes |
+|---|---|---|---|---|
+| 12 and 13 December 2026 | Sega System 16 | Aurail, Wonder Boy III - Monster Lair, Golden Axe | Arthur: « tout est parfait », « c'est le oui final de la G14 » | A play impression, not a measure: no claim of hardware fidelity, of gameplay beyond the games tried, or of latency. |
+| 12 and 13 December 2026 | Sega System 18 | Shadow Dancer, Michael Jackson's Moonwalker, D. D. Crew | Arthur: « tout est parfait », « c'est le oui final de la G14 » | A play impression, not a measure. |
+
 ### Owner acceptance: the Mega-CD (13 December 2026)
 
 | Date | Console | Games tried | Verdict | Notes |

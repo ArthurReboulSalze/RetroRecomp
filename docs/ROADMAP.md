@@ -12,8 +12,7 @@ fallback stays counted and shown wherever it is used.
 ## Where things stand
 
 Release 1.11.0 reached the goals set for that stage of the project: 26 machines supported, each with multiplayer (the
-ScummVM adventures stay a category of their own). Release 1.15.0 adds seven: the Philips CD-i and Sega's System 16, 18, 24, 32, X Board and
-Y Board. The others on their way are in [Next machines](#next-machines-order-of-1-december-2026).
+ScummVM adventures stay a category of their own). Release 1.15.0 adds eleven: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards. The others on their way are in [Next machines](#next-machines-order-of-1-december-2026).
 
 | Machine | Status | Next step |
 | --- | --- | --- |
@@ -220,9 +219,8 @@ This list states intentions, not dates or compatibility promises. Earlier delive
 
 The owner chose this order on 1 December 2026, after a feasibility study of each machine. Each one follows the same
 playbook ([NEW_MACHINE.md](NEW_MACHINE.md)): its study approved first, then an experimental profile, the qualification
-list, multiplayer and an optimisation pass. Work on eight of the nine lines started in December 2026, side by side. **Four
-of them are done and come with 1.15.0.** The others marked « in progress » convert games for development or run their first tests, but no
-installation offers them, and no date is promised.
+list, multiplayer and an optimisation pass. Work on eight of the nine lines started in December 2026, side by side. **Seven
+of them are done and come with 1.15.0.** The Saturn and the Commodore 64 are still to come: no installation offers them, and no date is promised.
 The difficulty runs from 2 (known processors, only the hardware around them is new) to 5 (a new processor and very heavy
 hardware).
 
