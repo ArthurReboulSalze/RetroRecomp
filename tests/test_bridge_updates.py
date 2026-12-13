@@ -2,6 +2,7 @@
 base, downloading the converter and closing meanwhile. No request: every network call is replaced."""
 from __future__ import annotations
 
+import re
 import threading
 import time
 import unittest
@@ -10,7 +11,7 @@ from unittest.mock import Mock, patch
 
 from retrorecomp import online, updater
 from retrorecomp.gui_common import UPDATE_CHECK_EVERY
-from retrorecomp.i18n import tr
+from retrorecomp.i18n import LANGUAGES, tr
 from tests.bridge_host import bridge
 
 UPDATE = updater.Update('9.9.9', 'https://example.invalid/x.exe', 'https://example.invalid/page', 'a' * 64, 12, notes='notes')
@@ -112,6 +113,60 @@ class Download(unittest.TestCase):
         self.assertFalse(answer['started'])
         self.assertIn('refused', answer['error'])
         discard.assert_called_once()
+
+
+class Closing(unittest.TestCase):
+    def closing(self, **attributes):
+        return host(**{'music': None, 'music_stop': threading.Event(), 'firmware_cancel': threading.Event(),
+                       'clock_generation': 0, **attributes})
+
+    def test_closing_waits_for_the_update_to_remove_what_it_downloaded(self):
+        owner, removed = self.closing(update_found=UPDATE), threading.Event()
+        started = threading.Event()
+
+        def prepare(update, program, stopped):
+            started.set()
+            owner.stop_update.wait(30)
+            time.sleep(0.2)                       # the step it was at
+            return Path('job'), 'token'
+        with patch('retrorecomp.ui_bridge_extras.sys.frozen', True, create=True), \
+                patch('retrorecomp.updater.prepare_update', side_effect=prepare), \
+                patch('retrorecomp.updater.discard_update', side_effect=lambda *_: removed.set()), \
+                patch('retrorecomp.updater.start_update_helper') as start:
+            worker = threading.Thread(target=owner.op_update_download, daemon=True)
+            worker.start()
+            self.assertTrue(started.wait(30))
+            owner.extras_close()
+            self.assertTrue(removed.is_set(), 'the process would have ended with the download still on the disk')
+            worker.join(30)
+        start.assert_not_called()
+
+    def test_a_worker_that_does_not_answer_holds_the_converter_a_bounded_time(self):
+        with patch('retrorecomp.ui_bridge_extras.UPDATE_STOP_WAIT', 0.2):
+            began = time.monotonic()
+            self.closing(updating=True).extras_close()
+        self.assertLess(time.monotonic() - began, 5)
+
+
+class Words(unittest.TestCase):
+    def test_every_language_names_what_is_new(self):
+        for code in LANGUAGES:
+            software, base = tr('update_news_software', code, version='1.5.5'), tr('update_news_base', code, version='414')
+            self.assertIn('1.5.5', software, code)
+            self.assertIn('414', base, code)
+            self.assertNotEqual(software.replace('1.5.5', ''), base.replace('414', ''), code)
+
+    def test_the_tips_and_the_pause_words_exist_in_the_eight_languages(self):
+        view = (Path(__file__).resolve().parents[1] / 'gui/src/view.rs').read_text(encoding='utf-8')
+        tips = int(re.search(r'DAILY_TIPS: usize = (\d+);', view).group(1))
+        keys = [f'daily_tip_{number}' for number in range(1, tips + 1)]
+        for code in LANGUAGES:
+            for key in keys:
+                self.assertNotEqual(tr(key, code), key, (code, key))
+                self.assertLessEqual(len(tr(key, code)), 130, (code, key))        # short: a few lines at the panel's width
+            for key in ('daily_tip_next', 'pause_word', 'resume_word', 'paused_word', 'pausing_word', 'tip_pause', 'tip_resume',
+                        'paused_log', 'resumed_log'):
+                self.assertNotEqual(tr(key, code), key, (code, key))
 
 
 if __name__ == '__main__':
