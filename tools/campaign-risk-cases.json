@@ -15,6 +15,13 @@
       {"title": "Laser Ghost", "set": "lghost", "category": "light-guns", "reason": "Three light guns whose adjustment the save keeps and a first start sets", "source": "docs/SEGA_SYSTEM16.md"},
       {"title": "Shadow Dancer", "set": "shdancer", "category": "plain-5873", "reason": "An unencrypted set of the 171-5873 ROM board with the Mega Drive video chip beside the tiles", "source": "docs/SEGA_SYSTEM16.md"}
     ],
+    "cdi": [
+      {"title": "Hotel Mario", "category": "regression-baseline", "reason": "The owner's play test (G14); its title menu reads the pointer's travel, which the pad's directions must answer", "source": "docs/CDI.md"},
+      {"title": "Zelda's Adventure", "category": "long-load", "reason": "Code loaded all along the game and a name page that only an opening of presses passes; a timer defect of the pinned engine once froze it", "source": "docs/CDI.md"},
+      {"title": "Link - The Faces of Evil", "category": "real-time-code", "reason": "The most code left to the interpreter on a route it was not made from (code held in real-time sectors); a press during a film once froze it", "source": "docs/CDI.md"},
+      {"title": "burncycle", "category": "cue-film", "reason": "The one CUE sheet of the panel and the largest disc: full-screen film with sound", "source": "docs/CDI.md"},
+      {"title": "Pinball", "category": "largest-program", "reason": "The only program above 20 MB; its balls launch only on a held button", "source": "docs/CDI.md"}
+    ],
     "sms": [
       {"title": "Alex Kidd in Miracle World", "category": "regression-baseline", "reason": "Part of the documented local regression set (strict native checks without fallback); the control case", "source": "docs/COMPATIBILITY.md"},
       {"title": "Operation Wolf", "category": "light-phaser", "reason": "Light Phaser gun title with its pad kept on player 2; peripheral badge and gun scenarios", "source": "docs/LIGHT_PHASER.md"},

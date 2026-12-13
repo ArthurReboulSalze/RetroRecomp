@@ -33,7 +33,7 @@ retrorecomp/pce_rom.py retrorecomp/pce_conversion.py retrorecomp/route_start.py 
 retrorecomp/disc_pack.py retrorecomp/disc_encoder.py native/disc_pack_sector.c native/disc_pack_sound.c native/disc_pack_encoder/disc_pack_encoder.c tests/test_disc_encoder.py native/disc_pack.c native/disc_pack.h native/disc_pack_checks.c tests/test_disc_pack.py tools/disc_pack_selftest.py
 retrorecomp/cdi.py retrorecomp/cdi_conversion.py retrorecomp/cdi_disc.py retrorecomp/cdi_rom.py retrorecomp/systems/philips_cdi.py tests/test_cdi_disc.py docs/CDI.md
 retrorecomp/cdi_engine.py tests/test_cdi_engine.py licenses/cdipc.md native/cdi_machine/cdi_access.inc native/cdi_machine/cdi_disc.c native/cdi_machine/cdi_dvc_absent.c native/cdi_machine/cdi_machine.c native/cdi_machine/cdi_machine.h
-retrorecomp/cdi_translate.py tools/cdi_translate_selftest.py tests/test_cdi_translate.py native/cdi_machine/cdi_regions.h native/cdi_machine/cdi_regions.inc
+retrorecomp/cdi_translate.py tools/cdi_translate_selftest.py tools/cdi_vector_selftest.py tests/test_cdi_translate.py native/cdi_machine/cdi_regions.h native/cdi_machine/cdi_regions.inc
 native/cdi_machine/cdi_regions_check.inc native/cdi_translate_checks.inc licenses/m68k-recomp-core-scc68070.md
 retrorecomp/cdi_codegen.py tests/test_cdi_codegen.py native/cdi_machine/cdi_steps.c native/cdi_machine/cdi_steps.h retrorecomp/cdi_build.py retrorecomp/cdi_static.py
 native/cdi_machine/cdi_game.c native/cdi_machine/cdi_host.h native/hostkit/adapters/rrhk_cdi.c tests/test_cdi_conversion.py
