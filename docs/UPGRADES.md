@@ -1027,7 +1027,7 @@ The machine (`konami`, in development, for developers only) gains a tenth board 
 ## Covers: readable titles, and a title typed when the search misses (next release)
 
 Two host modules change, `artwork.py` and `cover_sources.py`: the saved cover's record and the ScreenScraper answer carry the game's name
-(a text field, never used to build a game). Their stamps move with the next release, which moves every host stamp anyway;
+(a text field, never used to build a game). Their host stamps move, as every machine's do in this release;
 no game's code, runtime or data changes, and an export made before is not affected. The new module `game_titles.py` is in no stamp (interface module). See [BOXART.md](BOXART.md#readable-titles-and-a-title-typed-when-the-search-misses).
 
 ## CPS-1 and CPS-2: a patched set is named after the set it now is (next release)
