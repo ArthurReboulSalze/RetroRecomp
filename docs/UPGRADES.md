@@ -642,6 +642,14 @@ late player's game refused the host's state. The Mega Drive now gives the kit's 
   (in development) takes the same files and drops the image (`s32x_patch.py`: its image would lack the SH-2), so its stamps move
   with no change of behaviour. The Mega-CD has its own adapter and does not move. The quick-state format and key do not change.
 
+## Atari ST: an add-on data disk says what it is (next release)
+
+"Populous - The Promised Lands" (an Amiga and ST dual format add-on) reaches the desktop and starts nothing: its first track is ten
+256-byte sectors without boot code, and its root holds only data (`LAND*`, `SPRITES*.DAT`, pictures). The report used to say "no readable DOS
+root directory (no boot sector)"; it now says `desktop_autostart.data_disk` with the files and that the game's own disk must start first
+(put it before the add-on in the same zip or folder). Report text only, no change to the running game; but `atarist_disk.py` and
+`atarist_conversion.py` are in the Atari ST's stamp group, so its game stamp moves (it moves already with the change below).
+
 ## Atari ST: a snapshot that can leave its process (next release)
 
 A player let in to a running match loads the host's state in another process. Two things in the ST's snapshot belonged to the process that

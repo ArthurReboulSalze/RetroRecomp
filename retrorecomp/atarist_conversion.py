@@ -847,6 +847,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
             'tos_note': hint,
             'desktop_autostart': {'program': autostart, 'candidate': candidate_program, 'candidates': desktop['candidates'],
                                   'rule': desktop['rule'], 'reason': autostart_reason,
+                                  **({'data_disk': True, 'files': desktop['files']} if desktop.get('data_disk') else {}),
                                   'mechanism': 'the TOS\'s own autostart line (#Z) in a desktop file Hatari serves in memory; the disk '
                                                'image is not changed' if autostart else None},
             'embedded_rom': True, 'static_sdl': True, 'no_external_firmware_required_after_export': True,

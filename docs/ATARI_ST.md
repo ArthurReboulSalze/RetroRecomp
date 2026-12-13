@@ -264,7 +264,11 @@ gameplay validation of any game, and it changes no gate.
   several programs that no rule of section 2 picks (two language versions, a game and its music player, two games on one disk), or
   holds none at its root, the game starts at the GEM desktop and the player opens the program with the mouse (Ctrl+Alt+M captures it,
   as on any desktop game; a double click on drive A, then on the program). The report (`desktop_autostart.reason` and `candidates`)
-  names the programs and says that no rule picked one. Which disk-1 programs a game needs is not read from the program: only the names
+  names the programs and says that no rule picked one. A disk that is only data (an add-on such as "Populous - The Promised Lands", an Amiga and
+  ST dual format disk: 256-byte sectors on its first track, no boot code, a root of `LAND*`, `SPRITES*.DAT` and pictures, no program) is
+  recognised as such: `desktop_autostart.data_disk` is true, `files` lists the root, and the reason says that the game's own disk must start
+  first (put it before the add-on in the same zip or folder); the add-on alone reaches the desktop and nothing starts, which is its nature.
+  Which disk-1 programs a game needs is not read from the program: only the names
   of the root are. The root is read where the TOS reads it, after two FATs whatever the BPB declares (1.7.4: Battle Probe, Pharaoh III and Trailblazer declare
   one, and looked empty before). In the library tried (275 ZIPs; the twelve of the census of 12 November 2026 were each booted for the first time on 13 November,
   headless, on EmuTOS and on TOS 1.04) the games that stop at the desktop are: Backgammon Royale (BG.PRG and three language versions), Chess Simulator

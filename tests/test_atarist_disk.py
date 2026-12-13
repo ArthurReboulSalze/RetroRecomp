@@ -3,6 +3,7 @@ names mean, on authored disk images written by the test (a boot sector, two FATs
 disk of anyone, no TOS) and on made-up disk names."""
 import struct
 import unittest
+from unittest import mock
 
 from retrorecomp import atarist_disk
 
@@ -77,6 +78,54 @@ class AutostartTests(unittest.TestCase):
     def test_a_one_sided_disk_is_read_by_its_own_geometry(self):
         disk = st_image([entry('PLAY', 'PRG')], spt=10, heads=1)
         self.assertEqual(atarist_disk.autostart_program(disk, 'st')[0], 'A:\\PLAY.PRG')
+
+
+class DataDiskTests(unittest.TestCase):
+    """The shape of "Populous - The Promised Lands" (an add-on, Amiga and ST dual format): a first track of ten 256-byte sectors whose
+    first holds a BPB and no boot code, 512-byte sectors after it, a root of data files and no program. The sectors are authored here,
+    not read from anyone's disk."""
+
+    @staticmethod
+    def dual_format(names, first_sector=256):
+        spt, per_fat = 10, 9
+        boot = bytearray(first_sector)
+        boot[11:19] = struct.pack('<HBHBH', 512, 2, 1, 2, 112)
+        boot[19:21] = struct.pack('<H', 550)
+        boot[22:28] = struct.pack('<HHH', per_fat, spt, 1)
+        sectors = {(0, 0, s): bytes(256) for s in range(2, 11)}
+        sectors[(0, 0, 1)] = bytes(boot)
+        root = bytearray(7 * 512)
+        for n, (name, ext) in enumerate(names):
+            root[32 * n:32 * (n + 1)] = entry(name, ext)
+        first = 1 + 2 * per_fat
+        for n in range(len(root) // 512):
+            track, sector = divmod(first + n, spt)
+            sectors[(track, 0, sector + 1)] = bytes(root[512 * n:512 * (n + 1)])
+        return sectors
+
+    def decide(self, sectors):
+        # the first two cylinders are all read_sectors gives for the desktop; the data-disk diagnosis asks for more (eight), where the root is
+        first_two = {k: v for k, v in sectors.items() if k[0] < 2}
+        with mock.patch.object(atarist_disk, 'read_sectors', return_value=first_two), \
+                mock.patch.object(atarist_disk, 'ipf_sectors', side_effect=lambda blob, cylinders=2: dict(sectors)):
+            return atarist_disk.autostart_decision(b'', 'ipf', 'Populous - The Promised Lands')
+
+    def test_a_data_disk_with_a_256_byte_first_track_is_named_as_such(self):
+        decision = self.decide(self.dual_format([('LAND4', ''), ('LEVEL', 'DAT'), ('LORD', 'PIC')]))
+        self.assertIsNone(decision['program'])
+        self.assertTrue(decision['data_disk'])
+        self.assertEqual(decision['files'], ['LAND4', 'LEVEL.DAT', 'LORD.PIC'])
+        self.assertIn('data disk', decision['reason'])
+        self.assertIn('own disk starts first', decision['reason'])
+
+    def test_other_disks_that_cannot_be_read_keep_the_plain_reason(self):
+        with_program = self.decide(self.dual_format([('GAME', 'PRG')]))
+        self.assertNotIn('data_disk', with_program)
+        self.assertIn('no readable DOS root directory', with_program['reason'])
+        empty = self.decide(self.dual_format([]))
+        self.assertNotIn('data_disk', empty)
+        self.assertNotIn('data_disk', self.decide({}))
+        self.assertNotIn('data_disk', self.decide(self.dual_format([('A', 'DAT')], first_sector=512)))
 
 
 class SeveralProgramsTests(unittest.TestCase):
