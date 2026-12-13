@@ -194,6 +194,22 @@ def patched_slave(version=17, kick=None, crc=None, call=None, odd=False):
     return bytes(code)
 
 
+class NeedsA68020Tests(unittest.TestCase):
+    """An install whose slave accepts only the 3.1 of the Amiga 1200 or 4000 is an Amiga 1200's (player reports of 13 December 2026)."""
+    def request(self, *names):
+        return K.Request('game', 'header', tuple({'name': name, 'size': 0x80000, 'crc16': 0} for name in names), 16)
+
+    def test_only_68020_images_make_it_the_amiga_1200s(self):
+        self.assertTrue(K.needs_68020(self.request('40068.a1200')))
+        self.assertTrue(K.needs_68020(self.request('40068.a1200', '40068.a4000')))
+
+    def test_a_68000_image_among_them_leaves_the_amiga_500(self):
+        self.assertFalse(K.needs_68020(self.request('40068.a1200', '40063.a600')))
+        self.assertFalse(K.needs_68020(self.request('34005.a500')))
+        self.assertFalse(K.needs_68020(self.request()))
+        self.assertFalse(K.needs_68020(None))
+
+
 class RequestTests(unittest.TestCase):
     def test_a_header_request_with_one_image(self):
         request = K.request_of_slave(hunk_file(slave_code(kick=('kick34005.A500',))))
