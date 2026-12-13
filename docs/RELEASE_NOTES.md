@@ -17,7 +17,7 @@ covers stay where they are.
   and the Multi 32 games.
 - **Sega X Board** ([SEGA_XBOARD.md](SEGA_XBOARD.md)): 23 romsets, among them After Burner II, Super Monaco GP, Thunder Blade and Line of Fire.
 - **Sega Y Board** ([SEGA_YBOARD.md](SEGA_YBOARD.md)): 20 romsets, among them Power Drift, Galaxy Force 2, G-LOC and Rail Chase.
-- **What you need:** MAME romset ZIPs for the boards (FBNeo's on the System 16, 18, X Board and Y Board), no firmware. An encrypted board needs its key file, which is
+- **What you need:** MAME romset ZIPs for the boards (FBNeo's too on most of them), no firmware. An encrypted board needs its key file, which is
   part of the romset.
 - **What was checked:** the maintainer played a few games of each machine and accepted it. The boards were compared with MAME 0.289, an emulator, never
   with a real board. Their matches ran on one PC only, not yet between two PCs. Each page says what is left out.
