@@ -18,7 +18,6 @@ from retrorecomp import arcade_game, arcade_regions, capcom_sets, gx400, gx400_b
 from retrorecomp.core import ConversionError
 from retrorecomp.paths import ASSETS
 from retrorecomp.stamp_units import units
-from retrorecomp.systems import UnsupportedConsoleError
 from retrorecomp.systems.konami_gx400 import KONAMI_GX400
 from tools import build_gx400_catalogue as builder, gx400_chips_selftest
 
@@ -92,20 +91,21 @@ class SetTests(unittest.TestCase):
         path = archive(self.folder, ('a1', 'a2', 'snd'), 'other-name.zip')
         self.assertTrue(gx400.looks_like_zip(path, GAMES))
         found = gx400.read_set(path, GAMES)
-        self.assertEqual((found.set_name, found.system_id, found.tier, found.title), ('alpha', 'gx400', 'experimental', 'Alpha - One (World)'))
+        self.assertEqual((found.set_name, found.system_id, found.tier, found.title), ('alpha', 'gx400', 'supported', 'Alpha - One (World)'))
 
     def test_an_incomplete_romset_is_refused(self):
         with self.assertRaises(ValueError):
             gx400.read_set(archive(self.folder, ('a1', 'a2')), GAMES)
         self.assertFalse(gx400.looks_like_zip(archive(self.folder, ('snd',), 'sound.zip'), GAMES))
 
-    def test_the_profile_recognises_and_refuses(self):
+    def test_the_profile_is_supported_and_takes_its_own_romsets(self):
         path = archive(self.folder, ('a1', 'a2', 'snd'))
-        with patch.object(capcom_sets, 'looks_like_zip', return_value=True), self.assertRaises(UnsupportedConsoleError):
-            KONAMI_GX400.identify_path(path, '.zip', 'gx400')
-        self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', None))
-        self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', 'konami'))
-        self.assertFalse(KONAMI_GX400.available())
+        with patch.object(capcom_sets, 'looks_like_zip', return_value=True):
+            self.assertIs(KONAMI_GX400.identify_path(path, '.zip', 'gx400'), KONAMI_GX400)
+            self.assertIs(KONAMI_GX400.identify_path(path, '.zip', None), KONAMI_GX400)
+            self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', 'konami'))
+        self.assertIsNone(KONAMI_GX400.identify_path(path, '.zip', None))            # with the real catalogue the same archive is nobody's
+        self.assertEqual((KONAMI_GX400.status, KONAMI_GX400.linux, KONAMI_GX400.developer_only, KONAMI_GX400.available()), ('supported', 'witnessed', False, True))
         self.assertEqual((KONAMI_GX400.netplay_session, KONAMI_GX400.netplay_seats), (True, 2))         # docs/KONAMI_GX400.md, section 4.2
 
 

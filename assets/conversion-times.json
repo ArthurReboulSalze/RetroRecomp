@@ -141,6 +141,12 @@
   },
   "yboard": {
    "standard": {"seconds": [121, 125, 134], "longest": 147, "reports": 5, "versions": "1.12.1..1.12.1"}
+  },
+  "konami": {
+   "standard": {"seconds": [87, 109, 122], "longest": 122, "reports": 3, "versions": "1.12.1..1.12.1"}
+  },
+  "gx400": {
+   "standard": {"seconds": [85, 96, 102], "longest": 102, "reports": 3, "versions": "1.12.1..1.12.1"}
   }
  },
  "with_paths": {

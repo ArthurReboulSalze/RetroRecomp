@@ -320,11 +320,11 @@ is the owner's play of three games, and physical latency is not measured.
 The **Mega-CD** profile (`megacd`) is experimental and in development ([status](MEGACD.md)): it identifies Mega-CD / Sega CD discs of every zone by
 their boot sector and the BIOS files by their hash, and converts them with the player's own BIOS of the disc's zone; only a developer can convert a disc, and no installation lists it. A Japanese disc needs a Mega-CD 2 BIOS (2.00 or later).
 
-The **Konami 68000** profile (`konami`) is experimental and in development ([status](KONAMI.md)): it identifies the MAME and FBNeo romsets of the
-Teenage Mutant Ninja Turtles family of boards, of X-Men and of Run and Gun on one screen (68 sets in scope); only a developer can convert them, and no installation lists it.
+The **Konami 68000** profile (`konami`) is supported ([limits](KONAMI.md#9-what-supported-means-here)): it converts the MAME and FBNeo romsets of the
+Teenage Mutant Ninja Turtles family of boards, of X-Men and of Run and Gun on one screen (68 sets). Six of the games need the starting contents of their EEPROM, a file of recent romsets, never supplied.
 
-The **Konami GX400** profile (`gx400`) is experimental and in development ([status](KONAMI_GX400.md)): it identifies the MAME and FBNeo romsets of Konami's GX400
-family of boards (19 sets in scope) the same way. They convert for a developer only, and no installation lists it.
+The **Konami GX400** profile (`gx400`) is supported ([limits](KONAMI_GX400.md#8-what-supported-means-here)): it converts the MAME and FBNeo romsets of Konami's GX400 family of boards (19 sets).
+The games of the Bubble System are outside it. On both machines, code a route never reached is interpreted and counted; hardware fidelity and physical latency are unmeasured.
 
 The **Game Boy Color** profile (`gbc`) is supported since 1.10.0, on the owner's decision of 27 November 2026 ([status](GAME_BOY_COLOR.md)).
 It converts `.gbc` cartridges, and Color-only cartridges in a `.gb` or a single-ROM ZIP, on the engine of the monochrome console in the
