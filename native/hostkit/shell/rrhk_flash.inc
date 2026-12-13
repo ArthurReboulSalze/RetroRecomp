@@ -64,6 +64,7 @@ static bool flash_plain(const uint32_t *pixels, int width, int height, int pitch
 static const uint32_t *flash_shown(const RrhkRun *run, const uint32_t *pixels, int width, int height, int pitch) {
     if (!rrhk.hide_flash || !rrhk_gun_plugged()) { flash.valid = flash.near_shot = flash.shot = false; return pixels; }
     const uint64_t frame = run->frame;
+    if (frame < flash.frame) { flash.valid = flash.near_shot = flash.back = false; flash.frame = 0; }        /* the machine started again */
     if (flash.shot) { flash.shot = false; flash.near_shot = true; flash.until = frame + FLASH_AFTER; }
     if (!flash.near_shot) return pixels;
     if (frame > flash.until || frame + FLASH_AFTER < flash.until) { flash.near_shot = flash.valid = flash.back = false; return pixels; }   /* over, or a state loaded */
@@ -76,6 +77,7 @@ static const uint32_t *flash_shown(const RrhkRun *run, const uint32_t *pixels, i
     }
     if (same && flash.back) { flash.back = flash_plain(pixels, width, height, pitch); return flash.pixels; }
     flash.back = false;
+    if (same && frame == flash.frame) return pixels;               /* a menu over the game: the same picture drawn again, kept already */
     /* as many rows as the machine's own buffer: Scale2x reads all of it, past the visible part (rrhk_scale2x) */
     const size_t need = (size_t)pitch * SDL_max(height, run->machine->max_height);
     if (need > flash.room) {
