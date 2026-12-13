@@ -391,15 +391,22 @@ static int relocate(RrResload *r, uint32_t regs[16]) {
     uint32_t image_start = p, length = 0;
     {   /* find the end of the file: walk the hunk blocks */
         uint32_t q = p;
-        for (uint32_t seen = 0; seen < count;) {
-            uint32_t kind = rd32(r, q) & 0x3FFFFFFFu; q += 4;
-            if (kind == 0x3E9 || kind == 0x3EA) q += 4 + 4 * (rd32(r, q) & 0x3FFFFFFFu);
-            else if (kind == 0x3EB) q += 4;
+        /* a HUNK_END between two hunks is optional (packers leave it out, and LoadSeg accepts it): the hunks are counted by their code,
+           data and BSS blocks, and the walk ends at the END or the first other word after the last one's relocations and symbols. */
+        for (uint32_t started = 0;;) {
+            uint32_t kind = rd32(r, q) & 0x3FFFFFFFu;
+            if (started == count && kind != 0x3EC && kind != 0x3FC && kind != 0x3F7 && kind != 0x3F0 && kind != 0x3F1) {
+                if (kind == 0x3F2) q += 4;
+                break;
+            }
+            q += 4;
+            if (kind == 0x3E9 || kind == 0x3EA) { q += 4 + 4 * (rd32(r, q) & 0x3FFFFFFFu); started++; }
+            else if (kind == 0x3EB) { q += 4; started++; }
             else if (kind == 0x3EC) { for (uint32_t n; (n = rd32(r, q)) != 0;) q += 8 + 4 * n; q += 4; }
             else if (kind == 0x3FC || kind == 0x3F7) { uint32_t s = q; for (uint16_t n; (n = rd16(r, q)) != 0;) q += 4 + 2 * n; q += 2; q += (4 - ((q - s) & 3)) & 3; }
             else if (kind == 0x3F0) { for (uint32_t n; (n = rd32(r, q)) != 0;) q += 8 + 4 * (n & 0xFFFFFFu); q += 4; }
             else if (kind == 0x3F1) q += 4 + 4 * rd32(r, q);
-            else if (kind == 0x3F2) seen++;
+            else if (kind == 0x3F2) { }
             else return refuse(r, RL_RELOCATE, "Relocate: hunk type not read%s", "");
         }
         length = q - image_start;
@@ -583,7 +590,7 @@ static int decrunch(RrResload *r, uint32_t regs[16]) {
     for (uint32_t i = 0; i < sizeof head; i++) head[i] = rd8(r, regs[A0] + i);
     int format = rr_pack_format(head, sizeof head);
     if (format == RR_PACK_NONE) { regs[D0] = 0; return RR_RESLOAD_RETURN; }    /* unknown data: size 0, as WHDLoad */
-    uint32_t total = rr_pack_packed_size(head, sizeof head);     /* RNC1, RNC2 (refused by its name below) and Crunch-Mania */
+    uint32_t total = rr_pack_packed_size(head, sizeof head);     /* RNC1, RNC2, TPWM, Imploder and Crunch-Mania */
     if (!total) {
         r->refused_offset = RL_DECRUNCH;
         snprintf(r->message, sizeof r->message, "resload_Decrunch: %s is not unpacked yet", rr_pack_name(format));
