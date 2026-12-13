@@ -307,6 +307,11 @@ impl Ui {
         self.converting || self.scanning.is_some() || self.options.cleaning || self.knowledge.busy
     }
 
+    /// Rows may be given to the converter: to a new line, or to the running one.
+    pub fn may_add(&self) -> bool {
+        self.scanning.is_none() && !self.stopping && !self.options.cleaning && !self.knowledge.busy
+    }
+
     /// A line of the queue runs (not only reconversions of Compiled Games).
     pub fn queue_converting(&self) -> bool {
         self.converting && !self.games.reconverting
@@ -321,15 +326,17 @@ impl Ui {
             // the queue's own buttons stay in the bar while Options are open, greyed (they only act on the queue)
             Btn::AddRoms | Btn::AddFolder => !self.options_open,
             Btn::Play => self.games.chosen().len() == 1 && self.games.playing.is_none(),
-            Btn::ScanGames | Btn::ScanFolder => !self.games.working && !self.converting,
+            Btn::ScanGames | Btn::ScanFolder => !self.games.working,
             Btn::GamesStop => self.converting && !self.stopping,
             Btn::NewPaths => !self.converting && !self.options_open && !self.games.new_paths(&self.target).is_empty(),
-            Btn::Clear | Btn::ConvertAll => !self.busy() && !self.options_open,
+            Btn::Clear => !self.busy() && !self.options_open,
+            // while a line runs, « Convert all » adds to it the rows it does not hold yet
+            Btn::ConvertAll => self.may_add() && !self.options_open,
             // Options open only while nothing runs (gui_options.show_options); open, the button closes them
             Btn::Options => self.options_open || !self.busy(),
             Btn::Convert => !self.queue.selected.is_empty() && self.scanning.is_none() && !self.stopping,
             Btn::Pause | Btn::Stop => self.converting && !self.stopping,
-            Btn::Retry => !self.busy() && !self.queue.failed_keys().is_empty(),
+            Btn::Retry => self.may_add() && !self.queue.failed_keys().is_empty(),
             Btn::Knowledge => !self.busy() && !self.options_open,
             Btn::Board => self.player.available,
             Btn::FrontEnd => true,
@@ -667,7 +674,8 @@ impl App {
                 }
                 None if !new_line => {
                     if answer.get("joined").num() > 0.0 {
-                        for key in keys {
+                        let taken: Vec<&str> = answer.get("keys").arr().iter().map(Json::str).collect();
+                        for key in keys.into_iter().filter(|key| taken.is_empty() || taken.contains(&key.as_str())) {
                             if let Some(row) = self.ui.queue.get_mut(&key) {
                                 if row.status != "converting" {
                                     row.status = "waiting".into();
@@ -983,7 +991,7 @@ impl App {
                     Btn::Discord => crate::local::open_page(crate::extras::DISCORD_URL),
                     Btn::ConvertAll => {
                         let keys = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
-                        self.convert(keys, true);
+                        self.convert_rows(keys, true, true);
                     }
                     Btn::Convert => {
                         let keys = self.ui.queue.selected_keys();
@@ -1046,7 +1054,7 @@ impl App {
             }
             Action::Retry => {
                 let keys = self.ui.queue.failed_keys();
-                if keys.is_empty() || self.ui.busy() {
+                if keys.is_empty() || !self.ui.may_add() {
                     return;
                 }
                 self.ui.queue.selected = keys.iter().cloned().collect();
@@ -1134,6 +1142,11 @@ impl App {
     }
 
     pub(crate) fn convert(&mut self, keys: Vec<String>, new_request: bool) {
+        self.convert_rows(keys, new_request, false);
+    }
+
+    /// `all` (« Convert all »): a running line is given only what it does not hold yet.
+    fn convert_rows(&mut self, keys: Vec<String>, new_request: bool, all: bool) {
         if keys.is_empty() {
             let need = self.ui.tr("need_rom");
             self.message(need);
@@ -1161,7 +1174,7 @@ impl App {
             return;
         }
         let pending = Pending::Convert { before, new_line, keys: keys.clone() };
-        self.request("convert", obj([("keys", keys.into())]), pending);
+        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line))]), pending);
     }
 
     pub(crate) fn reload_queue(&mut self) {
@@ -1232,7 +1245,7 @@ impl App {
         let command = |label: String, enabled: bool, action: Action| Item::Command { label, enabled, action };
         let mut items = vec![command(ui.tr("start_selected"), ui.enabled(Btn::Convert), Action::Btn(Btn::Convert))];
         if selection.iter().any(|row| matches!(row.status.as_str(), "error" | "stopped")) {
-            items.push(command(ui.tr("retry"), free, Action::Retry));
+            items.push(command(ui.tr("retry"), ui.may_add(), Action::Retry));
         }
         let report = Action::Extra(crate::extras::XAct::ReportRow(selection[0].key.clone()));
         items.push(command(ui.tr("report_problem"), one && ui.sending_available, report));

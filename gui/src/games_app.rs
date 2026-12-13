@@ -617,7 +617,7 @@ impl App {
     }
 
     fn scan_games(&mut self, folder: Option<String>) {
-        if self.ui.games.working || self.ui.converting {
+        if self.ui.games.working {
             return;
         }
         self.ui.games.working = true;
@@ -666,7 +666,7 @@ impl App {
         items.push(Item::Separator);
         let reconvert = !games.working && self.can_reconvert();
         items.push(command(ui.tr("reconvert"), reconvert, GAct::Reconvert));
-        items.push(command(ui.tr("rescan"), !games.working && !ui.converting, GAct::Rescan));
+        items.push(command(ui.tr("rescan"), !games.working, GAct::Rescan));
         for (level, stars) in [("extended", 2), ("thorough", 3)] {
             let deeper: Vec<&&Game> = chosen.iter().filter(|game| game.stars().max(1) < stars).collect();
             if deeper.is_empty() {

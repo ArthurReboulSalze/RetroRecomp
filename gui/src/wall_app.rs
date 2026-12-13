@@ -1129,7 +1129,7 @@ impl App {
                 Tool::Fewer => self.change_columns(-1),
                 Tool::More => self.change_columns(1),
                 Tool::Scan => {
-                    if !self.ui.games.working && !self.ui.converting {
+                    if !self.ui.games.working {
                         self.ui.games.working = true;
                         self.ui.games.note = Some(self.ui.tr("scanning_games"));
                         self.games_request("games_scan", obj([("folder", Json::Null)]), GPending::Started);

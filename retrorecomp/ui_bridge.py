@@ -557,15 +557,20 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
-    def op_convert(self, keys):
-        """Convert these rows (the window's order): a new line, or the rows join the running one."""
+    def op_convert(self, keys, new_only=False):
+        """Convert these rows (the window's order): a new line, or the rows join the running one. `new_only` (« Convert all »
+        during a run): a running line takes only the rows it does not hold yet, or that failed in it."""
         keys = [key for key in dict.fromkeys(keys) if key in self.items]
         if not keys:
             raise ValueError(self.tr('need_rom'))
         if self.cleaning:
             raise ValueError(self.tr('object_store_busy'))
         if self.line is not None:
-            return {'joined': self.join(keys)}
+            if new_only:
+                again = {key for key, result in self.results.items() if result.get('status') in ('error', 'stopped')}
+                keys = [key for key in keys if key not in self.active or key in again]
+            joined = self.join(keys)
+            return {'joined': len(joined), 'keys': joined}
         settings = self.settings(keys)
         line = self.open_line(settings['jobs'], settings['per_console'])
         self.attach_batch(line, settings)
@@ -621,19 +626,19 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     def join(self, keys):
         line = self.line
         if line is None or self.cancel.is_set() or not line.accepting():
-            return 0
+            return []
         pending = {self.active[index] for index in line.pending_rows() if index < len(self.active)}
         keys = [key for key in keys if key not in pending]
         if not keys:
-            return 0
+            return []
         if line.batch_side is None:
             self.attach_batch(line, self.settings(keys))      # a reconversion's line: the queue's first rows bring their run
         else:
             check_firmware([self.items[key] for key in keys], line.batch_side.settings['options'], self.language, self.tr)
         if self.hand(line, keys) is None:
-            return 0
+            return []
         self.log(self.tr('queue_joined', count=len(keys)))
-        return len(keys)
+        return keys
 
     def run_line(self, line):
         record = fatal = counts = None

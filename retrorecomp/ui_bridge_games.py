@@ -124,8 +124,8 @@ class GamesServices(CoverApplier):
                 'rebuilt': len(self.rebuilt_games)}
 
     def games_work(self, callback):
-        """A scan or a rescan in a worker: one at a time, and never while a line or an update runs."""
-        if self.games_running or self.line is not None:
+        """A scan or a rescan in a worker, one at a time; a line may run meanwhile (Arthur, 13 Dec 2026)."""
+        if self.games_running:
             return False
         self.games_running = True
 
@@ -153,7 +153,8 @@ class GamesServices(CoverApplier):
 
         def work():
             found, rebuilt = [], []
-            scan(self.compiled_inventory, roots, preferences, unidentified=found, rebuilt=rebuilt,
+            # while a line runs, no report is rebuilt: an export it is publishing has none yet, and the line writes it
+            scan(self.compiled_inventory, roots, preferences, unidentified=found, rebuilt=rebuilt, rebuild=self.line is None,
                  progress=lambda count: self.channel.event('games_progress', count=count))
             self.unidentified, self.rebuilt_games = found, rebuilt
         return {'started': self.games_work(work)}

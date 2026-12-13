@@ -75,13 +75,33 @@ class Line(unittest.TestCase):
     def test_rows_join_the_running_line_and_one_already_there_does_not(self):
         self.assertEqual(self.bridge.op_convert(['a', 'b']), {'joined': 2})
         self.assertTrue(self.converter.started.wait(WAIT))
-        self.assertEqual(self.bridge.op_convert(['b', 'c']), {'joined': 1}, 'b waits already: only c joins')
-        self.assertEqual(self.bridge.op_convert(['c']), {'joined': 0})
+        self.assertEqual(self.bridge.op_convert(['b', 'c']), {'joined': 1, 'keys': ['c']}, 'b waits already: only c joins')
+        self.assertEqual(self.bridge.op_convert(['c']), {'joined': 0, 'keys': []})
         self.done()
         self.assertEqual(self.converter.calls, [['a', 'b'], ['c']])
         self.assertEqual(self.results(), {'a': 'success', 'b': 'success', 'c': 'success'})
         self.assertIsNone(self.bridge.line)
         self.assertFalse(self.bridge.converting)
+
+    def test_convert_all_during_a_run_adds_only_what_the_run_does_not_hold(self):
+        self.bridge.op_convert(['a'])
+        self.assertTrue(self.converter.started.wait(WAIT))
+        self.assertEqual(self.bridge.op_convert(['a', 'b', 'c'], new_only=True), {'joined': 2, 'keys': ['b', 'c']})
+        self.done()
+        self.assertEqual(self.results(), {'a': 'success', 'b': 'success', 'c': 'success'})
+
+    def test_compiled_games_are_scanned_during_a_run_without_rebuilding_a_report(self):
+        self.bridge.op_convert(['a'])
+        self.assertTrue(self.converter.started.wait(WAIT))
+        scanned = threading.Event()
+        with patch('retrorecomp.ui_bridge_games.scan', Mock(side_effect=lambda *a, **k: scanned.set())) as scan:
+            self.assertEqual(self.bridge.op_games_scan(), {'started': True})
+            self.assertTrue(scanned.wait(WAIT))
+        self.assertFalse(scan.call_args.kwargs['rebuild'])
+        for thread in threading.enumerate():
+            if thread.name == 'retro-recomp-games':
+                thread.join(WAIT)
+        self.done()
 
     def test_stop_ends_the_line_once_and_a_stopped_line_takes_nothing(self):
         self.assertEqual(self.bridge.op_stop(), {'stopped': False}, 'nothing runs')
@@ -89,7 +109,7 @@ class Line(unittest.TestCase):
         self.assertTrue(self.converter.started.wait(WAIT))
         self.assertEqual(self.bridge.op_stop(), {'stopped': True})
         self.assertEqual(self.bridge.op_stop(), {'stopped': False})
-        self.assertEqual(self.bridge.op_convert(['b']), {'joined': 0})
+        self.assertEqual(self.bridge.op_convert(['b']), {'joined': 0, 'keys': []})
         self.done()
         self.assertEqual(self.converter.calls, [['a']])
 
