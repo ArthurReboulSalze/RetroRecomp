@@ -2,6 +2,7 @@
 //! at a time; each draws itself, answers the mouse and the keys, and tells the window what was chosen (`Outcome`).
 
 use crate::app::Action;
+use crate::form::{Edit, Editing};
 use crate::gfx::Rect;
 use crate::paint::{thumb, Look, Paint, Scale, State};
 use crate::text::{Style, Text};
@@ -475,16 +476,25 @@ pub struct Picker {
     row: i32,
     rows: usize,
     places_rects: Vec<Rect>,
+    /// The column of places, and the first one shown in it: a long column (every drive, then the network's) scrolls in its frame.
+    places_area: Rect,
+    places_first: usize,
+    places_fit: usize,
+    pointer: (i32, i32),
     up: Rect,
     filter: Rect,
     choose: Rect,
     cancel: Rect,
     bar: Rect,
+    /// The path being typed in the bar (a click on it, Ctrl+L, or a first « / » or « \\ »): Enter goes there, a network path included.
+    editing: Option<Editing>,
+    typed: String,
     pub error: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum PickerHit {
+    Bar,
     Entry(usize),
     Place(usize),
     Up,
@@ -497,12 +507,22 @@ impl Picker {
     pub fn new(folders_only: bool, words: PickerWords, start: String, patterns: Vec<String>) -> Picker {
         Picker { folders_only, words, path: start, parent: String::new(), entries: Vec::new(), places: Vec::new(), patterns,
                  only_roms: true, selected: Vec::new(), anchor: None, first: 0, hover: None, last_click: None, shown: Vec::new(),
-                 frame: Rect::default(), list: Rect::default(), row: 0, rows: 0, places_rects: Vec::new(), up: Rect::default(),
-                 filter: Rect::default(), choose: Rect::default(), cancel: Rect::default(), bar: Rect::default(), error: None }
+                 frame: Rect::default(), list: Rect::default(), row: 0, rows: 0, places_rects: Vec::new(), places_area: Rect::default(),
+                 places_first: 0, places_fit: usize::MAX, pointer: (-1, -1), up: Rect::default(),
+                 filter: Rect::default(), choose: Rect::default(), cancel: Rect::default(), bar: Rect::default(), editing: None,
+                 typed: String::new(), error: None }
     }
 
-    /// A folder's entries arrived.
-    pub fn show(&mut self, path: String, parent: String, entries: Vec<Entry>, places: Vec<String>) {
+    /// A folder's entries arrived. A network folder (a UNC path) is remembered for the next pickers' column of places.
+    pub fn show(&mut self, path: String, parent: String, entries: Vec<Entry>, mut places: Vec<String>) {
+        if path.starts_with("\\\\") || path.starts_with("//") {
+            *last_network() = path.clone();
+        }
+        let network = last_network().clone();
+        if !network.is_empty() && !places.contains(&network) {
+            // after the folders of the player (the first two), before the drives
+            places.insert(places.len().min(2), network);
+        }
         self.path = path;
         self.parent = parent;
         self.entries = entries;
@@ -511,6 +531,7 @@ impl Picker {
         self.anchor = None;
         self.first = 0;
         self.error = None;
+        self.editing = None;
         self.refilter();
     }
 
@@ -550,8 +571,15 @@ impl Picker {
         self.up = Rect::new(self.frame.x + pad, top, s.px(32.0), s.px(28.0));
         self.bar = Rect::new(self.up.right() + s.px(6.0), top, width - 2 * pad - self.up.w - s.px(6.0), s.px(28.0));
         let list_top = top + s.px(28.0) + s.px(8.0);
+        self.places_area = Rect::new(self.frame.x + pad, list_top, side - s.px(8.0), (bottom - list_top).max(s.px(28.0)));
+        self.places_fit = (self.places_area.h / s.px(28.0)).max(1) as usize;
+        self.places_first = self.places_first.min(self.places.len().saturating_sub(self.places_fit));
+        let (first, fit) = (self.places_first, self.places_fit);
         self.places_rects = (0..self.places.len()).map(|index| {
-            Rect::new(self.frame.x + pad, list_top + index as i32 * s.px(28.0), side - s.px(8.0), s.px(26.0))
+            if index < first || index >= first + fit {
+                return Rect::default();
+            }
+            Rect::new(self.frame.x + pad, list_top + (index - first) as i32 * s.px(28.0), side - s.px(8.0) - s.px(8.0), s.px(26.0))
         }).collect();
         self.list = Rect::new(self.frame.x + pad + side, list_top, width - 2 * pad - side, bottom - list_top);
         self.row = s.px(24.0);
@@ -583,13 +611,21 @@ impl Picker {
         let size = p.s.0 * 5.0;
         p.c.line((cx as f32 - size, cy as f32 + size / 2.0), (cx as f32, cy as f32 - size / 2.0), p.s.0 * 1.8, pal.text);
         p.c.line((cx as f32, cy as f32 - size / 2.0), (cx as f32 + size, cy as f32 + size / 2.0), p.s.0 * 1.8, pal.text);
-        p.c.fill(self.bar, pal.field);
-        p.c.frame(self.bar, pal.border, 1);
-        let shown_path = self.path.clone();
-        p.text_left(self.bar.inset(p.px(8.0), 0), &shown_path, style, pal.text);
+        if self.editing.is_some() {
+            let state = State { hover: true, ..State::default() };
+            p.text_field(self.bar, &self.typed, false, style, state, self.editing.as_mut());
+        } else {
+            p.c.fill(self.bar, pal.field);
+            p.c.frame(self.bar, if self.hover == Some(PickerHit::Bar) { pal.gold } else { pal.border }, 1);
+            let shown_path = self.path.clone();
+            p.text_left(self.bar.inset(p.px(8.0), 0), &shown_path, style, pal.text);
+        }
         // the places
         for (index, place) in self.places.iter().enumerate() {
             let rect = self.places_rects[index];
+            if rect.w == 0 {
+                continue;
+            }
             if self.hover == Some(PickerHit::Place(index)) {
                 p.c.round_rect(rect, p.px(3.0), pal.hover);
             }
@@ -597,18 +633,24 @@ impl Picker {
             p.icon(crate::icons::Icon::Folder, pal.muted, p.px(16.0), false, (rect.x + p.px(14.0), rect.y + rect.h / 2));
             p.text_left(Rect::new(rect.x + p.px(28.0), rect.y, rect.w - p.px(30.0), rect.h), name, style, pal.text);
         }
+        if self.places.len() > self.places_fit {
+            let track = Rect::new(self.places_area.right() - p.px(6.0), self.places_area.y, p.px(6.0), self.places_area.h);
+            p.scrollbar(track, self.places_first as f32, self.places_fit as f32, self.places.len() as f32, false);
+        }
         // the entries
         p.c.fill(self.list, pal.field);
         p.c.frame(self.list, pal.border, 1);
         let bar = p.px(12.0);
         let inner = Rect::new(self.list.x + 1, self.list.y + 1, self.list.w - 2 - bar, self.list.h - 2);
-        if let Some(error) = self.error.clone() {
-            p.paragraph(inner.inset(p.px(8.0), p.px(8.0)), &error, style, pal.error);
+        // a folder that cannot be listed (not there, not reachable, no right) says so in place of the entries
+        let failed = self.error.clone();
+        if let Some(error) = &failed {
+            p.paragraph(inner.inset(p.px(8.0), p.px(8.0)), error, style, pal.error);
         }
         let size_w = p.px(90.0);
         p.c.clipped(inner, |c| {
             let mut paint = Paint { c, text: p.text, icons: p.icons, pal, s: p.s };
-            for slot in 0..self.rows + 1 {
+            for slot in 0..if failed.is_some() { 0 } else { self.rows + 1 } {
                 let Some(&index) = self.shown.get(self.first + slot) else { break };
                 let entry = &self.entries[index];
                 let rect = Rect::new(inner.x, inner.y + slot as i32 * self.row, inner.w, self.row);
@@ -651,6 +693,9 @@ impl Picker {
         if self.up.contains(x, y) {
             return Some(PickerHit::Up);
         }
+        if self.bar.contains(x, y) {
+            return Some(PickerHit::Bar);
+        }
         if !self.folders_only && self.filter.contains(x, y) {
             return Some(PickerHit::Filter);
         }
@@ -673,6 +718,7 @@ impl Picker {
     }
 
     pub fn hover(&mut self, x: i32, y: i32) -> bool {
+        self.pointer = (x, y);
         let found = self.hit(x, y);
         let changed = found != self.hover;
         self.hover = found;
@@ -680,6 +726,11 @@ impl Picker {
     }
 
     pub fn wheel(&mut self, lines: i32) {
+        if self.places_area.contains(self.pointer.0, self.pointer.1) {
+            let last = self.places.len().saturating_sub(self.places_fit);
+            self.places_first = (self.places_first as i32 - lines).clamp(0, last as i32) as usize;
+            return;
+        }
         let last = self.shown.len().saturating_sub(self.rows);
         self.first = (self.first as i32 - lines).clamp(0, last as i32) as usize;
     }
@@ -695,8 +746,35 @@ impl Picker {
         if files.is_empty() { Outcome::Nothing } else { Outcome::Picked(files) }
     }
 
+    /// Start typing a path in the bar, the current one selected.
+    fn start_typing(&mut self, first: Option<&str>) {
+        self.typed = first.map(str::to_string).unwrap_or_else(|| self.path.clone());
+        let mut editing = Editing::new("path".into(), &self.typed);
+        // a path shown is selected, to be replaced by what is typed; a first character typed is the start of it
+        editing.anchor = if first.is_none() { 0 } else { editing.cursor };
+        self.editing = Some(editing);
+    }
+
+    /// Text from the clipboard, into the path being typed.
+    pub fn paste(&mut self, text: &str) {
+        if let Some(editing) = self.editing.as_mut() {
+            editing.insert(&mut self.typed, text.lines().next().unwrap_or(""));
+        }
+    }
+
     pub fn click(&mut self, x: i32, y: i32, ctrl: bool, shift: bool) -> Outcome {
-        match self.hit(x, y) {
+        let hit = self.hit(x, y);
+        if hit == Some(PickerHit::Bar) {
+            if self.editing.is_none() {
+                self.start_typing(None);
+            } else if let Some(editing) = self.editing.as_mut() {
+                editing.anchor = editing.cursor; // a click in the path being typed keeps the keys, the selection ends
+            }
+            return Outcome::Redraw;
+        }
+        self.editing = None;
+        match hit {
+            Some(PickerHit::Bar) => Outcome::Nothing,
             Some(PickerHit::Up) => Outcome::Navigate(self.parent.clone()),
             Some(PickerHit::Place(index)) => Outcome::Navigate(self.places[index].clone()),
             Some(PickerHit::Cancel) => Outcome::Close,
@@ -739,7 +817,36 @@ impl Picker {
         }
     }
 
-    pub fn key(&mut self, key: &Key, shift: bool) -> Outcome {
+    pub fn key(&mut self, key: &Key, typed: Option<&str>, control: bool, shift: bool) -> Outcome {
+        if let Some(editing) = self.editing.as_mut() {
+            return match key {
+                Key::Named(NamedKey::Escape) => {
+                    self.editing = None;
+                    Outcome::Redraw
+                }
+                Key::Named(NamedKey::Enter) => {
+                    // a path as Explorer copies it comes between quotes
+                    let path = self.typed.trim().trim_matches('"').trim().to_string();
+                    self.editing = None;
+                    if path.is_empty() { Outcome::Redraw } else { Outcome::Navigate(path) }
+                }
+                _ => match editing.key(&mut self.typed, key, typed, control, shift, false) {
+                    Edit::Paste => Outcome::Paste,
+                    Edit::Nothing => Outcome::Nothing,
+                    _ => Outcome::Redraw,
+                },
+            };
+        }
+        if let Key::Character(text) = key {
+            if control && text.eq_ignore_ascii_case("l") {
+                self.start_typing(None);
+                return Outcome::Redraw;
+            }
+            if !control && matches!(text.as_str(), "/" | "\\" | "~") {
+                self.start_typing(Some(text.as_str()));
+                return Outcome::Redraw;
+            }
+        }
         match key {
             Key::Named(NamedKey::Escape) => Outcome::Close,
             Key::Named(NamedKey::Backspace) => Outcome::Navigate(self.parent.clone()),
@@ -798,6 +905,12 @@ fn human_size(bytes: u64) -> String {
     if unit == 0 { format!("{bytes} B") } else { format!("{value:.1} {}", UNITS[unit]) }
 }
 
+/// The last network folder (UNC path) a picker listed this session: offered in the column of places.
+fn last_network() -> std::sync::MutexGuard<'static, String> {
+    static LAST: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+    LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// The open overlay.
 pub enum Overlay {
     Menu(Menu),
@@ -806,4 +919,93 @@ pub enum Overlay {
     Picker(Picker),
     Sheet(crate::sheet::Sheet),
     Prompt(crate::prompt::Prompt),
+}
+
+#[cfg(test)]
+mod picker_tests {
+    use super::*;
+
+    fn picker(places: usize) -> (Picker, Text) {
+        let words = PickerWords { title: "Choose".into(), choose: "OK".into(), cancel: "Cancel".into(), all_files: "All".into(), rom_files: "ROMs".into() };
+        let mut picker = Picker::new(true, words, "C:\\".into(), Vec::new());
+        picker.show("C:\\".into(), "C:\\".into(), Vec::new(), (0..places).map(|index| format!("{}:\\", (b'A' + (index % 26) as u8) as char)).collect());
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        picker.layout(&mut text, Scale(1.0), (1120, 480));
+        (picker, text)
+    }
+
+    #[test]
+    fn a_long_column_of_places_stays_in_its_frame_and_scrolls() {
+        // the drives overflowed the frame (9 Dec 2026): 40 places do not fit in a 480 px window
+        let (mut picker, mut text) = picker(40);
+        let total = picker.places.len();
+        let shown = |picker: &Picker| picker.places_rects.iter().filter(|rect| rect.w > 0).count();
+        assert!(shown(&picker) < total && shown(&picker) == picker.places_fit);
+        assert!(picker.places_rects.iter().filter(|rect| rect.w > 0).all(|rect| rect.bottom() <= picker.places_area.bottom()), "inside the frame");
+        let (x, y) = picker.places_area.centre();
+        picker.hover(x, y);
+        picker.wheel(-3);
+        assert_eq!(picker.places_first, 3);
+        picker.wheel(-1000);
+        assert_eq!(picker.places_first, total - picker.places_fit, "no further than the last place");
+        picker.layout(&mut text, Scale(1.0), (1120, 480));
+        assert!(picker.places_rects[total - 1].w > 0 && picker.places_rects[0].w == 0, "the last places show, the first are scrolled out");
+    }
+
+    #[test]
+    fn a_network_folder_is_chosen_like_any_and_offered_again() {
+        // the NAS of Arthur's ROMs: the typed path is listed (here by a fake lister: the entries arrive as the window's list_dir gives them),
+        // « Choose » takes it, and the next picker offers it among its places
+        let (mut picker, _) = picker(3);
+        let unc = r"\\192.168.1.33\Batocera\roms";
+        let entries = vec![Entry { name: "nes".into(), dir: true, size: 0 }, Entry { name: "snes".into(), dir: true, size: 0 }];
+        picker.show(unc.into(), r"\\192.168.1.33\Batocera".into(), entries, vec!["C:\\".into()]);
+        assert_eq!(picker.path, unc);
+        assert!(matches!(picker.finish(), Outcome::Picked(paths) if paths == vec![unc.to_string()]), "the folder shown is the one chosen");
+        // a subfolder of it is chosen by its UNC path too
+        picker.selected = vec![1];
+        assert!(matches!(picker.finish(), Outcome::Picked(paths) if paths == vec![format!(r"{unc}\snes")]));
+        let (next, _) = self::picker(2);
+        assert!(next.places.iter().any(|place| place == unc), "offered again: {:?}", next.places);
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_listed_says_so_in_place_of_the_entries() {
+        let (mut picker, _) = picker(2);
+        picker.show("C:\\".into(), "C:\\".into(), vec![Entry { name: "old".into(), dir: true, size: 0 }], Vec::new());
+        picker.error = Some("\\nas\none: the network path was not found".into());
+        // painted: the error and none of the previous folder's entries
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        let mut icons = crate::icons::Icons::default();
+        let mut pixels = vec![0u32; 1120 * 480];
+        let mut canvas = crate::gfx::Canvas::new(&mut pixels, 1120, 480);
+        let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal: crate::theme::Palette::named("retro"), s: Scale(1.0) };
+        picker.paint(&mut paint, (1120, 480));
+        assert!(picker.error.is_some());
+    }
+
+    #[test]
+    fn a_typed_path_is_gone_to_a_network_one_included() {
+        let (mut picker, _) = picker(3);
+        let (x, y) = picker.bar.centre();
+        assert!(matches!(picker.click(x, y, false, false), Outcome::Redraw));
+        assert!(picker.editing.is_some(), "a click on the folder shown lets it be typed");
+        let typed = "\\\\192.168.1.33\\Batocera\\roms";
+        picker.paste(typed);
+        assert!(matches!(picker.key(&Key::Named(NamedKey::Enter), None, false, false), Outcome::Navigate(path) if path == typed));
+        assert!(picker.editing.is_none());
+        // a first backslash starts the typing by itself
+        assert!(matches!(picker.key(&Key::Character("\\".into()), Some("\\"), false, false), Outcome::Redraw));
+        picker.paste("\\nas\\roms");
+        assert!(matches!(picker.key(&Key::Named(NamedKey::Enter), None, false, false), Outcome::Navigate(path) if path == "\\\\nas\\roms"));
+        // a path as Explorer copies it comes between quotes: they are dropped
+        picker.key(&Key::Character("l".into()), Some("l"), true, false);
+        picker.paste("\"D:\\roms\"");
+        assert!(matches!(picker.key(&Key::Named(NamedKey::Enter), None, false, false), Outcome::Navigate(path) if path == "D:\\roms"));
+        // Escape leaves the typing, not the picker
+        picker.key(&Key::Character("l".into()), Some("l"), true, false);
+        assert!(picker.editing.is_some());
+        assert!(matches!(picker.key(&Key::Named(NamedKey::Escape), None, false, false), Outcome::Redraw));
+        assert!(matches!(picker.key(&Key::Named(NamedKey::Escape), None, false, false), Outcome::Close));
+    }
 }

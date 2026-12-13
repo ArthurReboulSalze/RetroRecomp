@@ -989,3 +989,52 @@ pub fn tool_tip(ui: &Ui, tool: Tool, columns: usize) -> String {
         Tool::Scan => format!("{}\n{}", ui.tr("scan_games"), ui.tr("tip_scan_games")),
     }
 }
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+    use crate::wall::{MenuRow, WAct, WallMenu};
+
+    fn menu(count: usize, index: usize, plain: bool) -> WallMenu {
+        let rows = (0..count).map(|number| MenuRow { label: format!("Action number {number}"), enabled: true, act: WAct::Nothing, note: None }).collect();
+        WallMenu::new("Alex Kidd in Miracle World".into(), rows, index, plain)
+    }
+
+    fn laid(plain: bool, count: usize, index: usize, height: i32) -> MenuBox {
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        let ui = Ui::new();
+        let z = Sizes::new(&ui, Scale(1.0));
+        menu_layout(&mut text, &z, &menu(count, index, plain), Rect::new(0, 0, 900, height))
+    }
+
+    #[test]
+    fn the_wheel_centres_the_chosen_row_and_the_whole_list_shows_every_row() {
+        // Options › Front-end actions menu: « Wheel » and « Whole list » looked the same (9 Dec 2026).
+        // A room that holds the nine rows plainly:
+        let list = laid(true, 9, 4, 700);
+        assert_eq!((list.visible, list.half, list.hidden), (9, None, (0, 0)), "every row at once, nothing hidden, no wheel");
+        let wheel = laid(false, 9, 4, 700);
+        assert!(wheel.half.is_some() && wheel.visible % 2 == 1, "the wheel has a centre row: {:?} of {}", wheel.half, wheel.visible);
+        assert_eq!(wheel.half, Some(wheel.visible / 2));
+        assert_eq!(wheel.first, 4 - (wheel.visible / 2) as i32, "the chosen row is the middle one");
+    }
+
+    #[test]
+    fn a_menu_too_tall_for_the_window_scrolls_in_both_styles_and_says_how_many_rows_are_out_of_sight() {
+        let list = laid(true, 30, 0, 420);
+        assert!(list.visible < 30 && list.hidden.0 == 0 && list.hidden.1 == 30 - list.visible, "{:?}", (list.visible, list.hidden));
+        let wheel = laid(false, 30, 15, 420);
+        assert!(wheel.hidden.0 > 0 && wheel.hidden.1 > 0, "the wheel has rows each side: {:?}", wheel.hidden);
+    }
+
+    #[test]
+    fn the_style_follows_options_when_they_are_saved() {
+        let mut ui = Ui::new();
+        ui.options.set_text("front_end_menu", "list".into());
+        ui.follow_options();
+        assert!(ui.wall.list_menu, "Whole list");
+        ui.options.set_text("front_end_menu", "wheel".into());
+        ui.follow_options();
+        assert!(!ui.wall.list_menu, "Wheel");
+    }
+}

@@ -160,38 +160,77 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     corner.portrait = Rect::new(account - size, header.y + (header.h - size) / 2, size, size);
     let text_right = corner.portrait.x - s.px(12.0) - ring;
     let room = (text_right - left - s.px(16.0)).min(s.px(SCORE_WIDTH)).max(0);
-    // name, title (when one is chosen) and the score lines, centred as one block
+    // two groups on a common left edge (Arthur, 9 Dec 2026): the identity on top (the badge and the name, the pin and the title),
+    // then, a little lower and apart, the numbers (points, rank, coins, the paths awaiting confirmation)
     let name = player.shown_name(ui);
     let title = if player.signed { title_in(&player.title, &ui.language) } else { String::new() };
-    let mut lines: Vec<(String, Style)> = vec![(name, name_style(s))];
+    let looks = if player.signed { player.looks.clone() } else { Looks::default() };
+    let badge_style = Style::bold(s.pt(7.0));
+    let badges = if looks.badges.is_empty() { 0 } else { crate::looks::badges_width(text, &looks.badges, badge_style, s.0) + s.px(6.0) };
+    let pin = if looks.pin.is_some() { s.px(PIN_SIZE) + s.px(4.0) } else { 0 };
+    // the decorations left of the name and of the title (the pin goes beside the name when there is no title)
+    let name_offset = badges + if title.is_empty() { pin } else { 0 };
+    let title_offset = if title.is_empty() { 0 } else { pin };
+    let mut identity: Vec<(String, Style, i32)> = vec![(name, name_style(s), name_offset)];
     if !title.is_empty() {
-        lines.push((title, small(s)));
+        identity.push((title, small(s), title_offset));
     }
+    let mut numbers: Vec<(String, Style, i32)> = Vec::new();
     for line in player.score_lines(ui) {
-        for part in line.split('\n') {
-            lines.push((part.to_string(), small(s)));
+        for part in line.split(char::from(10)) {
+            numbers.push((part.to_string(), small(s), 0));
         }
     }
-    let gap = s.px(2.0);
-    let height: i32 = lines.iter().map(|(_, style)| text.line_height(*style)).sum::<i32>() + gap * (lines.len() as i32 - 1);
-    let mut y = header.y + ((header.h - height) / 2).max(s.px(4.0));
-    for (index, (line, style)) in lines.into_iter().enumerate() {
-        let h = text.line_height(style);
-        let shown = text.elide(&line, room, style);
-        let w = text.width(&shown, style);
-        let rect = Rect::new(text_right - w, y, w, h);
-        match index {
-            0 => corner.name = rect,
-            1 if !title_is_empty(ui) => corner.title = Some((shown, rect)),
-            _ => corner.score.push((shown, rect)),
+    let mut shown: Vec<Vec<(String, i32, Style, i32)>> = [identity, numbers].into_iter().map(|group| group.into_iter().map(|(line, style, offset)| {
+        let line = text.elide(&line, (room - offset).max(0), style);
+        let w = text.width(&line, style);
+        (line, w, style, offset)
+    }).collect()).collect();
+    // the corner holds so many lines (the least gaps): the last lines of the numbers, the pseudonym's hint, go first
+    let least_apart = s.px(3.0);
+    loop {
+        let lines = shown.iter().map(Vec::len).sum::<usize>() as i32;
+        let heights: i32 = shown.iter().flatten().map(|(_, _, style, _)| text.line_height(*style)).sum();
+        let groups = shown.iter().filter(|group| !group.is_empty()).count() as i32;
+        if heights + (groups - 1).max(0) * least_apart <= header.h - 2 * s.px(2.0) || lines <= 3 || shown[1].len() <= 1 {
+            break;
         }
-        y += h + gap;
+        shown[1].pop();
+    }
+    // the common left edge: the widest line with its decoration, the block standing on the portrait's side
+    let widest = shown.iter().flatten().map(|(_, w, _, offset)| w + offset).max().unwrap_or(0);
+    let x0 = text_right - widest;
+    let count = shown.iter().map(Vec::len).sum::<usize>() as i32;
+    let heights: i32 = shown.iter().flatten().map(|(_, _, style, _)| text.line_height(*style)).sum();
+    let groups = shown.iter().filter(|group| !group.is_empty()).count() as i32;
+    // the gaps give way when the block would not fit the corner
+    let (mut inner, mut apart) = (s.px(1.0), s.px(7.0));
+    if heights + (count - groups) * inner + (groups - 1).max(0) * apart > header.h - 2 * s.px(4.0) {
+        (inner, apart) = (0, s.px(3.0));
+    }
+    let height = heights + (count - groups) * inner + (groups - 1).max(0) * apart;
+    let mut y = header.y + ((header.h - height) / 2).max(s.px(2.0));
+    let mut first = true;
+    for (group_number, group) in shown.into_iter().enumerate() {
+        if group.is_empty() {
+            continue;
+        }
+        if !first {
+            y += apart - inner;
+        }
+        first = false;
+        for (index, (line, w, style, offset)) in group.into_iter().enumerate() {
+            let h = text.line_height(style);
+            let rect = Rect::new(x0 + offset, y, w, h);
+            match (group_number, index) {
+                (0, 0) => corner.name = rect,
+                (0, _) => corner.title = Some((line, rect)),
+                _ => corner.score.push((line, rect)),
+            }
+            y += h + inner;
+        }
     }
     corner
-}
-
-fn title_is_empty(ui: &Ui) -> bool {
-    !ui.player.signed || title_in(&ui.player.title, &ui.language).is_empty()
 }
 
 pub fn hit(ui: &Ui, corner: &Corner, x: i32, y: i32) -> Option<Target> {

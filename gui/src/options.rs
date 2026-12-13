@@ -98,7 +98,6 @@ pub enum Act {
 pub enum Kind {
     Text { lines: Vec<String>, muted: bool },
     Section(String),
-    Rule,
     Check { key: String, label: Vec<String> },
     Note,
     Field { key: String, secret: bool },
@@ -452,12 +451,6 @@ impl Flow<'_> {
         self.y += h + self.px(GAP);
     }
 
-    fn rule(&mut self) {
-        self.space(4.0);
-        self.push(Rect::new(self.left, self.y, self.right - self.left, 1), Kind::Rule, true, None);
-        self.y += 1 + self.px(14.0);
-    }
-
     /// A check box (its label wrapped beside it), with an « i » after it when `note` is given.
     fn check(&mut self, key: &str, label: String, enabled: bool, tip: Option<String>, note: Option<String>, indent: f32) {
         let x = self.left + self.px(indent);
@@ -607,6 +600,7 @@ fn common(ui: &Ui, f: &mut Flow) {
     let t = |key: &str| ui.strings.t(key);
     let free = !o.cleaning;
     let custom = o.flag("custom_output");
+    f.section(t("options_general"));
     f.paragraph(&t("output"), false);
     f.check("custom_output", t("custom_output"), free, tip(&ui.strings, "tip_custom_output"), None, 0.0);
     f.line(vec![Piece::Field("output".into(), false, custom && free, tip(&ui.strings, "tip_output")),
@@ -628,7 +622,8 @@ fn common(ui: &Ui, f: &mut Flow) {
     let (lights, chosen) = entries(&o.pad_lights, |light| t(&format!("pad_light_{light}")), o.text("pad_light"));
     f.line(vec![Piece::Choice(Pick::Value("pad_light".into(), o.pad_lights.clone()), lights, chosen, free, tip(&ui.strings, "tip_pad_light"))]);
     f.check("internet_warning", t("internet_warning"), free, tip(&ui.strings, "tip_internet_warning"), None, 0.0);
-    f.rule();
+    f.end();
+    f.section(t("options_conversion"));
     for (key, label, hint, note) in [("overwrite", "overwrite", "tip_overwrite", None), ("force", "force", "tip_force", None),
                                      ("low_priority_conversions", "low_priority", "tip_low_priority", None),
                                      ("compress_games", "compress_games", "compress_games_note", Some("compress_games_note"))] {
@@ -650,11 +645,13 @@ fn common(ui: &Ui, f: &mut Flow) {
         f.y -= f.px(4.0);
         f.line(vec![piece]);
     }
-    f.rule();
+    f.end();
+    f.section(t("options_appearance"));
     f.check("rounded_corners", t("rounded_corners"), free, tip(&ui.strings, "tip_rounded_corners"), Some(t("rounded_corners_note")), 0.0);
     let names: Vec<String> = crate::theme::names().map(str::to_string).collect();
     let (themes, chosen) = entries(&names, |name| t(&format!("theme_{name}")), o.text("theme"));
     f.line(vec![Piece::Label(t("theme")), Piece::Choice(Pick::Value("theme".into(), names), themes, chosen, free, tip(&ui.strings, "tip_theme"))]);
+    f.end();
 }
 
 /// Column 2: box art, BIOS and firmware, the account, disk space.
@@ -907,7 +904,6 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                         p.text.draw(p.c, words, rect.x, top + row as i32 * line, style, if *muted { pal.muted } else { pal.text });
                     }
                 }
-                Kind::Rule => p.c.fill(rect, pal.subtle_border),
                 Kind::Check { key, label } => {
                     let words = label.join("\n");
                     p.check_box(Rect::new(rect.x, rect.y, rect.w + p.px(4.0), rect.h), &words, ui.options.flag(key), style, state);
@@ -960,7 +956,7 @@ pub fn hit(ui: &Ui, placed: &Placed, x: i32, y: i32) -> Option<Target> {
         }
         let scroll = if scrolling { ui.options.scroll[number] } else { 0 };
         for (index, widget) in column.widgets.iter().enumerate() {
-            if matches!(widget.kind, Kind::Section(_) | Kind::Rule) {
+            if matches!(widget.kind, Kind::Section(_)) {
                 continue;
             }
             let interactive = !matches!(widget.kind, Kind::Text { .. }) || widget.tip.is_some();
