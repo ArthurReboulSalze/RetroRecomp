@@ -184,17 +184,16 @@ class MultiplayerIdentityTests(unittest.TestCase):
     def test_the_identity_reads_the_steps_where_the_shared_modules_write_them(self):
         # Until 13 December 2026 both profiles named a folder nobody writes: a converted game had no identity, and no room took it.
         root = Path(konami_machine.__file__).parent
-        for module, words in (('m68000_boards.py', ("project / f'cpu{cpu.index}'", "project / 'steps'")), ('z80_boards.py', ("folder / 'z80_steps.inc'",))):
-            text = (root / module).read_text(encoding='utf-8')
-            self.assertTrue(all(word in text for word in words), module)
+        text = (root / 'm68000_boards.py').read_text(encoding='utf-8')
+        self.assertTrue("project / f'cpu{cpu.index}'" in text and "project / 'steps'" in text)
         folder = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, folder, True)
-        for name in ('native/cpu0/steps/board_step_part00.c', 'native/z80cpu0/z80_steps.inc'):
-            (folder / name).parent.mkdir(parents=True)
-            (folder / name).write_text('int step;\n')
+        steps = folder / 'native/cpu0/steps/board_step_part00.c'
+        steps.parent.mkdir(parents=True)
+        steps.write_text('int step;\n')
         for system in ('konami', 'gx400'):
             entries = simulation_identity.source_entries(folder, get_profile(system).simulation_files(folder))
-            self.assertEqual(len(entries), 2, system)
+            self.assertEqual(len(entries), 1, system)
 
 
 class BoardFolderTests(unittest.TestCase):

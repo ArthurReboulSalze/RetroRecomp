@@ -313,6 +313,14 @@ class ProfileDeclarationsTest(unittest.TestCase):
                 else:
                     self.assertTrue(profile.simulation_sources)
 
+    def test_the_boards_of_the_shared_68000_look_in_its_folders(self):
+        # m68000_boards writes native/cpu<n>/steps/*.c; a pattern that finds no file gives a game no room can match.
+        boards = [profile for profile in ALL_PROFILES if 'm68000_boards' in profile.stamp_groups]
+        self.assertGreater(len(boards), 5)
+        for profile in boards:
+            with self.subTest(machine=profile.id):
+                self.assertIn('native/cpu*/steps/*.c', [source.pattern for source in profile.simulation_sources])
+
     def test_patterns_are_relative_and_never_name_what_must_not_count(self):
         banned = ('.ico', '.png', '.bmp', '.rc', 'notices', 'legal', 'hostkit', 'build/', 'artwork', 'cover', '.log',
                   'retro16_state_config', 'runtime_feedback', 'blob-', '.bin', '.rom', '.pack', '.zip')
