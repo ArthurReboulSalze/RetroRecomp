@@ -67,7 +67,7 @@ REMOVING = '.retro-recomp-removing-'
 #   coleco  coleco_conversion  coleco/<sha12>-<BIOS8>      (as the SG-1000's, and the player's BIOS: the MSX's folder name)
 #   cpc     cpc_conversion     cpc/<sha12>                (as the SG-1000's: the firmware's code is generated again at each conversion)
 #   sys32   arcade_conversion  sys32/<set>-<sha12>         (the CPS-1's layout, by its set)
-#   s32x    (in development)   s32x/<sha12>               (no game is built yet)
+#   s32x    s32x_conversion    s32x/<sha12>
 #   sys24   arcade_conversion  sys24/<set>-<sha12>         (the CPS-1's layout, by its set)
 #   xboard  arcade_conversion  xboard/<set>-<sha12>        (the same)
 #   yboard  arcade_conversion  yboard/<set>-<sha12>        (the same)

@@ -1,7 +1,6 @@
 # Sega 32X
 
-**Status: in development (experimental, developer only).** A developer can convert a cartridge;
-the machine is offered in no installation until the owner's play test. This page says what "supported" will cover, what was measured and what is left out.
+**Status: supported** (from 1.15.0, on the owner's play test). This page says what "supported" will cover, what was measured and what is left out.
 
 ### What "supported" means here
 
@@ -16,8 +15,6 @@ the machine is offered in no installation until the owner's play test. This page
   - Sixteen cartridges of the 33 looked at were converted (section 5). Seven more only ran for some seconds on the interpreted machine. The others were not tried: BC Racers, Brutal Unleashed, FIFA Soccer '96, Golf
     Magazine 36 Great Holes, RBI Baseball '95, Star Trek Starfleet Academy, Toughman Contest, WWF WrestleMania, World Series Baseball and Zaxxon's Motherbase 2000.
   - No one has played a game through; the multiplayer was played by scripts only, and with the two cartridges that have a serial memory not at all.
-  - **Virtua Fighter cannot be played yet**: it shows « Press Start » and ignores the pads. The cause is known: it detects the pads a second time just after a six-button read, and our pad then keeps answering its
-    last phase instead of going back to an ordinary one, so the game finds no pad. The change belongs to the Mega Drive's own code and is not in this one.
   - 32X discs, the analogue stick of After Burner and cartridges that use the serial link between the two SH-2 are left out. A 256-point Mega Drive picture is widened in place.
   - Player feedback and path sharing are off.
 
@@ -176,13 +173,14 @@ interpreted machine on every frame, a quick state continued in a fresh process, 
 NBA Jam runs its SH-2 code from memory it fills itself; those instructions are still interpreted after the second pass. After Burner and Metal Head rewrite a little of their own code. The PWM of NFL Quarterback Club
 and Shadow Squadron does not move on these routes. The pictures of the two played routes were looked at, at six moments, on all of these games. Twelve are being played: Doom, Spider-Man, Knuckles' Chaotix, Motocross
 Championship, Virtua Racing Deluxe, Darxide, Primal Rage, After Burner, Star Wars Arcade, T-Mek, Shadow Squadron and Metal Head (the last three are left paused for half of the way through the menus). NBA Jam stays
-in its attract mode; NFL Quarterback Club (which reads no button for its first 40 seconds) and Kolibri in their menus. Virtua Fighter ignores the pads.
+in its attract mode; NFL Quarterback Club (which reads no button for its first 40 seconds) and Kolibri in their menus. Virtua Fighter ignored the pads in this panel: it detects them a second time just after a six-button read, and our pad kept answering its last
+phase. The Mega Drive's pad is an ordinary one again after its fourth pulse since `6c863243`; converted again with it (14 December 2026), the game opens its menu, fights a round and pauses on Start.
 
 - **Found by this panel, and fixed.** Motocross Championship stopped at its logo: our start answered at once, where the machine's first adds up the cartridge, and the game counts on that time. The start now really adds it up.
   NBA Jam Tournament Edition went on differently from a quick state, which left out the four-player adapter it was reading.
 - **The routes.** The Mega Drive's short play, used until then, presses Start while a 32X game still shows its logos: on three of nine cartridges its pictures were those of the route without input.
 - **Play a conversion never saw**: two pseudo-random routes of 6,000 frames with another seed on each of these games, the highest share of each processor's instructions that was interpreted. Under 0.5 % on every
-  processor: ten other games (Virtua Fighter, which ignores the pads, is not counted). The extended level adds a route of 18,000 frames and a longer one without input: with it, Virtua Racing Deluxe goes from 4.9 to
+  processor: ten other games (Virtua Fighter, which ignored the pads then, is not counted). The extended level adds a route of 18,000 frames and a longer one without input: with it, Virtua Racing Deluxe goes from 4.9 to
   0.2 % at most on the same measure. On three games the same measure, on longer routes, was also made with the former routes: Virtua Racing Deluxe goes from 12.6 to 5.8 % at most, Knuckles' Chaotix from 4.6 to under
   0.01 %, Doom hardly changes (from 6.5 to 6.0 %: its short random route missed the code that unseen play needs).
 
@@ -219,7 +217,7 @@ The conversions compare our native code with our interpreters in one model of th
 
 ### Multiplayer
 
-State of 3 December 2026, commit `54d91a71` (the code; later commits of the branch only touch pages). The machine is in development and offered in no installation.
+State of 3 December 2026, commit `54d91a71` (the code; later commits of the branch only touch pages). The machine was then in development.
 
 - **Mode: delay.** Every PC waits for every pad (`netplay_rollback = False`). The machine has an in-process snapshot, which the host's F8 and F9 use for everyone and which rollback would need, but one frame runs
   four processors: between 7 and 11 ms of processor time a frame on three games, on a **loaded PC, an indication only**. The five frames that the smooth mode may run again, and the live one, do not fit in 16.7 ms.
@@ -265,7 +263,7 @@ mixed-build gate was run, `netplay_portable` is false).
 | Native code | on the paths of the table in section 5, the counts are there; elsewhere the interpreters take over and are counted |
 | CPU fidelity | the SH-2: the checks of section 3; the native code gives what the interpreters give |
 | Hardware fidelity | the directed checks of section 4, and MAME's pictures and sound on two games (section 5); never compared with a real machine |
-| Gameplay validation | the owner's play test is awaited |
+| Gameplay validation | the owner's play test ([QUALIFICATION.md](QUALIFICATION.md)); no game was played through |
 | Physical latency | not measured |
 
 The interpreter is counted per processor: the 68000, the master SH-2, the slave SH-2 and the sound Z80, never added together.

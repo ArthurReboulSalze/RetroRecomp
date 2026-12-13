@@ -1,16 +1,14 @@
-"""Sega 32X profile (experimental, developer only, from 2 December 2026: see docs/SEGA_32X.md).
+"""Sega 32X profile (supported in 1.15.0 on the owner's play test; opened on 2 December 2026 as an experimental, developer-only profile: see
+docs/SEGA_32X.md).
 
-What it will convert: a 32X cartridge, from the player's own dump. The machine is a Mega Drive with an adapter that holds two SH-2
+It converts a 32X cartridge, from the player's own dump. The machine is a Mega Drive with an adapter that holds two SH-2
 (SH7604), 256 KiB of SDRAM, a frame-buffer video chip mixed with the Mega Drive's picture, and PWM sound.
-
-Today the profile reads a cartridge by its module header and converts nothing: the machine is offered nowhere (developer only,
-`available` false) until its conversion loop exists.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
-from . import Capabilities, ConsoleMismatchError, Cpu, SimulationSource, SystemProfile, UnsupportedConsoleError
+from . import Capabilities, ConsoleMismatchError, Cpu, SimulationSource, SystemProfile
 from .specs import Catalogues, Identify, LibraryLayout, PathSpec, ReportShape
 
 # Where SH-2 code may be: the cartridge, SDRAM, and the cache's data array some games run from (one per CPU). Cache-through views are folded.
@@ -24,16 +22,15 @@ class Sega32XProfile(SystemProfile):
     archived_rom_limits = (('.32x', 4 * 1024 * 1024),)
     export_folder = 'Sega 32X'
     video_modes = ('ntsc', 'pal')
-    status = 'experimental'
+    status = 'supported'       # the owner's decision after his play test (G14; docs/QUALIFICATION.md)
     # Multiplayer: the delay tier, every PC waiting for every pad. The machine has its in-process snapshot (the host's F8 and F9 in a match, and a correction when it is
     # asked for by hand), but a frame of four processors is too dear to be run again five times in one (docs/SEGA_32X.md). Two pads, four for a cartridge that declares the Team Player.
     netplay_session = True
     netplay_rollback = False
     netplay_seats = 4
     netplay_seats_ceiling = True
-    linux = 'pending'
-    developer_only = True
-    scope_note = 'Sega 32X cartridges; not converted yet: the machine is in development'
+    linux = 'witnessed'
+    scope_note = 'Sega 32X cartridges (.32x); no BIOS is needed; 32X discs are not included'
     # Four processors, four counters that are never added: the Mega Drive's 68000, the master and the slave SH-2, the sound Z80.
     cpus = (Cpu('m68000', 'main', 'instructions'), Cpu('sh2', 'sub', 'instructions'), Cpu('sh2', 'sub2', 'instructions'),
             Cpu('z80', 'sound', 'cycles'))
@@ -44,8 +41,8 @@ class Sega32XProfile(SystemProfile):
     stamp_groups = ('megadrive_codegen', 'megadrive_z80', 'md_prefetch', 'guns16', 'conversion_gates')
     # Battery RAM and serial EEPROM cartridges.
     capabilities = Capabilities(battery=True)
-    # No kind in native/runtime_feedback.h yet: it waits for the lead's reservation (DECLINED['feedback_kind'] of the registry test).
-    feedback_kinds = frozenset()
+    # The machine's own number, for a record of SH-2 code: reserved, no record is written yet (as the MSX family's 26 and 27). Player feedback is off in its games.
+    feedback_kinds = frozenset({32})
     # The third-party components its games will hold (the Mega Drive half, the SH-2); the others join with what is compiled.
     notice_files = ('licenses/segagenesisrecomp.md', 'licenses/sh2-recomp-core.md', 'licenses/s32x-machine.md')
     # What a conversion writes that decides the run, below the folder of a game's build (build_cleanup.report_project: s32x/<sha12>, whose `project` is the generated
@@ -83,17 +80,11 @@ class Sega32XProfile(SystemProfile):
     # `.32x` is this machine's alone; the header is checked all the same, since a Mega Drive file may be renamed.
     identify = Identify(path_order=70)
 
-    def available(self) -> bool:
-        return False                    # developer only: a conversion is started by its developer (docs/SEGA_32X.md)
-
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
-        # Nothing is claimed, opened or announced while the machine is offered to nobody; a chosen console says why.
-        if suffix not in self.extensions or selected_system != self.id and not self.available():
+        if suffix not in self.extensions:
             return None
         if selected_system and selected_system != self.id:
             raise ConsoleMismatchError('Detected Sega 32X; choose Automatic or Sega 32X.', self.id)
-        if not self.available():
-            raise UnsupportedConsoleError(f'{path.name}: a Sega 32X cartridge; the 32X is in development and not converted yet.')
         return self
 
     def read_rom(self, path: Path):

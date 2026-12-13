@@ -361,9 +361,9 @@ their MAME ZIPs, recognised by the CRC of their program ROMs, with the V60 and t
 refused (no picture). The games on two linked boards, the quiz boards with a CD-ROM drive and the Multi 32 are outside it. Agreement with MAME on the runs
 tried; hardware fidelity and physical latency are unmeasured.
 
-The **Sega 32X** profile (`s32x`) is in development (experimental and developer-only, offered in no installation; [status](SEGA_32X.md)): it
-recognises a cartridge (`.32x`) by its Mega Drive header and its module header, and refuses it with that reason; nothing is converted yet. 32X discs are
-outside it. No game is claimed to run; native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency are all unmeasured.
+The **Sega 32X** profile (`s32x`) is supported from 1.15.0 ([limits](SEGA_32X.md#what-supported-means-here)): it converts the cartridges (`.32x`), recognised by their
+Mega Drive header and their module header. No BIOS is needed. Code a route never reached is interpreted and counted per processor. 32X discs are outside it.
+Sixteen cartridges of the 33 looked at were converted; compared with MAME on two; hardware fidelity and physical latency are unmeasured.
 
 The **Sega System 24** profile (`sys24`) is supported ([limits](SEGA_SYSTEM24.md#5-what-supported-means-here)): it converts the MAME romsets of the System 24
 games, except the two mahjong sets. An encrypted set needs the key file of the player's own romset, never supplied, and a floppy game its disk image. Code a route

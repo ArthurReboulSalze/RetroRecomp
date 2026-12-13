@@ -1,4 +1,4 @@
-"""Sega 32X (in development): the cartridge reader and the profile. Synthetic images only: no ROM, no firmware."""
+"""Sega 32X: the cartridge reader and the profile. Synthetic images only: no ROM, no firmware."""
 import tempfile
 import unittest
 import zipfile
@@ -8,7 +8,7 @@ from retrorecomp import build_cleanup, s32x, s32x_build, simulation_identity
 from retrorecomp.core import ConversionError
 from unittest.mock import patch
 
-from retrorecomp.systems import ConsoleMismatchError, UnsupportedConsoleError, get_profile, profile_for_path
+from retrorecomp.systems import ConsoleMismatchError, get_profile, profile_for_path
 from retrorecomp.systems.registry import listed_profiles
 
 SIZE = 0x80000
@@ -128,12 +128,10 @@ class ProfileTests(unittest.TestCase):
     def setUp(self):
         self.profile = get_profile('s32x')
 
-    def test_it_is_in_development_and_offered_nowhere(self):
-        self.assertEqual((self.profile.status, self.profile.linux), ('experimental', 'pending'))
-        self.assertTrue(self.profile.developer_only)
-        self.assertFalse(self.profile.available())
-        self.assertNotIn('s32x', [profile.id for profile in listed_profiles()])
-        self.assertEqual(self.profile.feedback_kinds, frozenset())
+    def test_it_is_a_supported_machine_offered_everywhere(self):
+        self.assertEqual((self.profile.status, self.profile.linux, self.profile.developer_only, self.profile.available()), ('supported', 'witnessed', False, True))
+        self.assertIn('s32x', [profile.id for profile in listed_profiles()])
+        self.assertEqual(self.profile.feedback_kinds, frozenset({32}))      # its own number, reserved: no record is written yet
 
     def test_a_file_without_a_module_header_is_not_converted(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -165,15 +163,12 @@ class ProfileTests(unittest.TestCase):
         profile = self.profile
         self.assertEqual((profile.netplay_session, profile.netplay_rollback, profile.netplay_seats, profile.netplay_seats_ceiling, profile.netplay_portable), (True, False, 4, True, False))
 
-    def test_a_32x_file_is_refused_with_its_reason(self):
+    def test_a_32x_file_is_claimed_by_its_headers(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'Game.32x'
             path.write_bytes(bytes(image()))
-            with self.assertRaisesRegex(UnsupportedConsoleError, 'Unknown console'):       # nothing is announced to a player
-                profile_for_path(path)
-            with self.assertRaisesRegex(UnsupportedConsoleError, 'in development'):
-                profile_for_path(path, 's32x')
-            with patch.object(type(self.profile), 'available', return_value=True), self.assertRaises(ConsoleMismatchError):
+            self.assertEqual((profile_for_path(path).id, profile_for_path(path, 's32x').id), ('s32x', 's32x'))
+            with self.assertRaises(ConsoleMismatchError):
                 profile_for_path(path, 'snes')
 
 

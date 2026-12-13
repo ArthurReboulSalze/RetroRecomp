@@ -130,10 +130,10 @@ shape `arcade_conversion`, stamp group `arcade_player`, host-kit adapter `rrhk_a
 sound Z80, its path sections are `v60/sys32` and `z80/sys32-sound` (path order 30), and its gameplay feedback kinds are the arcade player's (14 to 16). The profile
 is `retrorecomp/systems/sega_system32.py`; see [Sega System 32](SYSTEM32.md).
 
-The **Sega 32X** profile (`s32x`, experimental and developer-only from 2 December 2026, in development) takes the `.32x` files at its identification
-order (70) and reads them by the Mega Drive header at `$100` and the module header at `$3C0`, never by name. It converts nothing and exports nowhere yet.
+The **Sega 32X** profile (`s32x`, supported from 1.15.0; experimental from 2 December 2026) takes the `.32x` files at its identification
+order (70) and reads them by the Mega Drive header at `$100` and the module header at `$3C0`, never by name.
 Its CPUs are the 68000 (main), the master and the slave SH-2 (`sub`, `sub2`) and the sound Z80; its path sections are `m68k/s32x`, `sh2/s32x` and
-`z80/s32x-sound` (path order 31), and it declares no gameplay feedback kind: it waits for the lead's reservation. The profile is
+`z80/s32x-sound` (path order 31), and its gameplay feedback number (32) is reserved: nothing a player's game interprets is recorded yet. The profile is
 `retrorecomp/systems/sega_32x.py`; see [Sega 32X](SEGA_32X.md).
 
 The **Sega X Board** profile (`xboard`, experimental and developer-only from 2 December 2026, in development) identifies the MAME and FBNeo romset ZIPs of

@@ -370,6 +370,11 @@ holds the picture (format `RRN64QS6`; a state of an earlier version is refused c
 fails the check now names what differs, or says the game stopped answering, instead of « list index out of range ». The Nintendo 64 game
 and host stamps move; no other machine's.
 
+## Sega 32X leaves the experimental status (next release)
+
+The profile `s32x` is `supported`: a 32X cartridge is recognised and converted instead of refused. The profile and the conversion loop are stamp inputs of the 32X only,
+so only its own game stamp moves; no export of the 32X was ever offered, so none needs an upgrade.
+
 ## Sega 32X: serial saves, the four-player adapter, the time of the start, longer play (next release)
 
 The machine is in development; only a developer's own exports exist. The serial memory of NBA Jam Tournament Edition and NFL Quarterback Club is saved beside the game; Shadow Squadron starts in 60 Hz;

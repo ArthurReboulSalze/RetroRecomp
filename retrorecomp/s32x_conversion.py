@@ -1,4 +1,4 @@
-"""Conversion of a Sega 32X cartridge (docs/SEGA_32X.md): the loop, its checks and its report. Developer only.
+"""Conversion of a Sega 32X cartridge (docs/SEGA_32X.md): the loop, its checks and its report.
 
 1. The machine that interprets everything plays the routes (the reference) and records what the 68000 and the two SH-2 ran.
 2. A game with native code made from that plays the same routes: every frame, sound and memory must be the reference's. What it still interpreted (the Z80's code is
@@ -170,7 +170,7 @@ def check_row(run: dict, match) -> dict:
 
 def base_report(rom, level: str, checks: list[dict]) -> dict:
     """What every report of the machine says, whatever ran. The five measures stay apart and unclaimed."""
-    return {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(), 'system': _system(), 'status': 'experimental',
+    return {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(), 'system': _system(), 'status': _system()['status'],
             'target': target_id(), 'rom': rom.metadata(), 'scan_level': level, 'audio_cpu': 'Z80', 'final_checks': checks, 's32x_checks': checks,
             'game_states': {'supported': False, 'save_key': 'F8', 'load_key': 'F9', 'fresh_process_verified': False},
             'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False}

@@ -3,7 +3,7 @@
 Retro-Recomp turns the game files you own (cartridge dumps, arcade romsets, disk images) into standalone Windows or
 Linux programs. It translates as much of each game as possible into native code, checks that code against a reference
 processor, and keeps a counted interpreter as a fallback for the rest: what still runs interpreted is always reported,
-never hidden. 31 machines are statically recompiled, and five more are supported on an emulator core inside the game:
+never hidden. 32 machines are statically recompiled, and five more are supported on an emulator core inside the game:
 the [table of the machines](../README.md#console-support) names them all. Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
 
 ## Find it fast
@@ -60,7 +60,7 @@ fidelity, hardware fidelity, gameplay validation and physical latency are five s
 | [Game Boy Color](GAME_BOY_COLOR.md) | none | none | none | main | none |
 | [NES](NES.md) | none | none | main | none | none |
 | [Mega Drive](MEGADRIVE.md) | main | sound | none | none | none |
-| [Sega 32X](SEGA_32X.md) (in development; with two [SH-2](CPU_SH2.md)) | main | sound | none | none | none |
+| [Sega 32X](SEGA_32X.md) (with two [SH-2](CPU_SH2.md)) | main | sound | none | none | none |
 | [Super Nintendo](SNES.md) | none | none | none | none | main (65816), sound (SPC700) |
 | [Neo Geo](NEOGEO.md) | main | sound | none | none | none |
 | [Capcom CPS-1](CPS1.md) | main | sound | none | none | none |
@@ -127,7 +127,7 @@ upstream, how code is found and translated, what stays interpreted, semantics an
 - [CPU_6502.md](CPU_6502.md) — 6502 (Ricoh 2A03 and 2A07): NES.
 - [CPU_SM83.md](CPU_SM83.md) — SM83: the original Game Boy and the Game Boy Color.
 - [CPU_65816_SPC700.md](CPU_65816_SPC700.md) — 65816 and SPC700: Super Nintendo.
-- [CPU_SH2.md](CPU_SH2.md) — Hitachi SH-2 (SH7604): Sega 32X (in development); the Saturn uses it too.
+- [CPU_SH2.md](CPU_SH2.md) — Hitachi SH-2 (SH7604): Sega 32X; the Saturn uses it too.
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## Machines
@@ -174,7 +174,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Konami GX400 arcade boards** — [KONAMI_GX400.md](KONAMI_GX400.md) (supported: nineteen sets; scope, comparison with MAME, the five measures, what « supported » means here).
 - **Philips CD-i** — [CDI.md](CDI.md) (supported: CHD or CUE discs with your own player ROM; the pointer on mouse or pad, saves, code translated to C, what is refused and why, the known limits).
 - **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (supported from 1.15.0: scope, known limits, what is left out and why, the five measures).
-- **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (in development, developer only: cartridges converted for development, no installation offers it; scope, the route, the five measures).
+- **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (supported from 1.15.0: scope, known limits, the SH-2 chain, the adapter, multiplayer, the five measures).
 - **Sega System 24** — [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md) (supported from 1.15.0: scope, disks, keys, what is measured and what is not).
 - **Sega X Board** — [SEGA_XBOARD.md](SEGA_XBOARD.md) (supported from 1.15.0: scope, keys, controls, the five measures, what « supported » means here).
 - **Sega Y Board** — [SEGA_YBOARD.md](SEGA_YBOARD.md) (supported from 1.15.0: scope, board, what is measured and what is not).

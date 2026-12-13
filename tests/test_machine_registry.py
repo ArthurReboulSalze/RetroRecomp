@@ -115,16 +115,17 @@ DECLINED = {
     # Konami 68000 and GX400 (proposed 13 December 2026, the owner's to confirm): on the 68000 boards every set converts in one pass with 0 interpreted and an empty
     # observations.json, the whole program being translated at once: nothing to send, nothing to gain. On the GX400 only the four games that load their code in RAM take a
     # learning pass; a library that was given those records saves it, with the same native code and 0 interpreted either way (docs/QUALIFICATION.md), with G16 `-`.
-    'path_sharing': {'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
+    # Sega 32X: proposed on the measure of 13 December 2026, the owner's to confirm: the most a received path could remove is the small share of instructions still
+    # interpreted on play a conversion never saw, and a record of SH-2 code would need a format (QUALIFICATION.md, "Sega 32X, the exit"), with G16 `-`.
+    'path_sharing': {'s32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to
     # 31, reserved together in 1.10.0 (a kind obliges no record: the MSX family records nothing under 26 and 27).
     # A kind number belongs to its machine's own file, so a new machine needs a record format, not a new number (docs/NEW_MACHINE.md): the eight boards of the
     # arcade player share one since 3 December 2026 (tests/test_system_profiles.py, FEEDBACK_FAMILIES).
-    # The Sega 32X (in development): its format is chosen, nothing is recorded yet.
     # The Sega Saturn (in development): its engine keeps its own execution map; nothing is recorded yet.
-    'feedback_kind': {'s32x', 'saturn'},
+    'feedback_kind': {'saturn'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry
 # asks it for no CPU, path profile, scan level, feedback kind or quick-state family, no qualification column (it is a category

@@ -88,7 +88,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | Sega System 18 | supported | `██████████` 97 % | ✅ 14 · 🟡 1 · ❔ 0 |
 | Sega System 32 | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
 | Mega-CD | supported | `█████████░` 91 % | ✅ 13 · 🟡 3 · ❔ 0 |
-| Sega 32X | experimental | `████████░░` 75 % | ✅ 10 · 🟡 4 · ❔ 2 |
+| Sega 32X | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
 | Sega X Board | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
 | Sega Y Board | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
 | Sega System 24 | supported | `█████████░` 87 % | ✅ 11 · 🟡 4 · ❔ 0 |
@@ -99,7 +99,7 @@ console's status is never a threshold of this bar: leaving the experimental stat
 
 | Gate (short name) | Master System | Game Gear | Game Boy | Nintendo NES | Mega Drive | Super Nintendo | Neo Geo | Capcom CPS-1 | Sharp X68000 | Capcom CPS-2 | PC Engine / TurboGrafx-16 | Game Boy Advance | Commodore Amiga | Atari ST | Nintendo 64 | Sony PlayStation | MSX | MSX2 | MSX2+ | Commodore Amiga 1200 | ZX Spectrum | PC Engine CD / TurboGrafx-CD | SG-1000 | Game Boy Color | ColecoVision | Amstrad CPC | Konami 68000 | Philips CD-i | Sega System 16 | Sega System 18 | Sega System 32 | Mega-CD | Sega 32X | Sega X Board | Sega Y Board | Sega System 24 | Konami GX400 | Sega Saturn |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| G1 Status | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ |
+| G1 Status | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G2 Report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G3 Native code | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G4 CPU check | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ |
@@ -112,9 +112,9 @@ console's status is never a threshold of this bar: leaving the experimental stat
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ |
 | G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ |
 | G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ❔ |
-| G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ | ✅ | ✅ | ✅ | ✅ | ❔ |
-| G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ❔ |
-| G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ❔ | ➖ | ➖ | ➖ | ➖ | ❔ |
+| G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ |
+| G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❔ |
+| G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ❔ |
 
 <!-- qualification-gauges:end -->
 
@@ -125,11 +125,11 @@ console's status is never a threshold of this bar: leaving the experimental stat
 sms = Master System, gg = Game Gear, gb = Game Boy, nes = Nintendo NES,
 md = Mega Drive, snes = Super Nintendo, ng = Neo Geo, cps1 = Capcom CPS-1,
 x68 = Sharp X68000, cps2 = Capcom CPS-2, pce = PC Engine / TurboGrafx-16, gba = Game Boy Advance, amiga = Commodore Amiga, atarist = Atari ST, n64 = Nintendo 64,
-psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spectrum, sg1000 = SG-1000 (supported on the owner's acceptance of 27 November 2026), pcecd = PC Engine CD / TurboGrafx-CD, gbc = Game Boy Color, coleco = ColecoVision (supported on the owner's acceptance of 27 November 2026), cpc = Amstrad CPC (supported from 27 November 2026, on the owner's G14), konami = Konami 68000 (supported from 13 December 2026, on the owner's G14), cdi = Philips CD-i (supported from 13 December 2026, on the owner's G14), sys16 = Sega System 16 and sys18 = Sega System 18 (in development from 2 December 2026), sys32 = Sega System 32 (supported on the owner's acceptance of 13 December 2026), megacd = Mega-CD (supported from 13 December 2026, on the owner's G14), s32x = Sega 32X (in development), xboard = Sega X Board (in development from 2 December 2026), yboard = Sega Y Board (the same), sys24 = Sega System 24 (the same), gx400 = Konami GX400 (supported from 13 December 2026, on the owner's G14), saturn = Sega Saturn (in development, developer-only: nothing is converted yet).
+psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spectrum, sg1000 = SG-1000 (supported on the owner's acceptance of 27 November 2026), pcecd = PC Engine CD / TurboGrafx-CD, gbc = Game Boy Color, coleco = ColecoVision (supported on the owner's acceptance of 27 November 2026), cpc = Amstrad CPC (supported from 27 November 2026, on the owner's G14), konami = Konami 68000 (supported from 13 December 2026, on the owner's G14), cdi = Philips CD-i (supported from 13 December 2026, on the owner's G14), sys16 = Sega System 16 and sys18 = Sega System 18 (in development from 2 December 2026), sys32 = Sega System 32 (supported on the owner's acceptance of 13 December 2026), megacd = Mega-CD (supported from 13 December 2026, on the owner's G14), s32x = Sega 32X (supported on the owner's play test of 13 December 2026), xboard = Sega X Board (in development from 2 December 2026), yboard = Sega Y Board (the same), sys24 = Sega System 24 (the same), gx400 = Konami GX400 (supported from 13 December 2026, on the owner's G14), saturn = Sega Saturn (in development, developer-only: nothing is converted yet).
 
 | Gate | sms | gg | gb | nes | md | snes | ng | cps1 | x68 | cps2 | pce | gba | amiga | atarist | n64 | psx | msx | msx2 | msx2plus | a1200 | zxs | pcecd | sg1000 | gbc | coleco | cpc | konami | cdi | sys16 | sys18 | sys32 | megacd | s32x | xboard | yboard | sys24 | gx400 | saturn |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| G1 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | ? |
+| G1 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? |
 | G2 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? |
 | G3 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? |
 | G4 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? |
@@ -142,9 +142,9 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? |
 | G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | Y | Y | Y | Y | Y | ? |
 | G13 | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | Y | ? |
-| G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? | Y | Y | Y | Y | ? |
-| G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | ? |
-| G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | - | - | - | - | - | Y | ? | - | - | - | - | ? |
+| G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? |
+| G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | ? |
+| G16 | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | P | P | - | P | - | - | P | P | - | - | - | P | - | - | - | - | - | - | - | Y | - | - | - | - | - | ? |
 
 The page of each console, which the README links its line to (a console of the matrix needs one):
 
@@ -193,6 +193,10 @@ The page of each console, which the README links its line to (a console of the m
 
 ### Caveats
 
+- Sega 32X, the exit (13 December 2026; branch `spec/s32x-flip`; the specialist prepared it, the owner decided): **it leaves the experimental status** (`supported`) **on the owner's G14, which moves from `?` to `Y`** (the table below). **G1, G15 `P` to `Y`**: the profile says `supported`, and the
+  page (What "supported" means here), README, COMPATIBILITY, MULTIPLAYER, ROADMAP, SYSTEM_PROFILES and the interface notes in eight languages say the same; they claim no hardware fidelity, no full game and no latency. **G16 `?` to `-`**:
+  `DECLINED['path_sharing']`, **proposed, the owner's decision**. Sharing would not be useless: on play a conversion never saw, the code its routes missed is up to 11.8 % of a processor's instructions on NBA Jam Tournament Edition, 7.4 % on Doom, 4.9 % on Virtua Racing Deluxe, about
+  2 % on two more and under 0.5 % on ten ([SEGA_32X.md](SEGA_32X.md), section 5), which is the most a received path could make native; precedent: the Nintendo 64, whose possible gain (2.3 to 11.5 %) he judged too small. A format for SH-2 paths would have to be written.
 - Sega 32X (13 December 2026; branch `spec/s32x-exit`, Windows and Debian 13 in WSL, scratch libraries; the specialist's reading, the lead merges and the owner may take any of it back): **G2 to G9, G12 and G13 move to `Y`,
   G10 and G11 from `?` to `P`; G1 and G15 stay `P`, G14 and G16 `?`.** The evidence is in [SEGA_32X.md](SEGA_32X.md), section 5: sixteen cartridges converted at the standard level from one tree (the code of `401ea28e`), three
   routes of 3,600 frames each. **G2 `Y`**: the common report with the 68000, the two SH-2 and the Z80 counted apart; `release_check.check_report` passes the sixteen reports, but it reads the 68000 and the Z80 only: the counts
@@ -205,7 +209,7 @@ The page of each console, which the README links its line to (a console of the m
   Fighter reads no pad. Virtua Racing Deluxe and Knuckles' Chaotix also went through the extended level (18,000 frames on the longest route, looked at on both): 0 interpreted. **G10 `P`**: the 68000 and the Z80 are the Mega
   Drive's, whose independent vectors pass; for the SH-2 there are the manual's directed checks (`tools/sh2_chain_selftest.py`, 11 mistakes put back and seen) and no independent vectors. MAME's own SH-2 draws the same pictures
   in Doom. **G11 `P`**: MAME 0.289 only, two games without input: in Doom 114 of 116 pictures equal ours in 99 % of their points or more; no hardware. **G12 `Y`**: sixteen cartridges of the 33 in the library, NTSC and one
-  PAL, battery, serial memory, two and four pads, none dropped for failing: the two whose conversion failed were fixed, and Virtua Fighter, which converts, **ignores the pads**: named on the page with its cause. Seven others
+  PAL, battery, serial memory, two and four pads, none dropped for failing: the two whose conversion failed were fixed, and Virtua Fighter, which converts, ignored the pads: a fault of the Mega Drive's six-button pad, fixed since (`6c863243`), and the game then plays. Seven others
   only ran on the interpreted machine and ten were not tried: named on the page. **G13 `Y`**: three of them converted again on Debian from the same tree, one with a serial memory: the check files and the report's results are
   those of Windows. No Linux window was opened. **G15 `P`**: the page says what is not shown; the machine is offered nowhere. Not claimed: hardware fidelity, gameplay validation, physical latency.
 - Sega 32X (3 December 2026; branch `spec/s32x-5`, Windows only, scratch library; the specialist's reading, the lead merges and the owner may take any of it back): **G2 to G6, G8, G12 and G15 move from `?` to `P`; G1 stays
@@ -1533,6 +1537,7 @@ owner fills it in.
 | 27 November 2026 | Amstrad CPC | The three games of [the checklist](AMSTRAD_CPC.md#7-g14-checklist-for-the-owners-play-test-22-november-2026) in `Export\Games\Amstrad CPC` (the pinned CPC 6128 firmware): Bomb Jack, Gryzor and Head over Heels, delivered on 27 November 2026 | Arthur, after playing the delivered games that morning: « Ok, je viens de tester quelques jeux, ça marche parfaitement. pour les shaders et les machines. »; then « Ok, je valide le G14 pour les autres consoles, à part pour le ZX Spectrum. » | G14 moves from `?` to `Y`; earlier the same day he had written « CPC bien ». A play impression of three games, not a measure: no claim of CPU or hardware fidelity, of gameplay beyond the games tried, or of latency. The status stays experimental: leaving it comes with the release, on his word. |
 | 27 November 2026 | Game Boy Color | The three games of [the checklist](GAME_BOY_COLOR.md#g14-checklist-for-the-owners-play-test) in `Export\Games\Game Boy Color`: Tetris DX, Pokémon Gold and Wario Land 3, delivered on 22 November 2026 (compiler revision `9150f87d`) | Arthur, after playing the delivered games that morning: « Ok, je viens de tester quelques jeux, ça marche parfaitement. pour les shaders et les machines. »; then « Ok, je valide le G14 pour les autres consoles, à part pour le ZX Spectrum. » | G14 moves from `?` to `Y`. His remark on the sound was settled before: it stays as it is, on his word. A play impression of three games, not a measure: no claim of CPU or hardware fidelity, of gameplay beyond the games tried, or of latency. The status stays experimental: leaving it comes with the release, on his word. |
 | 27 November 2026 | PC Engine CD / TurboGrafx-CD | Akumajou Dracula X - Chi no Rondo (Japan), Lords of Thunder (USA), Ys Book I & II - Ancient Ys Vanished (USA), delivered that morning in `Export\Games\PC Engine CD` from `spec/pcecd-g9` at `25b86572` | Arthur, after playing them: « PC Engine très bien »; later the same day: « Ok, je valide le G14 pour le PC Engine CD » | G14 `Y` (his words relayed by the lead session); the exit from the experimental status is not part of this row |
+| 13 December 2026 | Sega 32X | Doom, Knuckles' Chaotix and Virtua Racing Deluxe, delivered the same day at 18:00 in `Export\Games\Sega 32X` | Arthur, the same evening: « c'est jouable, pas de problèmes majeurs, ça rend bien graphiquement »; then, on speed, that it was just enough on his PC (a Ryzen 9 3900X) and had to be optimised; at the end of the evening: « on a une grosse amélioration de vitesse, et donc je valide aussi la 32X » | G14 `Y` (his words relayed by the lead session). The three files in the folder that evening were built from `48c809c3`: they are older than the start that adds up the cartridge, the new routes and all the speed work (`spec/s32x-order`, `spec/s32x-speed`), which he had not played then. A play impression of three games, not a measure: no claim of hardware fidelity, of gameplay beyond them, or of latency. |
 | 13 December 2026 | Sega System 32 | F1 Super Lap | Perfect; « c'est le oui final de la G14 » | Jurassic Park was not tried (no Sinden gun). The exit from the experimental status |
 
 ### Commodore Amiga: the panel (9 November 2026)
