@@ -219,5 +219,7 @@ route played is compared with a fully interpreted run. It does not promise more 
 - **Hyper Crash and City Bomber** are for one cabinet each, the default of their switch: WEC Le Mans 24 for the first (the two Konami GT cabinets of the switch have a dial and a button that this machine does not give), the joystick for the second.
 - **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
 - **Controls**: keyboard and pad, a steering wheel for the driving games; nobody has tried a real wheel.
-- **Multiplayer** was tried on one PC only (hidden copies), not between two PCs or over the Internet.
+- **Multiplayer** was tried on one PC only (hidden copies), not between two PCs or over the Internet. Through a room on 127.0.0.1, 13 December 2026: `gradius`, two exports converted apart, 3,000 frames, a save, a load and a restart, 50 digests equal.
+- **Two players convert the four games that load their code in RAM (`twinbee`, `gwarrior`, `gradius`, `rf2`) at the same scan level.** `gradius` has one identity when converted twice at the extended level, another at the standard one, which translates less of that code: the window's room then says « learned paths » and refuses.
+  The two exports do play the same match, the digests equal, when the room is opened by hand. The fifteen others translate their program ROM alone, so one identity is expected of them; that was not tried.
 - The pictures and the sound are compared with MAME 0.289, an emulator, not with a board. Full-game coverage and physical latency are not claimed.

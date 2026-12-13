@@ -253,8 +253,20 @@ No window was opened: the display and the sound device are SDL's dummy drivers.
 | `xmen` | 4 | 2,400 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
 
 Until 13 December 2026 a game converted by the window had no multiplayer identity (the profile named a folder nobody writes), so a room would have refused it: found by a conversion through the player's own command, corrected for this machine and the
-GX400, with a test. These runs do not go through a room. The profile declares a session of four seats on this evidence. `rungun` is of 13 December 2026, two of its four seats playing as its switch has it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
+GX400, with a test. The runs of the table do not go through a room. The profile declares a session of four seats on this evidence. `rungun` is of 13 December 2026, two of its four seats playing as its switch has it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
 and the other sets.
+
+**Through a room**, 13 December 2026: two exports converted apart, the room on 127.0.0.1 with its key, hidden games, scripted pads, 3,000 frames, the rollback tier, 50 digests equal on every seat and the same history.
+
+| Match | Connection | Asked during the match |
+|---|---|---|
+| `xmen`, 2 seats | the PC's own | a save, a load, a restart |
+| `xmen`, 4 seats | 30 ms, 10 ms of jitter | nothing |
+| `rungun`, 4 seats (copies of one export) | 30 ms, 10 ms of jitter | nothing |
+
+- **Same identity**: `xmen` converted three times, in separate data folders, at the extended and the standard level and in three languages, has one identity, and even one executable to the byte.
+- **What the rooms found**: the host's DIP switches travel as `port:value`, and the launch refused the colon. No board of the shared arcade player that has switches could start a match; `xmen` has none, so it passed. Corrected in the converter (`retrorecomp/netplay/launch.py`): the games are not converted again for it. A test now tries the longest answer of every set of the eight arcade machines.
+- `xmen` against `rungun` by hand (the room command compares no identity): refused before the first frame, the two games do not start from the same state.
 
 ### 5.3 What a play teaches (F12)
 
