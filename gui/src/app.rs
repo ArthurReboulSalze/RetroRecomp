@@ -1582,7 +1582,7 @@ impl App {
                             self.drag = Some(Drag::WallThumb(y - top));
                         } else {
                             let page = if y < top { -wall.wall.h } else { wall.wall.h };
-                            self.ui.wall.scroll = (self.ui.wall.scroll + page * 9 / 10).max(0);
+                            self.wall_scroll_to(self.ui.wall.scroll + page * 9 / 10);
                         }
                     }
                 }

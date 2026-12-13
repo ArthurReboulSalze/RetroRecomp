@@ -1200,10 +1200,19 @@ impl App {
             }
             return;
         }
+        let step = (self.ui.wall.grid.tile_h / 3).max(40);
+        self.wall_scroll_to(self.ui.wall.scroll - notches * step);
+    }
+
+    /// The wall scrolled to `to`, held within its ends before anything is drawn (a step past an end, clamped only at the next
+    /// layout, shook the covers: Arthur, 13 Dec 2026). At an end nothing changes and no cover is asked again.
+    pub(crate) fn wall_scroll_to(&mut self, to: i32) {
         let wall = &mut self.ui.wall;
-        let step = (wall.grid.tile_h / 3).max(40);
-        wall.scroll = (wall.scroll - notches * step).max(0);
-        wall.asked_view = None;
+        let to = wall_bounded(to, wall.grid.height(wall.games.len()), wall.view_h);
+        if to != wall.scroll {
+            wall.scroll = to;
+            wall.asked_view = None;
+        }
     }
 
     /// The gamepad (front_end.GridPad's events): the wall, the search's keyboard, the menu, or a dialog of the window.
@@ -1257,5 +1266,22 @@ impl App {
             "back" if !menu => self.open_search(),
             _ => {}
         }
+    }
+}
+
+/// A scroll held within a content `height` tall seen through `view_h`.
+fn wall_bounded(to: i32, height: i32, view_h: i32) -> i32 {
+    to.clamp(0, (height - view_h).max(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::wall_bounded;
+
+    #[test]
+    fn a_scroll_never_passes_an_end_even_before_the_layout() {
+        assert_eq!(wall_bounded(900, 1000, 400), 600);
+        assert_eq!(wall_bounded(-40, 1000, 400), 0);
+        assert_eq!(wall_bounded(120, 300, 400), 0, "a list shorter than the view does not move");
     }
 }
