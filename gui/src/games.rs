@@ -112,10 +112,10 @@ pub enum GCol {
 pub const GCOLUMNS: [(GCol, &str, f32, bool, f32); 7] = [
     (GCol::Favorite, "favorite_star", 36.0, false, 32.0),
     (GCol::Title, "game", 200.0, true, 80.0),
-    (GCol::System, "console", 115.0, false, 65.0),
-    (GCol::Level, "scan_stars", 62.0, false, 56.0),
-    (GCol::Version, "build_version", 95.0, false, 65.0),
-    (GCol::Hints, "saved_hints", 75.0, false, 60.0),
+    (GCol::System, "console", 108.0, false, 102.0),
+    (GCol::Level, "scan_stars", 72.0, false, 68.0),
+    (GCol::Version, "build_version", 85.0, false, 65.0),
+    (GCol::Hints, "saved_hints_short", 95.0, false, 92.0),
     (GCol::Status, "conversion", 200.0, true, 80.0),
 ];
 
@@ -720,7 +720,12 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
                         }
                     }
                     _ => {
-                        let value = cell_text(game, column, &ui.strings, &ui.systems);
+                        let mut value = cell_text(game, column, &ui.strings, &ui.systems);
+                        if column == GCol::System && paint.text.width(&value, style) > w - 2 * pad {
+                            if let Some(system) = ui.systems.get(&game.system) {
+                                value = system.label.clone();       // the short name rather than a cut one
+                            }
+                        }
                         paint.text_left(Rect::new(cell.x + pad, cell.y, w - 2 * pad, cell.h), &value, style, ink);
                     }
                 }

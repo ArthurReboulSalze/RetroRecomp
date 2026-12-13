@@ -20,6 +20,8 @@ const FRAMED: f32 = 56.0;
 const BARE: f32 = 50.0;
 /// The name takes the largest of these sizes (points) that fits whole: it is the first thing read there.
 const NAME_SIZES: [f32; 7] = [17.0, 15.5, 14.0, 13.0, 12.0, 11.0, 10.0];
+/// « Not signed in » is no name: no larger than this.
+const SIGNED_OUT: f32 = 11.0;
 /// The name, the title with its badge, and the notes never grow wider than this.
 const IDENTITY_WIDTH: f32 = 340.0;
 
@@ -270,7 +272,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     }
     let room = (room - block(&widths)).clamp(0, s.px(IDENTITY_WIDTH));
     let name_room = (room - badge_room).max(0);
-    corner.name_size = NAME_SIZES.into_iter().find(|size| text.width(&name, name_font(*size)) <= name_room).unwrap_or(smallest);
+    corner.name_size = NAME_SIZES.into_iter().filter(|size| player.signed || *size <= SIGNED_OUT)
+        .find(|size| text.width(&name, name_font(*size)) <= name_room).unwrap_or(smallest);
     let name_font = name_font(corner.name_size);
     let title = if player.signed { title_in(&player.title, &ui.language) } else { String::new() };
     let small_font = small(s);

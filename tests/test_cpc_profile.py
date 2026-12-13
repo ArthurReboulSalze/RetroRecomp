@@ -62,7 +62,9 @@ class ProfileTests(unittest.TestCase):
 
     def test_an_msx_disk_is_left_to_the_msx2plus(self):
         disk = self.root / 'msx.dsk'
-        disk.write_bytes(bytes(368640))
+        image = bytearray(368640)
+        image[0x0B:0x0D], image[0x15] = b'\x00\x02', 0xF8        # the boot sector MSX-DOS writes: 512-byte sectors, the media byte
+        disk.write_bytes(image)
         self.assertEqual(profile_for_path(disk).id, 'msx2plus')
 
     def test_the_firmware_is_known_by_its_digest_only(self):

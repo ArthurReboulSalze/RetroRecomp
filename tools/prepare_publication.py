@@ -290,7 +290,7 @@ tests/test_qualified_bank.py
 retrorecomp/knowledge_build.py retrorecomp/knowledge_exchange.py retrorecomp/knowledge_document.py retrorecomp/knowledge_base_archive.py retrorecomp/kept_base.py tests/test_kept_base.py retrorecomp/base_download.py tests/test_base_download.py tests/test_knowledge_exchange.py
 retrorecomp/path_profiles.py tests/test_paths_schema.py tests/test_paths_exchange.py
 retrorecomp/online.py retrorecomp/online_link.py retrorecomp/online_account.py retrorecomp/online_board.py retrorecomp/online_sharing.py retrorecomp/online_base.py retrorecomp/online_reports.py retrorecomp/service_link.py retrorecomp/report_queue.py tests/test_report_queue.py tests/test_service_link.py retrorecomp/tls_roots.py tests/test_tls_roots.py retrorecomp/shared_batch.py tests/test_online.py tests/test_shared_sync.py
-tests/test_problem_reports.py tests/test_gui_state.py tests/test_scan_levels_read.py tests/test_shop_display.py tests/test_conversion_rewards.py tests/test_offered_hints.py tests/test_sega_functions_gate.py tests/test_shared_base.py tests/test_base_store.py tests/test_shared_ng.py tests/test_internet_warning_option.py tests/bridge_patching.py tests/test_front_end_guns.py tests/bridge_host.py tests/test_bridge_games.py tests/test_bridge_line.py tests/test_bridge_multiplayer.py tests/test_bridge_updates.py tests/test_bridge_work.py
+tests/test_problem_reports.py tests/test_gui_state.py tests/test_scan_levels_read.py tests/test_shop_display.py tests/test_conversion_rewards.py tests/test_offered_hints.py tests/test_sega_functions_gate.py tests/test_shared_base.py tests/test_base_store.py tests/test_shared_ng.py tests/test_internet_warning_option.py tests/bridge_patching.py tests/test_front_end_guns.py tests/bridge_host.py tests/test_bridge_games.py tests/test_bridge_line.py tests/test_bridge_queue.py tests/test_bridge_reports.py tests/test_bridge_multiplayer.py tests/test_bridge_updates.py tests/test_bridge_work.py
 retrorecomp/gameboy_host.py
 retrorecomp/report_schema.py tests/test_report_schema.py tests/test_report_writers.py
 retrorecomp/timings.py tests/test_timings.py
@@ -515,7 +515,7 @@ native/hostkit/shell/rrhk_audio.c native/hostkit/shell/rrhk_events.c native/host
 native/hostkit/shell/rrhk_main.c native/hostkit/shell/rrhk_menu.c native/hostkit/shell/rrhk_options.c
 native/hostkit/shell/rrhk_pointer.c native/hostkit/shell/rrhk_ring.c native/hostkit/shell/rrhk_session.inc
 native/hostkit/shell/rrhk_chat.inc native/hostkit/shell/rrhk_crt_shader.inc native/hostkit/shell/rrhk_crts.inc native/hostkit/shell/rrhk_mice.inc native/hostkit/shell/rrhk_motion.inc
-native/hostkit/shell/rrhk_resume.inc native/hostkit/shell/rrhk_script.inc native/hostkit/shell/rrhk_wheel.inc native/hostkit/shell/rrhk_light.inc native/hostkit/shell/rrhk_padkeys.inc native/hostkit/shell/rrhk_profile_switch.inc native/hostkit/shell/rrhk_refresh.inc native/hostkit/shell/rrhk_rewind.inc native/hostkit/shell/rrhk_shot.inc native/hostkit/shell/rrhk_saves.inc native/hostkit/shell/rrhk_pack.inc
+native/hostkit/shell/rrhk_resume.inc native/hostkit/shell/rrhk_script.inc native/hostkit/shell/rrhk_wheel.inc native/hostkit/shell/rrhk_light.inc native/hostkit/shell/rrhk_flash.inc native/hostkit/shell/rrhk_padkeys.inc native/hostkit/shell/rrhk_profile_switch.inc native/hostkit/shell/rrhk_refresh.inc native/hostkit/shell/rrhk_rewind.inc native/hostkit/shell/rrhk_shot.inc native/hostkit/shell/rrhk_saves.inc native/hostkit/shell/rrhk_pack.inc
 native/hostkit/shell/rrhk_timing.c
 native/hostkit/shell/rrhk_video.c
 native/hostkit/adapters/rrhk_md.c native/hostkit/adapters/rrhk_snes.c native/hostkit/adapters/rrhk_ng.c
@@ -621,7 +621,7 @@ retrorecomp/megadrive_hardware.py tools/megadrive_progression_selftest.py tests/
 retrorecomp/megadrive_static.py tests/test_megadrive_static.py
 native/gun16.h native/gun16.c native/gun16_checks.c
 tools/gun16_selftest.py tests/test_guns16.py docs/GUNS_16BIT.md
-tools/snes_native_selftest.py tools/snes_scheduler_selftest.py tools/snes_sa1_selftest.py tools/snes_saves_check.py tools/snes_exhirom_selftest.py tools/snes_cross_os.py tools/snes_route_captures.py tests/test_snes_cross_os.py tools/snes_game_saves_check.py retrorecomp/snes_evidence.py tests/test_snes_evidence.py tests/test_snes.py tests/test_console16.py docs/CONSOLES_16BIT.md retrorecomp/random_routes.py tests/test_random_routes.py retrorecomp/scan_levels.py tests/test_scan_levels.py
+tools/snes_native_selftest.py tools/snes_scheduler_selftest.py tools/snes_sa1_selftest.py tools/snes_saves_check.py tools/snes_exhirom_selftest.py tools/snes_cross_os.py tools/snes_route_captures.py tests/test_snes_cross_os.py tools/snes_game_saves_check.py retrorecomp/snes_evidence.py tests/test_snes_evidence.py tests/test_snes.py tests/test_megadrive_illegal_start.py tests/test_console16.py docs/CONSOLES_16BIT.md retrorecomp/random_routes.py tests/test_random_routes.py retrorecomp/scan_levels.py tests/test_scan_levels.py
 native/gb_latency_checks.cpp tools/gameboy_latency_selftest.py
 native/video_frame.h native/video_mode4.inc native/video_checks.c native/video_probe.c
 native/lightphaser.c native/lightphaser.h native/lightphaser_checks.c

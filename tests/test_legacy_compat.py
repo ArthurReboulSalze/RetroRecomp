@@ -214,35 +214,17 @@ NINE = ('cps1', 'gb', 'gg', 'md', 'nes', 'ng', 'sms', 'snes', 'x68')
 
 
 class LegacyStampTests(unittest.TestCase):
-    def test_the_table_lists_the_stamps_of_1_12_0_for_every_console_and_none_is_current(self):
-        # 1.12.1 lists the game stamps of 1.12.0, Windows then Linux, for all twenty-seven consoles, the X68000 included:
-        # 1.12.1 moves every game stamp without changing what a game does (docs/UPGRADES.md, "Exports of 1.12.0 in 1.12.1").
-        # The stamps of 1.11.2 are gone.
-        # A machine that joined after 1.12.0 has no export of it, so nothing to list.
+    def test_the_table_is_empty_every_export_of_1_12_is_converted_in_full(self):
+        # 1.15.0: the games of nearly every machine changed since 1.12.1, so no export of an earlier release takes the quick
+        # upgrade (Arthur, 3 December 2026). The next release lists the stamps of 1.15.0 where its exports are equivalent.
         from retrorecomp import compatibility
-        listed = tuple(sorted(compatibility.load()['1.12.0']))
-        self.assertEqual(len(listed), 27)
-        self.assertLessEqual(set(listed), set(inputs.SYSTEMS))
-        # CPS-1 left the list on 13 December 2026: its catalogue gained sets, so its 1.12.x exports convert again.
-        kept = tuple(system for system in listed if system != 'cps1')
-        self.assertEqual(tuple(sorted(inputs.LEGACY_GAME_STAMPS)), kept)
-        for system in kept:
-            stamps = inputs.legacy_game_stamps(system)
-            self.assertEqual(len(stamps), 2, system)
-            self.assertNotEqual(stamps[0], stamps[1], system)
-            for stamp in stamps:
-                self.assertRegex(stamp, r'^[0-9a-f]{64}$')
-                self.assertNotEqual(stamp, inputs.role_stamps(system)['game'], system)
+        self.assertEqual(inputs.LEGACY_GAME_STAMPS, {})
+        released = compatibility.load()
+        for release in ('1.12.0', '1.12.1'):
+            for system, entry in released.get(release, {}).items():
+                if system in inputs.SYSTEMS:
+                    self.assertNotEqual(entry['game'], inputs.role_stamps(system)['game'], (release, system))
         self.assertEqual(inputs.legacy_game_stamps('unknown'), ())
-
-    def test_the_windows_stamps_listed_are_those_the_release_of_1_12_0_recorded(self):
-        from retrorecomp import compatibility
-        recorded = compatibility.load()['1.12.0']
-        for system, stamps in inputs.LEGACY_GAME_STAMPS.items():
-            self.assertEqual(stamps[0], recorded[system]['game'], system)
-        # Nothing of 1.11.2 (nor 1.11.1, the same stamps) is listed any more: the previous release only.
-        older = {entry['game'] for entry in compatibility.load().get('1.11.2', {}).values()}
-        self.assertEqual(older & {stamp for stamps in inputs.LEGACY_GAME_STAMPS.values() for stamp in stamps}, set())
 
     def test_the_stamps_of_1_6_3_are_recorded_for_the_nine_consoles_and_none_is_current(self):
         for table in (GAME_STAMPS_163, HOST_STAMPS_163, BUILD_STAMPS_163, GAME_STAMPS_163_LINUX, HOST_STAMPS_163_LINUX,
@@ -267,12 +249,8 @@ class LegacyStampTests(unittest.TestCase):
             recorded |= set(table.values())
         self.assertEqual(listed & recorded, set())
 
-    def test_the_x68000_is_listed_since_its_sdk_stamp_derives_from_the_listed_one(self):
-        # Its request holds `x68_sdk`, derived from the game stamp of the tree that wrote it; since 1.12.0 the mechanism derives
-        # it from a listed stamp too (x68000_conversion's legacy_identity), so 1.12.0 listed the X68000's 1.11.2 stamps and 1.12.1
-        # lists its 1.12.0 ones. The
-        # stamps of earlier releases stay recorded here as evidence, never listed.
-        self.assertEqual(len(inputs.legacy_game_stamps('x68')), 2)
+    def test_the_older_stamps_of_the_x68000_are_kept_as_evidence_never_listed(self):
+        # Since 1.12.0 an X68000 entry works like any other (its `x68_sdk` derives from the listed stamp: legacy_identity).
         for stamp in (GAME_STAMPS_163['x68'], GAME_STAMPS_163_LINUX['x68'], GAME_STAMPS_162_REMOVED['x68'],
                       GAME_STAMPS_162_LINUX_REMOVED['x68'], X68_GAME_STAMP_161_NOT_LISTED,
                       X68_GAME_STAMP_161_LINUX_NOT_LISTED, X68_GAME_STAMP_160_NOT_LISTED):

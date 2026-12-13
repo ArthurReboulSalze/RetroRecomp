@@ -34,7 +34,10 @@ compared with the figures of a machine whose game code is translated, and it say
 - **Light guns** (1.11.0): a game that reads a gun gets Beetle's GunCon or Justifier on its port, aimed with the player's
   mouse. The left button is the trigger, the right one the gun's A (the Justifier's Aux), the middle one its B (the Justifier's
   Start); a shot off the picture is an off-screen shot, the reload of most games. The host kit draws the reticle (F2's pointer
-  page: shape, size, colour); the core's own cursor is off. Which device each port holds is a reviewed table keyed by the disc's
+  page: shape, size, colour); the core's own cursor is off. Both guns read how bright the console's own line is under their
+  aim; Beetle gives them that line with its software renderer only, so until the next release no shot counted with the graphics card, the default
+  (Maximum Force, Arthur, 13 December 2026: the clip never emptied). The line is now read from the software copy of video memory, kept beside the card: a gun sees
+  the same with both renderers (`retrorecomp/psx_beetle.py`). Which device each port holds is a reviewed table keyed by the disc's
   serial (`retrorecomp/psx_guns.py`), since a gun cannot be detected from a disc; a game not in it keeps the DualShock. Maximum Force
   (USA) is **tested**: on 28 November 2026 its conversion passed every check (0 interpreted), and scripted shots aimed at the
   menu's Mission 1 panel started Mission 1, at its Mission 2 panel Mission 2 (with the GunCon instead, Mission 2 was never

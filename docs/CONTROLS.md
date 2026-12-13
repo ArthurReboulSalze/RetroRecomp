@@ -165,15 +165,18 @@ menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more
 
 ### Sega System 16 and System 18
 
-In development: the machines are not playable yet, so there are no keys to list ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
+The keys and the pad are the CPS-1's above (S/D/F are buttons 1 to 3, Enter is Start, Shift or Back a coin), with the cabinet's **Test** (key 0) and
+**Service** (key 9). Most sets play with two players, some with three or four (D. D. Crew, Michael Jackson's Moonwalker, Alien Storm, Passing Shot,
+Quartet). **Laser Ghost** takes up to three guns: the mouse or a pad's pointer ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
 
 ### Sega System 24
 
-In development, offered in no installation ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#4-controls)).
+The shared arcade player's keys, as above. The left stick or the directions turn the wheel of **Hot Rod** and **Rough Racer**; Hot Rod's race starts with the
+pedal. The golf games' club is a pedal, pressed for the swing ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#4-controls)).
 
 ### Sega System 32
 
-In development, offered in no installation ([SYSTEM32.md](SYSTEM32.md)). The keys and the pad are the shared arcade player's, those of the CPS-1 above (S/D/F are
+The keys and the pad are the shared arcade player's, those of the CPS-1 above (S/D/F are
 buttons 1 to 3, E/R/T buttons 4 to 6, Enter is Start, Shift or Back a coin), with the cabinet's **Test** (key 0) and **Service** (key 9) buttons: Test
 opens a game's test menu, where the settings are kept in its EEPROM.
 
@@ -181,11 +184,13 @@ opens a game's test menu, where the settings are kept in its EEPROM.
   brakes; by button it is the first two buttons the game does not read: 2 and 3 on Slip Stream and Rad Rally, 3 and 4 on Rad Mobile, 4 and 5 on F1 Super Lap. Button 1 of Slip Stream and
   Rad Rally is the two-position gear lever: each press changes the gear, and Slip Stream's own dial shows LOW or HIGH.
 - **SegaSonic The Hedgehog**: the left stick or the arrows roll the trackball, for up to three players. The mouse does not roll it yet.
-- **Jurassic Park and Alien 3: The Gun**: mouse or pad pointer, two players. Alien 3 without the EEPROM of the factory needs its gun adjustment once, in the test menu.
+- **Jurassic Park and Alien 3: The Gun**: mouse or pad pointer, two players. A gun game starts calibrated; its own adjustment stays in the test menu ([SYSTEM32.md](SYSTEM32.md)).
 
 ### Sega X Board
 
-In development: the machine is not playable yet, so there are no keys to list ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).
+The shared arcade player's keys, as above. The left stick or the directions move the flight stick or the wheel (pulling back climbs, as on the cabinet). On a
+flight cabinet the right stick's height is the throttle, which comes back to the middle speed when you let go. In a racing game R2 accelerates and L2
+brakes. **Line of Fire** takes two guns ([SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)).
 
 ### Konami GX400
 
@@ -193,7 +198,8 @@ In development, offered in no installation ([KONAMI_GX400.md](KONAMI_GX400.md)).
 
 ### Sega Y Board
 
-In development, offered in no installation ([SEGA_YBOARD.md](SEGA_YBOARD.md#4-controls)).
+As on the X Board. **Rail Chase** takes two guns. **Power Drift**'s gear lever stays where you put it: each press of Button 3 moves it, and the window says
+« Gear: High » or « Gear: Low » ([SEGA_YBOARD.md](SEGA_YBOARD.md#4-controls)).
 
 ### PC Engine
 
@@ -239,7 +245,7 @@ the F2 options page, not F5: Ctrl+F5 held stays fast loading, as on the other co
 
 ### SG-1000
 
-In development (experimental, developer only): a conversion delivers the game, and no player has played it. The pad is the console's own: the D-pad and
+The pad is the console's own: the D-pad and
 buttons 1 and 2, on two pads, and **Pause**, the console's NMI. Player 1: the arrow keys, **S** is button 1, **D** is button 2 and **Enter** is Pause;
 player 2: the numeric keypad (5, 2, 1, 3 move, 8 and 9 are the buttons, 7 is Pause). On a controller, the D-pad moves, A is button 1, B is button 2 and
 Start is Pause. Pause raises the console's NMI once: the game's own pause routine runs, the kit's Pause menu is not used. Every key can be changed in F2
@@ -248,7 +254,7 @@ Start is Pause. Pause raises the console's NMI once: the game's own pause routin
 
 ### ColecoVision
 
-In development (experimental, developer only): a conversion delivers the game, and no player has played it. The controls (decided 21 November 2026): the stick on the
+The stick is on the
 arrow keys, the two fire buttons on **D** and **S**, the keypad's digits on the top-row and numeric-pad digit keys, `*` and `#` on the `[` and `]` keys (and the
 numeric pad's `*` and `/`); on a gamepad, the D-pad moves, A and B are the fire buttons, and Y opens a short on-screen keypad (the D-pad moves on it, A presses a key, B or Y
 closes it; the game keeps running). Player 2 plays on I J K L, U (fire 1) and O (fire 2), with the numeric pad's digits for the keypad. The console has no Pause button. Every key can
@@ -453,11 +459,13 @@ turn stays small; **Threshold**: all or nothing), the buttons the pedals press, 
 A light gun that acts as a mouse (OpenFIRE, GUN4IR, Sinden with its own software) aims the games that have a gun page. Nobody has tried one
 with this version yet. Its trigger is the left button; the right, middle and side buttons are in the table of each console's page.
 
-- **Reticle:** choose the shape **Hidden**.
+- **Crosshair:** the first row of the gun page: **Cross**, **Dot** or **Hidden** (a real gun needs none, and some games draw their own).
+- **Shot flash** (next release): most gun games flash the screen white or black at each shot, that is how they see where the gun points. **Hidden**, the
+  default, keeps the flash for the game and shows you the picture before it; **Shown** gives it back, for a real gun that reads a tube television.
+  Details: [HOST_KIT D64](HOST_KIT.md#d64).
 - **Border:** a gun with a camera needs a frame around the screen. **Border** (Off, Thin, Medium, Wide) and **Border color** (white, red, green,
   blue) are rows of the gun page. It shows in fullscreen only, at the edges of the screen, and the game is drawn inside it. Switch off the
-  border of the gun's own software then. It goes away while a gamepad aims, and in a game whose gun is an option once player 1 plays it with the pad or the
-  keyboard (a direction or a fire button); moving the gun or pulling its trigger brings it back.
+  border of the gun's own software then. Once set, it shows whatever aims, a gun, a mouse or a gamepad.
 - **One gun and a mouse:** both move the same cursor, so the one that moved last aims. A gun with a camera reports all the time, so it wins over a mouse at rest.
 - **Two guns:** pull the trigger of the first gun in the game, then of the second. Each aims where it points when the system sees two
   absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.

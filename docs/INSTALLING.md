@@ -36,6 +36,9 @@ alert.
    folder (a Batocera `bios` folder, or files in bulk), **Options > Consoles >
    Find firmware in a folder…** fills the firmware paths of every machine at
    once: see [Finding firmware in a folder](#finding-firmware-in-a-folder).
+   **A `.bin`, a `.rom`, a `.dsk` or a ZIP can belong to several machines.** For the
+   best detection, keep each machine's games in a folder named after it
+   (`ColecoVision`, `MSX`…), or choose the machine yourself before you add them.
 3. The first conversion offers to install the missing build tools itself (a
    portable Git and a portable compiler on Windows, without administrator
    rights; a few packages on Debian and Ubuntu), because every game is compiled
@@ -62,6 +65,7 @@ machine's page gives the accepted images.
 | [Game Boy Advance](GAME_BOY_ADVANCE.md) | your BIOS |
 | [ColecoVision](COLECOVISION.md) | your BIOS |
 | [PC Engine CD](PC_ENGINE_CD.md) | your Super System Card 3.0 (USA or Japan) |
+| [Philips CD-i](CDI.md) | your player ROM (CD-i 220 F2 or CD-i 200) |
 | [Sharp X68000](X68000.md) | your IPL ROM and your font ROM |
 | [Capcom CPS-1](CPS1.md) | nothing, except for its 18 QSound boards (CPS-1.5): your QSound DSP ROM |
 | [Capcom CPS-2](CPS2.md) | your QSound DSP ROM, and a romset that holds its key file |
@@ -77,7 +81,8 @@ These machines work without a file of yours, and take your own as an option:
 | [MSX, MSX2 and MSX2+](MSX.md) cartridges | a BIOS | C-BIOS |
 | [ZX Spectrum](ZX_SPECTRUM.md) and [Amstrad CPC](AMSTRAD_CPC.md) | the system ROMs | the converter fetches them once, under Amstrad's permission |
 
-The other supported machines need no firmware.
+The other supported machines need no firmware. An encrypted arcade set (CPS-2, and some of Sega's boards) must hold its key file, which is part of the
+romset.
 
 ### Finding firmware in a folder
 

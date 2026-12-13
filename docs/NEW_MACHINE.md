@@ -576,7 +576,7 @@ status and CPU declarations; `ROM_CANDIDATE_EXTENSIONS`; the derived lists (`sca
 (`SYSTEMS`, `SYSTEM_SECTIONS`, `PROFILES`, `SOURCE_BOUNDS`); `report_schema._SHAPES` equal to the profile's CPUs; the stamp manifest (profile
 module listed, stamps computable, kit adapter for `rr16`); the firmware options in the command line, preferences and window, and their
 recognisers in `firmware_search.RECOGNISERS`; the tab and scan
-note in `i18n` and in the six locale files; the tab in `gui_options.py`; `status_lint`, README, COMPATIBILITY, the QUALIFICATION column,
+note in `i18n` and in the six locale files; the machine in the window's options (`gui_common.PROFILES`); `status_lint`, README, COMPATIBILITY, the QUALIFICATION column,
 `PUBLIC_FILES`; `release_check`, `campaign`, risk cases, `std_baseline`; `tests/test_upstreams.py` checks that the machine declares its upstreams and that each pin is on the [UPSTREAMS.md](UPSTREAMS.md) page. Registries a machine may decline (random routes, artwork,
 memory view) are listed in `DECLINED` with the reason, in the same change. Only for `supported`: Linux witness, shared knowledge, four risk
 cases, no failed gate. Synthetic profiles prove each gap is found.
@@ -592,12 +592,12 @@ names consoles. The first rows stay on purpose; the others have a remedy if they
 | `stamp_inputs.INPUTS`: the group of the machine's own files (1 place) | On purpose: the manifest is explicit (STANDARDS rule 5); everything the profile can state is derived |
 | `upstreams.py`: the machine's upstreams or the reason it has none (1 place) | A recorded decision; it could move onto the profile |
 | Translations: `options_<id>`, `options_<id>_note`, `scan_note_<id>`, one label per firmware, in eight languages (14 places) | Content; a generic scan note would save one key |
-| Documents: README (tagline, badge, count, table row), COMPATIBILITY, QUALIFICATION column, SYSTEM_PROFILES, STANDARDS count, UPGRADES kit row, CONTROLS, ROADMAP (11 places in 9 files) | Prose; a count lint beside `status_lint`, and tables generated from the profiles, would remove most |
+| Documents: README (the sentence that names the newest machines), COMPATIBILITY, QUALIFICATION column, SYSTEM_PROFILES, UPGRADES kit row, CONTROLS, ROADMAP | Prose. The number of machines of the README, the FAQ, the index, the standards and the agents' guide, and the README's table, are written from the registry by `tools/qualification_gauges.py --write` |
 | `PUBLIC_FILES` of `tools/prepare_publication.py` and the `.gitignore` whitelist of the machine's page | On purpose: the public file list is explicit; a `docs/*.md` pattern would make it implicit |
 | `path_profiles._validate_sources`, `_validate_layout` (`ng`, `cps1`, `x68` branches) | Only for a machine whose key needs a cross-check or layout fields; a validator on `PathSpec` would remove them |
 | `path_profiles.LEGACY_FIELDS`, `knowledge_build.engines()` | Schema 1 is closed; the engine revision matters only for a shared (supported) machine of the site's base |
 | `random_routes.SCRIPT_WRITERS`, `campaign.SHARE_FOLDERS` | Only for a new script format, or a share that names its folder differently |
-| About eighty `system == ...` branches for the nine machines' own behaviour (`knowledge*`, `build_cleanup`, `memory_view`, the exchange, `scan_levels`, `core`, `gui_queue`...) | Not touched by a registration and not measured by the dry run; a machine meets them when it becomes supported (shared knowledge, library layout, build cleanup): remedies `library_layout`, `build_layout`, `scan_options` on the profile |
+| About eighty `system == ...` branches for the nine machines' own behaviour (`knowledge*`, `build_cleanup`, `memory_view`, the exchange, `scan_levels`, `core`...) | Not touched by a registration and not measured by the dry run; a machine meets them when it becomes supported (shared knowledge, library layout, build cleanup): remedies `library_layout`, `build_layout`, `scan_options` on the profile |
 
 Removed since 27 October (1.6.3 and 1.6.4): the detection chain and the extension tables, the path tables and the map
 shapes, the shared-knowledge lists, the report shapes and writer branches, the two copies of the stamp ownership, the host-kit

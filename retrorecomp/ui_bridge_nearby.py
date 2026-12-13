@@ -471,12 +471,14 @@ class NearbyServices:
 
     # --- the host's published room -----------------------------------------------------------------------------------
     def mp_online_blocked(self):
-        return services.blocked_tags(self.saved.get('mp_online_blocked') or ())
+        # `online_blocked` since the list exists; the first beta of 1.15.0 wrote under the other name
+        saved = [tags for tags in (self.saved.get('online_blocked'), self.saved.get('mp_online_blocked')) if isinstance(tags, list)]
+        return services.blocked_tags(dict.fromkeys(tag for tags in saved for tag in tags if isinstance(tag, str)))
 
     def mp_online_block(self, tag):
-        blocked = services.with_blocked(self.saved.get('mp_online_blocked') or (), tag)
+        blocked = services.with_blocked(self.mp_online_blocked(), tag)
         if blocked is not None:
-            self.set_preferences({'mp_online_blocked': list(blocked)})
+            self.set_preferences({'online_blocked': list(blocked)})
 
     def mp_online_pending(self) -> int:
         """Watch asks answered yes in the last PENDING_WATCH seconds whose member has not arrived (review N8)."""

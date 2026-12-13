@@ -111,8 +111,15 @@ void rr16_md_extra_pads(uint16_t p3, uint16_t p4);
  * multiplayer session (a "silent" frame) calls run_frame with the session's words but not before_frame. Alone, the pads
  * of the frame about to run are the same either way. */
 static uint64_t extra_frame;
+extern int rr_md_tap_mode;
+/* A 4 Way Play alone is found by a probe every SGDK game has: it is plugged only when a third or fourth gamepad is there at the
+ * game's start (alone), as on a console with two plain pads otherwise. A multiplayer session decides it in session_begin. */
 static bool run_frame(uint16_t p1, uint16_t p2) {
     if (RR_MD_PLAYERS > 2) {
+        if (RR_MD_MULTITAP == 3 && extra_frame == 0 && !rrhk_session_ports()) {
+            int16_t axes[RRHK_AXES];
+            if (rrhk_pad_axes(2, 0, axes) || rrhk_pad_axes(3, 0, axes)) rr_md_tap_mode = RR_MD_MULTITAP;
+        }
         rr16_md_extra_pads(rrhk_pad_word(2, extra_frame), rrhk_pad_word(3, extra_frame));
         ++extra_frame;
     }
@@ -122,7 +129,6 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
  * the control ports stays plugged only when the session has three or four ports (two players play on two plain pads,
  * as on a console without the adapter). The J-Cart is the cartridge itself and stays. The host's cartridge save (battery
  * SRAM or EEPROM) is what every seat plays on. */
-extern int rr_md_tap_mode;
 size_t rr16_md_session_save(void *out, size_t capacity);
 bool rr16_md_session_save_put(const void *in, size_t size);
 bool rr16_md_session_save_commit(void);

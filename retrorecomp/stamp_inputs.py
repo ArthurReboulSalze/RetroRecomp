@@ -289,72 +289,11 @@ BUILD_MODULES = frozenset(('toolchain', 'packing', 'scummvm_build',
 # Since the next release after 1.11.2 it derives it from the listed stamp (`legacy_identity` of its profile, used by
 # `freshness.request_parts`), so an X68000 entry works like any other; none is listed yet (docs/UPGRADES.md, "Sharp X68000:
 # the quick upgrade of an earlier release").
-# The tree of 1.10.0 listed the game stamps of 1.9.1 for twenty consoles (docs/UPGRADES.md, "Exports of 1.9.1 in 1.10.0").
-# The tree of 1.12.0 listed the game stamps of 1.11.2 for all twenty-seven consoles (docs/UPGRADES.md, "Exports of 1.11.2
-# in 1.12.0"). The tree of 1.12.1 lists the game stamps of 1.12.0 (tag v1.12.0) for all twenty-seven consoles, the X68000
-# included, and drops those of 1.11.2. 1.12.1 moves every game stamp once without changing what any game does: the
-# imported path banks move into a local store of one file per game (imported_store, a judge), which knowledge.py now
-# imports, and every game reads the same records, rows, merged hints and knowledge stamp as before (docs/UPGRADES.md,
-# "Exports of 1.12.0 in 1.12.1"). Each entry: the Windows converter of 1.12.0 (Python 3.14, equal to
-# assets/release-stamps.json), then the Linux one (Python 3.13.5); both computed from `git archive v1.12.0` with that tree's
-# own code, the Linux fingerprints equal to those the published Linux converter of 1.12.0 gives with `_compilation-inputs`.
-LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
-    'a1200': ('c7670ae4d61d2a69a50f667d71b82464b2685f6cc29f8a267b4fb743cac40dc1',
-        'd8e7677c5e13674ee53a77cb076d044b75c70389463ff2264e42c763ae3cbd70'),
-    'amiga': ('4cb7a455a8e0b5e2772babcd8b01915c253ff13e58d0a12d0e5f7d482163b293',
-        '81b5af02883b5cc3a5e48ab283498438fb7c6af18c2c46004e231d981050618c'),
-    'atarist': ('ffcf6eb7b9820a8b3fdd7ae844c4006f6400301745760c2c597898697ce36713',
-        '9bd9842ef6c43b0d33d0373533e59cef8706ed8b997b058b594cb6ac4485100a'),
-    'coleco': ('6455893d8f895228bc1de71bc400b84af9516c178f5f32c1ee1f02a60ef58b57',
-        'af65a80bf47a07b64947e37f894f45dfa0030d9f21ae94e251198336e0660328'),
-    'cpc': ('05f84c418630eb5f3dbaf8d1a5549efb59fc6d10aee5125e17a5d16c5123742e',
-        'eb35532d9629c751628d5d6f70a8e466091eef3c301b86e364d47c1c61a403bc'),
-    # No CPS-1 entry since 13 December 2026: the CPS-1 catalogue gained Forgotten Worlds, Pang! 3 and the CPS Changer's Street
-    # Fighter Zero, and a receipt of 1.12.1 or before skips its set's record (freshness.GAME_KEYS_ADDED), so the listed stamps
-    # would no longer be right: CPS-1 exports of 1.12 convert again (tests/test_sliced_files.py).
-    'cps2': ('70dfd5300bddd1594e9d87a8e584c1943870eb36d5793ba1fec97e2a4d24a91d',
-        '37c33fc3be1d30ef4f5ab282091c652318d4ff4ef1851f58fc8bd1046e0392b8'),
-    'gb': ('751b0f8d2a510af53a58ddc6794facf583e3ee637709e81e16e5844f4a32b4ea',
-        'a6b89708c023affafc9a525f8b3f175dba6e57a486634cfa6425b4aeb275d806'),
-    'gba': ('a8791f8ca2a9e8a5889dcf8f0a6f294f7196968c800aed1fde4b5e315b386570',
-        '4021a05e1097783d1d5eeee6e633b0720919d9dd21a56ddcf95f61605cc1adbe'),
-    'gbc': ('7025edbc131e7de082ee37a6389974e8e7690352f5861a3fe6fc2fc239504e97',
-        '8cb33eb107cf7cc2a602359a2236e49833b58595158c7c8f39e18273b46e84a2'),
-    'gg': ('41112223f22918249f11982f921d9cd5ae009dff26f7d798acef35c80f62867f',
-        'f4a599033236edd91214e5b94453f11f14fc695516bc092dbe1a7d12e43310c1'),
-    'md': ('2b7f532ab0dc9fa865467afa93fce5e769da84c5f8ad2191b436bd0724082152',
-        '9a3d2899c9e987798600b16578ace0ca3bb8c49282ab916368944584b17936c5'),
-    'msx': ('f7b4695258c431be4b5516c5577cf3f888ba7c2d84ec0ec773239bccd5a8ab46',
-        '5d24d99d4d9ac91cb4bdcfa8a6e29a5672aec507ff6f1ec5498d9b4dce719792'),
-    'msx2': ('067dc11abe7d09c183aea2c0d0d0b117372a85809f719ef586c26bf18426c96b',
-        'cc3a375f61850ad735c9d460841be77b68b7ddf629c0dddfadef67469f62b78f'),
-    'msx2plus': ('80a87c51ecd479194903f802620e1126ebe455b6d541de213148c6f62a73c2b5',
-        '0affc044c082ce0a836d2fee192a94c8bc8cc0c45471558941deaff5edc6d059'),
-    'n64': ('1f5e2dbbc6aae497ae26455c4863075efc9b150aeb8539e56e81d581ccf3491d',
-        '454defe060358c01a470b92dcc7cb62b9f163ae608a1a8169dd1979daf4f791d'),
-    'nes': ('c377dec7458c4637b3b7bf4f4b694d767777b994112386a33528ebdcf5423d6a',
-        '199cd161387aab83b246b495da19db1d9138aee469acc1aa0fba356d2cba851b'),
-    'ng': ('5148d0c546561bb54ed0700669449d4f1b367322c01896adbf943c8125bd4427',
-        '20ce40ef7a857e0efe3034a49d82d109a4f585f735e738fb1f3467e3044aee52'),
-    'pce': ('c1fb443f84bc010c24492f1d6864a46f7b2bf905df4196cc10accece4f036a35',
-        '3c523c04ab9738e10b1b88925b3a72fcefa98782a86dae62fd85cb0ab1436df5'),
-    'pcecd': ('25a4d07d81c7e5cd5fbadcdf09b25ae097d550fdddaf63aabdecaa779b41e7fb',
-        '9f3e8c0aa22a381c449e2598673cc67a231f7e5ae4718a1b24de57cc8f290568'),
-    'psx': ('f87af4a1f30d9accd3b360cf7396aa533d4624d394b1037562bead03debdedbf',
-        'a257e7c7c4b11b9539c71ebe7425be91e992950cfa71cd38b48ffe2fee706d9e'),
-    'scummvm': ('9a30a9c3b0f9d56fb26c0e5ee51401298acafa833058ad404ed5cb657664e8b9',
-        'ab6be44d57e143824e2d034b8fc534e1879cd58c4b08441724a86527fb57a7ed'),
-    'sg1000': ('9a083132bd866b5856b89f6a9a69d10059613d8018eda85f611ab140b98fc665',
-        '8045b5cdd9a85e3c47f9e02d491036ff0cf635317dabdcb1ac04794bd1d076cb'),
-    'sms': ('1fc163407fbf0d3d3caa194513d7aff6da5a7de546a3d1af921e6c3b15658bb1',
-        'cbeb3eddfc483be128bf527d983a20d8ed9d57028a6913c42e2dfd70846b6678'),
-    'snes': ('1beb5fccd881a37fb6740105dbb2b7a2bce4dc0403c7a446bead8038466f803e',
-        '9ab7932ed91ff8dc775540c0b8af7088197f8fec088a37bc30f38a2199fb3456'),
-    'x68': ('2a4ef0c0bf84295d7b33ae78a68c1a56f85826092f1248d7af72da8b2978c723',
-        '7a3cc45571beecdedcfec4c017c75ced751e1f1f5249ad4386a3bd836e54f843'),
-    'zxs': ('a17fdf95ad030af48aff8c7ee2c61437a78e13cdd39da26f1ccdd3225bbca557',
-        'ae8f624efc57a9a21844d8abc90f2bea68795310ff29099528fce71555648c25'),
-}
+# 1.15.0 lists none: nearly every machine's games changed since 1.12.1 (smaller code, new host kit, fixes of the machines
+# themselves), so every export of 1.12.x is converted in full, once (Arthur, 3 December 2026; docs/UPGRADES.md). The releases
+# before it listed the previous release's stamps when a release moved them without changing what a game does (1.12.1: those
+# of 1.12.0). An entry is a tuple: the Windows converter's stamp, then the Linux one's when it differs.
+LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {}
 
 # Host (the player shell) versus game: see docs/UPGRADES.md. Host inputs draw
 # the window, menus, options, bindings, on-screen text, fonts, filters, icons
@@ -403,7 +342,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_main.c', 'hostkit/shell/rrhk_menu.c', 'hostkit/shell/rrhk_options.c',
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -545,6 +484,7 @@ INPUTS = _resolve({
         'native/hostkit/shell/rrhk_script.inc',
         'native/hostkit/shell/rrhk_wheel.inc',
         'native/hostkit/shell/rrhk_light.inc',
+        'native/hostkit/shell/rrhk_flash.inc',
         'native/hostkit/shell/rrhk_padkeys.inc',
         'native/hostkit/shell/rrhk_profile_switch.inc',
         'native/hostkit/shell/rrhk_refresh.inc',
