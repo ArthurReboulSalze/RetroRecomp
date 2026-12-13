@@ -12,6 +12,13 @@ This page keeps the rules, the current release and the one before it, and still 
 the same anchors).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
+## Atari ST: an Amiga IPF is no longer taken for an ST game (next release)
+
+Every `.ipf` was taken as an Atari ST disk, so an Amiga image was converted as an ST game and stopped in the reference runs. The converter
+now reads the machines the IPF itself names (its INFO record): a disk set whose images all name other machines and never the ST is refused, the
+row naming the Amiga (or "Not an Atari ST disk") with the reason in the eight languages. Dual format Amiga and ST images, and images that name
+no machine, stay the ST's. The Atari ST's game stamp moves (`atarist.py`).
+
 ## PC Engine CD: the drive answers past the disc's tracks; SuperGrafx games are refused (next release)
 
 - **Nine disc games converted again.** Some ask the CD directory with a byte that is no BCD, or ask CD audio from a track past the
