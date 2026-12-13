@@ -44,7 +44,7 @@ static constexpr uint32_t FAST_BASE = 0x200000;
 static constexpr uint32_t FAST_MAX = 0x800000;
 static uint32_t slow_slave_area(uint32_t exp_size) { return (SLOW_BASE + exp_size + 0xFFF) & ~0xFFFu; }
 static bool exp_in_fast(uint32_t exp_size) { return exp_size && slow_slave_area(exp_size) + 0x7FFF0 >= SLOW_BASE + SLOW_SIZE; }
-static constexpr const char STATE_MAGIC[16] = "RRAMIGA-STATE-7";
+static constexpr const char STATE_MAGIC[16] = "RRAMIGA-STATE-8";
 static constexpr int FIRST_LINE_PAL = 32, FIRST_LINE_NTSC = 26, FIRST_TEXEL = 308;
 // Denise's horizontal counter, in super-hires pixels, at texel 0 of a line (HBLANK_MIN * 8, Denise::updateBorderBuffer): the
 // display window's edges (DIWSTRT/DIWSTOP, in that unit) land on picture column (edge - SHRES_AT_TEXEL0 - FIRST_TEXEL) / 2.
@@ -88,6 +88,7 @@ struct RrAmigaSession {
     int prior_lof = -1;
     uint64_t prior_frame = 0;
     bool view_seen = false;
+    std::vector<uint32_t> next_rows;   // the next picture's rows on their way into a session's snapshot (its room is kept)
     int view[4] = {};          // union of the display windows opened so far: left, top, right, bottom (picture columns, rows)
     bool observing = false, native = false;
     std::set<std::pair<uint32_t, std::string>> observed;
@@ -1101,6 +1102,37 @@ extern "C" int rr_amiga_write_resload_log(const RrAmigaSession *s, const char *p
 struct StateHead { char magic[16]; char abi[72]; char identity[72]; uint64_t frame; uint32_t joy, mouse_left, mouse_right, snapshot_size, audio_size, port1; uint64_t checksum; };
 static_assert(sizeof(StateHead) == 200, "the Amiga state header is 200 bytes (retrorecomp/amiga_conversion.py, damaged_states)");
 
+// The rows of the next picture already drawn. A frame ends at the first line of the next one, but only between two instructions: one
+// that waits for the bus there (a large blit has it) ends some lines further, and those that are visible are in vAmiga's working
+// texture, which no snapshot keeps and a load clears (Toki and Fernandez Must Die, 13 December 2026: the first row of the first
+// picture after a load). They are saved with the state, as the picture reads them. 0 rows most of the time.
+static int rows_drawn(const RrAmigaSession *s) {
+    const auto &pos = s->amiga->agnus.pos;
+    const int last = (int)pos.v - (pos.h >= 0x12 ? 1 : 2);       // Agnus::hsyncHandler draws the line before, at cycle $12
+    const int rows = last + 1 - (s->ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL);
+    return rows < 0 ? 0 : rows > s->lines ? s->lines : rows;
+}
+
+static uint32_t *working_row(RrAmigaSession *s, int y) {
+    Texture &tex = s->amiga->denise.pixelEngine.getWorkingBuffer();
+    return (uint32_t *)tex.pixels.ptr + (size_t)((s->ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL) + y) * Tex::width + FIRST_TEXEL;
+}
+
+static void rows_save(RrAmigaSession *s, uint32_t *out, int rows) {
+    for (int y = 0; y < rows; y++) {
+        const uint32_t *row = working_row(s, y);
+        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) *out++ = 0xFF000000u | row[2 * x];
+    }
+}
+
+static void rows_load(RrAmigaSession *s, const void *in, int rows) {
+    const uint8_t *p = (const uint8_t *)in;
+    for (int y = 0; y < rows; y++) {
+        uint32_t *row = working_row(s, y);
+        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++, p += 4) { memcpy(&row[2 * x], p, 4); row[2 * x + 1] = row[2 * x]; }
+    }
+}
+
 // vAmiga's state and the sound path's, from a quick state (`in_process` false: a Snapshot, checked by vAmiga) or a session's
 // snapshot (CoreComponent::rrLoad, every component's size checked before a byte is read). false: refused.
 static bool machine_load(RrAmigaSession *s, const uint8_t *data, size_t size, bool in_process, const uint8_t *audio, size_t audio_size) {
@@ -1187,6 +1219,11 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         const uint32_t prior_info = held_info && s->prior_lof >= 0 && s->prior_frame + 1 == s->held_frame && s->prior.size() == s->held.size()
                                     ? 1u | (uint32_t)s->prior_lof << 1 : 0u;
         const size_t prior_bytes = prior_info ? s->prior.size() * sizeof(uint32_t) : 0;
+        // Then the rows of the next picture already drawn: their number, then their pixels.
+        const uint32_t next_rows = (uint32_t)rows_drawn(s);
+        std::vector<uint32_t> next((size_t)next_rows * RR_AMIGA_PICTURE_WIDTH);
+        rows_save(s, next.data(), (int)next_rows);
+        const size_t next_bytes = next.size() * sizeof(uint32_t);
         uint64_t sum = fnv(14695981039346656037ull, &head, sizeof head);
         sum = fnv(sum, &s->rl, sizeof s->rl);
         sum = fnv(sum, s->keys, sizeof s->keys);
@@ -1195,7 +1232,9 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
         sum = fnv(sum, &held_info, sizeof held_info);
         sum = fnv(sum, s->held.data(), held_bytes);
         sum = fnv(sum, &prior_info, sizeof prior_info);
-        head.checksum = fnv(sum, s->prior.data(), prior_bytes);
+        sum = fnv(sum, s->prior.data(), prior_bytes);
+        sum = fnv(sum, &next_rows, sizeof next_rows);
+        head.checksum = fnv(sum, next.data(), next_bytes);
         std::string temporary = std::string(path) + ".tmp";
         FILE *f = open_file(temporary.c_str(), "wb");
         if (!f) return 4;
@@ -1203,7 +1242,8 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
                   fwrite(s->keys, sizeof s->keys, 1, f) == 1 && fwrite(snap->data.ptr, 1, (size_t)snap->data.size, f) == (size_t)snap->data.size &&
                   fwrite(audio.data(), 1, audio.size(), f) == audio.size() && fwrite(&held_info, sizeof held_info, 1, f) == 1 &&
                   fwrite(s->held.data(), 1, held_bytes, f) == held_bytes && fwrite(&prior_info, sizeof prior_info, 1, f) == 1 &&
-                  fwrite(s->prior.data(), 1, prior_bytes, f) == prior_bytes;
+                  fwrite(s->prior.data(), 1, prior_bytes, f) == prior_bytes && fwrite(&next_rows, sizeof next_rows, 1, f) == 1 &&
+                  fwrite(next.data(), 1, next_bytes, f) == next_bytes;
         ok = fclose(f) == 0 && ok;
         std::error_code ec;
         if (ok) fs::rename(upath(temporary), upath(path), ec);
@@ -1237,6 +1277,10 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     std::vector<uint32_t> prior;
     ok = ok && fread(&prior_info, sizeof prior_info, 1, f) == 1 && !(prior_info & ~3u) && (prior_info & 1u || !prior_info) && (held_info || !prior_info);
     if (ok && prior_info) { prior.resize((size_t)RR_AMIGA_PICTURE_WIDTH * s->lines); ok = fread(prior.data(), sizeof(uint32_t), prior.size(), f) == prior.size(); }
+    uint32_t next_rows = 0;
+    std::vector<uint32_t> next;
+    ok = ok && fread(&next_rows, sizeof next_rows, 1, f) == 1 && next_rows <= (uint32_t)s->lines;
+    if (ok && next_rows) { next.resize((size_t)next_rows * RR_AMIGA_PICTURE_WIDTH); ok = fread(next.data(), sizeof(uint32_t), next.size(), f) == next.size(); }
     uint8_t extra;
     ok = ok && fread(&extra, 1, 1, f) == 0;      // nothing after the fields
     fclose(f);
@@ -1251,7 +1295,9 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
         sum = fnv(sum, &held_info, sizeof held_info);
         sum = fnv(sum, held.data(), held.size() * sizeof(uint32_t));
         sum = fnv(sum, &prior_info, sizeof prior_info);
-        ok = fnv(sum, prior.data(), prior.size() * sizeof(uint32_t)) == expected;
+        sum = fnv(sum, prior.data(), prior.size() * sizeof(uint32_t));
+        sum = fnv(sum, &next_rows, sizeof next_rows);
+        ok = fnv(sum, next.data(), next.size() * sizeof(uint32_t)) == expected;
     }
     if (!ok) return 3;
     if (!machine_load(s, data.data(), data.size(), false, audio.data(), audio.size())) return 3;
@@ -1263,20 +1309,22 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     s->prior = std::move(prior);
     s->prior_lof = prior_info ? (int)(prior_info >> 1 & 1u) : -1;
     s->prior_frame = head.frame - 1;
+    rows_load(s, next.data(), (int)next_rows);
     return 0;
 }
 
 // ---- the in-process snapshot of a multiplayer session (rollback) ----------------------------------------------------------
 // The head (named fields), the resload state as this process holds it (its host callbacks are this process's: never sent), vAmiga's
 // state (CoreComponent::rrSave: the same bytes as a quick state's snapshot, without its checksums), the sound path, a session's saves.
-struct SnapHead { uint32_t magic, vamiga, audio, overlay; uint64_t frame; uint32_t joy, joy2, mouse_left, mouse_right, port1_joystick; uint8_t keys[128], keys_down[128]; };
+struct SnapHead { uint32_t magic, vamiga, audio, overlay, rows; uint64_t frame; uint32_t joy, joy2, mouse_left, mouse_right, port1_joystick; uint8_t keys[128], keys_down[128]; };
 static constexpr uint32_t SNAP_MAGIC = 0x52524153u;   // "RRAS"
 
 extern "C" size_t rr_amiga_snap_bound(RrAmigaSession *s) {
     kick_window(false);
     const size_t machine = (size_t)s->amiga->size();
     kick_window(true);
-    return sizeof(SnapHead) + sizeof(RrResload) + machine + s->amiga->audioPort.rrAudioBound() + s->overlay.size();
+    return sizeof(SnapHead) + sizeof(RrResload) + machine + s->amiga->audioPort.rrAudioBound() + s->overlay.size() +
+           (size_t)s->lines * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t);
 }
 
 extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t capacity) {
@@ -1304,6 +1352,16 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     memcpy(out + at, s->overlay.data(), s->overlay_used);
     head.overlay = (uint32_t)s->overlay_used;
     at += s->overlay_used;
+    // The rows of the next picture already drawn, as a quick state (the overlay's bytes before them may end anywhere).
+    head.rows = (uint32_t)rows_drawn(s);
+    const size_t rows = (size_t)head.rows * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t);
+    if (rows > capacity - at) return 0;
+    if (rows) {
+        s->next_rows.resize(rows / sizeof(uint32_t));
+        rows_save(s, s->next_rows.data(), (int)head.rows);
+        memcpy(out + at, s->next_rows.data(), rows);
+    }
+    at += rows;
     head.magic = SNAP_MAGIC;
     head.frame = s->frame; head.joy = s->joy; head.joy2 = s->joy2;
     head.mouse_left = (uint32_t)s->mouse_left; head.mouse_right = (uint32_t)s->mouse_right; head.port1_joystick = (uint32_t)s->port1_joystick;
@@ -1321,12 +1379,14 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     if (!buffer || size < sizeof head + sizeof rl) return 0;
     memcpy(&head, in, sizeof head);
     memcpy(&rl, in + sizeof head, sizeof rl);
-    if (head.magic != SNAP_MAGIC || head.overlay > s->overlay.size() ||
-        sizeof head + sizeof rl + (size_t)head.vamiga + head.audio + head.overlay != size) return 0;
+    if (head.magic != SNAP_MAGIC || head.overlay > s->overlay.size() || head.rows > (uint32_t)s->lines ||
+        sizeof head + sizeof rl + (size_t)head.vamiga + head.audio + head.overlay +
+        (size_t)head.rows * RR_AMIGA_PICTURE_WIDTH * sizeof(uint32_t) != size) return 0;
     const uint8_t *machine = in + sizeof head + sizeof rl;
     if (!machine_load(s, machine, head.vamiga, true, machine + head.vamiga, head.audio)) return 0;
     memcpy(s->overlay.data(), machine + head.vamiga + head.audio, head.overlay);
     s->overlay_used = head.overlay;
+    rows_load(s, machine + head.vamiga + head.audio + head.overlay, (int)head.rows);
     after_load(s, rl, head.frame, head.joy, head.joy2, (int)head.mouse_left, (int)head.mouse_right, (int)head.port1_joystick, head.keys);
     s->amiga->keyboard.rrSetKeysDown(head.keys_down);   // exactly the keyboard's (a full queue may not have taken a held key)
     // The picture's held fields belong to the timeline left (no allocation: the buffers keep their room).
