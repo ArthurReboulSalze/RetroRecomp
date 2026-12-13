@@ -1,0 +1,121 @@
+"""The queue's running line through the bridge: rows that join it, what they may not be, Stop. The converter is replaced by one
+that waits to be released: nothing is built. The line itself (places, limits) is test_live_queue's."""
+from __future__ import annotations
+
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from retrorecomp import ui_bridge
+from retrorecomp.batch import BatchItem
+from retrorecomp.i18n import tr
+
+WAIT = 30
+
+
+class Converter:
+    """convert_batch's stand-in: each call waits for `release`, then every row of it succeeds."""
+
+    def __init__(self):
+        self.calls, self.release, self.started = [], threading.Event(), threading.Event()
+        self.fail_after = None       # calls from this one on raise
+
+    def __call__(self, items, output, *, cancel=None, on_event=None, clear_stop=True, **options):
+        self.calls.append([item.title for item in items])
+        number = len(self.calls)
+        self.started.set()
+        self.release.wait(WAIT)
+        if self.fail_after is not None and number > self.fail_after:
+            raise OSError('the build tools vanished')
+        results = []
+        for index, item in enumerate(items):
+            result = {'rom': str(item.path), 'title': item.title, 'system': item.system, 'sha256': item.sha256,
+                      'status': 'success', 'executable': str(Path(output) / f'{item.title}.exe')}
+            on_event('result', index, result)
+            results.append(result)
+        return {'requested': len(items), 'games': results, 'succeeded': len(results), 'failed': 0, 'elapsed_seconds': 0}
+
+
+class Line(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.converter = Converter()
+        self.channel = Mock()
+        self.bridge = ui_bridge.Bridge(self.channel)
+        self.bridge.saved = {}
+        self.bridge.items = {key: BatchItem(self.folder / f'{key}.sms', key, 'sms', key * 64) for key in 'abc'}
+        self.bridge.settings = lambda keys: {'options': {}, 'output': self.folder, 'per_console': {}, 'jobs': 1,
+                                             'use_shared': False, 'pad_light': None}
+        for target, value in (('retrorecomp.conversion_run.convert_batch', self.converter),
+                              ('retrorecomp.ui_bridge.check_firmware', Mock())):
+            patcher = patch(target, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.addCleanup(self.converter.release.set)
+        for name in ('prepare_shared_paths', 'share_source', 'stop_shared_source', 'refresh_first_use', 'send_discoveries_soon',
+                     'start_estimate_clock', 'stop_estimate_clock', 'remember_export'):
+            setattr(self.bridge, name, Mock(return_value={}))
+
+    def done(self):
+        """Release the converter and wait for the line's end; the `line_done` event's values."""
+        self.converter.release.set()
+        for thread in threading.enumerate():
+            if thread.name == 'retro-recomp-line':
+                thread.join(WAIT)
+        return next(call.kwargs for call in self.channel.event.call_args_list if call.args == ('line_done',))
+
+    def results(self):
+        return {call.kwargs['key']: call.kwargs['result']['status'] for call in self.channel.event.call_args_list
+                if call.args == ('job_result',)}
+
+    def test_rows_join_the_running_line_and_one_already_there_does_not(self):
+        self.assertEqual(self.bridge.op_convert(['a', 'b']), {'joined': 2})
+        self.assertTrue(self.converter.started.wait(WAIT))
+        self.assertEqual(self.bridge.op_convert(['b', 'c']), {'joined': 1}, 'b waits already: only c joins')
+        self.assertEqual(self.bridge.op_convert(['c']), {'joined': 0})
+        self.done()
+        self.assertEqual(self.converter.calls, [['a', 'b'], ['c']])
+        self.assertEqual(self.results(), {'a': 'success', 'b': 'success', 'c': 'success'})
+        self.assertIsNone(self.bridge.line)
+        self.assertFalse(self.bridge.converting)
+
+    def test_stop_ends_the_line_once_and_a_stopped_line_takes_nothing(self):
+        self.assertEqual(self.bridge.op_stop(), {'stopped': False}, 'nothing runs')
+        self.bridge.op_convert(['a'])
+        self.assertTrue(self.converter.started.wait(WAIT))
+        self.assertEqual(self.bridge.op_stop(), {'stopped': True})
+        self.assertEqual(self.bridge.op_stop(), {'stopped': False})
+        self.assertEqual(self.bridge.op_convert(['b']), {'joined': 0})
+        self.done()
+        self.assertEqual(self.converter.calls, [['a']])
+
+    def test_a_joined_unit_that_fails_fails_its_rows_only(self):
+        self.converter.fail_after = 1
+        self.bridge.op_convert(['a'])
+        self.assertTrue(self.converter.started.wait(WAIT))
+        self.bridge.op_convert(['b'])
+        end = self.done()
+        self.assertIsNone(end['fatal'])
+        self.assertEqual(self.results(), {'a': 'success', 'b': 'error'})
+
+    def test_a_failure_of_the_first_unit_still_ends_the_run(self):
+        self.converter.fail_after = 0
+        self.bridge.op_convert(['a'])
+        self.assertTrue(self.done()['fatal'])
+        self.assertIsNone(self.bridge.line)
+
+    def test_nothing_starts_without_rows_or_while_folders_are_removed(self):
+        with self.assertRaisesRegex(ValueError, tr('need_rom', 'en')[:10]):
+            self.bridge.op_convert(['unknown'])
+        self.bridge.cleaning = True
+        with self.assertRaises(ValueError):
+            self.bridge.op_convert(['a'])
+        self.assertEqual(self.converter.calls, [])
+
+
+if __name__ == '__main__':
+    unittest.main()
