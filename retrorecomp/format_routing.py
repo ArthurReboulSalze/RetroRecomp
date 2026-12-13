@@ -5,10 +5,12 @@ the eight languages: i18n `fmt_*`) and, for a name several machines share, the t
 
 * `.fds` `.adf` `.adz` `.dms` `.hdf` `.d64` `.t64` `.g64` `.crt` `.7z` `.rar` `.mds` `.mdf` `.nrg` `.cdt` `.cas` `.ndd` `.sgx`: read by no machine.
   A machine that one day lists the extension in its profile is asked first: the sentence is then no longer said.
-* `.ipf` (the Amiga's, by the platform its header names, against the Atari ST's), `.tap` (a C64 tape against a ZX Spectrum one), `.sna`
+* `.tap` (a C64 tape against a ZX Spectrum one), `.sna`
   (an Amstrad CPC snapshot against a ZX Spectrum one), `.dim` (an Atari ST disk against an X68000 one), `.st` (a Sufami Turbo cartridge
   against an Atari ST disk) and `.dsk` (neither a CPC disk nor an MSX one): the bytes decide, and a file that is another machine's
   unread format is named with its reason instead of being handed to the wrong machine.
+
+An `.ipf` made for another machine is the Atari ST profile's own refusal (`atarist.other_machine`): not repeated here.
 
 The router (`ROUTER`, asked first by `systems.registry.path_stage`) also settles the M3U playlists: a playlist belongs to the machine of its
 first listed file (a PlayStation disc, a Saturn disc, an MSX2+ or X68000 disk set) and a member it lists that is not there is named.
@@ -28,9 +30,6 @@ CPC_SNAPSHOT_MAGIC = b'MV - SNA'
 C64_TAPE_MAGIC = b'C64-TAPE-RAW'
 SUFAMI_TURBO_MAGIC = b'BANDAI SFC-ADX'
 ATARI_DIM_MAGIC = b'BB'
-IPF_MAGIC = b'CAPS'
-IPF_PLATFORMS_AT = 72                # the four platform words of the INFO record, after the CAPS record (12) and the INFO header (12)
-IPF_AMIGA, IPF_ATARI_ST = 1, 2
 MSX_DISK_SIZES = (368640, 737280)
 DISC_SUFFIXES = ('.cue', '.ccd', '.bin', '.img', '.iso', '.chd', '.pbp')
 PLAYLIST_BYTES = 32768               # the most a playlist is read for (the readers' own bound)
@@ -71,15 +70,6 @@ def _starts(magic: bytes, at: int = 0) -> Callable[[Path], bool]:
     return test
 
 
-def _ipf_is_amiga(path: Path) -> bool:
-    """The platform an IPF names (SPS's INFO record): the Amiga's, and none of the Atari ST's, is an Amiga disk."""
-    head = _head(path, IPF_PLATFORMS_AT + 16)
-    if head is None or len(head) < IPF_PLATFORMS_AT + 16 or head[:4] != IPF_MAGIC:
-        return False
-    platforms = [int.from_bytes(head[IPF_PLATFORMS_AT + 4 * index:IPF_PLATFORMS_AT + 4 * index + 4], 'big') for index in range(4)]
-    return IPF_AMIGA in platforms and IPF_ATARI_ST not in platforms
-
-
 def _atari_dim(path: Path) -> bool:
     """A DIM that Hatari writes (its header starts with the two letters BB), never an X68000 one (its first byte is a media type)."""
     head = _head(path, 2)
@@ -115,7 +105,6 @@ def _not_cpc_nor_msx(path: Path) -> bool:
 FORMATS: dict[str, Format] = {
     '.fds': Format('fmt_fds'),
     '.adf': Format('fmt_amiga_disk'), '.adz': Format('fmt_amiga_disk'), '.dms': Format('fmt_amiga_disk'),
-    '.ipf': Format('fmt_amiga_disk', _ipf_is_amiga),
     '.hdf': Format('fmt_hdf'),
     '.d64': Format('fmt_c64'), '.t64': Format('fmt_c64'), '.g64': Format('fmt_c64'), '.crt': Format('fmt_c64'),
     '.tap': Format('fmt_c64', _starts(C64_TAPE_MAGIC)),
