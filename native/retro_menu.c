@@ -344,12 +344,10 @@ static const uint64_t icon_switches[18] = {
     0x0ull, 0x0ull, 0x155555555555554ull, 0x6aaaaaaaaaaaaa9ull, 0x6a5656565656569ull, 0x6a4676764646769ull, 0x6a4676764646769ull,
     0x6a4676764646769ull, 0x6a4676764646769ull, 0x6a7646467676469ull, 0x6a7646467676469ull, 0x6a7646467676469ull,
     0x6a7646467676469ull, 0x6a5656565656569ull, 0x6aaaaaaaaaaaaa9ull, 0x155555555555554ull, 0x0ull, 0x0ull};
-/* The mark: the chip of the 2026 logo, R and its mirror image. Drawn in tools/prepare_logo.py (MENU). */
-static const uint64_t icon_logo[20] = {
-    0x7fffffffffffdull, 0xf000000000003ull, 0xc0ffff00aaaa3ull, 0xccffffc2aaaa3ull, 0xcfc03f0a802a3ull, 0xcfc03f0a802a3ull,
-    0xcffffc02aaaa3ull, 0xcffff000aaaa3ull, 0xcfcfc0002a2a3ull, 0xcfc3f000a82a3ull, 0xcfc0fc02a02a3ull, 0xcfc03f0a802a3ull,
-    0xc000000000003ull, 0xcaaaafffaaaa3ull, 0xc00000f000003ull, 0xc000000000003ull, 0x7fffffffffffdull, 0x57cf3cf3cf3d5ull,
-    0x57cf3cf3cf3d5ull, 0x5555555555555ull};
+/* The mark: R and its mirror image, the line and the triangle of the logo. Drawn in tools/prepare_logo.py (MENU). */
+static const uint64_t icon_logo[10] = {
+    0x55402aaull, 0x5050a0aull, 0x5050a0aull, 0x55402aaull, 0x55000aaull, 0x514028aull, 0x5050a0aull,
+    0x0ull, 0xaa154aaull, 0x5000ull};
 static const uint64_t icon_keyboard_small[9] = {
     0x55555554ull, 0x1aaaaaaa9ull, 0x199999999ull, 0x1aaaaaaa9ull, 0x199999999ull, 0x1aaaaaaa9ull, 0x1abffffa9ull, 0x1aaaaaaa9ull,
     0x55555554ull};
@@ -500,7 +498,7 @@ static const uint16_t row_letters[] = {0x5bea, 0x3aeb, 0x624e, 0x5aad, 0x24ad, 0
 /* </row icons> */
 static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_COUNT] = {
     {icon_keyboard, 30, 18}, {icon_gamepad, 30, 18}, {icon_options, 30, 18}, {icon_pointer, 30, 18}, {icon_switches, 30, 18},
-    {icon_logo, 26, 20}, {icon_keyboard_small, 17, 9}, {icon_gamepad_small, 17, 9}, {icon_options_small, 17, 9},
+    {icon_logo, 14, 10}, {icon_keyboard_small, 17, 9}, {icon_gamepad_small, 17, 9}, {icon_options_small, 17, 9},
     {icon_graphics, 30, 18}, {icon_chat, 30, 18}, {icon_exit, 30, 18}, {icon_restart, 30, 18},
     {icon_pass, 30, 18}, {icon_give, 30, 18}, {icon_sharing, 30, 18},
     {icon_controls, 30, 18}, {icon_display_window, 30, 18}, {icon_display_pixel, 30, 18}, {icon_display_fit, 30, 18},
@@ -520,17 +518,16 @@ static const struct { const uint64_t *rows; unsigned char w, h; } icons[RR_ICON_
     /* </row table> */};
 int rr_menu_icon_width(int icon) { return icon >= 0 && icon < RR_ICON_COUNT ? icons[icon].w : 0; }
 
-/* The value of one cell, -1 for a cell that is not drawn (value 0; value 1 in the mark, whose 0 is its black). */
+/* The value of one cell, -1 for a cell that is not drawn (value 0). */
 static int icon_cell(int icon, int row, int cx) {
     const int value = (int)((icons[icon].rows[row] >> (2 * cx)) & 3);
-    if (icon == RR_ICON_LOGO) return value == 1 ? -1 : value;
     return value ? value : -1;
 }
 
 void rr_menu_icon(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, int icon, bool dim) {
     static const unsigned char bright[4][3] = {{0, 0, 0}, {RR_MENU_GOLD}, {RR_MENU_SHADE}, {RR_MENU_ACCENT}};
     static const unsigned char faded[4][3] = {{0, 0, 0}, {RR_MENU_HINT}, {32, 27, 16}, {RR_MENU_HINT}};
-    static const unsigned char mark[4][3] = {{8, 8, 8}, {RR_MENU_HINT}, {240, 240, 240}, {245, 170, 30}};
+    static const unsigned char mark[4][3] = {{0, 0, 0}, {RR_MENU_GOLD}, {240, 240, 240}};
     if (icon < 0 || icon >= RR_ICON_COUNT) return;
     const unsigned char (*colors)[3] = icon == RR_ICON_LOGO ? mark : dim ? faded : bright;
     const int w = icons[icon].w, h = icons[icon].h;
@@ -691,15 +688,15 @@ void rr_menu_plate(SDL_Renderer *r, int ox, int oy, int unit, int y, const char 
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
 }
 
-/* The head of a menu. Tall: the mark, the title in large block letters, a line under it, the version at the right (help,
- * the F2 menu). Compact: a small icon (-1: none) and the title in small block letters on the title line, for the pages whose
+/* The head of a menu. Tall: the mark as high as the title, the title in large block letters, a line under it, the version
+ * at the right (help, the F2 menu). Compact: a small icon (-1: none) and the title in small block letters on the title line, for the pages whose
  * rows start at RR_MENU_FIRST_LINE. */
 void rr_menu_header(SDL_Renderer *r, int ox, int oy, int unit, const char *title, const char *subtitle) {
-    rr_menu_icon(r, ox, oy, unit, 12, 10, RR_ICON_LOGO, false);
-    const int width = rr_menu_block_width(title, 2);
-    if (width <= 150) rr_menu_block(r, ox, oy, unit, 43, 12, 2, title, RR_MENU_GOLD);
-    else rr_menu_block(r, ox, oy, unit, 43, 14, 1, title, RR_MENU_GOLD);
-    if (subtitle) rr_menu_text_fit(r, ox, oy, unit, 43, 23, 150, subtitle, RR_MENU_HINT);
+    rr_menu_icon(r, ox, oy, unit, 12, 12, RR_ICON_LOGO, false);
+    const int width = rr_menu_block_width(title, 2), left = 12 + rr_menu_icon_width(RR_ICON_LOGO) + 5;
+    if (width <= 150) rr_menu_block(r, ox, oy, unit, left, 12, 2, title, RR_MENU_GOLD);
+    else rr_menu_block(r, ox, oy, unit, left, 14, 1, title, RR_MENU_GOLD);
+    if (subtitle) rr_menu_text_fit(r, ox, oy, unit, left, 23, 150, subtitle, RR_MENU_HINT);
     rr_menu_build_footer(r, ox, oy, unit);
 }
 void rr_menu_header_compact(SDL_Renderer *r, int ox, int oy, int unit, const char *title, int icon) {

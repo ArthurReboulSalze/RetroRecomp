@@ -100,28 +100,20 @@ gkkkkkkkkkkggkkkkkkkkkkg
 """,
 }
 
-# The games' menu draws its mark from 2-bit cells (native/retro_menu.c, icon_logo): 0 black, 1 nothing, 2 white, 3 gold.
+# The games' menu draws its mark from 2-bit cells (native/retro_menu.c, icon_logo): . nothing, g the menu's gold, w white.
+# R and its mirror image, the line and the triangle of the logo, without the chip around them: as tall as a title's capitals
+# (Arthur, 13 December 2026).
 MENU = """
-.gggggggggggggggggggggggg.
-gkkkkkkkkkkkkkkkkkkkkkkkgg
-gkwwwwwwwwkkkkggggggggkkkg
-gkwwwwwwwwwkkgggggggggkgkg
-gkwwwkkkkwwwkkgggkkkkgggkg
-gkwwwkkkkwwwkkgggkkkkgggkg
-gkwwwwwwwwwkkkkgggggggggkg
-gkwwwwwwwwkkkkkkggggggggkg
-gkwwwkwwwkkkkkkkkgggkgggkg
-gkwwwkkwwwkkkkkkgggkkgggkg
-gkwwwkkkwwwkkkkgggkkkgggkg
-gkwwwkkkkwwwkkgggkkkkgggkg
-gkkkkkkkkkkkkkkkkkkkkkkkkg
-gkwwwwwwwwggggggwwwwwwwwkg
-gkkkkkkkkkkkggkkkkkkkkkkkg
-gkkkkkkkkkkkkkkkkkkkkkkkkg
-.gggggggggggggggggggggggg.
-...ggkggkggkggkggkggkgg...
-...ggkggkggkggkggkggkgg...
-..........................
+wwwww....ggggg
+ww..ww..gg..gg
+ww..ww..gg..gg
+wwwww....ggggg
+wwww......gggg
+ww.ww....gg.gg
+ww..ww..gg..gg
+..............
+wwww.gggg.wwww
+......gg......
 """
 
 
@@ -139,9 +131,9 @@ def pixel_art(size: int) -> Image.Image:
 
 def menu_rows() -> list[int]:
     """The in-game mark as the menu's 64-bit words: cell x of a row is in bits 2x and 2x + 1."""
-    values = {'k': 0, '.': 1, 'w': 2, 'g': 3}
+    values = {'.': 0, 'g': 1, 'w': 2}
     lines = rows(MENU)
-    assert len(lines) == 20 and all(len(line) == 26 for line in lines)
+    assert len(lines) == 10 and all(len(line) == 14 for line in lines)
     return [sum(values[cell] << (2 * x) for x, cell in enumerate(line)) for line in lines]
 
 

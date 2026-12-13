@@ -37,7 +37,7 @@ class Logo(unittest.TestCase):
 
     def test_the_games_menu_mark_is_the_drawn_one(self):
         source = (ROOT / 'native/retro_menu.c').read_text(encoding='utf-8')
-        block = re.search(r'icon_logo\[20\] = \{(.*?)\};', source, re.S).group(1)
+        block = re.search(r'icon_logo\[10\] = \{(.*?)\};', source, re.S).group(1)
         words = [int(value.strip().removesuffix('ull'), 16) for value in block.split(',')]
         self.assertEqual(words, prepare_logo.menu_rows())
 
