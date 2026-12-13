@@ -122,6 +122,20 @@ class Preferences(unittest.TestCase):
         same = {key: value for key, value in queue.items() if key not in ('overwrite', 'force')}
         self.assertEqual({key: again[key] for key in same}, same, 'a reconversion asks what the queue asks')
 
+    def test_a_new_players_run_has_its_settings_and_a_machine_without_its_bios_says_so(self):
+        """The whole of Bridge.settings, which the tests of the running line replace."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        host = bridge(saved={'output': folder.name, 'custom_output': True, 'online_blocked': ['tag'], 'jobs': 2},
+                      items={'a': BatchItem(Path('C:/roms/a.sms'), 'A', 'sms', SHA), 'ng': BatchItem(Path('C:/roms/b.zip'), 'B', 'ng', SHA)})
+        settings = host.settings(['a'])
+        self.assertEqual((settings['output'], settings['jobs']), (Path(folder.name).resolve(), 2))
+        self.assertEqual((settings['options']['language'], settings['options']['passes']), ('en', 3))
+        self.assertFalse({'online_blocked', 'output', 'jobs', 'use_shared_base'} & set(settings['options']))
+        with self.assertRaises(ValueError) as refused:
+            host.settings(['a', 'ng'])
+        self.assertIn('Neo Geo', str(refused.exception))
+
     def test_the_interfaces_own_preferences_stay_with_it(self):
         self.assertEqual(set(INTERFACE_PREFERENCES) & set(run_options(ui_bridge.conversion_preferences(self.saved()))), set())
 

@@ -21,7 +21,7 @@ from . import core_budget, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
-from .gui_common import LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE
+from .gui_common import LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, run_options
 from .i18n import STRINGS, catalog, extended_default, game_boy_validation_default, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
