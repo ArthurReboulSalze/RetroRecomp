@@ -1,6 +1,6 @@
 # RetroRecomp v1.15.0 — Seven new machines, a new window, saves with pictures, and games that convert again without their ROM
 
-**Convert your games again, once.** Every game, whatever the machine, is converted again in full, one time. On many machines the converter takes the
+**Convert your games again, once.** Every game, whatever the machine, is converted again in full, one time. On most machines the converter takes the
 original back from the game itself, so you don't have to look for it ([the list](#convert-a-game-again-without-its-original)). Your saves, settings and
 covers stay where they are.
 
@@ -40,17 +40,18 @@ read where they were, and the download is still one file.
 
 ### Convert a game again without its original
 
-When the ROM or the disc is no longer on your PC, the converter takes it back from the converted game. It is used only when its digest proves it is the same file.
+When the ROM, the disk or the disc is no longer on your PC, the converter takes it back from the converted game. It is used only when its digest proves that it is
+the same one.
 
-- **From your 1.12.1 games:** Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Game Boy Color, NES, Mega Drive, Super Nintendo, Game Boy Advance,
-  Nintendo 64, PC Engine, MSX cartridges, PlayStation and Atari ST.
-- **From this version on:** the Amiga too. This once, it still asks for the WHDLoad archive.
-- **Still needs the file:** the arcade boards, the Neo Geo, the ZX Spectrum and the PC Engine CD.
-<!-- PENDING spec/reconvert-no-rom-3 (dbce6923): once merged, replace « MSX cartridges, PlayStation and Atari ST » by « MSX cartridges and disks,
-PlayStation, Atari ST, Amstrad CPC and Sharp X68000 », and « the Amiga too » by « the Amiga and the CD-i (discs without CD audio) too ». -->
+- **From the games you already have:** Master System, Game Gear, SG-1000, ColecoVision, Game Boy, Game Boy Color, NES, Mega Drive, Super Nintendo, Game Boy
+  Advance, Nintendo 64, PC Engine, PC Engine CD (made from a CHD or an ISO), MSX cartridges, MSX2+ disks, Amstrad CPC, Sharp X68000, PlayStation and Atari ST.
+- **The original is asked for one last time, then no more:** the Amiga and the Amiga 1200 (the WHDLoad archive), PC Engine CD games made from a CUE sheet, and
+  adventure games (their folder).
+- **Always needs the file:** the arcade boards, the Neo Geo and the ZX Spectrum.
+<!-- PENDING spec/reconvert-no-rom-4 (55ca6202): the adventure games above need it. Once merged, only this comment goes. -->
 
-A PlayStation disc needs its own size free on the disk during the conversion. A BIOS, a TOS or a Kickstart still comes from your own files. This was checked on
-games converted on Windows; on a game converted on Linux it has not been tried yet.
+A disc needs its own size free in the temporary folder, plus 512 MB. A BIOS, a TOS or a Kickstart still comes from your own files. All this was checked on games
+converted on Windows; on a game converted on Linux it has not been tried yet.
 
 ### In the game
 

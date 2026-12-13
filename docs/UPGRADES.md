@@ -176,8 +176,8 @@ the imports from each profile's convert hook; the per-machine branches of shared
 move, Adventure (ScummVM) included, and `LEGACY_GAME_STAMPS` is empty, so no export of 1.12.x takes the quick route. Convert the games again from
 **Compiled Games** (Reconvert); what each game had already learned is kept and used.
 
-- **The original is not always needed.** A cartridge, a PlayStation disc or an Atari ST disk is taken back from the game itself when the file is no
-  longer on the PC; the list of machines is [below](#reconvert-or-update-a-game-without-its-original-next-release).
+- **The original is not always needed.** On most machines the converter takes it back from the game itself when the file is no longer on the PC; the list of
+  machines is [below](#reconvert-or-update-a-game-without-its-original-next-release).
 - **Saves are kept:** battery saves, memory cards, the disks games write to, settings and covers stay where they are.
 - **Quick states** (F8) are tied to the build that wrote them: one made by 1.12.1 may be refused cleanly by the converted game. Save inside the game
   before you convert it again.
