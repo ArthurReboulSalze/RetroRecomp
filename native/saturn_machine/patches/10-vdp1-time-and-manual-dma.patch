@@ -1,0 +1,192 @@
+diff --git a/engine/scu.c b/engine/scu.c
+index 3ddd729..a6686df 100644
+--- a/engine/scu.c
++++ b/engine/scu.c
+@@ -238,7 +238,7 @@ static void run_dma(SaturnScu *scu, uint64_t clocks, unsigned triggers,
+         SaturnScuDma *dma = &scu->dma[level];
+         const unsigned factor = config[5] & 7;
+         if (start && !dma->active && (config[4] & DMA_ENABLE) &&
+-            ((factor == 7 && (config[4] & DMA_START)) || (triggers & (1u << factor)))) {
++            (triggers & (1u << factor)) && (factor != 7 || (config[4] & DMA_START))) {
+             *dma = (SaturnScuDma){
+                 .active = true, .source = config[0], .destination = config[1], .descriptor = config[1],
+                 .bytes = config[5] & DMA_INDIRECT ? 0 : transfer_bytes(level, config[2]),
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index a24a9ff..4737b82 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -137,10 +137,12 @@ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value,
+             return false; /* Double interlace is outside the current raster modes. */
+         video->frame_control = value & 0x1f;
+         video->manual_request = (value & MANUAL_CHANGE) != 0;
+-        if (video->manual_request && (value & REQUEST_CHANGE) && video->change_deadline && clocks < video->change_deadline) {
+-            /* Still in time for this field: it takes the change in place of the erase it started with. */
+-            video->manual_request = video->erase_after_field = false;
+-            swap_buffers(video, clocks);
++        if (video->manual_request && video->change_deadline && clocks < video->change_deadline) {
++            /* Still in time for this field: it takes the change in place of the erase it started with, or an erase as it is shown. */
++            video->manual_request = false;
++            video->erase_after_field = !(value & REQUEST_CHANGE);
++            if (value & REQUEST_CHANGE)
++                swap_buffers(video, clocks);
+         }
+         return true;
+     case 0x04:
+@@ -231,7 +233,7 @@ static void swap_buffers(SaturnVdp1 *video, uint64_t clocks)
+ }
+ 
+ /* The chip settles a field at the first horizontal blank after the vertical one ends. A program that asks for the change from its
+-   vertical-blank-out interrupt (Power Slave at 20 or 30 frames a second) is still in time for that field. */
++   vertical-blank-out interrupt (Power Slave at 20 or 30 frames a second) is still in time for that field; so is an erase (Sega Rally). */
+ enum { CHANGE_WINDOW = 427 * 4 };
+ 
+ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+@@ -297,6 +299,41 @@ static void write_dot(uint8_t *pixel, uint16_t mode, uint16_t color)
+     saturn_write_be(pixel, 2, color | (mode & RGB_PIXEL));
+ }
+ 
++/* The draw time of one line of dots. With pre-clipping on (its mode bit clear), the chip leaves out a line wholly on one side of the
++   system clip, starts a line from the end that is inside, and stops once it has left the clip area. Without it, every dot takes its time.
++   Sega Rally's road reaches far outside the screen and comes last in its list: timed in full, it was cut off by the next picture. */
++enum { PRE_CLIP_DISABLE = 0x0800, CLIPPED_LINE_CLOCKS = 4 };
++typedef struct { unsigned before, within, after; } Vdp1LineTime;
++
++static void time_dot(const SaturnVdp1 *video, Vdp1LineTime *time, Vdp1Point point, unsigned dots)
++{
++    if (point.x >= 0 && point.x <= video->system_right && point.y >= 0 && point.y <= video->system_bottom) {
++        time->within += time->after + dots;
++        time->after = 0;
++    } else if (time->within) {
++        time->after += dots;
++    } else {
++        time->before += dots;
++    }
++}
++
++static bool line_outside(const SaturnVdp1 *video, Vdp1Point a, Vdp1Point b)
++{
++    return (a.x < 0 && b.x < 0) || (a.x > video->system_right && b.x > video->system_right) ||
++           (a.y < 0 && b.y < 0) || (a.y > video->system_bottom && b.y > video->system_bottom);
++}
++
++static unsigned line_clocks(const SaturnVdp1 *video, const Vdp1LineTime *time, uint16_t mode, Vdp1Point a, Vdp1Point b)
++{
++    const unsigned all = time->before + time->within + time->after;
++    if (mode & PRE_CLIP_DISABLE)
++        return all;
++    if (line_outside(video, a, b))
++        return all < CLIPPED_LINE_CLOCKS ? all : CLIPPED_LINE_CLOCKS;
++    /* Inside at either end: drawn from that end to where it leaves. Crossing from outside to outside: up to the exit. */
++    return time->before && time->after ? time->before + time->within : time->within ? time->within : time->before;
++}
++
+ static void plot(SaturnVdp1 *video, Vdp1Point point, uint16_t mode, uint16_t color)
+ {
+     const bool outside_x = (unsigned)point.x >= FRAME_WIDTH || point.x > video->system_right;
+@@ -375,16 +412,18 @@ static unsigned draw_line(SaturnVdp1 *video, Vdp1Point a, Vdp1Point b, uint16_t
+     const int sy = a.y < b.y ? 1 : -1;
+     const int length = dx > dy ? dx : dy;
+     int error = dx - dy;
++    const Vdp1Point start = a;
+     Vdp1Point previous = a;
+-    unsigned corners = 0;
++    Vdp1LineTime time = {0};
+     for (int i = 0;; ++i) {
+         const uint16_t pixel = first ? shaded_color(color, shade_at(*first, *last, i, length)) : color;
+         Vdp1Point corner;
+         if (fill_corner && diagonal_corner(previous, a, &corner)) {
+             plot(video, corner, mode, pixel);
+-            ++corners;
++            time_dot(video, &time, a, 1);
+         }
+         plot(video, a, mode, pixel);
++        time_dot(video, &time, a, 1);
+         if (a.x == b.x && a.y == b.y)
+             break;
+         previous = a;
+@@ -398,7 +437,7 @@ static unsigned draw_line(SaturnVdp1 *video, Vdp1Point a, Vdp1Point b, uint16_t
+             a.y += sy;
+         }
+     }
+-    return (unsigned)length + 1 + corners;
++    return line_clocks(video, &time, mode, start, b);
+ }
+ 
+ static Vdp1Point edge_point(Vdp1Point a, Vdp1Point b, int step, int length)
+@@ -567,13 +606,14 @@ static void draw_textured_quad(SaturnVdp1 *video, const Vdp1Point points[4], con
+         Vdp1TexelRun run = {.last_x = texture->width};
+         Vdp1Point point = a;
+         Vdp1Point previous = a;
++        Vdp1LineTime time = {0};
+         int error = dx - dy;
+         for (int u = 0; u <= width; ++u) {
+             const unsigned sample_x = (unsigned)u * texture->width / (unsigned)(width + 1);
+             const Vdp1Shade shade = shade_at(first, last, u, width);
+             Vdp1Point corner;
+             const bool fill_corner = diagonal_corner(previous, point, &corner);
+-            *dots += fill_corner ? 2 : 1;
++            time_dot(video, &time, point, fill_corner ? 2 : 1);
+             const Vdp1TexelResult result = draw_texel(video, texture, &run, point, fill_corner ? &corner : NULL,
+                                                       sample_x, sample_y,
+                                                       shades ? &shade : NULL);
+@@ -590,6 +630,7 @@ static void draw_textured_quad(SaturnVdp1 *video, const Vdp1Point points[4], con
+                 point.y += sy;
+             }
+         }
++        *dots += line_clocks(video, &time, texture->mode, a, b);
+     }
+     if (video->profile)
+         video->profile->live.vdp1_dots += extension_dots;
+diff --git a/tests/board.c b/tests/board.c
+index 4bc164c..26146cd 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -619,6 +619,26 @@ static int test_state_load_failure(void)
+     return 0;
+ }
+ 
++static int test_manual_dma_starts_one_level(void)
++{
++    /* Two levels set for a manual start: a start written to level 1 does not run level 0 again (Sega Rally starts its copies in turn). */
++    static SaturnScu scu;
++    saturn_scu_power_on(&scu);
++    CHECK(saturn_scu_write(&scu, 0x05fe0014, 4, 7) && saturn_scu_write(&scu, 0x05fe0034, 4, 7));
++    CHECK(saturn_scu_write(&scu, 0x05fe0010, 4, 0x100)); /* Level 0: enabled, not started. */
++    CHECK(saturn_scu_write(&scu, 0x05fe0000, 4, 0x06000000) && saturn_scu_write(&scu, 0x05fe0004, 4, 0x06000010));
++    CHECK(saturn_scu_write(&scu, 0x05fe0008, 4, 8) && saturn_scu_write(&scu, 0x05fe000c, 4, 0x102));
++    CHECK(saturn_scu_write(&scu, 0x05fe0020, 4, 0x06000000) && saturn_scu_write(&scu, 0x05fe0024, 4, 0x06000014));
++    CHECK(saturn_scu_write(&scu, 0x05fe0028, 4, 4) && saturn_scu_write(&scu, 0x05fe002c, 4, 0x102));
++    CHECK(saturn_scu_write(&scu, 0x05fe0030, 4, 0x101));
++    DmaFixture dma = {0};
++    saturn_scu_advance_dma(&scu, 1, 0x80, dma_fixture_read, dma_fixture_write, &dma);
++    saturn_scu_advance_dma(&scu, 64, 0x80, dma_fixture_read, dma_fixture_write, &dma);
++    CHECK(dma.writes[0] == 0 && dma.writes[1] == 0x12345678);
++    CHECK(!(scu.irq_pending & SCU_IRQ_DMA0) && (scu.irq_pending & (SCU_IRQ_DMA0 >> 1)));
++    return 0;
++}
++
+ static int test_vdp1_list_goes_on(void)
+ {
+     /* A list that runs on into words the chip cannot draw (a prohibited texture format, command codes 12 and 7, a call inside a call)
+@@ -663,6 +683,13 @@ static int test_vdp1_late_change(void)
+     CHECK(saturn_vdp1_advance(&video, 25000, false) == SATURN_VDP1_IDLE && !video.change_deadline);
+     CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 25000) && video.draw_buffer != first);
+     CHECK(saturn_vdp1_advance(&video, 30000, true) == SATURN_VDP1_IDLE && video.draw_buffer == first);
++    /* A late erase counts too: the field shows its picture, and the buffer is clear when the next field changes. */
++    CHECK(saturn_vdp1_advance(&video, 40000, true) == SATURN_VDP1_IDLE && video.change_deadline);
++    uint8_t *shown = video.framebuffer[video.draw_buffer ^ 1];
++    shown[0] = 0x83;
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 2, 40100) && video.erase_after_field && shown[0] == 0x83);
++    CHECK(saturn_vdp1_advance(&video, 50000, true) == SATURN_VDP1_IDLE && shown[0] == 0);
++    CHECK(saturn_vdp1_write(&video, 0x05d00002, 2, 3, 50100) && video.framebuffer[video.draw_buffer] == shown);
+     return 0;
+ }
+ 
+@@ -910,6 +937,7 @@ int main(void)
+     CHECK(offscreen[below] == 0xfc && offscreen[below + 1] == 0);
+     CHECK(test_wide_projected_quad() == 0);
+     CHECK(test_indirect_count() == 0);
++    CHECK(test_manual_dma_starts_one_level() == 0);
+     CHECK(test_vdp1_list_goes_on() == 0);
+     CHECK(test_vdp1_late_change() == 0);
+ 

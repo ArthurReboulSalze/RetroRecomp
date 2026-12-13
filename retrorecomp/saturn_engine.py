@@ -6,7 +6,7 @@ this repository. A conversion uses a staged copy:
 * exported at the pinned commit with `git archive` (each submodule at the commit the tree records), so local edits in the checkout never
   reach a game;
 * with our patch series applied (`native/saturn_machine/patches`, in order: 01 to 03 and 05 are offered to the engine's author as pull
-  requests and go away once merged, 04 is what only this converter needs, 06 to 09 are corrections found on Power Slave);
+  requests and go away once merged, 04 is what only this converter needs, 06 to 10 are corrections found on Power Slave and Sega Rally);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
 
@@ -33,7 +33,8 @@ PATCHES = ROOT / 'native' / 'saturn_machine' / 'patches'
 # (patch file, the folder of the staged tree it applies to). Upstream: 01 saturnllr#10, 02 saturnllr#11, 03 saturnllr#15, 05 sh2-recomp-core#7.
 SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-state.patch', ''), ('04-converter.patch', ''),
           ('05-sh2-core-word-lanes.patch', 'external/sh2-recomp-core'), ('06-boot-video-state.patch', ''), ('07-vdp1-list.patch', ''),
-          ('08-scu-bus-wait.patch', ''), ('09-vdp1-late-change.patch', ''))
+          ('08-scu-bus-wait.patch', ''), ('09-vdp1-late-change.patch', ''),
+          ('10-vdp1-time-and-manual-dma.patch', ''))
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))
