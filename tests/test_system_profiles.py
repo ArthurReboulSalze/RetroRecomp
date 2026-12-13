@@ -126,6 +126,23 @@ class RegistryTests(unittest.TestCase):
         with patch.object(platforms, 'os', SimpleNamespace(name='nt')):
             platforms.require_backend('cps1')
 
+    def test_partial_lists_only_name_known_consoles(self):
+        # These lists have their own meaning (a subset, e.g. no gun layout for
+        # the X68000); they may never name a console that has no profile.
+        from retrorecomp import cover_references, cover_sources, game_metadata, knowledge_build, path_profiles, random_routes
+        ids = set(system_ids())
+        for name, listed in {
+            'random_routes.CONSOLES': random_routes.CONSOLES,
+            'path_profiles.STABLE_SHARED': path_profiles.STABLE_SHARED,
+            'knowledge_build.SYSTEMS': knowledge_build.SYSTEMS,
+            'cover_references.SYSTEMS': cover_references.SYSTEMS,
+            'cover_sources.SS_SYSTEMS': cover_sources.SS_SYSTEMS,
+            'cover_sources.TGDB_SYSTEMS': cover_sources.TGDB_SYSTEMS,
+            'game_metadata.PLATFORMS': game_metadata.PLATFORMS,
+        }.items():
+            with self.subTest(name):
+                self.assertTrue(set(listed) <= ids, set(listed) - ids)
+
 
 class ProfileDataTests(unittest.TestCase):
     def test_status_replaces_the_ad_hoc_experimental_attribute(self):
@@ -353,6 +370,35 @@ class ProfileContractTests(unittest.TestCase):
         self.assertEqual(tuple(p.id for p in registry.convertible_profiles())[len(PROFILES):],
                          tuple(p.id for p in ALL_PROFILES if p.developer_only and p.available()))
 
+    def test_library_layout_equals_the_library_root(self):
+        import os
+        from retrorecomp.library import library_root
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': folder}):
+            base = Path(folder).resolve()
+            for profile in [p for p in ALL_PROFILES if p.library_layout is not None]:
+                with self.subTest(profile.id):
+                    layout = profile.library_layout
+                    self.assertEqual(library_root(profile.id), base / layout.folder if layout.folder else base)
+        laid_out = [p for p in ALL_PROFILES if p.library_layout is not None]     # an emulated machine learns nothing
+        self.assertEqual({p.id for p in laid_out if p.library_layout.identity == 'grandfolder'}, {'nes'})
+        self.assertEqual({p.id: p.library_layout.companion for p in laid_out if p.library_layout.companion},
+                         {'sms': 'observations.log', 'gg': 'observations.log', 'gb': 'entries.trace', 'gbc': 'entries.trace'})
+
+    def test_shared_knowledge_equals_the_sharing_lists(self):
+        from retrorecomp import knowledge_build, path_profiles
+        tiers = {tier: tuple(p.id for p in ALL_PROFILES
+                             if p.shared_knowledge and p.shared_knowledge.tier == tier)
+                 for tier in ('stable', 'experimental')}
+        self.assertEqual(tiers['stable'], path_profiles.STABLE_SHARED)
+        self.assertEqual(sorted(tiers['experimental']), sorted(path_profiles.EXPERIMENTAL_SHARED))
+        self.assertEqual(sorted(tiers['stable'] + tiers['experimental']), sorted(path_profiles.SHARED_SYSTEMS))
+        self.assertEqual(tiers['stable'], path_profiles.STABLE_SHARED)
+        self.assertEqual(tuple(p.id for p in ALL_PROFILES if p.shared_knowledge and p.shared_knowledge.site_builder),
+                         knowledge_build.SYSTEMS)
+        self.assertEqual(sorted(p.id for p in ALL_PROFILES if p.shared_knowledge and p.shared_knowledge.withdrawable),
+                         sorted(path_profiles.WITHDRAWABLE))
+        self.assertEqual(get_profile('x68').shared_knowledge.tier, 'experimental')
+
 
 class ConvertedOptionsTests(unittest.TestCase):
     """The keyword arguments reaching each converter through batch._convert_one."""
@@ -426,7 +472,6 @@ class ConvertedOptionsTests(unittest.TestCase):
         self.assertEqual(seen['gbc_parallel_games'], 3)
         self.assertEqual({key for key in seen if key.endswith('_parallel_games')},
                          {'gb_parallel_games', 'gbc_parallel_games', 'ng_parallel_games'})
-
 
 if __name__ == '__main__':
     unittest.main()

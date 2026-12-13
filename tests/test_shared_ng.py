@@ -32,6 +32,8 @@ IDENTITY = key(CART, BIOS)
 GAME_KEY = f'ng:{IDENTITY}'
 
 
+from tests.bridge_patching import patch_bridge as patch_gui
+
 def ng_record(rom=((1, 0), (1, 2), (2, 0)), ram=((0xfc00, 1, 2, 4),), z80=((0xfffd, 4, 10, 1),), **fields):
     record = {'engine': GEOLITH_REV, 'loader': LITHOGEN_REV, 'cart': CART, 'bios': BIOS,
               'rom_bytes': 200000, 'p_bytes': 512, 'bios_bytes': 131072, 'm1_bytes': 65536, 'sm1_bytes': 131072,
@@ -554,6 +556,76 @@ class ConsolesOutsideTheBaseTests(unittest.TestCase):
             self.assertEqual(knowledge_exchange._entries(system, knowledge_exchange._bundled(system, 'a' * 64)), set())
             self.assertEqual(knowledge_exchange.unknown_hints(system, {'rom_bytes': 1}, {}), 0)
 
+
+class WindowTests(unittest.TestCase):
+    def setUp(self):
+        from retrorecomp import ui_bridge
+        self.owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        self.owner.messages = queue.Queue()
+        Library().start(self)
+
+    def test_neo_geo_batch_keys_name_the_game_by_cartridge_and_bios(self):
+        neogeo_knowledge.remember_prepared(SET, CART)
+        entries = [('ng', SET, Path('a.zip')), ('ng', 'e' * 64, Path('never-prepared.zip')), ('ng', CART, Path('b.neo')),
+                   ('gb', 'f' * 64, Path('c.gb'))]
+        with patch('retrorecomp.shared_batch.selected_bios_path', return_value=Path('bios.zip')), \
+                patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': BIOS}):
+            keys = self.owner.shared_rom_keys(entries, {'ng_bios': 'bios.zip'})
+            self.assertEqual(keys, [GAME_KEY, GAME_KEY, 'gb:' + 'f' * 64])
+            self.assertEqual(self.owner.shared_rom_keys([('gb', 'f' * 64, Path('c.gb'))], {}), ['gb:' + 'f' * 64])
+        with patch('retrorecomp.shared_batch.selected_bios_path', return_value=None):
+            self.assertEqual(self.owner.shared_rom_keys(entries, {}), ['gb:' + 'f' * 64], 'no BIOS: no Neo Geo game is asked for')
+        with patch('retrorecomp.shared_batch.selected_bios_path', return_value=Path('bios.zip')), \
+                patch('retrorecomp.neogeo.validate_bios', side_effect=ValueError('wrong BIOS')):
+            self.assertEqual(self.owner.shared_rom_keys(entries, {}), ['gb:' + 'f' * 64])
+
+    def test_a_neo_geo_conversion_asks_the_base_once_per_game_and_quietly(self):
+        calls = []
+        with patch_gui('SENDING_AVAILABLE', True), \
+                patch.object(online, 'prepare_batch', side_effect=lambda keys, enabled=True, **_:
+                             calls.append(keys) or {'paths': {}, 'summary': None, 'error': None, 'base': None}):
+            self.owner.start_shared_source(True, [GAME_KEY], {'ng'})
+            source = neogeo_knowledge.SHARED_SOURCE
+            source(IDENTITY)                     # already in the batch's first request
+            source(key(CART, 'd' * 64))
+            source(key(CART, 'd' * 64))
+            self.assertEqual(calls, [[f'ng:{key(CART, "d" * 64)}']])
+            self.owner.stop_shared_source()
+            self.assertIsNone(neogeo_knowledge.SHARED_SOURCE)
+            self.owner.start_shared_source(True, [], {'gb', 'md'})
+            self.assertIsNone(neogeo_knowledge.SHARED_SOURCE, 'no Neo Geo game, no source')
+            # Without the option the cartridge still asks, for the local base's qualified paths alone.
+            calls.clear()
+            self.owner.start_shared_source(False, [], {'ng'})
+            neogeo_knowledge.SHARED_SOURCE(IDENTITY)
+            self.assertEqual(calls, [[GAME_KEY]])
+
+    def test_the_note_and_the_rejection_read_the_neo_geo_report(self):
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(folder, ignore_errors=True))
+        rejected = folder / 'rejected.json'
+        rejected.write_text(json.dumps(report(knowledge={'identity': IDENTITY,
+                                                         'imported_hints_rejected': {'identity': IDENTITY}})), encoding='utf-8')
+        clean = folder / 'clean.json'
+        clean.write_text(json.dumps(report()), encoding='utf-8')
+        game = SimpleNamespace(system='ng', identity=SET)
+        with patch_gui('SENDING_AVAILABLE', True), patch.object(online, 'note_conversion') as note:
+            self.owner.note_conversion({'status': 'success', 'report': str(rejected)}, game)
+            self.owner.note_conversion({'status': 'success', 'report': str(clean)}, game)
+            self.owner.note_conversion({'status': 'success', 'report': str(folder / 'missing.json')}, game)
+            self.owner.note_conversion({'status': 'success'}, game)
+        self.assertEqual([(call.args, call.kwargs) for call in note.call_args_list],
+                         [(('ng', IDENTITY), {'rejected': True}), (('ng', IDENTITY), {'rejected': False})])
+        with patch.object(online, 'forget_shared') as forget:
+            self.owner.forget_rejected_shared({}, [
+                {'system': 'ng', 'sha256': SET, 'report': str(rejected)},
+                {'system': 'ng', 'sha256': 'e' * 64, 'report': str(clean)},
+                {'system': 'gb', 'sha256': 'f' * 64, 'imported_hints_rejected': True}])
+            forget.assert_called_once_with([GAME_KEY])
+            forget.reset_mock()
+            self.owner.forget_rejected_shared({'gb:' + 'f' * 64: {}}, [
+                {'system': 'gb', 'sha256': 'f' * 64, 'imported_hints_rejected': True}])
+            forget.assert_called_once_with(['gb:' + 'f' * 64])
 
 if __name__ == '__main__':
     unittest.main()

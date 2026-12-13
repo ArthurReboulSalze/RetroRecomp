@@ -7,6 +7,9 @@ from unittest.mock import patch
 from retrorecomp import batch, core, i18n, platforms
 
 
+from retrorecomp import batch, core, i18n, platforms
+from retrorecomp.ui_bridge_extras import DEPENDENCY_STEPS
+
 class SdlInstallTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -125,6 +128,17 @@ class SdlInstallTests(unittest.TestCase):
             self.install()
             self.assertTrue(core.dependencies_ready())
 
+    def test_the_two_build_messages_are_translated_for_the_window_and_the_log(self):
+        for text, key in (('Compilation de SDL2 statique (première utilisation)…', 'deps_step_sdl'),
+                          ('Compilation de SDL2 statique (nouveaux réglages)…', 'deps_step_sdl_again')):
+            self.assertEqual(i18n.STRINGS[key][1], text)
+            self.assertIn(text, i18n.LOG_TRANSLATIONS)
+            for code in ('it', 'es', 'de', 'zh', 'ja', 'ru'):
+                self.assertTrue(i18n.catalog(code)['ui'][key])
+        import inspect
+        self.assertEqual(DEPENDENCY_STEPS['Compilation de SDL2 statique (nouveaux réglages)…'], 'deps_step_sdl_again')
+        self.assertNotIn('first conversion', i18n.STRINGS['deps_intro'][0])      # the dialog is also the update dialog
+
 
 class PrepareSharedTests(unittest.TestCase):
     """batch._prepare_shared: the shared pieces are built once, before the workers, outside any compilation budget."""
@@ -157,7 +171,6 @@ class PrepareSharedTests(unittest.TestCase):
             prepare.assert_not_called()
             batch.convert_batch([], Path(folder), prepare_shared=True)
             prepare.assert_called_once()
-
 
 if __name__ == '__main__':
     unittest.main()

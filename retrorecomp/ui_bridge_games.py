@@ -705,19 +705,6 @@ class GamesServices(CoverApplier):
         self.log(self.tr('cover_ask_never_log'))
         return self.op_covers_close()
 
-    def cover_game_busy(self, game):
-        from .core import executable_name
-        if self.game_running(game):
-            return True
-        line = self.line
-        if line is None:
-            return False
-        keys = {('id', game.system, game.identity), ('name', game.system, executable_name(game.title).casefold()),
-                ('name', game.system, Path(game.executable).stem.casefold())}
-        with line.condition:
-            entries = [*line.rows, *line.tasks]
-            return any(entry.state != 'done' and entry.keys & keys for entry in entries)
-
     def apply_dropped_covers(self):
         """The images given to exported games reach their executables once no line runs (gui_covers.apply_dropped_covers)."""
         with self.cover_lock:

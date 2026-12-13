@@ -18,6 +18,8 @@ from retrorecomp.updater import (Update, UpdateConnectionError, UpdateServiceErr
 from retrorecomp.updater import _wait_for_process
 
 
+from retrorecomp.gui_common import update_error_text
+
 class VersionOrderTests(unittest.TestCase):
     def test_versions_compare_as_numbers_and_unknown_ones_come_last(self):
         shuffled = ["1.10.0", "1.6.4", "", "1.9.1", "dev build", "1.8.0", None, "v1.10.0"]
@@ -314,6 +316,46 @@ class UpdaterTests(unittest.TestCase):
             self.assertIsNone(finish_update(job_dir, token, 12345))
             self.assertEqual(wait.call_count, 2)
         self.assertFalse(job_dir.exists())
+
+    def test_firewall_block_uses_a_plain_localized_message(self):
+        raw = urllib.error.URLError(PermissionError(13, "raw access denied 10013"))
+        with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=raw):
+            with self.assertRaises(UpdateConnectionError) as caught:
+                check_for_update()
+        self.assertIs(caught.exception.__cause__, raw)
+        english = update_error_text(caught.exception, "en")
+        french = update_error_text(caught.exception, "fr")
+        self.assertIn("internet connection or firewall", english)
+        self.assertIn("connexion Internet ou ton pare-feu", french)
+        self.assertNotIn("10013", english + french)
+
+        update = Update("0.14.3", "https://github.com/example/Retro-Recomp.exe",
+                        "page", "0" * 64, 123)
+        with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=raw):
+            with self.assertRaises(UpdateConnectionError):
+                prepare_update(update, self.exe)
+        self.assertEqual(list(self.root.iterdir()), [self.exe])
+
+    def test_http_service_error_is_not_reported_as_a_firewall_block(self):
+        raw = urllib.error.HTTPError("https://github.com/example", 503,
+                                     "Service Unavailable", {}, None)
+        self.addCleanup(raw.close)
+        with patch("retrorecomp.updater.urllib.request.urlopen", side_effect=raw):
+            with self.assertRaises(UpdateServiceError) as caught:
+                check_for_update()
+        english = update_error_text(caught.exception, "en")
+        self.assertIn("try again later", english)
+        self.assertNotIn("firewall", english)
+
+    def test_connection_failure_while_reading_response_is_friendly(self):
+        class BlockedResponse(io.BytesIO):
+            def read(self, _size=-1):
+                raise PermissionError(13, "raw read access denied")
+
+        with patch("retrorecomp.updater.urllib.request.urlopen", return_value=BlockedResponse()):
+            with self.assertRaises(UpdateConnectionError) as caught:
+                check_for_update()
+        self.assertNotIn("raw read", update_error_text(caught.exception, "en"))
 
 
 class LinuxUpdaterTests(unittest.TestCase):

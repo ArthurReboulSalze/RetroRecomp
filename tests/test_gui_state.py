@@ -61,6 +61,19 @@ class ButtonHints(unittest.TestCase):
                     self.assertNotEqual(text, english, (code, key))
 
 
+class RomPickerTests(unittest.TestCase):
+    def test_every_profile_extension_and_the_generic_shapes_are_offered(self):
+        from retrorecomp.gui_common import PROFILES
+        from retrorecomp.queue_import import GENERIC_ROM_EXTENSIONS, rom_patterns
+        offered = rom_patterns().split()
+        for profile in PROFILES:
+            for extension in getattr(profile, 'extensions', ()) or ():
+                self.assertIn('*' + extension, offered, profile.id)
+        for extension in GENERIC_ROM_EXTENSIONS:
+            self.assertIn('*' + extension, offered)
+        self.assertIn('*.lha', offered)
+        self.assertEqual(len(offered), len(set(offered)))
+
 if __name__ == '__main__':
     unittest.main()
 

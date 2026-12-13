@@ -28,6 +28,9 @@ DEPENDENCY_STEPS = {'Téléchargement de smsggrecomp…': 'deps_step_engine', 'T
                     'Compilation de SDL2 statique (nouveaux réglages)…': 'deps_step_sdl_again'}
 
 
+UPDATE_STOP_WAIT = 5.0     # seconds the closing converter waits for a running update to stop, at most
+
+
 def shared_pieces_unreachable(error: str) -> bool:
     """Whether core.dependencies stopped because Git could not reach a pinned source (128 is how Git ends on a fatal error)."""
     return error.startswith(('Commande interrompue (128)', 'Impossible de récupérer'))
@@ -673,8 +676,12 @@ class ExtrasServices:
     def extras_close(self):
         self.op_music_close()
         self.firmware_cancel.set()
-        self.stop_update.set()
         self.clock_generation += 1
+        self.stop_update.set()
+        # the update's worker removes what it downloaded: this process does not end under it (bridge.rs waits longer still)
+        deadline = time.monotonic() + UPDATE_STOP_WAIT
+        while self.updating and time.monotonic() < deadline:
+            time.sleep(0.05)
 
 
 ROLE_CHARACTERS = 160     # a folder of many images is described by its first ones

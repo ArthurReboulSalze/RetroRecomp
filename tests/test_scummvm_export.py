@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from retrorecomp import scummvm_build, scummvm_export as sx
+from retrorecomp import queue_import, scummvm_build, scummvm_export as sx
 
 
 class PackFormat(unittest.TestCase):
@@ -120,6 +120,16 @@ class ToolsMissing(unittest.TestCase):
             self.assertNotEqual(tr('scummvm_tools_missing', code), 'scummvm_tools_missing', code)
         self.assertTrue(all(catalog(code)['ui'].get('scummvm_tools_missing') for code in LANGUAGES[2:]))
 
+    def test_the_window_logs_the_sentence_once(self):
+        from types import SimpleNamespace
+        sx._DETECTED.clear()
+        window = SimpleNamespace(tr=lambda key, **values: key)
+        with tempfile.TemporaryDirectory() as tmp, self.refuse():
+            self.folder(tmp)
+            files, logs = queue_import.expand_paths([Path(tmp)], window.tr)
+            self.assertEqual(files, [])
+            self.assertEqual(logs, ['scummvm_tools_missing'])
+
 
 class WindowFolderImport(unittest.TestCase):
     """The window's folder import (gui_queue: choose_directory -> import_paths -> _expand_paths -> identify) on authored
@@ -151,6 +161,12 @@ class WindowFolderImport(unittest.TestCase):
         return root, game
 
 
+    def expand(self, paths, notice=lambda key: None, suspects=None):
+        return queue_import.expand_paths(paths, lambda key, **values: key, notice=notice, suspects=suspects)
+
+    def prepare(self, path, mode):
+        return queue_import.prepare_path(path, mode, Path('Games'), lambda item, has_export: None)
+
     def test_the_empty_folder_sentence_exists_in_every_language(self):
         from retrorecomp.i18n import LANGUAGES, catalog, tr
         for code in LANGUAGES:
@@ -174,6 +190,96 @@ class WindowFolderImport(unittest.TestCase):
         for code in LANGUAGES[:2]:
             self.assertNotEqual(tr('scummvm_preparing', code), 'scummvm_preparing', code)
         self.assertTrue(all(catalog(code)['ui'].get('scummvm_preparing') for code in LANGUAGES[2:]))
+
+    def test_the_data_files_of_a_game_folder_are_not_queued_as_cartridges(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, game = self.games(tmp)
+            for given in (game, root):               # the folder that is the game, and its parent
+                files, logs = self.expand([given])
+                self.assertEqual([Path(path) for path in files], [game], given)
+                self.assertEqual(logs, [])
+
+    def test_both_system_modes_give_the_game_one_row_and_no_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, game = self.games(tmp)
+            files, _ = self.expand([root])
+            for mode in ('auto', 'scummvm'):
+                rows = [self.prepare(path, mode) for path in files]
+                self.assertEqual([(row['item'].system, row['item'].title, row['status']) for row in rows],
+                                 [('scummvm', 'Game A', 'waiting')], mode)
+
+    def test_a_loose_file_in_the_adventure_mode_is_an_item_error_not_a_dead_scan(self):
+        # "Adventure (ScummVM)" hands every queued file to the profile: an adventure is a folder, never a file.
+        with tempfile.TemporaryDirectory() as tmp:
+            loose = Path(tmp) / 'LOOSE.BIN'
+            loose.write_bytes(b'\3' * 64)
+            row = self.prepare(loose, 'scummvm')
+            self.assertEqual(row['status'], 'invalid')
+            self.assertIn('is a folder', row['item'].error)
+
+    def test_a_folder_scummvm_does_not_recognise_is_an_item_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, game = self.games(tmp)
+            (game / 'GAME.DAT').unlink()
+            row = self.prepare(game, 'scummvm')
+            self.assertIn(row['status'], ('invalid', 'unrecognized'))      # a row with its reason, in the queue
+            self.assertTrue(row['item'].error)
+
+    def test_whatever_the_reader_raises_the_scan_goes_on(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            root, game = self.games(tmp)
+            with mock.patch('retrorecomp.queue_import.identify_all', side_effect=RuntimeError('boom')):
+                row = self.prepare(game, 'auto')
+            self.assertEqual(row['status'], 'invalid')
+            self.assertIn('boom', row['item'].error)
+
+    def test_a_detection_that_fails_to_build_is_a_sentence_not_a_traceback(self):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            self.games(tmp, with_bin=False)
+            sx._DETECTED.clear()
+            with mock.patch.object(sx, '_detect_runtime', side_effect=scummvm_build.ScummvmBuildError('cmake failed')):
+                files, logs = self.expand([Path(tmp)])
+                self.assertEqual((files, logs), ([], ['scummvm_detect_failed']))
+                self.assertEqual(self.prepare(Path(tmp) / 'Game A', 'auto')['status'], 'invalid')
+
+    def test_a_folder_that_adds_nothing_says_so(self):
+        # What the player saw ("no ROM found") with a folder ScummVM does not recognise: now a sentence says why.
+        with tempfile.TemporaryDirectory() as tmp:
+            root, game = self.games(tmp, with_bin=False)
+            (game / 'GAME.DAT').unlink()
+            files, logs = self.expand([game])
+            self.assertEqual([Path(path) for path in files], [])
+            self.assertEqual(logs, ['import_folder_empty'])
+            files, logs = self.expand([root])                       # the parent holds nothing recognised either
+            self.assertIn('import_folder_empty', logs)
+
+    def test_a_folder_with_a_game_does_not_say_it_is_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, game = self.games(tmp)
+            self.assertNotIn('import_folder_empty', self.expand([game])[1])
+
+    def test_the_scan_says_when_the_detection_has_to_be_built(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        window = SimpleNamespace(tr=lambda key, **values: key)
+
+        def building(started=None, emit=None):
+            started()
+            return Path('fake-runtime')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            _root, game = self.games(tmp)
+            said = []
+            with mock.patch.object(sx, '_detect_runtime', side_effect=building):
+                files, _logs = queue_import.expand_paths([game], window.tr, notice=said.append)
+            self.assertEqual((files, said), ([game], ['scummvm_preparing']))
+            # A runtime already built: nothing to say.
+            sx._DETECTED.clear()
+            said = []
+            files, _logs = queue_import.expand_paths([game], window.tr, notice=said.append)
+            self.assertEqual((files, said), ([game], []))
 
 
 class PackagedExe(unittest.TestCase):
@@ -568,6 +674,15 @@ class Pack(unittest.TestCase):
             for name in names:
                 self.assertTrue(catalog(code)['ui'].get(name), (code, name))
 
+    def test_the_shared_pieces_with_no_network_are_a_sentence(self):
+        from retrorecomp.ui_bridge_extras import shared_pieces_unreachable
+        from retrorecomp.i18n import LANGUAGES, catalog
+        self.assertTrue(shared_pieces_unreachable("Commande interrompue (128).\nfatal: unable to access 'https://...'"))
+        self.assertTrue(shared_pieces_unreachable('Impossible de récupérer la version épinglée de SDL'))
+        self.assertFalse(shared_pieces_unreachable('Commande interrompue (1).\nCMake Error'))
+        self.assertFalse(shared_pieces_unreachable('Git: download failed (timed out).'))
+        self.assertTrue(all(catalog(code)['ui'].get('deps_download_failed') for code in LANGUAGES[2:]))
+
 
 class Theme(unittest.TestCase):
     """Patch 0003: every ScummVM menu in Retro-Recomp's colours, from the zip of the default theme made again at build time."""
@@ -607,6 +722,13 @@ class Theme(unittest.TestCase):
                 self.assertEqual(package.read('colours.stx'), b'recoloured')
             scummvm_build._pack_theme(tree)
             self.assertEqual(folder.with_suffix('.zip').read_bytes(), first)
+
+    def test_the_colours_are_those_of_the_interface(self):
+        from retrorecomp.branding import COLORS
+        for name in ('background', 'header', 'button', 'gold', 'text'):
+            value = COLORS[name].lstrip('#')
+            rgb = ', '.join(str(int(value[at:at + 2], 16)) for at in (0, 2, 4))
+            self.assertIn(rgb, self.patch, name)
 
 
 class FakeDetection(unittest.TestCase):
@@ -960,7 +1082,10 @@ class ReconvertSource(FakeDetection):
 
 
 class WindowNotes(FakeDetection):
-
+    def expand(self, path):
+        suspects = []
+        files, logs = queue_import.expand_paths([path], lambda key, **values: (key, values), suspects=suspects)
+        return files, logs, suspects
 
     def test_only_a_zip_that_may_hold_a_game_is_read_off_the_window(self):
         from retrorecomp.systems.scummvm import SCUMMVM
@@ -973,6 +1098,30 @@ class WindowNotes(FakeDetection):
         for name in ('adventure_data_kept', 'adventure_not_recognised', 'archive_unopened'):
             self.assertIn(name, STRINGS)
             self.assertTrue(all(catalog(code)['ui'].get(name) for code in LANGUAGES[2:]), name)
+
+    def test_a_cartridge_inside_a_game_folder_is_said(self):
+        place = self.folder('Mixed', {**GAME, 'extra/game.nes': 40000})
+        files, logs, suspects = self.expand(place)
+        self.assertEqual((files, suspects), ([place], []))
+        self.assertEqual(logs, [('adventure_data_kept', {'folder': 'Mixed', 'names': 'game.nes'})])
+
+    def test_an_unrecognised_folder_with_files_of_other_machines_is_reported(self):
+        place = self.folder('Unknown', {'ADV.EXE': 10, 'DISK1.DSK': 500, 'DATA.BIN': 100})
+        files, logs, suspects = self.expand(place)
+        self.assertEqual(sorted(f.name for f in files), ['DATA.BIN', 'DISK1.DSK'])
+        self.assertEqual([(note, name, sorted(r.name for r in roms)) for note, name, roms in suspects],
+                         [('adventure_not_recognised', 'Unknown', ['DATA.BIN', 'DISK1.DSK'])])
+
+    def test_a_folder_of_roms_only_is_never_suspect(self):
+        _files, _logs, suspects = self.expand(self.folder('Roms', {'a.nes': 40000, 'b.bin': 100, 'cover.png': 5}))
+        self.assertEqual(suspects, [])
+
+    def test_7z_and_rar_are_said_to_be_unopened(self):
+        for name in ('Game.7z', 'Game.rar'):
+            place = self.root / name
+            place.write_bytes(b'x')
+            _files, logs, _suspects = self.expand(place)
+            self.assertEqual(logs, [('archive_unopened', {'name': name})])
 
 
 class CustomSettings(unittest.TestCase):
@@ -1641,6 +1790,16 @@ class OptionsPage(unittest.TestCase):
     def test_screenshots_stay_in_the_games_folder(self):
         self.assertIn('"screenshotpath"', self.patch)
 
+    def test_the_osd_uses_retro_recomps_palette_in_a_packed_exe(self):
+        from retrorecomp.branding import COLORS
+        header, gold = COLORS['header'], COLORS['gold_hover']
+        self.assertEqual((int(header[1:3], 16), int(header[3:5], 16), int(header[5:7], 16)), (24, 24, 24))
+        self.assertEqual((int(gold[1:3], 16), int(gold[3:5], 16), int(gold[5:7], 16)), (239, 198, 79))
+        self.assertIn('rrPalette ? 24 : 64', self.patch)
+        self.assertIn('rrPalette ? 239 : 255', self.patch)
+        self.assertIn('rrPalette ? 198 : 255', self.patch)
+        self.assertIn('rrPalette ? 79 : 255', self.patch)
+
 
 class NoModalWindow(unittest.TestCase):
     """The patch keeps every route to a modal window closed in a packed executable (checked headless on an invisible desktop
@@ -1915,7 +2074,6 @@ class AudioDecoders(unittest.TestCase):
         text = (Path(__file__).resolve().parents[1] / 'licenses' / 'audio-decoders.md').read_text(encoding='utf-8')
         for revision in (scummvm_build.OGG_REV, scummvm_build.VORBIS_REV, scummvm_build.FLAC_REV, scummvm_build.LIBMAD_SHA256):
             self.assertIn(revision, text)
-
 
 if __name__ == '__main__':
     unittest.main()
