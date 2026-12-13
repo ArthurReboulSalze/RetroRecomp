@@ -80,6 +80,8 @@ pub(crate) enum Pending {
     StartRoms,
     Scan,
     ListDir,
+    /// The system's dialog for a folder or files (native_pick.rs).
+    NativePick,
     Convert { before: Vec<(String, String)>, new_line: bool, keys: Vec<String> },
     RowMenu((i32, i32)),
     SetVideo(String),
@@ -186,6 +188,11 @@ pub struct Ui {
 }
 
 impl Ui {
+    /// What Options just saved that other views follow: the front-end's actions menu, the wheel or the whole list.
+    pub(crate) fn follow_options(&mut self) {
+        self.wall.list_menu = self.options.text("front_end_menu") == "list";
+    }
+
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
@@ -367,6 +374,8 @@ pub struct App {
     pub(crate) text: Option<Text>,
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
+    /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
+    layout_key: (i32, i32, u32, [bool; 4]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -390,6 +399,7 @@ pub struct App {
     pub(crate) rom_patterns: Vec<String>,
     pub(crate) roms_dir: String,
     pub(crate) home_dir: String,
+    pub(crate) native: crate::native_pick::State,
     /// The window ends at its next quiet moment: the update's helper started (it replaces the converter), or another
     /// converter of this installation runs and was raised instead.
     pub(crate) exit_now: bool,
@@ -428,11 +438,11 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), bridge: None, pending: HashMap::new(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 4]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), mods: ModifiersState::empty(),
             drag: None, hover_since: None, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
-            roms_dir: String::new(), home_dir: String::new(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
+            roms_dir: String::new(), home_dir: String::new(), native: Default::default(), exit_now: false, boxart_dir: String::new(), cover_patterns: Vec::new(), lookup_words: None,
             last_click: None, close_deadline: None, wall_decoder: None, root: root.clone(), local_next: LOCAL_REQUESTS, early: false,
             front_end_at_start: None,
         };
@@ -585,6 +595,7 @@ impl App {
                     self.ui.log.push(&error);
                 }
             }
+            Pending::NativePick => self.native_picked(&answer, error),
             Pending::ListDir => {
                 if let Some(Overlay::Picker(picker)) = &mut self.ui.overlay {
                     match error {
@@ -928,7 +939,7 @@ impl App {
 
     // --- actions ----------------------------------------------------------------------------------------------------------
 
-    fn act(&mut self, action: Action, event_loop: &ActiveEventLoop) {
+    pub(crate) fn act(&mut self, action: Action, event_loop: &ActiveEventLoop) {
         match action {
             Action::None => {}
             Action::Btn(btn) => {
@@ -1171,8 +1182,8 @@ impl App {
             all_files: ui.tr("picker_all_files"), rom_files: ui.tr("picker_rom_files"),
         };
         let start = if std::path::Path::new(&self.roms_dir).is_dir() { self.roms_dir.clone() } else { self.home_dir.clone() };
-        self.ui.overlay = Some(Overlay::Picker(Picker::new(folders, words, start.clone(), self.rom_patterns.clone())));
-        self.list_dir(start, folders);
+        let picker = Picker::new(folders, words, start.clone(), self.rom_patterns.clone());
+        self.show_picker(picker, start);
     }
 
     pub(crate) fn list_dir(&mut self, path: String, folders: bool) {
@@ -1416,6 +1427,7 @@ impl App {
 
     /// Hit-tests the main view at (x, y) and updates the hover target and cursor; true when the target changed.
     fn main_hover(&mut self, x: i32, y: i32) -> bool {
+        self.fresh_layout();
         let target = view::hit(&self.ui, &self.layout, x, y);
         if target == self.ui.hover {
             return false;
@@ -1448,7 +1460,22 @@ impl App {
         }
     }
 
+    /// Hit-tests come from the layout of the size, scale and views the pointer is over now: after a resize, a scale change or a switch to
+    /// full screen, the paint that rebuilds the layout may not have run yet, and a click would reach the previous window's buttons.
+    fn fresh_layout(&mut self) {
+        let (Some(window), Some(text)) = (&self.window, &mut self.text) else { return };
+        let size = window.inner_size();
+        let dimensions = (size.width as i32, size.height as i32);
+        if layout_key(&self.ui, dimensions, self.scale) == self.layout_key || dimensions.0 <= 0 || dimensions.1 <= 0 {
+            return;
+        }
+        self.layout = view::layout(&self.ui, text, Scale(self.scale), dimensions);
+        self.layout_key = layout_key(&self.ui, dimensions, self.scale);
+        crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
+    }
+
     fn pointer_pressed(&mut self, button: MouseButton, event_loop: &ActiveEventLoop) {
+        self.fresh_layout();
         let (x, y) = self.mouse;
         self.ui.tooltip = None;
         self.hover_since = None;
@@ -1582,7 +1609,7 @@ impl App {
         self.redraw();
     }
 
-    fn press(&mut self, target: Target) {
+    pub(crate) fn press(&mut self, target: Target) {
         let l = self.layout.clone();
         match target {
             Target::Button(_) => self.ui.pressed = Some(target),
@@ -1669,7 +1696,11 @@ impl App {
         self.ui.log.scroll = (self.ui.log.scroll as i32 + lines).clamp(0, most) as usize;
     }
 
-    fn wheel(&mut self, lines: i32) {
+    fn wheel(&mut self, lines: i32, event_loop: &ActiveEventLoop) {
+        if self.wheel_dropdown(lines, event_loop) {
+            self.redraw();
+            return;
+        }
         if let Some(overlay) = &mut self.ui.overlay {
             match overlay {
                 Overlay::Dropdown(list) => list.wheel(lines),
@@ -1740,13 +1771,7 @@ impl App {
             Outcome::Redraw => self.redraw(),
             Outcome::Close => {
                 self.ui.overlay = None;
-                // a reconversion's ROM lookup waits for its folder: a closed picker cancels it
-                if let Some(purpose) = self.ui.picker_for.take() {
-                    if purpose == "lookup" {
-                        self.games_act(crate::games_app::GAct::LookupCancel);
-                    }
-                }
-                self.ui.options.picking = None;
+                self.picker_closed();
             }
             Outcome::Act(action) => {
                 self.ui.overlay = None;
@@ -1760,14 +1785,30 @@ impl App {
             }
             Outcome::Picked(paths) => {
                 self.ui.overlay = None;
-                match self.ui.picker_for.take() {
-                    Some(key) if self.extras_picked(&key, paths.clone()) => {}
-                    Some(key) if self.games_picked(&key, Some(paths.clone())) => {}
-                    Some(key) if self.knowledge_picked(&key, paths.clone()) => {}
-                    Some(key) => self.option_path_picked(key, paths),
-                    None => self.scan(paths, false),
-                }
+                self.picker_picked(paths);
             }
+        }
+    }
+
+    /// A picker (the window's or the system's) was closed with nothing chosen.
+    pub(crate) fn picker_closed(&mut self) {
+        // a reconversion's ROM lookup waits for its folder: a closed picker cancels it
+        if let Some(purpose) = self.ui.picker_for.take() {
+            if purpose == "lookup" {
+                self.games_act(crate::games_app::GAct::LookupCancel);
+            }
+        }
+        self.ui.options.picking = None;
+    }
+
+    /// Folders or files were chosen in a picker, for what `picker_for` says (no purpose: games to add).
+    pub(crate) fn picker_picked(&mut self, paths: Vec<String>) {
+        match self.ui.picker_for.take() {
+            Some(key) if self.extras_picked(&key, paths.clone()) => {}
+            Some(key) if self.games_picked(&key, Some(paths.clone())) => {}
+            Some(key) if self.knowledge_picked(&key, paths.clone()) => {}
+            Some(key) => self.option_path_picked(key, paths),
+            None => self.scan(paths, false),
         }
     }
 
@@ -1779,7 +1820,7 @@ impl App {
                 Overlay::Dropdown(_) if matches!(key, Key::Named(NamedKey::Escape)) => Outcome::Close,
                 Overlay::Dropdown(list) => list.key(key),
                 Overlay::Dialog(dialog) => dialog.key(key),
-                Overlay::Picker(picker) => picker.key(key, self.mods.shift_key()),
+                Overlay::Picker(picker) => picker.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
                 Overlay::Sheet(sheet) => sheet.key(key),
                 Overlay::Prompt(card) => card.key(key, typed, self.mods.control_key() || self.mods.super_key(), self.mods.shift_key()),
             };
@@ -1859,6 +1900,7 @@ impl App {
         let s = Scale(self.scale);
         let dimensions = (size.width as i32, size.height as i32);
         self.layout = view::layout(&self.ui, text, s, dimensions);
+        self.layout_key = layout_key(&self.ui, dimensions, self.scale);
         crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
         let last = self.ui.queue.rows.len().saturating_sub(self.layout.rows_shown);
         self.ui.table_first = self.ui.table_first.min(last);
@@ -2074,7 +2116,7 @@ impl ApplicationHandler<UserEvent> for App {
                 };
                 if lines != 0 {
                     self.ui.tooltip = None;
-                    self.wheel(lines);
+                    self.wheel(lines, event_loop);
                 }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
@@ -2180,6 +2222,21 @@ mod protocol_tests {
     use super::*;
 
     #[test]
+    fn a_change_of_size_scale_or_view_makes_the_layout_stale() {
+        // the hit test rebuilds the layout when this key differs from the one it was built for (the full-screen switch, a resize, a DPI change)
+        let mut ui = Ui::new();
+        let base = layout_key(&ui, (1120, 800), 1.0);
+        assert_eq!(base, layout_key(&ui, (1120, 800), 1.0));
+        assert_ne!(base, layout_key(&ui, (1920, 1080), 1.0), "resized");
+        assert_ne!(base, layout_key(&ui, (1120, 800), 1.5), "scale changed");
+        ui.wall.open = true;
+        let front_end = layout_key(&ui, (1120, 800), 1.0);
+        assert_ne!(base, front_end, "the front-end opened");
+        ui.wall.fullscreen = true;
+        assert_ne!(front_end, layout_key(&ui, (1120, 800), 1.0), "full screen switched on at the same size");
+    }
+
+    #[test]
     fn only_an_error_text_is_a_failure_and_a_games_error_is_not() {
         // « Report a problem » showed an empty box and no form (9 Dec 2026): the preview's answer carried the game's error,
         // empty for a manual report, under the key that means a failed request. It is `game_error` now.
@@ -2197,4 +2254,10 @@ mod protocol_tests {
         assert!(Dialog::notice("Retro-Recomp".into(), "  \n ".into(), "OK".into()).is_none());
         assert!(Dialog::notice("Retro-Recomp".into(), "A line to read".into(), "OK".into()).is_some());
     }
+}
+
+/// What decides the shape of the main layout besides the data: the window's size and scale, the front-end (and its full screen),
+/// Options and Compiled Games.
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 4]) {
+    (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open])
 }

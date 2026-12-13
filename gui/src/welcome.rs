@@ -19,7 +19,7 @@ const LOGO: [&str; 6] = [
     r"|  _ \ ___| |_ _ __ ___           |  _ \ ___  ___ ___  _ __ ___  _ __  ",
     r"| |_) / _ \ __| '__/ _ \   _____  | |_) / _ \/ __/ _ \| '_ ` _ \| '_ \ ",
     r"|  _ <  __/ |_| | | (_) | |_____| |  _ <  __/ (_| (_) | | | | | | |_) |",
-    r"|_| \_\___|\__|_|  \___/          |_| \_\___|\___\___/|_| |_| .__/ ",
+    r"|_| \_\___|\__|_|  \___/          |_| \_\___|\___\___/|_| |_| |_| .__/ ",
     r"                                                                |_|    ",
 ];
 const PREFIX: &str = "Message from the developer: ";
@@ -206,7 +206,29 @@ impl Welcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::text::Text;
     use std::time::Duration;
+
+    #[test]
+    fn every_row_of_the_logo_has_the_same_width_and_every_character_the_same_advance() {
+        // the bottom of the « p » was shifted to the left (9 Dec 2026): one row was four characters short
+        let lengths: Vec<usize> = LOGO.iter().map(|row| row.chars().count()).collect();
+        assert!(lengths.iter().all(|&length| length == lengths[0]), "rows of unequal length: {lengths:?}");
+        assert!(LOGO.iter().all(|row| row.is_ascii()), "a character of the logo comes from another face");
+        let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+        for size in [10.0, 13.0, 17.5] {
+            let style = Style::mono(size);
+            let cell = text.width("M", style);
+            let mut seen: Vec<char> = LOGO.iter().flat_map(|row| row.chars()).collect();
+            seen.sort_unstable();
+            seen.dedup();
+            for character in seen {
+                assert_eq!(text.width(&character.to_string(), style), cell, "{character:?} at {size}");
+            }
+            let widths: Vec<i32> = LOGO.iter().map(|row| text.width(row, style)).collect();
+            assert!(widths.iter().all(|&width| width == widths[0]), "rows of unequal width at {size}: {widths:?}");
+        }
+    }
 
     #[test]
     fn the_logo_types_blinks_and_the_subtitle_fades_in() {

@@ -912,8 +912,7 @@ impl App {
         let words = PickerWords { title, choose: ui.tr("picker_choose"), cancel: ui.tr("picker_cancel"),
                                   all_files: ui.tr("picker_all_files"), rom_files: ui.tr("picker_rom_files") };
         self.ui.picker_for = Some("lookup".into());
-        self.ui.overlay = Some(Overlay::Picker(Picker::new(true, words, start.clone(), Vec::new())));
-        self.list_dir(start, true);
+        self.show_picker(Picker::new(true, words, start.clone(), Vec::new()), start);
     }
 
     /// A folder picked (or the picker cancelled) for something of Compiled Games: true when it was for it.
@@ -946,8 +945,7 @@ impl App {
                                   all_files: ui.tr("picker_all_files"), rom_files: ui.tr(filter) };
         let start = if std::path::Path::new(&start).is_dir() { start } else { self.home_dir.clone() };
         self.ui.picker_for = Some(purpose.into());
-        self.ui.overlay = Some(Overlay::Picker(Picker::new(folders, words, start.clone(), patterns)));
-        self.list_dir(start, folders);
+        self.show_picker(Picker::new(folders, words, start.clone(), patterns), start);
     }
 
     // --- the toolbar's buttons of the view ----------------------------------------------------------------------------

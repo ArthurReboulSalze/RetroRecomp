@@ -70,6 +70,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n',
                                'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'cover_requests', 'ui_bridge_online',
                                'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_extras',
                                'console_menu',
+                               # the system's own dialog to choose a folder or files (ctypes, zenity), for the window's pickers
+                               'native_dialog',
                                # Find firmware in a folder (Options): reads the player's files, writes only the Options fields.
                                'firmware_search',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).

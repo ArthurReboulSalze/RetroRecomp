@@ -806,8 +806,7 @@ impl App {
         };
         let start = if std::path::Path::new(&folder).is_dir() { folder } else { self.home_dir.clone() };
         self.ui.picker_for = Some("patch".into());
-        self.ui.overlay = Some(Overlay::Picker(Picker::new(false, words, start.clone(), patterns)));
-        self.list_dir(start, false);
+        self.show_picker(Picker::new(false, words, start.clone(), patterns), start);
     }
 
     /// A file picker opened by this file answered: true when it was one of its own.
@@ -875,8 +874,7 @@ impl App {
         };
         let start = self.home_dir.clone();
         self.ui.picker_for = Some("firmware_search".into());
-        self.ui.overlay = Some(Overlay::Picker(Picker::new(true, words, start.clone(), Vec::new())));
-        self.list_dir(start, true);
+        self.show_picker(Picker::new(true, words, start.clone(), Vec::new()), start);
     }
 
     fn firmware_search(&mut self, folder: String) {

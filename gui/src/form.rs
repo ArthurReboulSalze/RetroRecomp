@@ -259,18 +259,23 @@ impl Paint<'_, '_> {
         }
     }
 
-    /// The small round « i » of a note (its words show as a hint).
+    /// The small round « i » of a note (its words show as a hint), drawn rather than typeset (Arthur, 9 Dec 2026: the letter was
+    /// tiny and off-centre): a ring a little inside its box, a round dot and a square-ended stem, the whole glyph centred in it.
     pub fn note_mark(&mut self, rect: Rect, hover: bool) {
         let pal = self.pal;
         let ink = if hover { pal.gold } else { pal.muted };
         let size = rect.w.min(rect.h);
         let (cx, cy) = rect.centre();
-        let radius = size as f32 / 2.0 - 1.0;
+        let radius = (size as f32 / 2.0 - 1.5).max(4.0);
         self.c.ring(cx as f32, cy as f32, radius, self.s.0.max(1.0), ink);
-        let style = Style::bold((size as f32 * 0.62).round().max(7.0));
-        let width = self.text.width("i", style);
-        let line = self.text.line_height(style);
-        self.text.draw(self.c, "i", cx - width / 2, cy - line / 2, style, ink);
+        // the dot over the stem, as one glyph whose middle is the ring's
+        let dot = (radius * 0.2).max(1.3);
+        let stem_w = ((radius * 0.27).round() as i32).max(2);
+        let (stem_top, stem_bottom) = (cy + (radius * 0.02).round() as i32, cy + (radius * 0.52).round() as i32);
+        let dot_y = stem_top as f32 - dot - (radius * 0.2).max(1.5);
+        let lift = ((dot_y - dot + stem_bottom as f32) / 2.0 - cy as f32).round() as i32; // how far the glyph sits off the middle
+        self.c.disc(cx as f32 + if stem_w % 2 == 0 { 0.0 } else { 0.5 }, dot_y - lift as f32, dot, ink);
+        self.c.fill(Rect::new(cx - stem_w / 2, stem_top - lift, stem_w, stem_bottom - stem_top), ink);
     }
 
     /// The two arrows at a number field's right end (more above, less below).

@@ -2,7 +2,7 @@
 folder appended. What the writer appends reads back whole, a damaged or foreign file is refused, the Rust reader expects the
 same layout, and the unpacked converter takes the one file, not itself, as the installation (paths.program)."""
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import sys
 import tempfile
@@ -84,7 +84,9 @@ class RuntimePayload(unittest.TestCase):
         rust = (ROOT / 'gui/src/runtime.rs').read_text(encoding='utf-8')
         token, port = re.search(r'instance\(Path::new\("([^"]+)"\)\);\s*assert_eq!\(\(token\.as_str\(\), port\), \("(\w+)", (\d+)\)\)',
                                 rust).group(2, 3)
-        with mock.patch.object(window, 'ROOT', Path('/Games/Retro-Recomp')):
+        # The folder as the pin writes it, on every system: on Windows, resolve() would put a drive before it.
+        folder = mock.Mock(**{'resolve.return_value': PurePosixPath('/Games/Retro-Recomp')})
+        with mock.patch.object(window, 'ROOT', folder):
             self.assertEqual(window.instance_token(), (token, int(port)))
 
 

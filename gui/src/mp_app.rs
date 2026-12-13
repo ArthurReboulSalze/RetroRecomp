@@ -882,6 +882,18 @@ impl App {
 
     // --- lists ------------------------------------------------------------------------------------------------------------
 
+    /// Open, as a click would, the list under the pointer (the wheel changes its value: wheel_pick.rs). False when none is there.
+    pub(crate) fn mp_open_list_at(&mut self, x: i32, y: i32) -> bool {
+        let Some((rect, hit)) = self.mp_hit_at(x, y) else { return false };
+        match list_of(&hit) {
+            Some(list) => {
+                self.mp_list(list, rect);
+                matches!(self.ui.overlay, Some(Overlay::Dropdown(_)))
+            }
+            None => false,
+        }
+    }
+
     fn mp_list(&mut self, list: List, anchor: Rect) {
         let mp = &self.ui.mp;
         let words = Words { strings: &self.ui.strings, systems: &self.ui.systems };
@@ -1029,18 +1041,7 @@ impl App {
             _ => {
                 self.ui.mp.editing = None;
                 // a list opens at once; a button acts when released over it
-                let list = match hit {
-                    Hit::HostConsole => Some(List::HostConsole),
-                    Hit::HostGame => Some(List::HostGame),
-                    Hit::Address => Some(List::Address),
-                    Hit::LobbyConsole => Some(List::LobbyConsole),
-                    Hit::LobbyGame => Some(List::LobbyGame),
-                    Hit::OnlineConsole => Some(List::OnlineConsole),
-                    Hit::CallConsole => Some(List::CallConsole),
-                    Hit::CallGame => Some(List::CallGame),
-                    _ => None,
-                };
-                match list {
+                match list_of(&hit) {
                     Some(list) => self.mp_list(list, rect),
                     None => self.ui.mp.pressed = Some(hit),
                 }
@@ -1386,4 +1387,19 @@ impl App {
             self.mp_send("mp_focus", Json::Obj(Vec::new()));
         }
     }
+}
+
+/// The list a click on `hit` opens, if it is one of the window's dropdowns.
+fn list_of(hit: &Hit) -> Option<List> {
+    Some(match hit {
+        Hit::HostConsole => List::HostConsole,
+        Hit::HostGame => List::HostGame,
+        Hit::Address => List::Address,
+        Hit::LobbyConsole => List::LobbyConsole,
+        Hit::LobbyGame => List::LobbyGame,
+        Hit::OnlineConsole => List::OnlineConsole,
+        Hit::CallConsole => List::CallConsole,
+        Hit::CallGame => List::CallGame,
+        _ => return None,
+    })
 }
