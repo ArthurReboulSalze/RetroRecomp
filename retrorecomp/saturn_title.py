@@ -15,7 +15,7 @@ from . import saturn_bios
 from .saturn_disc import DiscIdentity
 
 SCHEMA = 'saturn-title-1'
-PREPARE_FRAMES = 3600
+PREPARE_FRAMES = 6400            # the demo, then the whole of `play_route`
 HIGH_RAM = 0x06000000
 HIGH_RAM_END = 0x06100000
 LOW_RAM = 0x00200000
@@ -238,19 +238,23 @@ def _same_region(limits, first: int, end: int) -> bool:
     return any(start <= first and end <= stop for start, stop in limits)
 
 
-SOUND_RAM_BYTES = 0x80000
+# The pad's buttons as the engine reads them.
+START, A, B, C, UP, DOWN, LEFT, RIGHT = 0x0800, 0x0400, 0x0100, 0x0200, 0x1000, 0x2000, 0x4000, 0x8000
+PLAY_FROM = 1800                        # thirty seconds of the game's own start and demo before the first Start
+PLAY_STARTS, PLAY_START_EVERY = 6, 200  # the title, the menus and the choices, each on its first answer
+PLAY_HELD = (B, A, C, B | RIGHT, A | RIGHT, B | LEFT, C | RIGHT, A | DOWN, B, A | UP, C | LEFT, RIGHT)
+PLAY_HELD_EVERY, PLAY_HELD_FOR = 130, 100
+PADS_MAX = 32                           # the engine's runner takes no more pulses on one pad
 
 
-def sound_program(sound_ram: bytes) -> list[dict]:
-    """The sound 68000's program span, from its reset vectors in sound RAM: from the first instruction to the initial stack, the span a
-    Saturn sound driver keeps its code in. The engine compiles it as a guarded catalog (native only where the words are those seen), so
-    data inside the span costs build time, never correctness. Empty when the vectors are not a plausible driver."""
-    if len(sound_ram) < 8:
-        return []
-    stack, start = int.from_bytes(sound_ram[0:4], 'big'), int.from_bytes(sound_ram[4:8], 'big')
-    if start & 1 or not 0x400 <= start < stack <= SOUND_RAM_BYTES or stack - start > 0x40000:
-        return []
-    return [{'address': start, 'size': stack - start}]
+def play_route() -> list[str]:
+    """What the preparation and the check run press, the same for every game (start:fields:mask): the demo first, then Start several
+    times, then each button and direction held in turn. A game that only shows its demo never loads its play code, and that code would
+    run interpreted for the player. No Start once the play may have begun: it would pause the game."""
+    starts = [(PLAY_FROM + PLAY_START_EVERY * i, 10, START) for i in range(PLAY_STARTS)]
+    first = PLAY_FROM + PLAY_START_EVERY * PLAY_STARTS
+    held = [(first + PLAY_HELD_EVERY * i, PLAY_HELD_FOR, PLAY_HELD[i % len(PLAY_HELD)]) for i in range(PADS_MAX - PLAY_STARTS)]
+    return [f'{field}:{fields}:{mask:#06x}' for field, fields, mask in starts + held]
 
 
 def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), files=(), entries=(),

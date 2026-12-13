@@ -33,7 +33,7 @@ from .platforms import target_id
 from .report_schema import write_report
 
 PASSES = 3
-CHECK_FRAMES = 1800          # thirty seconds: Guardian Heroes shows its title at about 1,500
+CHECK_FRAMES = saturn_title.PREPARE_FRAMES     # the preparation's own route: the demo, then play
 WINDOW_FRAMES = 900
 WINDOW_TIMEOUT = 1800
 # The engine's processors as its runner names them, and the report's roles (report_schema: main, sub, audio; the DSPs are devices).
@@ -59,6 +59,17 @@ def check_row(name: str, frames: int, result: dict) -> dict:
             'processors': [{'role': 'device', 'name': label, 'emulated': _share(shares, key)[1]}
                            for key, label in DSPS if (shares.get(key) or {}).get('active')],
             'restarts_without_entry': len(result['misses'])}
+
+
+# A capture costs another run of the preparation: not for a processor that interprets less than this much of its work.
+CAPTURE_WORTH = 0.001
+
+
+def worth_a_capture(result: dict) -> list[dict]:
+    """The check run's miss rows of the processors that still interpret enough to be worth a capture (`saturn_title.learn_overlays`)."""
+    shares = {name: _share(result['shares'], name) for name in (MASTER, SLAVE)}
+    return [row for row in result['rows']
+            if row['processor'] not in shares or shares[row['processor']][1] >= CAPTURE_WORTH * max(1, sum(shares[row['processor']]))]
 
 
 def place_game_data(data: Path, digest: str, bios: Path, project: Path) -> Path:
@@ -147,7 +158,6 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
     check_frames = max(600, min(int(frames or CHECK_FRAMES), 20000))
     roots: list[int] = []
     overlays: list[dict] = []
-    sound: list[dict] = []
     held: dict = {}
     files, entries = program_files(item, project, held)
     history, timings = [], {}
@@ -159,7 +169,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
         for _ in range(saturn_title.CAPTURES_TOTAL + 1):
             try:
                 exe = saturn_build.build(project, item.identity, item.path, item.sha256, bios, roots=roots, overlays=overlays,
-                                         files=files, entries=entries, sound_ranges=sound, name=name, emit=emit)
+                                         files=files, entries=entries, name=name, emit=emit)
                 break
             except saturn_build.CaptureNotReached as missed:
                 # The preparation run never met that place from that field on (its clock and route differ a little from the release
@@ -179,12 +189,11 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
              f'{_percent(*_share(result["shares"], SLAVE))}, sound CPU {_percent(*_share(result["shares"], SOUND))} native; '
              f'{len(result["misses"])} places re-entered without an entry.')
         more = sorted(set(roots) | set(saturn_title.discovered_roots(item.identity, result['misses'])))
-        spans = saturn_title.learn_overlays(item.identity, result['rows'], overlays, saturn_build.executed_ranges(project))
-        program = sound or saturn_title.sound_program(saturn_build.prepared_sound_ram(project))
+        spans = saturn_title.learn_overlays(item.identity, worth_a_capture(result), overlays, saturn_build.executed_ranges(project))
         pieces, named = program_files(item, project, held, more)
-        if more == roots and spans == overlays and program == sound and pieces == files and named == entries:
+        if more == roots and spans == overlays and pieces == files and named == entries:
             break
-        roots, overlays, sound, files, entries = more, spans, program, pieces, named
+        roots, overlays, files, entries = more, spans, pieces, named
     phase = time.perf_counter()
     data = output.parent.parent
     folder = place_game_data(data, item.sha256, bios, project)
@@ -212,7 +221,7 @@ def convert(path, *, title=None, output=None, passes=PASSES, frames=CHECK_FRAMES
                                                           for c in span['captures']]} for span in overlays],
                           'program_files': [{'name': found.name, 'base': f'{found.base:08x}', 'size': len(found.data), 'found': found.kind}
                                             for found in files],
-                          'sound_program': sound, 'window': window},
+                          'sound_programs': saturn_build.learned_counts(project), 'window': window},
         'final_checks': [final],
         # No reference run is compared with the native one yet: neither passed nor failed (report_schema reads "not reported").
         'native_validation': {'passed': None, 'not_compared': 'the native run is not compared with a reference run frame by frame yet',

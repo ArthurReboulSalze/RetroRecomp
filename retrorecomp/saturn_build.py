@@ -183,6 +183,7 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     sdl = sdl_install()
     if not (sdl / sdl_library()).exists():
         _, sdl, _, _ = core.dependencies(emit)
+    command += ['--rr-pad=' + pulse for pulse in saturn_title.play_route()]
     for value in (*_configure_values(), f'-DCMAKE_PREFIX_PATH={Path(sdl).as_posix()}'):
         command.append('--rr-configure=' + value)       # the equals form: the value itself starts with a dash
     for name in ('prepare.log', 'prepare-images.log'):     # an earlier build's verdict must not be read as this one's
@@ -231,12 +232,13 @@ SHARE = re.compile(r'^native_share processor=(\S+) native=(\d+) interpreted=(\d+
 
 
 def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path) -> dict:
-    """A headless release run of the built game (the runner's own options): each CPU's native and interpreted counts, and the restarts
-    that found no native entry (`saturn_title.discovered_roots`)."""
+    """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
+    CPU's native and interpreted counts, and the restarts that found no native entry (`saturn_title.discovered_roots`)."""
     import subprocess
     with open(log, 'w', encoding='utf-8', errors='replace') as out:
-        code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue)], stdout=out,
-                              stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode   # the converter's priority, inherited
+        code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue),
+                               *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
+                              stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
     return read_run(log.read_text(encoding='utf-8', errors='replace'), code, log)
 
 
@@ -277,7 +279,8 @@ def execution_evidence(project: Path) -> dict | None:
     return evidence if isinstance(evidence, dict) and 'ram_words' in evidence else None
 
 
-def prepared_sound_ram(project: Path) -> bytes:
-    """The sound RAM the preparation run left (the engine's build keeps it beside the native inputs)."""
-    path = project / 'build' / 'native-inputs' / 'sound.ram'
-    return path.read_bytes() if path.is_file() else b''
+def learned_counts(project: Path) -> dict[str, int]:
+    """How many sound drivers and DSP programs the preparation run went through (`saturn_learned`)."""
+    folder = project / 'build' / 'native-inputs'
+    return {name: len(list(folder.glob(pattern))) for name, pattern in (
+        ('sound_drivers', 'learned-sound-*.ram'), ('scsp_dsp_programs', 'learned-scsp-*.dsp'), ('scu_dsp_programs', 'learned-scu-*.dsp'))}

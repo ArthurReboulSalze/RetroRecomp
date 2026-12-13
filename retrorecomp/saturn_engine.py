@@ -6,7 +6,8 @@ this repository. A conversion uses a staged copy:
 * exported at the pinned commit with `git archive` (each submodule at the commit the tree records), so local edits in the checkout never
   reach a game;
 * with our patch series applied (`native/saturn_machine/patches`, in order: 01 to 03 and 05 are offered to the engine's author as pull
-  requests and go away once merged, 04 is what only this converter needs, 06 to 10 are corrections found on Power Slave and Sega Rally);
+  requests and go away once merged, 04 is what only this converter needs, 06 to 10 are corrections found on Power Slave and Sega Rally,
+  11 records the sound and DSP programs a run goes through);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
 
@@ -24,6 +25,7 @@ import tarfile
 from pathlib import Path
 
 from .paths import ROOT
+from .saturn_learned import learned_programs
 from .saturn_split import split_functions
 
 # The engine's commit our patches apply to.
@@ -34,7 +36,7 @@ PATCHES = ROOT / 'native' / 'saturn_machine' / 'patches'
 SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-state.patch', ''), ('04-converter.patch', ''),
           ('05-sh2-core-word-lanes.patch', 'external/sh2-recomp-core'), ('06-boot-video-state.patch', ''), ('07-vdp1-list.patch', ''),
           ('08-scu-bus-wait.patch', ''), ('09-vdp1-late-change.patch', ''),
-          ('10-vdp1-time-and-manual-dma.patch', ''))
+          ('10-vdp1-time-and-manual-dma.patch', ''), ('11-learn-programs.patch', ''))
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))
@@ -47,7 +49,8 @@ ADAPTATIONS = (
          "    p.add_argument('--shader-compiler',type=Path)\n"
          "    p.add_argument('--rr-engine-id',default='')\n"
          "    p.add_argument('--rr-core-id',default='')\n"
-         "    p.add_argument('--rr-configure',action='append',default=[])\n"),
+         "    p.add_argument('--rr-configure',action='append',default=[])\n"
+         "    p.add_argument('--rr-pad',action='append',default=[])\n"),
         ("              'engine':subprocess.check_output(['git','-C',str(ENGINE),'rev-parse','HEAD'],text=True).strip()}\n",
          "              'engine':args.rr_engine_id}\n"),
         ("             'core':subprocess.check_output(['git','-C',str(ENGINE/'external/sh2-recomp-core'),\n"
@@ -59,7 +62,7 @@ ADAPTATIONS = (
          "               '-DRR_SATURN_engine_COMMIT='+args.rr_engine_id, '-DRR_SATURN_source_COMMIT='+digest(args.title_root/'title.json'),\n"
          "               '-DRR_SATURN_ui_COMMIT=none']\n"),
         # A large generated module is compiled in pieces, side by side (saturn_split); the title's CMake file adds them to the game.
-        ("def main():\n", inspect.getsource(split_functions) + "\ndef main():\n"),
+        ("def main():\n", inspect.getsource(split_functions) + '\n' + inspect.getsource(learned_programs) + "\ndef main():\n"),
         ("    modules=[]\n    evidence=", "    modules=[]\n    parts=[]\n    evidence="),
         ("        modules.append(symbol+'='+output.as_posix())\n",
          "        pieces=split_functions(output,symbol)\n        modules.append(symbol+'='+pieces[0].as_posix())\n"
@@ -84,13 +87,25 @@ ADAPTATIONS = (
          "'-C',generated/'functions.cmake','-DSATURNLLR_PREPARE=ON','-DRR_SATURN_HOST=ON',"),
         ("'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick',",
          "'-DSATURNLLR_PREPARE=ON','-DSATURNLLR_VIDEO=software','-DSATURNLLR_BUILD_PROFILE=quick','-DRR_SATURN_HOST=OFF',"),
-        # The sound driver's spans are compiled from the captured sound RAM only when the capture runs: a new span (the conversion's second
-        # pass, saturn_title.sound_program) must run it again, or the old catalogs stay (ledger: offered back to the engine's author).
-        ("    identity={'schema':2,'title':digest(args.title_root/'title.json'),'frames':data['prepare']['frames'],'bios':digest(args.bios),",
-         "    identity={'schema':2,'title':digest(args.title_root/'title.json'),'frames':data['prepare']['frames'],'bios':digest(args.bios),"
-         "'sound_ranges':data['prepare']['sound_ranges'],"),
-        ("    capture_keys=('schema','bios','disc','tracks','frames','engine')\n",
-         "    capture_keys=('schema','bios','disc','tracks','frames','engine','sound_ranges')\n"),
+        # The preparation plays (saturn_title.play_route): its pad pulses are part of what makes a capture, beside the field count.
+        ("'frames':data['prepare']['frames'],'bios':digest(args.bios),", "'frames':[data['prepare']['frames'],*args.rr_pad],'bios':digest(args.bios),"),
+        ("    media=['--disc',args.disc] if args.disc else []\n",
+         "    media=['--disc',args.disc] if args.disc else []\n    media+=[value for pulse in args.rr_pad for value in ('--pad',pulse)]\n"),
+        # Every sound driver and DSP program the run goes through (saturn_learned), in place of the hand-given spans of a title and of the
+        # program one game keeps at one place of its sound RAM.
+        ("        for path in (trace,sound,scu,low,high,*(p for p,_ in capture_images)):\n",
+         "        for path in (trace,sound,scu,low,high,*(p for p,_ in capture_images),*generated.glob('learned-*')):\n"),
+        ("                 '--execution-map',trace,", "                 '--learn-programs',generated/'learned','--execution-map',trace,"),
+        ("        dsp=generated/'scsp.dsp'\n",
+         "        spans,scsp_learned,scu_learned=learned_programs(generated,sound_image)\n"
+         "        for number,(address,code) in enumerate(() if preparation['sound_ranges'] else spans):\n"
+         "            path=generated/f'learned-span-{number:02d}-{address:08x}.bin'\n"
+         "            path.write_bytes(code)\n"
+         "            catalogs.append(f'0x{address:x}={path.as_posix()}')\n"
+         "        dsp=generated/'scsp.dsp'\n"),
+        ("                      SATURNLLR_DSP_PROGRAMS=dsp.as_posix(),SATURNLLR_SCU_DSP_PROGRAMS=scu.as_posix(),\n",
+         "                      SATURNLLR_DSP_PROGRAMS=';'.join(p.as_posix() for p in scsp_learned or [dsp]),\n"
+         "                      SATURNLLR_SCU_DSP_PROGRAMS=';'.join(p.as_posix() for p in scu_learned or [scu]),\n"),
         # A module may be a file of the disc placed in work RAM (saturn_files): its bytes are in the title's `files` folder. One that does
         # not compile is left out (the adaptation above): the RAM images still cover what the run met there.
         ("        image=generated/(symbol+'-image.bin') if module['source']=='capture' else sources[module['source']]\n",
@@ -105,6 +120,11 @@ ADAPTATIONS = (
          "    capture_args=[value for _,spec in capture_images for value in spec]\n"),
         ("                 *[value for spec in missing for value in ('--capture-code-image',spec)]],\n",
          "                 *[value for spec in missing for value in spec]],\n"),
+        # The release run met each of these places before its `after_field`: a run for them alone stops ten seconds after the last one.
+        ("    missing=[spec for path,spec in capture_images if not path.exists()]\n    if missing:\n",
+         "    missing=[spec for path,spec in capture_images if not path.exists()]\n    if missing:\n"
+         "        fields=[item.get('after_field') or preparation['frames'] for item in preparation['function_modules'] if item['source']=='capture']\n"
+         "        preparation={**preparation,'frames':min(preparation['frames'],max(fields)+600)}\n"),
     )),
     ('cmake/SaturnTitle.cmake', (
         ('        execute_process(COMMAND git -C "${component_root}" rev-parse HEAD\n'

@@ -112,14 +112,21 @@ class LearningTests(unittest.TestCase):
         self.assertEqual(modules[0], {'symbol': f'span_{first["base"]:08x}', 'source': 'first_read', 'offset': 0,
                                       'size': spans[0]['size'], 'base': first['base'], 'cut': True})
 
-    def test_the_sound_program_is_read_from_the_drivers_reset_vectors(self):
-        ram = bytearray(saturn_title.SOUND_RAM_BYTES)
-        ram[0:8] = (0xA000).to_bytes(4, 'big') + (0x1000).to_bytes(4, 'big')
-        self.assertEqual(saturn_title.sound_program(bytes(ram)), [{'address': 0x1000, 'size': 0x9000}])
-        for stack, start in ((0xA000, 0x1001), (0x1000, 0x1000), (0x90000, 0x1000), (0xA000, 0x100)):
-            ram[0:8] = stack.to_bytes(4, 'big') + start.to_bytes(4, 'big')
-            self.assertEqual(saturn_title.sound_program(bytes(ram)), [], (hex(stack), hex(start)))
-        self.assertEqual(saturn_title.sound_program(b''), [])
+    def test_a_processor_that_is_native_but_for_a_few_places_asks_for_no_capture(self):
+        rows = [{'processor': name, 'target': 0x06044CEA, 'reason': 'module-mismatch', 'first_field': 8, 'hits': 2}
+                for name in (saturn_conversion.MASTER, saturn_conversion.SLAVE)]
+        shares = {saturn_conversion.MASTER: {'native': 999_900, 'interpreted': 100}, saturn_conversion.SLAVE: {'native': 900, 'interpreted': 100}}
+        self.assertEqual(saturn_conversion.worth_a_capture({'shares': shares, 'rows': rows}), rows[1:])
+
+    def test_the_play_route_is_one_the_runner_takes_and_ends_inside_the_run(self):
+        pulses = [(int(a), int(b), int(c, 16)) for a, b, c in (pulse.split(':') for pulse in saturn_title.play_route())]
+        self.assertLessEqual(len(pulses), 32)                           # the runner's own limit, in order, never two at once
+        self.assertTrue(all(first + fields <= after for (first, fields, _), (after, _, _) in zip(pulses, pulses[1:])))
+        self.assertLessEqual(pulses[-1][0] + pulses[-1][1], saturn_title.PREPARE_FRAMES)
+        self.assertEqual(saturn_conversion.CHECK_FRAMES, saturn_title.PREPARE_FRAMES)
+        starts = [first for first, _, mask in pulses if mask & saturn_title.START]
+        self.assertLess(max(starts), min(first for first, _, mask in pulses if not mask & saturn_title.START))
+        self.assertTrue(all(not mask & 7 for _, _, mask in pulses))     # the runner refuses the three bits no button has
 
 
 class ReportTests(unittest.TestCase):
