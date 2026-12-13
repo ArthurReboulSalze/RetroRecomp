@@ -14,7 +14,7 @@ import shutil
 import time
 import unittest
 import zipfile
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from retrorecomp import knowledge, knowledge_base_archive, knowledge_document, knowledge_exchange, online, online_base, shared_batch
 from retrorecomp import imported_store
@@ -251,10 +251,14 @@ class StoreTests(BaseHarness):
 
 
     def drain(self, owner):
+        """The stages the run reported, in order, each once (the window words them from the `prep` events the bridge sends)."""
+        stages = []
         while not owner.messages.empty():
             kind, *rest = owner.messages.get_nowait()
             self.assertEqual(kind, 'prep_progress')
-            owner.show_preparation(*rest)
+            if rest[0] is not None and rest[0] not in stages:
+                stages.append(rest[0])
+        return stages
 
     def two_bases(self):
         one, two = entry(part(1, 'standard', (0x100,))), entry(part(1, 'standard', (0x100,)), part(2, 'standard', (0x200,)))
@@ -599,6 +603,90 @@ class StoreTests(BaseHarness):
         self.assertEqual((self.server.hits, summary['discarded']), ([], 1))
         self.assertEqual(knowledge.imported_record('sms', IDENTITY)['rom_entries'], [[0x180, 0, 0, 0, 1]])
 
+    def window(self):
+        """(a bridge over real messages, its log)."""
+        from queue import Queue
+        import threading
+        from retrorecomp import ui_bridge
+        owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        owner.language, owner.messages = 'en', Queue()
+        owner.cancel, owner.converting = threading.Event(), False
+        log = []
+        owner.log = log.append
+        return owner, log
+
+    def shown(self, owner):
+        """The window's side of the run: the bridge's messages, its events kept."""
+        from retrorecomp import ui_bridge
+        owner.channel = Mock()
+        owner.messages = ui_bridge.Messages(owner)
+        return lambda: [call.kwargs for call in owner.channel.event.call_args_list if call.args == ('prep',)]
+
+    def test_the_window_shows_each_step_of_a_difference_and_one_line_at_its_start(self):
+        self.two_bases()
+        owner, log = self.window()
+        events = self.shown(owner)
+        with patch.object(type(owner), 'PREP_EVERY', 0.0):
+            self.assertEqual(owner.update_base_told()['version'], 2)
+        stages = [event['stage'] for event in events() if event['stage'] is not None]
+        self.assertEqual([stage for at, stage in enumerate(stages) if stage not in stages[:at]],
+                         ['base_ask', 'base_plan', 'base_delta', 'base_check', 'base_install', 'base_done'])
+        size = shared_batch.byte_size(self.server.base['manifest']['deltas']['1']['bytes'])
+        self.assertEqual(log, [f'Shared base: updating from no. 1 to no. 2 ({size} to download).'], 'no step took a second')
+        done = next(event for event in events() if event['stage'] == 'base_done')
+        self.assertEqual(done['figures'], {'version': 2, 'size': size})
+
+    def test_closing_stops_the_update_at_any_step_and_the_base_in_use_stays_whole(self):
+        from retrorecomp.knowledge_exchange import base_directory, local_base
+        import threading
+        self.two_bases()
+        for step in ('base_ask', 'base_plan', 'base_delta', 'base_check', 'base_install'):
+            with self.subTest(step=step):
+                owner, _ = self.window()
+                owner.stop_update = threading.Event()
+                plain = owner.preparation_progress
+
+                def closing_at(step=step):
+                    inner = plain()
+
+                    def progress(stage, done, total):
+                        if stage == step:
+                            owner.stop_update.set()
+                        inner(stage, done, total)
+                    progress.told = False
+                    return progress
+                owner.preparation_progress = closing_at
+                self.assertEqual(owner.update_base_told()['error'], 'stopped')
+                self.assertEqual(local_base()['version'], 1)
+                self.assertEqual([path.name for path in base_directory().rglob('*') if path.suffix in ('.part', '.tmp')], [])
+        self.assertEqual(online.update_base()['version'], 2, 'the next update goes through')
+
+    def test_a_flag_left_by_a_stopped_batch_hides_nothing(self):
+        self.two_bases()
+        owner, _ = self.window()
+        owner.cancel.set()
+        owner.update_base_told()
+        self.assertTrue(self.drain(owner))
+
+    def test_a_failure_during_the_install_keeps_the_base(self):
+        self.two_bases()
+        owner, log = self.window()
+        events = self.shown(owner)
+        real = os.replace
+
+        def refuse_entries(source, target):
+            if os.path.basename(os.path.dirname(target)) == 'entries':
+                raise OSError('the disk refuses')
+            real(source, target)
+        with patch('retrorecomp.knowledge_base_archive.os.replace', side_effect=refuse_entries), \
+                patch.object(type(owner), 'PREP_LOGGED', 0.0):
+            result = owner.update_base_told()
+        self.assertEqual((result['error'], result['version']), ('disk', 1))
+        self.assertEqual(knowledge_exchange.local_base()['version'], 1, 'the earlier base stays')
+        self.assertIsNone(events()[-1]['stage'], 'the step is gone from the status line')
+        # The step that failed says how far it went, never its total.
+        self.assertEqual(log[-1], 'Shared base: installing 0 / 1 games (0 s)')
+
 
 class SplitTests(BaseHarness):
     """Qualified paths of this converter's engine go to the qualified bank; the
@@ -930,6 +1018,22 @@ class BaseSizeBoundsTests(unittest.TestCase):
         self.assertEqual(text, say('shared_base_unavailable', error=say('base_error_toolarge')))
         self.assertIn('larger than this version', text)
 
+    def test_a_too_large_archive_has_its_own_reason_in_the_update_and_in_every_language(self):
+        from retrorecomp import shared_batch, ui_bridge
+        from retrorecomp.i18n import tr
+        from retrorecomp.languages import LANGUAGES
+        too_large = knowledge_exchange.BaseArchiveError('too_large', 'the archive is too large')
+        self.assertEqual(online._error_code(too_large), 'too_large')
+        self.assertIn('too_large', online.BASE_ERRORS)
+        self.assertEqual(online._error_code(knowledge_exchange.BaseArchiveError('format')), 'verify')
+        owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
+        for code in LANGUAGES:
+            owner.language = code
+            phrase = tr('base_error_toolarge', code)
+            self.assertNotEqual(phrase, tr('base_error_format', code))
+            self.assertNotEqual(phrase, tr('base_error_verify', code))
+            line = owner.base_update_line({'version': 28, 'error': 'too_large'})
+            self.assertEqual(line, tr('base_update_failed', code, error=phrase))
 
 if __name__ == '__main__':
     unittest.main()

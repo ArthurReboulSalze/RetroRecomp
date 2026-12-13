@@ -131,6 +131,8 @@ pub struct Ui {
     pub queue: Queue,
     pub log: Log,
     pub status: (String, Vec<(String, Arg)>),
+    /// The status a preparation's steps replaced.
+    pub before_prep: Option<(String, Vec<(String, Arg)>)>,
     pub converting: bool,
     pub stopping: bool,
     pub paused: bool,
@@ -199,7 +201,7 @@ impl Ui {
             strings: Strings::default(), pal: Palette::named(crate::theme::DEFAULT), systems: HashMap::new(), system_order: Vec::new(),
             languages: Vec::new(), language: "en".into(), system_mode: "auto".into(), version: String::new(), platform: String::new(),
             sending_available: false, ready: false, failure: None, queue: Queue::default(), log: Log::default(),
-            status: ("ready".into(), Vec::new()), converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
+            status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, log_share: 0.5, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
             tooltip: None, spin: 0.0, discord: None, options: Options::default(), options_open: false, then_front_end: false, rounded: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
@@ -230,6 +232,35 @@ impl Ui {
             (_, "") => text,
             (true, line) => line.to_string(),
             (false, line) => format!("{text}\n{line}"),
+        }
+    }
+
+    /// A preparation's step in the status line (ui_bridge `prep`): over, the status it replaced comes back (a base update also runs
+    /// outside a batch); a base update that ended says so.
+    pub(crate) fn preparation(&mut self, stage: &Json, figures: &Json) {
+        if stage.is_null() {
+            let saved = self.before_prep.take();
+            if self.status.0.starts_with("prep_") {
+                match saved {
+                    Some(status) => self.status = status,
+                    None => self.set_status("batch_running", Vec::new()),
+                }
+            }
+            return;
+        }
+        if stage.str() == "base_done" {
+            self.before_prep = None;
+            if !self.stopping {
+                self.status = ("base_updated".into(), json_args(figures));
+            }
+            return;
+        }
+        let key = format!("prep_{}", stage.str());
+        if self.strings.has(&key) && !self.stopping {
+            if !self.status.0.starts_with("prep_") {
+                self.before_prep = Some(self.status.clone());
+            }
+            self.status = (key, json_args(figures));
         }
     }
 
@@ -789,20 +820,7 @@ impl App {
                     self.ui.set_status("batch_running", Vec::new());
                 }
             }
-            "prep" => {
-                let stage = event.get("stage");
-                if stage.is_null() {
-                    if self.ui.status.0.starts_with("prep_") {
-                        self.ui.set_status("batch_running", Vec::new());
-                    }
-                } else {
-                    let key = format!("prep_{}", stage.str());
-                    if self.ui.strings.has(&key) && !self.ui.stopping {
-                        let values = json_args(event.get("figures"));
-                        self.ui.status = (key, values);
-                    }
-                }
-            }
+            "prep" => self.ui.preparation(event.get("stage"), event.get("figures")),
             "notice" => self.message(event.get("text").display()),
             "counts" => {
                 self.ui.counts = (event.get("running").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
@@ -2234,6 +2252,19 @@ mod protocol_tests {
         assert_ne!(base, front_end, "the front-end opened");
         ui.wall.fullscreen = true;
         assert_ne!(front_end, layout_key(&ui, (1120, 800), 1.0), "full screen switched on at the same size");
+    }
+
+    #[test]
+    fn a_preparation_gives_the_status_line_back_and_a_base_update_says_it_ended() {
+        let mut ui = Ui::new();
+        ui.strings.set([("prep_base_ask".to_string(), "asking".to_string())].into_iter().collect());
+        let figures = Json::parse("{}").unwrap();
+        ui.set_status("ready", Vec::new());
+        ui.preparation(&Json::Str("base_ask".into()), &figures);
+        ui.preparation(&Json::Null, &figures);
+        assert_eq!(ui.status.0, "ready", "a base update outside a batch never leaves « batch running »");
+        ui.preparation(&Json::Str("base_done".into()), &Json::parse(r#"{"version":2,"size":"1 KiB"}"#).unwrap());
+        assert_eq!(ui.status.0, "base_updated");
     }
 
     #[test]
